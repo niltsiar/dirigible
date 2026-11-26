@@ -7,6 +7,7 @@
 - Amended: 2026-10-12, run 2026-10-12-autolevel-fader. Cmd-L levels every clip with no selection, shows a result banner, and never changes the track fader. A change under 0.05 dB keeps the old gain. `dirigible level` prints a report line on stderr and does not write an unchanged session.
 - Amended: 2026-10-26, run `2026-10-13-replace-roomtone-split` (see 0053). The Tools menu has a last group after Duck Music Under Speech, with Split Stereo to Mono (Shift-Command-D). It is off with no stereo clip in the selection, during a take, and during an import, paste, or split run.
 - Amended: 2026-10-26, run `2026-10-13-render-denoise` (see 0054). The last Tools group also holds Reduce Noise, after Split Stereo to Mono, with no key. It is on with an idle studio and a selection whose clips of the 0031 rule hold one on a track with no role or the dialogue role. An empty selection dims it.
+- Amended: 2026-11-26, run `2026-11-26-loudness-reads-envelope` (see 0008 and 0060). Each mode measures a clip with its ride, with and without its envelope, and levels the louder reading. `.eachClip` gives that reading the target, so a clip with a duck or an envelope cut stays under the target. The no-change report says that each clip already has its Auto Level gain.
 
 ## Context
 

@@ -63,6 +63,24 @@ struct LoudnessCommandTests {
         #expect(try package.xml() == before, "the command changed session.xml")
     }
 
+    /// The line of a clip has its gain (+7 dB), its envelope (+3 dB), and its ride (-2 dB).
+    @Test func aClipLineHasTheEnvelopeAndTheRide() async throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addFile(AudioFile(id: "f1", path: "f1.wav", layout: .stereo, length: 480_000))
+        try session.addTrack("t1", name: "Host", layout: .stereo)
+        let (plus3, minus2, plus7) = (try #require(Gain(dB: 3)), try #require(Gain(dB: -2)), try #require(Gain(dB: 7)))
+        let envelope = try #require(GainEnvelope([.init(frame: 0, gain: plus3)]))
+        let ride = try #require(GainEnvelope([.init(frame: 0, gain: minus2)]))
+        try session.place(
+            Clip(
+                id: "lifted", file: "f1", start: 0, offset: 0, length: 480_000, gain: plus7, envelope: envelope,
+                ride: ride), on: "t1")
+        let package = try TemporaryPackage(session)
+        try Self.writeWAV(package.url.appending(path: "Clips/f1.wav"), seconds: 10)
+        let result = try await package.run("loudness", "PKG")
+        #expect(result == CLIResult(status: 0, stdout: "lifted\t-15.0 LUFS\n", stderr: ""), "layers: \(result)")
+    }
+
     @Test func unknownClipExitsTwo() async throws {
         let package = try Self.package()
         #expect(

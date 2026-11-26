@@ -60,7 +60,7 @@ package func rideLists(
 func rideSteps(
     _ group: RideGroup, in session: Session, package: URL, progress: (Int) -> Void, isCancelled: () -> Bool
 ) throws(RideReadError) -> (steps: [Double], stepFrames: Int) {
-    let read: (meter: LoudnessMeter?, fault: MediaFault?)
+    let read: (meters: [LoudnessMeter]?, fault: MediaFault?)
     do throws(POSIXError) {
         read = try meterRead(
             group.file, frames: group.frames, in: session, package: package, keepsSteps: true, progress: progress,
@@ -70,6 +70,6 @@ func rideSteps(
         throw error.code == .ECANCELED ? .cancelled : .descriptor(error.code.rawValue)
     }
     if let fault = read.fault { throw .fault(group.file, fault) }
-    guard let meter = read.meter else { return ([], 1) }
+    guard let meter = read.meters?.first else { return ([], 1) }
     return (meter.stepMeanSquares ?? [], meter.stepFrames)
 }

@@ -6,8 +6,8 @@ import Testing
 
 /// The clip measure and Auto Level hear the envelope and the ride of a clip at file frames, as the
 /// mix plays them. "plain" is the reading of the same clip with no layer point, so the level of
-/// the tone cancels. The expected offsets come from the worked fixture of the run: a 1 kHz tone
-/// of constant power through the BS.1770 blocks and gates.
+/// the tone cancels. The expected offsets are those of a tone of constant power through the
+/// BS.1770 blocks and gates.
 struct LayerLoudnessTests {
     /// A layer with one point for each (file frame, dB) pair.
     static func layer(_ points: [(Frames, Double)]) throws -> GainEnvelope {
@@ -16,7 +16,7 @@ struct LayerLoudnessTests {
         return try #require(GainEnvelope(list))
     }
 
-    /// The envelope of C1: 0 dB to file frame 359 999, +6 dB from file frame 360 000.
+    /// An envelope of 0 dB to file frame 359 999, +6 dB from file frame 360 000.
     static func lift() throws -> GainEnvelope { try layer([(359_999, 0), (360_000, 6)]) }
 
     /// File `f` of 20 s at -30 dBFS, and stereo track `t1` with clip `c1`: start 96 000, offset
@@ -82,7 +82,7 @@ struct LayerLoudnessTests {
         expectLUFS(heard.integrated, expected, label, sourceLocation: sourceLocation)
     }
 
-    /// C9: a second Auto Level of `first` gives the same session and changes no clip.
+    /// A second Auto Level of `first` gives the same session and changes no clip.
     static func expectSecondLevelChangesNothing(
         _ clips: Set<ClipID>, _ mode: LevelMode, _ first: Session, _ package: MixPackage, _ label: String,
         sourceLocation: SourceLocation = #_sourceLocation
@@ -94,8 +94,8 @@ struct LayerLoudnessTests {
         #expect(changed == 0, "\(label): changed count", sourceLocation: sourceLocation)
     }
 
-    /// C1. Wrong offsets: 0.00 (no envelope), +3.69 (timeline frames), +2.36 (clip frames from 0),
-    /// and +7.13 (the clip gain in the value).
+    /// The offset is +5.13 LU. A read at timeline frames, at clip frames, or with the clip gain in
+    /// the value gives another offset.
     @Test func clipMeasureHearsTheEnvelopeAtFileFrames() throws {
         let package = try Self.package(envelope: Self.lift())
         let clip = try #require(package.session.clip("c1")?.clip)
@@ -103,7 +103,7 @@ struct LayerLoudnessTests {
         Self.expectNear(offset, 5.13, tolerance: 0.05, "envelope offset from plain")
     }
 
-    /// C2: a ride of -3 dB alone, then with the envelope of C1.
+    /// A ride of -3 dB alone, then with the envelope of the lift.
     @Test func clipMeasureAddsTheRide() throws {
         for (envelope, expected) in [(GainEnvelope.empty, -3.0), (try Self.lift(), 2.13)] {
             let package = try Self.package(envelope: envelope, ride: Self.layer([(0, -3)]))
@@ -113,7 +113,7 @@ struct LayerLoudnessTests {
         }
     }
 
-    /// C4: the clip of C2 (b) alone on its track, with its gain, reads as the mix of its range.
+    /// The clip with the lift and the ride, alone on its track, reads as the mix of its range.
     @Test func clipMeasureEqualsTheMixOfTheClipAlone() throws {
         let package = try Self.package(envelope: Self.lift(), ride: Self.layer([(0, -3)]))
         let clip = try #require(package.session.clip("c1")?.clip)
@@ -123,7 +123,7 @@ struct LayerLoudnessTests {
         Self.expectNear(clipValue, mixValue, tolerance: 0.01, "clip measure against the mix")
     }
 
-    /// C6 and C9: the clip of C1 gets the gain for its heard reading. Wrong gain: -16 minus plain.
+    /// The clip with the lift gets the gain for its heard reading, not for its plain reading.
     @Test func autoLevelHearsALift() throws {
         let package = try Self.package(envelope: Self.lift())
         let plain = try Self.plain("c1", package)
@@ -133,8 +133,8 @@ struct LayerLoudnessTests {
         Self.expectSecondLevelChangesNothing(["c1"], .eachClip, first, package, "lifted clip")
     }
 
-    /// C8 and C9: clip A is `c1` of C1, then clip B of a second file at -30 dBFS with no layer. The
-    /// union of A with its envelope and B reads 4.889 LU over plain. Wrong gains: 4.889 dB more.
+    /// Clip A is the clip with the lift, then clip B of a second file at -30 dBFS with no layer.
+    /// The union of A with its envelope and B reads 4.889 LU over plain, so both gains are lower.
     @Test func autoLevelPerTrackHearsTheLayers() throws {
         let package = try Self.package(envelope: Self.lift())
         try package.addFile("g", channels: tone([(10, -30)]))
@@ -146,9 +146,8 @@ struct LayerLoudnessTests {
         Self.expectSecondLevelChangesNothing(["c1", "B"], .equallyPerTrack, first, package, "per track")
     }
 
-    /// C14: two pieces of file `f` after a Level Over Time and a split share one ride, +4 dB on
-    /// `p1` and -4 dB on `p2`. Each piece reads the target with its new gain. Wrong gains: -16
-    /// minus plain on `p2` (then it reads -20) or on both pieces.
+    /// Two pieces of file `f` after a Level Over Time and a split share one ride, +4 dB on `p1`
+    /// and -4 dB on `p2`. Each piece reads the target with its new gain.
     @Test func autoLevelLevelsTheRideOfEachPiece() throws {
         let package = try MixPackage()
         try package.addFile("f", channels: tone([(20, -30)]))
@@ -165,10 +164,9 @@ struct LayerLoudnessTests {
         try Self.expectHeard("p2", in: first, package, -16, "piece 2 after the level")
     }
 
-    /// C7 (a) and (b), and C9 for (a): (a) a duck of -16 dB on the last 48 s of a 60 s clip at -24
-    /// dBFS, (b) the clip of C1 cut to -96 dB. Each gets the gain of the clip with no envelope.
-    /// Wrong: for (a) a gain 6.60 dB more and a levelled reading 6.60 LU under plain, for (b)
-    /// `.noMeasurement`.
+    /// A duck of -16 dB on the last 48 s of a 60 s clip at -24 dBFS, and the clip with the lift cut
+    /// to -96 dB. Each gets the gain of the clip with no envelope, and the duck clip reports the
+    /// reading that was levelled. The cut clip is levelled, not `.noMeasurement`.
     @Test func autoLevelKeepsADuckAsACut() throws {
         let ducked = try Self.wholeClip(seconds: 60, dBFS: -24, envelope: Self.layer([(575_999, 0), (576_000, -16)]))
         let plain = try Self.plain("c", ducked)
@@ -186,9 +184,9 @@ struct LayerLoudnessTests {
         AutoLevelTests.expectGain(session, "c1", -16 - cutPlain, "clip cut to -96 dB")
     }
 
-    /// C7 (c): on track `t1`, clip `c` of a file at -30 dBFS lifted +6 dB, then clip B of a second
-    /// file at -30 dBFS ducked -6 dB. `.equallyPerTrack` gives the delta of the same track with no
-    /// duck on B: -16 minus plain minus 3.96. Wrong delta: 0.70 dB more (the max of two track unions).
+    /// On track `t1`, clip `c` of a file at -30 dBFS lifted +6 dB, then clip B of a second file at
+    /// -30 dBFS ducked -6 dB. `.equallyPerTrack` gives the delta of the same track with no duck on
+    /// B: a duck on one clip never changes the gain of another clip.
     @Test func autoLevelPerTrackKeepsADuckInItsClip() throws {
         var deltas: [Double] = []
         for duck in [try Self.layer([(0, -6)]), GainEnvelope.empty] {
@@ -206,9 +204,8 @@ struct LayerLoudnessTests {
         Self.expectNear(deltas[0], deltas[1], tolerance: 0.1, "delta with the duck on B against no duck")
     }
 
-    /// C15: a whole-clip envelope cut of -6 dB stays. The gain is -16 minus plain, the levelled
-    /// reading is plain, and the clip reads -22 LUFS after the level. Wrong: a gain 6.00 dB more,
-    /// and then the clip reads -16.
+    /// A whole-clip envelope cut of -6 dB stays. The gain is -16 minus plain, the levelled reading
+    /// is plain, and the clip reads -22 LUFS after the level.
     @Test func autoLevelKeepsAWholeClipCut() throws {
         let package = try Self.wholeClip(seconds: 10, dBFS: -24, envelope: Self.layer([(0, -6)]))
         let plain = try Self.plain("c", package)

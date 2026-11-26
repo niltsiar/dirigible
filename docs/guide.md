@@ -572,7 +572,7 @@ Choose **Tools > Remove Level Over Time** to take the ride away. With clips or a
 When the result is not right:
 
 - Too strong: choose **Edit > Undo**, or select the passage and lower it with a range gain, which adds to the ride and shows in the line.
-- Too weak: the 6 dB limit stopped the gain. Select the passage and raise it with a range gain, or add gain points. A later Auto Level hears the lift and lowers the gain of the whole clip.
+- Too weak: the 6 dB limit stopped the gain. Select the passage and raise it with a range gain, or add gain points. A later Auto Level measures the clip with the lift, so it gives the whole clip no more gain than with no lift.
 - To change the ride on one passage, add gain points or a range gain on top. The line shows the sum.
 - A ride of some parts of a split clip measures all the parts that still play on from each other on the timeline, and changes only the selected parts. A part that you moved away is measured alone. Select all the parts to get a ride with no step in level at a cut.
 

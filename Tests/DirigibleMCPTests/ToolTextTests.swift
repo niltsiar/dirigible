@@ -33,6 +33,13 @@ struct ToolTextTests {
         #expect(!follow.description.contains("`duck`") && !follow.description.contains("`clip_denoise`"))
     }
 
+    /// The tools `level` and `loudness` hold the shared note word for word.
+    @Test(arguments: ["level", "loudness"])
+    func aLevelToolSaysWhatAutoLevelLevels(name: String) throws {
+        let tool = try #require(Tool.all.first { $0.name == name })
+        #expect(tool.description.contains(EditRules.levelNote), "no levelNote: \(tool.description)")
+    }
+
     /// `clip_envelope` says that the ride layer of Level Over Time is separate from its points.
     @Test func clipEnvelopeNamesTheRideLayer() throws {
         let tool = try #require(Tool.all.first { $0.name == "clip_envelope" })

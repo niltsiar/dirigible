@@ -2,6 +2,8 @@ import DirigibleCore
 import Foundation
 import Testing
 
+@testable import DirigibleMCP
+
 /// `dirigible level` (run 8b criterion 14). Track t1 (stereo): `loud` of a -23 dBFS sine, `quiet`
 /// of a -30 dBFS sine with +2 dB, and `hush` of silence. Track t2 (mono): `mono` of a -23 dBFS
 /// sine, and `gone`, whose WAV is not on the disk.
@@ -141,5 +143,13 @@ struct LevelCommandTests {
                     stderr: "Error: \(package.path) has a take that is not finalized; open it in Dirigible first.\n"),
             "pending take: \(result)")
         #expect(try package.xml() == before, "pending take: the package changed")
+    }
+
+    /// The help of `level` and `loudness` holds the shared note word for word.
+    @Test(arguments: ["level", "loudness"])
+    func theHelpSaysWhatAutoLevelLevels(command: String) async throws {
+        let help = try await dirigible(command, "--help")
+        let words = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        #expect(words(help.stdout).contains(words(EditRules.levelNote)), "no levelNote: \(help.stdout)")
     }
 }

@@ -216,4 +216,18 @@ struct LayerLoudnessTests {
         }
         try Self.expectHeard("c", in: first, package, -22, "cut clip after the level")
     }
+
+    /// A whole-clip envelope cut of -6 dB and a ride of -3 dB. The ridden reading is plain minus 3,
+    /// so the gain is -16 minus plain plus 3: the ride is levelled and the cut stays.
+    @Test func autoLevelLevelsTheRideUnderACut() throws {
+        let package = try Self.wholeClip(seconds: 10, dBFS: -24, envelope: Self.layer([(0, -6)]))
+        try package.session.setRides(["c": Self.layer([(0, -3)])])
+        let plain = try Self.plain("c", package)
+        let (first, levels) = autoLevel(["c"], .eachClip, of: package.session, in: package.url)
+        AutoLevelTests.expectGain(first, "c", -16 - plain + 3, "cut and ridden clip")
+        if let reading = Self.leveled(levels["c"], "cut and ridden clip") {
+            Self.expectNear(reading, plain - 3, tolerance: 0.1, "cut and ridden clip, the levelled reading")
+        }
+        try Self.expectHeard("c", in: first, package, -22, "cut and ridden clip after the level")
+    }
 }

@@ -13,7 +13,7 @@ public enum LevelMode: Sendable {
 
 /// The result of `autoLevel` for one clip.
 public enum ClipLevel: Hashable, Sendable {
-    /// The measured loudness and the gain of the returned session. A change under
+    /// The reading that Auto Level levelled and the gain of the returned session. A change under
     /// `levelTolerance` keeps the old gain, so this gain is then the old gain.
     case leveled(LUFS, Gain)
     /// No block passes the gates. The clip keeps its gain.
@@ -42,8 +42,8 @@ public struct LevelReport: Hashable, Sendable {
         }
     }
 
-    /// True when no clip changed, none is at the limit, and each has a measurement: each clip is at
-    /// the target level.
+    /// True when no clip changed, none is at the limit, and each has a measurement: each clip
+    /// already has its Auto Level gain.
     public var isEmpty: Bool { changed == 0 && atLimit == 0 && unmeasured == 0 }
 
     init(changed: Int, atLimit: Int, unmeasured: Int) {
@@ -60,17 +60,19 @@ let levelTolerance = 0.05
 
 /// Gives each clip of `clips` the gain `clipTarget - measured`, clamped to ±20 dB (decisions
 /// 0008 and 0031). A clip keeps its gain when the new gain differs by less than
-/// `levelTolerance` dB. It ignores an ID that is not in `session`.
-/// - `.eachClip` measures each clip without its gain.
-/// - `.equallyPerTrack` measures each clip with its gain, joins the blocks of the clips of one
-///   track, and adds one delta to the gain of each measured clip of that track.
+/// `levelTolerance` dB. It ignores an ID that is not in `session`. It measures each clip with its
+/// ride, with and without its envelope, and levels the louder reading, so a duck never raises the
+/// gain.
+/// - `.eachClip` levels the reading of each clip without its gain.
+/// - `.equallyPerTrack` adds its gain to the reading of each clip, joins the blocks of the clips of
+///   one track, and adds one delta to the gain of each measured clip of that track.
 /// A clip with no measurement, a missing file, or a read fault keeps its gain. It never throws.
 /// It reads the files of all clips in parallel and blocks until the end, so never call it on the
 /// main actor or on a real-time thread.
 ///
 /// `progress` gets the frames done over the frames of all clips (decision 0049). It runs on the
 /// threads of the clips, after the lock opens, so a value can come after a larger one: the caller
-/// keeps the largest. Each iteration reads `isCancelled` first, and `clipLoudness` reads
+/// keeps the largest. Each iteration reads `isCancelled` first, and `clipReadings` reads
 /// it before each block. A cancel leaves the other clips unmeasured, so the result is not a level:
 /// the caller reads its flag again after the return and keeps nothing.
 public func autoLevel(
@@ -99,10 +101,12 @@ public func autoLevel(
         }
         // A throw is a cancel or no free descriptor: the clip has no entry and no more progress.
         guard
-            let (value, fault) = try? clipLoudness(
-                clip, in: session, package: package, progress: step, isCancelled: isCancelled)
+            let (heard, ridden, fault) = try? clipReadings(
+                clip, in: session, package: package, progress: step, isCancelled: isCancelled,
+                read: { try $0.read(into: $1, frameCount: $2) })
         else { return }
         if fault != .missing, fault != .unreadable {
+            let value = louder(heard, ridden)
             let loudness = mode == .eachClip ? value : value.withGain(clip.gain)
             state.withLock { $0.measured[clip.id] = loudness }
         }
@@ -142,4 +146,11 @@ public func autoLevel(
     // Each clip is in `session`, so the edit cannot throw.
     try? leveled.setGains(gains)
     return (leveled, levels)
+}
+
+/// The reading with the louder gated value. A reading with no gated block loses; `a` wins a tie.
+private func louder(_ a: Loudness, _ b: Loudness) -> Loudness {
+    guard let bValue = b.integrated else { return a }
+    guard let aValue = a.integrated else { return b }
+    return bValue > aValue ? b : a
 }

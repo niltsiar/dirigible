@@ -37,6 +37,26 @@ struct LayerLoudnessTests {
         try #require(try clipLoudness(clip, in: session, package: package.url).loudness.integrated).value
     }
 
+    /// File `f` of `seconds` at `dBFS`, and stereo track `t1` with clip `c` of the whole file: gain 0
+    /// and `envelope`.
+    static func wholeClip(seconds: Int, dBFS: Double, envelope: GainEnvelope) throws -> MixPackage {
+        let package = try MixPackage()
+        try package.addFile("f", channels: tone([(Double(seconds), dBFS)]))
+        try package.addTrack(
+            "t1", layout: .stereo, clip: "c", file: "f", start: 0, offset: 0, length: Frames(seconds * 48_000),
+            envelope: envelope)
+        return package
+    }
+
+    /// The LUFS of a `.leveled` level. Records an issue and gives nil for another level.
+    static func leveled(
+        _ level: ClipLevel?, _ label: String, sourceLocation: SourceLocation = #_sourceLocation
+    ) -> Double? {
+        if case .leveled(let lufs, _) = level { return lufs.value }
+        Issue.record("\(label): \(String(describing: level)), not leveled", sourceLocation: sourceLocation)
+        return nil
+    }
+
     /// The reading of clip `id` of `package` with no envelope point and no ride point.
     static func plain(_ id: ClipID, _ package: MixPackage) throws -> Double {
         var clip = try #require(package.session.clip(id)?.clip)
@@ -143,5 +163,60 @@ struct LayerLoudnessTests {
         AutoLevelTests.expectGain(first, "p2", -16 - plain + 4, "piece 2")
         try Self.expectHeard("p1", in: first, package, -16, "piece 1 after the level")
         try Self.expectHeard("p2", in: first, package, -16, "piece 2 after the level")
+    }
+
+    /// C7 (a) and (b), and C9 for (a): (a) a duck of -16 dB on the last 48 s of a 60 s clip at -24
+    /// dBFS, (b) the clip of C1 cut to -96 dB. Each gets the gain of the clip with no envelope.
+    /// Wrong: for (a) a gain 6.60 dB more and a levelled reading 6.60 LU under plain, for (b)
+    /// `.noMeasurement`.
+    @Test func autoLevelKeepsADuckAsACut() throws {
+        let ducked = try Self.wholeClip(seconds: 60, dBFS: -24, envelope: Self.layer([(575_999, 0), (576_000, -16)]))
+        let plain = try Self.plain("c", ducked)
+        let (first, levels) = autoLevel(["c"], .eachClip, of: ducked.session, in: ducked.url)
+        AutoLevelTests.expectGain(first, "c", -16 - plain, "ducked clip")
+        if let reading = Self.leveled(levels["c"], "ducked clip") {
+            Self.expectNear(reading, plain, tolerance: 0.1, "ducked clip, the levelled reading")
+        }
+        Self.expectSecondLevelChangesNothing(["c"], .eachClip, first, ducked, "ducked clip")
+
+        let cut = try Self.package(envelope: Self.layer([(0, -96)]))
+        let cutPlain = try Self.plain("c1", cut)
+        let (session, cutLevels) = autoLevel(["c1"], .eachClip, of: cut.session, in: cut.url)
+        _ = Self.leveled(cutLevels["c1"], "clip cut to -96 dB")
+        AutoLevelTests.expectGain(session, "c1", -16 - cutPlain, "clip cut to -96 dB")
+    }
+
+    /// C7 (c): on track `t1`, clip `c` of a file at -30 dBFS lifted +6 dB, then clip B of a second
+    /// file at -30 dBFS ducked -6 dB. `.equallyPerTrack` gives the delta of the same track with no
+    /// duck on B: -16 minus plain minus 3.96. Wrong delta: 0.70 dB more (the max of two track unions).
+    @Test func autoLevelPerTrackKeepsADuckInItsClip() throws {
+        var deltas: [Double] = []
+        for duck in [try Self.layer([(0, -6)]), GainEnvelope.empty] {
+            let package = try Self.wholeClip(seconds: 10, dBFS: -30, envelope: Self.layer([(0, 6)]))
+            try package.addFile("g", channels: tone([(10, -30)]))
+            try package.session.place(
+                Clip(id: "B", file: "g", start: 480_000, offset: 0, length: 480_000, envelope: duck), on: "t1")
+            let plain = try Self.plain("c", package)
+            let first = autoLevel(["c", "B"], .equallyPerTrack, of: package.session, in: package.url).session
+            let label = "duck points \(duck.points.count)"
+            AutoLevelTests.expectGain(first, "c", -16 - plain - 3.96, "A, \(label)")
+            AutoLevelTests.expectGain(first, "B", -16 - plain - 3.96, "B, \(label)")
+            deltas.append(try #require(first.clip("B")?.clip.gain.dB))
+        }
+        Self.expectNear(deltas[0], deltas[1], tolerance: 0.1, "delta with the duck on B against no duck")
+    }
+
+    /// C15: a whole-clip envelope cut of -6 dB stays. The gain is -16 minus plain, the levelled
+    /// reading is plain, and the clip reads -22 LUFS after the level. Wrong: a gain 6.00 dB more,
+    /// and then the clip reads -16.
+    @Test func autoLevelKeepsAWholeClipCut() throws {
+        let package = try Self.wholeClip(seconds: 10, dBFS: -24, envelope: Self.layer([(0, -6)]))
+        let plain = try Self.plain("c", package)
+        let (first, levels) = autoLevel(["c"], .eachClip, of: package.session, in: package.url)
+        AutoLevelTests.expectGain(first, "c", -16 - plain, "cut clip")
+        if let reading = Self.leveled(levels["c"], "cut clip") {
+            Self.expectNear(reading, plain, tolerance: 0.1, "cut clip, the levelled reading")
+        }
+        try Self.expectHeard("c", in: first, package, -22, "cut clip after the level")
     }
 }

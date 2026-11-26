@@ -693,7 +693,7 @@
 "announce.unused.moved" = "Moved %lld files to the Trash (%@).";
 "announce.unused.moved.one" = "Moved 1 file to the Trash (%@).";
 "banner.unused.failed" = "Couldn't move %@ to the Trash.";
-"banner.level.none" = "The clips are already at the target level.";
+"banner.level.none" = "Each clip already has its Auto Level gain.";
 "banner.level.volume" = "Set the clip gain to change a clip level.";
 "banner.level.limit" = "Check that the %lld clips at the 20 dB limit have speech.";
 "banner.level.limit.one" = "Check that the clip at the 20 dB limit has speech.";

@@ -693,7 +693,7 @@
 "announce.unused.moved" = "Se movieron %lld archivos a la Papelera (%@).";
 "announce.unused.moved.one" = "Se movió 1 archivo a la Papelera (%@).";
 "banner.unused.failed" = "No se pudo mover %@ a la Papelera.";
-"banner.level.none" = "Los clips ya están en el nivel objetivo.";
+"banner.level.none" = "Cada clip ya tiene su ganancia del nivelado automático.";
 "banner.level.volume" = "Ajusta la ganancia del clip para cambiar su nivel.";
 "banner.level.limit" = "Comprueba que los %lld clips en el límite de 20 dB tienen voz.";
 "banner.level.limit.one" = "Comprueba que el clip en el límite de 20 dB tiene voz.";

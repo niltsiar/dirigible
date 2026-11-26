@@ -147,8 +147,8 @@ let audioTools = [
     Tool(
         "loudness",
         "Show the integrated loudness of each clip, the text of dirigible loudness: one line for each clip, the "
-            + "clip ID, a tab, and the BS.1770 loudness with the clip gain, \"none\", \"missing\", or \"unreadable\". "
-            + "It writes nothing. A cancel stops the measure.",
+            + "clip ID, a tab, and the BS.1770 loudness with the clip gain, the envelope, and the ride, \"none\", "
+            + "\"missing\", or \"unreadable\". It writes nothing. A cancel stops the measure. " + EditRules.levelNote,
         [loudnessClips], saves: false, batch: .alone
     ) { a throws(ToolError) in .loudness(clips: try a[loudnessClips] ?? []) }.hinted(.readOnly),
     Tool(
@@ -230,7 +230,7 @@ let audioTools = [
         "Set the gain of each clip to the loudness target of its track layout, as dirigible level: -16 LUFS for a "
             + "stereo track and -19 LUFS for a mono track, within -20...20 dB. The text is one line for each clip, "
             + "the clip ID, a tab, and the new gain, \"none\", or \"unreadable\", then the report line. A level that "
-            + "changes no gain writes nothing." + editCancelNote("no gain changes"),
+            + "changes no gain writes nothing. " + EditRules.levelNote + editCancelNote("no gain changes"),
         [chosenClips, perTrack], batch: .alone
     ) { a throws(ToolError) in .level(LevelWork(clips: try a[chosenClips] ?? [], perTrack: try a[perTrack])) },
     Tool(

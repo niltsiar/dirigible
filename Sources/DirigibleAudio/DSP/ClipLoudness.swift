@@ -1,8 +1,10 @@
 import AVFoundation
+import Accelerate
 import DirigibleCore
 
-/// The loudness of the frames `offset ..< offset + length` of the file of a clip, without the
-/// clip gain. It opens the file with `openMedia` and reads 65 536 frames at a time.
+/// The loudness of the frames `offset ..< offset + length` of the file of a clip with its envelope
+/// and its ride, as the mix plays them, without the clip gain. It opens the file with `openMedia`
+/// and reads 65 536 frames at a time.
 /// - `.missing` and `.unreadable` give an empty `Loudness` and the fault.
 /// - `.short` gives the loudness of the clip frames inside the file and the fault.
 /// - A rate that the meter refuses gives an empty `Loudness` and no fault.
@@ -51,19 +53,20 @@ func clipLoudness(
 ) throws(POSIXError) -> (loudness: Loudness, fault: MediaFault?) {
     let (meter, fault) = try meterRead(
         clip.file, frames: clip.offset..<(clip.offset + clip.length), in: session, package: package, keepsSteps: false,
-        progress: progress, isCancelled: isCancelled, read: read)
+        layers: [clip.envelope, clip.ride], progress: progress, isCancelled: isCancelled, read: read)
     return (meter?.result() ?? Loudness(blocks: []), fault)
 }
 
 /// The frames `frames` of the pool file `file` through one new `LoudnessMeter`, in blocks of
-/// 65 536 frames: the block read of `clipLoudness`. The meter is nil for a missing file, a file
+/// 65 536 frames: the block read of `clipLoudness`. Each block gets the gain of `layers` at its
+/// file frames before the meter (decision 0060). The meter is nil for a missing file, a file
 /// that does not open, a failed read, and (with no fault) a rate that the meter refuses. A short
 /// file gives the meter of its frames inside `frames` and `.short`; a NaN or an infinity gives
 /// the meter and `.unreadable`. The throws and `progress` (the frames done) are those of
 /// `clipLoudness`.
 func meterRead(
     _ file: FileID, frames: Range<Frames>, in session: Session, package: URL, keepsSteps: Bool,
-    progress: (Int) -> Void, isCancelled: () -> Bool,
+    layers: [GainEnvelope] = [], progress: (Int) -> Void, isCancelled: () -> Bool,
     read: (AVAudioFile, AVAudioPCMBuffer, AVAudioFrameCount) throws -> Void
 ) throws(POSIXError) -> (meter: LoudnessMeter?, fault: MediaFault?) {
     guard let entry = session.files[file] else { return (nil, .missing) }
@@ -73,6 +76,13 @@ func meterRead(
     else { return (nil, nil) }
     guard let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 65_536) else {
         return (nil, .unreadable)
+    }
+    let scales = layers.contains { !$0.isEmpty }
+    let factors = UnsafeMutableBufferPointer<Float>.allocate(capacity: scales ? 65_536 : 0)
+    let scratch = UnsafeMutableBufferPointer<Float>.allocate(capacity: scales ? 65_536 : 0)
+    defer {
+        factors.deallocate()
+        scratch.deallocate()
     }
     // A short file ends the range at its last frame.
     let end = min(frames.upperBound.count, Int(audio.length))
@@ -85,6 +95,14 @@ func meterRead(
         }
         // No frames before the end: stop, so that the loop cannot run forever.
         guard buffer.frameLength > 0 else { return (nil, .unreadable) }
+        if scales, let channels = buffer.floatChannelData {
+            let count = Int(buffer.frameLength)
+            let block = UnsafeMutableBufferPointer(rebasing: factors[..<count])
+            envelopeFactors(layers, from: Frames(position), decibels: 0, into: block, scratch: scratch)
+            for channel in 0..<Int(buffer.format.channelCount) {
+                vDSP_vmul(channels[channel], 1, factors.baseAddress!, 1, channels[channel], 1, vDSP_Length(count))
+            }
+        }
         meter.feed(buffer)
         position += Int(buffer.frameLength)
         progress(position - frames.lowerBound.count)

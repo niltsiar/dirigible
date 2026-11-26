@@ -693,7 +693,7 @@
 "announce.unused.moved" = "%lld bestanden naar de prullenmand verplaatst (%@).";
 "announce.unused.moved.one" = "1 bestand naar de prullenmand verplaatst (%@).";
 "banner.unused.failed" = "%@ kon niet naar de prullenmand worden verplaatst.";
-"banner.level.none" = "De clips staan al op het doelniveau.";
+"banner.level.none" = "Elke clip heeft al zijn versterking van 'Automatische niveaus'.";
 "banner.level.volume" = "Stel de clipversterking in om het niveau van een clip te wijzigen.";
 "banner.level.limit" = "Controleer of de %lld clips op de limiet van 20 dB spraak bevatten.";
 "banner.level.limit.one" = "Controleer of de clip op de limiet van 20 dB spraak bevat.";

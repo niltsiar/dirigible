@@ -37,7 +37,8 @@ struct MCPLevelToolTests {
         let before = try package.xml()
         let second = try await mcp([toolCall(1, "level", ["package": package.path, "clips": ["loud"]])])
         #expect(
-            toolResult(answer(second, id: 1)) == ("loud\t+7.0 dB\nNo change: the clips are at the target level.", false)
+            toolResult(answer(second, id: 1))
+                == ("loud\t+7.0 dB\nNo change: each clip already has its Auto Level gain.", false)
         )
         #expect(try package.xml() == before, "a level with no change wrote session.xml")
     }

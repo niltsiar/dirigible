@@ -64,7 +64,7 @@ package struct LevelWork: Sendable {
 
     /// The report line: the banner text of the app without its head and the track volume sentence.
     package static func text(of report: LevelReport) -> String {
-        guard !report.isEmpty else { return "No change: the clips are at the target level." }
+        guard !report.isEmpty else { return "No change: each clip already has its Auto Level gain." }
         var text = "Clips changed: \(report.changed)."
         if report.atLimit > 0 { text += " Clips at the 20 dB limit: \(report.atLimit). Check that they have speech." }
         if report.unmeasured > 0 {

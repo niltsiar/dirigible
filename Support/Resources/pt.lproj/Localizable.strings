@@ -693,7 +693,7 @@
 "announce.unused.moved" = "%lld arquivos movidos para o Lixo (%@).";
 "announce.unused.moved.one" = "1 arquivo movido para o Lixo (%@).";
 "banner.unused.failed" = "Não foi possível mover %@ para o Lixo.";
-"banner.level.none" = "Os clipes já estão no nível alvo.";
+"banner.level.none" = "Cada clipe já tem o ganho do “Nivelamento Automático”.";
 "banner.level.volume" = "Ajuste o ganho do clipe para mudar o nível de um clipe.";
 "banner.level.limit" = "Verifique se os %lld clipes no limite de 20 dB têm fala.";
 "banner.level.limit.one" = "Verifique se o clipe no limite de 20 dB tem fala.";

@@ -551,13 +551,13 @@ When the selection has no clip, the command beeps and changes nothing. The comma
 
 After each command, VoiceOver reads how many clips changed, for example "Changed 3 clips." The lanes show the new gains, so a plain change opens no banner. A banner opens in these cases, and VoiceOver reads it:
 
-- When no clip changed, because each clip is at the target level already: the banner says so, and that the track volume does not change the clip gain.
+- When no clip changed, because each clip already has its Auto Level gain: the banner says so, and that the track volume does not change the clip gain. A clip with a duck or a range gain cut keeps the cut, so it reads under the target after a level.
 - When a clip is at the 20 dB limit, also after a second command: a warning banner tells you to check that those clips have speech.
 - When a clip has no level to measure, for example silence: a warning banner says so. The clip keeps its gain.
 
 The banner goes after the next edit, the next take, or the next Auto Level.
 
-Auto Level changes the clip gain only. The envelope of a clip adds to the clip gain, so it keeps its shape. The track volume adds to the clip gain, and Auto Level does not change it.
+Auto Level changes the clip gain only. The envelope of a clip adds to the clip gain, so it keeps its shape. Auto Level measures the clip with its ride, with and without its gain points and a duck, and levels the louder reading, so a duck never raises the gain. The track volume adds to the clip gain, and Auto Level does not change it.
 
 ### Level a clip over time
 
@@ -1117,7 +1117,7 @@ swift run dirigible info Demo.dirigible
 
 `dirigible create Next.dirigible --template Show.dirigible` makes a new session from a template package, in place of `--sample-rate`. Use only one of the two options.
 
-`dirigible loudness Demo.dirigible` shows the integrated loudness of each clip in LUFS (ITU-R BS.1770), with the clip gain and without the envelope. `dirigible level Demo.dirigible` sets the gain of each clip as **Tools > Auto Level** does. Add `--per-track` for **Auto Level per Track**. It prints one line for each clip, then one report line on stderr, for example `Clips changed: 3.` or `No change: the clips are at the target level.` When no gain changes, it does not write the session.
+`dirigible loudness Demo.dirigible` shows the integrated loudness of each clip in LUFS (ITU-R BS.1770), with the clip gain, the envelope, and the ride. `dirigible level Demo.dirigible` sets the gain of each clip as **Tools > Auto Level** does. Add `--per-track` for **Auto Level per Track**. It prints one line for each clip, then one report line on stderr, for example `Clips changed: 3.` or `No change: each clip already has its Auto Level gain.` When no gain changes, it does not write the session.
 
 Three commands read the audio by time and write nothing. Each takes `--track` for some tracks, and the times are frames.
 

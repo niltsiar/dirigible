@@ -693,7 +693,7 @@
 "announce.unused.moved" = "%lld fichiers placés dans la corbeille (%@).";
 "announce.unused.moved.one" = "1 fichier placé dans la corbeille (%@).";
 "banner.unused.failed" = "Impossible de placer %@ dans la corbeille.";
-"banner.level.none" = "Les clips sont déjà au niveau cible.";
+"banner.level.none" = "Chaque clip a déjà son gain du nivellement automatique.";
 "banner.level.volume" = "Réglez le gain du clip pour changer le niveau d\U2019un clip.";
 "banner.level.limit" = "Vérifiez que les %lld clips à la limite de 20 dB contiennent de la parole.";
 "banner.level.limit.one" = "Vérifiez que le clip à la limite de 20 dB contient de la parole.";

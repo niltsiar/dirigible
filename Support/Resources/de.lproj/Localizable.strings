@@ -693,7 +693,7 @@
 "announce.unused.moved" = "%lld Dateien in den Papierkorb gelegt (%@).";
 "announce.unused.moved.one" = "1 Datei in den Papierkorb gelegt (%@).";
 "banner.unused.failed" = "%@ konnte nicht in den Papierkorb gelegt werden.";
-"banner.level.none" = "Die Clips haben bereits den Zielpegel.";
+"banner.level.none" = "Jeder Clip hat bereits seinen Pegel vom Auto-Pegel.";
 "banner.level.volume" = "Ändere die Verstärkung des Clips, um seinen Pegel zu ändern.";
 "banner.level.limit" = "Prüfe, ob die %lld Clips am Limit von 20 dB Sprache enthalten.";
 "banner.level.limit.one" = "Prüfe, ob der Clip am Limit von 20 dB Sprache enthält.";

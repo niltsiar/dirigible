@@ -29,6 +29,12 @@ package enum EditRules {
         + "role and one for the tracks with no role. The app shows the role as a color strip and a letter. "
         + "`info` (tool `session_info`) shows the role."
 
+    /// What Auto Level levels: the note of `level` and `loudness`, commands and tools (decision 0008).
+    package static let levelNote =
+        "Auto Level measures each clip with its ride, with and without its envelope, and levels the louder "
+        + "reading, so a duck never raises the gain. A clip with a duck or an envelope cut keeps the cut, "
+        + "so it reads under the target after a level."
+
     /// The line after `OK` in the reply of `track_role`. The command prints nothing.
     package static let roleReply = "The role is a label. It changes no sound."
 

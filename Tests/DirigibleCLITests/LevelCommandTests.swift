@@ -80,7 +80,8 @@ struct LevelCommandTests {
         #expect(
             second
                 == CLIResult(
-                    status: 0, stdout: "mono\t+7.0 dB\n", stderr: "No change: the clips are at the target level.\n"),
+                    status: 0, stdout: "mono\t+7.0 dB\n",
+                    stderr: "No change: each clip already has its Auto Level gain.\n"),
             "second level: \(second)")
     }
 

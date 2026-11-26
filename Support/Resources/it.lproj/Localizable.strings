@@ -693,7 +693,7 @@
 "announce.unused.moved" = "Spostati %lld file nel Cestino (%@).";
 "announce.unused.moved.one" = "Spostato 1 file nel Cestino (%@).";
 "banner.unused.failed" = "Impossibile spostare %@ nel Cestino.";
-"banner.level.none" = "I clip sono già al livello obiettivo.";
+"banner.level.none" = "Ogni clip ha già il guadagno del livellamento automatico.";
 "banner.level.volume" = "Imposta il guadagno del clip per cambiare il livello di un clip.";
 "banner.level.limit" = "Controlla che i %lld clip al limite di 20 dB contengano parlato.";
 "banner.level.limit.one" = "Controlla che il clip al limite di 20 dB contenga parlato.";

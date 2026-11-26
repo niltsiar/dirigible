@@ -65,6 +65,7 @@ package enum AgentManual {
         Recipe(
             phase: .produce, name: "check-levels", title: "Check the levels",
             summary: "Measure the loudness of each clip, level the session, and report the change. "
+                + "A clip with a duck or an envelope cut reads under the target after a level. "
                 + "For a speech clip whose level moves inside it, run `clip_level_over_time`.",
             steps: "run `loudness`, `level`, then `loudness` again; report each clip before and after."),
         Recipe(

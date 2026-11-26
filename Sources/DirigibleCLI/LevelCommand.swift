@@ -17,11 +17,11 @@ struct LevelCommand: ParsableCommand {
             With --per-track, the clips of one track get one change, so the gain differences between \
             them stay, unless a gain reaches the -20...20 dB limit. Then one report line on stderr: \
             the count of changed clips, of clips at the limit, and of clips with no level, or \
-            "No change: the clips are at the target level." A level that changes no gain does not \
-            write session.xml. Exit 1 when a clip ID is unknown. \
+            "No change: each clip already has its Auto Level gain." A level that changes no gain does \
+            not write session.xml. Exit 1 when a clip ID is unknown. \
             Exit 2 when the package cannot be read or written, is locked, or has a take that is not \
             finalized.
-            """)
+            """ + " " + EditRules.levelNote)
 
     @OptionGroup var package: PackageArgument
     @Argument(help: "The IDs of the clips to level. The default is every clip.") var clips: [String] = []

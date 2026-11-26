@@ -1,5 +1,5 @@
+import AVFoundation
 import DirigibleCore
-import Foundation
 import os
 
 /// How `autoLevel` measures a set of clips.
@@ -102,8 +102,7 @@ public func autoLevel(
         // A throw is a cancel or no free descriptor: the clip has no entry and no more progress.
         guard
             let (heard, ridden, fault) = try? clipReadings(
-                clip, in: session, package: package, progress: step, isCancelled: isCancelled,
-                read: { try $0.read(into: $1, frameCount: $2) })
+                clip, in: session, package: package, progress: step, isCancelled: isCancelled)
         else { return }
         if fault != .missing, fault != .unreadable {
             let value = louder(heard, ridden)
@@ -146,6 +145,23 @@ public func autoLevel(
     // Each clip is in `session`, so the edit cannot throw.
     try? leveled.setGains(gains)
     return (leveled, levels)
+}
+
+/// The two readings of `clip` without the clip gain, from one read of its frames, with the faults
+/// of `clipLoudness`: heard has the envelope and the ride, ridden has the ride and no envelope.
+/// With no envelope point, one meter gives both.
+private func clipReadings(
+    _ clip: Clip, in session: Session, package: URL, progress: (Int) -> Void, isCancelled: () -> Bool
+) throws(POSIXError) -> (heard: Loudness, ridden: Loudness, fault: MediaFault?) {
+    let heard = [clip.envelope, clip.ride]
+    let (meters, fault) = try meterRead(
+        clip.file, frames: clip.offset..<(clip.offset + clip.length), in: session, package: package, keepsSteps: false,
+        layers: clip.envelope.isEmpty ? [heard] : [heard, [clip.ride]], progress: progress,
+        isCancelled: isCancelled
+    ) { try $0.read(into: $1, frameCount: $2) }
+    let readings = meters?.map { $0.result() } ?? []
+    let first = readings.first ?? Loudness(blocks: [])
+    return (first, readings.last ?? first, fault)
 }
 
 /// The reading with the louder gated value. A reading with no gated block loses; `a` wins a tie.

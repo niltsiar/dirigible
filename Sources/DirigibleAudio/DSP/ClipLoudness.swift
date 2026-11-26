@@ -51,26 +51,10 @@ func clipLoudness(
     _ clip: Clip, in session: Session, package: URL, progress: (Int) -> Void = { _ in },
     isCancelled: () -> Bool = { false }, read: (AVAudioFile, AVAudioPCMBuffer, AVAudioFrameCount) throws -> Void
 ) throws(POSIXError) -> (loudness: Loudness, fault: MediaFault?) {
-    let (heard, _, fault) = try clipReadings(
-        clip, in: session, package: package, progress: progress, isCancelled: isCancelled, read: read)
-    return (heard, fault)
-}
-
-/// The two readings of `clip` without the clip gain, from one read of its frames, with the faults
-/// of `clipLoudness`: heard has the envelope and the ride, ridden has the ride and no envelope.
-/// With no envelope point, one meter gives both.
-func clipReadings(
-    _ clip: Clip, in session: Session, package: URL, progress: (Int) -> Void, isCancelled: () -> Bool,
-    read: (AVAudioFile, AVAudioPCMBuffer, AVAudioFrameCount) throws -> Void
-) throws(POSIXError) -> (heard: Loudness, ridden: Loudness, fault: MediaFault?) {
-    let heard = [clip.envelope, clip.ride]
     let (meters, fault) = try meterRead(
         clip.file, frames: clip.offset..<(clip.offset + clip.length), in: session, package: package, keepsSteps: false,
-        layers: clip.envelope.isEmpty ? [heard] : [heard, [clip.ride]], progress: progress,
-        isCancelled: isCancelled, read: read)
-    let readings = meters?.map { $0.result() } ?? []
-    let first = readings.first ?? Loudness(blocks: [])
-    return (first, readings.last ?? first, fault)
+        layers: [[clip.envelope, clip.ride]], progress: progress, isCancelled: isCancelled, read: read)
+    return (meters?.first?.result() ?? Loudness(blocks: []), fault)
 }
 
 /// The frames `frames` of the pool file `file` through one new `LoudnessMeter` for each list of
@@ -117,14 +101,16 @@ func meterRead(
         guard buffer.frameLength > 0 else { return (nil, .unreadable) }
         let count = Int(buffer.frameLength)
         for index in layers.indices {
-            guard scaling[index], let raw = buffer.floatChannelData, let out = scaled.floatChannelData else {
+            guard scaling[index] else {
                 meters[index].feed(buffer)
                 continue
             }
             let block = UnsafeMutableBufferPointer(rebasing: factors[..<count])
             envelopeFactors(layers[index], from: Frames(position), decibels: 0, into: block, scratch: scratch)
             for channel in 0..<Int(buffer.format.channelCount) {
-                vDSP_vmul(raw[channel], 1, factors.baseAddress!, 1, out[channel], 1, vDSP_Length(count))
+                vDSP_vmul(
+                    buffer.floatChannelData![channel], 1, factors.baseAddress!, 1, scaled.floatChannelData![channel], 1,
+                    vDSP_Length(count))
             }
             scaled.frameLength = buffer.frameLength
             meters[index].feed(scaled)

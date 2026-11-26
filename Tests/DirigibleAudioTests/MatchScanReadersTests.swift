@@ -6,8 +6,9 @@ import Testing
 
 /// Decision 0074: which readers of the mix hear the voice match. The duck scan, the silence scan,
 /// and the loudness read go through `MixReader`, so they hear it. Auto Level reads the file with
-/// the clip gain and the gain layers, not the mix, so it does not. The fixture is a 1 kHz tone at -35 dBFS on a track whose match
-/// cuts the 1 kHz band by 12 dB: the heard level falls under the -40 dBFS threshold.
+/// the gain layers, not the mix, so it does not. The fixture is a 1 kHz tone at -35 dBFS on a
+/// track whose match cuts the 1 kHz band by 12 dB: the heard level falls under the -40 dBFS
+/// threshold.
 struct MatchScanReadersTests {
     static let threshold = Gain(dB: -40)!
     static let frames: Frames = 192_000

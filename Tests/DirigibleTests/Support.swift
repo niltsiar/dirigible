@@ -78,7 +78,7 @@ private let flakeMonitorIsOn = ProcessInfo.processInfo.environment["DIRIGIBLE_FL
 final class TemporaryFolder {
     let url: URL
 
-    init(in parent: URL = FileManager.default.temporaryDirectory) throws {
+    init(in parent: URL = TestTemp.root) throws {
         url = parent.appending(path: "DirigibleTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }

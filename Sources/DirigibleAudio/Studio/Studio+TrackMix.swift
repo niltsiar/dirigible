@@ -1,7 +1,8 @@
 import DirigibleCore
 
-/// A change of the track mix (decision 0039): the one kind of edit that the app can make while a
-/// take records. It changes only the gain, the mute flag, or the solo flag of tracks.
+/// A change of the track mix (decision 0039): one of the two kinds of edit that the app can make
+/// while a take records, with a take marker (decision 0018 **Markers**). It changes only the gain,
+/// the mute flag, or the solo flag of tracks.
 public enum TrackMixChange: Hashable, Sendable {
     /// Each track gets its own gain: Raise, Lower, and Reset Track Volume, and a fader commit.
     case gains([TrackID: Gain])

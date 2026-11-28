@@ -772,6 +772,7 @@ Each track header has the buttons **M** (mute) and **S** (solo), after the arm b
 
 - Click **M** to mute a track. You do not hear a muted track, and the export does not have it. **M** is blue when it is on.
 - Click **S** to solo a track. While one or more tracks are soloed, you hear only the soloed tracks. **S** is yellow when it is on. A track that is muted and soloed stays muted.
+- On a track that records an app, for example a call, **M** and **S** do not change the live sound of the app: the app plays its own sound. They change only the play and the export of the recorded clips.
 - Option-click **M** or **S** to give all tracks the new state.
 - To mute or solo the selected tracks, choose **Track > Mute Track** (Shift-M) or **Track > Solo Track** (Shift-S). When one selected track is off, all selected tracks go on. Else all go off. With no selected track, the Mac beeps.
 - During play, you hear the change after at most 0.3 s, with a short crossfade and no click.

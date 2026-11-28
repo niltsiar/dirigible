@@ -316,7 +316,7 @@ import os
         await model.close()
     }
 
-    /// Code gate 1 item 4: a disabled fader (a take) takes no VoiceOver action.
+    /// Code gate 1 item 4: a disabled fader (a take start or a finalize) takes no VoiceOver action.
     @Test func aDisabledFaderTakesNoAccessibilityAction() async throws {
         let (model, studio) = try await model()
         let (window, view) = fader(model, studio)

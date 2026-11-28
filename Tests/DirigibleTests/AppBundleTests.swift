@@ -183,7 +183,7 @@ struct AppBundleTests {
         #expect(try run("/usr/bin/codesign", "-dv", helper).contains("Identifier=com.delineas.dirigible.cli"))
         #expect(try !run("/usr/bin/otool", "-L", helper).contains("@rpath/"))
 
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let folder = TestTemp.root.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder.appending(path: "bin"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let link = folder.appending(path: "bin/dirigible").path
@@ -230,7 +230,7 @@ struct AppBundleTests {
             FileManager.default.fileExists(atPath: resources.appending(path: "AppIcon.icns").path),
             "the bundle has AppIcon.icns")
 
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let folder = TestTemp.root.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let iconset = folder.appending(path: "x.iconset")

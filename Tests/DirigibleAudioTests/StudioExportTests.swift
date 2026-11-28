@@ -366,7 +366,7 @@ struct StudioExportYieldTests {
     /// The disk check ends only an export to the volume of the take (decision 0019).
     @Test func sameVolumeComparesTheDevices() throws {
         let folder = try TemporaryFolder()
-        #expect(sameVolume(folder.url, FileManager.default.temporaryDirectory))
+        #expect(sameVolume(folder.url, TestTemp.root))
         #expect(!sameVolume(folder.url, URL(filePath: "/dev")))
     }
 }

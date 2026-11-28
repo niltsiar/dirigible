@@ -114,7 +114,7 @@ struct AppFixture {
     private let urls: [String: URL]
 
     init() throws {
-        root = FileManager.default.temporaryDirectory.appending(path: "AppTapTests-\(UUID().uuidString)")
+        root = TestTemp.root.appending(path: "AppTapTests-\(UUID().uuidString)")
         let chrome = root.appending(path: "Google Chrome.app")
         let helper = chrome.appending(path: "Contents/Frameworks/Helpers/Google Chrome Helper.app")
         let teams = root.appending(path: "Microsoft Teams.app")

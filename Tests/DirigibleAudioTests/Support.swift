@@ -27,7 +27,7 @@ final class TemporaryFolder {
     let url: URL
 
     init() throws {
-        url = FileManager.default.temporaryDirectory.appending(path: "DirigibleAudioTests-\(UUID().uuidString)")
+        url = TestTemp.root.appending(path: "DirigibleAudioTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 

@@ -8,7 +8,7 @@ import Testing
 /// The ID3v2.3 tag of an MP3 export (decision 0045, criterion C5): AVFoundation reads each frame
 /// back, and the tag does not change the decoded length.
 struct ID3TagTests {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "ID3TagTests-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "ID3TagTests-\(UUID().uuidString)")
 
     /// An episode with each field: a non-ASCII title, and notes with LF, a tab, and over 127 bytes.
     static func fullEpisode() throws -> Episode {

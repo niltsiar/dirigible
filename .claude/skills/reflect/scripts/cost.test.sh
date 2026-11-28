@@ -522,7 +522,10 @@ code=$?
 # swift on PATH stands for the build and the test run.
 b="$tmp/bench-repo"
 mkdir -p "$b/scripts" "$b/Sources/App" "$b/Tests"
-cp "$bench" "${bench%/*}/bench-pairs.sh" "${bench%/*}/with-lock.sh" "${bench%/*}/lock-words.sh" "$b/scripts/"
+cp "$bench" "${bench%/*}/bench-pairs.sh" "${bench%/*}/sweep-test-temp.sh" "${bench%/*}/with-lock.sh" "${bench%/*}/lock-words.sh" "$b/scripts/"
+# bench.sh runs sweep-test-temp.sh: it sweeps folders of this test, not the real ones.
+export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
+mkdir -p "$SWEEP_USER_TEMP" "$SWEEP_SHORT_TEMP"
 printf '// swift-tools-version:6.0\n' > "$b/Package.swift"
 printf '{}\n' > "$b/Package.resolved"
 printf '@main\nstruct App {}\n' > "$b/Sources/App/App.swift"

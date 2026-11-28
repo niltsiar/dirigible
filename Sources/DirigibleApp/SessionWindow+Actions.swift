@@ -257,11 +257,12 @@ extension SessionWindow {
     }
 
     /// Applies a mix change as one edit, also while a take records. False when the studio refuses
-    /// it (no alert for a busy studio) or after a throw (with its alert).
-    @discardableResult func changeMix(_ change: TrackMixChange) -> Bool {
+    /// it (no alert for a busy studio) or after a throw (with its alert). `revision`: see
+    /// `Studio.changeMix(_:joining:)`.
+    @discardableResult func changeMix(_ change: TrackMixChange, joining revision: Int? = nil) -> Bool {
         guard let studio = mixStudio else { return false }
         do throws(StudioError) {
-            try studio.changeMix(change)
+            try studio.changeMix(change, joining: revision)
             return true
         } catch {
             alert = .refusing(error, in: studio.session)

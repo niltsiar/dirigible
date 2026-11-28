@@ -1,3 +1,4 @@
+import DirigibleAudio
 import DirigibleCore
 
 /// Mute or solo, the two flags of a track (decision 0039).
@@ -6,11 +7,8 @@ enum TrackFlag: CaseIterable {
 
     func isOn(_ track: Track) -> Bool { self == .muted ? track.isMuted : track.isSoloed }
 
-    func set(_ on: Bool, _ tracks: [TrackID], in session: inout Session) throws(SessionError) {
-        switch self {
-        case .muted: try session.setMuted(on, tracks: tracks)
-        case .soloed: try session.setSoloed(on, tracks: tracks)
-        }
+    func change(_ on: Bool, _ tracks: [TrackID]) -> TrackMixChange {
+        self == .muted ? .muted(on, tracks: tracks) : .soloed(on, tracks: tracks)
     }
 
     /// The VoiceOver label of the button of `name`: "Mute Host".
@@ -19,11 +17,10 @@ enum TrackFlag: CaseIterable {
 
 extension SessionWindow {
     /// The M or S button of a header row: one edit, so one undo entry and an autosave. With `all`
-    /// (Option-click) every track gets the new state. During a take it does nothing.
+    /// (Option-click) every track gets the new state. It also acts while a take records.
     func setFlag(_ flag: TrackFlag, _ on: Bool, track: TrackID, all: Bool) {
-        edit(ripple: false) { session throws(SessionError) in
-            try flag.set(on, all ? session.tracks.map(\.id) : [track], in: &session)
-        }
+        guard let studio else { return }
+        changeMix(flag.change(on, all ? studio.session.tracks.map(\.id) : [track]))
     }
 
     /// Track > Mute Track and Solo Track: the tracks of the range selection. When one of them is
@@ -33,6 +30,6 @@ extension SessionWindow {
         let tracks = timeline.selection.headerTracks(in: studio.session)
         guard !tracks.isEmpty else { return beep() }
         let on = tracks.contains { studio.session.track($0).map { !flag.isOn($0) } ?? false }
-        edit(ripple: false) { session throws(SessionError) in try flag.set(on, tracks, in: &session) }
+        changeMix(flag.change(on, tracks))
     }
 }

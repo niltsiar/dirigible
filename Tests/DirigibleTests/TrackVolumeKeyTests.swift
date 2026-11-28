@@ -82,17 +82,29 @@ import Testing
         await model.close()
     }
 
-    @Test func aTakeTurnsTheItemsOff() async throws {
+    /// C12: during a take the items act on the selected tracks, each in one edit; a take start and a
+    /// finalize turn them off.
+    @Test func theItemsActDuringATake() async throws {
         let (model, studio) = try await model()
-        model.timeline.selection = .range(Marks(tracks: ["t1"]))
+        model.timeline.selection = .range(Marks(tracks: ["t1", "t2"]))
+        try setGains(studio, [-6, 0, 0])
         studio.transport = .recording(take: 1)
         defer { studio.transport = .idle }
+        let revision = studio.sessionRevision
 
         #expect(
-            [TimelineCommand.raiseVolume, .lowerVolume, .resetVolume].allSatisfy { !model.isOn($0) },
-            "C12: the items are off during a take")
+            [TimelineCommand.raiseVolume, .lowerVolume, .resetVolume].allSatisfy { model.isOn($0) },
+            "C12: the items are on during a take")
         model.run(.raiseVolume)
-        #expect(gains(studio) == [0, 0, 0], "C12: no change during a take")
+        #expect(gains(studio) == [-5, 1, 0], "C12: Raise moves each track by its own step: \(gains(studio))")
+        model.run(.resetVolume)
+        #expect(gains(studio) == [0, 0, 0], "C12: Reset sets each track to 0 dB: \(gains(studio))")
+        #expect(studio.sessionRevision == revision + 2, "C12: one edit for each item")
+
+        studio.transport = .finalizing(take: 1)
+        #expect([TimelineCommand.raiseVolume, .lowerVolume, .resetVolume].allSatisfy { !model.isOn($0) })
+        model.run(.raiseVolume)
+        #expect(gains(studio) == [0, 0, 0], "C12: no change in a finalize")
         await model.close()
     }
 

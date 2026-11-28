@@ -63,12 +63,11 @@ import Testing
         await model.close()
     }
 
-    /// During a take a click on R, M, or S changes nothing: the on boxes keep full opacity, but
-    /// the buttons take no click. The click also does not go to the row, so the track selection
-    /// stays.
-    @Test func aClickDuringATakeChangesNothing() async throws {
+    /// During a take a click on M or S toggles the flag and makes one edit, and a click on R changes
+    /// nothing. No click goes to the row, so the track selection stays.
+    @Test func aClickDuringATakeTogglesMAndSOnly() async throws {
         let (model, studio, window, view) = try await open()
-        // The rows take a transport change at a later run-loop turn: each row reads `canEdit`.
+        // The rows take a transport change at a later run-loop turn: each row reads `canMix`.
         func setTransport(_ transport: Studio.Transport) async {
             let runs = model.headerRuns.rows
             studio.transport = transport
@@ -78,15 +77,20 @@ import Testing
             }
         }
         await setTransport(.recording(take: 1))
-        try #require(!model.canEdit, "the take disables the buttons")
+        try #require(model.canMix && !model.canEdit, "the take keeps the mix on and the edits off")
 
         model.timeline.selection = .none
-        for box in [0, 2, 3] {
-            try clickPoint(try headerBoxPoint(box, row: 1, in: view), in: window)
-            try clickPoint(try headerBoxPoint(box, row: 1, in: view), in: window, flags: .shift)
-        }
+        try clickPoint(try headerBoxPoint(0, row: 1, in: view), in: window)
+        try clickPoint(try headerBoxPoint(0, row: 1, in: view), in: window, flags: .shift)
+        #expect(model.armed == ["t1"], "R changes nothing during a take: \(model.armed)")
+        #expect(flags(studio) == ["--", "--"], "R made no flag: \(flags(studio))")
 
-        #expect(model.armed == ["t1"] && flags(studio) == ["--", "--"], "no change: \(model.armed) \(flags(studio))")
+        try clickPoint(try flagPoint(.muted, row: 1, in: view), in: window)
+        #expect(flags(studio) == ["--", "M-"], "M of t2 is on during the take")
+        try clickPoint(try flagPoint(.soloed, row: 0, in: view), in: window)
+        #expect(flags(studio) == ["-S", "M-"], "S of t1 is on during the take")
+        try clickPoint(try flagPoint(.muted, row: 1, in: view), in: window)
+        #expect(flags(studio) == ["-S", "--"], "a click on an on M turns it off")
         #expect(model.timeline.selection == .none, "the row did not get the click: \(model.timeline.selection)")
         // Control: a click on the row padding, left of the arm box, selects the track during a take.
         let arm = try headerBoxPoint(0, row: 1, in: view)

@@ -5,8 +5,8 @@ import DirigibleTimeline
 /// The track volume (F94): the fader of a header row, its VoiceOver actions, and the Track menu
 /// items. The volume is the track gain in the mix, not a recording level.
 extension SessionWindow {
-    /// A fader drag step: the Player plays `dB` with no edit and no autosave. During a take or with
-    /// no play it does nothing.
+    /// A fader drag step: the monitor and the Player play `dB` with no edit and no autosave. It
+    /// acts when `canMix` is true.
     func previewVolume(_ dB: Double, track: TrackID) {
         guard let gain = Gain(dB: dB) else { return }
         try? studio?.previewGain(gain, track: track)
@@ -20,8 +20,7 @@ extension SessionWindow {
         defer { studio?.endPreview() }
         guard let studio, let gain = Gain(dB: dB) else { return false }
         let changed = studio.session.track(track).map { $0.gain != gain } ?? false
-        return changed
-            && edit(ripple: false, { session throws(SessionError) in try session.setGain(gain, track: track) }) != nil
+        return changed && changeMix(.gains([track: gain]))
     }
 
     /// Track > Raise, Lower, and Reset Track Volume: the tracks of the range selection, in one edit.
@@ -53,20 +52,19 @@ extension SessionWindow {
 
     /// Sets each of `tracks` to `gain` in one edit: the fader reset and a VoiceOver set value.
     func setVolume(_ gain: Gain, tracks: [TrackID]) {
-        edit(ripple: false) { session throws(SessionError) in
-            for track in tracks { try session.setGain(gain, track: track) }
-        }
+        changeMix(.gains(Dictionary(tracks.map { ($0, gain) }, uniquingKeysWith: { first, _ in first })))
     }
 
     /// Moves each of `tracks` by `delta` dB from its own value, in one edit. A step stops at the
     /// end of the fader travel; a stored value outside it does not move further out.
     func stepVolume(by delta: Double, tracks: [TrackID]) {
-        edit(ripple: false) { session throws(SessionError) in
-            for track in tracks {
-                guard let dB = session.track(track)?.gain.dB, let gain = Gain(dB: FaderScale.step(dB, by: delta))
-                else { continue }
-                try session.setGain(gain, track: track)
+        guard let session = studio?.session else { return }
+        var gains: [TrackID: Gain] = [:]
+        for track in tracks {
+            if let dB = session.track(track)?.gain.dB, let gain = Gain(dB: FaderScale.step(dB, by: delta)) {
+                gains[track] = gain
             }
         }
+        changeMix(.gains(gains))
     }
 }

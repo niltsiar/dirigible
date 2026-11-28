@@ -6,7 +6,10 @@
 # A folder is live only while the process that made it runs: its pid has a process, and that
 # process started at or before the birth time of the folder (`ps -o lstart=` against `stat -f %B`,
 # the pid-plus-start-time rule of .githooks/pre-commit). A reused pid is dead for a folder that is
-# older than its process. A dead folder gets `chflags -R nouchg` and `chmod -R u+rwx` first, because
+# older than its process. ps and date run with LC_ALL=C TZ=UTC0, as pstart of scripts/with-lock.sh
+# does, so the start time parses under any LANG or TZ. A folder is dead only when ps finds no
+# process (exit 1, no output) or the start time is after the birth; any other failure of ps, date,
+# or stat keeps the folder. A dead folder gets `chflags -R nouchg` and `chmod -R u+rwx` first, because
 # a test that a kill ended can leave a flag or a mode that stops rm. A symlink is no folder.
 # Prints "sweep-test-temp: removed <name>" or "sweep-test-temp: cannot remove <name>" for each dead
 # folder. The exit is 0 whatever happens, so a test run never stops on a sweep.
@@ -17,11 +20,13 @@
 set -uo pipefail
 
 live() {
-    local start
-    read -r start <<<"$(ps -o lstart= -p "$1" 2>/dev/null)"
-    [[ -n "$start" ]] || return 1
-    start="$(date -j -f '%a %b %e %T %Y' "$start" +%s 2>/dev/null)" || return 1
-    [[ "$start" -le "$(stat -f %B "$2")" ]]
+    local out status=0 start birth
+    out="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null)" || status=$?
+    [[ $status -eq 1 && -z "$out" ]] && return 1
+    read -r start <<<"$out"
+    start="$(LC_ALL=C TZ=UTC0 date -j -f '%a %b %e %T %Y' "$start" +%s 2>/dev/null)" || return 0
+    birth="$(stat -f %B "$2" 2>/dev/null)" || return 0
+    [[ "$start" -le "$birth" ]]
 }
 
 sweep() {

@@ -57,10 +57,10 @@ struct StudioListenMixTests {
         return monitor
     }
 
-    /// One push and one pull of 512 frames: the last left and right frame.
-    func level(of monitor: Monitor) -> (left: Float, right: Float) {
+    /// One push and one pull of 512 frames, with `input` on channel 1: the last left and right frame.
+    func level(of monitor: Monitor, input: Float = 0.5) -> (left: Float, right: Float) {
         let signal = DeviceSignal(
-            channels: [[Float](repeating: 0.5, count: 512), [Float](repeating: 0.25, count: 512)], layout: [2])
+            channels: [[Float](repeating: input, count: 512), [Float](repeating: 0.25, count: 512)], layout: [2])
         sendListen(signal, 0..<512, to: monitor.input)
         var played = Played()
         played.pull(monitor.input.ring, frames: 512)
@@ -69,9 +69,9 @@ struct StudioListenMixTests {
 
     /// Waits until the monitor plays `expected` within 1e-4 in both channels. The first push
     /// after a change ends past the 5 ms ramp.
-    func untilLevel(_ monitor: Monitor, _ expected: Float, _ message: String) async {
+    func untilLevel(_ monitor: Monitor, _ expected: Float, input: Float = 0.5, _ message: String) async {
         await until(limit: .seconds(5), message) {
-            let played = level(of: monitor)
+            let played = level(of: monitor, input: input)
             return abs(played.left - expected) < 1e-4 && abs(played.right - expected) < 1e-4
         }
     }
@@ -154,6 +154,18 @@ struct StudioListenMixTests {
             await untilLevel(monitor, 0.5, "C2: \(start) the end of a drag with no change plays the session gain")
             await studio.settle()
         }
+    }
+
+    /// Code gate 1 item 1: a stored gain above the fader top (`dirigible track gain` takes up to
+    /// +96 dB) plays at the fader top, +20 dB. An input of 0.04 plays 0.4 there, under full scale
+    /// and apart from the 0.5 frames that the ring still has from `openMonitor`.
+    @Test func aGainAboveTheFaderTopPlaysAtTheFaderTop() async throws {
+        let monitor = try await openMonitor(.stopped)
+        try gain(40, monitor.studio)
+        await untilLevel(monitor, 0.4, input: 0.04, "C1: a track at +40 dB plays at +20 dB")
+        let steady = (0..<4).map { _ in level(of: monitor, input: 0.04).left }
+        #expect(steady.allSatisfy { abs($0 - 0.4) < 1e-4 }, "C1: +40 dB plays \(steady), not 0.4")
+        await monitor.studio.settle()
     }
 
     @Test func theSpeakerGuardWinsOverTheGain() async throws {

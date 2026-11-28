@@ -101,6 +101,20 @@ struct ListenRingMixTests {
         }
     }
 
+    /// Code gate 1 item 1: a stereo track at +20 dB on a full-scale input plays at full scale in
+    /// each channel, never above.
+    @Test func theSumStaysWithinFullScale() {
+        let signal = DeviceSignal(
+            channels: [[Float](repeating: 1, count: 512), [Float](repeating: -1, count: 512)], layout: [1, 1])
+        var run = MixRun(signal: signal)
+        defer { run.ring.deallocate() }
+        run.ring.setMix([Self.track("t1", .stereo(1, 2), 10)])
+        run.run(8)
+        let peak = (run.played.left + run.played.right).map(abs).max() ?? 0
+        #expect(peak <= 1, "C1: the monitor plays a peak of \(peak), over full scale")
+        #expect(run.level.left == 1 && run.level.right == -1, "C1: +20 dB plays \(run.level), not (1, -1)")
+    }
+
     /// The change of t1 from 0 dB to -12 dB, and to a mute, with pushes of `block` frames: the
     /// level moves linearly over 240 frames, and frame 240 after the change is at the new level.
     func expectRamps(block: Int) {

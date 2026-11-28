@@ -218,16 +218,21 @@ struct ListenRingTests {
         #expect(secondPlays, "A4: the second ring plays its device")
     }
 
+    /// The divisor of a sample that is its frame number: exact in Float, and under full scale, which
+    /// the push clips to, up to 2^22 frames.
+    static let frameScale: Float = 4_194_304
+
     /// A2 ring part: a frame waits in the ring at most the target plus one pull, with the target
     /// from the sizes (512 frames plus 2 ms at 48 kHz). The value of each input frame is its
-    /// number, so each output frame says how many frames came after it before its pull.
+    /// number over `frameScale`, so each output frame says how many frames came after it before
+    /// its pull.
     /// A slow test: 5.5 s alone in a debug build, over the 5 s of a fast test.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func theRingAddsAtMostItsTarget() {
         let ring = listenRing([.mono(1)])
         defer { ring.deallocate() }
         let target = 512 + 96
-        let ramp = DeviceSignal(channels: [(1...2_880_000).map(Float.init)], layout: [1])  // 60 s
+        let ramp = DeviceSignal(channels: [(1...2_880_000).map { Float($0) / Self.frameScale }], layout: [1])  // 60 s
         var played = Played()
         var longest = 0
         var gaps = 0
@@ -237,7 +242,7 @@ struct ListenRingTests {
             played.pull(ring, frames: 512)
             guard played.left[0] != 0 else { continue }
             for value in played.left {
-                if value == 0 { gaps += 1 } else { longest = max(longest, start + 512 - Int(value)) }
+                if value == 0 { gaps += 1 } else { longest = max(longest, start + 512 - Int(value * Self.frameScale)) }
             }
         }
         #expect(longest <= target + 512, "A2: a frame waits at most the target plus one pull (\(longest))")
@@ -264,7 +269,7 @@ struct ListenRingTests {
     @Test func aFullRingDropsThePush() {
         let ring = listenRing([.mono(1)])
         defer { ring.deallocate() }
-        let ramp = DeviceSignal(channels: [(1...33_280).map(Float.init)], layout: [1])
+        let ramp = DeviceSignal(channels: [(1...33_280).map { Float($0) / Self.frameScale }], layout: [1])
         for start in stride(from: 0, to: 64 * 512, by: 512) {
             withPaddedList(ramp, start..<start + 512) { ring.push($0) }
         }
@@ -273,7 +278,7 @@ struct ListenRingTests {
         #expect(ring.droppedPushes == 1, "G4: a full ring drops the push")
         var played = Played()
         played.pull(ring, frames: 512)
-        #expect(played.left.last == Float(32_768 - 608), "G4: the kept frames stay in order")
+        #expect(played.left.last == Float(32_768 - 608) / Self.frameScale, "G4: the kept frames stay in order")
     }
 
     /// A10 core: with the speaker flag true, the render writes zeros.
@@ -306,14 +311,14 @@ struct ListenRingTests {
     @Test func silenceKeepsTheDelay() {
         let ring = listenRing([.mono(1)])
         defer { ring.deallocate() }
-        let ramp = DeviceSignal(channels: [(1...144_384).map(Float.init)], layout: [1])
+        let ramp = DeviceSignal(channels: [(1...144_384).map { Float($0) / Self.frameScale }], layout: [1])
         var delays: [Int] = []
         for (index, start) in stride(from: 0, to: ramp.frames, by: 512).enumerated() {
             ring.storeSpeakers((94..<188).contains(index), ticket: UInt64(index + 2))
             withPaddedList(ramp, start..<start + 512) { ring.push($0) }
             var played = Played()
             played.pull(ring, frames: 512)
-            if let last = played.left.last, last != 0 { delays.append(start + 512 - Int(last)) }
+            if let last = played.left.last, last != 0 { delays.append(start + 512 - Int(last * Self.frameScale)) }
         }
         #expect(delays.count >= 180, "silence: the ring plays before and after")
         #expect(Set(delays.suffix(90)) == Set(delays.prefix(90).suffix(80)), "silence: the delay stays the same")

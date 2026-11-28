@@ -24,7 +24,8 @@ struct ListenSource {
 // MARK: Real-time path: pointer math, adds, and atomic loads and stores only.
 
 extension ListenRing {
-    /// Adds each track of the mix to the left and the right sum at its gain (decision 0044). The
+    /// Adds each track of the mix to the left and the right sum at its gain, then clips each frame
+    /// of the sum to [-1, 1] (decision 0044). The
     /// push reads the input buffer list and never writes it, because the take writer IOProc copies
     /// the same list. It reads no channel by a track channel number: it finds the channels of the
     /// list of this call, buffer by buffer, so a track channel that the list does not have adds
@@ -75,6 +76,13 @@ extension ListenRing {
                 left: sources[Int(entry.left)], right: sources[Int(entry.right)], leftSum: left, rightSum: right,
                 head: head)
             add(track, sides, frames: frames)
+        }
+        // Gains up to the fader top and tracks that add up can pass full scale: the headphones
+        // get at most full scale.
+        for frame in 0..<frames {
+            let index = (head + frame) & mask
+            left[index] = min(max(left[index], -1), 1)
+            right[index] = min(max(right[index], -1), 1)
         }
         storage.pointee.head.store(head + frames, ordering: .releasing)
     }

@@ -4,8 +4,9 @@
 # started after the folder was made is a reused pid, so its folder is dead too. A folder that holds
 # a read-only folder, a folder with mode 0000, or a folder with the flag uchg still goes. A name
 # with no pid, a symlink, and a missing temp folder are no error. A folder that stays prints
-# "cannot remove" and the exit is 0. The sweep reads its two temp folders from SWEEP_USER_TEMP and
-# SWEEP_SHORT_TEMP. make test-hooks runs it.
+# "cannot remove" and the exit is 0. Under another locale the sweep still reads the start time, and
+# a failure of ps or date keeps a live root. The sweep reads its two temp folders from
+# SWEEP_USER_TEMP and SWEEP_SHORT_TEMP. make test-hooks runs it.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 sweep="$here/sweep-test-temp.sh"
@@ -45,11 +46,13 @@ mkdir -p "$user/DirigibleTestRun-notapid" "$user/DirigibleTestRun-" "$user/Dirig
 # process starts, then the folder takes the pid in its name (a rename keeps the birth time).
 mkdir "$user/DirigibleTestRun-pending"
 mkdir "$short/dmcp-pending"
+mkdir -p "$tmp/locale/DirigibleTestRun-pending"
 sleep 2
 /bin/sleep 30 &
 late=$!
 mv "$user/DirigibleTestRun-pending" "$user/DirigibleTestRun-$late"
 mv "$short/dmcp-pending" "$short/dmcp-$late-abcdef"
+mv "$tmp/locale/DirigibleTestRun-pending" "$tmp/locale/DirigibleTestRun-$late-ABCD"
 # A dead name that is a symlink to a folder: the link may go, its target stays.
 ln -s "$outside" "$user/DirigibleTestRun-$dead-link"
 
@@ -88,6 +91,30 @@ code=$?
 chmod 0700 "$tmp/ro-user"
 [[ $code -eq 0 && "$out" == *"sweep-test-temp: cannot remove DirigibleTestRun-$dead"* && -d "$tmp/ro-user/DirigibleTestRun-$dead" ]] ||
     fail "cannot remove: exit $code, folder $(ls "$tmp/ro-user"): $out"
+
+# Under another locale ps prints the start time in other words ("sáb 28 nov"). The sweep still reads
+# it: a live root stays, and a root older than its live process and a dead root go.
+locale -a | grep -x es_ES.UTF-8 > /dev/null || fail "no es_ES.UTF-8 locale for the locale case"
+mkdir -p "$tmp/locale/DirigibleTestRun-$$-ABCD" "$tmp/locale/DirigibleTestRun-$dead-ABCD"
+out="$(LC_ALL=es_ES.UTF-8 SWEEP_USER_TEMP="$tmp/locale" SWEEP_SHORT_TEMP="$tmp/none" "$sweep" 2>&1)"
+[[ -d "$tmp/locale/DirigibleTestRun-$$-ABCD" ]] || fail "es_ES: the live root is removed: $out"
+for gone in "DirigibleTestRun-$late-ABCD" "DirigibleTestRun-$dead-ABCD"; do
+    [[ ! -e "$tmp/locale/$gone" ]] || fail "es_ES: stays: $gone"
+done
+
+# A failure of date or ps proves no death, so a live root stays. With a failing date, a dead root
+# still goes, because ps finds no process for its pid.
+mkdir -p "$tmp/bin-date" "$tmp/bin-ps"
+printf '#!/bin/bash\nexit 1\n' > "$tmp/bin-date/date"
+printf '#!/bin/bash\nexit 2\n' > "$tmp/bin-ps/ps"
+chmod +x "$tmp/bin-date/date" "$tmp/bin-ps/ps"
+mkdir -p "$tmp/bin-date-user/DirigibleTestRun-$dead-ABCD"
+for bin in bin-date bin-ps; do
+    mkdir -p "$tmp/$bin-user/DirigibleTestRun-$$-ABCD"
+    out="$(PATH="$tmp/$bin:$PATH" SWEEP_USER_TEMP="$tmp/$bin-user" SWEEP_SHORT_TEMP="$tmp/none" "$sweep" 2>&1)"
+    [[ -d "$tmp/$bin-user/DirigibleTestRun-$$-ABCD" ]] || fail "$bin: the live root is removed: $out"
+done
+[[ ! -e "$tmp/bin-date-user/DirigibleTestRun-$dead-ABCD" ]] || fail "bin-date: the dead root stays"
 
 [[ $failures -eq 0 ]] && echo "sweep-test-temp tests: all passed"
 exit $((failures > 0))

@@ -152,7 +152,7 @@ struct ListenRingTests {
         #expect(rightPlays, "G16: channel 3 of a 2-channel list adds nothing")
     }
 
-    /// A list of 1 buffer of 1 channel after a map made for 2 buffers: channel 1 plays, and
+    /// A list of 1 buffer of 1 channel for a stereo track on channels 1 and 2: channel 1 plays, and
     /// channel 2 is silent.
     @Test func aShortBufferListPlaysOnlyItsChannels() {
         let ring = listenRing([.stereo(1, 2)])
@@ -176,7 +176,7 @@ struct ListenRingTests {
         #expect(rightPlays, "two streams: channel 2 plays right")
     }
 
-    /// A list of 66 channels and a map with channel 1 only: channel 65 adds nothing.
+    /// A list of 66 channels and a mono track on channel 1 only: channel 65 adds nothing.
     @Test func aChannelOver64AddsNothing() {
         let ring = listenRing([.mono(1)])
         defer { ring.deallocate() }

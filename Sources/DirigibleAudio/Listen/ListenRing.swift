@@ -186,8 +186,7 @@ struct ListenRing: @unchecked Sendable {
         Self.pull(storage, frames: frames, left: left, right: right)
     }
 
-    // MARK: Real-time path: pointer math, memcpy, adds, and atomic loads and stores only. The push
-    // is in ListenPush.swift.
+    // MARK: Real-time path: pointer math, memcpy, adds, and atomic loads and stores only.
 
     /// Asks the rule what to do, copies the frames, and moves `tail`. A drop reads one frame more
     /// than the call, and a repeat reads one less and plays its last frame two times. While the

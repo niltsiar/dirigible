@@ -4,8 +4,8 @@ import Foundation
 
 /// The work of a `chapters export` command or a `chapters_export` call after its arguments are
 /// checked. It is the one owner of the refusals, the warning lines, and the form of `out`, as
-/// `ExportWork` is for `export` (decisions 0011 and 0041); the range is `SessionRange`. On the files it runs
-/// `writeChapters`; in the app, `Studio.exportChapters`.
+/// `ExportWork` is for `export` (decisions 0011 and 0041); the range is `SessionRange`. On the
+/// files it runs `writeChapters`; in the app, `Studio.exportChapters`.
 package struct ChaptersWork: Sendable {
     /// An absolute path outside each session package.
     let out: String

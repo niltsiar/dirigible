@@ -35,6 +35,8 @@ script="$repo/scripts/check-changed.sh"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# The staged scripts run sweep-test-temp.sh: each case sweeps folders of this test, not the real ones.
+export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 # A git or make value of an outer run must not reach the temporary repos of this test.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE
 

@@ -187,7 +187,7 @@ final class FaderSlider: NSSlider {
     }
 
     // VoiceOver acts on the fader track only, never on the selection, and never beeps. A disabled
-    // fader (a take) takes no action.
+    // fader (a take start, a finalize, or a settle) takes no action.
 
     override func accessibilityLabel() -> String? { L10n.trackVolumeLabel.format(name) }
 

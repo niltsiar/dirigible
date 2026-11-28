@@ -93,7 +93,7 @@ extension DeviceListListenerTests {
     /// The listen attach undoes a failed start, as the take attach does.
     @Test func theListenAttachUndoesAFailedStart() async throws {
         let listener = Listener(
-            uid: "mic", map: ChannelMap(routes: [.mono(1)]), hal: TestHAL([]).hal, output: .offline(), report: { _ in })
+            uid: "mic", tracks: unityTracks([.mono(1)]), hal: TestHAL([]).hal, output: .offline(), report: { _ in })
         try await withAggregate { id in
             let (error, freed) = Self.attachListen(id, listener: listener)
             #expect(error == .undone(kAudioHardwareIllegalOperationError), "error: \(String(describing: error))")
@@ -106,7 +106,7 @@ extension DeviceListListenerTests {
         let writer = DeviceWriter(
             device: Self.mic, tracks: [(arm: 1, channels: .mono(1))], files: nil, hal: TestHAL([]).hal)
         let listener = Listener(
-            uid: "mic", map: ChannelMap(routes: [.mono(1)]), hal: TestHAL([]).hal, output: .offline(), report: { _ in })
+            uid: "mic", tracks: unityTracks([.mono(1)]), hal: TestHAL([]).hal, output: .offline(), report: { _ in })
         try await offMainActor {
             let gone = AudioObjectID(0xDEAD)
             for (error, freed) in [Self.attachTake(gone, writer: writer), Self.attachListen(gone, listener: listener)] {

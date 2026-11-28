@@ -103,11 +103,17 @@ func playsDelayed(_ output: [Float], _ input: [Float], pull: Int = 512) -> Bool 
     }
 }
 
+/// A ring with one track at unity gain for each route: track "t1" for the first route, "t2" for
+/// the second.
 func listenRing(_ routes: [Route.Channels], speakers: Bool = false) -> ListenRing {
     let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-    ring.setMap(ChannelMap(routes: routes))
+    ring.setMix(unityTracks(routes))
     SpeakerGuard.refresh(ring, output: { ListenOutput.offlineOutput }, watch: { _ in }, speakers: { _ in speakers })
     return ring
+}
+
+func unityTracks(_ routes: [Route.Channels]) -> [ListenTrack] {
+    routes.enumerated().map { ListenTrack(id: TrackID("t\($0.offset + 1)"), channels: $0.element, gain: 1) }
 }
 
 /// A1, A2, A4, and the speaker flag of the listen ring (plan slice 3).
@@ -190,7 +196,7 @@ struct ListenRingTests {
             first.deallocate()
             second.deallocate()
         }
-        second.setMap(ChannelMap(routes: [.mono(2)]))
+        second.setMix(unityTracks([.mono(2)]))
         second.storeSpeakers(false, ticket: 1)
         let one = DeviceSignal.sines(seconds: 1, layout: [1])
         let two = DeviceSignal.sines(seconds: 1, layout: [2])
@@ -206,7 +212,9 @@ struct ListenRingTests {
         }
         let firstPlays = playsDelayed(playedOne.left, one.channels[0])
         #expect(firstPlays, "A4: the first ring plays its device")
-        let secondPlays = playsDelayed(playedTwo.left, two.channels[1], pull: 256)
+        // The prime of a 256-frame rule plays from frame 160, inside the 240-frame ramp of a new
+        // track, so the compare starts after the first 1024 frames.
+        let secondPlays = playsDelayed(Array(playedTwo.left.dropFirst(1024)), two.channels[1], pull: 256)
         #expect(secondPlays, "A4: the second ring plays its device")
     }
 
@@ -314,13 +322,14 @@ struct ListenRingTests {
     @Test func aNewRingStartsSilent() {
         let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
         defer { ring.deallocate() }
-        ring.setMap(ChannelMap(routes: [.mono(1)]))
+        ring.setMix(unityTracks([.mono(1)]))
         #expect(ring.speakers, "a new ring starts with the speaker flag true")
         let played = play(DeviceSignal.sines(seconds: 1, layout: [1]), through: ring)
         #expect(played.left.allSatisfy { $0 == 0 }, "a new ring plays zeros until the first read")
     }
 
-    /// A new map takes effect at the next push: the frames in the ring keep the old map.
+    /// A new channel of track t1 takes effect at the next push: the frames in the ring keep the
+    /// old channel.
     @Test func aMapChangeTakesEffectAtTheNextPush() {
         let ring = listenRing([.mono(1)])
         defer { ring.deallocate() }
@@ -329,7 +338,7 @@ struct ListenRingTests {
         var played = Played()
         var afterChange: [Float] = []
         for start in stride(from: 0, to: 8192, by: 512) {
-            if start == 4096 { ring.setMap(ChannelMap(routes: [.mono(2)])) }
+            if start == 4096 { ring.setMix(unityTracks([.mono(2)])) }
             withPaddedList(signal, start..<start + 512) { ring.push($0) }
             played.pull(ring, frames: 512)
             if start == 4096 { afterChange = Array(played.left.suffix(512)) }

@@ -87,7 +87,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
     func listener(retry: Duration = .milliseconds(20), keepLimit: Int = Listener.keepLimit) -> Listener {
         let reports = reports
         return Listener(
-            uid: "mic", map: ChannelMap(routes: [.mono(1)]), hal: hal.hal, output: output.output,
+            uid: "mic", tracks: unityTracks([.mono(1)]), hal: hal.hal, output: output.output,
             report: { reports.add($0) }, retryInterval: retry, keepLimit: keepLimit)
     }
 

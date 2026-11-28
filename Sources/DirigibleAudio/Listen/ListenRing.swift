@@ -14,13 +14,19 @@ struct ListenRing: @unchecked Sendable {
     /// Frames per side: 0.68 s at 48 kHz.
     static let capacity = 1 << 15
 
-    private struct Storage {
+    struct Storage {
         let left: UnsafeMutablePointer<Float>
         let right: UnsafeMutablePointer<Float>
         let head: UnsafeAtomic<Int>
         let tail: UnsafeAtomic<Int>
-        let leftMask: UnsafeAtomic<UInt64>
-        let rightMask: UnsafeAtomic<UInt64>
+        /// The middle slot and the fresh bit of the mix (`ListenMix`). It stays with the context.
+        let mixState: UnsafeAtomic<Int>
+        /// The gain ramp in frames: 5 ms at the rate of the ring.
+        let rampFrames: UnsafeAtomic<Int>
+        /// The writer side of the mix, until `deallocateBytes`. Only `setMix` reaches it.
+        var mix: UnsafeMutablePointer<ListenMix>?
+        /// The push side of the mix, until `deallocateBytes`. Only the push reaches it.
+        var mixReader: UnsafeMutablePointer<ListenMixReader>?
         /// The frame count of the last push. The render reads it to grow its rule.
         let lastPush: UnsafeAtomic<Int>
         /// The pushes that found no room.
@@ -44,6 +50,9 @@ struct ListenRing: @unchecked Sendable {
 
     private let storage: UnsafeMutablePointer<Storage>
 
+    /// The length of a gain ramp: 5 ms.
+    static func rampFrames(rate: Double) -> Int { max(1, Int((rate * 0.005).rounded())) }
+
     /// Writes zeros to every frame, so the IO threads never touch a new page first. The speaker
     /// flag starts true: the render plays zeros until the first read of the default output.
     init(
@@ -56,27 +65,37 @@ struct ListenRing: @unchecked Sendable {
         right.initialize(repeating: 0, count: Self.capacity)
         let watchState = UnsafeMutablePointer<OSAllocatedUnfairLock<WatchState>>.allocate(capacity: 1)
         watchState.initialize(to: OSAllocatedUnfairLock(initialState: WatchState()))
+        let (mix, reader) = ListenMix.allocate()
         storage = .allocate(capacity: 1)
         storage.initialize(
             to: Storage(
-                left: left, right: right, head: .create(0), tail: .create(0), leftMask: .create(0),
-                rightMask: .create(0), lastPush: .create(0), dropped: .create(0), speakers: .create(1),
-                tickets: .create(0), watchState: watchState, loopback: loopback, wake: wake,
-                rule: DriftRule(inputBlock: inputBlock, pull: pull, rate: rate)))
+                left: left, right: right, head: .create(0), tail: .create(0), mixState: .create(1),
+                rampFrames: .create(Self.rampFrames(rate: rate)), mix: mix, mixReader: reader, lastPush: .create(0),
+                dropped: .create(0), speakers: .create(1), tickets: .create(0), watchState: watchState,
+                loopback: loopback, wake: wake, rule: DriftRule(inputBlock: inputBlock, pull: pull, rate: rate)))
     }
 
-    /// Frees the frames after a clean detach and a clean unit stop: no IO call can come.
+    /// Frees the frames and the mix after a clean detach and a clean unit stop: no IO call can
+    /// come. The caller makes sure first that no `setMix` can come.
     func deallocateBytes() {
         storage.pointee.left.deallocate()
         storage.pointee.right.deallocate()
+        ListenMix.deallocate(storage.pointee.mix!, storage.pointee.mixReader!)
+        storage.pointee.mix = nil
+        storage.pointee.mixReader = nil
     }
+
+    /// True until `deallocateBytes` frees the mix. For tests.
+    var holdsMixSlots: Bool { storage.pointee.mix != nil }
 
     /// Frees the frames and the atomics. Only for a ring that no IO call or listener reached.
     func deallocate() {
         deallocateBytes()
         let ring = storage.pointee
-        for atomic in [ring.head, ring.tail, ring.lastPush, ring.dropped] { atomic.destroy() }
-        for atomic in [ring.leftMask, ring.rightMask, ring.speakers, ring.tickets] { atomic.destroy() }
+        for atomic in [ring.head, ring.tail, ring.mixState, ring.rampFrames, ring.lastPush, ring.dropped] {
+            atomic.destroy()
+        }
+        for atomic in [ring.speakers, ring.tickets] { atomic.destroy() }
         ring.watchState.deinitialize(count: 1)
         ring.watchState.deallocate()
         storage.deinitialize(count: 1)
@@ -89,11 +108,9 @@ struct ListenRing: @unchecked Sendable {
     /// The ring of a client data pointer.
     init(context: UnsafeMutableRawPointer) { storage = context.assumingMemoryBound(to: Storage.self) }
 
-    /// The next push uses `map`. The frames in the ring keep the map of their push.
-    func setMap(_ map: ChannelMap) {
-        storage.pointee.leftMask.store(map.left, ordering: .relaxed)
-        storage.pointee.rightMask.store(map.right, ordering: .relaxed)
-    }
+    /// The next push uses `tracks`. The frames in the ring keep the mix of their push. One caller
+    /// at a time, and none after `deallocateBytes`.
+    func setMix(_ tracks: [ListenTrack]) { storage.pointee.mix!.pointee.write(tracks, state: storage.pointee.mixState) }
 
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }
 
@@ -107,6 +124,7 @@ struct ListenRing: @unchecked Sendable {
     /// returns). The IOProc can still push.
     func prepare(rate: Double, inputBlock: Int, pull: Int) {
         storage.pointee.rule = DriftRule(inputBlock: inputBlock, pull: pull, rate: rate)
+        storage.pointee.rampFrames.store(Self.rampFrames(rate: rate), ordering: .relaxed)
         storage.pointee.tail.store(storage.pointee.head.load(ordering: .acquiring), ordering: .releasing)
     }
 
@@ -168,57 +186,8 @@ struct ListenRing: @unchecked Sendable {
         Self.pull(storage, frames: frames, left: left, right: right)
     }
 
-    // MARK: Real-time path: pointer math, memcpy, adds, and atomic loads and stores only.
-
-    /// Adds each channel of the list of this call to the left or the right sum when the map has
-    /// its device channel number. It reads no channel by a map index, so a map channel that the
-    /// list does not have adds nothing. A device channel over 64 adds nothing. A full ring drops
-    /// the whole push.
-    private static func push(_ storage: UnsafeMutablePointer<Storage>, _ input: UnsafePointer<AudioBufferList>) {
-        let count = Int(input.pointee.mNumberBuffers)
-        // The buffers start one AudioBuffer before the end of the list type, as in
-        // UnsafeMutableAudioBufferListPointer, but with no bounds check: the count is the HAL's.
-        let buffers = UnsafeRawPointer(input + 1).assumingMemoryBound(to: AudioBuffer.self) - 1
-        var frames = Int.max
-        for index in 0..<count where buffers[index].mData != nil && buffers[index].mNumberChannels > 0 {
-            frames = min(frames, Int(buffers[index].mDataByteSize) / (4 * Int(buffers[index].mNumberChannels)))
-        }
-        guard frames != .max, frames > 0 else { return }
-        // One field at a time: a copy of `storage.pointee` reads `rule`, which the render writes.
-        storage.pointee.lastPush.store(frames, ordering: .relaxed)
-        let head = storage.pointee.head.load(ordering: .relaxed)
-        guard frames <= capacity - (head - storage.pointee.tail.load(ordering: .acquiring)) else {
-            storage.pointee.dropped.wrappingIncrement(ordering: .relaxed)
-            return
-        }
-        let (left, right) = (storage.pointee.left, storage.pointee.right)
-        let mask = capacity - 1
-        for frame in 0..<frames {
-            left[(head + frame) & mask] = 0
-            right[(head + frame) & mask] = 0
-        }
-        let leftMask = storage.pointee.leftMask.load(ordering: .relaxed)
-        let rightMask = storage.pointee.rightMask.load(ordering: .relaxed)
-        var channel = 0
-        for index in 0..<count {
-            let buffer = buffers[index]
-            let width = Int(buffer.mNumberChannels)
-            defer { channel += width }
-            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
-            for offset in 0..<width where channel + offset < 64 {
-                let bit = UInt64(1) << UInt64(channel + offset)
-                let toLeft = leftMask & bit != 0
-                let toRight = rightMask & bit != 0
-                guard toLeft || toRight else { continue }
-                for frame in 0..<frames {
-                    let sample = data[frame * width + offset]
-                    if toLeft { left[(head + frame) & mask] += sample }
-                    if toRight { right[(head + frame) & mask] += sample }
-                }
-            }
-        }
-        storage.pointee.head.store(head + frames, ordering: .releasing)
-    }
+    // MARK: Real-time path: pointer math, memcpy, adds, and atomic loads and stores only. The push
+    // is in ListenPush.swift.
 
     /// Asks the rule what to do, copies the frames, and moves `tail`. A drop reads one frame more
     /// than the call, and a repeat reads one less and plays its last frame two times. While the

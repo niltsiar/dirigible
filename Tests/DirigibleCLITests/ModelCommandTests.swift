@@ -78,7 +78,7 @@ struct ModelCommandTests {
 
     /// The handlers turn the abort of the debug abort point into exit 134 (128 + SIGABRT).
     @Test func anAbortInTheCommandIsExitStatus134() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-run-\(UUID().uuidString)")
+        let folder = TestTemp.root.appending(path: "dirigible-run-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let process = childProcess(

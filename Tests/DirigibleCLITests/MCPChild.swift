@@ -23,7 +23,7 @@ struct MCPOutcome {
 /// error, and a last line that ends with a line feed. `mcp(_:)` and `mcpLines` assert exit 0 and
 /// the helper of `CLI.swift` records an issue at its limit, so neither fits.
 func mcpChild(_ lines: [String], limit: Duration) async throws -> MCPOutcome {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-mcp-fuzz-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-mcp-fuzz-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let input = folder.appending(path: "stdin")

@@ -143,7 +143,7 @@ struct CLIHelperTests {
         let folder = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         // The launcher deletes its folder before the assert, and Foundation does not resolve a
         // deleted path, so only the expected side goes through realpath: /var is /private/var.
-        let temporary = try realPath(FileManager.default.temporaryDirectory.path)
+        let temporary = try realPath(TestTemp.root.path)
         let working = try realPath(FileManager.default.currentDirectoryPath)
         #expect(result.status == 0)
         #expect(folder.hasPrefix(temporary + "/dirigible-run-"), "the child ran in \(folder)")
@@ -164,7 +164,7 @@ private func realPath(_ path: String) throws -> String {
 private func holdChildren(
     _ count: Int, _ slots: Slots, whileHeld: (_ started: () -> Int) async throws -> Void
 ) async throws -> [Int32] {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "CLIHelperTests-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "CLIHelperTests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let release = folder.appending(path: "release")

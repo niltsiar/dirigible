@@ -79,7 +79,7 @@ private func run(
     _ executable: URL, _ arguments: [String], input: URL? = nil, socket: URL? = nil, logs: URL? = nil,
     directory: URL? = nil, favorites: URL? = nil, slots: Slots = .shared, limit: Duration = .seconds(30)
 ) async throws -> CLIResult {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-run-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-run-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let output = folder.appending(path: "stdout")
@@ -282,7 +282,7 @@ final class TemporaryPackage {
     var sessionXML: URL { url.appending(path: "session.xml") }
 
     init(_ session: Session? = nil) throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "DirigibleCLITests-\(UUID().uuidString)")
+        folder = TestTemp.root.appending(path: "DirigibleCLITests-\(UUID().uuidString)")
         url = folder.appending(path: "Show.dirigible")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try session?.write(to: url)

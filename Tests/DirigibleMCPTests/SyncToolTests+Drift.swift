@@ -164,7 +164,7 @@ private func writeDriftAudio() throws -> DriftAudio {
     let length = 300 * rate
     let step = (1 + 100e-6) / Double(rate)
     let referenceLength = Int((30 + Double(length) * step + 30) * Double(rate))
-    let folder = FileManager.default.temporaryDirectory.appending(path: "SyncToolDrift-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "SyncToolDrift-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let voice = DriftSignal(seed: 1, seconds: 30 + 300 * 1.01 + 60)
     try writeWAV(folder.appending(path: "r.wav"), length: referenceLength) {

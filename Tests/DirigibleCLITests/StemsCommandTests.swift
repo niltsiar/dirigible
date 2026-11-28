@@ -73,6 +73,9 @@ struct StemsCommandTests {
     /// C5: no stem with a clip in the range exits 1 and makes no folder, no staging folder, and no
     /// lock file.
     @Test func noStemWithAClipExitsOneAndMakesNoFolder() async throws {
+        try package.edit { session in
+            try session.place(Clip(id: "late", file: "f1", start: 40_000, offset: 0, length: 20_000), on: "s")
+        }
         let result = try await package.run(
             "export-stems", "PKG", "--out", out("late").path, "--from", "30000", "--to", "40000")
         #expect(
@@ -80,6 +83,31 @@ struct StemsCommandTests {
                 == CLIResult(
                     status: 1, stdout: "",
                     stderr: "Error: No track of the set has a clip in the range. No folder was made.\n"))
+        #expect(items(package.folder) == ["Show.dirigible"])
+    }
+
+    /// A `--to` past the session end is the session end: each file has 20 000 frames, as with the
+    /// default.
+    @Test(arguments: ["69000", "1099511627777"])
+    func aToPastTheEndIsTheSessionEnd(to: String) async throws {
+        let past = try await package.run("export-stems", "PKG", "--out", out("past").path, "--to", to)
+        let end = try await package.run("export-stems", "PKG", "--out", out("end").path)
+
+        #expect(past.status == 0 && past == end, "\(past)")
+        let names = items(out("past"))
+        #expect(names == ["01 Host.wav", "02 Guest.wav", "03 Bed.wav", "04 Sting.wav"])
+        for name in names {
+            let frames = try AVAudioFile(forReading: out("past").appending(path: name)).length
+            #expect(frames == 20_000, "\(name) has \(frames) frames")
+        }
+    }
+
+    /// The `--from` text is the one of `meter`: the session end is frame 20 000.
+    @Test func aFromAtTheEndExitsSixtyFourAndMakesNoFolder() async throws {
+        let result = try await package.run(
+            "export-stems", "PKG", "--out", out("late").path, "--from", "20000", "--to", "69000")
+        #expect(result.status == 64 && result.stdout == "", "\(result)")
+        #expect(result.stderr.hasPrefix("Error: --from must be before the session end, frame 20000.\n"), "\(result)")
         #expect(items(package.folder) == ["Show.dirigible"])
     }
 

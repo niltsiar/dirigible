@@ -40,6 +40,14 @@ struct RenderCommandTests {
         }
     }
 
+    /// A second clip of `t1` ends at `frame`, so the session end is `frame`: a render to it is long.
+    func endSession(at frame: Int) throws {
+        try package.edit { session in
+            try session.place(
+                Clip(id: "far", file: "f1", start: Frames(frame - 20_000), offset: 0, length: 20_000), on: "t1")
+        }
+    }
+
     func temporaryFiles() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: package.folder.path).filter { $0.hasSuffix(".tmp") }
     }
@@ -146,6 +154,7 @@ struct RenderCommandTests {
     /// Control-C during a render removes its temporary file and leaves no output. Found by the
     /// code gate.
     @Test func anInterruptedRenderLeavesNoTemporaryFile() async throws {
+        try endSession(at: 48_000 * 3600)
         let pid = try spawn("render", package.path, "--out", out.path, "--to", "\(48_000 * 3600)")
         var status: Int32 = 0
         defer {
@@ -205,6 +214,7 @@ struct RenderCommandTests {
     /// inherits no descriptor of the test process.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aLongRenderKeepsMemoryBounded() async throws {
+        try endSession(at: 48_000 * 600)
         let pid = try spawn("render", package.path, "--out", out.path, "--to", "\(48_000 * 600)")
 
         var status: Int32 = 0

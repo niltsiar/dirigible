@@ -178,10 +178,12 @@ package struct ReadWork: Sendable {
 
     /// `from ..< to`, with `to` cut to the session end.
     private func range(_ from: Frames, _ to: Frames?, in session: Session) throws(ReadFailure) -> Range<Frames> {
-        guard from < session.end else {
-            throw .usage("\(spelling("from")) must be before the session end, frame \(session.end).")
+        do throws(ToolError) {
+            return try SessionRange.resolve(
+                from: from.count, to: to?.count, tracks: [], in: session, spelling: spelling)
+        } catch {
+            throw .usage(error.message)
         }
-        return from..<min(to ?? session.end, session.end)
     }
 
     /// Refuses a step that is not a whole number of scan windows, or that gives more than

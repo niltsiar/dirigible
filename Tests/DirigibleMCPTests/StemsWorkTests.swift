@@ -70,12 +70,16 @@ struct StemsWorkTests {
                 && flac.options == StemOptions(format: .flac(.bits16), layout: .stereo, rate: .hz44100))
         let session = try Self.session()
         #expect(throws: Never.self) { try Self.work(from: 100, to: 200).source(in: session) }
-        for (from, to) in [(200, 100), (-1, nil), (48_000, nil)] as [(Int, Int?)] {
+        for (from, to, text) in [
+            (200, 100, SessionRange.rangeMessage(end: session.end, spelling: .cli)),
+            (-1, nil, SessionRange.rangeMessage(end: session.end, spelling: .cli)),
+            (48_000, nil, "--from must be before the session end, frame 48000."),
+        ] as [(Int, Int?, String)] {
             #expect(
                 Self.refusal { () throws(ToolError) in
                     _ = try Self.work(from: from, to: to).source(in: session)
                     return try Self.work()
-                } == ExportText.rangeMessage(end: session.end, spelling: .cli))
+                } == text)
         }
         #expect(
             Self.refusal { () throws(ToolError) in

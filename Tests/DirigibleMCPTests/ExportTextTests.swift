@@ -54,7 +54,6 @@ struct ExportTextTests {
         let faults: [FileID: MediaFault] = ["f1": .missing]
         let chapter = Marker(id: "c1", name: "One", position: 0, kind: .chapter)
         let texts = [
-            ExportText.rangeMessage(end: 100, spelling: .tool),
             ExportText.faultMessage(faults, in: session, spelling: .tool),
             ExportText.readFaultMessage(faults, in: session, out: "mix.wav", spelling: .tool),
             ExportText.rateMessage(out: "mix.m4a", rate: 96_000, spelling: .tool),
@@ -63,7 +62,7 @@ struct ExportTextTests {
                 .chapterImageMissing(chapter, rate: 48_000), out: "mix.mp3", noun: "export", spelling: .tool),
         ]
         let words = [
-            "with to more than from;", "Use allow_missing to export", "Use allow_missing to accept",
+            "Use allow_missing to export", "Use allow_missing to accept",
             "Use rate 44100 or rate 48000.", "the episode_set tool and artwork",
             "the marker_set tool, id c1, and image",
         ]

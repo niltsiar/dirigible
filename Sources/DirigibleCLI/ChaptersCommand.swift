@@ -72,9 +72,9 @@ struct ChaptersExport: ParsableCommand {
             --from rounded down to the second, and no image. A list with no chapter at 00:00:00 gets a \
             warning. Markers that are not chapters are not in \
             the file. A chapter at or after the session end is past the audio: a warning names it, and \
-            the file has it only when --to is after it. A chapter that starts at the millisecond of the \
+            the file never has it. A chapter that starts at the millisecond of the \
             chapter before it is not in the file, and a warning names it. Exit 1 when the range has no chapter, or when \
-            the session has no audio and no --to: the command writes no empty file. Exit 64 when --out \
+            the session has no audio: the command writes no empty file. Exit 64 when --out \
             is in a .dirigible package. Exit 2 \
             when the package cannot be read, --out or an image file exists (unless --replace), or the \
             write fails. The command writes the images first, then the file, each with an atomic \
@@ -84,8 +84,7 @@ struct ChaptersExport: ParsableCommand {
     @OptionGroup var package: PackageArgument
     @Option(help: "The output file: .json or .txt.") var out: String
     @Option(parsing: .unconditional, help: "The first frame. The default is 0.") var from = 0
-    @Option(parsing: .unconditional, help: "The frame after the last frame. The default is the session end.")
-    var to: Int?
+    @Option(parsing: .unconditional, help: ExportRangeOption.toHelp) var to: Int?
     @Flag(help: "Replace the output file when it exists.") var replace = false
 
     /// The work of the options, or the usage error of `out`.

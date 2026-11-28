@@ -2446,8 +2446,8 @@ git init -q "$tmp/p"
 mkdir -p "$tmp/p/.githooks"
 cp "$(dirname "$0")/../../.githooks/pre-commit" "$tmp/p/.githooks/" || pre_fail 'no .githooks/pre-commit'
 mkdir -p "$tmp/p/scripts"
-cp "$(dirname "$0")/../../scripts/check-sizes.sh" "$(dirname "$0")/../../scripts/check-waits.sh" "$tmp/p/scripts/" \
-  || pre_fail 'no scripts/check-sizes.sh or scripts/check-waits.sh'
+cp "$(dirname "$0")/../../scripts/check-sizes.sh" "$(dirname "$0")/../../scripts/check-waits.sh" "$(dirname "$0")/../../scripts/check-test-temp.sh" "$tmp/p/scripts/" \
+  || pre_fail 'no scripts/check-sizes.sh, scripts/check-waits.sh, or scripts/check-test-temp.sh'
 : > "$tmp/p/scripts/check-sizes.allow"
 : > "$tmp/p/scripts/check-waits.allow"
 git -C "$tmp/p" add .githooks scripts
@@ -2480,9 +2480,10 @@ dead="$(bash -c 'echo $$')"
 echo 'Mon Jan  1 00:00:00 2001' > "$marks/$dead"
 gc "$tmp/pw" -m dead 2>"$tmp/err"
 grep -q lint "$tmp/err" || pre_fail "a dead pid did not reach make lint: $(cat "$tmp/err")"
-# Before make lint, the hook runs scripts/check-sizes.sh and scripts/check-waits.sh on the working
-# tree. A Swift file of 401 lines under Sources/, or a raw .wait(timeout: under Tests/, with no
-# allow entry, refuses the commit before make lint. 400 lines, and a raw wait under Sources/, pass.
+# Before make lint, the hook runs scripts/check-sizes.sh, scripts/check-waits.sh, and
+# scripts/check-test-temp.sh on the working tree. A Swift file of 401 lines under Sources/, a raw
+# .wait(timeout: under Tests/ with no allow entry, or a temporaryDirectory line under Tests/
+# refuses the commit before make lint. 400 lines, and a raw wait under Sources/, pass.
 mkdir -p "$tmp/pw/Sources/M" "$tmp/pw/Tests/T"
 seq 401 | sed 's|^|// |' > "$tmp/pw/Sources/M/Big.swift"
 gc "$tmp/pw" -m big 2>"$tmp/err" && pre_fail 'a commit with a Swift file of 401 lines passed'
@@ -2501,6 +2502,11 @@ mv "$tmp/pw/Tests/T/W.swift" "$tmp/pw/Sources/M/W.swift"
 gc "$tmp/pw" -m source-wait 2>"$tmp/err"
 grep -q check-waits "$tmp/err" && pre_fail 'a raw wait under Sources/ failed the wait gate'
 grep -q lint "$tmp/err" || pre_fail "a raw wait under Sources/ did not reach make lint: $(cat "$tmp/err")"
+echo 'let d = FileManager.default.temporaryDirectory' > "$tmp/pw/Tests/T/T.swift"
+gc "$tmp/pw" -m temp 2>"$tmp/err" && pre_fail 'a commit with temporaryDirectory under Tests/ passed'
+grep -qF 'check-test-temp: Tests/T/T.swift:1: use TestTemp.root' "$tmp/err" || pre_fail "temporaryDirectory under Tests/ gave no check-test-temp line: $(cat "$tmp/err")"
+grep -q lint "$tmp/err" && pre_fail 'make lint ran before the test temp gate'
+rm "$tmp/pw/Tests/T/T.swift"
 # make lint runs only when the working tree has a changed or new .swift path or a changed
 # .swift-format. A stub make records its calls: a change of only a doc makes none.
 mkdir -p "$tmp/bin"

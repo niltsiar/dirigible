@@ -48,13 +48,10 @@ package struct StemsWork: Sendable {
 
     /// The range and the tracks, with the refusals of a usage error.
     package func source(in session: Session) throws(ToolError) -> ExportSource {
-        if let unknown = tracks.first(where: { session.track($0) == nil }) {
-            throw ToolError(ExportText.noTrackMessage(unknown))
+        let range = try SessionRange.resolve(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
+        guard let source = ExportSource(range: range, tracks: tracks.isEmpty ? nil : Set(tracks)) else {
+            throw ToolError(SessionRange.rangeMessage(end: session.end, spelling: spelling))
         }
-        let end = to ?? session.end.count
-        guard end > from,
-            let source = ExportSource(range: Frames(from)..<Frames(end), tracks: tracks.isEmpty ? nil : Set(tracks))
-        else { throw ToolError(ExportText.rangeMessage(end: session.end, spelling: spelling)) }
         return source
     }
 

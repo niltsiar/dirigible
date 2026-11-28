@@ -18,8 +18,7 @@ struct Render: ParsableCommand {
     @OptionGroup var package: PackageArgument
     @Option(help: "The output file. It must not exist.") var out: String
     @Option(parsing: .unconditional, help: "The first frame. The default is 0.") var from = 0
-    @Option(parsing: .unconditional, help: "The frame after the last frame. The default is the session end.")
-    var to: Int?
+    @Option(parsing: .unconditional, help: ExportRangeOption.toHelp) var to: Int?
 
     func validate() throws {
         try checkOutsidePackages(out)

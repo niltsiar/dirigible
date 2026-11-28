@@ -8,8 +8,7 @@ private let out = Param.required(
     "The absolute path of the chapters file, outside each session package: .json or .txt. It must not exist, "
         + "unless replace.", .string)
 private let from = Param.defaulted("from", "The first frame. The file times start at 0 there.", .integer(), 0)
-private let to = Param<Int?>.optional(
-    "to", "The frame after the last frame. The default is the session end.", .integer())
+private let to = SessionRange.toParam
 private let replace = Param.defaulted(
     "replace", "Replace the file and its chapter images when they exist.", .boolean, false)
 

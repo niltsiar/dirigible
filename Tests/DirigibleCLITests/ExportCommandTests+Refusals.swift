@@ -15,8 +15,7 @@ extension ExportCommandTests {
         (["export", "--out", "x.wav", "--loudness", "loud"], "--loudness must be podcast, speech, ebu, or atsc."),
         (["export", "--out", "x.wav", "--track", "t9"], "The session has no track t9."),
         (
-            ["export", "--out", "x.wav", "--from", "21000"],
-            "The range must be 0 or more, with --to more than --from; the session end is 21000."
+            ["export", "--out", "x.wav", "--from", "21000"], "--from must be before the session end, frame 21000."
         ),
         (
             ["render", "--out", "x.caf", "--from", "5", "--to", "5"],

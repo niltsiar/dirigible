@@ -98,11 +98,6 @@ package enum ExportText {
 
     package static func noTrackMessage(_ track: TrackID) -> String { "The session has no track \(track)." }
 
-    /// The refusal of a range that is empty, below 0, or past the frame limit.
-    package static func rangeMessage(end: Frames, spelling o: OptionSpelling) -> String {
-        "The range must be 0 or more, with \(o("to")) more than \(o("from")); the session end is \(end)."
-    }
-
     /// The refusal of the files that the media check finds bad before the export.
     package static func faultMessage(_ faults: [FileID: MediaFault], in session: Session, spelling o: OptionSpelling)
         -> String

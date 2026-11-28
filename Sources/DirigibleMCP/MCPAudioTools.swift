@@ -27,8 +27,7 @@ private let mono = Param.defaulted("mono", "Fold the mix to one channel: 0.5 x (
 private let rate = Param<Int?>.optional(
     "rate", "The file rate in Hz: 44100 or 48000. The default is the session rate.", .integer())
 private let from = Param.defaulted("from", "The first frame.", .integer(), 0)
-private let to = Param<Int?>.optional(
-    "to", "The frame after the last frame. The default is the session end.", .integer())
+private let to = SessionRange.toParam
 private let tracks = Param<[String]?>.optional(
     "track", "The IDs of the tracks to export. The default is every track.", .strings())
 private let loudnessTarget = Param<String?>.optional(

@@ -73,7 +73,7 @@ struct ChaptersCommandTests {
     }
 
     /// Code gate item 1. A chapter at or after the session end is past the audio: the file leaves
-    /// it out, and stderr names it. With --to past it, it is in the range and in the file.
+    /// it out, and stderr names it. A --to past the end is the end, so it changes nothing.
     @Test func chaptersPastTheEndGetAWarning() async throws {
         try package.edit { session in
             try session.setMarker(Marker(id: "c", name: "Credits", position: 960_000, kind: .chapter))
@@ -90,11 +90,15 @@ struct ChaptersCommandTests {
 
                         """))
         #expect(try startTimes(file) == [10, 12])
-        let wide = out("wide.json")
-        #expect(
-            try await package.run("chapters", "export", "PKG", "--out", wide.path, "--to", "1100000")
-                == CLIResult(status: 0, stdout: "", stderr: ""))
-        #expect(try startTimes(wide) == [10, 12, 20, 20.833])
+        for to in ["1100000", "1099511627777"] {
+            let wide = out("wide-\(to).json")
+            let result = try await package.run("chapters", "export", "PKG", "--out", wide.path, "--to", to)
+            #expect(
+                result.status == 0 && result.stdout == "" && result.stderr.contains("\"Credits\" at 960000"),
+                "\(result)")
+            #expect(result.stderr.contains("\"Bonus\" at 1000000") && result.stderr.split(separator: "\n").count == 2)
+            #expect(try startTimes(wide) == [10, 12], "--to \(to)")
+        }
     }
 
     /// C5f, C3 of run 2026-10-11-chapters-in-file. "Outro 2" starts at the millisecond of "Outro",
@@ -128,9 +132,13 @@ struct ChaptersCommandTests {
                     status: 1, stdout: "",
                     stderr: """
                         Warning: chapter "Intro" at 48000 is at or after the session end 0; the file leaves it out.
-                        Error: the session has no audio, so it has no range. Give --to.
+                        Error: the session has no audio, so it has no range.
 
                         """))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let to = try await empty.run("chapters", "export", "PKG", "--out", file.path, "--to", "96000")
+        #expect(
+            to.status == 1 && to.stderr.hasSuffix("Error: the session has no audio, so it has no range.\n"), "\(to)")
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -139,8 +147,7 @@ struct ChaptersCommandTests {
         (["--out", "x.csv"], "--out must end in .json or .txt."),
         (["--out", "x.json", "--from", "-1"], "The range must be 0 or more"),
         (["--out", "x.json", "--from", "480000", "--to", "480000"], "The range must be 0 or more"),
-        // Code gate item 3: the bound of ExportSource, 2^40 frames, as `export`.
-        (["--out", "x.json", "--to", "1099511627777"], "The range must be 0 or more"),
+        (["--out", "x.json", "--from", "960000"], "--from must be before the session end, frame 960000."),
     ])
     func badArgumentsExit64(arguments: [String], reason: String) async throws {
         let result = try await package.run(

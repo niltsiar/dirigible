@@ -32,8 +32,7 @@ struct ExportStemsCommand: ParsableCommand {
     @Flag(help: "Fold each file to one channel: 0.5 x (L + R).") var mono = false
     @Option(help: "The file rate in Hz: 44100 or 48000. The default is the session rate.") var rate: Int?
     @Option(parsing: .unconditional, help: "The first frame. The default is 0.") var from = 0
-    @Option(parsing: .unconditional, help: "The frame after the last frame. The default is the session end.")
-    var to: Int?
+    @Option(parsing: .unconditional, help: ExportRangeOption.toHelp) var to: Int?
     @Option(help: "A track of the set. Repeat it for more tracks. The default is every track.")
     var track: [String] = []
     @Flag(help: "Export the clips of a missing, short, or unreadable file as silence, with a warning.")

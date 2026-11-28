@@ -3,8 +3,8 @@ import DirigibleCore
 import Foundation
 
 /// The work of a `chapters export` command or a `chapters_export` call after its arguments are
-/// checked. It is the one owner of the range rule, the refusals, the warning lines, and the form
-/// of `out`, as `ExportWork` is for `export` (decisions 0011 and 0041). On the files it runs
+/// checked. It is the one owner of the refusals, the warning lines, and the form of `out`, as
+/// `ExportWork` is for `export` (decisions 0011 and 0041); the range is `SessionRange`. On the files it runs
 /// `writeChapters`; in the app, `Studio.exportChapters`.
 package struct ChaptersWork: Sendable {
     /// An absolute path outside each session package.
@@ -36,7 +36,7 @@ package struct ChaptersWork: Sendable {
     }
 
     /// A refused export. `range` is a usage error. `nothing` is a range with no chapter, or a
-    /// session with no audio and no `to`, with the warning lines that the command prints first.
+    /// session with no audio, with the warning lines that the command prints first.
     package enum Refusal: Error {
         case range(String)
         case nothing(String, warnings: [String])
@@ -51,28 +51,26 @@ package struct ChaptersWork: Sendable {
     }
 
     /// The range and the warning lines, or the refusal. A chapter at or after the session end is
-    /// past the audio: the file leaves it out unless `to` is after it, and a warning names it.
+    /// past the audio: the file leaves it out, and a warning names it.
     package func source(in session: Session) throws(Refusal) -> Source {
-        func past(outside range: Range<Frames>?) -> [String] {
-            session.chapters(in: session.end..<Frames.limit).filter { range?.contains($0.position) != true }.map {
-                "Warning: chapter \"\($0.name)\" at \($0.position) is at or after the session end \(session.end); "
-                    + "the file leaves it out."
-            }
+        let past = session.chapters(in: session.end..<Frames.limit).map {
+            "Warning: chapter \"\($0.name)\" at \($0.position) is at or after the session end \(session.end); "
+                + "the file leaves it out."
         }
-        guard to != nil || session.end > .zero else {
-            throw .nothing(
-                "the session has no audio, so it has no range. Give \(spelling("to")).", warnings: past(outside: nil))
+        guard session.end > .zero else {
+            throw .nothing("the session has no audio, so it has no range.", warnings: past)
         }
-        let end = to ?? session.end.count
-        // The range rule of `export`, so both commands take the same ranges.
-        guard end > from, let range = ExportSource(range: Frames(from)..<Frames(end))?.range else {
-            throw .range(ExportText.rangeMessage(end: session.end, spelling: spelling))
+        let range: Range<Frames>
+        do throws(ToolError) {
+            range = try SessionRange.resolve(from: from, to: to, tracks: [], in: session, spelling: spelling)
+        } catch {
+            throw .range(error.message)
         }
         guard !session.chapters(in: range).isEmpty else {
-            throw .nothing("no chapter in frames \(from)..<\(end).", warnings: past(outside: range))
+            throw .nothing("no chapter in frames \(range.lowerBound)..<\(range.upperBound).", warnings: past)
         }
         let list = session.chapterList(in: range)
-        var warnings = past(outside: range) + ExportText.droppedLines(list.dropped, pastEnd: false)
+        var warnings = past + ExportText.droppedLines(list.dropped, pastEnd: false)
         if form == .text, let first = list.chapters.first,
             (first.position - range.lowerBound).count >= session.sampleRate
         {

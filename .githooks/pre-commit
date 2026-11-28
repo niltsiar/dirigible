@@ -1,7 +1,8 @@
 #!/bin/bash
 # Refuse a commit that fails the size gate (scripts/check-sizes.sh), the wait gate
-# (scripts/check-waits.sh), or the format check (make lint). Each checks the working tree, not only
-# the staged files. The two gates take about 1 s on a commit, and check-waits.sh reads all of Tests/
+# (scripts/check-waits.sh), the test temp gate (the call below), or the format check (make lint).
+# Each checks the working tree, not only the staged files. The gates take about 1 s on a commit,
+# and check-waits.sh reads all of Tests/
 # (about 1.4 s) when the commit changes that script or a Sources/ file with #if DEBUG, so a red gate
 # stops the commit, not a push check after the Swift tests. make lint runs only when a .swift path or .swift-format differs from
 # HEAD or is new, because it takes minutes and checks only Swift. `make setup` enables this hook.
@@ -19,6 +20,7 @@ for f in "$(git rev-parse --path-format=absolute --git-dir)"/dirigible-check-run
 done
 scripts/check-sizes.sh
 scripts/check-waits.sh
+scripts/check-test-temp.sh
 base="$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)"
 paths="$(git -c core.quotePath=false diff --no-renames --name-only "$base"
   git -c core.quotePath=false ls-files --others --exclude-standard)"

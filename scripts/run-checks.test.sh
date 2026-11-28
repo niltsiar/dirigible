@@ -3,7 +3,7 @@
 # of a red test or test-slow-push target. The fake make prints the lines of GNU Make 3.81
 # (probe-make-k of run 2026-10-08-workflow-speed-3): the Error and not-remade lines on stderr, a
 # backtick before the target name, and exit 2. Cases: a pass on rerun 2 (the flake line and one
-# dirigible-flakes line), red on 3 reruns, parameterized names, a level-0 make prefix, each
+# dirigible-flakes line), red on 3 reruns, parameterized names (also one with 1 test case), a level-0 make prefix, each
 # refusal with no rerun (also a crashed shard of test-shards.sh), a lock wait that ends at its limit (exit 75, and no 75 for a red hook test that quotes the limit line), CHECK_RISK=yes (1 rerun), the fast and slow split with the slow env, a
 # later try with only the names that did not pass again, a real make on a stub Makefile, the
 # static gates first (a red gate stops the check before test, also for the goals static test-filter; a gate runs once; a nested make
@@ -51,8 +51,11 @@ for a in "$@"; do
   fi
   if [[ $a == "${FAKE_SKIP:-}" && "${DIRIGIBLE_SLOW_TESTS:-}" != 1 ]]; then echo "➜ Test $a() skipped"; continue; fi
   if ((red)) && [[ -z "${FAKE_AGAIN:-}" || $a == "$FAKE_AGAIN" ]]; then
-    echo "✘ Test $a() failed after 1.0 seconds with 1 issue."
+    if [[ $a == "${FAKE_ONE:-}" ]]; then echo "✘ Test $a(seed:) with 1 test case failed after 1.0 seconds with 2 issues."
+    else echo "✘ Test $a() failed after 1.0 seconds with 1 issue."; fi
     [[ $a != "${FAKE_BOTH:-}" ]] || echo "✔ Test $a() passed after 1.0 seconds."
+  elif [[ $a == "${FAKE_ONE:-}" ]]; then
+    echo "✔ Test $a(seed:) with 1 test case passed after 1.0 seconds."
   else
     echo "✔ Test $a() passed after 1.0 seconds."
   fi
@@ -178,6 +181,15 @@ grep -qx 'run-checks: flake: aFlake passed on rerun 2 of 3' <<<"$out" || fail "a
 # Parameterized names, and a level-0 make prefix (the delta path of land.sh).
 run 1 2 $'✘ Test f(x:) with 2 test cases failed after 1.0 seconds with 1 issue.\n✘ Test g(a:b:) failed after 1.0 seconds with 1 issue.\n2:make: *** [test] Error 1'
 [[ $code -eq 0 && "$(filters)" == 'test-filter slow= --exact f g' ]] || fail "parameterized names: exit $code, reruns [$(filters)]: $out"
+
+# A parameterized test with one case prints "with 1 test case" (no s). A failed line of that form
+# joins the rerun set beside a plain name, and a pass line of that form counts as a pass.
+FAKE_ONE=oneArg FAKE_AGAIN=oneArg run 9 2 $'✘ Test aFlake() failed after 1.0 seconds with 1 issue.\n✘ Test oneArg(seed:) with 1 test case failed after 1.0 seconds with 2 issues.\n2:make[1]: *** [test] Error 1'
+[[ $code -eq 1 && "$out" == *'run-checks: red after 3 reruns: oneArg'* ]] || fail "a one-argument name, red: exit $code: $out"
+[[ "$(filters | head -n 1)" == 'test-filter slow= --exact aFlake oneArg' ]] || fail "a one-argument name, red: reruns [$(filters)]"
+FAKE_ONE=oneArg run 2 2 $'✘ Test oneArg(seed:) with 1 test case failed after 1.0 seconds with 2 issues.\n2:make[1]: *** [test] Error 1'
+[[ $code -eq 0 && "$(filters)" == $'test-filter slow= --exact oneArg\ntest-filter slow= --exact oneArg' ]] || fail "a one-argument name, a pass on rerun 2: exit $code, reruns [$(filters)]: $out"
+grep -qx 'run-checks: flake: oneArg passed on rerun 2 of 3' <<<"$out" || fail "a one-argument name, a pass on rerun 2: no flake line: $out"
 
 # The fast and slow split: names before the [test] Error line rerun with no slow env; names
 # after it and before the [test-slow-push] Error line rerun with the slow env, one at a time.

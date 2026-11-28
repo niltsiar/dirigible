@@ -82,7 +82,7 @@ done
 
 no_rerun() { echo "run-checks: no rerun: $1" >&2; exit 1; }
 prefix='^make(\[[0-9]+\])?: '
-failed='✘ Test [A-Za-z_][A-Za-z0-9_]*[(][^)]*[)]( with [0-9]+ test cases)? failed after'
+failed='✘ Test [A-Za-z_][A-Za-z0-9_]*[(][^)]*[)]( with [0-9]+ test cases?)? failed after'
 # blocked <log>: the reason that a log names no rerunnable test, or nothing.
 blocked() {
     if grep -qF 'Exited with unexpected signal' "$1"; then echo 'a test process crashed'
@@ -98,7 +98,7 @@ once() { tr ' ' '\n' | awk 'NF && !s[$0]++' | xargs; }
 # suites with one red suite. A crash, an issue of no test, or a red command in which each name
 # passed returns 1. A command that exits 75 (a lock wait that ended at its limit) returns 75.
 rerun() {
-    local names="$1" code=0 why left="" name cases='[(][^)]*[)]( with [0-9]+ test cases)?'
+    local names="$1" code=0 why left="" name cases='[(][^)]*[)]( with [0-9]+ test cases?)?'
     shift
     "$@" 2>&1 | tee "$log.rerun" >&2 || code=$?
     if [[ $code -eq 75 ]]; then

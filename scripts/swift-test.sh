@@ -9,6 +9,8 @@
 # The Makefile test recipes, scripts/test-filter.sh, and scripts/test-dmg.sh call it.
 # scripts/test-filter.test.sh tests it.
 set -uo pipefail
+# A kill leaves the temp folder of the test process that it ended: remove those folders first.
+"$(dirname "$0")/sweep-test-temp.sh"
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT
 "$(dirname "$0")/with-lock.sh" swift test "$@" 2>&1 | tee "$out"

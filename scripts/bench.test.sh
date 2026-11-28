@@ -16,7 +16,7 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root" cache="$tmp/root/.build/bench/.build"
 mkdir -p "$root/scripts" "$root/Sources/App" "$root/Tests/T" "$tmp/bin"
-cp "$here/bench.sh" "$here/bench-pairs.sh" "$here/with-lock.sh" "$here/lock-words.sh" "$root/scripts/"
+cp "$here/bench.sh" "$here/bench-pairs.sh" "$here/sweep-test-temp.sh" "$here/with-lock.sh" "$here/lock-words.sh" "$root/scripts/"
 # The stub load wait logs each call in wait.log. The call number FAKE_VOID_AT gives the bench void
 # of check-changed.sh: the stop text on stdout and exit 76.
 cat > "$root/scripts/check-changed.sh" <<'EOF'
@@ -44,6 +44,7 @@ export FAKE_PID_FILE="$root/.git/dirigible-build.lock/pid" FAKE_DIR="$tmp" FAKE_
 cat > "$tmp/bin/swift" <<'EOF'
 #!/bin/bash
 echo "$*" >> "$FAKE_DIR/args.log"
+[[ "$1" != test || -z "${SWEEP_USER_TEMP:-}" ]] || ls "$SWEEP_USER_TEMP" > "$FAKE_DIR/seen-roots.log"
 [[ -z "${FAKE_MOVE:-}" ]] || git -C "$FAKE_MOVE" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m moved
 echo "${DIRIGIBLE_BUILD_LOCK:-none} $(cat "$FAKE_PID_FILE" 2>/dev/null || echo free)" >> "$FAKE_DIR/lock.log"
 if [[ "$1" == test && -n "$FAKE_NONE" ]]; then
@@ -305,6 +306,16 @@ done
 : > "$tmp/xcrun.log"
 run "no trace"
 [[ ! -s "$tmp/xcrun.log" ]] || fail "no trace: xcrun ran: $(cat "$tmp/xcrun.log")"
+
+# The timed run sweeps the temp folders of dead test processes first: when the fake swift test
+# call runs, the dead root is gone and the root of a live process stays.
+/bin/sleep 0 &
+dead=$!
+wait "$dead"
+mkdir -p "$tmp/sweep-user/DirigibleTestRun-$dead" "$tmp/sweep-user/DirigibleTestRun-$$" "$tmp/sweep-short"
+SWEEP_USER_TEMP="$tmp/sweep-user" SWEEP_SHORT_TEMP="$tmp/sweep-short" run "sweep"
+[[ "$(cat "$tmp/seen-roots.log" 2>&1)" == "DirigibleTestRun-$$" ]] ||
+    fail "sweep: the swift test call saw: $(cat "$tmp/seen-roots.log" 2>&1)"
 
 [[ $failures -eq 0 ]] && echo "bench tests: all passed"
 exit $((failures > 0))

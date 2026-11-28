@@ -20,7 +20,7 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 # A package copy: the scripts and one CLI test file that names the suite CLIWordTests. It is a git
 # repo, so swift-test.sh takes the lock of the copy (with-lock.sh exits 2 outside a repo).
 mkdir -p "$tmp/pkg/scripts" "$tmp/pkg/Tests/DirigibleCLITests" "$tmp/bin"
-cp "$repo/scripts/test-filter.sh" "$repo/scripts/swift-suites.sh" "$repo/scripts/swift-test.sh" "$repo/scripts/with-lock.sh" "$repo/scripts/lock-words.sh" "$tmp/pkg/scripts/"
+cp "$repo/scripts/test-filter.sh" "$repo/scripts/swift-suites.sh" "$repo/scripts/swift-test.sh" "$repo/scripts/sweep-test-temp.sh" "$repo/scripts/with-lock.sh" "$repo/scripts/lock-words.sh" "$tmp/pkg/scripts/"
 git init -q "$tmp/pkg"
 export FAKE_PID_FILE="$tmp/pkg/.git/dirigible-build.lock/pid"
 printf 'struct CLIWordTests {\n    @Test func cliWordRuns() {}\n}\n' > "$tmp/pkg/Tests/DirigibleCLITests/CLIWordTests.swift"
@@ -313,6 +313,18 @@ run tests tests GhostTests
 grep -q 'declares no suite' <<<"$out" && fail "a file that declares its own type: a hint line prints: $out"
 run none none ClipRowsTests
 [[ "$(grep -c 'declares no suite' <<<"$out")" -eq 1 ]] && grep -qxF "$(hint ClipRowsTests ClipTests)" <<<"$out" || fail "an extension with no @Test of a suite declared in another file: the hint is not for ClipTests only: $out"
+
+# swift-test.sh sweeps the temp folders of dead test processes before its swift call: a dead root
+# goes, and the root of a live process stays.
+/bin/sleep 0 &
+dead=$!
+wait "$dead"
+mkdir -p "$tmp/sweep-user/DirigibleTestRun-$dead" "$tmp/sweep-user/DirigibleTestRun-$$" "$tmp/sweep-short"
+SWEEP_USER_TEMP="$tmp/sweep-user" SWEEP_SHORT_TEMP="$tmp/sweep-short" run tests tests ClipTests
+[[ $code -eq 0 ]] || fail "sweep: exit $code: $out"
+[[ ! -e "$tmp/sweep-user/DirigibleTestRun-$dead" && -d "$tmp/sweep-user/DirigibleTestRun-$$" ]] ||
+    fail "sweep: $(ls "$tmp/sweep-user")"
+[[ -s "$tmp/log" ]] || fail "sweep: swift did not run"
 
 [[ $failures -eq 0 ]] && echo "test-filter tests: all passed"
 exit $((failures > 0))

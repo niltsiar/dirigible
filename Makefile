@@ -118,6 +118,7 @@ HOOK_TESTS = \
 	.claude/skills/ui-audit/scripts/text-tells.test.sh \
 	scripts/bench-pairs.test.sh \
 	scripts/test-helper.test.sh \
+	scripts/sweep-test-temp.test.sh \
 	scripts/test-shards.test.sh \
 	scripts/trace-top.test.sh \
 	scripts/sanitize.test.sh \

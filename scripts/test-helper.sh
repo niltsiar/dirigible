@@ -42,4 +42,5 @@ dev="$(xcode-select -p)"
 export DYLD_FRAMEWORK_PATH="$dev/Platforms/MacOSX.platform/Developer/Library/Frameworks"
 export DYLD_LIBRARY_PATH="$dev/Platforms/MacOSX.platform/Developer/usr/lib"
 [[ -z "${TEST_HELPER_INSERT:-}" ]] || export DYLD_INSERT_LIBRARIES="$TEST_HELPER_INSERT"
+"$(dirname "$0")/sweep-test-temp.sh"
 exec "$copy" "$@" 2>&1

@@ -72,6 +72,9 @@ rsync -a --delete --exclude .build "$root/Package.swift" "$root/Package.resolved
 cd "$copy"
 sed -i '' -e 's/\.executableTarget(/.target(/' -e '/\.executable(name:/d' Package.swift
 grep -rl '^@main$' Sources | xargs sed -i '' 's/^@main$//'
+# A kill leaves the temp folder of the test process that it ended. The sweep runs before the load
+# wait, so its removals are in neither the wait nor the timed run.
+"$root/scripts/sweep-test-temp.sh"
 swift build -c release -Xswiftc -enable-testing --build-tests
 # Another tree that builds or tests slows the timed run (DLV-157): wait for no build or test of
 # another tree and a load under the core count (the build above just raised the load, so a lower

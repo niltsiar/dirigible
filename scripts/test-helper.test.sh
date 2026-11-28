@@ -14,7 +14,7 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root" copy="$tmp/root/.build/test-helper/swiftpm-testing-helper"
 mkdir -p "$root/scripts" "$tmp/bin"
-cp "$here/test-helper.sh" "$root/scripts/"
+cp "$here/test-helper.sh" "$here/sweep-test-temp.sh" "$root/scripts/"
 # The fake helper prints its arguments and the three variables on stdout, and the report line on
 # stderr. V gives two sources with other bytes.
 for v in 1 2; do
@@ -86,6 +86,17 @@ code=$?
 [[ $code -ne 0 && "$(cat "$tmp/err")" == *'test-helper: cannot sign'* ]] || fail "failed sign: exit $code: $out $(cat "$tmp/err")"
 leftover="$(ls -A "$root/.build/test-helper" 2>/dev/null | grep -v '^entitlements.plist$')"
 [[ ! -e "$copy" && -z "$leftover" ]] || fail "failed sign: files stay: $(ls -A "$root/.build/test-helper")"
+
+# The call sweeps the temp folders of dead test processes before it starts the helper: a dead root
+# goes, and the root of a live process stays.
+/bin/sleep 0 &
+dead=$!
+wait "$dead"
+mkdir -p "$tmp/sweep-user/DirigibleTestRun-$dead" "$tmp/sweep-user/DirigibleTestRun-$$" "$tmp/sweep-short"
+out="$(SWEEP_USER_TEMP="$tmp/sweep-user" SWEEP_SHORT_TEMP="$tmp/sweep-short" call)" || fail "sweep: exit $?"
+[[ ! -e "$tmp/sweep-user/DirigibleTestRun-$dead" && -d "$tmp/sweep-user/DirigibleTestRun-$$" ]] ||
+    fail "sweep: $(ls "$tmp/sweep-user")"
+[[ "$out" == *'version 2'* ]] || fail "sweep: the helper did not run: $out"
 
 [[ $failures -eq 0 ]] && echo "test-helper tests: all passed"
 exit $((failures > 0))

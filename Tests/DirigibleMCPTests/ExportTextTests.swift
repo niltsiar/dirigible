@@ -150,7 +150,7 @@ struct ExportTextTests {
 
 /// A new empty folder in the temporary folder. The caller removes it.
 private func temporaryFolder() throws -> URL {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "ExportTextTests-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "ExportTextTests-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     return folder
 }

@@ -125,7 +125,7 @@ struct TranscribeCommandTests {
 
     /// 48 kHz mono speech of `say` with the system voice.
     static func speech(_ text: String) throws -> [Float] {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "say-\(UUID().uuidString)")
+        let folder = TestTemp.root.appending(path: "say-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appending(path: "say.wav")

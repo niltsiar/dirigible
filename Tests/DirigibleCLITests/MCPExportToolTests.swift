@@ -360,7 +360,7 @@ extension MCPExportToolTests {
 func mcpCancelOverPipe(_ call: String, cancel: String, then next: String, limit: Duration = .seconds(30))
     async throws -> [String]
 {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-mcp-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let output = folder.appending(path: "stdout")

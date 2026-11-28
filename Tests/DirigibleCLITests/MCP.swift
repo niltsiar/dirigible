@@ -20,7 +20,7 @@ func mcp(_ lines: [String], socket: URL? = nil, favorites: URL? = nil) async thr
 
 /// `mcp` with the notification lines too (a `method` and no `id`, decision 0049), in stdout order.
 func mcpLines(_ lines: [String], socket: URL? = nil, favorites: URL? = nil) async throws -> [Answer] {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-mcp-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let input = folder.appending(path: "stdin")
@@ -96,7 +96,7 @@ func result(_ answer: Answer) -> [String: Any] { answer["result"] as? [String: A
 /// The limit is the 30 s of each CLI child: under the load of the suite, a child can start many
 /// seconds late.
 func mcpOverPipe(_ line: String, limit: Duration = .seconds(30)) async throws -> (first: String?, status: Int32?) {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-mcp-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let output = folder.appending(path: "stdout")
@@ -162,7 +162,7 @@ func errorText(_ result: CLIResult) -> String {
 func mcpWithClosedOutput(closesStderr: Bool, limit: Duration = .seconds(30)) async throws -> (
     signaled: Bool, status: Int32?, stderr: String
 ) {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "dirigible-mcp-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     let errors = folder.appending(path: "stderr")

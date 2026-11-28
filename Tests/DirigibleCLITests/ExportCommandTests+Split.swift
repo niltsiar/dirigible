@@ -157,7 +157,7 @@ extension ExportCommandTests {
         let package = try TemporaryPackage(session)
         try LoudnessCommandTests.writeWAV(
             package.url.appending(path: "Clips/f1.wav"), seconds: 245, channels: 1, dBFS: -30)
-        let logs = FileManager.default.temporaryDirectory.appending(path: "dirigible-split-\(UUID().uuidString)")
+        let logs = TestTemp.root.appending(path: "dirigible-split-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: logs) }
         let (stdout, stderr) = (logs.appending(path: "stdout"), logs.appending(path: "stderr"))

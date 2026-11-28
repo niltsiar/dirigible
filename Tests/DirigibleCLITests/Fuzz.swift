@@ -100,7 +100,7 @@ struct FuzzRun: Sendable {
     init(test: String, seed: UInt64, source: () throws -> TemporaryPackage = { try MCPToolTests().package }) throws {
         self.test = test
         self.seed = seed
-        root = FileManager.default.temporaryDirectory.appending(path: "dirigible-fuzz-\(UUID().uuidString)")
+        root = TestTemp.root.appending(path: "dirigible-fuzz-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         fixture = root.appending(path: "Fixture.dirigible")
         let package = try source()

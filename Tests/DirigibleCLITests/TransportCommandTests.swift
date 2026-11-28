@@ -30,7 +30,7 @@ struct TransportCommandTests {
     func open(_ target: String? = nil) async throws -> (Studio, AgentServer, URL) {
         let studio = try await Studio.open(URL(filePath: target ?? path))
         studio.environment.playerOutput = .offline
-        var template = Array("/tmp/dmcp-XXXXXX".utf8CString)
+        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
         let folder = try #require(mkdtemp(&template).map { URL(filePath: String(cString: $0)) })
         let server = AgentServer(socket: folder.appending(path: "mcp.sock")) { [AgentTarget(studio: studio)] }
         server.start()

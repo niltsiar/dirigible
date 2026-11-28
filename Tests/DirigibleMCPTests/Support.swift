@@ -11,7 +11,7 @@ final class SocketFolder {
     var socket: URL { url.appending(path: "mcp.sock") }
 
     init() throws {
-        var template = Array("/tmp/dmcp-XXXXXX".utf8CString)
+        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
         guard let made = mkdtemp(&template) else { throw POSIXError(.EIO) }
         url = URL(filePath: String(cString: made))
     }
@@ -27,7 +27,7 @@ final class LivePackage {
     var path: String { url.path }
 
     init(name: String = "Show") throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "DirigibleMCPTests-\(UUID().uuidString)")
+        folder = TestTemp.root.appending(path: "DirigibleMCPTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         url = folder.appending(path: "\(name).dirigible")
         var session = Session(sampleRate: 48_000)

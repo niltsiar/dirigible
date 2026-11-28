@@ -37,7 +37,7 @@ struct BridgeCommandTests {
 
     /// A new folder under /tmp, short enough for a socket path.
     private func shortFolder() -> URL? {
-        var template = Array("/tmp/dmcp-XXXXXX".utf8CString)
+        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
         return mkdtemp(&template).map { URL(filePath: String(cString: $0)) }
     }
 }

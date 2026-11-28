@@ -37,7 +37,7 @@ struct SyncCommandTests {
     /// The reference files, written once: `r-full` holds all of `C` at 10 s at half gain, `r-first` holds
     /// its first 30 s (so 1 of the 3 excerpts matches), and `r-other` is noise with nothing of `C`.
     private static let audio: Result<URL, any Error> = Result {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "SyncCommandTests-\(UUID().uuidString)")
+        let folder = TestTemp.root.appending(path: "SyncCommandTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let clip = noise(seed: 1, seconds: clipSeconds, amplitude: 0.3)
         try write(clip, to: folder.appending(path: "c.wav"))

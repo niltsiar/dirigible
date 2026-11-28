@@ -171,7 +171,7 @@ private final class DriftAudioCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let folder = folders[shape] { return folder }
-        let folder = FileManager.default.temporaryDirectory.appending(path: "SyncDrift-\(UUID().uuidString)")
+        let folder = TestTemp.root.appending(path: "SyncDrift-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let voice = DriftSignal(seed: 1, seconds: 30 + Double(shape.seconds) * 1.01 + Double(shape.pause) + 60)
         try writeWAV(folder.appending(path: "r.wav"), length: shape.referenceLength) {

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Remove the temp folders of test processes that are gone: DirigibleTestRun-<pid> and
-# DirigibleTestRun-<pid>-* in the user temp folder (the fixture root of each test process), and
+# DirigibleTestRun-<pid>-* in the user temp folder (the fixture root of each test target), and
 # dmcp-<pid>-* in /tmp (the short socket folders of the MCP tests). A kill leaves such a folder
 # because the test process removes it at a normal exit only.
 # A folder is live only while the process that made it runs: its pid has a process, and that

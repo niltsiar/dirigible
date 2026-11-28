@@ -34,6 +34,11 @@ struct TrackHeaders: View {
     /// the other volume items still act. A one-line row has no fader.
     static let faderTwoLineWidth = 252.0
     static let faderRouteWidth = 80.0
+    /// The header width from which a two-line row with a live state (a take or a monitor) shows
+    /// the fader after the meter: the narrowest width where every view of a row with a full live
+    /// state stays inside the row (`HeaderRowTests.aLiveRowShowsTheFaderFromItsGate`). Under it the
+    /// row keeps the meter and the state, and Track > Raise Track Volume still acts.
+    static let faderLiveWidth = 336.0
     /// The header width from which a one-line row shows the follow glyph next to a match mark: the
     /// narrowest width where the four marks stay inside the row (`HeaderRowTests`, the sweep
     /// `theFollowGlyphWithAMatchFitsFromTheGateOnAOneLineRow`). Only a test sets `followMatchGate`.
@@ -62,6 +67,7 @@ struct TrackHeaders: View {
                         boxes: Self.boxes(width: geometry.size.width, twoLines: laneHeight >= 56),
                         showsCompactLoudness: geometry.size.width >= Self.compactLoudnessWidth,
                         showsFader: laneHeight >= 56 && geometry.size.width >= Self.faderTwoLineWidth,
+                        showsFaderLive: laneHeight >= 56 && geometry.size.width >= Self.faderLiveWidth,
                         showsFollowWithMatch: laneHeight >= 56 || geometry.size.width >= followMatchGate,
                         learning: matching.contains(track.id)
                     )
@@ -75,8 +81,9 @@ struct TrackHeaders: View {
 }
 
 /// The header of one lane. In a lane of 56 pt or more: the R, Monitor, M, and S buttons, the
-/// name, and the layout on the first line; the route menu and the volume fader, or during a take
-/// or a monitor the meter and the state, on the second. In a lower lane, one line: the buttons,
+/// name, and the layout on the first line; the route menu and the volume fader on the second, and
+/// during a take or a monitor also the meter and the state, with the fader from
+/// `TrackHeaders.faderLiveWidth`. In a lower lane, one line: the buttons,
 /// the name, the layout, a route symbol menu, and the compact meter and state.
 private struct TrackRow: View {
     let model: SessionWindow
@@ -104,6 +111,9 @@ private struct TrackRow: View {
     let showsCompactLoudness: Bool
     /// The fader on line 2, from `TrackHeaders.faderTwoLineWidth`. A Bool, as `showsLayout`.
     let showsFader: Bool
+    /// The fader after the meter of a live row, from `TrackHeaders.faderLiveWidth`. A Bool, as
+    /// `showsLayout`.
+    let showsFaderLive: Bool
     /// The follow glyph of a matched row, from `TrackHeaders.followMatchWidth` on one line. A Bool, as
     /// `showsLayout`.
     let showsFollowWithMatch: Bool
@@ -151,10 +161,10 @@ private struct TrackRow: View {
             }
             if secondLine {
                 let state = studio?.liveStates[track.id]
-                // The live state and the quiet symbol take the place of the fader, so the fader
-                // never reads as an input gain next to the meter. A tall row has the quiet text
-                // on line 3.
-                let fader = showsFader && state == nil && (quiet == nil || tall)
+                // A fault state or the quiet symbol takes the place of the fader. A tall row has
+                // the quiet text on line 3.
+                let live = state == .recording || state == .monitoring
+                let fader = (state == nil ? showsFader : live && showsFaderLive) && (quiet == nil || tall)
                 HStack(spacing: 8) {
                     // During a take an unrouted row shows no route: "Choose Input…" reads as an action.
                     Group { if !taking { routeMenu.disabled(!model.canEdit) } else if track.route != nil { takeRoute } }
@@ -170,7 +180,7 @@ private struct TrackRow: View {
                         // At the trailing edge, so the faders of the rows make one column.
                         Spacer(minLength: 0)
                         TrackFader(model: model, track: track.id, name: track.name, dB: track.gain.dB)
-                            .fixedSize().disabled(!model.canEdit)
+                            .fixedSize().disabled(!model.canMix)
                     }
                 }
                 if tall { stateLine(state) }

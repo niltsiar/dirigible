@@ -67,6 +67,15 @@ extension SessionWindow {
     var canUndo: Bool { idleStudio?.canUndo == true }
     var canRedo: Bool { idleStudio?.canRedo == true }
 
+    /// The studio when M, S, the fader, or a Track volume item can act: idle, or while a take
+    /// records and no settle runs (decision 0039).
+    private var mixStudio: Studio? {
+        guard case .open(let studio) = phase, studio.canChangeMix else { return nil }
+        return studio
+    }
+
+    var canMix: Bool { mixStudio != nil }
+
     /// Command-R. The library reads the microphone access; the app requests it (decision 0013).
     /// It commits the drafts first, also when no track is armed. `startTake` keeps the other rules
     /// of `canRecord`. With `preRoll` (whole seconds), the Player plays the take mix first
@@ -244,6 +253,19 @@ extension SessionWindow {
         } catch {
             alert = .refusing(error, in: studio.session)
             return nil
+        }
+    }
+
+    /// Applies a mix change as one edit, also while a take records. False when the studio refuses
+    /// it (no alert for a busy studio) or after a throw (with its alert).
+    @discardableResult func changeMix(_ change: TrackMixChange) -> Bool {
+        guard let studio = mixStudio else { return false }
+        do throws(StudioError) {
+            try studio.changeMix(change)
+            return true
+        } catch {
+            alert = .refusing(error, in: studio.session)
+            return false
         }
     }
 

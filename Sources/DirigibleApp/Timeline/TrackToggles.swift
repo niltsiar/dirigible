@@ -27,7 +27,7 @@ struct TrackToggles: View {
                     toggle(.muted, letter: .trackMuteLetter, help: .trackMuteHelp, fill: .systemBlue, text: .white)
                     toggle(.soloed, letter: .trackSoloLetter, help: .trackSoloHelp, fill: .systemYellow, text: .black)
                 }
-                .disabled(!model.canEdit)
+                .disabled(!model.canMix)
             }
         }
         // A disabled button gives its click to the row, which selects the track. An enabled button

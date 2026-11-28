@@ -325,7 +325,7 @@ struct SpeakerGuardTests {
     @Test func anUnplugSilencesAtTheNextBuffer() {
         let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
         defer { ring.deallocate() }
-        ring.setMap(ChannelMap(routes: [.mono(1)]))
+        ring.setMix(unityTracks([.mono(1)]))
         refreshOn(ring, dataSource: headphones)
         let signal = DeviceSignal.sines(seconds: 1, layout: [1])
         var played = play(DeviceSignal(channels: [Array(signal.channels[0][..<47_104])], layout: [1]), through: ring)

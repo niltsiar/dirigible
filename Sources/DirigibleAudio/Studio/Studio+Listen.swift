@@ -44,12 +44,12 @@ extension Studio {
         await listenTurns.run { await applyListen(releasing: released) }
     }
 
-    /// The channels of the device tracks of the request, by device UID.
-    private func listenPlan() -> [String: [Route.Channels]] {
-        var plan: [String: [Route.Channels]] = [:]
+    /// The device tracks of the request, by device UID, each at unity gain.
+    private func listenPlan() -> [String: [ListenTrack]] {
+        var plan: [String: [ListenTrack]] = [:]
         for id in listenRequest {
             guard case .device(let uid, let channels) = session.track(id)?.route else { continue }
-            plan[uid, default: []].append(channels)
+            plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: 1))
         }
         return plan
     }
@@ -68,17 +68,16 @@ extension Studio {
         return released
     }
 
-    /// Gives each listened device its map, or a new Listener, then turns `released` off.
+    /// Gives each listened device its mix, or a new Listener, then turns `released` off.
     private func applyListen(releasing released: [Listener]) async {
-        for (uid, routes) in listenPlan() {
-            let map = ChannelMap(routes: routes)
+        for (uid, tracks) in listenPlan() {
             if let entry = listeners[uid] {
-                entry.listener.setMap(map)
+                entry.listener.setMix(tracks)
                 continue
             }
             listenNumber += 1
             let listener = Listener(
-                uid: uid, map: map, hal: environment.hal, output: environment.listenOutput,
+                uid: uid, tracks: tracks, hal: environment.hal, output: environment.listenOutput,
                 report: Self.listenReporter(to: self, number: listenNumber, uid: uid))
             listeners[uid] = (listener, listenNumber)
             listener.start()

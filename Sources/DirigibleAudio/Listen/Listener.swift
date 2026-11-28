@@ -35,10 +35,10 @@ final class Listener: @unchecked Sendable {
     /// stop and detach, and about 256 KB each after a failed one, which keeps the ring bytes.
     static let keepLimit = 64
 
-    /// The state that `mute` and `setMap` change from any thread: the map, the mute, and the ring
-    /// of the current appearance. A new ring takes the map and the mute.
+    /// The state that `mute` and `setMix` change from any thread: the mix, the mute, and the ring
+    /// of the current appearance. A new ring takes the mix and the mute.
     private struct Shared {
-        var map: ChannelMap
+        var tracks: [ListenTrack]
         var muted = false
         var ring: ListenRing?
     }
@@ -67,7 +67,7 @@ final class Listener: @unchecked Sendable {
     private var reported: ListenReport?
 
     init(
-        uid: String, map: ChannelMap, hal: DeviceHAL, output: ListenOutput,
+        uid: String, tracks: [ListenTrack], hal: DeviceHAL, output: ListenOutput,
         report: @escaping @Sendable (ListenReport) -> Void, retryInterval: Duration = .seconds(1),
         keepLimit: Int = Listener.keepLimit
     ) {
@@ -77,18 +77,19 @@ final class Listener: @unchecked Sendable {
         self.report = report
         self.retryInterval = retryInterval
         self.keepLimit = keepLimit
-        shared = OSAllocatedUnfairLock(initialState: Shared(map: map))
+        shared = OSAllocatedUnfairLock(initialState: Shared(tracks: tracks))
         queue = DispatchQueue(label: "Dirigible.Listener")
     }
 
     /// The first attach try. A device that is absent waits.
     func start() { queue.async { [self] in tryStart() } }
 
-    /// The next push of the current ring and each new ring uses `map`, with no restart.
-    func setMap(_ map: ChannelMap) {
+    /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
+    /// thread. The lock makes the calls of the ring one at a time.
+    func setMix(_ tracks: [ListenTrack]) {
         shared.withLock {
-            $0.map = map
-            $0.ring?.setMap(map)
+            $0.tracks = tracks
+            $0.ring?.setMix(tracks)
         }
     }
 
@@ -162,7 +163,7 @@ final class Listener: @unchecked Sendable {
             queue.async { self.reportLoopback() }
         }
         shared.withLock {
-            ring.setMap($0.map)
+            ring.setMix($0.tracks)
             if $0.muted { ring.mute() }
             $0.ring = ring
         }
@@ -229,15 +230,15 @@ final class Listener: @unchecked Sendable {
     /// Keeps `input` and its ring context for the process life (decision 0013 Detach): a listener
     /// call can still be in progress. Only with no IOProc call and no render left are the ring
     /// bytes freed. The ring plays zeros for good, so a unit that did not stop plays no sound.
+    /// A `setMix` writes the ring under the lock, so the ring leaves the lock before its bytes go.
     private func keep(_ input: ListenInput, clean: Bool) {
         input.ring.mute()
         _ = Unmanaged.passRetained(input)
         counts.kept += 1
-        if clean {
-            input.ring.deallocateBytes()
-            counts.freed += 1
-        }
         shared.withLock { $0.ring = nil }
+        guard clean else { return }
+        input.ring.deallocateBytes()
+        counts.freed += 1
     }
 
     private func wait() {

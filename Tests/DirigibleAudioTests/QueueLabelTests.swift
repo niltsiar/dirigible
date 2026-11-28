@@ -50,7 +50,7 @@ import Testing
     @Test func aListenerQueueLabelHasNoUID() async throws {
         let labels = Labels()
         let listener = Listener(
-            uid: Self.uid, map: ChannelMap(routes: [.mono(1)]), hal: recording(TestHAL([device]), into: labels),
+            uid: Self.uid, tracks: unityTracks([.mono(1)]), hal: recording(TestHAL([device]), into: labels),
             output: TestOutput().output, report: { _ in })
 
         listener.start()

@@ -1,4 +1,5 @@
 import DirigibleCore
+import Foundation
 
 extension Studio {
     /// The listened tracks whose device plays no monitor sound (decision 0044): the device is
@@ -28,7 +29,9 @@ extension Studio {
         guard !settling else { return }
         listenRequest = tracks
         var released = releaseListeners()
-        if !listenPlan().isEmpty, let access = await microphoneAccess(of: environment), listenRequest == tracks {
+        if !listenPlan(in: session).isEmpty, let access = await microphoneAccess(of: environment),
+            listenRequest == tracks
+        {
             listenRequest = []
             released += releaseListeners()
             await listenTurns.run { await applyListen(releasing: released) }
@@ -44,20 +47,39 @@ extension Studio {
         await listenTurns.run { await applyListen(releasing: released) }
     }
 
-    /// The device tracks of the request, by device UID, each at unity gain.
-    private func listenPlan() -> [String: [ListenTrack]] {
+    /// `session` with the gain and the match amount of a fader or slider drag: what the Player and
+    /// the monitor play (decisions 0044 and 0074).
+    func previewedSession() -> Session {
+        var previewed = session
+        // An edit during a drag sends the session again: the Player keeps the dragged gain.
+        if let preview = play.preview { try? previewed.setGain(preview.gain, track: preview.track) }
+        if let preview = play.matchPreview { try? previewed.setMatchAmount(preview.amount, tracks: [preview.track]) }
+        return previewed
+    }
+
+    /// The device tracks of the request, by device UID, each at its track gain when `session`
+    /// hears it (`Session.heardTracks(in:)`), else at 0. A matched track plays its dry input.
+    private func listenPlan(in session: Session) -> [String: [ListenTrack]] {
+        let heard = Set(session.heardTracks(in: Set(listenRequest)).map(\.id))
         var plan: [String: [ListenTrack]] = [:]
         for id in listenRequest {
-            guard case .device(let uid, let channels) = session.track(id)?.route else { continue }
-            plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: 1))
+            guard let track = session.track(id), case .device(let uid, let channels) = track.route else { continue }
+            let gain = heard.contains(id) ? Float(pow(10, track.gain.dB / 20)) : 0
+            plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: gain))
         }
         return plan
+    }
+
+    /// Gives each current Listener its mix at `previewed`, with no await. The one place where an
+    /// edit, a drag step, and a new Listener read the heard rule and the gain.
+    func refreshMonitor(_ previewed: Session) {
+        for (uid, tracks) in listenPlan(in: previewed) { listeners[uid]?.listener.setMix(tracks) }
     }
 
     /// A8: mutes and removes the Listener of each device that the request no longer has, with no
     /// await. The caller turns them off in a listen turn.
     private func releaseListeners() -> [Listener] {
-        let plan = listenPlan()
+        let plan = listenPlan(in: session)
         var released: [Listener] = []
         for (uid, entry) in listeners where plan[uid] == nil {
             entry.listener.mute()
@@ -70,11 +92,9 @@ extension Studio {
 
     /// Gives each listened device its mix, or a new Listener, then turns `released` off.
     private func applyListen(releasing released: [Listener]) async {
-        for (uid, tracks) in listenPlan() {
-            if let entry = listeners[uid] {
-                entry.listener.setMix(tracks)
-                continue
-            }
+        let previewed = previewedSession()
+        refreshMonitor(previewed)
+        for (uid, tracks) in listenPlan(in: previewed) where listeners[uid] == nil {
             listenNumber += 1
             let listener = Listener(
                 uid: uid, tracks: tracks, hal: environment.hal, output: environment.listenOutput,

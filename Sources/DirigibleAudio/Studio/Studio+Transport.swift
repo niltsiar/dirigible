@@ -248,29 +248,28 @@ extension Studio {
 
     /// Sends the session to the Player with a new revision and no feed number: the running feed
     /// goes on with the new session (plan gate 1 item 2). Each autosave calls it. A newer
-    /// revision replaces the session of the Player.
+    /// revision replaces the session of the Player. The monitor gets the same session at once,
+    /// with or without a Player.
     func sendSession() {
+        let previewed = previewedSession()
+        refreshMonitor(previewed)
         guard let player = play.player else { return }
-        var session = playerSession
-        // An edit during a drag sends the session again: the Player keeps the dragged gain.
-        if let preview = play.preview { try? session.setGain(preview.gain, track: preview.track) }
-        if let preview = play.matchPreview { try? session.setMatchAmount(preview.amount, tracks: [preview.track]) }
         play.revision += 1
         let revision = play.revision
+        let session = playerSession(of: previewed)
         Task { await player.update(session, revision: revision) }
     }
 
     /// Plays `gain` on `track` during play, with no edit and no autosave: the drag of the track
     /// fader (F94). The mouse-up makes the one edit, then `endPreview` ends the preview. Stopped,
-    /// it sends nothing, so the next play starts from the session.
+    /// it reaches the monitor only, so the next play starts from the session.
     public func previewGain(_ gain: Gain, track: TrackID) throws(StudioError) {
         try checkNotBusy()
         try checkReadable()
-        guard play.playback != .stopped else { return }
         var checked = session
         do { try checked.setGain(gain, track: track) } catch { throw .session(error) }
         play.preview = (track, gain)
-        sendSession()
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
     /// Ends the preview of a drag of a fader or a match amount. When the session value differs from

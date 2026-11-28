@@ -7,15 +7,11 @@ import DirigibleCore
 /// end can pass it.
 package enum SessionRange {
     /// `from ..< end` of `session`, with `end` the least of `to`, the session end, and
-    /// `Frames.limit`, and the checks in this order: each of `tracks` is in the session, `from` is
-    /// 0 or more, `from` is before the session end, and `end` is more than `from`. An empty
-    /// `tracks` checks no track.
+    /// `Frames.limit`, and the checks in this order: `from` is 0 or more, `from` is before the
+    /// session end, and `end` is more than `from`.
     package static func resolve(
-        from: Int, to: Int?, tracks: [TrackID], in session: Session, spelling: OptionSpelling
+        from: Int, to: Int?, in session: Session, spelling: OptionSpelling
     ) throws(ToolError) -> Range<Frames> {
-        if let unknown = tracks.first(where: { session.track($0) == nil }) {
-            throw ToolError(ExportText.noTrackMessage(unknown))
-        }
         let sessionEnd = session.end.count
         guard from >= 0 else { throw ToolError(rangeMessage(end: session.end, spelling: spelling)) }
         guard from < sessionEnd else { throw ToolError(fromMessage(end: session.end, spelling: spelling)) }
@@ -25,11 +21,15 @@ package enum SessionRange {
     }
 
     /// The `ExportSource` of `resolve` and `tracks`, for `export`, `render`, `export-stems`, and the
-    /// `meter` read. An empty `tracks` is every track.
+    /// `meter` read. Each of `tracks` is in the session, checked before the range. An empty `tracks`
+    /// is every track.
     package static func source(
         from: Int, to: Int?, tracks: [TrackID], in session: Session, spelling: OptionSpelling
     ) throws(ToolError) -> ExportSource {
-        let range = try resolve(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
+        if let unknown = tracks.first(where: { session.track($0) == nil }) {
+            throw ToolError(ExportText.noTrackMessage(unknown))
+        }
+        let range = try resolve(from: from, to: to, in: session, spelling: spelling)
         guard let source = ExportSource(range: range, tracks: tracks.isEmpty ? nil : Set(tracks)) else {
             throw ToolError(rangeMessage(end: session.end, spelling: spelling))
         }

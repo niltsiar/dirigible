@@ -19,14 +19,22 @@ struct SessionRangeTests {
     }
 
     static func resolve(
-        from: Int = 0, to: Int? = nil, tracks: [TrackID] = [], in session: Session, _ spelling: OptionSpelling = .cli
+        from: Int = 0, to: Int? = nil, in session: Session, _ spelling: OptionSpelling = .cli
     ) -> Result<Range<Frames>, ToolError> {
         Result { () throws(ToolError) in
-            try SessionRange.resolve(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
+            try SessionRange.resolve(from: from, to: to, in: session, spelling: spelling)
         }
     }
 
-    static func text(_ result: Result<Range<Frames>, ToolError>) -> String? {
+    static func source(
+        from: Int = 0, to: Int? = nil, tracks: [TrackID] = [], in session: Session, _ spelling: OptionSpelling = .cli
+    ) -> Result<ExportSource, ToolError> {
+        Result { () throws(ToolError) in
+            try SessionRange.source(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
+        }
+    }
+
+    static func text<Value>(_ result: Result<Value, ToolError>) -> String? {
         if case .failure(let error) = result { error.message } else { nil }
     }
 
@@ -97,18 +105,35 @@ struct SessionRangeTests {
         #expect(!tool.contains("--") && !tool.contains("dirigible "))
     }
 
-    /// The checks run in this order: an unknown track, `from` under 0, `from` at or after the end,
-    /// then `to` at or under `from`.
-    @Test func theChecksRunInOrder() throws {
+    /// The range checks run in this order: `from` under 0, `from` at or after the end, then `to` at
+    /// or under `from`.
+    @Test func theRangeChecksRunInOrder() throws {
         let session = try Self.session()
         let range = SessionRange.rangeMessage(end: 48_000, spelling: .cli)
         let from = "--from must be before the session end, frame 48000."
-        #expect(
-            Self.text(Self.resolve(from: -1, to: 5, tracks: ["nope"], in: session)) == "The session has no track nope.")
         #expect(Self.text(Self.resolve(from: -1, to: -5, in: session)) == range)
         #expect(Self.text(Self.resolve(from: 48_000, to: 10, in: session)) == from)
-        #expect(Self.text(Self.resolve(from: 10, to: 10, tracks: ["e"], in: session)) == range)
-        #expect(try Self.resolve(tracks: ["e", "h"], in: session).get() == 0..<48_000)
+        #expect(Self.text(Self.resolve(from: 10, to: 10, in: session)) == range)
+    }
+
+    /// The source entry refuses an unknown track before the range checks, and gives the tracks of
+    /// the source: none for no track, else the set.
+    @Test(arguments: [OptionSpelling.cli, .tool])
+    func theSourceChecksTheTracksFirst(spelling: OptionSpelling) throws {
+        let session = try Self.session()
+        let unknown = "The session has no track nope."
+        for (from, to) in [(-1, 5), (48_000, 10), (10, 10), (0, nil)] as [(Int, Int?)] {
+            #expect(
+                Self.text(Self.source(from: from, to: to, tracks: ["h", "nope"], in: session, spelling)) == unknown,
+                "\(from) \(String(describing: to))")
+        }
+        #expect(
+            Self.text(Self.source(from: 10, to: 10, tracks: ["e"], in: session, spelling))
+                == SessionRange.rangeMessage(end: 48_000, spelling: spelling))
+        let all = try Self.source(in: session, spelling).get()
+        #expect(all.range == 0..<48_000 && all.tracks == nil)
+        let some = try Self.source(from: 5, to: 9, tracks: ["e", "h"], in: session, spelling).get()
+        #expect(some.range == 5..<9 && some.tracks == ["e", "h"])
     }
 
     /// The export, stems, and chapters work cut one range for one (from, to), and refuse one text.

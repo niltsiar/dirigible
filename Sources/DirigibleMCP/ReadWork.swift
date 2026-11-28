@@ -178,8 +178,7 @@ package struct ReadWork: Sendable {
     /// `from ..< to`, with `to` cut to the session end.
     private func range(_ from: Frames, _ to: Frames?, in session: Session) throws(ReadFailure) -> Range<Frames> {
         do throws(ToolError) {
-            return try SessionRange.resolve(
-                from: from.count, to: to?.count, tracks: [], in: session, spelling: spelling)
+            return try SessionRange.resolve(from: from.count, to: to?.count, in: session, spelling: spelling)
         } catch {
             throw .usage(error.message)
         }

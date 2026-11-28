@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-20
 - Amends: 0032 (each stem seeds its dither with its index), 0019 (a further public writer, `exportStems`, over the item loop and `exportMix`; a folder target; `ExportResult.samplePeak`), 0067 (the loop of `exportParts` becomes the item loop of `Render/ExportSet.swift`, which the stems use with their own stop rule, in the `ExportJob` handle; the name in front of `-<NN>-<title>` is the prefix in code and text), 0039 (stems follow the heard rule), 0060 (roles also group stems), 0011 and 0041 (`dirigible export-stems` and `export_stems`), 0049 (one more long tool), 0051 (`export_stems` in the tool list only), 0002 (`DirigibleCore/Stems.swift`, `DirigibleCore/FolderPublish.swift`, `DirigibleAudio/Render/ExportStems.swift`, `DirigibleAudio/Render/ExportSet.swift`, `DirigibleAudio/Render/FilePeak.swift`, `DirigibleMCP/StemsWork.swift`), 0010 (`StemTitles` takes localized role names of the files; the panel, the menu title, and the stem banners add strings). The presets-templates records use `FolderPublish.swift` and the item loop of this record.
-- Amended: 2026-11-28, run `2026-11-28-render-length-limit` (see 0019). `--to` of `export-stems` and `to` of `export_stems` are at most the session end, and a `--from` at or after it is a usage error. `StemsWork.source` calls `SessionRange.resolve`.
+- Amended: 2026-11-28, run `2026-11-28-render-length-limit` (see 0019). `--to` of `export-stems` and `to` of `export_stems` are at most the session end, and a `--from` at or after it is a usage error. `StemsWork.source` calls `SessionRange.source`.
 
 ## Context
 

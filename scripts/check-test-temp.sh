@@ -1,11 +1,10 @@
 #!/bin/bash
 # Check that no Swift file under Tests/ makes a fixture folder outside the folder of its test
 # process: one DirigibleTestRun-<pid> folder, which scripts/sweep-test-temp.sh removes when the
-# process is dead. A line with `temporaryDirectory`,
-# `NSTemporaryDirectory`, or `dmcp-XXXXXX` fails, outside the TestTemp.swift files: a fixture uses
-# `TestTemp.root`, and a socket folder carries the pid in its name. The TestTemp.swift copies, one
-# for each test target, must also be equal, because the targets share no code. The match is text,
-# on one line: a use through another name passes.
+# process is dead. A line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` fails,
+# outside the TestTemp.swift files: a fixture uses `TestTemp.root`, and a socket folder carries the
+# pid in its name. The TestTemp.swift copies, one for each test target, must also be equal, because
+# the targets share no code. The match is text, on one line: a use through another name passes.
 # Exit 1 with a `check-test-temp:` line for each problem; exit 2 when a pass fails to run.
 # Usage: scripts/check-test-temp.sh [root]. `make check-slow-gates` and the pre-commit hook run it.
 set -euo pipefail

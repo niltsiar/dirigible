@@ -80,7 +80,8 @@ bench:
 # is a bench file under Tests/: its name has Benchmark. No test waits with a raw .wait(timeout:
 # outside the files of scripts/check-waits.allow: a hold of product work goes through Gate. No clip
 # path or open sink in Sources/ passes outside scripts/check-clip-paths.allow: a clip reader opens
-# the name of poolFileName. No test makes a fixture folder outside TestTemp.root.
+# the name of poolFileName. scripts/check-test-temp.sh fails a test that makes a fixture folder
+# outside TestTemp.root.
 check-slow-gates:
 	scripts/check-waits.sh
 	scripts/check-clip-paths.sh

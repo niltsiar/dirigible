@@ -1,6 +1,6 @@
 #!/bin/bash
 # Check that no Swift file under Tests/ makes a fixture folder outside the folder of its test
-# process: one DirigibleTestRun-<pid> folder, which scripts/sweep-test-temp.sh removes when the
+# target: a DirigibleTestRun-<pid>-<UUID> folder, which scripts/sweep-test-temp.sh removes when the
 # process is dead. A line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` fails,
 # outside the TestTemp.swift files: a fixture uses `TestTemp.root`, and a socket folder carries the
 # pid in its name. The TestTemp.swift copies, one for each test target, must also be equal, because

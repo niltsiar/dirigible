@@ -142,12 +142,13 @@ final class FaderSlider: NSSlider {
     }
 
     /// A drag that ends at the start value makes no edit and gives the Player the session gain.
+    /// A commit that the studio refuses (a take start or a finalize) shows the session gain again.
     func endDrag() {
         guard let drag else { return }
         self.drag = nil
         let edited = model?.commitVolume(drag.dB, track: track) ?? false
         clickEdit = edited ? model?.studio.map { ($0.sessionRevision, ProcessInfo.processInfo.systemUptime) } : nil
-        show(drag.dB)
+        show(edited ? drag.dB : stored)
     }
 
     /// A drag step plays its value with no edit. An action outside a drag puts the thumb back.

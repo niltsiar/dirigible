@@ -262,10 +262,10 @@ extension Studio {
 
     /// Plays `gain` on `track` during play, with no edit and no autosave: the drag of the track
     /// fader (F94). The mouse-up makes the one edit, then `endPreview` ends the preview. Stopped,
-    /// it reaches the monitor only, so the next play starts from the session.
+    /// it reaches the monitor only, so the next play starts from the session. It acts when
+    /// `canChangeMix` is true.
     public func previewGain(_ gain: Gain, track: TrackID) throws(StudioError) {
-        try checkNotBusy()
-        try checkReadable()
+        try checkMixChange()
         var checked = session
         do { try checked.setGain(gain, track: track) } catch { throw .session(error) }
         play.preview = (track, gain)

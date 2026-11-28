@@ -38,6 +38,31 @@ struct SessionRangeTests {
         #expect(try Self.resolve(from: 47_999, to: to, in: session).get() == 47_999..<48_000)
     }
 
+    /// A session whose last clip starts at `Frames.limit`: its end is 48 000 frames past the limit.
+    static func sessionPastTheLimit() throws -> Session {
+        var session = try Self.session()
+        try session.place(Clip(id: "far", file: "f", start: .limit, offset: 0, length: 48_000), on: "e")
+        return session
+    }
+
+    /// The range ends at `Frames.limit` at most, so `ExportSource` takes it: a render with no `to`
+    /// cuts at the limit and is not refused with a text about `--to`.
+    @Test func aSessionEndPastTheLimitCutsAtTheLimit() throws {
+        let session = try Self.sessionPastTheLimit()
+        let limit = Frames.limit.count
+        #expect(session.end > .limit)
+        for to in [nil, limit, limit + 1, Int.max] as [Int?] {
+            #expect(try Self.resolve(to: to, in: session).get() == 0..<Frames.limit, "\(String(describing: to))")
+        }
+        #expect(try Self.resolve(from: limit - 1, in: session).get() == Frames(limit - 1)..<Frames.limit)
+        let range = SessionRange.rangeMessage(end: session.end, spelling: .cli)
+        #expect(Self.text(Self.resolve(from: limit, in: session)) == range)
+        let export = ExportWork(
+            out: "/tmp/x.wav", options: .render, from: 0, to: nil, tracks: [], replace: false, allowMissing: false)
+        #expect(try export.source(in: session).range == 0..<Frames.limit)
+        #expect(try StemsWorkTests.work().source(in: session).range == 0..<Frames.limit)
+    }
+
     /// A `to` inside the session stays.
     @Test func aToInsideTheSessionStays() throws {
         #expect(try Self.resolve(from: 10, to: 20, in: Self.session()).get() == 10..<20)

@@ -146,7 +146,8 @@ package struct ReadWork: Sendable {
             let reported: [Range<Frames>] = if case .pause(let silence, _) = pause { [silence] } else { [] }
             return ReadOutput(stdout: [Self.pauseLine(pause)], stderr: Self.limitLines(reported, series, end: end))
         case .meter(let from, let to, let step):
-            let range = try range(from, to, in: session)
+            let source = try source(from, to, in: session)
+            let range = source.range
             if let step { try check(step, range: range, session: session) }
             let read: (measure: MixMeasure, series: LevelSeries, faults: [FileID: MediaFault])
             do throws(POSIXError) {
@@ -158,8 +159,6 @@ package struct ReadWork: Sendable {
             }
             let line = Self.meterLine(read.measure, length: range.upperBound - range.lowerBound, rate: rate)
             let steps = step.map { Self.stepLines(read.series.steps(of: $0)) } ?? []
-            // The range has a frame in the session, and `chosen` is nil or has a track.
-            let source = ExportSource(range: range, tracks: chosen)!
             let warnings =
                 ExportText.faultLines(read.faults, in: session) + ExportText.unheardLines(session, source: source)
             return ReadOutput(stdout: [line] + steps, stderr: warnings)
@@ -181,6 +180,16 @@ package struct ReadWork: Sendable {
         do throws(ToolError) {
             return try SessionRange.resolve(
                 from: from.count, to: to?.count, tracks: [], in: session, spelling: spelling)
+        } catch {
+            throw .usage(error.message)
+        }
+    }
+
+    /// The range of `range(_:_:in:)` with the tracks of the read, as the source of a stereo export.
+    private func source(_ from: Frames, _ to: Frames?, in session: Session) throws(ReadFailure) -> ExportSource {
+        do throws(ToolError) {
+            return try SessionRange.source(
+                from: from.count, to: to?.count, tracks: tracks, in: session, spelling: spelling)
         } catch {
             throw .usage(error.message)
         }

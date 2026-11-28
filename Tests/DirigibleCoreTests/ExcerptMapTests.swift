@@ -28,7 +28,7 @@ struct ExcerptMapTests {
 
     /// A nil identity never matches, so a package with no `.lock` file counts as another package.
     @Test func aNilIdentityNeverMatches() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "ExcerptMapTests-\(UUID().uuidString)")
+        let folder = TestTemp.root.appending(path: "ExcerptMapTests-\(UUID().uuidString)")
         let package = folder.appending(path: "Show.dirigible")
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -12,7 +12,7 @@ struct FolderPublishTests {
         var target: URL { parent.appending(path: "Stems") }
 
         init() throws {
-            parent = FileManager.default.temporaryDirectory.appending(path: "FolderPublishTests-\(UUID().uuidString)")
+            parent = TestTemp.root.appending(path: "FolderPublishTests-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         }
 

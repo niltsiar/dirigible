@@ -10,7 +10,7 @@ struct PackageItemsTests {
     let package: URL
 
     init() throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "PackageItemsTests-\(UUID().uuidString)")
+        folder = TestTemp.root.appending(path: "PackageItemsTests-\(UUID().uuidString)")
         package = folder.appending(path: "Show.dirigible")
         try Session(sampleRate: 48_000).write(to: package)
     }

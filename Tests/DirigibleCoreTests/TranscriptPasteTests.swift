@@ -135,7 +135,7 @@ struct TranscriptPasteTests {
     @Test func pastedWordsSurviveASaveAndAReopen() throws {
         var target = try target(rate: 44_100, length: 441_000)
         try paste(try source().excerpt(of: ["H"]), into: &target)
-        let package = FileManager.default.temporaryDirectory.appending(path: "TranscriptPaste-\(UUID())/E.dirigible")
+        let package = TestTemp.root.appending(path: "TranscriptPaste-\(UUID())/E.dirigible")
         defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
         try target.write(to: package)
 

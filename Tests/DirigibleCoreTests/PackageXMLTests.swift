@@ -6,7 +6,7 @@ import Testing
 /// A package XML file from another person (decision 0003): the reader refuses a DTD and each
 /// encoding other than UTF-8, so no entity of the file reads a local file or expands.
 struct PackageXMLTests {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "PackageXMLTests-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "PackageXMLTests-\(UUID().uuidString)")
     var package: URL { folder.appending(path: "Episode.dirigible") }
     static let canaryText = "canary text of PackageXMLTests"
     static let attributes = #"xmlns="https://github.com/niltsiar/dirigible/session" version="12" sampleRate="48000""#

@@ -10,7 +10,7 @@ struct PackageLockTests {
     var package: URL { folder.appending(path: "Show.dirigible") }
 
     init() throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "PackageLockTests-\(UUID().uuidString)")
+        folder = TestTemp.root.appending(path: "PackageLockTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(
             at: folder.appending(path: "Show.dirigible"), withIntermediateDirectories: true)
     }

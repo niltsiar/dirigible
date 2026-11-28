@@ -5,7 +5,7 @@ import Testing
 
 /// The episode in the session and in `session.xml` version 6 (decision 0045, criteria C1, C2).
 struct EpisodeSessionTests {
-    let package = FileManager.default.temporaryDirectory
+    let package = TestTemp.root
         .appending(path: "EpisodeSessionTests-\(UUID().uuidString)/Episode.dirigible")
 
     static func fullEpisode() throws -> Episode {

@@ -7,7 +7,7 @@ struct SessionFileTests {
     let package: URL
 
     init() {
-        package = FileManager.default.temporaryDirectory
+        package = TestTemp.root
             .appending(path: "SessionFileTests-\(UUID().uuidString)/Episode.dirigible")
     }
 

@@ -29,7 +29,7 @@ extension Session {
     /// The session after a save to a new package and an open (decision 0055: the words go in
     /// `Transcripts/`).
     func reopened() throws -> Session {
-        let package = FileManager.default.temporaryDirectory.appending(path: "Transcript-\(UUID())/E.dirigible")
+        let package = TestTemp.root.appending(path: "Transcript-\(UUID())/E.dirigible")
         defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
         try write(to: package)
         return try Session(contentsOf: package)

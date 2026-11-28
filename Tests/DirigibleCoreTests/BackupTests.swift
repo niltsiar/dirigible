@@ -18,7 +18,7 @@ struct BackupTests {
     }
 
     static func newPackage() throws -> URL {
-        let package = FileManager.default.temporaryDirectory
+        let package = TestTemp.root
             .appending(path: "BackupTests-\(UUID().uuidString)/Episode.dirigible")
         try Session(sampleRate: 48_000).write(to: package)
         try setTime(of: package.appending(path: "session.xml"), to: time)

@@ -7,7 +7,7 @@ import Testing
 /// invariant (here set past the edits) fails the save and leaves the old file.
 struct WriteGuardTests {
     @Test func aSessionThatWouldNotReadBackIsNotSaved() throws {
-        let package = FileManager.default.temporaryDirectory
+        let package = TestTemp.root
             .appending(path: "WriteGuardTests-\(UUID().uuidString)/Episode.dirigible")
         try Session(sampleRate: 48_000).write(to: package)
         let old = try Data(contentsOf: package.appending(path: "session.xml"))

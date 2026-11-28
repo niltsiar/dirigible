@@ -78,7 +78,7 @@ struct EditRoundTripTests {
             done.keys.sorted() == ["clear", "nudge", "paste", "paste two lanes", "place", "setRoute", "splitClips"])
         #expect(session.tracks.allSatisfy { !$0.clips.isEmpty })
         #expect(session.fileVersion == 10, "a clip with an envelope is left")
-        let package = FileManager.default.temporaryDirectory
+        let package = TestTemp.root
             .appending(path: "EditRoundTripTests-\(UUID().uuidString)/Episode.dirigible")
         defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
         try session.write(to: package)

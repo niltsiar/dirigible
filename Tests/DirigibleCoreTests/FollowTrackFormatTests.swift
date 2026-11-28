@@ -6,7 +6,7 @@ import Testing
 /// The follow flag of a track (decision 0073): the setter and the `session.xml` attribute
 /// `follow="true"` from `followSessionVersion` on.
 struct FollowTrackFormatTests {
-    let package = FileManager.default.temporaryDirectory
+    let package = TestTemp.root
         .appending(path: "FollowTrackFormatTests-\(UUID().uuidString)/Episode.dirigible")
 
     func twoTracks() throws -> Session {

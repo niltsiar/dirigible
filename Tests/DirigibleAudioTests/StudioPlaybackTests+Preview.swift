@@ -61,11 +61,19 @@ extension StudioPlaybackTests {
         #expect(await player.session.track("t1")?.gain == .zero, "C6: a stopped Player keeps the session gain")
     }
 
-    @Test func aPreviewDuringATakeThrowsBusy() async throws {
+    /// A drag step acts while a take records (the record monitor follows it) and is busy in a
+    /// finalize.
+    @Test func aPreviewActsDuringATakeAndIsBusyInAFinalize() async throws {
         let studio = try await studio()
-        studio.transport = .recording(take: 1)
         defer { studio.transport = .idle }
-        #expect(throws: StudioError.busy) { try studio.previewGain(.zero, track: "t1") }
+        let gain = try #require(Gain(dB: -6))
+        studio.transport = .recording(take: 1)
+        try studio.previewGain(gain, track: "t1")
+        #expect(studio.play.preview?.gain == gain, "a drag step during a take sets the preview")
+        studio.endPreview()
+        studio.transport = .finalizing(take: 1)
+        #expect(throws: StudioError.busy) { try studio.previewGain(gain, track: "t1") }
+        #expect(studio.play.preview == nil, "the refused drag step sets no preview")
     }
 
     /// A drag with no edit gives the Player the committed gain again.

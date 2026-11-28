@@ -48,11 +48,7 @@ package struct StemsWork: Sendable {
 
     /// The range and the tracks, with the refusals of a usage error.
     package func source(in session: Session) throws(ToolError) -> ExportSource {
-        let range = try SessionRange.resolve(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
-        guard let source = ExportSource(range: range, tracks: tracks.isEmpty ? nil : Set(tracks)) else {
-            throw ToolError(SessionRange.rangeMessage(end: session.end, spelling: spelling))
-        }
-        return source
+        try SessionRange.source(from: from, to: to, tracks: tracks, in: session, spelling: spelling)
     }
 
     /// The media check of the files that the heard tracks of the source read, and its refusal with

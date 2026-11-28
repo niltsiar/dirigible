@@ -5,7 +5,10 @@ import DirigibleCore
 extension Studio {
     /// The session that the Player plays: during a pre-roll take, the take mix of the session, so
     /// an edit in the take keeps the armed tracks silent from T (**One Player session**).
-    var playerSession: Session {
+    var playerSession: Session { playerSession(of: session) }
+
+    /// `session` as the Player plays it: the take mix of `session` during a pre-roll take.
+    func playerSession(of session: Session) -> Session {
         guard let mix = play.takeMix else { return session }
         return takeMix(session, armed: mix.armed, from: mix.from)
     }

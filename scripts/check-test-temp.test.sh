@@ -1,0 +1,57 @@
+#!/bin/bash
+# Check that check-test-temp.sh passes a tree with no direct use of the user temp folder in Tests/,
+# and fails a line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` in a Swift file
+# of Tests/ other than TestTemp.swift, with its path and line. Check that two TestTemp.swift copies
+# that differ fail, and that a use inside TestTemp.swift passes. Each case runs in a new tree in a
+# temporary folder. Run by `make test-hooks`.
+set -uo pipefail
+check="$(cd "$(dirname "$0")" && pwd)/check-test-temp.sh"
+failures=0
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# A new tree with two equal TestTemp.swift copies and one test file with no match.
+tree() {
+  rm -rf "${tmp:?}"/*
+  mkdir -p "$tmp/Tests/A" "$tmp/Tests/B" "$tmp/Sources/S"
+  echo 'enum TestTemp { static let root = URL(filePath: "/tmp") }' | tee "$tmp/Tests/A/TestTemp.swift" > "$tmp/Tests/B/TestTemp.swift"
+  printf 'import Foundation\n\nlet folder = TestTemp.root\n' > "$tmp/Tests/A/a.swift"
+}
+# plant <path> <line>: write the line as the third line of a file.
+plant() { printf 'import Foundation\n\n%s\n' "$2" > "$tmp/$1"; }
+
+# expect pass <name>, or expect fail <name> <message>. A fail is exit 1 and counts only with its
+# message. A pass prints nothing.
+expect() {
+  local want="$1" name="$2" message="${3:-}" got output code
+  output="$("$check" "$tmp" 2>&1)"
+  code=$?
+  case $code in 0) got=pass ;; 1) got=fail ;; *) got="exit $code" ;; esac
+  if [[ "$got" == fail && "$want" == fail ]] && ! grep -qF -- "check-test-temp: $message" <<<"$output"; then
+    got="fail without '$message' in [$output]"
+  elif [[ "$got" == pass && -n "$output" ]]; then
+    got="pass with output [$output]"
+  fi
+  [[ "$got" == "$want" ]] || { echo "FAIL: expected $want, got $got: $name"; failures=$((failures + 1)); }
+}
+
+tree; expect pass 'a clean tree'
+tree; rm -rf "$tmp/Tests"; expect pass 'a tree with no Tests folder'
+tree; plant Tests/A/a.swift 'let folder = FileManager.default.temporaryDirectory.appending(path: "x")'
+expect fail 'a temporaryDirectory line' 'Tests/A/a.swift:3: use TestTemp.root'
+tree; plant Tests/B/b.swift 'let folder = NSTemporaryDirectory()'
+expect fail 'an NSTemporaryDirectory line' 'Tests/B/b.swift:3: use TestTemp.root'
+tree; plant Tests/B/b.swift 'var template = Array("/tmp/dmcp-XXXXXX".utf8CString)'
+expect fail 'a dmcp-XXXXXX template' 'Tests/B/b.swift:3: use TestTemp.root'
+tree; plant Tests/B/b.swift 'var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)'
+expect pass 'a socket folder template with the pid'
+tree; plant Tests/A/TestTemp.swift 'let url = FileManager.default.temporaryDirectory'; cp "$tmp/Tests/A/TestTemp.swift" "$tmp/Tests/B/TestTemp.swift"
+expect pass 'a temporaryDirectory line inside TestTemp.swift'
+tree; echo '// changed' >> "$tmp/Tests/B/TestTemp.swift"
+expect fail 'two TestTemp.swift copies that differ' 'Tests/B/TestTemp.swift: differs from Tests/A/TestTemp.swift'
+tree; plant Sources/S/s.swift 'let folder = FileManager.default.temporaryDirectory'
+expect pass 'a temporaryDirectory line outside Tests/'
+tree; plant Tests/A/notes.md 'FileManager.default.temporaryDirectory'
+expect pass 'a file that is not Swift'
+
+[[ $failures -eq 0 ]] || { echo "check-test-temp.test.sh: $failures failed"; exit 1; }

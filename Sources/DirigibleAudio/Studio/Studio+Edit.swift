@@ -11,4 +11,11 @@ extension Studio {
         do { try checkIdle() } catch { throw refused(error) }
         return try recordEdit(agent: agent, body)
     }
+
+    /// Runs `body` as a part of the last recorded edit (`History.amend`), with the autosave of
+    /// `edit`. It refuses as `edit` does (`checkIdle`).
+    public func amend(_ body: (inout Session) throws(SessionError) -> Void) throws(StudioError) {
+        try checkIdle()
+        do { try amendEntry(body) } catch { throw .session(error) }
+    }
 }

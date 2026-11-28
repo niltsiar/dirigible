@@ -7,6 +7,14 @@ public enum TrackMixChange: Hashable, Sendable {
     case gains([TrackID: Gain])
     case muted(Bool, tracks: [TrackID])
     case soloed(Bool, tracks: [TrackID])
+
+    func apply(to session: inout Session) throws(SessionError) {
+        switch self {
+        case .gains(let gains): for (track, gain) in gains { try session.setGain(gain, track: track) }
+        case .muted(let on, let tracks): try session.setMuted(on, tracks: tracks)
+        case .soloed(let on, let tracks): try session.setSoloed(on, tracks: tracks)
+        }
+    }
 }
 
 extension Studio {
@@ -18,15 +26,15 @@ extension Studio {
     /// the entry goes before the entry of the take (decision 0018 **Markers**), and the monitor
     /// and the take mix of a pre-roll take follow it. Throws `.busy` when `canChangeMix` is false,
     /// and `.archived` on an idle archived studio. An unknown track throws and changes nothing.
-    public func changeMix(_ change: TrackMixChange) throws(StudioError) {
+    /// When `revision` is the current `sessionRevision`, the change joins the last undo entry
+    /// (`amend`): the reset of a fader double-click joins the edit of its first click.
+    public func changeMix(_ change: TrackMixChange, joining revision: Int? = nil) throws(StudioError) {
         try checkMixChange()
         do throws(SessionError) {
-            try recordEdit(agent: nil) { session throws(SessionError) in
-                switch change {
-                case .gains(let gains): for (track, gain) in gains { try session.setGain(gain, track: track) }
-                case .muted(let on, let tracks): try session.setMuted(on, tracks: tracks)
-                case .soloed(let on, let tracks): try session.setSoloed(on, tracks: tracks)
-                }
+            if revision == sessionRevision {
+                try amendEntry { session throws(SessionError) in try change.apply(to: &session) }
+            } else {
+                try recordEdit(agent: nil) { session throws(SessionError) in try change.apply(to: &session) }
             }
         } catch { throw .session(error) }
     }

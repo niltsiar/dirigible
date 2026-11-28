@@ -210,11 +210,10 @@ import Observation
     }
 
     /// Runs `body` as a part of the last recorded edit (`History.amend`), with the autosave of
-    /// `edit`.
-    public func amend(_ body: (inout Session) throws(SessionError) -> Void) throws(StudioError) {
-        try checkIdle()
+    /// `edit`. The caller checks its refusals first: `amend` and `changeMix(_:joining:)`.
+    func amendEntry(_ body: (inout Session) throws(SessionError) -> Void) throws(SessionError) {
         let before = session
-        do { try history.amend(body) } catch { throw .session(error) }
+        try history.amend(body)
         if session != before { scheduleSave() }
         poolChanged(from: before.files)
     }

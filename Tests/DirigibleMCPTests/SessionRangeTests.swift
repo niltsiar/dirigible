@@ -86,7 +86,7 @@ struct SessionRangeTests {
         #expect(try Self.resolve(tracks: ["e", "h"], in: session).get() == 0..<48_000)
     }
 
-    /// The five callers cut one range for one (from, to), and refuse one text.
+    /// The export, stems, and chapters work cut one range for one (from, to), and refuse one text.
     @Test func theCallersGiveOneRange() throws {
         let session = try Self.session()
         let pairs = [(0, nil), (0, 48_000), (0, 48_001), (100, (1 << 40) + 1), (47_999, Int.max)] as [(Int, Int?)]

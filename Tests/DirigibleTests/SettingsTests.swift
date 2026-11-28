@@ -140,14 +140,16 @@ import Testing
 }
 
 /// A new folder `/tmp/dmcp-<pid>-XXXXXX`, short enough for a socket path (`sun_path` holds 104
-/// bytes, and the temporary folder of the account is longer). It is removed at deinit off the calling
-/// thread, and `scripts/sweep-test-temp.sh` removes it after a kill. A copy of the class of
-/// `DirigibleMCPTests`.
+/// bytes, and the temporary folder of the account is longer). Unlike the class of `DirigibleMCPTests`,
+/// it is removed at deinit off the calling thread, through `FolderRemovals`. `scripts/sweep-test-temp.sh`
+/// removes it after a kill. `atexit` runs handlers in reverse order, so `init` reads `TestTemp.root`
+/// first: the removal of the root then runs after the wait for `FolderRemovals`.
 final class SocketFolder {
     let url: URL
     var socket: URL { url.appending(path: "mcp.sock") }
 
     init() throws {
+        _ = TestTemp.root
         var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
         guard let made = mkdtemp(&template) else { throw POSIXError(.EIO) }
         url = URL(filePath: String(cString: made))

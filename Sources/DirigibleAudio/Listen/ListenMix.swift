@@ -23,7 +23,10 @@ struct ListenTrack: Equatable, Sendable {
 /// share only the slots and the state word: each side has its own struct in its own allocation,
 /// because `write` is a mutating access of the whole `ListenMix`.
 struct ListenMix {
+    /// The entries of a slot: the tracks of one device that play.
     static let capacity = 64
+    /// The highest device channel that a track can play.
+    static let channelLimit = 64
     /// The bit over the index of the middle slot (0, 1, or 2) in the state word.
     static let fresh = 4
     static let slotMask = 3
@@ -40,8 +43,8 @@ struct ListenMix {
         slots.initialize(repeating: .free, count: 3 * capacity)
         let pushed = UnsafeMutablePointer<ListenPushEntry>.allocate(capacity: capacity)
         pushed.initialize(repeating: ListenPushEntry(), count: capacity)
-        let sources = UnsafeMutablePointer<ListenSource>.allocate(capacity: capacity)
-        sources.initialize(repeating: ListenSource(samples: nil, stride: 0), count: capacity)
+        let sources = UnsafeMutablePointer<ListenSource>.allocate(capacity: channelLimit)
+        sources.initialize(repeating: ListenSource(samples: nil, stride: 0), count: channelLimit)
         let mix = UnsafeMutablePointer<ListenMix>.allocate(capacity: 1)
         mix.initialize(to: ListenMix(slots: slots))
         let reader = UnsafeMutablePointer<ListenMixReader>.allocate(capacity: 1)
@@ -61,7 +64,7 @@ struct ListenMix {
 
     /// The next push uses `tracks`. With two tracks of one ID, the first one plays.
     mutating func write(_ tracks: [ListenTrack], state: UnsafeAtomic<Int>) {
-        let playable = tracks.filter { $0.channels.numbers.allSatisfy { (1...Self.capacity).contains($0) } }
+        let playable = tracks.filter { $0.channels.numbers.allSatisfy { (1...Self.channelLimit).contains($0) } }
         var next: [TrackID: (index: Int, generation: UInt32)] = [:]
         var taken = Set<Int>()
         for track in playable where next[track.id] == nil {

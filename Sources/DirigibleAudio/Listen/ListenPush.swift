@@ -121,7 +121,7 @@ extension ListenRing {
     private static func findSources(
         of buffers: UnsafePointer<AudioBuffer>, count: Int, into sources: UnsafeMutablePointer<ListenSource>
     ) {
-        sources.update(repeating: ListenSource(samples: nil, stride: 0), count: ListenMix.capacity)
+        sources.update(repeating: ListenSource(samples: nil, stride: 0), count: ListenMix.channelLimit)
         var channel = 0
         for index in 0..<count {
             let buffer = buffers[index]
@@ -129,7 +129,7 @@ extension ListenRing {
             defer { channel += width }
             guard let data = buffer.mData else { continue }
             let samples = UnsafePointer<Float>(data.assumingMemoryBound(to: Float.self))
-            for offset in 0..<width where channel + offset < ListenMix.capacity {
+            for offset in 0..<width where channel + offset < ListenMix.channelLimit {
                 sources[channel + offset] = ListenSource(samples: samples + offset, stride: width)
             }
         }

@@ -62,7 +62,7 @@ package struct ChaptersWork: Sendable {
         }
         let range: Range<Frames>
         do throws(ToolError) {
-            range = try SessionRange.resolve(from: from, to: to, tracks: [], in: session, spelling: spelling)
+            range = try SessionRange.resolve(from: from, to: to, in: session, spelling: spelling)
         } catch {
             throw .range(error.message)
         }

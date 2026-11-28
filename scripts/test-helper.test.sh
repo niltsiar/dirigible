@@ -10,6 +10,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# The staged scripts run sweep-test-temp.sh: each case sweeps folders of this test, not the real ones.
+export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root" copy="$tmp/root/.build/test-helper/swiftpm-testing-helper"

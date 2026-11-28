@@ -62,7 +62,7 @@ struct SessionFileBenchmark {
     /// The median of 5 opens with `Session(contentsOf:)`, and of 5 saves with `write(under:)` and
     /// a backup due at each save (no backup in `Backups/`).
     static func times(_ session: Session) throws -> (size: Int, open: Duration, save: Duration) {
-        let package = FileManager.default.temporaryDirectory.appending(path: "RideBench-\(UUID())/R.dirigible")
+        let package = TestTemp.root.appending(path: "RideBench-\(UUID())/R.dirigible")
         defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
         try session.write(to: package)
         let lock = try PackageLock(package)

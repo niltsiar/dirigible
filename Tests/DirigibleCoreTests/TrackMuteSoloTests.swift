@@ -6,7 +6,7 @@ import Testing
 /// Mute and solo (decision 0039): the audible rule, the setters, the heard tracks, and the
 /// `session.xml` version 5 attributes.
 struct TrackMuteSoloTests {
-    let package = FileManager.default.temporaryDirectory
+    let package = TestTemp.root
         .appending(path: "TrackMuteSoloTests-\(UUID().uuidString)/Episode.dirigible")
 
     func twoTracks() throws -> Session {

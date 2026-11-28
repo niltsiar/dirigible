@@ -6,7 +6,7 @@ import Testing
 /// `session.xml` version 8 with transcript references, and the files of the words in
 /// `Transcripts/` (run transcript-1, criteria T13 and T14; decision 0055).
 struct TranscriptFileTests {
-    let package = FileManager.default.temporaryDirectory.appending(path: "TranscriptFile-\(UUID())/E.dirigible")
+    let package = TestTemp.root.appending(path: "TranscriptFile-\(UUID())/E.dirigible")
 
     /// A session with a clip on each track and the words of two transcripts.
     func transcribed() throws -> Session {

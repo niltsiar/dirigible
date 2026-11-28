@@ -38,7 +38,7 @@ struct TranscriptSaveBenchmark {
     func theTranscriptFilePathsOfThreeHours() throws {
         var session = try Self.session()
         #expect(session.words().count == 27_000)
-        let package = FileManager.default.temporaryDirectory.appending(path: "TranscriptSave-\(UUID())/E.dirigible")
+        let package = TestTemp.root.appending(path: "TranscriptSave-\(UUID())/E.dirigible")
         defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
         let transcripts = package.appending(path: "Transcripts")
         try session.write(to: package)

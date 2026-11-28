@@ -6,7 +6,7 @@ import Testing
 /// The transcript files of decision 0055 (run transcript-1, A10; criteria T13, T22, and T23).
 struct TranscriptStoreTests {
     let one = TranscriptID(1)
-    let package = FileManager.default.temporaryDirectory.appending(path: "TranscriptStore-\(UUID())/E.dirigible")
+    let package = TestTemp.root.appending(path: "TranscriptStore-\(UUID())/E.dirigible")
     var folder: URL { package.appending(path: "Transcripts") }
 
     /// The names in `Transcripts/` that do not start with ".".

@@ -6,7 +6,7 @@ import Testing
 /// The URL and the image of a marker in the session and in `session.xml` version 7 (run
 /// 2026-10-11-chapters-in-file, criteria C1, C2).
 struct MarkerFieldTests {
-    let package = FileManager.default.temporaryDirectory
+    let package = TestTemp.root
         .appending(path: "MarkerFieldTests-\(UUID().uuidString)/Markers.dirigible")
 
     static let image = "0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.png"

@@ -11,7 +11,7 @@ struct UnusedFilesTests {
     var clips: URL { package.appending(path: "Clips") }
 
     init() throws {
-        package = FileManager.default.temporaryDirectory
+        package = TestTemp.root
             .appending(path: "UnusedFilesTests-\(UUID().uuidString)/Episode.dirigible")
         try Session(sampleRate: 48_000).write(to: package)
     }

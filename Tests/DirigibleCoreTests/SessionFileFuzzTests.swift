@@ -72,7 +72,7 @@ import Testing
     }
 
     /// A case folder that holds only the package `E.dirigible`.
-    let folder = FileManager.default.temporaryDirectory.appending(path: "SessionFileFuzzTests-\(UUID().uuidString)")
+    let folder = TestTemp.root.appending(path: "SessionFileFuzzTests-\(UUID().uuidString)")
     var package: URL { folder.appending(path: "E.dirigible") }
 
     /// The relative path and the bytes of each item of the case folder (a folder has no bytes).

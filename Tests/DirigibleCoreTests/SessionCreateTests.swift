@@ -9,7 +9,7 @@ struct SessionCreateTests {
     func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
     init() throws {
-        parent = FileManager.default.temporaryDirectory.appending(path: "SessionCreateTests-\(UUID().uuidString)")
+        parent = TestTemp.root.appending(path: "SessionCreateTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
     }
 

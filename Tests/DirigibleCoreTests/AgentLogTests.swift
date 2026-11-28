@@ -8,7 +8,7 @@ struct AgentLogTests {
     let folder: URL
 
     init() throws {
-        folder = FileManager.default.temporaryDirectory.appending(path: "agent-log-\(UUID().uuidString)")
+        folder = TestTemp.root.appending(path: "agent-log-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 

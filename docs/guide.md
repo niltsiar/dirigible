@@ -129,12 +129,14 @@ A pre-roll is a short play of the session before a take starts. You hear what co
 
 1. Put on headphones.
 2. Click the header of the track to select it.
-3. Choose **Track > Monitor Track** (Control-Command-M). A check mark shows next to the item. The header shows the meter of the track.
+3. Choose **Track > Monitor Track** (Control-Command-M). A check mark shows next to the item. The header shows the meter of the track, and the volume slider after it when the header is 336 pt wide or more.
 4. To stop, choose **Track > Monitor Track** again.
 
 The headphones button (the Monitor button, after the arm button) in the track header turns the monitor on or off for its track. The button is green when it is on, and it works during a take. Option-click it to give all device tracks the new state. An app track has no Monitor button. For a track with no input, the button is dimmed. On a narrow header, the button hides after **M** and **S**, and the menu item still works.
 
 - The track does not need to be armed. The monitor works before, during, and after a take, and during play.
+- The monitor plays each track at its track volume (see [Set the volume of a track](#set-the-volume-of-a-track)). It follows **M** and **S**: you do not hear a muted track, or a track that is not soloed while another is. All three work during a take, and they change only what you hear: the take file stays the same. Two tracks on one input channel play twice, so the sound is louder than one track.
+- The monitor does not play the voice match in this version: a track with a match plays its own input.
 - Only a track with an input device can monitor. For an app track or a track with no input, the item is dimmed.
 - When the output is the built-in speakers, the monitor plays no sound, so the microphone does not pick up the monitor. The window shows the banner "Use headphones to hear the monitor." Plug in headphones, and the sound comes back. Dirigible does not detect external speakers. With speakers, turn the monitor off.
 - When the monitor cannot play, the track header shows "No monitor sound". Hold the pointer over it to see the full text: "No monitor sound. Turn Monitor Track off and on." A header that is lower than 80 pt shows a speaker symbol with a slash.
@@ -766,7 +768,7 @@ Repair Sound makes three repairs on a clip: it repairs clipped peaks, it reduces
 
 ### Mute and solo tracks
 
-Each track header has the buttons **M** (mute) and **S** (solo), after the arm button and the Monitor button. During a take, a button that is on keeps its color, and a button that is off is dim.
+Each track header has the buttons **M** (mute) and **S** (solo), after the arm button and the Monitor button. The buttons work during a take.
 
 - Click **M** to mute a track. You do not hear a muted track, and the export does not have it. **M** is blue when it is on.
 - Click **S** to solo a track. While one or more tracks are soloed, you hear only the soloed tracks. **S** is yellow when it is on. A track that is muted and soloed stays muted.
@@ -774,7 +776,7 @@ Each track header has the buttons **M** (mute) and **S** (solo), after the arm b
 - To mute or solo the selected tracks, choose **Track > Mute Track** (Shift-M) or **Track > Solo Track** (Shift-S). When one selected track is off, all selected tracks go on. Else all go off. With no selected track, the Mac beeps.
 - During play, you hear the change after at most 0.3 s, with a short crossfade and no click.
 - The lanes of the tracks that you do not hear are dimmed.
-- Each change is one step of **Edit > Undo**, and the session saves it. During a take, the buttons are off.
+- Each change is one step of **Edit > Undo**, and the session saves it. During a take, a click changes the flag and the take goes on. The record monitor follows the change (see [Hear a track while you record](#hear-a-track-while-you-record)).
 - On a narrow header, the buttons hide, so the input and the track state keep their room. The menu items and the keys still work.
 - A session with a muted or soloed track does not open in a version of Dirigible from before mute and solo.
 - In Terminal, `dirigible track mute <package> <track>...` and `dirigible track solo <package> <track>...` set the buttons, and `--off` clears them.
@@ -819,11 +821,11 @@ Match Voice moves the sound of one track toward the voice of a reference clip. H
 
 A track header with two lines has a volume slider and its value in dB at the end of the second line. The volume is the level of the track in the mix: it does not change the recording level. The slider goes from -60 dB to +20 dB, and 0 dB is three quarters of the way.
 
-- Drag the slider to change the volume. During play, you hear the new volume while you drag. The change is one step of **Edit > Undo** when you release the mouse button.
+- Drag the slider to change the volume. During play, and in the record monitor, you hear the new volume while you drag. The change is one step of **Edit > Undo** when you release the mouse button.
 - Double-click or Option-click the slider to set 0 dB.
 - To change the volume of the selected tracks, choose **Track > Raise Track Volume** (Control-=) or **Track > Lower Track Volume** (Control-minus). Each track moves 1 dB from its own value, so the balance between the tracks stays. **Track > Reset Track Volume** (Control-0) sets 0 dB. With no selected track, the Mac beeps. On a Spanish keyboard, press Control-Shift-0 for Control-=.
-- During a take, the slider and the menu items are off. While a track records or you monitor it, its meter shows in place of the slider.
-- A lane under 56 pt and a header under 252 pt wide show no slider. The menu items still work.
+- The slider and the menu items work during a take. A row that records or monitors shows its meter before the slider.
+- A lane under 56 pt and a header under 252 pt wide show no slider. A row that records or monitors shows it from 336 pt, and a row with a fault text or the text "No monitor sound" shows no slider. The menu items still work.
 - In Terminal, `dirigible track gain <package> <track> --db <dB>` sets the volume, from -96 dB to +96 dB.
 
 ## Export the episode

@@ -12,11 +12,14 @@ import os
 /// 2026-10-12-mcp-in-app): the Quit order, the busy windows, the agent mark, and no view change.
 @Suite(.serialized) @MainActor struct AgentWiringTests {
     let folder: TemporaryFolder
-    let socket = shortSocket()
+    let socketFolder: SocketFolder
+    let socket: URL
     let app: AppDelegate
 
     init() throws {
         folder = try TemporaryFolder()
+        socketFolder = try SocketFolder()
+        socket = socketFolder.socket
         app = AppDelegate(recordings: nil, agentSocket: socket)
         NSWindow.allowsAutomaticWindowTabbing = false
     }

@@ -17,8 +17,9 @@ import os
 
     /// Criterion 15: `/tmp` and `/private/tmp` name one package.
     @Test func twoSpellingsOfOnePackageGiveOneWindow() async throws {
-        let tmp = try TemporaryFolder(in: URL(filePath: "/tmp"))
-        let package = try tmp.package("x")
+        let tmp = try SocketFolder()
+        let package = tmp.url.appending(path: "x.dirigible")
+        try Session.create(at: package, sampleRate: 48_000)
         let first = await app.open(package)
         let second = await app.open(URL(filePath: "/private" + package.path))
         #expect(first === second)

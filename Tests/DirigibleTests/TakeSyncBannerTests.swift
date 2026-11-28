@@ -11,7 +11,8 @@ import Testing
 /// take from in sync to broken, with Undo and Show.
 @Suite(.serialized) @MainActor struct TakeSyncBannerTests {
     let folder: TemporaryFolder
-    let socket = shortSocket()
+    let socketFolder: SocketFolder
+    let socket: URL
     let app: AppDelegate
     let hal = CountingHAL()
     static let agent = AgentName(title: "Test Agent", clientName: nil)
@@ -20,6 +21,8 @@ import Testing
 
     init() throws {
         folder = try TemporaryFolder()
+        socketFolder = try SocketFolder()
+        socket = socketFolder.socket
         app = AppDelegate(recordings: nil, agentSocket: socket)
         NSWindow.allowsAutomaticWindowTabbing = false
     }

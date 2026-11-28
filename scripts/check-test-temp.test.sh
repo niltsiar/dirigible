@@ -1,9 +1,10 @@
 #!/bin/bash
 # Check that check-test-temp.sh passes a tree with no direct use of the user temp folder in Tests/,
 # and fails a line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` in a Swift file
-# of Tests/ other than TestTemp.swift, with its path and line. Check that two TestTemp.swift copies
-# that differ fail, and that a use inside TestTemp.swift passes. Each case runs in a new tree in a
-# temporary folder. Run by `make test-hooks`.
+# of Tests/ other than TestTemp.swift, with its path and line. A `"/tmp"` folder literal and a `/tmp/`
+# literal with an interpolation fail, unless the name starts `dmcp-\(getpid())-`; a fixed /tmp path
+# passes. Check that two TestTemp.swift copies that differ fail, and that a use inside TestTemp.swift
+# passes. Each case runs in a new tree in a temporary folder. Run by `make test-hooks`.
 set -uo pipefail
 check="$(cd "$(dirname "$0")" && pwd)/check-test-temp.sh"
 failures=0
@@ -45,6 +46,14 @@ tree; plant Tests/B/b.swift 'var template = Array("/tmp/dmcp-XXXXXX".utf8CString
 expect fail 'a dmcp-XXXXXX template' 'Tests/B/b.swift:3: use TestTemp.root'
 tree; plant Tests/B/b.swift 'var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)'
 expect pass 'a socket folder template with the pid'
+tree; plant Tests/B/b.swift 'let tmp = try TemporaryFolder(in: URL(filePath: "/tmp"))'
+expect fail 'a fixture in the /tmp folder' 'Tests/B/b.swift:3: a /tmp folder takes a dmcp-<pid>- name'
+tree; plant Tests/B/b.swift 'URL(filePath: "/tmp/dapp-\(UUID().uuidString.prefix(8))/mcp.sock")'
+expect fail 'a /tmp folder name with no pid' 'Tests/B/b.swift:3: a /tmp folder takes a dmcp-<pid>- name'
+tree; plant Tests/B/b.swift 'let a = "/tmp/dmcp-\(getpid())-x", b = "/tmp/x-\(UUID())"'
+expect fail 'a /tmp folder name with no pid beside one with the pid' 'Tests/B/b.swift:3: a /tmp folder takes a dmcp-<pid>- name'
+tree; plant Tests/B/b.swift 'let package = "/tmp/Show.dirigible", long = "/tmp/" + String(repeating: "s", count: 9)'
+expect pass 'a fixed /tmp path'
 tree; plant Tests/A/TestTemp.swift 'let url = FileManager.default.temporaryDirectory'; cp "$tmp/Tests/A/TestTemp.swift" "$tmp/Tests/B/TestTemp.swift"
 expect pass 'a temporaryDirectory line inside TestTemp.swift'
 tree; echo '// changed' >> "$tmp/Tests/B/TestTemp.swift"

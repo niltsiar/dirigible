@@ -16,8 +16,8 @@ import Testing
         let domain = "DirigibleTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
-        let socket = shortSocket()
-        defer { try? FileManager.default.removeItem(at: socket.deletingLastPathComponent()) }
+        let folder = try SocketFolder()
+        let socket = folder.socket
         let app = AppDelegate(recordings: nil, defaults: defaults, agentSocket: socket)
 
         app.startAgentsIfOn()
@@ -139,8 +139,19 @@ import Testing
     }
 }
 
-/// A socket path in a new folder under /tmp: `sun_path` holds 104 bytes, and the temporary
-/// folder of the account is longer. The server makes the folder.
-func shortSocket() -> URL {
-    URL(filePath: "/tmp/dapp-\(UUID().uuidString.prefix(8))/mcp.sock")
+/// A new folder `/tmp/dmcp-<pid>-XXXXXX`, short enough for a socket path (`sun_path` holds 104
+/// bytes, and the temporary folder of the account is longer). It is removed at deinit off the calling
+/// thread, and `scripts/sweep-test-temp.sh` removes it after a kill. A copy of the class of
+/// `DirigibleMCPTests`.
+final class SocketFolder {
+    let url: URL
+    var socket: URL { url.appending(path: "mcp.sock") }
+
+    init() throws {
+        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
+        guard let made = mkdtemp(&template) else { throw POSIXError(.EIO) }
+        url = URL(filePath: String(cString: made))
+    }
+
+    deinit { FolderRemovals.remove(url) }
 }

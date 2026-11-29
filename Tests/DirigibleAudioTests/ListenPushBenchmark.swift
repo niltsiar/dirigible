@@ -40,7 +40,7 @@ private enum MallocCount {
 /// C9 of run record-monitor-fader: the listen push of one 512-frame block with 8 stereo tracks on
 /// one device takes 1 ms or less at p99 over 10,000 blocks, and allocates nothing, in an
 /// optimized build (`make bench FILTER=ListenPushBenchmark`). Each 16th block changes the gains,
-/// so a ramp runs. A debug build only prints the times.
+/// so a ramp runs. A debug build only prints the times and the allocation count.
 struct ListenPushBenchmark {
     static let budget: Duration = .milliseconds(1)
     static let blocks = 10_000
@@ -101,7 +101,11 @@ struct ListenPushBenchmark {
                 + "p99 \(seconds(p99)) seconds, max \(seconds(sorted[Self.blocks - 1])) seconds")
         print("ListenPushBenchmark: p50 \(seconds(p50) * 1e6) us, mallocs \(mallocs), CPU \(Self.cpu)")
         #expect(control > 0, "the malloc count sees an allocation")
-        #expect(mallocs == 0, "C9: \(mallocs) allocations around \(Self.blocks) pushes")
+        #if DEBUG
+            if mallocs > 0 { print("bench report: C9: \(mallocs) allocations in a debug build") }
+        #else
+            #expect(mallocs == 0, "C9: \(mallocs) allocations around \(Self.blocks) pushes")
+        #endif
         #expect(ring.droppedPushes == 0, "each push reached the ring")
         expectWithinBudget(p99, Self.budget, "C9: the push p99 is \(p99)")
     }

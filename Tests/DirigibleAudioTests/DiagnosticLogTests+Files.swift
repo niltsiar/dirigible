@@ -226,29 +226,27 @@ extension DiagnosticLogTests {
             returned.withLock { $0 = true }
         }.start()
 
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !returned.withLock({ $0 }), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await poll("quit() did not return") { returned.withLock { $0 } }
 
-        #expect(returned.withLock { $0 }, "quit() did not return in 5 s")
         let lines = try journalLines(of: try #require(journalFiles(in: folder.url).first))
         #expect(!lines.contains { $0.hasSuffix("\tapp\tquit") }, "lines: \(lines)")
     }
 }
 
-/// Returns when `condition` holds; throws after 5 s.
+/// Returns when `condition` holds; throws at the hang bound.
 func poll(_ message: String, _ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
+    var wait = BoundedWait("poll", message)
+    defer { wait.end() }
     while !condition() {
-        guard ContinuousClock.now < deadline else { throw PollTimeout(message: message) }
+        guard !wait.isPastBound else { throw PollTimeout(message: "\(message) (hang bound \(wait.bound))") }
+        wait.report()
         try await Task.sleep(for: .milliseconds(5))
     }
 }
 
 struct PollTimeout: Error, CustomStringConvertible {
     let message: String
-    var description: String { "\(message) in 5 s" }
+    var description: String { message }
 }
 
 /// A new descriptor of `file` with an exclusive lock, as a live launch holds on its journal.

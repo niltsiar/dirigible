@@ -14,8 +14,6 @@ import os
 struct MonitorAppTests {
     static let zoom = "us.zoom.xos"
     static let zoomUID = "app:us.zoom.xos"
-    /// The limit of a wait for work on the main actor (see `MonitorTests.busy`).
-    let busy = Duration.seconds(20)
     let folder: TemporaryFolder
     let url: URL
     let mic = InputDevice(
@@ -70,7 +68,7 @@ struct MonitorAppTests {
         let writer = try #require(studio.monitorWriter(Self.zoomUID), "no monitor writer for the app")
         #expect(writer.app == Self.zoom)
         await playTone(hal)
-        await until(limit: busy, "no app peak") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
+        await until("no app peak") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
 
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         #expect(taps(hal) == 1)
@@ -86,14 +84,14 @@ struct MonitorAppTests {
 
         try await studio.monitor(armed: [])
         try await studio.monitor(armed: ["host"])
-        await until(limit: busy, "no monitor attach of mic") { hal.current("mic") != nil }
+        await until("no monitor attach of mic") { hal.current("mic") != nil }
         #expect(studio.monitorWriter(Self.zoomUID) == nil)
         #expect(studio.liveTracks["guest"] == nil)
         #expect(taps(hal) == 0)
 
         // The control: the same track in the request gets a tap.
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "no tap of the armed app track") { taps(hal) == 1 }
+        await until("no tap of the armed app track") { taps(hal) == 1 }
         await studio.settle()
         _ = folder
     }
@@ -105,13 +103,13 @@ struct MonitorAppTests {
         let studio = try await studio(hal)
 
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "the app that does not run is not waited for") {
+        await until("the app that does not run is not waited for") {
             studio.liveTracks["guest"]?.state == .waitingForApp
         }
         hal.setApp(Self.zoom, AppTakeTests.found())
         let writer = try #require(studio.monitorWriter(Self.zoomUID))
         writer.post(.devicesChanged, from: nil)
-        await until(limit: busy, "the app start does not meter") { studio.liveTracks["guest"]?.state == .monitoring }
+        await until("the app start does not meter") { studio.liveTracks["guest"]?.state == .monitoring }
 
         #expect(taps(hal) == 2, "the app start rebuilds the tap")
         await studio.settle()
@@ -131,14 +129,14 @@ struct MonitorAppTests {
             try await studio.monitor(armed: ["guest"])
             returned.value = true
         }
-        await until(limit: busy, "the monitor call waits for the prompt") { returned.value }
-        await until(limit: busy, "the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
+        await until("the monitor call waits for the prompt") { returned.value }
+        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         #expect(peak(studio, "guest") == 0)
         hal.releaseAttach(Self.zoomUID)
         try await call.value
         await playTone(hal)
-        await until(limit: busy, "no app peak after the answer") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
+        await until("no app peak after the answer") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
         await studio.settle()
         _ = folder
     }
@@ -179,19 +177,19 @@ struct MonitorAppTests {
         studio.environment.stopLimit = .seconds(1)
 
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
+        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
         let first = try #require(studio.monitorWriter(Self.zoomUID))
         let watch = Stopwatch()
         try await studio.monitor(armed: [])
         #expect(watch.elapsed < .seconds(5), "Input Levels off waits for the prompt (wall \(watch.wall))")
         #expect(studio.liveTracks["guest"] == nil)
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "the second app attach is not at the prompt") {
+        await until("the second app attach is not at the prompt") {
             hal.heldAttachCount(Self.zoomUID) == 2
         }
         hal.releaseAttach(Self.zoomUID)
         await first.finish()
-        await until(limit: busy, "the second tap does not attach") { hal.inputs(Self.zoomUID).count == 2 }
+        await until("the second tap does not attach") { hal.inputs(Self.zoomUID).count == 2 }
 
         #expect(liveTaps(hal) == 1, "\(hal.calls)")
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
@@ -207,7 +205,7 @@ struct MonitorAppTests {
         let studio = try await studio(hal)
 
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "no tap of the app") { taps(hal) == 1 }
+        await until("no tap of the app") { taps(hal) == 1 }
 
         let calls = hal.calls
         let micAttach = try #require(calls.firstIndex(of: "attach mic"), "\(calls)")
@@ -232,8 +230,8 @@ struct MonitorAppTests {
             try await studio.monitor(armed: ["host", "guest"])
             returned.value = true
         }
-        await until(limit: busy, "the monitor call waits for the microphone") { returned.value }
-        await until(limit: busy, "no tap after the start limit") { taps(hal) == 1 }
+        await until("the monitor call waits for the microphone") { returned.value }
+        await until("no tap after the start limit") { taps(hal) == 1 }
 
         #expect(ContinuousClock.now - called >= .seconds(1), "the tap does not wait for the microphone")
         #expect(hal.heldAttachCount("mic") == 1)

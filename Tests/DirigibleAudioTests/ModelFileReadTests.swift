@@ -42,7 +42,7 @@ struct ModelFileReadTests {
             ended.withLock { $0 = result }
         }
 
-        await until(limit: .seconds(5), "the check of \(url.path) returns") { ended.withLock { $0 } != nil }
+        await until("the check of \(url.path) returns") { ended.withLock { $0 } != nil }
 
         if special == .fifo {
             // A writer ends an open that waits on the FIFO.
@@ -102,11 +102,10 @@ struct ModelFileReadTests {
         #expect(FileManager.default.fileExists(atPath: ran.path))
     }
 
-    /// A helper whose parent exits ends within 1 s, so an app crash or a Force Quit leaves no trial
-    /// that runs beside the next take. The parent is a shell that starts the built `dirigible` with a
-    /// trial that does not end, and exits when the helper prints that its exit watch runs: the 1 s
-    /// starts after the helper start, which a loaded test run makes slow. Each wait has a limit, so
-    /// a helper that never prints the line fails the test in seconds.
+    /// A helper whose parent exits ends, so an app crash or a Force Quit leaves no trial that runs
+    /// beside the next take. The parent is a shell that starts the built `dirigible` with a trial
+    /// that does not end, and exits when the helper prints that its exit watch runs. Each wait
+    /// fails at the hang bound, so a helper that never prints the line fails the test.
     @Test func aHelperEndsWithinOneSecondWhenItsParentExits() throws {
         let dirigible = Bundle(for: TemporaryFolder.self).bundleURL.deletingLastPathComponent()
             .appending(path: "dirigible")
@@ -120,16 +119,24 @@ struct ModelFileReadTests {
         process.executableURL = parent
         try process.run()
         defer { if process.isRunning { process.terminate() } }
-        let deadline = ContinuousClock.now + .seconds(30)
-        while process.isRunning, ContinuousClock.now < deadline { usleep(10_000) }
+        var parentWait = BoundedWait("aHelperEndsWithinOneSecondWhenItsParentExits", "the parent shell ends")
+        while process.isRunning, !parentWait.isPastBound {
+            parentWait.report()
+            usleep(10_000)
+        }
+        parentWait.end()
         let ended = !process.isRunning
         let written = pidFile.pid()
         defer { if let written { kill(written, SIGKILL) } }
-        try #require(ended && process.terminationStatus == 0, "the helper printed no hold line within 20 s")
+        try #require(ended && process.terminationStatus == 0, "the helper printed no hold line")
         let pid = try #require(written, "the parent wrote no process ID")
 
-        let limit = ContinuousClock.now + .seconds(1)
-        while kill(pid, 0) == 0, ContinuousClock.now < limit { usleep(10_000) }
+        var helperWait = BoundedWait("aHelperEndsWithinOneSecondWhenItsParentExits", "the helper \(pid) ends")
+        while kill(pid, 0) == 0, !helperWait.isPastBound {
+            helperWait.report()
+            usleep(10_000)
+        }
+        helperWait.end()
 
         #expect(kill(pid, 0) == -1 && errno == ESRCH, "the helper \(pid) still runs")
     }

@@ -59,8 +59,8 @@ extension StartLimitTests {
         studio.environment.log = log
         let mics = play(hal, "mic")
         let started = Task { try await studio.startRecording(armed: ["t1", "t2"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
-        await until(limit: busy, "mic did not attach") { hal.current("mic") != nil }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("mic did not attach") { hal.current("mic") != nil }
         try await Task.sleep(for: .milliseconds(300))
         if late { try await holdComeBack(studio.writer("mic"), hal, "mic") }
 

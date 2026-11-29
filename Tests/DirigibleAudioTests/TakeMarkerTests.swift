@@ -53,7 +53,7 @@ struct TakeMarkerTests {
             let input = SyntheticInput(hal, uid)
             input.play(records(tone([(seconds, dBFS)], layout: .mono), layout: [1], rate: 48_000, hostStart: takeStart))
             await input.wait()
-            await drained(hal, uid, limit: .seconds(20))
+            await drained(hal, uid)
         }
     }
 

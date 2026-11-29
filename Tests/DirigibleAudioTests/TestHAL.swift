@@ -308,9 +308,8 @@ final class TestHAL: @unchecked Sendable {
     /// Lets the held start go on.
     func releaseLookUps() { lock.withLock { lookUpGate }?.open() }
 
-    /// Returns when the held take start waits before its lookup, with the limit of
-    /// `AsyncGate.entered`. Other suites hold the main actor and the threads of the start past
-    /// the wall cap of `until`.
+    /// Returns when the held take start waits before its lookup. Other suites hold the main actor
+    /// and the threads of the start for a long time.
     func lookUpHeld() async { await lock.withLock { lookUpGate }?.entered() }
 
     /// The next attaches wait until `releaseAttaches`, with no limit. The test releases them in a

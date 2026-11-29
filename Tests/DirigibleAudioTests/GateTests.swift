@@ -3,8 +3,9 @@ import Testing
 import os
 
 /// The guard of `Gate.waitOnce`: a wait on a thread of the concurrency pool is an issue, and a
-/// wait on another thread holds until `open`. The `until` cases hold the main actor, so they run
-/// one at a time: a hold of one case moves the wait of the other.
+/// wait on another thread holds until `open`. The `entered` cases bind the hang bound of the wait.
+/// The `until` cases hold the main actor, so they run one at a time: a hold of one case moves the
+/// wait of the other.
 @Suite(.serialized)
 struct GateTests {
     @Test func aGateOnAPoolThreadIsAnIssue() async {
@@ -27,9 +28,9 @@ struct GateTests {
             offPool.waitOnce()
             done.withLock { $0 = true }
         }
-        await offPool.entered(limit: .seconds(5))
+        await offPool.entered()
         offPool.open()
-        await until(limit: .seconds(5), "the wait off the pool did not end") { done.withLock { $0 } }
+        await until("the wait off the pool did not end") { done.withLock { $0 } }
     }
 
     /// A hold that times out on a thread of a writer queue has no test, so `open()` records the
@@ -41,7 +42,7 @@ struct GateTests {
             gate.waitOnce()
             ended.withLock { $0 = true }
         }
-        await until(limit: .seconds(5), "the hold did not end") { ended.withLock { $0 } }
+        await until("the hold did not end") { ended.withLock { $0 } }
         withKnownIssue {
             gate.open()
         } matching: { issue in
@@ -49,44 +50,53 @@ struct GateTests {
         }
     }
 
-    /// A main-actor hold over the limit of `until` does not use up the limit (run flakes-2, H1). A
-    /// start that ends off the main actor 200 ms after such a hold failed "the take did not
-    /// start". The hold and the timer use GCD, so a stall of the concurrency pool does not move
-    /// them. The cap is 60 s: a hold of other suites before this hold (1.5 s or more in a full
-    /// suite) would reach the default cap of 3 s.
-    @Test @MainActor func aMainActorHoldIsOutOfTheUntilLimit() async {
-        let done = OSAllocatedUnfairLock(initialState: false)
-        var held = false
-        await until(limit: .seconds(1), cap: .seconds(60), "the condition did not come true") {
-            if !held {
-                held = true
-                DispatchQueue.main.async {
-                    Thread.sleep(forTimeInterval: 1.5)
-                    DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { done.withLock { $0 = true } }
-                }
+    /// A gate that no caller enters fails at the hang bound, with the text of the wait.
+    @Test func aGateThatNoCallerEntersFailsAtTheHangBound() async {
+        await WaitSettings.$bound.withValue(.seconds(1)) {
+            await withKnownIssue {
+                await Gate(limit: nil).entered()
+            } matching: { issue in
+                issue.description.contains("No write entered the gate (hang bound 1.0 seconds)")
             }
-            return done.withLock { $0 }
+            await withKnownIssue {
+                await AsyncGate().entered()
+            } matching: { issue in
+                issue.description.contains("No block entered the gate (hang bound 1.0 seconds)")
+            }
         }
     }
 
-    /// The cap of `until` ends a wait that a hold moved: after a 3 s hold, a 1 s limit (cap 3 s)
-    /// checks twice and records the issue. With no cap, it polls for 1 s more. The count of checks
-    /// does not change with the load, a wall time does.
+    /// Control: a caller that enters before the bound ends the wait with no issue.
+    @Test func aCallerThatEntersBeforeTheHangBoundEndsTheWait() async {
+        let gate = Gate(limit: nil)
+        let entered = Thread { gate.waitOnce() }
+        defer { gate.open() }
+        await WaitSettings.$bound.withValue(.seconds(30)) {
+            entered.start()
+            await gate.entered()
+        }
+    }
+
+    /// The hang bound of `until` ends a wait that a hold moved: after a 3 s hold, a 1 s bound
+    /// checks twice and records the issue. Without the bound, it polls for 1 s more. The count of
+    /// checks does not change with the load, a wall time does.
     @Test @MainActor func aHoldPastTheCapEndsTheUntilWait() async {
         let ended = OSAllocatedUnfairLock(initialState: false)
         var held = false
         var checksAfterTheHold = 0
         await withKnownIssue {
-            await until(limit: .seconds(1), "the condition is never true") {
-                if !held {
-                    held = true
-                    DispatchQueue.main.async {
-                        Thread.sleep(forTimeInterval: 3)
-                        ended.withLock { $0 = true }
+            await WaitSettings.$bound.withValue(.seconds(1)) {
+                await until("the condition is never true") {
+                    if !held {
+                        held = true
+                        DispatchQueue.main.async {
+                            Thread.sleep(forTimeInterval: 3)
+                            ended.withLock { $0 = true }
+                        }
                     }
+                    if ended.withLock({ $0 }) { checksAfterTheHold += 1 }
+                    return false
                 }
-                if ended.withLock({ $0 }) { checksAfterTheHold += 1 }
-                return false
             }
         }
         #expect(checksAfterTheHold <= 2, "checks after the hold: \(checksAfterTheHold)")
@@ -94,7 +104,7 @@ struct GateTests {
 
     /// The attach poll of `SyntheticInput` runs on its own thread while a take start waits behind
     /// a main-actor hold. The hold does not use up its limit: an attach after a 3 s hold is found
-    /// with a 2 s limit. The cap is 60 s, as in `aMainActorHoldIsOutOfTheUntilLimit`.
+    /// with a 2 s limit. The cap is 60 s.
     @Test @MainActor func aMainActorHoldIsOutOfTheAttachPollLimit() async {
         _ = MainActorHolds.shared.total
         let attached = OSAllocatedUnfairLock(initialState: false)

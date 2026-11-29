@@ -197,7 +197,7 @@ struct StudioImportReuseTests {
         let studio = try await fixture.open(peakCache: cache.url)
         _ = try await studio.importAudio(fixture.source, to: ImportTarget(track: "t1", start: 96_000)) { _ in }
         #expect(await waitForPeaks(studio, "Voice") != nil, "the peaks of the first import load")
-        await until(limit: .seconds(30), "the peak pass of the first import runs") { studio.peakLoad.pass == nil }
+        await until("the peak pass of the first import runs") { studio.peakLoad.pass == nil }
         let (session, peaks) = (studio.session, studio.peaks)
         let wav = fixture.url.appending(path: "\(clipsFolderName)/Voice.wav")
         let bytes = FileManager.default.contents(atPath: wav.path)

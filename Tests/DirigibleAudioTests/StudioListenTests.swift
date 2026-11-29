@@ -48,7 +48,7 @@ struct StudioListenTests {
 
     /// The listen input of attach number `attach` of `uid`.
     func input(_ hal: TestHAL, _ uid: String, attach: Int = 1) async -> ListenInput? {
-        await until(limit: busy, "listen attach \(attach) of \(uid)") { hal.listenTries(uid).count >= attach }
+        await until("listen attach \(attach) of \(uid)") { hal.listenTries(uid).count >= attach }
         return hal.listenTries(uid).dropFirst(attach - 1).first
     }
 
@@ -64,7 +64,7 @@ struct StudioListenTests {
     }
 
     func untilSound(_ input: ListenInput, width: Int, _ message: String) async {
-        await until(limit: busy, message) { sounds(input, width: width) }
+        await until(message) { sounds(input, width: width) }
     }
 
     // MARK: Test safety
@@ -133,7 +133,7 @@ struct StudioListenTests {
         let first = Task { try await studio.listen(to: ["t1"]) }
         await gate.entered()
         let second = Task { try await studio.listen(to: []) }
-        await until(limit: busy, "A8: an off plays zeros before its turn") { !sounds(duoInput, width: 2) }
+        await until("A8: an off plays zeros before its turn") { !sounds(duoInput, width: 2) }
         #expect(studio.listenTurns.waiters >= 1, "A8: the off waits for the held turn")
         gate.open()
         try await first.value
@@ -166,7 +166,7 @@ struct StudioListenTests {
 
         let settle = Task { await studio.settle() }
         await stopGate.entered()
-        await until(limit: .seconds(10), "settle did not signal the import before the listen stop") {
+        await until("settle did not signal the import before the listen stop") {
             studio.importRun?.flags.isCancelled == true
         }
         let returned = Flag()
@@ -174,7 +174,7 @@ struct StudioListenTests {
             try await studio.listen(to: ["t3"])
             returned.set()
         }
-        await until(limit: .seconds(10), "a listen during the settle did not return at once") { returned.value }
+        await until("a listen during the settle did not return at once") { returned.value }
         stopGate.open()
         importGate.open()
         await settle.value
@@ -224,9 +224,9 @@ struct StudioListenTests {
         output.failStarts(true)
         let studio = try await open(url, hal, output: output.output)
         try await studio.listen(to: ["t1", "t2", "t3"])
-        await until(limit: busy, "a failed output marks its tracks") { studio.quietListens == ["t1", "t2", "t3"] }
+        await until("a failed output marks its tracks") { studio.quietListens == ["t1", "t2", "t3"] }
         output.failStarts(false)
-        await until(limit: busy, "a playing Listener clears its tracks") { studio.quietListens.isEmpty }
+        await until("a playing Listener clears its tracks") { studio.quietListens.isEmpty }
         await studio.settle()
         _ = folder
     }
@@ -238,7 +238,7 @@ struct StudioListenTests {
         output.failStarts(true)
         let studio = try await open(url, hal, output: output.output)
         try await studio.listen(to: ["t1", "t2"])
-        await until(limit: busy, "a failed output marks its tracks") { studio.quietListens == ["t1", "t2"] }
+        await until("a failed output marks its tracks") { studio.quietListens == ["t1", "t2"] }
         try await studio.listen(to: ["t1"])
         #expect(studio.quietListens == ["t1"], "G20: the track that left is not quiet")
         try await studio.listen(to: [])
@@ -288,7 +288,7 @@ struct StudioListenTests {
         let playsInTake = hal.listenDetaches("duo") == 0 && sounds(input, width: 2)
         #expect(playsInTake, "A7: the Listener plays after the hand-over, with no detach")
         try await studio.stopRecording()
-        await until(limit: busy, "the monitor comes back") { studio.liveTracks["t1"]?.state == .monitoring }
+        await until("the monitor comes back") { studio.liveTracks["t1"]?.state == .monitoring }
         let playsAfter = hal.listenDetaches("duo") == 0 && sounds(input, width: 2)
         #expect(playsAfter, "A7: the Listener plays after the stop and the come back, with no detach")
         #expect(hal.listenTries("duo").count == 1, "G14: no take step attaches the Listener again")
@@ -365,7 +365,7 @@ struct StudioListenTests {
         producer.play(clock.run(seconds: 3, using: &generator), takeStartIn: url)
         let toggle = Task { @MainActor in
             guard listen else { return }
-            await until(limit: busy, "the take writer attaches") { hal.calls.contains("attach usb") }
+            await until("the take writer attaches") { hal.calls.contains("attach usb") }
             try? await studio.listen(to: ["t3"])
             _ = await input(hal, "usb")
             try? await studio.listen(to: [])

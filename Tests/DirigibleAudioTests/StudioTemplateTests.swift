@@ -31,7 +31,7 @@ struct StudioTemplateTests {
         let start = Task {
             _ = try await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
         }
-        await until(limit: .seconds(30), "the take start did not end the copy") { studio.exportStop == .take }
+        await until("the take start did not end the copy") { studio.exportStop == .take }
         gate.open()
 
         await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
@@ -55,7 +55,7 @@ struct StudioTemplateTests {
         await gate.entered()
 
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(30), "settle did not end the copy") { studio.exportStop == .close }
+        await until("settle did not end the copy") { studio.exportStop == .close }
         gate.open()
 
         await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
@@ -73,7 +73,7 @@ struct StudioTemplateTests {
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
         #expect(!studio.savesTemplate, "no job")
         let save = Task { try await studio.saveTemplate(to: target) }
-        await until(limit: .seconds(30), "the copy did not read its cancel flag") { seam.calls > 0 }
+        await until("the copy did not read its cancel flag") { seam.calls > 0 }
         #expect(studio.savesTemplate, "the copy runs")
         await studio.settle()
         await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
@@ -82,7 +82,7 @@ struct StudioTemplateTests {
         let calls = seam.calls
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until(limit: .seconds(30), "the export did not start") { seam.calls > calls }
+        await until("the export did not start") { seam.calls > calls }
         #expect(studio.exportProgress != nil && !studio.savesTemplate, "an export is no template save")
         studio.cancelExport()
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
@@ -95,7 +95,7 @@ struct StudioTemplateTests {
         let studio = try await fixture.open(seam: seam)
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until(limit: .seconds(30), "the export did not start") { seam.calls > 0 }
+        await until("the export did not start") { seam.calls > 0 }
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
 
         await #expect(throws: StudioError.busy) { try await studio.saveTemplate(to: target) }
@@ -130,13 +130,13 @@ struct StudioTemplateTests {
         }
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
         let save = Task { try await studio.saveTemplate(to: target) }
-        await until(limit: .seconds(30), "the copy did not reach write 3") { writes.value == 3 }
+        await until("the copy did not reach write 3") { writes.value == 3 }
 
         let start = Task {
             _ = try await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
         }
         // `endExport` sets `exportStop` and cancels the job in one main-actor turn.
-        await until(limit: .seconds(30), "the take start did not end the copy") { studio.exportStop == .take }
+        await until("the take start did not end the copy") { studio.exportStop == .take }
         released.value = true
 
         await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
@@ -164,7 +164,7 @@ struct StudioTemplateTests {
         studioA.otherStudios = { [studioB] }
 
         let start = Task { try await StudioExportTests().start(.startTake, studioA, a) }
-        await until(limit: .seconds(30), "the take start did not end the copy") { studioB.exportStop == .take }
+        await until("the take start did not end the copy") { studioB.exportStop == .take }
         gate.open()
 
         await #expect(throws: StudioError.templateYielded) { try await save.value }
@@ -194,7 +194,7 @@ struct StudioTemplateTests {
         await gate.entered()
         studioA.otherStudios = { [studioB] }
         folderB.value = b.package.folder.url
-        await until(limit: .seconds(30), "the disk check did not end the copy") { studioB.exportStop == .take }
+        await until("the disk check did not end the copy") { studioB.exportStop == .take }
         gate.open()
 
         await #expect(throws: StudioError.templateYielded) { try await save.value }
@@ -254,7 +254,7 @@ struct StudioTemplateTests {
         try #require(unused.count == 1)
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
         let save = Task { try await studio.saveTemplate(to: target) }
-        await until(limit: .seconds(30), "the copy did not read its cancel flag") { seam.calls > 0 }
+        await until("the copy did not read its cancel flag") { seam.calls > 0 }
 
         await #expect(throws: StudioError.busy) { _ = try await studio.removeUnusedFiles(scan) }
 
@@ -291,7 +291,7 @@ struct StudioTemplateCreateTests {
         await gate.entered()
 
         let start = Task { try await StudioExportTests().start(.startTake, studio, fixture) }
-        await until(limit: .seconds(30), "the take start did not end the copy") { jobs.jobs.first?.yielded == true }
+        await until("the take start did not end the copy") { jobs.jobs.first?.yielded == true }
         gate.open()
 
         await #expect(throws: StudioError.templateYielded) { _ = try await create.value }
@@ -319,7 +319,7 @@ struct StudioTemplateCreateTests {
         studio.copyJobs = jobs
         let (target, source) = (template.target, template.template)
         let create = Task { try await Studio.create(target, source: .template(source), copyJobs: jobs) }
-        await until(limit: .seconds(30), "the disk check did not end the copy") { jobs.jobs.first?.yielded == true }
+        await until("the disk check did not end the copy") { jobs.jobs.first?.yielded == true }
         gate.open()
 
         await #expect(throws: StudioError.templateYielded) { _ = try await create.value }

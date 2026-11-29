@@ -25,7 +25,7 @@ extension MonitorAppTests {
                 return record
             })
         await input.wait()
-        await drained(hal, Self.zoomUID, limit: busy)
+        await drained(hal, Self.zoomUID)
         await writer.started()
     }
 
@@ -42,7 +42,7 @@ extension MonitorAppTests {
         await feedZeros(hal, writer, &clock, seconds: 60)
         setPlaying(hal, true)
         await feedZeros(hal, writer, &clock, seconds: 6.5)
-        await until(limit: busy, "no warning after 6.5 s of a playing run") {
+        await until("no warning after 6.5 s of a playing run") {
             studio.liveTracks["guest"]?.state == .noSound
         }
     }
@@ -70,13 +70,13 @@ extension MonitorAppTests {
         #expect(taps(hal) == 1, "a warning before 5 s of the playing run: \(hal.calls.suffix(4))")
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         await feedZeros(hal, writer, &clock, seconds: 1.5)
-        await until(limit: busy, "no warning after 6.45 s of the playing run") {
+        await until("no warning after 6.45 s of the playing run") {
             studio.liveTracks["guest"]?.state == .noSound
         }
         #expect(taps(hal) == 2, "the warning rebuilds the tap once")
 
         SyntheticInput(hal, Self.zoomUID).play(clock.run(seconds: 0.5))
-        await until(limit: busy, "a sound does not clear the warning") {
+        await until("a sound does not clear the warning") {
             studio.liveTracks["guest"]?.state == .monitoring
         }
         await studio.settle()
@@ -95,11 +95,11 @@ extension MonitorAppTests {
         #expect(studio.liveTracks["guest"]?.state == .noSound, "the warning goes while Zoom does not play")
         setPlaying(hal, true)
         await feedZeros(hal, writer, &clock, seconds: 1.5)
-        await until(limit: busy, "a new playing run does not rearm") {
+        await until("a new playing run does not rearm") {
             studio.liveTracks["guest"]?.state == .monitoring
         }
         await feedZeros(hal, writer, &clock, seconds: 5)
-        await until(limit: busy, "no warning in the new playing run") {
+        await until("no warning in the new playing run") {
             studio.liveTracks["guest"]?.state == .noSound
         }
         await studio.settle()
@@ -112,7 +112,7 @@ extension MonitorAppTests {
         let hal = hal()
         let (studio, writer, start) = try await quietMonitor(hal)
         var clock = start
-        await until(limit: busy, "no first tap") { taps(hal) == 1 }
+        await until("no first tap") { taps(hal) == 1 }
         studio.rebuildSilentAppMonitors()
         await writer.started()
         #expect(taps(hal) == 1, "a monitor with no warning gets a new tap")
@@ -120,12 +120,12 @@ extension MonitorAppTests {
         await warn(studio, hal, writer, &clock)
         let before = taps(hal)
         studio.rebuildSilentAppMonitors()
-        await until(limit: busy, "the come back makes no tap") { taps(hal) == before + 1 }
-        await until(limit: busy, "the come back does not clear the warning") {
+        await until("the come back makes no tap") { taps(hal) == before + 1 }
+        await until("the come back does not clear the warning") {
             studio.liveTracks["guest"]?.state == .monitoring
         }
         await playTone(hal)
-        await until(limit: busy, "no app peak after the come back") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
+        await until("no app peak after the come back") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
         await studio.settle()
         _ = folder
     }
@@ -148,7 +148,7 @@ extension MonitorAppTests {
             await feedZeros(hal, writer, &clock, seconds: 1)
             setPlaying(hal, true)
             await feedZeros(hal, writer, &clock, seconds: 6.5)
-            await until(limit: busy, "no warning in cycle \(cycle)") { studio.liveTracks["guest"]?.state == .noSound }
+            await until("no warning in cycle \(cycle)") { studio.liveTracks["guest"]?.state == .noSound }
             studio.rebuildSilentAppMonitors()
             await writer.started()
         }
@@ -160,7 +160,7 @@ extension MonitorAppTests {
         .filter { $0.count >= 6 && $0[4] == "tap" && $0[5] == "rebuild" }
         .map { fieldValues($0)["cause"] }
         #expect(causes.count { $0 == "active" } == 8, "\(causes)")
-        await until(limit: busy, "the warning does not stay") { studio.liveTracks["guest"]?.state == .noSound }
+        await until("the warning does not stay") { studio.liveTracks["guest"]?.state == .noSound }
         await studio.settle()
         _ = folder
     }

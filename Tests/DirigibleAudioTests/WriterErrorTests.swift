@@ -34,12 +34,12 @@ extension DeviceEventTests {
         input.play(run(&clock, 0.5, layout: [2]))
         await input.wait()
         if blocked {
-            await until(limit: busy, "t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
+            await until("t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
         }
         #expect(studio.liveTracks["t2"]?.state == .recording)
         input.play(run(&clock, 1.5, layout: [2]))
         await input.wait()
-        await until(limit: busy, "t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
+        await until("t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
         let gaps = await writers["duo"]?.finish()
         try await studio.stopRecording()
 
@@ -224,11 +224,11 @@ extension DeviceEventTests {
 
         input.play(run(&clock, 3))
         await input.wait()
-        await until(limit: .seconds(5), "t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
+        await until("t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
         try FileManager.default.removeItem(at: filler)
         input.play(run(&clock, 2))
         await input.wait()
-        await until(limit: .seconds(5), "t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
+        await until("t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
         try await studio.stopRecording()
 
         #expect(studio.takeError == nil)

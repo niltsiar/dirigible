@@ -8,3 +8,6 @@ Tests/DirigibleTests/SessionIndexEditBenchmark.swift	9	A bench reads the clock t
 Tests/DirigibleTests/SessionIndexEditBenchmark+Edits.swift	1	A bench sleeps one 60 Hz frame between events
 Tests/DirigibleTests/Waits.swift	5	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
 Tests/DirigibleTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line
+Tests/DirigibleAudioTests/Waits.swift	5	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
+Tests/DirigibleAudioTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line
+Tests/DirigibleAudioTests/Gates.swift	6	The gates read the clock to time their open limit and the end of a wait, and sleep between polls

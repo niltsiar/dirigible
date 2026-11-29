@@ -31,7 +31,7 @@ extension ListenerTests {
         output.setOutput(5)
         _ = output.output.watch(input.ring)
         #expect(!input.ring.speakers, "a virtual device plays in another output")
-        await until(limit: .seconds(10), "the refresh reports the play") { reports.all == [.loopback, .playing] }
+        await until("the refresh reports the play") { reports.all == [.loopback, .playing] }
         await listener.off()
     }
 
@@ -48,10 +48,10 @@ extension ListenerTests {
         output.setOutput(40)
         _ = output.output.watch(input.ring)
         #expect(!input.ring.speakers, "the USB subdevice as the output plays")
-        await until(limit: .seconds(10), "the refresh reports the play") { reports.all == [.loopback, .playing] }
+        await until("the refresh reports the play") { reports.all == [.loopback, .playing] }
         output.setOutput(41)
         _ = output.output.watch(input.ring)
-        await until(limit: .seconds(10), "a refresh reports the loopback again") {
+        await until("a refresh reports the loopback again") {
             reports.all == [.loopback, .playing, .loopback]
         }
         await listener.off()
@@ -69,7 +69,7 @@ extension ListenerTests {
         hal.setAggregate("mic", subdevices: [40, 41], virtual: [41])
         listener.post(.subdevices, from: first)
         #expect(first.ring.speakers, "the ring plays zeros at once")
-        await until(limit: .seconds(10), "a second appearance reports the loopback") {
+        await until("a second appearance reports the loopback") {
             hal.listenTries("mic").count == 2 && reports.all == [.playing, .loopback]
         }
         #expect(hal.listenTries("mic").last?.ring.speakers == true, "the new ring plays zeros")
@@ -86,7 +86,7 @@ extension ListenerTests {
         let first = try #require(await input(after: [.playing]))
         hal.setAggregate("mic", subdevices: [40, 41], virtual: [41])
         listener.post(.subdevices, from: first)
-        await until(limit: .seconds(10), "the Listener reports quiet") { reports.all == [.playing, .quiet] }
+        await until("the Listener reports quiet") { reports.all == [.playing, .quiet] }
         #expect(hal.listenTries("mic").count == 1, "no appearance after the keep limit")
         await listener.off()
     }
@@ -100,7 +100,7 @@ extension ListenerTests {
         output.setOutput(41)
         let listener = listener()
         listener.start()
-        await until(limit: .seconds(10), "the retry reports the loopback") { reports.all == [.quiet, .loopback] }
+        await until("the retry reports the loopback") { reports.all == [.quiet, .loopback] }
         #expect(hal.listenTries("mic").count == 2, "the first appearance fails, and the retry plays zeros")
         #expect(output.starts.count == 1, "only the appearance with the new set starts the unit")
         await listener.off()

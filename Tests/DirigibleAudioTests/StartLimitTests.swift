@@ -13,9 +13,8 @@ import os
 struct StartLimitTests {
     static let zoom = "us.zoom.xos"
     static let zoomUID = "app:us.zoom.xos"
-    /// The limit of a wait for a Studio state, which a report hop sets on the main actor. A late
-    /// Retry Finalize also takes it as its stop limit: under suite load, the late finish of a
-    /// released writer can take more than a short stop limit.
+    /// The stop limit of a late Retry Finalize: under suite load, the late finish of a released
+    /// writer can take more than a short stop limit.
     let busy = Duration.seconds(20)
     /// The start or stop limit of a limit test. A bound of 1.5 limits passes one deadline for the
     /// whole operation and fails one limit for each of two waits.
@@ -80,11 +79,10 @@ struct StartLimitTests {
     }
 
     /// Starts a take of `armed` and returns the time from the begin (`afterStart`) to the return.
-    /// A start that does not return in `wait` (counted as `until` counts it) is an issue; then
-    /// `release` lets it end. A test that holds no writer at the start calls `startRecording`: the
-    /// wall cap of this wait also counts the main-actor holds of other suites.
+    /// A start that does not return by itself (the wait fails at the hang bound) is an issue; then
+    /// `release` lets it end.
     func start(
-        _ studio: Studio, _ armed: [TrackID], wait: Duration = .seconds(5), release: () -> Void
+        _ studio: Studio, _ armed: [TrackID], release: () -> Void
     ) async throws -> Duration {
         let begun = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
         studio.environment.afterStart = { begun.withLock { $0 = .now } }
@@ -94,16 +92,16 @@ struct StartLimitTests {
             done.value = true
             return ContinuousClock.now
         }
-        await until(limit: wait, "the start waits for a held writer") { done.value }
+        await until("the start waits for a held writer") { done.value }
         if !done.value { release() }
         let returned = try await task.value
         return returned - (begun.withLock { $0 } ?? returned)
     }
 
     /// Stops the take and returns its error and the time from the call to the return. A stop that
-    /// does not return in `wait` (counted as `until` counts it) is an issue; then `release` lets it end.
+    /// does not return by itself (the wait fails at the hang bound) is an issue; then `release` lets it end.
     func stop(
-        _ studio: Studio, wait: Duration = .seconds(5), release: () -> Void
+        _ studio: Studio, release: () -> Void
     ) async -> (error: StudioError?, took: Duration) {
         let done = Done()
         let watch = ContinuousClock.now
@@ -113,7 +111,7 @@ struct StartLimitTests {
             done.value = true
             return (error, ContinuousClock.now - watch)
         }
-        await until(limit: wait, "the stop waits for a held writer") { done.value }
+        await until("the stop waits for a held writer") { done.value }
         if !done.value { release() }
         return await task.value
     }
@@ -125,7 +123,7 @@ struct StartLimitTests {
         let writer = try #require(writer)
         writer.post(.alive(false), from: hal.current(uid))
         writer.post(.devicesChanged, from: nil)
-        await until(limit: busy, "the come-back attach of \(uid) did not wait") { hal.heldAttachCount(uid) >= 1 }
+        await until("the come-back attach of \(uid) did not wait") { hal.heldAttachCount(uid) >= 1 }
     }
 
     /// The frames of each clip of `track`.
@@ -160,7 +158,7 @@ struct StartLimitTests {
     /// attach of `box` still waits: a release of `box` by the wait of `start` is an issue.
     @Test(arguments: Before.allCases)
     func theStartReturnsWhileTheFirstAttachOfADeviceWaits(before: Before) async throws {
-        _ = try await startWithABoxThatDoesNotAnswer(before, wait: busy)
+        _ = try await startWithABoxThatDoesNotAnswer(before)
     }
 
     /// The start of `theStartReturnsWhileTheFirstAttachOfADeviceWaits` returns in 1.5 start limits,
@@ -172,15 +170,15 @@ struct StartLimitTests {
         #expect(took < limit * 3 / 2, "the start returned \(took) after the begin")
     }
 
-    /// The take of the two tests above, with `wait` for the start. Returns the time of the start.
-    func startWithABoxThatDoesNotAnswer(_ before: Before, wait: Duration = .seconds(5)) async throws -> Duration {
+    /// The take of the two tests above. Returns the time of the start.
+    func startWithABoxThatDoesNotAnswer(_ before: Before) async throws -> Duration {
         let hal = hal()
         hal.failAttach { uid, _ in uid == "deck" ? .status(kAudioHardwareBadDeviceError) : nil }
         let studio = try await studio(hal, start: limit)
         var monitorInput: DeviceInput?
         if before != .nothing {
             try await studio.monitor(armed: ["t2"])
-            await until(limit: busy, "no monitor attach of box") { hal.current("box") != nil }
+            await until("no monitor attach of box") { hal.current("box") != nil }
             monitorInput = hal.current("box")
         }
         if before == .monitorTurnHeld {
@@ -192,25 +190,25 @@ struct StartLimitTests {
         var toggle: Task<Void, Never>?
         if before == .monitorTurnHeld {
             toggle = Task { try? await studio.monitor(armed: []) }
-            await until(limit: busy, "the toggle did not release the monitor writer") {
+            await until("the toggle did not release the monitor writer") {
                 studio.monitorWriter("box") == nil
             }
         }
         let mics = play(hal, "mic")
         let boxes = before == .nothing ? play(hal, "box") : nil
 
-        let took = try await start(studio, ["t1", "t2", "t3"], wait: wait) { hal.releaseAttach("box") }
+        let took = try await start(studio, ["t1", "t2", "t3"]) { hal.releaseAttach("box") }
         let shown = studio.liveTracks["t2"]?.state
-        await until(limit: busy, "t3 is not lost") { studio.liveTracks["t3"]?.state == .deviceLost }
+        await until("t3 is not lost") { studio.liveTracks["t3"]?.state == .deviceLost }
         try await Task.sleep(for: .milliseconds(1_200))
         hal.releaseAttach("box")
-        await until(limit: busy, "t2 does not record after the release") {
+        await until("t2 does not record after the release") {
             studio.liveTracks["t2"]?.state == .recording
         }
         // The toggle returns when the finish of its released monitor writer ends.
         await toggle?.value
         if before == .monitor, let monitorInput {
-            await until(limit: busy, "the monitor writer of box did not finish") { hal.isDetached(monitorInput) }
+            await until("the monitor writer of box did not finish") { hal.isDetached(monitorInput) }
         }
         let monitorGone = studio.monitorWriter("box") == nil
         await mics.wait()
@@ -271,12 +269,12 @@ struct StartLimitTests {
             device: box, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { capture }),
             hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
         writer.start()
-        await until(limit: busy, "the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
+        await until("the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
         #expect(writer.abandon())
 
         hal.releaseAttach("box")
-        await until(limit: busy, "the held attach did not return") { hal.calls.contains("attach box") }
-        await until(limit: .seconds(3), "the late attach did not tear down") { hal.calls.contains("detach box") }
+        await until("the held attach did not return") { hal.calls.contains("attach box") }
+        await until("the late attach did not tear down") { hal.calls.contains("detach box") }
         #expect(!log.states(arm: 1).contains(.recording), "an abandoned writer reported recording")
         await writer.finish()
     }
@@ -315,7 +313,7 @@ struct StartLimitTests {
         let mics = play(hal, "mic")
         _ = try await self.start(studio!, ["t1", track], release: release)
         if start == .heldApp {
-            await until(limit: busy, "the tap does not wait") { hal.calls.contains("lookUpApp \(Self.zoom)") }
+            await until("the tap does not wait") { hal.calls.contains("lookUpApp \(Self.zoom)") }
         }
         weak let writer = studio!.writer(uid)
         try await Task.sleep(for: .seconds(1))
@@ -329,7 +327,7 @@ struct StartLimitTests {
         #expect(clipFrames(studio!, track).isEmpty)
 
         release()
-        await until(limit: busy, "the writer that never attached did not go") { writer == nil }
+        await until("the writer that never attached did not go") { writer == nil }
         #expect(hal.watchers.count == 0, "a device-list watcher stays")
         #expect(hal.current(uid) == nil, "the late attach did not tear down")
         #expect(try captureStems().filter { $0.hasPrefix("take1-2-") }.isEmpty, "a segment of the late track")

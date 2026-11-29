@@ -36,7 +36,7 @@ extension StudioArchiveTests {
         let session = try Data(contentsOf: package.url.appending(path: "session.xml"))
 
         let job = Task { try await studio.archive { _ in } }
-        await until(limit: .seconds(10), "the archive did not stop the sweep") { cancelled.withLock { $0 } }
+        await until("the archive did not stop the sweep") { cancelled.withLock { $0 } }
 
         #expect(blocks.withLock { $0 } == 0, "the archive read a file during the held sweep")
         #expect(try Data(contentsOf: package.url.appending(path: "session.xml")) == session, "a save before the wait")
@@ -66,7 +66,7 @@ extension StudioArchiveTests {
         await gate.entered()
         let files = try Self.packageBytes(package.url)
         let job = Task { try await studioB.archive { _ in } }
-        await until(limit: .seconds(10), "the archive did not stop the sweep") { cancelled.withLock { $0 } }
+        await until("the archive did not stop the sweep") { cancelled.withLock { $0 } }
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
@@ -74,7 +74,7 @@ extension StudioArchiveTests {
         studioB.otherStudios = { [studioA] }
 
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take start did not begin") {
+        await until("the take start did not begin") {
             studioA.isStarting || studioA.transport == .recording(take: 1)
         }
         gate.open()
@@ -136,7 +136,7 @@ extension StudioArchiveTests {
         await gate.entered()
 
         low.withLock { $0 = true }
-        await until(limit: .seconds(30), "the disk check did not end the archive") { studioB.archiveStop == .take }
+        await until("the disk check did not end the archive") { studioB.archiveStop == .take }
         gate.open()
 
         await #expect(throws: StudioError.archive(.cancelled)) { try await job.value }

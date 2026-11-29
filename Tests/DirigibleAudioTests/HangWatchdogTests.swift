@@ -25,11 +25,11 @@ import os
             watchdog.stop()
         }
 
-        await until(limit: .seconds(20), "10 hang stack lines") {
+        await until("10 hang stack lines") {
             hangLines(log, in: folder.url).count { $0.event == "stack" } == 10
         }
         gate.open()
-        await until(limit: .seconds(20), "a hang end line and a hang names line") {
+        await until("a hang end line and a hang names line") {
             let events = hangLines(log, in: folder.url).map(\.event)
             return events.contains("end") && events.contains("names")
         }
@@ -80,7 +80,7 @@ import os
             watchdog.stop()
         }
 
-        await until(limit: .seconds(20), "names lines for the 10 stacks and a hang end line") {
+        await until("names lines for the 10 stacks and a hang end line") {
             let lines = hangLines(log, in: folder.url)
             let named = lines.filter { $0.event == "names" }.flatMap { $0.list("stacks") }
             return named.count == 10 && lines.contains { $0.event == "end" }
@@ -116,15 +116,15 @@ import os
             watchdog.stop()
         }
 
-        await release.entered(limit: .seconds(20))
+        await release.entered()
         let returned = OSAllocatedUnfairLock(initialState: false)
         DispatchQueue.global(qos: .utility).async {
             watchdog.stop()
             returned.withLock { $0 = true }
         }
-        await until(limit: .seconds(20), "the stop flag") { watchdog.isStopped }
+        await until("the stop flag") { watchdog.isStopped }
         release.open()
-        await until(limit: .seconds(20), "the return of stop") { returned.withLock { $0 } }
+        await until("the return of stop") { returned.withLock { $0 } }
 
         let events = hangLines(log, in: folder.url).map(\.event)
         #expect(events == ["start", "images"], "lines: \(events)")
@@ -149,7 +149,7 @@ import os
             watchdog.stop()
         }
 
-        await namer.entered(limit: .seconds(20))
+        await namer.entered()
 
         let held = hangLines(log, in: folder.url).map(\.event)
         #expect(held == burstEvents, "lines: \(held)")
@@ -166,11 +166,11 @@ import os
         let limits = HangLimits(
             interval: .milliseconds(50), reset: .seconds(600), late: .milliseconds(200), bursts: 0)
         let watchdog = HangWatchdog.start(log: log, ping: queue, thread: thread, limits: limits, namer: dladdrName)
-        await until(limit: .seconds(20), "a hang start line") {
+        await until("a hang start line") {
             hangLines(log, in: folder.url).contains { $0.event == "start" }
         }
         gate.open()
-        await until(limit: .seconds(20), "a hang end line") {
+        await until("a hang end line") {
             hangLines(log, in: folder.url).contains { $0.event == "end" }
         }
 
@@ -180,7 +180,7 @@ import os
             Thread.sleep(forTimeInterval: 0.6)
             slept.withLock { $0 = true }
         }
-        await until(limit: .seconds(20), "the 600 ms block of the queue") { slept.withLock { $0 } }
+        await until("the 600 ms block of the queue") { slept.withLock { $0 } }
 
         #expect(hangLines(log, in: folder.url).map(\.event) == ["start", "end"])
     }
@@ -232,8 +232,8 @@ import os
             log: log, ping: .main, thread: ms_thread_current(), limits: limits, namer: dladdrName)
         defer { watchdog.stop() }
 
-        #expect(blockTheMainThread(until: 3, log, in: folder.url), "no 3 hang stack lines in 5 s")
-        await until(limit: .seconds(20), "a hang end line and a hang names line") {
+        #expect(blockTheMainThread(until: 3, log, in: folder.url), "no 3 hang stack lines")
+        await until("a hang end line and a hang names line") {
             let events = hangLines(log, in: folder.url).map(\.event)
             return events.contains("end") && events.contains("names")
         }
@@ -287,7 +287,7 @@ func blockedThread(_ queue: DispatchQueue, _ gate: Gate) async -> ms_thread {
         thread.withLock { $0 = ms_thread_current() }
         blockInsideTheTestFunction(gate)
     }
-    await gate.entered(limit: .seconds(20))
+    await gate.entered()
     return thread.withLock { $0 } ?? ms_thread()
 }
 
@@ -296,12 +296,15 @@ func blockedThread(_ queue: DispatchQueue, _ gate: Gate) async -> ms_thread {
     withExtendedLifetime(gate) {}
 }
 
-/// Holds the main thread until the journal has `count` hang stack lines, at most 5 s.
+/// Holds the main thread until the journal has `count` hang stack lines, at most to the hang bound.
 @inline(never) func blockTheMainThread(until count: Int, _ log: DiagnosticLog, in folder: URL) -> Bool {
-    let end = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < end {
+    var wait = BoundedWait("blockTheMainThread", "the journal has \(count) hang stack lines")
+    defer { wait.end() }
+    while !wait.isPastBound {
         if hangLines(log, in: folder).count(where: { $0.event == "stack" }) >= count { return true }
+        wait.report()
         usleep(5000)
     }
+    wait.fail()
     return false
 }

@@ -61,11 +61,11 @@ struct StudioExportPresetTests {
         let targets = Self.targets(b)
         let export = Self.startSet(studioB, b, try Self.presets())
         await gate.entered()
-        await until(limit: .seconds(30), "file 2 did not start") { studioB.exportFile?.number == 2 }
+        await until("file 2 did not start") { studioB.exportFile?.number == 2 }
         studioA.otherStudios = { [studioB] }
 
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(30), "the take did not end the set") { studioB.exportStop == .take }
+        await until("the take did not end the set") { studioB.exportStop == .take }
         gate.open()
         _ = try await start.value
 
@@ -93,7 +93,7 @@ struct StudioExportPresetTests {
         let presets = Array(try Self.presets().prefix(2))
         #expect(studio.exportPresetRefs == nil)
         let export = Self.startSet(studio, fixture, presets)
-        await until(limit: .seconds(30), "file 2 did not start") { studio.exportFile?.number == 2 }
+        await until("file 2 did not start") { studio.exportFile?.number == 2 }
 
         let refs = try #require(studio.exportPresetRefs)
         let number = try #require(studio.exportFile?.number)

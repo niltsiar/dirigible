@@ -207,7 +207,7 @@ struct TakeLogTests {
         let isMicFinished = { (line: String) in
             line.contains("\ttake\twriter-finished\t") && line.contains("\twriter=USB Mic")
         }
-        await until(limit: .seconds(5), "no late writer-finished line of USB Mic") {
+        await until("no late writer-finished line of USB Mic") {
             self.lines().contains(where: isMicFinished)
         }
         try await studio.retryFinalize()
@@ -255,7 +255,7 @@ struct TakeLogTests {
         let (begin, end) = app ? ("tap\tcreate-begin", "tap\tcreate") : ("device\tattach-begin", "device\tattach")
 
         let start = Task { try await studio.startRecording(armed: [app ? "t4" : "t1"], playhead: 0) }
-        await until(limit: .seconds(5), "no \(begin) line during the held call") { has(lines(), begin) }
+        await until("no \(begin) line during the held call") { has(lines(), begin) }
 
         #expect(!has(lines(), end), "\(events(lines()))")
         if app { hal.releaseTaps() } else { hal.releaseAttach("mic") }

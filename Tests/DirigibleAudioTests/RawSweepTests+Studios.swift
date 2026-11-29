@@ -23,14 +23,14 @@ extension RawSweepTests {
         let long = Task { await second.serialized { await blocker.wait() } }
         await blocker.entered()
         hold.open()
-        await until(limit: .seconds(10), "the job does not wait for its turn") { second.writesWaiting == 1 }
+        await until("the job does not wait for its turn") { second.writesWaiting == 1 }
 
         let done = StepCounter()
         let start = Task {
             try await Self.start(first, recorded: false)
             _ = done.next()
         }
-        await until(limit: .seconds(10), "the take start waits for the turn of the other studio") { done.calls == 1 }
+        await until("the take start waits for the turn of the other studio") { done.calls == 1 }
         let returned = done.calls == 1
         blocker.open()
         guard returned else { return }

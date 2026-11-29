@@ -10,28 +10,28 @@ func makeFIFO(at url: URL) throws {
 
 /// Runs `call` on its own thread while the FIFO at `fifo` has no writer, and gives its value.
 /// The value is nil when the call ends only after a writer opens the FIFO: an open or a read waits
-/// for a writer, so the call ends at no time. After `limit` the test records that issue, then
+/// for a writer, so the call ends at no time. At the hang bound the test records that issue, then
 /// opens and closes a writer at each poll until the call ends.
 @MainActor
 func valueWithNoWriter<Value: Sendable>(
-    of fifo: URL, limit: Duration = .seconds(10), _ call: @escaping @Sendable () -> Value
+    of fifo: URL, _ call: @escaping @Sendable () -> Value
 ) async -> Value? {
-    await value(of: call, waitingFor: "writer", of: fifo, limit: limit) {
+    await value(of: call, waitingFor: "writer", of: fifo) {
         let writer = open(fifo.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
         if writer >= 0 { close(writer) }
     }.value
 }
 
 /// `valueWithNoWriter` for a call that writes: an open for writing waits for a reader. After
-/// `limit` the test opens one reader and empties the FIFO at each poll until the call ends.
+/// the hang bound the test opens one reader and empties the FIFO at each poll until the call ends.
 @MainActor
 func valueWithNoReader<Value: Sendable>(
-    of fifo: URL, limit: Duration = .seconds(10), _ call: @escaping @Sendable () -> Value
+    of fifo: URL, _ call: @escaping @Sendable () -> Value
 ) async -> Value? {
     var reader: Int32 = -1
     let capacity = 65_536
     var bytes = [UInt8](repeating: 0, count: capacity)
-    let result = await value(of: call, waitingFor: "reader", of: fifo, limit: limit) {
+    let result = await value(of: call, waitingFor: "reader", of: fifo) {
         if reader < 0 { reader = open(fifo.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
         while reader >= 0 && read(reader, &bytes, capacity) > 0 {}
     }
@@ -43,7 +43,7 @@ func valueWithNoReader<Value: Sendable>(
 /// The value of `call`, nil when `release` ran first, and whether the call ended.
 @MainActor
 private func value<Value: Sendable>(
-    of call: @escaping @Sendable () -> Value, waitingFor peer: String, of fifo: URL, limit: Duration,
+    of call: @escaping @Sendable () -> Value, waitingFor peer: String, of fifo: URL,
     release: () -> Void
 ) async -> (value: Value?, ended: Bool) {
     let state = OSAllocatedUnfairLock<(value: Value?, ended: Bool, released: Bool)>(
@@ -55,7 +55,7 @@ private func value<Value: Sendable>(
             $0.ended = true
         }
     }.start()
-    await until(limit: limit, "the call waits for a \(peer) of \(fifo.lastPathComponent)") {
+    await until("the call waits for a \(peer) of \(fifo.lastPathComponent)") {
         state.withLock { $0.ended }
     }
     let waits = state.withLock { current -> Bool in
@@ -63,7 +63,7 @@ private func value<Value: Sendable>(
         return current.released
     }
     if waits {
-        await until(limit: limit, "the call does not end after a \(peer) opens \(fifo.lastPathComponent)") {
+        await until("the call does not end after a \(peer) opens \(fifo.lastPathComponent)") {
             release()
             return state.withLock { $0.ended }
         }

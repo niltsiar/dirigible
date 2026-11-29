@@ -207,9 +207,9 @@ struct RawRemovalStopTests {
             try await studio.startTake(
                 armed: ["t1", "t2"], devices: [mic, box], playhead: 0, hostTimeNanos: takeStart)
         }
-        await until(limit: .seconds(10), "the take start does not begin") { studio.isStarting }
+        await until("the take start does not begin") { studio.isStarting }
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "the settle does not begin") { studio.settling }
+        await until("the settle does not begin") { studio.settling }
 
         steps.first.open()
         await settle.value
@@ -230,12 +230,12 @@ struct RawRemovalStopTests {
             try await studio.startTake(
                 armed: ["t1", "t2"], devices: [mic, box], playhead: 0, hostTimeNanos: takeStart)
         }
-        await until(limit: .seconds(10), "the take start does not begin") { studio.isStarting }
+        await until("the take start does not begin") { studio.isStarting }
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "the settle does not wait for the start") { studio.startWaiters == 1 }
+        await until("the settle does not wait for the start") { studio.startWaiters == 1 }
 
         steps.first.open()
-        await until(limit: .seconds(10), "the settle does not return") { !studio.settling }
+        await until("the settle does not return") { !studio.settling }
         _ = try? await start.value
 
         #expect(studio.startWaiters == 0)

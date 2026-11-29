@@ -92,7 +92,7 @@ struct StudioSessionImportTests {
         let studioA = try await a.open(hal)
         studioA.otherStudios = { [studio] }
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take did not start") { studioA.transport == .recording(take: 1) }
+        await until("the take did not start") { studioA.transport == .recording(take: 1) }
         hold.open()
 
         await #expect(throws: StudioError.sessionImportYielded(source: "Guest")) { try await importing.value }

@@ -55,12 +55,7 @@ struct PlayerLoudnessTests {
             _ = await player.renderOffline(frames: 4_800)
             if (25...30).contains(chunk) {
                 let ticks = await player.ticks
-                // A hang guard: a tick runs each 50 ms.
-                let end = ContinuousClock.now + .seconds(10)
-                while await player.ticks == ticks, ContinuousClock.now < end {
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-                #expect(await player.ticks > ticks, "no refill tick at chunk \(chunk)")
+                await untilHolds("a refill tick runs at chunk \(chunk)") { await player.ticks > ticks }
             }
             let reading = await player.reading()
             let heard = Double(reading.frame.count) / 48_000

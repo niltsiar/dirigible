@@ -20,7 +20,7 @@ extension DeviceEventTests {
         input.play(run(&clock, 0.5), attach: 2)
         let writer = writer(mic, hal, silenceLimit: .seconds(1))
 
-        await until(limit: .seconds(5), "no second attach") { hal.inputs("mic").count >= 2 }
+        await until("no second attach") { hal.inputs("mic").count >= 2 }
         await input.wait()
         let gaps = await writer.finish()
 
@@ -66,7 +66,7 @@ extension DeviceEventTests {
         let writer = writer(mic, hal, firstRecordLimit: firstRecordLimit)
         let slow = firstRecordLimit > .seconds(3)
 
-        await until(limit: .seconds(10), "no segment and no second attach") {
+        await until("no segment and no second attach") {
             (try? stems().isEmpty) == false || hal.tries("mic").count >= 2
         }
         await input.wait()
@@ -94,7 +94,7 @@ extension DeviceEventTests {
         input.play(run(&clock, 0.5), pace: .realTime, attach: 2, delay: .seconds(3))
         let writer = writer(mic, hal, silenceLimit: .seconds(1), firstRecordLimit: .seconds(10))
 
-        await until(limit: busy, "no second segment") { (try? stems()) == ["take1-1-1", "take1-1-2"] }
+        await until("no second segment") { (try? stems()) == ["take1-1-1", "take1-1-2"] }
         let gaps = await writer.finish()
         await input.wait()
 
@@ -178,12 +178,12 @@ extension DeviceEventTests {
         hal.failAttach { _, count in count == 2 || !comesBack ? .status(kAudioHardwareBadDeviceError) : nil }
         hal.set("mic", id: 1)
         if comesBack {
-            await until(limit: .seconds(3), "mic did not come back") { log.states(arm: 1).last == .recording }
+            await until("mic did not come back") { log.states(arm: 1).last == .recording }
             clock.sampleTime = 0
             input.play(run(&clock, 0.5))
             await input.wait()
         } else {
-            await until(limit: .seconds(2), "no retry") { hal.tries("mic").count >= 2 }
+            await until("no retry") { hal.tries("mic").count >= 2 }
         }
         let gaps = await writer.finish()
 

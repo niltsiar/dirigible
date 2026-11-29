@@ -115,8 +115,7 @@ struct RecordLoudnessTests {
         }
         SyntheticInput(hal, "trio").play(
             toneRecords(seconds: 4, rate: 48_000, channels: 3), takeStartIn: path == "take" ? studio.url : nil)
-        // A hang guard, as for the monitor peaks of MonitorTests.
-        await until(limit: .seconds(20), "\(path): no short-term value") {
+        await until("\(path): no short-term value") {
             studio.liveTracks["t1"]?.shortTerm != nil && studio.liveTracks["t2"]?.shortTerm != nil
         }
         expectLUFS(studio.liveTracks["t1"]?.shortTerm, -23, "\(path): the stereo track")

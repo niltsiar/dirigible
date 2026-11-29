@@ -39,23 +39,12 @@ extension PlayerTests {
         return Player(package: { url }, output: .paced, session: long.session, now: now)
     }
 
-    /// Polls `condition` each 5 ms. False after the hang guard of 10 s. It checks once more after
-    /// the guard, so a stall of the test task past the guard does not fail a condition that holds.
-    func within10Seconds(_ condition: () async -> Bool) async -> Bool {
-        let end = ContinuousClock.now + .seconds(10)
-        while ContinuousClock.now < end {
-            if await condition() { return true }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await condition()
-    }
-
     @Test func pacedPlayMovesWithNoPull() async throws {
         let long = try longPackage(seconds: 10)
         defer { withExtendedLifetime(long) {} }
         let player = pacedPlayer(long)
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let moved = await within10Seconds { await player.reading().frame >= 14_400 }
+        let moved = await untilHolds("the position reaches 0.3 s") { await player.reading().frame >= 14_400 }
         #expect(moved, "the position reached 0.3 s with no pull of the test")
     }
 
@@ -65,7 +54,7 @@ extension PlayerTests {
         let player = pacedPlayer(long)
         let start = ContinuousClock.now
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        #expect(await within10Seconds { await player.reading().frame > 0 }, "the play moved")
+        #expect(await untilHolds("the play moves") { await player.reading().frame > 0 }, "the play moved")
         try await Task.sleep(for: .milliseconds(500))
         let frame = await player.reading().frame.count
         let elapsed = (ContinuousClock.now - start) / .seconds(1)
@@ -80,7 +69,7 @@ extension PlayerTests {
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
         func settle() async -> Bool {
             let ticks = await player.ticks
-            return await within10Seconds { await player.ticks >= ticks + 2 }
+            return await untilHolds("two ticks run") { await player.ticks >= ticks + 2 }
         }
         #expect(await settle(), "the ticks ran")
         #expect(await player.reading().frame == 0, "a frozen clock pulls nothing")
@@ -102,7 +91,7 @@ extension PlayerTests {
         try short.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 24_000)
         let player = pacedPlayer(short)
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        #expect(await within10Seconds { await player.reading().ended }, "the play of 0.5 s ended")
+        #expect(await untilHolds("the play of 0.5 s ends") { await player.reading().ended }, "the play of 0.5 s ended")
     }
 
     @Test func pacedPlayOpensNoDevice() async throws {
@@ -118,7 +107,9 @@ extension PlayerTests {
         defer { withExtendedLifetime(long) {} }
         let player = pacedPlayer(long)
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        #expect(await within10Seconds { await player.reading().loudness.seconds > 0 }, "the meter measured")
+        #expect(
+            await untilHolds("the meter measures") { await player.reading().loudness.seconds > 0 },
+            "the meter measured")
     }
 
     @Test func aFailedPacedRenderEndsThePlay() async throws {
@@ -128,7 +119,7 @@ extension PlayerTests {
         let player = Player(
             package: { url }, output: .paced, session: long.session, pacedRender: { _, _, _ in .error })
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let stopped = await within10Seconds { await player.reading().stop != nil }
+        let stopped = await untilHolds("the failed render ends the play") { await player.reading().stop != nil }
         #expect(stopped, "the failed render ended the play")
         let code = AVAudioEngineManualRenderingStatus.error.rawValue
         #expect(await player.reading().stop == .outputUnavailable(code))
@@ -148,7 +139,9 @@ extension PlayerTests {
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
         gone.withLock { $0 = true }
         clock.advance(.seconds(1))
-        let stopped = await within10Seconds { await player.reading().stop == .packageUnavailable }
+        let stopped = await untilHolds("the refill finds no package") {
+            await player.reading().stop == .packageUnavailable
+        }
         #expect(stopped, "the refill found no package")
         let pulled = await player.pacedPulled
         let chunk = long.session.sampleRate / 10

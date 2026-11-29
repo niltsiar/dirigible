@@ -68,4 +68,26 @@ import Testing
         await input.wait()
         await writer.finish()
     }
+
+    /// A feeder that a gate holds does not end, so `wait()` fails at the hang bound with its text.
+    @Test func aFeederThatDoesNotEndFailsAtTheHangBound() async throws {
+        try writePackage(withTakeStart: true)
+        let hal = TestHAL([mic])
+        let writer = await attachedWriter(hal)
+        let input = SyntheticInput(hal, "mic")
+        let gate = Gate(limit: nil)
+        defer { gate.open() }
+        var clock = DeviceClock(hostNanos: Double(takeStart) + 100_000_000)
+        input.play(clock.run(seconds: 0.2), takeStartIn: url, hold: gate)
+        await WaitSettings.$bound.withValue(.seconds(1)) {
+            await withKnownIssue {
+                await input.wait()
+            } matching: { issue in
+                issue.description.contains("SyntheticInput mic did not end (hang bound 1.0 seconds)")
+            }
+        }
+        gate.open()
+        await input.wait()
+        await writer.finish()
+    }
 }

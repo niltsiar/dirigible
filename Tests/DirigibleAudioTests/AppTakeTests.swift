@@ -130,7 +130,7 @@ struct AppTakeTests {
             started.value = true
         }
         // A start that waits for the held tap fails this wait; the release then lets it end.
-        await until(limit: .seconds(20), "the start waits for the app") { started.value }
+        await until("the start waits for the app") { started.value }
         if !started.value { hal.releaseTaps() }
         try await start.value
         // The take start writes the time left with no WAV bytes; a disk watch tick counts them.
@@ -138,7 +138,7 @@ struct AppTakeTests {
         let micInput = SyntheticInput(hal, "mic")
         var micClock = DeviceClock()
         micInput.play(micClock.run(seconds: 3), pace: .realTime, takeStartIn: url)
-        await until(limit: .seconds(20), "the disk watch did not tick") { (studio.recordTimeLeft ?? atStart) < atStart }
+        await until("the disk watch did not tick") { (studio.recordTimeLeft ?? atStart) < atStart }
         try await Task.sleep(for: .milliseconds(500))
         let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
         // The stop host is read in the job of the stop, so a main-actor hold before it does not
@@ -149,7 +149,7 @@ struct AppTakeTests {
             return host
         }
         // Code gate round 2 F1: the device writer closes while the app writer waits.
-        await until(limit: .seconds(10), "the mic did not detach while the app waits") {
+        await until("the mic did not detach while the app waits") {
             hal.calls.contains("detach mic")
         }
         #expect(!hal.calls.contains("makeTap \(Self.zoomUID)"), "the tap was held until the release")
@@ -177,7 +177,7 @@ struct AppTakeTests {
         // reads the segment file, which stays; a ring that the drain empties does not.
         micInput.play(micClock.run(seconds: 60), pace: .realTime, takeStartIn: url)
         let segment = url.appending(path: "Capture/take1-1-1.caf").path
-        await until(limit: .seconds(30), "no record") { FileManager.default.fileExists(atPath: segment) }
+        await until("no record") { FileManager.default.fileExists(atPath: segment) }
         try await Task.sleep(for: .milliseconds(500))
         let gate = Gate(limit: Gate.openLimit)
         hal.holdNextDetach(in: gate)

@@ -188,7 +188,7 @@ extension StartLimitTests {
         let studio = try await studio(hal, stop: limit)
         let mics = play(hal, "mic")
         let started = Task { try await studio.startRecording(armed: ["t1", "t2"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
         try await Task.sleep(for: .milliseconds(300))
 
         let (error, took) = await stop(studio) { hal.releaseAttach("box") }
@@ -213,11 +213,11 @@ extension StartLimitTests {
         let studio = try await studio(hal, start: .seconds(120), stop: limit)
         let mics = play(hal, "mic")
         let started = Task { try await studio.startRecording(armed: ["t1", "t2"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
-        await until(limit: busy, "the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
-        await until(limit: busy, "mic wrote no audio") { (studio.writer("mic")?.wavBytes ?? 0) > 0 }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
+        await until("mic wrote no audio") { (studio.writer("mic")?.wavBytes ?? 0) > 0 }
 
-        let (error, _) = await stop(studio, wait: busy) { hal.releaseAttach("box") }
+        let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         try await started.value
         await mics.wait()
         #expect(error == nil)
@@ -239,7 +239,7 @@ extension StartLimitTests {
         let studio = try await studio(hal, stop: limit)
         let mics = play(hal, "mic")
         let started = Task { try await studio.startRecording(armed: ["t1", "t2", "t4"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
         try await Task.sleep(for: .milliseconds(300))
 
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
@@ -249,7 +249,7 @@ extension StartLimitTests {
         await studio.settle()
         #expect(error == nil)
         #expect(!hal.calls.contains { $0.hasPrefix("makeTap") }, "an app tap after the stop: \(hal.calls)")
-        await until(limit: busy, "a writer keeps its device-list watcher") { hal.watchers.count == 0 }
+        await until("a writer keeps its device-list watcher") { hal.watchers.count == 0 }
     }
 
     /// The monitor of `t2` is on, and the `box` writer of the take does not stop. The stop starts
@@ -260,7 +260,7 @@ extension StartLimitTests {
         defer { hal.releaseAttach("box") }
         let studio = try await studio(hal, stop: limit)
         try await studio.monitor(armed: ["t2"])
-        await until(limit: busy, "no monitor attach of box") { hal.current("box") != nil }
+        await until("no monitor attach of box") { hal.current("box") != nil }
         let mics = play(hal, "mic")
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
         try await Task.sleep(for: .seconds(1))
@@ -288,7 +288,7 @@ extension StartLimitTests {
         defer { hal.releaseTaps() }
         let studio = try await studio(hal, stop: limit)
         try await studio.startRecording(armed: ["t4"], playhead: 0)
-        await until(limit: busy, "Zoom did not attach") { hal.current(Self.zoomUID) != nil }
+        await until("Zoom did not attach") { hal.current(Self.zoomUID) != nil }
         let first = try #require(hal.current(Self.zoomUID))
         hal.holdTaps()
         let zeros = SyntheticInput(hal, Self.zoomUID)
@@ -300,7 +300,7 @@ extension StartLimitTests {
                 return record
             }, takeStartIn: url)
         await zeros.wait()
-        await until(limit: busy, "the silence warning did not rebuild the tap") { hal.isDetached(first) }
+        await until("the silence warning did not rebuild the tap") { hal.isDetached(first) }
         let (error, _) = await stop(studio) { hal.releaseTaps() }
         let silentAtStop = studio.lastTake?.silent
 
@@ -333,7 +333,7 @@ extension StartLimitTests {
         await #expect(throws: StudioError.locked) { _ = try await Studio.open(url) }
         hal.releaseAttach("box")
         for input in inputs { await input.wait() }
-        await until(limit: busy, "the writer did not finish") { writer == nil }
+        await until("the writer did not finish") { writer == nil }
         var segments: [String: Int64] = [:]
         for stem in try captureStems() {
             let file = try AVAudioFile(forReading: url.appending(path: "Capture/\(stem).caf"))
@@ -369,11 +369,11 @@ extension StartLimitTests {
             }
             return nil
         }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
         try await Task.sleep(for: .seconds(1))
         try await holdComeBack(studio.writer("box"), hal, "box")
         length.open()
-        await until(limit: .seconds(5), "the record waits for a held writer") { done.value }
+        await until("the record waits for a held writer") { done.value }
         if !done.value { hal.releaseAttach("box") }
         let error = await record.value
 

@@ -54,7 +54,7 @@ import Testing
             output: TestOutput().output, report: { _ in })
 
         listener.start()
-        await until(limit: .seconds(10), "the Listener queue calls the look-up") { !labels.all.isEmpty }
+        await until("the Listener queue calls the look-up") { !labels.all.isEmpty }
         await listener.off()
 
         let all = labels.all

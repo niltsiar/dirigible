@@ -32,12 +32,12 @@ extension MonitorAppTests {
         let hal = hal()
         let studio = try await studio(hal)
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
+        await until("no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
 
         try await studio.startRecording(armed: ["guest"], playhead: 0)
         let input = playTake(hal, Self.zoomUID, attach: 2)
         await input.wait()
-        await until(limit: busy, "the monitor tap stays") { hal.calls.contains("destroyTap \(Self.zoomUID)") }
+        await until("the monitor tap stays") { hal.calls.contains("destroyTap \(Self.zoomUID)") }
         #expect(taps(hal) == 2, "\(hal.calls)")
         #expect(studio.liveTracks["guest"]?.state == .recording)
         try await passTakeTime(studio, seconds: 0.6)
@@ -58,7 +58,7 @@ extension MonitorAppTests {
         studio.environment.startLimit = .seconds(2)
         studio.environment.stopLimit = .seconds(10)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
+        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
 
         try await studio.startRecording(armed: ["host", "guest"], playhead: 0)
         let input = playTake(hal, "mic", attach: 2)
@@ -81,7 +81,7 @@ extension MonitorAppTests {
         studio.environment.startLimit = .seconds(10)
         studio.environment.stopLimit = .seconds(5)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
+        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
 
         let watch = Stopwatch()
         try await studio.startRecording(armed: ["host", "guest"], playhead: 0)
@@ -105,9 +105,9 @@ extension MonitorAppTests {
         studio.environment.startLimit = .seconds(20)
         studio.environment.stopLimit = .seconds(10)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
+        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
         let disarm = Task { try await studio.monitor(armed: ["host"]) }
-        await until(limit: busy, "the disarm turn does not run") { studio.liveTracks["guest"] == nil }
+        await until("the disarm turn does not run") { studio.liveTracks["guest"] == nil }
 
         let watch = Stopwatch()
         try await studio.startRecording(armed: ["host"], playhead: 0)
@@ -133,13 +133,13 @@ extension MonitorAppTests {
         // Longer than a take start in a loaded run, so only a monitor task that ignores the take taps.
         studio.environment.startLimit = .seconds(120)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "the microphone attach is not held") { hal.heldAttachCount("mic") == 1 }
+        await until("the microphone attach is not held") { hal.heldAttachCount("mic") == 1 }
 
         let start = Task { @MainActor in try await studio.startRecording(armed: ["host", "guest"], playhead: 0) }
-        await until(limit: busy, "the take writer does not attach") { hal.heldAttachCount("mic") == 2 }
+        await until("the take writer does not attach") { hal.heldAttachCount("mic") == 2 }
         hal.releaseAttach("mic")
         try await start.value
-        await until(limit: busy, "no take tap") { taps(hal) == 1 }
+        await until("no take tap") { taps(hal) == 1 }
         try await passTakeTime(studio, seconds: 0.3)
 
         #expect(taps(hal) == 1, "\(hal.calls)")
@@ -155,7 +155,7 @@ extension MonitorAppTests {
         let hal = hal()
         let studio = try await studio(hal)
         try await studio.monitor(armed: ["guest"])
-        await until(limit: busy, "no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
+        await until("no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
         try await studio.startRecording(armed: ["guest"], playhead: 0)
         let input = playTake(hal, Self.zoomUID, attach: 2)
         await input.wait()
@@ -163,7 +163,7 @@ extension MonitorAppTests {
         try await studio.stopRecording()
 
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
-        await until(limit: busy, "no tap of the come back") { taps(hal) == 3 }
+        await until("no tap of the come back") { taps(hal) == 3 }
         await studio.settle()
         _ = folder
     }
@@ -176,7 +176,7 @@ extension MonitorAppTests {
         studio.environment.stopLimit = .seconds(5)
         studio.environment.startLimit = .seconds(30)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
+        await until("no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
         try await studio.startRecording(armed: ["host", "guest"], playhead: 0)
         let inputs = [playTake(hal, "mic", attach: 2), playTake(hal, Self.zoomUID, attach: 2)]
         for input in inputs { await input.wait() }
@@ -190,7 +190,7 @@ extension MonitorAppTests {
         // A wait for the held attach ends only at the start limit (30 s).
         #expect(watch.elapsed < .seconds(10), "the stop waits for the monitor attach (wall \(watch.wall))")
         #expect(clips(studio, "host").count == 1)
-        await until(limit: busy, "the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
+        await until("the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
         await studio.settle()
         _ = folder
     }
@@ -203,7 +203,7 @@ extension MonitorAppTests {
         studio.environment.stopLimit = .seconds(5)
         studio.environment.startLimit = .seconds(30)
         try await studio.monitor(armed: ["host", "guest"])
-        await until(limit: busy, "no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
+        await until("no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
         try await studio.startRecording(armed: ["host"], playhead: 0)
         let input = playTake(hal, "mic", attach: 2)
         await input.wait()
@@ -220,7 +220,7 @@ extension MonitorAppTests {
         // A wait for the held attach ends only at the start limit (30 s).
         #expect(watch.elapsed < .seconds(10), "Retry Finalize waits for the monitor attach (wall \(watch.wall))")
         #expect(clips(studio, "host").count == 1)
-        await until(limit: busy, "the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
+        await until("the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
         await studio.settle()
         _ = folder
     }

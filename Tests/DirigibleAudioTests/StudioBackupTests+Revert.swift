@@ -119,9 +119,9 @@ extension StudioBackupTests {
         try setName(studio, to: "B")
         await saveGate.entered()
         let revert = Task { try await studio.revert(to: backup) }
-        await until(limit: .seconds(20), "the revert waits for the save") { studio.writesWaiting == 1 }
+        await until("the revert waits for the save") { studio.writesWaiting == 1 }
         let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0) }
-        await until(limit: .seconds(20), "the start waits") { studio.isStarting }
+        await until("the start waits") { studio.isStarting }
         saveGate.open()
         await #expect(throws: StudioError.busy, "a take that starts during the read") { try await revert.value }
         #expect(studio.session.track("t1")?.name == "B")
@@ -174,7 +174,7 @@ extension StudioBackupTests {
         await gate.entered()
 
         let revert = Task { try await studio.revert(to: backup) }
-        await until(limit: .seconds(20), "the revert waits for the save") { studio.writesWaiting == 1 }
+        await until("the revert waits for the save") { studio.writesWaiting == 1 }
         gate.open()
 
         await #expect(
@@ -199,7 +199,7 @@ extension StudioBackupTests {
         await gate.entered()
 
         let revert = Task { try await studio.revert(to: backup) }
-        await until(limit: .seconds(20), "the revert waits for the save") { studio.writesWaiting == 1 }
+        await until("the revert waits for the save") { studio.writesWaiting == 1 }
         try setName(studio, to: "C")
         gate.open()
 
@@ -229,7 +229,7 @@ extension StudioBackupTests {
         try setName(studio, to: "C")
 
         let revert = Task { try await studio.revert(to: backup) }
-        await until(limit: .seconds(20), "the save and the revert wait") { studio.writesWaiting == 2 }
+        await until("the save and the revert wait") { studio.writesWaiting == 2 }
         try studio.undo()
         first.open()
         await second.entered()

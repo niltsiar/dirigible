@@ -53,7 +53,7 @@ struct StudioFavoritesTests {
         await hold.entered()
         studioA.otherStudios = { [studio] }
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take did not start") { studioA.transport == .recording(take: 1) }
+        await until("the take did not start") { studioA.transport == .recording(take: 1) }
         hold.open()
         await #expect(throws: StudioError.favoritesYielded) { try await yielding.value }
         #expect(try packageBytes(store) == before, "a yielded add changes no store byte")
@@ -108,7 +108,7 @@ struct StudioFavoritesTests {
                 try session.renameBin(bin, to: "Jingles")
             }
         }
-        await until(limit: .seconds(10), "the edit did not wait for the writer") { writer.queued == 2 }
+        await until("the edit did not wait for the writer") { writer.queued == 2 }
         hold.open()
         let second = try await adding.value
         if case .failure(let error) = await editing.value { Issue.record("the edit failed: \(error)") }
@@ -134,10 +134,10 @@ struct StudioFavoritesTests {
             defer { ended.withLock { $0 = true } }
             return try await other.addToFavorites(empty, named: "Gap", writer: writer) { _ in }
         }
-        await until(limit: .seconds(10), "the second add did not queue") { writer.queued == 2 }
+        await until("the second add did not queue") { writer.queued == 2 }
 
         other.cancelImport()
-        await until(limit: .seconds(10), "the cancelled add waited for the add ahead of it") { ended.withLock { $0 } }
+        await until("the cancelled add waited for the add ahead of it") { ended.withLock { $0 } }
         hold.open()
 
         await #expect(throws: StudioError.favoritesCopy(.cancelled)) { try await queued.value }

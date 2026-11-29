@@ -108,7 +108,7 @@ struct RecordTests {
         #expect(rawCaptures(of: studio.session, in: url)[segment] == .removable)
 
         gate.open()
-        await until(limit: .seconds(10), "the record does not return") { done.calls == 1 }
+        await until("the record does not return") { done.calls == 1 }
         try await record.value
         await input.wait()
 
@@ -126,7 +126,7 @@ struct RecordTests {
         let studio = try await Studio.open(url)
         studio.environment = .test(hal, free: free)
         let stopper = Task { @MainActor in
-            await until(limit: .seconds(10), "the take did not start") { studio.transport == .recording(take: 1) }
+            await until("the take did not start") { studio.transport == .recording(take: 1) }
             if end == .diskLow { free.value = 0 } else { try? await studio.stopRecording() }
         }
         let watch = Stopwatch()
@@ -149,7 +149,7 @@ struct RecordTests {
         let recorder = Task { @MainActor in
             try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(60))
         }
-        await until(limit: .seconds(10), "the take did not start") { studio.transport == .recording(take: 1) }
+        await until("the take did not start") { studio.transport == .recording(take: 1) }
         let elapsed = ContinuousClock.now - start
         recorder.cancel()
         _ = try await recorder.value
@@ -169,7 +169,7 @@ struct RecordTests {
         let recorder = Task { @MainActor in
             try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(seconds))
         }
-        await until(limit: .seconds(10), "the take did not start") { studio.transport == .recording(take: 1) }
+        await until("the take did not start") { studio.transport == .recording(take: 1) }
         let watch = Stopwatch()
 
         recorder.cancel()
@@ -189,7 +189,7 @@ struct RecordTests {
         let hal = TestHAL([mic])
         let studio = try await studio(hal)
         let other = Task { @MainActor in
-            await until(limit: .seconds(10), "the take did not start") { studio.transport == .recording(take: 1) }
+            await until("the take did not start") { studio.transport == .recording(take: 1) }
             try await studio.stopRecording()
             _ = try await studio.startTake(armed: ["t1"], devices: [mic], playhead: 0, hostTimeNanos: 1_000)
             try await studio.stopRecording()

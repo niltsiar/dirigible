@@ -75,10 +75,10 @@ extension StudioPreRollTests {
         let take = try await studio.startRecording(armed: ["t1"], playhead: 96_000, for: .seconds(1), preRoll: 1)
         let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
 
-        await until(limit: .seconds(10), "the take stops") { studio.transport != .recording(take: take) }
+        await until("the take stops") { studio.transport != .recording(take: take) }
         let end = studio.environment.hostNanos()
         #expect(end >= start + 1_000_000_000, "the take ended \(Int64(bitPattern: end &- start)) ns after H_T")
-        await until(limit: .seconds(10), "the take finalizes") { studio.transport == .idle }
+        await until("the take finalizes") { studio.transport == .idle }
     }
 
     /// A system sleep stops the host clock and not the sleep clock. A timed pre-roll take whose host
@@ -99,17 +99,17 @@ extension StudioPreRollTests {
         let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
         let stop = timedTakeStop(end: start + 500_000_000, devices: [Self.mic])
 
-        await until(limit: .seconds(10), "the stop wait reads the clock after a sleep") {
+        await until("the stop wait reads the clock after a sleep") {
             waitReads.withLock { $0 } >= 2
         }
         #expect(
             studio.transport == .recording(take: take),
             "the take stopped at the host clock \(clock.read()), before \(stop)")
         clock.go()
-        await until(limit: .seconds(10), "the take stops") { studio.transport != .recording(take: take) }
+        await until("the take stops") { studio.transport != .recording(take: take) }
         let end = clock.read()
         #expect(end >= start + 500_000_000, "the take ended \(Int64(bitPattern: end &- start)) ns after H_T")
-        await until(limit: .seconds(10), "the take finalizes") { studio.transport == .idle }
+        await until("the take finalizes") { studio.transport == .idle }
     }
 }
 

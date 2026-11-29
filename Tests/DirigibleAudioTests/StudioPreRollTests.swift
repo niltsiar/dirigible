@@ -218,9 +218,8 @@ struct StudioPreRollTests {
         let studio = try await studio(free: free)
         try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
         free.value = 0
-        // A hang guard: the disk check runs each 50 ms.
-        await until(limit: .seconds(10), "the disk-low stop") { studio.lastTake?.end == .diskLow }
-        await until(limit: .seconds(10), "the finalize") { studio.transport == .idle }
+        await until("the disk-low stop") { studio.lastTake?.end == .diskLow }
+        await until("the finalize") { studio.transport == .idle }
 
         #expect(try await !reading(studio).running)
     }
@@ -241,7 +240,7 @@ struct StudioPreRollTests {
         let studio = try await studio()
         try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
         await input(from: -500_000_000, seconds: 1)
-        await until(limit: .seconds(10), "the take drew no bins") {
+        await until("the take drew no bins") {
             studio.livePeaks(of: "t1")?.covered.isEmpty == false
         }
 
@@ -370,12 +369,8 @@ struct StudioPreRollTests {
         let player = try #require(studio.play.player)
 
         _ = try studio.addMarkerAtRecordHead(.marker, name: "m", atHostNanos: anchor + 100_000_000)
-        // The edit sends its session in a task: wait until the Player has it (a hang guard).
-        var waits = 0
-        while await player.session.markers.isEmpty, waits < 1000 {
-            try await Task.sleep(for: .milliseconds(10))
-            waits += 1
-        }
+        // The edit sends its session in a task: wait until the Player has it.
+        await untilHolds("the Player has the marker") { await !player.session.markers.isEmpty }
         try #require(await !player.session.markers.isEmpty)
 
         let out = await studio.renderOffline(frames: 96_000)

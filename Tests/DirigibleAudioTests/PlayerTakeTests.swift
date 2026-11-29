@@ -159,11 +159,7 @@ struct PlayerTakeTests {
         await player.apply(take(span: 9600), number: 1)
         func settle() async -> Bool {
             let ticks = await player.ticks
-            let end = ContinuousClock.now + .seconds(10)
-            while ContinuousClock.now < end, await player.ticks < ticks + 2 {
-                try? await Task.sleep(for: .milliseconds(5))
-            }
-            return await player.ticks >= ticks + 2
+            return await untilHolds("two ticks run") { await player.ticks >= ticks + 2 }
         }
         clock.advance(.milliseconds(200))
         #expect(await settle(), "the ticks ran")

@@ -14,7 +14,7 @@ extension RawSweepTests {
             await body()
             _ = done.next()
         }
-        await until(limit: .seconds(30), message) { done.calls == 1 }
+        await until(message) { done.calls == 1 }
         if done.calls == 1 { await task.value }
     }
 

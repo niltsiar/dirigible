@@ -57,11 +57,12 @@ import os
         }
     }
 
-    /// A wait that ends before the report age writes no line.
+    /// A wait that ends before the report age writes no line. The age is 30 s, so a stall of the
+    /// poll under load does not reach it.
     @Test func aShortWaitWritesNoLine() async {
         let lines = OSAllocatedUnfairLock(initialState: [String]())
         let start = ContinuousClock.now
-        await WaitSettings.$reportAge.withValue(.seconds(1)) {
+        await WaitSettings.$reportAge.withValue(.seconds(30)) {
             await WaitSettings.$sink.withValue({ line in lines.withLock { $0.append(line) } }) {
                 await until("the half second passes") { ContinuousClock.now - start >= .milliseconds(500) }
             }

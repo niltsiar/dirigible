@@ -9,19 +9,30 @@ import Testing
 /// The `malloc_logger` hook of libmalloc: libmalloc calls it after each allocation and free.
 private typealias MallocLogger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
 
-/// The allocations on the thread of `MallocCount.thread` while the hook is set. Only the hook and
-/// the bench thread use these values, and the bench sets the thread before it sets the hook.
+/// The allocations on the thread of `thread` while the hook is set.
+private struct MallocState {
+    var thread: pthread_t?
+    var count: Int
+}
+
+/// The hook runs on each thread that allocates. It reads its state through a `static let` pointer:
+/// the exclusivity check of a `static var` access allocates on a thread that has made no checked
+/// access, so the hook calls itself until the stack overflows (SIGBUS).
 private enum MallocCount {
-    nonisolated(unsafe) static var thread: pthread_t?
-    nonisolated(unsafe) static var count = 0
+    nonisolated(unsafe) static let state: UnsafeMutablePointer<MallocState> = {
+        let state = UnsafeMutablePointer<MallocState>.allocate(capacity: 1)
+        state.initialize(to: MallocState(thread: nil, count: 0))
+        return state
+    }()
     /// The type bit of an allocation (`MALLOC_LOG_TYPE_ALLOCATE`).
     static let allocate: UInt32 = 2
 
     static let logger: MallocLogger = { type, _, _, _, _, _ in
-        guard type & MallocCount.allocate != 0, let thread = MallocCount.thread,
+        let state = MallocCount.state
+        guard type & MallocCount.allocate != 0, let thread = state.pointee.thread,
             pthread_equal(pthread_self(), thread) != 0
         else { return }
-        MallocCount.count += 1
+        state.pointee.count += 1
     }
 
     /// The hook variable of libmalloc.
@@ -35,6 +46,20 @@ private enum MallocCount {
     let bytes = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
     bytes.storeBytes(of: 1, as: Int.self)
     bytes.deallocate()
+}
+
+/// Allocates on a new thread and waits for it, as a thread of the test runner can while the hook
+/// is set.
+private func allocateOnFreshThread() {
+    var thread: pthread_t?
+    let status = pthread_create(
+        &thread, nil,
+        { _ in
+            allocateOnce()
+            return nil
+        }, nil)
+    precondition(status == 0, "pthread_create failed: \(status)")
+    pthread_join(thread!, nil)
 }
 
 /// C9 of run record-monitor-fader: the listen push of one 512-frame block with 8 stereo tracks on
@@ -70,12 +95,14 @@ struct ListenPushBenchmark {
         let clock = ContinuousClock()
         let (control, mallocs) = withPaddedList(signal, 0..<512) { list in
             // Each value of the hook is set before the hook, so the hook starts no lazy global.
-            MallocCount.thread = pthread_self()
-            MallocCount.count = 0
+            let state = MallocCount.state
+            state.pointee = MallocState(thread: pthread_self(), count: 0)
+            _ = MallocCount.allocate
             hook.pointee = MallocCount.logger
             allocateOnce()
-            let control = MallocCount.count
-            MallocCount.count = 0
+            let control = state.pointee.count
+            allocateOnFreshThread()
+            state.pointee.count = 0
             for block in 0..<Self.blocks {
                 if block % 16 == 0 {
                     hook.pointee = before
@@ -88,7 +115,7 @@ struct ListenPushBenchmark {
                 ring.pull(frames: 512, left: left, right: right)
             }
             hook.pointee = before
-            return (control, MallocCount.count)
+            return (control, state.pointee.count)
         }
         let sorted = times.sorted()
         let (p50, p99) = (sorted[Self.blocks / 2], sorted[Self.blocks * 99 / 100])

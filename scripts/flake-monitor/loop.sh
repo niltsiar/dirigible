@@ -3,7 +3,7 @@
 # (Tests/DirigibleAudioTests/FlakeMonitor.swift) for the runs <first> to <last>, and appends one
 # line for each run to <out folder>/summary.txt. The log of run i is <out folder>/<tag>-<i>.log,
 # and its monitor folder is <out folder>/<tag>-<i>/.
-# Usage: scripts/flake-monitor/loop.sh [--min-load <n>] [--filter '<names>'] <tag> <first> <last> <out folder> [repo]
+# Usage: scripts/flake-monitor/loop.sh [--min-load <n>] [--filter '<names>'] [--wait-limit <s>] <tag> <first> <last> <out folder> [repo]
 #        scripts/flake-monitor/loop.sh --summary <tag> <run> <exit> <wall> <load> <begin> <log>
 # The second form prints the summary line of one log. loop.test.sh calls it.
 # The first form runs itself under with-lock.sh (with the DIRIGIBLE_LOCKED_SCRIPT marker, as
@@ -18,6 +18,9 @@
 # under a load source uses it: a load source that makes no load gives the numbers of a quiet loop.
 # When a run ends, the loop prints the red lines of its log after the summary line ("<tag> <run> red: ").
 # With --filter, each run has the same exports and monitor folder, and runs only the tests of the names.
+# With --wait-limit, each make test-filter call gets WAIT_LIMIT=<s> on its command line, the hang bound
+# of each wait (test-filter.sh takes 1 to 1500 s), so a caller export does not reach it. With no
+# flag, a filter run gets the bound of test-filter.sh (600 s), and a full run that of test-shards.sh.
 set -uo pipefail
 export WITH_LOCK_MAX_WAIT=0 DIRIGIBLE_FULL_SUITE=1
 
@@ -47,13 +50,13 @@ if [[ "${1:-}" == --summary ]]; then
 fi
 
 args=("$@")
-min_load=0 filter=""
-while [[ "${1:-}" == --min-load || "${1:-}" == --filter ]]; do
+min_load=0 filter="" wait_limit=()
+while [[ "${1:-}" =~ ^--(min-load|filter|wait-limit)$ ]]; do
     [[ $# -ge 2 ]] || break
-    if [[ "$1" == --min-load ]]; then min_load="$2"; else filter="$2"; fi
+    case "$1" in --min-load) min_load="$2" ;; --filter) filter="$2" ;; *) wait_limit=("WAIT_LIMIT=$2") ;; esac
     shift 2
 done
-[[ $# -ge 4 && "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ ]] || { echo "usage: loop.sh [--min-load <n>] [--filter '<names>'] <tag> <first> <last> <out folder> [repo]" >&2; exit 2; }
+[[ $# -ge 4 && "$2" =~ ^[0-9]+$ && "$3" =~ ^[0-9]+$ ]] || { echo "usage: loop.sh [--min-load <n>] [--filter '<names>'] [--wait-limit <s>] <tag> <first> <last> <out folder> [repo]" >&2; exit 2; }
 tag="$1" first="$2" last="$3"
 # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.
 if [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" != "$0" ]]; then
@@ -77,7 +80,7 @@ for i in $(seq "$first" "$last"); do
     fi
     begin=$(date +%s)
     if [[ -n "$filter" ]]; then
-        DIRIGIBLE_FLAKE_MONITOR="$out/$tag-$i" make test-filter FILTER="$filter" > "$log" 2>&1
+        DIRIGIBLE_FLAKE_MONITOR="$out/$tag-$i" make test-filter FILTER="$filter" ${wait_limit[@]+"${wait_limit[@]}"} > "$log" 2>&1
     else
         DIRIGIBLE_FLAKE_MONITOR="$out/$tag-$i" make test > "$log" 2>&1
     fi

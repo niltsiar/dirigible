@@ -4,7 +4,9 @@
 # the only red targets are test and test-slow-push, rerun only their failed Swift tests with
 # test-filter.sh --exact, after the load wait of check-changed.sh: up to 3 tries, or 1 try with
 # CHECK_RISK=yes. A later try reruns each test with a failed line or with no pass line in the last
-# try. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel. A pass on
+# try. Each rerun gets WAIT_LIMIT=1500, the hang bound of the push-check shards (test-shards.sh), so
+# a wait that failed at the bound of a shard gets the same bound again and no caller export reaches
+# it. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel. A pass on
 # a rerun prints the flake line and appends '<HEAD> <name> load <1-min load>' to dirigible-flakes
 # in the git common dir: the load at the end of the check, not at the failure. land.sh writes a
 # flake row for each line, and flake-triage.md still applies (decision 0028).
@@ -125,8 +127,8 @@ retry() {
     for ((try = 1; try <= tries; try++)); do
         echo "run-checks: rerun $try of $tries: $(xargs <<<"$fast $slow")"
         "$here/check-changed.sh" --wait-load test || exit 1
-        [[ -z "$fast" ]] || fast="$(rerun "$fast" env -u DIRIGIBLE_SLOW_TESTS "$here/test-filter.sh" --exact $fast)" || exit $?
-        [[ -z "$slow" ]] || slow="$(rerun "$slow" env DIRIGIBLE_SLOW_TESTS=1 "$here/test-filter.sh" --exact --no-parallel $slow)" || exit $?
+        [[ -z "$fast" ]] || fast="$(rerun "$fast" env -u DIRIGIBLE_SLOW_TESTS WAIT_LIMIT=1500 "$here/test-filter.sh" --exact $fast)" || exit $?
+        [[ -z "$slow" ]] || slow="$(rerun "$slow" env DIRIGIBLE_SLOW_TESTS=1 WAIT_LIMIT=1500 "$here/test-filter.sh" --exact --no-parallel $slow)" || exit $?
         if [[ -z "$fast$slow" ]]; then
             head="$(git rev-parse HEAD)"
             for name in $all; do

@@ -14,7 +14,8 @@
 # reason, before the build. Check the shard limit: the value from TEST_SHARD_LIMIT or from the newest
 # push-check hold (also from a linked worktree), a shard or the test list past it (one line, exit 1,
 # no live test process, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
-# and a bad value (exit 2, no build).
+# and a bad value (exit 2, no build). Check that each shard gets the hang bound
+# DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
 # A fake swift and a stub test-helper.sh stand in for the toolchain. make test-hooks runs it.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -41,6 +42,7 @@ EOF
 # FAKE_JOURNAL, or FAKE_FAVORITES changes the run of the shard that has it: exit 132 with no report, a failed test,
 # one test fewer in the report, exit 0 with no report, a wait of 60 s, a wait of 1 s before the
 # tests, a journal in DIRIGIBLE_LOG_FOLDER, or a store at DIRIGIBLE_FAVORITES. FAKE_LIST_HANG makes the --list-tests call wait 60 s.
+# Each shard logs its DIRIGIBLE_WAIT_LIMIT and writes the lines of FAKE_WAIT_LINES to stderr first.
 cat > "$root/scripts/test-helper.sh" <<'EOF'
 #!/bin/bash
 echo "runner $*" >> "$FAKE_DIR/args.log"
@@ -58,6 +60,8 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+echo "wait ${DIRIGIBLE_WAIT_LIMIT:-none}" >> "$FAKE_DIR/args.log"
+[[ -z "${FAKE_WAIT_LINES:-}" ]] || printf '%s\n' "$FAKE_WAIT_LINES" >&2
 ids="$(grep -E -- "$filter" "$FAKE_DIR/list.txt")"
 for s in ${skips[@]+"${skips[@]}"}; do ids="$(grep -vE -- "$s" <<<"$ids")"; done
 has() { [[ -n "$1" ]] && grep -q "$1" <<<"$ids"; }
@@ -313,6 +317,18 @@ for step in 'shard 1' 'shard cli'; do
     grep -qE "^[0-9T:-]+ $step end\$" "$steps" || fail "shard limit: no '$step end' in steps.log: $(cat "$steps")"
 done
 [[ "$(tail -n 1 "$holds" | awk -F'\t' '{ print $5 }')" == limit ]] || fail "shard limit: the hold line has no column limit: $(tail -n 1 "$holds")"
+# Each shard gets the hang bound 1500 s, also when the caller exports another value.
+run TEST_SHARDS=3 DIRIGIBLE_WAIT_LIMIT=5
+[[ $code -eq 0 && "$(grep '^wait ' "$tmp/args.log" | sort | uniq -c | tr -s ' ')" == ' 3 wait 1500' ]] ||
+    fail "hang bound: exit $code, shards got [$(grep '^wait ' "$tmp/args.log" | paste -sd' ' -)]"
+# A shard past its limit: the summary prints each WAIT line of its log after its limit line, so the
+# open wait has a name. A shard that ends in time prints none.
+waits=$'WAIT until 61.0 s the read with the test disk ends\nhang() WAIT until 361.0 s the read with the test disk ends'
+run TEST_SHARDS=3 FAKE_HANG=c1 TEST_SHARD_LIMIT=2 FAKE_WAIT_LINES="$waits"
+want=$'test-shards: shard 2: the test process ended before its report (over its limit of 2 s)\ntest-shards: shard 2: WAIT until 61.0 s the read with the test disk ends\ntest-shards: shard 2: hang() WAIT until 361.0 s the read with the test disk ends'
+[[ $code -eq 1 && "$(grep -A2 -F 'over its limit' "$tmp/out")" == "$want" ]] ||
+    fail "WAIT lines of a shard past its limit: exit $code: $(grep '^test-shards: shard' "$tmp/out")"
+[[ "$(grep -c '^test-shards: shard .*WAIT' "$tmp/out")" -eq 2 ]] || fail "WAIT lines of a shard in time: $(grep '^test-shards: shard .*WAIT' "$tmp/out")"
 # With the lock folder of the call, the limit leaves <lock>/shard-limit; a pass under its limit leaves none.
 mkdir -p "$lock" && echo 4242 > "$lock/pid"
 run TEST_SHARDS=3 FAKE_SLOW=c1 TEST_SHARD_LIMIT=30 DIRIGIBLE_LOCKED_SCRIPT="$root/scripts/test-shards.sh" DIRIGIBLE_BUILD_LOCK=4242

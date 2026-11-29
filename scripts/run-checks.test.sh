@@ -17,12 +17,13 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKE MAKEFLAGS MFLAGS MAKELEVEL CHECK_RISK DIRIGIBLE_SLOW_TESTS BASE DIRIGIBLE_PUSH_CHECK DIRIGIBLE_WIKI SINCE
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKE MAKEFLAGS MFLAGS MAKELEVEL CHECK_RISK DIRIGIBLE_SLOW_TESTS BASE DIRIGIBLE_PUSH_CHECK DIRIGIBLE_WIKI SINCE WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 # A repo with a copy of run-checks.sh, a fake check-changed.sh that logs the load wait, and a
-# fake test-filter.sh. The fake test-filter.sh logs its arguments and DIRIGIBLE_SLOW_TESTS. Its
+# fake test-filter.sh. The fake test-filter.sh logs its arguments and DIRIGIBLE_SLOW_TESTS, and
+# its WAIT_LIMIT in $FAKE_LOG.wait. Its
 # call number n counts in $tmp/tries; while n is under FAKE_PASS_AT, it prints a failed line for
 # each name and exits 1 (FAKE_AGAIN limits the failed names to that one name). Each other name
 # gets a pass line, except FAKE_SILENT, which gets no line (a test that did not run). While red,
@@ -38,6 +39,7 @@ printf '#!/bin/bash\necho "check-commits $*" >> "$FAKE_LOG"\nexit "${FAKE_COMMIT
 cat > "$w/scripts/test-filter.sh" <<'EOF'
 #!/bin/bash
 echo "test-filter slow=${DIRIGIBLE_SLOW_TESTS:-} $*" >> "$FAKE_LOG"
+echo "${WAIT_LIMIT:-none}" >> "$FAKE_LOG.wait"
 n=$(($(cat "$FAKE_TRIES") + 1))
 echo "$n" > "$FAKE_TRIES"
 red=0
@@ -95,6 +97,7 @@ run() {
   echo "$2" > "$tmp/code"
   echo 0 > "$tmp/tries"
   : > "$tmp/log"
+  : > "$tmp/log.wait"
   rm -f "$flakes"
   shift 3
   out="$(cd "$w" && PATH="$tmp/bin:$PATH" FAKE_LOG="$tmp/log" FAKE_LINES="$tmp/lines" FAKE_CODE="$tmp/code" \
@@ -199,6 +202,17 @@ DIRIGIBLE_SLOW_TESTS=1 run 1 2 $'✘ Test aFast() failed after 1.0 seconds with 
 [[ "$(cut -d' ' -f2 "$flakes" | paste -sd' ' -)" == 'aFast aSlow' ]] || fail "fast and slow: flakes [$(cat "$flakes")]"
 run 1 2 $'✘ Test aSlow() failed after 9.0 seconds with 1 issue.\n2:make[1]: *** [test-slow-push] Error 1' check test-slow-push
 [[ $code -eq 0 && "$(filters)" == 'test-filter slow=1 --exact --no-parallel aSlow' ]] || fail "only slow: exit $code, reruns [$(filters)]"
+
+# Each rerun call gets WAIT_LIMIT=1500 on its command line, also when the caller exports another
+# WAIT_LIMIT or DIRIGIBLE_WAIT_LIMIT.
+fast_and_slow=$'✘ Test aFast() failed after 1.0 seconds with 1 issue.\n2:make[1]: *** [test] Error 1\n2:make[1]: Target `check\' not remade because of errors.\n✘ Test aSlow() failed after 9.0 seconds with 1 issue.\n2:make[1]: *** [test-slow-push] Error 1'
+for caller in '' WAIT_LIMIT=5 DIRIGIBLE_WAIT_LIMIT=5; do
+  [[ -z $caller ]] || export "$caller"
+  run 1 2 "$fast_and_slow" check test-slow-push
+  [[ $code -eq 0 && "$(paste -sd' ' - < "$tmp/log.wait")" == '1500 1500' ]] ||
+    fail "the hang bound of the rerun with [$caller]: exit $code, bounds [$(paste -sd' ' - < "$tmp/log.wait")]"
+  unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT
+done
 
 # CHECK_RISK=yes: 1 rerun at most.
 CHECK_RISK=yes run 3 2 "$red_test"

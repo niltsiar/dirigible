@@ -65,7 +65,15 @@ struct BoundedWait {
 /// main-queue job behind the poll, for example the retry of a refused draw. That job runs before
 /// the last poll.
 @MainActor func until(_ message: String, _ condition: () -> Bool) async {
-    await untilHolds(message, helper: "until", condition)
+    var wait = BoundedWait("until", message)
+    defer { wait.end() }
+    var expired = false
+    while !condition() {
+        guard !expired else { return wait.fail() }
+        expired = wait.isPastBound
+        wait.report()
+        try? await Task.sleep(for: .milliseconds(10))
+    }
 }
 
 /// `until` for a condition that awaits, on the actor of the caller. It returns true when the

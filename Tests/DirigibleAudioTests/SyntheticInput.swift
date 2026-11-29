@@ -95,7 +95,10 @@ final class SyntheticInput: @unchecked Sendable {
     /// The threads that send now, and how many send into each input.
     private var sending = 0
     private var targets: [ObjectIdentifier: Int] = [:]
-    /// The attach misses of the threads. A thread has no test, so `wait()` records them.
+    private var started: Set<ObjectIdentifier> = []
+    /// How many of those threads wait in their `hold` gate, for each input.
+    private var held: [ObjectIdentifier: Int] = [:]
+    /// The misses of the threads. A thread has no test, so `wait()` records them.
     private var misses: [String] = []
 
     init(_ hal: TestHAL, _ uid: String) {
@@ -106,12 +109,15 @@ final class SyntheticInput: @unchecked Sendable {
 
     private var isSending: Bool { lock.withLock { sending > 0 } }
 
+    /// True once a producer of this feeder counted for `input`. It stays true after the producer ends.
+    func hasStarted(into input: DeviceInput) -> Bool { lock.withLock { started.contains(ObjectIdentifier(input)) } }
+
     /// Sends `records` into `input`, or into the input of attach number `attach` of the device,
     /// or into the current input. It waits for that attach, and then for `delay`: a device that
     /// is slow to start its IO. With `package`, the host times of `records` count from
     /// `takeStart`: after the attach, they move to the take start that `package` saved, so a
-    /// late start of the take does not cut them. Then a miss of the attach in 30 s is an issue of
-    /// the test that calls `wait()`.
+    /// late start of the take does not cut them. A miss of the attach at the hang bound of the
+    /// test that plays is an issue of the test that calls `wait()`.
     /// With `hold`, the thread waits in that gate after it counts for its input and before the
     /// first record: a producer that a stop cannot end.
     func play(
@@ -120,10 +126,11 @@ final class SyntheticInput: @unchecked Sendable {
         hold: Gate? = nil
     ) {
         lock.withLock { sending += 1 }
+        let attachWait = BoundedWait("SyntheticInput.attach", "SyntheticInput \(uid) did not attach")
         let thread = Thread { [self] in
             send(
                 records, pace: pace, flags: flags, into: input, attach: attach, delay: delay, takeStartIn: package,
-                hold: hold)
+                hold: hold, attachWait: attachWait)
             lock.withLock { sending -= 1 }
         }
         // A real IOProc runs on a real-time thread; a busy suite must not starve this one.
@@ -151,40 +158,43 @@ final class SyntheticInput: @unchecked Sendable {
         }
     }
 
-    /// Waits for the sends into `input` to stop, with a limit of 1 s. The test detach calls it
-    /// after it marks `input` detached, so no thread writes into a ring after the writer frees
-    /// it. False after the limit: a thread can still write, so the test detach fails and the
-    /// writer keeps the ring. It records no issue: it runs on the writer queue, so the issue
-    /// belongs to no test.
+    /// Waits for the sends into `input` to stop. The test detach calls it after it marks `input`
+    /// detached, so no thread writes into a ring after the writer frees it. False when each
+    /// thread that still sends waits in its `hold` gate: a producer that a stop cannot end, so the
+    /// test detach fails and the writer keeps the ring. A producer that does not end fails at the
+    /// hang bound. It records no issue itself: it runs on the writer queue, so `wait()` records
+    /// the miss in the test.
     func stop(_ input: DeviceInput) -> Bool {
         let id = ObjectIdentifier(input)
-        let end = Date.now + 1
-        while lock.withLock({ targets[id, default: 0] > 0 }) {
-            guard Date.now < end else {
-                FileHandle.standardError.write(Data("SyntheticInput \(uid) did not stop in 1 s\n".utf8))
+        var wait = BoundedWait("SyntheticInput.stop", "SyntheticInput \(uid) did not stop")
+        defer { wait.end() }
+        while true {
+            let (sends, holds) = lock.withLock { (targets[id, default: 0], held[id, default: 0]) }
+            if sends == 0 { return true }
+            if holds == sends { return false }
+            guard !wait.isPastBound else {
+                miss("\(wait.message) (hang bound \(wait.bound))")
                 return false
             }
+            wait.report()
             usleep(1000)
         }
-        return true
     }
 
-    /// Calls `find` each 1 ms until it gives a value; nil after `limit`. As in `until`, the limit
-    /// counts the time of a `Stopwatch`: a take start that waits behind a main-actor hold of other
-    /// suites does not use it up. `cap` (default 3 x `limit`) is the longest wait in wall time.
-    static func poll<Value>(limit: Duration, cap: Duration? = nil, _ find: () -> Value?) -> Value? {
-        let watch = Stopwatch()
-        let cap = cap ?? limit * 3
+    /// Calls `find` each 1 ms until it gives a value; nil at the hang bound of `wait`.
+    static func poll<Value>(_ wait: inout BoundedWait, _ find: () -> Value?) -> Value? {
+        defer { wait.end() }
         var found = find()
-        while found == nil, watch.elapsed < limit, watch.wall < cap {
+        while found == nil, !wait.isPastBound {
+            wait.report()
             usleep(1000)
             found = find()
         }
         return found
     }
 
-    /// Keeps the miss `text` for `wait()`, and writes it to stderr, as in `stop`: a thread that no
-    /// test waits for has no test to fail.
+    /// Keeps the miss `text` for `wait()`, and writes it to stderr: a thread that no test waits
+    /// for has no test to fail.
     private func miss(_ text: String) {
         lock.withLock { misses.append(text) }
         FileHandle.standardError.write(Data("\(text)\n".utf8))
@@ -192,20 +202,21 @@ final class SyntheticInput: @unchecked Sendable {
 
     private func send(
         _ records: [InputRecord], pace: Pace, flags: AudioTimeStampFlags, into target: DeviceInput?, attach: Int?,
-        delay: Duration, takeStartIn package: URL?, hold: Gate?
+        delay: Duration, takeStartIn package: URL?, hold: Gate?, attachWait: BoundedWait
     ) {
-        let found = Self.poll(limit: .seconds(package == nil ? 10 : 30)) { () -> DeviceInput? in
+        var attachWait = attachWait
+        let attached = Self.poll(&attachWait) { () -> DeviceInput? in
             if let target { return target }
             guard let attach else { return hal.current(uid) }
             let inputs = hal.inputs(uid)
             return inputs.count >= attach ? inputs[attach - 1] : nil
         }
+        guard let input = attached else {
+            miss("\(attachWait.message) (hang bound \(attachWait.bound))")
+            return
+        }
         var records = records
         if let package {
-            guard found != nil else {
-                miss("SyntheticInput \(uid) did not attach in 30 s")
-                return
-            }
             guard let saved = (try? Session(contentsOf: package))?.recording?.takeStartHostTimeNanos else {
                 miss("SyntheticInput \(uid) found no saved take start")
                 return
@@ -218,19 +229,24 @@ final class SyntheticInput: @unchecked Sendable {
                     frameCount: $0.frameCount, nominalRate: $0.nominalRate, buffers: $0.buffers)!
             }
         }
-        if found != nil, delay > .zero { usleep(UInt32(delay / .microseconds(1))) }
+        if delay > .zero { usleep(UInt32(delay / .microseconds(1))) }
         // The check and the count are one step, so a stop either sees this thread or ends it.
         // The check reads the detached set of the HAL, so it covers each producer, also one
         // that a detach did not list.
-        guard let input = found,
+        guard
             lock.withLock({ () -> Bool in
                 guard !hal.isDetached(input) else { return false }
                 targets[ObjectIdentifier(input), default: 0] += 1
+                started.insert(ObjectIdentifier(input))
                 return true
             })
         else { return }
         defer { lock.withLock { targets[ObjectIdentifier(input), default: 1] -= 1 } }
-        hold?.waitOnce()
+        if let hold {
+            lock.withLock { held[ObjectIdentifier(input), default: 0] += 1 }
+            hold.waitOnce()
+            lock.withLock { held[ObjectIdentifier(input), default: 1] -= 1 }
+        }
         let start = Date.now
         for (index, record) in records.enumerated() {
             if hal.isDetached(input) { return }

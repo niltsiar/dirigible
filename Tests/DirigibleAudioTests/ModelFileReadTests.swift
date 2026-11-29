@@ -106,7 +106,7 @@ struct ModelFileReadTests {
     /// beside the next take. The parent is a shell that starts the built `dirigible` with a trial
     /// that does not end, and exits when the helper prints that its exit watch runs. Each wait
     /// fails at the hang bound, so a helper that never prints the line fails the test.
-    @Test func aHelperEndsWithinOneSecondWhenItsParentExits() throws {
+    @Test func aHelperEndsWhenItsParentExits() throws {
         let dirigible = Bundle(for: TemporaryFolder.self).bundleURL.deletingLastPathComponent()
             .appending(path: "dirigible")
         let (pidFile, out) = (folder.url.appending(path: "pid"), folder.url.appending(path: "out"))
@@ -119,7 +119,7 @@ struct ModelFileReadTests {
         process.executableURL = parent
         try process.run()
         defer { if process.isRunning { process.terminate() } }
-        var parentWait = BoundedWait("aHelperEndsWithinOneSecondWhenItsParentExits", "the parent shell ends")
+        var parentWait = BoundedWait("aHelperEndsWhenItsParentExits", "the parent shell ends")
         while process.isRunning, !parentWait.isPastBound {
             parentWait.report()
             usleep(10_000)
@@ -131,7 +131,7 @@ struct ModelFileReadTests {
         try #require(ended && process.terminationStatus == 0, "the helper printed no hold line")
         let pid = try #require(written, "the parent wrote no process ID")
 
-        var helperWait = BoundedWait("aHelperEndsWithinOneSecondWhenItsParentExits", "the helper \(pid) ends")
+        var helperWait = BoundedWait("aHelperEndsWhenItsParentExits", "the helper \(pid) ends")
         while kill(pid, 0) == 0, !helperWait.isPastBound {
             helperWait.report()
             usleep(10_000)

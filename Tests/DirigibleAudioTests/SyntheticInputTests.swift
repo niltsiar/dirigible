@@ -69,6 +69,44 @@ import Testing
         await writer.finish()
     }
 
+    /// A producer that still sends after 1 s does not make the stop give up: the stop waits for the
+    /// sends to end, so the test detach is clean. The 2 s of records at real-time pace outlast 1 s
+    /// whatever the load.
+    @Test func aStopWaitsForAProducerThatSendsForTwoSeconds() async throws {
+        try writePackage(withTakeStart: false)
+        let hal = TestHAL([mic])
+        let writer = await attachedWriter(hal)
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(clock.run(seconds: 2), pace: .realTime)
+        let target = try #require(hal.current("mic"))
+        await until("the producer does not start") { input.hasStarted(into: target) }
+
+        let stopped = await withCheckedContinuation { continuation in
+            Thread { continuation.resume(returning: input.stop(target)) }.start()
+        }
+
+        #expect(stopped, "the stop gave up on a producer that still sends")
+        await input.wait()
+        await writer.finish()
+    }
+
+    /// A feeder whose device never attaches records its miss in the test that waits, at the hang
+    /// bound of the test that plays.
+    @Test func aFeederThatDoesNotAttachFailsAtTheHangBound() async throws {
+        let hal = TestHAL([mic])
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        WaitSettings.$bound.withValue(.seconds(1)) { input.play(clock.run(seconds: 0.2)) }
+        await withKnownIssue {
+            await input.wait()
+        } matching: { issue in
+            issue.comments.contains {
+                $0.rawValue.contains("SyntheticInput mic did not attach (hang bound 1.0 seconds)")
+            }
+        }
+    }
+
     /// A feeder that a gate holds does not end, so `wait()` fails at the hang bound with its text.
     @Test func aFeederThatDoesNotEndFailsAtTheHangBound() async throws {
         try writePackage(withTakeStart: true)

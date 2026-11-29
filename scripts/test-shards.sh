@@ -37,7 +37,13 @@
 # end. A list past L prints "test-shards: the test list: the test process ended before its report
 # (over its limit of <L> s)", starts no shard, and exits 1. run-checks.sh reruns nothing after
 # either line. A limit also creates <lock>/shard-limit, so with-lock.sh writes the column limit
-# on the hold line: a push check that a limit ended is no base of L. .build/test-shards/steps.log
+# on the hold line: a push check that a limit ended is no base of L. After the "over its limit"
+# line, the summary prints each WAIT line of that shard log as "test-shards: shard <n>: <line>":
+# a wait open for 60 s writes one, so a hang that a limit ends still names its wait.
+# Each shard gets DIRIGIBLE_WAIT_LIMIT=1500, the hang bound of each wait in the tests: twice the worst
+# wait that passed in a full-suite shard under load (714.7 s), and under the floor of L, so a hang
+# that starts in the first 900 s of a shard fails with its test name and message before L.
+# .build/test-shards/steps.log
 # gets one line for each step event: "<ISO time> list start", "list end", "list limit", "shard
 # <n> start", "shard <n> end", "shard <n> limit". After a hang, the last step that started names it.
 # The full suite runs only in the push check. A call without DIRIGIBLE_PUSH_CHECK=1 (run-checks.sh
@@ -188,7 +194,7 @@ for s in $(cut -d' ' -f1 "$logs/shards.txt" | awk '!seen[$0]++'); do
     filter="^($keys)(/|\$)"
     [[ "$s" != cli ]] || filter="^($keys)"
     step_log "shard $s start"
-    "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" > "$logs/shard-$s.log" 2>&1 &
+    DIRIGIBLE_WAIT_LIMIT=1500 "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" > "$logs/shard-$s.log" 2>&1 &
     pids+=($!) names+=("$s")
     watch $! "shard $s"
 done
@@ -214,6 +220,10 @@ for i in "${!pids[@]}"; do
     fi
     if [[ -n "$lost" ]]; then
         messages+=("test-shards: shard $s: the test process ended before its report ($lost)")
+        if [[ -e "$logs/limit-shard-$s" ]]; then
+            while IFS= read -r line; do messages+=("test-shards: shard $s: $line"); done \
+                < <(grep -E '(^| )WAIT [A-Za-z.]+ [0-9.]+ s ' "$log")
+        fi
         failed=1
     elif [[ $code -ne 0 ]]; then failed=1
     fi

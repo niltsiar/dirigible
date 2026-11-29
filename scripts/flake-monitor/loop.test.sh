@@ -1,13 +1,13 @@
 #!/bin/bash
 # Check the summary line that loop.sh writes for one run, the --min-load stop, --filter (make
-# test-filter in place of make test), the exports to make test, and the hold limit that the loop sets for its own take of the lock. Run by `make test-hooks`.
+# test-filter in place of make test), --wait-limit (WAIT_LIMIT on the make command line), the exports to make test, and the hold limit that the loop sets for its own take of the lock. Run by `make test-hooks`.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 # The loop takes the lock itself, so a copy in a temporary repo keeps the test off the real lock.
-unset DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD
+unset DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD WAIT_LIMIT
 export WITH_LOCK_RETRY=0.1
 repo="$tmp/repo"
 mkdir -p "$repo/scripts/flake-monitor"
@@ -98,6 +98,18 @@ printf 'test:\n\t@echo "goal=test"\ntest-filter:\n\t@echo "goal=filter FILTER=$(
 "$loop" --min-load 0 --filter 'CTests' t 1 1 "$tmp/out14" "$tmp/stub" > /dev/null 2>&1
 [[ "$(cat "$tmp/out14/t-1.log" 2>/dev/null)" == "goal=filter FILTER=CTests suite=1 limit=0" ]] \
     || { echo "FAIL: --min-load then --filter: $(cat "$tmp/out14/t-1.log" 2>/dev/null)"; failures=$((failures + 1)); }
+# --wait-limit <s> puts WAIT_LIMIT=<s> on the make test-filter command line, also over an exported
+# value; with no flag, make gets the WAIT_LIMIT of the caller.
+printf 'test-filter:\n\t@echo "FILTER=$(FILTER) wait=$(WAIT_LIMIT)"\n' > "$tmp/stub/Makefile"
+WAIT_LIMIT=5 "$loop" --filter 'CTests' --wait-limit 1500 t 1 1 "$tmp/out17" "$tmp/stub" > /dev/null 2>&1
+[[ "$(cat "$tmp/out17/t-1.log" 2>/dev/null)" == "FILTER=CTests wait=1500" ]] \
+    || { echo "FAIL: --wait-limit 1500: $(cat "$tmp/out17/t-1.log" 2>/dev/null)"; failures=$((failures + 1)); }
+"$loop" --wait-limit 1500 --min-load 0 --filter 'CTests' t 1 1 "$tmp/out18" "$tmp/stub" > /dev/null 2>&1
+[[ "$(cat "$tmp/out18/t-1.log" 2>/dev/null)" == "FILTER=CTests wait=1500" ]] \
+    || { echo "FAIL: --wait-limit before --min-load: $(cat "$tmp/out18/t-1.log" 2>/dev/null)"; failures=$((failures + 1)); }
+"$loop" --filter 'CTests' t 1 1 "$tmp/out19" "$tmp/stub" > /dev/null 2>&1
+[[ "$(cat "$tmp/out19/t-1.log" 2>/dev/null)" == "FILTER=CTests wait=" ]] \
+    || { echo "FAIL: no --wait-limit: $(cat "$tmp/out19/t-1.log" 2>/dev/null)"; failures=$((failures + 1)); }
 
 # When a run ends, the loop prints the red lines of its log after the summary line: a failed test
 # and each issue of it, never a known issue; a green run prints none.

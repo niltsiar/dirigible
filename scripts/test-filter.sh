@@ -30,8 +30,13 @@
 # --no-parallel, both swift calls get --no-parallel (a rerun of slow tests, scripts/run-checks.sh).
 # With --skip-build, both swift calls get --skip-build --disable-xctest (a mutant that its build
 # command built already), and the Swift Testing no-test string alone means that no test ran.
+# The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the make
+# variable WAIT_LIMIT alone (whole seconds from 1 to 1500, else exit 2 before any swift call), 600 s
+# for no value. 600 s is far above the worst wait that passed in a filter run (171.9 s), and a hang
+# at it still ends under the 1800 s hold of with-lock.sh. A red step whose wait the old code never
+# ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does not reach the tests.
 # Usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] <name>...
-#        make test-filter FILTER='<name> <name>'
+#        make test-filter FILTER='<name> <name>' [WAIT_LIMIT=<seconds>]
 # scripts/test-filter.test.sh tests it.
 set -euo pipefail
 exact=0 serial=0 built=0
@@ -40,6 +45,9 @@ while [[ "${1:-}" =~ ^--(exact|no-parallel|skip-build)$ ]]; do
     shift
 done
 [[ $# -gt 0 ]] || { echo "usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] <test or suite name>..." >&2; exit 2; }
+bound="${WAIT_LIMIT:-600}"
+[[ "$bound" =~ ^[1-9][0-9]{0,3}$ && $bound -le 1500 ]] || { echo "test-filter: WAIT_LIMIT must be whole seconds from 1 to 1500: $bound" >&2; exit 2; }
+export DIRIGIBLE_WAIT_LIMIT="$bound"
 cd "$(dirname "$0")/.."
 out="$(mktemp)" started="$(mktemp)" skipped="$(mktemp)"
 trap 'rm -f "$out" "$started" "$skipped"' EXIT

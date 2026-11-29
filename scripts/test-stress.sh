@@ -7,11 +7,13 @@
 # DIRIGIBLE_LOCKED_SCRIPT marker), with WITH_LOCK_MAX_WAIT=0 and, unless the caller sets it,
 # WITH_LOCK_MAX_HOLD=6600: one call holds the lock for at most 6600 s, under the 7200 s limit of a
 # Bash background call. A full-suite call (no --filter) runs shards with TEST_SHARD_LIMIT = the hold
-# / <runs> / 2 s, and test-shards.sh refuses a limit under 2400 s. So a full-suite call whose hold
+# / <runs> / 2 s, with a floor of 2400 s. So a full-suite call whose hold
 # gives a shard under 2400 s exits 2 before the lock, with a message that names the largest --runs
 # that fits. The default hold fits --runs 1. A --filter call has no run limit and no floor:
-# test-filter.sh reads no TEST_SHARD_LIMIT, so the hold bounds the whole call, and a hung run keeps
-# the lock until the hold ends it with exit 124. A hold of 0 is no limit. A call that holds the lock
+# test-filter.sh reads no TEST_SHARD_LIMIT. It gives loop.sh --wait-limit 1500, so each wait in its
+# runs fails at the hang bound of 1500 s with its name: twice the worst wait that passed under this
+# load (714.7 s), and 3 runs with one hang still end under the default hold. A hold of 0 is no
+# limit. A call that holds the lock
 # already (DIRIGIBLE_BUILD_LOCK set, no marker of this script) exits 2: an outer hold limit would
 # end the lane in exit 124. An out folder that holds a summary.txt exits 2.
 # Inside the lock: it starts 2 x hw.ncpu busy processes (pids in <out folder>/busy.pids) and waits
@@ -167,7 +169,7 @@ done
 [[ -n "$made" ]] || { echo "test-stress: the load source made no load" >&2; exit 3; }
 
 loop=("$here/flake-monitor/loop.sh" --min-load "$ncpu")
-[[ -z "$filter" ]] || loop+=(--filter "$filter")
+[[ -z "$filter" ]] || loop+=(--filter "$filter" --wait-limit 1500)
 "${loop[@]}" stress 1 "$runs" "$out" &
 looppid=$!
 wait "$looppid"

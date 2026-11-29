@@ -4,7 +4,8 @@
 # Makefile: the busy processes and TEST_SHARD_LIMIT that make sees, no busy process after the exit,
 # the load wait (exit 3 and no make call), the hold and the shard limit (the default of 6600 s with
 # and without history, and with WITH_LOCK_MAX_HOLD), the refusal of a hold that gives a shard under
-# 2400 s (a full-suite call only: a --filter call has no limit but the hold, and no floor), of a
+# 2400 s (a full-suite call only: a --filter call has no run limit, and no floor), the hang bound
+# WAIT_LIMIT=1500 of a --filter call, the refusal of a
 # call that holds the lock, and of an out folder with a summary.txt, a TERM to the
 # caller and to the child of the lock (the stub make and each busy process are dead when the lock
 # goes), the table of red tests (most reds first, a run with an exit and no failed test, a loop that
@@ -18,7 +19,7 @@ failures=0
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 pids=""
 trap 'kill $pids 2>/dev/null; pkill -f "$tmp/" 2>/dev/null; rm -rf "$tmp"' EXIT
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD TEST_SHARD_LIMIT
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD TEST_SHARD_LIMIT WAIT_LIMIT
 export WITH_LOCK_RETRY=0.1
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
@@ -43,10 +44,12 @@ printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/sleep"
 chmod +x "$tmp/bin/sysctl" "$tmp/bin/sleep"
 echo 2.50 > "$tmp/load"
 # The stub make: $STRESS_OUT is the out folder. Each run counts itself in $STRESS_OUT/n, writes its
-# limit, the maxhold of the lock, and the number of live busy processes, writes the pid of make, and
-# prints the failed tests of $STRESS_FAIL (one word list for each run, split by a comma).
+# limit, the maxhold of the lock, and the number of live busy processes, writes the pid of make and
+# its WAIT_LIMIT (one line for each run in $STRESS_OUT/wait), and prints the failed tests of
+# $STRESS_FAIL (one word list for each run, split by a comma).
 printf 'test-filter: test\ntest:\n' > "$tmp/stub/Makefile"
 printf '\t@n=$$(cat "$$STRESS_OUT/n" 2>/dev/null || echo 0); n=$$((n + 1)); echo $$n > "$$STRESS_OUT/n"; echo $$PPID > "$$STRESS_OUT/make.pid"\n' >> "$tmp/stub/Makefile"
+printf '\t@echo "$(WAIT_LIMIT)" >> "$$STRESS_OUT/wait"\n' >> "$tmp/stub/Makefile"
 printf '\t@alive=0; for p in $$(cat "$$STRESS_OUT/busy.pids"); do kill -0 $$p 2>/dev/null && alive=$$((alive + 1)); done; echo "busy=$$alive limit=$$TEST_SHARD_LIMIT maxhold=$$(cat "$$STRESS_LOCK/maxhold")"\n' >> "$tmp/stub/Makefile"
 printf '\t@p=$$(sed -n "s/^load //p" "$$STRESS_OUT/load.pids" 2>/dev/null); [ -z "$$p" ] || ! kill -0 $$p 2>/dev/null || echo $$p > "$$STRESS_OUT/load-seen"\n' >> "$tmp/stub/Makefile"
 printf '\t@[ -z "$$STRESS_SLEEP" ] || /bin/sleep "$$STRESS_SLEEP"\n' >> "$tmp/stub/Makefile"
@@ -165,6 +168,15 @@ WITH_LOCK_MAX_HOLD=0 stress "$tmp/o8e" --runs 3 --filter 'someTest'
 WITH_LOCK_MAX_HOLD=20 stress "$tmp/o8f" --runs 15 --filter 'someTest'
 [[ $code -eq 0 && "$(cat "$tmp/o8f"/stress-*.log 2>/dev/null | sort | uniq -c | tr -s ' ')" == ' 15 busy=2 limit= maxhold=20' ]] ||
   fail "filter, a short hold: exit $code: $(cat "$tmp/out")"
+
+# A --filter call gives each run the hang bound WAIT_LIMIT=1500 on its make command line, also when
+# the caller exports another value; a full-suite call gives none (test-shards.sh sets the bound).
+WAIT_LIMIT=5 stress "$tmp/o8g" --runs 2 --filter 'someTest'
+[[ $code -eq 0 && "$(paste -sd' ' - < "$tmp/o8g/wait" 2>/dev/null)" == '1500 1500' ]] ||
+  fail "filter, the hang bound: exit $code, make got [$(paste -sd' ' - < "$tmp/o8g/wait" 2>/dev/null)]"
+WITH_LOCK_MAX_HOLD=4800 stress "$tmp/o8h"
+[[ $code -eq 0 && -f "$tmp/o8h/wait" && -z "$(cat "$tmp/o8h/wait")" ]] ||
+  fail "full suite, no hang bound: exit $code, make got [$(cat "$tmp/o8h/wait" 2>/dev/null)]"
 
 # A call that holds the lock already exits 2 with the reason and starts no busy process; so does an
 # out folder with a summary.txt. The self-wrap (the marker) runs, as the cases above show.

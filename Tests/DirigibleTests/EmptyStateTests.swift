@@ -40,7 +40,7 @@ import Testing
         // The empty content has one button and the Add Call Tracks menu (B1c), a pop-up button.
         // SwiftUI hosts the button label, so the title is empty.
         let buttons = { views(NSButton.self, under: window.contentView).filter { !($0 is NSPopUpButton) } }
-        await until(limit: .seconds(10), "the empty state shows its Add Track button") {
+        await until("the empty state shows its Add Track button") {
             window.contentView?.layoutSubtreeIfNeeded()
             button = buttons().first
             return button != nil
@@ -74,7 +74,7 @@ import Testing
         _ = await model.opened()
         let window = try #require(model.window)
         var menu: NSPopUpButton?
-        await until(limit: .seconds(10), "the route menu shows") {
+        await until("the route menu shows") {
             window.contentView?.layoutSubtreeIfNeeded()
             menu = views(NSPopUpButton.self, under: window.contentView).first
             return menu != nil

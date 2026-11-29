@@ -298,12 +298,12 @@ extension StartWindowTests {
 
         window.sendEvent(key(.keyDown, "\u{F701}", code: 125, in: window))
         window.sendEvent(key(.keyUp, "\u{F701}", code: 125, in: window))
-        await until(limit: .seconds(10), "the Down Arrow selects the Not found row") { model.selection == denied }
+        await until("the Down Arrow selects the Not found row") { model.selection == denied }
         let down = key(.keyDown, "\r", code: 36, in: window)
         if !window.performKeyEquivalent(with: down) { window.sendEvent(down) }
         window.sendEvent(key(.keyUp, "\r", code: 36, in: window))
 
-        await until(limit: .seconds(10), "Return opens the Not found row") {
+        await until("Return opens the Not found row") {
             app.windows[packageIdentity(denied)] != nil
         }
         await closeAll(app)

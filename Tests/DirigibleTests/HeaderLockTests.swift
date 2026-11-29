@@ -49,7 +49,7 @@ import Testing
 
     /// The studio goes with the window although the host stays, and the package opens again.
     func expectNoLock(_ kept: Kept) async {
-        await until(limit: .seconds(10), "the closed window drops its studio") { kept.studio == nil }
+        await until("the closed window drops its studio") { kept.studio == nil }
         guard kept.studio == nil else { return }
         let again = await app.open(kept.package)
         #expect(await again.opened(), "the package opens again")

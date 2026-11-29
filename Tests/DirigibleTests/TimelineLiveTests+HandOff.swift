@@ -337,7 +337,7 @@ extension TimelineLiveTests {
         #expect(view.lanes.draws == draws, "the refused live draw draws nothing")
         surfaces.refusesNewSurfaces = false
         for layer in held { layer.removeFromSuperlayer() }
-        await until(limit: .seconds(5), "the next frame draws the live columns") {
+        await until("the next frame draws the live columns") {
             drawNow(lanes.window)
             return view.lanes.draws > draws
         }

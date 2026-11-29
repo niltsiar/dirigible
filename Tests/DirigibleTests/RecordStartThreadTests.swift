@@ -52,11 +52,13 @@ final class StartHold: Sendable {
         }
     }
 
-    /// True when the held call waits now; false after 60 s.
+    /// True when the held call waits now; false at the hang bound.
     func entered() async -> Bool {
-        let end = ContinuousClock.now + .seconds(60)
+        var wait = BoundedWait("StartHold.entered", "the held call waits")
+        defer { wait.end() }
         while !state.withLock({ $0.entered }) {
-            guard ContinuousClock.now < end else { return false }
+            guard !wait.isPastBound else { return false }
+            wait.report()
             try? await Task.sleep(for: .milliseconds(5))
         }
         return true

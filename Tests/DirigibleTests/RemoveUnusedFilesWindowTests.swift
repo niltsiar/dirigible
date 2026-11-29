@@ -67,6 +67,7 @@ import Testing
     @Test func returnMovesTheFilesToTheTrash() async throws {
         let (model, studio, window) = try await window()
         let sheet = try await sheet(model, window)
+        await defaultButton(in: sheet)
         let all = buttons(sheet.contentView)
         let keys = all.map(\.keyEquivalent).sorted()
         #expect(keys == ["", "\r", "\u{1b}"], "Move takes Return, Esc has one hidden Cancel: \(keys)")
@@ -74,7 +75,7 @@ import Testing
 
         press("\r", code: 36, in: sheet)
 
-        await until(limit: .seconds(10), "Return moves the files") { model.pruneReport != nil }
+        await until("Return moves the files") { model.pruneReport != nil }
         let report = try #require(model.pruneReport?.report)
         defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
         #expect(report.moved.map(\.item.path) == [stray] && !strayExists(studio))
@@ -105,7 +106,7 @@ import Testing
 
         move.performClick(nil)
 
-        await until(limit: .seconds(10), "the prune ends") { model.pruneReport != nil }
+        await until("the prune ends") { model.pruneReport != nil }
         let report = try #require(model.pruneReport?.report)
         defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
         #expect(report.moved.map(\.item.path) == [stray] && !strayExists(studio))

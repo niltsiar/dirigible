@@ -42,7 +42,7 @@ extension InspectorTests {
         model.typeEpisode("T", in: .title)
         #expect(model.episodeDraft?.field == .number && model.episodeDraft?.refused == true)
         #expect(beeps() == 2 && studio.session.episode.title == nil, "beeps: \(beeps())")
-        await until(limit: .seconds(10), "the focus goes back to Number") { model.episodeFocus == .number }
+        await until("the focus goes back to Number") { model.episodeFocus == .number }
         model.episodeDraft = nil
         await model.close()
     }
@@ -115,9 +115,9 @@ extension InspectorTests {
         await until("the lanes have the focus") { model.episodeFocus == nil }
         let title = try await episodeFields(window)[0]
         #expect(window.makeFirstResponder(title))
-        await until(limit: .seconds(10), "the move into Title holds") { beeps() == 2 }
+        await until("the move into Title holds") { beeps() == 2 }
         // A window of a parallel suite can take the key focus, as in `waitForTitleFocus`.
-        await until(limit: .seconds(10), "the focus goes back to Number") {
+        await until("the focus goes back to Number") {
             model.episodeFocus == .number || !window.isKeyWindow
         }
         #expect(beeps() == 2 && model.episodeDraft?.refused == true, "beeps: \(beeps())")
@@ -193,8 +193,8 @@ extension InspectorTests {
         model.typeEpisode("ftp://a.b", in: .feedURL)
         model.commitEpisode()
         #expect(model.holdsRefusedEpisode())
-        await until(limit: .seconds(10), "Links opens with its 3 fields") { shownFields(window).count == closed + 3 }
-        await until(limit: .seconds(10), "the focus goes to the feed URL") {
+        await until("Links opens with its 3 fields") { shownFields(window).count == closed + 3 }
+        await until("the focus goes to the feed URL") {
             model.episodeFocus == .feedURL || !window.isKeyWindow
         }
         model.episodeDraft = nil

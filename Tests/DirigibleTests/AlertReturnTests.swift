@@ -31,6 +31,7 @@ import Testing
     @Test(arguments: [true, false]) func okTakesReturn(error: Bool) async throws {
         let (model, window, sheet) = try await show(
             error ? .error(.audioImport(.notAudio(file: "notes.mp3"))) : .exported(["a.wav"], nil))
+        #expect(await defaultButton(in: sheet)?.title == L10n.alertOK.text)
 
         press("\r", code: 36, in: sheet)
 
@@ -54,8 +55,7 @@ import Testing
         #expect(
             buttons(sheet.contentView).map(\.title).sorted()
                 == [L10n.alertFollowKeepOn.text, L10n.alertFollowTurnOff.text].sorted())
-        let defaultButton = buttons(sheet.contentView).first { $0.keyEquivalent == "\r" }
-        #expect(defaultButton?.title == L10n.alertFollowKeepOn.text)
+        #expect(await defaultButton(in: sheet)?.title == L10n.alertFollowKeepOn.text)
 
         press("\r", code: 36, in: sheet)
 
@@ -80,6 +80,7 @@ import Testing
         let (model, _, sheet) = try await show(.confirmStopAndClose)
         let cancel = buttons(sheet.contentView).first { $0.keyEquivalent == "\u{1b}" }
         #expect(cancel?.title == L10n.alertCancel.text, "Esc gives Cancel")
+        #expect(await defaultButton(in: sheet)?.title == L10n.alertCloseRecordingConfirm.text)
 
         press("\r", code: 36, in: sheet)
 

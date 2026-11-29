@@ -129,12 +129,12 @@ import Testing
         await seek(studio, 91_200)
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the playhead passes m3") { studio.playhead > 96_000 }
+        await until("the playhead passes m3") { studio.playhead > 96_000 }
         try #require(studio.playhead < 120_000, "the playhead is less than 0.5 s past m3")
         model.run(.previousMarker)
 
         #expect(model.timeline.marker == "m1")
-        await until(limit: .seconds(10), "Previous seeks to 48 000") { (48_000..<72_000).contains(studio.playhead) }
+        await until("Previous seeks to 48 000") { (48_000..<72_000).contains(studio.playhead) }
         await studio.perform(.playStop)
         await model.close()
     }
@@ -297,14 +297,14 @@ import Testing
         await seek(studio, 0)
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the playhead moves") { studio.playhead > 0 }
+        await until("the playhead moves") { studio.playhead > 0 }
         let playhead = studio.playhead
 
         model.run(.addMarker)
 
         #expect(studio.session.markers.values.map(\.position) == [playhead])
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the playhead moves after the add") { studio.playhead > playhead }
+        await until("the playhead moves after the add") { studio.playhead > playhead }
         #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .one)))
         await studio.perform(.playStop)
         await model.close()

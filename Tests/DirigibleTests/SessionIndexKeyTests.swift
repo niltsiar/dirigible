@@ -61,7 +61,7 @@ import Testing
         try #require(window.makeFirstResponder(model.timelineView?.lanes))
 
         windows.app.findInIndex()
-        await until(limit: .seconds(5), "a field has the focus") {
+        await until("a field has the focus") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.leadingPane.table?.window != nil && window.firstResponder is NSTextView
         }
@@ -83,7 +83,7 @@ import Testing
     /// The menu item and its key come to this call, as `transport(_:)` does for a transport key.
     func find(_ model: SessionWindow, in window: NSWindow) async {
         windows.app.findInIndex()
-        await until(limit: .seconds(5), "the search field has the focus") {
+        await until("the search field has the focus") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.leadingPane.shown && fieldHasFocus(model, window)
         }

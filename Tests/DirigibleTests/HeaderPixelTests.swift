@@ -238,7 +238,7 @@ import Testing
         let started = ContinuousClock.now
         let package = try await timelinePackage(in: folder.url, tracks: 10, seconds: 20, noise: true)
         let (model, studio, window, view) = try await openLanes(app, package)
-        await until(limit: .seconds(30), "the open loads the peaks") { studio.peaks["f1"]?.peaks != nil }
+        await until("the open loads the peaks") { studio.peaks["f1"]?.peaks != nil }
         print("HeaderPixelTests: open and peaks \(ContinuousClock.now - started)")
         window.appearance = NSAppearance(named: .aqua)
         window.setContentSize(NSSize(width: 1180, height: 360))

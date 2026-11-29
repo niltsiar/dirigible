@@ -45,7 +45,7 @@ extension TimelineLayerTests {
             return layer
         }
         drawNow(window)
-        await until(limit: .seconds(10), "the window server uses the held surfaces") { held.allSatisfy(\.isInUse) }
+        await until("the window server uses the held surfaces") { held.allSatisfy(\.isInUse) }
         return layers
     }
 

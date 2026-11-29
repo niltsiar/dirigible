@@ -182,16 +182,13 @@ final class AsyncGate: @unchecked Sendable {
 
     func open() { lock.withLock { opened = true } }
 
-    /// Returns when the first caller is inside `wait`. After `limit`, it records a failure.
-    func entered(limit: Duration = .seconds(54)) async {
-        let start = ContinuousClock.now
-        defer { reportWait("AsyncGate.entered", since: start, "AsyncGate") }
-        let end = start + limit
+    /// Returns when the first caller is inside `wait`. At the hang bound, it records a failure.
+    func entered() async {
+        var wait = BoundedWait("AsyncGate.entered", "No block entered the gate")
+        defer { wait.end() }
         while !lock.withLock({ inside }) {
-            guard ContinuousClock.now < end else {
-                Issue.record("No block entered the gate (limit \(limit))")
-                return
-            }
+            guard !wait.isPastBound else { return wait.fail() }
+            wait.report()
             try? await Task.sleep(for: .milliseconds(5))
         }
     }

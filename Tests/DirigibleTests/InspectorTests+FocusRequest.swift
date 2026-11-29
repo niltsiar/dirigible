@@ -42,7 +42,7 @@ extension InspectorTests {
         model.timeline.marker = "c1"
         model.run(.markerInfo)
         try await waitForNameFocus(model, window, "One")
-        await until(limit: .seconds(10), "the request ends") { model.markerFocusRequest == nil }
+        await until("the request ends") { model.markerFocusRequest == nil }
 
         #expect(window.makeFirstResponder(view.lanes))
         await settle(window)
@@ -58,7 +58,7 @@ extension InspectorTests {
         let (model, _, window, view) = try await open(try await package())
         model.showEpisodeInfo()
         try await waitForTitleFocus(model, window)
-        await until(limit: .seconds(10), "the request ends") { model.episodeFocusRequest == nil }
+        await until("the request ends") { model.episodeFocusRequest == nil }
 
         #expect(window.makeFirstResponder(view.lanes))
         await settle(window)

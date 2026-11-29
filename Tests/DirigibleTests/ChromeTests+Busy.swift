@@ -37,7 +37,7 @@ extension ChromeTests {
 
         // The take runs: the display link ticks, each drain adds bins, and the head tick turns the loop.
         let first = (ticks: view.linkProxy?.ticks ?? 0, version: studio.liveVersion, turns: chrome.turns)
-        await until(limit: .seconds(30), "the display link, the drains, and the head tick run") {
+        await until("the display link, the drains, and the head tick run") {
             (view.linkProxy?.ticks ?? 0) - first.ticks >= 30 && studio.liveVersion - first.version >= 10
                 && chrome.turns - first.turns >= 5
         }

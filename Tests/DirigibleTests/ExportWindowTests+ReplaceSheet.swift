@@ -5,7 +5,7 @@ import os
 
 @testable import DirigibleApp
 
-/// A set job that a test starts and does not await at once. `ends` waits for it with a limit.
+/// A set job that a test starts and does not await at once. `ends` waits for it.
 @MainActor struct SetJob {
     private let ended = OSAllocatedUnfairLock(initialState: false)
 
@@ -17,10 +17,10 @@ import os
         }
     }
 
-    /// At the limit, this records an issue and returns, so a set that waits for an answer that no
-    /// test gives fails the test and does not hold the test process.
-    func ends(limit: Duration = .seconds(60)) async {
-        await until(limit: limit, "the set job ends") { ended.withLock { $0 } }
+    /// At the hang bound, this records an issue and returns, so a set that waits for an answer that
+    /// no test gives fails the test and does not hold the test process.
+    func ends() async {
+        await until("the set job ends") { ended.withLock { $0 } }
     }
 }
 

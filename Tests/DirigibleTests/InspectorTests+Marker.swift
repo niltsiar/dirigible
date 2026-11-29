@@ -23,7 +23,7 @@ extension InspectorTests {
 
     /// The editable fields of the Marker pane, top first: Name, Link.
     func markerFields(_ window: NSWindow) async throws -> [NSTextField] {
-        await until(limit: .seconds(10), "the Marker pane shows its fields") { shownFields(window).count == 2 }
+        await until("the Marker pane shows its fields") { shownFields(window).count == 2 }
         let fields = shownFields(window)
         try #require(fields.count == 2, "Name and Link")
         return fields
@@ -32,7 +32,7 @@ extension InspectorTests {
     /// Waits until Name has the focus with its whole text selected.
     func waitForNameFocus(_ model: SessionWindow, _ window: NSWindow, _ name: String) async throws {
         let field = try await markerFields(window)[0]
-        await until(limit: .seconds(10), "the focus goes to Name") {
+        await until("the focus goes to Name") {
             model.markerFocus == .name && (focusedField(window) === field || window.firstResponder === window)
         }
         #expect(
@@ -59,9 +59,9 @@ extension InspectorTests {
 
         let (observation, ended) = endNextFieldEdit(in: window)
         model.run(.markerInfo)
-        await until(limit: .seconds(10), "the first focus move ends") { ended() }
+        await until("the first focus move ends") { ended() }
         let name = try await markerFields(window)[0]
-        await until(limit: .seconds(10), "Name edits with the focus") {
+        await until("Name edits with the focus") {
             model.markerFocus == .name && focusedField(window) === name
         }
         observation.invalidate()
@@ -159,7 +159,7 @@ extension InspectorTests {
         #expect(studio.session.markers["m2"]?.position == 96_000, "the move is one undo entry")
 
         model.timeline.marker = "c3"
-        await until(limit: .seconds(5), "the pane follows the current marker") {
+        await until("the pane follows the current marker") {
             shownFields(window).first?.stringValue == "Three"
         }
         #expect(shownFields(window).map(\.stringValue) == ["Three", ""], "\(shownFields(window).map(\.stringValue))")

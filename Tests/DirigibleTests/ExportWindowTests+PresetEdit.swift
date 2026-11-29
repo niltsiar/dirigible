@@ -194,7 +194,7 @@ extension ExportWindowTests {
             window.layoutIfNeeded()
             return Self.views(host).compactMap { $0 as? NSTextField }.first { $0.isEditable }
         }
-        await until(limit: .seconds(10), "the name field shows") { field() != nil }
+        await until("the name field shows") { field() != nil }
         let field = try #require(field())
 
         field.sendAction(field.action, to: field.target)

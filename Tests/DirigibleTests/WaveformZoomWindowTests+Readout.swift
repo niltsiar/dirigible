@@ -21,7 +21,7 @@ extension WaveformZoomWindowTests {
 
     /// Waits until the window shows `count` readouts.
     func showsReadouts(_ count: Int, in window: NSWindow) async -> Bool {
-        await until(limit: .seconds(10), "the window shows \(count) readouts") { readouts(in: window).count == count }
+        await until("the window shows \(count) readouts") { readouts(in: window).count == count }
         return readouts(in: window).count == count
     }
 

@@ -51,10 +51,7 @@ import Testing
         await until("the sheet shows") { window.attachedSheet != nil }
         let sheet = try #require(window.attachedSheet)
         sheet.contentView?.layoutSubtreeIfNeeded()
-        func buttons(_ view: NSView) -> [NSButton] {
-            (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)
-        }
-        let go = try #require(sheet.contentView.map(buttons)?.first { $0.keyEquivalent == "\r" })
+        let go = try #require(await defaultButton(in: sheet))
         go.performClick(nil)
 
         await until("the sheet goes") { model.takeTimeDraft == nil }
@@ -134,7 +131,7 @@ import Testing
 
         await sync.hal.feed(seconds: 1)
         await model.stop()
-        await until(limit: .seconds(30), "the take ends") { studio.transport == .idle && studio.lastTake != nil }
+        await until("the take ends") { studio.transport == .idle && studio.lastTake != nil }
         #expect(model.canGoToTakeTime)
         await model.close()
     }

@@ -33,19 +33,21 @@ extension TranscriptPaneTests {
     /// queue. Each pass pops an autorelease pool, as each app event does: a freed text view
     /// autoreleases its TextKit 2 objects, and the test process never pops its outer pool.
     func untilDrained(_ message: Comment, _ condition: @escaping @MainActor () -> Bool) async {
-        let limit = Duration.seconds(60)
+        let wait = BoundedWait("untilDrained", "\(message)")
+        defer { wait.end() }
         let met = await withCheckedContinuation { continuation in
             RunLoop.main.perform {
                 MainActor.assumeIsolated {
-                    let end = ContinuousClock.now + limit
-                    while !condition(), ContinuousClock.now < end {
+                    var wait = wait
+                    while !condition(), !wait.isPastBound {
                         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+                        wait.report()
                     }
                     continuation.resume(returning: condition())
                 }
             }
         }
-        if !met { Issue.record("\(message) (limit \(limit))") }
+        if !met { wait.fail() }
     }
 
     /// Opens a session at the Transcript tab and returns the window model with no strong reference

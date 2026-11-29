@@ -101,7 +101,7 @@ import Testing
 
         model.armed = [last]
         await studio.perform(.seek(.frame(100_000)))
-        await until(limit: .seconds(10), "the warning of t20 shows") {
+        await until("the warning of t20 shows") {
             model.shown.recordOver.reached.map(\.track) == [last]
         }
         #expect(heard.lines == ["\(high) \(model.shown.recordOver.detail)"], "a new key is announced at high priority")
@@ -111,15 +111,15 @@ import Testing
         #expect(heard.lines.count == 1, "the same key in the same clip is not announced again")
 
         model.armed = []
-        await until(limit: .seconds(10), "the warning goes") { model.shown.recordOver.isEmpty }
+        await until("the warning goes") { model.shown.recordOver.isEmpty }
         model.armed = [last]
-        await until(limit: .seconds(10), "the warning of t20 is back") { !model.shown.recordOver.isEmpty }
+        await until("the warning of t20 is back") { !model.shown.recordOver.isEmpty }
         #expect(heard.lines.count == 1, "an empty key keeps the last key, so the same warning is not new")
 
         let visible = try #require(model.timeline.visible)
         try #require(!visible.lanes.contains(18), "t19 is out of view: \(visible)")
         model.armed = [before, last]
-        await until(limit: .seconds(10), "the warning has both tracks") {
+        await until("the warning has both tracks") {
             model.shown.recordOver.reached.map(\.track) == [before, last]
         }
         #expect(heard.lines.count == 2, "two hidden tracks are a new key")
@@ -134,7 +134,7 @@ import Testing
         try studio.edit(ripple: false) { s throws(SessionError) in _ = try s.splitClips(at: [200_000], on: ["t20"]) }
         model.armed = ["t20"]
         await studio.perform(.seek(.frame(190_000)))
-        await until(limit: .seconds(10), "the warning reaches the first clip") {
+        await until("the warning reaches the first clip") {
             model.shown.recordOver.reached.map(\.clip) == ["c20"]
         }
         #expect(heard.lines.count == 1)
@@ -142,7 +142,7 @@ import Testing
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 48_000)
         chrome.update()
-        await until(limit: .seconds(10), "the warning reaches the second clip") {
+        await until("the warning reaches the second clip") {
             chrome.update()
             return model.shown.recordOver.reached.map(\.clip).first.map { $0 != "c20" } ?? false
         }
@@ -167,21 +167,21 @@ import Testing
         scroll(toBottom: false)
         model.armed = [first, last]
         await studio.perform(.seek(.frame(100_000)))
-        await until(limit: .seconds(10), "the warning names t20") {
+        await until("the warning names t20") {
             model.shown.recordOver.reached.map(\.track) == [last]
         }
         try #require(model.timeline.visible?.lanes.contains(0) == true)
         #expect(heard.lines.count == 1, "the top gives [t20]")
 
         scroll(toBottom: true)
-        await until(limit: .seconds(10), "the warning names t1") {
+        await until("the warning names t1") {
             model.shown.recordOver.reached.map(\.track) == [first]
         }
         try #require(model.timeline.visible?.lanes.contains(0) == false)
         #expect(heard.lines.count == 2, "the bottom gives [t1]")
 
         scroll(toBottom: false)
-        await until(limit: .seconds(10), "the warning names t20 again") {
+        await until("the warning names t20 again") {
             model.shown.recordOver.reached.map(\.track) == [last]
         }
         #expect(heard.lines.count == 3, "the top again gives [t20], which differs from [t1]")

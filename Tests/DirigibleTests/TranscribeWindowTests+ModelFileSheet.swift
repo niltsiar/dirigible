@@ -152,7 +152,7 @@ import Testing
             case .closeWindow: await window.model.close()
             }
 
-            await until(limit: .seconds(5), "the panel closes") { panel.gone == 1 }
+            await until("the panel closes") { panel.gone == 1 }
             if end == .cancelSheet { await window.model.close() }
         }
 
@@ -199,17 +199,17 @@ import Testing
                     .transcribeNoData(.transcription(.modelDownloadNoData(host: "huggingface.co")), request)
                 }
             let title = try #require(window.model.alert?.pickButton).text
-            await until(limit: .seconds(10), "the alert shows") { session.attachedSheet != nil }
+            await until("the alert shows") { session.attachedSheet != nil }
             let alert = try #require(session.attachedSheet)
             let buttons = HeaderStateLineTests.buttons(try #require(alert.contentView))
             try #require(buttons.first { $0.title == title }, "\(buttons.map(\.title))").performClick(nil)
-            await until(limit: .seconds(10), "the panel shows") { panel.window.isVisible }
+            await until("the panel shows") { panel.window.isVisible }
 
             #expect(panel.parent === session, "the panel hangs on the session window")
             #expect(!alert.isVisible, "the alert is gone while the panel shows")
             session.performClose(nil)
             await window.model.close()
-            await until(limit: .seconds(5), "the panel closes") { !panel.window.isVisible }
+            await until("the panel closes") { !panel.window.isVisible }
             #expect(!alert.isVisible, "the alert stays after its window closed")
             // A left alert would stay on screen for the next tests of this process.
             alert.orderOut(nil)

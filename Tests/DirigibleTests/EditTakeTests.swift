@@ -187,7 +187,7 @@ import os
         // An offline Player moves the playhead only by the frames that the test renders.
         let playhead = studio.playhead
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the playhead moves after the edit") { studio.playhead > playhead }
+        await until("the playhead moves after the edit") { studio.playhead > playhead }
         #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .one)))
         await studio.perform(.playStop)
         await model.close()
@@ -245,7 +245,7 @@ import os
         #expect(moved.start > .zero && moved.length == 480_000, "the move commits")
         let playhead = studio.playhead
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the playhead moves after the move") { studio.playhead > playhead }
+        await until("the playhead moves after the move") { studio.playhead > playhead }
         #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .one)))
         await studio.perform(.playStop)
         await model.close()

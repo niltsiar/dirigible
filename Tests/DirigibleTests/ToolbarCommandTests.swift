@@ -88,7 +88,7 @@ struct ToolbarMenuTests {
     func click(_ id: ToolbarItemID, _ chrome: SessionChrome) async throws {
         let item = try item(id, chrome)
         guard let button = item.view as? NSButton else { return chrome.runItem(item) }
-        await until(limit: .seconds(10), "\(id) is enabled") { button.isEnabled }
+        await until("\(id) is enabled") { button.isEnabled }
         button.performClick(nil)
     }
 
@@ -164,7 +164,7 @@ struct ToolbarMenuTests {
         try #require(model.canStop)
         await hal.feed(seconds: 0.2)
         let record = try #require(try item(.record, chrome).view as? NSButton)
-        await until(limit: .seconds(10), "the toolbar shows the take") { record.state == .on }
+        await until("the toolbar shows the take") { record.state == .on }
         let view = try #require(model.timelineView)
         let zoom = view.framesPerPoint
         // `click` runs an item with no button view directly, so the test reads the state first.
@@ -193,7 +193,7 @@ struct ToolbarMenuTests {
         await until("the take ends") { studio.transport == .idle }
         #expect(studio.session.tracks.flatMap(\.clips).contains { $0.id.rawValue.hasPrefix("take1") }, "no take clip")
         #expect(studio.pendingTake == nil)
-        await until(limit: .seconds(5), "Stop goes off") { !model.shown.isRunning }
+        await until("Stop goes off") { !model.shown.isRunning }
         #expect(!model.shown.isRunning)
         await model.close()
     }
@@ -204,15 +204,15 @@ struct ToolbarMenuTests {
         await studio.perform(.seek(.frame(48_000)))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the play moves") { studio.playhead > 48_000 }
-        await until(limit: .seconds(5), "Stop is on during the play") { model.shown.isRunning }
+        await until("the play moves") { studio.playhead > 48_000 }
+        await until("Stop is on during the play") { model.shown.isRunning }
         #expect(model.shown.isRunning)
 
         model.run(.stop)
 
         await until("the play stops") { studio.playback == .stopped }
         #expect(studio.playhead > 48_000, "Stop went back to \(studio.playhead)")
-        await until(limit: .seconds(5), "Stop goes off") { !model.shown.isRunning }
+        await until("Stop goes off") { !model.shown.isRunning }
         #expect(!model.shown.isRunning)
         await model.close()
     }
@@ -304,7 +304,7 @@ struct ToolbarMenuTests {
         for shows in [true, false] {
             try await click(.inspector, chrome)
             #expect(model.showsInspector == shows)
-            await until(limit: .seconds(10), "the item is on while the pane shows: \(shows)") {
+            await until("the item is on while the pane shows: \(shows)") {
                 (button.state == .on) == shows
             }
         }

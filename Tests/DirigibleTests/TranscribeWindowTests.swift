@@ -387,14 +387,7 @@ import Testing
             started += 1
             let number = started
             defer { ended += 1 }
-            let end = ContinuousClock.now + .seconds(87)
-            while resumed < number, !Task.isCancelled {
-                guard ContinuousClock.now < end else {
-                    Issue.record("wait \(number) was not resumed")
-                    return
-                }
-                try? await Task.sleep(for: .milliseconds(5))
-            }
+            await until("wait \(number) is resumed") { resumed >= number || Task.isCancelled }
         }
     }
 #endif

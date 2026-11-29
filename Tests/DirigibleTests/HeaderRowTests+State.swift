@@ -39,15 +39,17 @@ extension HeaderRowTests {
                 window.orderFront(nil)
                 drawNow(window)
                 // The window server shows a flushed frame some milliseconds later: capture until
-                // the symbol shows, for 5 s or less.
+                // the symbol shows.
                 let rect = host.convert(NSRect(x: 0, y: 0, width: width, height: lane), to: nil)
-                let end = ContinuousClock.now + .seconds(5)
+                var wait = BoundedWait("capture", "the orange symbol shows: \(label)")
                 var orange = 0
                 repeat {
                     let capture = try await TimelineColorTests.capture(window)
                     orange = try TimelineRulerTests.pixels(of: rect, capture, window).filter(Self.isOrange).count
-                } while orange <= 10 && ContinuousClock.now < end
-                #expect(orange > 10, "the orange symbol shows: \(label)")
+                    wait.report()
+                } while orange <= 10 && !wait.isPastBound
+                if orange <= 10 { wait.fail() }
+                wait.end()
                 window.close()
             }
         }

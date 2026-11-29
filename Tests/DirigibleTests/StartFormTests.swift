@@ -38,7 +38,7 @@ extension StartWindowTests {
         // The field editor has no delegate yet when AppKit makes it the first responder. The start
         // window has one text field, the name field. The limit is 3 times the worst time to the
         // focus in the loaded full-suite runs (1.2 s), and at least 10 s.
-        await until(limit: .seconds(10), "New Session puts the focus in the name field") {
+        await until("New Session puts the focus in the name field") {
             (last as? NSTextView)?.isFieldEditor == true
         }
         observation.invalidate()
@@ -56,7 +56,7 @@ extension StartWindowTests {
         if again {
             app.showStart(focus: .name)
             let window = try #require(app.start?.window)
-            await until(limit: .seconds(10), "the first show gives the name") {
+            await until("the first show gives the name") {
                 focusedNameEditor(in: window)?.string == name
             }
             nameEditor(in: window)?.setSelectedRange(NSRange(location: whole.length, length: 0))
@@ -65,10 +65,10 @@ extension StartWindowTests {
         app.newSession()
 
         let window = try #require(app.start?.window)
-        await until(limit: .seconds(10), "the name field has the focus and the name") {
+        await until("the name field has the focus and the name") {
             focusedNameEditor(in: window)?.string == name
         }
-        await until(limit: .seconds(10), "a show selects the whole name") {
+        await until("a show selects the whole name") {
             focusedNameEditor(in: window)?.selectedRange() == whole
         }
         let editor = try #require(nameEditor(in: window))

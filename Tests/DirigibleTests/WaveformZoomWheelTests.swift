@@ -120,7 +120,7 @@ import Testing
         let draws = view.lanes.draws
         try view.headers.strip.scrollWheel(with: wheel(1, at: 100))
         #expect(view.lanes.draws == draws, "no lane draw inside the wheel handler")
-        await until(limit: .seconds(10), "the lanes draw at 72 dB") {
+        await until("the lanes draw at 72 dB") {
             window.contentView?.layoutSubtreeIfNeeded()
             return view.lanes.inputs?.range == .db72
         }

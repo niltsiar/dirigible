@@ -26,13 +26,13 @@ import Testing
         model.bannerTick = 0.05
         studio.recordingSince = .now
         studio.transport = .recording(take: 1)
-        await until(limit: .seconds(3), "the banner runs its first update") { model.bannerRuns > 0 }
+        await until("the banner runs its first update") { model.bannerRuns > 0 }
         var made: [String: Int] = [:]
         for _ in 1...3 {
             let runs = model.bannerRuns
             let modelBefore = try #require(registrations(of: model))
             let studioBefore = try #require(registrations(of: studio))
-            await until(limit: .seconds(3), "the banner runs another update") {
+            await until("the banner runs another update") {
                 window.contentView?.layoutSubtreeIfNeeded()
                 return model.bannerRuns > runs
             }

@@ -22,7 +22,7 @@ extension ChromeTests {
         await model.record()
         try #require(model.canStop, "the take runs")
 
-        await until(limit: .seconds(5), "the time moves with the record head") {
+        await until("the time moves with the record head") {
             !["0:00:02.0", "0:00:02.000"].contains(time.text)
         }
         #expect(!["0:00:02.0", "0:00:02.000"].contains(time.text), "C1: \(time.text)")
@@ -35,7 +35,7 @@ extension ChromeTests {
         // with a limit; the upper bound counts over the measured span.
         let changes = time.textChanges
         let start = ContinuousClock.now
-        await until(limit: .seconds(30), "the head tick changes the time 3 times") { time.textChanges - changes >= 3 }
+        await until("the head tick changes the time 3 times") { time.textChanges - changes >= 3 }
         try? await Task.sleep(for: .seconds(1))
         let seconds = (ContinuousClock.now - start) / .seconds(1)
         let count = time.textChanges - changes
@@ -51,7 +51,7 @@ extension ChromeTests {
         }
         #expect(!polled.contains("0:00:02.000"), "C5: the finalize shows the take start")
         let stopped = { timeDisplayText(studio.playhead, rate: 48_000, playing: false) }
-        await until(limit: .seconds(5), "the time shows the playhead after the take") { time.text == stopped() }
+        await until("the time shows the playhead after the take") { time.text == stopped() }
         #expect(time.text == stopped(), "C6: \(time.text)")
         #expect(!announced.contains { $0.hasPrefix("0:0") }, "C10: a time announcement")
 

@@ -23,7 +23,7 @@ extension BannerTests {
         await studio.perform(.seek(.frame(100_000)))
         // No row above the lanes: the lanes take the whole content height less the loudness strip
         // (decision 0033). The read at open can show a low-time row that SwiftUI removes later.
-        await until(limit: .seconds(10), "the lanes fill the content") {
+        await until("the lanes fill the content") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.shown.banners.isEmpty
                 && (view.superview ?? view).frame.height
@@ -33,7 +33,7 @@ extension BannerTests {
         let shows = model.overlayShows
 
         model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
-        await until(limit: .seconds(10), "the chip body shows the warning") {
+        await until("the chip body shows the warning") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.overlayShows > shows
         }
@@ -52,7 +52,7 @@ extension BannerTests {
         view.viewWillMove(toWindow: nil)
         model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
         await studio.perform(.seek(.frame(100_000)))
-        await until(limit: .seconds(10), "the chip body shows the warning") {
+        await until("the chip body shows the warning") {
             window.contentView?.layoutSubtreeIfNeeded()
             return !model.shown.recordOver.isEmpty && model.overlayShows > 0
         }
@@ -68,7 +68,7 @@ extension BannerTests {
         hit.mouseDown(with: down)
         hit.mouseUp(with: try rulerMouse(.leftMouseUp, x, 10, in: view))
 
-        await until(limit: .seconds(5), "the ruler click seeks") { studio.playhead == target }
+        await until("the ruler click seeks") { studio.playhead == target }
         #expect(studio.playhead == target, "the chip took the ruler click")
         await model.close()
     }
@@ -95,7 +95,7 @@ extension BannerTests {
         let (stripBefore, rulerBefore) = (try await pixels(strip), try await pixels(view.ruler))
 
         model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
-        await until(limit: .seconds(10), "the chip body shows the warning") {
+        await until("the chip body shows the warning") {
             window.contentView?.layoutSubtreeIfNeeded()
             return !model.shown.recordOver.isEmpty && model.overlayShows > 0
         }
@@ -128,7 +128,7 @@ extension BannerTests {
         let (model, studio, window, _) = try await open()
         studio.play.playbackStop = .outputChanged
         studio.missingMedia = ["f1": .missing]
-        await until(limit: .seconds(5), "the banner list has both") { model.shown.banners.count == 2 }
+        await until("the banner list has both") { model.shown.banners.count == 2 }
 
         #expect(
             model.shown.banners.map { $0.kind.label($0.text) } == [
@@ -163,7 +163,7 @@ extension BannerTests {
         model.setRoute(.mono(2), device: duo, track: second)
         model.setAppRoute("us.zoom.xos", track: first)
         #expect(model.armed.isSuperset(of: [first, second]), "both tracks are armed")
-        await until(limit: .seconds(5), "the banner shows for an armed app track") { headphones(model) }
+        await until("the banner shows for an armed app track") { headphones(model) }
         let banner = try #require(model.shown.banners.first { $0 == .useHeadphones })
         #expect(banner.kind == .warning && banner.announcement == .high)
         #expect(banner.text == L10n.bannerUseHeadphones.text)
@@ -171,12 +171,12 @@ extension BannerTests {
         #expect(((record.view as? NSButton)?.isEnabled ?? record.isEnabled) && model.canRecord, "Record is enabled")
 
         model.armed.remove(first)
-        await until(limit: .seconds(5), "the banner hides when the app track is not armed") { !headphones(model) }
+        await until("the banner hides when the app track is not armed") { !headphones(model) }
         model.armed.insert(first)
-        await until(limit: .seconds(5), "the banner shows again") { headphones(model) }
+        await until("the banner shows again") { headphones(model) }
         model.setRoute(.mono(1), device: duo, track: first)
         #expect(model.armed.isSuperset(of: [first, second]), "both device tracks are armed")
-        await until(limit: .seconds(5), "the banner hides with only device tracks") { !headphones(model) }
+        await until("the banner hides with only device tracks") { !headphones(model) }
         await model.close()
     }
 
@@ -187,13 +187,13 @@ extension BannerTests {
         let list = await speakerList(speakers)
         model.deviceList = list
         model.setAppRoute("us.zoom.xos", track: studio.session.tracks[0].id)
-        await until(limit: .seconds(5), "the banner shows") { headphones(model) }
+        await until("the banner shows") { headphones(model) }
         speakers.withLock { $0 = false }
         list.changed()
-        await until(limit: .seconds(5), "the banner hides when the flag changes") { !headphones(model) }
+        await until("the banner hides when the flag changes") { !headphones(model) }
         speakers.withLock { $0 = true }
         list.changed()
-        await until(limit: .seconds(5), "the banner shows again") { headphones(model) }
+        await until("the banner shows again") { headphones(model) }
         await model.close()
     }
 
@@ -213,7 +213,7 @@ extension BannerTests {
         model.timeline.selection = Selection.none.clickingHeader(
             track, command: false, shift: false, in: studio.session)
         model.toggleListen()
-        await until(limit: .seconds(5), "the monitor banner shows") { monitorHeadphones(model) }
+        await until("the monitor banner shows") { monitorHeadphones(model) }
         let banner = try #require(model.shown.banners.first { $0 == .monitorHeadphones })
         #expect(banner.kind == .warning && banner.announcement == .high)
         #expect(banner.text == L10n.bannerMonitorHeadphones.text)
@@ -222,12 +222,12 @@ extension BannerTests {
 
         speakers.withLock { $0 = false }
         list.changed()
-        await until(limit: .seconds(5), "headphones hide the banner") { !monitorHeadphones(model) }
+        await until("headphones hide the banner") { !monitorHeadphones(model) }
         speakers.withLock { $0 = true }
         list.changed()
-        await until(limit: .seconds(5), "the banner shows again") { monitorHeadphones(model) }
+        await until("the banner shows again") { monitorHeadphones(model) }
         model.toggleListen()
-        await until(limit: .seconds(5), "the monitor off hides the banner") { !monitorHeadphones(model) }
+        await until("the monitor off hides the banner") { !monitorHeadphones(model) }
         await model.close()
     }
 
@@ -260,7 +260,7 @@ extension BannerTests {
         // The banner spans the lanes column: the trailing pixel is in the banner only with no inspector.
         if model.showsInspector { model.toggleInspector() }
         var top: NSRect?
-        await until(limit: .seconds(10), "the pending banner shows its buttons") {
+        await until("the pending banner shows its buttons") {
             window.contentView?.layoutSubtreeIfNeeded()
             top = window.contentView.map { checkBoxes(under: $0) }?.map { $0.convert($0.bounds, to: nil) }
                 .max { $0.maxY < $1.maxY }

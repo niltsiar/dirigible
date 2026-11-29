@@ -62,7 +62,7 @@ extension RemoveUnusedFilesWindowTests {
 
         move.performClick(nil)
 
-        await until(limit: .seconds(10), "the prune ends") { model.pruneReport != nil }
+        await until("the prune ends") { model.pruneReport != nil }
         let report = try #require(model.pruneReport?.report)
         defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
         #expect(
@@ -85,7 +85,7 @@ extension RemoveUnusedFilesWindowTests {
 
         move.performClick(nil)
 
-        await until(limit: .seconds(10), "the prune ends") { model.pruneReport != nil }
+        await until("the prune ends") { model.pruneReport != nil }
         let report = try #require(model.pruneReport?.report)
         defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
         let failed = ["Capture/\(stem).caf"]

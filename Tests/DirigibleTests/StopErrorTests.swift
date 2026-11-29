@@ -26,10 +26,10 @@ extension ChromeTests {
         let stop = Task { @MainActor in
             if space { model.transport(.playStop) } else { await model.stop() }
         }
-        await until(limit: .seconds(5), "the stop waits for the held writer") { studio.transport == .idle }
+        await until("the stop waits for the held writer") { studio.transport == .idle }
         if studio.transport != .idle { hal.releaseDetach() }
         await stop.value
-        await until(limit: .seconds(5), "no alert after the stop") { model.alert != nil }
+        await until("no alert after the stop") { model.alert != nil }
         studio.environment.stopLimit = .seconds(10)
         return (model, studio)
     }
@@ -80,7 +80,7 @@ extension ChromeTests {
         var reply: Bool?
         app.replyToTerminate = { reply = $0 }
         let answer = app.applicationShouldTerminate(NSApp)
-        if answer == .terminateLater { await until(limit: .seconds(5), "Quit waits for the writer") { reply != nil } }
+        if answer == .terminateLater { await until("Quit waits for the writer") { reply != nil } }
 
         #expect(answer == .terminateNow || reply == true, "\(answer), \(String(describing: reply))")
         hal.releaseDetach()

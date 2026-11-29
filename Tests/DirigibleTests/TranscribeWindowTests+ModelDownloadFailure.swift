@@ -77,13 +77,13 @@ import os
         /// Presses OK of the alert in the session window, and returns the text of the alert.
         func pressOK(_ model: SessionWindow) async throws -> (buttons: [String], texts: [String]) {
             let window = try #require(model.window)
-            await until(limit: .seconds(10), "the alert shows") { window.attachedSheet != nil }
+            await until("the alert shows") { window.attachedSheet != nil }
             let sheet = try #require(window.attachedSheet)
             let content = try #require(sheet.contentView)
             let buttons = HeaderStateLineTests.buttons(content)
             let shown = (buttons.map(\.title), HeaderStateLineTests.textFields(content).map(\.stringValue))
             try #require(buttons.first { $0.title == L10n.alertOK.text }, "\(shown.0)").performClick(nil)
-            await until(limit: .seconds(10), "the alert goes") { model.alert == nil && window.attachedSheet == nil }
+            await until("the alert goes") { model.alert == nil && window.attachedSheet == nil }
             return shown
         }
 

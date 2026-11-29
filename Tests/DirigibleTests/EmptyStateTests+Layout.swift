@@ -37,7 +37,7 @@ extension EmptyStateTests {
     /// The Add Track button and the Add Call Tracks menu, once they show.
     func actions(_ window: NSWindow) async throws -> (add: NSButton, call: NSPopUpButton) {
         var found: (NSButton, NSPopUpButton)?
-        await until(limit: .seconds(10), "the empty state shows its actions") {
+        await until("the empty state shows its actions") {
             window.contentView?.layoutSubtreeIfNeeded()
             let buttons = views(NSButton.self, under: window.contentView).filter { !($0 is NSPopUpButton) }
             let menus = views(NSPopUpButton.self, under: window.contentView)

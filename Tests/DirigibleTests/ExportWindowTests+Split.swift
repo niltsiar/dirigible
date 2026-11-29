@@ -214,7 +214,7 @@ extension ExportWindowTests {
         // Return is an on-screen check: the sheet is not the key window here.
         let escape = key(.keyDown, "\u{1b}", code: 53, in: sheet)
         if !sheet.performKeyEquivalent(with: escape) { sheet.sendEvent(escape) }
-        await until(limit: .seconds(10), "Esc closes the sheet") { nsWindow.attachedSheet == nil }
+        await until("Esc closes the sheet") { nsWindow.attachedSheet == nil }
         await job.ends()
 
         #expect(try setFiles().map { try Data(contentsOf: file($0)) } == before, "Esc replaced a file")
@@ -261,7 +261,7 @@ extension ExportWindowTests {
             ],
             "VoiceOver reads two buttons")
         try #require(sheetButtons(sheet).first { $0.title == L10n.alertCancel.text }).performClick(nil)
-        await until(limit: .seconds(10), "Cancel closes the sheet") { nsWindow.attachedSheet == nil }
+        await until("Cancel closes the sheet") { nsWindow.attachedSheet == nil }
         await job.ends()
         await model.close()
     }
@@ -286,7 +286,7 @@ extension ExportWindowTests {
         let job = SetJob { await model.runSet(source, Self.options, split, studio) }
         let sheet = try await untilReplaceSheet(of: nsWindow)
         try #require(sheetButtons(sheet).first { $0.title == L10n.alertExportReplaceConfirm.text }).performClick(nil)
-        await until(limit: .seconds(10), "Replace closes the sheet") { nsWindow.attachedSheet == nil }
+        await until("Replace closes the sheet") { nsWindow.attachedSheet == nil }
         await job.ends()
 
         #expect(try Data(contentsOf: file("Ep-01-Intro.wav")) != Data("old".utf8), "Replace did not replace")

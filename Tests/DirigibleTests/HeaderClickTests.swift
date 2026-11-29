@@ -180,7 +180,7 @@ import Testing
         let (model, _, window, view) = try await open()
         try click(try namePoint(1, in: view), clicks: 2, in: window)
         #expect(model.renamingTrack == "t2", "a double-click that also selects the track renames")
-        await until(limit: .seconds(5), "a double-click focuses the name field of t2") { editsName(1, in: view) }
+        await until("a double-click focuses the name field of t2") { editsName(1, in: view) }
 
         try click(try namePoint(0, in: view), in: window)
         #expect(model.timeline.selection == .range(Marks(tracks: ["t1"])))
@@ -188,7 +188,7 @@ import Testing
 
         try click(try namePoint(0, in: view), clicks: 2, in: window)
         #expect(model.renamingTrack == "t1")
-        await until(limit: .seconds(5), "a double-click focuses the name field") { editsName(0, in: view) }
+        await until("a double-click focuses the name field") { editsName(0, in: view) }
         await model.close()
     }
 
@@ -208,7 +208,7 @@ import Testing
         model.timeline.selection = .range(Marks(tracks: ["t2"]))
         model.run(.renameTrack)
         #expect(model.renamingTrack == "t2")
-        await until(limit: .seconds(5), "Return focuses the name field") { editsName(1, in: view) }
+        await until("Return focuses the name field") { editsName(1, in: view) }
         let editor = try #require(window.firstResponder as? NSTextView)
         editor.selectAll(nil)
         editor.insertText("Host", replacementRange: editor.selectedRange())

@@ -38,7 +38,7 @@ import Testing
     /// The view of the empty window that takes a file drag: the one that registers for file URLs.
     func host(in window: NSWindow) async throws -> NSView {
         var found: NSView?
-        await until(limit: .seconds(10), "the empty window has a view that takes a file drag") {
+        await until("the empty window has a view that takes a file drag") {
             window.contentView?.layoutSubtreeIfNeeded()
             found = dragTargets(under: window.contentView).first
             return found != nil
@@ -75,7 +75,7 @@ import Testing
         let placed = studio.session.clip("Host")
         #expect(placed?.track == track.id && placed?.clip.start == 0 && placed?.clip.length == 48_000, "the clip")
         #expect(model.timeline.selection == ClipSet(["Host"]).map { .clips($0) }, "the new clip is selected")
-        await until(limit: .seconds(10), "the window shows the lanes") { model.timelineView?.window != nil }
+        await until("the window shows the lanes") { model.timelineView?.window != nil }
         await model.close()
     }
 

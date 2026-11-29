@@ -69,13 +69,13 @@ import os
             picks.urls = [window.file]
             _ = try sheet(window)
             window.model.selectModel(.choose)
-            await until(limit: .seconds(10), "the helper wrote its PID") {
+            await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
 
             window.model.selectLanguage(.code("de"))
-            await until(limit: .seconds(5), "the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
+            await until("the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
 
             await window.model.transcribe.keptTask?.value
             let draft = try #require(window.model.transcribe.draft)
@@ -141,7 +141,7 @@ import os
             let model = window.model
             let before = try sheet(window).model
             model.selectModel(.choose)
-            await until(limit: .seconds(10), "the helper wrote its PID") {
+            await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
@@ -151,7 +151,7 @@ import os
             let take = L10n.sheetTranscribeCheckTake.text
             let draft = try #require(model.transcribe.draft)
             #expect(draft.model == before && draft.check == .refused(take) && !draft.isChecking)
-            await until(limit: .seconds(5), "the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
+            await until("the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
             gate.withLock { $0 = true }
             await task?.value
             let late = model.transcribe.draft

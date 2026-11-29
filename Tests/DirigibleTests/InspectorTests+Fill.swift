@@ -18,7 +18,7 @@ extension InspectorTests {
         model.inspectorWidth = InspectorWidth(width)
         model.inspectorTab = tab
         if tab == .clip { model.timeline.marks = overA }
-        await until(limit: .seconds(10), "the pane shows its fields at \(width) pt") {
+        await until("the pane shows its fields at \(width) pt") {
             paneControls(NSTextField.self, window, width: width).filter(\.isEditable).count >= (tab == .clip ? 3 : 8)
         }
         try await Task.sleep(for: .milliseconds(200))

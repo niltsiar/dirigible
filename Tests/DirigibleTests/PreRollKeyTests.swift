@@ -39,7 +39,7 @@ import Testing
 
     func end(_ model: SessionWindow, _ studio: Studio) async {
         await model.stop()
-        await until(limit: .seconds(30), "the take ends") { studio.transport == .idle }
+        await until("the take ends") { studio.transport == .idle }
         await model.close()
     }
 
@@ -63,7 +63,7 @@ import Testing
 
         app.recordPreRoll(event: event(in: window), in: window)
 
-        await until(limit: .seconds(30), "the take starts") { studio.transport == .recording(take: 1) }
+        await until("the take starts") { studio.transport == .recording(take: 1) }
         let recording = try #require(studio.session.recording)
         #expect(recording.isPreRoll && recording.playheadFrame == 240_000 && recording.armedTracks == ["t1"])
         let start = try #require(await studio.play.player?.reading().realStart)
@@ -78,11 +78,11 @@ import Testing
         await studio.perform(.seek(.frame(48_000)))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the play moves") { studio.playhead > 48_000 }
+        await until("the play moves") { studio.playhead > 48_000 }
 
         app.recordPreRoll(event: event(in: window), in: window)
 
-        await until(limit: .seconds(30), "the take starts") { studio.transport == .recording(take: 1) }
+        await until("the take starts") { studio.transport == .recording(take: 1) }
         let recording = try #require(studio.session.recording)
         #expect(recording.isPreRoll && recording.playheadFrame > 48_000, "T is the Player position")
         await end(model, studio)
@@ -116,7 +116,7 @@ import Testing
 
         panes.app.recordPreRoll(event: event(in: window), in: window)
 
-        await until(limit: .seconds(30), "the take starts") { studio.transport == .recording(take: 1) }
+        await until("the take starts") { studio.transport == .recording(take: 1) }
         #expect(studio.session.recording?.isPreRoll == true && pane.string == text)
         await end(model, studio)
     }

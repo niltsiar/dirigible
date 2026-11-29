@@ -74,7 +74,7 @@ import Testing
 
     /// The four fields, once the pane shows them.
     func paneFields(_ window: NSWindow) async throws -> [NSTextField] {
-        await until(limit: .seconds(10), "the pane shows its fields") { shownFields(window).count == 4 }
+        await until("the pane shows its fields") { shownFields(window).count == 4 }
         return shownFields(window)
     }
 

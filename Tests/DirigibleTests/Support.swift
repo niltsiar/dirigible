@@ -10,37 +10,15 @@ import os
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// Polls `condition` every 10 ms. At the limit, it records `message` as an issue and returns.
-/// It polls once more, 10 ms after the first poll past the limit. A stall can queue a main-queue
-/// job behind the poll, for example the retry of a refused draw. That job runs before the last
-/// poll. The default limit stays 60 s. The worst wait of this copy was 70.4 s at the suite start
-/// ("the launch prunes the peak cache", run test-pool-health, loops/s3q-20.log; 58.5 s in two
-/// processes under load, loops/s3loadb-1.log). The hang guards are 3 times the worst wait, but
-/// 3 times 70.4 s is longer than one suite run (about 200 s).
-@MainActor func until(limit: Duration = .seconds(60), _ message: String, _ condition: () -> Bool) async {
-    let start = ContinuousClock.now
-    defer { reportWait("until", since: start, "\(message) (limit \(limit))", limit: limit) }
-    let end = start + limit
-    var expired = false
-    while !condition() {
-        guard !expired else {
-            Issue.record("\(message) (limit \(limit))")
-            return
-        }
-        expired = ContinuousClock.now >= end
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-}
-
-/// Closes `model`. At `limit` it records an issue and returns while the close runs, so a close
-/// that does not end fails the test and does not hold the test process.
-@MainActor func boundedClose(_ model: SessionWindow, limit: Duration = .seconds(60)) async {
+/// Closes `model`. At the hang bound it records an issue and returns while the close runs, so a
+/// close that does not end fails the test and does not hold the test process.
+@MainActor func boundedClose(_ model: SessionWindow) async {
     let closed = OSAllocatedUnfairLock(initialState: false)
     Task {
         await model.close()
         closed.withLock { $0 = true }
     }
-    await until(limit: limit, "the close of the window ends") { closed.withLock { $0 } }
+    await until("the close of the window ends") { closed.withLock { $0 } }
 }
 
 /// Returns at the end of a pass of the main run loop: the observer has the last order of
@@ -59,18 +37,6 @@ import os
 /// attach that the test did not ask for. A watchdog test sets its own limit. A copy of the
 /// constant of `DirigibleAudioTests`.
 let noWatchdog = Duration.seconds(86_400)
-
-/// With `DIRIGIBLE_FLAKE_MONITOR` set, prints `WAIT <helper> <seconds> s <text>` for a wait over
-/// 2 s, or over half of its `limit`. `scripts/flake-monitor/loop.sh` takes the worst wait of each helper, and the hang guards
-/// take their limits from it. A copy of the function of `DirigibleAudioTests`.
-func reportWait(_ helper: String, since start: ContinuousClock.Instant, _ text: String, limit: Duration? = nil) {
-    guard flakeMonitorIsOn else { return }
-    let seconds = (ContinuousClock.now - start) / .seconds(1)
-    let nearLimit = limit.map { seconds >= $0 / .seconds(1) / 2 } ?? false
-    if seconds > 2 || nearLimit { print(String(format: "WAIT %@ %.1f s %@", helper, seconds, text)) }
-}
-
-private let flakeMonitorIsOn = ProcessInfo.processInfo.environment["DIRIGIBLE_FLAKE_MONITOR"] != nil
 
 /// A unique temporary folder under `parent`, removed at deinit off the calling thread.
 /// The deinit of a folder in a `@MainActor` suite runs on the main thread. A synchronous
@@ -114,8 +80,7 @@ extension SessionWindow {
         studio?.environment.freeBytes = freeBytes
         guard let chrome else { return }
         chrome.refreshRecordTime()
-        // A hang guard: 3 times the worst wait, 13.8 s (run test-pool-health, loops/s3loadb-3.log).
-        await until(limit: .seconds(42), "the read with the test disk ends") {
+        await until("the read with the test disk ends") {
             chrome.recordTimeReads == chrome.recordTimeReadsStarted
                 && !shown.banners.contains { $0.key == "lowRecordTime" }
         }
@@ -180,6 +145,19 @@ func cgKey(_ code: UInt16, _ flags: CGEventFlags = []) throws -> NSEvent {
 @MainActor func firstEditableField(in view: NSView) -> NSTextField? {
     if let field = view as? NSTextField, field.isEditable { return field }
     return view.subviews.lazy.compactMap(firstEditableField).first
+}
+
+/// Waits for the button of `sheet` that takes Return and returns it. AppKit clears its key
+/// equivalent when it shows the sheet, and SwiftUI sets it again in a later update: a Return
+/// before that update goes to no button.
+@discardableResult @MainActor func defaultButton(in sheet: NSWindow) async -> NSButton? {
+    func buttons(_ view: NSView) -> [NSButton] { (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons) }
+    var found: NSButton?
+    await until("the sheet has its default button") {
+        found = sheet.contentView.flatMap { buttons($0).first { $0.keyEquivalent == "\r" } }
+        return found != nil
+    }
+    return found
 }
 
 /// A package with the mono tracks `t1` to `t<tracks>`, each routed to channel 1 of `device` and

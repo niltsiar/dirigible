@@ -228,12 +228,12 @@ import Testing
         window.armed = ["t1"]
         scroll(21)
         #expect(window.timeline.visible?.lanes.lowerBound == 1, "19 pt of lane 1 are in view")
-        await until(limit: .seconds(5), "the warning names t1") {
+        await until("the warning names t1") {
             window.shown.recordOver.reached.map(\.track) == ["t1"]
         }
         scroll(20)
         #expect(window.timeline.visible?.lanes.lowerBound == 0, "20 pt of lane 1 are in view")
-        await until(limit: .seconds(5), "the warning goes at 20 pt") { window.shown.recordOver.isEmpty }
+        await until("the warning goes at 20 pt") { window.shown.recordOver.isEmpty }
 
         view.lanes.scrollToVisible(
             NSRect(x: view.shown.minX, y: view.lanes.frame.height - 1, width: 1, height: 1))

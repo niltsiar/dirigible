@@ -169,7 +169,7 @@ struct ToolbarValueTests {
         defer { studio.transport = .idle }
         popUp.selectItem(withTag: Speed.x200.rawValue)
         popUp.sendAction(popUp.action, to: popUp.target)
-        await until(limit: .seconds(3), "the pop-up shows 1x again") { popUp.titleOfSelectedItem == speedText(.one) }
+        await until("the pop-up shows 1x again") { popUp.titleOfSelectedItem == speedText(.one) }
         #expect(studio.speed == .one)
         await model.close()
     }
@@ -319,7 +319,7 @@ struct ToolbarValueTests {
             try useLabels(language, chrome)
             // A smaller size gives the minimum: the content keeps its minimum width.
             window.setContentSize(NSSize(width: 500, height: 600))
-            await until(limit: .seconds(10), "\(language): the transport shows at the minimum width") {
+            await until("\(language): the transport shows at the minimum width") {
                 window.layoutIfNeeded()
                 return window.contentLayoutRect.width == 720 && visible(chrome).isSuperset(of: transport)
             }
@@ -327,7 +327,7 @@ struct ToolbarValueTests {
             #expect(visible(chrome).isSuperset(of: transport), "\(language): \(visible(chrome).sorted())")
 
             window.setContentSize(NSSize(width: 900, height: 600))
-            await until(limit: .seconds(10), "\(language): Input Levels and Export show at 900 pt") {
+            await until("\(language): Input Levels and Export show at 900 pt") {
                 window.layoutIfNeeded()
                 return visible(chrome).isSuperset(of: wide)
             }
@@ -348,7 +348,7 @@ struct ToolbarValueTests {
             let items = Set(ToolbarItemID.defaults.map(\.rawValue))
             for language in AppLanguage.allCases.map(\.rawValue) {
                 try useLabels(language, chrome)
-                await until(limit: .seconds(10), "\(language): every default item shows at 1180 pt") {
+                await until("\(language): every default item shows at 1180 pt") {
                     window.layoutIfNeeded()
                     return visible(chrome) == items
                 }

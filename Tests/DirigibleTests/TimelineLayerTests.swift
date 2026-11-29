@@ -198,7 +198,7 @@ import Testing
         #expect(view.lanes.draws == draws, "the refused update draws nothing")
         surfaces.refusesNewSurfaces = false
         for layer in held { layer.removeFromSuperlayer() }
-        await until(limit: .seconds(5), "the next display draws the change") {
+        await until("the next display draws the change") {
             drawNow(window)
             return view.lanes.draws > draws
         }

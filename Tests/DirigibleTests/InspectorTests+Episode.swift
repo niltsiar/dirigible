@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 extension InspectorTests {
     /// The editable fields of the Episode pane, top first: Title is the first.
     func episodeFields(_ window: NSWindow) async throws -> [NSTextField] {
-        await until(limit: .seconds(10), "the Episode pane shows its fields") { shownFields(window).count >= 8 }
+        await until("the Episode pane shows its fields") { shownFields(window).count >= 8 }
         return shownFields(window)
     }
 
@@ -22,7 +22,7 @@ extension InspectorTests {
     /// responder (`focusedNameEditor(in:)`), as in `theItemTogglesThePaneAndKeepsThePreference`.
     func waitForTitleFocus(_ model: SessionWindow, _ window: NSWindow) async throws {
         let title = try await episodeFields(window)[0]
-        await until(limit: .seconds(10), "the focus goes to Title") {
+        await until("the focus goes to Title") {
             model.episodeFocus == .title && (focusedField(window) === title || window.firstResponder === window)
         }
     }
@@ -68,9 +68,9 @@ extension InspectorTests {
 
         let (observation, ended) = endNextFieldEdit(in: window)
         model.run(.episodeInfo)
-        await until(limit: .seconds(10), "the first focus move ends") { ended() }
+        await until("the first focus move ends") { ended() }
         let title = try await episodeFields(window)[0]
-        await until(limit: .seconds(10), "Title edits with the focus") {
+        await until("Title edits with the focus") {
             model.episodeFocus == .title && focusedField(window) === title
         }
         observation.invalidate()

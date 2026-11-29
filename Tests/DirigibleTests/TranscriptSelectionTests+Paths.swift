@@ -81,7 +81,7 @@ extension TranscriptSelectionTests {
         let lanes = Selection.range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
 
         model.timeline.selection = lanes
-        await until(limit: .seconds(10), "the pane shows the lanes range") {
+        await until("the pane shows the lanes range") {
             settle(window)
             return pane.shownSelection == lanes
         }
@@ -98,14 +98,14 @@ extension TranscriptSelectionTests {
         let secondPart = try range("Second", "part", in: pane)
         pane.setSelectedRange(secondPart)
         try #require(model.timeline.selection == Self.range(288_000, 336_000))
-        await until(limit: .seconds(10), "the pane range is tinted") {
+        await until("the pane range is tinted") {
             settle(window)
             return tinted(pane) == [secondPart]
         }
 
         model.run(.deselectAll)
 
-        await until(limit: .seconds(10), "Deselect All clears the pane selection") {
+        await until("Deselect All clears the pane selection") {
             settle(window)
             return pane.selectedRange().length == 0
         }
@@ -126,14 +126,14 @@ extension TranscriptSelectionTests {
             try session.renameTrack("t1", to: "Hostess")
         }
 
-        await until(limit: .seconds(10), "the new text replaces the storage") {
+        await until("the new text replaces the storage") {
             settle(window)
             return pane.replacements > replacements && pane.shownRevision == pane.builtRevision
         }
         #expect(pane.selectedRange().length == 0, "the pane selection clears")
         #expect(model.timeline.selection == selection, "the reset writes no range")
         let secondPart = try range("Second", "part", in: pane)
-        await until(limit: .seconds(10), "the tint shows the range in the new text") {
+        await until("the tint shows the range in the new text") {
             settle(window)
             return tinted(pane) == [secondPart]
         }

@@ -18,7 +18,7 @@ extension HeaderRowTests {
         let (window, host) = rows(model, studio, laneHeight: lane, width: width)
         defer { window.close() }
         window.orderFront(nil)
-        await until(limit: .seconds(10), "each row shows its name field") {
+        await until("each row shows its name field") {
             host.layoutSubtreeIfNeeded()
             return controls(host, in: host).filter { $0.kind == "name" }.count == studio.session.tracks.count
         }

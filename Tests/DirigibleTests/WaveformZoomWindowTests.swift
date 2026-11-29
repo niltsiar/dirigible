@@ -25,7 +25,7 @@ import os
 
     /// Waits until the lanes of `view` have the inputs of `range`.
     func shows(_ range: WaveformRange, _ view: TimelineScrollView, _ window: NSWindow) async -> Bool {
-        await until(limit: .seconds(10), "the lanes draw at \(range.rawValue) dB") {
+        await until("the lanes draw at \(range.rawValue) dB") {
             window.contentView?.layoutSubtreeIfNeeded()
             return view.lanes.inputs?.range == range
         }

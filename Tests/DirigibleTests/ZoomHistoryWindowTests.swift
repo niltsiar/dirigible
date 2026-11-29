@@ -96,12 +96,12 @@ import Testing
             try s.removeTrack("t1")
             try s.removeTrack("t2")
         }
-        await until(limit: .seconds(10), "the empty session shows no lanes") {
+        await until("the empty session shows no lanes") {
             window.contentView?.layoutSubtreeIfNeeded()
             return old.window == nil
         }
         model.undo()
-        await until(limit: .seconds(10), "a new pane shows the lanes") {
+        await until("a new pane shows the lanes") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.timelineView.map { $0 !== old && $0.window != nil } ?? false
         }
@@ -128,12 +128,12 @@ import Testing
             try s.removeTrack("t1")
             try s.removeTrack("t2")
         }
-        await until(limit: .seconds(10), "the empty session shows no lanes") {
+        await until("the empty session shows no lanes") {
             window.contentView?.layoutSubtreeIfNeeded()
             return old.window == nil
         }
         try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t3", name: "T3", layout: .mono) }
-        await until(limit: .seconds(10), "a new pane shows the lanes") {
+        await until("a new pane shows the lanes") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.timelineView.map { $0 !== old && $0.window != nil } ?? false
         }
@@ -148,7 +148,7 @@ import Testing
     @Test func smartZoomShowsTheClipUnderThePointer() async throws {
         let (model, studio, _, view) = try await open()
         try studio.edit(ripple: false) { s throws(SessionError) in _ = try s.splitClips(at: [960_000], on: ["t1"]) }
-        await until(limit: .seconds(10), "the lanes show the split") { view.lanes.inputs?.session == studio.session }
+        await until("the lanes show the split") { view.lanes.inputs?.session == studio.session }
         let fit = zoom(view)
         view.smartZoom(at: NSPoint(x: 100, y: 10))
         #expect(abs(view.origin - 0) <= view.framesPerPoint, "smart zoom shows the clip under the pointer")
@@ -174,7 +174,7 @@ import Testing
             view.navigate(.zoom(by: 0.9, at: 100, stroke: .wheel(time: Double(n) / 10), wheel: Double(n) / 10))
         }
         #expect(strip.valueChanges == posted, "no value change during a wheel burst")
-        await until(limit: .seconds(5), "the wheel burst posts after its gap") { strip.valueChanges == posted + 1 }
+        await until("the wheel burst posts after its gap") { strip.valueChanges == posted + 1 }
         await model.close()
     }
 }

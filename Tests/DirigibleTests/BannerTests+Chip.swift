@@ -39,7 +39,7 @@ extension BannerTests {
         view.viewWillMove(toWindow: nil)
         model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
         await studio.perform(.seek(.frame(100_000)))
-        await until(limit: .seconds(10), "the chip body shows the warning") {
+        await until("the chip body shows the warning") {
             window.contentView?.layoutSubtreeIfNeeded()
             return !model.shown.recordOver.isEmpty && model.overlayShows > 0
         }
@@ -51,7 +51,7 @@ extension BannerTests {
     @Test func theRecordOverChipStaysInTheHeaderCorner() async throws {
         let (model, _, window, view) = try await chipWindow()
         var found: NSPopUpButton?
-        await until(limit: .seconds(10), "the chip button shows") {
+        await until("the chip button shows") {
             found = chipButton(window, view)
             return found != nil
         }
@@ -59,7 +59,7 @@ extension BannerTests {
         for step in [0.0, -160, 40, 200] {
             if step != 0 { view.headers.step(by: step) }
             let width = view.headers.width.points
-            await until(limit: .seconds(10), "the chip takes the header width \(width)") {
+            await until("the chip takes the header width \(width)") {
                 window.contentView?.layoutSubtreeIfNeeded()
                 return abs(
                     shownFrame(chip).width
@@ -83,7 +83,7 @@ extension BannerTests {
         for width in [180.0, 340, 480] {
             view.headers.step(by: width - view.headers.width.points)
             var frames: (chip: NSRect, readout: NSRect)?
-            await until(limit: .seconds(10), "the chip and the readout show at \(width) pt") {
+            await until("the chip and the readout show at \(width) pt") {
                 window.contentView?.layoutSubtreeIfNeeded()
                 guard let chip = chipButton(window, view), let range = window.contentView.flatMap(readout(in:)) else {
                     return false
@@ -104,13 +104,13 @@ extension BannerTests {
     @Test func theRecordOverChipFitsTheNarrowestHeaderInEachLanguage() async throws {
         let (model, _, window, view) = try await chipWindow()
         var found: NSPopUpButton?
-        await until(limit: .seconds(10), "the chip button shows") {
+        await until("the chip button shows") {
             found = chipButton(window, view)
             return found != nil
         }
         let chip = try #require(found)
         view.headers.step(by: HeaderWidth(0).points - view.headers.width.points)
-        await until(limit: .seconds(10), "the chip takes the narrowest header") {
+        await until("the chip takes the narrowest header") {
             window.contentView?.layoutSubtreeIfNeeded()
             return abs(
                 shownFrame(chip).width - (TrackHeaderRuler.columnWidth(for: HeaderWidth(0)) - 2 * RecordOverChip.inset))
@@ -138,7 +138,7 @@ extension BannerTests {
         let (model, _, window, view) = try await chipWindow()
         window.appearance = NSAppearance(named: appearance)
         var found: NSPopUpButton?
-        await until(limit: .seconds(10), "the chip button shows") {
+        await until("the chip button shows") {
             found = chipButton(window, view)
             return found != nil
         }
@@ -172,10 +172,10 @@ extension BannerTests {
         try studio.edit(ripple: false) { s throws(SessionError) in
             for track in tracks { try s.removeTrack(track) }
         }
-        await until(limit: .seconds(10), "the empty state replaces the pane") { model.timelineView?.window == nil }
+        await until("the empty state replaces the pane") { model.timelineView?.window == nil }
         try studio.undo()
         var second: TimelineScrollView?
-        await until(limit: .seconds(10), "a new pane shows the lanes") {
+        await until("a new pane shows the lanes") {
             second = model.timelineView.flatMap { $0 !== first && $0.window != nil ? $0 : nil }
             return second != nil
         }
@@ -193,7 +193,7 @@ extension BannerTests {
 
         model.recordOver(.goToEnd)
 
-        await until(limit: .seconds(10), "the playhead goes to the end and the warning goes") {
+        await until("the playhead goes to the end and the warning goes") {
             studio.playhead == end && model.shown.recordOver.isEmpty
         }
         #expect(studio.playhead == end && model.shown.recordOver.isEmpty)
@@ -212,7 +212,7 @@ extension BannerTests {
 
         model.recordOver(.showClip)
 
-        await until(limit: .seconds(10), "the warning goes") {
+        await until("the warning goes") {
             window.contentView?.layoutSubtreeIfNeeded()
             return model.shown.recordOver.isEmpty
         }
@@ -233,14 +233,14 @@ extension BannerTests {
         view.contentView.scroll(to: NSPoint(x: view.contentView.bounds.minX, y: 100 - insets.top))
         view.reflectScrolledClipView(view.contentView)
         model.armed = [first, last]
-        await until(limit: .seconds(10), "both armed tracks are in the warning") {
+        await until("both armed tracks are in the warning") {
             model.shown.recordOver.reached.map(\.track) == [first, last]
         }
 
         model.recordOver(.turnOffRecord(last))
 
         #expect(model.armed == [first], "only the first track stays armed")
-        await until(limit: .seconds(10), "the warning names the first track") {
+        await until("the warning names the first track") {
             model.shown.recordOver.reached.map(\.track) == [first]
         }
         await model.close()
@@ -268,7 +268,7 @@ extension BannerTests {
 
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the play moves") { studio.playhead > playhead }
+        await until("the play moves") { studio.playhead > playhead }
         // The start of the play writes the shown chrome once. A turn after it writes no record-over state.
         chrome.update()
         window.contentView?.layoutSubtreeIfNeeded()

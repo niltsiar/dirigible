@@ -348,9 +348,8 @@ import os
     }
 }
 
-/// Holds the first chunk of an export until `release`, with a limit that a release ends before.
+/// Holds the first chunk of an export until `release`, or until the hang bound.
 final class FirstChunkHold: Sendable {
-    static let limit = Duration.seconds(30)
     private let state = OSAllocatedUnfairLock(initialState: (chunks: 0, released: false))
 
     func release() { state.withLock { $0.released = true } }
@@ -362,12 +361,11 @@ final class FirstChunkHold: Sendable {
                 return state.chunks == 1
             })
         else { return }
-        let end = ContinuousClock.now + Self.limit
+        var wait = BoundedWait("FirstChunkHold", "the test releases the first chunk")
+        defer { wait.end() }
         while !state.withLock({ $0.released }) {
-            guard ContinuousClock.now < end else {
-                Issue.record("No release in \(Self.limit)")
-                return
-            }
+            guard !wait.isPastBound else { return wait.fail() }
+            wait.report()
             Thread.sleep(forTimeInterval: 0.005)
         }
     }

@@ -73,7 +73,7 @@ import Testing
     }
 
     func waitForPane(_ window: NSWindow, focused: Bool = true) async throws -> TranscriptTextView {
-        await until(limit: .seconds(10), "the pane shows and takes the focus") {
+        await until("the pane shows and takes the focus") {
             window.contentView?.layoutSubtreeIfNeeded()
             guard let pane = pane(window), pane.shownRevision == pane.builtRevision else { return false }
             return !focused || window.firstResponder === pane

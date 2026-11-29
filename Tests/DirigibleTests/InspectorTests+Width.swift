@@ -102,7 +102,7 @@ extension InspectorTests {
         defaults.set(400.0, forKey: InspectorWidth.defaultsKey)
         let (model, _, window, _) = try await open(try await package(), shown: false)
         window.setContentSize(NSSize(width: 500, height: 600))
-        await until(limit: .seconds(10), "the window takes its minimum") { window.contentLayoutRect.width == 720 }
+        await until("the window takes its minimum") { window.contentLayoutRect.width == 720 }
         model.toggleInspector()
         #expect(Double(window.contentLayoutRect.width) == 1120, "\(window.contentLayoutRect.width)")
         await model.close()
@@ -149,7 +149,7 @@ extension InspectorTests {
         await until("the window takes 1180 pt") { window.contentLayoutRect.width == 1180 }
         let handle = try handle(window)
         var frame = NSRect.zero
-        await until(limit: .seconds(10), "the handle sits on the divider at 910 pt") {
+        await until("the handle sits on the divider at 910 pt") {
             window.contentView?.layoutSubtreeIfNeeded()
             frame = handle.convert(handle.bounds, to: nil)
             return abs(frame.midX - 910) <= 1

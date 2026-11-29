@@ -134,7 +134,7 @@ import Testing
         #expect(popUp.indexOfSelectedItem == 1, "36 dB is the second range")
 
         try #require(popUp.menu).performActionForItem(at: 8)
-        await until(limit: .seconds(10), "the pick sets the default") { app.waveformRangeDefault == .db145 }
+        await until("the pick sets the default") { app.waveformRangeDefault == .db145 }
         #expect(app.waveformRangeDefault == .db145)
     }
 }

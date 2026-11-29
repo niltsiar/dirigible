@@ -68,7 +68,7 @@ extension InspectorTests {
     @Test func showingThePaneWidensANarrowWindow() async throws {
         let (model, _, window, _) = try await open(try await package(), shown: false)
         window.setContentSize(NSSize(width: 500, height: 600))
-        await until(limit: .seconds(10), "the window takes its minimum") { window.contentLayoutRect.width == 720 }
+        await until("the window takes its minimum") { window.contentLayoutRect.width == 720 }
         let lanes = layout(window)
 
         model.toggleInspector()

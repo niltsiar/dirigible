@@ -77,7 +77,7 @@ struct TimeTextTests {
             let now = shown(chrome)
             return now.enabled.intersection(ids) == enabled && now.on.intersection(ids) == on
         }
-        await until(limit: .seconds(5), "\(phase): the toolbar follows") { matches() }
+        await until("\(phase): the toolbar follows") { matches() }
         let now = shown(chrome)
         #expect(now.enabled.intersection(ids) == enabled, "\(phase): enabled")
         #expect(now.on.intersection(ids) == on, "\(phase): on")
@@ -142,9 +142,15 @@ struct TimeTextTests {
         await studio.perform(.playStop)
         await expectShown(chrome, "play to the end", ids: ids, enabled: idle.union([.stop]), on: [.play])
         _ = await studio.renderOffline(frames: 9_600)
-        await until(limit: .seconds(10), "the play ends at the session end") { studio.playback == .stopped }
-        await until(limit: .seconds(1), "Play goes off within 1 s") { !shown(chrome).on.contains(.play) }
-        #expect(!shown(chrome).on.contains(.play), "Play is on after the end")
+        // Play stays on while the play runs, and goes off only after the playback stops.
+        var playOnWhilePlaying = true
+        await until("the play ends at the session end") {
+            guard studio.playback != .stopped else { return true }
+            playOnWhilePlaying = playOnWhilePlaying && shown(chrome).on.contains(.play)
+            return false
+        }
+        #expect(playOnWhilePlaying, "Play went off before the play ended")
+        await until("Play goes off after the play ends, with no user event") { !shown(chrome).on.contains(.play) }
         #expect(!shown(chrome).enabled.contains(.stop), "Stop is on after the end")
         await model.close()
     }
@@ -159,16 +165,16 @@ struct TimeTextTests {
 
         model.monitoring = true
 
-        await until(limit: .seconds(5), "Input Levels is on in the menu") { monitor.state == .on }
+        await until("Input Levels is on in the menu") { monitor.state == .on }
         #expect(monitor.state == .on, "the overflow item of Input Levels has no on state")
         #expect(record.state == .off)
         #expect(chrome.validateMenuItem(record), "Record is off in the menu")
         model.monitoring = false
-        await until(limit: .seconds(5), "Input Levels is off in the menu again") { monitor.state == .off }
+        await until("Input Levels is off in the menu again") { monitor.state == .off }
         #expect(monitor.state == .off)
         let recordButton = try button(.record, chrome)
         model.armed = []
-        await until(limit: .seconds(5), "Record goes off with no armed track") { !recordButton.isEnabled }
+        await until("Record goes off with no armed track") { !recordButton.isEnabled }
         #expect(!chrome.validateMenuItem(record), "Record is on in the menu with no armed track")
         await model.close()
     }
@@ -262,10 +268,10 @@ struct TimeTextTests {
 
         model.armed = [last]
 
-        await until(limit: .seconds(5), "the warning shows after the arm") { !model.shown.recordOver.isEmpty }
+        await until("the warning shows after the arm") { !model.shown.recordOver.isEmpty }
         #expect(model.shown.recordOver.reached.map(\.track) == [last])
         model.armed = ["t1"]
-        await until(limit: .seconds(5), "the warning goes for a lane in view") { model.shown.recordOver.isEmpty }
+        await until("the warning goes for a lane in view") { model.shown.recordOver.isEmpty }
         #expect(model.shown.recordOver.isEmpty)
         await model.close()
     }

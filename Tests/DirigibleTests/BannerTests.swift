@@ -62,7 +62,7 @@ import os
     func read(seconds: Int, _ model: SessionWindow, _ chrome: SessionChrome) async {
         setFree(seconds: seconds)
         chrome.refreshRecordTime()
-        await until(limit: .seconds(10), "the read gives \(seconds) s") {
+        await until("the read gives \(seconds) s") {
             model.idleRecordTimeLeft == .seconds(seconds)
         }
     }
@@ -71,7 +71,7 @@ import os
 
     @Test func theWindowSubtitleHoldsTheRateAndNoTrackCount() async throws {
         let (model, studio, window, _) = try await open()
-        await until(limit: .seconds(5), "the subtitle has the rate") { window.subtitle == "48 kHz" }
+        await until("the subtitle has the rate") { window.subtitle == "48 kHz" }
         #expect(window.subtitle == "48 kHz", "\(window.subtitle)")
 
         model.addTrack()
@@ -85,7 +85,7 @@ import os
     /// the scene removes the subtitle field from the title bar, and `window.subtitle` keeps its value.
     @Test func theTitleBarShowsTheSubtitle() async throws {
         let (model, _, window, _) = try await open()
-        await until(limit: .seconds(5), "the subtitle has the rate") { window.subtitle == "48 kHz" }
+        await until("the subtitle has the rate") { window.subtitle == "48 kHz" }
         let frame = try #require(window.contentView?.superview)
         #expect(
             textFields(under: frame).contains { $0.stringValue == window.subtitle && !$0.isHiddenOrHasHiddenAncestor },
@@ -119,7 +119,7 @@ import os
         // No idle tick reads during the test: in a full suite a tick came during the read after
         // the held read and gave one read more (startedAtEnd 5 against 4).
         chrome.startTicker(every: .seconds(3_600))
-        await until(limit: .seconds(10), "the reads before the test end") {
+        await until("the reads before the test end") {
             model.idleRecordTimeLeft != nil && chrome.recordTimeReads == chrome.recordTimeReadsStarted
         }
         let gate = AsyncGate()
@@ -141,14 +141,14 @@ import os
         #expect(chrome.recordTimeReadsStarted == started + 1, "a trigger started a second read")
         gate.open()
         var startedAtEnd = 0
-        await until(limit: .seconds(5), "the read after the held read ends") {
+        await until("the read after the held read ends") {
             startedAtEnd = chrome.recordTimeReadsStarted
             return chrome.recordTimeReads == reads + 2
         }
         #expect(startedAtEnd == started + 2, "the triggers during the held read gave one more read")
         #expect(calls == 2)
         #expect(model.idleRecordTimeLeft == .seconds(300), "the old read wrote over the new one")
-        await until(limit: .seconds(5), "the banner follows the new read") { lowTime(model) }
+        await until("the banner follows the new read") { lowTime(model) }
         #expect(model.shown.banners == [.lowRecordTime(minutes: 6)])
         await model.close()
     }
@@ -158,7 +158,7 @@ import os
         let (model, _, window, chrome) = try await open()
         for (seconds, shows) in [(11_000, false), (10_799, true), (11_099, true), (11_100, false), (10_900, false)] {
             await read(seconds: seconds, model, chrome)
-            await until(limit: .seconds(5), "\(seconds) s: the banner and the part follow") {
+            await until("\(seconds) s: the banner and the part follow") {
                 lowTime(model) == shows && timePart(window) == shows
             }
             #expect(lowTime(model) == shows, "\(seconds) s")
@@ -166,14 +166,14 @@ import os
         }
         setFree(seconds: 3_000)
         model.armed = []
-        await until(limit: .seconds(5), "no armed track: no read") { model.idleRecordTimeLeft == nil }
+        await until("no armed track: no read") { model.idleRecordTimeLeft == nil }
         #expect(!lowTime(model), "a banner with no armed track")
         #expect(!timePart(window), "a record time with no armed track: \(window.subtitle)")
 
         model.armed = ["t1"]
 
-        await until(limit: .seconds(10), "an arm change reads again") { model.idleRecordTimeLeft == .seconds(3_000) }
-        await until(limit: .seconds(5), "the banner shows after the arm") { lowTime(model) && timePart(window) }
+        await until("an arm change reads again") { model.idleRecordTimeLeft == .seconds(3_000) }
+        await until("the banner shows after the arm") { lowTime(model) && timePart(window) }
         #expect(lowTime(model))
         #expect(window.subtitle.hasSuffix(timePart(minutes: 50)), "\(window.subtitle)")
         await model.close()
@@ -192,10 +192,10 @@ import os
         ]
         for (seconds, part, shows) in steps {
             setFree(seconds: seconds)
-            await until(limit: .seconds(10), "the disk watch gives \(seconds) s") {
+            await until("the disk watch gives \(seconds) s") {
                 studio.recordTimeLeft == .seconds(seconds)
             }
-            await until(limit: .seconds(5), "\(seconds) s in a take: the banner and the part follow") {
+            await until("\(seconds) s in a take: the banner and the part follow") {
                 lowTime(model) == shows && timePart(window) == part
             }
             #expect(lowTime(model) == shows, "\(seconds) s in a take")
@@ -215,14 +215,14 @@ import os
         // No disk check in the first interval of the take.
         studio.environment.diskCheckInterval = .seconds(60)
         await read(seconds: 3_000, model, chrome)
-        await until(limit: .seconds(5), "the idle banner and part show") { lowTime(model) && timePart(window) }
+        await until("the idle banner and part show") { lowTime(model) && timePart(window) }
         #expect(window.subtitle.hasSuffix(timePart(minutes: 50)), "\(window.subtitle)")
         setFree(seconds: 2_500)
 
         await model.record()
 
         try #require(model.canStop)
-        await until(limit: .seconds(5), "the take start hides the banner and keeps the part") {
+        await until("the take start hides the banner and keeps the part") {
             !lowTime(model) && window.subtitle.hasSuffix(timePart(minutes: 41))
         }
         #expect(!lowTime(model), "2_500 s is over 660 s")
@@ -231,10 +231,10 @@ import os
         await model.stop()
         await until("the finalize ends") { studio.transport == .idle }
         // The value of the read after the take: the pre-take read gave 3_000 s.
-        await until(limit: .seconds(10), "the idle read after the take gives 2_500 s") {
+        await until("the idle read after the take gives 2_500 s") {
             model.idleRecordTimeLeft == .seconds(2_500)
         }
-        await until(limit: .seconds(5), "the idle read shows the banner again") {
+        await until("the idle read shows the banner again") {
             model.shown.banners.contains(.lowRecordTime(minutes: 42))
         }
         #expect(model.shown.banners.contains(.lowRecordTime(minutes: 42)), "\(model.shown.banners)")
@@ -252,7 +252,7 @@ import os
         let (model, _, window, chrome) = try await open(name: String(repeating: "Interview ", count: 12))
         try #require(window.title.count == 120)
         window.setContentSize(NSSize(width: 500, height: 600))
-        await until(limit: .seconds(10), "the window takes its minimum width") {
+        await until("the window takes its minimum width") {
             window.layoutIfNeeded()
             return window.contentLayoutRect.width == 720
         }
@@ -265,12 +265,12 @@ import os
             return window.contentLayoutRect.height - (model.showsLoudness ? LoudnessStrip.height : 0)
                 - (lanes.superview ?? lanes).frame.height
         }
-        await until(limit: .seconds(10), "the lanes fill the content") { gap() == 0 }
+        await until("the lanes fill the content") { gap() == 0 }
 
         await read(seconds: 300, model, chrome)
-        await until(limit: .seconds(5), "the banner shows") { lowTime(model) }
+        await until("the banner shows") { lowTime(model) }
         // The padding of the row is 16 pt, and its text adds one line.
-        await until(limit: .seconds(10), "the banner row is over the lanes") { gap() > 16 }
+        await until("the banner row is over the lanes") { gap() > 16 }
 
         #expect(lowTime(model))
         #expect(gap() > 16, "no banner row over the lanes: the gap is \(gap()) pt")
@@ -289,21 +289,21 @@ import os
         let high = NSAccessibilityPriorityLevel.high.rawValue
         chrome.readRecordTime = { _ in .seconds(300) }
         chrome.refreshRecordTime()
-        await until(limit: .seconds(5), "the low time is announced") { heard.count == 1 }
+        await until("the low time is announced") { heard.count == 1 }
         chrome.readRecordTime = { _ in .seconds(180) }
         chrome.refreshRecordTime()
-        await until(limit: .seconds(5), "the banner has 4 min") {
+        await until("the banner has 4 min") {
             model.shown.banners.contains(.lowRecordTime(minutes: 4))
         }
         studio.play.playbackStop = .outputChanged
-        await until(limit: .seconds(5), "the playback stop is announced") { heard.count == 2 }
+        await until("the playback stop is announced") { heard.count == 2 }
         studio.missingMedia = ["f1": .missing]
-        await until(limit: .seconds(5), "the missing media is announced") { heard.count == 3 }
+        await until("the missing media is announced") { heard.count == 3 }
         await until("the window shows the lanes") { model.timelineView?.window != nil }
         model.timelineView?.viewWillMove(toWindow: nil)
         model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
         await studio.perform(.seek(.frame(100_000)))
-        await until(limit: .seconds(5), "the record-over warning shows") { !model.shown.recordOver.isEmpty }
+        await until("the record-over warning shows") { !model.shown.recordOver.isEmpty }
 
         #expect(
             heard == [

@@ -23,7 +23,7 @@ import Testing
     }
 
     func height(_ view: TimelineScrollView, _ window: NSWindow, is expected: Double) async -> Double {
-        await until(limit: .seconds(10), "the lanes take \(expected) pt") {
+        await until("the lanes take \(expected) pt") {
             window.contentView?.layoutSubtreeIfNeeded()
             return view.lanes.inputs?.laneHeight == expected
         }

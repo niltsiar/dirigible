@@ -311,7 +311,7 @@ import os
             _ = try sheet(window)
             await until("the sheet hash of the kept file runs") { started.withLock { $0 } }
             window.model.selectModel(.choose)
-            await until(limit: .seconds(5), "the pick passes") {
+            await until("the pick passes") {
                 window.model.transcribe.draft?.kept?.path == other.path
             }
             gate.withLock { $0 = true }
@@ -338,7 +338,7 @@ import os
             let model = window.model
             let before = try sheet(window).model
             model.selectModel(.choose)
-            await until(limit: .seconds(10), "the helper wrote its PID") {
+            await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
@@ -349,7 +349,7 @@ import os
             case .settle: await model.close()
             case .take: window.studio.endReads(.take)
             }
-            await until(limit: .seconds(5), "the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
+            await until("the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
 
             let draft = model.transcribe.draft
             switch stop {

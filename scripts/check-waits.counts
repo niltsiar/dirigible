@@ -6,3 +6,5 @@ Tests/DirigibleCLITests/LevelOverTimeCommandTests.swift	6	interruptWritesNothing
 Tests/DirigibleTests/SessionIndexBenchmark.swift	12	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
 Tests/DirigibleTests/SessionIndexEditBenchmark.swift	9	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
 Tests/DirigibleTests/SessionIndexEditBenchmark+Edits.swift	1	A bench sleeps one 60 Hz frame between events
+Tests/DirigibleTests/Waits.swift	5	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
+Tests/DirigibleTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line

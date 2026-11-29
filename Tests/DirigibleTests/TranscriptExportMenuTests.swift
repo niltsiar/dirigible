@@ -198,7 +198,7 @@ import Testing
         model.run(.exportTranscript)
         try #require(panel.calls.first).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
         let banners = { ChromeState(model: model).shown.banners.filter { $0.key == "transcriptLeftOut" } }
-        await until(limit: .seconds(10), "the banner shows") { !banners().isEmpty }
+        await until("the banner shows") { !banners().isEmpty }
         #expect(banners() == [.transcriptLeftOut(count: 1, file: "chosen.srt")])
         #expect((try Data(contentsOf: file)) == (try commandFile(package, "command.srt")), "the file of the command")
 

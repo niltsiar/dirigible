@@ -62,7 +62,7 @@ import Testing
         var answer: Bool?
         ReportWindows.sheet(on: host) { answer = $0 }
         let sheet = try #require(host.attachedSheet)
-        await until(limit: .seconds(10), "the sheet draws its buttons") {
+        await until("the sheet draws its buttons") {
             sheet.contentView?.layoutSubtreeIfNeeded()
             return !buttons(sheet.contentView).isEmpty
         }
@@ -71,7 +71,7 @@ import Testing
             .keyDown, saves ? "\r" : "\u{1b}", code: saves ? 36 : 53, in: sheet)
         if !sheet.performKeyEquivalent(with: event) { sheet.sendEvent(event) }
 
-        await until(limit: .seconds(10), "the sheet answers and goes") { answer == saves && host.attachedSheet == nil }
+        await until("the sheet answers and goes") { answer == saves && host.attachedSheet == nil }
         host.close()
     }
 

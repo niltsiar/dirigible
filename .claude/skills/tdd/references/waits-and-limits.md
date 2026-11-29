@@ -1,13 +1,15 @@
 # Waits, limits, and held work
 
-## Give every wait a limit
+## Fail each wait at the hang bound
 
-- Give every wait in a test (a poll loop, a yield loop, a child process) a limit and a failure message. When a bug or a mutation removes the state that the test waits for, the test must fail, not hang the suite.
-- The limit belongs to the wait of the test, not to the work that the test holds. A gate that holds product work has no limit, and a `defer` releases it on every exit of the test. `scripts/check-waits.sh` refuses a raw `.wait(timeout:` outside the files of `scripts/check-waits.allow`.
+- Each wait in a test (a poll loop, a yield loop, a child process) has a failure message and fails only at the hang bound of its runner, with `<message> (hang bound <bound>)`. A wait under load can take minutes and still pass, so a wall limit under the bound fails a good test. When a bug or a mutation removes the state that the test waits for, the wait still fails, and does not hang the suite.
+- The bound is the task-local `WaitSettings.bound`, else `DIRIGIBLE_WAIT_LIMIT` seconds, else 600 s. `make test-filter` sets it from its make variable `WAIT_LIMIT` alone: 600 s for no value, whole seconds from 1 to 1500. The push-check shards, their rerun, and the `--filter` lane of `scripts/test-stress.sh` use 1500 s. A bound sits far above the worst wait that passed in its runner and below the hold of that runner: the header of each runner script gives its evidence.
+- An open wait writes `<test> WAIT <helper> <seconds> s <message>` to stderr at 60 s and every 300 s after, so the log of a test process that a limit ended names the open wait.
+- Bind the bound for one test with `WaitSettings.$bound.withValue` in a test of a wait helper. Give `WAIT_LIMIT=<s>` to `make test-filter` for a red step or a mutant whose wait never ends: a few times the green wait.
+- The bound belongs to the wait of the test, not to the work that the test holds. A gate that holds product work has no limit, and a `defer` releases it on every exit of the test. `scripts/check-waits.sh` refuses a raw `.wait(timeout:` outside the files of `scripts/check-waits.allow`.
 - Compute one deadline per public call and pass it down to each nested wait: limits per step add up. An expired limit never continues into the success path.
 - Prove the failure message with a mutation that forces the miss, and read the message in the output. A shorter outer limit hides the message of an inner wait.
-- Keep every limit below the time of one full suite run: a longer limit cannot find a hang.
-- A change to a display or run-loop callback (`updateLayer`, `draw(_:)`, `layout`) can loop on the main thread, and then no limit in the test fires. Run such a test the first time in the foreground with a Bash timeout of 10 min or less. When it hangs, find the loop with `pgrep -fl swiftpm-testing-helper` and `sample <pid> 1` before you change the code. Make its control with `mutate.py --timeout`.
+- A change to a display or run-loop callback (`updateLayer`, `draw(_:)`, `layout`) can loop on the main thread, and then no hang bound in the test fires. Run such a test the first time in the foreground with a Bash timeout of 10 min or less. When it hangs, find the loop with `pgrep -fl swiftpm-testing-helper` and `sample <pid> 1` before you change the code. Make its control with `mutate.py --timeout`.
 
 ## Wait for a signal, not for time
 

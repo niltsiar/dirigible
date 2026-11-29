@@ -141,7 +141,7 @@ import Testing
         #expect(text.contains("Take sync: take 1 in sync"), "\(text)")
         let row = WindowBanner.takeSyncBroken(
             take: 1, from: 480_000, rate: 48_000, agent: "Test Agent", revision: studio.sessionRevision)
-        await until(limit: .seconds(10), "the chrome loop shows the row") { model.shown.banners.contains(row) }
+        await until("the chrome loop shows the row") { model.shown.banners.contains(row) }
         #expect(model.shown.banners.filter { $0.key.hasPrefix("takeSyncBroken") } == [row])
         #expect(row.kind == .warning && row.announcement == .medium)
         #expect(
@@ -179,7 +179,7 @@ import Testing
         #expect(rows(model) == [row(studio)])
 
         model.transport(.seek(.frame(480_000)))
-        await until(limit: .seconds(10), "Show moves the playhead to the break") { studio.playhead == 480_000 }
+        await until("Show moves the playhead to the break") { studio.playhead == 480_000 }
 
         #expect(model.canUndoAgentEdit(revision: revision))
         model.undoAgentEdit(revision: revision)
@@ -217,7 +217,7 @@ import Testing
         #expect(!model.canUndoAgentEdit(revision: studio.sessionRevision), "during a take")
         await hal.feed(seconds: 1)
         await model.stop()
-        await until(limit: .seconds(30), "the take ends") { studio.transport == .idle && studio.lastTake != nil }
+        await until("the take ends") { studio.transport == .idle && studio.lastTake != nil }
         await model.close()
     }
 
@@ -343,7 +343,7 @@ import Testing
         #expect(studio.transport == .recording(take: 2))
         await hal.feed(seconds: 3)
         await model.stop()
-        await until(limit: .seconds(30), "the take ends") { studio.transport == .idle && studio.lastTake != nil }
+        await until("the take ends") { studio.transport == .idle && studio.lastTake != nil }
 
         let take2 = studio.takeMap.map.sync[2]
         #expect(take2 != nil, "take 2 has take time: \(studio.takeMap.map.sync)")

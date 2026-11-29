@@ -24,7 +24,7 @@ extension TranscriptSelectionTests {
         }
         model.showTranscript()
         let window = try #require(model.window)
-        await until(limit: .seconds(10), "the pane shows the words of the take") {
+        await until("the pane shows the words of the take") {
             settle(window)
             guard let pane = TranscriptPaneTests.find(window.contentView) else { return false }
             return pane.shownRevision == pane.builtRevision && pane.shown?.text.units.count == 2
@@ -49,7 +49,7 @@ extension TranscriptSelectionTests {
 
     /// Waits until the pane shows the text of the current session revision.
     func untilRebuilt(_ pane: TranscriptTextView, _ studio: Studio, _ window: NSWindow) async {
-        await until(limit: .seconds(10), "the pane shows the new text") {
+        await until("the pane shows the new text") {
             settle(window)
             return pane.builtRevision == studio.sessionRevision && pane.shownRevision == pane.builtRevision
         }
@@ -92,7 +92,7 @@ extension TranscriptSelectionTests {
         // (b) A lanes range on t1 with no pane selection: the tinted units.
         let lanes = Selection.range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
         model.timeline.selection = lanes
-        await until(limit: .seconds(10), "the lanes range clears the pane selection") {
+        await until("the lanes range clears the pane selection") {
             settle(window)
             return pane.selectedRange().length == 0
         }

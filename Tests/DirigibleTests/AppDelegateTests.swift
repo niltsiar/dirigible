@@ -131,7 +131,7 @@ import os
         let delegate = try #require(nsWindow.delegate, "the window has a delegate")
         let shouldClose = try #require(delegate.windowShouldClose, "the window delegate has a close witness")
         #expect(shouldClose(nsWindow) == false)
-        await until(limit: .seconds(30), "the close asks") { window.alert == .confirmUnsavedClose }
+        await until("the close asks") { window.alert == .confirmUnsavedClose }
         #expect(window.window?.isVisible == true)
         #expect(app.windows.count == 1)
 
@@ -162,7 +162,7 @@ import os
 
         window.cancelUnsavedClose()
 
-        await until(limit: .seconds(30), "the cancel loads the peaks") { studio.peaks["f1"]?.peaks != nil }
+        await until("the cancel loads the peaks") { studio.peaks["f1"]?.peaks != nil }
         await window.close()
         window.closeAnyway()
     }
@@ -178,7 +178,7 @@ import os
         let becomeKey = try #require(delegate.windowDidBecomeKey, "the window delegate has a focus witness")
         becomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
 
-        await until(limit: .seconds(30), "the focus loads the peaks") { studio.peaks["f1"]?.peaks != nil }
+        await until("the focus loads the peaks") { studio.peaks["f1"]?.peaks != nil }
         await window.close()
     }
 
@@ -206,7 +206,7 @@ import os
         let app = AppDelegate(recordings: nil, peakCache: folder.url.appending(path: "Peaks"))
         let (window, studio) = try await timelineModel(
             try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true), app: app)
-        await until(limit: .seconds(30), "the open loads the peaks") { studio.peaks["f1"]?.peaks != nil }
+        await until("the open loads the peaks") { studio.peaks["f1"]?.peaks != nil }
         return (window, studio)
     }
 

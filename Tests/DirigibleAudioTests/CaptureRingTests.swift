@@ -59,7 +59,7 @@ struct CaptureRingTests {
 
         input.play(Array(all[..<30]), pace: .ignoreRoom)
         await input.wait()
-        await until(limit: .seconds(2), "the first drain did not come") { writer.droppedFrames > 0 }
+        await until("the first drain did not come") { writer.droppedFrames > 0 }
         input.play(Array(all[30...]))
         await input.wait()
         await writer.finish()

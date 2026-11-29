@@ -120,21 +120,29 @@ private func startThread(_ body: @escaping @Sendable () -> Void) async -> ms_thr
         thread.withLock { $0 = ms_thread_current() }
         body()
     }.start()
-    let end = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < end, thread.withLock({ $0 }) == nil { try? await Task.sleep(for: .milliseconds(5)) }
+    var wait = BoundedWait("startThread", "the thread runs")
+    defer { wait.end() }
+    while !wait.isPastBound, thread.withLock({ $0 }) == nil {
+        wait.report()
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+    if thread.withLock({ $0 }) == nil { wait.fail() }
     return thread.withLock { $0 } ?? ms_thread()
 }
 
-/// The frames of the first walk of `thread` that `done` accepts, at most 5 s of walks.
+/// The frames of the first walk of `thread` that `done` accepts, at most to the hang bound.
 private func walk(_ thread: ms_thread, until done: ([UInt]) -> Bool) async -> [UInt]? {
     var frames = [UInt](repeating: 0, count: 128)
-    let end = ContinuousClock.now + .seconds(5)
-    while ContinuousClock.now < end {
+    var wait = BoundedWait("walk", "a walk of the thread gives the frames")
+    defer { wait.end() }
+    while !wait.isPastBound {
         let result = ms_walk(thread, &frames, Int32(frames.count))
         let stack = Array(frames.prefix(Int(result.count)))
         if result.status == KERN_SUCCESS, done(stack) { return stack }
+        wait.report()
         try? await Task.sleep(for: .milliseconds(5))
     }
+    wait.fail()
     return nil
 }
 

@@ -19,7 +19,7 @@ import Testing
         /// Waits until the job wrote the first chunk of its download.
         static func downloading(_ studio: Studio) async {
             let file = studio.environment.modelStore.folder.appending(path: WhisperModel.base.fileName + ".download")
-            await until(limit: .seconds(10), "the download started") { fileSize(file) ?? 0 > 0 }
+            await until("the download started") { fileSize(file) ?? 0 > 0 }
         }
 
         /// C10: the banner Cancel, a window close, and a task cancel each end the job and write nothing.
@@ -38,7 +38,7 @@ import Testing
             case .task: job.cancel()
             }
             if stop == .close {
-                await until(limit: .seconds(10), "settle ended the job") { studio.transcribing?.run.stop.isSet == true }
+                await until("settle ended the job") { studio.transcribing?.run.stop.isSet == true }
             }
             gate.open()
 
@@ -95,7 +95,7 @@ import Testing
             }
             let studio = try await T.open(fixture.package, engine: stub)
             let job = T.job(studio)
-            await until(limit: .seconds(10), "the stub runs") { record.calls == 1 }
+            await until("the stub runs") { record.calls == 1 }
             // The limit starts at the stop and runs off the main actor, so only a callback that stays
             // false ends the stub here.
             let limit = Task { @concurrent in

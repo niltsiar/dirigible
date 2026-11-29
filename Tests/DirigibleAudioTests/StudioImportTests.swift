@@ -67,7 +67,7 @@ struct StudioImportTests {
         #expect(studio.session.tracks.count == 1, "Undo removes the new track")
         #expect(!studio.canUndo, "the import is one undo entry")
         let url = fixture.url
-        await until(limit: .seconds(10), "Undo is not saved") { (try? Session(contentsOf: url))?.files.count == 1 }
+        await until("Undo is not saved") { (try? Session(contentsOf: url))?.files.count == 1 }
         #expect(fixture.clipsNames == ["Voice.wav", "f1.wav"], "the WAV stays after Undo")
         try studio.redo()
         #expect(studio.session == saved, "Redo brings the import back")
@@ -120,7 +120,7 @@ struct StudioImportTests {
         _ = try await importing.value
 
         #expect(studio.transport == .idle && studio.session.files["Voice"] != nil, "the import goes on")
-        await until(limit: .seconds(10), "the last progress is not 1") { values.list.last == 1 }
+        await until("the last progress is not 1") { values.list.last == 1 }
         #expect(zip(values.list, values.list.dropFirst()).allSatisfy { $0 <= $1 }, "progress never goes down")
     }
 
@@ -197,7 +197,7 @@ struct StudioImportTests {
         await gate.entered()
 
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "settle did not start") { studio.importRun?.flags.isCancelled == true }
+        await until("settle did not start") { studio.importRun?.flags.isCancelled == true }
         gate.open()
         await settle.value
 
@@ -217,7 +217,7 @@ struct StudioImportTests {
         try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Host") }
         await hold.entered()
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "settle did not start") { studio.settling }
+        await until("settle did not start") { studio.settling }
 
         let attempt = Task { try await studio.importAudio(fixture.source, to: newTrack) { _ in } }
         hold.open()
@@ -249,7 +249,7 @@ struct StudioImportTests {
         let studioB = try await b.open(step: ChunkSeam(pause: longChunk))
         let before = studioB.session
         let importing = Task { try await studioB.importAudio(b.source, to: newTrack) { _ in } }
-        await until(limit: .seconds(30), "B did not start") { studioB.importRun != nil }
+        await until("B did not start") { studioB.importRun != nil }
         studioA.otherStudios = { [studioB] }
 
         let host = try await StudioExportTests().start(path, studioA, a)
@@ -281,7 +281,7 @@ struct StudioImportTests {
         }
 
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "settle did not signal the import before the export ended") {
+        await until("settle did not signal the import before the export ended") {
             studio.importRun?.flags.isCancelled == true
         }
         exportGate.open()
@@ -307,7 +307,7 @@ struct StudioImportTests {
         studioA.otherStudios = { [studioB] }
 
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take start waits for the import thread") {
+        await until("the take start waits for the import thread") {
             studioA.transport == .recording(take: 1)
         }
         gate.open()
@@ -368,7 +368,7 @@ struct StudioImportTests {
         await gate.entered()
 
         free.value = 0
-        await until(limit: .seconds(30), "a stalled import keeps the take from its disk-low stop") {
+        await until("a stalled import keeps the take from its disk-low stop") {
             studioA.lastTake?.end == .diskLow
         }
         #expect(studioB.importRun != nil, "the read of the import is still held")

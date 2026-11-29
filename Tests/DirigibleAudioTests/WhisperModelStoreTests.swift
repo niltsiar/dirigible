@@ -201,10 +201,10 @@ struct WhisperModelStoreTests {
         }
         #expect(activity.lastChunk == nil)
         loader.yield(small)
-        await until(limit: .seconds(30), "chunk 1 is recorded") { activity.lastChunk != nil }
+        await until("chunk 1 is recorded") { activity.lastChunk != nil }
         let first = try #require(activity.lastChunk)
         loader.yield(small)
-        await until(limit: .seconds(30), "chunk 2 is recorded") { activity.lastChunk.map { $0 > first } == true }
+        await until("chunk 2 is recorded") { activity.lastChunk.map { $0 > first } == true }
         loader.finish()
 
         await #expect(throws: WhisperModelStoreError.checksumMismatch) { try await download.value }
@@ -242,7 +242,7 @@ struct WhisperModelStoreTests {
         let temporary = folder.url.appending(path: "ggml-tiny-q5_1.bin.download")
 
         let download = Task { try await store.download(.tinyQ51, stop: { false }) }
-        await until(limit: .seconds(5), "chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
+        await until("chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
         #expect(try fileNames(folder.url) == ["ggml-tiny-q5_1.bin.download"])
         loader.release()
         try await download.value
@@ -258,7 +258,7 @@ struct WhisperModelStoreTests {
         let stop = StopSwitch()
 
         let download = Task { try await store.download(.tinyQ51, stop: { stop.isSet }) }
-        await until(limit: .seconds(5), "chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
+        await until("chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
         stop.set()
         let start = ContinuousClock.now
         // A store that waits for a chunk throws only when the stream ends. The limit is 3 times the

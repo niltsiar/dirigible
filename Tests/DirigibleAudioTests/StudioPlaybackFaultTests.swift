@@ -168,16 +168,14 @@ extension StudioPlaybackTests {
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 4800)
-        // A hang guard: 3 times the worst wait, 12.0 s (run test-pool-health, loops/s3-8.log).
-        await until(limit: .seconds(36), "the poll did not read the position") { studio.playhead == 4800 }
+        await until("the poll did not read the position") { studio.playhead == 4800 }
 
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: AVAudioEngine())
         try await Task.sleep(for: .milliseconds(200))
         #expect(studio.playback != .stopped && studio.playbackStop == nil)
 
         await studio.play.player?.postConfigurationChange()
-        // A hang guard: 3 times the worst wait, 5.4 s (run test-pool-health, loops/base-9.log).
-        await until(limit: .seconds(17), "the output change did not stop the play") { studio.playback == .stopped }
+        await until("the output change did not stop the play") { studio.playback == .stopped }
         #expect(studio.playbackStop == .outputChanged && studio.playhead == 4800)
     }
 
@@ -203,8 +201,7 @@ extension StudioPlaybackTests {
         default: _ = await studio.renderOffline(frames: 9600)
         }
 
-        // A hang guard: 3 times the worst wait, 12.5 s (run test-pool-health, loops/s3q-20.log).
-        await until(limit: .seconds(38), "the play did not stop") { studio.playback == .stopped }
+        await until("the play did not stop") { studio.playback == .stopped }
         #expect(studio.playbackStop == .packageUnavailable)
         #expect(studio.missingMedia == ["f1": .missing], "the last media state")
     }
@@ -245,8 +242,7 @@ extension StudioPlaybackTests {
         try FileManager.default.removeItem(at: package.url.appending(path: "Clips/f2.wav"))
         _ = await studio.renderOffline(frames: 24_000)
 
-        // A hang guard: 3 times the worst wait, 8.2 s (run test-pool-health, loops/s3-8.log).
-        await until(limit: .seconds(25), "the poll shows the fault") { studio.missingMedia == ["f2": .missing] }
+        await until("the poll shows the fault") { studio.missingMedia == ["f2": .missing] }
         #expect(studio.playback != .stopped, "the play goes on")
         await studio.perform(.playStop)
     }
@@ -309,9 +305,8 @@ extension StudioPlaybackTests {
 
         if fails {
             // The poll of the play shows the stop after a hop to the Player, which waits for a thread
-            // of the pool. The limit is a hang guard, not a speed: 3 times the worst wait, 19.4 s
-            // (run test-pool-health, loops/s3q-20.log).
-            await until(limit: .seconds(59), "the failure did not stop the play") { studio.playback == .stopped }
+            // of the pool.
+            await until("the failure did not stop the play") { studio.playback == .stopped }
             #expect(studio.playbackStop == .outputUnavailable(-10_851) && studio.playhead == 0)
         } else {
             try await Task.sleep(for: .milliseconds(200))

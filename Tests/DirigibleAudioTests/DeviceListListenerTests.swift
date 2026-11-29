@@ -30,7 +30,7 @@ struct DeviceListListenerTests {
     /// 0.5 s with no call; a listener that calls with no change never gives one.
     @Test func aPrivateAggregateDeviceWakesTheListener() async throws {
         let list = DeviceList.shared
-        await until(limit: .seconds(20), "no first read of the shared list") { list.reads >= 1 }
+        await until("no first read of the shared list") { list.reads >= 1 }
         #expect(DeviceListListener.install.load(ordering: .relaxed) == DeviceListListener.offMain)
 
         var quiet = false
@@ -45,13 +45,13 @@ struct DeviceListListenerTests {
         let made = LockedBox<AudioObjectID>()
         try await offMainActor { made.value = Self.makeAggregate() }
         let id = try #require(made.value)
-        await until(limit: .seconds(5), "no listener call for the make") {
+        await until("no listener call for the make") {
             DeviceListListener.calls.load(ordering: .relaxed) > calls && list.reads > reads
         }
 
         let (callsAfterMake, readsAfterMake) = (DeviceListListener.calls.load(ordering: .relaxed), list.reads)
         try await offMainActor { #expect(AudioHardwareDestroyAggregateDevice(id) == noErr) }
-        await until(limit: .seconds(5), "no listener call for the destroy") {
+        await until("no listener call for the destroy") {
             DeviceListListener.calls.load(ordering: .relaxed) > callsAfterMake && list.reads > readsAfterMake
         }
     }
@@ -80,7 +80,7 @@ struct DeviceListListenerTests {
         for _ in 0..<5 { list.changed() }
         gate.open()
 
-        await until(limit: .seconds(20), "the burst did not end") { list.reads == 2 }
+        await until("the burst did not end") { list.reads == 2 }
         try await Task.sleep(for: .milliseconds(200))
         #expect(count.calls == 2)
         #expect(list.devices.map(\.uid) == ["mic"])
@@ -135,23 +135,21 @@ struct DeviceListListenerTests {
         let entered = StepCounter()
         let ended = StepCounter()
         let release = OSAllocatedUnfairLock(initialState: false)
-        let start = ContinuousClock.now
+        defer { release.withLock { $0 = true } }
         for _ in 0..<count {
             _ = DeviceList {
                 _ = entered.next()
-                while !release.withLock({ $0 }), ContinuousClock.now < start + .seconds(30) {
-                    try? await Task.sleep(for: .milliseconds(5))
-                }
+                while !release.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
                 _ = ended.next()
                 return []
             }
         }
-        await until(limit: .seconds(5), "a holder did not enter") { entered.calls == count }
+        await until("a holder did not enter") { entered.calls == count }
         let hop = ContinuousClock.now
         await Task.detached {}.value
         let (elapsed, endedAtHop) = (ContinuousClock.now - hop, ended.calls)
         release.withLock { $0 = true }
-        await until(limit: .seconds(20), "a hold did not end") { ended.calls == count }
+        await until("a hold did not end") { ended.calls == count }
         #expect(elapsed < .seconds(5), "the pool hop waited \(elapsed)")
         #expect(endedAtHop == 0, "a hold ended before the hop")
     }

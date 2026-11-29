@@ -87,7 +87,7 @@ struct SleepAssertionTests {
         try #require(try listed(id).count == 1)
 
         free.value = DiskRuleTests.margin - 1
-        await until(limit: .seconds(30), "the take did not stop") { studio.transport == .idle }
+        await until("the take did not stop") { studio.transport == .idle }
 
         #expect(studio.lastTake?.end == .diskLow)
         #expect(studio.sleepAssertion == nil)

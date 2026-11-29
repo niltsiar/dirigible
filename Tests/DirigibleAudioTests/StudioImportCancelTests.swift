@@ -97,7 +97,7 @@ struct StudioImportCancelTests {
         let fixture = try await ImportStudioFixture.make()
         let studio = try await fixture.open()
         #expect(await run(studio, fixture).value == nil)
-        await until(limit: .seconds(10), "the first run shows no progress") { studio.importProgress > 0 }
+        await until("the first run shows no progress") { studio.importProgress > 0 }
 
         let gate = Gate(limit: nil)
         defer { gate.open() }

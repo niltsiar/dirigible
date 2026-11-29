@@ -172,7 +172,7 @@ struct RawSweepTests {
         hold.attach(studio)
         await hold.entered()
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "the settle does not begin") { studio.settling }
+        await until("the settle does not begin") { studio.settling }
         try await Task.sleep(for: .milliseconds(100))
         #expect(studio.settling, "the settle waits for the held job")
 
@@ -194,7 +194,7 @@ struct RawSweepTests {
         hold.attach(studio)
         await hold.entered()
         let start = Task { try await Self.start(studio, recorded: false) }
-        await until(limit: .seconds(10), "the take start does not begin") { studio.isStarting }
+        await until("the take start does not begin") { studio.isStarting }
 
         hold.open()
         try await start.value
@@ -238,10 +238,10 @@ struct RawSweepTests {
             try await Self.start(studio, recorded: false)
             _ = done.next()
         }
-        await until(limit: .seconds(10), "the take start does not begin") { studio.isStarting }
+        await until("the take start does not begin") { studio.isStarting }
 
         hold.open()
-        await until(limit: .seconds(10), "the take start does not return") { done.calls == 1 }
+        await until("the take start does not return") { done.calls == 1 }
         guard done.calls == 1 else { return }
         try await start.value
 
@@ -268,11 +268,11 @@ struct RawSweepTests {
             try await Self.start(studio, recorded: recorded)
             _ = done.next()
         }
-        await until(limit: .seconds(10), "the take start does not begin") { studio.isStarting }
+        await until("the take start does not begin") { studio.isStarting }
         let turns = studio.writesTaken
 
         hold.open()
-        await until(limit: .seconds(10), "the take start does not return") { done.calls == 1 }
+        await until("the take start does not return") { done.calls == 1 }
         guard done.calls == 1 else { return }
         try await start.value
 
@@ -305,10 +305,10 @@ struct RawSweepTests {
                 _ = done.next()
             }
         }
-        await until(limit: .seconds(10), "the take starts do not begin") { first.isStarting && second.isStarting }
+        await until("the take starts do not begin") { first.isStarting && second.isStarting }
 
         for entry in studios { entry.hold.open() }
-        await until(limit: .seconds(10), "the take starts do not return") { done.calls == 2 }
+        await until("the take starts do not return") { done.calls == 2 }
         guard done.calls == 2 else { return }
         for start in starts { try await start.value }
 

@@ -51,8 +51,7 @@ struct StudioLoudnessTests {
             changed.withLock { $0 = true }
         }
         _ = await studio.renderOffline(frames: 96_000)
-        // A hang guard, as for the playhead poll of StudioPlaybackFaultTests.
-        await until(limit: .seconds(36), "the poll did not write the loudness") { studio.loudness.seconds >= 1.9 }
+        await until("the poll did not write the loudness") { studio.loudness.seconds >= 1.9 }
         #expect(studio.loudness.momentary != nil, "M during the play")
         #expect(!changed.withLock { $0 }, "an observer saw a change during the play")
 
@@ -67,7 +66,7 @@ struct StudioLoudnessTests {
         await studio.perform(.seek(.frame(384_000)))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 96_000)
-        await until(limit: .seconds(19), "the play did not end") { studio.playback == .stopped }
+        await until("the play did not end") { studio.playback == .stopped }
         expectHeld(studio, "the session end")
     }
 
@@ -76,9 +75,9 @@ struct StudioLoudnessTests {
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 48_000)
-        await until(limit: .seconds(36), "the poll did not write M") { studio.loudness.momentary != nil }
+        await until("the poll did not write M") { studio.loudness.momentary != nil }
         await studio.play.player?.postConfigurationChange()
-        await until(limit: .seconds(17), "the output change did not stop the play") { studio.playback == .stopped }
+        await until("the output change did not stop the play") { studio.playback == .stopped }
         expectHeld(studio, "the output change")
     }
 
@@ -87,7 +86,7 @@ struct StudioLoudnessTests {
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 48_000)
-        await until(limit: .seconds(36), "the poll did not write M") { studio.loudness.momentary != nil }
+        await until("the poll did not write M") { studio.loudness.momentary != nil }
         try await studio.startRecording(armed: ["t1"])
         expectHeld(studio, "Record during a play")
         try await studio.stopRecording()

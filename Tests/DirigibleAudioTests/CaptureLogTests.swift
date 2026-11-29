@@ -104,7 +104,7 @@ struct CaptureLogTests {
             hal.set("mic", id: 8)
             writer.post(.devicesChanged, from: nil)
         }
-        await until(limit: .seconds(5), "no lost line") { !fields("device lost").isEmpty }
+        await until("no lost line") { !fields("device lost").isEmpty }
         await writer.finish()
 
         #expect(fields("device lost").first?["cause"] == cause, "\(fields("device lost"))")
@@ -241,7 +241,7 @@ struct CaptureLogTests {
         }
         input.play(zeros)
         await input.wait()
-        await until(limit: .seconds(5), "no silence rebuild") { hal.inputs(uid).count == 2 }
+        await until("no silence rebuild") { hal.inputs(uid).count == 2 }
         hal.setApp(AppTakeTests.zoom, found([41, 42], output: "BuiltInSpeakerDevice"))
         writer.post(.devicesChanged, from: nil)
         await until("no process rebuild") { hal.inputs(uid).count == 3 }
@@ -276,10 +276,10 @@ struct CaptureLogTests {
         try await studio.startRecording(armed: ["t1"], playhead: 0)
         for bytes: Int64 in [6_000_000_000, 4_000_000_000, 4_000_000_000, 1_500_000_000] {
             let reads = free.set(bytes)
-            await until(limit: .seconds(5), "no disk check at \(bytes)") { free.reads > reads }
+            await until("no disk check at \(bytes)") { free.reads > reads }
         }
         free.set(500_000_000)
-        await until(limit: .seconds(5), "no diskLow stop") { studio.lastTake != nil }
+        await until("no diskLow stop") { studio.lastTake != nil }
         await studio.settle()
 
         #expect(

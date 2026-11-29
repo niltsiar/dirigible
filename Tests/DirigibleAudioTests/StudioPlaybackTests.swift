@@ -70,8 +70,7 @@ struct StudioPlaybackTests {
         await studio.perform(.seek(.frame(43_200)))
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 9_600)
-        // A hang guard: 3 times the worst wait, 12.0 s (run test-pool-health, loops/s3-8.log).
-        await until(limit: .seconds(36), "the playhead is 0.1 s past 48 000") { studio.playhead == 52_800 }
+        await until("the playhead is 0.1 s past 48 000") { studio.playhead == 52_800 }
 
         await studio.perform(.seek(.previousClip))
 
@@ -144,13 +143,13 @@ struct StudioPlaybackTests {
             await studio.settle()
             settled = true
         }
-        await until(limit: .seconds(10), "the settle waits for the take start") { studio.startWaiters == 1 }
+        await until("the settle waits for the take start") { studio.startWaiters == 1 }
         await studio.perform(.playStop)
         await studio.perform(.forward)
         #expect(!settled, "settle returned before the take start")
         gate.open()
         try await take.value
-        await until(limit: .seconds(30), "settle did not return") { settled }
+        await until("settle did not return") { settled }
         await settle.value
 
         // The settle started before Space and L, so it does not stop a play that they started.
@@ -261,8 +260,7 @@ struct StudioPlaybackTests {
 
         _ = await studio.renderOffline(frames: 1000)
 
-        // A hang guard: 3 times the worst wait, 6.3 s (run test-pool-health, loops/s3-8.log).
-        await until(limit: .seconds(19), "the play did not end") { studio.playback == .stopped }
+        await until("the play did not end") { studio.playback == .stopped }
         #expect(studio.playhead == end)
         #expect(try await !reading(studio).running)
     }

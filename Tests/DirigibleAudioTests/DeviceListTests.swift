@@ -80,11 +80,11 @@ struct DeviceListTests {
         let speakers = OSAllocatedUnfairLock(initialState: true)
         let list = DeviceList(
             read: { [] }, defaults: { AudioDefaults(inputUID: "mic", speakers: speakers.withLock { $0 }) })
-        await until(limit: .seconds(20), "no first read") { list.reads >= 1 }
+        await until("no first read") { list.reads >= 1 }
         #expect(list.defaults == AudioDefaults(inputUID: "mic", speakers: true), "the first read set no defaults")
         speakers.withLock { $0 = false }
         list.changed()
-        await until(limit: .seconds(20), "no second read") { list.reads >= 2 }
+        await until("no second read") { list.reads >= 2 }
         #expect(!list.defaults.speakers, "the read again kept the old speaker flag")
     }
 }

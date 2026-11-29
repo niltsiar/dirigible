@@ -236,7 +236,7 @@ struct ExportSafetyTests {
         }
         first.start()
         defer { release.signal() }
-        await until(limit: .seconds(30), "export A did not start in 30 s") { held.calls >= 1 }
+        await until("export A did not start") { held.calls >= 1 }
         try #require(held.calls >= 1)
         let live = try temporaryFiles()
         try #require(live.count == 1)
@@ -246,7 +246,7 @@ struct ExportSafetyTests {
         #expect(try temporaryFiles() == live)
         try expectTheExport()
         release.signal()
-        await until(limit: .seconds(30), "export A did not end in 30 s") { held.calls >= 2 }
+        await until("export A did not end") { held.calls >= 2 }
         try #require(held.calls >= 2)
         #expect(throws: ExportError.exists) { try result.value?.get() }
         #expect(try temporaryFiles() == [])

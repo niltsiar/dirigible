@@ -94,13 +94,13 @@ struct SilenceTests {
         }
         input.play(zeros, takeStartIn: url)
         await input.wait()
-        await drained(hal, AppTakeTests.zoomUID, limit: .seconds(20))
-        await until(limit: .seconds(3), "no warning") { studio.liveTracks["t1"]?.state == .noSound }
-        await until(limit: .seconds(3), "no rebuild") { hal.inputs(AppTakeTests.zoomUID).count == 2 }
+        await drained(hal, AppTakeTests.zoomUID)
+        await until("no warning") { studio.liveTracks["t1"]?.state == .noSound }
+        await until("no rebuild") { hal.inputs(AppTakeTests.zoomUID).count == 2 }
         input.play(clock.run(seconds: 0.2), takeStartIn: url)
         await input.wait()
-        await drained(hal, AppTakeTests.zoomUID, limit: .seconds(20))
-        await until(limit: .seconds(3), "the warning stays") { studio.liveTracks["t1"]?.state == .recording }
+        await drained(hal, AppTakeTests.zoomUID)
+        await until("the warning stays") { studio.liveTracks["t1"]?.state == .recording }
         try await studio.stopRecording()
 
         #expect(studio.lastTake?.silent == [:], "a sound came, so the track is not silent at the end")
@@ -129,8 +129,8 @@ struct SilenceTests {
                 return record
             }, takeStartIn: url)
         await input.wait()
-        await drained(hal, AppTakeTests.zoomUID, limit: .seconds(20))
-        await until(limit: .seconds(3), "no warning") { studio.liveTracks["t1"]?.state == .noSound }
+        await drained(hal, AppTakeTests.zoomUID)
+        await until("no warning") { studio.liveTracks["t1"]?.state == .noSound }
         try await studio.stopRecording()
 
         #expect(studio.lastTake?.silent == ["t1": "zoom.us"], "the silent track and its app")

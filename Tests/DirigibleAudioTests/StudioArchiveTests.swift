@@ -143,7 +143,7 @@ struct StudioArchiveTests {
         #expect(try fixture.stored().archive == .flac)
         #expect(studio.session.archive == .flac)
         #expect(studio.transport == .idle)
-        await until(limit: .seconds(10), "the last progress hop did not arrive") { progress.list.last == 1 }
+        await until("the last progress hop did not arrive") { progress.list.last == 1 }
         #expect(progress.list == progress.list.sorted(), "the progress goes down")
 
         let back = try await studio.unarchive { _ in }
@@ -209,7 +209,7 @@ struct StudioArchiveTests {
         await gate.entered()
 
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "settle did not stop the job") { studio.archiveStop == .close }
+        await until("settle did not stop the job") { studio.archiveStop == .close }
         gate.open()
         await settle.value
 
@@ -267,7 +267,7 @@ struct StudioArchiveTests {
         studioA.otherStudios = { [studioB] }
 
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take start waits for the archive thread") {
+        await until("the take start waits for the archive thread") {
             studioA.transport == .recording(take: 1)
         }
         gate.open()

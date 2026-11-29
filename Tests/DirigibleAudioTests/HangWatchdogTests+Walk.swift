@@ -25,19 +25,20 @@ func holdsStamp<Stamps: RandomAccessCollection<UInt64>>(_ stamps: Stamps, after 
     return low < stamps.count && stamps[low] < end
 }
 
-/// Runs `body` on a new thread of `qos` and returns its result, or nil after `limit`.
-func onThread<T: Sendable>(
-    _ qos: QualityOfService, limit: Duration = .seconds(20), _ body: @escaping @Sendable () -> T
-) async -> T? {
+/// Runs `body` on a new thread of `qos` and returns its result, or nil at the hang bound.
+func onThread<T: Sendable>(_ qos: QualityOfService, _ body: @escaping @Sendable () -> T) async -> T? {
     let result = OSAllocatedUnfairLock<T?>(initialState: nil)
     let thread = Thread { result.withLock { $0 = body() } }
     thread.qualityOfService = qos
     thread.start()
-    let end = ContinuousClock.now + limit
-    while ContinuousClock.now < end {
+    var wait = BoundedWait("onThread", "the thread ends")
+    defer { wait.end() }
+    while !wait.isPastBound {
         if let value = result.withLock({ $0 }) { return value }
+        wait.report()
         try? await Task.sleep(for: .milliseconds(5))
     }
+    wait.fail()
     return nil
 }
 
@@ -50,16 +51,19 @@ final class Bystander: @unchecked Sendable {
     private let state = OSAllocatedUnfairLock(
         initialState: (thread: ms_thread?.none, stamps: false, stop: false, count: 0, done: false))
 
-    /// Starts the thread and returns it, or nil after 20 s.
+    /// Starts the thread and returns it, or nil at the hang bound.
     func started() async -> ms_thread? {
         let thread = Thread { self.run() }
         thread.qualityOfService = .userInteractive
         thread.start()
-        let end = ContinuousClock.now + .seconds(20)
-        while ContinuousClock.now < end {
+        var wait = BoundedWait("Bystander.started", "the bystander starts")
+        defer { wait.end() }
+        while !wait.isPastBound {
             if let thread = state.withLock({ $0.thread }) { return thread }
+            wait.report()
             try? await Task.sleep(for: .milliseconds(5))
         }
+        wait.fail()
         return nil
     }
 
@@ -67,17 +71,20 @@ final class Bystander: @unchecked Sendable {
 
     func stamps(_ on: Bool) { state.withLock { $0.stamps = on } }
 
-    /// Stops the thread and returns its stamps, or nil after 20 s.
+    /// Stops the thread and returns its stamps, or nil at the hang bound.
     func stopped() async -> [UInt64]? {
         stop()
-        let end = ContinuousClock.now + .seconds(20)
-        while ContinuousClock.now < end {
+        var wait = BoundedWait("Bystander.stopped", "the bystander stops")
+        defer { wait.end() }
+        while !wait.isPastBound {
             if let count = state.withLock({ $0.done ? $0.count : nil }) {
                 defer { stamps.deallocate() }
                 return Array(UnsafeBufferPointer(start: stamps, count: count))
             }
+            wait.report()
             try? await Task.sleep(for: .milliseconds(5))
         }
+        wait.fail()
         return nil
     }
 

@@ -173,7 +173,7 @@ struct StudioExportTests {
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         // The utility thread makes the temporary file after the job starts. A full suite can
         // hold utility threads for more than 10 s, so the limit is 30 s, as the `Gate` limits.
-        await until(limit: .seconds(30), "no temporary file") { (try? fixture.temporaryFiles())?.isEmpty == false }
+        await until("no temporary file") { (try? fixture.temporaryFiles())?.isEmpty == false }
         var progressAtRecording: Double?? = .none
         withObservationTracking {
             _ = studio.transport
@@ -303,7 +303,7 @@ struct StudioExportYieldTests {
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         // A full suite can hold utility threads for more than 10 s, as the `Gate` limits.
-        await until(limit: .seconds(30), "B made no temporary file") {
+        await until("B made no temporary file") {
             (try? fixture.temporaryFiles())?.isEmpty == false
         }
         return (studio, fixture, export)
@@ -345,7 +345,7 @@ struct StudioExportYieldTests {
         if knowsB { studioA.otherStudios = { [studioB] } }
         folderB.value = b.package.folder.url
 
-        await until(limit: .seconds(30), "neither B nor the take ended") {
+        await until("neither B nor the take ended") {
             studioB.exportProgress == nil || studioA.transport != .recording(take: 1)
         }
 
@@ -356,7 +356,7 @@ struct StudioExportYieldTests {
             #expect(try b.temporaryFiles() == [])
             try await studioA.stopRecording()
         } else {
-            await until(limit: .seconds(30), "the take did not stop") { studioA.transport == .idle }
+            await until("the take did not stop") { studioA.transport == .idle }
             #expect(studioA.lastTake?.end == .diskLow)
             studioB.cancelExport()
             _ = try? await export.value

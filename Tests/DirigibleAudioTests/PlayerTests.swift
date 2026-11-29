@@ -124,9 +124,7 @@ struct PlayerTests {
     @Test func aStopEndsTheTicks() async throws {
         let player = player()
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let deadline = ContinuousClock.now + .seconds(2)
-        while await player.ticks == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(await player.ticks > 0, "ticks run during a play")
+        await untilHolds("ticks run during a play") { await player.ticks > 0 }
         await player.apply(.stop, number: 2)
         let before = await player.ticks
         try await Task.sleep(for: .milliseconds(150))
@@ -146,9 +144,7 @@ struct PlayerTests {
             }, output: .offline, session: package.session)
         await player.apply(.play(from: Frames(start), shuttle: forward), number: 1)
         let before = lookups.withLock { $0 }
-        let deadline = ContinuousClock.now + .seconds(2)
-        while await player.ticks < 3, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(await player.ticks >= 3, "ticks ran")
+        await untilHolds("ticks ran") { await player.ticks >= 3 }
         #expect(lookups.withLock { $0 } == before, "a tick with a full feed looked up the package")
     }
 

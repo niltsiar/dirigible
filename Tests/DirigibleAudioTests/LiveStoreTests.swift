@@ -67,7 +67,7 @@ struct LiveStoreTests {
             input.play(clock.run(seconds: seconds))
         }
         for input in inputs { await input.wait() }
-        await until(limit: busy, "the reports of the take added no bins") {
+        await until("the reports of the take added no bins") {
             studio.livePeaks(of: "t1")?.covered.isEmpty == false && studio.livePeaks(of: "t2")?.covered.isEmpty == false
         }
     }
@@ -276,7 +276,7 @@ struct LiveStoreTests {
         input.play(clock.run(seconds: 9.8))
         await input.wait()
         // 9.9 s less the latency of 48 frames.
-        await until(limit: busy, "the reports of the take did not cover 9.9 s") {
+        await until("the reports of the take did not cover 9.9 s") {
             studio.livePeaks(of: "t1")?.covered.last?.upperBound == Frames(475_152)
         }
         let ring = try #require(hal.current("mic")).ring

@@ -17,7 +17,7 @@ extension StudioPreRollTests {
         let saved = try #require(studio.session.recording?.takeStartHostTimeNanos)
         await input(from: offset, seconds: 0.5)
         let end = saved + UInt64(offset) + 500_000_000
-        await until(limit: .seconds(2), "the host clock passes the last record") { hostNanosNow() > end }
+        await until("the host clock passes the last record") { hostNanosNow() > end }
         try await studio.stopRecording()
         return studio
     }

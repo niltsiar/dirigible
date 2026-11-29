@@ -233,7 +233,7 @@ struct AppEventTests {
         let writer = await writer([41])
         await change(writer, to: [41, 42])
         await until("not lost") { log.states(arm: 1).contains(.deviceLost) }
-        await until(limit: .seconds(3), "no retry") { hal.inputs(Self.uid).count == 2 }
+        await until("no retry") { hal.inputs(Self.uid).count == 2 }
         let gaps = await writer.finish()
 
         #expect(gaps == [1: .deviceLost], "a lost rebuild is a gap")

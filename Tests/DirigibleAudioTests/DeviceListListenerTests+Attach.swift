@@ -54,18 +54,18 @@ extension DeviceListListenerTests {
     /// quiet window of another test of the suite.
     func withAggregate(_ body: @escaping @Sendable (AudioObjectID) throws -> Void) async throws {
         let list = DeviceList.shared
-        await until(limit: .seconds(20), "no first read of the shared list") { list.reads >= 1 }
+        await until("no first read of the shared list") { list.reads >= 1 }
         let calls = DeviceListListener.calls.load(ordering: .relaxed)
         let made = LockedBox<AudioObjectID>()
         try await offMainActor { made.value = Self.makeAggregate() }
         let id = try #require(made.value)
-        await until(limit: .seconds(5), "no listener call for the make") {
+        await until("no listener call for the make") {
             DeviceListListener.calls.load(ordering: .relaxed) > calls
         }
         let callsAfterMake = DeviceListListener.calls.load(ordering: .relaxed)
         func destroy() async throws {
             try await offMainActor { #expect(AudioHardwareDestroyAggregateDevice(id) == noErr) }
-            await until(limit: .seconds(5), "no listener call for the destroy") {
+            await until("no listener call for the destroy") {
                 DeviceListListener.calls.load(ordering: .relaxed) > callsAfterMake
             }
         }

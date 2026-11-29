@@ -55,8 +55,8 @@ struct LevelTests {
         // The 30 s tone of the monitor tests: it runs longer than the wait, and the stop ends it.
         input.play(await toneRecords(), pace: .realTime)
 
-        // The main-actor suites hold the main actor for seconds (the `busy` limit of MonitorTests).
-        await until(limit: .seconds(20), "t1 has no peak of 0.5") {
+        // The main-actor suites hold the main actor for seconds.
+        await until("t1 has no peak of 0.5") {
             abs((studio.liveTracks["t1"]?.peak ?? 0) - 0.5) <= 0.01
         }
         let silent = try #require(studio.liveTracks["t2"]?.peak)
@@ -79,7 +79,7 @@ struct LevelTests {
         await input.wait()
 
         if ringSeconds < 1 {
-            await until(limit: .seconds(2), "no dropped frames reached t1") {
+            await until("no dropped frames reached t1") {
                 (studio.liveTracks["t1"]?.droppedFrames ?? 0) > 0
             }
         } else {
@@ -105,7 +105,7 @@ struct LevelTests {
 
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
 
-        await until(limit: .seconds(1), "no change reached the observer") { changed.value }
+        await until("no change reached the observer") { changed.value }
         try await studio.stopRecording()
     }
 
@@ -211,7 +211,7 @@ struct LevelTests {
         input.play(clock.run(seconds: 0.5))
         await input.wait()
         // The records after the ring is empty go to the next drain.
-        await drained(hal, "late", limit: .seconds(20))
+        await drained(hal, "late")
         clock.sampleTime += 480
         clock.hostNanos += 10_000_000
         let afterGap = UInt64(clock.hostNanos)
@@ -231,7 +231,7 @@ struct LevelTests {
         let hal = TestHAL([duo])
         let log = ReportLog()
         let writer = writer(duo, hal, tracks: [(1, .mono(1)), (2, .mono(2))], log: log)
-        await until(limit: .seconds(20), "no three drains") { log.all.count { $0.arms != nil } >= 3 }
+        await until("no three drains") { log.all.count { $0.arms != nil } >= 3 }
 
         let empty = log.all.compactMap(\.arms)
         #expect(empty.allSatisfy { $0.keys.sorted() == [1, 2] })
@@ -242,7 +242,7 @@ struct LevelTests {
         let input = SyntheticInput(hal, "duo")
         input.play(toneOnChannelOne(seconds: 0.1))
         await input.wait()
-        await until(limit: .seconds(20), "no span after records") {
+        await until("no span after records") {
             log.all.contains { $0.arms?[1]?.written != nil }
         }
         await writer.finish()

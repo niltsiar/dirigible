@@ -10,7 +10,7 @@ extension MonitorTests {
     /// Monitors `t1` and waits for the attach of its input.
     func monitorT1(_ studio: Studio, _ hal: TestHAL) async throws -> DeviceInput? {
         try await studio.monitor(armed: ["t1"])
-        await until(limit: busy, "no monitor attach") { hal.current("duo") != nil }
+        await until("no monitor attach") { hal.current("duo") != nil }
         return hal.current("duo")
     }
 
@@ -59,7 +59,7 @@ extension MonitorTests {
         let change = Task { try await studio.monitor(armed: ["t1", "t2"]) }
         await gate.entered()
         let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
         gate.open()
         try await change.value
         try await start.value
@@ -92,12 +92,12 @@ extension MonitorTests {
             await studio.settle()
             return
         }
-        await until(limit: busy, "no attach after the take") {
+        await until("no attach after the take") {
             hal.inputs("duo").count == 3 && hal.current("duo") != nil
         }
         #expect(studio.liveTracks["t1"]?.state == .monitoring)
         SyntheticInput(hal, "duo").play(await toneRecords(), pace: .realTime)
-        await until(limit: busy, "no peak after the take") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
+        await until("no peak after the take") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
         await studio.settle()
         #expect(hal.current("duo") == nil)
         _ = folder
@@ -129,14 +129,14 @@ extension MonitorTests {
         let hal = TestHAL([duo])
         let studio = try await open(url, hal)
         try await studio.startRecording(armed: ["t1"], playhead: 0)
-        await until(limit: busy, "no take attach") { hal.inputs("duo").count == 1 }
+        await until("no take attach") { hal.inputs("duo").count == 1 }
 
         try await studio.monitor(armed: ["t1"])
         #expect(studio.monitorWriter("duo") == nil)
         #expect(studio.liveTracks["t1"]?.state == .recording)
 
         try await studio.stopRecording()
-        await until(limit: busy, "no monitor after the take") {
+        await until("no monitor after the take") {
             hal.inputs("duo").count == 2 && hal.current("duo") != nil
         }
         #expect(studio.liveTracks["t1"]?.state == .monitoring)
@@ -161,14 +161,14 @@ extension MonitorTests {
         await gate.entered()
         #expect(studio.transport == .finalizing(take: 1))
         #expect(studio.liveTracks["t1"]?.state == .monitoring)
-        await until(limit: busy, "no monitor during the finalize") { hal.current("duo") != nil }
+        await until("no monitor during the finalize") { hal.current("duo") != nil }
 
         let released = LockedBox<Bool>()
         let off = Task { @MainActor in
             try await studio.monitor(armed: [])
             released.value = true
         }
-        await until(limit: busy, "the toggle off waits for the finalize") { released.value == true }
+        await until("the toggle off waits for the finalize") { released.value == true }
         #expect(hal.current("duo") == nil)
         #expect(studio.transport == .finalizing(take: 1))
 
@@ -193,10 +193,10 @@ extension MonitorTests {
         let held = hal.inputs("duo").count
 
         let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0) }
-        await until(limit: busy, "the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the take did not begin") { studio.transport == .recording(take: 1) }
         #expect(!studio.isStarting)
         let stop = Task { try await studio.stopRecording() }
-        await until(limit: busy, "the stop did not begin") { studio.transport == .finalizing(take: 1) }
+        await until("the stop did not begin") { studio.transport == .finalizing(take: 1) }
         #expect(hal.inputs("duo").count == held, "the attach was held until the release")
         hal.releaseAttaches()
 
@@ -204,7 +204,7 @@ extension MonitorTests {
         try await stop.value
         #expect(studio.transport == .idle)
         // The late attach of the take writer and the attach of the new monitor come in any order.
-        await until(limit: busy, "no monitor after the take") {
+        await until("no monitor after the take") {
             let late = hal.inputs("duo").dropFirst(held)
             return late.count == 2 && late.filter { !hal.isDetached($0) }.count == 1
         }
@@ -223,7 +223,7 @@ extension MonitorTests {
         let studio = try await open(url, hal)
         let first = try #require(try await monitorT1(studio, hal))
         SyntheticInput(hal, "duo").play(await toneRecords(), pace: .realTime)
-        await until(limit: busy, "no peak") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
+        await until("no peak") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
 
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
         await studio.monitorWriter("duo")?.started()
@@ -232,15 +232,15 @@ extension MonitorTests {
 
         hal.set("duo", id: nil)
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until(limit: busy, "t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
+        await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
         #expect(peak(studio, "t1") == 0)
         #expect(hal.current("duo") == nil)
 
         hal.set("duo", id: 7)
         studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until(limit: busy, "t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
+        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
         SyntheticInput(hal, "duo").play(await toneRecords(), pace: .realTime)
-        await until(limit: busy, "no peak after the come back") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
+        await until("no peak after the come back") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
         #expect(hal.inputs("duo").count == 2)
         await studio.settle()
         _ = folder

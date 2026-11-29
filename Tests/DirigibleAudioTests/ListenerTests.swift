@@ -93,7 +93,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
 
     /// The current listen input, after the Listener reported `reportCount` reports.
     func input(after reportCount: [ListenReport]) async -> ListenInput? {
-        await until(limit: .seconds(10), "the reports are \(reportCount)") { reports.all == reportCount }
+        await until("the reports are \(reportCount)") { reports.all == reportCount }
         return hal.listenTries("mic").last
     }
 
@@ -118,7 +118,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         hal.set("mic", id: nil)
         let listener = listener(retry: .seconds(1))
         listener.start()
-        await until(limit: .seconds(10), "an absent device waits") { reports.all == [.quiet] }
+        await until("an absent device waits") { reports.all == [.quiet] }
         #expect(hal.listenTries("mic").isEmpty, "A21: an absent device gets no attach")
         hal.set("mic", id: 1)
         _ = try #require(await input(after: [.quiet, .playing]))
@@ -132,7 +132,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         listener.start()
         let input = try #require(await input(after: [.playing]))
         listener.post(.rate(44_100), from: input)
-        await until(limit: .seconds(10), "a rate change restarts the output") { output.starts.count == 2 }
+        await until("a rate change restarts the output") { output.starts.count == 2 }
         #expect(output.starts.map(\.rate) == [48_000, 44_100], "A5: the new unit has the new rate")
         #expect(reports.all == [.playing], "A5: the Listener plays across the restart")
         await listener.off()
@@ -145,7 +145,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         let signal = DeviceSignal.sines(seconds: 1, layout: [1])
         for start in stride(from: 0, to: 2048, by: 512) { sendListen(signal, start..<start + 512, to: input) }
         listener.post(.rate(44_100), from: input)
-        await until(limit: .seconds(10), "a rate change restarts the output") { output.starts.count == 2 }
+        await until("a rate change restarts the output") { output.starts.count == 2 }
         #expect(output.starts.last?.fillBefore == 2048, "G18: the ring had frames at the restart")
         #expect(input.ring.available == 0, "G18: a clean stop flushes the ring")
         await listener.off()
@@ -160,7 +160,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         let signal = DeviceSignal.sines(seconds: 1, layout: [1])
         for start in stride(from: 0, to: 2048, by: 512) { sendListen(signal, start..<start + 512, to: input) }
         listener.post(.rate(44_100), from: input)
-        await until(limit: .seconds(10), "a failed stop waits") { reports.all == [.playing, .quiet] }
+        await until("a failed stop waits") { reports.all == [.playing, .quiet] }
         #expect(input.ring.available == 2048, "G18: a failed stop does not flush")
         #expect(output.starts.count == 1, "G18: no unit starts after a failed stop")
         #expect(await listener.counts() == Listener.Counts(kept: 1, freed: 0, retries: 1), "G18: the ring is kept")
@@ -174,11 +174,11 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         // No keep limit: a held main actor must not let 64 failed starts end the retry.
         let listener = listener(keepLimit: .max)
         listener.start()
-        await until(limit: .seconds(10), "a failed output start retries") { hal.listenTries("mic").count >= 2 }
+        await until("a failed output start retries") { hal.listenTries("mic").count >= 2 }
         #expect(reports.all == [.quiet], "a failed output start is quiet")
         #expect(hal.listenDetaches("mic") >= 1, "a failed output start detaches the IOProc")
         output.failStarts(false)
-        await until(limit: .seconds(10), "the retry plays") { reports.all == [.quiet, .playing] }
+        await until("the retry plays") { reports.all == [.quiet, .playing] }
         await listener.off()
     }
 
@@ -188,12 +188,12 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         output.failWatch(true)
         let listener = listener(keepLimit: .max)
         listener.start()
-        await until(limit: .seconds(10), "a failed watch retries") { hal.listenTries("mic").count >= 2 }
+        await until("a failed watch retries") { hal.listenTries("mic").count >= 2 }
         #expect(reports.all == [.quiet], "a failed watch is quiet")
         #expect(output.starts.isEmpty, "no unit starts after a failed watch")
         #expect(hal.listenDetaches("mic") >= 1, "a failed watch detaches the IOProc")
         output.failWatch(false)
-        await until(limit: .seconds(10), "the retry plays") { reports.all == [.quiet, .playing] }
+        await until("the retry plays") { reports.all == [.quiet, .playing] }
         await listener.off()
     }
 
@@ -233,7 +233,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         hal.failListen { _, _ in .undone(kAudioHardwareUnspecifiedError) }
         let listener = listener(retry: .milliseconds(1))
         listener.start()
-        await until(limit: .seconds(10), "64 kept appearances") { hal.listenTries("mic").count >= 64 }
+        await until("64 kept appearances") { hal.listenTries("mic").count >= 64 }
         // The counts run on the queue after the 64th try. Each try after the first needs a
         // scheduled retry, so 63 retries prove that no 65th try can come.
         #expect(
@@ -274,7 +274,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         listener.start()
         let input = try #require(await input(after: [.playing]))
         listener.post(.alive(false), from: input)
-        await until(limit: .seconds(10), "a lost device waits, then plays again") {
+        await until("a lost device waits, then plays again") {
             reports.all == [.playing, .quiet, .playing]
         }
         #expect(hal.listenTries("mic").count == 2, "the come back attaches again")

@@ -65,9 +65,7 @@ struct StudioPeaksSettleTests {
             await studio?.settle()
             _ = done.next()
         }
-        // A hang guard: 3 times the worst wait of a run that passed, 10.6 s (run test-pool-health,
-        // loops/s3loadb-2.log). The runs that failed stopped at the old 5 s limit: their waits are not full.
-        await until(limit: .seconds(32), "settle() did not return") { done.calls > 0 }
+        await until("settle() did not return") { done.calls > 0 }
 
         #expect(studio?.transport == .idle)
         #expect(!takeFiles(studio!).isEmpty, "the take finalized")
@@ -93,7 +91,7 @@ struct StudioPeaksSettleTests {
         }
         await blockGate.entered()
         try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Host") }
-        await until(limit: .seconds(10), "the autosave did not fail") { studio.saveError != nil }
+        await until("the autosave did not fail") { studio.saveError != nil }
         let before = blocks.calls
         let done = StepCounter()
 
@@ -105,7 +103,7 @@ struct StudioPeaksSettleTests {
         blockGate.open()
         try await Task.sleep(for: .milliseconds(300))
         saveGate.open()
-        await until(limit: .seconds(10), "settle() did not return") { done.calls > 0 }
+        await until("settle() did not return") { done.calls > 0 }
 
         #expect(blocks.calls == before)
         #expect(studio.saveError == nil)
@@ -126,9 +124,9 @@ struct StudioPeaksSettleTests {
             await studio.settle()
             _ = done.next()
         }
-        await until(limit: .seconds(10), "settle did not begin") { studio.settling }
+        await until("settle did not begin") { studio.settling }
         gate.open()
-        await until(limit: .seconds(10), "settle() did not return") { done.calls > 0 }
+        await until("settle() did not return") { done.calls > 0 }
         return (studio, blocks, done)
     }
 
@@ -242,7 +240,7 @@ struct StudioPeaksSettleTests {
             if blocks.calls == 2 { FullDiskTests.run(["detach", volume.path, "-force"]) }
         }
 
-        await until(limit: .seconds(30), "f1 is not unavailable") { studio.peaks["f1"] == .unavailable }
+        await until("f1 is not unavailable") { studio.peaks["f1"] == .unavailable }
         #expect(blocks.calls == 2)
         #expect(studio.missingMedia["f1"] == .unreadable)
     }

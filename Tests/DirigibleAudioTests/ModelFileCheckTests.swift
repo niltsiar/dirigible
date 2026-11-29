@@ -208,14 +208,16 @@ struct ModelFileCheckTests {
         let stop = StopFlag()
         let url = model
         async let result = Self.run(url, helper: helper) { stop.isSet }
-        let limit = ContinuousClock.now + .seconds(10)
+        var wait = BoundedWait("helperPID", "the helper writes its PID file")
+        defer { wait.end() }
         while !FileManager.default.fileExists(atPath: pidFile.path) {
-            guard ContinuousClock.now < limit else {
+            guard !wait.isPastBound else {
                 stop.set()
-                Issue.record("the helper wrote no PID file in 10 s")
+                wait.fail()
                 _ = await result
                 throw CancellationError()
             }
+            wait.report()
             try await Task.sleep(for: .milliseconds(10))
         }
         let pid = try #require(

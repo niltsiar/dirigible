@@ -203,7 +203,7 @@ import os
             if second { takeStudio.otherStudios = { [studio] } }
             let before = (studio.session, T.xml(package))
             let job = Self.job(studio, file)
-            await until(limit: .seconds(10), "the helper wrote its PID") {
+            await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
@@ -257,7 +257,7 @@ import os
             let takeStudio = second ? try await taking.open(hal) : studio
             if second { takeStudio.otherStudios = { [studio] } }
             let check = Task { await Self.check(studio, file) }
-            await until(limit: .seconds(10), "the helper wrote its PID") {
+            await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
@@ -360,7 +360,7 @@ import os
                 }
             }
 
-            await until(limit: .seconds(30), "the download stage") { !stages.all.isEmpty }
+            await until("the download stage") { !stages.all.isEmpty }
             #expect(stages.all == [.download(0)])
             loader.finish(throwing: URLError(.timedOut))
             #expect(await job.value == .transcription(.modelDownloadNoData(host: "huggingface.co")))

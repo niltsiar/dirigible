@@ -131,14 +131,13 @@ final class SyntheticInput: @unchecked Sendable {
         thread.start()
     }
 
-    /// Waits until the records of each `play` are sent, with a limit. It polls, so it does not
-    /// hold the main actor. The limit and its wall cap (3 x the limit) count as in `poll`. It is
-    /// 3 times the worst wait, 24.8 s (run test-pool-health, loops/s3q-12.log). It records the
-    /// attach misses of the threads in the test.
-    func wait(limit: Duration = .seconds(75)) async {
-        let watch = Stopwatch()
+    /// Waits until the records of each `play` are sent. It polls, so it does not hold the main
+    /// actor. At the hang bound it records a failure. It records the attach misses of the threads
+    /// in the test.
+    func wait() async {
+        var wait = BoundedWait("SyntheticInput.wait", "SyntheticInput \(uid) did not end")
         defer {
-            reportWait("SyntheticInput.wait", since: watch.start, "SyntheticInput \(uid)")
+            wait.end()
             let found = lock.withLock { () -> [String] in
                 defer { misses = [] }
                 return misses
@@ -146,10 +145,8 @@ final class SyntheticInput: @unchecked Sendable {
             for text in found { Issue.record(Comment(rawValue: text)) }
         }
         while isSending {
-            guard watch.elapsed < limit, watch.wall < limit * 3 else {
-                Issue.record("SyntheticInput \(uid) did not end in \(limit)")
-                return
-            }
+            guard !wait.isPastBound else { return wait.fail() }
+            wait.report()
             try? await Task.sleep(for: .milliseconds(5))
         }
     }

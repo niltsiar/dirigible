@@ -152,10 +152,10 @@ struct RecordStartStormTests {
         let watch = ContinuousClock.now
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
         let started = ContinuousClock.now - watch
-        await until(limit: busy, "the storm did not end") { done.withLock { $0 } }
-        await until(limit: busy, "t2 shows no lost state") { studio.liveTracks["t2"]?.state == .deviceLost }
+        await until("the storm did not end") { done.withLock { $0 } }
+        await until("t2 shows no lost state") { studio.liveTracks["t2"]?.state == .deviceLost }
         // The take records for 2 s after the start returns, so t1 has frames from after the storm.
-        await until(limit: busy, "the take did not record 1 s after the storm") {
+        await until("the take did not record 1 s after the storm") {
             ContinuousClock.now - watch >= started + .seconds(2)
         }
         let longest = heartbeat.stop()
@@ -189,7 +189,7 @@ struct RecordStartStormTests {
         Self.storm(count: 500, spacing: .milliseconds(2), done: done) { _ in
             Task { @MainActor in list.changed() }
         }
-        await until(limit: busy, "the storm did not end") { done.withLock { $0 } }
+        await until("the storm did not end") { done.withLock { $0 } }
         let longest = heartbeat.stop()
 
         print("R3 device-list storm: heartbeat longest \(longest), reads \(list.reads), late \(heartbeat.late)")
@@ -232,9 +232,9 @@ extension RecordStartStormTests {
         let watch = ContinuousClock.now
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
         let started = ContinuousClock.now - watch
-        await until(limit: busy, "the storm did not end") { done.withLock { $0 } }
+        await until("the storm did not end") { done.withLock { $0 } }
         // The take records for 2 s after the start returns, so t1 has frames from after the storm.
-        await until(limit: busy, "the take did not record 2 s after the start") {
+        await until("the take did not record 2 s after the start") {
             ContinuousClock.now - watch >= started + .seconds(2)
         }
         let stopWatch = ContinuousClock.now

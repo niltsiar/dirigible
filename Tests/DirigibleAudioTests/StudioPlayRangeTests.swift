@@ -39,10 +39,9 @@ struct StudioPlayRangeTests {
         #expect(out.allSatisfy { $0.allSatisfy { $0 == 0 } }, comment)
     }
 
-    /// Waits until the poll sees the end of the play. A hang guard: 3 times the worst wait of
-    /// `theEndOfTheMaterialStopsAtTheEnd`.
+    /// Waits until the poll sees the end of the play.
     func untilStopped(_ studio: Studio) async {
-        await until(limit: .seconds(19), "the play did not end") { studio.playback == .stopped }
+        await until("the play did not end") { studio.playback == .stopped }
     }
 
     /// The frame of the Player. A frame after T shows that the play has no end.
@@ -51,13 +50,8 @@ struct StudioPlayRangeTests {
     }
 
     /// Waits until an edit reaches the Player: the edit sends the session in a task.
-    func untilThePlayerEnds(at end: Frames, _ studio: Studio) async throws {
-        let clock = ContinuousClock()
-        let limit = clock.now + .seconds(10)
-        while await studio.play.player?.session.end != end, clock.now < limit {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(await studio.play.player?.session.end == end, "the edit reaches the Player")
+    func untilThePlayerEnds(at end: Frames, _ studio: Studio) async {
+        await untilHolds("the edit reaches the Player") { await studio.play.player?.session.end == end }
     }
 
     // MARK: C4, C9
@@ -124,7 +118,7 @@ struct StudioPlayRangeTests {
         if playing {
             await studio.perform(.playStop)
             _ = await studio.renderOffline(frames: 4800)
-            await until(limit: .seconds(19), "no poll after the render") { studio.playhead == 34_800 }
+            await until("no poll after the render") { studio.playhead == 34_800 }
         }
         let (start, feed) = (studio.playhead, studio.play.feed)
 
@@ -210,7 +204,7 @@ struct StudioPlayRangeTests {
         _ = await studio.renderOffline(frames: 4800)
 
         try studio.edit(ripple: false) { session throws(SessionError) in try session.trim("c1", to: 0..<40_000) }
-        try await untilThePlayerEnds(at: 40_000, studio)
+        await untilThePlayerEnds(at: 40_000, studio)
 
         _ = await studio.renderOffline(frames: 3 * 4800)
         await untilStopped(studio)
@@ -233,7 +227,7 @@ struct StudioPlayRangeTests {
             await studio.perform(.seek(.frame(30_000)))
         }
         try studio.undo()
-        try await untilThePlayerEnds(at: 96_000, studio)
+        await untilThePlayerEnds(at: 96_000, studio)
 
         let out = await studio.renderOffline(frames: 6 * 4800)
         expectMix(slice(out, 0..<20_000), try package.mix(30_000..<50_000), "the mix to the end")
@@ -374,7 +368,7 @@ struct StudioPlayRangeTests {
         #expect(studio.transport == .recording(take: 1) && studio.playhead == playhead)
         input.play(clock.run(seconds: 0.5))
         await input.wait()
-        await drained(hal, "mic", limit: .seconds(20))
+        await drained(hal, "mic")
         try await studio.stopRecording()
         let take = studio.session.track("t1")?.clips.first { $0.id != "c1" }
         #expect(take?.length == 48_000, "the take has the frames of both halves")

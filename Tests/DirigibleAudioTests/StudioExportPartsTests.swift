@@ -63,7 +63,7 @@ struct StudioExportPartsTests {
         let targets = Self.targets(studioB, b)
         #expect(targets.count == 10)
         let export = Self.startSet(studioB, b)
-        await until(limit: .seconds(30), "part 3 did not start") { studioB.exportFile?.number == 3 }
+        await until("part 3 did not start") { studioB.exportFile?.number == 3 }
         studioA.otherStudios = { [studioB] }
 
         let host = try await StudioExportTests().start(.startTake, studioA, a)
@@ -96,11 +96,11 @@ struct StudioExportPartsTests {
         let studioB = try await b.open(seam: ChunkSeam(pause: longChunk))
         let targets = Self.targets(studioB, b)
         let export = Self.startSet(studioB, b)
-        await until(limit: .seconds(30), "B made no temporary file") { (try? b.temporaryFiles())?.isEmpty == false }
+        await until("B made no temporary file") { (try? b.temporaryFiles())?.isEmpty == false }
         studioA.otherStudios = { [studioB] }
         folderB.value = b.package.folder.url
 
-        await until(limit: .seconds(30), "neither B nor the take ended") {
+        await until("neither B nor the take ended") {
             studioB.exportProgress == nil || studioA.transport != .recording(take: 1)
         }
 
@@ -121,7 +121,7 @@ struct StudioExportPartsTests {
         let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
         let targets = Self.targets(studio, fixture)
         let export = Self.startSet(studio, fixture)
-        await until(limit: .seconds(30), "part 2 did not start") { studio.exportFile?.number == 2 }
+        await until("part 2 did not start") { studio.exportFile?.number == 2 }
 
         studio.cancelExport()
 
@@ -139,7 +139,7 @@ struct StudioExportPartsTests {
         let fixture = try await Self.tenParts()
         let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
         let export = Self.startSet(studio, fixture)
-        await until(limit: .seconds(30), "part 2 did not start") { studio.exportFile?.number == 2 }
+        await until("part 2 did not start") { studio.exportFile?.number == 2 }
 
         await studio.settle()
 
@@ -157,7 +157,7 @@ struct StudioExportPartsTests {
         let fixture = try await Self.tenParts()
         let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
         let export = Self.startSet(studio, fixture)
-        await until(limit: .seconds(30), "the set did not start") { studio.exportFile != nil }
+        await until("the set did not start") { studio.exportFile != nil }
 
         await #expect(throws: StudioError.busy) {
             try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)

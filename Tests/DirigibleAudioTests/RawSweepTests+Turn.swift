@@ -112,7 +112,7 @@ extension RawSweepTests {
         try Self.deleteClips(studio)
         await saving.entered()
         hold.open()
-        await until(limit: .seconds(10), "the job does not wait for its turn") { studio.writesWaiting == 1 }
+        await until("the job does not wait for its turn") { studio.writesWaiting == 1 }
         try studio.undo()
         saving.open()
         await studio.rawSweep
@@ -145,7 +145,7 @@ extension RawSweepTests {
         let prune = Task { try await studio.removeUnusedFiles(scan) }
         await saving.entered()
         hold.open()
-        await until(limit: .seconds(10), "the job does not wait for its turn") { studio.writesWaiting == 1 }
+        await until("the job does not wait for its turn") { studio.writesWaiting == 1 }
         try studio.undo()
         saving.open()
         let report = try await prune.value
@@ -176,7 +176,7 @@ extension RawSweepTests {
         await saving.entered()
         try studio.undo()
         hold.open()
-        await until(limit: .seconds(10), "the job does not wait for its turn") { studio.writesWaiting == 2 }
+        await until("the job does not wait for its turn") { studio.writesWaiting == 2 }
         saving.open()
         await studio.rawSweep
 

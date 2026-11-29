@@ -53,13 +53,13 @@ struct DiskRuleTests {
             free.value = Self.margin + 72_000 - 1
             // A watcher tick, three hops, and the finalize: a full suite holds the main actor for
             // seconds at each hop. The silence watchdog (60 s) is longer than the limit.
-            await until(limit: .seconds(30), "the take did not stop") { studio.transport == .idle }
+            await until("the take did not stop") { studio.transport == .idle }
         } else {
             try await Task.sleep(for: .milliseconds(300))
             #expect(studio.transport == .recording(take: 1))
             // The transport bar value: 1 mono track, 72,000 WAV bytes (timeline-playback criterion 20).
             let left = Duration.seconds(Double(2_000_000_000 - Self.margin - 72_000) / 336_000)
-            await until(limit: .seconds(10), "no record time left") { studio.recordTimeLeft == left }
+            await until("no record time left") { studio.recordTimeLeft == left }
             try await studio.stopRecording()
             #expect(studio.recordTimeLeft == nil)
         }

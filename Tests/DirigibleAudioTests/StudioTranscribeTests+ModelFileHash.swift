@@ -26,7 +26,7 @@ import os
                 }
             }
 
-            await until(limit: .seconds(10), "the hash joins the read runs") { !studio.readRuns.isEmpty }
+            await until("the hash joins the read runs") { !studio.readRuns.isEmpty }
             studio.endReads(.take)
 
             #expect(await hash.value == .readYielded)
@@ -60,13 +60,13 @@ import os
                     return error
                 }
             }
-            await until(limit: .seconds(10), "the read blocks") { entered.withLock { $0 } }
+            await until("the read blocks") { entered.withLock { $0 } }
 
             let settle = Task {
                 await studio.settle()
                 settled.withLock { $0 = true }
             }
-            await until(limit: .seconds(5), "settle returns while the read blocks") { settled.withLock { $0 } }
+            await until("settle returns while the read blocks") { settled.withLock { $0 } }
             let returned = settled.withLock { $0 }
             gate.withLock { $0 = true }
             await settle.value

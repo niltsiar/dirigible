@@ -147,7 +147,7 @@ extension WhisperModelStoreTests {
         let loader = HeldLoader(Data(count: 2 << 20))
         let next = WhisperModelStore(folder: folder.url, load: loader.load)
         let download = Task { try await next.download(.tinyQ51, stop: { false }) }
-        await until(limit: .seconds(5), "chunk 1 of the second call is on disk") { fileSize(temporary) == 1 << 20 }
+        await until("chunk 1 of the second call is on disk") { fileSize(temporary) == 1 << 20 }
         loader.end()
         await #expect(throws: WhisperModelStoreError.checksumMismatch) { try await download.value }
         #expect(try fileNames(folder.url) == [])
@@ -200,7 +200,7 @@ extension WhisperModelStoreTests {
         let store = WhisperModelStore(folder: folder.url, load: loader.load)
 
         let download = Task { try await store.download(.tinyQ51, stop: { false }) }
-        await until(limit: .seconds(5), "the first chunk of the new bytes is on disk") {
+        await until("the first chunk of the new bytes is on disk") {
             (try? Data(contentsOf: temporary).prefix(1 << 20)) == fresh
         }
         let onDisk = try Data(contentsOf: temporary)
@@ -247,7 +247,7 @@ extension WhisperModelStoreTests {
 
         #expect(thrown.map { modelError($0, folder: models) } == .modelWrite(folder: models.path, errno: ENOSPC))
         #expect(try fileNames(models) == [])
-        await until(limit: .seconds(5), "the request ends after the write error") { loader.ended }
+        await until("the request ends after the write error") { loader.ended }
 
         let roomModels = room.appending(path: "Models")
         let oneChunk = WhisperModelStore(folder: roomModels) { _ in

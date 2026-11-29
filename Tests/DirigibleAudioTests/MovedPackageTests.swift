@@ -135,13 +135,13 @@ struct MovedPackageTests {
         await input.wait()
         hal.set("mic", id: nil)
         studio.writer("mic")?.post(.alive(false), from: hal.current("mic"))
-        await until(limit: .seconds(5), "t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
+        await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
         hal.set("mic", id: 1)
         studio.writer("mic")?.post(.devicesChanged, from: nil)
         clock.sampleTime = 0
         input.play(clock.run(seconds: 0.5))
         await input.wait()
-        await until(limit: .seconds(5), "t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
+        await until("t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
         try await studio.stopRecording()
 
         #expect(studio.lastTake?.end == .requested)

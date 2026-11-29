@@ -108,12 +108,9 @@ extension StudioPlaybackTests {
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setMarker(Marker(id: "m1", name: "A", position: 0, kind: .marker))
         }
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
-        while await studio.play.player?.session.markers.isEmpty != false, clock.now < end {
-            try await Task.sleep(for: .milliseconds(10))
+        await untilHolds("the edit reaches the Player") {
+            await studio.play.player?.session.markers.isEmpty == false
         }
-        #expect(await studio.play.player?.session.markers.isEmpty == false, "the edit reaches the Player")
         #expect(await playedGain(studio) == -6, "code gate 1: the Player keeps the dragged gain")
 
         studio.endPreview()

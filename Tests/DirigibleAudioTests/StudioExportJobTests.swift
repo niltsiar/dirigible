@@ -31,7 +31,7 @@ struct StudioExportJobTests {
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setGain(Gain(dB: -20)!, track: "t1")
         }
-        await until(limit: .seconds(10), "the edit was not saved") {
+        await until("the edit was not saved") {
             (try? Session(contentsOf: url))?.track("t1")?.gain == Gain(dB: -20)
         }
         gate.open()
@@ -45,7 +45,7 @@ struct StudioExportJobTests {
         let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until(limit: .seconds(10), "the export did not start") { studio.exportProgress != nil }
+        await until("the export did not start") { studio.exportProgress != nil }
 
         await studio.settle()
 
@@ -60,7 +60,7 @@ struct StudioExportJobTests {
         let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until(limit: .seconds(10), "the export did not start") { studio.exportProgress != nil }
+        await until("the export did not start") { studio.exportProgress != nil }
         await studio.settle()
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
@@ -163,7 +163,7 @@ struct StudioExportJobTests {
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         await gate.entered()
 
-        await until(limit: .seconds(10), "no progress showed") { (studio.exportProgress ?? 0) > 0 }
+        await until("no progress showed") { (studio.exportProgress ?? 0) > 0 }
 
         gate.open()
         _ = try await export.value
@@ -219,7 +219,7 @@ struct StudioExportJobTests {
         }
         await chunk.entered()
         let settle = Task { await studio.settle() }
-        await until(limit: .seconds(10), "settle did not begin") { studio.settling }
+        await until("settle did not begin") { studio.settling }
         chunk.open()
 
         #expect(await pair.value == StudioError.busy)

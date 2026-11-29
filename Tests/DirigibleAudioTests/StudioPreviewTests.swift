@@ -84,7 +84,7 @@ struct StudioPreviewTests {
 
         await studio.effectPreview.engine?.postConfigurationChange()
 
-        await until(limit: .seconds(17), "the output change did not stop the preview") {
+        await until("the output change did not stop the preview") {
             studio.effectPreviewState == .stopped
         }
         await studio.settle()
@@ -111,7 +111,7 @@ struct StudioPreviewTests {
         try #require(studio.effectPreviewState == .updating)
 
         await studio.effectPreview.engine?.postConfigurationChange()
-        await until(limit: .seconds(17), "the output change did not stop the preview") {
+        await until("the output change did not stop the preview") {
             studio.effectPreviewState == .stopped
         }
         gate.open()

@@ -165,10 +165,10 @@ struct ActiveRecordingsTests {
         return took
     }
 
-    /// Runs `set` on a dispatch thread and returns when it ends, or after the hang guard of 10 s.
+    /// Runs `set` on a dispatch thread and returns when it ends.
     func setOffMain(active: Bool) async {
         let took = startSet(active: active)
-        await until(limit: .seconds(10), "the set ended") { took.withLock { $0 } != nil }
+        await until("the set ended") { took.withLock { $0 } != nil }
     }
 
     /// What `holdDuringSet` saw while it held the lock of another process.
@@ -210,7 +210,7 @@ struct ActiveRecordingsTests {
         #expect(!hold.endedWhileHeld, "the set waits while another process holds the lock")
         #expect(hold.listWhileHeld == [other], "the list is unchanged while the lock is held")
 
-        await until(limit: .seconds(10), "the set ended after the release") { hold.ended.withLock { $0 } }
+        await until("the set ended after the release") { hold.ended.withLock { $0 } }
         #expect(try onDisk() == [other, entry])
     }
 
@@ -219,7 +219,7 @@ struct ActiveRecordingsTests {
         let hold = await holdDuringSet(writing: [other, written])
         try #require(hold.took, "the test holds the lock")
 
-        await until(limit: .seconds(10), "the set ended") { hold.ended.withLock { $0 } }
+        await until("the set ended") { hold.ended.withLock { $0 } }
         #expect(try onDisk() == [other, written, entry])
     }
 
@@ -234,7 +234,7 @@ struct ActiveRecordingsTests {
     }
 
     /// C4b: a set with no change takes no lock and makes no lock file, and a set with a change
-    /// leaves the lock free. Each wait has the hang guard of 10 s.
+    /// leaves the lock free.
     @Test func aSetWithNoChangeTakesNoLock() async throws {
         func probe() -> Bool {
             let descriptor = open(lockPath, O_RDWR | O_CREAT | O_CLOEXEC | O_EXLOCK | O_NONBLOCK, 0o644)
@@ -253,7 +253,7 @@ struct ActiveRecordingsTests {
         defer { close(held) }
         let took = startSet(active: false)
 
-        await until(limit: .seconds(10), "the set with no change ended") { took.withLock { $0 } != nil }
+        await until("the set with no change ended") { took.withLock { $0 } != nil }
         let waited = try #require(took.withLock { $0 })
         #expect(waited < .milliseconds(500), "the set with no change waited \(waited)")
     }
@@ -266,7 +266,7 @@ struct ActiveRecordingsTests {
         let first = startSet()
         let second = startSet(packageIdentity(folder.url.appending(path: "Second.dirigible")))
 
-        await until(limit: .seconds(10), "both sets ended") {
+        await until("both sets ended") {
             first.withLock { $0 } != nil && second.withLock { $0 } != nil
         }
         for took in [first, second] {
@@ -280,7 +280,7 @@ struct ActiveRecordingsTests {
         defer { close(held) }
         let took = startSet()
 
-        await until(limit: .seconds(10), "the set ended with the lock still held") { took.withLock { $0 } != nil }
+        await until("the set ended with the lock still held") { took.withLock { $0 } != nil }
         let waited = try #require(took.withLock { $0 })
         #expect(waited >= .milliseconds(900), "the set waited \(waited)")
         #expect(try onDisk() == [other, entry], "the set wrote with no file lock")

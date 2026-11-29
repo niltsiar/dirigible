@@ -60,8 +60,7 @@ struct SegmentBreakTests {
         _ = try await studio.startTake(armed: ["t1"], devices: [mic], playhead: 0, hostTimeNanos: takeStart)
         let input = SyntheticInput(hal, "mic")
         input.play(records)
-        // The slow suite writes 1.4 GB at the same time, so the 24 flushes of a 120 s take are
-        // slow. The default limit (75 s) is 3 times the worst wait of all callers.
+        // The slow suite writes 1.4 GB at the same time, so the 24 flushes of a 120 s take are slow.
         await input.wait()
         try await studio.stopRecording()
         #expect(studio.takeError == nil)

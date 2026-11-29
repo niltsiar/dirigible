@@ -114,7 +114,7 @@ struct StudioPasteTests {
         await hold.entered()
         studioA.otherStudios = { [q] }
         let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until(limit: .seconds(10), "the take did not start") { studioA.transport == .recording(take: 1) }
+        await until("the take did not start") { studioA.transport == .recording(take: 1) }
         hold.open()
 
         await #expect(throws: StudioError.pasteYielded(source: "Mix")) { try await second.value }

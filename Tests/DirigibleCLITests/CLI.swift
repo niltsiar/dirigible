@@ -13,8 +13,8 @@ struct CLIResult: Equatable {
 }
 
 /// Runs the `dirigible` binary that `swift test` builds next to the test bundle. stdout and
-/// stderr go to files, not pipes, so a large output cannot block the child process. A run over
-/// 30 s (the default `limit` of the shell form) is stopped and fails the test, so a hang cannot stop the suite.
+/// stderr go to files, not pipes, so a large output cannot block the child process. A child that
+/// runs to the hang bound (`waitBound`) is ended and fails the test, so a hang cannot stop the suite.
 func dirigible(_ arguments: String...) async throws -> CLIResult { try await dirigible(arguments) }
 
 /// With `input`, the child reads that file on stdin. With `socket`, `dirigible mcp` connects to
@@ -61,23 +61,23 @@ func childProcess(
 /// Runs `/bin/sh -c script` with `arguments` as `$0`, `$1`, and so on, for example to set a
 /// resource limit before an `exec` of the binary. The child takes a slot of `slots`.
 func dirigible(
-    shell script: String, _ arguments: String..., slots: Slots = .shared, limit: Duration = .seconds(30)
+    shell script: String, _ arguments: String..., slots: Slots = .shared
 ) async throws -> CLIResult {
-    try await dirigible(shell: script, arguments: arguments, slots: slots, limit: limit)
+    try await dirigible(shell: script, arguments: arguments, slots: slots)
 }
 
 func dirigible(
-    shell script: String, arguments: [String], slots: Slots = .shared, limit: Duration = .seconds(30)
+    shell script: String, arguments: [String], slots: Slots = .shared
 ) async throws -> CLIResult {
-    try await run(URL(filePath: "/bin/sh"), ["-c", script] + arguments, slots: slots, limit: limit)
+    try await run(URL(filePath: "/bin/sh"), ["-c", script] + arguments, slots: slots)
 }
 
-/// Runs `executable` through `launch`. A run over `limit` records an issue, so a hang cannot stop
-/// the suite. A child that a signal ends records an issue, because its status alone looks like an
-/// exit code.
+/// Runs `executable` through `launch`. A child that runs to the hang bound records an issue, so a
+/// hang cannot stop the suite. A child that a signal ends records an issue, because its status
+/// alone looks like an exit code.
 private func run(
     _ executable: URL, _ arguments: [String], input: URL? = nil, socket: URL? = nil, logs: URL? = nil,
-    directory: URL? = nil, favorites: URL? = nil, slots: Slots = .shared, limit: Duration = .seconds(30)
+    directory: URL? = nil, favorites: URL? = nil, slots: Slots = .shared
 ) async throws -> CLIResult {
     let folder = TestTemp.root.appending(path: "dirigible-run-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -89,12 +89,9 @@ private func run(
 
     let process = childProcess(executable, arguments, in: folder, socket: socket, logs: logs, favorites: favorites)
     if let directory { process.currentDirectoryURL = directory }
-    let end = try await launch(process, input: input, output: output, errors: errors, slots: slots, limit: limit)
-    let command = "\(executable.path) \(arguments.joined(separator: " "))"
-    if end.timedOut {
-        Issue.record("\(command) ran for more than \(limit.components.seconds) s")
-    } else if end.signaled {
-        Issue.record("\(command) ended by signal \(end.status)")
+    let end = try await launch(process, input: input, output: output, errors: errors, slots: slots)
+    if end.signaled, !end.timedOut {
+        Issue.record("\(executable.path) \(arguments.joined(separator: " ")) ended by signal \(end.status)")
     }
     return CLIResult(
         status: end.status,
@@ -102,8 +99,8 @@ private func run(
         stderr: String(decoding: try Data(contentsOf: errors), as: UTF8.self), signaled: end.signaled)
 }
 
-/// The end of a child of `launch`: the exit status or the signal number, and whether the limit
-/// stopped it.
+/// The end of a child of `launch`: the exit status or the signal number, and whether the limit or
+/// the hang bound stopped it.
 struct ChildEnd {
     var status: Int32
     var signaled: Bool
@@ -112,22 +109,42 @@ struct ChildEnd {
 
 private let launcher = DispatchQueue(label: "dirigible-tests.child-launch", attributes: .concurrent)
 
+/// The time between SIGTERM and SIGKILL of a child that the limit or the hang bound ends.
+private let killGrace = Duration.seconds(5)
+
 /// Takes a slot of `slots`, starts `process` with `input` on stdin and stdout and stderr in the
-/// files `output` and `errors` (nil: the stderr of the test process), and waits for its end. At
-/// `limit` the child gets SIGTERM. The open, the spawn, and the close of the streams can block in
-/// the kernel for seconds while other children start, so they run on dispatch threads, never on a
-/// thread of the concurrency pool: a blocked pool delays each `await` of the test process.
+/// files `output` and `errors` (nil: the stderr of the test process), and waits for its end. With no
+/// `limit`, the child is a wait of the test: it writes a WAIT line while it runs, and at the hang
+/// bound it records `<command> ends (hang bound <bound>)`. At the limit or the bound, the child
+/// gets SIGTERM, and SIGKILL after `killGrace`, so it leaves no process behind. The open, the
+/// spawn, and the close of the streams can block in the kernel for seconds while other children
+/// start, so they run on dispatch threads, never on a thread of the concurrency pool: a blocked
+/// pool delays each `await` of the test process.
 func launch(
-    _ process: Process, input: URL? = nil, output: URL, errors: URL?, slots: Slots = .shared, limit: Duration
+    _ process: Process, input: URL? = nil, output: URL, errors: URL?, slots: Slots = .shared,
+    limit: Duration? = nil
 ) async throws -> ChildEnd {
     // Take the slot before the limit task: the limit must not stop a child that has not started.
     await slots.started()
     let child = Child(process)
     let stopped = OSAllocatedUnfairLock(initialState: false)
+    let command = ([process.executableURL?.path ?? ""] + (process.arguments ?? [])).joined(separator: " ")
     let watch = Task {
-        try await Task.sleep(for: limit)
+        if let limit {
+            try await Task.sleep(for: limit)
+        } else {
+            var wait = BoundedWait("child", "\(command) ends")
+            defer { wait.end() }
+            while !wait.isPastBound {
+                wait.report()
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            wait.fail()
+        }
         stopped.withLock { $0 = true }
         child.terminate()
+        try await Task.sleep(for: killGrace)
+        child.kill()
     }
     defer { watch.cancel() }
     // The handler is set before the spawn, so a child that exits at once still resumes the
@@ -173,6 +190,8 @@ final class Child: @unchecked Sendable {
     /// `terminate()` raises on a child that did not start, so `launch` checks the limit again after
     /// the spawn.
     func terminate() { if process.isRunning { process.terminate() } }
+
+    func kill() { if process.isRunning { Foundation.kill(process.processIdentifier, SIGKILL) } }
 
     func closeStreams() {
         for handle in streams.withLock({ $0 }) { try? handle.close() }
@@ -238,11 +257,12 @@ final class Slots: Sendable {
     }
 }
 
-/// Sends `signal` to `pid` when `ready` turns true, and returns true; returns false after `limit`.
-/// A watch of the entries of `folder` checks `ready` on a dispatch queue at each change, so the
-/// signal comes in its window also when other tests hold each thread of the concurrency pool.
+/// Sends `signal` to `pid` when `ready` turns true, and returns true; returns false after the
+/// failure of the wait at the hang bound, with `message`. A watch of the entries of `folder` checks
+/// `ready` on a dispatch queue at each change, so the signal comes in its window also when other
+/// tests hold each thread of the concurrency pool.
 func send(
-    _ signal: Int32, to pid: pid_t, watching folder: URL, limit: Duration, when ready: @escaping @Sendable () -> Bool
+    _ signal: Int32, to pid: pid_t, watching folder: URL, message: String, when ready: @escaping @Sendable () -> Bool
 ) async throws -> Bool {
     let descriptor = open(folder.path, O_EVTONLY)
     try #require(descriptor >= 0, "cannot watch \(folder.path)")
@@ -259,9 +279,18 @@ func send(
     source.activate()
     queue.async(execute: check)
     defer { source.cancel() }
-    let end = ContinuousClock.now + limit
-    while !sent.withLock({ $0 }), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
-    return sent.withLock { $0 }
+    return await untilHolds(message, helper: "send") { sent.withLock { $0 } }
+}
+
+/// Waits for the child `pid` of the test process to end and stores its wait status. Returns true
+/// when it ended, false after the failure of the wait at the hang bound, with `message`.
+func waitForExit(_ pid: pid_t, _ status: inout Int32, _ message: String) async -> Bool {
+    var finished: pid_t = 0
+    await untilHolds(message, helper: "waitForExit") {
+        finished = waitpid(pid, &status, WNOHANG)
+        return finished != 0
+    }
+    return finished == pid
 }
 
 /// Writes `digit` over byte 7 of the file at `url`: the version digit of a sidecar or anchor

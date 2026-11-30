@@ -366,21 +366,12 @@ struct MatchVoiceCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
-        let end = ContinuousClock.now + .seconds(60)
-        while (try? String(contentsOf: stderr, encoding: .utf8)) != "hold\n", ContinuousClock.now < end {
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        try #require(try String(contentsOf: stderr, encoding: .utf8) == "hold\n", "the command did not hold in 60 s")
+        guard await untilHolds("the command holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
+        else { return }
 
         kill(pid, SIGINT)
-        let stop = ContinuousClock.now + .seconds(60)
-        var finished = waitpid(pid, &status, WNOHANG)
-        while finished == 0, ContinuousClock.now < stop {
-            try await Task.sleep(for: .milliseconds(1))
-            finished = waitpid(pid, &status, WNOHANG)
-        }
+        guard await waitForExit(pid, &status, "the match stops") else { return }
 
-        try #require(finished == pid, "the command did not end in 60 s")
         #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
         #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted match printed")
         #expect(try package.xml() == before.0, "an interrupted match changed session.xml")

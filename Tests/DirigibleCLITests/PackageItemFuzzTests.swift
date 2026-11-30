@@ -5,7 +5,7 @@ import Testing
 @testable import DirigibleCore
 
 /// C18, C19, C14: one item of each kind at one path of a package copy. Each pair runs once, in a
-/// seeded order, in a `dirigible` child with a limit of 10 s, and gives the exit of the tables of
+/// seeded order, in a `dirigible` child that the hang bound ends, and gives the exit of the tables of
 /// `cases-cli.md` (decision 0003 item rules), never a signal and never a wait on a FIFO. Nothing in
 /// `Elsewhere/`, where the link targets are, changes. Cells of the backlog items 1787 and 1788
 /// expect the present behavior.
@@ -135,7 +135,7 @@ struct PackageItemFuzzTests {
             }
             let arguments = item.arguments.map { $0.replacing("@PKG@", with: package.path) }
             let result = try await dirigible(
-                shell: #"exec "$0" "$@""#, arguments: [dirigibleBinary.path] + arguments, limit: .seconds(10))
+                shell: #"exec "$0" "$@""#, arguments: [dirigibleBinary.path] + arguments)
             for path in item.modes.keys { chmod(package.appending(path: path).path, 0o755) }
             let after = try PackageSnapshot(of: package)
             if try PackageSnapshot(of: elsewhere) != outside { problems.append("Elsewhere changed") }

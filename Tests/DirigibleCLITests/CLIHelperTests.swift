@@ -12,13 +12,11 @@ import os
 struct CLIHelperTests {
     /// As many children as the pool is wide wait for a release file. The test writes the file only
     /// after every child started. A helper that holds a pool thread for each child leaves no
-    /// thread for this test, so the children end at the limit of the helper.
+    /// thread for this test, so the children end at the hang bound of the helper.
     @Test func manyChildrenHoldNoPoolThread() async throws {
         let count = ProcessInfo.processInfo.activeProcessorCount
         let statuses = try await holdChildren(count, Slots(bound: count)) { started in
-            if try await !poll(until: .now + .seconds(20), { started() == count }) {
-                Issue.record("not every child started: \(started()) of \(count)")
-            }
+            await untilHolds("every child starts") { started() == count }
         }
         #expect(statuses == Array(repeating: 0, count: count))
     }
@@ -29,14 +27,9 @@ struct CLIHelperTests {
         let bound = ProcessInfo.processInfo.activeProcessorCount
         let slots = Slots(bound: bound)
         let statuses = try await holdChildren(bound + 2, slots) { started in
-            guard try await poll(until: .now + .seconds(20), { started() >= bound }) else {
-                Issue.record("not every slot was taken: \(started()) of \(bound)")
-                return
-            }
-            guard try await poll(until: .now + .seconds(20), { slots.waiting == 2 }) else {
-                Issue.record("no child waited for a slot: \(slots.waiting) of 2")
-                return
-            }
+            guard await untilHolds("every slot is taken", { started() >= bound }),
+                await untilHolds("two children wait for a slot", { slots.waiting == 2 })
+            else { return }
             #expect(slots.peak == bound)
             #expect(started() == bound)
         }
@@ -55,12 +48,11 @@ struct CLIHelperTests {
             slots.ended()
         }
         async let last: Void = Slots.$waitsLast.withValue(true) { await take("last") }
-        let lastWaits = try await poll(until: .now + .seconds(20)) { slots.waiting == 1 }
+        await untilHolds("the last child waits") { slots.waiting == 1 }
         async let first: Void = take("first")
-        let bothWait = try await poll(until: .now + .seconds(20)) { slots.waiting == 2 }
+        await untilHolds("both children wait") { slots.waiting == 2 }
         slots.ended()
         _ = await (last, first)
-        #expect(lastWaits && bothWait, "the two children did not both wait: \(slots.waiting)")
         #expect(order.withLock { $0 } == ["first", "last"])
     }
 
@@ -126,6 +118,49 @@ struct CLIHelperTests {
             ])
     }
 
+    /// A child past the hang bound gets SIGTERM, and the wait records its command with the bound.
+    @Test func aChildPastTheHangBoundIsEnded() async throws {
+        let end = try await endedAtTheBound("exec sleep 30")
+
+        #expect(end.timedOut && end.signaled && end.status == SIGTERM, "\(end)")
+    }
+
+    /// A child that ignores SIGTERM gets SIGKILL after the grace time, so a hung child that traps
+    /// the signal leaves no process behind.
+    @Test func aChildThatIgnoresTermIsKilledAtTheBound() async throws {
+        let end = try await endedAtTheBound("trap '' TERM; exec sleep 30")
+
+        #expect(end.timedOut && end.signaled && end.status == SIGKILL, "\(end)")
+    }
+
+    /// An open child writes its WAIT line with the test name while it runs.
+    @Test func anOpenChildWritesItsWaitLine() async throws {
+        let folder = try newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let release = folder.appending(path: "release")
+        let lines = OSAllocatedUnfairLock(initialState: [String]())
+        defer { FileManager.default.createFile(atPath: release.path, contents: nil) }
+
+        let status: Int32? = await WaitSettings.$bound.withValue(.seconds(10)) {
+            await WaitSettings.$reportAge.withValue(.seconds(1)) {
+                await WaitSettings.$sink.withValue({ line in lines.withLock { $0.append(line) } }) {
+                    async let result = dirigible(shell: "while [ ! -e \"$0\" ]; do sleep 0.05; done", release.path)
+                    await untilHolds("the child writes its WAIT line") {
+                        lines.withLock { lines in
+                            lines.contains {
+                                $0.hasPrefix("anOpenChildWritesItsWaitLine() WAIT child ") && $0.hasSuffix(" ends")
+                            }
+                        }
+                    }
+                    FileManager.default.createFile(atPath: release.path, contents: nil)
+                    return try? await result.status
+                }
+            }
+        }
+
+        #expect(status == 0)
+    }
+
     /// A child that exits before the helper waits still wakes the helper: a lost wake-up would
     /// hang the run.
     @Test func aChildThatExitsAtOnceWakesTheHelper() async throws {
@@ -149,6 +184,31 @@ struct CLIHelperTests {
         #expect(folder.hasPrefix(temporary + "/dirigible-run-"), "the child ran in \(folder)")
         #expect(folder != working)
     }
+}
+
+private func newFolder() throws -> URL {
+    let folder = TestTemp.root.appending(path: "CLIHelperTests-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
+/// Runs `/bin/sh -c script` through `launch` at a hang bound of 3 s, and expects the one issue of
+/// the wait at the bound. The bound is long enough for the shell to start under load.
+private func endedAtTheBound(_ script: String) async throws -> ChildEnd {
+    let folder = try newFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let output = folder.appending(path: "stdout")
+    FileManager.default.createFile(atPath: output.path, contents: nil)
+    let process = childProcess(URL(filePath: "/bin/sh"), ["-c", script], in: folder)
+    var end: ChildEnd?
+    await WaitSettings.$bound.withValue(.seconds(3)) {
+        await withKnownIssue {
+            end = try? await launch(process, output: output, errors: nil)
+        } matching: { issue in
+            issue.description.contains(" ends (hang bound 3.0 seconds)")
+        }
+    }
+    return try #require(end)
 }
 
 /// The path of `path` with each symbolic link resolved, from `realpath(3)`. The path must exist.
@@ -190,13 +250,4 @@ private func holdChildren(
         }
         return try await group.reduce(into: []) { $0.append($1) }
     }
-}
-
-/// Checks `condition` every 10 ms until it is true or `end` passes. Returns the last value.
-private func poll(until end: ContinuousClock.Instant, _ condition: () -> Bool) async throws -> Bool {
-    while !condition() {
-        guard ContinuousClock.now < end else { return false }
-        try await Task.sleep(for: .milliseconds(10))
-    }
-    return true
 }

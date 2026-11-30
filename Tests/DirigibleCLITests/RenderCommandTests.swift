@@ -163,15 +163,11 @@ struct RenderCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
-        let end = ContinuousClock.now + .seconds(20)
-        while try temporaryFiles().isEmpty, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(1)) }
-        try #require(try !temporaryFiles().isEmpty, "the render wrote no temporary file in 20 s")
+        guard await untilHolds("the render writes a temporary file", { (try? temporaryFiles())?.isEmpty == false })
+        else { return }
 
         kill(pid, SIGINT)
-        let stop = ContinuousClock.now + .seconds(20)
-        while waitpid(pid, &status, WNOHANG) == 0, ContinuousClock.now < stop {
-            try await Task.sleep(for: .milliseconds(1))
-        }
+        guard await waitForExit(pid, &status, "the render stops") else { return }
 
         #expect(try temporaryFiles() == [])
         #expect(!FileManager.default.fileExists(atPath: out.path))
@@ -219,15 +215,10 @@ struct RenderCommandTests {
 
         var status: Int32 = 0
         var usage = rusage()
-        let end = ContinuousClock.now + .seconds(120)
-        while wait4(pid, &status, WNOHANG, &usage) == 0 {
-            guard ContinuousClock.now < end else {
-                kill(pid, SIGKILL)
-                _ = wait4(pid, &status, 0, &usage)
-                Issue.record("The render ran for more than 120 s")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
+        guard await untilHolds("the render ends", { wait4(pid, &status, WNOHANG, &usage) != 0 }) else {
+            kill(pid, SIGKILL)
+            _ = wait4(pid, &status, 0, &usage)
+            return
         }
 
         #expect(status == 0)

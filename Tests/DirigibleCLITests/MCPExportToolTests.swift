@@ -356,10 +356,8 @@ extension MCPExportToolTests {
 
 /// Starts `dirigible mcp` with a pipe on stdin and writes `call`. At the first progress line on
 /// stdout it writes `cancel` and `then`, and closes stdin. Gives the stdout lines after the exit.
-/// Each wait has the 30 s limit of a CLI child.
-func mcpCancelOverPipe(_ call: String, cancel: String, then next: String, limit: Duration = .seconds(30))
-    async throws -> [String]
-{
+/// Each wait fails at the hang bound.
+func mcpCancelOverPipe(_ call: String, cancel: String, then next: String) async throws -> [String] {
     let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -374,19 +372,13 @@ func mcpCancelOverPipe(_ call: String, cancel: String, then next: String, limit:
     try process.run()
     defer { if process.isRunning { process.terminate() } }
     stdin.fileHandleForWriting.write(Data((call + "\n").utf8))
-    let clock = ContinuousClock()
-    let deadline = clock.now + limit
-    var text = ""
-    while !text.contains("notifications/progress"), process.isRunning, clock.now < deadline {
-        try await Task.sleep(for: .milliseconds(20))
-        text = String(decoding: try Data(contentsOf: output), as: UTF8.self)
+    func stdoutText() -> String { String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self) }
+    await untilHolds("the export writes a progress line") {
+        stdoutText().contains("notifications/progress") || !process.isRunning
     }
     // A write to a pipe with no reader would end the test process.
     if process.isRunning { stdin.fileHandleForWriting.write(Data((cancel + "\n" + next + "\n").utf8)) }
     try stdin.fileHandleForWriting.close()
-    let exitDeadline = clock.now + limit
-    while process.isRunning, clock.now < exitDeadline { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(!process.isRunning, "dirigible mcp did not exit")
-    text = String(decoding: try Data(contentsOf: output), as: UTF8.self)
-    return text.split(separator: "\n").map(String.init)
+    await untilHolds("dirigible mcp exits") { !process.isRunning }
+    return stdoutText().split(separator: "\n").map(String.init)
 }

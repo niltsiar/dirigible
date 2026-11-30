@@ -64,8 +64,7 @@ struct PackageRefusalCommandTests {
         let xml = try package.xml()
 
         let result = try await dirigible(
-            shell: #"exec "$0" "$@""#, dirigibleBinary.path, "marker", "set", package.path, "--name", "X", "--at", "0",
-            limit: .seconds(10))
+            shell: #"exec "$0" "$@""#, dirigibleBinary.path, "marker", "set", package.path, "--name", "X", "--at", "0")
 
         #expect(result == CLIResult(status: 2, stdout: "", stderr: unsafeLockText(package)))
         #expect(try package.xml() == xml)
@@ -79,7 +78,7 @@ struct PackageRefusalCommandTests {
         try #require(unlink(wav) == 0 && mkfifo(wav, 0o644) == 0)
 
         let result = try await dirigible(
-            shell: #"exec "$0" "$@""#, dirigibleBinary.path, "info", package.path, limit: .seconds(10))
+            shell: #"exec "$0" "$@""#, dirigibleBinary.path, "info", package.path)
 
         #expect(
             result

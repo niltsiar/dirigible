@@ -232,18 +232,20 @@ struct RecordTests {
     }
 
     /// Records without valid times never restart the watchdog, so the device is lost and the
-    /// track has no clip: exit 5 in the CLI. Control: valid times give no gap.
+    /// track has no clip: exit 5 in the CLI. Control: valid times give no gap. The control has a
+    /// silence limit of 10 s, far above the stall of a producer on a loaded Mac, and records 12 s,
+    /// so a watchdog that does not restart its clock at each valid record loses the device.
     @Test(arguments: [false, true])
     func recordsWithoutValidTimesAreAGapWithNoClip(invalid: Bool) async throws {
         let hal = TestHAL([mic])
-        let studio = try await studio(hal, silenceLimit: .milliseconds(300))
+        let studio = try await studio(hal, silenceLimit: invalid ? .milliseconds(300) : .seconds(10))
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock(hostNanos: Double(takeStart) + 100_000_000)
         // Longer than the 40 s limit of `wait`: the detach at the stop ends the sends, so a stop
         // that a busy suite holds is never a device with no records.
         input.play(clock.run(seconds: 60), pace: .realTime, flags: invalid ? [] : validTimes, takeStartIn: url)
 
-        let result = try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(1))
+        let result = try await studio.record(armed: ["t1"], playhead: 0, for: invalid ? .seconds(1) : .seconds(12))
         await input.wait()
 
         #expect(result.gaps == (invalid ? ["t1": .deviceLost] : [:]))

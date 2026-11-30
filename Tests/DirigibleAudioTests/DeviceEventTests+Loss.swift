@@ -29,18 +29,19 @@ extension DeviceEventTests {
         #expect(log.states(arm: 1).starts(with: [.recording, .deviceLost, .recording]))
     }
 
-    /// Control of the watchdog: records with no pause keep the device, also when `finish()`
-    /// comes late. The producer sends for 600 s, longer than any wait of the test, and the detach
-    /// of `finish()` stops it. The watchdog reads the wall clock, and a loaded Mac can hold the
-    /// producer for more than 1 s, so the silence limit is the hang bound.
+    /// Control of the watchdog: records with no pause keep the device, also when `finish()` comes
+    /// late. The silence limit is 10 s, far above the stall of a producer on a loaded Mac (1.5 s lost
+    /// the device at a limit of 1 s), and the test runs 12 s, so a watchdog that does not restart
+    /// its clock at each record loses the device. The producer sends for 600 s, and the detach of
+    /// `finish()` stops it.
     @Test func aDeviceWithNoPauseKeepsItsFirstAttach() async throws {
         let hal = TestHAL([mic])
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock()
         input.play(run(&clock, 600), pace: .realTime)
-        let writer = writer(mic, hal, silenceLimit: waitBound)
+        let writer = writer(mic, hal, silenceLimit: .seconds(10))
 
-        try await Task.sleep(for: .seconds(3))
+        try await Task.sleep(for: .seconds(12))
         let gaps = await writer.finish()
         await input.wait()
 

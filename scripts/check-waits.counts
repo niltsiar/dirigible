@@ -1,6 +1,6 @@
 # The caps of the wall-clock count gate of scripts/check-waits.sh. The first line that is no comment is `mode warn` or `mode fail`. A cap line is <path><TAB><cap><TAB><reason>.
 mode warn
-Tests/DirigibleCLITests/CLI.swift	3	launch polls the hang bound of a child every 250 ms for its WAIT line, sleeps the limit of a fuzz child, and sleeps the grace between SIGTERM and SIGKILL
+Tests/DirigibleCLITests/CLI.swift	3	launch polls the hang bound of a child every 250 ms for its WAIT line, sleeps the limit of a child, and sleeps the grace between SIGTERM and SIGKILL
 Sources/DirigibleMCP/RideWork.swift	1	The DEBUG hold of interruptWritesNothing waits for the interrupt of the child
 Tests/DirigibleTests/SessionIndexBenchmark.swift	12	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
 Tests/DirigibleTests/SessionIndexEditBenchmark.swift	9	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
@@ -8,7 +8,7 @@ Tests/DirigibleTests/SessionIndexEditBenchmark+Edits.swift	1	A bench sleeps one 
 Tests/DirigibleTests/Waits.swift	5	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
 Tests/DirigibleTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line
 Tests/DirigibleAudioTests/Waits.swift	6	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
-Tests/DirigibleAudioTests/SyntheticInputTests.swift	1	The stop test sends 2 s of records at real-time pace, so the producer outlasts the old 1 s limit of the stop
+Tests/DirigibleAudioTests/SyntheticInputTests.swift	1	The stop test sends 2 s of records at real-time pace, so the producer outlasts 1 s
 Tests/DirigibleAudioTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line
 Tests/DirigibleCLITests/Waits.swift	6	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
 Tests/DirigibleCLITests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line

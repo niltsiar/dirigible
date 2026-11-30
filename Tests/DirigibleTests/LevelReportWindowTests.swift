@@ -162,12 +162,13 @@ extension AutoLevelWindowTests {
         buffer.frameLength = 48_000
         try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
         app.chooseImport = { _, done in done(source) }
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
+        defer { hold.open() }
         let entered = LockedFlag()
         studio.environment.importStep = {
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         model.run(TimelineCommand.importAudio)
         await until("the import holds") { entered.value }
@@ -178,7 +179,7 @@ extension AutoLevelWindowTests {
         let same = studio.session == before
         #expect(same && model.alert == nil, "busy studio: the session changed or an alert")
         #expect(model.levelReport == nil, "busy studio: \(String(describing: model.levelReport))")
-        hold.signal()
+        hold.open()
         await until("the import ends") { model.importJob == nil }
         #expect(levelBanner(model) == nil, "busy studio: the old banner shows")
         await model.close()

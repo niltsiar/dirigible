@@ -123,6 +123,7 @@ import os
             model.idleRecordTimeLeft != nil && chrome.recordTimeReads == chrome.recordTimeReadsStarted
         }
         let gate = AsyncGate()
+        defer { gate.open() }
         var calls = 0
         chrome.readRecordTime = { _ in
             calls += 1

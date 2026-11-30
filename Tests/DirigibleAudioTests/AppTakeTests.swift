@@ -179,7 +179,8 @@ struct AppTakeTests {
         let segment = url.appending(path: "Capture/take1-1-1.caf").path
         await until("no record") { FileManager.default.fileExists(atPath: segment) }
         try await Task.sleep(for: .milliseconds(500))
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         hal.holdNextDetach(in: gate)
         let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
         // The stop host is read in the job of the stop, so a main-actor hold before it does not

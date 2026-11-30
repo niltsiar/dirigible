@@ -197,6 +197,7 @@ import Testing
         model.alert = nil
         try mute(false, missing, in: studio)
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeMediaCheck = { await gate.wait() }
         let check = Task { await model.exportStems() }
         await gate.entered()

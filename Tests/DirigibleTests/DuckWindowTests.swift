@@ -43,6 +43,7 @@ import Testing
         #expect(model.isOn(.duck), "a clip and an idle studio: the item is off")
 
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let leveling = Task { await model.level(.eachClip) }
         await gate.entered()

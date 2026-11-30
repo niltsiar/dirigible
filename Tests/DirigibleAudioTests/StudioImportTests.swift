@@ -97,7 +97,8 @@ struct StudioImportTests {
 
     @Test func anImportIsBusyAndStopsPlay() async throws {
         let fixture = try await ImportStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let studio = try await fixture.open(step: ChunkSeam(at: [1: { gate.waitOnce() }]))
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -126,7 +127,8 @@ struct StudioImportTests {
 
     @Test func aCancelOfTheTaskChangesNothing() async throws {
         let fixture = try await ImportStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let seam = ChunkSeam(at: [2: { gate.waitOnce() }])
         let studio = try await fixture.open(step: seam)
         let before = (fixture.xml, studio.session)
@@ -189,7 +191,8 @@ struct StudioImportTests {
 
     @Test func aCloseDuringAnImportEndsWithinOneBlock() async throws {
         let fixture = try await ImportStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let seam = ChunkSeam(at: [2: { gate.waitOnce() }])
         let studio = try await fixture.open(step: seam)
         let before = (fixture.xml, studio.session)
@@ -210,6 +213,7 @@ struct StudioImportTests {
         let fixture = try await ImportStudioFixture.make()
         let studio = try await fixture.open()
         let hold = AsyncGate()
+        defer { hold.open() }
         studio.environment.saveSession = { session, lock throws(SessionFileError) in
             await hold.wait()
             return try await CaptureEnvironment.live.saveSession(session, lock)
@@ -264,7 +268,7 @@ struct StudioImportTests {
     /// Code gate 1 item 7: settle() sets the import flag before it waits for the export (0040).
     @Test func settleSignalsTheImportBeforeItWaitsForTheExport() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let (exportGate, importGate) = (Gate(limit: Gate.openLimit), Gate(limit: Gate.openLimit))
+        let (exportGate, importGate) = (Gate(), Gate())
         let studio = try await fixture.open(seam: ChunkSeam(at: [1: { exportGate.waitOnce() }]))
         let importSeam = ChunkSeam(at: [1: { importGate.waitOnce() }])
         studio.environment.importStep = { importSeam.step() }
@@ -299,7 +303,7 @@ struct StudioImportTests {
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let b = try await ImportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let studioB = try await b.open(step: ChunkSeam(at: [2: { gate.waitOnce() }]))
         defer { gate.open() }
         let importing = Task { try await studioB.importAudio(b.source, to: newTrack) { _ in } }
@@ -359,7 +363,7 @@ struct StudioImportTests {
         let free = FreeBytes()
         studioA.environment.freeBytes = { _ in free.value }
         let b = try await ImportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let studioB = try await b.open(step: ChunkSeam(at: [2: { gate.waitOnce() }]))
         defer { gate.open() }
         studioA.otherStudios = { [studioB] }

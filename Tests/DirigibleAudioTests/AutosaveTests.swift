@@ -44,6 +44,7 @@ struct AutosaveTests {
 
     @Test func anOldAutosaveNeverLandsAfterTheRecordingSave() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio(TestHAL([mic])) { session, lock throws(SessionFileError) in
             await gate.wait()
             return try session.write(under: lock)
@@ -112,6 +113,7 @@ struct AutosaveTests {
     /// that come during a write in progress leaves "Name 1" on disk.
     @Test func fiftyEditsGiveAtMostTwoWrites() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let calls = StepCounter()
         let studio = try await studio { session, lock throws(SessionFileError) in
             _ = calls.next()

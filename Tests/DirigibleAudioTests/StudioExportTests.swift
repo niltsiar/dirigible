@@ -196,7 +196,7 @@ struct StudioExportTests {
     /// Decision 0049, C9: a cancel of the caller ends the export at its next chunk, with no file.
     @Test func aCancelOfTheCallerEndsTheExport() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
@@ -216,7 +216,8 @@ struct StudioExportTests {
     @Test(arguments: StartPath.allCases)
     func aRefusedTakeStartLeavesTheExportRunning(path: StartPath) async throws {
         let fixture = try await ExportStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         if path == .startRecording {
             studio.environment.microphoneAccess = { .denied }
@@ -273,7 +274,8 @@ struct StudioExportTests {
 
     @Test func aSecondExportIsBusy() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let second = fixture.package.folder.url.appending(path: "second.wav")

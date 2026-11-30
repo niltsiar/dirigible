@@ -209,6 +209,7 @@ struct StudioRenderTests {
         let b = try await StudioSplitTests.make()
         let studioB = try await open(b.package)
         let gate = AsyncGate()
+        defer { gate.open() }
         studioB.environment.clipRenderWorkDone = { await gate.wait() }
         let before = (studioB.session, xml(b.package))
         let render = run(studioB)
@@ -233,6 +234,7 @@ struct StudioRenderTests {
         let studio = try await open(fixture.package)
         let reason = studio.environment.blockingRunReason
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.clipRenderWorkDone = { await gate.wait() }
         #expect(try assertions(reason) == 0, "control: none before the run")
 
@@ -251,6 +253,7 @@ struct StudioRenderTests {
         let importReason = UUID().uuidString
         importing.environment.blockingRunReason = importReason
         let importGate = AsyncGate()
+        defer { importGate.open() }
         importing.environment.importWorkDone = { await importGate.wait() }
         let target = ImportTarget(track: nil, start: 0)
         let task = Task { try await importing.importAudio(source.source, to: target) { _ in } }
@@ -285,6 +288,7 @@ struct StudioRenderTests {
         let fixture = try await StudioSplitTests.make()
         let studio = try await open(fixture.package)
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.clipRenderWorkDone = { await gate.wait() }
         let before = (studio.session, xml(fixture.package))
 

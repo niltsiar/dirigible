@@ -37,7 +37,7 @@ expect() {
   [[ "$got" == "$want" ]] || { echo "FAIL: expected $want, got $got: $name"; failures=$((failures + 1)); }
 }
 
-tree; echo 'let gate = Gate(limit: .seconds(5))' > "$tmp/Tests/B/b.swift"; expect pass 'a test with no raw wait'
+tree; echo 'let gate = Gate()' > "$tmp/Tests/B/b.swift"; expect pass 'a test with no raw wait'
 tree; raw Tests/B/b.swift; expect fail 'a raw wait with no allow entry' 'Tests/B/b.swift:1: a raw .wait(timeout:'
 tree; raw Sources/A/a.swift; expect pass 'a raw wait outside Tests/'
 tree; raw Tests/B/b.txt; expect pass 'a file that is not Swift'

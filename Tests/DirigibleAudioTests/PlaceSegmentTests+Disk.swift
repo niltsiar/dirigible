@@ -63,6 +63,7 @@ extension PlaceSegmentTests {
         #expect(silence.joined().allSatisfy { $0 == 0 }, "control: no clip sounds before the placement")
         #expect(studio.playback != .stopped)
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let placing = Task { try await studio.place(Self.segment) }

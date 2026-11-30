@@ -27,6 +27,7 @@ extension StudioMatchTests {
             reference: repeated(Self.flat, seconds: 20), targets: [repeated(Self.rising, seconds: 20)])
         let studio = fixture.studio
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let file = fixture.package.url.appending(path: "session.xml")
         let before = (studio.session, try Data(contentsOf: file))

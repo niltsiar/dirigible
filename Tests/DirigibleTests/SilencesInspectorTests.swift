@@ -145,6 +145,7 @@ import Testing
         // C5d: a level runs, so the item is off and a call through the window scans nothing.
         model.silences.review = nil
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let leveling = Task { await model.level(.eachClip) }
         await gate.entered()

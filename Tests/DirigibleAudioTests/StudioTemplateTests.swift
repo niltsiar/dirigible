@@ -21,7 +21,7 @@ struct StudioTemplateTests {
     @Test func aTakeStartEndsSaveTemplate() async throws {
         let fixture = try await ExportStudioFixture.make()
         let hal = TestHAL([fixture.mic])
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studio = try await fixture.open(hal, seam: heldSeam(gate))
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
@@ -47,7 +47,7 @@ struct StudioTemplateTests {
     /// T7: `settle()` (the close of the window) ends the copy and leaves nothing.
     @Test func settleEndsSaveTemplate() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studio = try await fixture.open(seam: heldSeam(gate))
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
@@ -155,7 +155,7 @@ struct StudioTemplateTests {
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let b = try await ExportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studioB = try await b.open(seam: heldSeam(gate))
         let target = b.package.folder.url.appending(path: "Show.dirigible")
@@ -186,7 +186,7 @@ struct StudioTemplateTests {
         }
         try await studioA.startRecording(armed: ["t1"])
         let b = try await ExportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studioB = try await b.open(seam: heldSeam(gate))
         let target = b.package.folder.url.appending(path: "Show.dirigible")
@@ -282,7 +282,7 @@ struct StudioTemplateCreateTests {
         let hal = TestHAL([fixture.mic])
         let studio = try await fixture.open(hal)
         let template = try TemplateFixture()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let jobs = heldJobs(gate)
         studio.copyJobs = jobs
@@ -313,7 +313,7 @@ struct StudioTemplateCreateTests {
             return names.count > 1 ? 0 : 100_000_000_000
         }
         try await studio.startRecording(armed: ["t1"])
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let jobs = heldJobs(gate)
         studio.copyJobs = jobs

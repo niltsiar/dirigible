@@ -256,7 +256,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
             played.pull(input.ring, frames: 512)
         }
         #expect(played.left.suffix(512).contains { $0 != 0 }, "A8: the ring plays before the off")
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         output.holdNextStop(in: gate)
         let off = Task { await listener.off() }

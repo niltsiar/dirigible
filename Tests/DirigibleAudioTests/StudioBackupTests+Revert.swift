@@ -93,7 +93,9 @@ extension StudioBackupTests {
     /// Control: the same revert when idle works.
     @Test func aRevertWhileBusyChangesNothing() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let saveGate = AsyncGate()
+        defer { saveGate.open() }
         let studio = try await studio(
             TestHAL([mic]),
             save: { session, lock throws(SessionFileError) in
@@ -164,6 +166,7 @@ extension StudioBackupTests {
     /// C23: a save that fails while the revert waits for its turn stops the revert.
     @Test func aSaveThatFailsDuringTheWaitStopsTheRevert() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio(save: { _, _ throws(SessionFileError) in
             await gate.wait()
             throw .writeFailed(step: "write", errno: ENOSPC)
@@ -190,6 +193,7 @@ extension StudioBackupTests {
     /// the revert stops and the edit stays (code gate 1 item 3).
     @Test func anEditDuringTheWaitStopsTheRevert() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio(save: { session, lock throws(SessionFileError) in
             await gate.wait()
             return try session.write(under: lock)
@@ -215,6 +219,8 @@ extension StudioBackupTests {
     /// revert stops (fix check of code gate 1, item 3).
     @Test func anUndoAndRedoDuringTheWaitStopTheRevert() async throws {
         let (first, second, steps) = (AsyncGate(), AsyncGate(), StepCounter())
+        defer { first.open() }
+        defer { second.open() }
         let studio = try await studio(save: { session, lock throws(SessionFileError) in
             _ = steps.next()
             let call = steps.calls

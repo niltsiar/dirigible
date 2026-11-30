@@ -197,7 +197,7 @@ extension MonitorAppTests {
 
     @Test func aHeldMonitorAttachDoesNotDelayRetryFinalize() async throws {
         let hal = hal()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studio = try await studio(hal)
         studio.environment.stopLimit = .seconds(5)

@@ -62,6 +62,7 @@ struct DeviceListListenerTests {
     /// its list wins.
     @Test func aBurstGivesAtMostTwoReads() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let count = StepCounter()
         let lists: [[InputDevice]] = [
             [],

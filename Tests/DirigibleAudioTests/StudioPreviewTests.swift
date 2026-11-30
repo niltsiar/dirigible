@@ -95,7 +95,7 @@ struct StudioPreviewTests {
     @Test func outputChangeDuringARenderStops() async throws {
         let studio = try await Studio.open(package.url)
         studio.environment = .test(TestHAL([mic]))
-        let (armed, gate) = (LockedBox<Bool>(), Gate(limit: nil))
+        let (armed, gate) = (LockedBox<Bool>(), Gate())
         defer { gate.open() }
         studio.environment.clipRenderRead = ReadFault(stem: "f1", block: 0) {
             if armed.value == true { gate.waitOnce() }

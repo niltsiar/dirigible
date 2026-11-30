@@ -292,6 +292,7 @@ struct PlaceSegmentTests {
     @Test @MainActor func aPlacementIsBusyUntilItEnds() async throws {
         let studio = try await studio()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let out = package.folder.url.appending(path: "mix.caf")
         let source = try #require(ExportSource(range: 0..<4_800))

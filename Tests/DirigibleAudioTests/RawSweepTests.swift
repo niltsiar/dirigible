@@ -21,7 +21,7 @@ struct RawSweepTests {
     final class Hold: @unchecked Sendable {
         let at: RawSweepStep
         private let gate = AsyncGate()
-        private let readGate = Gate(limit: Gate.openLimit)
+        private let readGate = Gate()
         private let lock = NSLock()
         private var steps: [RawSweepStep] = []
 
@@ -221,7 +221,7 @@ struct RawSweepTests {
             #expect(outcome.error == nil)
         }
         let (studio, hal) = try await Self.armed(package)
-        let (hold, scan) = (Hold(at: .segment(0)), Gate(limit: nil))
+        let (hold, scan) = (Hold(at: .segment(0)), Gate())
         defer {
             hold.open()
             scan.open()

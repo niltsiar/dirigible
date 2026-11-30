@@ -338,6 +338,7 @@ import Testing
         var draft = try #require(SyncDraft(clip: "C", in: studio.session))
         draft.correctsDrift = false
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let syncing = Task { await model.sync(draft) }
         await gate.entered()

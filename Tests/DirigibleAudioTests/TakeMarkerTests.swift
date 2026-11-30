@@ -202,6 +202,7 @@ struct TakeMarkerTests {
 
         // A held write keeps the take start waiting for its turn.
         let startHold = AsyncGate()
+        defer { startHold.open() }
         let hold = Task { await studio.serialized { await startHold.wait() } }
         await startHold.entered()
         studio.environment = .test(TestHAL([Self.mic, Self.box]))
@@ -221,6 +222,7 @@ struct TakeMarkerTests {
         await studio.serialized {}
 
         let finalizeHold = AsyncGate()
+        defer { finalizeHold.open() }
         studio.environment.beforeFinalize = { await finalizeHold.wait() }
         let stopping = Task { try await studio.stopRecording() }
         await finalizeHold.entered()
@@ -233,6 +235,7 @@ struct TakeMarkerTests {
         _ = try await start(studio)
         let take = try #require(studio.session.recording?.take)
         let settleHold = AsyncGate()
+        defer { settleHold.open() }
         let held = Task { await studio.serialized { await settleHold.wait() } }
         await settleHold.entered()
         let settle = Task { await studio.settle() }

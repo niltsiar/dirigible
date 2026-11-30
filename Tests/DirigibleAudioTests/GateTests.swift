@@ -9,8 +9,9 @@ import os
 @Suite(.serialized)
 struct GateTests {
     @Test func aGateOnAPoolThreadIsAnIssue() async {
-        let gate = Gate(limit: Gate.openLimit)
-        // Without the guard, the wait holds until this open, not for 30 s.
+        let gate = Gate()
+        defer { gate.open() }
+        // Without the guard, the wait holds until this open.
         let opener = Task {
             try? await Task.sleep(for: .milliseconds(200))
             gate.open()
@@ -22,7 +23,8 @@ struct GateTests {
         }
         await opener.value
 
-        let offPool = Gate(limit: Gate.openLimit)
+        let offPool = Gate()
+        defer { offPool.open() }
         let done = OSAllocatedUnfairLock(initialState: false)
         DispatchQueue.global(qos: .utility).async {
             offPool.waitOnce()
@@ -33,28 +35,11 @@ struct GateTests {
         await until("the wait off the pool did not end") { done.withLock { $0 } }
     }
 
-    /// A hold that times out on a thread of a writer queue has no test, so `open()` records the
-    /// miss in the test that opens the gate.
-    @Test func aTimedOutHoldIsRecordedWhenTheTestOpensTheGate() async {
-        let gate = Gate(limit: .milliseconds(50))
-        let ended = OSAllocatedUnfairLock(initialState: false)
-        DispatchQueue.global(qos: .utility).async {
-            gate.waitOnce()
-            ended.withLock { $0 = true }
-        }
-        await until("the hold did not end") { ended.withLock { $0 } }
-        withKnownIssue {
-            gate.open()
-        } matching: { issue in
-            issue.comments.contains { $0.rawValue.contains("was not opened") }
-        }
-    }
-
     /// A gate that no caller enters fails at the hang bound, with the text of the wait.
     @Test func aGateThatNoCallerEntersFailsAtTheHangBound() async {
         await WaitSettings.$bound.withValue(.seconds(1)) {
             await withKnownIssue {
-                await Gate(limit: nil).entered()
+                await Gate().entered()
             } matching: { issue in
                 issue.description.contains("No write entered the gate (hang bound 1.0 seconds)")
             }
@@ -68,7 +53,7 @@ struct GateTests {
 
     /// Control: a caller that enters before the bound ends the wait with no issue.
     @Test func aCallerThatEntersBeforeTheHangBoundEndsTheWait() async {
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let entered = Thread { gate.waitOnce() }
         defer { gate.open() }
         await WaitSettings.$bound.withValue(.seconds(30)) {

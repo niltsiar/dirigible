@@ -15,11 +15,9 @@ enum StartCall: String, CaseIterable, Sendable {
 }
 
 /// Records the thread of each start call. After `arm()`, the first call of `held` waits until
-/// `release()` or `limit`, as a HAL call that waits for coreaudiod or for a prompt.
+/// `release()` or the hang bound, as a HAL call that waits for coreaudiod or for a prompt. A main
+/// thread that waits for the held call is a deadlock, so the hang bound ends the hold.
 final class StartHold: Sendable {
-    /// A main-actor hop under a loaded suite can take seconds, so the limit is wide. A release
-    /// ends the hold before it.
-    static let limit = Duration.seconds(20)
     let held: StartCall
     private let state = OSAllocatedUnfairLock(
         initialState: (
@@ -45,7 +43,7 @@ final class StartHold: Sendable {
             return true
         }
         guard holds else { return }
-        let end = ContinuousClock.now + Self.limit
+        let end = ContinuousClock.now + waitBound
         while !state.withLock({ $0.released }) {
             guard ContinuousClock.now < end else { return state.withLock { $0.timedOut = true } }
             Thread.sleep(forTimeInterval: 0.005)
@@ -153,6 +151,7 @@ private let zoomBundleID = "us.zoom.xos"
         let model = await app.open(try await package())
         let studio = try #require(await model.opened() ? model.studio : nil)
         let hold = StartHold(held)
+        defer { hold.release() }
         studio.environment = environment(hold)
         #expect(model.armedWithRoute == [TrackID("t1"), TrackID("t2")], "the window did not arm both tracks")
 

@@ -172,7 +172,7 @@ struct StudioArchiveTests {
     @Test func anArchiveIsBusyDuringAnExportOrATakeOfAnotherStudio() async throws {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studioA = try await a.open(hal, seam: ChunkSeam(at: [1: { gate.waitOnce() }]))
         let export = Task { try await studioA.export(a.source, a.options, to: a.out, replacing: nil) }
@@ -201,7 +201,7 @@ struct StudioArchiveTests {
         let fixture = try await ArchiveStudioFixture.make()
         let studio = try await fixture.open()
         let backups = fixture.backupNames
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
         studio.environment.archiveBlock = { hold.step() }
@@ -228,7 +228,7 @@ struct StudioArchiveTests {
     @Test func aCancelStopsTheArchiveAfterItsCurrentFile() async throws {
         let fixture = try await ArchiveStudioFixture.make()
         let studio = try await fixture.open()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
         studio.environment.archiveBlock = { hold.step() }
@@ -258,7 +258,7 @@ struct StudioArchiveTests {
         let studioA = try await a.open(hal)
         let b = try await ArchiveStudioFixture.make()
         let studioB = try await b.open()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
         studioB.environment.archiveBlock = { hold.step() }

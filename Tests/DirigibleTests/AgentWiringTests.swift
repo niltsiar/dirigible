@@ -78,6 +78,7 @@ import os
         let studio = try #require(await model.opened() ? model.studio : nil)
         #expect(app.agentTargets().map(\.busy) == [nil])
         let gate = AsyncGate()
+        defer { gate.open() }
         let held = Task { await studio.serialized { await gate.wait() } }
         await gate.entered()
 
@@ -308,6 +309,7 @@ import os
         app.agents.start()
         defer { app.agents.stop() }
         let check = AsyncGate()
+        defer { check.open() }
         studio.environment.beforeMediaCheck = { await check.wait() }
         let out = folder.url.appending(path: "mix.wav")
         let agent = Task { await call("export", ["package": package.path, "out": out.path]) }

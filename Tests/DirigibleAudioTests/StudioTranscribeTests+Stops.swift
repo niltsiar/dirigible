@@ -25,7 +25,8 @@ import Testing
         /// C10: the banner Cancel, a window close, and a task cancel each end the job and write nothing.
         @Test(arguments: Stop.allCases) func aCancelEndsTheJobAndWritesNothing(stop: Stop) async throws {
             let fixture = try await ExportStudioFixture.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await T.open(fixture.package, engine: T.engine(gate: gate))
             let before = (studio.session, T.xml(fixture.package))
             let job = T.job(studio)
@@ -59,10 +60,11 @@ import Testing
             let job = T.job(studio)
             await Self.downloading(studio)
             // Other suites hold the main actor that settle needs. So the limit runs off the main actor for
-            // Gate.openLimit, and the test ends the stream only when settle waits for that end.
+            // the hang bound, and the test ends the stream only when settle waits for that end.
             let endedByTest = StopSwitch()
+            let bound = waitBound
             let limit = Task { @concurrent in
-                try await Task.sleep(for: Gate.openLimit)
+                try await Task.sleep(for: bound)
                 endedByTest.set()
                 loader.end()
             }
@@ -98,8 +100,9 @@ import Testing
             await until("the stub runs") { record.calls == 1 }
             // The limit starts at the stop and runs off the main actor, so only a callback that stays
             // false ends the stub here.
+            let bound = waitBound
             let limit = Task { @concurrent in
-                try await Task.sleep(for: Gate.openLimit)
+                try await Task.sleep(for: bound)
                 endedByTest.set()
             }
             defer { limit.cancel() }
@@ -119,7 +122,8 @@ import Testing
         @Test(arguments: [false, true]) func aTakeStartYieldsTheJob(second: Bool) async throws {
             let taking = try await ExportStudioFixture.make()
             let hal = TestHAL([taking.mic])
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let other = try await ExportStudioFixture.make()
             let jobStudio = try await T.open(
                 second ? other.package : taking.package, hal: hal, engine: T.engine(gate: gate))
@@ -146,6 +150,7 @@ import Testing
             let hal = TestHAL([fixture.mic])
             let studio = try await T.open(fixture.package, hal: hal)
             let started = AsyncGate()
+            defer { started.open() }
             started.open()
             studio.environment.transcribeWorkDone = { @MainActor in
                 _ = try? await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
@@ -207,7 +212,8 @@ import Testing
         /// C12: a second job in the same studio or in a second studio throws `.busy` while one runs.
         @Test func aSecondJobAnywhereIsBusy() async throws {
             let (a, b) = (try await ExportStudioFixture.make(), try await ExportStudioFixture.make())
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let record = EngineRecord()
             let first = try await T.open(a.package, engine: T.engine(gate: gate, record: record))
             let second = try await T.open(b.package, engine: T.engine(record: record))
@@ -229,9 +235,11 @@ import Testing
         /// level keeps its gain.
         @Test func aCancelDuringTheWaitForIdleWritesNoWord() async throws {
             let fixture = try await ExportStudioFixture.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await T.open(fixture.package, engine: T.engine(gate: gate))
             let (saving, done) = (AsyncGate(), AsyncGate())
+            defer { saving.open() }
             done.open()
             studio.environment.transcribeWorkDone = { await done.wait() }
             let save = studio.environment.saveSession
@@ -263,6 +271,7 @@ import Testing
             let fixture = try await ExportStudioFixture.make()
             let studio = try await T.open(fixture.package)
             let done = AsyncGate()
+            defer { done.open() }
             studio.environment.transcribeWorkDone = { await done.wait() }
             let before = (studio.session, T.xml(fixture.package))
             let job = T.job(studio)
@@ -280,7 +289,8 @@ import Testing
         /// error), a refused job holds none, and the engine part runs at user-initiated QoS.
         @Test func theJobHoldsOneActivityAndRunsAtUserInitiated() async throws {
             let fixture = try await ExportStudioFixture.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let record = EngineRecord()
             let studio = try await T.open(fixture.package, engine: T.engine(gate: gate, record: record))
             let reason = studio.environment.transcribeReason
@@ -297,7 +307,8 @@ import Testing
             #expect(try assertions() == 0, "the end ended the activity")
             #expect(record.qos == [QOS_CLASS_USER_INITIATED])
 
-            let cancelGate = Gate(limit: Gate.openLimit)
+            let cancelGate = Gate()
+            defer { cancelGate.open() }
             studio.environment.transcribe = T.engine(gate: cancelGate)
             let cancelled = T.job(studio)
             await cancelGate.entered()

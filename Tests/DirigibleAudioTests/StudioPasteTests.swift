@@ -84,7 +84,8 @@ struct StudioPasteTests {
     /// C8 at the studio: a cancel of the task, then a take in another studio (the yield).
     @Test func aCancelOrATakeInAnotherStudioStopsAPaste() async throws {
         let fixture = try await PasteStudioFixture.make()
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         let p = try await fixture.open(fixture.p)
         let q = try await fixture.open(fixture.q, step: ChunkSeam(at: [1: { gate.waitOnce() }]))
         let clipboard = p.clipboard(of: try p.session.excerpt(of: 0..<48_000, on: ["t1"]))
@@ -105,7 +106,7 @@ struct StudioPasteTests {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
-        let hold = Gate(limit: nil)
+        let hold = Gate()
         q.environment.importStep = { hold.waitOnce() }
         defer { hold.open() }
         let second = Task {

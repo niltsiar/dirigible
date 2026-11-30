@@ -30,6 +30,7 @@ struct StudioImportCancelTests {
         let fixture = try await ImportStudioFixture.make()
         let studio = try await fixture.open()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.importWorkDone = { await gate.wait() }
         let (xml, names) = (fixture.xml, fixture.clipsNames)
 
@@ -53,6 +54,7 @@ struct StudioImportCancelTests {
         try bytes.write(to: other)
         let studio = try await fixture.open()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.importWorkDone = { await gate.wait() }
         let (xml, names) = (fixture.xml, fixture.clipsNames)
 
@@ -77,6 +79,7 @@ struct StudioImportCancelTests {
         let wav = fixture.url.appending(path: "\(clipsFolderName)/Voice.wav")
         let bytes = try #require(FileManager.default.contents(atPath: wav.path))
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.importWorkDone = { await gate.wait() }
         let (xml, names) = (fixture.xml, fixture.clipsNames)
 
@@ -99,7 +102,7 @@ struct StudioImportCancelTests {
         #expect(await run(studio, fixture).value == nil)
         await until("the first run shows no progress") { studio.importProgress > 0 }
 
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         studio.environment.importStep = { gate.waitOnce() }
         let import2 = run(studio, fixture)

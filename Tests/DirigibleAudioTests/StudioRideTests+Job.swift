@@ -76,6 +76,7 @@ struct StudioRideJobTests {
     @Test func cancelWritesNothing() async throws {
         let fixture = try await RideFixture(Self.speech)
         let gate = AsyncGate()
+        defer { gate.open() }
         fixture.studio.environment.beforeFinalize = { await gate.wait() }
         let before = (fixture.studio.session, try fixture.sessionBytes())
         let riding = Task { try await fixture.ride() }
@@ -102,6 +103,7 @@ struct StudioRideJobTests {
     @Test func rideIsOneUndoEntry() async throws {
         let fixture = try await RideFixture(Self.speech)
         let gate = AsyncGate()
+        defer { gate.open() }
         fixture.studio.environment.beforeFinalize = { await gate.wait() }
         let riding = Task { try await fixture.ride() }
         await gate.entered()

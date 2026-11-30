@@ -46,6 +46,7 @@ struct RecordTests {
     @Test func stopDuringTheTimedStartSetsNoTimer() async throws {
         let studio = try await studio(TestHAL([mic]))
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.afterStart = { await gate.wait() }
         studio.environment.takeStop = { _, _ in }
         let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0, for: .seconds(1)) }

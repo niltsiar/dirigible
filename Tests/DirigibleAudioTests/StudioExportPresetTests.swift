@@ -55,7 +55,7 @@ struct StudioExportPresetTests {
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let b = try await ExportStudioFixture.make()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let studioB = try await b.open(seam: ChunkSeam(at: [4: { gate.waitOnce() }]))
         defer { gate.open() }
         let targets = Self.targets(b)

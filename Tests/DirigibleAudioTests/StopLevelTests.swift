@@ -186,6 +186,7 @@ struct StopLevelTests {
         await studio.perform(.playStop)
         _ = await studio.renderOffline(frames: 4_800)
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let leveling = Task { try await studio.level(["c1", "c2"], .eachClip) }

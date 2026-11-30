@@ -269,6 +269,7 @@ struct StudioPruneTests {
         let own = Clipboard(try copied.excerpt(of: ["B"]), package: package.url, origin: studio.identity)
         let listed = try await studio.unusedFiles()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment = .test(
             TestHAL([]),
             saveSession: { session, lock throws(SessionFileError) in

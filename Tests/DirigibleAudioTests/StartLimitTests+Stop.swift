@@ -357,6 +357,7 @@ extension StartLimitTests {
         defer { hal.releaseAttach("box") }
         let studio = try await studio(hal, stop: limit)
         let length = AsyncGate()
+        defer { length.open() }
         studio.environment.takeStop = { _, _ in await length.wait() }
         let inputs = [play(hal, "mic"), play(hal, "box")]
         let done = Done()

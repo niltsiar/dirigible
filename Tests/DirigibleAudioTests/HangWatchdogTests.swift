@@ -203,11 +203,13 @@ import os
                 var other: [WalkWindow] = []
                 repeat {
                     other.append(walkWindow(target, pause: false))
-                } while !bystander.isStopped && !bystander.hasStamp(inside: other[other.count - 1])
+                } while !bystander.isStopped && !bystander.isFull && !bystander.hasStamp(inside: other[other.count - 1])
                 return (other: other, itself: (0..<100).map { _ in walkWindow(walked, pause: true) })
             })
         let stamps = try #require(await bystander.stopped(), "the bystander did not stop")
-        try #require(stamps.count < Bystander.capacity, "the stamps filled the buffer before the last walk")
+        try #require(
+            stamps.count < Bystander.capacity,
+            "the \(stamps.count) stamps filled the buffer before a window held one: \(walks.other.count) windows")
 
         #expect((walks.other + walks.itself).allSatisfy { $0.status == KERN_SUCCESS && $0.end > $0.start })
         let other = walks.other.count { holdsStamp(stamps, after: $0.start, before: $0.end) }

@@ -26,8 +26,11 @@ test:
 # Only the tests of FILTER (test or suite names with spaces between them), in two processes:
 # the CLI tests in the second. It fails when a name matches no test. READERS=<a>,<b> adds the
 # suites of the tests that read a changed doc (scripts/check-changed.sh gives the word).
+# WAIT_LIMIT=<seconds> is the hang bound of each wait in the tests (scripts/test-filter.sh): only a
+# value on the make command line counts, so a WAIT_LIMIT in the environment does not reach it.
+unexport WAIT_LIMIT
 test-filter:
-	scripts/test-filter.sh $(FILTER) $(subst $(comma), ,$(READERS))
+	$(if $(filter command line,$(origin WAIT_LIMIT)),WAIT_LIMIT='$(WAIT_LIMIT)' )scripts/test-filter.sh $(FILTER) $(subst $(comma), ,$(READERS))
 
 # The tests of FILTER, slow tests too, under Address Sanitizer, in a debug build of its own
 # (.build/asan, about 1.3 GB). `swift test --sanitize` does not run on this Mac: read the header

@@ -16,11 +16,13 @@ struct DeviceClock {
     /// nanoseconds either way, and does not add up.
     mutating func run(seconds: Double, jitter: Double = 0, using generator: inout SeededGenerator) -> [InputRecord] {
         let frames = Int((realRate / 100).rounded())
+        // One shared buffer, so a producer that runs for the hang bound holds no copy per record.
+        let buffers = [[Float](repeating: 0.25, count: frames)]
         return (0..<Int((seconds * 100).rounded())).map { _ in
             let noise = jitter == 0 ? 0 : Double.random(in: -jitter...jitter, using: &generator)
             let record = InputRecord(
                 sampleTime: sampleTime, hostTimeNanos: UInt64(hostNanos + noise), frameCount: frames,
-                nominalRate: headerRate, buffers: [[Float](repeating: 0.25, count: frames)])!
+                nominalRate: headerRate, buffers: buffers)!
             sampleTime += Double(frames)
             hostNanos += Double(frames) / realRate * 1e9
             return record

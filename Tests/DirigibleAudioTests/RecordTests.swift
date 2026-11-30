@@ -233,17 +233,28 @@ struct RecordTests {
 
     /// Records without valid times never restart the watchdog, so the device is lost and the
     /// track has no clip: exit 5 in the CLI. Control: valid times give no gap. The control has a
-    /// silence limit of 10 s, far above the stall of a producer on a loaded Mac, and records 12 s,
-    /// so a watchdog that does not restart its clock at each valid record loses the device.
+    /// silence limit of 10 s and records 12 s, so a watchdog that does not restart its clock at
+    /// each valid record loses the device. The producer sends until the detach of the stop, for up
+    /// to the hang bound, and the invalid case stops only after the loss, so neither a late stop
+    /// nor a late attach changes the result.
     @Test(arguments: [false, true])
     func recordsWithoutValidTimesAreAGapWithNoClip(invalid: Bool) async throws {
         let hal = TestHAL([mic])
         let studio = try await studio(hal, silenceLimit: invalid ? .milliseconds(300) : .seconds(10))
+        if invalid {
+            let timed = studio.environment.takeStop
+            studio.environment.takeStop = { @MainActor stop, clock in
+                await timed(stop, clock)
+                await until("the device with no valid times is not lost") {
+                    hal.inputs("mic").first.map(hal.isDetached) == true
+                }
+            }
+        }
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock(hostNanos: Double(takeStart) + 100_000_000)
-        // Longer than the 40 s limit of `wait`: the detach at the stop ends the sends, so a stop
-        // that a busy suite holds is never a device with no records.
-        input.play(clock.run(seconds: 60), pace: .realTime, flags: invalid ? [] : validTimes, takeStartIn: url)
+        input.play(
+            clock.run(seconds: 12 + waitBound / .seconds(1)), pace: .realTime, flags: invalid ? [] : validTimes,
+            takeStartIn: url)
 
         let result = try await studio.record(armed: ["t1"], playhead: 0, for: invalid ? .seconds(1) : .seconds(12))
         await input.wait()

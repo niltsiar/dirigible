@@ -161,6 +161,20 @@ struct CLIHelperTests {
         #expect(status == 0)
     }
 
+    /// A `waitpid` failure is an issue with the errno, not a false return that lets the caller skip
+    /// its asserts. The parent of the test process is not a child of it, so `waitpid` gives ECHILD.
+    @Test func aFailedWaitpidRecordsAnIssue() async {
+        var status: Int32 = 0
+        var ended = true
+        await withKnownIssue {
+            ended = await waitForExit(getppid(), &status, "the parent ends")
+        } matching: { issue in
+            issue.description.contains("waitpid") && issue.description.contains("errno \(ECHILD)")
+        }
+
+        #expect(!ended)
+    }
+
     /// A child that exits before the helper waits still wakes the helper: a lost wake-up would
     /// hang the run.
     @Test func aChildThatExitsAtOnceWakesTheHelper() async throws {

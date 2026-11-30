@@ -283,14 +283,21 @@ func send(
 }
 
 /// Waits for the child `pid` of the test process to end and stores its wait status. Returns true
-/// when it ended, false after the failure of the wait at the hang bound, with `message`.
+/// when it ended, false after the failure of the wait at the hang bound, with `message`, or after a
+/// `waitpid` error other than EINTR, which records an issue with the errno.
 func waitForExit(_ pid: pid_t, _ status: inout Int32, _ message: String) async -> Bool {
-    var finished: pid_t = 0
-    await untilHolds(message, helper: "waitForExit") {
-        finished = waitpid(pid, &status, WNOHANG)
-        return finished != 0
+    var error: Int32?
+    let ended = await untilHolds(message, helper: "waitForExit") {
+        let result = waitpid(pid, &status, WNOHANG)
+        if result == 0 || (result < 0 && errno == EINTR) { return false }
+        if result < 0 { error = errno }
+        return true
     }
-    return finished == pid
+    if let error {
+        Issue.record("waitpid \(pid) failed with errno \(error): \(message)")
+        return false
+    }
+    return ended
 }
 
 /// Writes `digit` over byte 7 of the file at `url`: the version digit of a sidecar or anchor

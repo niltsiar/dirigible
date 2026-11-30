@@ -244,19 +244,26 @@ struct StudioImportTests {
         }
     }
 
+    /// B holds its second block in `gate` until the take start sets the flag of the import, so a
+    /// slow take start cannot meet an import that ended.
     @Test(arguments: StudioExportTests.StartPath.allCases)
     func aTakeInAnotherStudioEndsTheImport(path: StudioExportTests.StartPath) async throws {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let b = try await ImportStudioFixture.make()
-        let studioB = try await b.open(step: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studioB = try await b.open(step: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let before = studioB.session
         let importing = Task { try await studioB.importAudio(b.source, to: newTrack) { _ in } }
-        await until("B did not start") { studioB.importRun != nil }
+        await gate.entered()
         studioA.otherStudios = { [studioB] }
 
-        let host = try await StudioExportTests().start(path, studioA, a)
+        let start = Task { try await StudioExportTests().start(path, studioA, a) }
+        await until("the take start did not end the import of B") { studioB.importStop == .take }
+        gate.open()
+        let host = try await start.value
 
         await #expect(throws: StudioError.importYielded(file: "Voice.wav"), "B yields to the take") {
             try await importing.value

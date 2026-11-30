@@ -32,13 +32,13 @@ extension DeviceEventTests {
     /// Control of the watchdog: records with no pause keep the device, also when `finish()` comes
     /// late. The silence limit is 10 s, far above the stall of a producer on a loaded Mac (1.5 s lost
     /// the device at a limit of 1 s), and the test runs 12 s, so a watchdog that does not restart
-    /// its clock at each record loses the device. The producer sends for 600 s, and the detach of
-    /// `finish()` stops it.
+    /// its clock at each record loses the device. The producer sends until the detach of
+    /// `finish()`, for up to the hang bound, so a late `finish()` finds a device that still sends.
     @Test func aDeviceWithNoPauseKeepsItsFirstAttach() async throws {
         let hal = TestHAL([mic])
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock()
-        input.play(run(&clock, 600), pace: .realTime)
+        input.play(run(&clock, 12 + waitBound / .seconds(1)), pace: .realTime)
         let writer = writer(mic, hal, silenceLimit: .seconds(10))
 
         try await Task.sleep(for: .seconds(12))

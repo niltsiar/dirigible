@@ -71,9 +71,11 @@ struct DeviceEventTests {
 
     /// Records of `seconds` from `clock` with `layout`, each sample `value`.
     func run(_ clock: inout DeviceClock, _ seconds: Double, layout: [Int] = [1], value: Float = 0.25) -> [InputRecord] {
-        clock.run(seconds: seconds).map { record in
+        let records = clock.run(seconds: seconds)
+        let buffers = layout.map { [Float](repeating: value, count: (records.first?.frameCount ?? 0) * $0) }
+        return records.map { record in
             var record = record
-            record.buffers = layout.map { [Float](repeating: value, count: record.frameCount * $0) }
+            record.buffers = buffers
             return record
         }
     }

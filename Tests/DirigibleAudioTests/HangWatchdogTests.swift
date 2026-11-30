@@ -203,7 +203,7 @@ import os
                 var other: [WalkWindow] = []
                 repeat {
                     other.append(walkWindow(target, pause: false))
-                } while other.count < 5000 && !bystander.hasStamp(inside: other[other.count - 1])
+                } while !bystander.isStopped && !bystander.hasStamp(inside: other[other.count - 1])
                 return (other: other, itself: (0..<100).map { _ in walkWindow(walked, pause: true) })
             })
         let stamps = try #require(await bystander.stopped(), "the bystander did not stop")

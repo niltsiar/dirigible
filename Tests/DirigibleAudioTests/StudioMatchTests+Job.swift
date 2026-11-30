@@ -96,16 +96,10 @@ extension StudioMatchTests {
         await studio.perform(.playStop)
     }
 
-    /// Waits up to 10 s until the Player plays the match of t1 at `percent`.
-    static func untilPlayed(_ studio: Studio, _ percent: Int, _ message: Comment) async {
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
-        while await studio.play.player?.session.track("t1")?.match?.amount.percent != percent {
-            guard clock.now < end else {
-                Issue.record(message)
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(10))
+    /// Waits until the Player plays the match of t1 at `percent`. It fails at the hang bound.
+    static func untilPlayed(_ studio: Studio, _ percent: Int, _ message: String) async {
+        await untilHolds(message, helper: "untilPlayed") {
+            await studio.play.player?.session.track("t1")?.match?.amount.percent == percent
         }
     }
 }

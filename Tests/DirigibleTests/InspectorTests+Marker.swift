@@ -112,8 +112,7 @@ extension InspectorTests {
         #expect(model.inspectorTab == .marker, "from the Clip tab")
         try await waitForNameFocus(model, window, "One")
 
-        model.showEpisodeInfo()
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) { model.showEpisodeInfo() }
         model.run(.markerInfo)
         #expect(model.inspectorTab == .marker, "from the Episode tab")
         try await waitForNameFocus(model, window, "One")

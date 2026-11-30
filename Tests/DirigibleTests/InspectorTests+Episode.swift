@@ -17,13 +17,25 @@ extension InspectorTests {
         return shownFields(window)
     }
 
-    /// Waits until Title of the pane has the focus: the field editor edits the first field. A field
-    /// of a parallel suite can take the shared field editor; the window is then its own first
-    /// responder (`focusedNameEditor(in:)`), as in `theItemTogglesThePaneAndKeepsThePreference`.
-    func waitForTitleFocus(_ model: SessionWindow, _ window: NSWindow) async throws {
+    /// Runs `show` and waits until Title of the pane has the focus: the pane reports Title, and the
+    /// field editor edits the first field or the window is its own first responder. A field of a
+    /// parallel suite can take the shared field editor (`focusedNameEditor(in:)`) between two polls,
+    /// and the pane then reports no focus, so the check also runs before each first responder change.
+    func waitForTitleFocus(_ model: SessionWindow, _ window: NSWindow, after show: () -> Void = {}) async throws {
+        var hadFocus: [NSTextField] = []
+        let observation = window.observe(\.firstResponder, options: [.prior]) { window, change in
+            MainActor.assumeIsolated {
+                if change.isPrior, model.episodeFocus == .title, let field = focusedField(window) {
+                    hadFocus.append(field)
+                }
+            }
+        }
+        defer { observation.invalidate() }
+        show()
         let title = try await episodeFields(window)[0]
         await until("the focus goes to Title") {
-            model.episodeFocus == .title && (focusedField(window) === title || window.firstResponder === window)
+            hadFocus.contains { $0 === title }
+                || model.episodeFocus == .title && (focusedField(window) === title || window.firstResponder === window)
         }
     }
 
@@ -31,27 +43,27 @@ extension InspectorTests {
     /// hidden, the Clip tab with the focus in a clip field, the lanes, and Notes.
     @Test func episodeInfoShowsTheEpisodePaneWithTheFocusInTitle() async throws {
         let (model, studio, window, view) = try await open(try await package(), shown: false)
-        model.run(.episodeInfo)
-        #expect(model.showsInspector && model.inspectorTab == .episode, "from a hidden pane")
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) {
+            model.run(.episodeInfo)
+            #expect(model.showsInspector && model.inspectorTab == .episode, "from a hidden pane")
+        }
 
         model.inspectorTab = .clip
         model.timeline.marks = overA
         let clipFields = try await paneFields(window)
         await focus(clipFields[0], window, model)
-        model.run(.episodeInfo)
-        #expect(model.inspectorTab == .episode, "from the Clip tab")
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) {
+            model.run(.episodeInfo)
+            #expect(model.inspectorTab == .episode, "from the Clip tab")
+        }
 
         #expect(window.makeFirstResponder(view.lanes))
-        model.run(.episodeInfo)
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) { model.run(.episodeInfo) }
 
         let notes = try #require(textViews(in: window.contentView).first { !$0.isFieldEditor })
         #expect(window.makeFirstResponder(notes))
         await until("Notes has the focus") { model.episodeFocus == .notes }
-        model.run(.episodeInfo)
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) { model.run(.episodeInfo) }
         #expect(!studio.canUndo, "no edit")
         await model.close()
     }
@@ -60,8 +72,7 @@ extension InspectorTests {
     /// move ends at once and the pane never sees Title.
     @Test func episodeInfoKeepsItsFocusRequestUntilTitleHasTheFocus() async throws {
         let (model, _, window, _) = try await open(try await package())
-        model.showEpisodeInfo()
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) { model.showEpisodeInfo() }
         let notes = try #require(textViews(in: window.contentView).first { !$0.isFieldEditor })
         #expect(window.makeFirstResponder(notes))
         await until("Notes has the focus") { model.episodeFocus == .notes }

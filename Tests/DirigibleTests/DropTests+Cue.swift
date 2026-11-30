@@ -123,14 +123,14 @@ extension DropTests {
             drawNow(window)
             let shown = view.shown
             try #require(shown.maxY >= 120 + 3 * 60, "room for three more lanes: \(shown)")
-            // The resize places the hint in this task, so it has the English text. A later run-loop
-            // pass places it outside the task, with the lookup of the test runner.
-            let hint = try #require(textLayer(view.lanes.layer, "Drop audio files here to add tracks."), "a: the text")
-            @MainActor func showing() -> Bool { !hint.isHidden }
+            @MainActor func hint() -> CATextLayer? {
+                textLayer(view.lanes.layer, "Drop audio files here to add tracks.")
+            }
+            @MainActor func showing() -> Bool { hint().map { !$0.isHidden } == true }
 
             #expect(showing(), "a: room under the last lane")
             let row = CGRect(x: shown.minX + 12, y: 142, width: shown.width - 24, height: 16)
-            #expect(hint.frame == row, "a: centered in the row under the last lane: \(hint.frame)")
+            #expect(hint()?.frame == row, "a: centered in the row under the last lane: \(String(describing: hint()))")
 
             let drag = fileDrag([try wav("Voice.wav")], at: NSPoint(x: shown.minX + 100, y: 150), in: view)
             #expect(view.draggingEntered(drag) == .copy)

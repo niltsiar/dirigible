@@ -68,6 +68,7 @@ extension HeaderStateLineTests {
         _ model: SessionWindow, _ studio: Studio, lane: Double, width: Double
     ) async throws -> (lines: Int, above: Double?) {
         let header = try HeaderRowTests()
+        let firstRead = Self.stateReads.withLock { $0.count }
         let (window, host) = header.rows(model, studio, laneHeight: lane, width: width)
         defer { window.close() }
         window.orderFront(nil)
@@ -80,6 +81,7 @@ extension HeaderStateLineTests {
             let rect = host.convert(NSRect(x: menu.maxX + 1, y: y, width: width - menu.maxX - 1, height: 0.5), to: nil)
             return try TimelineRulerTests.pixels(of: rect, capture, window).contains(where: HeaderRowTests.isRed)
         }
+        Self.expectStateReads(since: firstRead, requiresRead: true, "retry stopped at \(lane) pt lanes, \(width) pt")
         let low = red.lastIndex(of: true).map { menu.minY + Double($0 + 1) / 2 }
         return (Self.bands(red), low.map { 3 * lane - $0 })
     }
@@ -102,8 +104,10 @@ extension HeaderStateLineTests {
                     for lane in [50.0, 100] {
                         for width in Self.widths {
                             let label = "\(group) \(language), \(lane) pt lanes at \(width) pt"
+                            let firstRead = Self.stateReads.withLock { $0.count }
                             let (window, host) = header.rows(model, studio, laneHeight: lane, width: width)
                             let out = header.outside(host, width: width)
+                            Self.expectStateReads(since: firstRead, requiresRead: false, label)
                             #expect(out.isEmpty, "inside the row: \(label): \(out)")
                             if group == .other {
                                 if lane == 100 {

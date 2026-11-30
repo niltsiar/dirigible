@@ -4,14 +4,15 @@ import Foundation
 import ObjectiveC
 import SwiftUI
 import Testing
+import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
 /// Run 2026-10-11-ui-polish-header C3: in a row of 80 pt or more, the no-sound state takes one
 /// line, in each language. The test runner has no string table, so the test gives the table of the
-/// language to `Bundle.localizedString(forKey:value:table:)` for its own task (`withStrings`). The
-/// test is slow-gated: `make test-slow` runs it alone (`--no-parallel`).
+/// language to `Bundle.localizedString(forKey:value:table:)` (`withStrings`). The test is
+/// slow-gated: `make test-slow` runs it alone (`--no-parallel`).
 @Suite(.serialized) @MainActor struct HeaderStateLineTests {
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
@@ -25,16 +26,50 @@ import Testing
     /// SwiftUI `LocalizedStringKey` does not, in any of these variants: it shows its key. The header
     /// rows draw each text verbatim (decision 0010, **Views**), so the tests draw them with the table.
     /// Only `Bundle.main`, which `L10n` reads, takes the table: each other bundle keeps its own lookup.
-    /// Only the task of `body` and its child tasks read the table. A read in a detached task or in a
-    /// main-queue block, for example an AppKit draw of a later run-loop pass, gets the runner lookup.
+    /// Each read on any thread gets the table until `body` ends, because AppKit and SwiftUI draw in
+    /// later run-loop passes, outside the task of the test. So a suite that calls this function
+    /// runs in a process of its own with `--no-parallel` (scripts/string-swap.suites).
     func withStrings(_ language: String, _ body: () async throws -> Void) async throws {
         try #require(Self.missingLookups.isEmpty, "Bundle has no \(Self.missingLookups)")
-        try await Swap.$table.withValue(try stringsTable(language), operation: body)
+        let table = try stringsTable(language)
+        let put = Self.swapTable.withLock { held in
+            guard held == nil else { return false }
+            held = table
+            return true
+        }
+        try #require(put, "a string swap runs already")
+        defer { Self.swapTable.withLock { $0 = nil } }
+        try await body()
     }
 
-    /// The table of the running `withStrings` call. It is outside the main actor, so a lookup on any
-    /// thread reads it.
-    enum Swap { @TaskLocal static var table: [String: String]? }
+    /// The table of the running `withStrings` call. A lookup on any thread reads it.
+    nonisolated static let swapTable = OSAllocatedUnfairLock<[String: String]?>(initialState: nil)
+
+    /// A read of a state text of the row by `Bundle.main`, and whether a swap table served it.
+    /// SwiftUI has no readable text for a row with no accessibility client, so the reads tell which
+    /// language drew the row.
+    struct StateRead: Sendable {
+        let key: String
+        let swapped: Bool
+    }
+
+    nonisolated static let stateKeyPrefix = "track.state."
+    nonisolated static let stateReads = OSAllocatedUnfairLock(initialState: [StateRead]())
+
+    /// Asserts that each state text that a row read since `first` (a count of `stateReads`) came
+    /// from the swap table, so the measure is the one of the swapped language. With `requiresRead`,
+    /// the row must have read one.
+    static func expectStateReads(
+        since first: Int, requiresRead: Bool, _ label: String, sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        let reads = stateReads.withLock { Array($0[first...]) }
+        #expect(
+            reads.allSatisfy { $0.swapped }, "the row read a state text outside the table: \(label): \(reads)",
+            sourceLocation: sourceLocation)
+        #expect(
+            !requiresRead || !reads.isEmpty, "the row read no state text from the table: \(label)",
+            sourceLocation: sourceLocation)
+    }
 
     /// Puts the lookups of `mainBundleLookup` into `Bundle` for the life of the process, at the first
     /// read, and gives the lookups that `Bundle` does not have. A put and a restore in each call
@@ -53,11 +88,19 @@ import Testing
         }
     }()
 
-    /// The block of the lookup `selector`: the value of `table` for `Bundle.main` in a `withStrings`
-    /// task, and the `old` lookup for each other read. It is nonisolated, because each thread can
-    /// look up a string.
+    /// The block of the lookup `selector`: the value of `swapTable` for `Bundle.main` while a
+    /// `withStrings` call runs, and the `old` lookup for each other read. It is nonisolated, because
+    /// each thread can look up a string.
     nonisolated static func mainBundleLookup(_ selector: Selector, old imp: IMP) -> Any {
-        func swapped(_ bundle: Bundle) -> [String: String]? { bundle === Bundle.main ? Swap.table : nil }
+        func swapped(_ bundle: Bundle, _ key: NSString) -> [String: String]? {
+            guard bundle === Bundle.main else { return nil }
+            let table = swapTable.withLock { $0 }
+            let name = key as String
+            if name.hasPrefix(stateKeyPrefix) {
+                stateReads.withLock { $0.append(StateRead(key: name, swapped: table != nil)) }
+            }
+            return table
+        }
         func text(_ table: [String: String], _ key: NSString, _ value: NSString?) -> NSString {
             table[key as String].map { $0 as NSString } ?? value ?? key
         }
@@ -68,13 +111,13 @@ import Testing
         if NSStringFromSelector(selector).hasSuffix("table:") {
             let oldThree = unsafeBitCast(imp, to: OldThree.self)
             let three: Three = { bundle, key, value, file in
-                swapped(bundle).map { text($0, key, value) } ?? oldThree(bundle, selector, key, value, file)
+                swapped(bundle, key).map { text($0, key, value) } ?? oldThree(bundle, selector, key, value, file)
             }
             return three
         }
         let oldFour = unsafeBitCast(imp, to: OldFour.self)
         let four: Four = { bundle, key, value, file, languages in
-            swapped(bundle).map { text($0, key, value) } ?? oldFour(bundle, selector, key, value, file, languages)
+            swapped(bundle, key).map { text($0, key, value) } ?? oldFour(bundle, selector, key, value, file, languages)
         }
         return four
     }
@@ -128,20 +171,34 @@ import Testing
         }
     }
 
-    /// A test of another suite reads a string at the same time as a swap, on a pool thread or in a
-    /// main-queue block. It gets the lookup of the test runner, not the table of the swap.
-    @Test func aStringSwapStaysInItsTask() async throws {
+    /// AppKit and SwiftUI draw a row in a later run-loop pass, outside the task of the test. A read on
+    /// a pool thread or in a main-queue block gets the table while the swap runs, and the lookup of
+    /// the test runner after it.
+    @Test func aStringSwapReachesEachThreadUntilItEnds() async throws {
         let runner = L10n.alertOK.text
         let english = try #require(try stringsTable("en")[L10n.alertOK.rawValue])
         try #require(runner != english, "the test runner has no English table")
         try await withStrings("en") {
             #expect(L10n.alertOK.text == english)
-            #expect(await Task.detached { L10n.alertOK.text }.value == runner, "a read on a pool thread")
+            #expect(await Task.detached { L10n.alertOK.text }.value == english, "a read on a pool thread")
             let mainQueue = await withCheckedContinuation { done in
                 DispatchQueue.main.async { done.resume(returning: L10n.alertOK.text) }
             }
-            #expect(mainQueue == runner, "a read in a main-queue block")
+            #expect(mainQueue == english, "a read in a main-queue block")
         }
+        #expect(L10n.alertOK.text == runner, "a read after the swap")
+    }
+
+    /// A second swap while one runs fails, and the table of the first stays until the first ends.
+    @Test func aSecondSwapFailsWhileOneRuns() async throws {
+        let runner = L10n.alertCancel.text
+        try await withStrings("de") {
+            await withKnownIssue("a swap runs already") {
+                _ = try? await withStrings("en") {}
+            }
+            #expect(L10n.alertCancel.text == "Abbrechen", "the table of the first swap")
+        }
+        #expect(L10n.alertCancel.text == runner, "a read after the first swap")
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
@@ -170,12 +227,14 @@ import Testing
         for lane in [80.0, 100, 200] {
             for width in [180.0, 340] {
                 let label = "\(name), \(lane) pt lanes at \(width) pt"
+                let firstRead = Self.stateReads.withLock { $0.count }
                 let (window, host) = header.rows(model, studio, laneHeight: lane, width: width)
                 window.orderFront(nil)
                 drawNow(window)
                 try await Task.sleep(for: .milliseconds(200))
                 let arm = try #require(header.flagBoxes(host, in: host).first { $0.midY > lane })
                 let orange = try await orangeRows(host, window, lane: lane, arm: arm, width: width)
+                Self.expectStateReads(since: firstRead, requiresRead: true, label)
                 #expect(Self.bands(orange) == 1, "one line of state text: \(label)")
                 #expect(!orange.suffix(4).contains(true), "no orange in the last 2 pt of the row: \(label)")
                 let privacy = try #require(Self.lowestButton(host, lane: lane), "a button on line 3: \(label)")

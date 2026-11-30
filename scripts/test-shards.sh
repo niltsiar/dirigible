@@ -45,8 +45,7 @@
 # Each shard gets DIRIGIBLE_WAIT_LIMIT=1500, the hang bound of each wait in the tests: twice the worst
 # wait that passed in a full-suite shard under load (714.7 s), and under the floor of L, so a hang
 # that starts in the first 900 s of a shard fails with its test name and message before L.
-# .build/test-shards/steps.log
-# gets one line for each step event: "<ISO time> list start", "list end", "list limit", "shard
+# .build/test-shards/steps.log gets one line for each step event: "<ISO time> list start", "list end", "list limit", "shard
 # <n> start", "shard <n> end", "shard <n> limit". After a hang, the last step that started names it.
 # The full suite runs only in the push check. A call without DIRIGIBLE_PUSH_CHECK=1 (run-checks.sh
 # sets it for a run with BASE) or DIRIGIBLE_FULL_SUITE=1 (a person sets it) prints the reason and

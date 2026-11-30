@@ -86,6 +86,7 @@ struct StudioSyncTests {
             await #expect(throws: error) { try await studio.syncClip(clip, to: track) }
         }
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let first = Task { try await studio.syncClip("C", to: "ref") }
         await gate.entered()
@@ -130,6 +131,7 @@ struct StudioSyncTests {
         let bytes = try Self.sessionBytes(package)
         let before = studio.session
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let syncing = Task { try await studio.syncClip("C", to: "ref") }
         await gate.entered()
@@ -152,6 +154,7 @@ struct StudioSyncTests {
         try studio.undo()
         #expect(studio.canUndo && studio.canRedo)
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let syncing = Task { try await studio.syncClip("C", to: "ref") }
         await gate.entered()

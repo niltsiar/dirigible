@@ -124,6 +124,7 @@ struct StudioPlaybackTests {
     @Test(arguments: [false, true])
     func noPlayStartsInTheRecordGap(seam: Bool) async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio()
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -212,6 +213,7 @@ struct StudioPlaybackTests {
     @Test func transportCommandsDoNothingDuringATake() async throws {
         let hal = TestHAL([mic])
         hal.holdLookUps()
+        defer { hal.releaseLookUps() }
         let studio = try await studio(hal)
         await studio.perform(.seek(.frame(1000)))
         let commands: [TransportCommand] = [

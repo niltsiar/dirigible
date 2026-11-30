@@ -69,6 +69,7 @@ struct StartRecordingTests {
     @Test func theStartWaitsOffTheMainActorAndEverythingElseIsBusy() async throws {
         let hal = TestHAL([mic])
         hal.holdLookUps()
+        defer { hal.releaseLookUps() }
         let studio = try await studio(hal)
 
         let first = Task { try await studio.startRecording(armed: ["t1"], playhead: 0) }

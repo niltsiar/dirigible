@@ -228,12 +228,13 @@ import Testing
         #expect(heard.isEmpty, "a clone shows no banner and is not announced")
         try studio.undo()
 
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
+        defer { hold.open() }
         let entered = LockedFlag()
         studio.environment.importStep = {
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         let before = studio.session
         second.run(.paste)
@@ -244,7 +245,7 @@ import Testing
         await until("the banner shows after the wait") { second.importJob?.visible == true }
         #expect(studio.importRun?.kind == .paste && heard == [L10n.pasteBanner.format("timeline")])
         second.cancelImport()
-        hold.signal()
+        hold.open()
         await until("the paste ends") { second.importJob == nil }
 
         #expect(studio.session == before && second.alert == nil && second.clipboard != nil)

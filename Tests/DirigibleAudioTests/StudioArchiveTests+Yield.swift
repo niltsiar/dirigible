@@ -91,7 +91,7 @@ extension StudioArchiveTests {
     @Test func anExportDuringTheFileLoopIsBusy() async throws {
         let fixture = try await ArchiveStudioFixture.make()
         let studio = try await fixture.open()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
         studio.environment.archiveBlock = { hold.step() }
@@ -126,7 +126,7 @@ extension StudioArchiveTests {
         }
         let b = try await ArchiveStudioFixture.make()
         let studioB = try await b.open()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
         studioB.environment.archiveBlock = { hold.step() }

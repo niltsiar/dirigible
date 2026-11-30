@@ -31,6 +31,7 @@ struct StudioPeaksSettleTests {
     @Test @MainActor func aTakeNeverWaitsAndNoBlockStartsDuringIt() async throws {
         let fixture = try await PeakPackage.make()
         let (gate, blocks) = (AsyncGate(), StepCounter())
+        defer { gate.open() }
         let studio = try await fixture.studio {
             _ = blocks.next()
             await gate.wait()
@@ -54,6 +55,7 @@ struct StudioPeaksSettleTests {
     @Test @MainActor func settleEndsATakeWhileAPassWaits() async throws {
         let fixture = try await PeakPackage.make()
         let gate = AsyncGate()
+        defer { gate.open() }
         var studio: Studio? = try await fixture.studio { await gate.wait() }
         await gate.entered()
         try await record(studio!)
@@ -80,6 +82,10 @@ struct StudioPeaksSettleTests {
         let (blockGate, saveGate, blocks, saves) = (
             AsyncGate(), AsyncGate(), StepCounter(), StepCounter(fails: { $0 == 1 })
         )
+        defer {
+            blockGate.open()
+            saveGate.open()
+        }
         let studio = try await fixture.studio {
             _ = blocks.next()
             await blockGate.wait()
@@ -114,6 +120,7 @@ struct StudioPeaksSettleTests {
     @MainActor
     func settleDuringBlockOne(_ fixture: PeakPackage) async throws -> (Studio, StepCounter, StepCounter) {
         let (gate, blocks, done) = (AsyncGate(), StepCounter(), StepCounter())
+        defer { gate.open() }
         let studio = try await fixture.studio {
             _ = blocks.next()
             await gate.wait()

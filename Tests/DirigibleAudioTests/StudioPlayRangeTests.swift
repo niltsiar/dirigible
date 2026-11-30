@@ -330,7 +330,7 @@ struct StudioPlayRangeTests {
     /// gives the playhead. After the level, a locate acts.
     @Test func aPlayDuringALevelThrowsBusy() async throws {
         let studio = try await studio()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         studio.environment.loudnessBlock = { gate.waitOnce() }
         let (playhead, feed) = (studio.playhead, studio.play.feed)

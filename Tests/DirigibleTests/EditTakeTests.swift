@@ -119,6 +119,7 @@ import os
         #expect(beeps == 0 && model.alert == nil)
 
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
         let stopping = Task { await model.stop() }
         await gate.entered()

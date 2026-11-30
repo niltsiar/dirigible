@@ -228,6 +228,7 @@ import os
     @Test func clickBeforeExpiryRecords() async throws {
         let (model, studio) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         model.consentWait = { _ in await gate.wait() }
         let answer = ask(model)
         let sheet = try await sheet(model)
@@ -279,6 +280,7 @@ import os
     @Test func eachEndRepliesOnce() async throws {
         let (model, studio) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         model.consentWait = { _ in await gate.wait() }
         let prompt = holdPrompt(model, studio)
         let answer = ask(model)

@@ -140,6 +140,7 @@ extension ConsentTests {
     @Test func takeStopsAfterSeconds() async throws {
         let (model, studio) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         let stop = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
         studio.environment.takeStop = { host, _ in
             stop.withLock { $0 = host }
@@ -168,6 +169,7 @@ extension ConsentTests {
     @Test func userStopKeepsTheNextTake() async throws {
         let (model, studio) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.takeStop = { _, _ in await gate.wait() }
         let answer = ask(model, seconds: 1)
         try click(record: true, in: try await sheet(model))
@@ -255,6 +257,7 @@ extension ConsentTests {
     @Test func cancelDuringTheDiskReadShowsNoSheet() async throws {
         let (model, _) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         model.agentRecord.readRecordTime = { _, _ in
             await gate.wait()
             return .seconds(3600)
@@ -276,6 +279,7 @@ extension ConsentTests {
     @Test func personTakeDuringTheDiskRead() async throws {
         let (model, studio) = try await window()
         let gate = AsyncGate()
+        defer { gate.open() }
         model.agentRecord.readRecordTime = { _, _ in
             await gate.wait()
             return .seconds(3600)

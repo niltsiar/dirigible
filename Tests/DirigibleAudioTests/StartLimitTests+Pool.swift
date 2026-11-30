@@ -118,7 +118,7 @@ extension StartLimitTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aRetryBeforeTheLateTaskTimesTheFinishLineFromTheStopCall() async throws {
         let hal = hal()
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let pool = PoolHold(jobs: 2 * ProcessInfo.processInfo.activeProcessorCount)
         defer {
             gate.open()
@@ -135,7 +135,8 @@ extension StartLimitTests {
         #expect(micFinishedLines(log, in: logs).isEmpty, "a finish line before the detach ended")
         let past = ContinuousClock.now
 
-        let retried = Gate(limit: Gate.openLimit)
+        let retried = Gate()
+        defer { retried.open() }
         let jobs = pool.fill()
         let sentinelRan = OSAllocatedUnfairLock(initialState: false)
         let ranBeforeRetry = OSAllocatedUnfairLock<Bool?>(initialState: nil)

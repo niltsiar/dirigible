@@ -152,13 +152,14 @@ extension ExportWindowTests {
         let (model, studio, _) = try await loudWindow()
         // The first chunk waits for the release; the other chunks run at once.
         let (release, first) = (release, OSAllocatedUnfairLock(initialState: true))
+        defer { release.open() }
         studio.environment.exportChunk = {
             let isFirst = first.withLock { value in
                 defer { value = false }
                 return value
             }
             guard isFirst else { return }
-            if release.wait(timeout: .now() + 30) == .timedOut { Issue.record("No release in 30 s") }
+            release.waitOnce()
         }
         let source = try #require(model.source(of: .session, in: studio))
         let target = ExportTarget(url: out, options: Self.podcast, confirmed: nil)
@@ -166,7 +167,7 @@ extension ExportWindowTests {
         await until("the export starts") { studio.exportProgress != nil }
 
         try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Renamed") }
-        release.signal()
+        release.open()
         await export.value
 
         #expect(model.exportReport != nil && model.alert == nil, "the export did not end clean")

@@ -77,7 +77,7 @@ struct StudioSessionImportTests {
     /// A take in another studio ends a running import with the yield, not with a Cancel: the
     /// session, session.xml, and the target Clips/ listing are as before.
     @Test func aTakeInAnotherStudioEndsTheImport() async throws {
-        let hold = Gate(limit: nil)
+        let hold = Gate()
         defer { hold.open() }
         let studio = try await open()
         studio.environment.importStep = { hold.waitOnce() }

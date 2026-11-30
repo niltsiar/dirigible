@@ -124,13 +124,14 @@ import Testing
     /// show no alert; the banner has the name; Cancel ends the import within 1 s.
     @Test func duringAnImportTheItemsAreOffAndCancelEndsIt() async throws {
         let (model, studio, _) = try await open()
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
+        defer { hold.open() }
         let (entered, steps) = (LockedFlag(), LockedCount())
         studio.environment.importStep = {
             steps.add()
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         await studio.perform(.seek(.frame(48_000)))
         model.timeline.selection = .range(Marks(tracks: ["t1"]))
@@ -154,7 +155,7 @@ import Testing
         model.run(TimelineCommand.removeTrack)
         #expect(studio.session == before && model.alert == nil, "the edit items do nothing and show no alert")
         model.cancelImport()
-        hold.signal()
+        hold.open()
         await waitForTheImport(model)
 
         // The 4 s file has 3 blocks. On screen, the banner ends 0.73 s after Cancel (decisions.tsv).
@@ -178,12 +179,13 @@ import Testing
         if focus == 1 { #expect(window.makeFirstResponder(model.timelineView?.documentView)) }
         if focus == 2 { _ = try await focusName(in: window) }
         #expect(studio.canUndo == (history == 1) && studio.canRedo == (history == 2))
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
+        defer { hold.open() }
         let entered = LockedFlag()
         studio.environment.importStep = {
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         model.run(TimelineCommand.importAudio)
         await until("the import holds") { entered.value }
@@ -192,7 +194,7 @@ import Testing
         let redo = try #require(menuTarget(#selector(UndoRoutingWindow.redo(_:)), in: window))
         #expect(!isOn(#selector(UndoRoutingWindow.undo(_:)), undo), "Undo is off during the import")
         #expect(!isOn(#selector(UndoRoutingWindow.redo(_:)), redo), "Redo is off during the import")
-        hold.signal()
+        hold.open()
         await waitForTheImport(model)
 
         #expect(studio.session.clip("Voice") != nil, "the import ends with its clip")

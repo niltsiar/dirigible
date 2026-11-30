@@ -26,12 +26,12 @@ import Testing
         /// An engine part that holds on `hold` after it sets `entered`, then gives `words` as piece 0,
         /// or fails with `error`, or gives nil when the stop flag is set.
         static func engine(
-            _ words: [TimedWord] = words, hold: DispatchSemaphore? = nil, entered: LockedFlag = LockedFlag(),
+            _ words: [TimedWord] = words, hold: Gate? = nil, entered: LockedFlag = LockedFlag(),
             error: TranscribeError? = nil
         ) -> TranscribeEngine {
             { _, _, count, _, _, stop, _ throws(TranscribeError) in
                 entered.value = true
-                if let hold { _ = hold.wait(timeout: .now() + 30) }
+                hold?.waitOnce()
                 if let error { throw error }
                 if stop.isSet { return nil }
                 return Transcription(pieces: [words] + Array(repeating: [], count: max(0, count - 1)), language: "es")
@@ -109,7 +109,8 @@ import Testing
         /// C20: the item is on with an idle studio and a track. Control: a take, an open sheet, and
         /// a running job turn it off.
         @Test func menuStateForEachStartState() async throws {
-            let hold = DispatchSemaphore(value: 0)
+            let hold = Gate()
+            defer { hold.open() }
             let entered = LockedFlag()
             let (model, studio) = try await open(Self.engine(hold: hold, entered: entered))
             #expect(model.isOn(.transcribe))
@@ -123,7 +124,7 @@ import Testing
             try transcribe(model)
             await until("the engine holds") { entered.value }
             #expect(!model.isOn(.transcribe) && studio.isIdle, "a running job; the window stays editable")
-            hold.signal()
+            hold.open()
             await until("the job ends") { model.transcribe.job == nil }
             #expect(model.isOn(.transcribe))
             await model.close()
@@ -132,7 +133,8 @@ import Testing
         /// C20: the sheet starts at the selected track; the job shows its request and its banner state;
         /// the words land on that track; a second sheet on it offers Replace with the word count.
         @Test func aJobGivesTheWordsAndTheNextSheetOffersReplace() async throws {
-            let hold = DispatchSemaphore(value: 0)
+            let hold = Gate()
+            defer { hold.open() }
             let entered = LockedFlag()
             let (model, studio) = try await open(Self.engine(hold: hold, entered: entered))
             model.timeline.selection = .range(Marks(tracks: ["t2"]))
@@ -146,7 +148,7 @@ import Testing
             let job = try #require(model.transcribe.job)
             #expect(model.transcribe.draft == nil && job.request.track == "t2" && job.request.language == .code("es"))
             #expect(spoken(studio).isEmpty, "the words come at the end")
-            hold.signal()
+            hold.open()
             await until("the job ends") { model.transcribe.job == nil }
             #expect(spoken(studio) == ["uno", "dos", "tres"])
             #expect(model.alert == nil && model.transcribe.notice == nil && studio.canUndo)
@@ -179,13 +181,14 @@ import Testing
         /// a take records, and then runs the same request. The take start is `endReads(.take)`, as
         /// `Studio.record` calls it.
         @Test func aTakeStartShowsTheStopBannerWithTranscribeAgain() async throws {
-            let hold = DispatchSemaphore(value: 0)
+            let hold = Gate()
+            defer { hold.open() }
             let entered = LockedFlag()
             let (model, studio) = try await open(Self.engine(hold: hold, entered: entered))
             try transcribe(model)
             await until("the engine holds") { entered.value }
             studio.endReads(.take)
-            hold.signal()
+            hold.open()
             await until("the job ends") { model.transcribe.job == nil }
 
             let rows = banners(model)
@@ -211,14 +214,15 @@ import Testing
 
         /// C-4: the banner Cancel ends the job with no alert, no word, and no notice.
         @Test func theBannerCancelEndsTheJob() async throws {
-            let hold = DispatchSemaphore(value: 0)
+            let hold = Gate()
+            defer { hold.open() }
             let entered = LockedFlag()
             let (model, studio) = try await open(Self.engine(hold: hold, entered: entered))
             let before = studio.session
             try transcribe(model)
             await until("the engine holds") { entered.value }
             model.cancelTranscribe()
-            hold.signal()
+            hold.open()
             await until("the job ends") { model.transcribe.job == nil }
             #expect(studio.session == before && model.alert == nil && model.transcribe.notice == nil)
             #expect(banners(model).isEmpty)

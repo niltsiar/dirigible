@@ -127,7 +127,7 @@ struct StudioListenTests {
         try await studio.listen(to: ["t1", "t3"])
         let duoInput = try #require(await input(hal, "duo"))
         await untilSound(duoInput, width: 2, "duo plays")
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         output.holdNextStop(in: gate)
         let first = Task { try await studio.listen(to: ["t1"]) }
@@ -151,13 +151,13 @@ struct StudioListenTests {
         let studio = try await open(url, hal, output: output.output)
         let source = folder.url.appending(path: "Voice.wav")
         try writeSource(source, .wav16, rate: 44_100, channels: [sine(seconds: 4, rate: 44_100)])
-        let importGate = Gate(limit: nil)
+        let importGate = Gate()
         let importSeam = ChunkSeam(at: [1: { importGate.waitOnce() }])
         studio.environment.importStep = { importSeam.step() }
         try await studio.listen(to: ["t1"])
         let importing = Task { try await studio.importAudio(source, to: ImportTarget(track: nil, start: 0)) { _ in } }
         await importGate.entered()
-        let stopGate = Gate(limit: nil)
+        let stopGate = Gate()
         defer {
             stopGate.open()
             importGate.open()
@@ -305,6 +305,7 @@ struct StudioListenTests {
         let (folder, url) = try await package()
         let hal = TestHAL([duo, usb])
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await Studio.open(url)
         studio.environment = .test(hal, beforeFinalize: { await gate.wait() })
         try await studio.startRecording(armed: ["t1"], playhead: 0)

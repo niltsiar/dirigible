@@ -11,4 +11,4 @@ Tests/DirigibleTests/UntilTests.swift	6	The tests of the hang bound read the clo
 Tests/DirigibleAudioTests/Waits.swift	6	The hang bound reads the clock to fail a wait that never ends and to time its WAIT lines
 Tests/DirigibleAudioTests/SyntheticInputTests.swift	1	The stop test sends 2 s of records at real-time pace, so the producer outlasts the old 1 s limit of the stop
 Tests/DirigibleAudioTests/UntilTests.swift	6	The tests of the hang bound read the clock to prove when a wait fails and when it writes its WAIT line
-Tests/DirigibleAudioTests/Gates.swift	6	The gates read the clock to time their open limit and the end of a wait, and sleep between polls
+Tests/DirigibleAudioTests/Gates.swift	5	The gates read the clock to time the end of a wait, and sleep between polls

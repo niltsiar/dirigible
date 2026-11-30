@@ -32,7 +32,8 @@ struct StudioFavoritesTests {
         #expect(studio.session == session && !studio.canUndo, "an add records no undo entry")
         #expect(try packageBytes(fixture.p.url) == source, "an add changes no byte of the source")
 
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         studio.environment.importStep = { gate.waitOnce() }
         let adding = Task { try await studio.addToFavorites(excerpt, named: "Bed", writer: writer) { _ in } }
         await gate.entered()
@@ -46,7 +47,7 @@ struct StudioFavoritesTests {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
-        let hold = Gate(limit: nil)
+        let hold = Gate()
         studio.environment.importStep = { hold.waitOnce() }
         defer { hold.open() }
         let yielding = Task { try await studio.addToFavorites(excerpt, named: "Bed", writer: writer) { _ in } }
@@ -97,7 +98,7 @@ struct StudioFavoritesTests {
         let (studio, writer, store, _, excerpt) = try await open()
         let first = try await studio.addToFavorites(excerpt, named: "Sting", writer: writer) { _ in }
         let bin = try #require(try Session(contentsOf: store).bins.first?.id)
-        let hold = Gate(limit: nil)
+        let hold = Gate()
         studio.environment.importStep = { hold.waitOnce() }
         defer { hold.open() }
         let adding = Task { try await studio.addToFavorites(excerpt, named: "Bed", writer: writer) { _ in } }
@@ -123,7 +124,7 @@ struct StudioFavoritesTests {
     @MainActor @Test func cancelledQueuedAddWritesNothing() async throws {
         let (studio, writer, store, fixture, excerpt) = try await open()
         let other = try await fixture.open(fixture.q)
-        let hold = Gate(limit: nil)
+        let hold = Gate()
         studio.environment.importStep = { hold.waitOnce() }
         defer { hold.open() }
         let first = Task { try await studio.addToFavorites(excerpt, named: "Sting", writer: writer) { _ in } }

@@ -285,12 +285,13 @@ import Testing
     /// C6: a cancel stops the chain; the alert names only the skipped files.
     @Test func aCancelShowsOnlyTheSkippedFiles() async throws {
         let (model, studio, view) = try await open()
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
+        defer { hold.open() }
         let entered = LockedFlag()
         studio.environment.importStep = {
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         let files = [try wav("Mid.wav", channels: 3), try wav("A.wav"), try wav("B.wav")]
         let drag = fileDrag(files, at: NSPoint(x: 100, y: 30), in: view)
@@ -299,7 +300,7 @@ import Testing
         await until("the import of A holds") { entered.value }
 
         model.cancelImport()
-        hold.signal()
+        hold.open()
         await until("the chain ends") { model.importJob == nil }
 
         #expect(studio.session.tracks.count == 2, "no file imports")

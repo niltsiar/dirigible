@@ -73,6 +73,7 @@ extension StudioPlaybackTests {
     /// Space and K first, so the edit finds a Player (plan gate 1 item 2).
     @Test func anEditWhileAPlayWaitsForItsMediaCheckDoesNotDropThePlay() async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio()
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -97,6 +98,7 @@ extension StudioPlaybackTests {
     @Test(arguments: [true, false])
     func aPlayWaitingForItsMediaCheckDoesNotPlayIntoATake(earlierPlay: Bool) async throws {
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await studio()
         if earlierPlay {
             await studio.perform(.seek(.start))

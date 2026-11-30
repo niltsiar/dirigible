@@ -36,6 +36,7 @@ struct StudioDuckTests {
         let studio = try await Studio.open(package.url)
         let before = studio.session
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let ducking = Task { try await duck(studio) }
@@ -61,6 +62,7 @@ struct StudioDuckTests {
         let studio = try await Studio.open(package.url)
         let (before, bytes) = (studio.session, try sessionBytes())
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let ducking = Task { try await duck(studio) }

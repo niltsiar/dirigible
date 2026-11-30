@@ -190,7 +190,7 @@ struct TakeLogTests {
     /// Retry Finalize writes its count and the result, but no second finish line for that finish.
     @Test func aStopPastTheDeadlineNamesTheLateWriter() async throws {
         let hal = TestHAL([mic])
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let studio = try await studio(hal)
         studio.environment.stopLimit = .milliseconds(500)

@@ -97,7 +97,8 @@ import os
         /// in the moved clip: 1 s earlier. An import in timeline time gives the old start.
         @Test func anEditDuringTheJobKeepsItsPlace() async throws {
             let fixture = try await ExportStudioFixture.make()
-            let (gate, record) = (Gate(limit: Gate.openLimit), EngineRecord())
+            let (gate, record) = (Gate(), EngineRecord())
+            defer { gate.open() }
             let studio = try await Self.open(fixture.package, engine: Self.engine(gate: gate, record: record))
             let job = Self.job(studio)
             await gate.entered()
@@ -138,7 +139,8 @@ import os
         /// C8 b: a render of c1 commits during the job; the words go to the root (0057 D11).
         @Test func aRenderDuringTheJobKeepsTheWordsOnTheRoot() async throws {
             let fixture = try await StudioSplitTests.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await Self.open(fixture.package, engine: Self.engine(Self.splitWords, gate: gate))
             let job = Self.job(studio)
             await gate.entered()
@@ -154,7 +156,8 @@ import os
         /// the split before the job end leaves the words on the source file only.
         @Test(arguments: [false, true]) func aSplitDuringTheJobGivesTheWordsToBothMonoTracks(undo: Bool) async throws {
             let fixture = try await StudioSplitTests.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await Self.open(fixture.package, engine: Self.engine(Self.splitWords, gate: gate))
             let job = Self.job(studio)
             await gate.entered()
@@ -184,6 +187,7 @@ import os
             let fixture = try await ExportStudioFixture.make()
             let studio = try await Self.open(fixture.package)
             let saving = AsyncGate()
+            defer { saving.open() }
             let save = studio.environment.saveSession
             studio.environment.saveSession = { session, lock throws(SessionFileError) in
                 await saving.wait()
@@ -209,9 +213,11 @@ import os
         /// and the session keeps the gains and the words, with the transcript entry after the level.
         @Test func anEndTurnDuringALevelWaitsAndKeepsBoth() async throws {
             let fixture = try await ExportStudioFixture.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await Self.open(fixture.package, engine: Self.engine(gate: gate))
             let (saving, done) = (AsyncGate(), AsyncGate())
+            defer { saving.open() }
             done.open()
             studio.environment.transcribeWorkDone = { await done.wait() }
             let save = studio.environment.saveSession
@@ -243,9 +249,11 @@ import os
         /// waits, the words go to the root (0057 D11), and the transcript entry is after the render.
         @Test func anEndTurnDuringARenderWaitsAndKeepsBoth() async throws {
             let fixture = try await StudioSplitTests.make()
-            let gate = Gate(limit: Gate.openLimit)
+            let gate = Gate()
+            defer { gate.open() }
             let studio = try await Self.open(fixture.package, engine: Self.engine(Self.splitWords, gate: gate))
             let (rendering, done) = (AsyncGate(), AsyncGate())
+            defer { rendering.open() }
             done.open()
             studio.environment.transcribeWorkDone = { await done.wait() }
             studio.environment.clipRenderWorkDone = { await rendering.wait() }

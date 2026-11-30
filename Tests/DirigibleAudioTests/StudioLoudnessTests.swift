@@ -107,7 +107,7 @@ struct StudioMeasureLoudnessTests {
         try package.session.place(Clip(id: "c2", file: "f2", start: 48_000, offset: 0, length: 48_000), on: "t1")
         try package.session.write(to: package.url)
         let studio = try await Studio.open(package.url)
-        let (gate, steps) = (Gate(limit: nil), OSAllocatedUnfairLock(initialState: 0))
+        let (gate, steps) = (Gate(), OSAllocatedUnfairLock(initialState: 0))
         defer { gate.open() }
         studio.environment.loudnessBlock = {
             let step = steps.withLock { count in

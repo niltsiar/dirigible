@@ -148,13 +148,32 @@ final class SaveCounter: Sendable {
     }
 }
 
-/// Holds the first caller of `wait` until `open`, with a limit. It polls, so it blocks no thread
-/// of the concurrency pool. Later callers pass. A copy of the gate of `DirigibleAudioTests`: the
-/// test targets share no code.
+/// Holds the first caller of `waitOnce` until `open`, with no limit: the test opens it in a
+/// `defer`. Later callers pass. It blocks the thread of the caller, as the hold of a product step
+/// on a GCD thread does. A copy of the `Gate` of `DirigibleAudioTests`: the test targets share no
+/// code.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let semaphore = DispatchSemaphore(value: 0)
+    private var used = false
+
+    func waitOnce() {
+        guard
+            lock.withLock({ () -> Bool in
+                defer { used = true }
+                return !used
+            })
+        else { return }
+        semaphore.wait()
+    }
+
+    func open() { semaphore.signal() }
+}
+
+/// Holds the first caller of `wait` until `open`, with no limit: the test opens it in a `defer`.
+/// It polls, so it blocks no thread of the concurrency pool. Later callers pass. A copy of the
+/// gate of `DirigibleAudioTests`: the test targets share no code.
 final class AsyncGate: @unchecked Sendable {
-    /// The limit of `wait`. Each limit is 3 times the worst wait: `wait` 28.7 s, `entered` 17.8 s
-    /// (run test-pool-health, loops/s3loadb-5.log). The two copies print the same wait text.
-    static let openLimit = Duration.seconds(87)
     private let lock = NSLock()
     private var used = false
     private var inside = false
@@ -170,14 +189,7 @@ final class AsyncGate: @unchecked Sendable {
         else { return }
         let start = ContinuousClock.now
         defer { reportWait("AsyncGate.wait", since: start, "AsyncGate") }
-        let end = start + Self.openLimit
-        while !lock.withLock({ opened }) {
-            guard ContinuousClock.now < end else {
-                Issue.record("The gate was not opened in \(Self.openLimit)")
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        while !lock.withLock({ opened }) { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     func open() { lock.withLock { opened = true } }

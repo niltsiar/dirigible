@@ -113,7 +113,7 @@ import Testing
         let hal = TestHAL([mic])
         let writer = await attachedWriter(hal)
         let input = SyntheticInput(hal, "mic")
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         var clock = DeviceClock(hostNanos: Double(takeStart) + 100_000_000)
         input.play(clock.run(seconds: 0.2), takeStartIn: url, hold: gate)

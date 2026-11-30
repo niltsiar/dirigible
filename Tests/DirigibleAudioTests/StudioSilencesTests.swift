@@ -133,6 +133,7 @@ struct StudioSilencesTests {
         studio.environment = .test(TestHAL([StopLevelTests.mic]))
         let (before, bytes) = (studio.session, try Self.sessionBytes(package))
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let scanning = Task { try await Self.scan(studio) }

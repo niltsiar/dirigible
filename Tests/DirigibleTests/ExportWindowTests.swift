@@ -19,8 +19,8 @@ import os
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
     let hal = CountingHAL()
-    /// Frees the first chunk of a held export, with a limit of 30 s.
-    let release = DispatchSemaphore(value: 0)
+    /// Frees the first chunk of a held export. A test that holds opens it in a `defer`.
+    let release = Gate()
     /// The calls of the save panel.
     let panels = OSAllocatedUnfairLock(initialState: 0)
 
@@ -61,8 +61,7 @@ import os
         return (model, studio, try #require(model.window))
     }
 
-    /// The first chunk waits for `release` (30 s limit); the other chunks take 2 s each. So the
-    /// export runs until the test acts, and a cancel after that ends it within one chunk.
+    /// The first chunk waits for `release`; the other chunks take 2 s each, so a cancel ends it in a chunk.
     func hold(_ studio: Studio) {
         let (release, chunks) = (release, OSAllocatedUnfairLock(initialState: 0))
         studio.environment.exportChunk = {
@@ -71,7 +70,7 @@ import os
                 return count == 1
             }
             if first {
-                if release.wait(timeout: .now() + 30) == .timedOut { Issue.record("No release in 30 s") }
+                release.waitOnce()
             } else {
                 Thread.sleep(forTimeInterval: 2)
             }
@@ -83,6 +82,7 @@ import os
     @Test func theProgressSheetShowsAndCancels() async throws {
         let (model, studio, window) = try await window()
         hold(studio)
+        defer { release.open() }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
         let export = Task { await model.run(source, target, studio) }
 
@@ -90,7 +90,7 @@ import os
         #expect(window.standardWindowButton(.closeButton)?.isEnabled == false)
         let sheet = try #require(window.attachedSheet)
         try #require(sheetButton(cancel: true, in: sheet)).performClick(nil)
-        release.signal()
+        release.open()
         await export.value
 
         #expect(studio.exportProgress == nil)
@@ -106,6 +106,7 @@ import os
     @Test func commandPeriodCancelsTheExportSheet() async throws {
         let (model, studio, window) = try await window()
         hold(studio)
+        defer { release.open() }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
         let export = Task { await model.run(source, target, studio) }
         await until("the progress sheet shows") { window.attachedSheet != nil }
@@ -118,7 +119,7 @@ import os
                 isARepeat: false, keyCode: 47))
 
         if !sheet.performKeyEquivalent(with: event) { sheet.sendEvent(event) }
-        release.signal()
+        release.open()
         await export.value
 
         #expect(studio.exportProgress == nil)
@@ -132,13 +133,14 @@ import os
     @Test func recordInTheProgressSheetStartsATake() async throws {
         let (model, studio, window) = try await window()
         hold(studio)
+        defer { release.open() }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
         let export = Task { await model.run(source, target, studio) }
         await until("the progress sheet shows") { window.attachedSheet != nil }
 
         let sheet = try #require(window.attachedSheet)
         try #require(sheetButton(cancel: false, in: sheet)).performClick(nil)
-        release.signal()
+        release.open()
         await export.value
         await until("the take starts") { studio.transport == .recording(take: 1) }
 
@@ -163,6 +165,7 @@ import os
             try session.setRoute(Route.device(uid: "duo", channels: .mono(3)), track: "t1")
         }
         hold(studio)
+        defer { release.open() }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
         let export = Task { await model.run(source, target, studio) }
         await until("the progress sheet shows") { window.attachedSheet != nil }
@@ -175,7 +178,7 @@ import os
         #expect(model.alert == nil)
         #expect(studio.exportProgress != nil && window.attachedSheet != nil)
         model.cancelExport()
-        release.signal()
+        release.open()
         await export.value
         #expect(model.recordRefusal == nil)
         #expect(model.alert == nil)
@@ -190,13 +193,14 @@ import os
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         let (modelB, studioB, _) = try await window(in: other)
         hold(studioB)
+        defer { release.open() }
         let targetB = ExportTarget(url: other.appending(path: "mix.wav"), options: Self.options, confirmed: nil)
         let source = try #require(modelB.source(of: .session, in: studioB))
         let export = Task { await modelB.run(source, targetB, studioB) }
         await until("B exports") { studioB.exportProgress != nil }
 
         let record = Task { await modelA.record() }
-        release.signal()
+        release.open()
         await record.value
         await export.value
 
@@ -229,13 +233,14 @@ import os
         model.exportStep = nil
 
         hold(studio)
+        defer { release.open() }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
         let export = Task { await model.run(source, target, studio) }
         await until("the export starts") { studio.exportProgress != nil }
         #expect(!model.canExport && !model.canExportSelection && !model.isOn(.export))
         #expect(model.canRecord)
         model.cancelExport()
-        release.signal()
+        release.open()
         await export.value
 
         await model.record()

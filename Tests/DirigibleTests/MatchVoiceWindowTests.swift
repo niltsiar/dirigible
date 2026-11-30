@@ -187,6 +187,7 @@ import Testing
         model.timeline.selection = ClipSet(["c1"]).map { Selection.clips($0) } ?? .none
         model.useAsVoiceReference()
         let gate = AsyncGate()
+        defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
 
         let matching = Task { await model.matchVoice(tracks: ["t1", "t2", "t3"]) }

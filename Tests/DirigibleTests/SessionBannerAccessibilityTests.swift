@@ -26,16 +26,16 @@ import Testing
         app.chooseImport = { _, done in done(source) }
     }
 
-    /// A window whose import holds at its first block until `hold` gets a signal.
-    func importing() async throws -> (SessionWindow, Studio, NSWindow, DispatchSemaphore) {
+    /// A window whose import holds at its first block until the test opens `hold`.
+    func importing() async throws -> (SessionWindow, Studio, NSWindow, Gate) {
         let package = try await timelinePackage(in: folder.url, tracks: 2, seconds: 2, audio: true)
         let (model, studio, window, _) = try await openLanes(app, package)
-        let hold = DispatchSemaphore(value: 0)
+        let hold = Gate()
         let entered = LockedFlag()
         studio.environment.importStep = {
             guard !entered.value else { return }
             entered.value = true
-            _ = hold.wait(timeout: .now() + 30)
+            hold.waitOnce()
         }
         model.run(TimelineCommand.importAudio)
         await until("the import holds") { entered.value }
@@ -46,12 +46,13 @@ import Testing
     @Test(arguments: [false, true])
     func commandPeriodCancelsAnImport(inField: Bool) async throws {
         let (model, studio, window, hold) = try await importing()
+        defer { hold.open() }
         let before = studio.session
         if inField { _ = try await focusName(in: window) }
 
         let event = commandKey(".", code: 47, in: window)
         if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
-        hold.signal()
+        hold.open()
         await until("the import ends") { model.importJob == nil }
 
         #expect(studio.session == before && model.alert == nil, "Command-period cancels and shows nothing")

@@ -93,7 +93,8 @@ struct StudioDriftTests {
         let studio = try await Self.open(drift)
         let url = drift.package.url
         let renamed = url.appending(path: "\(clipsFolderName)/c drift.wav")
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         studio.environment.importStep = {
             if FileManager.default.fileExists(atPath: renamed.path) { gate.waitOnce() }
         }
@@ -114,7 +115,8 @@ struct StudioDriftTests {
     @Test func noEditDuringTheFix() async throws {
         let drift = try await DriftPackage.make(seconds: 300)
         let studio = try await Self.open(drift)
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         studio.environment.importStep = { gate.waitOnce() }
         let start = studio.session.clip("R")?.clip.start
 

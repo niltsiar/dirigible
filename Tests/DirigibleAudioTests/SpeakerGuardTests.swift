@@ -248,8 +248,8 @@ struct SpeakerGuardTests {
         let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
         defer { ring.deallocate() }
         let source = OSAllocatedUnfairLock(initialState: internalSpeakers)
-        let gateA = Gate(limit: Gate.openLimit)
-        let gateB = Gate(limit: Gate.openLimit)
+        let gateA = Gate()
+        let gateB = Gate()
         defer {
             gateA.open()
             gateB.open()

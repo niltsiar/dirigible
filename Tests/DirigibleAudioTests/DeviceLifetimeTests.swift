@@ -108,7 +108,7 @@ extension DeviceEventTests {
         let input = SyntheticInput(hal, "mic")
         // The hold has no limit: under load, a hold that ends by itself lets the producer end
         // before the detach. The defer opens it on every exit.
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         var clock = DeviceClock()
         input.play(run(&clock, 0.1), hold: held ? gate : nil)

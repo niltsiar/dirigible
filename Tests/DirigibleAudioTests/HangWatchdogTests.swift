@@ -17,7 +17,7 @@ import os
     @Test func aLongBlockWritesTheStackOfTheBlockingFunction() async throws {
         let log = startLog(in: folder.url)
         let queue = DispatchQueue(label: "HangWatchdogTests.blocked")
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         let thread = await blockedThread(queue, gate)
         let watchdog = HangWatchdog.start(log: log, ping: queue, thread: thread, limits: .fast, namer: dladdrName)
         defer {
@@ -63,8 +63,8 @@ import os
     @Test func theFirstWalkComesBeforeTheImagesLine() async throws {
         let log = startLog(in: folder.url)
         let queue = DispatchQueue(label: "HangWatchdogTests.blocked")
-        let gate = Gate(limit: nil)
-        let left = Gate(limit: .seconds(20))
+        let gate = Gate()
+        let left = Gate()
         let thread = await blockedThread(queue, gate)
         queue.async { left.open() }
         let watchdog = HangWatchdog.start(
@@ -101,8 +101,8 @@ import os
     @Test func aStopDuringTheImagesStepWritesNoStackLine() async throws {
         let log = startLog(in: folder.url)
         let queue = DispatchQueue(label: "HangWatchdogTests.blocked")
-        let gate = Gate(limit: nil)
-        let release = Gate(limit: .seconds(20))
+        let gate = Gate()
+        let release = Gate()
         let thread = await blockedThread(queue, gate)
         let watchdog = HangWatchdog.start(
             log: log, ping: queue, thread: thread, limits: .fast, namer: dladdrName,
@@ -134,8 +134,8 @@ import os
     @Test func theRawStacksComeBeforeTheNames() async throws {
         let log = startLog(in: folder.url)
         let queue = DispatchQueue(label: "HangWatchdogTests.blocked")
-        let gate = Gate(limit: nil)
-        let namer = Gate(limit: nil)
+        let gate = Gate()
+        let namer = Gate()
         let thread = await blockedThread(queue, gate)
         let watchdog = HangWatchdog.start(
             log: log, ping: queue, thread: thread, limits: .fast,
@@ -160,7 +160,7 @@ import os
     @Test func aStoppedWatchdogWritesNoLine() async throws {
         let log = startLog(in: folder.url)
         let queue = DispatchQueue(label: "HangWatchdogTests.blocked")
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let thread = await blockedThread(queue, gate)
         let limits = HangLimits(
@@ -189,7 +189,7 @@ import os
     /// never inside the windows of the walks of itself. Under load the bystander runs in few
     /// windows, so the walks of the other thread go on until a window holds a stamp.
     @Test func theWalkSuspendsOnlyItsThread() async throws {
-        let gate = Gate(limit: nil)
+        let gate = Gate()
         defer { gate.open() }
         let target = await blockedThread(DispatchQueue(label: "HangWatchdogTests.blocked"), gate)
         let bystander = Bystander()

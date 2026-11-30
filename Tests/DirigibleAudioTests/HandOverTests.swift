@@ -53,7 +53,8 @@ extension MonitorTests {
         let hal = TestHAL([duo])
         let studio = try await open(url, hal)
         _ = try await monitorT1(studio, hal)
-        let gate = Gate(limit: Gate.openLimit)
+        let gate = Gate()
+        defer { gate.open() }
         hal.holdNextDetach(in: gate)
 
         let change = Task { try await studio.monitor(armed: ["t1", "t2"]) }
@@ -152,6 +153,7 @@ extension MonitorTests {
         let (folder, url) = try await package()
         let hal = TestHAL([duo])
         let gate = AsyncGate()
+        defer { gate.open() }
         let studio = try await Studio.open(url)
         studio.environment = .test(hal, beforeFinalize: { await gate.wait() })
         _ = try await monitorT1(studio, hal)

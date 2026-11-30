@@ -220,12 +220,16 @@ struct StudioListenTests {
     @Test func aQuietListenerMarksItsTracks() async throws {
         let (folder, url) = try await package()
         let hal = TestHAL([duo, usb])
+        // Each Listener retries once, so a stall cannot reach its keep limit of 64 failed starts.
+        hal.holdListenRetries()
+        defer { hal.releaseListenRetries() }
         let output = TestOutput()
         output.failStarts(true)
         let studio = try await open(url, hal, output: output.output)
         try await studio.listen(to: ["t1", "t2", "t3"])
         await until("a failed output marks its tracks") { studio.quietListens == ["t1", "t2", "t3"] }
         output.failStarts(false)
+        hal.releaseListenRetries()
         await until("a playing Listener clears its tracks") { studio.quietListens.isEmpty }
         await studio.settle()
         _ = folder

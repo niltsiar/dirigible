@@ -1,6 +1,6 @@
 # The suites that call withStrings (HeaderStateLineTests), as <module>.<suite>. No other test may read
 # a string while their swap runs: test-shards.sh and test-filter.sh run them in a process of their
-# own with --no-parallel.
+# own with --no-parallel. scripts/check-string-swap.sh fails a caller that this list does not name.
 DirigibleTests.ArchiveWindowTests
 DirigibleTests.BannerValueTests
 DirigibleTests.DropTests

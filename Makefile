@@ -85,11 +85,13 @@ bench:
 # outside the files of scripts/check-waits.allow: a hold of product work goes through Gate. No clip
 # path or open sink in Sources/ passes outside scripts/check-clip-paths.allow: a clip reader opens
 # the name of poolFileName. scripts/check-test-temp.sh fails a test that makes a fixture folder
-# outside TestTemp.root.
+# outside TestTemp.root. scripts/check-string-swap.sh fails a withStrings call in a suite that
+# scripts/string-swap.suites does not name.
 check-slow-gates:
 	scripts/check-waits.sh
 	scripts/check-clip-paths.sh
 	scripts/check-test-temp.sh
+	scripts/check-string-swap.sh
 	@for n in $(PUSH_SKIP); do test -n "$$(find Tests -name "$$n.swift" 2>/dev/null)" \
 		|| { echo "check-slow-gates: PUSH_SKIP names $$n, which has no file under Tests/"; exit 1; }; \
 		case $$n in *Benchmark*) ;; *) echo "check-slow-gates: PUSH_SKIP names $$n, which is not a Benchmark file"; exit 1;; esac; done
@@ -142,6 +144,7 @@ HOOK_TESTS = \
 	scripts/check-plan.test.sh \
 	scripts/check-waits.test.sh \
 	scripts/check-test-temp.test.sh \
+	scripts/check-string-swap.test.sh \
 	scripts/check-clip-paths.test.sh \
 	.claude/skills/deliver/scripts/mutation-pass.test.sh \
 	.claude/skills/reflect/scripts/cost.test.sh \

@@ -195,7 +195,7 @@ import os
             let package = second ? other.package : taking.package
             let pidFile = package.folder.url.appending(path: "pid")
             let helper = try ModelFileCheckTests.stub(
-                "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 30",
+                "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
                 in: package.folder.url)
             let record = ModelRecord()
             let (studio, file) = try await Self.open(package, helper: helper, hal: hal, engine: Self.engine(record))
@@ -207,6 +207,7 @@ import os
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
 
             var host: UInt64?
             var closing: Task<Void, Never>?

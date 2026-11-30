@@ -9,10 +9,11 @@
 # (scripts/swift-test.sh). Check that a name that no listed test ID matches fails with exit 1
 # (one `swift test list` call, only when the output shows no test of a name). Check that a bare
 # swift-test.sh takes the build lock of its repo. Check that each swift call gets the hang bound
-# DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT alone. A fake swift on PATH logs its arguments. Run by
+# DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT alone, and that a bound with its margin over the hold of the
+# call is refused. A fake swift on PATH logs its arguments. Run by
 # `make test-hooks`.
 set -uo pipefail
-unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT
+unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT WITH_LOCK_MAX_HOLD
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 failures=0
 tmp="$(mktemp -d)"
@@ -322,14 +323,41 @@ run none none ClipRowsTests
 
 # The hang bound of the waits: each swift call gets DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT alone, 600
 # for no value. A value outside whole seconds from 1 to 1500 exits 2 before any swift call. An
-# exported DIRIGIBLE_WAIT_LIMIT and the hold of the lock change nothing.
+# exported DIRIGIBLE_WAIT_LIMIT changes nothing.
 waits() { sort -u "$tmp/log.wait" | paste -sd' ' -; }
 run tests tests ClipTests CLIWordTests
 [[ $code -eq 0 && "$(wc -l < "$tmp/log.wait" | tr -d ' ')" == 2 && "$(waits)" == 600 ]] || fail "no WAIT_LIMIT: exit $code, bounds [$(cat "$tmp/log.wait")]"
 for value in 30 600 1500; do
-  WAIT_LIMIT=$value WITH_LOCK_MAX_HOLD=120 run tests tests ClipTests CLIWordTests
+  WAIT_LIMIT=$value WITH_LOCK_MAX_HOLD=1560 run tests tests ClipTests CLIWordTests
   [[ $code -eq 0 && "$(waits)" == "$value" ]] || fail "WAIT_LIMIT=$value: exit $code, bounds [$(cat "$tmp/log.wait")]"
 done
+# The bound plus the margin of 60 s must fit under the hold of the call, so a hung wait fails at its
+# bound before the hold ends the call: WITH_LOCK_MAX_HOLD for a call with no lock of its own, else the
+# maxhold of the lock that the caller holds. A hold of 0 is no limit. A refusal exits 2 before any
+# swift call and names the largest WAIT_LIMIT that fits.
+refused_bound() { # <name> <message>
+  [[ $code -eq 2 && ! -s "$tmp/log" ]] || fail "$1: exit $code, calls [$(cat "$tmp/log")]"
+  grep -qxF "test-filter: $2" <<<"$out" || fail "$1: no reason: $out"
+}
+WAIT_LIMIT=61 WITH_LOCK_MAX_HOLD=120 run tests tests ClipTests
+refused_bound "a bound over the hold" 'WAIT_LIMIT 61 and a margin of 60 s pass the hold of 120 s; the largest WAIT_LIMIT that fits is 60'
+WITH_LOCK_MAX_HOLD=120 run tests tests ClipTests
+refused_bound "the default bound over the hold" 'WAIT_LIMIT 600 and a margin of 60 s pass the hold of 120 s; the largest WAIT_LIMIT that fits is 60'
+WAIT_LIMIT=60 WITH_LOCK_MAX_HOLD=120 run tests tests ClipTests
+[[ $code -eq 0 && "$(waits)" == 60 ]] || fail "a bound that fits the hold: exit $code, bounds [$(cat "$tmp/log.wait")]"
+WAIT_LIMIT=1500 WITH_LOCK_MAX_HOLD=0 run tests tests ClipTests
+[[ $code -eq 0 && "$(waits)" == 1500 ]] || fail "no hold limit: exit $code, bounds [$(cat "$tmp/log.wait")]"
+WAIT_LIMIT=1 WITH_LOCK_MAX_HOLD=60 run tests tests ClipTests
+refused_bound "a hold under the margin" 'WAIT_LIMIT 1 and a margin of 60 s pass the hold of 60 s; no WAIT_LIMIT fits'
+# A caller that holds the lock: its maxhold counts, not WITH_LOCK_MAX_HOLD.
+mkdir -p "$tmp/pkg/.git/dirigible-build.lock"
+echo 4242 > "$tmp/pkg/.git/dirigible-build.lock/pid"
+echo 1000 > "$tmp/pkg/.git/dirigible-build.lock/maxhold"
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=941 run tests tests ClipTests
+refused_bound "a bound over the hold of the caller" 'WAIT_LIMIT 941 and a margin of 60 s pass the hold of 1000 s; the largest WAIT_LIMIT that fits is 940'
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=940 WITH_LOCK_MAX_HOLD=1 run tests tests ClipTests
+[[ $code -eq 0 && "$(waits)" == 940 ]] || fail "a bound that fits the hold of the caller: exit $code, bounds [$(cat "$tmp/log.wait")]"
+rm -rf "$tmp/pkg/.git/dirigible-build.lock"
 for value in 1501 0 1.5 abc; do
   WAIT_LIMIT=$value run tests tests ClipTests
   [[ $code -eq 2 && ! -s "$tmp/log" ]] || fail "WAIT_LIMIT=$value: exit $code, calls [$(cat "$tmp/log")]"

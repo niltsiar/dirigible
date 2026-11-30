@@ -4,7 +4,8 @@
 # Makefile: the busy processes and TEST_SHARD_LIMIT that make sees, no busy process after the exit,
 # the load wait (exit 3 and no make call), the hold and the shard limit (the default of 6600 s with
 # and without history, and with WITH_LOCK_MAX_HOLD), the refusal of a hold that gives a shard under
-# 2400 s (a full-suite call only: a --filter call has no run limit, and no floor), the hang bound
+# 2400 s (a full-suite call), the refusal of a --filter call whose runs can hold more than the hold
+# (one hang bound of 1500 s and a margin of 60 s for each run), the hang bound
 # WAIT_LIMIT=1500 of a --filter call, the refusal of a
 # call that holds the lock, and of an out folder with a summary.txt, a TERM to the
 # caller and to the child of the lock (the stub make and each busy process are dead when the lock
@@ -157,17 +158,26 @@ refused none 4000 1 '--runs 1 with a hold of 4000 s gives each shard 2000 s, und
 WITH_LOCK_MAX_HOLD=4800 stress "$tmp/o8c"
 [[ "$(cat "$tmp/o8c/stress-1.log" 2>/dev/null)" == 'busy=2 limit=2400 maxhold=4800' ]] || fail "a shard of exactly 2400 s: [$(cat "$tmp/o8c/stress-1.log" 2>/dev/null)]"
 
-# A --filter call has no per-run limit and no floor: test-filter.sh reads no TEST_SHARD_LIMIT, so the
-# hold bounds the whole call and the lane exports no limit. A hold of 0 is no limit, and a short
-# hold is no refusal.
-stress "$tmp/o8d" --runs 15 --filter 'someTest'
-[[ $code -eq 0 ]] || fail "filter, 15 runs: exit $code: $(cat "$tmp/out")"
-[[ "$(cat "$tmp/o8d"/stress-*.log 2>/dev/null | sort | uniq -c | tr -s ' ')" == ' 15 busy=2 limit= maxhold=6600' ]] || fail "filter, 15 runs: [$(cat "$tmp/o8d"/stress-*.log 2>/dev/null | sort | uniq -c | paste -sd'|' -)]"
-WITH_LOCK_MAX_HOLD=0 stress "$tmp/o8e" --runs 3 --filter 'someTest'
-[[ "$(cat "$tmp/o8e/stress-3.log" 2>/dev/null)" == 'busy=2 limit= maxhold=0' ]] || fail "filter, no hold limit: [$(cat "$tmp/o8e/stress-3.log" 2>/dev/null)]"
-WITH_LOCK_MAX_HOLD=20 stress "$tmp/o8f" --runs 15 --filter 'someTest'
-[[ $code -eq 0 && "$(cat "$tmp/o8f"/stress-*.log 2>/dev/null | sort | uniq -c | tr -s ' ')" == ' 15 busy=2 limit= maxhold=20' ]] ||
-  fail "filter, a short hold: exit $code: $(cat "$tmp/out")"
+# A --filter call has no shard limit and no floor: test-filter.sh reads no TEST_SHARD_LIMIT, so the
+# lane exports no limit. Each run can hold one hang bound of 1500 s plus the margin of 60 s, so the
+# hold must give 1560 s to each run, else exit 2 before the lock with the largest --runs that fits.
+# A hold of 0 is no limit.
+stress "$tmp/o8d" --runs 4 --filter 'someTest'
+[[ $code -eq 0 ]] || fail "filter, 4 runs: exit $code: $(cat "$tmp/out")"
+[[ "$(cat "$tmp/o8d"/stress-*.log 2>/dev/null | sort | uniq -c | tr -s ' ')" == ' 4 busy=2 limit= maxhold=6600' ]] || fail "filter, 4 runs: [$(cat "$tmp/o8d"/stress-*.log 2>/dev/null | sort | uniq -c | paste -sd'|' -)]"
+WITH_LOCK_MAX_HOLD=0 stress "$tmp/o8e" --runs 15 --filter 'someTest'
+[[ $code -eq 0 && "$(cat "$tmp/o8e/stress-15.log" 2>/dev/null)" == 'busy=2 limit= maxhold=0' ]] || fail "filter, no hold limit: exit $code: [$(cat "$tmp/o8e/stress-15.log" 2>/dev/null)]"
+WITH_LOCK_MAX_HOLD=1560 stress "$tmp/o8f" --filter 'someTest'
+[[ $code -eq 0 && "$(cat "$tmp/o8f/stress-1.log" 2>/dev/null)" == 'busy=2 limit= maxhold=1560' ]] || fail "filter, a hold of exactly 1560 s: exit $code: $(cat "$tmp/out")"
+refused_filter() { # <name> <hold> <runs> <message>
+  local dir="$tmp/rf-$1"
+  WITH_LOCK_MAX_HOLD="$2" stress "$dir" --runs "$3" --filter 'someTest'
+  [[ $code -eq 2 ]] && grep -qxF "test-stress: $4" "$tmp/out" && [[ ! -e "$dir/busy.pids" && ! -d "$lock" ]] ||
+    fail "filter refusal $1: exit $code: $(cat "$tmp/out")"
+}
+refused_filter default 6600 5 '--runs 5 with a hold of 6600 s needs 7800 s: each run can hold one hang bound of 1500 s and a margin of 60 s; the largest --runs that fits is 4, or set WITH_LOCK_MAX_HOLD to 7800 or more'
+refused_filter near 3119 2 '--runs 2 with a hold of 3119 s needs 3120 s: each run can hold one hang bound of 1500 s and a margin of 60 s; the largest --runs that fits is 1, or set WITH_LOCK_MAX_HOLD to 3120 or more'
+refused_filter none 1559 1 '--runs 1 with a hold of 1559 s needs 1560 s: each run can hold one hang bound of 1500 s and a margin of 60 s; no --runs fits, so set WITH_LOCK_MAX_HOLD to 1560 or more'
 
 # A --filter call gives each run the hang bound WAIT_LIMIT=1500 on its make command line, also when
 # the caller exports another value; a full-suite call gives none (test-shards.sh sets the bound).

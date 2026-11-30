@@ -9,10 +9,12 @@
 # Bash background call. A full-suite call (no --filter) runs shards with TEST_SHARD_LIMIT = the hold
 # / <runs> / 2 s, with a floor of 2400 s. So a full-suite call whose hold gives a shard under
 # 2400 s exits 2 before the lock, with a message that names the largest --runs that fits. The
-# default hold fits --runs 1. A --filter call has no run limit and no floor: test-filter.sh reads no
+# default hold fits --runs 1. A --filter call has no floor: test-filter.sh reads no
 # TEST_SHARD_LIMIT. It gives loop.sh --wait-limit 1500, so each wait in its runs fails at the hang
-# bound of 1500 s with its name: twice the worst wait that passed under this load (714.7 s), and 3
-# runs with one hang still end under the default hold. A hold of 0 is no limit. A call that holds
+# bound of 1500 s with its name: twice the worst wait that passed under this load (714.7 s). A run
+# can hold one hang bound plus hang_margin (scripts/lock-words.sh, 60 s), so a hold under --runs
+# times 1560 s exits 2 before the lock, with a message that names the largest --runs that fits (4
+# under the default hold). A hold of 0 is no limit. A call that holds
 # the lock already (DIRIGIBLE_BUILD_LOCK set, no marker of this script) exits 2: an outer hold limit would
 # end the lane in exit 124. An out folder that holds a summary.txt exits 2.
 # Inside the lock: it starts 2 x hw.ncpu busy processes (pids in <out folder>/busy.pids) and waits
@@ -44,6 +46,8 @@
 # scripts/test-stress.test.sh tests it.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/lock-words.sh"
+wait_limit=1500
 args=("$@")
 runs=1 filter="" sync=""
 while [[ "${1:-}" == --runs || "${1:-}" == --filter || "${1:-}" == --sync-load ]]; do
@@ -73,6 +77,13 @@ if [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" != "$0" ]]; then
             fit="the largest --runs that fits is $((hold / 4800)), or"
             [[ $hold -ge 4800 ]] || fit="no --runs fits, so"
             echo "test-stress: --runs $runs with a hold of $hold s gives each shard $((hold / runs / 2)) s, under the floor of 2400 s; $fit set WITH_LOCK_MAX_HOLD to $((4800 * runs)) or more" >&2
+            exit 2
+        fi
+        per=$((wait_limit + hang_margin))
+        if [[ -n "$filter" && $hold -lt $((per * runs)) ]]; then
+            fit="the largest --runs that fits is $((hold / per)), or"
+            [[ $hold -ge $per ]] || fit="no --runs fits, so"
+            echo "test-stress: --runs $runs with a hold of $hold s needs $((per * runs)) s: each run can hold one hang bound of $wait_limit s and a margin of $hang_margin s; $fit set WITH_LOCK_MAX_HOLD to $((per * runs)) or more" >&2
             exit 2
         fi
     fi
@@ -168,7 +179,7 @@ done
 [[ -n "$made" ]] || { echo "test-stress: the load source made no load" >&2; exit 3; }
 
 loop=("$here/flake-monitor/loop.sh" --min-load "$ncpu")
-[[ -z "$filter" ]] || loop+=(--filter "$filter" --wait-limit 1500)
+[[ -z "$filter" ]] || loop+=(--filter "$filter" --wait-limit "$wait_limit")
 "${loop[@]}" stress 1 "$runs" "$out" &
 looppid=$!
 wait "$looppid"

@@ -128,4 +128,25 @@ import Testing
         await input.wait()
         await writer.finish()
     }
+
+    /// A ring that no writer drains has no room for a record, so the feeder fails at the hang bound
+    /// of the test that plays, with its text.
+    @Test func aRingWithNoRoomFailsAtTheHangBound() async throws {
+        let hal = TestHAL([mic])
+        let package = url
+        let writer = DeviceWriter(
+            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { package }),
+            hal: hal.hal, report: { _ in }, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
+        let full = DeviceInput(id: 1, ring: CaptureRing(capacity: 64, rate: 48_000), writer: writer)
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        WaitSettings.$bound.withValue(.seconds(1)) { input.play(clock.run(seconds: 0.01), into: full) }
+        await withKnownIssue {
+            await input.wait()
+        } matching: { issue in
+            issue.comments.contains {
+                $0.rawValue.contains("SyntheticInput mic found no ring room (hang bound 1.0 seconds)")
+            }
+        }
+    }
 }

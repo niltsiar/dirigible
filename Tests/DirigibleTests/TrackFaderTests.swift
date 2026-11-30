@@ -51,14 +51,16 @@ import os
         await studio.play.player?.session.track(track)?.gain.dB
     }
 
-    func untilPlayed(_ studio: Studio, _ dB: Double, _ message: Comment) async {
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
+    /// Waits until the played gain of t1 is `dB`. It fails at the hang bound. The condition awaits,
+    /// and this target has no `untilHolds`, so the wait has the loop of `until`.
+    func untilPlayed(_ studio: Studio, _ dB: Double, _ message: String) async {
+        var wait = BoundedWait("untilPlayed", message)
+        defer { wait.end() }
+        var expired = false
         while await playedGain(studio) != dB {
-            guard clock.now < end else {
-                Issue.record(message)
-                return
-            }
+            guard !expired else { return wait.fail() }
+            expired = wait.isPastBound
+            wait.report()
             try? await Task.sleep(for: .milliseconds(10))
         }
     }

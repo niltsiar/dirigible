@@ -50,7 +50,7 @@ struct AgentServerTests {
         server.stop()
         #expect(server.state == .off)
         await until("the socket file stays") { !FileManager.default.fileExists(atPath: socket.path) }
-        #expect(await onThread { client.readsEOF() }, "the connection did not close")
+        #expect(await client.readsEOF(), "the connection did not close")
         let afterStop = await probe(socket)
         #expect(afterStop == .noApp)
         await until("the stop did not free the lock") { !server.draining }
@@ -321,7 +321,7 @@ struct AgentServerTests {
         gate.open()
         second.send(#"{"tool":"session_info","arguments":{"package":"/tmp/second.dirigible"}}"#)
 
-        let reply = await onThread { second.readLine() }
+        let reply = await second.readLine()
         #expect(reply.map { $0.contains("second") } == true, "\(reply ?? "no reply")")
         #expect(!second.hasData, "a second reply came")
         listener?.stop()
@@ -349,7 +349,7 @@ struct AgentServerTests {
         try await Task.sleep(for: .milliseconds(200))
         gate.open()
 
-        let reply = await onThread { client.readLine() }
+        let reply = await client.readLine()
         #expect(reply.map { $0.contains("notOpen") } == true, "\(reply ?? "no reply")")
         listener?.stop()
     }

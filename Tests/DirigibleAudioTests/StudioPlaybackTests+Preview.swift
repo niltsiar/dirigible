@@ -12,21 +12,9 @@ extension StudioPlaybackTests {
         await studio.play.player?.session.track(track)?.gain.dB
     }
 
-    /// Waits up to 10 s until the played gain of t1 is `dB`. It reads the clock before the gain,
-    /// so a main-actor hold of another suite during a read does not fail the wait on the gain from
-    /// before the hold: the send that the hold kept back is ahead of the next read.
-    func untilPlayed(_ studio: Studio, _ dB: Double, _ message: Comment) async {
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
-        while true {
-            let expired = clock.now >= end
-            if await playedGain(studio) == dB { return }
-            guard !expired else {
-                Issue.record(message)
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    /// Waits until the played gain of t1 is `dB`. It fails at the hang bound.
+    func untilPlayed(_ studio: Studio, _ dB: Double, _ message: String) async {
+        await untilHolds(message, helper: "untilPlayed") { await playedGain(studio) == dB }
     }
 
     /// A studio whose autosaves are counted.

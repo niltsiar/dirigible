@@ -259,16 +259,27 @@ final class SyntheticInput: @unchecked Sendable {
                 if due > now { usleep(UInt32((due - now) / 1000)) }
             }
             input.ring.setRate(record.nominalRate)
-            withIOProcArguments(record, flags: flags) { time, list in
-                let full = Date.now
-                while pace != .ignoreRoom, !input.ring.hasRoom(for: list) {
-                    guard !hal.isDetached(input), Date.now < full + 10 else { return }
-                    usleep(500)
+            let sent = withIOProcArguments(record, flags: flags) { time, list -> Bool in
+                if pace != .ignoreRoom, !input.ring.hasRoom(for: list) {
+                    let text = "SyntheticInput \(uid) found no ring room"
+                    var room = BoundedWait("SyntheticInput.send", text, parent: attachWait)
+                    defer { room.end() }
+                    while !input.ring.hasRoom(for: list) {
+                        if hal.isDetached(input) { return false }
+                        guard !room.isPastBound else {
+                            miss("\(text) (hang bound \(room.bound))")
+                            return false
+                        }
+                        room.report()
+                        usleep(500)
+                    }
                 }
-                guard !hal.isDetached(input) else { return }
+                guard !hal.isDetached(input) else { return false }
                 var output = AudioBufferList()
                 _ = CaptureRing.ioProc(input.id, time, list, time, &output, time, input.ring.context)
+                return true
             }
+            if !sent { return }
         }
     }
 }

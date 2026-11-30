@@ -12,11 +12,11 @@ struct BridgeTests {
     /// era, and the `clientInfo` of `initialize` in the legacy era.
     @Test func forwardsWithTheAgentName() throws {
         let app = try FakeApp { _ in .reply(#"{"isError":false,"text":"from the app"}"#) }
-        var modern = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var modern = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
         let answer = modern.answer(callLine("track_rename", ["package": "/x.dirigible", "track": "t1", "name": "A"]))
         #expect(toolText(answer) == ("from the app", false))
 
-        var legacy = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var legacy = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
         _ = legacy.answer(
             MCPServer.encode([
                 "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -40,7 +40,7 @@ struct BridgeTests {
     /// a `session_info` call of the same server reaches the fake app.
     @Test func aSourceToolNeverReachesTheApp() throws {
         let app = try FakeApp { _ in .reply(#"{"isError":false,"text":"from the app"}"#) }
-        var server = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
 
         for tool in ["devices", "apps"] {
             let (text, isError) = toolText(server.answer(callLine(tool, [:])))
@@ -57,7 +57,7 @@ struct BridgeTests {
         let app = try FakeApp { _ in .reply(#"{"notOpen":true}"#) }
         let package = try LivePackage()
         let target = package.folder.appending(path: "New.dirigible").path
-        var server = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
 
         let answer = server.answer(callLine("session_create", ["package": target, "sample_rate": 48_000]))
 
@@ -70,7 +70,7 @@ struct BridgeTests {
     @Test func noSocketRunsOnFiles() throws {
         let folder = try SocketFolder()
         let package = try LivePackage()
-        var server = MCPServer(route: AgentBridge(socket: folder.socket).route)
+        var server = MCPServer(route: AgentBridge(socket: folder.socket, timeout: waitBound).route)
 
         let answer = server.answer(
             callLine("track_rename", ["package": package.path, "track": "t1", "name": "Guest"]))
@@ -85,7 +85,7 @@ struct BridgeTests {
         let app = try FakeApp { _ in .close }
         let package = try LivePackage()
         let target = package.folder.appending(path: "New.dirigible").path
-        var server = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
 
         let answer = server.answer(callLine("session_create", ["package": target, "sample_rate": 48_000]))
 
@@ -148,7 +148,9 @@ struct BridgeTests {
         let done = OSAllocatedUnfairLock(initialState: false)
         Thread.detachNewThread {
             let input = LineInput(fd: readFD)
-            var server = MCPServer(route: AgentBridge(socket: socket, input: input).route, pollCancel: input.pollCancel)
+            var server = MCPServer(
+                route: AgentBridge(socket: socket, timeout: waitBound, input: input).route, pollCancel: input.pollCancel
+            )
             let reply = input.next().flatMap { server.answer($0) }
             answer.withLock { $0 = reply }
             done.withLock { $0 = true }
@@ -181,7 +183,7 @@ struct BridgeTests {
     @Test func listenerClosedBetweenCalls() throws {
         let app = try FakeApp { _ in .replyAndQuit(#"{"isError":false,"text":"first"}"#) }
         let package = try LivePackage()
-        var server = MCPServer(route: AgentBridge(socket: app.socket).route)
+        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
         let arguments = ["package": package.path, "track": "t1", "name": "Guest"]
 
         let first = server.answer(callLine("track_rename", arguments, id: 1))

@@ -29,7 +29,7 @@ import os
         let socket = socket
         return await withCheckedContinuation { done in
             Thread.detachNewThread {
-                let bridge = AgentBridge(socket: socket, timeout: .seconds(120))
+                let bridge = AgentBridge(socket: socket, timeout: waitBound)
                 done.resume(
                     returning: bridge.call(
                         tool: tool, arguments: arguments, client: ClientInfo(title: "Test Agent", name: "test")))
@@ -131,7 +131,7 @@ import os
         app.agents.start()
         defer { app.agents.stop() }
 
-        let bridge = AgentBridge(socket: socket)
+        let bridge = AgentBridge(socket: socket, timeout: waitBound)
         #expect(bridge.connect())
         await until("the mark shows") { shown(mark) }
         #expect(mark.view.toolTip == L10n.agentMarkHelp.text)
@@ -154,8 +154,8 @@ import os
         let mark = try #require(first.chrome?.agentMark)
         app.agents.start()
         defer { app.agents.stop() }
-        let one = AgentBridge(socket: socket)
-        let two = AgentBridge(socket: socket)
+        let one = AgentBridge(socket: socket, timeout: waitBound)
+        let two = AgentBridge(socket: socket, timeout: waitBound)
         #expect(one.connect())
         #expect(two.connect())
         await until("two bridges show the mark") { app.agents.connected == 2 && shown(mark) }

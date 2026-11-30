@@ -85,13 +85,13 @@ let takeStart: UInt64 = 1_000_000_000_000
 let testClient = ClientInfo(title: "Test Agent", name: "test-agent")
 
 /// Sends one call over `socket` from a new bridge, off the main actor, so the server can answer.
-/// The reply waits for the main actor of a test shard, and other suites hold it for over 30 s, so
-/// the bridge of the tests waits 120 s. This is test patience, not a product time.
+/// The reply waits for the main actor of a test shard, which other suites can hold for minutes, so
+/// the bridge of the tests waits for the hang bound of the wait helpers.
 func send(_ socket: URL, _ tool: String, _ arguments: [String: any Sendable], client: ClientInfo = testClient) async
     -> AgentBridge.Outcome
 {
     await onThread {
-        AgentBridge(socket: socket, timeout: .seconds(120)).call(tool: tool, arguments: arguments, client: client)
+        AgentBridge(socket: socket, timeout: waitBound).call(tool: tool, arguments: arguments, client: client)
     }
 }
 
@@ -99,20 +99,6 @@ func send(_ socket: URL, _ tool: String, _ arguments: [String: any Sendable], cl
 /// thread, and the server needs a pool thread for its hop to the main actor.
 func onThread<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { continuation in Thread.detachNewThread { continuation.resume(returning: body()) } }
-}
-
-/// Waits until `condition` holds, or records an issue after `limit`. The limit is 60 s: other
-/// suites of a test shard hold the main actor for over 30 s (test patience, not a product time).
-@MainActor
-func until(limit: Duration = .seconds(60), _ message: String, _ condition: () -> Bool) async {
-    let deadline = ContinuousClock.now + limit
-    while !condition() {
-        guard ContinuousClock.now < deadline else {
-            Issue.record("\(message) after \(limit)")
-            return
-        }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
 }
 
 /// A server for one studio, on a new socket.

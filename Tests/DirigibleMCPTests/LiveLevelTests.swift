@@ -60,7 +60,8 @@ struct LiveLevelTests {
             await onThread { () -> [String?] in
                 let input = LineInput(fd: fd)
                 var server = MCPServer(
-                    route: AgentBridge(socket: socket, input: input).route, pollCancel: input.pollCancel)
+                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
+                    pollCancel: input.pollCancel)
                 var answers: [String?] = []
                 while let line = input.next() { answers.append(server.answer(line)) }
                 return answers

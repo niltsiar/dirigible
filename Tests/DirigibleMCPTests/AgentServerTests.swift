@@ -183,11 +183,10 @@ struct AgentServerTests {
         // The backlog holds 8 connections, and a full backlog refuses a connect (noApp) until the
         // queue accepts the closed connections. The queue is shared by each listener of the test
         // process, so other suites can slow it.
-        var outcome = await probe(folder.socket)
-        let deadline = ContinuousClock.now + .seconds(30)
-        while outcome == .noApp, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
+        var outcome = AgentBridge.Outcome.noApp
+        await untilHolds("the listener keeps refusing the connect") {
             outcome = await probe(folder.socket)
+            return outcome != .noApp
         }
         #expect(outcome == .reply(.notOpen), "the listener stops answering: \(outcome)")
     }

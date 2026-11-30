@@ -225,7 +225,7 @@ struct SyncToolTests {
         let call = Task {
             await onThread {
                 let control = CallControl(token: 1, interval: .zero, send: sent.send, poll: { _ in false }, step: {})
-                return AgentBridge(socket: socket, timeout: .seconds(120)).call(
+                return AgentBridge(socket: socket, timeout: waitBound).call(
                     tool: "clip_sync", arguments: ["package": path, "clip": "C", "to": "t2"], client: testClient,
                     control: control)
             }

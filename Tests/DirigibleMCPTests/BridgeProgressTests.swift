@@ -92,7 +92,7 @@ struct BridgeProgressTests {
         defer { listener.stop() }
         let (sent, socket, rename) = (Sent(), folder.socket, rename)
         let answers = await onThread {
-            var server = MCPServer(route: AgentBridge(socket: socket).route, send: sent.send)
+            var server = MCPServer(route: AgentBridge(socket: socket, timeout: waitBound).route, send: sent.send)
             return [1, 2].map { server.answer(progressCall("track_rename", rename, id: $0, token: $0)) }
         }
         #expect(answers.map { toolText($0).text } == ["first", "second"])
@@ -122,7 +122,8 @@ struct BridgeProgressTests {
             await onThread { () -> [String?] in
                 let input = LineInput(fd: fd)
                 var server = MCPServer(
-                    route: AgentBridge(socket: socket, input: input).route, pollCancel: input.pollCancel)
+                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
+                    pollCancel: input.pollCancel)
                 var answers: [String?] = []
                 while let line = input.next() { answers.append(server.answer(line)) }
                 return answers
@@ -152,7 +153,9 @@ struct BridgeProgressTests {
         let (socket, fd) = (app.socket, stdin.readFD)
         let (answer, cpu) = await onThread { () -> (String?, UInt64) in
             let input = LineInput(fd: fd)
-            var server = MCPServer(route: AgentBridge(socket: socket, input: input).route, pollCancel: input.pollCancel)
+            var server = MCPServer(
+                route: AgentBridge(socket: socket, timeout: waitBound, input: input).route, pollCancel: input.pollCancel
+            )
             guard let line = input.next() else { return (nil, 0) }
             let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             let answer = server.answer(line)

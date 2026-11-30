@@ -133,7 +133,7 @@ struct LevelTests {
         latency: 512)!
 
     /// A started writer of `tracks` on `device` that sends its reports to `log`. With `oneDrain`,
-    /// the drain interval is 60 s, so the only drain is the drain of `finish`.
+    /// the drain timer does not fire in one day, so the only drain is the drain of `finish`.
     func writer(
         _ device: InputDevice, _ hal: TestHAL, tracks: [(arm: Int, channels: Route.Channels)] = [(1, .mono(1))],
         log: ReportLog, oneDrain: Bool = false
@@ -141,7 +141,7 @@ struct LevelTests {
         let url = folder.url
         let writer = DeviceWriter(
             device: device, tracks: tracks, files: TakeFiles(take: 1, folder: { url }), hal: hal.hal,
-            report: log.closure, drainInterval: oneDrain ? .seconds(60) : .milliseconds(50),
+            report: log.closure, drainInterval: oneDrain ? .seconds(86_400) : .milliseconds(50),
             silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
         writer.start()
         return writer

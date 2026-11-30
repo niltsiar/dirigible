@@ -200,11 +200,12 @@ struct ModelFileCheckTests {
         #expect(passed.source == .file(PassedModelFile(sha256: sha, facts: Self.facts)))
     }
 
-    /// A stub that writes its PID and sleeps 30 s; the stop flag is set after the PID file exists.
+    /// A stub that writes its PID and sleeps until the stop kills it; the stop flag is set after the
+    /// PID file exists.
     private func stopASleepingHelper() async throws -> (Result<CheckedModel, ModelFileCheckError>, pid_t, Double) {
         let pidFile = folder.url.appending(path: "pid")
         let helper = try stub(
-            "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 30")
+            "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600")
         let stop = StopFlag()
         let url = model
         async let result = Self.run(url, helper: helper) { stop.isSet }

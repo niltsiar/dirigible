@@ -69,6 +69,8 @@ final class Bystander: @unchecked Sendable {
 
     func stop() { state.withLock { $0.stop = true } }
 
+    var isStopped: Bool { state.withLock { $0.stop } }
+
     func stamps(_ on: Bool) { state.withLock { $0.stamps = on } }
 
     /// Stops the thread and returns its stamps, or nil at the hang bound.

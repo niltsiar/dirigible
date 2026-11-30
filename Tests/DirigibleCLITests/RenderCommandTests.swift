@@ -151,11 +151,14 @@ struct RenderCommandTests {
         #expect(try temporaryFiles().sorted() == kept.sorted())
     }
 
-    /// Control-C during a render removes its temporary file and leaves no output. Found by the
-    /// code gate.
+    /// Control-C during a render removes its temporary file and leaves no output. The child holds
+    /// after the open of the temporary file and says so on stderr (`DIRIGIBLE_EXPORT_HOLD`), so the
+    /// signal comes before the end of the render at any load. Found by the code gate.
     @Test func anInterruptedRenderLeavesNoTemporaryFile() async throws {
-        try endSession(at: 48_000 * 3600)
-        let pid = try spawn("render", package.path, "--out", out.path, "--to", "\(48_000 * 3600)")
+        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
+        let pid = try spawnDirigible(
+            "render", package.path, "--out", out.path, "--to", "9600", environment: ["DIRIGIBLE_EXPORT_HOLD": "1"],
+            output: (stdout, stderr))
         var status: Int32 = 0
         defer {
             if waitpid(pid, &status, WNOHANG) == 0 {
@@ -163,12 +166,15 @@ struct RenderCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
-        guard await untilHolds("the render writes a temporary file", { (try? temporaryFiles())?.isEmpty == false })
+        guard await untilHolds("the render holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
         else { return }
+        #expect(try temporaryFiles().count == 1, "the held render has no temporary file")
 
         kill(pid, SIGINT)
         guard await waitForExit(pid, &status, "the render stops") else { return }
 
+        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
+        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted render printed")
         #expect(try temporaryFiles() == [])
         #expect(!FileManager.default.fileExists(atPath: out.path))
     }

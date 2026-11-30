@@ -103,6 +103,7 @@ struct BridgeProgressTests {
     /// The cancelled call gets no answer, and the next call connects again.
     @Test func aCancelLineCancelsTheAppCall() async throws {
         let (entered, cancelled) = (OSAllocatedUnfairLock(initialState: 0), OSAllocatedUnfairLock(initialState: false))
+        let released = OSAllocatedUnfairLock(initialState: false)
         let (listener, folder) = try listener { _, _ in
             guard
                 entered.withLock({ count in
@@ -110,11 +111,13 @@ struct BridgeProgressTests {
                     return count
                 }) == 1
             else { return .result(text: "second", isError: false) }
-            try? await Task.sleep(for: .seconds(60))
+            // The first call stays in the app until the cancel reaches it, however late the cancel comes.
+            while !Task.isCancelled, !released.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
             cancelled.withLock { $0 = Task.isCancelled }
             return .result(text: "late", isError: false)
         }
         defer { listener.stop() }
+        defer { released.withLock { $0 = true } }
         let stdin = try StdinPipe()
         let (socket, fd) = (folder.socket, stdin.readFD)
         stdin.put(progressCall("track_rename", rename, id: 7))

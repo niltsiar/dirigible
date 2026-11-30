@@ -53,20 +53,36 @@ struct StudioExportPartsTests {
         }.sorted()
     }
 
+    /// A studio whose export holds its first chunk after part `part` is in the folder until `gate`
+    /// opens, so a stop comes in part `part + 1` however long the main actor waits.
+    static func openHeld(_ fixture: ExportStudioFixture, _ gate: Gate, afterPart part: Int) async throws -> Studio {
+        let studio = try await fixture.open()
+        let written = targets(studio, fixture)[part - 1]
+        studio.environment.exportChunk = {
+            if FileManager.default.fileExists(atPath: written.path) { gate.waitOnce() }
+        }
+        return studio
+    }
+
     /// U9, C10. Control: a caller loop of `Studio.export` for each part starts part 4 after the take.
     @Test func aTakeInAnotherWindowEndsTheSetBeforeTheNextPart() async throws {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let b = try await Self.tenParts()
-        let studioB = try await b.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studioB = try await Self.openHeld(b, gate, afterPart: 2)
         let targets = Self.targets(studioB, b)
         #expect(targets.count == 10)
         let export = Self.startSet(studioB, b)
-        await until("part 3 did not start") { studioB.exportFile?.number == 3 }
+        await gate.entered()
         studioA.otherStudios = { [studioB] }
 
-        let host = try await StudioExportTests().start(.startTake, studioA, a)
+        let start = Task { try await StudioExportTests().start(.startTake, studioA, a) }
+        await until("the take start did not stop the set") { studioB.exportStop == .take }
+        gate.open()
+        let host = try await start.value
 
         let stop = try #require(await Self.stop(of: export))
         #expect(stop.error == .cancelled)
@@ -118,12 +134,15 @@ struct StudioExportPartsTests {
     /// C10, the cancel of the job handle reaches the GCD loop: Cancel in the sheet.
     @Test func aCancelEndsTheSetAndNamesTheWrittenFiles() async throws {
         let fixture = try await Self.tenParts()
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await Self.openHeld(fixture, gate, afterPart: 1)
         let targets = Self.targets(studio, fixture)
         let export = Self.startSet(studio, fixture)
-        await until("part 2 did not start") { studio.exportFile?.number == 2 }
+        await gate.entered()
 
         studio.cancelExport()
+        gate.open()
 
         let stop = try #require(await Self.stop(of: export))
         #expect(stop.error == .cancelled)
@@ -137,11 +156,16 @@ struct StudioExportPartsTests {
     /// C10: the close of the window ends the set.
     @Test func settleEndsTheSet() async throws {
         let fixture = try await Self.tenParts()
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await Self.openHeld(fixture, gate, afterPart: 1)
         let export = Self.startSet(studio, fixture)
-        await until("part 2 did not start") { studio.exportFile?.number == 2 }
+        await gate.entered()
 
-        await studio.settle()
+        let settle = Task { await studio.settle() }
+        await until("the settle did not stop the set") { studio.exportStop == .close }
+        gate.open()
+        await settle.value
 
         let stop = try #require(await Self.stop(of: export))
         #expect(stop.error == .cancelled)

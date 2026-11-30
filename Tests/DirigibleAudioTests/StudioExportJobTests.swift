@@ -41,14 +41,21 @@ struct StudioExportJobTests {
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
     }
 
+    /// The export holds its second chunk in `gate` until the settle ends it, so a slow settle
+    /// cannot meet an export that ended.
     @Test func settleCancelsTheExport() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until("the export did not start") { studio.exportProgress != nil }
+        await gate.entered()
 
-        await studio.settle()
+        let settle = Task { await studio.settle() }
+        await until("the settle did not end the export") { studio.exportStop == .close }
+        gate.open()
+        await settle.value
 
         #expect(studio.exportProgress == nil)
         #expect(try fixture.temporaryFiles() == [])
@@ -56,13 +63,19 @@ struct StudioExportJobTests {
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
 
-    /// Starts an export, closes the studio during it, and drops the studio.
+    /// Starts an export, closes the studio during it, and drops the studio. The export holds its
+    /// second chunk in a gate until the settle ends it.
     func exportAndClose(_ fixture: ExportStudioFixture) async throws {
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until("the export did not start") { studio.exportProgress != nil }
-        await studio.settle()
+        await gate.entered()
+        let settle = Task { await studio.settle() }
+        await until("the settle did not end the export") { studio.exportStop == .close }
+        gate.open()
+        await settle.value
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
 

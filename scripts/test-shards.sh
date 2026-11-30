@@ -9,7 +9,9 @@
 # seconds of each suite alone; after a big test change, run each module with test-helper.sh
 # --no-parallel and add the "passed after <s> seconds" of each test into its suite line); the CLI
 # tests in a shard of their own, because their fixture I/O slows the main actor of the other
-# tests (in one process, the stall tripped the 60 s DeviceEventTests watchdog in 3 of 40 runs). Each
+# tests (in one process, the stall tripped the 60 s DeviceEventTests watchdog in 3 of 40 runs). The
+# suites of scripts/string-swap.suites run in shard swap with --no-parallel, outside the count of
+# TEST_SHARDS: the string swap of `withStrings` changes the lookup of the whole process. Each
 # shard runs the bundle through scripts/test-helper.sh with --filter '^(<keys>)(/|$)'.
 # Each shard log is .build/test-shards/shard-<n>.log. The script prints each log whole, in shard
 # order, after all shards end, so scripts/run-checks.sh reads each failed-test line. A shard that
@@ -53,7 +55,7 @@
 # sets it for a run with BASE) or DIRIGIBLE_FULL_SUITE=1 (a person sets it) prints the reason and
 # exits 1, before the build. make test and make check reach this script. An outer
 # with-lock.sh call still waits for the lock first.
-# Usage: [TEST_SHARDS=<processes, the CLI shard in the count; default: the physical cores>]
+# Usage: [TEST_SHARDS=<processes, the CLI shard in the count, the swap shard not; default: the physical cores>]
 #        [TEST_SHARD_LIMIT=<seconds>] scripts/test-shards.sh
 # scripts/test-shards.test.sh tests it.
 set -uo pipefail
@@ -192,13 +194,16 @@ fi
 grep -vE '^DirigibleTests\.(AppBundleTests|DiskImageTests)/' "$list" | grep -E '^[A-Za-z0-9_]+\.' > "$logs/ids.txt"
 [[ -s "$logs/ids.txt" ]] || { echo "test-shards: the list has no test" >&2; exit 1; }
 
-# The shards: "<shard> <test count> <key>" lines, with the CLI key alone in shard cli. The weight
-# of a key is its seconds alone in scripts/test-shards.weights, else 0.5 s for each test.
+# The shards: "<shard> <test count> <key>" lines, with the CLI key alone in shard cli and the keys of
+# scripts/string-swap.suites in shard swap. The weight of a key is its seconds alone in
+# scripts/test-shards.weights, else 0.5 s for each test.
 weights="$root/scripts/test-shards.weights"
 cut -d/ -f1 "$logs/ids.txt" | sort | uniq -c | awk -v file="$weights" '
     BEGIN { while ((getline line < file) > 0) { split(line, f, "\t"); w[f[1]] = f[2] } }
-    { print ($2 in w) ? w[$2] : $1 * 0.5, $1, $2 }' | sort -k1,1nr -k3,3 | awk -v n="$n" '
+    { print ($2 in w) ? w[$2] : $1 * 0.5, $1, $2 }' | sort -k1,1nr -k3,3 | awk -v n="$n" -v file="$root/scripts/string-swap.suites" '
+    BEGIN { while ((getline line < file) > 0) if (line !~ /^(#|$)/) swap[line] = 1 }
     $3 ~ /^DirigibleCLITests\./ { cli += $2; next }
+    $3 in swap { print "swap", $2, $3; next }
     { b = 1; for (i = 2; i <= n; i++) if (load[i] < load[b]) b = i; load[b] += $1; print b, $2, $3 }
     END { if (cli) print "cli", cli, "DirigibleCLITests\\." }' > "$logs/shards.txt"
 
@@ -218,8 +223,10 @@ for s in $(cut -d' ' -f1 "$logs/shards.txt" | awk '!seen[$0]++'); do
     keys="$(awk -v s="$s" '$1 == s { k = $3; if (s != "cli") gsub(/[][\\.*^$+?(){}|\/]/, "\\\\&", k); printf "%s%s", sep, k; sep = "|" }' "$logs/shards.txt")"
     filter="^($keys)(/|\$)"
     [[ "$s" != cli ]] || filter="^($keys)"
+    serial=()
+    [[ "$s" != swap ]] || serial=(--no-parallel)
     step_log "shard $s start"
-    DIRIGIBLE_WAIT_LIMIT=1500 "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" > "$logs/shard-$s.log" 2>&1 &
+    DIRIGIBLE_WAIT_LIMIT=1500 "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" ${serial[@]+"${serial[@]}"} > "$logs/shard-$s.log" 2>&1 &
     pids+=($!) names+=("$s")
     watch $! "shard $s"
 done

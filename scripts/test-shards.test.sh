@@ -16,6 +16,7 @@
 # no live test process or child of one, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
 # and a bad value (exit 2, no build). Check that each shard gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
+# Check that the suites of scripts/string-swap.suites run in one shard with --no-parallel.
 # A fake swift and a stub test-helper.sh stand in for the toolchain. make test-hooks runs it.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -176,6 +177,21 @@ printf 'DirigibleTests.BTests\t1\nDirigibleTests.ATests\t1\nDirigibleAudioTests.
 run TEST_SHARDS=5
 grep -qxF 'test-shards: stale weights: no weight: none; no test: DirigibleTests.GoneTests' "$tmp/out" || fail "weights: no stale key line: $(grep stale "$tmp/out")"
 rm "$root/scripts/test-shards.weights"
+
+# The suites of scripts/string-swap.suites run in a shard of their own with --no-parallel, outside
+# the count of TEST_SHARDS: no other test reads a string while their swap runs. No other shard runs
+# them or gets --no-parallel.
+printf '# A comment line.\nDirigibleTests.ATests\n' > "$root/scripts/string-swap.suites"
+run TEST_SHARDS=3
+[[ $code -eq 0 ]] || fail "swap: exit $code: $(cat "$tmp/out")"
+for t in 'a1\(\)' 'a2\(value:\)' 'b1\(\)' 'c1\(\)' 'freeFunction\(\)' 'd1\(\)' 'd2\(\)'; do
+    [[ "$(ran "$t")" -eq 1 ]] || fail "swap: $t did not run once: $(cat "$tmp/out")"
+done
+[[ "$(grep -c '^runner .*--filter' "$tmp/args.log")" -eq 4 ]] || fail "swap: not 2 shards, the swap shard, and the CLI shard: $(grep '^runner' "$tmp/args.log")"
+[[ "$(grep -c -- '--no-parallel' "$tmp/args.log")" -eq 1 ]] && grep -qF -- '--filter ^(DirigibleTests\.ATests)(/|$) --no-parallel' "$tmp/args.log" ||
+    fail "swap: ATests is not alone with --no-parallel: $(grep '^runner' "$tmp/args.log")"
+[[ -f "$root/.build/test-shards/shard-swap.log" ]] || fail "swap: no shard-swap.log"
+rm "$root/scripts/string-swap.suites"
 
 # (f) The default is one shard for each physical core, the CLI shard in the count: a fake sysctl
 # gives 3 cores, so 2 shards and the CLI shard.

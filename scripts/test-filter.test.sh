@@ -9,8 +9,8 @@
 # (scripts/swift-test.sh). Check that a name that no listed test ID matches fails with exit 1
 # (one `swift test list` call, only when the output shows no test of a name). Check that a bare
 # swift-test.sh takes the build lock of its repo. Check that each swift call gets the hang bound
-# DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT alone, and that a bound with its margin over the hold of the
-# call is refused. A fake swift on PATH logs its arguments. Run by
+# DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT (make passes only one of its command line), and that a bound
+# with its margin over the hold of the call is refused. A fake swift on PATH logs its arguments. Run by
 # `make test-hooks`.
 set -uo pipefail
 unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT WITH_LOCK_MAX_HOLD
@@ -321,8 +321,8 @@ grep -q 'declares no suite' <<<"$out" && fail "a file that declares its own type
 run none none ClipRowsTests
 [[ "$(grep -c 'declares no suite' <<<"$out")" -eq 1 ]] && grep -qxF "$(hint ClipRowsTests ClipTests)" <<<"$out" || fail "an extension with no @Test of a suite declared in another file: the hint is not for ClipTests only: $out"
 
-# The hang bound of the waits: each swift call gets DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT alone, 600
-# for no value. A value outside whole seconds from 1 to 1500 exits 2 before any swift call. An
+# The hang bound of the waits: each swift call gets DIRIGIBLE_WAIT_LIMIT from the WAIT_LIMIT of the
+# script's environment, 600 for no value. A value outside whole seconds from 1 to 1500 exits 2 before any swift call. An
 # exported DIRIGIBLE_WAIT_LIMIT changes nothing.
 waits() { sort -u "$tmp/log.wait" | paste -sd' ' -; }
 run tests tests ClipTests CLIWordTests
@@ -367,6 +367,36 @@ DIRIGIBLE_WAIT_LIMIT=5 run tests tests ClipTests
 [[ $code -eq 0 && "$(waits)" == 600 ]] || fail "an exported DIRIGIBLE_WAIT_LIMIT=5: exit $code, bounds [$(cat "$tmp/log.wait")]"
 DIRIGIBLE_WAIT_LIMIT=5 WAIT_LIMIT=30 run tests tests ClipTests
 [[ $code -eq 0 && "$(waits)" == 30 ]] || fail "an exported DIRIGIBLE_WAIT_LIMIT=5 and WAIT_LIMIT=30: exit $code, bounds [$(cat "$tmp/log.wait")]"
+# The script prints the bound in use.
+run tests tests ClipTests
+grep -qxF 'test-filter: hang bound 600 s' <<<"$out" || fail "no bound line for the default: $out"
+WAIT_LIMIT=30 run tests tests ClipTests
+grep -qxF 'test-filter: hang bound 30 s' <<<"$out" || fail "no bound line for WAIT_LIMIT=30: $out"
+
+# Through make, only a WAIT_LIMIT on the make command line sets the bound: a WAIT_LIMIT in the
+# environment of the caller does not reach the script (make would pass it on).
+cp "$repo/Makefile" "$tmp/pkg/Makefile"
+make_run() { # <make word>...: make test-filter in the copy; sets code and out
+  : > "$tmp/log"
+  : > "$tmp/log.lock"
+  : > "$tmp/log.wait"
+  : > "$tmp/log.list"
+  out="$(cd "$tmp/pkg" && PATH="$tmp/bin:$PATH" FAKE_LOG="$tmp/log" FAKE_LIST="$tmp/list" FAKE_P1=tests FAKE_P2=tests make test-filter FILTER=ClipTests "$@" 2>&1)"
+  code=$?
+}
+make_run
+[[ $code -eq 0 && "$(waits)" == 600 ]] || fail "make, no WAIT_LIMIT: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
+make_run WAIT_LIMIT=45
+[[ $code -eq 0 && "$(waits)" == 45 ]] || fail "make, WAIT_LIMIT=45: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
+WAIT_LIMIT=5 make_run
+[[ $code -eq 0 && "$(waits)" == 600 ]] || fail "make, an exported WAIT_LIMIT=5: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
+grep -qxF 'test-filter: hang bound 600 s' <<<"$out" || fail "make, an exported WAIT_LIMIT=5: no bound line: $out"
+WAIT_LIMIT=5 make_run WAIT_LIMIT=45
+[[ $code -eq 0 && "$(waits)" == 45 ]] || fail "make, an exported WAIT_LIMIT=5 and WAIT_LIMIT=45: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
+WAIT_LIMIT=abc make_run
+[[ $code -eq 0 && "$(waits)" == 600 ]] || fail "make, an exported WAIT_LIMIT=abc: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
+make_run WAIT_LIMIT=1501
+[[ $code -ne 0 && ! -s "$tmp/log" ]] && grep -qxF 'test-filter: WAIT_LIMIT must be whole seconds from 1 to 1500: 1501' <<<"$out" || fail "make, WAIT_LIMIT=1501: exit $code, calls [$(cat "$tmp/log")]: $out"
 
 # swift-test.sh sweeps the temp folders of dead test processes before its swift call: a dead root
 # goes, and the root of a live process stays.

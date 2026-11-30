@@ -30,9 +30,10 @@
 # --no-parallel, both swift calls get --no-parallel (a rerun of slow tests, scripts/run-checks.sh).
 # With --skip-build, both swift calls get --skip-build --disable-xctest (a mutant that its build
 # command built already), and the Swift Testing no-test string alone means that no test ran.
-# The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the make
-# variable WAIT_LIMIT alone (whole seconds from 1 to 1500, else exit 2 before any swift call), 600 s
-# for no value. 600 s is far above the worst wait that passed in a filter run (171.9 s). The bound
+# The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the
+# WAIT_LIMIT of the make command line (the Makefile drops one from the environment) or of this
+# script's environment (whole seconds from 1 to 1500, else exit 2 before any swift call), 600 s
+# for no value. The script prints "test-filter: hang bound <n> s". 600 s is far above the worst wait that passed in a filter run (171.9 s). The bound
 # plus hang_margin (scripts/lock-words.sh) must fit under the hold of the swift calls, so a hang
 # fails at its bound before the hold ends the call: the maxhold of the lock that the caller holds
 # (DIRIGIBLE_BUILD_LOCK), else WITH_LOCK_MAX_HOLD, else 1800 s, and 0 is no limit. A bound over it
@@ -65,6 +66,7 @@ if [[ "$hold" =~ ^[1-9][0-9]*$ && $((bound + hang_margin)) -gt $hold ]]; then
     echo "test-filter: WAIT_LIMIT $bound and a margin of $hang_margin s pass the hold of $hold s; $fit" >&2
     exit 2
 fi
+echo "test-filter: hang bound $bound s" >&2
 out="$(mktemp)" started="$(mktemp)" skipped="$(mktemp)"
 trap 'rm -f "$out" "$started" "$skipped"' EXIT
 # decl_awk, suite_awk, and file_awk: the parser of the suites of the Swift test files; skip_suites.

@@ -32,9 +32,13 @@
 # command built already), and the Swift Testing no-test string alone means that no test ran.
 # The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the make
 # variable WAIT_LIMIT alone (whole seconds from 1 to 1500, else exit 2 before any swift call), 600 s
-# for no value. 600 s is far above the worst wait that passed in a filter run (171.9 s), and a hang
-# at it still ends under the 1800 s hold of with-lock.sh. A red step whose wait the old code never
-# ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does not reach the tests.
+# for no value. 600 s is far above the worst wait that passed in a filter run (171.9 s). The bound
+# plus hang_margin (scripts/lock-words.sh) must fit under the hold of the swift calls, so a hang
+# fails at its bound before the hold ends the call: the maxhold of the lock that the caller holds
+# (DIRIGIBLE_BUILD_LOCK), else WITH_LOCK_MAX_HOLD, else 1800 s, and 0 is no limit. A bound over it
+# exits 2 before any swift call and names the largest WAIT_LIMIT that fits. A red step whose wait
+# the old code never ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does
+# not reach the tests.
 # Usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] <name>...
 #        make test-filter FILTER='<name> <name>' [WAIT_LIMIT=<seconds>]
 # scripts/test-filter.test.sh tests it.
@@ -49,6 +53,18 @@ bound="${WAIT_LIMIT:-600}"
 [[ "$bound" =~ ^[1-9][0-9]{0,3}$ && $bound -le 1500 ]] || { echo "test-filter: WAIT_LIMIT must be whole seconds from 1 to 1500: $bound" >&2; exit 2; }
 export DIRIGIBLE_WAIT_LIMIT="$bound"
 cd "$(dirname "$0")/.."
+source scripts/lock-words.sh
+hold="${WITH_LOCK_MAX_HOLD:-1800}"
+if [[ -n "${DIRIGIBLE_BUILD_LOCK:-}" ]]; then
+    lock="$(git rev-parse --path-format=absolute --git-common-dir)/dirigible-build.lock"
+    [[ "$(cat "$lock/pid" 2>/dev/null)" != "$DIRIGIBLE_BUILD_LOCK" ]] || hold="$(cat "$lock/maxhold" 2>/dev/null || echo "$hold")"
+fi
+if [[ "$hold" =~ ^[1-9][0-9]*$ && $((bound + hang_margin)) -gt $hold ]]; then
+    fit="the largest WAIT_LIMIT that fits is $((hold - hang_margin))"
+    [[ $hold -gt $hang_margin ]] || fit="no WAIT_LIMIT fits"
+    echo "test-filter: WAIT_LIMIT $bound and a margin of $hang_margin s pass the hold of $hold s; $fit" >&2
+    exit 2
+fi
 out="$(mktemp)" started="$(mktemp)" skipped="$(mktemp)"
 trap 'rm -f "$out" "$started" "$skipped"' EXIT
 # decl_awk, suite_awk, and file_awk: the parser of the suites of the Swift test files; skip_suites.

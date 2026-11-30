@@ -18,6 +18,11 @@ lock_targets='setup|build|app|icon-preview|test|test-filter|test-asan|test-tsan|
 lock_scripts='swift-test|test-shards|bench|bench-pairs|flake-monitor/loop|sanitize|test-stress'
 lock_swift='build|test|run'
 lock_free_targets='check-docs|check-fast|lint|format'
+# hang_margin: the seconds that a test process needs after a wait fails at its hang bound (the rest
+# of the process ends and prints its report), and that the hold limit must still leave. It is 6
+# times WITH_LOCK_HOLD_GRACE (10 s), the time between TERM and KILL of a held command.
+# scripts/test-filter.sh and scripts/test-stress.sh refuse a bound whose sum with it passes the hold.
+hang_margin=60
 lock_make_opt='-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?'
 lock_make_set="[A-Za-z_][A-Za-z0-9_]*=('[^']*'|\"[^\"]*\"|[^[:space:]]*)"
 # push_env: succeeds when BASE has a value in the environment or in a BASE= word of MAKEFLAGS (the

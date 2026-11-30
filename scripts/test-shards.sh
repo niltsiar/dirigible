@@ -4,14 +4,16 @@
 # DirigibleTests wait in one queue; shards give each its own main thread. On 4 cores: 600 s in two
 # processes in sequence; shards of 330 s in 4 processes, and 385 s with 3 failed waits in 3.
 # Steps: swift build --build-tests; --list-tests of the bundle; the tests split by their key (the
-# ID up to the first slash: a suite, or a free function) over TEST_SHARDS - 1 shards, with
+# ID up to the first slash: a suite, or a free function) over the shards that TEST_SHARDS leaves
+# after the CLI shard and the swap shard (at least 1), with
 # the largest keys first into the shard with the least seconds (scripts/test-shards.weights: the
 # seconds of each suite alone; after a big test change, run each module with test-helper.sh
 # --no-parallel and add the "passed after <s> seconds" of each test into its suite line); the CLI
 # tests in a shard of their own, because their fixture I/O slows the main actor of the other
 # tests (in one process, the stall tripped the 60 s DeviceEventTests watchdog in 3 of 40 runs). The
-# suites of scripts/string-swap.suites run in shard swap with --no-parallel, outside the count of
-# TEST_SHARDS: the string swap of `withStrings` changes the lookup of the whole process. Each
+# suites of scripts/string-swap.suites run in shard swap with --no-parallel, one process of the
+# count of TEST_SHARDS when the list has such a suite: the string swap of `withStrings` changes the
+# lookup of the whole process. Each
 # shard runs the bundle through scripts/test-helper.sh with --filter '^(<keys>)(/|$)'.
 # Each shard log is .build/test-shards/shard-<n>.log. The script prints each log whole, in shard
 # order, after all shards end, so scripts/run-checks.sh reads each failed-test line. A shard that
@@ -27,9 +29,10 @@
 # (decision 0081). The last line is "test-shards: <run> of <listed> tests in <s> s". The exit is 0
 # only when each shard passed.
 # The script holds the build lock (with-lock.sh) once for the build, the list, and the shards.
-# INT, TERM, or an exit stops each shard process and kills each process that it started and left
-# alive (a CLI child of a test); on INT (exit 130) or TERM (exit 143), it prints the tail of each
-# shard that still ran.
+# INT, TERM, or an exit stops each shard process that still runs, and kills each process that lived
+# below it (a CLI child of a test) when the signal came. A shard that its limit ends gets the same
+# kill. A shard that crashes by itself leaves its children alive: no process group holds them. On
+# INT (exit 130) or TERM (exit 143), it prints the tail of each shard that still ran.
 # The list step and each shard have a limit of L seconds: TEST_SHARD_LIMIT (whole seconds, 0 for
 # none), else max(2400, 1.5 x the newest push-check hold of dirigible-build-holds.log in the git
 # common dir: the last line whose command has check-changed and BASE=, with no fifth column
@@ -46,16 +49,18 @@
 # a wait open for 60 s writes one, so a hang that a limit ends still names its wait. A wait on the
 # main actor polls on it, so while the main thread is blocked it writes no WAIT line, and the
 # summary prints none for its shard.
-# Each shard gets DIRIGIBLE_WAIT_LIMIT=1500, the hang bound of each wait in the tests: twice the worst
-# wait that passed in a full-suite shard under load (714.7 s), and under the floor of L, so a hang
-# that starts in the first 900 s of a shard fails with its test name and message before L.
+# Each shard gets DIRIGIBLE_WAIT_LIMIT=1500, the hang bound of each wait in the tests: at least twice
+# the worst wait that passed in a full-suite shard under load, as the flake monitor reports it. L
+# must be at least the bound plus hang_margin (scripts/lock-words.sh): a smaller value exits 2
+# before the build. So a hang that starts in the first L - bound - hang_margin seconds of a shard
+# fails with its test name and message before L.
 # .build/test-shards/steps.log gets one line for each step event: "<ISO time> list start", "list end", "list limit", "shard
 # <n> start", "shard <n> end", "shard <n> limit". After a hang, the last step that started names it.
 # The full suite runs only in the push check. A call without DIRIGIBLE_PUSH_CHECK=1 (run-checks.sh
 # sets it for a run with BASE) or DIRIGIBLE_FULL_SUITE=1 (a person sets it) prints the reason and
 # exits 1, before the build. make test and make check reach this script. An outer
 # with-lock.sh call still waits for the lock first.
-# Usage: [TEST_SHARDS=<processes, the CLI shard in the count, the swap shard not; default: the physical cores>]
+# Usage: [TEST_SHARDS=<processes, the CLI shard and the swap shard in the count; default: the physical cores>]
 #        [TEST_SHARD_LIMIT=<seconds>] scripts/test-shards.sh
 # scripts/test-shards.test.sh tests it.
 set -uo pipefail
@@ -67,11 +72,12 @@ fi
 [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" == "$0" ]] || DIRIGIBLE_LOCKED_SCRIPT="$0" exec "$(dirname "$0")/with-lock.sh" "$0" "$@"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 1
-# The count of test processes, the CLI shard in it: one for each physical core. More processes
-# than cores starve the main actor of each one.
+# The count of test processes, the CLI shard and the swap shard in it: one for each physical core.
+# More processes than cores starve the main actor of each one.
 total="${TEST_SHARDS:-$(sysctl -n hw.physicalcpu 2>/dev/null || echo 4)}"
 [[ "$total" =~ ^[1-9][0-9]*$ ]] || { echo "test-shards: TEST_SHARDS must be a count: $total" >&2; exit 2; }
-n=$((total > 1 ? total - 1 : 1))
+source scripts/lock-words.sh
+bound=1500
 helper="$root/scripts/test-helper.sh"
 bundle="$root/.build/debug/DirigiblePackageTests.xctest/Contents/MacOS/DirigiblePackageTests"
 logs="$root/.build/test-shards"
@@ -88,6 +94,11 @@ if [[ -z "$limit" ]]; then
 fi
 [[ "$limit" =~ ^[0-9]+$ ]] || { echo "test-shards: TEST_SHARD_LIMIT must be whole seconds, or 0 for no limit: $limit" >&2; exit 2; }
 limit=$((10#$limit))
+floor=$((bound + hang_margin))
+if [[ $limit -gt 0 && $limit -lt $floor ]]; then
+    echo "test-shards: TEST_SHARD_LIMIT $limit is under the hang bound of $bound s plus a margin of $hang_margin s; give 0 or at least $floor" >&2
+    exit 2
+fi
 if [[ $limit -gt 0 ]]; then echo "test-shards: each shard has a limit of $limit s"; else echo "test-shards: no shard limit (TEST_SHARD_LIMIT=0)"; fi
 
 swift build --build-tests || { echo "test-shards: the build failed" >&2; exit 1; }
@@ -193,6 +204,10 @@ fi
 [[ $code -eq 0 ]] || { echo "test-shards: the test list failed" >&2; cat "$list" >&2; exit 1; }
 grep -vE '^DirigibleTests\.(AppBundleTests|DiskImageTests)/' "$list" | grep -E '^[A-Za-z0-9_]+\.' > "$logs/ids.txt"
 [[ -s "$logs/ids.txt" ]] || { echo "test-shards: the list has no test" >&2; exit 1; }
+# The CLI shard and, when the list has a swap suite, the swap shard are two of the processes.
+swap_keys="$(cut -d/ -f1 "$logs/ids.txt" | sort -u | grep -cxFf <(grep -vE '^(#|$)' "$root/scripts/string-swap.suites" 2>/dev/null) || true)"
+n=$((total - 1 - (swap_keys > 0 ? 1 : 0)))
+[[ $n -ge 1 ]] || n=1
 
 # The shards: "<shard> <test count> <key>" lines, with the CLI key alone in shard cli and the keys of
 # scripts/string-swap.suites in shard swap. The weight of a key is its seconds alone in
@@ -226,7 +241,7 @@ for s in $(cut -d' ' -f1 "$logs/shards.txt" | awk '!seen[$0]++'); do
     serial=()
     [[ "$s" != swap ]] || serial=(--no-parallel)
     step_log "shard $s start"
-    DIRIGIBLE_WAIT_LIMIT=1500 "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" ${serial[@]+"${serial[@]}"} > "$logs/shard-$s.log" 2>&1 &
+    DIRIGIBLE_WAIT_LIMIT="$bound" "$helper" --test-bundle-path "$bundle" --testing-library swift-testing --filter "$filter" ${serial[@]+"${serial[@]}"} > "$logs/shard-$s.log" 2>&1 &
     pids+=($!) names+=("$s")
     watch $! "shard $s"
 done

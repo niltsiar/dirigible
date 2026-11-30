@@ -5,7 +5,7 @@
 # line, runs fewer tests than it listed, or matches no test (exit 69) prints the text that
 # run-checks.sh reads as no rerun ("the test process ended before its report"), and fails the run
 # after the other shards end. Check that a failed test fails the run with its line once in the
-# output, that a report line with no suite count counts, that TEST_SHARDS sets the count with the CLI shard in it (default: the physical cores), that the
+# output, that a report line with no suite count counts, that TEST_SHARDS sets the count with the CLI shard and the swap shard in it (default: the physical cores), that the
 # weights file balances the shards and names its stale keys, that a failed build runs no shard, that the build, the list,
 # and the shards share one hold of the lock, that a journal in the default log folder or a store at the
 # default Favorites path fails the run,
@@ -14,7 +14,7 @@
 # reason, before the build. Check the shard limit: the value from TEST_SHARD_LIMIT or from the newest
 # push-check hold (also from a linked worktree), a shard or the test list past it (one line, exit 1,
 # no live test process or child of one, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
-# and a bad value (exit 2, no build). Check that each shard gets the hang bound
+# and a bad value or a value under the hang bound plus the margin (exit 2, no build). Check that each shard gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
 # Check that the suites of scripts/string-swap.suites run in one shard with --no-parallel.
 # A fake swift and a stub test-helper.sh stand in for the toolchain. make test-hooks runs it.
@@ -178,19 +178,21 @@ run TEST_SHARDS=5
 grep -qxF 'test-shards: stale weights: no weight: none; no test: DirigibleTests.GoneTests' "$tmp/out" || fail "weights: no stale key line: $(grep stale "$tmp/out")"
 rm "$root/scripts/test-shards.weights"
 
-# The suites of scripts/string-swap.suites run in a shard of their own with --no-parallel, outside
-# the count of TEST_SHARDS: no other test reads a string while their swap runs. No other shard runs
-# them or gets --no-parallel.
+# The suites of scripts/string-swap.suites run in a shard of their own with --no-parallel, in the
+# count of TEST_SHARDS (a full run starts no more test processes than that count): no other test
+# reads a string while their swap runs. No other shard runs them or gets --no-parallel.
 printf '# A comment line.\nDirigibleTests.ATests\n' > "$root/scripts/string-swap.suites"
 run TEST_SHARDS=3
 [[ $code -eq 0 ]] || fail "swap: exit $code: $(cat "$tmp/out")"
 for t in 'a1\(\)' 'a2\(value:\)' 'b1\(\)' 'c1\(\)' 'freeFunction\(\)' 'd1\(\)' 'd2\(\)'; do
     [[ "$(ran "$t")" -eq 1 ]] || fail "swap: $t did not run once: $(cat "$tmp/out")"
 done
-[[ "$(grep -c '^runner .*--filter' "$tmp/args.log")" -eq 4 ]] || fail "swap: not 2 shards, the swap shard, and the CLI shard: $(grep '^runner' "$tmp/args.log")"
+[[ "$(grep -c '^runner .*--filter' "$tmp/args.log")" -eq 3 ]] || fail "swap: not 1 shard, the swap shard, and the CLI shard for TEST_SHARDS=3: $(grep '^runner' "$tmp/args.log")"
 [[ "$(grep -c -- '--no-parallel' "$tmp/args.log")" -eq 1 ]] && grep -qF -- '--filter ^(DirigibleTests\.ATests)(/|$) --no-parallel' "$tmp/args.log" ||
     fail "swap: ATests is not alone with --no-parallel: $(grep '^runner' "$tmp/args.log")"
 [[ -f "$root/.build/test-shards/shard-swap.log" ]] || fail "swap: no shard-swap.log"
+run TEST_SHARDS=4
+[[ $code -eq 0 && "$(grep -c '^runner .*--filter' "$tmp/args.log")" -eq 4 ]] || fail "swap: not 4 processes for TEST_SHARDS=4: exit $code, $(grep '^runner' "$tmp/args.log")"
 rm "$root/scripts/string-swap.suites"
 
 # (f) The default is one shard for each physical core, the CLI shard in the count: a fake sysctl
@@ -299,6 +301,18 @@ run TEST_SHARDS=3 TEST_SHARD_LIMIT=0
 run TEST_SHARDS=3 TEST_SHARD_LIMIT=abc
 [[ $code -eq 2 ]] && grep -qF 'TEST_SHARD_LIMIT' "$tmp/out" || fail "limit abc: exit $code: $(cat "$tmp/out")"
 [[ ! -s "$tmp/args.log" ]] || fail "limit abc: a build or runner started: $(cat "$tmp/args.log")"
+# A limit under the hang bound plus the margin (1500 s and 60 s) would end a shard before a hung wait
+# fails at its bound: exit 2 before the build. A limit of 0 and one at the floor run.
+run TEST_SHARDS=3 TEST_SHARD_LIMIT=1559
+[[ $code -eq 2 ]] && grep -qxF 'test-shards: TEST_SHARD_LIMIT 1559 is under the hang bound of 1500 s plus a margin of 60 s; give 0 or at least 1560' "$tmp/out" || fail "limit 1559: exit $code: $(cat "$tmp/out")"
+[[ ! -s "$tmp/args.log" ]] || fail "limit 1559: a build or runner started: $(cat "$tmp/args.log")"
+run TEST_SHARDS=3 TEST_SHARD_LIMIT=1560
+[[ $code -eq 0 ]] || fail "limit 1560: exit $code: $(tail -3 "$tmp/out")"
+# The cases below end a shard at a limit of a few seconds: they run a copy of the script with the
+# floor of the limit off.
+short="$root/scripts/test-shards-short.sh"
+sed 's/^floor=.*/floor=0/' "$root/scripts/test-shards.sh" > "$short" && chmod +x "$short"
+! cmp -s "$short" "$root/scripts/test-shards.sh" || fail "no floor line to turn off in test-shards.sh"
 
 # A call from a linked worktree reads the holds log of the main .git: a newest push hold of 2500 gives 3750.
 git -C "$root" worktree add -q --detach "$tmp/wt"
@@ -309,6 +323,7 @@ unset script
 rm -f "$holds"
 
 # A pass under a limit: each step has a start and an end line in steps.log, and no limit line.
+script="$short"
 run TEST_SHARDS=3 FAKE_SLOW=c1 TEST_SHARD_LIMIT=30
 [[ $code -eq 0 ]] || fail "slow shard under its limit: exit $code: $(tail -3 "$tmp/out")"
 grep -q 'over its limit' "$tmp/out" && fail "slow shard under its limit: a limit line: $(grep 'over its' "$tmp/out")"
@@ -339,7 +354,7 @@ for step in 'shard 1' 'shard cli'; do
 done
 [[ "$(tail -n 1 "$holds" | awk -F'\t' '{ print $5 }')" == limit ]] || fail "shard limit: the hold line has no column limit: $(tail -n 1 "$holds")"
 # Each shard gets the hang bound 1500 s, also when the caller exports another value.
-run TEST_SHARDS=3 DIRIGIBLE_WAIT_LIMIT=5
+script="$root/scripts/test-shards.sh" run TEST_SHARDS=3 DIRIGIBLE_WAIT_LIMIT=5
 [[ $code -eq 0 && "$(grep '^wait ' "$tmp/args.log" | sort | uniq -c | tr -s ' ')" == ' 3 wait 1500' ]] ||
     fail "hang bound: exit $code, shards got [$(grep '^wait ' "$tmp/args.log" | paste -sd' ' -)]"
 # A shard past its limit: the summary prints each WAIT line of its log after its limit line, so the
@@ -352,9 +367,9 @@ want=$'test-shards: shard 2: the test process ended before its report (over its 
 [[ "$(grep -c '^test-shards: shard .*WAIT' "$tmp/out")" -eq 2 ]] || fail "WAIT lines of a shard in time: $(grep '^test-shards: shard .*WAIT' "$tmp/out")"
 # With the lock folder of the call, the limit leaves <lock>/shard-limit; a pass under its limit leaves none.
 mkdir -p "$lock" && echo 4242 > "$lock/pid"
-run TEST_SHARDS=3 FAKE_SLOW=c1 TEST_SHARD_LIMIT=30 DIRIGIBLE_LOCKED_SCRIPT="$root/scripts/test-shards.sh" DIRIGIBLE_BUILD_LOCK=4242
+run TEST_SHARDS=3 FAKE_SLOW=c1 TEST_SHARD_LIMIT=30 DIRIGIBLE_LOCKED_SCRIPT="$short" DIRIGIBLE_BUILD_LOCK=4242
 [[ $code -eq 0 && ! -e "$lock/shard-limit" ]] || fail "shard limit, pass: exit $code, shard-limit file [$(ls "$lock")]"
-run TEST_SHARDS=3 FAKE_HANG=c1 TEST_SHARD_LIMIT=2 DIRIGIBLE_LOCKED_SCRIPT="$root/scripts/test-shards.sh" DIRIGIBLE_BUILD_LOCK=4242
+run TEST_SHARDS=3 FAKE_HANG=c1 TEST_SHARD_LIMIT=2 DIRIGIBLE_LOCKED_SCRIPT="$short" DIRIGIBLE_BUILD_LOCK=4242
 [[ -e "$lock/shard-limit" ]] || fail "shard limit: no file $lock/shard-limit [$(ls "$lock")]"
 rm -rf "$lock"
 
@@ -367,6 +382,7 @@ grep -qxF 'test-shards: the test list: the test process ended before its report 
 grep -q '^runner .*--filter' "$tmp/args.log" && fail "list limit: a shard started: $(cat "$tmp/args.log")"
 grep -qE '^[0-9T:-]+ list limit$' "$steps" || fail "list limit: no 'list limit' in steps.log: $(cat "$steps")"
 ! kill -0 "$(cat "$tmp/hang.pid")" 2>/dev/null || fail "list limit: the hung list process is alive"
+unset script
 
 # A TERM stops every shard, leaves no test process and no child of one, keeps the logs, names only the
 # shard that ran, prints its tail, and exits 143.

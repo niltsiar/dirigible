@@ -133,6 +133,29 @@ struct CLIHelperTests {
         #expect(end.timedOut && end.signaled && end.status == SIGKILL, "\(end)")
     }
 
+    /// A child that never writes its `ready` file ends at the failure of that wait. It gets no
+    /// second bound: the only issue is the one of the file, and not `ends (hang bound 3.0 seconds)`.
+    @Test func aChildThatWritesNoReadyFileEndsAtTheReadyBound() async throws {
+        let folder = try newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let output = folder.appending(path: "stdout")
+        FileManager.default.createFile(atPath: output.path, contents: nil)
+        let process = childProcess(URL(filePath: "/bin/sh"), ["-c", "exec sleep 3600"], in: folder)
+        var end: ChildEnd?
+        await WaitSettings.$bound.withValue(.seconds(3)) {
+            await withKnownIssue {
+                end = try? await launch(
+                    process, output: output, errors: nil, ready: folder.appending(path: "ready"),
+                    readyBound: .seconds(1))
+            } matching: { issue in
+                issue.description.contains(" writes ready (hang bound 1.0 seconds)")
+            }
+        }
+
+        let ended = try #require(end)
+        #expect(ended.timedOut && ended.signaled && ended.status == SIGTERM, "\(ended)")
+    }
+
     /// An open child writes its WAIT line with the test name while it runs.
     @Test func anOpenChildWritesItsWaitLine() async throws {
         let folder = try newFolder()

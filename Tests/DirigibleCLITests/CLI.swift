@@ -119,13 +119,14 @@ private let killGrace = Duration.seconds(5)
 /// gets SIGTERM, and SIGKILL after `killGrace`, so it leaves no process behind. The limit and the
 /// bound start when the child has started, and with `ready`, when the child has written that file:
 /// no verdict depends on how long the spawn or the start of the shell takes. The file itself is a
-/// wait at the hang bound of the runner. The open, the spawn, and the close of the streams can
+/// wait at the hang bound of the runner, or at `readyBound`, and a child whose file never appears
+/// gets the signals at that failure. The open, the spawn, and the close of the streams can
 /// block in the kernel for seconds while other children start, so they run on dispatch threads,
 /// never on a thread of the concurrency pool: a blocked pool delays each `await` of the test
 /// process.
 func launch(
     _ process: Process, input: URL? = nil, output: URL, errors: URL?, slots: Slots = .shared,
-    limit: Duration? = nil, ready: URL? = nil
+    limit: Duration? = nil, ready: URL? = nil, readyBound: Duration? = nil
 ) async throws -> ChildEnd {
     await slots.started()
     let child = Child(process)
@@ -135,17 +136,19 @@ func launch(
     let watch = Task {
         var spawn = spawned.makeAsyncIterator()
         guard await spawn.next() != nil else { return }
-        if let ready { await appears(ready, command: command) }
-        if let limit {
-            try await Task.sleep(for: limit)
-        } else {
-            var wait = BoundedWait("child", "\(command) ends")
-            defer { wait.end() }
-            while !wait.isPastBound {
-                wait.report()
-                try await Task.sleep(for: .milliseconds(250))
+        let isReady = if let ready { await appears(ready, command: command, bound: readyBound) } else { true }
+        if isReady {
+            if let limit {
+                try await Task.sleep(for: limit)
+            } else {
+                var wait = BoundedWait("child", "\(command) ends")
+                defer { wait.end() }
+                while !wait.isPastBound {
+                    wait.report()
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+                wait.fail()
             }
-            wait.fail()
         }
         stopped.withLock { $0 = true }
         child.terminate()
@@ -176,18 +179,23 @@ func launch(
     return ChildEnd(status: status, signaled: signaled, timedOut: stopped.withLock { $0 })
 }
 
-/// Waits for `file` at the hang bound of the runner, not at a shorter task-local bound of a test.
-/// Returns at the file, at the cancel of the watch, or at the bound, which records an issue.
-private func appears(_ file: URL, command: String) async {
-    var wait = WaitSettings.$bound.withValue(nil) {
+/// Waits for `file` at `bound`, else at the hang bound of the runner, never at a shorter task-local
+/// bound of a test. Returns true at the file or at the cancel of the watch. Returns false at the
+/// bound, which records an issue: the child then stops at once, with no second bound.
+private func appears(_ file: URL, command: String, bound: Duration?) async -> Bool {
+    var wait = WaitSettings.$bound.withValue(bound) {
         BoundedWait("child", "\(command) writes \(file.lastPathComponent)")
     }
     defer { wait.end() }
     while !FileManager.default.fileExists(atPath: file.path), !Task.isCancelled {
-        guard !wait.isPastBound else { return wait.fail() }
+        guard !wait.isPastBound else {
+            wait.fail()
+            return false
+        }
         wait.report()
         try? await Task.sleep(for: .milliseconds(10))
     }
+    return true
 }
 
 /// A child process of `launch`. `Process` is not `Sendable`: a dispatch thread starts it, the limit

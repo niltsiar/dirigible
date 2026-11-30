@@ -157,6 +157,7 @@ final class Gate: @unchecked Sendable {
     private let semaphore = DispatchSemaphore(value: 0)
     private var used = false
 
+    @available(*, noasync, message: "It blocks a thread of the concurrency pool. Use AsyncGate in async code.")
     func waitOnce() {
         guard
             lock.withLock({ () -> Bool in
@@ -164,6 +165,13 @@ final class Gate: @unchecked Sendable {
                 return !used
             })
         else { return }
+        // `noasync` refuses this call in async code, but not in a synchronous hook that a
+        // `@concurrent` function calls. The label of the current queue names the pool, so such a
+        // call is an issue, and it returns at once.
+        guard !String(cString: __dispatch_queue_get_label(nil)).hasSuffix(".cooperative") else {
+            Issue.record("Gate.waitOnce blocks a thread of the concurrency pool")
+            return
+        }
         semaphore.wait()
     }
 

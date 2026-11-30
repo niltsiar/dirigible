@@ -47,6 +47,8 @@ final class TestHAL: @unchecked Sendable {
     // the detach result, and the detach calls.
     private var listenTries: [String: [ListenInput]] = [:]
     private var listenFailure: @Sendable (_ uid: String, _ try: Int) -> HALError? = { _, _ in nil }
+    /// The hold of each listen attach after the first of its UID.
+    private var listenRetryGate: DispatchSemaphore?
     private var listenDetachResult = true
     /// The nominal rate that a listen attach reads after its listener adds, by UID.
     private var listenRates: [String: Double] = [:]
@@ -186,6 +188,11 @@ final class TestHAL: @unchecked Sendable {
     /// Its detach returns the result of `listenDetach`.
     private func attachListen(_ input: ListenInput) throws(HALError) -> (inputBlock: Int, rate: Double, detach: Detach)
     {
+        let retryGate = lock.withLock { () -> DispatchSemaphore? in
+            let uid = present.first { $0.value.id == input.id }?.key ?? "id \(input.id)"
+            return listenTries[uid] == nil ? nil : listenRetryGate
+        }
+        retryGate?.wait()
         let (uid, rate, error) = lock.withLock {
             let entry = present.first { $0.value.id == input.id }
             let uid = entry?.key ?? "id \(input.id)"
@@ -217,6 +224,20 @@ final class TestHAL: @unchecked Sendable {
     /// The error of each listen attach call, from the UID and the 1-based count of its calls.
     func failListen(_ rule: @escaping @Sendable (_ uid: String, _ try: Int) -> HALError?) {
         lock.withLock { listenFailure = rule }
+    }
+
+    /// The listen attaches of a UID after its first wait until `releaseListenRetries`, with no
+    /// limit: each Listener makes one retry however long the test waits, so its keep limit cannot
+    /// end the retries. The test releases them in a `defer`.
+    func holdListenRetries() { lock.withLock { listenRetryGate = DispatchSemaphore(value: 0) } }
+
+    /// Lets the held listen attaches go on, and stops holding new ones.
+    func releaseListenRetries() {
+        let gate = lock.withLock {
+            defer { listenRetryGate = nil }
+            return listenRetryGate
+        }
+        for _ in 0..<8 { gate?.signal() }
     }
 
     /// The result of the listen detaches from now on.

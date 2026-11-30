@@ -9,10 +9,9 @@ import Testing
 @testable import DirigibleAudio
 
 /// Run 2026-10-11-ui-polish-header C3: in a row of 80 pt or more, the no-sound state takes one
-/// line, in each language. The test runner has no string table, so the test puts the
-/// table of the language into `Bundle.localizedString(forKey:value:table:)` and restores it after. That
-/// change is for the whole process, so the test is slow-gated: `make test-slow` runs it alone
-/// (`--no-parallel`), and no suite that reads a key as its text runs at the same time.
+/// line, in each language. The test runner has no string table, so the test gives the table of the
+/// language to `Bundle.localizedString(forKey:value:table:)` for its own task (`withStrings`). The
+/// test is slow-gated: `make test-slow` runs it alone (`--no-parallel`).
 @Suite(.serialized) @MainActor struct HeaderStateLineTests {
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
@@ -22,32 +21,44 @@ import Testing
         folder = try TemporaryFolder()
     }
 
-    /// Runs `body` with the strings of `language`, and restores the lookups of the test runner.
-    /// A verbatim text of `L10n` takes the table. A SwiftUI `LocalizedStringKey` does not, in any
-    /// of these variants: it shows its key. The header rows draw each text verbatim (decision 0010,
-    /// **Views**), so the tests draw them with the table. Only `Bundle.main`, which `L10n` reads,
-    /// takes the table: each other bundle keeps its own lookup.
+    /// Runs `body` with the strings of `language`. A verbatim text of `L10n` takes the table. A
+    /// SwiftUI `LocalizedStringKey` does not, in any of these variants: it shows its key. The header
+    /// rows draw each text verbatim (decision 0010, **Views**), so the tests draw them with the table.
+    /// Only `Bundle.main`, which `L10n` reads, takes the table: each other bundle keeps its own lookup.
+    /// Only the task of `body` and its child tasks read the table. A read in a detached task or in a
+    /// main-queue block, for example an AppKit draw of a later run-loop pass, gets the runner lookup.
     func withStrings(_ language: String, _ body: () async throws -> Void) async throws {
-        let table = try stringsTable(language)
+        try #require(Self.missingLookups.isEmpty, "Bundle has no \(Self.missingLookups)")
+        try await Swap.$table.withValue(try stringsTable(language), operation: body)
+    }
+
+    /// The table of the running `withStrings` call. It is outside the main actor, so a lookup on any
+    /// thread reads it.
+    enum Swap { @TaskLocal static var table: [String: String]? }
+
+    /// Puts the lookups of `mainBundleLookup` into `Bundle` for the life of the process, at the first
+    /// read, and gives the lookups that `Bundle` does not have. A put and a restore in each call
+    /// change the lookup of each other test that reads a string at that time.
+    static let missingLookups: [String] = {
         let lookups = [
             "localizedStringForKey:value:table:", "localizedStringForKey:value:table:localization:",
             "localizedStringForKey:value:table:localizations:", "_localizedStringForKey:value:table:localizations:",
         ]
-        var olds: [(Method, IMP)] = []
-        defer { for (method, old) in olds { method_setImplementation(method, old) } }
-        for name in lookups {
+        return lookups.filter { name in
             let selector = NSSelectorFromString(name)
-            let method = try #require(class_getInstanceMethod(Bundle.self, selector), "\(name)")
-            let block = Self.mainBundleLookup(selector, old: method_getImplementation(method), table: table)
-            olds.append((method, method_setImplementation(method, imp_implementationWithBlock(block))))
+            guard let method = class_getInstanceMethod(Bundle.self, selector) else { return true }
+            let block = mainBundleLookup(selector, old: method_getImplementation(method))
+            method_setImplementation(method, imp_implementationWithBlock(block))
+            return false
         }
-        try await body()
-    }
+    }()
 
-    /// The block of the lookup `selector`: the value of `table` for `Bundle.main`, and the `old`
-    /// lookup for each other bundle. It is nonisolated, because each thread can look up a string.
-    nonisolated static func mainBundleLookup(_ selector: Selector, old imp: IMP, table: [String: String]) -> Any {
-        func text(_ key: NSString, _ value: NSString?) -> NSString {
+    /// The block of the lookup `selector`: the value of `table` for `Bundle.main` in a `withStrings`
+    /// task, and the `old` lookup for each other read. It is nonisolated, because each thread can
+    /// look up a string.
+    nonisolated static func mainBundleLookup(_ selector: Selector, old imp: IMP) -> Any {
+        func swapped(_ bundle: Bundle) -> [String: String]? { bundle === Bundle.main ? Swap.table : nil }
+        func text(_ table: [String: String], _ key: NSString, _ value: NSString?) -> NSString {
             table[key as String].map { $0 as NSString } ?? value ?? key
         }
         typealias OldThree = @convention(c) (Bundle, Selector, NSString, NSString?, NSString?) -> NSString?
@@ -57,13 +68,13 @@ import Testing
         if NSStringFromSelector(selector).hasSuffix("table:") {
             let oldThree = unsafeBitCast(imp, to: OldThree.self)
             let three: Three = { bundle, key, value, file in
-                bundle === Bundle.main ? text(key, value) : oldThree(bundle, selector, key, value, file)
+                swapped(bundle).map { text($0, key, value) } ?? oldThree(bundle, selector, key, value, file)
             }
             return three
         }
         let oldFour = unsafeBitCast(imp, to: OldFour.self)
         let four: Four = { bundle, key, value, file, languages in
-            bundle === Bundle.main ? text(key, value) : oldFour(bundle, selector, key, value, file, languages)
+            swapped(bundle).map { text($0, key, value) } ?? oldFour(bundle, selector, key, value, file, languages)
         }
         return four
     }
@@ -114,6 +125,22 @@ import Testing
         try await withStrings("de") {
             #expect(appKit.localizedString(forKey: "in", value: "", table: "Ruler") == unit)
             #expect(L10n.alertCancel.text == "Abbrechen")
+        }
+    }
+
+    /// A test of another suite reads a string at the same time as a swap, on a pool thread or in a
+    /// main-queue block. It gets the lookup of the test runner, not the table of the swap.
+    @Test func aStringSwapStaysInItsTask() async throws {
+        let runner = L10n.alertOK.text
+        let english = try #require(try stringsTable("en")[L10n.alertOK.rawValue])
+        try #require(runner != english, "the test runner has no English table")
+        try await withStrings("en") {
+            #expect(L10n.alertOK.text == english)
+            #expect(await Task.detached { L10n.alertOK.text }.value == runner, "a read on a pool thread")
+            let mainQueue = await withCheckedContinuation { done in
+                DispatchQueue.main.async { done.resume(returning: L10n.alertOK.text) }
+            }
+            #expect(mainQueue == runner, "a read in a main-queue block")
         }
     }
 

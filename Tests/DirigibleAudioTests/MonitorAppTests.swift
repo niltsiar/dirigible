@@ -243,10 +243,8 @@ struct MonitorAppTests {
     }
 }
 
-/// 30 s of a 1 kHz sine of amplitude 0.5, mono: longer than each wait of these tests. A global
-/// is made once.
-private let appTone: [InputRecord] = records(
-    [sine(seconds: 30, rate: 48_000)], layout: [1], rate: 48_000, frames: 480)
+/// The mono `meterTone`. A global is made once.
+private let appTone = meterTone(channels: 1)
 
 /// The tone, made off the main actor, so it does not hold the main-actor tests.
 @concurrent nonisolated func appToneRecords() async -> [InputRecord] { appTone }

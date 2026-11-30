@@ -130,18 +130,20 @@ struct StudioTemplateTests {
         let fixture = try await ExportStudioFixture.make { package in
             try package.addFile("u", channels: [[Float](repeating: 0.25, count: 48_000)])
         }
-        let seam = ChunkSeam(pause: longChunk)
-        let studio = try await fixture.open(seam: seam)
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(seam: ChunkSeam(at: [1: { gate.waitOnce() }]))
         let scan = try await studio.unusedFiles()
         let unused = await studio.clipURLs(["u"])
         try #require(unused.count == 1)
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
         let save = Task { try await studio.saveTemplate(to: target) }
-        await until("the copy did not read its cancel flag") { seam.calls > 0 }
+        await gate.entered()
 
         await #expect(throws: StudioError.busy) { _ = try await studio.removeUnusedFiles(scan) }
 
         #expect(FileManager.default.fileExists(atPath: unused[0].path))
+        gate.open()
         try await save.value
         _ = try await studio.removeUnusedFiles(scan)
         #expect(!FileManager.default.fileExists(atPath: unused[0].path))

@@ -97,6 +97,7 @@ struct StudioExportPartsTests {
 
     /// C10: the disk check of a take ends a set to the volume of the take, and the take runs on.
     /// Control: a job URL on another volume lets the set run, and the take stops for low disk.
+    /// The set holds its second chunk in `gate` until the disk check or the low disk stop ends.
     @Test func aTakeDiskCheckEndsASetOnItsVolume() async throws {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
@@ -109,16 +110,20 @@ struct StudioExportPartsTests {
         }
         try await studioA.startRecording(armed: ["t1"])
         let b = try await Self.tenParts()
-        let studioB = try await b.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studioB = try await b.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let targets = Self.targets(studioB, b)
         let export = Self.startSet(studioB, b)
+        await gate.entered()
         await until("B made no temporary file") { (try? b.temporaryFiles())?.isEmpty == false }
         studioA.otherStudios = { [studioB] }
         folderB.value = b.package.folder.url
 
         await until("neither B nor the take ended") {
-            studioB.exportProgress == nil || studioA.transport != .recording(take: 1)
+            studioB.exportStop != nil || studioA.transport != .recording(take: 1)
         }
+        gate.open()
 
         let stop = try #require(await Self.stop(of: export))
         #expect(stop.error == .cancelled)

@@ -86,13 +86,17 @@ struct StudioExportPresetTests {
     }
 
     /// E21: the job keeps the preset list of the set, so the preset of the file in hand is at
-    /// `exportFile.number - 1`. Control: a list of the first preset for each file.
+    /// `exportFile.number - 1`. Control: a list of the first preset for each file. The gate holds
+    /// file 2 at its first cancel read (reads 1 to 3 are file 1) until the checks end.
     @Test func theJobKeepsThePresetList() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(seam: ChunkSeam(at: [4: { gate.waitOnce() }]))
         let presets = Array(try Self.presets().prefix(2))
         #expect(studio.exportPresetRefs == nil)
         let export = Self.startSet(studio, fixture, presets)
+        await gate.entered()
         await until("file 2 did not start") { studio.exportFile?.number == 2 }
 
         let refs = try #require(studio.exportPresetRefs)
@@ -100,6 +104,7 @@ struct StudioExportPresetTests {
         #expect(refs[number - 1] == .session(try PresetName("Archive")))
         #expect(studio.exportFile?.count == 2)
         #expect(studio.exportFile?.name == "Ep.flac")
+        gate.open()
 
         let files = try await export.value
         #expect(files.map(\.preset) == presets.map(\.ref))

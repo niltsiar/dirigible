@@ -13,7 +13,7 @@ final class AsyncGate: @unchecked Sendable {
         guard
             lock.withLock({ () -> Bool in
                 defer { used = true }
-                inside = !used
+                if !used { inside = true }
                 return !used
             })
         else { return }

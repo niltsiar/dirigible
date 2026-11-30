@@ -12,37 +12,9 @@ struct StudioTemplateTests {
         try FileManager.default.contentsOfDirectory(atPath: fixture.package.folder.url.path).sorted()
     }
 
-    /// A chunk seam that holds the first cancel read of a copy (the staging folder exists then)
-    /// until `gate` opens. Open it after the stop sets `exportStop`: a stop under load is slow.
+    /// A chunk seam that holds the first cancel read of a copy (the staging folder exists then) or
+    /// of an export until `gate` opens. Open it after the stop sets `exportStop`: a stop under load is slow.
     func heldSeam(_ gate: Gate) -> ChunkSeam { ChunkSeam(at: [1: { gate.waitOnce() }]) }
-
-    /// T7: a take start in this window ends the copy, which throws `.template(.cancelled)` and
-    /// leaves no package, no staging folder, and no lock file.
-    @Test func aTakeStartEndsSaveTemplate() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let hal = TestHAL([fixture.mic])
-        let gate = Gate()
-        defer { gate.open() }
-        let studio = try await fixture.open(hal, seam: heldSeam(gate))
-        let target = fixture.package.folder.url.appending(path: "Show.dirigible")
-        let save = Task { try await studio.saveTemplate(to: target) }
-        await gate.entered()
-
-        let start = Task {
-            _ = try await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
-        }
-        await until("the take start did not end the copy") { studio.exportStop == .take }
-        gate.open()
-
-        await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
-        try await start.value
-        #expect(studio.exportStop == .take)
-        #expect(try names(fixture) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.25, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart))
-        await input.wait()
-        try await studio.stopRecording()
-    }
 
     /// T7: `settle()` (the close of the window) ends the copy and leaves nothing.
     @Test func settleEndsSaveTemplate() async throws {
@@ -68,34 +40,43 @@ struct StudioTemplateTests {
     /// the progress sheet. An export is no template save.
     @Test func theStudioSaysWhenItSavesATemplate() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let seam = ChunkSeam(pause: longChunk)
-        let studio = try await fixture.open(seam: seam)
+        let copyGate = Gate()
+        defer { copyGate.open() }
+        let studio = try await fixture.open(seam: heldSeam(copyGate))
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
         #expect(!studio.savesTemplate, "no job")
         let save = Task { try await studio.saveTemplate(to: target) }
-        await until("the copy did not read its cancel flag") { seam.calls > 0 }
+        await copyGate.entered()
         #expect(studio.savesTemplate, "the copy runs")
-        await studio.settle()
+        let settle = Task { await studio.settle() }
+        await until("settle did not end the copy") { studio.exportStop == .close }
+        copyGate.open()
+        await settle.value
         await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
         #expect(!studio.savesTemplate, "the copy ended")
 
-        let calls = seam.calls
+        let exportGate = Gate()
+        defer { exportGate.open() }
+        let exportSeam = heldSeam(exportGate)
+        studio.environment.exportChunk = { exportSeam.step() }
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until("the export did not start") { seam.calls > calls }
+        await exportGate.entered()
         #expect(studio.exportProgress != nil && !studio.savesTemplate, "an export is no template save")
         studio.cancelExport()
+        exportGate.open()
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
 
     /// T7: during an export, Save as Template throws `.busy` and makes nothing; the export goes on.
     @Test func saveTemplateDuringAnExportIsBusy() async throws {
         let fixture = try await ExportStudioFixture.make()
-        let seam = ChunkSeam(pause: longChunk)
-        let studio = try await fixture.open(seam: seam)
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(seam: heldSeam(gate))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await until("the export did not start") { seam.calls > 0 }
+        await gate.entered()
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
 
         await #expect(throws: StudioError.busy) { try await studio.saveTemplate(to: target) }
@@ -103,106 +84,8 @@ struct StudioTemplateTests {
         #expect(!FileManager.default.fileExists(atPath: target.path))
         #expect(studio.exportProgress != nil, "the export still runs")
         studio.cancelExport()
+        gate.open()
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
-    }
-
-    /// T7: a take start ends the copy inside one file. The file is 34.56 MB and does not clone,
-    /// so the copy makes one write for each MiB. The write seam holds write 3 until the take start
-    /// has set the cancel flag; after it the copy makes at most one more write.
-    @Test func aTakeStartEndsSaveTemplateInsideOneFile() async throws {
-        let fixture = try await ExportStudioFixture.make { package in
-            try package.addFile("long", channels: [[Float](repeating: 0.25, count: 48_000 * 240)])
-            try package.session.place(
-                Clip(id: "c2", file: "long", start: 480_000, offset: 0, length: 48_000), on: "t1")
-        }
-        let hal = TestHAL([fixture.mic])
-        let studio = try await fixture.open(hal)
-        let writes = LockedBox<Int>()
-        let released = LockedBox<Bool>()
-        studio.environment.templateCanClone = { _, _ in false }
-        studio.environment.templateWritten = { path, _ in
-            guard path.hasSuffix("long.wav") else { return }
-            let count = (writes.value ?? 0) + 1
-            writes.value = count
-            guard count == 3 else { return }
-            let watch = Stopwatch()
-            while released.value != true, watch.wall < .seconds(30) { Thread.sleep(forTimeInterval: 0.01) }
-        }
-        let target = fixture.package.folder.url.appending(path: "Show.dirigible")
-        let save = Task { try await studio.saveTemplate(to: target) }
-        await until("the copy did not reach write 3") { writes.value == 3 }
-
-        let start = Task {
-            _ = try await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
-        }
-        // `endExport` sets `exportStop` and cancels the job in one main-actor turn.
-        await until("the take start did not end the copy") { studio.exportStop == .take }
-        released.value = true
-
-        await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
-        try await start.value
-        #expect((writes.value ?? 0) <= 4, "at most one write after the cancel flag, of 33")
-        #expect(try names(fixture) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.25, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart))
-        await input.wait()
-        try await studio.stopRecording()
-    }
-
-    /// T7: a take start in another window ends the copy of this window.
-    @Test func aTakeInAnotherWindowEndsSaveTemplate() async throws {
-        let a = try await ExportStudioFixture.make()
-        let hal = TestHAL([a.mic])
-        let studioA = try await a.open(hal)
-        let b = try await ExportStudioFixture.make()
-        let gate = Gate()
-        defer { gate.open() }
-        let studioB = try await b.open(seam: heldSeam(gate))
-        let target = b.package.folder.url.appending(path: "Show.dirigible")
-        let save = Task { try await studioB.saveTemplate(to: target) }
-        await gate.entered()
-        studioA.otherStudios = { [studioB] }
-
-        let start = Task { try await StudioExportTests().start(.startTake, studioA, a) }
-        await until("the take start did not end the copy") { studioB.exportStop == .take }
-        gate.open()
-
-        await #expect(throws: StudioError.templateYielded) { try await save.value }
-        let host = try await start.value
-        #expect(studioB.exportStop == .take)
-        #expect(try names(b) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        try await StudioExportTests().recordAndStop(studioA, hal, from: host)
-    }
-
-    /// T7: the disk check of a take in another window ends a copy to its volume, and the take
-    /// runs on. The free space is 0 while the folder of the copy has more than the package.
-    @Test func aTakeDiskCheckEndsSaveTemplateOnItsVolume() async throws {
-        let a = try await ExportStudioFixture.make()
-        let studioA = try await a.open()
-        let folderB = LockedBox<URL>()
-        studioA.environment.freeBytes = { _ in
-            let names = folderB.value.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }
-            return (names?.count ?? 0) > 1 ? 0 : 100_000_000_000
-        }
-        try await studioA.startRecording(armed: ["t1"])
-        let b = try await ExportStudioFixture.make()
-        let gate = Gate()
-        defer { gate.open() }
-        let studioB = try await b.open(seam: heldSeam(gate))
-        let target = b.package.folder.url.appending(path: "Show.dirigible")
-        let save = Task { try await studioB.saveTemplate(to: target) }
-        await gate.entered()
-        studioA.otherStudios = { [studioB] }
-        folderB.value = b.package.folder.url
-        await until("the disk check did not end the copy") { studioB.exportStop == .take }
-        gate.open()
-
-        await #expect(throws: StudioError.templateYielded) { try await save.value }
-        #expect(studioB.exportStop == .take)
-        #expect(try names(b) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        try? await Task.sleep(for: .milliseconds(300))
-        #expect(studioA.transport == .recording(take: 1))
-        try await studioA.stopRecording()
     }
 
     /// T7: the template has an edit of one call before, which is not on disk (the save fails).

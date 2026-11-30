@@ -156,7 +156,9 @@ struct StudioExportTests {
     func aTakeStartDuringAnExportCancelsItFirst(path: StartPath) async throws {
         let fixture = try await ExportStudioFixture.make()
         let hal = TestHAL([fixture.mic])
-        let studio = try await fixture.open(hal, seam: ChunkSeam(pause: longChunk))
+        let gate = Gate()
+        defer { gate.open() }
+        let studio = try await fixture.open(hal, seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let temporaryAtDiskCheck = LockedBox<[String]>()
         let folder = fixture.package.folder.url
         // Only the first call: the disk check of the start. The disk watcher of the take calls
@@ -171,8 +173,7 @@ struct StudioExportTests {
         }
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        // The utility thread makes the temporary file after the job starts. A full suite can
-        // hold utility threads for more than 10 s, so the limit is 30 s, as the `Gate` limits.
+        await gate.entered()
         await until("no temporary file") { (try? fixture.temporaryFiles())?.isEmpty == false }
         var progressAtRecording: Double?? = .none
         withObservationTracking {
@@ -181,7 +182,10 @@ struct StudioExportTests {
             MainActor.assumeIsolated { progressAtRecording = .some(studio.exportProgress) }
         }
 
-        let host = try await start(path, studio, fixture)
+        let started = Task { try await start(path, studio, fixture) }
+        await until("the take start did not end the export") { studio.exportStop == .take }
+        gate.open()
+        let host = try await started.value
 
         #expect(progressAtRecording == .some(nil), "the export ran when the transport changed")
         if path == .startRecording { #expect(temporaryAtDiskCheck.value == []) }
@@ -298,13 +302,14 @@ struct StudioExportTests {
 /// B to the same volume before it stops the take.
 @MainActor
 struct StudioExportYieldTests {
-    /// Studio B exports its 10 s tone with 1 s chunks, so the export runs until A acts.
-    func exportB() async throws -> (Studio, ExportStudioFixture, Task<ExportResult, any Error>) {
+    /// Studio B exports its 10 s tone and holds its second chunk in `gate`, so the export runs
+    /// until A acts and the test opens the gate.
+    func exportB(_ gate: Gate) async throws -> (Studio, ExportStudioFixture, Task<ExportResult, any Error>) {
         let fixture = try await ExportStudioFixture.make()
-        let studio = try await fixture.open(seam: ChunkSeam(pause: longChunk))
+        let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        // A full suite can hold utility threads for more than 10 s, as the `Gate` limits.
+        await gate.entered()
         await until("B made no temporary file") {
             (try? fixture.temporaryFiles())?.isEmpty == false
         }
@@ -316,10 +321,15 @@ struct StudioExportYieldTests {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
-        let (studioB, b, export) = try await exportB()
+        let gate = Gate()
+        defer { gate.open() }
+        let (studioB, b, export) = try await exportB(gate)
         studioA.otherStudios = { [studioB] }
 
-        let host = try await StudioExportTests().start(path, studioA, a)
+        let start = Task { try await StudioExportTests().start(path, studioA, a) }
+        await until("the take start did not end the export of B") { studioB.exportStop == .take }
+        gate.open()
+        let host = try await start.value
 
         await #expect(throws: StudioError.exportYielded) { try await export.value }
         #expect(studioB.exportProgress == nil)
@@ -343,13 +353,16 @@ struct StudioExportYieldTests {
             return temporary == true ? 0 : 100_000_000_000
         }
         try await studioA.startRecording(armed: ["t1"])
-        let (studioB, b, export) = try await exportB()
+        let gate = Gate()
+        defer { gate.open() }
+        let (studioB, b, export) = try await exportB(gate)
         if knowsB { studioA.otherStudios = { [studioB] } }
         folderB.value = b.package.folder.url
 
         await until("neither B nor the take ended") {
-            studioB.exportProgress == nil || studioA.transport != .recording(take: 1)
+            studioB.exportStop == .take || studioA.transport != .recording(take: 1)
         }
+        gate.open()
 
         if knowsB {
             await #expect(throws: StudioError.exportYielded) { try await export.value }

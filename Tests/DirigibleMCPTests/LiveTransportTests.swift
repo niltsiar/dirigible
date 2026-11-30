@@ -76,7 +76,7 @@ struct LiveTransportTests {
         let (path, socket) = (package.path, folder.socket)
 
         let answer = await onThread {
-            var mcp = MCPServer(route: AgentBridge(socket: socket).route)
+            var mcp = MCPServer(route: AgentBridge(socket: socket, timeout: waitBound).route)
             return mcp.answer(callLine(tool, ["package": path].merging(arguments.mapValues { $0 as Any }) { $1 }))
         }
 

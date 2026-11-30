@@ -59,7 +59,7 @@ struct LiveArchiveTests {
 
         let outcome = await onThread {
             let control = CallControl(token: 1, interval: .zero, send: sent.send, poll: { _ in false }, step: {})
-            return AgentBridge(socket: socket, timeout: .seconds(120)).call(
+            return AgentBridge(socket: socket, timeout: waitBound).call(
                 tool: "marker_set", arguments: ["package": path, "id": "m1", "name": "Intro", "at": 4_800],
                 client: testClient, control: control)
         }

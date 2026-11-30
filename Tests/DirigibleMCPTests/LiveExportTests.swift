@@ -44,7 +44,7 @@ struct LiveExportTests {
         let call = Task {
             await onThread {
                 let control = CallControl(token: 1, interval: .zero, send: sent.send, poll: { _ in false }, step: {})
-                return AgentBridge(socket: socket, timeout: .seconds(120)).call(
+                return AgentBridge(socket: socket, timeout: waitBound).call(
                     tool: "export", arguments: arguments, client: testClient, control: control)
             }
         }
@@ -73,7 +73,8 @@ struct LiveExportTests {
             await onThread { () -> [String?] in
                 let input = LineInput(fd: fd)
                 var server = MCPServer(
-                    route: AgentBridge(socket: socket, input: input).route, pollCancel: input.pollCancel)
+                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
+                    pollCancel: input.pollCancel)
                 var answers: [String?] = []
                 while let line = input.next() { answers.append(server.answer(line)) }
                 return answers

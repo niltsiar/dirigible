@@ -110,7 +110,7 @@ import Testing
         let socket = socket
         return await withCheckedContinuation { done in
             Thread.detachNewThread {
-                let bridge = AgentBridge(socket: socket, timeout: .seconds(120))
+                let bridge = AgentBridge(socket: socket, timeout: waitBound)
                 done.resume(
                     returning: bridge.call(
                         tool: tool, arguments: arguments, client: ClientInfo(title: "Test Agent", name: "test")))

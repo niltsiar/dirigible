@@ -28,7 +28,10 @@ func holdsStamp<Stamps: RandomAccessCollection<UInt64>>(_ stamps: Stamps, after 
 /// Runs `body` on a new thread of `qos` and returns its result, or nil at the hang bound.
 func onThread<T: Sendable>(_ qos: QualityOfService, _ body: @escaping @Sendable () -> T) async -> T? {
     let result = OSAllocatedUnfairLock<T?>(initialState: nil)
-    let thread = Thread { result.withLock { $0 = body() } }
+    let thread = Thread {
+        let value = body()
+        result.withLock { $0 = value }
+    }
     thread.qualityOfService = qos
     thread.start()
     var wait = BoundedWait("onThread", "the thread ends")
@@ -70,6 +73,9 @@ final class Bystander: @unchecked Sendable {
     func stop() { state.withLock { $0.stop = true } }
 
     var isStopped: Bool { state.withLock { $0.stop } }
+
+    /// True when the buffer holds `capacity` stamps: no later window can hold one.
+    var isFull: Bool { state.withLock { $0.count >= Self.capacity } }
 
     func stamps(_ on: Bool) { state.withLock { $0.stamps = on } }
 

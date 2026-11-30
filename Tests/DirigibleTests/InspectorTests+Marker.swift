@@ -29,17 +29,36 @@ extension InspectorTests {
         return fields
     }
 
-    /// Waits until Name has the focus with its whole text selected.
-    func waitForNameFocus(_ model: SessionWindow, _ window: NSWindow, _ name: String) async throws {
-        let field = try await markerFields(window)[0]
-        await until("the focus goes to Name") {
-            model.markerFocus == .name && (focusedField(window) === field || window.firstResponder === window)
+    /// Runs `show` and waits until Name has the focus with its whole text selected. As in
+    /// `waitForTitleFocus`, the check also runs before each first responder change, and with
+    /// `editing` only the field editor in Name passes.
+    func waitForNameFocus(
+        _ model: SessionWindow, _ window: NSWindow, _ name: String, editing: Bool = false,
+        after show: () -> Void = {}
+    ) async throws {
+        var hadFocus: [(field: NSTextField, selection: NSRange)] = []
+        let observation = window.observe(\.firstResponder, options: [.prior]) { window, change in
+            MainActor.assumeIsolated {
+                if change.isPrior, model.markerFocus == .name, let editor = window.firstResponder as? NSTextView,
+                    let field = focusedField(window)
+                {
+                    hadFocus.append((field, editor.selectedRange()))
+                }
+            }
         }
-        #expect(
-            model.markerFocus == .name,
-            "focus \(String(describing: model.markerFocus)), responder \(String(describing: window.firstResponder))")
-        if let editor = window.firstResponder as? NSTextView, focusedField(window) === field {
-            #expect(editor.selectedRange() == NSRange(location: 0, length: name.utf16.count), "Name is selected")
+        defer { observation.invalidate() }
+        show()
+        let field = try await markerFields(window)[0]
+        await until(editing ? "Name edits with the focus" : "the focus goes to Name") {
+            hadFocus.contains { $0.field === field }
+                || model.markerFocus == .name
+                    && (focusedField(window) === field || !editing && window.firstResponder === window)
+        }
+        let selection =
+            focusedField(window) === field
+            ? (window.firstResponder as? NSTextView)?.selectedRange() : hadFocus.first { $0.field === field }?.selection
+        if let selection {
+            #expect(selection == NSRange(location: 0, length: name.utf16.count), "Name is selected")
         }
     }
 
@@ -58,12 +77,8 @@ extension InspectorTests {
         }
 
         let (observation, ended) = endNextFieldEdit(in: window)
-        model.run(.markerInfo)
-        await until("the first focus move ends") { ended() }
-        let name = try await markerFields(window)[0]
-        await until("Name edits with the focus") {
-            model.markerFocus == .name && focusedField(window) === name
-        }
+        try await waitForNameFocus(model, window, "One", editing: true) { model.run(.markerInfo) }
+        #expect(ended(), "the first focus move ends")
         observation.invalidate()
         await model.close()
     }

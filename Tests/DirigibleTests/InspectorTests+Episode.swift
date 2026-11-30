@@ -21,7 +21,10 @@ extension InspectorTests {
     /// field editor edits the first field or the window is its own first responder. A field of a
     /// parallel suite can take the shared field editor (`focusedNameEditor(in:)`) between two polls,
     /// and the pane then reports no focus, so the check also runs before each first responder change.
-    func waitForTitleFocus(_ model: SessionWindow, _ window: NSWindow, after show: () -> Void = {}) async throws {
+    /// With `editing`, only the field editor in Title passes.
+    func waitForTitleFocus(
+        _ model: SessionWindow, _ window: NSWindow, editing: Bool = false, after show: () -> Void = {}
+    ) async throws {
         var hadFocus: [NSTextField] = []
         let observation = window.observe(\.firstResponder, options: [.prior]) { window, change in
             MainActor.assumeIsolated {
@@ -33,9 +36,10 @@ extension InspectorTests {
         defer { observation.invalidate() }
         show()
         let title = try await episodeFields(window)[0]
-        await until("the focus goes to Title") {
+        await until(editing ? "Title edits with the focus" : "the focus goes to Title") {
             hadFocus.contains { $0 === title }
-                || model.episodeFocus == .title && (focusedField(window) === title || window.firstResponder === window)
+                || model.episodeFocus == .title
+                    && (focusedField(window) === title || !editing && window.firstResponder === window)
         }
     }
 
@@ -78,12 +82,8 @@ extension InspectorTests {
         await until("Notes has the focus") { model.episodeFocus == .notes }
 
         let (observation, ended) = endNextFieldEdit(in: window)
-        model.run(.episodeInfo)
-        await until("the first focus move ends") { ended() }
-        let title = try await episodeFields(window)[0]
-        await until("Title edits with the focus") {
-            model.episodeFocus == .title && focusedField(window) === title
-        }
+        try await waitForTitleFocus(model, window, editing: true) { model.run(.episodeInfo) }
+        #expect(ended(), "the first focus move ends")
         observation.invalidate()
         await model.close()
     }

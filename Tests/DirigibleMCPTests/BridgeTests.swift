@@ -132,7 +132,7 @@ struct BridgeTests {
     /// Decision 0048: during a call, a cancel of the running request or the end of stdin closes
     /// the connection, so the app ends a record request. A cancel of another request does not. A
     /// cancelled call gets no answer (decision 0049).
-    @Test(arguments: ["cancel", "eof", "other"]) func stdinDuringACall(_ how: String) throws {
+    @Test(arguments: ["cancel", "eof", "other"]) func stdinDuringACall(_ how: String) async throws {
         let app = try FakeApp { _ in how == "other" ? .lateReply(#"{"isError":false,"text":"late"}"#) : .hold }
         var fds: [Int32] = [0, 0]
         try #require(pipe(&fds) == 0)
@@ -155,7 +155,7 @@ struct BridgeTests {
             answer.withLock { $0 = reply }
             done.withLock { $0 = true }
         }
-        try #require(waitUntil(5) { app.calls.count == 1 }, "the call did not reach the app")
+        guard await untilHolds("the call did not reach the app", { app.calls.count == 1 }) else { return }
 
         if how == "eof" {
             close(writeFD)
@@ -167,7 +167,7 @@ struct BridgeTests {
             put(cancel)
         }
 
-        try #require(waitUntil(10) { done.withLock { $0 } }, "the bridge still waits")
+        guard await untilHolds("the bridge still waits", { done.withLock { $0 } }) else { return }
         if how != "eof" { close(writeFD) }
         let reply = answer.withLock { $0 }
         switch how {
@@ -175,7 +175,7 @@ struct BridgeTests {
         case "cancel": #expect(reply == nil, "a cancelled call got an answer: \(reply ?? "")")
         default: #expect(toolText(reply) == (lostCallMessage, true))
         }
-        if how != "other" { #expect(waitUntil(5) { app.holdsClosed == 1 }, "the app did not see the close") }
+        if how != "other" { await untilHolds("the app did not see the close") { app.holdsClosed == 1 } }
     }
 
     /// C8: an app that closed between two calls counts as no app: the second call runs on the
@@ -302,14 +302,4 @@ final class FakeApp: @unchecked Sendable {
         close(fd)
     }
 
-}
-
-/// Polls `condition` for up to `seconds` on the test thread.
-func waitUntil(_ seconds: Double, _ condition: () -> Bool) -> Bool {
-    let end = Date() + seconds
-    while !condition() {
-        guard Date() < end else { return false }
-        Thread.sleep(forTimeInterval: 0.01)
-    }
-    return true
 }

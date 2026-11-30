@@ -185,16 +185,23 @@ final class Client: @unchecked Sendable {
     /// Ends the write side: the server reads EOF, and the client can still read.
     func shutdownWrite() { shutdown(fd, SHUT_WR) }
 
-    /// One reply line, or nil when none comes within 5 s.
-    func readLine() -> String? {
+    /// One reply line, or nil at an EOF. The wait for the line fails at the hang bound, with nil.
+    func readLine() async -> String? {
         var buffer = Data()
-        var byte: UInt8 = 0
-        while true {
-            var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            guard poll(&entry, 1, 5_000) == 1, read(fd, &byte, 1) == 1 else { return nil }
-            if byte == UInt8(ascii: "\n") { return String(decoding: buffer, as: UTF8.self) }
-            buffer.append(byte)
+        var line: String?
+        await untilHolds("Client.readLine got no reply line", helper: "Client.readLine") {
+            var byte: UInt8 = 0
+            while hasData {
+                guard read(fd, &byte, 1) == 1 else { return true }
+                if byte == UInt8(ascii: "\n") {
+                    line = String(decoding: buffer, as: UTF8.self)
+                    return true
+                }
+                buffer.append(byte)
+            }
+            return false
         }
+        return line
     }
 
     /// True when bytes wait to be read now.
@@ -203,10 +210,11 @@ final class Client: @unchecked Sendable {
         return poll(&entry, 1, 0) == 1
     }
 
-    /// True when a read gets EOF within 5 s.
-    func readsEOF() -> Bool {
-        var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        guard poll(&entry, 1, 5_000) == 1 else { return false }
+    /// True when a read gets EOF. The wait for a byte or an EOF fails at the hang bound, with false.
+    func readsEOF() async -> Bool {
+        guard await untilHolds("Client.readsEOF got no EOF", helper: "Client.readsEOF", { hasData }) else {
+            return false
+        }
         var byte: UInt8 = 0
         return read(fd, &byte, 1) == 0
     }

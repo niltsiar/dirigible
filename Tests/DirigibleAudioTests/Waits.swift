@@ -31,18 +31,21 @@ private let environmentWaitBound = hangBound(ProcessInfo.processInfo.environment
 
 /// One wait of a test. While it is open, `report()` writes `<test> WAIT <helper> <seconds> s
 /// <message>` at the report age and every 300 s after it, so the log of a test process that a limit
-/// ends names the open wait. The test name comes from the task that makes the wait.
+/// ends names the open wait. The test name and the bound come from the task that makes the wait,
+/// or from `parent` for a wait on a thread of the test, which has no task-local values.
 struct BoundedWait {
     let helper: String
     let message: String
-    let bound = waitBound
+    let bound: Duration
     private let start = ContinuousClock.now
-    private let test = Test.current?.name
+    private let test: String?
     private var nextLine = WaitSettings.reportAge
 
-    init(_ helper: String, _ message: String) {
+    init(_ helper: String, _ message: String, parent: BoundedWait? = nil) {
         self.helper = helper
         self.message = message
+        bound = parent?.bound ?? waitBound
+        test = parent.map(\.test) ?? Test.current?.name
     }
 
     var isPastBound: Bool { ContinuousClock.now - start >= bound }

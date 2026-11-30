@@ -116,20 +116,26 @@ private let killGrace = Duration.seconds(5)
 /// files `output` and `errors` (nil: the stderr of the test process), and waits for its end. With no
 /// `limit`, the child is a wait of the test: it writes a WAIT line while it runs, and at the hang
 /// bound it records `<command> ends (hang bound <bound>)`. At the limit or the bound, the child
-/// gets SIGTERM, and SIGKILL after `killGrace`, so it leaves no process behind. The open, the
-/// spawn, and the close of the streams can block in the kernel for seconds while other children
-/// start, so they run on dispatch threads, never on a thread of the concurrency pool: a blocked
-/// pool delays each `await` of the test process.
+/// gets SIGTERM, and SIGKILL after `killGrace`, so it leaves no process behind. The limit and the
+/// bound start when the child has started, and with `ready`, when the child has written that file:
+/// no verdict depends on how long the spawn or the start of the shell takes. The file itself is a
+/// wait at the hang bound of the runner. The open, the spawn, and the close of the streams can
+/// block in the kernel for seconds while other children start, so they run on dispatch threads,
+/// never on a thread of the concurrency pool: a blocked pool delays each `await` of the test
+/// process.
 func launch(
     _ process: Process, input: URL? = nil, output: URL, errors: URL?, slots: Slots = .shared,
-    limit: Duration? = nil
+    limit: Duration? = nil, ready: URL? = nil
 ) async throws -> ChildEnd {
-    // Take the slot before the limit task: the limit must not stop a child that has not started.
     await slots.started()
     let child = Child(process)
     let stopped = OSAllocatedUnfairLock(initialState: false)
     let command = ([process.executableURL?.path ?? ""] + (process.arguments ?? [])).joined(separator: " ")
+    let (spawned, signalSpawn) = AsyncStream.makeStream(of: Void.self)
     let watch = Task {
+        var spawn = spawned.makeAsyncIterator()
+        guard await spawn.next() != nil else { return }
+        if let ready { await appears(ready, command: command) }
         if let limit {
             try await Task.sleep(for: limit)
         } else {
@@ -158,8 +164,9 @@ func launch(
         launcher.async {
             do {
                 try child.run(input: input, output: output, errors: errors)
-                if stopped.withLock({ $0 }) { child.terminate() }
+                signalSpawn.yield()
             } catch {
+                signalSpawn.finish()
                 child.closeStreams()
                 slots.ended()
                 continuation.resume(throwing: error)
@@ -167,6 +174,20 @@ func launch(
         }
     }
     return ChildEnd(status: status, signaled: signaled, timedOut: stopped.withLock { $0 })
+}
+
+/// Waits for `file` at the hang bound of the runner, not at a shorter task-local bound of a test.
+/// Returns at the file, at the cancel of the watch, or at the bound, which records an issue.
+private func appears(_ file: URL, command: String) async {
+    var wait = WaitSettings.$bound.withValue(nil) {
+        BoundedWait("child", "\(command) writes \(file.lastPathComponent)")
+    }
+    defer { wait.end() }
+    while !FileManager.default.fileExists(atPath: file.path), !Task.isCancelled {
+        guard !wait.isPastBound else { return wait.fail() }
+        wait.report()
+        try? await Task.sleep(for: .milliseconds(10))
+    }
 }
 
 /// A child process of `launch`. `Process` is not `Sendable`: a dispatch thread starts it, the limit
@@ -187,8 +208,7 @@ final class Child: @unchecked Sendable {
         try process.run()
     }
 
-    /// `terminate()` raises on a child that did not start, so `launch` checks the limit again after
-    /// the spawn.
+    /// `terminate()` raises on a child that did not start.
     func terminate() { if process.isRunning { process.terminate() } }
 
     func kill() { if process.isRunning { Foundation.kill(process.processIdentifier, SIGKILL) } }

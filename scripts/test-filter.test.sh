@@ -10,7 +10,8 @@
 # (one `swift test list` call, only when the output shows no test of a name). Check that a bare
 # swift-test.sh takes the build lock of its repo. Check that each swift call gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT from WAIT_LIMIT (make passes only one of its command line), and that a bound
-# with its margin over the hold of the call is refused. A fake swift on PATH logs its arguments. Run by
+# with its margin over the hold of the call is refused. Check that the suites of
+# scripts/string-swap.suites run only in process 3, with --no-parallel. A fake swift on PATH logs its arguments. Run by
 # `make test-hooks`.
 set -uo pipefail
 unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT WITH_LOCK_MAX_HOLD
@@ -31,7 +32,8 @@ export FAKE_PID_FILE="$tmp/pkg/.git/dirigible-build.lock/pid"
 printf 'struct CLIWordTests {\n    @Test func cliWordRuns() {}\n}\n' > "$tmp/pkg/Tests/DirigibleCLITests/CLIWordTests.swift"
 
 # The fake swift logs one line for each call. FAKE_P1 and FAKE_P2 set the output of process 1
-# (the call with --skip DirigibleCLITests) and process 2: none (the two no-test strings of
+# (the call with --skip DirigibleCLITests) and process 2 (FAKE_P3: process 3, a call with a
+# lookahead filter, default tests): none (the two no-test strings of
 # mutate.py), xctest (only the XCTest string, and tests ran), swift0 (only the Swift Testing
 # no-test string, as with --disable-xctest), tests, or fail (tests, exit 1).
 # Swift Testing writes its summary to stderr: real (the summary of a real run, on stderr) and
@@ -53,6 +55,7 @@ echo "swift $*" >> "$FAKE_LOG"
 echo "${DIRIGIBLE_BUILD_LOCK:-none} $(cat "$FAKE_PID_FILE" 2>/dev/null || echo free)" >> "$FAKE_LOG.lock"
 echo "${DIRIGIBLE_WAIT_LIMIT:-none}" >> "$FAKE_LOG.wait"
 mode="$FAKE_P2"
+[[ " $* " == *"(?="* ]] && mode="${FAKE_P3:-tests}"
 [[ " $* " == *" --skip DirigibleCLITests "* ]] && mode="$FAKE_P1"
 started="${FAKE_STARTED2:-}"
 [[ " $* " == *" --skip DirigibleCLITests "* ]] && started="${FAKE_STARTED:-}"
@@ -397,6 +400,41 @@ WAIT_LIMIT=abc make_run
 [[ $code -eq 0 && "$(waits)" == 600 ]] || fail "make, an exported WAIT_LIMIT=abc: exit $code, bounds [$(cat "$tmp/log.wait")]: $out"
 make_run WAIT_LIMIT=1501
 [[ $code -ne 0 && ! -s "$tmp/log" ]] && grep -qxF 'test-filter: WAIT_LIMIT must be whole seconds from 1 to 1500: 1501' <<<"$out" || fail "make, WAIT_LIMIT=1501: exit $code, calls [$(cat "$tmp/log")]: $out"
+
+# The suites of scripts/string-swap.suites run in process 3 with --no-parallel: no other test reads a
+# string while their swap runs. Process 1 skips them. Process 3 runs a name that a test ID of a
+# listed suite matches, as the source of its files gives the IDs (a func of the type: a declaration or
+# an extension), with the regex characters of the suite escaped.
+printf 'struct SwapTests {\n    @Test func swapRuns() {}\n}\n' > "$t/SwapTests.swift"
+printf 'extension SwapTests {\n    @Test func swapMoreRuns() {}\n}\n' > "$t/SwapMoreTests.swift"
+printf '# A comment line.\nDirigibleTests.SwapTests\n' > "$tmp/pkg/scripts/string-swap.suites"
+printf 'DirigibleTests.ClipTests/clipRuns()\nDirigibleTests.SwapTests/swapRuns()\nDirigibleTests.SwapTests/swapMoreRuns()\n' > "$tmp/list-swap"
+skip_swap='--skip ^(DirigibleTests\.SwapTests)(/|$)'
+swap_filter() { echo "--filter ^(?=.*($1))(DirigibleTests\\.SwapTests)(/|\$)"; }
+FAKE_LIST="$tmp/list-swap" run tests tests ClipTests swapMoreRuns
+want="$p1 $skip_swap --filter ClipTests --filter swapMoreRuns
+swift test $(swap_filter swapMoreRuns) --no-parallel"
+[[ $code -eq 0 && "$(cat "$tmp/log")" == "$want" ]] || fail "swap: a test name: exit $code, calls [$(cat "$tmp/log")]: $out"
+FAKE_LIST="$tmp/list-swap" run tests tests SwapTests 'swap.ore'
+want="$p1 $skip_swap --filter SwapTests --filter swap.ore
+swift test $(swap_filter SwapTests) $(swap_filter swap.ore) --no-parallel"
+[[ $code -eq 0 && "$(cat "$tmp/log")" == "$want" ]] || fail "swap: a suite name and a regex: exit $code, calls [$(cat "$tmp/log")]: $out"
+FAKE_LIST="$tmp/list-swap" run tests tests --exact --skip-build swapRuns swapRun
+want="$p1 $skip_swap --filter /swapRuns\\( --filter /swapRun\\( --skip-build --disable-xctest
+swift test $(swap_filter '/swapRuns\(') --no-parallel --skip-build --disable-xctest"
+[[ "$(cat "$tmp/log")" == "$want" ]] || fail "swap: --exact and a prefix: calls [$(cat "$tmp/log")]: $out"
+# A name of no listed suite starts no process 3; a failed process 3 fails the run, also after a
+# failed process 1.
+FAKE_LIST="$tmp/list-swap" run tests tests ClipTests
+[[ $code -eq 0 && "$(cat "$tmp/log")" == "$p1 $skip_swap --filter ClipTests" ]] || fail "swap: no listed name: exit $code, calls [$(cat "$tmp/log")]"
+FAKE_P3=fail FAKE_LIST="$tmp/list-swap" run tests tests swapRuns
+[[ $code -eq 1 ]] || fail "swap: a failed process 3: expected exit 1, got $code: $out"
+FAKE_P3=tests FAKE_LIST="$tmp/list-swap" run fail tests ClipTests swapRuns
+[[ $code -eq 1 && "$(grep -c '^swift ' "$tmp/log")" -eq 2 ]] || fail "swap: a failed process 1: exit $code, calls [$(cat "$tmp/log")]"
+# The list check counts a listed ID for a name of process 3 only.
+FAKE_LIST="$tmp/list-swap" FAKE_STARTED=$'◇ Test clipRuns() started.' run tests tests ClipTests swapRuns
+[[ $code -eq 0 ]] || fail "swap: a name of process 3 that shows in no line: exit $code: $out"
+rm "$tmp/pkg/scripts/string-swap.suites" "$t/SwapTests.swift" "$t/SwapMoreTests.swift"
 
 # swift-test.sh sweeps the temp folders of dead test processes before its swift call: a dead root
 # goes, and the root of a live process stays.

@@ -2,7 +2,11 @@
 # Run only the tests of a slice: process 1 skips the app bundle, disk image, and CLI tests, with
 # one --filter for each name. Process 2 runs the CLI tests of a name that a file under
 # Tests/DirigibleCLITests/ has, in its own process, as the CLI shard of make test.
-# Process 2 runs also when process 1 fails, as in make test. It fails closed: it exits with the
+# Process 1 also skips the suites of scripts/string-swap.suites: the string swap of `withStrings`
+# changes the lookup of the whole process. Process 3 runs them with --no-parallel, as the swap shard
+# of make test, for each name that matches a test ID that the files of those suites give: a type line
+# or a func of the type, as <module>.<type>/<func>(. Its filter is '^(?=.*(<name>))(<suites>)(/|$)'.
+# Processes 2 and 3 run also when process 1 fails, as in make test. It fails closed: it exits with the
 # first nonzero swift status, and with 1 when no process ran a test. swift test exits 0 when a
 # filter matches no test, so the script reads the two no-test strings of mutate.py; one string
 # alone means that tests ran. Each process runs through scripts/swift-test.sh, so a process
@@ -11,7 +15,8 @@
 # of the test output ("◇ Test <name>(" with --exact; else "◇ Test" or "◇ Suite" with the name in
 # the text), the script makes one `swift test list --skip-build` call. It exits 1 with
 # "test-filter: no test ID matches <names>" for each name that no listed ID matches: process 1
-# takes the IDs that it does not skip, and process 2 the CLI IDs of a name that a CLI file has.
+# takes the IDs that it does not skip, process 2 the CLI IDs of a name that a CLI file has, and
+# process 3 the IDs of the swap suites for a name that it runs.
 # A list exit 75 gives exit 75. Any other list failure gives exit 1 and "test list failed".
 # A skipped line ("➜ Test <fn>(<labels>) skipped." or "skipped: "<comment>"") also makes the list
 # call. A name whose matched IDs each name a skipped test and no started test ran no test: exit 1
@@ -27,8 +32,8 @@
 # With --exact, each name is the whole name of a Swift Testing test: the filter is '/<name>\(' with
 # the regex characters escaped, so a name that is a prefix of another test name runs only its own
 # test. The CLI process then takes a name that a CLI test file has as 'func <name>('. With
-# --no-parallel, both swift calls get --no-parallel (a rerun of slow tests, scripts/run-checks.sh).
-# With --skip-build, both swift calls get --skip-build --disable-xctest (a mutant that its build
+# --no-parallel, processes 1 and 2 get --no-parallel (a rerun of slow tests, scripts/run-checks.sh).
+# With --skip-build, each swift call gets --skip-build --disable-xctest (a mutant that its build
 # command built already), and the Swift Testing no-test string alone means that no test ran.
 # The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the
 # WAIT_LIMIT of the make command line (the Makefile drops one from the environment) or of this
@@ -105,28 +110,53 @@ run() {
     { [[ $built -eq 1 ]] || grep -qF 'No matching test cases were run' "$out"; } && grep -qF 'Test run with 0 tests' "$out" || ran=1
 }
 
-p1=() p2=()
+# The swap suites (scripts/string-swap.suites, <module>.<suite> lines) as one regex, and the test IDs
+# that their files give: each type line and each func of a type, as <module>.<type>/<func>(.
+swap_rx="" swap_ids=""
+if [[ -f scripts/string-swap.suites ]]; then
+    swaps="$(grep -vE '^(#|$)' scripts/string-swap.suites || true)"
+    swap_rx="$(sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$swaps" | paste -sd'|' -)"
+fi
+if [[ -n $swap_rx ]]; then
+    dirs=()
+    for m in $(cut -d. -f1 <<<"$swaps" | sort -u); do [[ ! -d "Tests/$m" ]] || dirs+=("Tests/$m"); done
+    [[ ${#dirs[@]} -eq 0 ]] || swap_ids="$(find "${dirs[@]}" -type f -name '*.swift' -exec awk "$decl_awk"'
+        FNR == 1 { m = FILENAME; sub(/^Tests\//, "", m); sub(/\/.*/, "", m); cur = "" }
+        { d = decl($0); if (d != "") { cur = m "." d; print cur } else if ($0 ~ /^\}/) cur = "" }
+        cur != "" && match($0, /func [A-Za-z_][A-Za-z0-9_]*\(/) { print cur "/" substr($0, RSTART + 5, RLENGTH - 5) }' {} + |
+        grep -E "^($swap_rx)(/|\$)" || true)"
+fi
+p1=() p2=() p3=()
 for s in $skip_suites; do p1+=(--skip "$s"); done
 p1+=(--skip DirigibleCLITests)
-names=("$@") rx=() inCLI=()
+[[ -z $swap_rx ]] || p1+=(--skip "^($swap_rx)(/|\$)")
+names=("$@") rx=() inCLI=() inSwap=()
 for name in "$@"; do
-    cli=0
+    cli=0 swap=0
     if [[ $exact -eq 1 ]]; then
-        anchored="/$(sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$name")\\("
-        p1+=(--filter "$anchored")
-        grep -rqF -- "func $name(" Tests/DirigibleCLITests 2>/dev/null && { p2+=(--filter "DirigibleCLITests.*$anchored"); cli=1; }
-        rx+=("$anchored")
+        r="/$(sed 's/[][\.*^$+?(){}|/]/\\&/g' <<<"$name")\\("
+        grep -rqF -- "func $name(" Tests/DirigibleCLITests 2>/dev/null && { p2+=(--filter "DirigibleCLITests.*$r"); cli=1; }
     else
-        p1+=(--filter "$name")
+        r="$name"
         grep -rqF -- "$name" Tests/DirigibleCLITests 2>/dev/null && { p2+=(--filter "DirigibleCLITests.*$name"); cli=1; }
-        rx+=("$name")
     fi
-    inCLI+=("$cli")
+    p1+=(--filter "$r")
+    if [[ -n $swap_ids ]] && grep -Eq -- "$r" <<<"$swap_ids" 2>/dev/null; then
+        p3+=(--filter "^(?=.*($r))($swap_rx)(/|\$)")
+        swap=1
+    fi
+    rx+=("$r") inCLI+=("$cli") inSwap+=("$swap")
 done
+[[ ${#p3[@]} -eq 0 ]] || p3+=(--no-parallel)
 [[ $serial -eq 0 ]] || { p1+=(--no-parallel); [[ ${#p2[@]} -eq 0 ]] || p2+=(--no-parallel); }
-[[ $built -eq 0 ]] || { p1+=(--skip-build --disable-xctest); [[ ${#p2[@]} -eq 0 ]] || p2+=(--skip-build --disable-xctest); }
+if [[ $built -eq 1 ]]; then
+    p1+=(--skip-build --disable-xctest)
+    [[ ${#p2[@]} -eq 0 ]] || p2+=(--skip-build --disable-xctest)
+    [[ ${#p3[@]} -eq 0 ]] || p3+=(--skip-build --disable-xctest)
+fi
 run "${p1[@]}"
 [[ ${#p2[@]} -eq 0 ]] || run "${p2[@]}"
+[[ ${#p3[@]} -eq 0 ]] || run "${p3[@]}"
 [[ $status -eq 0 ]] || exit $status
 [[ $ran -eq 1 ]] || {
     echo "test-filter: no test matched $*" >&2
@@ -155,10 +185,16 @@ listing="$(scripts/with-lock.sh swift "${list_args[@]}")" || list_code=$?
 ids="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*\.[^[:space:]]+$' <<<"$listing" || true)"
 p1_ids="$(grep -vE 'AppBundleTests|DiskImageTests|DirigibleCLITests' <<<"$ids" || true)"
 cli_ids="$(grep -E 'DirigibleCLITests' <<<"$ids" || true)"
+listed_swap_ids=""
+if [[ -n $swap_rx ]]; then
+    listed_swap_ids="$(grep -E "^($swap_rx)(/|\$)" <<<"$p1_ids" || true)"
+    p1_ids="$(grep -vE "^($swap_rx)(/|\$)" <<<"$p1_ids" || true)"
+fi
 missing=()
 for i in ${unseen[@]+"${unseen[@]}"}; do
     grep -Eq -- "${rx[$i]}" <<<"$p1_ids" && continue
     [[ ${inCLI[$i]} -eq 1 ]] && grep -Eq -- "DirigibleCLITests.*${rx[$i]}" <<<"$cli_ids" && continue
+    [[ ${inSwap[$i]} -eq 1 ]] && grep -Eq -- "${rx[$i]}" <<<"$listed_swap_ids" && continue
     missing+=("${names[$i]}")
 done
 # A test is its full name: the part of its ID after the last / (after the module with no /).
@@ -168,6 +204,7 @@ if [[ -s "$skipped" ]]; then
     for i in "${!names[@]}"; do
         matched="$(grep -E -- "${rx[$i]}" <<<"$p1_ids" || true)"
         [[ ${inCLI[$i]} -eq 0 ]] || matched+=$'\n'"$(grep -E -- "DirigibleCLITests.*${rx[$i]}" <<<"$cli_ids" || true)"
+        [[ ${inSwap[$i]} -eq 0 ]] || matched+=$'\n'"$(grep -E -- "${rx[$i]}" <<<"$listed_swap_ids" || true)"
         tests="$(awk 'NF { if (/\//) sub(/.*\//, ""); else sub(/^[^.]*\./, ""); print }' <<<"$matched")"
         [[ -n $tests ]] && ! grep -qvxFf "$skipped" <<<"$tests" &&
             ! grep -qxFf <(printf '%s\n' "$ran_tests") <<<"$tests" && only+=("${names[$i]}")

@@ -23,9 +23,10 @@ icon-preview:
 test:
 	scripts/test-shards.sh
 
-# Only the tests of FILTER (test or suite names with spaces between them), in two processes:
-# the CLI tests in the second. It fails when a name matches no test. READERS=<a>,<b> adds the
-# suites of the tests that read a changed doc (scripts/check-changed.sh gives the word).
+# Only the tests of FILTER (test or suite names with spaces between them), in up to three processes:
+# the CLI tests in the second, the suites of scripts/string-swap.suites in the third. It fails when
+# a name matches no test. READERS=<a>,<b> adds the suites of the tests that read a changed doc
+# (scripts/check-changed.sh gives the word).
 # WAIT_LIMIT=<seconds> is the hang bound of each wait in the tests (scripts/test-filter.sh): only a
 # value on the make command line counts, so a WAIT_LIMIT in the environment does not reach it.
 unexport WAIT_LIMIT

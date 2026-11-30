@@ -42,6 +42,10 @@ echo "test-filter slow=${DIRIGIBLE_SLOW_TESTS:-} $*" >> "$FAKE_LOG"
 echo "${WAIT_LIMIT:-none}" >> "$FAKE_LOG.wait"
 n=$(($(cat "$FAKE_TRIES") + 1))
 echo "$n" > "$FAKE_TRIES"
+if [[ -n "${FAKE_NO_FIT:-}" ]]; then
+  echo "test-filter: WAIT_LIMIT 1500 with 1 test process(es) in series and a margin of 60 s pass the 400 s that the hold has left; no WAIT_LIMIT fits" >&2
+  exit 2
+fi
 red=0
 ((n < FAKE_PASS_AT)) && red=1
 [[ -z "${FAKE_QUOTE:-}" ]] || echo "with-lock: still waiting after 120 s (quoted by a red test)" >&2
@@ -146,9 +150,9 @@ want="make -k static FILTER=
 check-changed --wait-load check
 make -k -o lint -o check-sizes check FILTER=
 check-changed --wait-load test
-test-filter slow= --exact aFlake
+test-filter slow= --fit-bound --exact aFlake
 check-changed --wait-load test
-test-filter slow= --exact aFlake"
+test-filter slow= --fit-bound --exact aFlake"
 [[ "$(cat "$tmp/log")" == "$want" ]] || fail "a pass on rerun 2: calls [$(cat "$tmp/log")]"
 grep -qx 'run-checks: flake: aFlake passed on rerun 2 of 3' <<<"$out" || fail "a pass on rerun 2: no flake line: $out"
 grep -qxE "$head aFlake load [0-9]+(\.[0-9]+)?" "$flakes" || fail "a pass on rerun 2: flakes [$(cat "$flakes" 2>/dev/null)]"
@@ -163,14 +167,14 @@ grep -q 'run-checks: red after 3 reruns: aFlake' <<<"$out" || fail "red on 3 rer
 
 # A later try reruns only the names that did not pass again.
 FAKE_AGAIN=bTest run 2 2 $'✘ Test aTest() failed after 1.0 seconds with 1 issue.\n✘ Test bTest() failed after 1.0 seconds with 1 issue.\n2:make[1]: *** [test] Error 1'
-[[ "$(filters)" == $'test-filter slow= --exact aTest bTest\ntest-filter slow= --exact bTest' ]] || fail "a later try: reruns [$(filters)]"
+[[ "$(filters)" == $'test-filter slow= --fit-bound --exact aTest bTest\ntest-filter slow= --fit-bound --exact bTest' ]] || fail "a later try: reruns [$(filters)]"
 grep -qx 'run-checks: flake: aTest bTest passed on rerun 2 of 3' <<<"$out" || fail "a later try: no flake line: $out"
 
 # A name with no pass line in a rerun (its process did not run) stays in the rerun list, also
 # when the rerun exits 0.
 FAKE_SILENT=bTest run 1 2 $'✘ Test aTest() failed after 1.0 seconds with 1 issue.\n✘ Test bTest() failed after 1.0 seconds with 1 issue.\n2:make[1]: *** [test] Error 1'
 [[ $code -eq 1 ]] || fail "a name with no pass line: exit $code: $out"
-[[ "$(filters)" == $'test-filter slow= --exact aTest bTest\ntest-filter slow= --exact bTest\ntest-filter slow= --exact bTest' ]] || fail "a name with no pass line: reruns [$(filters)]"
+[[ "$(filters)" == $'test-filter slow= --fit-bound --exact aTest bTest\ntest-filter slow= --fit-bound --exact bTest\ntest-filter slow= --fit-bound --exact bTest' ]] || fail "a name with no pass line: reruns [$(filters)]"
 grep -q 'run-checks: red after 3 reruns: bTest' <<<"$out" || fail "a name with no pass line: no reason: $out"
 [[ ! -e "$flakes" ]] || fail "a name with no pass line: flakes [$(cat "$flakes")]"
 
@@ -183,25 +187,25 @@ grep -qx 'run-checks: flake: aFlake passed on rerun 2 of 3' <<<"$out" || fail "a
 
 # Parameterized names, and a level-0 make prefix (the delta path of land.sh).
 run 1 2 $'✘ Test f(x:) with 2 test cases failed after 1.0 seconds with 1 issue.\n✘ Test g(a:b:) failed after 1.0 seconds with 1 issue.\n2:make: *** [test] Error 1'
-[[ $code -eq 0 && "$(filters)" == 'test-filter slow= --exact f g' ]] || fail "parameterized names: exit $code, reruns [$(filters)]: $out"
+[[ $code -eq 0 && "$(filters)" == 'test-filter slow= --fit-bound --exact f g' ]] || fail "parameterized names: exit $code, reruns [$(filters)]: $out"
 
 # A parameterized test with one case prints "with 1 test case" (no s). A failed line of that form
 # joins the rerun set beside a plain name, and a pass line of that form counts as a pass.
 FAKE_ONE=oneArg FAKE_AGAIN=oneArg run 9 2 $'✘ Test aFlake() failed after 1.0 seconds with 1 issue.\n✘ Test oneArg(seed:) with 1 test case failed after 1.0 seconds with 2 issues.\n2:make[1]: *** [test] Error 1'
 [[ $code -eq 1 && "$out" == *'run-checks: red after 3 reruns: oneArg'* ]] || fail "a one-argument name, red: exit $code: $out"
-[[ "$(filters | head -n 1)" == 'test-filter slow= --exact aFlake oneArg' ]] || fail "a one-argument name, red: reruns [$(filters)]"
+[[ "$(filters | head -n 1)" == 'test-filter slow= --fit-bound --exact aFlake oneArg' ]] || fail "a one-argument name, red: reruns [$(filters)]"
 FAKE_ONE=oneArg run 2 2 $'✘ Test oneArg(seed:) with 1 test case failed after 1.0 seconds with 2 issues.\n2:make[1]: *** [test] Error 1'
-[[ $code -eq 0 && "$(filters)" == $'test-filter slow= --exact oneArg\ntest-filter slow= --exact oneArg' ]] || fail "a one-argument name, a pass on rerun 2: exit $code, reruns [$(filters)]: $out"
+[[ $code -eq 0 && "$(filters)" == $'test-filter slow= --fit-bound --exact oneArg\ntest-filter slow= --fit-bound --exact oneArg' ]] || fail "a one-argument name, a pass on rerun 2: exit $code, reruns [$(filters)]: $out"
 grep -qx 'run-checks: flake: oneArg passed on rerun 2 of 3' <<<"$out" || fail "a one-argument name, a pass on rerun 2: no flake line: $out"
 
 # The fast and slow split: names before the [test] Error line rerun with no slow env; names
 # after it and before the [test-slow-push] Error line rerun with the slow env, one at a time.
 DIRIGIBLE_SLOW_TESTS=1 run 1 2 $'✘ Test aFast() failed after 1.0 seconds with 1 issue.\n2:make[1]: *** [test] Error 1\n2:make[1]: Target `check\' not remade because of errors.\n✘ Test aSlow() failed after 9.0 seconds with 1 issue.\n2:make[1]: *** [test-slow-push] Error 1' check test-slow-push
 [[ $code -eq 0 ]] || fail "fast and slow: exit $code: $out"
-[[ "$(filters)" == $'test-filter slow= --exact aFast\ntest-filter slow=1 --exact --no-parallel aSlow' ]] || fail "fast and slow: reruns [$(filters)]"
+[[ "$(filters)" == $'test-filter slow= --fit-bound --exact aFast\ntest-filter slow=1 --fit-bound --exact --no-parallel aSlow' ]] || fail "fast and slow: reruns [$(filters)]"
 [[ "$(cut -d' ' -f2 "$flakes" | paste -sd' ' -)" == 'aFast aSlow' ]] || fail "fast and slow: flakes [$(cat "$flakes")]"
 run 1 2 $'✘ Test aSlow() failed after 9.0 seconds with 1 issue.\n2:make[1]: *** [test-slow-push] Error 1' check test-slow-push
-[[ $code -eq 0 && "$(filters)" == 'test-filter slow=1 --exact --no-parallel aSlow' ]] || fail "only slow: exit $code, reruns [$(filters)]"
+[[ $code -eq 0 && "$(filters)" == 'test-filter slow=1 --fit-bound --exact --no-parallel aSlow' ]] || fail "only slow: exit $code, reruns [$(filters)]"
 
 # Each rerun call gets WAIT_LIMIT=1500 on its command line, also when the caller exports another
 # WAIT_LIMIT or DIRIGIBLE_WAIT_LIMIT.
@@ -213,6 +217,12 @@ for caller in '' WAIT_LIMIT=5 DIRIGIBLE_WAIT_LIMIT=5; do
     fail "the hang bound of the rerun with [$caller]: exit $code, bounds [$(paste -sd' ' - < "$tmp/log.wait")]"
   unset WAIT_LIMIT DIRIGIBLE_WAIT_LIMIT
 done
+# A hold with too little time left for a hang bound (test-filter.sh exits 2 with its refusal line)
+# skips the rerun with a named line: exit 1, one try, no flake line.
+FAKE_NO_FIT=1 run 1 2 "$red_test"
+[[ $code -eq 1 && "$(filters | wc -l | tr -d ' ')" == 1 && ! -e "$flakes" ]] || fail "no time for a bound: exit $code, reruns [$(filters)], flakes [$(cat "$flakes" 2>/dev/null)]"
+grep -qxF 'run-checks: no rerun: the hold of the lock has too little time left for a hang bound' <<<"$out" || fail "no time for a bound: no named line: $out"
+unset FAKE_NO_FIT
 
 # CHECK_RISK=yes: 1 rerun at most.
 CHECK_RISK=yes run 3 2 "$red_test"
@@ -381,12 +391,12 @@ rm "$w/dirty.txt"
 P=abc
 run 1 0 'ok' "RERUN=$P:fast:aFast+slow:aSlow" FILTER=
 [[ $code -eq 0 ]] || fail "a RERUN word alone: exit $code: $out"
-[[ "$(cat "$tmp/log")" == $'check-changed --wait-load test\ntest-filter slow= --exact aFast\ntest-filter slow=1 --exact --no-parallel aSlow' ]] ||
+[[ "$(cat "$tmp/log")" == $'check-changed --wait-load test\ntest-filter slow= --fit-bound --exact aFast\ntest-filter slow=1 --fit-bound --exact --no-parallel aSlow' ]] ||
   fail "a RERUN word alone: calls [$(cat "$tmp/log")]"
 [[ "$(cut -d' ' -f1,2 "$flakes" 2>/dev/null | paste -sd' ' -)" == "$head aFast $head aSlow" ]] || fail "a RERUN pass: flakes [$(cat "$flakes" 2>/dev/null)]"
 run 1 0 'ok' check-docs "RERUN=$P:fast:aFast+slow:" FILTER=
 [[ $code -eq 0 ]] || fail "a RERUN word after check-docs: exit $code: $out"
-[[ "$(cat "$tmp/log")" == $'check-changed --wait-load check-docs\nmake -k check-docs FILTER=\ncheck-changed --wait-load test\ntest-filter slow= --exact aFast' ]] ||
+[[ "$(cat "$tmp/log")" == $'check-changed --wait-load check-docs\nmake -k check-docs FILTER=\ncheck-changed --wait-load test\ntest-filter slow= --fit-bound --exact aFast' ]] ||
   fail "a RERUN word after check-docs: calls [$(cat "$tmp/log")]"
 # A slow name passes only in the slow mode: a skip line is no pass line.
 FAKE_SKIP=aSlow run 1 0 'ok' "RERUN=$P:fast:+slow:aSlow"

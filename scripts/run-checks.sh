@@ -6,7 +6,11 @@
 # CHECK_RISK=yes. A later try reruns each test with a failed line or with no pass line in the last
 # try. Each rerun gets WAIT_LIMIT=1500, the hang bound of the push-check shards (test-shards.sh), so
 # a wait that failed at the bound of a shard gets the same bound again and no caller export reaches
-# it. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel. A pass on
+# it. It also gets --fit-bound: test-filter.sh lowers the bound to what fits under the time that the
+# hold of the push check has left, and refuses when that is under its default bound. The rerun then
+# does not run: the script prints "run-checks: no rerun: the hold of the lock has too little time
+# left for a hang bound" and exits 1, so a hung wait never ends in the exit 124 of the hold with no
+# named failure. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel. A pass on
 # a rerun prints the flake line and appends '<HEAD> <name> load <1-min load>' to dirigible-flakes
 # in the git common dir: the load at the end of the check, not at the failure. land.sh writes a
 # flake row for each line, and flake-triage.md still applies (decision 0028).
@@ -107,6 +111,10 @@ rerun() {
         echo "run-checks: the rerun stopped: a lock wait ended at its limit; run the same command again" >&2
         return 75
     fi
+    if [[ $code -eq 2 ]] && grep -qE '^test-filter: WAIT_LIMIT [0-9]+ .*(that fits is [0-9]+|no WAIT_LIMIT fits)$' "$log.rerun"; then
+        echo "run-checks: no rerun: the hold of the lock has too little time left for a hang bound" >&2
+        return 1
+    fi
     why="$(blocked "$log.rerun")"
     for name in $names; do
         if grep -qE "✘ Test $name$cases failed after" "$log.rerun" ||
@@ -127,8 +135,8 @@ retry() {
     for ((try = 1; try <= tries; try++)); do
         echo "run-checks: rerun $try of $tries: $(xargs <<<"$fast $slow")"
         "$here/check-changed.sh" --wait-load test || exit 1
-        [[ -z "$fast" ]] || fast="$(rerun "$fast" env -u DIRIGIBLE_SLOW_TESTS WAIT_LIMIT=1500 "$here/test-filter.sh" --exact $fast)" || exit $?
-        [[ -z "$slow" ]] || slow="$(rerun "$slow" env DIRIGIBLE_SLOW_TESTS=1 WAIT_LIMIT=1500 "$here/test-filter.sh" --exact --no-parallel $slow)" || exit $?
+        [[ -z "$fast" ]] || fast="$(rerun "$fast" env -u DIRIGIBLE_SLOW_TESTS WAIT_LIMIT=1500 "$here/test-filter.sh" --fit-bound --exact $fast)" || exit $?
+        [[ -z "$slow" ]] || slow="$(rerun "$slow" env DIRIGIBLE_SLOW_TESTS=1 WAIT_LIMIT=1500 "$here/test-filter.sh" --fit-bound --exact --no-parallel $slow)" || exit $?
         if [[ -z "$fast$slow" ]]; then
             head="$(git rev-parse HEAD)"
             for name in $all; do

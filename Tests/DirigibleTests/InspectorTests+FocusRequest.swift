@@ -56,8 +56,7 @@ extension InspectorTests {
     /// lanes as first responder.
     @Test func aClickAwayAfterEpisodeInfoKeepsTheLanes() async throws {
         let (model, _, window, view) = try await open(try await package())
-        model.showEpisodeInfo()
-        try await waitForTitleFocus(model, window)
+        try await waitForTitleFocus(model, window) { model.showEpisodeInfo() }
         await until("the request ends") { model.episodeFocusRequest == nil }
 
         #expect(window.makeFirstResponder(view.lanes))

@@ -168,6 +168,22 @@ func records(
     }
 }
 
+/// Records at 48 kHz of a 1 kHz sine of amplitude 0.5 on channel 1 of `channels`, the other
+/// channels silent. A live meter reads 0 at the first drain after the last record, so the tone
+/// runs 10 s past the hang bound: a main-actor stall shorter than the bound cannot hide it from a
+/// poll. The detach of a release or a stop ends the sends. A record of 480 frames holds 10 whole
+/// periods, so all records share one buffer.
+func meterTone(channels: Int) -> [InputRecord] {
+    var samples = [Float](repeating: 0, count: channels * 480)
+    for (frame, value) in sine(seconds: 0.01, rate: 48_000).enumerated() { samples[frame * channels] = value }
+    let count = Int(((waitBound + .seconds(10)) / .milliseconds(10)).rounded(.up))
+    return (0..<count).map { index in
+        InputRecord(
+            sampleTime: Double(index * 480), hostTimeNanos: takeStart + UInt64(index) * 10_000_000, frameCount: 480,
+            nominalRate: 48_000, buffers: [samples])!
+    }
+}
+
 /// The silence and first-record limit of a test writer that no test reaches: one day. A loaded
 /// full suite holds a test for more than 60 s, and a watchdog that fires in a test gives a second
 /// attach that the test did not ask for. A watchdog test sets its own limit.

@@ -247,14 +247,8 @@ final class LockedBox<Value>: @unchecked Sendable {
     }
 }
 
-/// 30 s of records of `duo` with a 1 kHz sine of amplitude 0.5 on channel 1 and silence on
-/// channel 2. It runs longer than each wait of the monitor tests. A global is made once.
-private let monitorTone: [InputRecord] = {
-    let one = sine(seconds: 30, rate: 48_000)
-    var samples = [Float](repeating: 0, count: one.count * 2)
-    for (frame, value) in one.enumerated() { samples[frame * 2] = value }
-    return records([samples], layout: [2], rate: 48_000, frames: 480)
-}()
+/// The `meterTone` of `duo`: the tone on channel 1, silence on channel 2. A global is made once.
+private let monitorTone = meterTone(channels: 2)
 
 /// The tone, made off the main actor, so it does not hold the main-actor tests.
 @concurrent nonisolated func toneRecords() async -> [InputRecord] { monitorTone }

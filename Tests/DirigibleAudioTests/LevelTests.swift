@@ -52,7 +52,7 @@ struct LevelTests {
         let studio = try await studio(hal)
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
         let input = SyntheticInput(hal, "duo")
-        // The 30 s tone of the monitor tests: it runs longer than the wait, and the stop ends it.
+        // The tone of the monitor tests: it runs past the hang bound, and the stop ends it.
         input.play(await toneRecords(), pace: .realTime)
 
         // The main-actor suites hold the main actor for seconds.

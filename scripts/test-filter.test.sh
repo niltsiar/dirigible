@@ -352,15 +352,47 @@ WAIT_LIMIT=1500 WITH_LOCK_MAX_HOLD=0 run tests tests ClipTests
 [[ $code -eq 0 && "$(waits)" == 1500 ]] || fail "no hold limit: exit $code, bounds [$(cat "$tmp/log.wait")]"
 WAIT_LIMIT=1 WITH_LOCK_MAX_HOLD=60 run tests tests ClipTests
 refused_bound "a hold under the margin" 'WAIT_LIMIT 1 and a margin of 60 s pass the hold of 60 s; no WAIT_LIMIT fits'
-# A caller that holds the lock: its maxhold counts, not WITH_LOCK_MAX_HOLD.
-mkdir -p "$tmp/pkg/.git/dirigible-build.lock"
-echo 4242 > "$tmp/pkg/.git/dirigible-build.lock/pid"
-echo 1000 > "$tmp/pkg/.git/dirigible-build.lock/maxhold"
-DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=941 run tests tests ClipTests
-refused_bound "a bound over the hold of the caller" 'WAIT_LIMIT 941 and a margin of 60 s pass the hold of 1000 s; the largest WAIT_LIMIT that fits is 940'
-DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=940 WITH_LOCK_MAX_HOLD=1 run tests tests ClipTests
-[[ $code -eq 0 && "$(waits)" == 940 ]] || fail "a bound that fits the hold of the caller: exit $code, bounds [$(cat "$tmp/log.wait")]"
-rm -rf "$tmp/pkg/.git/dirigible-build.lock"
+# A caller that holds the lock (DIRIGIBLE_BUILD_LOCK): its processes run in series under one hold, so
+# the bound times the count of processes, plus the margin, must fit under the time that the hold
+# has left: the maxhold of the lock minus the age of its pid file, not WITH_LOCK_MAX_HOLD.
+# holder <age> makes a lock with a maxhold of 1000 s that started <age> s ago.
+lock="$tmp/pkg/.git/dirigible-build.lock"
+holder() {
+  mkdir -p "$lock"
+  echo 4242 > "$lock/pid"
+  echo 1000 > "$lock/maxhold"
+  touch -t "$(date -v-"$1"S +%Y%m%d%H%M.%S)" "$lock/pid"
+}
+# refused_left <name> <bound> <count> <least fit> <most fit>: exit 2, no swift call, and the line of
+# the time that is left, with a fit inside the range (the hold ages a second or two in the call).
+refused_left() {
+  [[ $code -eq 2 && ! -s "$tmp/log" ]] || fail "$1: exit $code, calls [$(cat "$tmp/log")]"
+  local fit
+  fit="$(sed -nE "s/^test-filter: WAIT_LIMIT $2 with $3 test process\\(es\\) in series and a margin of 60 s pass the [0-9]+ s that the hold has left; the largest WAIT_LIMIT that fits is ([0-9]+)\$/\\1/p" <<<"$out")"
+  [[ -n "$fit" && $fit -ge $4 && $fit -le $5 ]] || fail "$1: no left-time line with a fit from $4 to $5: $out"
+}
+holder 400
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=541 run tests tests ClipTests
+refused_left "a bound over the time left" 541 1 530 540
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=500 WITH_LOCK_MAX_HOLD=1 run tests tests ClipTests
+[[ $code -eq 0 && "$(waits)" == 500 ]] || fail "a bound that fits the time left: exit $code, bounds [$(cat "$tmp/log.wait")]"
+holder 0
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=480 run tests tests ClipTests CLIWordTests
+refused_left "two processes in series" 480 2 460 470
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=460 run tests tests ClipTests CLIWordTests
+[[ $code -eq 0 && "$(waits)" == 460 ]] || fail "two processes that fit: exit $code, bounds [$(cat "$tmp/log.wait")]"
+# --fit-bound lowers a bound that does not fit to the largest one that fits, and refuses when that
+# is under the default bound of 600 s.
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=1500 run tests tests --fit-bound ClipTests
+fit="$(waits)"
+[[ $code -eq 0 && "$fit" =~ ^[0-9]+$ && $fit -ge 930 && $fit -le 940 ]] || fail "--fit-bound lowers the bound: exit $code, bounds [$(cat "$tmp/log.wait")]"
+grep -qxF "test-filter: hang bound $fit s (lowered from 1500 s to fit the hold)" <<<"$out" || fail "--fit-bound: no lowered line: $out"
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=500 run tests tests --fit-bound ClipTests
+[[ $code -eq 0 && "$(waits)" == 500 ]] || fail "--fit-bound with a bound that fits: exit $code, bounds [$(cat "$tmp/log.wait")]"
+holder 400
+DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=1500 run tests tests --fit-bound ClipTests
+refused_left "--fit-bound with a fit under 600 s" 1500 1 530 540
+rm -rf "$lock"
 for value in 1501 0 1.5 abc; do
   WAIT_LIMIT=$value run tests tests ClipTests
   [[ $code -eq 2 && ! -s "$tmp/log" ]] || fail "WAIT_LIMIT=$value: exit $code, calls [$(cat "$tmp/log")]"
@@ -423,6 +455,15 @@ FAKE_LIST="$tmp/list-swap" run tests tests --exact --skip-build swapRuns swapRun
 want="$p1 $skip_swap --filter /swapRuns\\( --filter /swapRun\\( --skip-build --disable-xctest
 swift test $(swap_filter '/swapRuns\(') --no-parallel --skip-build --disable-xctest"
 [[ "$(cat "$tmp/log")" == "$want" ]] || fail "swap: --exact and a prefix: calls [$(cat "$tmp/log")]: $out"
+# Three processes in series under the hold of a caller: 3 x 300 s and the margin fit under 1000 s,
+# 3 x 320 s do not.
+holder 0
+three=$'◇ Test clipRuns() started.\n◇ Suite CLIWordTests started.\n◇ Test swapRuns() started.'
+FAKE_LIST="$tmp/list-swap" FAKE_STARTED="$three" DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=320 run tests tests ClipTests CLIWordTests swapRuns
+refused_left "three processes in series" 320 3 305 315
+FAKE_LIST="$tmp/list-swap" FAKE_STARTED="$three" DIRIGIBLE_BUILD_LOCK=4242 WAIT_LIMIT=300 run tests tests ClipTests CLIWordTests swapRuns
+[[ $code -eq 0 && "$(grep -c '^swift ' "$tmp/log")" -eq 3 ]] || fail "three processes that fit: exit $code, calls [$(cat "$tmp/log")]: $out"
+rm -rf "$lock"
 # A name of no listed suite starts no process 3; a failed process 3 fails the run, also after a
 # failed process 1.
 FAKE_LIST="$tmp/list-swap" run tests tests ClipTests

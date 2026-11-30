@@ -38,40 +38,44 @@
 # The hang bound of each wait in the tests: the swift calls get DIRIGIBLE_WAIT_LIMIT from the
 # WAIT_LIMIT of the make command line (the Makefile drops one from the environment) or of this
 # script's environment (whole seconds from 1 to 1500, else exit 2 before any swift call), 600 s
-# for no value. The script prints "test-filter: hang bound <n> s". 600 s is far above the worst wait that passed in a filter run (171.9 s). The bound
-# plus hang_margin (scripts/lock-words.sh) must fit under the hold of the swift calls, so a hang
-# fails at its bound before the hold ends the call: the maxhold of the lock that the caller holds
-# (DIRIGIBLE_BUILD_LOCK), else WITH_LOCK_MAX_HOLD, else 1800 s, and 0 is no limit. A bound over it
-# exits 2 before any swift call and names the largest WAIT_LIMIT that fits. A red step whose wait
-# the old code never ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does
-# not reach the tests.
-# Usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] <name>...
+# for no value. The script prints "test-filter: hang bound <n> s". The default is at least twice the
+# worst wait that the flake monitor reports for a filter run, and under the hold.
+# The bound times the test processes in series, plus hang_margin (scripts/lock-words.sh), must fit
+# under the time that the hold has left, so a hang fails at its bound before the hold ends the call.
+# A caller that holds the lock (DIRIGIBLE_BUILD_LOCK) runs all its processes (1 to 3: process 1, the
+# CLI process, the swap process) under one hold: the time left is the maxhold of the lock minus the
+# age of its pid file. A call with no such lock has a hold for each swift call, WITH_LOCK_MAX_HOLD
+# else 1800 s, and one process in series. A hold of 0 is no limit. A bound over the time left exits
+# 2 before any swift call and names the largest WAIT_LIMIT that fits. With --fit-bound, a bound that
+# does not fit is lowered to the largest that fits, and exit 2 comes only when that is under the
+# default bound (scripts/run-checks.sh reruns with it). A red step whose wait the old code never
+# ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does not reach the tests.
+# Usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] [--fit-bound] <name>...
 #        make test-filter FILTER='<name> <name>' [WAIT_LIMIT=<seconds>]
 # scripts/test-filter.test.sh tests it.
 set -euo pipefail
-exact=0 serial=0 built=0
-while [[ "${1:-}" =~ ^--(exact|no-parallel|skip-build)$ ]]; do
-    case "$1" in --exact) exact=1 ;; --no-parallel) serial=1 ;; *) built=1 ;; esac
+exact=0 serial=0 built=0 lower=0
+while [[ "${1:-}" =~ ^--(exact|no-parallel|skip-build|fit-bound)$ ]]; do
+    case "$1" in --exact) exact=1 ;; --no-parallel) serial=1 ;; --fit-bound) lower=1 ;; *) built=1 ;; esac
     shift
 done
-[[ $# -gt 0 ]] || { echo "usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] <test or suite name>..." >&2; exit 2; }
-bound="${WAIT_LIMIT:-600}"
+[[ $# -gt 0 ]] || { echo "usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] [--fit-bound] <test or suite name>..." >&2; exit 2; }
+default_bound=600
+bound="${WAIT_LIMIT:-$default_bound}"
 [[ "$bound" =~ ^[1-9][0-9]{0,3}$ && $bound -le 1500 ]] || { echo "test-filter: WAIT_LIMIT must be whole seconds from 1 to 1500: $bound" >&2; exit 2; }
-export DIRIGIBLE_WAIT_LIMIT="$bound"
 cd "$(dirname "$0")/.."
 source scripts/lock-words.sh
-hold="${WITH_LOCK_MAX_HOLD:-1800}"
+# hold: the max hold that one process can have; left: the seconds of it that remain at the start.
+hold="${WITH_LOCK_MAX_HOLD:-1800}" nested=0
+left="$hold"
 if [[ -n "${DIRIGIBLE_BUILD_LOCK:-}" ]]; then
     lock="$(git rev-parse --path-format=absolute --git-common-dir)/dirigible-build.lock"
-    [[ "$(cat "$lock/pid" 2>/dev/null)" != "$DIRIGIBLE_BUILD_LOCK" ]] || hold="$(cat "$lock/maxhold" 2>/dev/null || echo "$hold")"
+    if [[ "$(cat "$lock/pid" 2>/dev/null)" == "$DIRIGIBLE_BUILD_LOCK" ]]; then
+        hold="$(cat "$lock/maxhold" 2>/dev/null || echo "$hold")"
+        nested=1
+        [[ ! "$hold" =~ ^[1-9][0-9]*$ ]] || left=$((hold - ($(date +%s) - $(stat -f %m "$lock/pid"))))
+    fi
 fi
-if [[ "$hold" =~ ^[1-9][0-9]*$ && $((bound + hang_margin)) -gt $hold ]]; then
-    fit="the largest WAIT_LIMIT that fits is $((hold - hang_margin))"
-    [[ $hold -gt $hang_margin ]] || fit="no WAIT_LIMIT fits"
-    echo "test-filter: WAIT_LIMIT $bound and a margin of $hang_margin s pass the hold of $hold s; $fit" >&2
-    exit 2
-fi
-echo "test-filter: hang bound $bound s" >&2
 out="$(mktemp)" started="$(mktemp)" skipped="$(mktemp)"
 trap 'rm -f "$out" "$started" "$skipped"' EXIT
 # decl_awk, suite_awk, and file_awk: the parser of the suites of the Swift test files; skip_suites.
@@ -154,6 +158,29 @@ if [[ $built -eq 1 ]]; then
     [[ ${#p2[@]} -eq 0 ]] || p2+=(--skip-build --disable-xctest)
     [[ ${#p3[@]} -eq 0 ]] || p3+=(--skip-build --disable-xctest)
 fi
+# The bound times the processes in series, and the margin, must fit under the time left (header).
+procs=1
+[[ $nested -eq 0 ]] || procs=$((1 + (${#p2[@]} > 0) + (${#p3[@]} > 0)))
+if [[ "$hold" =~ ^[1-9][0-9]*$ && $((bound * procs + hang_margin)) -gt $left ]]; then
+    largest=0
+    [[ $left -le $hang_margin ]] || largest=$(((left - hang_margin) / procs))
+    if [[ $lower -eq 1 && $largest -ge $default_bound ]]; then
+        echo "test-filter: hang bound $largest s (lowered from $bound s to fit the hold)" >&2
+        bound=$largest
+        lowered=1
+    else
+        fit="the largest WAIT_LIMIT that fits is $largest"
+        [[ $largest -ge 1 ]] || fit="no WAIT_LIMIT fits"
+        if [[ $nested -eq 1 ]]; then
+            echo "test-filter: WAIT_LIMIT $bound with $procs test process(es) in series and a margin of $hang_margin s pass the $left s that the hold has left; $fit" >&2
+        else
+            echo "test-filter: WAIT_LIMIT $bound and a margin of $hang_margin s pass the hold of $hold s; $fit" >&2
+        fi
+        exit 2
+    fi
+fi
+[[ -n "${lowered:-}" ]] || echo "test-filter: hang bound $bound s" >&2
+export DIRIGIBLE_WAIT_LIMIT="$bound"
 run "${p1[@]}"
 [[ ${#p2[@]} -eq 0 ]] || run "${p2[@]}"
 [[ ${#p3[@]} -eq 0 ]] || run "${p3[@]}"

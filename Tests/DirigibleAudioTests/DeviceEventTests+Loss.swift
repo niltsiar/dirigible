@@ -31,13 +31,14 @@ extension DeviceEventTests {
 
     /// Control of the watchdog: records with no pause keep the device, also when `finish()`
     /// comes late. The producer sends for 600 s, longer than any wait of the test, and the detach
-    /// of `finish()` stops it.
+    /// of `finish()` stops it. The watchdog reads the wall clock, and a loaded Mac can hold the
+    /// producer for more than 1 s, so the silence limit is the hang bound.
     @Test func aDeviceWithNoPauseKeepsItsFirstAttach() async throws {
         let hal = TestHAL([mic])
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock()
         input.play(run(&clock, 600), pace: .realTime)
-        let writer = writer(mic, hal, silenceLimit: .seconds(1))
+        let writer = writer(mic, hal, silenceLimit: waitBound)
 
         try await Task.sleep(for: .seconds(3))
         let gaps = await writer.finish()

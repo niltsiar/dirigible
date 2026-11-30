@@ -120,15 +120,15 @@ struct CLIHelperTests {
 
     /// A child past the hang bound gets SIGTERM, and the wait records its command with the bound.
     @Test func aChildPastTheHangBoundIsEnded() async throws {
-        let end = try await endedAtTheBound("exec sleep 30")
+        let end = try await endedAtTheBound("exec sleep 3600")
 
         #expect(end.timedOut && end.signaled && end.status == SIGTERM, "\(end)")
     }
 
     /// A child that ignores SIGTERM gets SIGKILL after the grace time, so a hung child that traps
-    /// the signal leaves no process behind.
+    /// the signal leaves no process behind. The bound starts after the child set its trap.
     @Test func aChildThatIgnoresTermIsKilledAtTheBound() async throws {
-        let end = try await endedAtTheBound("trap '' TERM; exec sleep 30")
+        let end = try await endedAtTheBound("trap '' TERM; touch \"$0\"; exec sleep 3600", writes: true)
 
         #expect(end.timedOut && end.signaled && end.status == SIGKILL, "\(end)")
     }
@@ -141,20 +141,18 @@ struct CLIHelperTests {
         let lines = OSAllocatedUnfairLock(initialState: [String]())
         defer { FileManager.default.createFile(atPath: release.path, contents: nil) }
 
-        let status: Int32? = await WaitSettings.$bound.withValue(.seconds(10)) {
-            await WaitSettings.$reportAge.withValue(.seconds(1)) {
-                await WaitSettings.$sink.withValue({ line in lines.withLock { $0.append(line) } }) {
-                    async let result = dirigible(shell: "while [ ! -e \"$0\" ]; do sleep 0.05; done", release.path)
-                    await untilHolds("the child writes its WAIT line") {
-                        lines.withLock { lines in
-                            lines.contains {
-                                $0.hasPrefix("anOpenChildWritesItsWaitLine() WAIT child ") && $0.hasSuffix(" ends")
-                            }
+        let status: Int32? = await WaitSettings.$reportAge.withValue(.seconds(1)) {
+            await WaitSettings.$sink.withValue({ line in lines.withLock { $0.append(line) } }) {
+                async let result = dirigible(shell: "while [ ! -e \"$0\" ]; do sleep 0.05; done", release.path)
+                await untilHolds("the child writes its WAIT line") {
+                    lines.withLock { lines in
+                        lines.contains {
+                            $0.hasPrefix("anOpenChildWritesItsWaitLine() WAIT child ") && $0.hasSuffix(" ends")
                         }
                     }
-                    FileManager.default.createFile(atPath: release.path, contents: nil)
-                    return try? await result.status
                 }
+                FileManager.default.createFile(atPath: release.path, contents: nil)
+                return try? await result.status
             }
         }
 
@@ -207,17 +205,19 @@ private func newFolder() throws -> URL {
 }
 
 /// Runs `/bin/sh -c script` through `launch` at a hang bound of 3 s, and expects the one issue of
-/// the wait at the bound. The bound is long enough for the shell to start under load.
-private func endedAtTheBound(_ script: String) async throws -> ChildEnd {
+/// the wait at the bound. With `writes`, the script writes the file `$0`, and the bound starts when
+/// it shows. The bound counts the run of the child, never the spawn.
+private func endedAtTheBound(_ script: String, writes: Bool = false) async throws -> ChildEnd {
     let folder = try newFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let output = folder.appending(path: "stdout")
+    let ready = folder.appending(path: "ready")
     FileManager.default.createFile(atPath: output.path, contents: nil)
-    let process = childProcess(URL(filePath: "/bin/sh"), ["-c", script], in: folder)
+    let process = childProcess(URL(filePath: "/bin/sh"), ["-c", script, ready.path], in: folder)
     var end: ChildEnd?
     await WaitSettings.$bound.withValue(.seconds(3)) {
         await withKnownIssue {
-            end = try? await launch(process, output: output, errors: nil)
+            end = try? await launch(process, output: output, errors: nil, ready: writes ? ready : nil)
         } matching: { issue in
             issue.description.contains(" ends (hang bound 3.0 seconds)")
         }

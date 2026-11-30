@@ -56,10 +56,8 @@ struct GateTests {
         let gate = Gate()
         let entered = Thread { gate.waitOnce() }
         defer { gate.open() }
-        await WaitSettings.$bound.withValue(.seconds(30)) {
-            entered.start()
-            await gate.entered()
-        }
+        entered.start()
+        await gate.entered()
     }
 
     /// The hang bound of `until` ends a wait that a hold moved: after a 3 s hold, a 1 s bound

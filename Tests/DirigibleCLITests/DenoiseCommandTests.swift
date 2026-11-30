@@ -207,11 +207,16 @@ struct DenoiseCommandTests {
     }
 
     /// C11: Control-C during the render leaves no new file, no temporary file, and the same
-    /// `session.xml`, and exits 130 with nothing on stdout.
+    /// `session.xml`, and exits 130 with nothing on stdout. The child holds after the render of the
+    /// new file and says so on stderr (`DIRIGIBLE_CLIP_RENDER_HOLD`), so the signal comes before the
+    /// save at any load.
     @Test func interruptWritesNothing() async throws {
-        let package = try Self.package(seconds: 120)
+        let package = try Self.package()
         let before = (try package.xml(), Self.clips(package))
-        let pid = try spawnDirigible("clip", "denoise", package.path, "c1")
+        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
+        let pid = try spawnDirigible(
+            "clip", "denoise", package.path, "c1", environment: ["DIRIGIBLE_CLIP_RENDER_HOLD": "1"],
+            output: (stdout, stderr))
         var status: Int32 = 0
         defer {
             if waitpid(pid, &status, WNOHANG) == 0 {
@@ -219,13 +224,15 @@ struct DenoiseCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
-        let (clips, names) = (package.url.appending(path: "Clips"), before.1)
-        let sent = try await send(SIGINT, to: pid, watching: clips, message: "the render writes a temporary file") {
-            ((try? FileManager.default.contentsOfDirectory(atPath: clips.path)) ?? []).sorted() != names
-        }
-        guard sent, await waitForExit(pid, &status, "the render stops") else { return }
+        guard await untilHolds("the render holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
+        else { return }
+        #expect(Self.clips(package) != before.1, "the held render wrote no file")
+
+        kill(pid, SIGINT)
+        guard await waitForExit(pid, &status, "the render stops") else { return }
 
         #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
+        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted render printed")
         #expect(Self.clips(package) == before.1, "\(Self.clips(package))")
         #expect(try package.xml() == before.0, "an interrupted render changed session.xml")
     }

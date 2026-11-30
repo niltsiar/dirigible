@@ -129,6 +129,13 @@ package struct ClipRenderWork: Sendable {
         let outcome = try renderRequest(
             clips, request: request, of: session, in: package, freeBytes: { lock.freeBytes() },
             component: { _ in component }, progress: progress, isCancelled: isCancelled)
+        #if DEBUG
+            // The cancel test: the child says it holds with the new files made, then waits for the interrupt.
+            if ProcessInfo.processInfo.environment["DIRIGIBLE_CLIP_RENDER_HOLD"] == "1" {
+                try? FileHandle.standardError.write(contentsOf: Data("hold\n".utf8))
+                while !isCancelled() { usleep(1_000) }
+            }
+        #endif
         if isCancelled() {
             removeMadeFiles(outcome.made)
             throw .cancelled

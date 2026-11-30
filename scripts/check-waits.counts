@@ -2,6 +2,8 @@
 mode warn
 Tests/DirigibleCLITests/CLI.swift	3	launch polls the hang bound of a child every 250 ms for its WAIT line, sleeps the limit of a child, and sleeps the grace between SIGTERM and SIGKILL
 Sources/DirigibleMCP/RideWork.swift	1	The DEBUG hold of interruptWritesNothing waits for the interrupt of the child
+Sources/DirigibleAudio/Render/Export.swift	1	The DEBUG hold of anInterruptedRenderLeavesNoTemporaryFile waits for the interrupt of the child
+Sources/DirigibleMCP/ClipRenderWork.swift	1	The DEBUG hold of the denoise interruptWritesNothing waits for the interrupt of the child
 Tests/DirigibleTests/SessionIndexBenchmark.swift	12	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
 Tests/DirigibleTests/SessionIndexEditBenchmark.swift	9	A bench reads the clock to time its span and sleeps one 60 Hz frame between events
 Tests/DirigibleTests/SessionIndexEditBenchmark+Edits.swift	1	A bench sleeps one 60 Hz frame between events

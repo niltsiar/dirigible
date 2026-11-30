@@ -11,10 +11,13 @@
 # 2400 s exits 2 before the lock, with a message that names the largest --runs that fits. The
 # default hold fits --runs 1. A --filter call has no floor: test-filter.sh reads no
 # TEST_SHARD_LIMIT. It gives loop.sh --wait-limit 1500, so each wait in its runs fails at the hang
-# bound of 1500 s with its name: twice the worst wait that passed under this load (714.7 s). A run
-# can hold one hang bound plus hang_margin (scripts/lock-words.sh, 60 s), so a hold under --runs
-# times 1560 s exits 2 before the lock, with a message that names the largest --runs that fits (4
-# under the default hold). A hold of 0 is no limit. A call that holds
+# bound of 1500 s with its name: at least twice the worst wait that the flake monitor reports for a
+# full-suite shard under this load, and under the shard limit. A run can hold one hang bound plus
+# hang_margin (scripts/lock-words.sh, 60 s), so a hold under --runs times 1560 s exits 2 before the
+# lock, with a message that names the largest --runs that fits (4 under the default hold). A run
+# whose names reach the CLI or swap process starts up to 3 test processes in series: test-filter.sh
+# checks each run against the time that the hold has left, and refuses it with a named line when
+# the bounds do not fit. A hold of 0 is no limit. A call that holds
 # the lock already (DIRIGIBLE_BUILD_LOCK set, no marker of this script) exits 2: an outer hold limit would
 # end the lane in exit 124. An out folder that holds a summary.txt exits 2.
 # Inside the lock: it starts 2 x hw.ncpu busy processes (pids in <out folder>/busy.pids) and waits

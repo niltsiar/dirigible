@@ -91,11 +91,9 @@ func errorCode(_ answer: Answer) -> Int? { (answer["error"] as? [String: Any])?[
 func result(_ answer: Answer) -> [String: Any] { answer["result"] as? [String: Any] ?? [:] }
 
 /// Starts `dirigible mcp` with a pipe on stdin, writes `line`, and waits for the first stdout
-/// line while stdin stays open. Then it closes stdin and waits for the exit. Each wait has its own
-/// limit, so a server that holds its answer until EOF fails the test and does not hang it (C16).
-/// The limit is the 30 s of each CLI child: under the load of the suite, a child can start many
-/// seconds late.
-func mcpOverPipe(_ line: String, limit: Duration = .seconds(30)) async throws -> (first: String?, status: Int32?) {
+/// line while stdin stays open. Then it closes stdin and waits for the exit. Each wait fails at the
+/// hang bound, so a server that holds its answer until EOF fails the test and does not hang it (C16).
+func mcpOverPipe(_ line: String) async throws -> (first: String?, status: Int32?) {
     let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -112,19 +110,13 @@ func mcpOverPipe(_ line: String, limit: Duration = .seconds(30)) async throws ->
     stdin.fileHandleForWriting.write(Data((line + "\n").utf8))
 
     var first: String?
-    let clock = ContinuousClock()
-    let deadline = clock.now + limit
-    while first == nil, clock.now < deadline {
-        let text = String(decoding: try Data(contentsOf: output), as: UTF8.self)
-        if let end = text.firstIndex(of: "\n") {
-            first = String(text[..<end])
-        } else {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+    await untilHolds("the server writes its first line") {
+        let text = String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self)
+        first = text.firstIndex(of: "\n").map { String(text[..<$0]) }
+        return first != nil
     }
     try stdin.fileHandleForWriting.close()
-    let exitDeadline = clock.now + limit
-    while process.isRunning, clock.now < exitDeadline { try await Task.sleep(for: .milliseconds(20)) }
+    await untilHolds("the server exits after stdin closes") { !process.isRunning }
     return (first, process.isRunning ? nil : process.terminationStatus)
 }
 
@@ -157,9 +149,9 @@ func errorText(_ result: CLIResult) -> String {
 }
 
 /// Starts `dirigible mcp` with the read end of its stdout closed (and of its stderr, with
-/// `closesStderr`), sends one `ping`, and waits for the exit with a limit. Gives whether a signal
-/// ended it, the exit status, and the stderr text.
-func mcpWithClosedOutput(closesStderr: Bool, limit: Duration = .seconds(30)) async throws -> (
+/// `closesStderr`), sends one `ping`, and waits for the exit. Gives whether a signal ended it, the
+/// exit status, and the stderr text.
+func mcpWithClosedOutput(closesStderr: Bool) async throws -> (
     signaled: Bool, status: Int32?, stderr: String
 ) {
     let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
@@ -180,10 +172,7 @@ func mcpWithClosedOutput(closesStderr: Bool, limit: Duration = .seconds(30)) asy
     if closesStderr { try stderr.fileHandleForReading.close() }
     stdin.fileHandleForWriting.write(Data((request(1, "ping") + "\n").utf8))
     try stdin.fileHandleForWriting.close()
-    let clock = ContinuousClock()
-    let deadline = clock.now + limit
-    while process.isRunning, clock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-    guard !process.isRunning else { return (false, nil, "no exit in \(limit)") }
+    guard await untilHolds("the server exits", { !process.isRunning }) else { return (false, nil, "no exit") }
     let text = String(decoding: try Data(contentsOf: errors), as: UTF8.self)
     return (process.terminationReason == .uncaughtSignal, process.terminationStatus, text)
 }

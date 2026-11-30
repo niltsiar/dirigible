@@ -9,11 +9,11 @@
 # weights file balances the shards and names its stale keys, that a failed build runs no shard, that the build, the list,
 # and the shards share one hold of the lock, that a journal in the default log folder or a store at the
 # default Favorites path fails the run,
-# and that a TERM leaves no test process alive. Check that a call with neither DIRIGIBLE_PUSH_CHECK=1
+# and that a TERM or a shard limit leaves no test process and no child of one alive. Check that a call with neither DIRIGIBLE_PUSH_CHECK=1
 # (run-checks.sh sets it with a base) nor DIRIGIBLE_FULL_SUITE=1 (a person sets it) exits 1 with the
 # reason, before the build. Check the shard limit: the value from TEST_SHARD_LIMIT or from the newest
 # push-check hold (also from a linked worktree), a shard or the test list past it (one line, exit 1,
-# no live test process, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
+# no live test process or child of one, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
 # and a bad value (exit 2, no build). Check that each shard gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
 # A fake swift and a stub test-helper.sh stand in for the toolchain. make test-hooks runs it.
@@ -66,7 +66,11 @@ ids="$(grep -E -- "$filter" "$FAKE_DIR/list.txt")"
 for s in ${skips[@]+"${skips[@]}"}; do ids="$(grep -vE -- "$s" <<<"$ids")"; done
 has() { [[ -n "$1" ]] && grep -q "$1" <<<"$ids"; }
 [[ -n "$ids" ]] || { echo "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds."; exit 69; }
-if has "${FAKE_HANG:-}"; then echo $$ >> "$FAKE_DIR/hang.pid"; echo "◇ Test hang() started."; sleep 60; fi
+if has "${FAKE_HANG:-}"; then
+    echo $$ >> "$FAKE_DIR/hang.pid"; echo "◇ Test hang() started."
+    # The child of a test: a CLI child that the test process starts and does not wait for.
+    sleep 60 & echo $! >> "$FAKE_DIR/hang-child.pid"; wait $!
+fi
 has "${FAKE_SLOW:-}" && sleep 1
 has "${FAKE_CRASH:-}" && { echo "◇ Test crash() started."; exit 132; }
 has "${FAKE_JOURNAL:-}" && : > "${DIRIGIBLE_LOG_FOLDER:-/nonexistent}/2026-10-16-192000-app-1.tsv"
@@ -301,7 +305,7 @@ grep -q ' limit$' "$steps" && fail "slow shard under its limit: a limit line in 
 
 # A shard past its limit: one line for it, exit 1, each other shard reports in full, no test process
 # of it stays, steps.log names it, and the hold line of the lock gets the column limit.
-: > "$tmp/hang.pid"
+: > "$tmp/hang.pid" && : > "$tmp/hang-child.pid"
 run TEST_SHARDS=3 FAKE_HANG=c1 TEST_SHARD_LIMIT=2
 [[ $code -eq 1 ]] || fail "shard limit: exit $code, want 1"
 grep -qxF 'test-shards: shard 2: the test process ended before its report (over its limit of 2 s)' "$tmp/out" ||
@@ -312,6 +316,7 @@ for t in 'a1\(\)' 'a2\(value:\)' 'b1\(\)' 'd1\(\)' 'd2\(\)'; do
     [[ "$(ran "$t")" -eq 1 ]] || fail "shard limit: $t did not run once: $(cat "$tmp/out")"
 done
 ! kill -0 "$(cat "$tmp/hang.pid")" 2>/dev/null || fail "shard limit: the hung test process is alive"
+! kill -0 "$(cat "$tmp/hang-child.pid")" 2>/dev/null || fail "shard limit: a child of the hung test process is alive"
 grep -qE '^[0-9T:-]+ shard 2 limit$' "$steps" || fail "shard limit: no 'shard 2 limit' in steps.log: $(cat "$steps")"
 for step in 'shard 1' 'shard cli'; do
     grep -qE "^[0-9T:-]+ $step end\$" "$steps" || fail "shard limit: no '$step end' in steps.log: $(cat "$steps")"
@@ -347,9 +352,9 @@ grep -q '^runner .*--filter' "$tmp/args.log" && fail "list limit: a shard starte
 grep -qE '^[0-9T:-]+ list limit$' "$steps" || fail "list limit: no 'list limit' in steps.log: $(cat "$steps")"
 ! kill -0 "$(cat "$tmp/hang.pid")" 2>/dev/null || fail "list limit: the hung list process is alive"
 
-# A TERM stops every shard, leaves no test process, keeps the logs, names only the shard that ran,
-# prints its tail, and exits 143.
-: > "$tmp/hang.pid"
+# A TERM stops every shard, leaves no test process and no child of one, keeps the logs, names only the
+# shard that ran, prints its tail, and exits 143.
+: > "$tmp/hang.pid" && : > "$tmp/hang-child.pid"
 : > "$tmp/args.log" && : > "$tmp/lock.log"
 # The lock marker skips the with-lock.sh wrap, so the TERM and the exit code are the script's own.
 # kill logs each pid that has ended when a signal goes to it: the number can belong to another process.
@@ -378,6 +383,7 @@ code=$?
 [[ "$(grep -c '^test-shards: shard .* stopped' "$tmp/out")" -eq 1 ]] || fail "term: not only the running shard named: $(grep stopped "$tmp/out")"
 sleep 0.5
 ! kill -0 "$(cat "$tmp/hang.pid")" 2>/dev/null || fail "term: a test process is alive"
+! kill -0 "$(cat "$tmp/hang-child.pid")" 2>/dev/null || fail "term: a child of a test process is alive"
 pgrep -f "$root/scripts/test-helper.sh" > /dev/null && fail "term: a runner is alive"
 grep -q '◇ Test hang() started.' "$tmp/out" || fail "term: no tail of the unfinished shard: $(cat "$tmp/out")"
 [[ -f "$root/.build/test-shards/shard-cli.log" ]] || fail "term: no shard logs"

@@ -220,19 +220,11 @@ struct DenoiseCommandTests {
             }
         }
         let (clips, names) = (package.url.appending(path: "Clips"), before.1)
-        let sent = try await send(SIGINT, to: pid, watching: clips, limit: .seconds(20)) {
+        let sent = try await send(SIGINT, to: pid, watching: clips, message: "the render writes a temporary file") {
             ((try? FileManager.default.contentsOfDirectory(atPath: clips.path)) ?? []).sorted() != names
         }
-        try #require(sent, "the render wrote no temporary file in 20 s")
+        guard sent, await waitForExit(pid, &status, "the render stops") else { return }
 
-        let stop = ContinuousClock.now + .seconds(20)
-        var finished = waitpid(pid, &status, WNOHANG)
-        while finished == 0, ContinuousClock.now < stop {
-            try await Task.sleep(for: .milliseconds(1))
-            finished = waitpid(pid, &status, WNOHANG)
-        }
-
-        try #require(finished == pid, "the command did not end in 20 s")
         #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
         #expect(Self.clips(package) == before.1, "\(Self.clips(package))")
         #expect(try package.xml() == before.0, "an interrupted render changed session.xml")

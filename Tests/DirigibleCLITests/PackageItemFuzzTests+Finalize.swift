@@ -22,8 +22,7 @@ extension PackageItemFuzzTests {
         let capture = try samples(
             package.appending(path: "Capture/\(SegmentName(take: 1, arm: 1, segment: 1).cafName)"))
         let result = try await dirigible(
-            shell: #"exec "$0" "$@""#, arguments: [dirigibleBinary.path, "take", "finalize", package.path],
-            limit: .seconds(10))
+            shell: #"exec "$0" "$@""#, arguments: [dirigibleBinary.path, "take", "finalize", package.path])
         let clips = package.appending(path: "Clips")
         let listing = try FileManager.default.contentsOfDirectory(atPath: clips.path).filter { $0 != "victim.wav" }
             .sorted()

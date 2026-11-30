@@ -25,17 +25,19 @@
 # (decision 0081). The last line is "test-shards: <run> of <listed> tests in <s> s". The exit is 0
 # only when each shard passed.
 # The script holds the build lock (with-lock.sh) once for the build, the list, and the shards.
-# INT, TERM, or an exit stops each shard process; on INT (exit 130) or TERM (exit 143), it
-# prints the tail of each shard that still ran.
+# INT, TERM, or an exit stops each shard process and kills each process that it started and left
+# alive (a CLI child of a test); on INT (exit 130) or TERM (exit 143), it prints the tail of each
+# shard that still ran.
 # The list step and each shard have a limit of L seconds: TEST_SHARD_LIMIT (whole seconds, 0 for
 # none), else max(2400, 1.5 x the newest push-check hold of dirigible-build-holds.log in the git
 # common dir: the last line whose command has check-changed and BASE=, with no fifth column
 # limit). The script prints "test-shards: each shard has a limit of
 # <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
-# live child of this script. A shard past L prints "test-shards: shard <n>: the test process
-# ended before its report (over its limit of <L> s)", and the run fails after the other shards
-# end. A list past L prints "test-shards: the test list: the test process ended before its report
-# (over its limit of <L> s)", starts no shard, and exits 1. run-checks.sh reruns nothing after
+# live child of this script. Each process below it that lives when the step ends then gets KILL.
+# A shard past L prints "test-shards: shard <n>: the test process ended before its report (over its
+# limit of <L> s)", and the run fails after the other shards end. A list past L prints
+# "test-shards: the test list: the test process ended before its report (over its limit of <L> s)",
+# starts no shard, and exits 1. run-checks.sh reruns nothing after
 # either line. A limit also creates <lock>/shard-limit, so with-lock.sh writes the column limit
 # on the hold line: a push check that a limit ended is no base of L. After the "over its limit"
 # line, the summary prints each WAIT line of that shard log as "test-shards: shard <n>: <line>":
@@ -87,7 +89,7 @@ if [[ $limit -gt 0 ]]; then echo "test-shards: each shard has a limit of $limit 
 
 swift build --build-tests || { echo "test-shards: the build failed" >&2; exit 1; }
 mkdir -p "$logs"
-rm -f "$logs"/shard-*.log "$logs"/limit-*
+rm -f "$logs"/shard-*.log "$logs"/limit-* "$logs"/left-*
 : > "$steps"
 guard="$logs/default-logs"
 rm -rf "$guard" && mkdir "$guard" || { echo "test-shards: no folder $guard" >&2; exit 1; }
@@ -105,10 +107,29 @@ live_child() {
     set -- $out
     [[ "${1:-}" == "$$" && "${2:-Z}" != Z* ]]
 }
+# descendants <pid>: each process below the pid, one line each: "<pid> <start time>". The start time
+# tells a process from a later one with the same pid.
+descendants() {
+    local c
+    for c in $(pgrep -P "$1" 2>/dev/null); do
+        echo "$c $(ps -o lstart= -p "$c" 2>/dev/null)"
+        descendants "$c"
+    done
+}
+# reap <lines of descendants>: KILL each process of the lines that still lives. A test process that
+# a signal ends does not end its CLI children, and they would run on after the shard.
+reap() {
+    local line
+    while IFS= read -r line; do
+        [[ -n "$line" && "$(ps -o lstart= -p "${line%% *}" 2>/dev/null)" == "${line#* }" ]] || continue
+        kill -KILL "${line%% *}" 2>/dev/null
+    done <<<"$1"
+}
 watchers=()
 # watch <pid> <step>: a poll watcher, in the form of the one in with-lock.sh. It ends with its step
 # or with this script. At L it acts only on a live child: it writes the marker, the line of
-# steps.log, and the lock file, sends TERM, and sends KILL 10 s later.
+# steps.log, and the lock file, sends TERM, and sends KILL 10 s later. It first writes the processes
+# below the step to the file left-<step>: this script kills those that live when the step ends.
 watch() {
     [[ $limit -gt 0 ]] || return 0
     (
@@ -118,6 +139,7 @@ watch() {
         : > "$logs/limit-${2// /-}"
         echo "$(date +%FT%T) $2 limit" >> "$steps"
         [[ "$(cat "$lock/pid" 2>/dev/null)" != "${DIRIGIBLE_BUILD_LOCK:-none}" ]] || : > "$lock/shard-limit"
+        descendants "$1" > "$logs/left-${2// /-}"
         kill -TERM "$1"
         /bin/sleep 10
         ! live_child "$1" || kill -KILL "$1"
@@ -126,12 +148,13 @@ watch() {
 }
 pids=() names=()
 stop() {
-    local p
+    local p left=""
     # A shard that ended gave its number back: signal a pid only while it is still a child of this shell.
     for p in ${pids[@]+"${pids[@]}"}; do
-        [[ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" != "$$" ]] || kill -TERM "$p" 2>/dev/null
+        [[ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" != "$$" ]] || { left+="$(descendants "$p")"$'\n'; kill -TERM "$p" 2>/dev/null; }
     done
     for p in ${pids[@]+"${pids[@]}"}; do wait "$p" 2>/dev/null; done
+    reap "$left"
     for p in ${watchers[@]+"${watchers[@]}"}; do ! kill -0 "$p" 2>/dev/null || kill "$p" 2>/dev/null; done
 }
 interrupted() {
@@ -158,6 +181,7 @@ watch $listpid list
 wait $listpid
 code=$?
 step_log list end
+reap "$(cat "$logs/left-list" 2>/dev/null)"
 pids=() names=()
 if [[ -e "$logs/limit-list" ]]; then
     echo "test-shards: the test list: the test process ended before its report (over its limit of $limit s)" >&2
@@ -205,6 +229,7 @@ for i in "${!pids[@]}"; do
     wait "${pids[$i]}"
     code=$?
     step_log "shard $s end"
+    reap "$(cat "$logs/left-shard-$s" 2>/dev/null)"
     want="$(awk -v s="$s" '$1 == s { t += $2 } END { print t + 0 }' "$logs/shards.txt")"
     # Swift Testing writes " in <n> suites" (also "in 0 suites" for free functions); the part is optional.
     got="$(sed -nE 's/.*Test run with ([0-9]+) tests?( in [0-9]+ suites?)? (passed|failed) .*/\1/p' "$log" | tail -n 1)"

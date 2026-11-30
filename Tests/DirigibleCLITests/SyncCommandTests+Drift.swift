@@ -45,12 +45,11 @@ extension SyncCommandTests {
         return package
     }
 
-    /// `clip sync C --to ref --drift` with `options`. A fix in a debug build takes minutes, so the limit is 15 min.
+    /// `clip sync C --to ref --drift` with `options`. A fix in a debug build takes minutes.
     static func drift(_ package: TemporaryPackage, _ options: String...) async throws -> CLIResult {
         try await dirigible(
             shell: #"exec "$0" "$@""#,
-            arguments: [dirigibleBinary.path, "clip", "sync", package.path, "C", "--to", "ref", "--drift"] + options,
-            limit: .seconds(900))
+            arguments: [dirigibleBinary.path, "clip", "sync", package.path, "C", "--to", "ref", "--drift"] + options)
     }
 
     /// The first line moves the clip later by the offset of the package, then the fix line says the

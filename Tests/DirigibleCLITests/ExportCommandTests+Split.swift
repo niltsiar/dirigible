@@ -172,20 +172,12 @@ extension ExportCommandTests {
             }
         }
         let folder = package.folder
-        let sent = try await send(SIGINT, to: pid, watching: folder, limit: .seconds(60)) {
+        let sent = try await send(SIGINT, to: pid, watching: folder, message: "part 3 starts") {
             let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             return items.contains { $0.hasPrefix(".Ep-03") } && items.contains { $0.hasPrefix("Ep-02-") }
         }
-        try #require(sent, "part 3 did not start in 60 s")
+        guard sent, await waitForExit(pid, &status, "the export stops") else { return }
 
-        let stop = ContinuousClock.now + .seconds(30)
-        var finished = waitpid(pid, &status, WNOHANG)
-        while finished == 0, ContinuousClock.now < stop {
-            try await Task.sleep(for: .milliseconds(1))
-            finished = waitpid(pid, &status, WNOHANG)
-        }
-
-        try #require(finished == pid, "the command did not end in 30 s")
         #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
         func path(_ name: String) -> String { package.folder.appending(path: name).path }
         let written = ["Ep-01-Part1.mp3", "Ep-02-Part2.mp3"].map { path($0) + "\n" }.joined()

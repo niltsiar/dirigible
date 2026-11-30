@@ -86,9 +86,11 @@ struct ModelCommandTests {
         process.environment?["DIRIGIBLE_MODEL_CHECK_ABORT"] = "1"
         process.standardError = FileHandle.nullDevice
 
-        let (reason, status) = try await ended(process)
+        let output = folder.appending(path: "stdout")
+        FileManager.default.createFile(atPath: output.path, contents: nil)
+        let end = try await launch(process, output: output, errors: nil)
 
-        #expect(reason == .exit && status == 134, "reason \(reason.rawValue), status \(status)")
+        #expect(!end.signaled && end.status == 134, "signaled \(end.signaled), status \(end.status)")
     }
 
     private static var tinyFixture: URL? {
@@ -99,26 +101,4 @@ struct ModelCommandTests {
         let file = cache.appending(path: "dirigible/whisper/ggml-tiny-q5_1.bin")
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
-
-    /// The termination reason and status of `process`, which the `dirigible(...)` helpers do not
-    /// give. A run over 30 s is stopped and records an issue.
-    private func ended(_ process: Process) async throws -> (Process.TerminationReason, Int32) {
-        let watch = Task { [process = UncheckedProcess(value: process)] in
-            try await Task.sleep(for: .seconds(30))
-            process.value.terminate()
-            Issue.record("dirigible model check ran for more than 30 s")
-        }
-        defer { watch.cancel() }
-        return try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = {
-                continuation.resume(returning: ($0.terminationReason, $0.terminationStatus))
-            }
-            do { try process.run() } catch { continuation.resume(throwing: error) }
-        }
-    }
-}
-
-/// A `Process` for the limit task, which only stops it.
-private struct UncheckedProcess: @unchecked Sendable {
-    let value: Process
 }

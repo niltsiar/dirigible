@@ -261,11 +261,12 @@ struct WhisperModelStoreTests {
         await until("chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
         stop.set()
         let start = ContinuousClock.now
-        // A store that waits for a chunk throws only when the stream ends. The limit is 3 times the
-        // worst stop to throw with 11 other suites in the process: 3.83 s (run whisper-in-app, S5).
+        // A store that ignores the stop while it waits for a chunk throws only when the stream ends.
+        // The test ends the stream only at the hang bound, because the stop takes several pool turns.
+        let bound = waitBound
         let endedByTest = StopSwitch()
         let limit = Task {
-            try await Task.sleep(for: .seconds(12))
+            try await Task.sleep(for: bound)
             endedByTest.set()
             loader.end()
         }
@@ -273,7 +274,8 @@ struct WhisperModelStoreTests {
         let result = await download.result
         let elapsed = ContinuousClock.now - start
 
-        #expect(!endedByTest.isSet, "the store threw before the test ended the stream (\(elapsed))")
+        #expect(
+            !endedByTest.isSet, "the store threw before the test ended the stream (\(elapsed), hang bound \(bound))")
         #expect(throws: WhisperModelStoreError.stopped) { try result.get() }
         #expect(loader.ended, "the store ended the stream")
         #expect(try fileNames(folder.url) == [])

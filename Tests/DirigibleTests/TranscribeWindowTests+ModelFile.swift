@@ -331,7 +331,7 @@ import os
             let window = try await openFile(
                 {
                     try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 30",
+                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
                         in: $0)
                 }, picks: picks)
             picks.urls = [window.file]
@@ -342,6 +342,7 @@ import os
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
 
             switch stop {
             case .popUp: model.selectModel(.catalog(.base))

@@ -58,7 +58,7 @@ import os
             let window = try await openFile(
                 {
                     try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 30",
+                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
                         in: $0)
                 }, picks: picks)
             let german = window.folder.appending(path: "german.bin")
@@ -73,6 +73,7 @@ import os
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
 
             window.model.selectLanguage(.code("de"))
             await until("the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
@@ -125,7 +126,7 @@ import os
             let window = try await openFile(
                 {
                     try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 30",
+                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
                         in: $0)
                 }, picks: picks, device: "duo")
             let (hal, gate) = (CountingHAL(), OSAllocatedUnfairLock(initialState: false))
@@ -145,6 +146,7 @@ import os
                 FileManager.default.fileExists(atPath: pidFile.path)
             }
             let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
             let task = model.transcribe.checkTask
 
             #expect(await model.startTake(armed: ["t1"], playhead: nil) == .started(take: 1))

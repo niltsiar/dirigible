@@ -59,8 +59,8 @@ extension StudioPreRollTests {
         let logs = package.folder.url.appending(path: "logs")
         let studio = try await studio()
         studio.environment.log = startLog(in: logs)
-        // H_T is about 60 s after the real host clock, so the stop comes before T.
-        let ahead = hostNanosNow() + 60_000_000_000
+        // H_T is 1 h after the real host clock, so the stop comes before T however late the stop comes.
+        let ahead = hostNanosNow() + 3_600_000_000_000
         studio.environment.hostNanos = { ahead }
         try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
         try await studio.stopRecording()

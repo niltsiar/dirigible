@@ -41,7 +41,9 @@
 # either line. A limit also creates <lock>/shard-limit, so with-lock.sh writes the column limit
 # on the hold line: a push check that a limit ended is no base of L. After the "over its limit"
 # line, the summary prints each WAIT line of that shard log as "test-shards: shard <n>: <line>":
-# a wait open for 60 s writes one, so a hang that a limit ends still names its wait.
+# a wait open for 60 s writes one, so a hang that a limit ends still names its wait. A wait on the
+# main actor polls on it, so while the main thread is blocked it writes no WAIT line, and the
+# summary prints none for its shard.
 # Each shard gets DIRIGIBLE_WAIT_LIMIT=1500, the hang bound of each wait in the tests: twice the worst
 # wait that passed in a full-suite shard under load (714.7 s), and under the floor of L, so a hang
 # that starts in the first 900 s of a shard fails with its test name and message before L.

@@ -138,6 +138,14 @@ struct BridgeTests {
         try #require(pipe(&fds) == 0)
         let (readFD, writeFD) = (fds[0], fds[1])
         defer { close(readFD) }
+        // A failed wait returns early: the end of the pipe still wakes the bridge thread.
+        var writeOpen = true
+        func closeWrite() {
+            guard writeOpen else { return }
+            writeOpen = false
+            close(writeFD)
+        }
+        defer { closeWrite() }
         let socket = app.socket
         // writeAll uses send(2), which a pipe refuses.
         let put = { (line: String) in
@@ -158,7 +166,7 @@ struct BridgeTests {
         guard await untilHolds("the call did not reach the app", { app.calls.count == 1 }) else { return }
 
         if how == "eof" {
-            close(writeFD)
+            closeWrite()
         } else {
             let id = how == "cancel" ? 7 : 99
             let cancel = MCPServer.encode([
@@ -168,7 +176,7 @@ struct BridgeTests {
         }
 
         guard await untilHolds("the bridge still waits", { done.withLock { $0 } }) else { return }
-        if how != "eof" { close(writeFD) }
+        closeWrite()
         let reply = answer.withLock { $0 }
         switch how {
         case "other": #expect(toolText(reply) == ("late", false), "a cancel of another request ended the call")

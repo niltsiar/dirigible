@@ -7,7 +7,9 @@ enum ListenEQ {
     static let stateCount = 2 * rightState
     /// After each chunk, each state value under this becomes 0. The smallest pole radius under the
     /// setting limit of `MatchCascade` (0.5243) needs 990 frames to take a value from here to the
-    /// smallest normal Double, so a chunk of `chunkLimit` frames leaves no subnormal state.
+    /// smallest normal Double, so a chunk of `chunkLimit` frames leaves no subnormal state. A state
+    /// value that is not finite (after a NaN or an infinite input) also becomes 0, so the next
+    /// chunk plays finite frames.
     static let flushLimit = 1e-30
     static let chunkLimit = 512
 
@@ -64,6 +66,8 @@ enum ListenEQ {
             }
             leftSection.store(state + 2 * index)
         }
-        for index in 0..<stateCount where state[index].magnitude < flushLimit { state[index] = 0 }
+        for index in 0..<stateCount where !(state[index].magnitude >= flushLimit && state[index].isFinite) {
+            state[index] = 0
+        }
     }
 }

@@ -291,6 +291,25 @@ struct ListenEQTests {
         silence(40..<100)
         #expect(run.stateIsZero, "after 1 s of zeros each state value is 0")
     }
+
+    /// C20 b: one NaN frame on the left and one infinite frame on the right make the frames after
+    /// them in that chunk not finite. The next chunk of a clean sine plays finite frames on both
+    /// channels.
+    @Test func aChunkAfterANonFiniteFramePlaysFiniteFrames() throws {
+        let rate = 48_000.0
+        let run = CascadeRun(
+            MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 75), sampleRate: rate))
+        let tone = (0..<1024).map { 0.25 * sin(2 * Double.pi * 1000 * Double($0) / rate) }
+        var left = tone
+        var right: [Double]? = tone
+        left[100] = .nan
+        right![200] = .infinity
+        run.run(&left, &right, chunk: 512)
+        let bad = !left[511].isFinite && !right![511].isFinite
+        let finite = left[512...].allSatisfy(\.isFinite) && right![512...].allSatisfy(\.isFinite)
+        #expect(bad, "control: the chunk with the bad frames ends with frames that are not finite")
+        #expect(finite, "C20 b: the chunk after a NaN and an infinite frame plays frames that are not finite")
+    }
 }
 
 /// A transposed direct form II cascade frame by frame with no flush: `old` up to frame `change`,

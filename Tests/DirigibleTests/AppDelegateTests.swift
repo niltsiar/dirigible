@@ -118,10 +118,8 @@ import os
     }
 
     /// Criterion 25: a close after a failed autosave asks, and the window stays. Cancel keeps the
-    /// same studio (round 2, item 4). Slow: a full cooperative pool delays the close past its
-    /// limit (backlog item 1970).
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aCloseWithAFailedSaveAsksAndCancelKeepsTheStudio() async throws {
+    /// same studio (round 2, item 4).
+    @Test func aCloseWithAFailedSaveAsksAndCancelKeepsTheStudio() async throws {
         let window = await app.open(try folder.package("failing"))
         let studio = try #require(await window.opened() ? window.studio : nil)
         studio.environment.saveSession = { _, _ throws(SessionFileError) in throw .writeFailed(step: "test", errno: EIO)
@@ -225,8 +223,7 @@ import os
 
     /// Code gate 1, item 1: a grant that comes after a close during the first microphone prompt
     /// starts no take. Control: a grant with the window open starts the take (criterion 14).
-    /// Slow: a full utility pool delays the access prompt past its limit (backlog item 1970).
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: [true, false])
+    @Test(arguments: [true, false])
     func aGrantAfterACloseStartsNoTake(closed: Bool) async throws {
         let mic = try #require(
             InputDevice(

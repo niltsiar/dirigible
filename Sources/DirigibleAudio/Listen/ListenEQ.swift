@@ -45,7 +45,8 @@ enum ListenEQ {
 
     /// Runs `sections` sections of `coefficients` on `frames` frames of `left`, and of `right`
     /// when it is not nil, in place, then flushes the state. The two channels run as independent
-    /// chains in one loop.
+    /// chains in one loop. With no `right`, the right state becomes 0, so a later stereo chunk
+    /// plays no old audio of the right chain.
     static func run(
         _ coefficients: UnsafePointer<Double>, sections: Int, state: UnsafeMutablePointer<Double>,
         left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>?, frames: Int
@@ -66,6 +67,7 @@ enum ListenEQ {
             }
             leftSection.store(state + 2 * index)
         }
+        if right == nil { (state + rightState).update(repeating: 0, count: rightState) }
         for index in 0..<stateCount where !(state[index].magnitude >= flushLimit && state[index].isFinite) {
             state[index] = 0
         }

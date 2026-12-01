@@ -130,8 +130,9 @@ extension MonitorAppTests {
         hal.holdAttach("mic")
         defer { hal.releaseAttach("mic") }
         let studio = try await studio(hal)
-        // At the start limit, the monitor task taps when no take writer exists. The take writers
-        // exist before the two waits below end, so only a monitor task that ignores the take taps.
+        // At the start limit, the monitor task taps when no take writer exists and no take start
+        // runs. The take writers exist before the two waits below end, so only a monitor task that
+        // ignores the take taps.
         studio.environment.startLimit = waitBound * 2 + .seconds(10)
         try await studio.monitor(armed: ["host", "guest"])
         await until("the microphone attach is not held") { hal.heldAttachCount("mic") == 1 }

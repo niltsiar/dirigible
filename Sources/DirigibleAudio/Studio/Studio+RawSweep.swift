@@ -66,9 +66,10 @@ extension Studio {
         await rawSweep
     }
 
-    /// Waits while a take start of this studio runs up to its `begin`. A start waits for the sweep
-    /// jobs before it takes its ticket, so `settle()` calls it before each `serialized` call: then the
-    /// settle comes after the start in the chain and stops its take.
+    /// Waits while a take start of this studio runs up to its `begin` or its throw. A start waits for
+    /// the sweep jobs before it takes its ticket, so `settle()` calls it before each `serialized`
+    /// call: then the settle comes after the start in the chain and stops its take. The monitor app
+    /// task of `startAppMonitors` calls it before its guard, so it sees the take writers of a start.
     func startsQueued() async {
         while isStarting { await withCheckedContinuation { startWaits.append($0) } }
     }

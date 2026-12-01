@@ -7,10 +7,10 @@ import Testing
 @testable import DirigibleAudio
 
 /// The `malloc_logger` hook of libmalloc: libmalloc calls it after each allocation and free.
-private typealias MallocLogger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+typealias MallocLogger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
 
 /// The allocations on the thread of `thread` while the hook is set.
-private struct MallocState {
+struct MallocState {
     var thread: pthread_t?
     var count: Int
 }
@@ -18,7 +18,7 @@ private struct MallocState {
 /// The hook runs on each thread that allocates. It reads its state through a `static let` pointer:
 /// the exclusivity check of a `static var` access allocates on a thread that has made no checked
 /// access, so the hook calls itself until the stack overflows (SIGBUS).
-private enum MallocCount {
+enum MallocCount {
     nonisolated(unsafe) static let state: UnsafeMutablePointer<MallocState> = {
         let state = UnsafeMutablePointer<MallocState>.allocate(capacity: 1)
         state.initialize(to: MallocState(thread: nil, count: 0))
@@ -42,7 +42,7 @@ private enum MallocCount {
 }
 
 /// An allocation that the optimizer cannot remove.
-@inline(never) private func allocateOnce() {
+@inline(never) func allocateOnce() {
     let bytes = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
     bytes.storeBytes(of: 1, as: Int.self)
     bytes.deallocate()
@@ -50,7 +50,7 @@ private enum MallocCount {
 
 /// Allocates on a new thread and waits for it, as a thread of the test runner can while the hook
 /// is set.
-private func allocateOnFreshThread() {
+func allocateOnFreshThread() {
     var thread: pthread_t?
     let status = pthread_create(
         &thread, nil,

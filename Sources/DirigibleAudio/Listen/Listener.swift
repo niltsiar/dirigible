@@ -264,7 +264,8 @@ final class Listener: @unchecked Sendable {
     /// tracks with no design there, outside the lock. Then, under the lock, it sets the current
     /// rate, installs each design whose band gains still match the stored track, drops the design
     /// of each track that left, and writes the mix from the stored tracks: a `setMix` during the
-    /// design keeps its gains, channels, and mute.
+    /// design keeps its gains, channels, and mute. A `setMix` during the design can queue no job
+    /// (before the first design the rate is nil), so a match that it sent gets a new job here.
     private func design(at newRate: Double? = nil) {
         let (rate, wanted) = shared.withLock { shared in
             let rate = newRate ?? shared.rate
@@ -274,7 +275,7 @@ final class Listener: @unchecked Sendable {
         let made = wanted.map { id, gains in
             (id, Design(gains: gains, rate: rate, cascade: designCascade(gains, rate)))
         }
-        shared.withLock { shared in
+        let sent = shared.withLock { shared in
             shared.rate = rate
             let stored = Set(shared.tracks.map(\.id))
             shared.designs = shared.designs.filter { stored.contains($0.key) }
@@ -282,7 +283,11 @@ final class Listener: @unchecked Sendable {
                 shared.designs[id] = design
             }
             shared.writeMix()
+            // Only a match that this job did not design: the second track of a duplicate ID never
+            // installs, so it would queue a job again and again.
+            return shared.waiting(at: rate).contains { waiting in !wanted.contains { $0 == waiting } }
         }
+        if sent { queue.async { [self] in design() } }
     }
 
     /// Detaches the current appearance, removes its speaker listeners, and keeps it. `stopped`

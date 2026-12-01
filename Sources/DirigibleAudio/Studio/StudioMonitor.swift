@@ -147,8 +147,8 @@ extension Studio {
     }
 
     /// Starts the app writers `apps` after the first attach try of each device monitor writer: the
-    /// A5 order of `startApps`. The start deadline bounds only that device wait. Then the task waits
-    /// while a take start runs (`isStarting`), because the start has no take writer before its
+    /// A5 order of `startApps`. The start deadline bounds only that device wait. Then the task
+    /// waits while a take start runs (`isStarting`), because the start has no take writer before its
     /// `begin`. A task after the turn waits, so no monitor wait delays a take start, a stop, Retry
     /// Finalize, or a later turn. A writer that a later turn released, or that a take start made old,
     /// does not start: the System Audio Recording prompt comes only from a tap that the monitor

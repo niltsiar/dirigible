@@ -289,6 +289,37 @@ extension ListenerTests {
         await listener.off()
     }
 
+    /// A match is removed, and a new match comes while its design waits: the track plays dry, not
+    /// the removed curve, until the design is installed.
+    @Test func aNewMatchAfterARemovalPlaysDryUntilItsDesign() async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        listener.start()
+        let input = try #require(await input(after: [.playing]))
+        let feed = ToneFeed(rate: 48_000)
+        listener.setMix([Self.voice(1, try Self.match(75))])
+        _ = await listener.counts()
+        let matched = feed.play(input)
+        listener.setMix([Self.voice(1, nil)])
+        let removed = feed.play(input)
+        let gate = Gate()
+        defer { gate.open() }
+        hold.hold(gate)
+        listener.setMix([Self.voice(1, try Self.match(25))])
+        let held = feed.play(input)
+        gate.open()
+        _ = await listener.counts()
+        let designed = feed.play(input)
+
+        #expect(abs(matched.decibels - -5.40) <= 0.5, "control: the first match plays 5 kHz at \(matched.decibels) dB")
+        #expect(abs(removed.decibels) <= 0.1, "control: the removed match plays 5 kHz at \(removed.decibels) dB")
+        #expect(
+            abs(held.decibels) <= 0.1,
+            "C21: the new match plays 5 kHz at \(held.decibels) dB while its design waits, not 0 dB (dry)")
+        #expect(abs(designed.decibels - -1.56) <= 0.5, "C21: the new match plays 5 kHz at \(designed.decibels) dB")
+        await listener.off()
+    }
+
     /// Two tracks of one ID with two matches: only the first plays, so the design of the second
     /// never installs, and no design job queues itself again for it.
     @Test func aDuplicateTrackIDQueuesNoEndlessDesign() async throws {

@@ -137,18 +137,17 @@ extension ListenerTests {
     }
 }
 
-/// A cascade design that waits in the gate of `hold`. A design on the main thread passes: the tests
-/// call `setMix` there, and a design that waits there stops the test.
+/// A cascade design that waits in the gate of `hold`.
 final class DesignHold: @unchecked Sendable {
     private let lock = NSLock()
     private var gate: Gate?
 
-    /// The next design off the main thread waits until `gate` opens.
+    /// The next design waits until `gate` opens.
     func hold(_ gate: Gate) { lock.withLock { self.gate = gate } }
 
     var design: @Sendable (ThirdOctave.Gains, Double) -> MatchCascade {
         { [self] gains, rate in
-            if !Thread.isMainThread { lock.withLock { gate }?.waitOnce() }
+            lock.withLock { gate }?.waitOnce()
             return MatchCascade(gains: gains, sampleRate: rate)
         }
     }

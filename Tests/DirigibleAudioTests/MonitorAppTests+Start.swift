@@ -42,6 +42,7 @@ extension MonitorAppTests {
         defer { hal.releaseAttach("mic") }
         let studio = try await studio(hal)
         studio.environment.startLimit = waitBound * 2 + .seconds(10)
+        let ends = countAppMonitorTaskEnds(studio)
         try await studio.monitor(armed: ["host", "guest"])
         await until("the microphone attach is not held") { hal.heldAttachCount("mic") == 1 }
         let monitor = try #require(studio.monitorWriter(Self.zoomUID))
@@ -52,11 +53,14 @@ extension MonitorAppTests {
         #expect(taps(hal) == 0, "\(hal.calls)")
         hal.releaseLookUps()
         try await start.value
+        await until("the monitor app task does not end") { ends.withLock { $0 } == 1 }
+        await monitor.started()
         await until("no take tap") { taps(hal) >= 1 }
         try await passTakeTime(studio, seconds: 0.3)
 
         #expect(taps(hal) == 1, "\(hal.calls)")
         #expect(liveTaps(hal) == 1)
+        #expect(monitor.finishRecord != nil)
         #expect(studio.liveTracks["guest"]?.state == .recording)
         try await studio.stopRecording()
         await studio.settle()
@@ -83,6 +87,7 @@ extension MonitorAppTests {
         defer { hal.releaseLookUps() }
 
         let start = await startDuringTheMonitorWait(studio, hal, monitor: monitor)
+        #expect(taps(hal) == 0, "\(hal.calls)")
         hal.releaseLookUps()
         do {
             try await start.value
@@ -93,6 +98,7 @@ extension MonitorAppTests {
             default: Issue.record("\(fault): \(error)")
             }
         }
+        chmod(path, 0o755)
         await until("no monitor tap after the start threw") { taps(hal) == 1 }
         await monitor.started()
 

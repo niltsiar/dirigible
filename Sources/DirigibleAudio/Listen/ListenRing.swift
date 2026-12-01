@@ -1,6 +1,7 @@
 import Atomics
 import AudioToolbox
 import CoreAudio
+import DirigibleCore
 import os
 
 /// The stereo frame ring of one listened device (decision 0044). The input IOProc of the device
@@ -88,6 +89,15 @@ struct ListenRing: @unchecked Sendable {
     /// True until `deallocateBytes` frees the mix. For tests.
     var holdsMixSlots: Bool { storage.pointee.mix != nil }
 
+    /// The allocations of the coefficients, the cascade states, and the scratch, until
+    /// `deallocateBytes` frees them. For tests.
+    var cascadeStorage: [UnsafeRawPointer] {
+        let reader = storage.pointee.mixReader!.pointee
+        return [
+            UnsafeRawPointer(reader.coefficients), UnsafeRawPointer(reader.states), UnsafeRawPointer(reader.scratch),
+        ]
+    }
+
     /// Frees the frames and the atomics. Only for a ring that no IO call or listener reached.
     func deallocate() {
         deallocateBytes()
@@ -108,9 +118,11 @@ struct ListenRing: @unchecked Sendable {
     /// The ring of a client data pointer.
     init(context: UnsafeMutableRawPointer) { storage = context.assumingMemoryBound(to: Storage.self) }
 
-    /// The next push uses `tracks`. The frames in the ring keep the mix of their push. One caller
-    /// at a time, and none after `deallocateBytes`.
-    func setMix(_ tracks: [ListenTrack]) { storage.pointee.mix!.pointee.write(tracks, state: storage.pointee.mixState) }
+    /// The next push uses `tracks`, each with its cascade in `cascades` or dry. The frames in the
+    /// ring keep the mix of their push. One caller at a time, and none after `deallocateBytes`.
+    func setMix(_ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:]) {
+        storage.pointee.mix!.pointee.write(tracks, cascades: cascades, state: storage.pointee.mixState)
+    }
 
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }
 

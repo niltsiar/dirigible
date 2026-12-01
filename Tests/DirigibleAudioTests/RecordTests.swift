@@ -86,10 +86,8 @@ struct RecordTests {
     }
 
     /// Decision 0071: `record` returns after the raw sweep job of its take, so `dirigible record`
-    /// ends with the CAF of a segment that passes the gate gone. Slow: under load its gate wait
-    /// misses its limit (backlog item 1970).
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aRecordReturnsAfterTheRawSweepOfItsTake() async throws {
+    /// ends with the CAF of a segment that passes the gate gone.
+    @Test func aRecordReturnsAfterTheRawSweepOfItsTake() async throws {
         let hal = TestHAL([mic])
         let studio = try await studio(hal)
         await studio.rawSweep

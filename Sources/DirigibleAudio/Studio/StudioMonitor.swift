@@ -146,12 +146,13 @@ extension Studio {
         for writer in waits where answers[ObjectIdentifier(writer)] == nil { writer.finishLater() }
     }
 
-    /// Starts the app writers `apps` after the first attach try of each device monitor writer,
-    /// by the start deadline: the A5 order of `startApps`. Then the task waits while a take start runs,
-    /// because the start has no take writer before its `begin`. A task after the turn waits, so no
-    /// monitor wait delays a take start, a stop, Retry Finalize, or a later turn. A writer that a
-    /// later turn released, or that a take start made old, does not start: the System Audio
-    /// Recording prompt comes only from a tap that the monitor still holds.
+    /// Starts the app writers `apps` after the first attach try of each device monitor writer: the
+    /// A5 order of `startApps`. The start deadline bounds only that device wait. Then the task waits
+    /// while a take start runs (`isStarting`), because the start has no take writer before its
+    /// `begin`. A task after the turn waits, so no monitor wait delays a take start, a stop, Retry
+    /// Finalize, or a later turn. A writer that a later turn released, or that a take start made old,
+    /// does not start: the System Audio Recording prompt comes only from a tap that the monitor
+    /// still holds.
     private func startAppMonitors(_ apps: [DeviceWriter]) {
         let devices = monitors.values.map(\.writer).filter { $0.app == nil }
         let deadline = ContinuousClock.now + environment.startLimit

@@ -45,10 +45,10 @@ struct StudioListenMixTests {
         studio.environment = .test(hal)
         studio.environment.listenOutput = .offline(speakers: speakers)
         try await studio.listen(to: ["t1"])
-        await until(limit: .seconds(20), "the Listener of duo attaches") { !hal.listenTries("duo").isEmpty }
+        await until("the Listener of duo attaches") { !hal.listenTries("duo").isEmpty }
         let input = try #require(hal.listenTries("duo").first)
         let monitor = Monitor(package: package, studio: studio, hal: hal, input: input)
-        if !speakers { await until(limit: .seconds(20), "duo plays") { level(of: monitor).left != 0 } }
+        if !speakers { await until("duo plays") { level(of: monitor).left != 0 } }
         if start == .play {
             await studio.perform(.seek(.start))
             await studio.perform(.playStop)
@@ -70,7 +70,7 @@ struct StudioListenMixTests {
     /// Waits until the monitor plays `expected` within 1e-4 in both channels. The first push
     /// after a change ends past the 5 ms ramp.
     func untilLevel(_ monitor: Monitor, _ expected: Float, input: Float = 0.5, _ message: String) async {
-        await until(limit: .seconds(5), message) {
+        await until(message) {
             let played = level(of: monitor, input: input)
             return abs(played.left - expected) < 1e-4 && abs(played.right - expected) < 1e-4
         }

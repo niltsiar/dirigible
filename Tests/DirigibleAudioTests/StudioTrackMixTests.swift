@@ -65,7 +65,7 @@ struct StudioTrackMixTests {
         let input = SyntheticInput(hal, "mic")
         input.play(records(tone([(1, dBFS)], layout: .mono), layout: [1], rate: 48_000, hostStart: takeStart))
         await input.wait()
-        await drained(hal, "mic", limit: .seconds(20))
+        await drained(hal, "mic")
     }
 
     /// The gain, mute, and solo of each track.
@@ -331,7 +331,7 @@ struct StudioTrackMixTests {
         let hold = Task { await studio.serialized { await startHold.wait() } }
         await startHold.entered()
         let starting = Task { try await startTake(studio) }
-        await until(limit: .seconds(20), "the take start did not begin") { studio.isStarting }
+        await until("the take start did not begin") { studio.isStarting }
         expectBusy(studio, "take start")
         startHold.open()
         await hold.value

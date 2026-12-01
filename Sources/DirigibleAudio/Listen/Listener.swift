@@ -122,11 +122,14 @@ final class Listener: @unchecked Sendable {
     func start() { queue.async { [self] in tryStart() } }
 
     /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
-    /// thread. The lock makes the calls of the ring one at a time. It designs no cascade: a new
-    /// match plays the cascade that the Listener has, until the queue designs the new one.
+    /// thread. The lock makes the calls of the ring one at a time. It designs no cascade: a
+    /// changed match plays the earlier design of its track until the queue designs the new one. A
+    /// track with no match loses its design, so a later match of it plays dry until its design.
     func setMix(_ tracks: [ListenTrack]) {
         let waits = shared.withLock { shared in
             shared.tracks = tracks
+            let matched = Set(tracks.compactMap { $0.match == nil ? nil : $0.id })
+            shared.designs = shared.designs.filter { matched.contains($0.key) }
             shared.writeMix()
             return shared.rate.map { !shared.waiting(at: $0).isEmpty } ?? false
         }
@@ -262,9 +265,9 @@ final class Listener: @unchecked Sendable {
 
     /// On the queue: designs at `newRate`, else at the current rate, each match of the stored
     /// tracks with no design there, outside the lock. Then, under the lock, it sets the current
-    /// rate, installs each design whose band gains still match the stored track, drops the design
-    /// of each track that left, and writes the mix from the stored tracks: a `setMix` during the
-    /// design keeps its gains, channels, and mute. A `setMix` during the design can queue no job
+    /// rate, installs each design whose band gains still match the stored track, and writes the
+    /// mix from the stored tracks: a `setMix` during the design keeps its gains, channels, and
+    /// mute. A `setMix` during the design can queue no job
     /// (before the first design the rate is nil), so a match that it sent gets a new job here.
     private func design(at newRate: Double? = nil) {
         let (rate, wanted) = shared.withLock { shared in
@@ -277,8 +280,6 @@ final class Listener: @unchecked Sendable {
         }
         let sent = shared.withLock { shared in
             shared.rate = rate
-            let stored = Set(shared.tracks.map(\.id))
-            shared.designs = shared.designs.filter { stored.contains($0.key) }
             for (id, design) in made where shared.tracks.first(where: { $0.id == id })?.match == design.gains {
                 shared.designs[id] = design
             }

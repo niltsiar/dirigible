@@ -195,7 +195,9 @@ struct ListenEQTests {
     /// C19 e: the stress curve of +12 and -12 dB in turn over the 25 bands, as raw band gains and
     /// as a match at amount 100 with its loudness offset. Each section setting (the gain of the
     /// section at its own center) stays within +-24 dB, and the cascade top on the grid is at most
-    /// 0.1 dB over the largest band gain.
+    /// 0.1 dB over the largest band gain. C20 b: each pole radius r = sqrt(a2) takes more than
+    /// `ListenEQ.chunkLimit` frames to take a state value from the flush limit to the smallest
+    /// normal Double, so the flush after each chunk leaves no subnormal state.
     @Test func anExtremeCurveStaysBounded() throws {
         let zigzag = (0..<ThirdOctave.bandCount).map { $0.isMultiple(of: 2) ? 12.0 : -12.0 }
         let curves = [
@@ -217,6 +219,13 @@ struct ListenEQTests {
                     errors.append("\(name), \(rate) Hz: setting \(String(format: "%.3f", largest)) dB")
                 }
                 if !(top <= 0.1) { errors.append("\(name), \(rate) Hz: top \(String(format: "%+.3f", top)) dB") }
+                let flushFrames = (0..<cascade.sectionCount).map { section in
+                    let a2 = cascade.coefficients[MatchCascade.coefficientCount * section + 4]
+                    return log(ListenEQ.flushLimit / Double.leastNormalMagnitude) / -log(a2.squareRoot())
+                }.min()!
+                if !(flushFrames > Double(ListenEQ.chunkLimit)) {
+                    errors.append("\(name), \(rate) Hz: flush margin \(String(format: "%.0f", flushFrames)) frames")
+                }
             }
         }
         #expect(errors.isEmpty, "\(errors)")

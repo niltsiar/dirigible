@@ -33,7 +33,8 @@ final class Listener: @unchecked Sendable {
     }
 
     /// The kept appearances of one Listener (decision 0015): about 200 bytes each after a clean
-    /// stop and detach, and about 256 KB each after a failed one, which keeps the ring bytes.
+    /// stop and detach. A failed one keeps the ring bytes (256 KB) and the mix storage (about
+    /// 260 KB, mostly the coefficient slots), so about 0.5 MB each and 33 MB at the limit.
     static let keepLimit = 64
 
     /// The state that `mute` and `setMix` change from any thread: the mix, the mute, the ring of

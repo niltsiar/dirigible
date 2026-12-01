@@ -1,4 +1,5 @@
 import CoreAudio
+import DirigibleCore
 import Foundation
 import os
 
@@ -35,12 +36,43 @@ final class Listener: @unchecked Sendable {
     /// stop and detach, and about 256 KB each after a failed one, which keeps the ring bytes.
     static let keepLimit = 64
 
-    /// The state that `mute` and `setMix` change from any thread: the mix, the mute, and the ring
-    /// of the current appearance. A new ring takes the mix and the mute.
+    /// The state that `mute` and `setMix` change from any thread: the mix, the mute, the ring of
+    /// the current appearance, the rate of that ring, and the last cascade design of each track. A
+    /// new ring takes the mix and the mute.
     private struct Shared {
         var tracks: [ListenTrack]
         var muted = false
         var ring: ListenRing?
+        var rate: Double?
+        var designs: [TrackID: Design] = [:]
+
+        /// The cascade of each track whose match plays: its design at `rate`, the design of an older
+        /// match while the new one waits. A match with no design at `rate` plays dry.
+        func cascades() -> [TrackID: MatchCascade] {
+            var cascades: [TrackID: MatchCascade] = [:]
+            for track in tracks where track.match != nil {
+                guard let design = designs[track.id], design.rate == rate else { continue }
+                cascades[track.id] = design.cascade
+            }
+            return cascades
+        }
+
+        /// The band gains of each track with no design of them at `rate`.
+        func waiting(at rate: Double) -> [(TrackID, ThirdOctave.Gains)] {
+            tracks.compactMap { track in
+                guard let gains = track.match else { return nil }
+                let design = designs[track.id]
+                return design?.gains == gains && design?.rate == rate ? nil : (track.id, gains)
+            }
+        }
+
+        func writeMix() { ring?.setMix(tracks, cascades: cascades()) }
+    }
+
+    private struct Design {
+        let gains: ThirdOctave.Gains
+        let rate: Double
+        let cascade: MatchCascade
     }
 
     /// One appearance that plays: its input, the detach of its IOProc, the stop of its unit.
@@ -61,6 +93,7 @@ final class Listener: @unchecked Sendable {
     private let keepLimit: Int
     private let queue: DispatchQueue
     private let shared: OSAllocatedUnfairLock<Shared>
+    private let designCascade: @Sendable (ThirdOctave.Gains, Double) -> MatchCascade
     private var phase = Phase.waiting
     private var current: Appearance?
     private var counts = Counts()
@@ -69,7 +102,10 @@ final class Listener: @unchecked Sendable {
     init(
         uid: String, tracks: [ListenTrack], hal: DeviceHAL, output: ListenOutput,
         report: @escaping @Sendable (ListenReport) -> Void, retryInterval: Duration = .seconds(1),
-        keepLimit: Int = Listener.keepLimit
+        keepLimit: Int = Listener.keepLimit,
+        design: @escaping @Sendable (ThirdOctave.Gains, Double) -> MatchCascade = {
+            MatchCascade(gains: $0, sampleRate: $1)
+        }
     ) {
         self.uid = uid
         self.hal = hal
@@ -77,6 +113,7 @@ final class Listener: @unchecked Sendable {
         self.report = report
         self.retryInterval = retryInterval
         self.keepLimit = keepLimit
+        designCascade = design
         shared = OSAllocatedUnfairLock(initialState: Shared(tracks: tracks))
         queue = DispatchQueue(label: "Dirigible.Listener")
     }
@@ -85,12 +122,15 @@ final class Listener: @unchecked Sendable {
     func start() { queue.async { [self] in tryStart() } }
 
     /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
-    /// thread. The lock makes the calls of the ring one at a time.
+    /// thread. The lock makes the calls of the ring one at a time. It designs no cascade: a new
+    /// match plays the cascade that the Listener has, until the queue designs the new one.
     func setMix(_ tracks: [ListenTrack]) {
-        shared.withLock {
-            $0.tracks = tracks
-            $0.ring?.setMix(tracks)
+        let waits = shared.withLock { shared in
+            shared.tracks = tracks
+            shared.writeMix()
+            return shared.rate.map { !shared.waiting(at: $0).isEmpty } ?? false
         }
+        if waits { queue.async { [self] in design() } }
     }
 
     /// Zeros from the next render, on any thread, also for the ring of a later retry.
@@ -155,6 +195,7 @@ final class Listener: @unchecked Sendable {
         guard counts.kept < keepLimit else { return send(.quiet) }
         guard let found = hal.lookUp(uid) else { return wait() }
         let rate = found.device.nominalRate
+        design(at: rate)
         // The transports are read once here, so a refresh does no extra HAL read.
         // Weak: a kept ring lives for the process life.
         let ring = ListenRing(rate: rate, inputBlock: 512, pull: 512, loopback: hal.loopback(found.id)) {
@@ -163,9 +204,9 @@ final class Listener: @unchecked Sendable {
             queue.async { self.reportLoopback() }
         }
         shared.withLock {
-            ring.setMix($0.tracks)
-            if $0.muted { ring.mute() }
             $0.ring = ring
+            $0.writeMix()
+            if $0.muted { ring.mute() }
         }
         let input = ListenInput(id: found.id, ring: ring, listener: self)
         let attached: (inputBlock: Int, rate: Double, detach: Detach)
@@ -190,6 +231,7 @@ final class Listener: @unchecked Sendable {
             guard hal.loopback(found.id) == ring.loopback, output.watch(ring) else {
                 throw .status(kAudioHardwareUnspecifiedError)
             }
+            if attached.rate != rate { design(at: attached.rate) }
             let stop = try output.start(ring, attached.rate, attached.inputBlock)
             current = Appearance(input: input, detach: attached.detach, stop: stop, inputBlock: attached.inputBlock)
             phase = .playing
@@ -205,6 +247,7 @@ final class Listener: @unchecked Sendable {
     /// new rule at the new rate. A failed stop keeps the unit and the ring with their frames.
     private func restart(rate: Double) {
         guard var playing = current else { return }
+        design(at: rate)
         let stopped = playing.stop()
         if stopped {
             do throws(HALError) {
@@ -215,6 +258,31 @@ final class Listener: @unchecked Sendable {
         }
         end(stopped: stopped)
         wait()
+    }
+
+    /// On the queue: designs at `newRate`, else at the current rate, each match of the stored
+    /// tracks with no design there, outside the lock. Then, under the lock, it sets the current
+    /// rate, installs each design whose band gains still match the stored track, drops the design
+    /// of each track that left, and writes the mix from the stored tracks: a `setMix` during the
+    /// design keeps its gains, channels, and mute.
+    private func design(at newRate: Double? = nil) {
+        let (rate, wanted) = shared.withLock { shared in
+            let rate = newRate ?? shared.rate
+            return (rate, rate.map { shared.waiting(at: $0) } ?? [])
+        }
+        guard let rate, newRate != nil || !wanted.isEmpty else { return }
+        let made = wanted.map { id, gains in
+            (id, Design(gains: gains, rate: rate, cascade: designCascade(gains, rate)))
+        }
+        shared.withLock { shared in
+            shared.rate = rate
+            let stored = Set(shared.tracks.map(\.id))
+            shared.designs = shared.designs.filter { stored.contains($0.key) }
+            for (id, design) in made where shared.tracks.first(where: { $0.id == id })?.match == design.gains {
+                shared.designs[id] = design
+            }
+            shared.writeMix()
+        }
     }
 
     /// Detaches the current appearance, removes its speaker listeners, and keeps it. `stopped`

@@ -95,9 +95,23 @@ struct StudioListenMixTests {
                 amount: #require(VoiceMatch.Amount(75)), isBypassed: false, reference: "Host", curve: curve,
                 targetPowers: [Double](repeating: 1, count: 25))
             try studio.edit(ripple: false) { session throws(SessionError) in try session.setMatch(["t1": match]) }
-            await untilLevel(monitor, 0.5 * Self.minus6, "C1: \(start) a matched track plays its dry level")
+            await untilLevel(monitor, 0.5 * Self.minus6, "C1: \(start) a matched track plays its match at DC level")
             await studio.settle()
         }
+    }
+
+    /// C7 c: after the device rate changes from 48 to 44.1 kHz, the matched track plays the 5 kHz
+    /// band of p7-older at 75 at its band gain: a cascade of the old rate misses it by 1.41 dB.
+    @Test func aRateChangeKeepsTheMatchAtItsCenters() async throws {
+        let monitor = try await openMonitor(.stopped)
+        try setMatch(amount: 75, monitor.studio)
+        await untilTone(monitor, ToneFeed(rate: 48_000), -5.40, "C7 c: the match plays 5 kHz at 48 kHz")
+
+        let listener = try #require(monitor.input.listener)
+        listener.post(.rate(44_100), from: monitor.input)
+
+        await untilTone(monitor, ToneFeed(rate: 44_100), -5.40, "C7 c: the match plays 5 kHz at 44.1 kHz")
+        await monitor.studio.settle()
     }
 
     @Test func soloAndMuteFollowTheHeardRule() async throws {

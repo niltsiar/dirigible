@@ -59,14 +59,16 @@ extension Studio {
 
     /// The device tracks of the request, by device UID, each at its track gain when `session`
     /// hears it (`Session.heardTracks(in:)`), else at 0. A gain over the fader top plays at the
-    /// fader top (`Gain.levelLimit`). A matched track plays its dry input.
+    /// fader top (`Gain.levelLimit`). A track with a match that is not bypassed plays the band
+    /// gains of its match at its amount.
     private func listenPlan(in session: Session) -> [String: [ListenTrack]] {
         let heard = Set(session.heardTracks(in: Set(listenRequest)).map(\.id))
         var plan: [String: [ListenTrack]] = [:]
         for id in listenRequest {
             guard let track = session.track(id), case .device(let uid, let channels) = track.route else { continue }
             let gain = heard.contains(id) ? Float(pow(10, min(track.gain.dB, Gain.levelLimit) / 20)) : 0
-            plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: gain))
+            let match = track.match.flatMap { $0.isBypassed ? nil : $0.gains(at: $0.amount) }
+            plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: gain, match: match))
         }
         return plan
     }

@@ -45,8 +45,7 @@ extension InspectorTests {
 
     /// C9: File > Episode Info… shows the Episode pane with the focus in Title, from the pane
     /// hidden, the Clip tab with the focus in a clip field, the lanes, and Notes.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func episodeInfoShowsTheEpisodePaneWithTheFocusInTitle() async throws {
+    @Test func episodeInfoShowsTheEpisodePaneWithTheFocusInTitle() async throws {
         let (model, studio, window, view) = try await open(try await package(), shown: false)
         try await waitForTitleFocus(model, window) {
             model.run(.episodeInfo)

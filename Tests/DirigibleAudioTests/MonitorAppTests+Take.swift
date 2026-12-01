@@ -1,6 +1,7 @@
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -134,14 +135,18 @@ extension MonitorAppTests {
         // runs. The take writers exist before the two waits below end, so only a monitor task that
         // ignores the take taps.
         studio.environment.startLimit = waitBound * 2 + .seconds(10)
+        let ends = countAppMonitorTaskEnds(studio)
         try await studio.monitor(armed: ["host", "guest"])
         await until("the microphone attach is not held") { hal.heldAttachCount("mic") == 1 }
+        let monitor = try #require(studio.monitorWriter(Self.zoomUID))
 
         let start = Task { @MainActor in try await studio.startRecording(armed: ["host", "guest"], playhead: 0) }
         await until("the take writer does not attach") { hal.heldAttachCount("mic") == 2 }
         hal.releaseAttach("mic")
         try await start.value
         await until("no take tap") { taps(hal) == 1 }
+        await until("the monitor app task does not end") { ends.withLock { $0 } == 1 }
+        await monitor.started()
         try await passTakeTime(studio, seconds: 0.3)
 
         #expect(taps(hal) == 1, "\(hal.calls)")

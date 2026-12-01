@@ -65,6 +65,9 @@ struct CaptureEnvironment: Sendable {
     /// A step of a take start after the take begins, before the app attach. Tests hold it to stop
     /// the take before the start returns; `live` does nothing.
     var afterStart: @Sendable () async -> Void = {}
+    /// A step at the end of each monitor app task (`startAppMonitors`), after the guard of each of
+    /// its writers, on the main actor. Tests only: they count the ends; `live` does nothing.
+    var appMonitorTaskEnded: @Sendable () -> Void = {}
     /// The sleep assertion of a take start, on the main actor. Tests read the journal in it.
     var makeSleepAssertion: @Sendable () -> SleepAssertion = { SleepAssertion() }
     /// A step of a take start before the save of `<recording>`, off the main actor. Tests read the

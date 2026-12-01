@@ -165,6 +165,7 @@ extension Studio {
                 }
                 writer.start()
             }
+            environment.appMonitorTaskEnded()
         }
     }
 }

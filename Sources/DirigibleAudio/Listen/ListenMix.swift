@@ -1,12 +1,17 @@
 import Atomics
 import DirigibleCore
 
-/// One listened track of one device (decision 0044): its ID, its device channels, and its linear
-/// gain.
+/// One listened track of one device (decision 0044): its ID, its device channels, its linear gain,
+/// and the band gains of its voice match (decision 0074), nil for no match and a bypassed match.
 struct ListenTrack: Equatable, Sendable {
     let id: TrackID
     let channels: Route.Channels
     let gain: Float
+    let match: ThirdOctave.Gains?
+
+    init(id: TrackID, channels: Route.Channels, gain: Float, match: ThirdOctave.Gains? = nil) {
+        (self.id, self.channels, self.gain, self.match) = (id, channels, gain, match)
+    }
 }
 
 /// The writer side of the mix of one listen ring (decision 0044): three slots of `capacity`

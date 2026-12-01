@@ -155,8 +155,8 @@ extension SessionWindow {
         edit(ripple: false) { session throws(SessionError) in try session.removeMatch(tracks: tracks) }
     }
 
-    /// A slider drag step: the Player plays `percent` with no edit and no autosave. During a take
-    /// or with no play it does nothing.
+    /// A slider drag step: the Player and the record monitor play `percent` with no edit and no
+    /// autosave. With no play, only the monitor plays it. During a take it does nothing.
     func previewMatchAmount(_ percent: Int, track: TrackID) {
         guard let amount = VoiceMatch.Amount(percent) else { return }
         try? studio?.previewMatchAmount(amount, track: track)

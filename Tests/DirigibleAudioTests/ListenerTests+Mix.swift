@@ -1,3 +1,4 @@
+import DirigibleCore
 import Foundation
 import Testing
 import os
@@ -100,5 +101,163 @@ extension ListenerTests {
         #expect(
             FreeWatch.freedCount == storage.count,
             "C18: the keep freed \(FreeWatch.freedCount) of the \(storage.count) cascade allocations")
+    }
+}
+
+/// The C7 b fixture of run record-monitor-fader on a listen input at `rate`, in phase from block to
+/// block: device channel 1 is 0.5 plus a 5 kHz sine of 0.25, and channel 2 is 0.25.
+@MainActor final class ToneFeed {
+    let rate: Double
+    private var next = 0
+
+    init(rate: Double) { self.rate = rate }
+
+    /// Pushes and pulls `blocks` blocks of 512 frames on `input`. Then, over the last 50 periods of
+    /// 5 kHz of the left channel (`rate` / 100 frames): the sine level in dB against 0.25, and the
+    /// mean, which whole periods leave to the constant.
+    func play(_ input: ListenInput, blocks: Int = 32) -> (decibels: Double, mean: Double) {
+        var played = Played()
+        for _ in 0..<blocks {
+            let tone = (next..<next + 512).map { Float(0.5 + 0.25 * sin(2 * Double.pi * 5000 * Double($0) / rate)) }
+            let signal = DeviceSignal(channels: [tone, [Float](repeating: 0.25, count: 512)], layout: [2])
+            sendListen(signal, 0..<512, to: input)
+            played.pull(input.ring, frames: 512)
+            next += 512
+        }
+        let count = Int(rate) / 100
+        let w = 2 * Double.pi * 5000 / rate
+        var (real, imaginary, sum) = (0.0, 0.0, 0.0)
+        for (k, value) in played.left.suffix(count).enumerated() {
+            real += Double(value) * cos(w * Double(k))
+            imaginary += Double(value) * sin(w * Double(k))
+            sum += Double(value)
+        }
+        let amplitude = 2 * (real * real + imaginary * imaginary).squareRoot() / Double(count)
+        return (20 * log10(amplitude / 0.25), sum / Double(count))
+    }
+}
+
+/// A cascade design that waits in the gate of `hold`. A design on the main thread passes: the tests
+/// call `setMix` there, and a design that waits there stops the test.
+final class DesignHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var gate: Gate?
+
+    /// The next design off the main thread waits until `gate` opens.
+    func hold(_ gate: Gate) { lock.withLock { self.gate = gate } }
+
+    var design: @Sendable (ThirdOctave.Gains, Double) -> MatchCascade {
+        { [self] gains, rate in
+            if !Thread.isMainThread { lock.withLock { gate }?.waitOnce() }
+            return MatchCascade(gains: gains, sampleRate: rate)
+        }
+    }
+}
+
+/// C20 a and C21 d of run record-monitor-fader: the Listener designs each match cascade on its
+/// queue, and a design never puts an older mix over a newer one. p7-older at 75 plays the 5 kHz
+/// band at -5.40 dB, and at 25 at -1.56 dB.
+extension ListenerTests {
+    func matchListener(_ hold: DesignHold) -> Listener {
+        let reports = reports
+        return Listener(
+            uid: "mic", tracks: [], hal: hal.hal, output: output.output, report: { reports.add($0) },
+            design: hold.design)
+    }
+
+    static func match(_ amount: Int) throws -> ThirdOctave.Gains {
+        try MatchCorpus.gains(MatchCorpus.p7Older, amount: amount)
+    }
+
+    static func voice(_ gain: Float, _ match: ThirdOctave.Gains?) -> ListenTrack {
+        ListenTrack(id: "t1", channels: .mono(1), gain: gain, match: match)
+    }
+
+    @Test func aGainChangeDoesNotWaitForADesign() async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        listener.start()
+        let input = try #require(await input(after: [.playing]))
+        let feed = ToneFeed(rate: 48_000)
+        listener.setMix([Self.voice(1, try Self.match(75))])
+        _ = await listener.counts()
+        let first = feed.play(input)
+        #expect(abs(first.decibels - -5.40) <= 0.5, "control: the first match plays 5 kHz at \(first.decibels) dB")
+        let gate = Gate()
+        defer { gate.open() }
+        hold.hold(gate)
+
+        listener.setMix([Self.voice(0.5, try Self.match(25))])
+        let held = feed.play(input)
+        gate.open()
+        _ = await listener.counts()
+        let designed = feed.play(input)
+
+        // The gain of 0.5 plays the sine 6.02 dB under its band gain.
+        let half = 20 * log10(0.5)
+        #expect(abs(held.mean - 0.25) <= 1e-3, "C20 a: the new gain plays while the design waits: \(held.mean)")
+        #expect(
+            abs(held.decibels - half - -5.40) <= 0.5,
+            "C20 a: the old cascade plays while the design waits: \(held.decibels - half) dB")
+        #expect(abs(designed.mean - 0.25) <= 1e-3, "C20 a: the new gain stays after the design: \(designed.mean)")
+        #expect(
+            abs(designed.decibels - half - -1.56) <= 0.5, "C20 a: the new cascade plays: \(designed.decibels - half) dB"
+        )
+        await listener.off()
+    }
+
+    /// The first design waits until a second `setMix` gave the track `newest`: a new gain, or 0 (a
+    /// mute). After the design, the push plays the newest gain with the designed cascade.
+    @Test(arguments: [Float(0.5), 0])
+    func aDesignJobKeepsTheNewestGainAndMute(_ newest: Float) async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        listener.start()
+        let input = try #require(await input(after: [.playing]))
+        let feed = ToneFeed(rate: 48_000)
+        let gate = Gate()
+        defer { gate.open() }
+        hold.hold(gate)
+        let match = try Self.match(75)
+
+        listener.setMix([Self.voice(1, match)])
+        await gate.entered()
+        listener.setMix([Self.voice(newest, match)])
+        gate.open()
+        _ = await listener.counts()
+        let played = feed.play(input)
+        listener.setMix([Self.voice(1, match)])
+        let unmuted = feed.play(input)
+
+        #expect(abs(played.mean - 0.5 * Double(newest)) <= 1e-3, "C21 d: gain \(newest) plays \(played.mean)")
+        let level = played.decibels - 20 * log10(Double(newest))
+        #expect(
+            newest == 0 || abs(level - -5.40) <= 0.5,
+            "C21 d: the designed cascade plays with gain \(newest): \(level) dB")
+        #expect(abs(unmuted.decibels - -5.40) <= 0.5, "C21 d: the design stays installed: \(unmuted.decibels) dB")
+        await listener.off()
+    }
+
+    @Test func aTrackRemovedDuringADesignStaysOut() async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        listener.start()
+        let input = try #require(await input(after: [.playing]))
+        let feed = ToneFeed(rate: 48_000)
+        let gate = Gate()
+        defer { gate.open() }
+        hold.hold(gate)
+        let guest = ListenTrack(id: "t2", channels: .mono(2), gain: 1)
+
+        listener.setMix([Self.voice(1, try Self.match(75)), guest])
+        await gate.entered()
+        listener.setMix([guest])
+        gate.open()
+        _ = await listener.counts()
+        let played = feed.play(input)
+
+        #expect(abs(played.mean - 0.25) <= 1e-3, "C21 d: only t2 plays: the mean is \(played.mean), not 0.25")
+        #expect(played.decibels < -60, "C21 d: the removed t1 plays 5 kHz at \(played.decibels) dB")
+        await listener.off()
     }
 }

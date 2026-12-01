@@ -137,17 +137,23 @@ extension ListenerTests {
     }
 }
 
-/// A cascade design that waits in the gate of `hold`.
+/// A cascade design that waits in the gate of `hold`, and the count of the designs.
 final class DesignHold: @unchecked Sendable {
     private let lock = NSLock()
     private var gate: Gate?
+    private var count = 0
+
+    var calls: Int { lock.withLock { count } }
 
     /// The next design waits until `gate` opens.
     func hold(_ gate: Gate) { lock.withLock { self.gate = gate } }
 
     var design: @Sendable (ThirdOctave.Gains, Double) -> MatchCascade {
         { [self] gains, rate in
-            lock.withLock { gate }?.waitOnce()
+            lock.withLock { () -> Gate? in
+                count += 1
+                return gate
+            }?.waitOnce()
             return MatchCascade(gains: gains, sampleRate: rate)
         }
     }
@@ -257,6 +263,46 @@ extension ListenerTests {
 
         #expect(abs(played.mean - 0.25) <= 1e-3, "C21 d: only t2 plays: the mean is \(played.mean), not 0.25")
         #expect(played.decibels < -60, "C21 d: the removed t1 plays 5 kHz at \(played.decibels) dB")
+        await listener.off()
+    }
+
+    /// The first design of the start waits while the Listener has no rate, and a `setMix` sends a
+    /// new match in that window. After the start, the new match plays.
+    @Test func aMatchSentDuringTheFirstDesignPlays() async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        let gate = Gate()
+        defer { gate.open() }
+        hold.hold(gate)
+        listener.setMix([Self.voice(1, try Self.match(75))])
+        listener.start()
+        await gate.entered()
+        listener.setMix([Self.voice(1, try Self.match(25))])
+        gate.open()
+        let input = try #require(await input(after: [.playing]))
+        _ = await listener.counts()
+        let played = ToneFeed(rate: 48_000).play(input)
+
+        #expect(
+            abs(played.decibels - -1.56) <= 0.5,
+            "C21: the match sent during the first design plays 5 kHz at \(played.decibels) dB, not -1.56")
+        await listener.off()
+    }
+
+    /// Two tracks of one ID with two matches: only the first plays, so the design of the second
+    /// never installs, and no design job queues itself again for it.
+    @Test func aDuplicateTrackIDQueuesNoEndlessDesign() async throws {
+        let hold = DesignHold()
+        let listener = matchListener(hold)
+        listener.start()
+        _ = try #require(await input(after: [.playing]))
+        listener.setMix([Self.voice(1, try Self.match(75)), Self.voice(1, try Self.match(25))])
+        _ = await listener.counts()
+        let designs = hold.calls
+        _ = await listener.counts()
+
+        #expect(designs > 0, "control: the setMix queued a design")
+        #expect(hold.calls == designs, "C21: the design jobs go on: \(hold.calls) designs after \(designs)")
         await listener.off()
     }
 }

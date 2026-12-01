@@ -231,4 +231,27 @@ struct ListenRingMixMatchTests {
         let difference = zip(run.played.left[after...], never.played.left[after...]).map { abs($0 - $1) }.max()!
         #expect(difference <= 1e-6, "C20 b: after the unmute the track plays \(difference) off a cascade with no mute")
     }
+
+    /// C20 b: a matched stereo track plays a sine on its right channel only, goes mono on the
+    /// silent left channel, and then stereo again with silence on both channels. The right chain
+    /// plays no ring-out of the sine from before the mono period: the right channel is 0.
+    @Test func aMonoPeriodLeavesNoOldAudioInTheRightChain() throws {
+        let cascade: [TrackID: MatchCascade] = ["t1": try Self.cascade()]
+        let frames = 10 * 512
+        let sine = (0..<frames).map { $0 < 1024 ? Float(0.25 * sin(2 * Double.pi * 110 * Double($0) / 48_000)) : 0 }
+        var run = SignalRun(DeviceSignal(channels: [[Float](repeating: 0, count: frames), sine], layout: [1, 1]))
+        defer { run.ring.deallocate() }
+        let stereo = ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1)
+        run.ring.setMix([stereo], cascades: cascade)
+        run.run(2)
+        run.ring.setMix([Self.track("t1")], cascades: cascade)
+        run.run(2)
+        run.ring.setMix([stereo], cascades: cascade)
+        run.run(6)
+        let loudest = run.played.right.map(abs).max()!
+        let after = run.played.right.count - 1024
+        let ringOut = run.played.right[after...].map(abs).max()!
+        #expect(loudest > 0.01, "control: the right chain plays the sine (\(loudest))")
+        #expect(ringOut == 0, "C20 b: the right channel plays \(ringOut) of old audio after the mono period")
+    }
 }

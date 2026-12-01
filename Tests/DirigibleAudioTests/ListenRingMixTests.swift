@@ -170,11 +170,15 @@ struct ListenRingMixTests {
     }
 
     /// One pushed list, with a track at -12 dB and a muted track in the mix, has the same bytes
-    /// before and after the push, and the ring gets the scaled frames of that push.
-    @Test func thePushLeavesTheInputBufferUntouched() {
+    /// before and after the push, and the ring gets the scaled frames of that push. With a match on
+    /// both tracks, the ring gets the scaled frames of the cascade (C7, C17).
+    @Test(arguments: [false, true]) func thePushLeavesTheInputBufferUntouched(matched: Bool) throws {
         let ring = MixRun().ring
         defer { ring.deallocate() }
-        ring.setMix([Self.track("t1", .mono(1), Self.minus12), Self.track("t2", .mono(2), 0)])
+        let cascade = MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 75), sampleRate: 48_000)
+        ring.setMix(
+            [Self.track("t1", .mono(1), Self.minus12), Self.track("t2", .mono(2), 0)],
+            cascades: matched ? ["t1": cascade, "t2": cascade] : [:])
         let signal = DeviceSignal.sines(seconds: 0.1, layout: [1, 1])
         withPaddedList(signal, 0..<512) { ring.push($0) }
         let (before, after) = withPaddedList(signal, 512..<1024) { list in
@@ -182,14 +186,16 @@ struct ListenRingMixTests {
             ring.push(list)
             return (before, listBytes(list))
         }
-        #expect(before == after, "C17: the push never writes the input buffer list")
+        let untouched = before == after
+        #expect(untouched, "C17: the push never writes the input buffer list")
         withPaddedList(signal, 1024..<1536) { ring.push($0) }
         var played = Played()
         played.pull(ring, frames: 512)
+        var input = signal.channels[0][0..<1536].map(Double.init)
+        var right: [Double]? = nil
+        if matched { CascadeRun(cascade).run(&input, &right, chunk: 512) }
         // The prime skips 416 frames, so pulled frame 96 is the first frame of the second push.
-        let scaled = (96..<512).allSatisfy {
-            abs(played.left[$0] - signal.channels[0][416 + $0] * Self.minus12) < 1e-6
-        }
+        let scaled = (96..<512).allSatisfy { abs(played.left[$0] - Float(input[416 + $0]) * Self.minus12) < 1e-6 }
         #expect(scaled, "C17: the ring has the frames of the push at -12 dB")
     }
 

@@ -1,16 +1,43 @@
 import AudioToolbox
 import CoreAudio
 
-/// The push state of one mix entry index: the applied gain, its ramp, and the generation of the
-/// track that the state belongs to. Only the push reads or writes it. Frame `k` of a ramp plays
-/// `start + step * k`, so no rounding error adds up over the ramp.
-struct ListenPushEntry {
+/// One value of the push that moves linearly to its target over a fixed frame count: the gain or
+/// the wet of a track. Frame `k` of a ramp plays `start + step * k`, so no rounding error adds up
+/// over the ramp.
+struct ListenRamp {
     var applied: Float = 0
     var target: Float = 0
     var start: Float = 0
     var step: Float = 0
     var elapsed = 0
     var length = 0
+
+    var remaining: Int { length - elapsed }
+
+    /// Starts a ramp of `frames` frames from the applied value when `target` is new.
+    mutating func aim(at target: Float, frames: Int) {
+        guard target != self.target else { return }
+        self.target = target
+        start = applied
+        step = (target - applied) / Float(frames)
+        elapsed = 0
+        length = frames
+    }
+
+    /// Moves one frame and gives the applied value of that frame.
+    @inline(__always) mutating func next() -> Float {
+        guard elapsed < length else { return applied }
+        elapsed += 1
+        applied = elapsed == length ? target : start + step * Float(elapsed)
+        return applied
+    }
+}
+
+/// The push state of one mix entry index: the gain ramp, the wet ramp, and the generation of the
+/// track that the state belongs to. Only the push reads or writes it.
+struct ListenPushEntry {
+    var gain = ListenRamp()
+    var wet = ListenRamp()
     var generation: UInt32 = 0
 }
 
@@ -25,12 +52,17 @@ struct ListenSource {
 
 extension ListenRing {
     /// Adds each track of the mix to the left and the right sum at its gain, then clips each frame
-    /// of the sum to [-1, 1] (decision 0044). The
+    /// of the sum to [-1, 1] (decision 0044). A track with a wet over 0 plays its input through
+    /// the cascade of its match, crossfaded with the dry input by the wet. A new generation at an
+    /// index starts at a gain of 0, a wet of 0, and a cascade state of 0. While the wet and its
+    /// target are 0, the push skips the cascade and sets its state to 0, so a new match starts from
+    /// a zero state. The cascade runs also at a gain of 0, so an unmute has no cold start. The
     /// push reads the input buffer list and never writes it, because the take writer IOProc copies
-    /// the same list. It reads no channel by a track channel number: it finds the channels of the
-    /// list of this call, buffer by buffer, so a track channel that the list does not have adds
-    /// nothing, and a device channel over 64 adds nothing. Each track adds its own samples, so two
-    /// tracks on one channel play it twice. A full ring drops the whole push.
+    /// the same list: the cascade runs on a copy in the scratch. It reads no channel by a track
+    /// channel number: it finds the channels of the list of this call, buffer by buffer, so a track
+    /// channel that the list does not have adds nothing, and a device channel over 64 adds nothing.
+    /// Each track adds its own samples, so two tracks on one channel play it twice. A full ring
+    /// drops the whole push.
     static func push(_ storage: UnsafeMutablePointer<Storage>, _ input: UnsafePointer<AudioBufferList>) {
         let count = Int(input.pointee.mNumberBuffers)
         // The buffers start one AudioBuffer before the end of the list type, as in
@@ -62,20 +94,26 @@ extension ListenRing {
         for index in 0..<ListenMix.capacity where entries[index].generation != 0 {
             let entry = entries[index]
             let track = reader.pointee.pushed + index
+            let state = reader.pointee.states + index * ListenEQ.stateCount
             if track.pointee.generation != entry.generation {
                 track.pointee = ListenPushEntry(generation: entry.generation)
+                state.update(repeating: 0, count: ListenEQ.stateCount)
             }
-            if track.pointee.target != entry.gain {
-                track.pointee.target = entry.gain
-                track.pointee.start = track.pointee.applied
-                track.pointee.step = (entry.gain - track.pointee.applied) / Float(ramp)
-                track.pointee.elapsed = 0
-                track.pointee.length = ramp
-            }
+            track.pointee.gain.aim(at: entry.gain, frames: ramp)
+            track.pointee.wet.aim(at: entry.wet, frames: ramp)
             let sides = Sides(
                 left: sources[Int(entry.left)], right: sources[Int(entry.right)], leftSum: left, rightSum: right,
                 head: head)
-            add(track, sides, frames: frames)
+            if track.pointee.wet.applied == 0 && track.pointee.wet.target == 0 {
+                state.update(repeating: 0, count: ListenEQ.stateCount)
+                add(track, sides, frames: frames)
+            } else {
+                let cascade = Cascade(
+                    coefficients: ListenMixReader.coefficients(of: reader, index: index),
+                    sections: Int(entry.sections), state: state, scratch: reader.pointee.scratch,
+                    stereo: entry.left != entry.right)
+                addMatched(track, sides, cascade, frames: frames)
+            }
         }
         // Gains up to the fader top and tracks that add up can pass full scale: the headphones
         // get at most full scale.
@@ -100,21 +138,83 @@ extension ListenRing {
             if let samples = left.samples { leftSum[index] += gain * samples[frame * left.stride] }
             if let samples = right.samples { rightSum[index] += gain * samples[frame * right.stride] }
         }
+
+        /// Adds frame `frame` at `gain`, `wet` of the way from the input to `matched`.
+        @inline(__always) func add(frame: Int, gain: Double, wet: Double, matched: (left: Double, right: Double)) {
+            let index = (head + frame) & (ListenRing.capacity - 1)
+            if let samples = left.samples {
+                let dry = Double(samples[frame * left.stride])
+                leftSum[index] += Float(gain * (dry + wet * (matched.left - dry)))
+            }
+            if let samples = right.samples {
+                let dry = Double(samples[frame * right.stride])
+                rightSum[index] += Float(gain * (dry + wet * (matched.right - dry)))
+            }
+        }
+
+        /// Copies `count` frames from frame `first` of the left side into `leftCopy`, and of the
+        /// right side into `rightCopy` when it is not nil. A side that the list does not have
+        /// gives zeros.
+        func copy(
+            from first: Int, count: Int, into leftCopy: UnsafeMutablePointer<Double>,
+            _ rightCopy: UnsafeMutablePointer<Double>?
+        ) {
+            Self.copy(left, from: first, count: count, into: leftCopy)
+            if let rightCopy { Self.copy(right, from: first, count: count, into: rightCopy) }
+        }
+
+        private static func copy(
+            _ source: ListenSource, from first: Int, count: Int, into target: UnsafeMutablePointer<Double>
+        ) {
+            guard let samples = source.samples else {
+                target.update(repeating: 0, count: count)
+                return
+            }
+            for frame in 0..<count { target[frame] = Double(samples[(first + frame) * source.stride]) }
+        }
+    }
+
+    /// The coefficients and the state of the cascade of one track in one push, the scratch, and
+    /// whether the track has two channels. A mono track runs one chain and adds it to both sides.
+    private struct Cascade {
+        let coefficients: UnsafePointer<Double>
+        let sections: Int
+        let state: UnsafeMutablePointer<Double>
+        let scratch: UnsafeMutablePointer<Double>
+        let stereo: Bool
     }
 
     /// Adds one track. In a ramp, the applied gain moves one step per frame and ends at the target.
     private static func add(_ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, frames: Int) {
-        let ramped = min(frames, track.pointee.length - track.pointee.elapsed)
-        for frame in 0..<ramped {
-            track.pointee.elapsed += 1
-            track.pointee.applied =
-                track.pointee.elapsed == track.pointee.length
-                ? track.pointee.target : track.pointee.start + track.pointee.step * Float(track.pointee.elapsed)
-            sides.add(frame: frame, gain: track.pointee.applied)
-        }
-        let gain = track.pointee.applied
+        let ramped = min(frames, track.pointee.gain.remaining)
+        for frame in 0..<ramped { sides.add(frame: frame, gain: track.pointee.gain.next()) }
+        let gain = track.pointee.gain.applied
         guard gain != 0 else { return }
         for frame in ramped..<frames { sides.add(frame: frame, gain: gain) }
+    }
+
+    /// Adds one track through its cascade, in chunks of `ListenEQ.chunkLimit` frames or less. The
+    /// applied gain and the applied wet move one step per frame in a ramp.
+    private static func addMatched(
+        _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ cascade: Cascade, frames: Int
+    ) {
+        let left = cascade.scratch
+        let right = cascade.stereo ? cascade.scratch + ListenEQ.chunkLimit : nil
+        var first = 0
+        while first < frames {
+            let count = min(ListenEQ.chunkLimit, frames - first)
+            sides.copy(from: first, count: count, into: left, right)
+            ListenEQ.run(
+                cascade.coefficients, sections: cascade.sections, state: cascade.state, left: left, right: right,
+                frames: count)
+            for frame in 0..<count {
+                let gain = Double(track.pointee.gain.next())
+                let wet = Double(track.pointee.wet.next())
+                let matched = (left: left[frame], right: right?[frame] ?? left[frame])
+                sides.add(frame: first + frame, gain: gain, wet: wet, matched: matched)
+            }
+            first += count
+        }
     }
 
     /// The source of each device channel under 64 in the list of this call.

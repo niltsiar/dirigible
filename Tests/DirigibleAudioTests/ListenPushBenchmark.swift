@@ -62,26 +62,67 @@ func allocateOnFreshThread() {
     pthread_join(thread!, nil)
 }
 
-/// C9 of run record-monitor-fader: the listen push of one 512-frame block with 8 stereo tracks on
-/// one device takes 1 ms or less at p99 over 10,000 blocks, and allocates nothing, in an
-/// optimized build (`make bench FILTER=ListenPushBenchmark`). Each 16th block changes the gains,
-/// so a ramp runs. A debug build only prints the times and the allocation count.
+/// C9 and C20 a of run record-monitor-fader: the listen push of one 512-frame block with 8 stereo
+/// tracks on one device takes 1 ms or less at p99 over 10,000 blocks, and allocates nothing, in an
+/// optimized build (`make bench FILTER=ListenPushBenchmark`), also when each track plays its match.
+/// Each 16th block writes the mix again. A debug build only prints the times and the allocation
+/// count.
 struct ListenPushBenchmark {
+    typealias Mix = (tracks: [ListenTrack], cascades: [TrackID: MatchCascade])
+
     static let budget: Duration = .milliseconds(1)
     static let blocks = 10_000
+    static let sines = DeviceSignal.sines(seconds: 512.0 / 48_000, layout: [16])
 
+    static func tracks(_ gain: Float) -> [ListenTrack] {
+        (0..<8).map { ListenTrack(id: TrackID("t\($0 + 1)"), channels: .stereo(2 * $0 + 1, 2 * $0 + 2), gain: gain) }
+    }
+
+    static func matched(_ gain: Float, _ cascade: MatchCascade) -> Mix {
+        (tracks(gain), Dictionary(uniqueKeysWithValues: tracks(gain).map { ($0.id, cascade) }))
+    }
+
+    /// Each 16th block changes the gains, so a ramp runs.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightStereoTracksFitTheBudget() throws {
+        try Self.measure("C9", "8 stereo tracks", Self.sines) { (Self.tracks($0 % 32 == 0 ? 0.25 : 0.5), [:]) }
+    }
+
+    /// C20 a: each track plays p7-older at amount 100 (25 sections), for each input case: a steady
+    /// signal with a gain change at each 16th block, exact zeros after a signal, a gain of 0, and
+    /// new coefficients at each 16th block.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eightMatchedStereoTracksFitTheBudget() throws {
+        let design = { (amount: Int) in
+            MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: amount), sampleRate: 48_000)
+        }
+        let (full, other) = (try design(100), try design(75))
+        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
+        let name = "8 matched stereo tracks"
+        try Self.measure("C20 a", "\(name), steady signal", Self.sines) {
+            Self.matched($0 % 32 == 0 ? 0.25 : 0.5, full)
+        }
+        try Self.measure("C20 a", "\(name), zeros after a signal", zeros, prime: Self.sines) { _ in
+            Self.matched(0.5, full)
+        }
+        try Self.measure("C20 a", "\(name), gain 0", Self.sines) { _ in Self.matched(0, full) }
+        try Self.measure("C20 a", "\(name), new coefficients", Self.sines) {
+            Self.matched(0.5, $0 % 32 == 0 ? full : other)
+        }
+    }
+
+    /// Times `blocks` pushes of the first 512 frames of `signal`, after 64 untimed pushes of the
+    /// first 512 frames of `prime`. Before the push of each 16th block, the ring gets `mix(block)`
+    /// with the hook off.
+    static func measure(
+        _ criterion: String, _ name: String, _ signal: DeviceSignal, prime: DeviceSignal? = nil,
+        mix: (Int) -> Mix
+    ) throws {
         let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
         defer { ring.deallocate() }
         ring.storeSpeakers(false, ticket: 1)
-        let mix = { (gain: Float) in
-            (0..<8).map {
-                ListenTrack(id: TrackID("t\($0 + 1)"), channels: .stereo(2 * $0 + 1, 2 * $0 + 2), gain: gain)
-            }
-        }
-        ring.setMix(mix(0.5))
-        let signal = DeviceSignal.sines(seconds: 512.0 / 48_000, layout: [16])
+        let first = mix(0)
+        ring.setMix(first.tracks, cascades: first.cascades)
         let times = UnsafeMutableBufferPointer<Duration>.allocate(capacity: Self.blocks)
         defer { times.deallocate() }
         let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
@@ -93,6 +134,14 @@ struct ListenPushBenchmark {
             right.deallocate()
         }
         let clock = ContinuousClock()
+        if let prime {
+            withPaddedList(prime, 0..<512) { list in
+                for _ in 0..<64 {
+                    ring.push(list)
+                    ring.pull(frames: 512, left: left, right: right)
+                }
+            }
+        }
         let (control, mallocs) = withPaddedList(signal, 0..<512) { list in
             // Each value of the hook is set before the hook, so the hook starts no lazy global.
             let state = MallocCount.state
@@ -106,7 +155,8 @@ struct ListenPushBenchmark {
             for block in 0..<Self.blocks {
                 if block % 16 == 0 {
                     hook.pointee = before
-                    ring.setMix(mix(block % 32 == 0 ? 0.25 : 0.5))
+                    let next = mix(block)
+                    ring.setMix(next.tracks, cascades: next.cascades)
                     hook.pointee = MallocCount.logger
                 }
                 let start = clock.now
@@ -124,17 +174,17 @@ struct ListenPushBenchmark {
             Double(time.components.seconds) + Double(time.components.attoseconds) * 1e-18
         }
         print(
-            "bench report: push of 512 frames with 8 stereo tracks: mean \(seconds(mean)) seconds, "
+            "bench report: push of 512 frames with \(name): mean \(seconds(mean)) seconds, "
                 + "p99 \(seconds(p99)) seconds, max \(seconds(sorted[Self.blocks - 1])) seconds")
-        print("ListenPushBenchmark: p50 \(seconds(p50) * 1e6) us, mallocs \(mallocs), CPU \(Self.cpu)")
+        print("ListenPushBenchmark: \(name): p50 \(seconds(p50) * 1e6) us, mallocs \(mallocs), CPU \(Self.cpu)")
         #expect(control > 0, "the malloc count sees an allocation")
         #if DEBUG
-            if mallocs > 0 { print("bench report: C9: \(mallocs) allocations in a debug build") }
+            if mallocs > 0 { print("bench report: \(criterion): \(name): \(mallocs) allocations in a debug build") }
         #else
-            #expect(mallocs == 0, "C9: \(mallocs) allocations around \(Self.blocks) pushes")
+            #expect(mallocs == 0, "\(criterion): \(name): \(mallocs) allocations around \(Self.blocks) pushes")
         #endif
-        #expect(ring.droppedPushes == 0, "each push reached the ring")
-        expectWithinBudget(p99, Self.budget, "C9: the push p99 is \(p99)")
+        #expect(ring.droppedPushes == 0, "\(name): each push reached the ring")
+        expectWithinBudget(p99, Self.budget, "\(criterion): \(name): the push p99 is \(p99)")
     }
 
     static var cpu: String {

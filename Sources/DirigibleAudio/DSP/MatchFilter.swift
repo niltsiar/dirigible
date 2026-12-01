@@ -135,7 +135,7 @@ final class MatchFilter {
     /// at the band edge, a cut at 63 Hz holds to the band edge and goes to 0 dB one octave lower
     /// (28.1 Hz), and a cut at 16 kHz goes to 0 dB at the band edge. DC and each frequency at and
     /// over 0.45 x the rate get 0 dB.
-    private func gain(at frequency: Double, of gains: ThirdOctave.Gains) -> Double {
+    func gain(at frequency: Double, of gains: ThirdOctave.Gains) -> Double {
         let decibels = gains.decibels
         let centers = ThirdOctave.centers
         let last = ThirdOctave.bandCount - 1

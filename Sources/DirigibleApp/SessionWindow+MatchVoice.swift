@@ -156,7 +156,7 @@ extension SessionWindow {
     }
 
     /// A slider drag step: the Player and the record monitor play `percent` with no edit and no
-    /// autosave. With no play, only the monitor plays it. During a take it does nothing.
+    /// autosave. With no play, only the monitor plays it. During a take the studio refuses it.
     func previewMatchAmount(_ percent: Int, track: TrackID) {
         guard let amount = VoiceMatch.Amount(percent) else { return }
         try? studio?.previewMatchAmount(amount, track: track)

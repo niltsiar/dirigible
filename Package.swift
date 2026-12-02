@@ -59,7 +59,11 @@ let package = Package(
             ]),
         .testTarget(name: "DirigibleCoreTests", dependencies: ["DirigibleCore"]),
         .testTarget(
-            name: "DirigibleAudioTests", dependencies: ["DirigibleAudio", "DirigibleCore", "CMainStack", "CWhisper"],
+            name: "DirigibleAudioTests",
+            dependencies: [
+                "DirigibleAudio", "DirigibleCore", "CMainStack", "CWhisper",
+                .product(name: "Atomics", package: "swift-atomics"),
+            ],
             exclude: ["Fixtures"]),
         .testTarget(
             name: "DirigibleCLITests",

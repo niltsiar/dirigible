@@ -1,3 +1,4 @@
+import Atomics
 import DirigibleCore
 import Foundation
 import Testing
@@ -5,31 +6,51 @@ import os
 
 @testable import DirigibleAudio
 
-/// The frees of up to four watched addresses on any thread while the hook is set. The hook reads
-/// its state through `static let` pointers, as `MallocCount` does.
+/// The install function of the malloc and free hooks of a sanitizer runtime.
+typealias SanitizerHooksInstall =
+    @convention(c) (
+        (@convention(c) (UnsafeRawPointer?, Int) -> Void)?, (@convention(c) (UnsafeRawPointer?) -> Void)?
+    ) -> Int32
+
+/// The frees of up to four watched addresses on any thread while the hook is set. The hooks read
+/// their state through `static let` values, as `MallocCount` does. The state is atomic: the
+/// sanitizer free hook stays on for the process life, so it also runs during `watch`.
 enum FreeWatch {
     static let limit = 4
     /// The type bit of a free (`MALLOC_LOG_TYPE_DEALLOCATE`). On a free, the second argument of
     /// the hook is the address.
     static let free: UInt32 = 4
-    nonisolated(unsafe) static let addresses: UnsafeMutablePointer<UInt> = {
-        let addresses = UnsafeMutablePointer<UInt>.allocate(capacity: limit)
-        addresses.initialize(repeating: 0, count: limit)
+    nonisolated(unsafe) static let addresses: UnsafeMutablePointer<UnsafeAtomic<UInt>> = {
+        let addresses = UnsafeMutablePointer<UnsafeAtomic<UInt>>.allocate(capacity: limit)
+        for index in 0..<limit { (addresses + index).initialize(to: .create(0)) }
         return addresses
     }()
-    nonisolated(unsafe) static let freed: UnsafeMutablePointer<Bool> = {
-        let freed = UnsafeMutablePointer<Bool>.allocate(capacity: limit)
-        freed.initialize(repeating: false, count: limit)
-        return freed
+    /// Bit `index` is set after a free of the address at `index`.
+    static let freed = UnsafeAtomic<Int>.create(0)
+
+    static let logger: MallocLogger = { type, _, address, _, _, _ in
+        guard type & FreeWatch.free != 0 else { return }
+        FreeWatch.mark(address)
+    }
+
+    /// True when a sanitizer runtime took the hook. Thread Sanitizer and Address Sanitizer free
+    /// through their own allocator, so libmalloc never calls `malloc_logger`.
+    static let sanitizerHook: Bool = {
+        let name = "__sanitizer_install_malloc_and_free_hooks"
+        guard let install = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return false }
+        return unsafeBitCast(install, to: SanitizerHooksInstall.self)(
+            { _, _ in }, { FreeWatch.mark(UInt(bitPattern: $0)) }) != 0
     }()
 
     /// No generic code: in a debug build a `for in` loop gets its iterator metadata, which can
     /// allocate, and the hook then calls itself until the stack overflows (SIGBUS).
-    static let logger: MallocLogger = { type, _, address, _, _, _ in
-        guard type & FreeWatch.free != 0 else { return }
+    static func mark(_ address: UInt) {
+        guard address != 0 else { return }
         var index = 0
-        while index < FreeWatch.limit {
-            if FreeWatch.addresses[index] == address { FreeWatch.freed[index] = true }
+        while index < limit {
+            if addresses[index].load(ordering: .relaxed) == address {
+                _ = freed.loadThenBitwiseOr(with: 1 << index, ordering: .relaxed)
+            }
             index += 1
         }
     }
@@ -37,15 +58,17 @@ enum FreeWatch {
     /// Watches `pointers` from now on. Call it before the hook is set.
     static func watch(_ pointers: [UnsafeRawPointer]) {
         precondition(pointers.count <= limit)
-        _ = (free, limit)
+        // The state exists before the sanitizer hook, which can run in the first free.
+        _ = (free, addresses, freed)
+        _ = sanitizerHook
         for index in 0..<limit {
-            addresses[index] = index < pointers.count ? UInt(bitPattern: pointers[index]) : 0
-            freed[index] = false
+            addresses[index].store(index < pointers.count ? UInt(bitPattern: pointers[index]) : 0, ordering: .relaxed)
         }
+        freed.store(0, ordering: .relaxed)
     }
 
     /// The watched addresses that a free reached.
-    static var freedCount: Int { (0..<limit).filter { addresses[$0] != 0 && freed[$0] }.count }
+    static var freedCount: Int { freed.load(ordering: .relaxed).nonzeroBitCount }
 }
 
 /// C18 of run record-monitor-fader: the lifetime of the mix slots of a listen ring.
@@ -89,9 +112,15 @@ extension ListenerTests {
         listener.start()
         let input = try #require(await input(after: [.playing]))
         #expect(input.ring.holdsMixSlots, "C18: a playing appearance holds its mix slots")
-        let storage = input.ring.cascadeStorage
         let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
         let before = hook.pointee
+        let control = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
+        FreeWatch.watch([UnsafeRawPointer(control)])
+        hook.pointee = FreeWatch.logger
+        control.deallocate()
+        hook.pointee = before
+        try #require(FreeWatch.freedCount == 1, "a free hook of this build sees a free")
+        let storage = input.ring.cascadeStorage
         FreeWatch.watch(storage)
         hook.pointee = FreeWatch.logger
         await listener.off()

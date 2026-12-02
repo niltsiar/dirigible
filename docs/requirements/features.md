@@ -185,4 +185,4 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F171 | UI texts in the macOS voice, a banner only for a failure or an effect that does not show, and a ui-audit skill with a score | tester 2026-11-24 | done, Release 7 run 9 | R13 |
 | F172 | Duck Selection: one key (Shift-D) lowers the selected range by the duck depth | Hindenburg PRO | done, Release 7 run 10 | R7 |
 | F173 | The record monitor follows the track fader, mute, and solo, also during a take | Logic Pro | done, Release 7 run 12 | R3 |
-| F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 12 | R3 |
+| F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |

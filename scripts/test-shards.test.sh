@@ -12,7 +12,7 @@
 # and that a TERM or a shard limit leaves no test process and no child of one alive. Check that a call with neither DIRIGIBLE_PUSH_CHECK=1
 # (run-checks.sh sets it with a base) nor DIRIGIBLE_FULL_SUITE=1 (a person sets it) exits 1 with the
 # reason, before the build. Check the shard limit: the value from TEST_SHARD_LIMIT or from the newest
-# push-check hold (also from a linked worktree), a shard or the test list past it (one line, exit 1,
+# push-check hold over the floor of 2400 s (also from a linked worktree; a shorter hold is no base), a shard or the test list past it (one line, exit 1,
 # no live test process or child of one, steps.log, the file <lock>/shard-limit, the column limit on the hold line),
 # and a bad value or a value under the hang bound plus the margin (exit 2, no build). Check that each shard gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
@@ -23,7 +23,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)"
 trap 'pkill -f "$tmp/root/scripts/test-helper.sh" 2>/dev/null; rm -rf "$tmp"' EXIT
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE TEST_SHARDS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT DIRIGIBLE_FULL_SUITE DIRIGIBLE_PUSH_CHECK
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE TEST_SHARDS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT DIRIGIBLE_FULL_SUITE DIRIGIBLE_PUSH_CHECK TEST_SHARD_LIMIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root"
@@ -270,7 +270,7 @@ run TEST_SHARDS=3 FAKE_BUILD_FAIL=1
 grep -q '^runner' "$tmp/args.log" && fail "build: a runner ran: $(cat "$tmp/args.log")"
 
 # The shard limit L (C7): TEST_SHARD_LIMIT, else max(2400, 1.5 x the newest push-check hold of the
-# holds log in the git common dir, a line with no fifth column limit). Each step (the list, each
+# holds log in the git common dir, a line with no fifth column limit and a hold x 1.5 over 2400 s). Each step (the list, each
 # shard) runs under it; a step past it gets TERM, the run prints one line for it, and the other
 # shards run to their end.
 holds="$root/.git/dirigible-build-holds.log" steps="$root/.build/test-shards/steps.log"
@@ -295,6 +295,17 @@ limit_of 2500; [[ "$lim" == 3750 ]] || fail "limit, newest push hold 2500: $(gre
 # A push check that a limit ended (fifth column limit) and a hold of another command are no base.
 { hold_line 2500 "$push"; hold_line 9000 "$push" limit; hold_line 9000 'make test-hooks'; } > "$holds"
 limit_of 'limit lines'; [[ "$lim" == 3750 ]] || fail "limit, a limit line and another command after 2500: $(grep 'each shard' "$tmp/out")"
+# A short hold (hold x 1.5 not over the 2400 s floor: a refused call, a red gate, a filtered call)
+# is no base: the newest line above the floor sets L.
+{ hold_line 4953 "$push"; hold_line 0 'make check-changed BASE=5c8d9c550 FILTER=ListenEQTests'; } > "$holds"
+limit_of 'a 0 s filter line'; [[ "$lim" == 7430 ]] || fail "limit, 4953 s then a 0 s filter line: $(grep 'each shard' "$tmp/out")"
+{ hold_line 4698 "$push"; hold_line 18 "$push"; } > "$holds"
+limit_of 'an 18 s push line'; [[ "$lim" == 7047 ]] || fail "limit, 4698 s then an 18 s push line: $(grep 'each shard' "$tmp/out")"
+# The edge: 1600 s x 1.5 is 2400, not over it, so no base; 1601 s x 1.5 is over it, so a base.
+{ hold_line 4953 "$push"; hold_line 1600 "$push"; } > "$holds"
+limit_of '1600 s line'; [[ "$lim" == 7430 ]] || fail "limit, 4953 s then a 1600 s push line: $(grep 'each shard' "$tmp/out")"
+{ hold_line 4953 "$push"; hold_line 1601 "$push"; } > "$holds"
+limit_of '1601 s line'; [[ "$lim" == 2402 ]] || fail "limit, 4953 s then a 1601 s push line: $(grep 'each shard' "$tmp/out")"
 rm -f "$holds"
 run TEST_SHARDS=3 TEST_SHARD_LIMIT=0
 [[ $code -eq 0 ]] && grep -qxF 'test-shards: no shard limit (TEST_SHARD_LIMIT=0)' "$tmp/out" || fail "limit 0: exit $code: $(head -3 "$tmp/out")"

@@ -36,7 +36,8 @@
 # The list step and each shard have a limit of L seconds: TEST_SHARD_LIMIT (whole seconds, 0 for
 # none), else max(2400, 1.5 x the newest push-check hold of dirigible-build-holds.log in the git
 # common dir: the last line whose command has check-changed and BASE=, with no fifth column
-# limit). The script prints "test-shards: each shard has a limit of
+# limit, and whose hold x 1.5 is over 2400 s: a shorter hold (a refused call, a red gate, a
+# docs-only push check) gives no L over the floor, so it is no base). The script prints "test-shards: each shard has a limit of
 # <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
 # live child of this script. Each process below it that lives when the step ends then gets KILL.
 # A shard past L prints "test-shards: shard <n>: the test process ended before its report (over its
@@ -89,7 +90,7 @@ start=$SECONDS
 # The limit L of each step (header).
 limit="${TEST_SHARD_LIMIT:-}"
 if [[ -z "$limit" ]]; then
-    limit="$(awk -F'\t' '$3 ~ /check-changed/ && $3 ~ /BASE=/ && $5 != "limit" { s = $2 } END { s *= 1.5; s = (s > int(s)) ? int(s) + 1 : s; print (s < 2400) ? 2400 : s }' "$common/dirigible-build-holds.log" 2>/dev/null)"
+    limit="$(awk -F'\t' -v min=2400 '$3 ~ /check-changed/ && $3 ~ /BASE=/ && $5 != "limit" && $2 * 1.5 > min { s = $2 } END { s *= 1.5; s = (s > int(s)) ? int(s) + 1 : s; print (s < min) ? min : s }' "$common/dirigible-build-holds.log" 2>/dev/null)"
     limit="${limit:-2400}"
 fi
 [[ "$limit" =~ ^[0-9]+$ ]] || { echo "test-shards: TEST_SHARD_LIMIT must be whole seconds, or 0 for no limit: $limit" >&2; exit 2; }

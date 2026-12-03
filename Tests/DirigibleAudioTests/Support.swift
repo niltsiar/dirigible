@@ -193,6 +193,20 @@ let noWatchdog = Duration.seconds(86_400)
 /// main-actor tests that measure time.
 @concurrent nonisolated func offMainActor(_ body: @Sendable () throws -> Void) async throws { try body() }
 
+/// Runs `body` on a utility GCD thread, as `Studio` runs an export. An AAC export waits for the
+/// AVFoundation writer, which does not finish while each thread of the Swift concurrency pool
+/// waits (tests in parallel).
+func onUtilityThread<Value: Sendable, Failure: Error>(
+    _ body: @escaping @Sendable () throws(Failure) -> Value
+) async throws(Failure) -> Value {
+    let result = await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            continuation.resume(returning: Result { () throws(Failure) in try body() })
+        }
+    }
+    return try result.get()
+}
+
 /// Waits until the writer drained the ring of the current input of `uid`.
 @MainActor
 func drained(_ hal: TestHAL, _ uid: String) async {

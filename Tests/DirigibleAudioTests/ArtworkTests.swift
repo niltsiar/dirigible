@@ -99,13 +99,16 @@ struct ArtworkTests {
         #expect(artworkNames == [name.name])
     }
 
-    func export(_ episode: Episode, _ format: ExportFormat, to url: URL) throws(ExportError) {
+    func export(_ episode: Episode, _ format: ExportFormat, to url: URL) async throws(ExportError) {
         var session = package.session
         session.setEpisode(episode)
-        _ = try exportMix(
-            session, source: ExportSource(range: 0..<96_000)!,
-            options: ExportOptions(format: format, layout: .stereo, rate: .session), to: url,
-            package: { package.url })
+        let (copy, folder) = (session, package.url)
+        _ = try await onUtilityThread { () throws(ExportError) in
+            try exportMix(
+                copy, source: ExportSource(range: 0..<96_000)!,
+                options: ExportOptions(format: format, layout: .stereo, rate: .session), to: url,
+                package: { folder })
+        }
     }
 
     @Test func theMP3AndTheM4AHoldTheArtwork() async throws {
@@ -118,19 +121,19 @@ struct ArtworkTests {
         ]
         for (format, metadata, key, suffix) in cases {
             let url = package.folder.url.appending(path: "art.\(suffix)")
-            try export(episode, format, to: url)
+            try await export(episode, format, to: url)
             let items = try await AVURLAsset(url: url).loadMetadata(for: metadata)
             let item = items.first { $0.identifier?.rawValue == key }
             #expect(try await item?.load(.dataValue) == bytes, "\(key) holds the image: \(items.map(\.identifier))")
         }
     }
 
-    @Test func aMissingArtworkFileThrowsBeforeAnyFile() throws {
+    @Test func aMissingArtworkFileThrowsBeforeAnyFile() async throws {
         var episode = Episode()
         let name = ArtworkName(png: false)
         episode.artwork = name
         let url = package.folder.url.appending(path: "art.mp3")
-        #expect(throws: ExportError.artworkMissing(name.path)) { try export(episode, .mp3(.k128), to: url) }
+        await #expect(throws: ExportError.artworkMissing(name.path)) { try await export(episode, .mp3(.k128), to: url) }
         let names = try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path)
         #expect(!names.contains { $0.hasPrefix(".art.mp3") || $0 == "art.mp3" }, "files: \(names)")
     }

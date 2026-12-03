@@ -2,6 +2,7 @@ import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -29,22 +30,29 @@ struct M4ATagTests {
     }
 
     /// The flush calls of an export, in order, with the target state at each call.
-    final class Flushes {
-        var calls: [(path: String, targetExists: Bool)] = []
+    final class Flushes: Sendable {
+        private let recorded = OSAllocatedUnfairLock(initialState: [(path: String, targetExists: Bool)]())
+
+        var calls: [(path: String, targetExists: Bool)] { recorded.withLock { $0 } }
+
+        func append(_ path: String, targetExists: Bool) { recorded.withLock { $0.append((path, targetExists)) } }
     }
 
     func export(
         _ episode: Episode, to target: URL? = nil, replacing: ConfirmedFile? = nil, flushes: Flushes = Flushes(),
-        progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }
-    ) throws(ExportError) {
-        let target = target ?? url
-        _ = try exportMix(
-            session(episode), source: source, options: options, to: target, replacing: replacing,
-            package: { package.url }, progress: progress, isCancelled: isCancelled,
-            flush: { path in
-                flushes.calls.append((path, FileManager.default.fileExists(atPath: target.path)))
-                return fullFlush(path: path)
-            })
+        progress: @escaping @Sendable (Double) -> Void = { _ in },
+        isCancelled: @escaping @Sendable () -> Bool = { false }
+    ) async throws(ExportError) {
+        let (session, source, options, target, folder) = (session(episode), source, options, target ?? url, package.url)
+        _ = try await onUtilityThread { () throws(ExportError) in
+            try exportMix(
+                session, source: source, options: options, to: target, replacing: replacing,
+                package: { folder }, progress: progress, isCancelled: isCancelled,
+                flush: { path in
+                    flushes.append(path, targetExists: FileManager.default.fileExists(atPath: target.path))
+                    return fullFlush(path: path)
+                })
+        }
     }
 
     /// The iTunes atoms that AVFoundation reads, by identifier.
@@ -63,8 +71,8 @@ struct M4ATagTests {
     @Test func aTaggedM4AReadsBackEveryAtom() async throws {
         let episode = try ID3TagTests.fullEpisode()
         let plain = package.folder.url.appending(path: "plain.m4a")
-        try export(Episode(), to: plain)
-        try export(episode)
+        try await export(Episode(), to: plain)
+        try await export(episode)
 
         let atoms = try await Self.atoms(url)
         let expected = [
@@ -102,8 +110,8 @@ struct M4ATagTests {
 
     /// Code gate 1 item 5: the iTunes atom spec gives tves and tvsn 4 bytes, rtng and pcst 1 byte,
     /// each a signed integer (type 21). A `data` atom has 16 bytes before the value.
-    @Test func theIntegerAtomsHaveTheirSpecWidths() throws {
-        try export(try ID3TagTests.fullEpisode())
+    @Test func theIntegerAtomsHaveTheirSpecWidths() async throws {
+        try await export(try ID3TagTests.fullEpisode())
         let file = try Data(contentsOf: url)
         for (name, width) in [("tves", 4), ("tvsn", 4), ("rtng", 1), ("pcst", 1)] {
             let atom = Self.dataAtom(name, in: file)
@@ -113,16 +121,16 @@ struct M4ATagTests {
 
     @Test func anEmptyEpisodeSkipsTheTagPass() async throws {
         let flushes = Flushes()
-        try export(Episode(), flushes: flushes)
+        try await export(Episode(), flushes: flushes)
         let paths = flushes.calls.map(\.path)
         #expect(paths.count == 2 && paths[0].hasSuffix(".tmp") && !paths[0].hasSuffix(".tag.tmp"), "flushes: \(paths)")
         #expect(try await Self.atoms(url)["itsk/%A9nam"] == nil, "an empty episode wrote a title")
     }
 
     /// The flush of the moved file comes after the tag pass and before the move.
-    @Test func theTaggedFileIsFlushedBeforeTheMove() throws {
+    @Test func theTaggedFileIsFlushedBeforeTheMove() async throws {
         let flushes = Flushes()
-        try export(try ID3TagTests.fullEpisode(), flushes: flushes)
+        try await export(try ID3TagTests.fullEpisode(), flushes: flushes)
         let calls = flushes.calls
         let tagged = calls.first { $0.path.hasSuffix(".tag.tmp") }
         #expect(tagged?.targetExists == false, "no flush of the tagged file before the move: \(calls.map(\.path))")
@@ -131,38 +139,43 @@ struct M4ATagTests {
 
     /// The cancel turns true in the tag pass: the first cancel read after the encode is the check
     /// before the pass, the second is the read of the pass.
-    @Test func aCancelInTheTagPassLeavesTheOldFile() throws {
+    @Test func aCancelInTheTagPassLeavesTheOldFile() async throws {
         try Data("old".utf8).write(to: url)
-        var (encoded, reads, sawEnd) = (false, 0, false)
+        let state = OSAllocatedUnfairLock(initialState: (encoded: false, reads: 0, sawEnd: false))
         let episode = try ID3TagTests.fullEpisode()
-        #expect(throws: ExportError.cancelled) {
-            try export(
+        await #expect(throws: ExportError.cancelled) {
+            try await export(
                 episode, replacing: ConfirmedFile(at: url),
                 progress: { value in
-                    if value >= 0.95 { encoded = true }
-                    if value == 1 { sawEnd = true }
+                    state.withLock { state in
+                        if value >= 0.95 { state.encoded = true }
+                        if value == 1 { state.sawEnd = true }
+                    }
                 },
                 isCancelled: {
-                    if encoded { reads += 1 }
-                    return reads >= 2
+                    state.withLock { state in
+                        if state.encoded { state.reads += 1 }
+                        return state.reads >= 2
+                    }
                 })
         }
-        #expect(!sawEnd, "the pass ended before the cancel")
+        #expect(!state.withLock { $0.sawEnd }, "the pass ended before the cancel")
         #expect(try Data(contentsOf: url) == Data("old".utf8))
         #expect(try temporaryFiles() == [])
     }
 
     /// The M4A copy of `aCancelAfterTheLastChunkLeavesNoFile`: a cancel after the pass ends throws
     /// before the flush and the move.
-    @Test func aCancelAfterTheTagPassLeavesNoFile() throws {
+    @Test func aCancelAfterTheTagPassLeavesNoFile() async throws {
         try Data("old".utf8).write(to: url)
-        var cancelled = false
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
         let flushes = Flushes()
         let episode = try ID3TagTests.fullEpisode()
-        #expect(throws: ExportError.cancelled) {
-            try export(
+        await #expect(throws: ExportError.cancelled) {
+            try await export(
                 episode, replacing: ConfirmedFile(at: url), flushes: flushes,
-                progress: { value in if value == 1 { cancelled = true } }, isCancelled: { cancelled })
+                progress: { value in if value == 1 { cancelled.withLock { $0 = true } } },
+                isCancelled: { cancelled.withLock { $0 } })
         }
         #expect(flushes.calls.isEmpty, "a flush ran after the cancel")
         #expect(try Data(contentsOf: url) == Data("old".utf8))
@@ -171,7 +184,7 @@ struct M4ATagTests {
 
     /// The live case: a second export keeps the `.tag.tmp` file of an export that holds its
     /// locked `.tmp` file.
-    @Test func twoExportsToOneTargetKeepTheirTagFiles() throws {
+    @Test func twoExportsToOneTargetKeepTheirTagFiles() async throws {
         let uuid = UUID().uuidString
         let live = package.folder.url.appending(path: ".mix.m4a.\(uuid).tmp")
         let liveTag = package.folder.url.appending(path: ".mix.m4a.\(uuid).tag.tmp")
@@ -180,18 +193,18 @@ struct M4ATagTests {
         defer { close(held) }
         try Data("tag".utf8).write(to: liveTag)
 
-        try export(try ID3TagTests.fullEpisode())
+        try await export(try ID3TagTests.fullEpisode())
 
         #expect(try temporaryFiles().sorted() == [live.lastPathComponent, liveTag.lastPathComponent].sorted())
     }
 
     /// A dead `.tmp` file (no lock) and its `.tag.tmp` file both go.
-    @Test func aLeftoverTagFileBesideADeadTmpIsSwept() throws {
+    @Test func aLeftoverTagFileBesideADeadTmpIsSwept() async throws {
         let uuid = UUID().uuidString
         for name in [".mix.m4a.\(uuid).tmp", ".mix.m4a.\(uuid).tag.tmp", ".mix.m4a.\(UUID().uuidString).tag.tmp"] {
             try Data("left".utf8).write(to: package.folder.url.appending(path: name))
         }
-        try export(Episode())
+        try await export(Episode())
         #expect(try temporaryFiles() == [])
     }
 }

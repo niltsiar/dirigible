@@ -582,6 +582,32 @@ grep -qxF "$want" "$c/out" || fail "base off main, first call: no push check lin
 # The lead runs the printed command; its pass stamps the rebased HEAD, and the second call reuses it.
 stamp origin/main
 stamp_case 'base off main, second call' "stamp: reuse $(git -C "$c/work" rev-parse HEAD)" ''
+# A branch of docs only has no hooks: line (its targets are check-docs), so the first call prints
+# no hooks pass line.
+stamp_setup
+git -C "$c/work" reset -q --hard origin/main
+commit_file docs/a.md
+stamp HEAD
+land_in "Add x" "$c/pr.md"
+code=$?
+[[ $code -eq 4 ]] || fail "base off main, docs only branch: exit $code, want 4: $(cat "$c/out")"
+grep -q '^push check:' "$c/out" || fail "base off main, docs only branch: no push check line: $(cat "$c/out")"
+! grep -q '^hooks pass:' "$c/out" || fail "base off main, docs only branch: a hooks pass line: $(cat "$c/out")"
+# A tooling commit gives a hooks: line (the push targets have check-fast). The first call prints
+# the hooks pass line before the push check line, and its stderr line gives the order.
+stamp_setup
+git -C "$c/work" reset -q --hard origin/main
+commit_file scripts/x.sh
+stamp HEAD
+land_in "Add x" "$c/pr.md"
+code=$?
+want_hooks="hooks pass: cd $(git -C "$c/work" rev-parse --show-toplevel) && WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1 > $c/logs/hooks-pass.log 2>&1"
+[[ $code -eq 4 ]] || fail "base off main, tooling branch: exit $code, want 4: $(cat "$c/out")"
+grep -qxF "$want_hooks" "$c/out" || fail "base off main, tooling branch: no hooks pass line [$want_hooks]: $(cat "$c/out")"
+[[ "$(grep -o '^hooks pass:\|^push check:' "$c/out" | paste -sd, -)" == 'hooks pass:,push check:' ]] ||
+  fail "base off main, tooling branch: the hooks pass line is not before the push check line: $(cat "$c/out")"
+grep -q 'Run the hooks pass first' "$c/out" || fail "base off main, tooling branch: the stderr line does not name the hooks pass first: $(cat "$c/out")"
+[[ -z "$(makes)" ]] || fail "base off main, tooling branch: make calls [$(makes)], want none"
 # main_commit <path> [<text>]: origin/main gets a commit of one file, as another run that landed.
 main_commit() {
   mkdir -p "$(dirname "$c/other/$1")"

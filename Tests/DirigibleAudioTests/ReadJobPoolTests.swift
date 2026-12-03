@@ -6,15 +6,13 @@ import os
 @testable import DirigibleAudio
 
 /// The read of a read job (`Studio.runReadJob`) holds no thread of the Swift concurrency pool. One
-/// level job for each thread of the pool waits in its first loudness block. A probe task must still
-/// run: else a hold that only a pool task can release never ends. No step during the hold needs the
-/// pool, so a failure ends at the probe bound and does not hang.
+/// level job for each thread of the pool waits in its first loudness block. Each block runs with no
+/// current task, and a probe task still runs: else a hold that only a pool task can release never
+/// ends. While each pool thread waits, the test task does not resume. So a plain thread checks the
+/// blocks, runs the probe only when no block ran in a task, and releases the hold.
 struct ReadJobPoolTests {
     /// The width of the pool: one thread for each active processor.
     static let width = ProcessInfo.processInfo.activeProcessorCount
-    /// The seconds that the probe gets while the reads wait. A free pool thread takes it in
-    /// milliseconds, also under load.
-    static let probeBound = 5
 
     /// A studio on a new package: t1 has c1, 1 s of a -24 dBFS sine.
     @MainActor static func studio() async throws -> (Studio, MixPackage) {
@@ -37,21 +35,24 @@ struct ReadJobPoolTests {
 
         let bound = waitBound
         let watch = await withCheckedContinuation {
-            (continuation: CheckedContinuation<(inside: Int, probeRan: Bool), Never>) in
+            (continuation: CheckedContinuation<(inside: Int, onTask: Int, probeRan: Bool), Never>) in
             Thread {
                 let inside = hold.entered(Self.width, within: bound)
-                let probe = DispatchSemaphore(value: 0)
-                Task.detached { probe.signal() }
-                let ran = probe.wait(timeout: .now() + .seconds(Self.probeBound)) == .success
+                let onTask = hold.onTask
+                var probeRan = false
+                if onTask == 0 {
+                    let probe = DispatchSemaphore(value: 0)
+                    Task.detached { probe.signal() }
+                    probeRan = probe.wait(timeout: .now() + bound / .seconds(1)) == .success
+                }
                 hold.release()
-                continuation.resume(returning: (inside, ran))
+                continuation.resume(returning: (inside, onTask, probeRan))
             }.start()
         }
 
-        let onTask = hold.onTask
-        #expect(onTask == 0, "\(onTask) loudness blocks ran in a task, so on the concurrency pool")
+        try #require(watch.onTask == 0, "\(watch.onTask) loudness blocks ran in a task, so on the concurrency pool")
         #expect(watch.inside == Self.width, "reads inside the hold: \(watch.inside) of \(Self.width)")
-        #expect(watch.probeRan, "no task ran in \(Self.probeBound) s while \(watch.inside) reads waited")
+        #expect(watch.probeRan, "no task ran in \(bound) while \(watch.inside) reads waited")
         for level in levels {
             let report = try await level.value.report
             #expect(report == LevelReport(changed: 1, atLimit: 0, unmeasured: 0), "level after the release: \(report)")
@@ -84,7 +85,7 @@ final class ReadHold: Sendable {
 
     /// Returns the blocks inside the hold when `count` are inside, or at `bound`.
     func entered(_ count: Int, within bound: Duration) -> Int {
-        let deadline: DispatchTime = .now() + .seconds(Int(bound.components.seconds))
+        let deadline: DispatchTime = .now() + bound / .seconds(1)
         for _ in 0..<count {
             guard entries.wait(timeout: deadline) == .success else { break }
         }

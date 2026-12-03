@@ -41,8 +41,14 @@
 # `make check-changed [BASE=<base>]` runs the targets. It fails closed: a git error exits nonzero.
 # With FILTER (test names, for the tdd loop of a slice), the local target test becomes
 # test-filter, and the local target check becomes check-fast test-filter test-app (or static
-# test-filter test-app, below). FILTER before the push exits 1: the push runs the full targets. A
-# local git run with no FILTER whose targets have test or check prints the three lines and exits 1:
+# test-filter test-app, below). FILTER before the push exits 1: the push runs the full targets.
+# A base run whose targets have check or check-fast prints the line `hooks: <command>` after `review:`:
+# the hooks pass that the push check needs first. With BASE in the environment (the push check), the
+# script runs scripts/test-hooks.sh --stamped; with no stamp of this tree it exits 1 at once, with no
+# targets line and the command on stderr, and with a stamp it adds the word DIRIGIBLE_HOOKS_DATE=<date>
+# to the targets (the date of the key; test-hooks.sh reads it, also after midnight). So a push check
+# whose pass is missing stops after its lock wait, before any target.
+# A local git run with no FILTER whose targets have test or check prints the three lines and exits 1:
 # the full suite runs only in the push check. A local git run with FILTER whose targets have no
 # test-filter prints the three lines and exits 1: it would run no test. A local git run (SINCE too)
 # prints a fourth line `filter: <names>` when a changed Sources/ Swift path has tests: the suites that
@@ -736,10 +742,29 @@ if [[ $mode == git && $push == 0 && -n "${FILTER:-}" && -z "$paths" ]]; then
     targets=test-filter
     echo "check-changed: no changed path; FILTER runs only the named tests" >&2
 fi
+# Before the push, the targets check and check-fast run the whole hook list. A run with no hooks pass
+# stamp of this tree runs it inside the push check, so the push check (BASE in the environment) stops
+# at once with the hooks pass command. With a stamp, it carries its date in the word
+# DIRIGIBLE_HOOKS_DATE: test-hooks.sh keys the pass with that date, also after midnight.
+hooks_pass='WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1'
+hooks=""
+if [[ $mode == git && -n "$base" && ( " $targets " == *" check "* || " $targets " == *" check-fast "* ) ]]; then
+    hooks="$hooks_pass"
+    if [[ -n "${BASE:-}" ]]; then
+        date_word="$(date +%F)"
+        if DIRIGIBLE_HOOKS_DATE="$date_word" "$(dirname "$0")/test-hooks.sh" --stamped >&2; then
+            targets+=" DIRIGIBLE_HOOKS_DATE=$date_word"
+        else
+            echo "check-changed: the push targets $targets run the whole hook list, and no hooks pass stamp matches this tree. Run the hooks pass first, in the background: $hooks_pass. After its exit 0, run this push check again." >&2
+            exit 1
+        fi
+    fi
+fi
 echo "classes: ${classes:-none}"
 echo "targets: ${targets:-none}"
 echo "risk: $risk"
 [[ -z $review ]] || echo "review: $review"
+[[ -z $hooks ]] || echo "hooks: $hooks"
 [[ -z $default ]] || echo "filter: $default"
 if [[ $mode == git && $push == 0 && -z "${FILTER:-}" && $needs_suite == yes ]]; then
     if [[ -n "$since_ref" ]]; then

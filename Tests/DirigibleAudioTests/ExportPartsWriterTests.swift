@@ -1,6 +1,7 @@
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -23,12 +24,14 @@ struct ExportPartsWriterTests {
     static func export(
         _ package: MixPackage, range: Range<Frames> = 0..<480_000, tracks: Set<TrackID>? = nil,
         by kind: SplitKind = .chapters, options: ExportOptions = wav, prefix: String = "Ep",
-        replacing: [URL: ConfirmedFile] = [:], progress: (ExportPartsProgress) -> Void = { _ in }
-    ) throws(ExportPartsError) -> ExportPartsResult {
-        try exportParts(
-            package.session, source: ExportSource(range: range, tracks: tracks)!, by: kind, options: options,
-            folder: package.folder.url, prefix: prefix, replacing: replacing, package: { package.url },
-            progress: progress)
+        replacing: [URL: ConfirmedFile] = [:], progress: @escaping @Sendable (ExportPartsProgress) -> Void = { _ in }
+    ) async throws(ExportPartsError) -> ExportPartsResult {
+        let (session, folder, url) = (package.session, package.folder.url, package.url)
+        return try await onUtilityThread { () throws(ExportPartsError) in
+            try exportParts(
+                session, source: ExportSource(range: range, tracks: tracks)!, by: kind, options: options,
+                folder: folder, prefix: prefix, replacing: replacing, package: { url }, progress: progress)
+        }
     }
 
     static func targets(_ package: MixPackage, range: Range<Frames> = 0..<480_000, prefix: String = "Ep") -> [URL] {
@@ -53,7 +56,7 @@ struct ExportPartsWriterTests {
 
     /// C7. Control: the session of the set for each part gives "Episode 12" in every file.
     @Test func anMP3PartHasThePartTitle() async throws {
-        let result = try Self.export(try Self.titled(), range: 0..<288_000, options: Self.mp3)
+        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.mp3)
         let frames = try await ID3TagTests.frames(result.files[1].url)
         #expect(frames["id3/TIT2"] == "Interview")
         #expect(frames["id3/TALB"] == "The Show")
@@ -61,19 +64,19 @@ struct ExportPartsWriterTests {
 
     /// C7.
     @Test func anM4APartHasThePartTitle() async throws {
-        let result = try Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
+        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
         #expect(try await M4ATagTests.atoms(result.files[1].url)["itsk/%A9nam"] == "Interview")
     }
 
     /// C7: a part title of only whitespace keeps the episode title.
     @Test func aPartWithNoTitleKeepsTheEpisodeTitle() async throws {
-        let result = try Self.export(try Self.titled("   "), range: 0..<288_000, options: Self.mp3)
+        let result = try await Self.export(try Self.titled("   "), range: 0..<288_000, options: Self.mp3)
         #expect(try await ID3TagTests.frames(result.files[0].url)["id3/TIT2"] == "Episode 12")
     }
 
     /// C8: the part of chapter "Interview" has one chapter at 0 with its title.
     @Test func anM4APartHasItsOneChapterAtZero() async throws {
-        let result = try Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
+        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
         let groups = try await M4AChapterTests.groups(result.files[1].url)
         #expect(groups.map(\.title) == ["Interview"])
         #expect(groups.first?.start.hasPrefix("0/") == true)
@@ -83,13 +86,13 @@ struct ExportPartsWriterTests {
     @Test func aPlainMarkerPartHasNoChapter() async throws {
         let package = try Self.titled()
         try package.session.setMarker(Marker(id: MarkerID("plain"), name: "Plain", position: 216_000, kind: .marker))
-        let result = try Self.export(package, range: 0..<288_000, by: .markers, options: Self.m4a)
+        let result = try await Self.export(package, range: 0..<288_000, by: .markers, options: Self.m4a)
         #expect(result.files.count == 3)
         #expect(try await M4AChapterTests.groups(result.files[2].url).isEmpty)
     }
 
     /// C6: chapters 6 LU apart each read the target. Control: one gain for the set leaves them 6 LU apart.
-    @Test func eachPartIsNormalizedByItself() throws {
+    @Test func eachPartIsNormalizedByItself() async throws {
         let package = try MixPackage()
         let tone = ExportTests.tone(frames: 480_000, rms: -30) + ExportTests.tone(frames: 480_000, rms: -24)
         try package.addFile("f1", channels: [tone])
@@ -100,7 +103,7 @@ struct ExportPartsWriterTests {
         var options = Self.wav
         options.loudness = .podcast
 
-        let reports = try Self.export(package, range: 0..<960_000, options: options).files.map {
+        let reports = try await Self.export(package, range: 0..<960_000, options: options).files.map {
             try #require($0.result.loudness)
         }
 
@@ -110,12 +113,13 @@ struct ExportPartsWriterTests {
     }
 
     /// C6, U7, probe P2: a part of 300 ms has no 400 ms block, so no measurement and no gain.
-    @Test func aShortPartWithATargetGetsNoGain() throws {
+    @Test func aShortPartWithATargetGetsNoGain() async throws {
         let package = try Self.package([("a", 0), ("short", 465_600)])
         var options = Self.wav
         options.loudness = .podcast
 
-        let report = try #require(try Self.export(package, options: options).files.last?.result.loudness)
+        let result = try await Self.export(package, options: options)
+        let report = try #require(result.files.last?.result.loudness)
 
         #expect(report.measured == nil)
         #expect(report.gain.dB == 0)
@@ -123,10 +127,10 @@ struct ExportPartsWriterTests {
 
     /// C8: a chapter at the millisecond of the range end has no file; it is a chapter of the part
     /// before it, at its own millisecond.
-    @Test func aDroppedChapterStaysInThePartBeforeIt() throws {
+    @Test func aDroppedChapterStaysInThePartBeforeIt() async throws {
         let package = try Self.package([("a", 0), ("z", 479_990)])
 
-        let result = try Self.export(package, options: Self.mp3)
+        let result = try await Self.export(package, options: Self.mp3)
 
         #expect(result.dropped.map(\.id) == [MarkerID("z")])
         #expect(result.files.count == 1)
@@ -139,14 +143,14 @@ struct ExportPartsWriterTests {
     }
 
     /// C5. Control: each part one frame late makes the join differ.
-    @Test func theWAV24PartsJoinToTheWholeExport() throws {
+    @Test func theWAV24PartsJoinToTheWholeExport() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
         let whole = package.folder.url.appending(path: "whole.wav")
         _ = try exportMix(
             package.session, source: ExportSource(range: 0..<480_000)!, options: Self.wav, to: whole,
             package: { package.url })
 
-        let result = try Self.export(package)
+        let result = try await Self.export(package)
 
         #expect(result.files.map(\.url) == Self.targets(package))
         let parts = try result.files.map { try ExportTests.read($0.url) }
@@ -159,7 +163,7 @@ struct ExportPartsWriterTests {
 
     /// Code gate 1 item 5: each part source keeps the range and the tracks of the set source, so the
     /// parts of a selection of track t1, which leaves out the t2 tone, join to its whole export.
-    @Test func eachPartKeepsTheTracksOfTheSource() throws {
+    @Test func eachPartKeepsTheTracksOfTheSource() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
         try package.addFile("f2", channels: [ExportTests.tone(frames: 480_000, rms: -12, sign: -1)])
         try package.addTrack("t2", clip: "c2", file: "f2", start: 0, offset: 0, length: 480_000)
@@ -167,7 +171,7 @@ struct ExportPartsWriterTests {
         let whole = package.folder.url.appending(path: "whole.wav")
         _ = try exportMix(package.session, source: source, options: Self.wav, to: whole, package: { package.url })
 
-        let result = try Self.export(package, range: source.range, tracks: source.tracks)
+        let result = try await Self.export(package, range: source.range, tracks: source.tracks)
 
         let parts = try result.files.map { try ExportTests.read($0.url) }
         #expect(parts.map(\.length) == [96_000, 192_000, 96_000])
@@ -179,20 +183,20 @@ struct ExportPartsWriterTests {
     }
 
     /// C9. Control: a check of each target inside the loop leaves part 1 on disk.
-    @Test func anExistingTargetRefusesTheSetBeforeAnyWrite() throws {
+    @Test func anExistingTargetRefusesTheSetBeforeAnyWrite() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
         let targets = Self.targets(package)
         try Data("old".utf8).write(to: targets[1])
         let before = try Self.listing(package)
 
-        #expect(throws: ExportPartsError.exists([targets[1]])) { try Self.export(package) }
+        await #expect(throws: ExportPartsError.exists([targets[1]])) { try await Self.export(package) }
 
         #expect(try Self.listing(package) == before)
         #expect(try Data(contentsOf: targets[1]) == Data("old".utf8))
     }
 
     /// C9, fix check: a confirmed item that another item took the place of refuses the set first.
-    @Test func aChangedConfirmedItemRefusesTheSetBeforeAnyWrite() throws {
+    @Test func aChangedConfirmedItemRefusesTheSetBeforeAnyWrite() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
         let targets = Self.targets(package)
         try Data("old".utf8).write(to: targets[2])
@@ -201,8 +205,8 @@ struct ExportPartsWriterTests {
         try Data("new".utf8).write(to: targets[2])
         let before = try Self.listing(package)
 
-        #expect(throws: ExportPartsError.exists([targets[2]])) {
-            try Self.export(package, replacing: [targets[2]: confirmed])
+        await #expect(throws: ExportPartsError.exists([targets[2]])) {
+            try await Self.export(package, replacing: [targets[2]: confirmed])
         }
 
         #expect(try Self.listing(package) == before)
@@ -210,20 +214,20 @@ struct ExportPartsWriterTests {
     }
 
     /// C9: `--replace` replaces each confirmed item.
-    @Test func aReplaceTakesOnlyTheConfirmedItems() throws {
+    @Test func aReplaceTakesOnlyTheConfirmedItems() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000)])
         let targets = Self.targets(package)
         try Data("old".utf8).write(to: targets[0])
         let confirmed = try #require(ConfirmedFile(at: targets[0]))
 
-        let result = try Self.export(package, replacing: [targets[0]: confirmed])
+        let result = try await Self.export(package, replacing: [targets[0]: confirmed])
 
         #expect(result.files.count == 2)
         #expect(try ExportTests.read(targets[0]).length == 144_000)
     }
 
     /// C4, H3. Control: `exportNameLimit` 1 byte higher fails at the `.tag.tmp` file.
-    @Test func aPartAtTheLongestNameExportsToM4A() throws {
+    @Test func aPartAtTheLongestNameExportsToM4A() async throws {
         let package = try Self.package([("A", 0)], frames: 48_000)
         var episode = Episode()
         episode.title = try EpisodeLine("Episode 12")
@@ -231,7 +235,7 @@ struct ExportPartsWriterTests {
         let prefix = String(repeating: "s", count: exportNameLimit - "-01-A.m4a".utf8.count)
         let options = ExportOptions(format: .aac(.k128), layout: .stereo, rate: .session)
 
-        let result = try Self.export(package, range: 0..<48_000, options: options, prefix: prefix)
+        let result = try await Self.export(package, range: 0..<48_000, options: options, prefix: prefix)
 
         let url = try #require(result.files.first?.url)
         #expect(exportNameLimit == 209)
@@ -240,12 +244,13 @@ struct ExportPartsWriterTests {
     }
 
     /// C11. Control: equal bands for each part give 0.67 at the end of part 2.
-    @Test func theProgressIsWeightedByFrames() throws {
+    @Test func theProgressIsWeightedByFrames() async throws {
         let package = try Self.package([("a", 0), ("b", 48_000), ("c", 96_000)])
-        var calls: [ExportPartsProgress] = []
+        let progress = OSAllocatedUnfairLock(initialState: [ExportPartsProgress]())
 
-        _ = try Self.export(package) { calls.append($0) }
+        _ = try await Self.export(package) { call in progress.withLock { $0.append(call) } }
 
+        let calls = progress.withLock { $0 }
         let third = try #require(calls.first { $0.number == 3 })
         #expect(abs(third.fraction - 0.2) <= 0.01)
         #expect(calls.count <= 104)
@@ -253,13 +258,14 @@ struct ExportPartsWriterTests {
     }
 
     /// C11, N5: a part under 1 % of the frames still reports its start.
-    @Test func eachPartStartReportsItsNumberAndName() throws {
+    @Test func eachPartStartReportsItsNumberAndName() async throws {
         let package = try Self.package([("a", 0), ("b", 240_000), ("c", 240_100)])
         let targets = Self.targets(package)
-        var calls: [ExportPartsProgress] = []
+        let progress = OSAllocatedUnfairLock(initialState: [ExportPartsProgress]())
 
-        _ = try Self.export(package) { calls.append($0) }
+        _ = try await Self.export(package) { call in progress.withLock { $0.append(call) } }
 
+        let calls = progress.withLock { $0 }
         #expect(calls.contains { $0.number == 2 && $0.count == 3 && $0.name == targets[1].lastPathComponent })
     }
 

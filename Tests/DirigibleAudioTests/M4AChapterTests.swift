@@ -38,9 +38,7 @@ struct M4AChapterTests {
     }
 
     /// Exports the markers and the episode with the package as AAC of the whole session. `images`
-    /// gives the marker of each ID its image. The export runs on a GCD
-    /// thread, as `Studio` runs it: the writer of the chapter copy does not finish while each
-    /// thread of the Swift concurrency pool waits (tests in parallel).
+    /// gives the marker of each ID its image.
     @discardableResult
     func export(
         _ markers: [Marker], episode: Episode = Episode(), package: MixPackage? = nil, from start: Frames = 0,
@@ -56,18 +54,11 @@ struct M4AChapterTests {
         }
         session.setEpisode(episode)
         let (target, sessionCopy) = (target ?? url, session)
-        let result = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(
-                    returning: Result { () throws(ExportError) in
-                        try exportMix(
-                            sessionCopy, source: ExportSource(range: start..<sessionCopy.end)!, options: options,
-                            to: target,
-                            replacing: replacing, package: { folder }, progress: progress, isCancelled: isCancelled)
-                    })
-            }
+        return try await onUtilityThread { () throws(ExportError) in
+            try exportMix(
+                sessionCopy, source: ExportSource(range: start..<sessionCopy.end)!, options: options, to: target,
+                replacing: replacing, package: { folder }, progress: progress, isCancelled: isCancelled)
         }
-        return try result.get()
     }
 
     static func groups(_ url: URL) async throws -> [Group] {

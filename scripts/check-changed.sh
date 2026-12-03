@@ -742,10 +742,7 @@ if [[ $mode == git && $push == 0 && -n "${FILTER:-}" && -z "$paths" ]]; then
     targets=test-filter
     echo "check-changed: no changed path; FILTER runs only the named tests" >&2
 fi
-# Before the push, the targets check and check-fast run the whole hook list. A run with no hooks pass
-# stamp of this tree runs it inside the push check, so the push check (BASE in the environment) stops
-# at once with the hooks pass command. With a stamp, it carries its date in the word
-# DIRIGIBLE_HOOKS_DATE: test-hooks.sh keys the pass with that date, also after midnight.
+# The hooks pass guard (header). This is the one copy of the hooks pass command.
 hooks_pass='WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1'
 hooks=""
 if [[ $mode == git && -n "$base" && ( " $targets " == *" check "* || " $targets " == *" check-fast "* ) ]]; then

@@ -37,8 +37,8 @@
 # none), else max(2400, 1.5 x the newest push-check hold of dirigible-build-holds.log in the git
 # common dir: the last line whose command has check-changed and BASE=, with no fifth column
 # limit, and whose hold x 1.5 is over 2400 s: a shorter hold (a refused call, a red gate, a
-# docs-only push check) gives no L over the floor, so it is no base). The script prints "test-shards: each shard has a limit of
-# <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
+# docs-only push check) gives no L over the floor, so it is no base). The script prints
+# "test-shards: each shard has a limit of <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
 # live child of this script. Each process below it that lives when the step ends then gets KILL.
 # A shard past L prints "test-shards: shard <n>: the test process ended before its report (over its
 # limit of <L> s)", and the run fails after the other shards end. A list past L prints

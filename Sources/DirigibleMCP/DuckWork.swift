@@ -142,21 +142,11 @@ package struct DuckWork: Sendable {
     /// The job of a tool call on the files, under the package lock. A duck that changes no point
     /// writes nothing.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        do throws(EditFailure<DuckFailure>) {
-            let result = try editPackageCore(
-                package, ripple: false, touchesClips: true, writeUnchanged: false, log: control.log
-            ) {
-                session, _ throws(DuckFailure) in
-                try run(
-                    &session, package: package, progress: { control.report($0) },
-                    isCancelled: { control.isCancelled() })
-            }
-            return (result.lines + [result.report]).joined(separator: "\n")
-        } catch .body(.cancelled) {
-            // A cancelled call gets no answer, so no one reads this text.
-            throw ToolError(cancelledMessage)
-        } catch {
-            throw ToolError(error.message(package: path))
+        let result = try runFileEdit(package, path: path, control: control) { session, _ throws(DuckFailure) in
+            try run(
+                &session, package: package, progress: { control.report($0) },
+                isCancelled: { control.isCancelled() })
         }
+        return (result.lines + [result.report]).joined(separator: "\n")
     }
 }

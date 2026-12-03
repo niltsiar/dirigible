@@ -64,7 +64,9 @@ struct MCPLevelOverTimeTests {
                 try work.run(package.url, path: package.path, control: control(stopAt: stop, polls: polls))
             }
 
-            #expect(thrown?.message == cancelledMessage, "stop \(stop): \(String(describing: thrown))")
+            #expect(
+                thrown?.message == "the level over time was cancelled.",
+                "stop \(stop): \(String(describing: thrown))")
             #expect(polls.withLock { $0 } == stop, "stop \(stop): the cancel came at another poll")
             #expect(try package.xml() == before, "stop \(stop): a cancelled ride changed session.xml")
         }

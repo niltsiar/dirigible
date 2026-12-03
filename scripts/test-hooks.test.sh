@@ -7,7 +7,9 @@
 # (C6), and HOOK_CASES: no stamp and no reuse, and an exit 1 with a push check or a hooks pass (C10),
 # and a hook test that runs bash on /bin/bash whatever bash the PATH holds first, and the label
 # guardrails-rules that a narrow HOOK_CASES run gets after a change of the hook, and a test whose
-# output has a line that ends in ": command not found" failing.
+# output has a line that ends in ": command not found" failing, and the file record of a passed test:
+# a whole run reuses each file that passed on the same file key today (C12), and no stale or partial
+# record is reused (C13).
 # Each case uses a stub repo whose two stub tests append their name to a log, fake swift,
 # xcodebuild, jq, sw_vers, and date on PATH, and its own TMPDIR. Run by `make test-hooks`.
 set -uo pipefail
@@ -83,6 +85,11 @@ run_with() {
 ran() { if [[ -f "$tmp/log" ]]; then wc -l < "$tmp/log" | tr -d ' '; else echo 0; fi; }
 stamps() { if [[ -f "$stamp" ]]; then wc -l < "$stamp" | tr -d ' '; else echo 0; fi; }
 out() { tr '\n' '|' < "$tmp/out"; }
+# stamped [VAR=value]...: scripts/test-hooks.sh --stamped, with the environment words given.
+stamped() {
+    (cd "$repo" && env -u DIRIGIBLE_FULL_SUITE "$@" TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" scripts/test-hooks.sh --stamped) > "$tmp/out" 2>&1
+    code=$?
+}
 
 # C1: the second run with the same key prints the reuse line and runs no stub test.
 new_repo
@@ -272,14 +279,71 @@ expect_rerun '(g) another tool version' change_swift
 expect_rerun '(g) another jq version' change_jq
 expect_rerun '(h) another date' change_date
 
-# C2 (i): a pass of a subset of the list writes no stamp, and the next full run runs each test.
+# C2 (i): a pass of a subset of the list writes no stamp. The next full run reuses the file that
+# passed, runs the others, and writes the stamp (C12).
 new_repo
 run HOOK_TESTS=t/a.test.sh
 [[ $code -eq 0 && $(ran) -eq 1 && $(stamps) -eq 0 ]] && grep -q '^test-hooks: no stamp (the list is not HOOK_TESTS of the Makefile)$' "$tmp/out" \
     || fail "(i) a subset pass: code $code, ran $(ran), stamps $(stamps): $(out)"
 run
+[[ $code -eq 0 && $(ran) -eq 2 && $(stamps) -eq 1 && "$(tr '\n' ' ' < "$tmp/log")" == 'a b ' ]] \
+    && grep -qx 'test-hooks: reuse t/a.test.sh' "$tmp/out" && ! grep -qE '^test-hooks: reuse [0-9a-f]{64}$' "$tmp/out" \
+    || fail "(i) the full run after a subset pass did not reuse a and run b: code $code, ran $(ran), stamps $(stamps): $(out)"
+stamped
+[[ $code -eq 0 ]] || fail "(i) --stamped after the full run: code $code: $(out)"
+
+# C12: subset passes of a and then of b leave no stamp, and the next whole run runs no stub test and
+# writes the stamp.
+new_repo
+run HOOK_TESTS=t/a.test.sh
+run HOOK_TESTS=t/b.test.sh
+stamped
+[[ $code -eq 1 && $(stamps) -eq 0 && $(ran) -eq 2 ]] || fail "(C12) two subset passes: --stamped code $code, stamps $(stamps), ran $(ran): $(out)"
+run
+[[ $code -eq 0 && $(ran) -eq 2 && $(stamps) -eq 1 ]] && grep -qx 'test-hooks: reuse t/a.test.sh' "$tmp/out" \
+    && grep -qx 'test-hooks: reuse t/b.test.sh' "$tmp/out" && grep -qE '^test-hooks: wrote [0-9a-f]{64}$' "$tmp/out" \
+    || fail "(C12) the whole run after two subset passes: code $code, ran $(ran), stamps $(stamps): $(out)"
+stamped
+[[ $code -eq 0 ]] || fail "(C12) --stamped after the whole run: code $code: $(out)"
+
+# C13: no stale or partial record is reused. After a subset pass of a, a committed edit of a and
+# another date each make the whole run run a and b.
+new_repo
+run HOOK_TESTS=t/a.test.sh
+change_test
+run
 [[ $code -eq 0 && $(ran) -eq 3 ]] && ! grep -q reuse "$tmp/out" \
-    || fail "(i) the full run after a subset pass did not run each stub: code $code, ran $(ran): $(out)"
+    || fail "(C13) a committed edit of a after its pass: code $code, ran $(ran): $(out)"
+new_repo
+run HOOK_TESTS=t/a.test.sh
+change_date
+run
+[[ $code -eq 0 && $(ran) -eq 3 ]] && ! grep -q reuse "$tmp/out" \
+    || fail "(C13) another date after a pass of a: code $code, ran $(ran): $(out)"
+# A failed test, a HOOK_CASES run, and a make -n run record no pass: the whole run after each runs
+# each test.
+new_repo
+printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\n[[ ! -e "$HOOKS_LOG.red" ]]\n' > "$repo/t/a.test.sh"
+commit red-when-marked
+: > "$tmp/log.red"
+run HOOK_TESTS=t/a.test.sh
+[[ $code -ne 0 && $(ran) -eq 1 ]] || fail "(C13) a failed subset run: code $code, ran $(ran): $(out)"
+rm -f "$tmp/log.red"
+run
+[[ $code -eq 0 && $(ran) -eq 3 ]] && ! grep -q reuse "$tmp/out" \
+    || fail "(C13) the whole run after a failed test: code $code, ran $(ran): $(out)"
+new_repo
+run_with DIRIGIBLE_FULL_SUITE=1 HOOK_CASES=agent-clock --
+[[ $code -eq 0 && $(ran) -eq 2 ]] || fail "(C13) the HOOK_CASES run: code $code, ran $(ran): $(out)"
+run
+[[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q reuse "$tmp/out" \
+    || fail "(C13) the whole run after a HOOK_CASES run: code $code, ran $(ran): $(out)"
+new_repo
+(cd "$repo" && MAKEFLAGS=n TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" scripts/test-hooks.sh t/a.test.sh t/b.test.sh) > "$tmp/out" 2>&1
+[[ $(ran) -eq 2 ]] || fail "(C13) the make -n run: ran $(ran): $(out)"
+run
+[[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q reuse "$tmp/out" \
+    || fail "(C13) the whole run after a make -n run: code $code, ran $(ran): $(out)"
 
 # C2 (j): an argument with commas gives one test for each part. A list of two tests of three runs those
 # two and writes no stamp. Make takes the whole word as one value of HOOK_TESTS.
@@ -764,11 +828,7 @@ run_with "${locked[@]}" HOOK_JOBS=2 --
     || fail "(jobs status) an empty status file passed: code $code, stamps $(stamps): $(out)"
 
 # --stamped: report whether a pass stamp matches the key of the work tree. It needs no switch, runs
-# no test, and writes no stamp. stamped [VAR=value]...: the call, with the environment words given.
-stamped() {
-    (cd "$repo" && env -u DIRIGIBLE_FULL_SUITE "$@" TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" scripts/test-hooks.sh --stamped) > "$tmp/out" 2>&1
-    code=$?
-}
+# no test, and writes no stamp (stamped is defined with the helpers above).
 # expect_stamped <label> <exit code> <output pattern> [VAR=value]...: a call, then its asserts. No
 # call runs a stub test or changes the stamp file.
 expect_stamped() {

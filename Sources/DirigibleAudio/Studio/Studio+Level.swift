@@ -19,8 +19,10 @@ extension Studio {
             apply: { session, read in (read.0, (report: LevelReport(read.1, before: session), levels: read.1)) })
     }
 
-    /// The body of a read job. A running play stops first, as at a take start. `read` runs on a
-    /// utility GCD thread, not on the Swift concurrency pool, on the session of the turn, while
+    /// The body of a read job (decisions 0031, 0049, 0060, 0066, and 0076). A running play stops
+    /// first, as at a take start. `read` runs on a utility GCD thread,
+    /// not on the Swift concurrency pool, on the session of the turn. The read blocks its thread, so
+    /// it must not hold a thread of the concurrency pool (decisions 0019 and 0062). While it runs,
     /// `job` holds the transport and every other entry point throws `.busy`; `apply` makes the new
     /// session and the value on the main actor. A change saves `session.xml` and records one undo
     /// entry with `agent` in the same turn, so a Quit right after it keeps the change. A job that
@@ -85,8 +87,8 @@ extension Studio {
         return try result.get()
     }
 
-    /// Sets the flag of the running read job, with no wait. Its read ends at its next block, and
-    /// the job saves nothing.
+    /// Sets the flag of the running read job (decisions 0049, 0060, 0066, and 0076), with no wait.
+    /// Its read ends at its next block, and the job saves nothing.
     public func cancelReadJob() { readJobFlags?.cancel(yielding: false) }
 }
 

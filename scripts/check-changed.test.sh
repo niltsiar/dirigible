@@ -23,6 +23,10 @@
 # cases, and exit 3 for a FILTER that leaves out one of the names.
 # Check the READERS word of a doc or script that a Swift test reads (the suites, test, test-app, and
 # test-dmg), through make too, and that the check-docs scripts need no hook test.
+# Check the hooks pass guard: a push check (BASE in the environment) with the target check or
+# check-fast exits 1 with the hooks pass command when no stamp matches (a stub test-hooks.sh), keeps
+# the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does, and does nothing with no BASE or
+# for docs targets; through make, the refusal runs no target and writes no stamp.
 # Check the mode --overlap: the shared Sources/ and Tests/ files of the base, the other worktrees, and
 # the open PRs (a fake gh), the notes for a failed or silent gh, and the usage exit. Check that
 # .sourcekit-lsp/config.json (or the file that LSP_CONFIG names) sets backgroundIndexing to false.
@@ -59,8 +63,9 @@ expect() {
   got="$(cd "$e" && "$script" --paths "$@" | norev)" || { fail "$name: exit $?"; return; }
   [[ "$got" == "$want" ]] || fail "$name: got [$got], want [$want]"
 }
-# The cases of the three lines read output with no review line; the review cases below read that line only.
-norev() { sed '/^review: /d'; }
+# The cases of the three lines read output with no review and no hooks line; the review cases and the
+# hooks pass guard cases below read those lines only.
+norev() { sed -e '/^review: /d' -e '/^hooks: /d'; }
 out() { printf 'classes: %s\ntargets: %s\nrisk: %s' "$1" "$2" "$3"; }
 # The word of a local check-fast with no HOOK_TESTS word: test-hooks.sh runs the whole list for it.
 all_hooks=' DIRIGIBLE_HOOKS_ALL=1'
@@ -1576,6 +1581,74 @@ PATH="$tmp/bin:$PATH" make_case 'make check-changed with a FILTER and a doc that
 [[ "$output" == *"targets: check-docs test-filter READERS=ATests,BTests"* ]] || fail "make check-changed with FILTER and readers: no READERS word: $output"
 [[ "$(cat "$tmp/swift.log")" == "swift test --skip AppBundleTests --skip DiskImageTests --skip DirigibleCLITests --filter CTests --filter ATests --filter BTests" ]] ||
   fail "make check-changed with FILTER and readers: swift calls: $(cat "$tmp/swift.log")"
+
+# The hooks pass guard. A push check (BASE in the environment) whose targets have check or check-fast
+# stops with exit 1 when scripts/test-hooks.sh --stamped finds no pass stamp, and carries the date of
+# that check in the word DIRIGIBLE_HOOKS_DATE when it finds one. The stub test-hooks.sh logs its
+# arguments and that date, and exits FAKE_STAMP. guard_repo <path>: a branch off main with a commit of <path>.
+hooks_cmd='WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1'
+guard_repo() {
+  make_repo
+  printf '#!/bin/bash\necho "args: $*" >> "$STUB_LOG"\necho "date: ${DIRIGIBLE_HOOKS_DATE-unset}" >> "$STUB_LOG"\nexit "${FAKE_STAMP:-1}"\n' > "$tmp/r/scripts/test-hooks.sh"
+  chmod +x "$tmp/r/scripts/test-hooks.sh"
+  g add -A
+  g commit -q -m stub-hooks
+  g switch -q -c feat/guard
+  put "$1" x
+  export STUB_LOG="$tmp/stub.log"
+  rm -f "$STUB_LOG"
+}
+# guard_run <env word>...: scripts/check-changed.sh main in the fixture; stdout to $tmp/guard.out, stderr to
+# $tmp/guard.err, the exit code in $code.
+guard_run() {
+  (cd "$tmp/r" && env "$@" scripts/check-changed.sh main > "$tmp/guard.out" 2> "$tmp/guard.err")
+  code=$?
+}
+for case_ in 'check:Sources/DirigibleApp/X.swift' 'check-fast:scripts/x.sh'; do
+  word="${case_%%:*}" path="${case_#*:}"
+  guard_repo "$path"
+  guard_run BASE=main FAKE_STAMP=1
+  [[ $code -eq 1 ]] && ! grep -q '^targets:' "$tmp/guard.out" || fail "guard $word, no stamp: want exit 1 and no targets line, got $code: $(cat "$tmp/guard.out")"
+  [[ "$(cat "$tmp/guard.err")" == *"the push targets $word "*"no hooks pass stamp"*"$hooks_cmd"* ]] || fail "guard $word, no stamp: stderr: $(cat "$tmp/guard.err")"
+  [[ "$(cat "$STUB_LOG" 2> /dev/null)" == "args: --stamped"$'\n'"date: $(date +%F)" ]] || fail "guard $word, no stamp: stub log: $(cat "$STUB_LOG" 2>&1)"
+  # A stamp that matches: exit 0, and the targets line ends with the date word of the stub call.
+  guard_repo "$path"
+  guard_run BASE=main FAKE_STAMP=0
+  stub_date="$(sed -n 's/^date: //p' "$STUB_LOG" 2> /dev/null)"
+  targets_line="$(sed -n 's/^targets: //p' "$tmp/guard.out")"
+  [[ $code -eq 0 && -n $stub_date && "$targets_line" == "$word"* && "$targets_line" == *" DIRIGIBLE_HOOKS_DATE=$stub_date" ]] \
+    || fail "guard $word, a stamp: want the date word of [$stub_date], got $code: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
+  grep -qxF "hooks: $hooks_cmd" "$tmp/guard.out" || fail "guard $word, a stamp: no hooks line: $(cat "$tmp/guard.out")"
+  # No BASE in the environment (a read of the targets): the hooks line, no date word, no stub call.
+  guard_repo "$path"
+  guard_run FAKE_STAMP=1
+  targets_line="$(sed -n 's/^targets: //p' "$tmp/guard.out")"
+  [[ $code -eq 0 && "$targets_line" == "$word"* && "$targets_line" != *DIRIGIBLE_HOOKS_DATE* && ! -e $STUB_LOG ]] \
+    || fail "guard $word, no BASE: got $code, stub log [$(cat "$STUB_LOG" 2>&1)]: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
+  grep -qxF "hooks: $hooks_cmd" "$tmp/guard.out" || fail "guard $word, no BASE: no hooks line: $(cat "$tmp/guard.out")"
+done
+# A docs path (check-docs): no hooks line and no stub call, with BASE set.
+guard_repo docs/b.md
+guard_run BASE=main FAKE_STAMP=1
+[[ $code -eq 0 && "$(sed -n 's/^targets: //p' "$tmp/guard.out")" == check-docs && ! -e $STUB_LOG ]] && ! grep -q '^hooks:' "$tmp/guard.out" \
+  || fail "guard docs: got $code, stub log [$(cat "$STUB_LOG" 2>&1)]: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
+[[ $(grep -cF 'make test-hooks DIRIGIBLE_HOOKS_ALL=1' "$script") -eq 1 ]] || fail 'check-changed.sh does not hold the hooks pass command exactly once'
+# Through make: the refusal is a failure of the recipe, before the line "check-changed: commit" and
+# before run-checks.sh. A stamp lets the recipe run, and run-checks.sh gets the date word.
+guard_make() { # <FAKE_STAMP>
+  guard_repo scripts/x.sh
+  printf '#!/bin/bash\necho "$*" >> "$STUB_LOG.run"\nexit 0\n' > "$tmp/r/scripts/run-checks.sh"
+  g commit -q -am stub-run-checks
+  rm -f "$STUB_LOG.run"
+  output="$(FAKE_STAMP=$1 make -s -C "$tmp/r" check-changed BASE=main 2>&1)"
+  code=$?
+}
+guard_make 1
+[[ $code -eq 2 && "$output" == *"$hooks_cmd"* && "$output" != *'check-changed: commit'* && ! -e "$STUB_LOG.run" && "$(stamp_read)" == 'no stamp' ]] \
+  || fail "make check-changed with no hooks stamp: got $code, run-checks [$(cat "$STUB_LOG.run" 2>&1)], stamp [$(stamp_read)]: $output"
+guard_make 0
+[[ $code -eq 0 && "$(cat "$STUB_LOG.run" 2>&1)" =~ DIRIGIBLE_HOOKS_DATE=[0-9]{4}-[0-9]{2}-[0-9]{2} ]] \
+  || fail "make check-changed with a hooks stamp: got $code, run-checks [$(cat "$STUB_LOG.run" 2>&1)]: $output"
 
 [[ $failures -eq 0 ]] && echo "check-changed tests: all passed"
 exit $((failures > 0))

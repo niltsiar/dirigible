@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the hook and script tests of make test-hooks, and reuses a pass with the same input key.
 # Usage: scripts/test-hooks.sh <test script>...
+#        scripts/test-hooks.sh --stamped
 #   Only the test-hooks recipe of the Makefile calls it, with the HOOK_TESTS list. An argument can
 #   hold several tests joined with commas: scripts/check-changed.sh gives make one HOOK_TESTS word
 #   for the tests of the changed paths, and make passes that word as one argument. Each part is a
@@ -14,6 +15,11 @@
 #   starts with WITH_LOCK_ or DIRIGIBLE_ (make and the caller put them in the environment of each
 #   recipe), so no hook test reads the context of its caller. PATH and HOME stay, and so does
 #   HOOK_CASES (below). A test that needs one of them sets it itself.
+# --stamped (the only argument) asks whether a pass stamp matches the work tree, and runs no test. The
+#   list is the HOOK_TESTS list of the Makefile in the work tree. The call needs no switch, skips the
+#   job count, and computes the key and the reason of a run with the same code. It prints
+#   "test-hooks: stamp <key>" and exits 0 for a match with no reason, else prints "test-hooks: no
+#   stamp for <key>" or "test-hooks: no stamp (<reason>)" and exits 1. It writes no stamp.
 # Jobs: while the caller holds the build lock (DIRIGIBLE_BUILD_LOCK equals the pid in the lock
 #   folder of the git common dir), or runs the lock-free hooks pass of scripts/with-lock.sh
 #   (DIRIGIBLE_HOOKS_PASS names a file of dirigible-lock-free/ in the git common dir whose line 3 is
@@ -31,7 +37,9 @@
 #   <test> ran" and the last 20 lines of the log of each running test, and stops each of them.
 # The key is the tree of the work tree with no Sources/, Tests/, docs/, or README.md, plus the
 # existence of each floor path of scripts/check-changed.sh --floor, the sorted test list, the tool
-# versions, and the date: a pass is good for one day. The tests run `bash` as /bin/bash (a link first
+# versions, and the date: a pass is good for one day. With --stamped or DIRIGIBLE_PUSH_CHECK=1, the
+# date is DIRIGIBLE_HOOKS_DATE (YYYY-MM-DD, else exit 2) when it is set, so a push check that
+# crosses midnight keeps the date that scripts/check-changed.sh checked. The tests run `bash` as /bin/bash (a link first
 # on their PATH), so the key holds no bash version. The tree is HEAD with the changes of a dirty
 # tree and its untracked files that no ignore rule hides: git add -A on a copy of the real index
 # makes it, so the real index stays as it is. The script computes the key once, before the tests.
@@ -60,11 +68,26 @@
 # it exits 0. The summary names the test and the first such line.
 # scripts/test-hooks.test.sh tests it.
 set -uo pipefail
+stamped=no
+if [[ ${1:-} == --stamped ]]; then
+    [[ $# -eq 1 ]] || { echo "test-hooks: --stamped takes no other argument" >&2; exit 2; }
+    stamped=yes
+    shift
+    # A query takes no job count: the lock and the job variables of the caller do not matter.
+    unset HOOK_JOBS HOOK_JOBS_PROBE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_HOOKS_PASS
+fi
 cd "$(git rev-parse --show-toplevel)" || exit 1
 common="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
 stamp="$common/dirigible-hooks-stamp"
 sha="$(git rev-parse HEAD)" || exit 1
 today="$(date +%F)"
+if [[ -n ${DIRIGIBLE_HOOKS_DATE:-} && ( $stamped == yes || ${DIRIGIBLE_PUSH_CHECK:-} == 1 ) ]]; then
+    [[ $DIRIGIBLE_HOOKS_DATE =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+        echo "test-hooks: DIRIGIBLE_HOOKS_DATE must be YYYY-MM-DD, not '$DIRIGIBLE_HOOKS_DATE'" >&2
+        exit 2
+    }
+    today="$DIRIGIBLE_HOOKS_DATE"
+fi
 # A killed run (no trap) leaves its key tree: remove each one over one hour old, unless the pid in
 # its pid file is alive. A serial pass takes about 47 min on an 8-core Mac, longer under load.
 while IFS= read -r old; do
@@ -101,14 +124,14 @@ elif [[ -n ${HOOK_JOBS+x} && $HOOK_JOBS -gt 1 ]]; then
     echo "test-hooks: HOOK_JOBS=$HOOK_JOBS needs the build lock; 1 job"
 fi
 
-if [[ -n ${HOOK_CASES:-} && ( ${DIRIGIBLE_PUSH_CHECK:-} == 1 || ${DIRIGIBLE_HOOKS_ALL:-} == 1 ) ]]; then
+if [[ $stamped == no && -n ${HOOK_CASES:-} && ( ${DIRIGIBLE_PUSH_CHECK:-} == 1 || ${DIRIGIBLE_HOOKS_ALL:-} == 1 ) ]]; then
     echo "test-hooks: HOOK_CASES is set, and a push check or a hooks pass runs every hook case. Unset HOOK_CASES." >&2
     exit 1
 fi
 
 # A narrow run must still run the case block that the hook change can break: the block that tests
 # the rules that use lock-words.sh. A pattern that already matches the label is left as it is.
-if [[ -n ${HOOK_CASES:-} ]]; then
+if [[ $stamped == no && -n ${HOOK_CASES:-} ]]; then
     cases_pattern="^(${HOOK_CASES})\$"
     if ! [[ guardrails-rules =~ $cases_pattern ]]; then
         add_label=no
@@ -140,10 +163,11 @@ hook_list() { awk '/^HOOK_TESTS *=/ { on = 1 } on { print; if (!/\\$/) exit }' \
     | sed 's/^HOOK_TESTS *=//; s/\\$//' | tr -s ' \t' '\n' | grep . | sort; }
 listed="$(git show "$sha:Makefile" | hook_list)"
 current="$(hook_list < Makefile)"
+[[ $stamped == no ]] || set -- $current
 given="$(printf '%s\n' "$@" | sort)"
 whole=no
 [[ $given == "$listed" ]] && whole=yes
-if [[ $given == "$listed" || $given == "$current" ]] \
+if [[ $stamped == no && ( $given == "$listed" || $given == "$current" ) ]] \
     && [[ ${DIRIGIBLE_PUSH_CHECK:-} != 1 && ${DIRIGIBLE_FULL_SUITE:-} != 1 && ${DIRIGIBLE_HOOKS_ALL:-} != 1 ]]; then
     echo "test-hooks: the whole HOOK_TESTS list runs only in the push check. Run make check-changed: it runs the hook tests of the changed paths. A person who needs the whole list sets DIRIGIBLE_FULL_SUITE=1." >&2
     exit 1
@@ -181,6 +205,12 @@ key="$({
     done
     echo "$today"
 } | shasum -a 256 | cut -c1-64)"
+if [[ $stamped == yes ]]; then
+    if [[ -n $reason ]]; then echo "test-hooks: no stamp ($reason)"; exit 1; fi
+    if grep -q "^$key " "$stamp" 2>/dev/null; then echo "test-hooks: stamp $key"; exit 0; fi
+    echo "test-hooks: no stamp for $key"
+    exit 1
+fi
 if [[ -z $reason ]] && grep -q "^$key " "$stamp" 2>/dev/null; then
     echo "test-hooks: reuse $key"
     exit 0

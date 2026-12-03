@@ -763,5 +763,59 @@ run_with "${locked[@]}" HOOK_JOBS=2 --
 [[ $code -ne 0 && $(stamps) -eq 0 ]] && grep -qx 'test-hooks: 1 of 2 failed: t/a.test.sh' "$tmp/out" \
     || fail "(jobs status) an empty status file passed: code $code, stamps $(stamps): $(out)"
 
+# --stamped: report whether a pass stamp matches the key of the work tree. It needs no switch, runs
+# no test, and writes no stamp. stamped [VAR=value]...: the call, with the environment words given.
+stamped() {
+    (cd "$repo" && env -u DIRIGIBLE_FULL_SUITE "$@" TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" scripts/test-hooks.sh --stamped) > "$tmp/out" 2>&1
+    code=$?
+}
+# expect_stamped <label> <exit code> <output pattern> [VAR=value]...: a call, then its asserts. No
+# call runs a stub test or changes the stamp file.
+expect_stamped() {
+    local label=$1 want=$2 pattern=$3 ran_before stamps_before
+    shift 3
+    ran_before="$(ran)" stamps_before="$(stamps)"
+    stamped "$@"
+    [[ $code -eq $want ]] && grep -qE "$pattern" "$tmp/out" && [[ $(ran) -eq $ran_before && $(stamps) -eq $stamps_before ]] \
+        || fail "(stamped) $label: want exit $want and /$pattern/, got code $code, ran $ran_before then $(ran), stamps $stamps_before then $(stamps): $(out)"
+}
+new_repo
+expect_stamped 'no pass yet' 1 '^test-hooks: no stamp'
+run
+[[ $code -eq 0 && $(ran) -eq 2 && $(stamps) -eq 1 ]] || fail "(stamped) the pass: code $code, ran $(ran), stamps $(stamps): $(out)"
+expect_stamped 'after a pass' 0 '^test-hooks: stamp [0-9a-f]{64}$'
+[[ "$(sed -n 's/^test-hooks: stamp //p' "$tmp/out")" == "$(cut -d' ' -f1 "$stamp")" ]] \
+    || fail "(stamped) the key of --stamped is not the key of the pass: $(out)"
+expect_stamped 'the next day' 1 '^test-hooks: no stamp' FAKE_DATE=2026-10-13
+expect_stamped 'the next day, the carried date of the pass' 0 '^test-hooks: stamp [0-9a-f]{64}$' FAKE_DATE=2026-10-13 DIRIGIBLE_HOOKS_DATE=2026-10-12
+expect_stamped 'a bad carried date' 2 'DIRIGIBLE_HOOKS_DATE' DIRIGIBLE_HOOKS_DATE=12-03
+expect_stamped 'HOOK_CASES set' 1 '^test-hooks: no stamp \(HOOK_CASES is set\)' HOOK_CASES=x
+(cd "$repo" && scripts/test-hooks.sh --stamped t/a.test.sh) > "$tmp/out" 2>&1
+code=$?
+[[ $code -eq 2 && $(ran) -eq 2 ]] || fail "(stamped) --stamped with another argument: code $code, ran $(ran): $(out)"
+echo y >> "$repo/docs/d.md"; commit docs-only
+expect_stamped 'a change of an excluded path' 0 '^test-hooks: stamp [0-9a-f]{64}$'
+change_test
+expect_stamped 'a change of a key path' 1 '^test-hooks: no stamp for [0-9a-f]{64}$'
+
+# C14: a push check that starts before midnight reuses the pass that its guard checked. The carried
+# date DIRIGIBLE_HOOKS_DATE is the date of the key; with no carried date, the clock decides.
+new_repo
+run
+run_with DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_DATE=2026-10-12 FAKE_DATE=2026-10-13 --
+[[ $code -eq 0 && $(ran) -eq 2 ]] && grep -qE '^test-hooks: reuse [0-9a-f]{64}$' "$tmp/out" \
+    || fail "(C14) a push check with the carried date of the pass did not reuse it: code $code, ran $(ran): $(out)"
+run_with DIRIGIBLE_PUSH_CHECK=1 FAKE_DATE=2026-10-13 --
+[[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q 'test-hooks: reuse' "$tmp/out" \
+    || fail "(C14) a push check with no carried date reused a pass of another day: code $code, ran $(ran): $(out)"
+run_with DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_DATE=12-03 --
+[[ $code -eq 2 && $(ran) -eq 4 ]] || fail "(C14) a push check with a bad carried date: code $code, ran $(ran): $(out)"
+# A run that is no push check and no query ignores the carried date.
+new_repo
+run
+run_with DIRIGIBLE_FULL_SUITE=1 DIRIGIBLE_HOOKS_DATE=2026-10-12 FAKE_DATE=2026-10-13 --
+[[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q 'test-hooks: reuse' "$tmp/out" \
+    || fail "(C14) a person's run took the carried date: code $code, ran $(ran): $(out)"
+
 [[ $failures -eq 0 ]] || { echo "$failures failure(s)"; exit 1; }
 echo "test-hooks.test.sh: all passed"

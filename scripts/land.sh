@@ -27,8 +27,8 @@
 # and the lead runs the push check only after the exit 0 of that pass (the push check refuses with
 # no hooks pass stamp). The branch stays rebased, so the lead runs those lines as their own
 # background steps (the push check stamps the rebased HEAD), then runs land.sh again with the
-# same arguments; the second call
-# reads that stamp before its rebase and reuses it, or runs the delta when origin/main moved again.
+# same arguments; the second call reads that stamp before its rebase and reuses it, or runs the
+# delta when origin/main moved again.
 # The delta runs through run-checks.sh with the risk of origin/main. A land that stops keeps its stamp commit in the file
 # dirigible-land-stamp-<branch with / as -> of the common git dir, until the merge. It prints the
 # stamp line.

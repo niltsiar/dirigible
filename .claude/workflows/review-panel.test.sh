@@ -17,6 +17,7 @@ const FIVE = ['context-engineering', 'prompt-engineering', 'harness-engineering'
 const PATHS = ['AGENTS.md', '.claude/skills', '.claude/agents', 'docs/workflow']
 let failures = 0
 const fail = msg => { console.log(`FAIL: ${msg}`); failures++ }
+let agentCalls = 0
 
 // The stub agent returns the file list for the diff scope step (label 'scope'), the findings of
 // `found[lens]` (none by default) with one checked entry for each lens, and a skeptic verdict that
@@ -24,6 +25,7 @@ const fail = msg => { console.log(`FAIL: ${msg}`); failures++ }
 async function run(args, files = ['a.sh'], found = {}, typedFails = false) {
   const prompts = [], labels = [], options = [], logs = []
   const agent = async (prompt, opts) => {
+    agentCalls++
     prompts.push(prompt)
     labels.push(opts.label)
     options.push(opts)
@@ -223,8 +225,19 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
   await expectKeys('a diff-only lens at the plan gate', { target: 'plan', lenses: ['code-quality', 'premortem'] }, ['premortem'])
   await expectThrow('only a diff-only lens at the plan gate', { target: 'plan', lenses: ['code-quality'] }, /no lens/)
   await expectKeys('a doc lens at the plan gate', { target: 'plan', lenses: ['harness-engineering'] }, ['harness-engineering'])
-  await expectKeys('an unknown key', { target: 'diff', lenses: ['premortem', 'nope'] }, ['premortem'], ['nope'])
-  await expectThrow('only an unknown key', { target: 'diff', lenses: ['nope'] }, /no lens/)
+  // An unknown key throws before any agent call. An agent name is the usual mistake: the message
+  // lists the valid keys as whole items.
+  agentCalls = 0
+  try {
+    await run({ target: 'diff', lenses: ['premortem', 'architecture-reviewer'] })
+    fail('an agent name as a lens key: did not throw')
+  } catch (error) {
+    if (!/Unknown lens keys: architecture-reviewer\./.test(error.message)) fail(`an agent name as a lens key: threw [${error.message}], want Unknown lens keys: architecture-reviewer.`)
+    const listed = (error.message.split('not agent names:')[1] || '').split('.')[0].split(',').map(k => k.trim())
+    if (!listed.includes('architecture')) fail(`an agent name as a lens key: the message lists [${listed}], want architecture as a whole item`)
+    if (agentCalls !== 0) fail(`an agent name as a lens key: ${agentCalls} agent calls, want 0`)
+  }
+  await expectThrow('only an unknown key', { target: 'diff', lenses: ['nope'] }, /Unknown lens keys: nope/)
   await expectThrow('an empty lens list', { target: 'diff', lenses: [] }, /no lens/)
   await expectThrow('a paths scope with no changed file', { target: 'diff', paths: ['no/such/path'] }, /no changed file/, [])
   // A plan gate takes the paths of the doc lenses (interrogate Step 3), runs, and logs that it ignores

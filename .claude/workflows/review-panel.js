@@ -1,7 +1,7 @@
 export const meta = {
   name: 'review-panel',
   description: 'Lens review panel (premortem, devils advocate, architecture, code quality, or a chosen lens list) on a plan or diff, with a skeptic check per lens',
-  whenToUse: 'Plan gate and code gate of the deliver skill. Args: { target: "plan" | "diff", intent: string, scope: string (plan path, or base ref such as main), round?: number (default 1), maxRounds?: number (default 2), prior?: string[] (verdict files of earlier rounds of this gate; none at round 1), settled?: string[] (choices the user asked for or the run already accepted; reviewers do not attack them), risk?: "yes" | "no" (the plan risk at a plan gate; at a code gate, the higher of the plan risk and the risk: line of scripts/check-changed.sh origin/main; yes runs each lens at effort high, except in a convergence round, which runs each lens at medium), ledger?: string (path of the decisions.tsv of the run; skeptics uphold a finding whose failure it records; with worktree, ledger, prior, and a plan scope are absolute), lenses?: string[] (lens keys that replace the default lenses of the target; a lens outside its gates is dropped; the five doc lenses context-engineering, prompt-engineering, harness-engineering, eval-engineering, compound-engineering, and code-quality run only this way), paths?: string[] (limit the diff to these paths; the workflow stops when no changed file matches; a plan gate logs and ignores them), worktree?: string (the absolute path of the worktree that holds the branch: git runs with -C and files are read there; a diff with no changed file stops the workflow) }. Round 1 is open and refuses a prior; each other round only checks that earlier fixes converged.',
+  whenToUse: 'Plan gate and code gate of the deliver skill. Args: { target: "plan" | "diff", intent: string, scope: string (plan path, or base ref such as main), round?: number (default 1), maxRounds?: number (default 2), prior?: string[] (verdict files of earlier rounds of this gate; none at round 1), settled?: string[] (choices the user asked for or the run already accepted; reviewers do not attack them), risk?: "yes" | "no" (the plan risk at a plan gate; at a code gate, the higher of the plan risk and the risk: line of scripts/check-changed.sh origin/main; yes runs each lens at effort high, except in a convergence round, which runs each lens at medium), ledger?: string (path of the decisions.tsv of the run; skeptics uphold a finding whose failure it records; with worktree, ledger, prior, and a plan scope are absolute), lenses?: string[] (lens keys that replace the default lenses of the target; a lens outside its gates is dropped; an unknown key throws; the five doc lenses context-engineering, prompt-engineering, harness-engineering, eval-engineering, compound-engineering, and code-quality run only this way), paths?: string[] (limit the diff to these paths; the workflow stops when no changed file matches; a plan gate logs and ignores them), worktree?: string (the absolute path of the worktree that holds the branch: git runs with -C and files are read there; a diff with no changed file stops the workflow) }. Round 1 is open and refuses a prior; each other round only checks that earlier fixes converged.',
   phases: [
     { title: 'Review', detail: 'one reviewer agent per lens' },
     { title: 'Verify', detail: 'one skeptic per lens tries to refute its warning and critical findings' },
@@ -68,7 +68,7 @@ const LENSES = ALL_LENSES.filter(l => lenses ? lenses.includes(l.key) && atGate(
 const dropped = lenses ? ALL_LENSES.filter(l => lenses.includes(l.key) && !atGate(l)).map(l => l.key) : []
 if (dropped.length) log(`Lenses with no ${target} gate, dropped: ${dropped.join(', ')}.`)
 const unknown = lenses ? lenses.filter(k => !ALL_LENSES.some(l => l.key === k)) : []
-if (unknown.length) log(`Unknown lens keys: ${unknown.join(', ')}.`)
+if (unknown.length) throw new Error(`Unknown lens keys: ${unknown.join(', ')}. Pass lens keys, not agent names: ${ALL_LENSES.map(l => l.key).join(', ')}. The panel did not run.`)
 // An empty panel returns no findings, and that looks the same as a clean review.
 if (!LENSES.length) throw new Error(`The selection has no lens (lenses: ${JSON.stringify(lenses)}). The panel did not run.`)
 
@@ -222,7 +222,7 @@ const results = await pipeline(
 )
 
 const panel = results.filter(Boolean)
-const missing = [...unknown, ...LENSES.filter(l => !panel.some(p => p.lens === l.key)).map(l => l.key)]
+const missing = [...LENSES.filter(l => !panel.some(p => p.lens === l.key)).map(l => l.key)]
 if (missing.length) log(`NO RESULT from lenses: ${missing.join(', ')}. The panel is incomplete.`)
 log(panel.map(p => `${p.lens}: ${p.survived.length}/${p.raised} survived, ${p.nits.length} nits, ${(p.outOfScope || []).length} out of scope`).join(', '))
 const outOfScope = panel.flatMap(p => (p.outOfScope || []).map(f => ({ lens: p.lens, ...f })))

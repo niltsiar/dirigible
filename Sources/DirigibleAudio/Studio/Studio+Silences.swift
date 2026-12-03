@@ -76,7 +76,7 @@ private func sameFrames(_ a: Session, _ b: Session) -> Bool {
 }
 
 /// The two reads of `scanSilences` off the main actor, in the package that `lock` holds now.
-nonisolated func readSilences(
+nonisolated private func readSilences(
     _ tracks: Set<TrackID>?, of session: Session, lock: PackageLock, range: Range<Frames>?, threshold: Gain,
     minLength: Frames, progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<SilenceScan, StudioError> {

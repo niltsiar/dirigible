@@ -141,7 +141,7 @@ extension Studio {
 /// `work` on a utility GCD thread, as an export (decision 0019): a Swift task that a caller
 /// awaits takes the priority of that caller. On that thread `Task.isCancelled` is false, so a
 /// cancel of the job sets the flag that `work` reads.
-@concurrent nonisolated private func utilityRead<Value: Sendable>(
+@concurrent nonisolated func utilityRead<Value: Sendable>(
     _ work: @escaping @Sendable (_ isCancelled: @escaping @Sendable () -> Bool) -> Value
 ) async -> Value {
     let cancelled = OSAllocatedUnfairLock(initialState: false)

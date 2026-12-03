@@ -41,7 +41,7 @@ extension Studio {
 }
 
 /// `speechRuns` off the main actor, in the package that `lock` holds now.
-nonisolated func readSpeech(
+nonisolated private func readSpeech(
     _ speech: [TrackID], of session: Session, lock: PackageLock, scope: Range<Frames>, shape: DuckShape,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<(runs: [Range<Frames>], unread: [FileID]), StudioError> {

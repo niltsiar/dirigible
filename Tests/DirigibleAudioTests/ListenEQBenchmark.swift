@@ -13,7 +13,11 @@ struct ListenEQBenchmark {
     static let designBudget: Duration = .microseconds(1300)
     /// The gate of the cascade loop before the push runs it, under the push budget of 1 ms p99.
     static let cascadeGate: Duration = .microseconds(800)
-    static let chunks = 10_000
+    #if DEBUG
+        static let chunks = 100
+    #else
+        static let chunks = 10_000
+    #endif
 
     /// One design at 48 kHz for each amount of p7-older, three times over: p95 1.3 ms or less.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))

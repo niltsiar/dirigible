@@ -10,8 +10,9 @@ struct ImportJob {
     /// The index of the file of a chain that `progress` is for. A paste is file 0.
     var file = 0
     var task: Task<Void, Never>?
-    /// False until the banner shows: a paste and a split show it only after 0.5 s, so a clone or a
-    /// short split shows none (`ui-panel.md` item 1). An import shows it at once.
+    /// False until the banner shows: the blocking jobs that `startDelayedBanner` starts show it only
+    /// after `bannerWait`, so a clone or a short job shows none (`ui-panel.md` item 1). A file
+    /// import shows it at once.
     var visible = true
 }
 
@@ -35,6 +36,22 @@ extension StudioError {
 }
 
 extension SessionWindow {
+    /// Starts a blocking window job with no banner until `bannerWait` ends. The caller sets
+    /// `importJob?.task` and cancels the returned task when the job ends. If the job still runs
+    /// after the wait, the banner shows and VoiceOver reads `announcement`, when there is one.
+    func startDelayedBanner(announcing announcement: String?) -> Task<Void, Never> {
+        // A blocking run: a typed name that waits for it is lost (run 13c, plan gate 2 item 1).
+        commitDrafts()
+        importJob = ImportJob(visible: false)
+        let wait = bannerWait
+        return Task { [weak self] in
+            await wait()
+            guard let self, !Task.isCancelled, importJob != nil else { return }
+            importJob?.visible = true
+            if let announcement { chrome?.announce(announcement, .high) }
+        }
+    }
+
     /// File > Import Audio… is on: the studio is idle, no take waits, and no import runs.
     var canImport: Bool { importJob == nil && idleStudio.map { $0.pendingTake == nil } == true }
 

@@ -84,15 +84,7 @@ extension SessionWindow {
         _ clips: [ClipID], request: ClipRenderRequest, studio: Studio, canceled: L10n,
         show: @escaping (ClipRenderReport, Int) -> Void
     ) {
-        // A blocking run: a typed name that waits for it is lost (run 13c, plan gate 2 item 1).
-        commitDrafts()
-        importJob = ImportJob(visible: false)
-        let wait = bannerWait
-        let shown = Task { [weak self] in
-            await wait()
-            guard let self, !Task.isCancelled, importJob != nil else { return }
-            importJob?.visible = true
-        }
+        let shown = startDelayedBanner(announcing: nil)
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let report = try await studio.renderClips(clips, request: request) {

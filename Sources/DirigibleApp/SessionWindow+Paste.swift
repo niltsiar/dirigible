@@ -35,17 +35,8 @@ extension SessionWindow {
             return refused(error)
         }
         let source = app?.studio(of: clipboard.origin)
-        // A blocking run: a typed name that waits for it is lost (run 13c, plan gate 2 item 1).
-        commitDrafts()
-        importJob = ImportJob(visible: false)
-        let wait = bannerWait
-        let shown = Task { [weak self] in
-            await wait()
-            guard let self, !Task.isCancelled, importJob != nil else { return }
-            importJob?.visible = true
-            chrome?.announce(
-                L10n.pasteBanner.format(clipboard.package.deletingPathExtension().lastPathComponent), .high)
-        }
+        let shown = startDelayedBanner(
+            announcing: L10n.pasteBanner.format(clipboard.package.deletingPathExtension().lastPathComponent))
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let pasted = try await studio.pasteAcross(clipboard, from: source, mode: mode, on: target) {

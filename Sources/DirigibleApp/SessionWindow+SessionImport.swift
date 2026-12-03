@@ -67,14 +67,7 @@ extension SessionWindow {
         commitDrafts()
         guard canImport, let studio = idleStudio else { return }
         let name = source.deletingPathExtension().lastPathComponent
-        importJob = ImportJob(visible: false)
-        let wait = bannerWait
-        let shown = Task { [weak self] in
-            await wait()
-            guard let self, !Task.isCancelled, importJob != nil else { return }
-            importJob?.visible = true
-            chrome?.announce(L10n.importBanner.format(name), .high)
-        }
+        let shown = startDelayedBanner(announcing: L10n.importBanner.format(name))
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let imported = try await studio.importSession(source, markers: markers) { [weak self] in

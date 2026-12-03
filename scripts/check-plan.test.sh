@@ -21,6 +21,9 @@
 # Check that a review-diff-1.md with the line `review: lead <commit>` needs the line `review: lead` in
 # review-plan-1.md and in the check-changed.sh output at <commit>, also when check-plan.sh runs from another tree,
 # and that a later commit does not change the verdict.
+# Check that an Agents group of two or more slices with more hook test seconds than the commit hand-off of
+# agent-clock.sh is refused: the limit, the newest sibling hooks pass log, a test with no time, the group
+# forms of the Agents line, a phase 4 row, and a run that started before agents_cutoff.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -1290,6 +1293,92 @@ code=$?
 lead_run 'review: lead' 5 feat/none
 refuse 'a run.md branch with no worktree' 'no worktree holds the branch'
 script="$saved_script" run="$saved_run"
+
+# An Agents group of two or more slices that has more hook test seconds than COMMIT_MIN x 60 of
+# .claude/hooks/agent-clock.sh is refused. The seconds come from the newest sibling
+# logs/hooks-pass.log. S1 changes review-panel.js (hook test review-panel.test.sh), S2 changes
+# flake-stats.test.sh, S3 changes provider-limit.test.sh: one hook test for each slice. The rule runs
+# only for a run that started at or after agents_cutoff, and before the first phase 4 row.
+agents_dir="$tmp/agents" agents_t1=.claude/workflows/review-panel.test.sh agents_t2=scripts/flake-stats.test.sh agents_t3=scripts/provider-limit.test.sh
+agents_now="$(date +%FT%R)"
+# agents_log <folder> <lines>: the hooks pass log of the sibling run folder <folder>.
+agents_log() { mkdir -p "$agents_dir/$1/logs"; printf '%s\n' "$2" > "$agents_dir/$1/logs/hooks-pass.log"; }
+# agents_run <Agents line> <seconds of S1> <seconds of S2> <seconds of S3>
+agents_run() {
+  rm -rf "$agents_dir"; mkdir -p "$agents_dir"
+  run="$agents_dir/run"
+  good
+  {
+    printf '# Plan: x\n\n%s\n\n## Slices\n' "$1"
+    printf "\n### S1 one\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'.claude/workflows/review-panel.js'\`\n"
+    printf "\n### S2 two\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'scripts/flake-stats.test.sh'\`\n"
+    printf "\n### S3 three\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'scripts/provider-limit.test.sh'\`\n"
+  } > "$run/plan.md"
+  printf '%s\t2\tplan written\twhy\tevidence\tdone\n' "$agents_now" > "$run/decisions.tsv"
+  agents_log past "test-hooks: $agents_t1 passed in $2 s"$'\n'"test-hooks: $agents_t2 passed in $3 s"$'\n'"test-hooks: $agents_t3 passed in $4 s"
+}
+over='over the 60 min commit hand-off of .claude/hooks/agent-clock.sh: split the group'
+agents_run 'Agents: A = S1, S2 (one agent).' 1800 1800 1
+pass 'an Agents group of two slices at exactly the commit hand-off'
+agents_run 'Agents: A = S1, S2 (one agent).' 1800 1801 1
+refuse 'an Agents group of two slices 1 s over the commit hand-off' "Agents group A (S1, S2) runs 61 min of hook tests (S1 1800 s, S2 1801 s), $over"
+agents_run 'Agents: A = S1; B = S2.' 3601 1 1
+pass 'a one-slice Agents group over the commit hand-off'
+
+# The newest log by mtime that has a "passed in" line for the test gives its seconds.
+agents_run 'Agents: A = S1, S2.' 1800 1801 1
+agents_log recent "test-hooks: $agents_t1 passed in 1 s"$'\n'"test-hooks: $agents_t2 passed in 1 s"
+touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
+pass 'a newer log with fewer seconds than an older log'
+agents_log recent "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
+agents_log past "test-hooks: $agents_t1 passed in 1 s"$'\n'"test-hooks: $agents_t2 passed in 1 s"
+touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
+refuse 'a newer log with more seconds than an older log' 'Agents group A (S1, S2) runs 61 min'
+agents_log recent "test-hooks: reuse $agents_t1"$'\n'"test-hooks: reuse $agents_t2"
+agents_log past "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
+touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
+refuse 'a newer log with a reuse line only falls through to an older log' 'Agents group A (S1, S2) runs 61 min'
+agents_run 'Agents: A = S1, S2.' 1 1 1
+agents_log past "test-hooks: $agents_t2 passed in 3600 s"
+out="$("$script" "$run" 2>&1)"
+code=$?
+[[ $code -eq 0 && "$out" == *"no hook time for $agents_t1"* ]] || fail "a test with no passed line: exit $code, want 0 and the note no hook time for $agents_t1: $out"
+agents_run 'Agents: A = S1, S2.' 1800 1801 1
+rm -rf "$agents_dir/past"
+pass 'a run with no sibling hooks pass log'
+agents_run 'Agents: A = S1, S2.' 1 1 1
+mkdir -p "$run/logs"
+printf 'test-hooks: %s passed in 3600 s\n' "$agents_t1" > "$run/logs/hooks-pass.log"
+pass 'the hooks pass log of the checked run folder is no sibling log'
+
+# The groups of the Agents line.
+agents_run 'Agents: A = S1; B = S2.' 1800 1801 1
+pass 'two groups of one slice each'
+agents_run 'Agents: one group, S1, S2.' 1800 1801 1
+refuse 'one group with no name' 'Agents group line (S1, S2) runs 61 min'
+agents_run 'Agents: B = S1 to S2.' 1800 1801 1
+refuse 'a range of two slices' 'Agents group B (S1, S2) runs 61 min'
+agents_run 'Agents: A = S1, S3.' 1300 1300 1300
+pass 'a group of S1 and S3 with S2 outside it'
+agents_run 'Agents: B = S1 to S3.' 1300 1300 1300
+refuse 'a range that holds the slice between its ends' 'Agents group B (S1, S2, S3) runs 65 min'
+agents_run 'Agents: A = S1, S2. B = S3.' 1800 1801 3601
+out="$("$script" "$run" 2>&1)"
+[[ "$out" == *'Agents group A (S1, S2)'* && "$out" != *'Agents group B'* ]] || fail "a group that ends at a period: $out"
+agents_run 'Agents: A = S1 B = S2, S3' 1 1800 1801
+out="$("$script" "$run" 2>&1)"
+[[ "$out" == *'Agents group B (S2, S3)'* && "$out" != *'Agents group A'* ]] || fail "a group that ends at the next name: $out"
+agents_run 'Agents: one.' 3601 3601 3601
+pass 'an Agents line that names no slice'
+
+# A run that started before agents_cutoff, or that has a phase 4 row, gets no Agents minutes check.
+agents_run 'Agents: A = S1, S2.' 1800 1801 1
+refuse 'the over-limit group of the cutoff cases' 'Agents group A'
+printf '%s\t4\tstart\twhy\tevidence\tdone\n' "$agents_now" >> "$run/decisions.tsv"
+pass 'an over-limit group with a phase 4 row'
+printf '2026-12-03T10:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisions.tsv"
+pass 'an over-limit group in a run that started before agents_cutoff'
+run="$saved_run"
 
 out="$("$script" 2>&1)"
 code=$?

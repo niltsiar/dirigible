@@ -126,6 +126,19 @@
 #   a range (`C2 to C5`, `C2-C5`). The `## Criteria map` does not list. A criterion writes a case
 #   input in double quotes, so it is no grader. A run whose first decisions.tsv row is older than
 #   graders_cutoff is not checked. No check proves that a slice runs its graders.
+# - Before the first phase 4 row only (so a later hooks pass log cannot fail the land of a gated plan):
+#   an Agents group of two or more slices has no more seconds of hook tests than COMMIT_MIN x 60, where
+#   COMMIT_MIN is the value of the line `COMMIT_MIN = <n>` of .claude/hooks/agent-clock.sh of this
+#   script's tree. A group is `<name> = <slice IDs>`; it ends at `;`, at a period followed by a space or
+#   the line end, or at the next `<name> =`. A range `S1 to S3` holds each `###` slice from the first to
+#   the last ID in heading order. A line with no group is one group, named `line`, of each `###` slice ID
+#   that it names, and a line that names no slice ID has no group. The tests of a slice are the HOOK_TESTS
+#   word of `scripts/check-changed.sh --paths` for the paths of the `$'...'` in its `- Check:` line (the
+#   word DIRIGIBLE_HOOKS_ALL=1 means each test of the HOOK_TESTS list of the Makefile); a Check line in
+#   another form adds 0 s. The seconds of a test are the "test-hooks: <test> passed in <s> s" line of the
+#   newest (by mtime) logs/hooks-pass.log of a sibling run folder (the folder of the run itself is none).
+#   A test with no such line counts 0 s and prints the note "no hook time for <test>"; the check does
+#   not fail for it. A run whose first decisions.tsv row is older than agents_cutoff is not checked.
 # - A review-diff-<n>.md file with the line `review: lead <commit>` needs the line `review: lead` in
 #   review-plan-1.md, and `scripts/check-changed.sh origin/main`, run at <commit> in a detached worktree of the
 #   run tree, must print `review: lead`. <commit> is the commit that the code gate reviewed, so a later commit
@@ -150,6 +163,8 @@ bench_stat_cutoff=2026-11-18T21:30
 # The same for the rule that a slice copies the rg graders of its criteria to a - Graders: line, for the
 # rg graders of the phase 7 quote rule, and for the Criteria: field of a code gate Act on item.
 graders_cutoff=2026-11-19T00:00
+# The same for the rule that an Agents group of two or more slices stays under the commit hand-off minutes of hook tests.
+agents_cutoff=2026-12-04T00:24
 
 # The awk functions that read the criteria of analysis.md and the rg graders of a criterion line; the
 # slice rule and the phase 7 quote rule share them. A program is "$rg_awk" followed by its own text.
@@ -773,6 +788,104 @@ else
             done <<<"$size_in"
             size_slice
         fi
+    fi
+    if [[ -z "$start" || ! "$start" < "$agents_cutoff" ]] &&
+        ! awk -F'\t' '$2 == "4" { f = 1 } END { exit !f }' "$run/decisions.tsv" 2>/dev/null; then
+        root="$(cd "$(dirname "$0")/.." && pwd)"
+        # The awk prints "G<TAB>name<TAB>slice IDs" for each group of the Agents line, and "C<TAB>ID<TAB>paths"
+        # (paths joined by |) for each slice whose Check line has a $'...' path list.
+        agents_in="$(awk '
+            function add(list, id) { return index(" " list " ", " " id " ") ? list : (list == "" ? id : list " " id) }
+            function ids_of(s,  n, t, i, k, a, b, r, out) {
+                gsub(/[^A-Za-z0-9_-]+/, " ", s)
+                n = split(s, t, " ")
+                for (i = 1; i <= n; i++) {
+                    if (!(t[i] in pos)) continue
+                    if (t[i + 1] == "to" && (t[i + 2] in pos)) {
+                        a = pos[t[i]]; b = pos[t[i + 2]]
+                        if (a > b) { r = a; a = b; b = r }
+                        for (k = a; k <= b; k++) out = add(out, order[k])
+                        i += 2
+                    } else out = add(out, t[i])
+                }
+                return out
+            }
+            /^(- )?Agents:/ && agents == "" { agents = $0; next }
+            /^## / { slice = ""; inslices = ($0 ~ /^## Slices([[:space:]].*)?$/); next }
+            inslices && /^### / { slice = $2; gsub(/`/, "", slice); sub(/:$/, "", slice); order[++ns] = slice; pos[slice] = ns; next }
+            inslices && slice != "" && /^- Check:/ {
+                s = $0
+                while (match(s, /\$\047[^\047]*\047/)) {
+                    p = substr(s, RSTART + 2, RLENGTH - 3); gsub(/\\n/, "|", p)
+                    paths[slice] = paths[slice] (paths[slice] == "" ? "" : "|") p
+                    s = substr(s, RSTART + RLENGTH)
+                }
+            }
+            END {
+                text = agents; sub(/^(- )?Agents:[[:space:]]*/, "", text)
+                off = 0; rest = text
+                while (match(rest, /(^|[^A-Za-z0-9_-])[A-Za-z0-9_-]+ = /)) {
+                    lead = (substr(rest, RSTART, 1) ~ /[A-Za-z0-9_-]/) ? 0 : 1
+                    gname[++ng] = substr(rest, RSTART + lead, RLENGTH - lead - 3)
+                    gns[ng] = off + RSTART + lead
+                    gbody[ng] = off + RSTART + RLENGTH
+                    off += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH)
+                }
+                for (g = 1; g <= ng; g++) {
+                    body = substr(text, gbody[g], (g < ng ? gns[g + 1] : length(text) + 1) - gbody[g])
+                    sub(/;.*$/, "", body)
+                    if (match(body, /\.([[:space:]]|$)/)) body = substr(body, 1, RSTART - 1)
+                    ids = ids_of(body)
+                    if (ids != "") print "G\t" gname[g] "\t" ids
+                }
+                if (!ng) { ids = ids_of(text); if (ids != "") print "G\tline\t" ids }
+                for (k = 1; k <= ns; k++) if (paths[order[k]] != "") print "C\t" order[k] "\t" paths[order[k]]
+            }' "$run/plan.md")"
+        commit_min="" agents_abs="" agents_logs=""
+        while IFS=$'\t' read -r kind gname gids; do
+            [[ "$kind" == G ]] || continue
+            [[ "$gids" == *" "* ]] || continue
+            if [[ -z "$agents_abs" ]]; then
+                agents_abs="$(cd "$run" && pwd)"
+                agents_logs="$(ls -t "${agents_abs%/*}"/*/logs/hooks-pass.log 2>/dev/null | grep -vxF "$agents_abs/logs/hooks-pass.log" || true)"
+            fi
+            total=0 detail="" idlist=""
+            for gid in $gids; do
+                idlist+="${idlist:+, }$gid"
+                secs_sum=0
+                gpaths="$(awk -F'\t' -v id="$gid" '$1 == "C" && $2 == id { print $3; exit }' <<<"$agents_in")"
+                if [[ -n "$gpaths" ]]; then
+                    hook_out="$(tr '|' '\n' <<<"$gpaths" | (cd "$root" && scripts/check-changed.sh --paths) 2>/dev/null || true)"
+                    if [[ "$hook_out" == *DIRIGIBLE_HOOKS_ALL=1* ]]; then
+                        hook_tests="$(awk '/^HOOK_TESTS = / { on = 1; next } on { l = $0; sub(/[[:space:]]*\\$/, "", l); gsub(/^[[:space:]]+/, "", l); if (l != "") print l; if ($0 !~ /\\$/) exit }' "$root/Makefile" 2>/dev/null || true)"
+                    else
+                        hook_tests="$(sed -n 's/^targets: .*HOOK_TESTS=\([^ ]*\).*$/\1/p' <<<"$hook_out" | head -1 | tr ',' ' ' || true)"
+                    fi
+                    for hook_test in $hook_tests; do
+                        hook_secs=""
+                        if [[ -n "$agents_logs" ]]; then
+                            hook_secs="$(awk -v p="test-hooks: $hook_test passed in " 'index($0, p) == 1 { s = substr($0, length(p) + 1); if (s ~ /^[0-9]+ s$/) { sub(/ s$/, "", s); print s + 0; exit } }' $agents_logs </dev/null || true)"
+                        fi
+                        if [[ -z "$hook_secs" ]]; then
+                            echo "check-plan: no hook time for $hook_test (slice $gid)" >&2
+                            hook_secs=0
+                        fi
+                        secs_sum=$((secs_sum + hook_secs))
+                    done
+                fi
+                total=$((total + secs_sum)) detail+="${detail:+, }$gid $secs_sum s"
+            done
+            ((total > 0)) || continue
+            if [[ -z "$commit_min" ]]; then
+                commit_min="$(sed -n 's/^COMMIT_MIN = \([0-9][0-9]*\)$/\1/p' "$root/.claude/hooks/agent-clock.sh" 2>/dev/null | head -1 || true)"
+                if [[ -z "$commit_min" ]]; then
+                    say "plan.md: an Agents group has hook test seconds, and $root/.claude/hooks/agent-clock.sh has no COMMIT_MIN = <n> line to compare them with"
+                    break
+                fi
+            fi
+            ((total <= commit_min * 60)) ||
+                say "plan.md: Agents group $gname ($idlist) runs $(((total + 59) / 60)) min of hook tests ($detail), over the $commit_min min commit hand-off of .claude/hooks/agent-clock.sh: split the group"
+        done <<<"$agents_in"
     fi
     # Cutoff 2026-10-28T23:50, the commit that added the Fix check line rule: a run that started earlier needs none.
     if [[ ( -n "${CHECK_PLAN_AT_PHASE7:-}" || -n "${CHECK_PLAN_FIX_CHECK:-}" ) && ( -z "$start" || ! "$start" < 2026-10-28T23:50 ) ]]; then

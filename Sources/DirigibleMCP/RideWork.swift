@@ -87,7 +87,7 @@ package struct RideWork: Sendable {
     /// The job of a tool call on the files, under the package lock. A ride that changes no list
     /// writes nothing.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        let lines = try runFileEdit(package, path: path, control: control) { session, _ throws(StudioError) in
+        let lines = try runFileEdit(package, path: path, log: control.log) { session, _ throws(StudioError) in
             try run(
                 &session, package: package, progress: { control.report($0) },
                 isCancelled: { control.isCancelled() })

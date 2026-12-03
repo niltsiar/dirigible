@@ -35,17 +35,15 @@ extension SessionWindow {
             return refused(error)
         }
         let source = app?.studio(of: clipboard.origin)
-        let shown = startDelayedBanner(
+        startDelayedBanner(
             announcing: L10n.pasteBanner.format(clipboard.package.deletingPathExtension().lastPathComponent))
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let pasted = try await studio.pasteAcross(clipboard, from: source, mode: mode, on: target) {
                     [weak self] in self?.importProgressed($0)
                 }
-                shown.cancel()
                 self?.finish(pasted, of: clipboard, mode: mode, in: studio)
             } catch {
-                shown.cancel()
                 self?.refused(error)
             }
             self?.importJob = nil

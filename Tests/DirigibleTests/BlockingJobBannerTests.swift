@@ -56,6 +56,41 @@ import Testing
         await until("the job ends") { model.importJob == nil }
     }
 
+    /// A banner task shows the banner only of the job that started it. The first job ends with no
+    /// cancel of its banner task and a second job starts. The end of the wait of the first job must
+    /// not show the banner of the second job or announce it.
+    @Test func theWaitOfAnEndedJobShowsNoBannerOfTheNextJob() async throws {
+        let app = AppDelegate(recordings: nil)
+        let (model, _, _, _) = try await openLanes(
+            app, try await timelinePackage(in: folder.url, tracks: 1, seconds: 1))
+        var heard: [String] = []
+        model.chrome?.announce = { text, _ in heard.append(text) }
+        let gates = [EventGate(), EventGate()]
+        defer {
+            for gate in gates { gate.open() }
+        }
+        var waits = (started: 0, ended: 0)
+        model.bannerWait = {
+            let gate = gates[waits.started]
+            waits.started += 1
+            await gate.wait()
+            waits.ended += 1
+        }
+
+        model.startDelayedBanner(announcing: "first")
+        model.importJob = nil
+        model.startDelayedBanner(announcing: "second")
+        gates[0].open()
+        await until("the wait of the first job ends") { waits.ended == 1 }
+        #expect(model.importJob?.visible == false && heard.isEmpty, "the first wait shows no banner: \(heard)")
+
+        gates[1].open()
+        await until("the wait of the second job ends") { waits.ended == 2 }
+        #expect(model.importJob?.visible == true && heard == ["second"], "\(heard)")
+        model.importJob = nil
+        await model.close()
+    }
+
     /// A clip render, as Reduce Noise and Repair Sound run it: the banner shows after the wait and
     /// announces nothing.
     @Test func aClipRenderShowsItsBannerOnlyAfterTheWait() async throws {

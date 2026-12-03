@@ -26,7 +26,7 @@ extension Studio {
         return try await runReadJob(
             .riding, cancelled: .rideCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await readRides(groups, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
+                readRides(groups, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
             apply: { session, read throws(StudioError) in
                 var ridden = session
@@ -52,10 +52,10 @@ extension Studio {
 }
 
 /// `rideLists` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func readRides(
+nonisolated func readRides(
     _ groups: [RideGroup], of session: Session, lock: PackageLock, progress: @escaping @Sendable (Double) -> Void,
     isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<RideRead, StudioError> {
+) -> Result<RideRead, StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
     do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }

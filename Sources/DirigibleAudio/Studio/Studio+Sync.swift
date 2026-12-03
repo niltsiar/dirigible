@@ -22,7 +22,7 @@ extension Studio {
         return try await runReadJob(
             .syncing, cancelled: .syncCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await readSync(
+                readSync(
                     clip, to: track, span: span, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
             apply: { session, result throws(StudioError) in
@@ -100,10 +100,10 @@ extension Studio {
 }
 
 /// `syncLag` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func readSync(
+nonisolated func readSync(
     _ clip: ClipID, to track: TrackID, span: Range<Frames>, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<SyncResult, StudioError> {
+) -> Result<SyncResult, StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
     do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }

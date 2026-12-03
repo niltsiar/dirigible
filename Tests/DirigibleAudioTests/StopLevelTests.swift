@@ -220,22 +220,21 @@ struct StopLevelTests {
     @Test @MainActor func aCancelAfterOneClipSavesNoPartialLevel() async throws {
         let studio = try await studio()
         let before = studio.session
-        // The hook can run on a thread of the concurrency pool, where `Gate` does not wait.
-        let semaphore = DispatchSemaphore(value: 0)
+        let gate = Gate()
         let steps = OSAllocatedUnfairLock(initialState: 0)
-        defer { semaphore.signal() }
+        defer { gate.open() }
         studio.environment.loudnessBlock = {
             let step = steps.withLock { count in
                 count += 1
                 return count
             }
-            if step == 8 { semaphore.wait() }
+            if step == 8 { gate.waitOnce() }
         }
 
         let leveling = Task { try await studio.level(["c1", "c2"], .eachClip) }
         await until("the level did not reach step 8") { steps.withLock { $0 } >= 8 }
         studio.cancelReadJob()
-        semaphore.signal()
+        gate.open()
         let result = await leveling.result
 
         switch result {

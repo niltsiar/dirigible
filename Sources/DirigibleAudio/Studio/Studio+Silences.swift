@@ -46,7 +46,7 @@ extension Studio {
         return try await runReadJob(
             .findingSilences, cancelled: .silencesCancelled, agent: nil, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await readSilences(
+                readSilences(
                     tracks, of: session, lock: lock, range: range, threshold: threshold, minLength: minLength,
                     progress: progress, isCancelled: isCancelled)
             },
@@ -76,10 +76,10 @@ private func sameFrames(_ a: Session, _ b: Session) -> Bool {
 }
 
 /// The two reads of `scanSilences` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func readSilences(
+nonisolated func readSilences(
     _ tracks: Set<TrackID>?, of session: Session, lock: PackageLock, range: Range<Frames>?, threshold: Gain,
     minLength: Frames, progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<SilenceScan, StudioError> {
+) -> Result<SilenceScan, StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let whole = Frames.zero..<session.end
     let scope = range?.clamped(to: whole) ?? whole

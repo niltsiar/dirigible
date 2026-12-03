@@ -158,7 +158,7 @@ package struct MatchPlan: Sendable {
 }
 
 /// `plan.read` off the main actor, in the package that `lock` holds now.
-nonisolated func readMatch(
+nonisolated private func readMatch(
     _ plan: MatchPlan, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<MatchRead, StudioError> {

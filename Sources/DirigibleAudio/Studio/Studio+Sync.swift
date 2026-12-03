@@ -100,7 +100,7 @@ extension Studio {
 }
 
 /// `syncLag` off the main actor, in the package that `lock` holds now.
-nonisolated func readSync(
+nonisolated private func readSync(
     _ clip: ClipID, to track: TrackID, span: Range<Frames>, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<SyncResult, StudioError> {

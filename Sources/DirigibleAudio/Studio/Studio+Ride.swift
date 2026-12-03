@@ -52,7 +52,7 @@ extension Studio {
 }
 
 /// `rideLists` off the main actor, in the package that `lock` holds now.
-nonisolated func readRides(
+nonisolated private func readRides(
     _ groups: [RideGroup], of session: Session, lock: PackageLock, progress: @escaping @Sendable (Double) -> Void,
     isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<RideRead, StudioError> {

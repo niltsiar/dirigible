@@ -48,7 +48,7 @@ extension Studio {
                 _ = await takePlayhead(stopped, nil)  // The Player stops.
                 await environment.beforeFinalize()
                 let (turn, held, step) = (session, lock, environment.loudnessBlock)
-                let reading = Self.utilityTask { _ in
+                let reading = await utilityRead { _ in
                     read(
                         turn, held, hop,
                         {
@@ -57,7 +57,7 @@ extension Studio {
                         })
                 }
                 let value: Read
-                switch await reading.value {
+                switch reading {
                 case .success(let read): value = read
                 case .failure(let error): return .failure(error)
                 }
@@ -91,7 +91,7 @@ extension Studio {
 }
 
 /// `autoLevel` off the main actor, in the package that `lock` holds now.
-nonisolated func levelClips(
+nonisolated private func levelClips(
     _ clips: Set<ClipID>, _ mode: LevelMode, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) -> Result<(Session, [ClipID: ClipLevel]), StudioError> {

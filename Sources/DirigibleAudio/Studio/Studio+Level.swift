@@ -14,20 +14,20 @@ extension Studio {
         return try await runReadJob(
             .leveling, cancelled: .levelCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await levelClips(clips, mode, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
+                levelClips(clips, mode, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
             apply: { session, read in (read.0, (report: LevelReport(read.1, before: session), levels: read.1)) })
     }
 
-    /// The body of a level, a duck, a silence scan, and a sync (decisions 0031, 0049, 0060, 0066, and 0076). A running play stops
-    /// first, as at a take start. `read` runs off the main actor on the session of the turn, while
+    /// The body of a read job. A running play stops first, as at a take start. `read` runs on a
+    /// utility GCD thread, not on the Swift concurrency pool, on the session of the turn, while
     /// `job` holds the transport and every other entry point throws `.busy`; `apply` makes the new
     /// session and the value on the main actor. A change saves `session.xml` and records one undo
     /// entry with `agent` in the same turn, so a Quit right after it keeps the change. A job that
     /// changes nothing saves nothing and records no entry. `progress` gets the fraction on the main
-    /// actor. `cancelReadJob()` or a cancel of the caller stops the read at its next block; the
-    /// flag is read last before `apply`, so a set flag throws `cancelled` and saves nothing. A
-    /// throw changes nothing. The transport is `.idle` after every exit.
+    /// actor. `cancelReadJob()` or a cancel of the caller sets the job flag, and the read stops at
+    /// its next block; the flag is read last before `apply`, so a set flag throws `cancelled` and
+    /// saves nothing. A throw changes nothing. The transport is `.idle` after every exit.
     func runReadJob<Read: Sendable, Value>(
         _ job: Transport, cancelled: StudioError, agent: AgentName?,
         progress: @escaping @MainActor @Sendable (Double) -> Void,
@@ -35,7 +35,7 @@ extension Studio {
             @escaping @Sendable (
                 Session, PackageLock, _ progress: @escaping @Sendable (Double) -> Void,
                 _ isCancelled: @escaping @Sendable () -> Bool
-            ) async -> Result<Read, StudioError>,
+            ) -> Result<Read, StudioError>,
         apply: (Session, Read) throws(StudioError) -> (Session, Value)
     ) async throws(StudioError) -> Value {
         let stopped = endPlayForTake()
@@ -47,14 +47,17 @@ extension Studio {
             await serialized { () async -> Result<Value, StudioError> in
                 _ = await takePlayhead(stopped, nil)  // The Player stops.
                 await environment.beforeFinalize()
+                let (turn, held, step) = (session, lock, environment.loudnessBlock)
+                let reading = Self.utilityTask { _ in
+                    read(
+                        turn, held, hop,
+                        {
+                            step()
+                            return flags.isCancelled
+                        })
+                }
                 let value: Read
-                switch await read(
-                    session, lock, hop,
-                    { [step = environment.loudnessBlock] in
-                        step()
-                        return flags.isCancelled
-                    })
-                {
+                switch await reading.value {
                 case .success(let read): value = read
                 case .failure(let error): return .failure(error)
                 }
@@ -82,16 +85,16 @@ extension Studio {
         return try result.get()
     }
 
-    /// The Cancel of the level, duck, silence scan, and sync banners (decisions 0049, 0060, 0066, and 0076): sets
-    /// the flag of the running job, with no wait. It ends at its next block and saves nothing.
+    /// Sets the flag of the running read job, with no wait. Its read ends at its next block, and
+    /// the job saves nothing.
     public func cancelReadJob() { readJobFlags?.cancel(yielding: false) }
 }
 
 /// `autoLevel` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func levelClips(
+nonisolated func levelClips(
     _ clips: Set<ClipID>, _ mode: LevelMode, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<(Session, [ClipID: ClipLevel]), StudioError> {
+) -> Result<(Session, [ClipID: ClipLevel]), StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     do throws(SessionFileError) {
         let package = try lock.package()

@@ -31,7 +31,7 @@ extension Studio {
         return try await runReadJob(
             .matching, cancelled: .matchCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await readMatch(plan, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
+                readMatch(plan, of: session, lock: lock, progress: progress, isCancelled: isCancelled)
             },
             apply: { session, read throws(StudioError) in try plan.apply(read, amount: amount, to: session) })
     }
@@ -158,10 +158,10 @@ package struct MatchPlan: Sendable {
 }
 
 /// `plan.read` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func readMatch(
+nonisolated func readMatch(
     _ plan: MatchPlan, of session: Session, lock: PackageLock,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<MatchRead, StudioError> {
+) -> Result<MatchRead, StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
     do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }

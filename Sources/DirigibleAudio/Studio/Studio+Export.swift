@@ -193,8 +193,8 @@ extension Studio {
         }
     }
 
-    /// `work` on a utility GCD thread, with the cancel flag that a cancel of the task sets: the
-    /// thread of `jobTask` and of the template copy of `create`.
+    /// `work` on a utility GCD thread, not on the Swift concurrency pool, with the cancel flag that
+    /// a cancel of the task sets.
     static func utilityTask<Value: Sendable>(
         _ work: @escaping @Sendable (_ isCancelled: () -> Bool) -> Value
     ) -> Task<Value, Never> {

@@ -23,7 +23,7 @@ extension Studio {
         return try await runReadJob(
             .ducking, cancelled: .duckCancelled, agent: agent, progress: progress,
             read: { session, lock, progress, isCancelled in
-                await readSpeech(
+                readSpeech(
                     speech, of: session, lock: lock, scope: scope, shape: shape, progress: progress,
                     isCancelled: isCancelled)
             },
@@ -41,10 +41,10 @@ extension Studio {
 }
 
 /// `speechRuns` off the main actor, in the package that `lock` holds now.
-@concurrent nonisolated func readSpeech(
+nonisolated func readSpeech(
     _ speech: [TrackID], of session: Session, lock: PackageLock, scope: Range<Frames>, shape: DuckShape,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) async -> Result<(runs: [Range<Frames>], unread: [FileID]), StudioError> {
+) -> Result<(runs: [Range<Frames>], unread: [FileID]), StudioError> {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
     do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }

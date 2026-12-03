@@ -146,20 +146,14 @@ package struct ClipRenderWork: Sendable {
 
     /// The job of a tool call on the files, under the package lock.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        do throws(EditFailure<ClipRenderError>) {
-            let (moved, note) = try editPackageCore(
-                package, ripple: false, touchesClips: true, writeUnchanged: false, log: control.log
-            ) {
-                session, lock throws(ClipRenderError) in
-                try TakeWork.noted(&session, package: package) { session throws(ClipRenderError) in
-                    try render(
-                        &session, in: package, lock: lock, progress: { control.report($0) },
-                        isCancelled: { control.isCancelled() })
-                }
+        let (moved, note) = try runFileEdit(package, path: path, control: control) {
+            session, lock throws(ClipRenderError) in
+            try TakeWork.noted(&session, package: package) { session throws(ClipRenderError) in
+                try render(
+                    &session, in: package, lock: lock, progress: { control.report($0) },
+                    isCancelled: { control.isCancelled() })
             }
-            return (Self.lines(moved.clips, repairs: moved.repairs) + note).joined(separator: "\n")
-        } catch {
-            throw ToolError(error.message(package: path))
         }
+        return (Self.lines(moved.clips, repairs: moved.repairs) + note).joined(separator: "\n")
     }
 }

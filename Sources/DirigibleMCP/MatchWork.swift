@@ -151,22 +151,12 @@ package struct MatchWork: Sendable {
     /// The job of a tool call on the files, under the package lock. A match that changes nothing
     /// writes nothing.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        do throws(EditFailure<StudioError>) {
-            let lines = try editPackageCore(
-                package, ripple: false, touchesClips: true, writeUnchanged: false, log: control.log
-            ) {
-                session, _ throws(StudioError) in
-                try run(
-                    &session, package: package, progress: { control.report($0) },
-                    isCancelled: { control.isCancelled() })
-            }
-            return lines.joined(separator: "\n")
-        } catch .body(.matchCancelled) {
-            // A cancelled call gets no answer, so no one reads this text.
-            throw ToolError(cancelledMessage)
-        } catch {
-            throw ToolError(error.message(package: path))
+        let lines = try runFileEdit(package, path: path, control: control) { session, _ throws(StudioError) in
+            try run(
+                &session, package: package, progress: { control.report($0) },
+                isCancelled: { control.isCancelled() })
         }
+        return lines.joined(separator: "\n")
     }
 }
 

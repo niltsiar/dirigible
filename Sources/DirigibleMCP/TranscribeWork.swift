@@ -122,21 +122,11 @@ package struct TranscribeWork: Sendable {
 
     /// The job of a tool call on the files, under the package lock. No kept word writes nothing.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        do throws(EditFailure<TranscribeFailure>) {
-            let lines = try editPackageCore(
-                package, ripple: false, touchesClips: true, writeUnchanged: false, log: control.log
-            ) {
-                session, _ throws(TranscribeFailure) in
-                try run(
-                    &session, package: package, progress: { control.report($0) },
-                    isCancelled: { control.isCancelled() })
-            }
-            return lines.joined(separator: "\n")
-        } catch .body(.cancelled) {
-            // A cancelled call gets no answer, so no one reads this text.
-            throw ToolError(cancelledMessage)
-        } catch {
-            throw ToolError(error.message(package: path))
+        let lines = try runFileEdit(package, path: path, control: control) { session, _ throws(TranscribeFailure) in
+            try run(
+                &session, package: package, progress: { control.report($0) },
+                isCancelled: { control.isCancelled() })
         }
+        return lines.joined(separator: "\n")
     }
 }

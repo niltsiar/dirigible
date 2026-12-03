@@ -18,16 +18,7 @@ extension SessionWindow {
             let excerpt = try? timeline.selection.excerpt(in: studio.session)
         else { return }
         let name = excerpt.lanes.first?.name ?? ""
-        // A blocking run: a typed name that waits for it is lost (run 13c, plan gate 2 item 1).
-        commitDrafts()
-        importJob = ImportJob(visible: false)
-        let wait = bannerWait
-        let shown = Task { [weak self] in
-            await wait()
-            guard let self, !Task.isCancelled, importJob != nil else { return }
-            importJob?.visible = true
-            chrome?.announce(L10n.favoritesBanner.text, .high)
-        }
+        let shown = startDelayedBanner(announcing: L10n.favoritesBanner.text)
         importJob?.task = Task { [weak self] in
             var added: BinItemID?
             do throws(StudioError) {

@@ -26,7 +26,8 @@
 # Check the hooks pass guard: a push check (BASE in the environment) with the target check or
 # check-fast exits 1 with the hooks pass command when no stamp matches (a stub test-hooks.sh), keeps
 # the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does (today, else the day before; the
-# refusal names both days), and does nothing with no BASE or for docs targets; through make, the refusal runs no target and writes no stamp.
+# refusal names both days), and does nothing with no BASE or for docs targets; check that the script holds
+# the hooks pass command once and no file of .claude/skills holds a copy; through make, the refusal runs no target and writes no stamp.
 # Check the mode --overlap: the shared Sources/ and Tests/ files of the base, the other worktrees, and
 # the open PRs (a fake gh), the notes for a failed or silent gh, and the usage exit. Check that
 # .sourcekit-lsp/config.json (or the file that LSP_CONFIG names) sets backgroundIndexing to false.
@@ -1647,6 +1648,8 @@ guard_run BASE=main FAKE_STAMP=1
 [[ $code -eq 0 && "$(sed -n 's/^targets: //p' "$tmp/guard.out")" == check-docs && ! -e $STUB_LOG ]] && ! grep -q '^hooks:' "$tmp/guard.out" \
   || fail "guard docs: got $code, stub log [$(cat "$STUB_LOG" 2>&1)]: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
 [[ $(grep -cF 'make test-hooks DIRIGIBLE_HOOKS_ALL=1' "$script") -eq 1 ]] || fail 'check-changed.sh does not hold the hooks pass command exactly once'
+copies="$(grep -rlF 'make test-hooks DIRIGIBLE_HOOKS_ALL=1' "$repo/.claude/skills" 2> /dev/null)"
+[[ -z $copies ]] || fail "a skill file holds a second copy of the hooks pass command: $copies"
 # Through make: the refusal is a failure of the recipe, before the line "check-changed: commit" and
 # before run-checks.sh. A stamp lets the recipe run, and run-checks.sh gets the date word.
 guard_make() { # <FAKE_STAMP>

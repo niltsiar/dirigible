@@ -46,8 +46,10 @@
 # the hooks pass that the push check needs first. With BASE in the environment (the push check), the
 # script runs scripts/test-hooks.sh --stamped; with no stamp of this tree it exits 1 at once, with no
 # targets line and the command on stderr, and with a stamp it adds the word DIRIGIBLE_HOOKS_DATE=<date>
-# to the targets (the date of the key; test-hooks.sh reads it, also after midnight). So a push check
-# whose pass is missing stops after its lock wait, before any target.
+# to the targets (the date of the key; test-hooks.sh reads it, also after midnight). It asks for the
+# stamp of today, then of the day before, so a pass from before midnight serves a push check that
+# took the lock after it; the refusal names both dates. So a push check whose pass is missing stops
+# after its lock wait, before any target.
 # A local git run with no FILTER whose targets have test or check prints the three lines and exits 1:
 # the full suite runs only in the push check. A local git run with FILTER whose targets have no
 # test-filter prints the three lines and exits 1: it would run no test. A local git run (SINCE too)
@@ -748,11 +750,19 @@ hooks=""
 if [[ $mode == git && -n "$base" && ( " $targets " == *" check "* || " $targets " == *" check-fast "* ) ]]; then
     hooks="$hooks_pass"
     if [[ -n "${BASE:-}" ]]; then
-        date_word="$(date +%F)"
-        if DIRIGIBLE_HOOKS_DATE="$date_word" "$(dirname "$0")/test-hooks.sh" --stamped >&2; then
-            targets+=" DIRIGIBLE_HOOKS_DATE=$date_word"
+        today="$(date +%F)"
+        yesterday="$(date -j -v-1d -f %F "$today" +%F 2>/dev/null || date -d "$today -1 day" +%F)" || exit 1
+        stamped_on=""
+        for date_word in "$today" "$yesterday"; do
+            if DIRIGIBLE_HOOKS_DATE="$date_word" "$(dirname "$0")/test-hooks.sh" --stamped >&2; then
+                stamped_on="$date_word"
+                break
+            fi
+        done
+        if [[ -n $stamped_on ]]; then
+            targets+=" DIRIGIBLE_HOOKS_DATE=$stamped_on"
         else
-            echo "check-changed: the push targets $targets run the whole hook list, and no hooks pass stamp matches this tree. Run the hooks pass first, in the background: $hooks_pass. After its exit 0, run this push check again." >&2
+            echo "check-changed: the push targets $targets run the whole hook list, and no hooks pass stamp of $today or $yesterday matches this tree. Run the hooks pass first, in the background: $hooks_pass. After its exit 0, run this push check again." >&2
             exit 1
         fi
     fi

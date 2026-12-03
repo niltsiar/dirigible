@@ -25,8 +25,8 @@
 # test-dmg), through make too, and that the check-docs scripts need no hook test.
 # Check the hooks pass guard: a push check (BASE in the environment) with the target check or
 # check-fast exits 1 with the hooks pass command when no stamp matches (a stub test-hooks.sh), keeps
-# the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does, and does nothing with no BASE or
-# for docs targets; through make, the refusal runs no target and writes no stamp.
+# the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does (today, else the day before; the
+# refusal names both days), and does nothing with no BASE or for docs targets; through make, the refusal runs no target and writes no stamp.
 # Check the mode --overlap: the shared Sources/ and Tests/ files of the base, the other worktrees, and
 # the open PRs (a fake gh), the notes for a failed or silent gh, and the usage exit. Check that
 # .sourcekit-lsp/config.json (or the file that LSP_CONFIG names) sets backgroundIndexing to false.
@@ -1584,12 +1584,14 @@ PATH="$tmp/bin:$PATH" make_case 'make check-changed with a FILTER and a doc that
 
 # The hooks pass guard. A push check (BASE in the environment) whose targets have check or check-fast
 # stops with exit 1 when scripts/test-hooks.sh --stamped finds no pass stamp, and carries the date of
-# that check in the word DIRIGIBLE_HOOKS_DATE when it finds one. The stub test-hooks.sh logs its
-# arguments and that date, and exits FAKE_STAMP. guard_repo <path>: a branch off main with a commit of <path>.
+# that check, or of the day before, in the word DIRIGIBLE_HOOKS_DATE when it finds one. The stub
+# test-hooks.sh logs its arguments and that date on each call, and exits FAKE_STAMP, with FAKE_STAMP_DATE
+# set only when the date of the call is that day. guard_repo <path>: a branch off main with a commit of <path>.
+days_ago() { date -j -v-"$1"d -f %F "$(date +%F)" +%F 2> /dev/null || date -d "$1 days ago" +%F; }
 hooks_cmd='WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1'
 guard_repo() {
   make_repo
-  printf '#!/bin/bash\necho "args: $*" >> "$STUB_LOG"\necho "date: ${DIRIGIBLE_HOOKS_DATE-unset}" >> "$STUB_LOG"\nexit "${FAKE_STAMP:-1}"\n' > "$tmp/r/scripts/test-hooks.sh"
+  printf '#!/bin/bash\necho "args: $*" >> "$STUB_LOG"\necho "date: ${DIRIGIBLE_HOOKS_DATE-unset}" >> "$STUB_LOG"\n[[ -z "${FAKE_STAMP_DATE-}" || "${DIRIGIBLE_HOOKS_DATE-}" == "$FAKE_STAMP_DATE" ]] || exit 1\nexit "${FAKE_STAMP:-1}"\n' > "$tmp/r/scripts/test-hooks.sh"
   chmod +x "$tmp/r/scripts/test-hooks.sh"
   g add -A
   g commit -q -m stub-hooks
@@ -1610,7 +1612,8 @@ for case_ in 'check:Sources/DirigibleApp/X.swift' 'check-fast:scripts/x.sh'; do
   guard_run BASE=main FAKE_STAMP=1
   [[ $code -eq 1 ]] && ! grep -q '^targets:' "$tmp/guard.out" || fail "guard $word, no stamp: want exit 1 and no targets line, got $code: $(cat "$tmp/guard.out")"
   [[ "$(cat "$tmp/guard.err")" == *"the push targets $word "*"no hooks pass stamp"*"$hooks_cmd"* ]] || fail "guard $word, no stamp: stderr: $(cat "$tmp/guard.err")"
-  [[ "$(cat "$STUB_LOG" 2> /dev/null)" == "args: --stamped"$'\n'"date: $(date +%F)" ]] || fail "guard $word, no stamp: stub log: $(cat "$STUB_LOG" 2>&1)"
+  [[ "$(cat "$STUB_LOG" 2> /dev/null)" == "args: --stamped"$'\n'"date: $(date +%F)"$'\n'"args: --stamped"$'\n'"date: $(days_ago 1)" ]] || fail "guard $word, no stamp: stub log: $(cat "$STUB_LOG" 2>&1)"
+  [[ "$(cat "$tmp/guard.err")" == *"$(date +%F)"*"$(days_ago 1)"* ]] || fail "guard $word, no stamp: stderr names no date pair: $(cat "$tmp/guard.err")"
   # A stamp that matches: exit 0, and the targets line ends with the date word of the stub call.
   guard_repo "$path"
   guard_run BASE=main FAKE_STAMP=0
@@ -1619,6 +1622,17 @@ for case_ in 'check:Sources/DirigibleApp/X.swift' 'check-fast:scripts/x.sh'; do
   [[ $code -eq 0 && -n $stub_date && "$targets_line" == "$word"* && "$targets_line" == *" DIRIGIBLE_HOOKS_DATE=$stub_date" ]] \
     || fail "guard $word, a stamp: want the date word of [$stub_date], got $code: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
   grep -qxF "hooks: $hooks_cmd" "$tmp/guard.out" || fail "guard $word, a stamp: no hooks line: $(cat "$tmp/guard.out")"
+  # A stamp of the day before (the lock wait crossed midnight): it runs and carries that day. A stamp of two
+  # days before: it refuses and names today and the day before.
+  guard_repo "$path"
+  guard_run BASE=main FAKE_STAMP=0 FAKE_STAMP_DATE="$(days_ago 1)"
+  targets_line="$(sed -n 's/^targets: //p' "$tmp/guard.out")"
+  [[ $code -eq 0 && "$targets_line" == "$word"* && "$targets_line" == *" DIRIGIBLE_HOOKS_DATE=$(days_ago 1)" ]] \
+    || fail "guard $word, a stamp of the day before: got $code: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
+  guard_repo "$path"
+  guard_run BASE=main FAKE_STAMP=0 FAKE_STAMP_DATE="$(days_ago 2)"
+  [[ $code -eq 1 && "$(cat "$tmp/guard.err")" == *"no hooks pass stamp"*"$(date +%F)"*"$(days_ago 1)"* ]] && ! grep -q '^targets:' "$tmp/guard.out" \
+    || fail "guard $word, a stamp of two days before: got $code: $(cat "$tmp/guard.out") $(cat "$tmp/guard.err")"
   # No BASE in the environment (a read of the targets): the hooks line, no date word, no stub call.
   guard_repo "$path"
   guard_run FAKE_STAMP=1

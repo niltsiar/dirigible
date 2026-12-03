@@ -43,6 +43,12 @@ extension InspectorTests {
         }
     }
 
+    /// True when a field of another window edits with the shared field editor of `field`.
+    func editorTaken(from window: NSWindow, _ field: NSTextField) -> Bool {
+        guard window.firstResponder === window, let editor = window.fieldEditor(false, for: field) else { return false }
+        return NSApp.windows.contains { $0 !== window && $0.firstResponder === editor }
+    }
+
     /// C9: File > Episode Info… shows the Episode pane with the focus in Title, from the pane
     /// hidden, the Clip tab with the focus in a clip field, the lanes, and Notes.
     @Test func episodeInfoShowsTheEpisodePaneWithTheFocusInTitle() async throws {
@@ -85,6 +91,30 @@ extension InspectorTests {
         try await waitForTitleFocus(model, window, editing: true) { model.run(.episodeInfo) }
         #expect(ended(), "the first focus move ends")
         observation.invalidate()
+        await model.close()
+    }
+
+    /// A field of another window takes the shared field editor when the pane ends its request with
+    /// the focus in Title, as a parallel suite can: the Title wait ends.
+    @Test func theTitleWaitEndsWhenAnotherWindowTakesTheFieldEditor() async throws {
+        let (model, _, window, _) = try await open(try await package(), shown: false)
+        let (other, _, otherWindow, _) = try await openLanes(app, try await package("b"))
+        var name: NSTextField?
+        await until("the other window shows a name field") {
+            otherWindow.contentView?.layoutSubtreeIfNeeded()
+            name = otherWindow.contentView.flatMap(firstEditableField)
+            return name != nil
+        }
+        let thief = try #require(name)
+        model.run(.episodeInfo)
+        withObservationTracking {
+            _ = model.episodeFocusRequest
+        } onChange: {
+            MainActor.assumeIsolated { _ = otherWindow.makeFirstResponder(thief) }
+        }
+        try await waitForTitleFocus(model, window)
+        #expect(editorTaken(from: window, thief), "the other window took the editor")
+        await other.close()
         await model.close()
     }
 

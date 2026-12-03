@@ -97,12 +97,30 @@ struct EditFailureTextTests {
         #expect(ArchiveFault.favoritesStore.message(package: "p.dirigible") == "The Favorites store is never archived.")
     }
 
-    /// The tool call of the clip render and of the split on the files.
+    /// The tool call of each long edit on the files.
     enum Tool: CaseIterable, Sendable, CustomTestStringConvertible {
-        case clipRender, split
-        var testDescription: String { self == .clipRender ? "ClipRenderWork" : "SplitWork" }
+        case clipRender, split, level, duck, ride, match, transcribe
+        var testDescription: String {
+            switch self {
+            case .clipRender: "ClipRenderWork"
+            case .split: "SplitWork"
+            case .level: "LevelWork"
+            case .duck: "DuckWork"
+            case .ride: "RideWork"
+            case .match: "MatchWork"
+            case .transcribe: "TranscribeWork"
+            }
+        }
 
-        /// The error text of a call on a clip that the session does not hold.
+        /// The text of a call on a clip or a track that the session does not hold.
+        var bodyText: String {
+            switch self {
+            case .clipRender, .split, .level, .ride: "no clip \"c9\"."
+            case .duck, .match, .transcribe: "no track \"t9\"."
+            }
+        }
+
+        /// The error text of a call on a clip or a track that the session does not hold.
         func message(in package: LivePackage) -> String {
             let control = CallControl(token: nil, interval: .zero, send: { _ in }, poll: { _ in false }, step: {})
             do throws(ToolError) {
@@ -113,6 +131,26 @@ struct EditFailureTextTests {
                         package.url, path: package.path, control: control)
                 case .split:
                     _ = try SplitWork(clips: ["c9"]).run(package.url, path: package.path, control: control)
+                case .level:
+                    _ = try LevelWork(clips: ["c9"], perTrack: false).run(
+                        package.url, path: package.path, control: control)
+                case .duck:
+                    let work = try DuckWork.parse(
+                        speech: ["t9"], music: [], from: nil, to: nil, depth: nil, attack: nil, release: nil,
+                        threshold: nil, hold: nil
+                    ).get()
+                    _ = try work.run(package.url, path: package.path, control: control)
+                case .ride:
+                    _ = try RideWork(clips: ["c9"], clear: false, range: nil).run(
+                        package.url, path: package.path, control: control)
+                case .match:
+                    _ = try MatchWork(tracks: ["t9"], mode: .edit(.remove)).run(
+                        package.url, path: package.path, control: control)
+                case .transcribe:
+                    // A model file of the user: its track check comes before its file check.
+                    let work = try TranscribeWork(
+                        track: "t9", language: "es", model: nil, modelFile: "/model.bin", name: nil)
+                    _ = try work.run(package.url, path: package.path, control: control)
                 }
                 return "the call did not fail"
             } catch {
@@ -121,8 +159,8 @@ struct EditFailureTextTests {
         }
     }
 
-    /// The tool call of each of these two edits gives the text of its pending take, its file error, and
-    /// its body. The two tools do not ripple, so the rows above hold their split take text.
+    /// The tool call of each of these edits gives the text of its pending take, its file error, and
+    /// its body. The tools do not ripple, so the rows above hold their split take text.
     @Test(arguments: Tool.allCases) func theToolCallGivesTheTextOfEachFailure(_ tool: Tool) throws {
         let pending = try LivePackage()
         var session = try Session(contentsOf: pending.url)
@@ -136,6 +174,6 @@ struct EditFailureTextTests {
         let notFinalized = "\(pending.path) has a take that is not finalized; open it in Dirigible first."
         #expect(tool.message(in: pending) == notFinalized)
         #expect(tool.message(in: damaged) == "\(damaged.path)/session.xml is not a Dirigible session file.")
-        #expect(tool.message(in: body) == "no clip \"c9\".")
+        #expect(tool.message(in: body) == tool.bodyText)
     }
 }

@@ -142,7 +142,7 @@ package struct DuckWork: Sendable {
     /// The job of a tool call on the files, under the package lock. A duck that changes no point
     /// writes nothing.
     func run(_ package: URL, path: String, control: CallControl) throws(ToolError) -> String {
-        let result = try runFileEdit(package, path: path, control: control) { session, _ throws(DuckFailure) in
+        let result = try runFileEdit(package, path: path, log: control.log) { session, _ throws(DuckFailure) in
             try run(
                 &session, package: package, progress: { control.report($0) },
                 isCancelled: { control.isCancelled() })

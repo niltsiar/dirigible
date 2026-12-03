@@ -53,6 +53,12 @@
 # A pass appends "<key> <commit> <date>" to dirigible-hooks-stamp in the git common dir, and drops
 # the lines of other days. The next run with the same key prints "test-hooks: reuse <key>" and runs
 # no test. At the start, the script removes each key tree folder over one hour old.
+# The file key is the key with no test list. A passed test appends "<file key> <test> <date>" to
+# dirigible-hooks-files in the git common dir, and the write drops the lines of other days. A whole-list
+# run with no stamp reason and no stamp for its key prints "test-hooks: reuse <test>" for each test
+# with a line of its file key, and runs only the others. When they pass, it writes the stamp. A run
+# of some of the tests records its passes and reuses none. A run with HOOK_CASES set or a make flag of
+# -n, -t, -i, or -q records no pass, and a failed test records none.
 # No reuse and no stamp: when the list is not the HOOK_TESTS list of the Makefile at HEAD, after a
 # failed test, when the first word of MAKEFLAGS has -n, -t, -i, or -q (as scripts/check-stamp.sh),
 # and when HOOK_CASES is set. After a failed test, the summary names each failed test and prints the
@@ -79,6 +85,7 @@ fi
 cd "$(git rev-parse --show-toplevel)" || exit 1
 common="$(git rev-parse --path-format=absolute --git-common-dir)" || exit 1
 stamp="$common/dirigible-hooks-stamp"
+files="$common/dirigible-hooks-files"
 sha="$(git rev-parse HEAD)" || exit 1
 today="$(date +%F)"
 if [[ -n ${DIRIGIBLE_HOOKS_DATE:-} && ( $stamped == yes || ${DIRIGIBLE_PUSH_CHECK:-} == 1 ) ]]; then
@@ -191,12 +198,14 @@ cp "$real_index" "$work/index" || exit 1
 tree="$(GIT_INDEX_FILE="$work/index" git add -A && GIT_INDEX_FILE="$work/index" git write-tree)" || exit 1
 
 floor="$(scripts/check-changed.sh --floor)" || exit 1
-key="$({
+key_tree="$({
     git ls-tree "$tree" | grep -vE $'\t(Sources|Tests|docs|README\\.md)$'
     for f in $floor; do
         if git cat-file -e "$tree:${f%/}" 2>/dev/null; then echo "$f yes"; else echo "$f no"; fi
     done
-    printf '%s\n' "$@" | sort
+})"
+key_list="$(printf '%s\n' "$@" | sort)"
+key_tools="$({
     # Each tool that a hook test or the script under it runs. sw_vers covers the tools of macOS
     # (plutil, osascript, codesign, bc, awk), and xcodebuild those of Xcode (actool).
     for tool in 'swift --version' sw_vers 'xcodebuild -version' 'python3 --version' 'node --version' \
@@ -204,7 +213,23 @@ key="$({
         echo "$tool: $($tool 2>&1 | head -2 | tr '\n' ' ')"
     done
     echo "$today"
-} | shasum -a 256 | cut -c1-64)"
+})"
+key="$(printf '%s\n%s\n%s\n' "$key_tree" "$key_list" "$key_tools" | shasum -a 256 | cut -c1-64)"
+file_key="$(printf '%s\n%s\n' "$key_tree" "$key_tools" | shasum -a 256 | cut -c1-64)"
+# The key holds the date, so only the lines of today can match: both writes drop the others. Each
+# write uses its own temporary file, so two passes never write one file.
+write_stamp() {
+    stamp_new="$(mktemp "$stamp.XXXXXX")" &&
+        { grep " $today\$" "$stamp" 2>/dev/null; echo "$key $sha $today"; } > "$stamp_new" && mv "$stamp_new" "$stamp"
+    echo "test-hooks: wrote $key"
+}
+record_pass() {
+    local line="$file_key $1 $today" files_new
+    files_new="$(mktemp "$files.XXXXXX")" &&
+        { grep " $today\$" "$files" 2>/dev/null | grep -vxF "$line"; echo "$line"; } > "$files_new" && mv "$files_new" "$files"
+}
+record=yes
+[[ $flags == *[ntiq]* || -n ${HOOK_CASES:-} ]] && record=no
 if [[ $stamped == yes ]]; then
     if [[ -n $reason ]]; then echo "test-hooks: no stamp ($reason)"; exit 1; fi
     if grep -q "^$key " "$stamp" 2>/dev/null; then echo "test-hooks: stamp $key"; exit 0; fi
@@ -221,8 +246,20 @@ for v in $(compgen -v WITH_LOCK_) $(compgen -v DIRIGIBLE_); do unset "$v"; done
 # A commit of the key tree, so the checkout has a clean status.
 keycommit="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
     git commit-tree "$tree" -m key)" || exit 1
-tests=("$@")
-total=$#
+tests=()
+for t in "$@"; do
+    if [[ -z $reason ]] && grep -qxF "$file_key $t $today" "$files" 2>/dev/null; then
+        echo "test-hooks: reuse $t"
+    else
+        tests+=("$t")
+    fi
+done
+total=${#tests[@]}
+if [[ $total -eq 0 ]]; then
+    write_stamp
+    echo "test-hooks: 0 tests in 0 s, $njobs jobs"
+    exit 0
+fi
 echo "test-hooks: $total tests, $njobs jobs"
 # One clone for each job slot, so two tests that run at once never share a work tree or a git dir.
 slots=$((njobs < total ? njobs : total))
@@ -305,6 +342,8 @@ while [[ $printed -lt $total ]]; do
         if [[ "$(cat "$logs/$printed.status")" != 0 ]] || grep -qE ': command not found$' "$logs/$printed.log"; then
             failed+=("$printed")
             word=FAILED
+        elif [[ $record == yes ]]; then
+            record_pass "${tests[printed]}"
         fi
         echo "test-hooks: ${tests[printed]} $word in $(cat "$logs/$printed.time") s"
         cat "$logs/$printed.log"
@@ -330,10 +369,6 @@ fi
 if [[ -n $reason ]]; then
     echo "test-hooks: no stamp ($reason)"
 else
-    # The key holds the date, so only the lines of today can match: drop the others. Each pass
-    # writes its own temporary file, so two passes never write one file.
-    stamp_new="$(mktemp "$stamp.XXXXXX")" &&
-        { grep " $today\$" "$stamp" 2>/dev/null; echo "$key $sha $today"; } > "$stamp_new" && mv "$stamp_new" "$stamp"
-    echo "test-hooks: wrote $key"
+    write_stamp
 fi
 echo "$time_line"

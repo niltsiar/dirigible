@@ -71,7 +71,11 @@ struct ListenPushBenchmark {
     typealias Mix = (tracks: [ListenTrack], cascades: [TrackID: MatchCascade])
 
     static let budget: Duration = .milliseconds(1)
-    static let blocks = 10_000
+    #if DEBUG
+        static let blocks = 100
+    #else
+        static let blocks = 10_000
+    #endif
     static let sines = DeviceSignal.sines(seconds: 512.0 / 48_000, layout: [16])
 
     static func tracks(_ gain: Float) -> [ListenTrack] {

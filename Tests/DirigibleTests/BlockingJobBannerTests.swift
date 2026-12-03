@@ -30,9 +30,9 @@ import Testing
         model.chrome?.announce = { text, _ in heard.append(text) }
         // The wait ends only when the test says so, so a loaded suite cannot pass 0.5 s on the
         // wall clock before the asserts.
-        let release = LockedFlag()
-        defer { release.value = true }
-        model.bannerWait = { while !release.value { try? await Task.sleep(for: .milliseconds(10)) } }
+        let release = EventGate()
+        defer { release.open() }
+        model.bannerWait = { await release.wait() }
 
         try first()
         await until("the short job ends") { model.importJob == nil }
@@ -49,7 +49,7 @@ import Testing
         try second()
         await until("the job holds") { entered.value }
         #expect(model.importJob?.visible == false && heard.isEmpty, "no banner before the wait ends: \(heard)")
-        release.value = true
+        release.open()
         await until("the banner shows after the wait") { model.importJob?.visible == true }
         #expect(heard == (banner.map { [$0] } ?? []), "\(heard)")
         hold.signal()

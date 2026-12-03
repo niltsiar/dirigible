@@ -130,9 +130,9 @@ import Testing
         model.chrome?.announce = { text, _ in heard.append(text) }
         // The banner wait ends only when the test says so, so a loaded suite cannot pass 0.5 s on
         // the wall clock before the asserts.
-        let release = LockedFlag()
-        defer { release.value = true }
-        model.bannerWait = { while !release.value { try? await Task.sleep(for: .milliseconds(10)) } }
+        let release = EventGate()
+        defer { release.open() }
+        model.bannerWait = { await release.wait() }
         model.timeline.selection = set("s1")
 
         model.run(.splitStereo)
@@ -147,7 +147,7 @@ import Testing
         model.run(.splitStereo)
         await until("the split holds") { hold.held }
         #expect(model.importJob?.visible == false && heard.isEmpty, "no banner before the wait ends")
-        release.value = true
+        release.open()
         await until("the banner shows after the wait") { model.importJob?.visible == true }
         #expect(studio.importRun?.kind == .split && heard == [L10n.splitBanner.text])
         hold.release()

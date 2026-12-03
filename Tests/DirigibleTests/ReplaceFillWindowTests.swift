@@ -138,11 +138,9 @@ import Testing
         var heard: [String] = []
         model.chrome?.announce = { text, _ in heard.append(text) }
         // Only the test ends the banner wait; the slow steps stand for a loaded suite.
-        let release = LockedFlag()
-        defer { release.value = true }
-        model.bannerWait = {
-            while !release.value, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
-        }
+        let release = EventGate()
+        defer { release.open() }
+        model.bannerWait = { await release.wait() }
         studio.environment.importStep = { Thread.sleep(forTimeInterval: 0.6) }
         model.timeline.marks = Marks(inPoint: 96_000, outPoint: 240_000, tracks: ["t2"])
 
@@ -150,7 +148,7 @@ import Testing
         #expect(heard == [L10n.replaceDone.format(SilenceReview.seconds(48_000, rate: 48_000))], "\(heard)")
 
         heard = []
-        release.value = true
+        release.open()
         await run(model, .fill)
         let clips = studio.session.tracks[1].clips.filter { $0.start >= 96_000 && $0.end <= 240_000 }.count
         let filled = SessionWindow.filledText(range: 96_000..<240_000, rate: 48_000, clips: clips)

@@ -6,6 +6,8 @@ import DirigibleTimeline
 /// The running import of a window (decision 0040). The banner row shows it with the file name of
 /// `Studio.importRun`.
 struct ImportJob {
+    /// Tells this job from the next one: the banner task of a job guards on it.
+    let id = UUID()
     var progress = 0.0
     /// The index of the file of a chain that `progress` is for. A paste is file 0.
     var file = 0
@@ -37,16 +39,17 @@ extension StudioError {
 
 extension SessionWindow {
     /// Starts a blocking window job with no banner until `bannerWait` ends. The caller sets
-    /// `importJob?.task` and cancels the returned task when the job ends. If the job still runs
-    /// after the wait, the banner shows and VoiceOver reads `announcement`, when there is one.
-    func startDelayedBanner(announcing announcement: String?) -> Task<Void, Never> {
+    /// `importJob?.task`. If this job still runs after the wait, the banner shows and VoiceOver
+    /// reads `announcement`, when there is one. A job that ended, or a later job, gets nothing.
+    func startDelayedBanner(announcing announcement: String?) {
         // A blocking run: a typed name that waits for it is lost (run 13c, plan gate 2 item 1).
         commitDrafts()
-        importJob = ImportJob(visible: false)
+        let job = ImportJob(visible: false)
+        importJob = job
         let wait = bannerWait
-        return Task { [weak self] in
+        Task { [weak self] in
             await wait()
-            guard let self, !Task.isCancelled, importJob != nil else { return }
+            guard let self, importJob?.id == job.id else { return }
             importJob?.visible = true
             if let announcement { chrome?.announce(announcement, .high) }
         }

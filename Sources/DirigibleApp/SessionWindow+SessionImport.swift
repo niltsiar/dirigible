@@ -67,18 +67,15 @@ extension SessionWindow {
         commitDrafts()
         guard canImport, let studio = idleStudio else { return }
         let name = source.deletingPathExtension().lastPathComponent
-        let shown = startDelayedBanner(announcing: L10n.importBanner.format(name))
+        startDelayedBanner(announcing: L10n.importBanner.format(name))
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let imported = try await studio.importSession(source, markers: markers) { [weak self] in
                     self?.importProgressed($0)
                 }
-                shown.cancel()
                 self?.finishSessionImport(imported, in: studio)
             } catch .sessionImport(.paste(.cancelled), _) {
-                shown.cancel()
             } catch {
-                shown.cancel()
                 self?.alert = .error(error)
             }
             self?.importJob = nil

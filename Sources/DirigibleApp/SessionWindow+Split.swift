@@ -14,22 +14,19 @@ extension SessionWindow {
         guard importJob == nil, let studio = idleStudio else { return }
         let clips = timeline.selection.stereoClips(in: studio.session)
         guard !clips.isEmpty else { return }
-        let shown = startDelayedBanner(announcing: L10n.splitBanner.text)
+        startDelayedBanner(announcing: L10n.splitBanner.text)
         let names = (left: L10n.splitSuffixLeft.text, right: L10n.splitSuffixRight.text)
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let parts = try await studio.splitStereo(clips, names: names) { [weak self] in
                     self?.importProgressed($0)
                 }
-                shown.cancel()
                 if let set = ClipSet(Set(parts.flatMap { [$0.left, $0.right] })) {
                     self?.timeline.selection = .clips(set)
                 }
                 if self?.importJob?.visible == true { self?.chrome?.announce(L10n.splitDone.text, .high) }
             } catch .split(.cancelled) {
-                shown.cancel()
             } catch {
-                shown.cancel()
                 self?.alert = .error(error)
             }
             self?.importJob = nil

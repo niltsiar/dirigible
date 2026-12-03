@@ -84,20 +84,17 @@ extension SessionWindow {
         _ clips: [ClipID], request: ClipRenderRequest, studio: Studio, canceled: L10n,
         show: @escaping (ClipRenderReport, Int) -> Void
     ) {
-        let shown = startDelayedBanner(announcing: nil)
+        startDelayedBanner(announcing: nil)
         importJob?.task = Task { [weak self] in
             do throws(StudioError) {
                 let report = try await studio.renderClips(clips, request: request) {
                     [weak self] in
                     self?.importProgressed($0)
                 }
-                shown.cancel()
                 show(report, studio.sessionRevision)
             } catch .clipRender(.cancelled) {
-                shown.cancel()
                 self?.chrome?.announce(canceled.text, .medium)
             } catch {
-                shown.cancel()
                 self?.alert = .error(error)
             }
             self?.importJob = nil

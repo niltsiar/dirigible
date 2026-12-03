@@ -18,7 +18,7 @@ extension SessionWindow {
             let excerpt = try? timeline.selection.excerpt(in: studio.session)
         else { return }
         let name = excerpt.lanes.first?.name ?? ""
-        let shown = startDelayedBanner(announcing: L10n.favoritesBanner.text)
+        startDelayedBanner(announcing: L10n.favoritesBanner.text)
         importJob?.task = Task { [weak self] in
             var added: BinItemID?
             do throws(StudioError) {
@@ -29,7 +29,6 @@ extension SessionWindow {
             } catch {
                 self?.alert = .refusing(error, in: studio.session)
             }
-            shown.cancel()
             await favorites.reload()
             guard let self else { return }
             importJob = nil

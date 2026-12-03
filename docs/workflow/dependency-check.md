@@ -2,7 +2,7 @@
 
 The procedure of the periodic check of the dependencies and the Whisper models. `.claude/skills/deliver/scripts/new-run.sh` prints `dependency check due` when the `Last check:` date below is 30 or more days old, or when the line is not valid. The wiki item "DEPENDENCY UPDATES" holds the inventory and the history of the checks. `scripts/wiki.py list later | rg 'DEPENDENCY UPDATES'` prints its line, which starts with its id.
 
-Last check: 2026-11-02
+Last check: 2026-12-03
 
 ## Run rule
 

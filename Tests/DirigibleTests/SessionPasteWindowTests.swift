@@ -219,9 +219,9 @@ import Testing
         second.timeline.selection = .range(Marks(tracks: ["t1"]))
         // The banner wait ends only when the test says so, so a loaded suite cannot pass 0.5 s
         // on the wall clock before the asserts; the slow steps stand for that load.
-        let release = LockedFlag()
-        defer { release.value = true }
-        second.bannerWait = { while !release.value { try? await Task.sleep(for: .milliseconds(10)) } }
+        let release = EventGate()
+        defer { release.open() }
+        second.bannerWait = { await release.wait() }
         studio.environment.importStep = { Thread.sleep(forTimeInterval: 0.3) }
 
         await pasteAndWait(second)
@@ -241,7 +241,7 @@ import Testing
         await until("the paste holds") { entered.value }
         #expect(second.importJob?.visible == false, "no banner before the wait ends")
         #expect(heard.isEmpty, "no announcement before the wait ends")
-        release.value = true
+        release.open()
         await until("the banner shows after the wait") { second.importJob?.visible == true }
         #expect(studio.importRun?.kind == .paste && heard == [L10n.pasteBanner.format("timeline")])
         second.cancelImport()

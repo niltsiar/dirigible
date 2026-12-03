@@ -213,3 +213,31 @@ final class AsyncGate: @unchecked Sendable {
         }
     }
 }
+
+/// Holds each caller of `wait` until `open`, with no limit: the test opens it in a `defer`. Once
+/// open, every caller, now or later, passes. A caller suspends on a continuation, so the gate
+/// has no poll and no wall-clock wait, and blocks no thread.
+final class EventGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let pass = lock.withLock { () -> Bool in
+                if !opened { waiters.append(continuation) }
+                return opened
+            }
+            if pass { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let released = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            opened = true
+            defer { waiters = [] }
+            return waiters
+        }
+        for waiter in released { waiter.resume() }
+    }
+}

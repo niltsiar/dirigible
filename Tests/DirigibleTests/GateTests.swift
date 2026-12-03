@@ -28,6 +28,15 @@ struct GateTests {
         await first.value
     }
 
+    /// `open` ends each wait that is open at that time, and a wait after `open` returns at once.
+    @Test func anEventGateReleasesEveryCaller() async {
+        let gate = EventGate()
+        let held = [Task { await gate.wait() }, Task { await gate.wait() }]
+        gate.open()
+        for task in held { await task.value }
+        await gate.wait()
+    }
+
     @concurrent private nonisolated static func holdOnThePool(_ gate: Gate) async { hold(gate) }
 
     private nonisolated static func hold(_ gate: Gate) { gate.waitOnce() }

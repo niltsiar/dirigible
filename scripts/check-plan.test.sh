@@ -1296,10 +1296,13 @@ script="$saved_script" run="$saved_run"
 
 # An Agents group of two or more slices that has more hook test seconds than COMMIT_MIN x 60 of
 # .claude/hooks/agent-clock.sh is refused. The seconds come from the newest sibling
-# logs/hooks-pass.log. S1 changes review-panel.js (hook test review-panel.test.sh), S2 changes
-# flake-stats.test.sh, S3 changes provider-limit.test.sh: one hook test for each slice. The rule runs
-# only for a run that started at or after agents_cutoff, and before the first phase 4 row.
-agents_dir="$tmp/agents" agents_t1=.claude/workflows/review-panel.test.sh agents_t2=scripts/flake-stats.test.sh agents_t3=scripts/provider-limit.test.sh
+# logs/hooks-pass.log. S1 changes the review-panel workflow script, S2 and S3 change a hook test each:
+# one hook test for each slice. The rule runs only for a run that started at or after agents_cutoff,
+# and before the first phase 4 row. The names are built in two parts, because a test that holds the
+# whole basename of a hook test is a hook test of that path (scripts/check-changed.sh).
+agents_dir="$tmp/agents" agents_js=.claude/workflows/review-panel'.js'
+agents_t1=.claude/workflows/review-panel'.test.sh' agents_t2=scripts/flake-stats'.test.sh' agents_t3=scripts/provider-limit'.test.sh'
+agents_probe=scripts/probe'.test.sh' agents_hid=scripts/hid'.test.sh'
 agents_now="$(date +%FT%R)"
 # agents_log <folder> <lines>: the hooks pass log of the sibling run folder <folder>.
 agents_log() { mkdir -p "$agents_dir/$1/logs"; printf '%s\n' "$2" > "$agents_dir/$1/logs/hooks-pass.log"; }
@@ -1310,9 +1313,9 @@ agents_run() {
   good
   {
     printf '# Plan: x\n\n%s\n\n## Slices\n' "$1"
-    printf "\n### S1 one\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'.claude/workflows/review-panel.js'\`\n"
-    printf "\n### S2 two\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'scripts/flake-stats.test.sh'\`\n"
-    printf "\n### S3 three\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'scripts/provider-limit.test.sh'\`\n"
+    printf "\n### S1 one\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_js'\`\n"
+    printf "\n### S2 two\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t2'\`\n"
+    printf "\n### S3 three\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t3'\`\n"
   } > "$run/plan.md"
   printf '%s\t2\tplan written\twhy\tevidence\tdone\n' "$agents_now" > "$run/decisions.tsv"
   agents_log past "test-hooks: $agents_t1 passed in $2 s"$'\n'"test-hooks: $agents_t2 passed in $3 s"$'\n'"test-hooks: $agents_t3 passed in $4 s"
@@ -1361,9 +1364,9 @@ pass 'the hooks pass log of the checked run folder is no sibling log'
 agents_run 'Agents: A = S1, S2.' 1 1 1
 no_test_path=scripts/release-notes
 sed -i '' "s#\\.claude/workflows/review-panel\\.js#$no_test_path.sh#" "$run/plan.md"
-agents_log past "test-hooks: scripts/probe.test.sh passed in 1800 s"$'\n'"test-hooks: scripts/hid.test.sh passed in 1801 s"
+agents_log past "test-hooks: $agents_probe passed in 1800 s"$'\n'"test-hooks: $agents_hid passed in 1801 s"
 refuse 'a Check path with no hook test of its own sums the whole HOOK_TESTS list' 'Agents group A (S1, S2) runs 61 min of hook tests (S1 3601 s, S2 0 s)'
-agents_log past "test-hooks: scripts/probe.test.sh passed in 1800 s"$'\n'"test-hooks: scripts/hid.test.sh passed in 1800 s"
+agents_log past "test-hooks: $agents_probe passed in 1800 s"$'\n'"test-hooks: $agents_hid passed in 1800 s"
 pass 'a whole-list sum at exactly the commit hand-off'
 
 # The groups of the Agents line.

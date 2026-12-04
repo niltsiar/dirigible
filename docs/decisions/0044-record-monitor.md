@@ -62,7 +62,7 @@ Probes P1 to P9 (2026-10-10, macOS 15.7.9, x86_64, Swift 6.2.4; run `2026-10-10-
 - During a take, a listened device runs two IOProcs (the take writer and the `Listener`), and three during the hand-over.
 - 0013 gets an amended line: a `Listener` requests the IO buffer of its devices outside a take (0044).
 - The ring target costs one block of the larger of the input block and the pull (2.7 ms at 128 frames) over a 2 ms target.
-- The heard latency from the built-in microphone to the ear is about 125 ms at 128 frames, against about 165 ms at 512 frames (P3: the acoustic round trip plus the monitor part). 47 to 65 ms of it is the built-in path that no HAL property reports (0070 PA4). The guide says so.
+- The heard latency from the built-in microphone to the ear is about 130 ms at 128 frames (the monitor part of the app, measured with the app as the monitor, plus the P3 acoustic round trip), against about 165 ms at 512 frames (P3: the acoustic round trip plus the monitor part). 47 to 65 ms of it is the built-in path that no HAL property reports (0070 PA4). The guide says so.
 - A monitor that starts during a take plays at the size of the device until it is turned off and on after the take.
 - A Record press within 1 s after a monitor start or stop starts the take up to 1 s later.
 - A monitor toggle while the Player plays leaves its output term stale: the playhead and the time of a take that starts during that play are off by the size change (384 frames, about 8 ms at 48 kHz) until the next play start.

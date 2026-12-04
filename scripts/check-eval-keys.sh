@@ -2,8 +2,12 @@
 # Refuse an ungraded eval key. A Scenarios row of docs/workflow/evals.md that the branch adds, or
 # whose key points the branch changes, needs an eval folder in the run folder (at any depth: the
 # folder that scripts/eval/run.sh wrote) with two parts: a keys.md that holds the exact key text
-# under `## <ID>`, and a scores.tsv line of the ID in the same folder. The text counts, not a
-# commit hash, so a rebased branch passes. A holdout and a row of type agent are skipped.
+# under `## <ID>`, and a scores.tsv line of the ID in the same folder, in a tag that also scores another ID
+# (a mixed packet, the form of the eval pass). The text counts, not a commit hash, so a rebased
+# branch passes. A row of type agent is skipped. A holdout key of `holdout-keys.md` of the
+# run folder that differs from the key of the newest keys.md of an earlier run folder, or that none
+# holds, needs the same eval folder. Earlier run folders are the siblings of the run folder whose
+# names sort before it, newest first, and in each the `eval*` folders, newest name first.
 # log-decision.sh (each row that enters phase 5, 6, or 7) and check-governance.sh (the land) run it.
 # The lead grades a key: the refusal says so, and a run agent returns to the lead.
 # A holdout key line stands only in holdout-keys.md of the run folder: each other file of the run
@@ -73,21 +77,49 @@ def rows(path):
     return out
 
 
+def key_lines(path):
+    """{ID: key line} of each `## <ID>` heading of a keys file: the line after the heading."""
+    if not os.path.isfile(path):
+        return {}
+    lines = open(path, encoding="utf-8").read().split("\n")
+    return {
+        line[3:].strip(): lines[i + 1].strip()
+        for i, line in enumerate(lines[:-1])
+        if line.startswith("## ")
+    }
+
+
 def graded(folder):
-    """The key text of each ID of keys.md, and the IDs that scores.tsv scored."""
-    keys, lines = {}, []
-    if os.path.isfile(folder + "/keys.md"):
-        lines = open(folder + "/keys.md", encoding="utf-8").read().split("\n")
-    for i, line in enumerate(lines[:-1]):
-        if line.startswith("## "):
-            keys[line[3:].strip()] = lines[i + 1].strip()
-    scored = set()
+    """The key text of each ID of keys.md, and the IDs that scores.tsv scored in each tag."""
+    tags = {}
     if os.path.isfile(folder + "/scores.tsv"):
         for line in open(folder + "/scores.tsv", encoding="utf-8"):
             cells = line.rstrip("\n").split("\t")
-            if len(cells) > 1:
-                scored.add(cells[1])
-    return keys, scored
+            if len(cells) > 1 and cells[:2] != ["tag", "scenario"]:
+                tags.setdefault(cells[0], set()).add(cells[1])
+    return key_lines(folder + "/keys.md"), tags
+
+
+def mixed(sid, key):
+    """True when a folder holds the exact key text of the ID and a tag scores the ID and another ID."""
+    return any(
+        keys.get(sid) == key and any(sid in ids and len(ids) > 1 for ids in tags.values())
+        for keys, tags in folders
+    )
+
+
+def earlier_key(sid):
+    """The key line of the ID in the newest keys.md of an eval* folder of an earlier run folder."""
+    runs, name = os.path.split(os.path.abspath(run))
+    for other in sorted((n for n in os.listdir(runs) if n < name), reverse=True):
+        path = os.path.join(runs, other)
+        if not os.path.isdir(path):
+            continue
+        for ev in sorted((n for n in os.listdir(path) if n.startswith("eval")), reverse=True):
+            key = key_lines(os.path.join(path, ev, "keys.md")).get(sid)
+            if key is not None:
+                return key
+    return None
 
 
 before, after = rows(old_md), rows(new_md)
@@ -96,12 +128,24 @@ bad = 0
 for sid, (kind, key) in after.items():
     if kind == "agent" or "(holdout)" in key or (sid in before and before[sid][1] == key):
         continue
-    if not any(keys.get(sid) == key and sid in scored for keys, scored in folders):
+    if not mixed(sid, key):
         print(
             f"check-eval-keys: {sid} has a new or changed key and no eval folder in {run} "
-            "with its exact key text in keys.md and a scores.tsv line; the lead runs "
-            "scripts/eval/run.sh for it in the background from the branch worktree, before the "
-            "gates; a run agent returns to the lead",
+            "with its exact key text in keys.md and a scores.tsv line in a tag that also scores "
+            "another ID (a mixed packet, the form of the eval pass); the lead runs "
+            "scripts/eval/run.sh for it and at least one other ID in one call in the background, "
+            "before the gates; a run agent returns to the lead",
+            file=sys.stderr,
+        )
+        bad = 1
+
+for sid, key in key_lines(run + "/holdout-keys.md").items():
+    if re.fullmatch(r"H[0-9]+", sid) and key and key != earlier_key(sid) and not mixed(sid, key):
+        print(
+            f"check-eval-keys: {sid} has a new or changed key in holdout-keys.md and no eval folder "
+            f"in {run} with that key text in keys.md and a scores.tsv line in a tag that also "
+            f"scores another ID; give run.sh --holdout-keys {run}/holdout-keys.md with at least one "
+            "other ID; a run agent returns to the lead",
             file=sys.stderr,
         )
         bad = 1

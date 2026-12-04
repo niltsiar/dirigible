@@ -203,7 +203,8 @@ release_out() {
 # hook_cost <command> <marker>: run the hook on hook_input of the command under /bin/bash -x, the shell
 # of its shebang. Each word of the hook and of lock-words.sh that type -P finds gets a PATH shim that
 # logs its name and runs that path. It sets cost_bytes (xtrace bytes), cost_reads (xtrace lines of the
-# read builtin), cost_execs (shim log lines), and cost_mark (1 when the trace holds the marker, else 0).
+# read builtin), cost_execs (shim log lines), cost_tr (shim log lines of tr), and cost_mark (1 when the
+# trace holds the marker, else 0).
 hook_cost() {
   local shim="$tmp/cost-shim" p
   if [[ ! -d "$shim" ]]; then
@@ -217,7 +218,7 @@ hook_cost() {
   : > "$tmp/cost.log"
   SHIM_LOG="$tmp/cost.log" PATH="$shim:$PATH" PS4='+ ' BASH_ENV= /bin/bash -x "$hook" < "$input" > /dev/null 2> "$tmp/cost.trace"
   cost_bytes=$(($(wc -c < "$tmp/cost.trace"))) cost_execs=$(($(wc -l < "$tmp/cost.log")))
-  cost_reads=$(grep -cE '^\++ read( |$)' "$tmp/cost.trace") cost_mark=0
+  cost_reads=$(grep -cE '^\++ read( |$)' "$tmp/cost.trace") cost_tr=$(grep -cx tr "$tmp/cost.log") cost_mark=0
   grep -qF -- "$2" "$tmp/cost.trace" && cost_mark=1
 }
 # The release call forms of the lead, with neutral paths: the nohup bash -c transcript form of the push
@@ -2363,33 +2364,40 @@ done
 rw_long() { { for ((i = 0; i < $1; i++)); do printf 'x=$((i + 1)); echo "a|b" | cut -d"|" -f1 & wait\n'; done
   printf 'scripts/with-lock.sh make check-changed BASE=origin/main\n'; } > "$2"; }
 rw_words() { echo "echo $(seq -f 'w%g' 1 "$1" | tr '\n' ' '); bash x.sh"; }
-rw_long 1300 "$sd/long.sh"
-expect_release block "$rw/live" "bash $sd/long.sh"
-expect allow "$(rw_words 4000)"
-hook_cost "$(rw_words 10)" w10
-rw_execs=$cost_execs rw_reads=$cost_reads
-hook_cost "$(rw_words 1000)" w1000
-rw_bytes=$cost_bytes
-hook_cost "$(rw_words 2000)" w2000
-((cost_bytes < 3 * rw_bytes)) ||
-  { echo "FAIL: the hook trace is $cost_bytes bytes at 2000 words and $rw_bytes at 1000 (3 times or more): a cost per word that grows with the line"; failures=$((failures + 1)); }
-((cost_mark)) || { echo "FAIL: the hook trace at 2000 words does not hold w2000: the measure did not see the line"; failures=$((failures + 1)); }
-((cost_execs == rw_execs)) ||
-  { echo "FAIL: the hook ran $cost_execs commands through PATH at 2000 words and $rw_execs at 10: a command per word"; failures=$((failures + 1)); }
-((cost_reads == rw_reads)) ||
-  { echo "FAIL: the hook trace has $cost_reads read lines at 2000 words and $rw_reads at 10: a read per word"; failures=$((failures + 1)); }
 for rw_n in 1 325 650; do rw_long "$rw_n" "$sd/long-$rw_n.sh"; done
+rw_long 1300 "$sd/long.sh"
+hook_cost "bash $sd/missing.sh" missing.sh
+rw_tr=$cost_tr
 hook_cost "bash $sd/long-1.sh" 'cut -d'
-rw_execs=$cost_execs
-hook_cost "bash $sd/long-325.sh" 'cut -d'
-rw_bytes=$cost_bytes
-hook_cost "bash $sd/long-650.sh" 'cut -d'
-((cost_bytes < 3 * rw_bytes)) ||
-  { echo "FAIL: the hook trace is $cost_bytes bytes for a 650-line script and $rw_bytes for 325 lines (3 times or more): a cost per line that grows with the script"; failures=$((failures + 1)); }
-((cost_mark)) || { echo "FAIL: the hook trace for a 650-line script does not hold its body: the measure did not see the lines"; failures=$((failures + 1)); }
-hook_cost "bash $sd/long.sh" 'cut -d'
-((cost_execs == rw_execs)) ||
-  { echo "FAIL: the hook ran $cost_execs commands through PATH for a 1300-line script and $rw_execs for 1 line: a command per line"; failures=$((failures + 1)); }
+rw_line_execs=$cost_execs
+if ((cost_tr <= rw_tr)); then
+  echo "FAIL: the hook ran tr $cost_tr times for a 1-line script and $rw_tr for a missing one: a split of the script text in bash, not by tr (the long cases do not run)"
+  failures=$((failures + 1))
+else
+  expect_release block "$rw/live" "bash $sd/long.sh"
+  expect allow "$(rw_words 4000)"
+  hook_cost "$(rw_words 10)" w10
+  rw_execs=$cost_execs rw_reads=$cost_reads
+  hook_cost "$(rw_words 1000)" w1000
+  rw_bytes=$cost_bytes
+  hook_cost "$(rw_words 2000)" w2000
+  ((cost_bytes < 3 * rw_bytes)) ||
+    { echo "FAIL: the hook trace is $cost_bytes bytes at 2000 words and $rw_bytes at 1000 (3 times or more): a cost per word that grows with the line"; failures=$((failures + 1)); }
+  ((cost_mark)) || { echo "FAIL: the hook trace at 2000 words does not hold w2000: the measure did not see the line"; failures=$((failures + 1)); }
+  ((cost_execs == rw_execs)) ||
+    { echo "FAIL: the hook ran $cost_execs commands through PATH at 2000 words and $rw_execs at 10: a command per word"; failures=$((failures + 1)); }
+  ((cost_reads == rw_reads)) ||
+    { echo "FAIL: the hook trace has $cost_reads read lines at 2000 words and $rw_reads at 10: a read per word"; failures=$((failures + 1)); }
+  hook_cost "bash $sd/long-325.sh" 'cut -d'
+  rw_bytes=$cost_bytes
+  hook_cost "bash $sd/long-650.sh" 'cut -d'
+  ((cost_bytes < 3 * rw_bytes)) ||
+    { echo "FAIL: the hook trace is $cost_bytes bytes for a 650-line script and $rw_bytes for 325 lines (3 times or more): a cost per line that grows with the script"; failures=$((failures + 1)); }
+  ((cost_mark)) || { echo "FAIL: the hook trace for a 650-line script does not hold its body: the measure did not see the lines"; failures=$((failures + 1)); }
+  hook_cost "bash $sd/long.sh" 'cut -d'
+  ((cost_execs == rw_line_execs)) ||
+    { echo "FAIL: the hook ran $cost_execs commands through PATH for a 1300-line script and $rw_line_execs for 1 line: a command per line"; failures=$((failures + 1)); }
+fi
 # The subagent rule reads the same script lines: a release call in a script is a wait with no limit.
 expect_release block "$rw/empty" "bash $sd/push.sh" '' a1
 expect_release allow "$rw/empty" "bash $sd/tests.sh" '' a1

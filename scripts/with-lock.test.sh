@@ -103,6 +103,16 @@ printf '%s\n' 'l=""; for f in 3 4 5 6 7 8 9; do { : >&$f; } 2>/dev/null && l="$l
 [[ "$direct" == "3 4 5" ]] || fail "fds: the direct run saw the fds [$direct], not [3 4 5]"
 [[ "$locked" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$locked], not [$direct] (locked start)"
 [[ "$free" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$free], not [$direct] (lock-free start)"
+# A closed caller stderr (a nohup or launchd caller) still runs the command at both starts.
+printf 'touch "$1"; exit 3\n' > "$tmp/touch3.sh"
+for start in locked lock-free; do
+    rm -f "$tmp/ran-closed"
+    if [[ $start == locked ]]; then "$repo/scripts/with-lock.sh" bash "$tmp/touch3.sh" "$tmp/ran-closed" > /dev/null 2>&-
+    else WITH_LOCK_RUN_ONLY=1 "$repo/scripts/with-lock.sh" bash "$tmp/touch3.sh" "$tmp/ran-closed" > /dev/null 2>&-; fi
+    code=$?
+    [[ $code -eq 3 && -e "$tmp/ran-closed" ]] ||
+        fail "a closed caller stderr: exit $code (want 3), the command ran: $([[ -e "$tmp/ran-closed" ]] && echo yes || echo no) ($start start)"
+done
 
 # A failed fork of the command prints the with-lock fork line at both starts. In a copy, ulimit -u 1
 # after each starting=1 line makes the fork fail.

@@ -4,7 +4,8 @@
 # Usage: scripts/with-lock.sh <command> [<argument>...]
 # The lock is the folder <git common dir>/dirigible-build.lock of the repo that holds this script,
 # so each worktree sees the same lock. The call takes it with mkdir, writes its pid, runs the
-# command as a child, and writes the pid of the child. While another process holds the lock, the
+# command as a child, and writes the pid of the child. The command gets each open fd of the caller
+# except fds 18 and 19, which the start uses. While another process holds the lock, the
 # call prints the holder once and tries again each 30 s (WITH_LOCK_RETRY sets other seconds).
 # After a wait, the take appends one line to dirigible-build-waits.log in the git common dir: the
 # start time, the wait seconds, the command, and the command of the holder, with tabs between. A
@@ -689,7 +690,10 @@ hold_limit() {
 # writes that group into line 5 of its file, and the second when its hold limit and grace time end
 # into line 6. It has the hold limit of a release call (exit 124). After INT, TERM, HUP, or KILL, its
 # file stays while a process of that group still runs, up to that second.
-free_child="" mark=""
+free_child="" mark="" starting=""
+# fork_said: the first step of each EXIT trap. At a failed fork bash runs the INT trap, which exits,
+# before it undoes the redirects of the start, so fd 2 is still /dev/null and fd 19 is stderr.
+fork_said() { [[ -z "$starting" ]] || { echo "with-lock: cannot start the command (fork failed)" >&19; } 2>/dev/null; }
 stop_free() {
     [[ -z "$free_child" ]] || { kill -TERM -- "-$free_child" 2>/dev/null; wait "$free_child"; }
     [[ -z "$free_kind" ]] || ! alive "-$free_child" || lf=""
@@ -698,7 +702,7 @@ stop_free() {
 run_lock_free() {
     local err status end=""
     err="$(mktemp)"
-    trap 'rm -f "$err" "$err.limit" ${lf:+"$lf"} ${mark:+"$mark"}' EXIT
+    trap 'fork_said; rm -f "$err" "$err.limit" ${lf:+"$lf"} ${mark:+"$mark"}' EXIT
     trap 'stop_free 130' INT
     trap 'stop_free 143' TERM
     trap 'stop_free 129' HUP
@@ -707,8 +711,11 @@ run_lock_free() {
         long=1
         hold_limit
     fi
+    # The fork as at the locked start (below); fd 18 holds the stdout of the call.
     set -m
-    (set +m; "$@" 2>&1 >&3 3>&- | tee "$err" >&2 3>&-; exit "${PIPESTATUS[0]}") 3>&1 <&0 &
+    starting=1
+    { (set +m; "$@" 2>&1 >&18 18>&- | tee "$err" >&2 18>&-; exit "${PIPESTATUS[0]}") 2>&19 19>&- 18>&1 <&0 & } 19>&2 2>/dev/null
+    starting=""
     free_child=$!
     set +m
     if [[ -n "$free_kind" ]]; then
@@ -910,15 +917,19 @@ release() {
 }
 # The TERM goes to the process group of the command: make sends it only to its recipe shell.
 stop() { stopped=1; [[ -z "$child" ]] || { kill -TERM -- "-$child" 2>/dev/null; wait "$child"; }; exit "$1"; }
-trap release EXIT
+trap 'fork_said; release' EXIT
 trap 'stop 130' INT
 trap 'stop 143' TERM
 trap 'stop 129' HUP
 export DIRIGIBLE_BUILD_LOCK=$$
 # A child in the background, so a signal reaches the trap while the command runs. Job control
 # (set -m) gives it its own process group, which a TERM and the takeover check can name.
+# The fork runs with fd 2 on /dev/null: its child can lose its setpgid call to the call of the
+# parent, and bash then writes a warning on fd 2. The group is still made. fd 19 holds stderr.
 set -m
-"$@" <&0 &
+starting=1
+{ "$@" 2>&19 19>&- <&0 & } 19>&2 2>/dev/null
+starting=""
 child=$!
 set +m
 echo "$child" > "$lock/child"

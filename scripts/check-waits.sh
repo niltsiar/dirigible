@@ -22,8 +22,8 @@
 # test moves to the real-time tier (flake-triage.md, Time box), and no commit adds a quarantine of
 # any form. The gate compares the total, so a rename or a split of a file that keeps the lines passes.
 # The shell-test gate reads each `*.test.sh` file of the work tree (untracked files too) and of the
-# reference. A line counts when it has `time.sleep(`, or a `sleep <N>` with N under 3600 and a lone
-# `&` after it (a background sleep; `&&`, `>&`, `&>`, `<&`, and `2>&1` are no lone `&`). A file with
+# reference. A line counts when it has `time.sleep(`, or a `sleep <N>` with N under 3600 or a variable
+# (`"$1"`, `$n`, `"${t}"`) and a lone `&` after it (a background sleep; `&&`, `>&`, `&>`, `<&`, and `2>&1` are no lone `&`). A file with
 # more such lines than at the reference, and over its cap in scripts/check-waits.counts, fails: the
 # same cap lines and the same stale-cap rule as the Swift count gate, but in each mode, so `mode
 # warn` does not soften it. A line of such a file with `date +%s` and `+%H` or `+%M` fails in each
@@ -277,7 +277,7 @@ shell_tally() {
   LC_ALL=C awk -v want="$1" '
     function bgsleep(t,   rest, n, after) {
       rest = t
-      while (match(rest, /(^|[^A-Za-z0-9_.-]|\\[nt])sleep[ \t]+[0-9]+(\.[0-9]+)?/)) {
+      while (match(rest, /(^|[^A-Za-z0-9_.-]|\\[nt])sleep[ \t]+("?\$[{A-Za-z_0-9@*#?}]+"?|[0-9]+(\.[0-9]+)?)/)) {
         n = substr(rest, RSTART, RLENGTH); sub(/.*sleep[ \t]+/, "", n)
         after = substr(rest, RSTART + RLENGTH); rest = after
         if (n + 0 >= 3600) continue

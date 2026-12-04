@@ -148,6 +148,18 @@
 #   that the run tree lacks, fails. The run tree is the worktree of the branch of the last `- Branch:` line of
 #   run.md, so the rule reads the run diff from any caller tree. It fails with no such tree and with no
 #   changed path there. It runs in each mode.
+# - A backticked rg grader of a criterion line (its indented lines count) that has a count flag (-c, --count,
+#   or a short bundle with c, such as -Uc) and a parenthesized text right after its closing backtick with
+#   `head <value>` (and maybe `base <value>`) is run. A value is `no match`, a count, or `<n> or more`.
+#   The count is the sum of the last :-field of each output line of rg --no-config, run with the words of the
+#   grader as arguments (no shell) in the run tree, and in the run folder on rg exit 2; exit 2 in both gives a
+#   note and no failure. Only an allow-list of option words runs (-c, --count, -U, --multiline, -i, -F, -w, -P,
+#   --, -e with its pattern, and bundles of c, U, i, F, w, P), and a path word has no leading / and no .. part:
+#   rg runs a program through --pre and --hostname-bin. Another grader gets a note and is not run. Head mode
+#   (CHECK_PLAN_AT_PHASE7=1, or no variable and a phase 7 row in decisions.tsv, the land check) refuses a count
+#   that is not the head value. Span mode (CHECK_PLAN_AT_PHASE4=1) runs only a grader with a base value, and
+#   refuses a count that is neither the base value, nor the head value, nor between them (for `or more`: below
+#   the base value). A run whose first decisions.tsv row is older than counts_cutoff is not checked.
 # It prints each failure and exits 1. scripts/check-plan.test.sh tests it.
 set -euo pipefail
 [[ $# -eq 1 ]] || { echo "usage: scripts/check-plan.sh <run folder>" >&2; exit 2; }
@@ -167,6 +179,8 @@ bench_stat_cutoff=2026-11-18T21:30
 graders_cutoff=2026-11-19T00:00
 # The same for the rule that an Agents group of two or more slices stays under the commit hand-off minutes of hook tests.
 agents_cutoff=2026-12-04T00:24
+# The same for the rule that runs the rg -c graders of analysis.md that state a head value.
+counts_cutoff=2026-12-04T17:00
 
 # The awk functions that read the criteria of analysis.md and the rg graders of a criterion line; the
 # slice rule and the phase 7 quote rule share them. A program is "$rg_awk" followed by its own text.
@@ -189,7 +203,8 @@ function criteria(file,  line, inside, cur, t, id) {
     }
     close(file)
 }
-# graders(s, out): fill out[1..n] with each rg grader of s, and return n. A span opens at a
+# graders(s, out): fill out[1..n] with each rg grader of s, and gafter[1..n] with the text of s after its
+# closing backtick, and return n. A span opens at a
 # backtick and starts with "rg ". It ends at the next backtick outside a quoted argument, or at
 # the next backtick when a quote stays open. A span with no word after rg that does not start
 # with "-" (rg -c) is no grader.
@@ -214,7 +229,7 @@ function graders(s, out,  n, len, i, j, c, q, t, k, w, m, ok) {
         t = trim(substr(s, i + 1, j - i - 1)); i = j + 1
         k = split(substr(t, 3), w, /[[:space:]]+/); ok = 0
         for (m = 1; m <= k; m++) if (w[m] != "" && w[m] !~ /^-/) ok = 1
-        if (ok) out[++n] = t
+        if (ok) { out[++n] = t; gafter[n] = substr(s, i) }
     }
     return n
 }
@@ -1083,6 +1098,137 @@ else
                         print "analysis.md: criterion " id (id in now ? " differs from" : " is gone since") " analysis-gate.md and no criterion change row follows the first phase 4 row; a default, a wording pick, a fix, or a new value changes a criterion; edit analysis.md first, then log it: .claude/skills/deliver/scripts/log-decision.sh " run " 4 \"criterion change " id ": old ..., new ...\" <why> <evidence> <result>"
                 }
             }' </dev/null)
+    fi
+    # The grader values (header, counts_cutoff). The awk prints one line for each grader to run (RUN) or to skip
+    # with a note (NOTE). Each field ends with the character \037, so each word of a grader stays one field,
+    # and bash runs rg with those words as arguments: no eval, no shell.
+    gv_mode=""
+    if [[ -f "$run/analysis.md" && ( -z "$start" || ! "$start" < "$counts_cutoff" ) ]]; then
+        if [[ -n "${CHECK_PLAN_AT_PHASE7:-}" ]]; then gv_mode=head
+        elif [[ -n "${CHECK_PLAN_AT_PHASE4:-}" ]]; then gv_mode=span
+        elif awk -F'\t' '$2 == "7" { f = 1 } END { exit !f }' "$run/decisions.tsv" 2>/dev/null; then gv_mode=head
+        fi
+    fi
+    if [[ -n "$gv_mode" ]]; then
+        gv_ready=0 gv_skip=0 gv_tree=""
+        while IFS=$'\037' read -r -a gv_rec; do
+            if [[ "${gv_rec[0]}" == NOTE ]]; then
+                echo "check-plan: note: criterion ${gv_rec[1]} has the grader \`${gv_rec[2]}\`, and ${gv_rec[3]}; the rule does not run it" >&2
+                continue
+            fi
+            if ((!gv_ready)); then
+                gv_ready=1
+                gv_branch="$(grep '^- Branch:' "$run/run.md" 2>/dev/null | tail -n 1 | sed -E 's/^- Branch: *//; s/[ ,].*$//; s/`//g' || true)"
+                [[ -z "$gv_branch" ]] || gv_tree="$(git -C "$(dirname "$0")/.." worktree list --porcelain 2>/dev/null | awk -v b="refs/heads/$gv_branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }' || true)"
+                [[ -d "$gv_tree" ]] || gv_tree=""
+                command -v rg >/dev/null || { gv_skip=1; echo "check-plan: note: the grader values rule needs rg on the PATH; install ripgrep" >&2; }
+            fi
+            ((!gv_skip)) || continue
+            gv_id="${gv_rec[1]}" gv_head="${gv_rec[2]}" gv_base="${gv_rec[3]}" gv_cmd="${gv_rec[4]}"
+            gv_argv=("${gv_rec[@]:5}")
+            gv_dirs=("$run")
+            [[ -z "$gv_tree" ]] || gv_dirs=("$gv_tree" "$run")
+            gv_count=""
+            for gv_dir in "${gv_dirs[@]}"; do
+                gv_out="$(cd "$gv_dir" && rg --no-config "${gv_argv[@]}" </dev/null 2>/dev/null)" && gv_st=0 || gv_st=$?
+                ((gv_st != 2)) || continue
+                gv_count=0
+                while IFS= read -r gv_line; do
+                    if [[ "${gv_line##*:}" =~ ^[0-9]+$ ]]; then gv_count=$((gv_count + 10#${gv_line##*:})); fi
+                done <<<"$gv_out"
+                break
+            done
+            if [[ -z "$gv_count" ]]; then
+                echo "check-plan: note: criterion $gv_id has the grader \`$gv_cmd\`, and rg exits 2 in the run tree and in the run folder; the rule does not run it" >&2
+                continue
+            fi
+            gv_hn="${gv_head%% *}" gv_hmore=0 gv_ok=0
+            [[ "$gv_head" != "no match" ]] || gv_hn=0
+            [[ "$gv_head" != *' or more' ]] || gv_hmore=1
+            if [[ "$gv_mode" == head ]]; then
+                if ((gv_hmore)); then ((gv_count >= gv_hn)) && gv_ok=1; else ((gv_count == gv_hn)) && gv_ok=1; fi
+            else
+                gv_bn="${gv_base%% *}"
+                [[ "$gv_base" != "no match" ]] || gv_bn=0
+                if ((gv_count == gv_bn)); then gv_ok=1
+                elif ((gv_hmore)); then ((gv_count >= gv_bn || gv_count >= gv_hn)) && gv_ok=1
+                elif ((gv_count == gv_hn || (gv_count > gv_bn && gv_count < gv_hn) || (gv_count < gv_bn && gv_count > gv_hn))); then gv_ok=1
+                fi
+            fi
+            ((!gv_ok)) || continue
+            if [[ "$gv_mode" == head ]]; then
+                gv_what="which counts $gv_count, and its head value is $gv_head" gv_phase=6
+            else
+                gv_what="which counts $gv_count and has left the span from base to head (base $gv_base, head $gv_head)" gv_phase=4
+            fi
+            say "analysis.md: criterion $gv_id has the grader \`$gv_cmd\`, $gv_what; edit the value in analysis.md, then log a criterion change row that names $gv_id with .claude/skills/deliver/scripts/log-decision.sh $run --from <file>: line 1 $gv_phase, line 2 criterion change $gv_id: old ..., new ..., then the why, the evidence, and the result"
+        done < <(awk -v analysis="$run/analysis.md" -v span="$([[ "$gv_mode" != span ]] || echo 1)" "$rg_awk"'
+            # gv_paren(s): the text of the parenthesized group that starts s (after spaces), up to its matching
+            # ")" outside backtick spans; "" when s has no such group.
+            function gv_paren(s,  i, len, c, depth, tick) {
+                sub(/^[[:space:]]+/, "", s)
+                if (substr(s, 1, 1) != "(") return ""
+                len = length(s); depth = 0; tick = 0
+                for (i = 1; i <= len; i++) {
+                    c = substr(s, i, 1)
+                    if (c == "`") tick = !tick
+                    else if (!tick && c == "(") depth++
+                    else if (!tick && c == ")" && --depth == 0) return substr(s, 2, i - 2)
+                }
+                return ""
+            }
+            # gv_value(p, word): the value after "<word> " in p ("no match", "<n>", or "<n> or more"), else "".
+            function gv_value(p, word,  t) {
+                if (!match(p, "(^|[^A-Za-z])" word " (no match|[0-9]+( or more)?)")) return ""
+                t = substr(p, RSTART, RLENGTH); sub("^[^A-Za-z]*" word " ", "", t)
+                return t
+            }
+            # gv_scan(w, n): read the words w[2..n] of a grader. It sets gv_count to 1 when a word is a count
+            # flag, and returns the reason why the allow-list skips the grader, else "".
+            function gv_scan(w, n,  k, x, dd, pat, why, parts, np, j) {
+                gv_count = 0; dd = 0; pat = 0; why = ""
+                for (k = 2; k <= n; k++) {
+                    x = w[k]
+                    if (!dd && x == "--") { dd = 1; continue }
+                    if (!dd && x ~ /^-./) {
+                        if (x == "-e") {
+                            if (k == n) { if (why == "") why = "the option -e has no pattern"; continue }
+                            pat = 1; k++; continue
+                        }
+                        if (x == "-c" || x == "--count" || x ~ /^-[A-Za-z]*c[A-Za-z]*$/) gv_count = 1
+                        if (why == "" && x !~ /^(-c|--count|-U|--multiline|-i|-F|-w|-P)$/ && x !~ /^-[cUiFwP]+$/) why = "the option " x " is not in the allow-list"
+                        continue
+                    }
+                    if (!pat) { pat = 1; continue }
+                    if (why != "") continue
+                    if (x ~ /^\//) why = "the path " x " leaves the run tree and the run folder"
+                    np = split(x, parts, "/")
+                    for (j = 1; j <= np; j++) if (parts[j] == "..") why = "the path " x " leaves the run tree and the run folder"
+                }
+                return why
+            }
+            BEGIN {
+                us = "\037"
+                criteria(analysis)
+                for (c = 1; c <= no; c++) {
+                    id = order[c]; ng = graders(ctext[id], gl)
+                    for (g = 1; g <= ng; g++) {
+                        p = gv_paren(gafter[g])
+                        head = gv_value(p, "head")
+                        if (head == "") continue
+                        base = gv_value(p, "base")
+                        if (span && base == "") continue
+                        nw = words(gl[g], w)
+                        for (k = 2; k <= nw; k++) if (w[k] ~ /^([0-9]?>|[|;&<])/) { nw = k - 1; break }
+                        why = gv_scan(w, nw)
+                        if (!gv_count) continue
+                        if (why != "") { print "NOTE" us id us gl[g] us why us; continue }
+                        line = "RUN" us id us head us base us gl[g] us
+                        for (k = 2; k <= nw; k++) line = line w[k] us
+                        print line
+                    }
+                }
+            }')
     fi
     # Row order, not the clock, decides which phase row is last.
     if [[ -n "${CHECK_PLAN_AT_PHASE4:-}" ]]; then

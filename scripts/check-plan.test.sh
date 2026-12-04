@@ -24,6 +24,11 @@
 # Check that an Agents group of two or more slices with more hook test seconds than the commit hand-off of
 # agent-clock.sh is refused: the limit, the newest sibling hooks pass log, a test with no time, the group
 # forms of the Agents line, a phase 4 row, and a run that started before agents_cutoff.
+# Check that a backticked rg grader with a count flag and a "head <value>" text right after it is run, and
+# that a count that misses the head value (head mode: the first phase 7 row and the land) or leaves the span from
+# base to head (span mode: a phase 4 row) is refused; that a grader with no such text, a run that started before
+# counts_cutoff, and a call with no mode are not run; and that a grader runs no shell, no program of --pre or
+# --hostname-bin, and no path outside the run tree and the run folder.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -1292,6 +1297,156 @@ code=$?
 [[ $code -eq 1 && "$out" == *'panel (lines)'* ]] || fail "the 201-line run tree, called from a tree with an empty diff: exit $code: $out"
 lead_run 'review: lead' 5 feat/none
 refuse 'a run.md branch with no worktree' 'no worktree holds the branch'
+
+# The grader values (counts_cutoff, 2026-12-04T17:00): a backticked rg grader of a criterion that has a count flag and
+# a parenthesized text with "head <value>" right after it runs in the run tree (the lead fixture tree), and in the run
+# folder when rg exits 2. Head mode refuses a count that misses the head value; span mode (phase 4) refuses a count
+# outside base and head. gv <grader> <text after it> <foo lines of a.txt> [<foo lines of b.txt>]: a run with the
+# criterion C1, its slice listing, and the two files in the tree.
+GV_AT=2026-12-05T10:00
+# foos <n> <word>: n lines of the word (seq counts down for 0 on this platform).
+foos() { local i; for ((i = 0; i < $1; i++)); do echo "${2:-foo}"; done; }
+gv() {
+  rm -f "$ltree/a.txt" "$ltree/b.txt" "$ltree/c.txt"
+  foos "$3" > "$ltree/a.txt"
+  foos "${4:-0}" > "$ltree/b.txt"
+  gcase "- C1: foo is counted. \`$1\` $2" "$GV_AT"
+  glist S1 C1; gadd S1 "- Graders: \`$1\`"
+  printf '# Run\n\n- Branch: feat/lead\n' > "$run/run.md"
+}
+# gspan: the same run with the plan gate closed, for the calls with CHECK_PLAN_AT_PHASE4=1.
+gspan() { gv "$@"; ROW_AT=2026-12-05T10:05 row 3 'plan gate closed'; printf '## Act on\n\nNone.\n' > "$run/review-plan-1.md"; }
+# gnote <name> <text>: exit 0 at the first phase 7 row, and a "check-plan: note:" line with the text.
+gnote() {
+  local out code
+  out="$(CHECK_PLAN_AT_PHASE7=1 "$script" "$run" 2>&1)"
+  code=$?
+  [[ $code -eq 0 && "$out" == *'check-plan: note: '*"$2"* ]] || fail "$1: expected exit 0 and a note with '$2', got $code: $out"
+}
+G='rg -c foo a.txt'
+gv "$G" '(base 3, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'head mode: a count of 4 against head 3' "criterion C1 has the grader \`$G\`, which counts 4, and its head value is 3; edit the value in analysis.md, then log a criterion change row that names C1"
+CHECK_PLAN_AT_PHASE7=1 refuse 'the refusal gives the --from form of the row' "log-decision.sh $run --from <file>: line 1 6, line 2 criterion change C1: old ..., new ..."
+ROW_AT=2026-12-05T11:00 row 7 'verify'
+refuse 'the land check with a phase 7 row and no variable' 'and its head value is 3'
+gv "$G" '(base 3, head 3)' 3
+CHECK_PLAN_AT_PHASE7=1 pass 'head mode: a count of 3 against head 3'
+ROW_AT=2026-12-05T11:00 row 7 'verify'
+pass 'the land check, a count of 3 against head 3'
+# The value edit: head 4 with a criterion change row passes, and with no row the gate-copy rule refuses it.
+gv "$G" '(base 3, head 3)' 4
+cp "$run/analysis.md" "$run/analysis-gate.md"; sed -i '' 's/head 3)/head 4)/' "$run/analysis.md"
+ROW_AT=2026-12-05T10:30 row 4 'implement'
+CHECK_PLAN_AT_PHASE7=1 refuse 'a value edit with no criterion change row' 'criterion C1 differs from analysis-gate.md and no criterion change row'
+ROW_AT=2026-12-05T10:40 row 4 'criterion change C1: old head 3, new head 4'
+CHECK_PLAN_AT_PHASE7=1 pass 'a value edit with its criterion change row'
+# The value forms, and their near inputs.
+gv "$G" '(base 1, head no match)' 0
+CHECK_PLAN_AT_PHASE7=1 pass 'head no match, a count of 0'
+gv "$G" '(base 1, head no match)' 1
+CHECK_PLAN_AT_PHASE7=1 refuse 'head no match, a count of 1' 'which counts 1, and its head value is no match'
+gv "$G" '(base 0, head 3)' 3
+CHECK_PLAN_AT_PHASE7=1 pass 'head 3, a count of 3'
+gv "$G" '(base 0, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'head 3, a count of 4' 'which counts 4, and its head value is 3'
+gv "$G" '(base 1, head 2 or more)' 2
+CHECK_PLAN_AT_PHASE7=1 pass 'head 2 or more, a count of 2'
+gv "$G" '(base 1, head 2 or more)' 1
+CHECK_PLAN_AT_PHASE7=1 refuse 'head 2 or more, a count of 1' 'which counts 1, and its head value is 2 or more'
+G2='rg -c foo a.txt b.txt'
+gv "$G2" '(base 0, head 3)' 1 2
+CHECK_PLAN_AT_PHASE7=1 pass 'two files with 1 and 2 lines against head 3'
+gv "$G2" '(base 0, head 2)' 1 2
+CHECK_PLAN_AT_PHASE7=1 refuse 'two files with 1 and 2 lines against head 2' 'which counts 3, and its head value is 2'
+# A grader that the rule does not read: no count flag, no parenthesis right after it, no head value.
+gv 'rg foo a.txt' '(base 0, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a grader with no count flag'
+gv "$G" 'prints 3.' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a grader with no parenthesis after it'
+gv "$G" 'prints 3 (head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a parenthesis that does not follow the grader'
+gv "$G" '(base 3)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a parenthesis with no head value'
+gv "$G" '(ahead 3)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'ahead 3 is no head value'
+gv 'rg -Uc -e foo a.txt' '(base 0, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'a flag bundle with -e runs, and its count counts' 'which counts 4, and its head value is 3'
+gv 'rg -c qzxq' '(base 0, head 3)' 0
+foos 4 qzxq > "$ltree/c.txt"
+CHECK_PLAN_AT_PHASE7=1 refuse 'a grader with no path reads the tree, not the stdin' 'which counts 4, and its head value is 3'
+# The span mode of a phase 4 row, with the C12 line of upkeep-twentyfifth (analysis-gate.md).
+cat > "$tmp/c12" <<'EOF'
+- C12: the 0502 fix adds no longer limit, no retry, and no slow tier. Graders: `rg -c 'seq "\$\{2:-600\}"' .claude/skills/deliver/scripts/mutate.test.sh` (base 1, head 1) and `rg -c 'for _ in \$\(seq 300\)' .claude/skills/deliver/scripts/mutate.test.sh` (base 3, head 3). The command `git diff --quiet origin/main -- Makefile scripts/test-hooks.sh` exits 0 at the base and at the head.
+EOF
+cat > "$tmp/c12g" <<'EOF'
+- Graders: `rg -c 'seq "\$\{2:-600\}"' .claude/skills/deliver/scripts/mutate.test.sh` `rg -c 'for _ in \$\(seq 300\)' .claude/skills/deliver/scripts/mutate.test.sh`
+EOF
+# c12run <number of seq 300 lines of mutate.test.sh>
+c12run() {
+  mkdir -p "$ltree/.claude/skills/deliver/scripts"
+  { printf '%s\n' 'seq "${2:-600}"'; for _ in $(seq 1 "$1"); do printf '%s\n' 'for _ in $(seq 300); do :; done'; done; } > "$ltree/.claude/skills/deliver/scripts/mutate.test.sh"
+  gcase "$(cat "$tmp/c12")" "$GV_AT"
+  glist S1 C12; gadd S1 "$(cat "$tmp/c12g")"
+  printf '# Run\n\n- Branch: feat/lead\n' > "$run/run.md"
+  ROW_AT=2026-12-05T10:05 row 3 'plan gate closed'; printf '## Act on\n\nNone.\n' > "$run/review-plan-1.md"
+}
+c12run 4
+CHECK_PLAN_AT_PHASE4=1 refuse 'span mode: the C12 line at a count of 4 against base 3, head 3' 'criterion C12 has the grader `rg -c '\''for _ in \$\(seq 300\)'\'' .claude/skills/deliver/scripts/mutate.test.sh`, which counts 4 and has left the span from base to head'
+CHECK_PLAN_AT_PHASE4=1 refuse 'the span refusal gives the --from form of the row' "log-decision.sh $run --from <file>: line 1 4, line 2 criterion change C12: old ..., new ..."
+CHECK_PLAN_AT_PHASE7=1 refuse 'head mode: the C12 line at a count of 4' 'and its head value is 3'
+c12run 3
+CHECK_PLAN_AT_PHASE4=1 pass 'span mode: the C12 line at a count of 3'
+gspan "$G" '(base 0, head 2)' 1
+CHECK_PLAN_AT_PHASE4=1 pass 'span mode: a count of 1 between base 0 and head 2'
+gspan "$G" '(base 0, head 2)' 3
+CHECK_PLAN_AT_PHASE4=1 refuse 'span mode: a count of 3 above base 0 and head 2' 'which counts 3 and has left the span from base to head'
+gspan "$G" '(base 3, head no match)' 2
+CHECK_PLAN_AT_PHASE4=1 pass 'span mode: a count of 2 between base 3 and head no match'
+gspan "$G" '(base 3, head no match)' 4
+CHECK_PLAN_AT_PHASE4=1 refuse 'span mode: a count of 4 above base 3 and head no match' 'which counts 4 and has left the span from base to head'
+gspan "$G" '(base 2, head 3 or more)' 5
+CHECK_PLAN_AT_PHASE4=1 pass 'span mode: a count of 5 against base 2, head 3 or more'
+gspan "$G" '(base 2, head 3 or more)' 1
+CHECK_PLAN_AT_PHASE4=1 refuse 'span mode: a count of 1 below base 2, head 3 or more' 'which counts 1 and has left the span from base to head'
+gspan "$G" '(head 3)' 9
+CHECK_PLAN_AT_PHASE4=1 pass 'span mode: a grader with no base value is not run'
+# Scope and safety.
+gv 'rg -c foo logs/x.log' '(base 0, head 3)' 0
+mkdir "$run/logs"; seq 1 4 | sed 's/.*/foo/' > "$run/logs/x.log"
+CHECK_PLAN_AT_PHASE7=1 refuse 'a count that only a log of the run folder holds' 'which counts 4, and its head value is 3'
+seq 1 3 | sed 's/.*/foo/' > "$run/logs/x.log"
+CHECK_PLAN_AT_PHASE7=1 pass 'a log of the run folder with 3 lines against head 3'
+gv 'rg -c foo nothere.txt' '(base 0, head 3)' 4
+gnote 'a missing file' 'rg exits 2 in the run tree and in the run folder'
+gv "$G" '(base 3, head 3)' 4
+pass 'the no-variable mode with no phase 7 row and a missed value'
+GV_AT=2026-12-04T16:59 gv "$G" '(base 3, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a run whose first row is before counts_cutoff'
+GV_AT=2026-12-04T17:00 gv "$G" '(base 3, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'a run whose first row is at counts_cutoff' 'and its head value is 3'
+# No shell, and no program that rg runs: --pre and --hostname-bin, an absolute path, and a .. path are skipped.
+PWN="$tmp/pwned"
+rm -f "$PWN"
+gv "rg -c 'foo\$(touch $PWN)' a.txt" '(base 0, head no match)' 4
+CHECK_PLAN_AT_PHASE7=1 "$script" "$run" > /dev/null 2>&1
+[[ ! -e "$PWN" ]] || fail 'a pattern with $(touch ...) ran a shell'
+printf '#!/bin/sh\ntouch "%s/marker-pre"\ncat "$1"\n' "$tmp" > "$tmp/pre.sh"
+printf '#!/bin/sh\ntouch "%s/marker-host"\necho h\n' "$tmp" > "$tmp/host.sh"
+chmod +x "$tmp/pre.sh" "$tmp/host.sh"
+rm -f "$tmp"/marker-*
+(cd "$ltree" && rg --no-config -c --pre="$tmp/pre.sh" foo a.txt > /dev/null)
+[[ -e "$tmp/marker-pre" ]] || fail 'control: rg with --pre makes no marker file'
+rm -f "$tmp"/marker-*
+gv "rg -c --pre=$tmp/pre.sh foo a.txt" '(base 0, head 3)' 4
+gnote 'a grader with --pre' 'is not in the allow-list'
+[[ ! -e "$tmp/marker-pre" ]] || fail 'a grader with --pre ran the program'
+gv "rg -c --hostname-bin=$tmp/host.sh foo a.txt" '(base 0, head 3)' 4
+gnote 'a grader with --hostname-bin' 'is not in the allow-list'
+[[ ! -e "$tmp/marker-host" ]] || fail 'a grader with --hostname-bin ran the program'
+gv 'rg -c foo /etc/hosts' '(base 0, head 3)' 4
+gnote 'an absolute path' 'leaves the run tree and the run folder'
+gv 'rg -c foo ../a.txt' '(base 0, head 3)' 4
+gnote 'a .. path' 'leaves the run tree and the run folder'
 script="$saved_script" run="$saved_run"
 
 # An Agents group of two or more slices that has more hook test seconds than COMMIT_MIN x 60 of

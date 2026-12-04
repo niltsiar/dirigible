@@ -20,6 +20,7 @@ final class TestOutput: @unchecked Sendable {
     private var startList: [Start] = []
     private var stopResult = true
     private var startFails = false
+    private var startFailures = 0
     private var watchFails = false
     private var stopGate: Gate?
     private var outputID = ListenOutput.offlineOutput
@@ -27,6 +28,8 @@ final class TestOutput: @unchecked Sendable {
     var starts: [Start] { lock.withLock { startList } }
     func stop(returns result: Bool) { lock.withLock { stopResult = result } }
     func failStarts(_ fails: Bool) { lock.withLock { startFails = fails } }
+    /// The next `count` starts throw. A count does not race the retries to the keep limit.
+    func failNextStarts(_ count: Int) { lock.withLock { startFailures = count } }
     /// Each device listener add fails, in the refresh of `SpeakerGuard`.
     func failWatch(_ fails: Bool) { lock.withLock { watchFails = fails } }
     /// The default output is the device with `id`.
@@ -44,7 +47,14 @@ final class TestOutput: @unchecked Sendable {
             },
             unwatch: { SpeakerGuard.close($0, remove: { _ in }) },
             start: { [self] ring, rate, inputBlock, _ throws(HALError) in
-                guard !lock.withLock({ startFails }) else { throw .status(kAudioHardwareUnspecifiedError) }
+                let fails = lock.withLock {
+                    guard startFailures == 0 else {
+                        startFailures -= 1
+                        return true
+                    }
+                    return startFails
+                }
+                guard !fails else { throw .status(kAudioHardwareUnspecifiedError) }
                 let fill = ring.available
                 ring.prepare(rate: rate, inputBlock: inputBlock, pull: 512)
                 lock.withLock {

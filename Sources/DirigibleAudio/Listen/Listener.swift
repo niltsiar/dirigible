@@ -105,7 +105,7 @@ final class Listener: @unchecked Sendable {
     private var current: Appearance?
     private var inputHold: IOBufferHold?
     private var outputHold: IOBufferHold?
-    private var requestsInput = true
+    private var requestsBuffers = true
     private var counts = Counts()
     private var reported: ListenReport?
 
@@ -209,8 +209,9 @@ final class Listener: @unchecked Sendable {
         guard counts.kept < keepLimit else { return send(.quiet) }
         guard let found = hal.lookUp(uid) else { return wait() }
         let rate = found.device.nominalRate
-        if requestsInput { inputHold = buffers.request(found.id, rate: rate) }
-        requestsInput = false
+        let requests = requestsBuffers
+        if requests { inputHold = buffers.request(found.id, rate: rate) }
+        requestsBuffers = false
         design(at: rate)
         // The transports are read once here, so a refresh does no extra HAL read.
         // Weak: a kept ring lives for the process life.
@@ -248,7 +249,7 @@ final class Listener: @unchecked Sendable {
                 throw .status(kAudioHardwareUnspecifiedError)
             }
             if attached.rate != rate { design(at: attached.rate) }
-            let started = try output.start(ring, attached.rate, attached.inputBlock, buffers)
+            let started = try output.start(ring, attached.rate, attached.inputBlock, requests ? buffers : nil)
             outputHold = started.hold
             current = Appearance(
                 input: input, detach: attached.detach, stop: started.stop, inputBlock: attached.inputBlock)
@@ -269,14 +270,16 @@ final class Listener: @unchecked Sendable {
     /// A5: a clean stop is a barrier (probe P9), so the next start flushes the ring and makes a
     /// new rule at the new rate. A failed stop keeps the unit and the ring with their frames. The
     /// old output hold is released after the new start, so the hold count of an output device that
-    /// both units use stays 1 or more, and the restart writes no size to it.
+    /// both units use stays 1 or more, and the restart writes no size to it. A unit with no hold
+    /// (started at a retry) makes no request.
     private func restart(rate: Double) {
         guard var playing = current else { return }
         design(at: rate)
         let stopped = playing.stop()
         if stopped {
             do throws(HALError) {
-                let started = try output.start(playing.input.ring, rate, playing.inputBlock, buffers)
+                let started = try output.start(
+                    playing.input.ring, rate, playing.inputBlock, outputHold == nil ? nil : buffers)
                 if let old = outputHold { buffers.release(old) }
                 outputHold = started.hold
                 playing.stop = started.stop
@@ -325,7 +328,7 @@ final class Listener: @unchecked Sendable {
         keep(playing.input, clean: stopped && detached)
         current = nil
         releaseHolds()
-        requestsInput = true
+        requestsBuffers = true
     }
 
     private func releaseHolds() {

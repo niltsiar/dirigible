@@ -13,9 +13,10 @@ struct ListenOutput: Sendable {
     /// `ring.prepare` with the pull of the unit before the start. Returns the stop: true when
     /// the unit stopped (a barrier, probe P9) and is disposed. False: a render can still come, so
     /// the caller keeps the ring for the process life. Also returns the IO buffer hold of the
-    /// output device from `buffers`, which the caller releases; a start that throws holds nothing.
+    /// output device from `buffers`, which the caller releases; a start that throws holds nothing,
+    /// and a start with no `buffers` requests nothing.
     var start:
-        @Sendable (_ ring: ListenRing, _ rate: Double, _ inputBlock: Int, _ buffers: IOBufferRequests) throws(HALError)
+        @Sendable (_ ring: ListenRing, _ rate: Double, _ inputBlock: Int, _ buffers: IOBufferRequests?) throws(HALError)
             -> (stop: Detach, hold: IOBufferHold?)
     /// True only for `live`. Closures have no equality, so a test checks this flag: no test
     /// support environment plays to the real speakers.
@@ -58,7 +59,7 @@ private struct OutputUnit: @unchecked Sendable {
 /// rate, so the unit converts the rate and follows the default output (probes P5 and P6). After
 /// the initialize, it requests the IO buffer of the current device of the unit, so the pull that
 /// it reads next is the small size.
-private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int, buffers: IOBufferRequests) throws(HALError)
+private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int, buffers: IOBufferRequests?) throws(HALError)
     -> (stop: Detach, hold: IOBufferHold?)
 {
     var description = AudioComponentDescription(
@@ -89,14 +90,14 @@ private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int, buffer
     if status == noErr {
         let device = currentDevice(of: instance)
         let outputRate = device.flatMap { try? readValue($0, kAudioDevicePropertyNominalSampleRate, as: Float64.self) }
-        if let device, let outputRate, outputRate > 0 { hold = buffers.request(device, rate: outputRate) }
+        if let device, let outputRate, outputRate > 0 { hold = buffers?.request(device, rate: outputRate) }
         ring.prepare(rate: rate, inputBlock: inputBlock, pull: pull(of: device, outputRate: outputRate, rate: rate))
         status = AudioOutputUnitStart(instance)
     }
     guard status == noErr else {
         AudioUnitUninitialize(instance)
         AudioComponentInstanceDispose(instance)
-        if let hold { buffers.release(hold) }
+        if let hold { buffers?.release(hold) }
         throw .status(status)
     }
     let unit = OutputUnit(unit: instance)

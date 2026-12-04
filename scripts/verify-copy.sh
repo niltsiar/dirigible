@@ -251,7 +251,7 @@ set_accent() {
 # The windows of UserNotificationCenter, read only (nothing is pressed): one line for each open
 # window, the static texts (each line break a space) joined by spaces, a tab, then the button
 # names. No process or no window gives no line. Without an Automation grant, an Apple Event waits
-# up to 120 s, so the System Events block has a time bound.
+# up to 120 s, so each Apple Event of the System Events block waits up to 5 s.
 windows_script='on flat(t)
     set saved to AppleScript'"'"'s text item delimiters
     repeat with separator in {linefeed, return, tab}
@@ -402,8 +402,8 @@ start() {
 # One poll: find the prompt window of UserNotificationCenter, check that its text names the app,
 # and click the button with the whole name, in one script, so no other window comes between the
 # check and the click. With no prompt window, the script fails with "no prompt window" (-1719).
-# Else it returns one status line: clicked <text>, app <text>, or buttons <names>. Each System
-# Events call has a time bound, so a missing Automation grant ends with -1712 (exit 2 below).
+# Else it returns one status line: clicked <text>, app <text>, or buttons <names>. Each Apple
+# Event waits up to 5 s, so a missing Automation grant ends with -1712 (exit 2 below).
 prompt_script='on run argv
     set appName to item 1 of argv
     set buttonName to item 2 of argv

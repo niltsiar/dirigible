@@ -1651,13 +1651,14 @@ mk "$run/two.bin" 2
 # The name check reads the text files once: the named items of a big run folder stay, the run takes
 # seconds, and the grep calls of the script do not grow with the candidates. td_names <name> <count>:
 # <count> files in probes/copy/sub/ and a notes.md of 40000 lines (3.5 MB) that names the even-numbered
-# ones, each on many lines, so the output of a grep for one name is over a pipe buffer.
+# ones, each on many lines, so the output of a grep for one name is over a pipe buffer. The optional
+# third argument is the printf form of the file names; notes.md names the files in the same form.
 td_names() {
-  local i
+  local i form="${3:-take-%03d.bin}"
   td_setup "$1"
   mkdir -p "$run/probes/copy/sub"
-  for ((i = 1; i <= $2; i++)); do printf x > "$run/probes/copy/sub/$(printf 'take-%03d.bin' "$i")"; done
-  awk -v n="$2" 'BEGIN { for (k = 0; k < 40000; k++) printf "line %d names take-%03d.bin and then some more words of the notes here, text text\n", k, (k % (n / 2)) * 2 + 2 }' > "$run/notes.md"
+  for ((i = 1; i <= $2; i++)); do printf x > "$run/probes/copy/sub/$(printf "$form" "$i")"; done
+  awk -v n="$2" -v f="$form" 'BEGIN { for (k = 0; k < 40000; k++) printf "line %d names " f " and then some more words of the notes here, text text\n", k, (k % (n / 2)) * 2 + 2 }' > "$run/notes.md"
   mkdir -p "$t/shim"
   printf '#!/bin/bash\necho x >> "%s/grep.calls"\nexec %s "$@"\n' "$t" "$(command -v grep)" > "$t/shim/grep"
   chmod +x "$t/shim/grep"
@@ -1684,6 +1685,37 @@ done
 [[ $named_moved -eq 0 ]] || fail "teardown, 200 candidates: $named_moved of the 100 named files moved to the trash"
 [[ $other_stay -eq 0 ]] || fail "teardown, 200 candidates: $other_stay of the 100 other files did not move to the trash"
 [[ "$(wc -l < "$t/grep.calls" | tr -d ' ')" == "$calls20" ]] || fail "teardown: $calls20 grep calls with 20 candidates, $(wc -l < "$t/grep.calls" | tr -d ' ') with 200"
+# A name with a + (a byte outside the letters, digits, and _ . / -) gets the same one-pass check. The
+# old check read the whole text again for each such name: about 100 CPU s for 400 of them. ulimit -t
+# bounds the CPU time of each process, so a load of the machine does not move the limit.
+td_names plus400 400 'take+%03d.bin'
+(cd "$t/main" && ulimit -t 15 && "$here/teardown-run.sh" "$run") > "$t/out" 2>&1
+code=$?
+[[ $code -eq 0 ]] || fail "teardown, 400 candidates with + in the name: exit $code: $(tail -n 3 "$t/out")"
+named_moved=0 other_stay=0
+for ((i = 1; i <= 400; i++)); do
+  name="$(printf 'take+%03d.bin' "$i")"
+  if ((i % 2 == 0)); then
+    [[ -f "$run/probes/copy/sub/$name" ]] || named_moved=$((named_moved + 1))
+  else
+    [[ ! -e "$run/probes/copy/sub/$name" && -f "$t/main/.scratchpads/trash/$(date +%F)/r/probes/copy/sub/$name" ]] || other_stay=$((other_stay + 1))
+  fi
+done
+[[ $named_moved -eq 0 ]] || fail "teardown, 400 candidates with + in the name: $named_moved of the 200 named files moved to the trash"
+[[ $other_stay -eq 0 ]] || fail "teardown, 400 candidates with + in the name: $other_stay of the 200 other files did not move to the trash"
+# The Named rule for names with other bytes. A file in probes/ itself has no folder that the text
+# could name in its place. Each file has a near text that does not name it.
+td_setup namebytes
+mkdir -p "$run/probes/x"
+for f in x/Marks+Ripple.swift x/Gesture+Marquee.swift p:q-r.bin 'a b.bin'; do printf x > "$run/probes/$f"; done
+printf '# Run r\n\n- Status: done\n- Branch: chore/x\n\nsee Marks+Ripple.swift and Gesture+Marquee.swiftx and xGesture+Marquee.swift here, and probes/p:q-r.bin and (probes/a b.bin).\n' > "$run/run.md"
+td "$run"
+[[ $code -eq 0 ]] || fail "teardown, names with + : - and a space: exit $code: $(cat "$t/out")"
+for kept in probes/x/Marks+Ripple.swift probes/p:q-r.bin 'probes/a b.bin'; do
+  [[ -f "$run/$kept" ]] || fail "teardown, a named file with + : - or a space: $kept moved to the trash"
+done
+[[ ! -e "$run/probes/x/Gesture+Marquee.swift" && -f "$t/main/.scratchpads/trash/$(date +%F)/r/probes/x/Gesture+Marquee.swift" ]] ||
+  fail 'teardown, Gesture+Marquee.swift with only .swiftx and xGesture in the text: it stays'
 # The extension rule is not case-sensitive, the *.app and .build rules are: a Foo.App folder and a
 # .Build folder are walked, not deleted, and C.WAV is audio.
 td_setup nocase

@@ -16,6 +16,11 @@ enum ListenReport: Sendable, Equatable {
 /// and starts an output unit that plays the ring of that appearance. While the device is absent
 /// or the output fails, it tries again each `retryInterval`. No take step touches it. Its control
 /// state is confined to its serial queue, so it is `@unchecked Sendable`.
+///
+/// It holds a small IO buffer of its input device and of the output device of its unit
+/// (`IOBufferRequests`) while an appearance plays. A failed try releases both holds, and the
+/// retries after it make no request: a hold with no IO of the Listener is not kept (probe P8).
+/// The first try after `start()`, and after a playing appearance ends, requests again.
 final class Listener: @unchecked Sendable {
     enum Event: Sendable {
         case rate(Double)
@@ -89,6 +94,7 @@ final class Listener: @unchecked Sendable {
     private let uid: String
     private let hal: DeviceHAL
     private let output: ListenOutput
+    private let buffers: IOBufferRequests
     private let report: @Sendable (ListenReport) -> Void
     private let retryInterval: Duration
     private let keepLimit: Int
@@ -97,11 +103,14 @@ final class Listener: @unchecked Sendable {
     private let designCascade: @Sendable (ThirdOctave.Gains, Double) -> MatchCascade
     private var phase = Phase.waiting
     private var current: Appearance?
+    private var inputHold: IOBufferHold?
+    private var outputHold: IOBufferHold?
+    private var requestsInput = true
     private var counts = Counts()
     private var reported: ListenReport?
 
     init(
-        uid: String, tracks: [ListenTrack], hal: DeviceHAL, output: ListenOutput,
+        uid: String, tracks: [ListenTrack], hal: DeviceHAL, output: ListenOutput, buffers: IOBufferRequests,
         report: @escaping @Sendable (ListenReport) -> Void, retryInterval: Duration = .seconds(1),
         keepLimit: Int = Listener.keepLimit,
         design: @escaping @Sendable (ThirdOctave.Gains, Double) -> MatchCascade = {
@@ -111,6 +120,7 @@ final class Listener: @unchecked Sendable {
         self.uid = uid
         self.hal = hal
         self.output = output
+        self.buffers = buffers
         self.report = report
         self.retryInterval = retryInterval
         self.keepLimit = keepLimit
@@ -199,6 +209,8 @@ final class Listener: @unchecked Sendable {
         guard counts.kept < keepLimit else { return send(.quiet) }
         guard let found = hal.lookUp(uid) else { return wait() }
         let rate = found.device.nominalRate
+        if requestsInput { inputHold = buffers.request(found.id, rate: rate) }
+        requestsInput = false
         design(at: rate)
         // The transports are read once here, so a refresh does no extra HAL read.
         // Weak: a kept ring lives for the process life.
@@ -218,15 +230,15 @@ final class Listener: @unchecked Sendable {
             attached = try hal.attachListen(input)
         } catch .undone {
             keep(input, clean: true)
-            return wait()
+            return failTry()
         } catch .undoFailed {
             keep(input, clean: false)
-            return wait()
+            return failTry()
         } catch {
             // No IOProc and no listener exist, so no call can reach the ring.
             shared.withLock { $0.ring = nil }
             ring.deallocate()
-            return wait()
+            return failTry()
         }
         do throws(HALError) {
             // A failed speaker listener add takes the path of a failed start: quiet, then a retry.
@@ -236,26 +248,39 @@ final class Listener: @unchecked Sendable {
                 throw .status(kAudioHardwareUnspecifiedError)
             }
             if attached.rate != rate { design(at: attached.rate) }
-            let stop = try output.start(ring, attached.rate, attached.inputBlock)
-            current = Appearance(input: input, detach: attached.detach, stop: stop, inputBlock: attached.inputBlock)
+            let started = try output.start(ring, attached.rate, attached.inputBlock, buffers)
+            outputHold = started.hold
+            current = Appearance(
+                input: input, detach: attached.detach, stop: started.stop, inputBlock: attached.inputBlock)
             phase = .playing
             reportLoopback()
         } catch {
             output.unwatch(ring)
             keep(input, clean: attached.detach())
-            wait()
+            failTry()
         }
     }
 
+    /// A failed try releases its holds; the retries after it make no request.
+    private func failTry() {
+        releaseHolds()
+        wait()
+    }
+
     /// A5: a clean stop is a barrier (probe P9), so the next start flushes the ring and makes a
-    /// new rule at the new rate. A failed stop keeps the unit and the ring with their frames.
+    /// new rule at the new rate. A failed stop keeps the unit and the ring with their frames. The
+    /// old output hold is released after the new start, so the hold count of an output device that
+    /// both units use stays 1 or more, and the restart writes no size to it.
     private func restart(rate: Double) {
         guard var playing = current else { return }
         design(at: rate)
         let stopped = playing.stop()
         if stopped {
             do throws(HALError) {
-                playing.stop = try output.start(playing.input.ring, rate, playing.inputBlock)
+                let started = try output.start(playing.input.ring, rate, playing.inputBlock, buffers)
+                if let old = outputHold { buffers.release(old) }
+                outputHold = started.hold
+                playing.stop = started.stop
                 current = playing
                 return
             } catch {}
@@ -292,14 +317,22 @@ final class Listener: @unchecked Sendable {
         if sent { queue.async { [self] in design() } }
     }
 
-    /// Detaches the current appearance, removes its speaker listeners, and keeps it. `stopped`
-    /// is the result of its unit stop.
+    /// Detaches the current appearance, removes its speaker listeners, keeps it, and releases its
+    /// IO buffer holds. `stopped` is the result of its unit stop.
     private func end(stopped: Bool) {
         guard let playing = current else { return }
         let detached = playing.detach()
         output.unwatch(playing.input.ring)
         keep(playing.input, clean: stopped && detached)
         current = nil
+        releaseHolds()
+        requestsInput = true
+    }
+
+    private func releaseHolds() {
+        for case let hold? in [inputHold, outputHold] { buffers.release(hold) }
+        inputHold = nil
+        outputHold = nil
     }
 
     /// Keeps `input` and its ring context for the process life (decision 0013 Detach): a listener

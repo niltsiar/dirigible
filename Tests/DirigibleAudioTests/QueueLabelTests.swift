@@ -51,7 +51,7 @@ import Testing
         let labels = Labels()
         let listener = Listener(
             uid: Self.uid, tracks: unityTracks([.mono(1)]), hal: recording(TestHAL([device]), into: labels),
-            output: TestOutput().output, report: { _ in })
+            output: TestOutput().output, buffers: .inert(), report: { _ in })
 
         listener.start()
         await until("the Listener queue calls the look-up") { !labels.all.isEmpty }

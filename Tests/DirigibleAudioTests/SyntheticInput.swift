@@ -73,7 +73,7 @@ extension CaptureEnvironment {
         CaptureEnvironment(
             hal: hal.hal, silenceLimit: silenceLimit, firstRecordLimit: silenceLimit, microphoneAccess: { access },
             freeBytes: { _ in free.value }, diskCheckInterval: .milliseconds(50), saveSession: saveSession,
-            listenOutput: .offline(), beforeFinalize: beforeFinalize, playerOutput: .offline,
+            listenOutput: .offline(), ioBuffers: .inert(), beforeFinalize: beforeFinalize, playerOutput: .offline,
             beforeLookUp: { _ in await hal.beforeLookUp() })
     }
 }

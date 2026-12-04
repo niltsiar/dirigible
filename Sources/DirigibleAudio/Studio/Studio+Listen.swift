@@ -101,7 +101,7 @@ extension Studio {
             listenNumber += 1
             let listener = Listener(
                 uid: uid, tracks: tracks, hal: environment.hal, output: environment.listenOutput,
-                report: Self.listenReporter(to: self, number: listenNumber, uid: uid))
+                buffers: environment.ioBuffers, report: Self.listenReporter(to: self, number: listenNumber, uid: uid))
             listeners[uid] = (listener, listenNumber)
             listener.start()
         }

@@ -195,8 +195,8 @@ extension ListenerTests {
     func matchListener(_ hold: DesignHold) -> Listener {
         let reports = reports
         return Listener(
-            uid: "mic", tracks: [], hal: hal.hal, output: output.output, report: { reports.add($0) },
-            design: hold.design)
+            uid: "mic", tracks: [], hal: hal.hal, output: output.output, buffers: .inert(),
+            report: { reports.add($0) }, design: hold.design)
     }
 
     static func match(_ amount: Int) throws -> ThirdOctave.Gains {

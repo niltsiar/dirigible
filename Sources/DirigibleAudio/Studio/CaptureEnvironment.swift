@@ -32,6 +32,10 @@ struct CaptureEnvironment: Sendable {
     /// The output of each Listener (decision 0044). No default, so each direct init names it;
     /// tests give `.offline()`.
     var listenOutput: ListenOutput
+    /// The IO buffer requests of each Listener and the take count (decision 0044), one instance for
+    /// the input, the output, and the takes. No default, as `listenOutput`; tests give `.inert()`
+    /// or a fake.
+    var ioBuffers: IOBufferRequests
     /// A step before each finalize and each placement (decision 0021). Tests hold a finalize or a
     /// placement with it and suspend, so no thread of the concurrency pool waits; `live` does
     /// nothing.
@@ -179,7 +183,7 @@ struct CaptureEnvironment: Sendable {
             },
             freeBytes: { $0.freeBytes() }, diskCheckInterval: .seconds(1),
             saveSession: { session, lock throws(SessionFileError) in try session.write(under: lock) },
-            listenOutput: noDevice ? .offline() : .live)
+            listenOutput: noDevice ? .offline() : .live, ioBuffers: noDevice ? .inert() : .live)
         if noDevice { built.playerOutput = .paced }
         return built
     }

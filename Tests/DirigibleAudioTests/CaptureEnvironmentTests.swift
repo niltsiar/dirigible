@@ -18,5 +18,14 @@ struct CaptureEnvironmentTests {
             output: AudioOutputSetting(environment: value.map { ["DIRIGIBLE_AUDIO_OUTPUT": $0] } ?? [:]))
         #expect(environment.playerOutput == .device)
         #expect(environment.listenOutput.isLive)
+        #expect(environment.ioBuffers.isLive)
+    }
+
+    /// With no output device, the monitor writes no IO buffer size of a real device (decision
+    /// 0044). The test calls no request: a live registry would write the device.
+    @Test func theNoDeviceEnvironmentMakesNoRequest() {
+        let environment = CaptureEnvironment.live(
+            output: AudioOutputSetting(environment: ["DIRIGIBLE_AUDIO_OUTPUT": "none"]))
+        #expect(!environment.ioBuffers.isLive)
     }
 }

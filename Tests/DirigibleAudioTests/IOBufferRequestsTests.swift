@@ -6,12 +6,14 @@ import Testing
 
 /// The fake HAL and clock of an `IOBufferRequests`. Each device reads 512 frames and the range
 /// 15...4096 until the test sets it. A write logs "<device> <frames>" and the label of its queue,
-/// and stores the size when it succeeds. The sleep logs its deadline and returns at once.
+/// and stores the size when it succeeds. The sleep logs its deadline and returns at once. `events`
+/// has each write and each `note` of a fake HAL in one order.
 final class BufferFake: @unchecked Sendable {
     private let lock = NSLock()
     private var devices: [AudioObjectID: (size: Int, range: ClosedRange<Int>)] = [:]
     private var failing: Set<String> = []
     private var writeLog: [String] = []
+    private var eventLog: [String] = []
     private var queueLog: [String] = []
     private var offset = Duration.zero
     private var sleepLog: [ContinuousClock.Instant] = []
@@ -20,6 +22,12 @@ final class BufferFake: @unchecked Sendable {
     var writes: [String] { lock.withLock { writeLog } }
     var writeQueues: [String] { lock.withLock { queueLog } }
     var sleeps: [ContinuousClock.Instant] { lock.withLock { sleepLog } }
+    var events: [String] { lock.withLock { eventLog } }
+
+    func note(_ event: String) { lock.withLock { eventLog.append(event) } }
+
+    /// The size that `device` reads now: what the last successful write stored.
+    func size(_ device: AudioObjectID) -> Int { lock.withLock { devices[device]?.size ?? 512 } }
 
     func set(_ device: AudioObjectID, size: Int, range: ClosedRange<Int> = 15...4096) {
         lock.withLock { devices[device] = (size, range) }
@@ -39,6 +47,7 @@ final class BufferFake: @unchecked Sendable {
                 return self.lock.withLock {
                     let write = "\(device) \(frames)"
                     self.writeLog.append(write)
+                    self.eventLog.append(write)
                     self.queueLog.append(label)
                     guard !self.failing.contains(write) else { return false }
                     self.devices[device] = (frames, self.devices[device]?.range ?? 15...4096)

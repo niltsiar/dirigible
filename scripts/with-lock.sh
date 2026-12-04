@@ -691,8 +691,9 @@ hold_limit() {
 # into line 6. It has the hold limit of a release call (exit 124). After INT, TERM, HUP, or KILL, its
 # file stays while a process of that group still runs, up to that second.
 free_child="" mark="" starting=""
-# fork_said: the first step of each EXIT trap. At a failed fork bash runs the INT trap, which exits,
-# before it undoes the redirects of the start, so fd 2 is still /dev/null and fd 19 is stderr.
+# fork_said runs first in each EXIT trap: a later step forks, and that fork can fail too. At a failed
+# fork bash runs the INT trap, which exits, before it undoes the start redirects: fd 2 is /dev/null and
+# fd 19 is stderr.
 fork_said() { [[ -z "$starting" ]] || { echo "with-lock: cannot start the command (fork failed)" >&19; } 2>/dev/null; }
 stop_free() {
     [[ -z "$free_child" ]] || { kill -TERM -- "-$free_child" 2>/dev/null; wait "$free_child"; }

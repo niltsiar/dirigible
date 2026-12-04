@@ -141,7 +141,7 @@ The headphones button (the Monitor button, after the arm button) in the track he
 - When the output is the built-in speakers, the monitor plays no sound, so the microphone does not pick up the monitor. The window shows the banner "Use headphones to hear the monitor." Plug in headphones, and the sound comes back. Dirigible does not detect external speakers. With speakers, turn the monitor off.
 - When the monitor cannot play, the track header shows "No monitor sound". Hold the pointer over it to see the full text: "No monitor sound. Turn Monitor Track off and on." A header that is lower than 80 pt shows a speaker symbol with a slash.
 - When the output contains the virtual device of the input, for example a loopback device in an aggregate device, the monitor plays no sound, so it does not feed its own input. The full text says what to do: "No monitor sound. Choose an output that can't feed this input."
-- You hear your voice a short time late: about 125 ms from the built-in microphone. Bluetooth headphones add more.
+- You hear your voice a short time late: about 130 ms from the built-in microphone. Bluetooth headphones add more.
 - If you turn on the monitor of a track during a take, its delay stays longer until you turn that monitor off and on again after the take. A monitor that was on when the take started keeps its short delay, also when you turn it off and on during the take.
 - The monitor is off when a session opens. Dirigible does not save it.
 

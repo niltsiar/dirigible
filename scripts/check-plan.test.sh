@@ -1427,6 +1427,11 @@ gv 'rg -c foo a.txt nothere.txt' '(base 0, head 3)' 4
 CHECK_PLAN_AT_PHASE7=1 refuse 'two paths with one gone: the other path counts 4 against head 3' 'which counts 4, and its head value is 3'
 gv "rg -c 'foo(' a.txt" '(base 0, head 3)' 4
 gnote 'a pattern that is no regex' 'rg exits 2 in the run tree and in the run folder'
+# A pipe after rg -c makes the value that of the piped command, so the grader gets a note and does not run.
+gv 'rg -c foo a.txt | wc -l' '(base 0, head 1)' 4
+gnote 'a grader with a pipe' 'a pipe follows rg, so its value is not the count of rg'
+gv 'rg -c foo a.txt 2>/dev/null' '(base 0, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'a grader with a redirect and no pipe still runs' 'which counts 4, and its head value is 3'
 gv "$G" '(base 3, head 3)' 4
 pass 'the no-variable mode with no phase 7 row and a missed value'
 GV_AT=2026-12-04T16:59 gv "$G" '(base 3, head 3)' 4

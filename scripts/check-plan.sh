@@ -156,7 +156,8 @@
 #   the other paths keep their counts; the run folder is read when no path word is in the run tree. A pattern
 #   that is no regex (rg exit 2) gives a note and no failure. Only an allow-list of option words runs (-c, --count, -U, --multiline, -i, -F, -w, -P,
 #   --, -e with its pattern, and bundles of c, U, i, F, w, P), and a path word has no leading / and no .. part:
-#   rg runs a program through --pre and --hostname-bin. Another grader gets a note and is not run. Head mode
+#   rg runs a program through --pre and --hostname-bin. Another grader gets a note and is not run, and so does
+#   a grader with a pipe after rg: its value is that of the piped command. Head mode
 #   (CHECK_PLAN_AT_PHASE7=1, or no variable and a phase 7 row in decisions.tsv, the land check) refuses a count
 #   that is not the head value. Span mode (CHECK_PLAN_AT_PHASE4=1) runs only a grader with a base value, and
 #   refuses a count that is neither the base value, nor the head value, nor between them (for `or more`: below
@@ -1241,9 +1242,11 @@ else
                         base = gv_value(p, "base")
                         if (span && base == "") continue
                         nw = words(gl[g], w)
-                        for (k = 2; k <= nw; k++) if (w[k] ~ /^([0-9]?>|[|;&<])/) { nw = k - 1; break }
+                        pipe = 0
+                        for (k = 2; k <= nw; k++) if (w[k] ~ /^([0-9]?>|[|;&<])/) { pipe = (w[k] ~ /^\|/); nw = k - 1; break }
                         why = gv_scan(w, nw)
                         if (!gv_count) continue
+                        if (why == "" && pipe) why = "a pipe follows rg, so its value is not the count of rg"
                         if (why != "") { print "NOTE" us id us gl[g] us why us; continue }
                         line = "RUN" us id us head us base us gl[g] us gv_mask us
                         for (k = 2; k <= nw; k++) line = line w[k] us

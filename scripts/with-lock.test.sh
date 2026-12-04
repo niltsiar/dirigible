@@ -1,7 +1,8 @@
 #!/bin/bash
 # Check that with-lock.sh holds the shared build lock (<git common dir>/dirigible-build.lock) only
 # while its command runs, and removes only a lock that it took. Cases: a free lock, a command that
-# fails, a nested call in the command (it runs at once and leaves the lock), a live holder (the
+# fails, the caller fds that reach the command and a failed fork (at both starts), a nested call in
+# the command (it runs at once and leaves the lock), a live holder (the
 # call waits, also from a second worktree, also with a stale DIRIGIBLE_BUILD_LOCK), a TERM to a
 # waiting call (the lock of the holder stays), a release by the holder (the waiting call runs), a
 # TERM to a holder (the command stops and the lock goes), a dead holder with a live child (the call
@@ -90,6 +91,38 @@ out="$("$repo/scripts/with-lock.sh" bash -c "cat '$lock/pid'" 2>&1)" || fail "fr
 code=$?
 [[ $code -eq 3 ]] || fail "failed command: exit $code, not 3"
 [[ ! -e "$lock" ]] || fail 'failed command: the lock stays'
+
+# Caller fds 3, 4, and 5 (a make -j recipe holds 3 and 4) reach the command at both starts, as in a
+# direct run.
+printf '%s\n' 'l=""; for f in 3 4 5 6 7 8 9; do { : >&$f; } 2>/dev/null && l="$l $f"; done; echo "${l# }"' > "$tmp/fds.sh"
+{
+    direct="$(bash "$tmp/fds.sh")"
+    locked="$("$repo/scripts/with-lock.sh" bash "$tmp/fds.sh" 2>/dev/null)"
+    free="$(WITH_LOCK_RUN_ONLY=1 "$repo/scripts/with-lock.sh" bash "$tmp/fds.sh" 2>/dev/null)"
+} 3< /dev/null 4> /dev/null 5> /dev/null
+[[ "$direct" == "3 4 5" ]] || fail "fds: the direct run saw the fds [$direct], not [3 4 5]"
+[[ "$locked" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$locked], not [$direct] (locked start)"
+[[ "$free" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$free], not [$direct] (lock-free start)"
+
+# A failed fork of the command prints the with-lock fork line at both starts. In a copy, ulimit -u 1
+# after each starting=1 line makes the fork fail.
+fork="$tmp/fork"
+mkdir -p "$fork/scripts" "$fork/tmp"
+cp "${script%/*}/lock-words.sh" "$fork/scripts/lock-words.sh"
+git -C "$fork" init -q
+if awk '{ print } /^ *starting=1$/ { print "ulimit -u 1"; n++ } END { exit n != 2 }' "$script" > "$fork/scripts/with-lock.sh"; then
+    chmod +x "$fork/scripts/with-lock.sh"
+    for start in locked lock-free; do
+        if [[ $start == locked ]]; then out="$(TMPDIR="$fork/tmp" "$fork/scripts/with-lock.sh" /usr/bin/true 2>&1 > /dev/null)"
+        else out="$(TMPDIR="$fork/tmp" WITH_LOCK_RUN_ONLY=1 "$fork/scripts/with-lock.sh" bash "$tmp/fds.sh" 2>&1 > /dev/null)"; fi
+        code=$?
+        [[ $code -ne 0 && "$out" == *'with-lock: cannot start the command (fork failed)'* ]] ||
+            fail "a failed fork gave exit $code and stderr [$out], not a nonzero exit and the with-lock fork line ($start start)"
+        rm -rf "$fork/.git/dirigible-build.lock"
+    done
+else
+    fail 'a failed fork: with-lock.sh has no 2 lines starting=1 to put ulimit -u 1 after'
+fi
 
 # A nested call in the command (make test runs swift-test.sh, which calls with-lock.sh) sees the
 # exported value in the pid file: it runs at once, and the lock of the outer call stays after it.

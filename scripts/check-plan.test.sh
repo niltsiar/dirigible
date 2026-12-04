@@ -1347,6 +1347,10 @@ agents_run 'Agents: A = S1, S2.' 1800 1801 1
 rm -rf "$agents_dir/past"
 pass 'a run with no sibling hooks pass log'
 agents_run 'Agents: A = S1, S2.' 1 1 1
+rm -rf "$agents_dir/past"
+agents_log 'past run' "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
+refuse 'a sibling run folder with a space in its name' 'Agents group A (S1, S2) runs 61 min'
+agents_run 'Agents: A = S1, S2.' 1 1 1
 mkdir -p "$run/logs"
 printf 'test-hooks: %s passed in 3600 s\n' "$agents_t1" > "$run/logs/hooks-pass.log"
 pass 'the hooks pass log of the checked run folder is no sibling log'
@@ -1354,8 +1358,19 @@ pass 'the hooks pass log of the checked run folder is no sibling log'
 # The groups of the Agents line.
 agents_run 'Agents: A = S1; B = S2.' 1800 1801 1
 pass 'two groups of one slice each'
-agents_run 'Agents: one group, S1, S2.' 1800 1801 1
-refuse 'one group with no name' 'Agents group line (S1, S2) runs 61 min'
+form='write each group as <name> = <slice IDs>'
+agents_run 'Agents: one group, S1, S2.' 1 1 1
+refuse 'two slice IDs with no group name' "the Agents line names slice IDs (S1 S2) but no group: $form"
+agents_run 'Agents: Group A: S1 to S2. Group B: S3.' 1 1 1
+refuse 'a prose line with two groups and no name' "the Agents line names slice IDs (S1 S2 S3) but no group: $form"
+agents_run 'Agents: S1.' 1 1 1
+pass 'an Agents line with one slice ID and no group'
+agents_run 'Agents: one agent for each slice.' 3601 3601 3601
+pass 'an Agents line that says one agent for each slice'
+agents_run 'Agents: B = S3 (after S1).' 1800 1 1801
+pass 'a group that ends at its first parenthesis'
+agents_run 'Agents: A = S1, S2 (S3 starts after it).' 1800 1800 3601
+pass 'a group with a parenthesis that names another slice'
 agents_run 'Agents: B = S1 to S2.' 1800 1801 1
 refuse 'a range of two slices' 'Agents group B (S1, S2) runs 61 min'
 agents_run 'Agents: A = S1, S3.' 1300 1300 1300

@@ -129,10 +129,11 @@
 # - Before the first phase 4 row only (so a later hooks pass log cannot fail the land of a gated plan):
 #   an Agents group of two or more slices has no more seconds of hook tests than COMMIT_MIN x 60, where
 #   COMMIT_MIN is the value of the line `COMMIT_MIN = <n>` of .claude/hooks/agent-clock.sh of this
-#   script's tree. A group is `<name> = <slice IDs>`; it ends at `;`, at a period followed by a space or
-#   the line end, or at the next `<name> =`. A range `S1 to S3` holds each `###` slice from the first to
-#   the last ID in heading order. A line with no group is one group, named `line`, of each `###` slice ID
-#   that it names, and a line that names no slice ID has no group. The tests of a slice are the HOOK_TESTS
+#   script's tree. A group is `<name> = <slice IDs>`; it ends at `(`, at `;`, at a period followed by a
+#   space or the line end, or at the next `<name> =`. A range `S1 to S3` holds each `###` slice from the
+#   first to the last ID in heading order. A line with no group that names two or more `###` slice IDs
+#   is refused, with a message that asks for the `<name> = <slice IDs>` form, whatever the seconds; a
+#   line with fewer than two IDs has no group. The tests of a slice are the HOOK_TESTS
 #   word of `scripts/check-changed.sh --paths` for the paths of the `$'...'` in its `- Check:` line (the
 #   word DIRIGIBLE_HOOKS_ALL=1 means each test of the HOOK_TESTS list of the Makefile); a Check line in
 #   another form adds 0 s. The seconds of a test are the "test-hooks: <test> passed in <s> s" line of the
@@ -833,21 +834,28 @@ else
                 }
                 for (g = 1; g <= ng; g++) {
                     body = substr(text, gbody[g], (g < ng ? gns[g + 1] : length(text) + 1) - gbody[g])
+                    sub(/\(.*$/, "", body)
                     sub(/;.*$/, "", body)
                     if (match(body, /\.([[:space:]]|$)/)) body = substr(body, 1, RSTART - 1)
                     ids = ids_of(body)
                     if (ids != "") print "G\t" gname[g] "\t" ids
                 }
-                if (!ng) { ids = ids_of(text); if (ids != "") print "G\tline\t" ids }
+                if (!ng) { ids = ids_of(text); if (index(ids, " ")) print "U\t" ids }
                 for (k = 1; k <= ns; k++) if (paths[order[k]] != "") print "C\t" order[k] "\t" paths[order[k]]
             }' "$run/plan.md")"
-        commit_min="" agents_abs="" agents_logs=""
+        commit_min="" agents_abs="" agents_logs=()
         while IFS=$'\t' read -r kind gname gids; do
+            if [[ "$kind" == U ]]; then
+                say "plan.md: the Agents line names slice IDs ($gname) but no group: write each group as <name> = <slice IDs>"
+                continue
+            fi
             [[ "$kind" == G ]] || continue
             [[ "$gids" == *" "* ]] || continue
             if [[ -z "$agents_abs" ]]; then
                 agents_abs="$(cd "$run" && pwd)"
-                agents_logs="$(ls -t "${agents_abs%/*}"/*/logs/hooks-pass.log 2>/dev/null | grep -vxF "$agents_abs/logs/hooks-pass.log" || true)"
+                while IFS= read -r agents_log; do
+                    agents_logs+=("$agents_log")
+                done < <(ls -t "${agents_abs%/*}"/*/logs/hooks-pass.log 2>/dev/null | grep -vxF "$agents_abs/logs/hooks-pass.log")
             fi
             total=0 detail="" idlist=""
             for gid in $gids; do
@@ -863,8 +871,8 @@ else
                     fi
                     for hook_test in $hook_tests; do
                         hook_secs=""
-                        if [[ -n "$agents_logs" ]]; then
-                            hook_secs="$(awk -v p="test-hooks: $hook_test passed in " 'index($0, p) == 1 { s = substr($0, length(p) + 1); if (s ~ /^[0-9]+ s$/) { sub(/ s$/, "", s); print s + 0; exit } }' $agents_logs </dev/null || true)"
+                        if ((${#agents_logs[@]})); then
+                            hook_secs="$(awk -v p="test-hooks: $hook_test passed in " 'index($0, p) == 1 { s = substr($0, length(p) + 1); if (s ~ /^[0-9]+ s$/) { sub(/ s$/, "", s); print s + 0; exit } }' "${agents_logs[@]}" </dev/null || true)"
                         fi
                         if [[ -z "$hook_secs" ]]; then
                             echo "check-plan: no hook time for $hook_test (slice $gid)" >&2

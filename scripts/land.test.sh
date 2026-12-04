@@ -1716,6 +1716,18 @@ for kept in probes/x/Marks+Ripple.swift probes/p:q-r.bin 'probes/a b.bin'; do
 done
 [[ ! -e "$run/probes/x/Gesture+Marquee.swift" && -f "$t/main/.scratchpads/trash/$(date +%F)/r/probes/x/Gesture+Marquee.swift" ]] ||
   fail 'teardown, Gesture+Marquee.swift with only .swiftx and xGesture in the text: it stays'
+# A name with a two-byte letter: the byte split of the token check keeps the file that the text
+# names as a whole token, and moves the file whose text has a letter before the name.
+td_setup utf8names
+grab="grabaci$(printf '\xc3\xb3')n"
+mkdir -p "$run/probes"
+printf x > "$run/probes/$grab-1.f32"; printf x > "$run/probes/$grab-2.f32"
+printf '# Run r\n\n- Status: done\n- Branch: chore/x\n\nsee %s-1.f32 and x%s-2.f32 here.\n' "$grab" "$grab" > "$run/run.md"
+td "$run"
+[[ $code -eq 0 ]] || fail "teardown, names with a two-byte letter: exit $code: $(cat "$t/out")"
+[[ -f "$run/probes/$grab-1.f32" ]] || fail 'teardown, a named file with a two-byte letter moved to the trash'
+[[ ! -e "$run/probes/$grab-2.f32" && -f "$t/main/.scratchpads/trash/$(date +%F)/r/probes/$grab-2.f32" ]] ||
+  fail 'teardown, a file with a two-byte letter and a letter before its name in the text: it stays'
 # The extension rule is not case-sensitive, the *.app and .build rules are: a Foo.App folder and a
 # .Build folder are walked, not deleted, and C.WAV is audio.
 td_setup nocase

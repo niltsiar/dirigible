@@ -143,8 +143,8 @@ flakeline y > "$tmp/Tests/B/j.swift"; flakeline x > "$tmp/Tests/B/i.swift"; expe
 flakeline z >> "$tmp/Tests/B/j.swift"; expect fail 'a split that adds a line' 'Tests/: 3 isIntermittent lines, 2 at HEAD;'
 repo; flakeline y > "$tmp/Tests/B/j.swift"; : > "$tmp/Tests/B/i.swift"; expect pass 'a line added in one file and removed in another'
 
-# The shell-test gate reads each *.test.sh file: a background sleep under 3600 s and a Python sleep
-# call count against the reference and the cap, and a line that formats a time of a second clock
+# The shell-test gate reads each *.test.sh file: a background sleep under 3600 s or with a variable
+# duration, and a Python sleep call count against the reference and the cap, and a line that formats a time of a second clock
 # read fails with no count. Each case runs in mode fail and in mode warn. shtest <line>... writes
 # scripts/a.test.sh. The second clock read line is built from two parts, so no line of this file
 # holds both of its terms.
@@ -153,6 +153,9 @@ shrise='wall-clock lines, 0 at HEAD; add scripts/a.test.sh<TAB>1<TAB><reason> to
 bg='sleep 60 &'
 member='( sleep 60 > /dev/null 2>&1 & echo $! > "$tmp/lock-member" ) &'
 longmember='( sleep 3600 > /dev/null 2>&1 & echo $! > "$tmp/lock-member" ) &'
+varhold='hold() { ( sleep "$1"; rm -f "$tmp/lock" ) & }'
+varbare='hold() { ( sleep $n; rm -f "$tmp/lock" ) & }'
+varbrace='hold() { ( sleep "${t}"; rm -f "$tmp/lock" ) & }'
 fake="printf '#!/bin/bash\\nsleep 30 &\\nwait\\n' > \"\$tmp/fake\""
 hold="printf '%s\\n' '        time.sleep(3)'"
 poll="printf '%s\\n' '            time.sleep(0.05)'"
@@ -163,6 +166,10 @@ clockmsg='scripts/a.test.sh:2: a time text from a second clock read (date +%s)'
 for m in fail warn; do
   repo "mode $m"; shtest "$bg"; expect fail "a background sleep in a shell test, mode $m" "scripts/a.test.sh: 1 $shrise"
   repo "mode $m"; shtest "$member"; expect fail "a subshell member with a background sleep, mode $m" "scripts/a.test.sh: 1 $shrise"
+  repo "mode $m"; shtest "$varhold"; expect fail "a background sleep with a quoted positional duration, mode $m" "scripts/a.test.sh: 1 $shrise"
+  repo "mode $m"; shtest "$varbare"; expect fail "a background sleep with a bare variable duration, mode $m" "scripts/a.test.sh: 1 $shrise"
+  repo "mode $m"; shtest "$varbrace"; expect fail "a background sleep with a braced variable duration, mode $m" "scripts/a.test.sh: 1 $shrise"
+  repo "mode $m"; shtest 'sleep "$1"'; expect pass "a foreground sleep with a variable duration, mode $m"
   repo "mode $m"; shtest "$fake"; expect fail "a printf fake script with a background sleep, mode $m" "scripts/a.test.sh: 1 $shrise"
   repo "mode $m"; shtest "$hold"; expect fail "a Python sleep hold in a shell test, mode $m" "scripts/a.test.sh: 1 $shrise"
   repo "mode $m"; shtest "$poll"; expect fail "a Python sleep poll with no cap line, mode $m" "scripts/a.test.sh: 1 $shrise"

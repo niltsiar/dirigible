@@ -29,11 +29,11 @@ extension ListenerTests {
         var wrapped = output.output
         let start = wrapped.start
         wrapped.start = { ring, rate, inputBlock, buffers throws(HALError) in
-            let hold = buffers.request(device, rate: 48_000)
+            let hold = buffers?.request(device, rate: 48_000)
             do throws(HALError) {
                 return (try start(ring, rate, inputBlock, buffers).stop, hold)
             } catch {
-                if let hold { buffers.release(hold) }
+                if let hold { buffers?.release(hold) }
                 throw error
             }
         }
@@ -66,6 +66,25 @@ extension ListenerTests {
         #expect(output.starts.map(\.inputBlock) == [512], "C1: the retry plays at the size of the device")
         await listener.off()
         #expect(fake.writes == ["7 128", "7 512"], "C1: no hold stays after the failed tries")
+    }
+
+    /// C1: a failed output start releases both holds, and the retries after it request neither
+    /// device. A rate restart of the unit that a retry started requests nothing either.
+    @Test func aFailedOutputStartReleasesAndRetriesWriteNothing() async throws {
+        hal.set("mic", id: 7)
+        output.failNextStarts(3)
+        let fake = BufferFake()
+        let listener = bufferListener(fake, fake.registry(), output: requestingOutput(9))
+        listener.start()
+        let input = try #require(await input(after: [.quiet, .playing]))
+        #expect(hal.listenTries("mic").count == 4)
+        let once = ["7 128", "9 128", "9 512", "7 512"]
+        #expect(fake.writes == once, "C1: one request of each device for the failed tries")
+        listener.post(.rate(44_100), from: input)
+        await until("a rate change restarts the output") { output.starts.count == 2 }
+        #expect(fake.writes == once, "the restart of a unit with no hold requests nothing")
+        await listener.off()
+        #expect(fake.writes == once, "C1: no hold stays after the failed tries")
     }
 
     /// A rate restart starts the new unit with a new output hold before it releases the old one,

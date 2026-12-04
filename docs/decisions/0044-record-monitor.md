@@ -65,6 +65,7 @@ Probes P1 to P9 (2026-10-10, macOS 15.7.9, x86_64, Swift 6.2.4; run `2026-10-10-
 - The heard latency from the built-in microphone to the ear is about 125 ms at 128 frames, against about 165 ms at 512 frames (P3: the acoustic round trip plus the monitor part). 47 to 65 ms of it is the built-in path that no HAL property reports (0070 PA4). The guide says so.
 - A monitor that starts during a take plays at the size of the device until it is turned off and on after the take.
 - A Record press within 1 s after a monitor start or stop starts the take up to 1 s later.
+- A monitor toggle while the Player plays leaves its output term stale: the playhead and the time of a take that starts during that play are off by the size change (384 frames, about 8 ms at 48 kHz) until the next play start.
 - The first monitor start in a process can take up to 2 s (P7). A warm-up of the component is a Later item.
 - A default output change silences the monitor for up to about 0.5 s (P5).
 - One dropped or repeated frame is the drift correction. On one clock domain, it runs only in the first minute after a start, to correct the prime (at most one input block).

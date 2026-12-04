@@ -1416,8 +1416,17 @@ mkdir "$run/logs"; seq 1 4 | sed 's/.*/foo/' > "$run/logs/x.log"
 CHECK_PLAN_AT_PHASE7=1 refuse 'a count that only a log of the run folder holds' 'which counts 4, and its head value is 3'
 seq 1 3 | sed 's/.*/foo/' > "$run/logs/x.log"
 CHECK_PLAN_AT_PHASE7=1 pass 'a log of the run folder with 3 lines against head 3'
+# A path that is gone counts as no match, so a deleted or renamed file cannot pass; a regex error is a note.
+gv 'rg -c foo nothere.txt' '(base 3, head no match)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'a grader on a missing file against head no match'
 gv 'rg -c foo nothere.txt' '(base 0, head 3)' 4
-gnote 'a missing file' 'rg exits 2 in the run tree and in the run folder'
+CHECK_PLAN_AT_PHASE7=1 refuse 'a grader on a missing file against head 3' 'which counts 0, and its head value is 3'
+gv 'rg -c foo a.txt nothere.txt' '(base 0, head 4)' 4
+CHECK_PLAN_AT_PHASE7=1 pass 'two paths with one gone: the other path counts 4 against head 4'
+gv 'rg -c foo a.txt nothere.txt' '(base 0, head 3)' 4
+CHECK_PLAN_AT_PHASE7=1 refuse 'two paths with one gone: the other path counts 4 against head 3' 'which counts 4, and its head value is 3'
+gv "rg -c 'foo(' a.txt" '(base 0, head 3)' 4
+gnote 'a pattern that is no regex' 'rg exits 2 in the run tree and in the run folder'
 gv "$G" '(base 3, head 3)' 4
 pass 'the no-variable mode with no phase 7 row and a missed value'
 GV_AT=2026-12-04T16:59 gv "$G" '(base 3, head 3)' 4

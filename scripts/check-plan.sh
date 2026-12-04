@@ -152,8 +152,9 @@
 #   or a short bundle with c, such as -Uc) and a parenthesized text right after its closing backtick with
 #   `head <value>` (and maybe `base <value>`) is run. A value is `no match`, a count, or `<n> or more`.
 #   The count is the sum of the last :-field of each output line of rg --no-config, run with the words of the
-#   grader as arguments (no shell) in the run tree, and in the run folder on rg exit 2; exit 2 in both gives a
-#   note and no failure. Only an allow-list of option words runs (-c, --count, -U, --multiline, -i, -F, -w, -P,
+#   grader as arguments (no shell) in the run tree. A path word that the run tree lacks counts as no match, so
+#   the other paths keep their counts; the run folder is read when no path word is in the run tree. A pattern
+#   that is no regex (rg exit 2) gives a note and no failure. Only an allow-list of option words runs (-c, --count, -U, --multiline, -i, -F, -w, -P,
 #   --, -e with its pattern, and bundles of c, U, i, F, w, P), and a path word has no leading / and no .. part:
 #   rg runs a program through --pre and --hostname-bin. Another grader gets a note and is not run. Head mode
 #   (CHECK_PLAN_AT_PHASE7=1, or no variable and a phase 7 row in decisions.tsv, the land check) refuses a count
@@ -1125,19 +1126,37 @@ else
             fi
             ((!gv_skip)) || continue
             gv_id="${gv_rec[1]}" gv_head="${gv_rec[2]}" gv_base="${gv_rec[3]}" gv_cmd="${gv_rec[4]}"
-            gv_argv=("${gv_rec[@]:5}")
+            gv_mask="${gv_rec[5]}"
+            gv_argv=("${gv_rec[@]:6}")
             gv_dirs=("$run")
             [[ -z "$gv_tree" ]] || gv_dirs=("$gv_tree" "$run")
-            gv_count=""
+            gv_count="" gv_err=0 gv_npath=0
+            for ((gv_i = 0; gv_i < ${#gv_mask}; gv_i++)); do [[ "${gv_mask:gv_i:1}" != p ]] || gv_npath=$((gv_npath + 1)); done
             for gv_dir in "${gv_dirs[@]}"; do
-                gv_out="$(cd "$gv_dir" && rg --no-config "${gv_argv[@]}" </dev/null 2>/dev/null)" && gv_st=0 || gv_st=$?
-                ((gv_st != 2)) || continue
+                # A path word that is not in this directory is left out: rg counts the other paths, and a grader
+                # with no path in this directory goes to the next directory.
+                gv_run=() gv_have=0
+                for ((gv_i = 0; gv_i < ${#gv_argv[@]}; gv_i++)); do
+                    if [[ "${gv_mask:gv_i:1}" != p ]]; then gv_run+=("${gv_argv[gv_i]}")
+                    elif [[ -e "$gv_dir/${gv_argv[gv_i]}" ]]; then gv_run+=("${gv_argv[gv_i]}"); gv_have=$((gv_have + 1))
+                    fi
+                done
+                ((gv_npath == 0 || gv_have > 0)) || continue
+                gv_out="$(cd "$gv_dir" && rg --no-config "${gv_run[@]}" </dev/null 2>/dev/null)" && gv_st=0 || gv_st=$?
+                if ((gv_st == 2)); then gv_err=1; continue; fi
                 gv_count=0
                 while IFS= read -r gv_line; do
                     if [[ "${gv_line##*:}" =~ ^[0-9]+$ ]]; then gv_count=$((gv_count + 10#${gv_line##*:})); fi
                 done <<<"$gv_out"
                 break
             done
+            if [[ -z "$gv_count" ]] && ((!gv_err && gv_npath > 0)); then
+                # No directory holds a path word: the count is 0, when the pattern is a valid regex.
+                gv_run=()
+                for ((gv_i = 0; gv_i < ${#gv_argv[@]}; gv_i++)); do [[ "${gv_mask:gv_i:1}" == p ]] || gv_run+=("${gv_argv[gv_i]}"); done
+                (cd "$run" && rg --no-config "${gv_run[@]}" /dev/null </dev/null >/dev/null 2>&1) && gv_st=0 || gv_st=$?
+                if ((gv_st != 2)); then gv_count=0; fi
+            fi
             if [[ -z "$gv_count" ]]; then
                 echo "check-plan: note: criterion $gv_id has the grader \`$gv_cmd\`, and rg exits 2 in the run tree and in the run folder; the rule does not run it" >&2
                 continue
@@ -1184,22 +1203,25 @@ else
                 return t
             }
             # gv_scan(w, n): read the words w[2..n] of a grader. It sets gv_count to 1 when a word is a count
-            # flag, and returns the reason why the allow-list skips the grader, else "".
+            # flag, gv_mask to one letter for each word (p: a path word, o: an option or the pattern), and
+            # returns the reason why the allow-list skips the grader, else "".
             function gv_scan(w, n,  k, x, dd, pat, why, parts, np, j) {
-                gv_count = 0; dd = 0; pat = 0; why = ""
+                gv_count = 0; gv_mask = ""; dd = 0; pat = 0; why = ""
                 for (k = 2; k <= n; k++) {
                     x = w[k]
-                    if (!dd && x == "--") { dd = 1; continue }
+                    if (!dd && x == "--") { dd = 1; gv_mask = gv_mask "o"; continue }
                     if (!dd && x ~ /^-./) {
                         if (x == "-e") {
-                            if (k == n) { if (why == "") why = "the option -e has no pattern"; continue }
-                            pat = 1; k++; continue
+                            if (k == n) { if (why == "") why = "the option -e has no pattern"; gv_mask = gv_mask "o"; continue }
+                            pat = 1; k++; gv_mask = gv_mask "oo"; continue
                         }
                         if (x == "-c" || x == "--count" || x ~ /^-[A-Za-z]*c[A-Za-z]*$/) gv_count = 1
                         if (why == "" && x !~ /^(-c|--count|-U|--multiline|-i|-F|-w|-P)$/ && x !~ /^-[cUiFwP]+$/) why = "the option " x " is not in the allow-list"
+                        gv_mask = gv_mask "o"
                         continue
                     }
-                    if (!pat) { pat = 1; continue }
+                    if (!pat) { pat = 1; gv_mask = gv_mask "o"; continue }
+                    gv_mask = gv_mask "p"
                     if (why != "") continue
                     if (x ~ /^\//) why = "the path " x " leaves the run tree and the run folder"
                     np = split(x, parts, "/")
@@ -1223,7 +1245,7 @@ else
                         why = gv_scan(w, nw)
                         if (!gv_count) continue
                         if (why != "") { print "NOTE" us id us gl[g] us why us; continue }
-                        line = "RUN" us id us head us base us gl[g] us
+                        line = "RUN" us id us head us base us gl[g] us gv_mask us
                         for (k = 2; k <= nw; k++) line = line w[k] us
                         print line
                     }

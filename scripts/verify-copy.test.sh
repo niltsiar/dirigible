@@ -118,8 +118,22 @@ exit "$(cat "$FAKE_STATE/ax.code" 2>/dev/null || echo 0)"
 FAKE
 cat >"$tmp/bin/osascript" <<'FAKE'
 #!/bin/bash
-# Log the arguments and the script on stdin. Print the status line that the case set. With no
-# status line, fail as the AppleScript with no prompt window, or with the error text of the case.
+# A call with no argument after - is the window read of start, doctor, and ax: log it in
+# windows.log and its script in windows.script, then print the file windows (one line per window:
+# the text, a tab, the button names; default no window), or fail with the text of windows.fail.
+# Any other call is the prompt: log the arguments and the script on stdin. Print the status line
+# that the case set. With no status line, fail as the AppleScript with no prompt window, or with
+# the error text of the case.
+if [[ "$*" == - ]]; then
+    echo "$*" >>"$FAKE_STATE/windows.log"
+    cat >>"$FAKE_STATE/windows.script"
+    if [[ -f "$FAKE_STATE/windows.fail" ]]; then
+        cat "$FAKE_STATE/windows.fail" >&2
+        exit 1
+    fi
+    cat "$FAKE_STATE/windows" 2>/dev/null
+    exit 0
+fi
 echo "$*" >>"$FAKE_STATE/osascript.log"
 cat >>"$FAKE_STATE/osascript.script"
 if [[ -f "$FAKE_STATE/osascript.status" ]]; then
@@ -621,13 +635,29 @@ run_limited() {
 }
 calls() { grep -c . "$state/osascript.log" 2>/dev/null || true; }
 
-# C9 prompt shown: one osascript call that checks the window and clicks in the same script. The
-# names come from the prompt of the copy (.scratchpads/verify/live-take-e6fddc5/prompt-ax.txt).
+# The texts of the real windows of UserNotificationCenter, as the fake window read prints them: the
+# text, a tab, the button names. The prompt of the copy has curly quotes and its button names are
+# those of cases C11 and C12; the crash report has the ellipsis of the real button. The bytes are
+# escapes, so this file holds plain ASCII.
+lq="$(printf '\xe2\x80\x9c')" rq="$(printf '\xe2\x80\x9d')" ap="$(printf '\xe2\x80\x99')" ell="$(printf '\xe2\x80\xa6')"
+copy_text="${lq}Dirigible-verify.app${rq} would like to access the microphone."
+copy_line="$copy_text"$'\t'"Don${ap}t Allow, Allow"
+crash_text="P8Probe quit unexpectedly. Click Reopen to open the application again."
+crash_buttons="Ignore, Report${ell}, Reopen"
+crash_line="$crash_text"$'\t'"$crash_buttons"
+in_front="stands in front of the privacy prompts"
+# set_windows <line>...: the windows that the fake window read prints.
+set_windows() { printf '%s\n' "$@" >"$state/windows"; }
+
+# C9 prompt shown: one osascript call that checks the window and clicks in the same script, in a
+# time bound. The names come from the prompt of the copy (.scratchpads/verify/live-take-e6fddc5/prompt-ax.txt).
+# It prints the text of the prompt that it answered.
 new_case
-echo clicked >"$state/osascript.status"
+echo "clicked $copy_text" >"$state/osascript.status"
 run prompt Allow
-[[ $code -eq 0 ]] || fail "prompt shown: exit $code: $err"
+[[ $code -eq 0 && "$out" == "Pressed Allow: $copy_text" ]] || fail "prompt shown: exit $code: $out: $err"
 [[ "$(calls)" -eq 1 ]] || fail "prompt shown: $(calls) osascript calls, not 1"
+grep -q 'with timeout of 5 seconds' "$state/osascript.script" || fail "prompt shown: the AppleScript has no time bound"
 [[ "$(cat "$state/osascript.log" 2>/dev/null)" == "- Dirigible-verify.app Allow" ]] ||
     fail "prompt shown: osascript got: $(cat "$state/osascript.log" 2>/dev/null)"
 script_text="$(cat "$state/osascript.script" 2>/dev/null)"
@@ -660,6 +690,7 @@ echo "app “Other.app” would like to access the microphone." >"$state/osascri
 run prompt Allow
 [[ $code -eq 1 && "$err" == *"“Other.app” would like to access the microphone."* ]] ||
     fail "prompt of another app: exit $code: $err"
+[[ "$err" == *"$in_front"* ]] || fail "prompt of another app: no \"$in_front\": $err"
 
 # C12 prompt wrong button
 new_case
@@ -684,11 +715,11 @@ expect_doctor_fail() {
     [[ -z "${3:-}" || "$out$err" == *"$3"* ]] || fail "$1: no \"$3\": $out $err"
 }
 
-# C13 doctor ok: four ok lines, for the facts (a) to (f).
+# C13 doctor ok: five ok lines, for the facts (a) to (g).
 doctor_case
 run doctor
 [[ $code -eq 0 ]] || fail "doctor ok: exit $code: $out $err"
-[[ "$(grep -c '^ok ' <<<"$out")" -eq 4 && "$(grep -c . <<<"$out")" -eq 4 ]] || fail "doctor ok: not four ok lines: $out"
+[[ "$(grep -c '^ok ' <<<"$out")" -eq 5 && "$(grep -c . <<<"$out")" -eq 5 ]] || fail "doctor ok: not five ok lines: $out"
 [[ "$out" == *"PID $pid"* ]] || fail "doctor ok: no PID $pid: $out"
 grep -qx "DIRIGIBLE_BUNDLE_ID=$copy_id $repo/scripts/ax.swift dump 2" "$state/swift.log" ||
     fail "doctor ok: no ax dump 2 of the copy: $(cat "$state/swift.log")"
@@ -755,6 +786,75 @@ expect_doctor_fail "doctor f" "(f)" "manual"
 echo 1 >"$state/lock.code"
 expect_doctor_fail "doctor f no session" "(f)" "manual"
 run stop
+
+# Another window of UserNotificationCenter (a stale crash report) stands in front of the privacy
+# prompts of the copy, so each input start of the copy hangs and no prompt can be answered.
+# C1 g start: another window refuses with exit 1 before any state change; the message has the
+# text, the buttons, and the Ignore rule. A window of the copy goes on and prints its text. Both
+# windows refuse.
+new_case
+set_windows "$crash_line"
+run start
+[[ $code -eq 1 && "$err" == *"$crash_text"* && "$err" == *"$crash_buttons"* && "$err" == *"$in_front"* && "$err" == *Ignore* ]] ||
+    fail "start behind a crash report: exit $code: $err"
+[[ ! -s "$state/open.log" && ! -s "$state/tccutil.log" && ! -s "$state/defaults.log" ]] ||
+    fail "start behind a crash report: open, tccutil, or defaults got a call"
+[[ ! -e "$repo/.git/dirigible-screen" && ! -e "$repo/build/verify" ]] ||
+    fail "start behind a crash report: the screen lock or build/verify was made"
+new_case
+set_windows "$copy_line"
+run start
+[[ $code -eq 0 && "$err" == *"privacy prompt open: $copy_text"* ]] || fail "start with the prompt of the copy: exit $code: $err"
+run stop
+new_case
+set_windows "$copy_line" "$crash_line"
+run start
+[[ $code -eq 1 && "$err" == *"$crash_text"* && ! -s "$state/open.log" ]] || fail "start with both windows: exit $code: $err"
+
+# C2 g a failed or slow window read warns once and start goes on: no Automation grant (-1743), and
+# the Apple Event that times out (-1712). Both AppleScripts have the 5 s bound.
+for text in "execution error: Not authorized to send Apple events to System Events. (-1743)" \
+    "execution error: System Events got an error: AppleEvent timed out. (-1712)"; do
+    new_case
+    echo "$text" >"$state/windows.fail"
+    run start
+    [[ $code -eq 0 ]] && is_copy "$out1" || fail "start, window read failed ($text): exit $code: $err"
+    [[ "$err" == *"exit 1"* && "$err" == *"$text"* && "$(grep -c . <<<"$err")" -eq 1 ]] ||
+        fail "start, window read failed ($text): not one line with the exit and the text: $err"
+    run stop
+done
+grep -q 'with timeout of 5 seconds' "$state/windows.script" || fail "window read: the AppleScript has no time bound"
+
+# C3 g doctor: another window is FAIL (g) with its text and buttons, a window of the copy is a
+# line and exit 0, and a failed read is FAIL (g) with the text of osascript.
+doctor_case
+set_windows "$crash_line"
+expect_doctor_fail "doctor g" "(g)" "$crash_text"
+[[ "$out" == *"$crash_buttons"* ]] || fail "doctor g: no buttons: $out"
+run stop
+doctor_case
+set_windows "$copy_line"
+run doctor
+[[ $code -eq 0 && "$out" == *"privacy prompt open: $copy_text"* ]] || fail "doctor g with the prompt of the copy: exit $code: $out $err"
+run stop
+doctor_case
+echo "execution error: Not authorized to send Apple events to System Events. (-1743)" >"$state/windows.fail"
+expect_doctor_fail "doctor g read failed" "(g)" "Not authorized to send Apple events"
+run stop
+
+# C4 ax: the window lines go to stderr; stdout and the exit are those of ax.swift. No window, no line.
+new_case
+set_windows "$copy_line" "$crash_line"
+run ax dump 1
+[[ $code -eq 0 && "$out" == $'Role=AXApplication Title=Dirigible\n Role=AXWindow Title=Pilot Episode' ]] || fail "ax with windows: exit $code: $out"
+[[ "$err" == *"privacy prompt open: $copy_text"* && "$err" == *"$crash_text"* && "$err" == *"$in_front"* ]] ||
+    fail "ax with windows: stderr: $err"
+echo 3 >"$state/ax.code"
+run ax dump 1
+[[ $code -eq 3 && "$err" == *"$crash_text"* ]] || fail "ax with windows, ax.swift exit 3: exit $code: $err"
+new_case
+run ax dump 1
+[[ $code -eq 0 && -z "$err" ]] || fail "ax with no window: exit $code: $err"
 
 # C10 screen lock: one verify copy on the screen at a time. Two worktrees share the git common dir,
 # so a start in the second tree waits for the copy of the first, prints the holder once at the

@@ -29,19 +29,29 @@
 #                                  flags come before the package, in any order. While the copy of
 #                                  another worktree runs, wait for the screen lock up to
 #                                  VERIFY_COPY_SCREEN_WAIT s (default 480), then exit 1; a socket
-#                                  path of 104 bytes or more exits 1 (sun_path holds 103)
+#                                  path of 104 bytes or more exits 1 (sun_path holds 103). Before
+#                                  any change, a window of UserNotificationCenter whose text does
+#                                  not name the copy (a stale crash report) stands in front of the
+#                                  privacy prompts of the copy: start exits 1 and prints the text
+#                                  and the buttons of each such window. A window of the copy only
+#                                  prints "privacy prompt open: <text>". A failed read of the
+#                                  windows prints a warning, and start goes on
 #        verify-copy.sh id         print the bundle ID of the copy of this worktree (no build);
 #                                  call it by the absolute path of the tree that runs the copy
 #        verify-copy.sh ax <ax.swift arguments>
-#                                  run scripts/ax.swift on the copy (DIRIGIBLE_BUNDLE_ID)
+#                                  run scripts/ax.swift on the copy (DIRIGIBLE_BUNDLE_ID); it
+#                                  prints each open window of UserNotificationCenter on stderr
+#                                  first, and keeps the stdout and the exit of ax.swift
 #        verify-copy.sh prompt <button>
 #                                  press the button of the privacy prompt of the copy, by its
-#                                  whole name; wait up to VERIFY_COPY_PROMPT_WAIT s (default 10)
-#        verify-copy.sh doctor     print four ok lines, for the facts (a) to (f): (a) the copy
+#                                  whole name; wait up to VERIFY_COPY_PROMPT_WAIT s (default 10);
+#                                  print the text of the prompt that it answered
+#        verify-copy.sh doctor     print five ok lines, for the facts (a) to (g): (a) the copy
 #                                  runs; the build is current: (b) build/Dirigible.app did not
 #                                  change after start, (c) no source is newer than it; (d) the
 #                                  copy shows a window, (e) with Accessibility trust; (f) the
-#                                  screen is unlocked
+#                                  screen is unlocked; (g) no other window of
+#                                  UserNotificationCenter stands in front of the privacy prompts
 #        verify-copy.sh stop       stop the copy and clean up its TCC grants, its preferences,
 #                                  its saved state, its Application Support and Caches folders,
 #                                  and build/verify with the journal; put back the saved global
@@ -238,6 +248,92 @@ set_accent() {
         { echo "verify-copy.sh: defaults write -g AppleAccentColor -int $1 failed: $out" >&2 && exit 1; }
 }
 
+# The windows of UserNotificationCenter, read only (nothing is pressed): one line for each open
+# window, the static texts (each line break a space) joined by spaces, a tab, then the button
+# names. No process or no window gives no line. Without an Automation grant, an Apple Event waits
+# up to 120 s, so the System Events block has a time bound.
+windows_script='on flat(t)
+    set saved to AppleScript'"'"'s text item delimiters
+    repeat with separator in {linefeed, return, tab}
+        set AppleScript'"'"'s text item delimiters to (contents of separator)
+        set parts to text items of t
+        set AppleScript'"'"'s text item delimiters to " "
+        set t to parts as text
+    end repeat
+    set AppleScript'"'"'s text item delimiters to saved
+    return t
+end flat
+
+on run
+    with timeout of 5 seconds
+        tell application "System Events"
+            if not (exists process "UserNotificationCenter") then return ""
+            tell process "UserNotificationCenter"
+                set found to {}
+                repeat with candidateWindow in windows
+                    set windowText to ""
+                    repeat with label in static texts of candidateWindow
+                        set labelText to value of label
+                        if labelText is missing value then set labelText to name of label
+                        if labelText is not missing value then set windowText to windowText & my flat(labelText) & " "
+                    end repeat
+                    set names to {}
+                    repeat with candidate in buttons of candidateWindow
+                        set candidateName to name of candidate
+                        if candidateName is not missing value then set end of names to my flat(candidateName)
+                    end repeat
+                    set AppleScript'"'"'s text item delimiters to ", "
+                    set end of found to windowText & tab & (names as text)
+                end repeat
+                set AppleScript'"'"'s text item delimiters to linefeed
+                return found as text
+            end tell
+        end tell
+    end timeout
+end run'
+
+in_front="a window of UserNotificationCenter stands in front of the privacy prompts of the copy"
+close_hint="Close a crash report with its button that changes nothing (Ignore); a privacy prompt of another app is the user's: report it."
+
+# Read the windows once. It sets window_error (the exit and the text of osascript, empty when the
+# read worked), copy_windows (the lines whose text has Dirigible-verify.app, the prompts of the
+# copy), and other_windows (the other lines). A line is the text, a tab, and the button names.
+read_windows() {
+    local out rc=0 line
+    copy_windows=() other_windows=() window_error=""
+    out="$(osascript - <<<"$windows_script" 2>&1)" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        window_error="exit $rc: $out"
+        return 0
+    fi
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        if [[ "$line" == *Dirigible-verify.app* ]]; then copy_windows+=("$line"); else other_windows+=("$line"); fi
+    done <<<"$out"
+}
+
+# window_describe <line>: the text of the window and its button names, for a message.
+window_describe() {
+    local names="${1#*$'\t'}"
+    printf '%s (buttons: %s)' "${1%%$'\t'*}" "${names:-none}"
+}
+
+# Read the windows and print each on stderr: a window of the copy as "privacy prompt open: <text>",
+# another window with the close rule, a failed read as a warning. Return 1 when another window
+# stands in front of the privacy prompts of the copy.
+report_windows() {
+    local line
+    read_windows
+    [[ -z "$window_error" ]] || echo "verify-copy.sh: could not read the windows of UserNotificationCenter ($window_error)" >&2
+    for line in ${copy_windows[@]+"${copy_windows[@]}"}; do
+        echo "verify-copy.sh: privacy prompt open: ${line%%$'\t'*}" >&2
+    done
+    for line in ${other_windows[@]+"${other_windows[@]}"}; do
+        echo "verify-copy.sh: $in_front: $(window_describe "$line") $close_hint" >&2
+    done
+    [[ ${#other_windows[@]} -eq 0 ]]
+}
+
 start() {
     local open_args=() env_args=() pid="" out agents=0 audible=0 accent="" arg has_args=0 bytes
     while [[ $# -gt 0 ]]; do
@@ -256,6 +352,7 @@ start() {
         shift
         open_args+=("$@")
     fi
+    report_windows || { echo "verify-copy.sh: start refused. Close that window, then start again." >&2 && exit 1; }
     [[ -d "$real_app" ]] || { echo "verify-copy.sh: no $real_app: run make app first." >&2 && exit 1; }
     bytes="$(printf '%s' "$socket" | wc -c | tr -d ' ')"
     if [[ $bytes -ge 104 ]]; then
@@ -305,34 +402,37 @@ start() {
 # One poll: find the prompt window of UserNotificationCenter, check that its text names the app,
 # and click the button with the whole name, in one script, so no other window comes between the
 # check and the click. With no prompt window, the script fails with "no prompt window" (-1719).
-# Else it returns one status line: clicked, app <text>, or buttons <names>.
+# Else it returns one status line: clicked <text>, app <text>, or buttons <names>. Each System
+# Events call has a time bound, so a missing Automation grant ends with -1712 (exit 2 below).
 prompt_script='on run argv
     set appName to item 1 of argv
     set buttonName to item 2 of argv
-    tell application "System Events"
-        if not (exists process "UserNotificationCenter") then error "no prompt window" number -1719
-        tell process "UserNotificationCenter"
-            if not (exists window 1) then error "no prompt window" number -1719
-            set promptText to ""
-            repeat with label in static texts of window 1
-                set labelText to value of label
-                if labelText is missing value then set labelText to name of label
-                if labelText is not missing value then set promptText to promptText & labelText & " "
-            end repeat
-            if promptText does not contain appName then return "app " & promptText
-            if not (exists button buttonName of window 1) then
-                set names to {}
-                repeat with candidate in buttons of window 1
-                    set candidateName to name of candidate
-                    if candidateName is not missing value then set end of names to candidateName
+    with timeout of 5 seconds
+        tell application "System Events"
+            if not (exists process "UserNotificationCenter") then error "no prompt window" number -1719
+            tell process "UserNotificationCenter"
+                if not (exists window 1) then error "no prompt window" number -1719
+                set promptText to ""
+                repeat with label in static texts of window 1
+                    set labelText to value of label
+                    if labelText is missing value then set labelText to name of label
+                    if labelText is not missing value then set promptText to promptText & labelText & " "
                 end repeat
-                set AppleScript'"'"'s text item delimiters to ", "
-                return "buttons " & (names as text)
-            end if
-            click button buttonName of window 1
-            return "clicked"
+                if promptText does not contain appName then return "app " & promptText
+                if not (exists button buttonName of window 1) then
+                    set names to {}
+                    repeat with candidate in buttons of window 1
+                        set candidateName to name of candidate
+                        if candidateName is not missing value then set end of names to candidateName
+                    end repeat
+                    set AppleScript'"'"'s text item delimiters to ", "
+                    return "buttons " & (names as text)
+                end if
+                click button buttonName of window 1
+                return "clicked " & promptText
+            end tell
         end tell
-    end tell
+    end timeout
 end run'
 
 # Poll for the prompt. Only "no prompt window" in a failed call means no prompt yet. Another
@@ -346,8 +446,8 @@ prompt() {
         out="$(osascript - "Dirigible-verify.app" "$button" <<<"$prompt_script" 2>&1)" || rc=$?
         if [[ $rc -eq 0 ]]; then
             case "$out" in
-                clicked) echo "Pressed $button." && return 0 ;;
-                "app "*) echo "verify-copy.sh: the prompt does not name Dirigible-verify.app: ${out#app }" >&2 && exit 1 ;;
+                "clicked "*) out="${out#clicked }" && echo "Pressed $button: ${out% }" && return 0 ;;
+                "app "*) out="${out#app }" && echo "verify-copy.sh: $in_front, and its text does not name Dirigible-verify.app: ${out% }. $close_hint" >&2 && exit 1 ;;
                 "buttons "*) echo "verify-copy.sh: the prompt has no button \"$button\". Buttons: ${out#buttons }" >&2 && exit 1 ;;
                 *) echo "verify-copy.sh: osascript gave an unknown result: $out" >&2 && exit 2 ;;
             esac
@@ -372,7 +472,7 @@ print(session["CGSSessionScreenIsLocked"] as? Bool == true ? "locked" : "unlocke
 # Check each fact and print one line for it. Exit 1 after all facts when one failed. A dirty tree
 # is normal during a verify, so no fact reads git.
 doctor() {
-    local failed="" pids rc out source_mtime recorded build_ok=1
+    local failed="" pids rc out source_mtime recorded build_ok=1 line
     local source_exe="$real_app/Contents/MacOS/Dirigible"
     # Not local: the EXIT trap runs after the function returns.
     errf="$(mktemp)"
@@ -413,6 +513,18 @@ doctor() {
         echo "FAIL (f) the screen is locked or has no session (exit $rc: $out $(cat "$errf")). Make the interaction checks manual checks."
         failed+=" (f)"
     fi
+    read_windows
+    if [[ -n "$window_error" ]]; then
+        echo "FAIL (g) could not read the windows of UserNotificationCenter ($window_error)" && failed+=" (g)"
+    else
+        for line in ${copy_windows[@]+"${copy_windows[@]}"}; do
+            echo "ok (g) privacy prompt open: ${line%%$'\t'*}"
+        done
+        for line in ${other_windows[@]+"${other_windows[@]}"}; do
+            echo "FAIL (g) $in_front: $(window_describe "$line") $close_hint" && failed+=" (g)"
+        done
+        [[ ${#copy_windows[@]} -gt 0 || ${#other_windows[@]} -gt 0 ]] || echo "ok (g) no window of UserNotificationCenter stands in front of the privacy prompts"
+    fi
     [[ -z "$failed" ]] || { echo "verify-copy.sh: doctor failed:$failed" >&2 && exit 1; }
 }
 
@@ -428,7 +540,7 @@ stop() {
 case "${1:-}" in
     start) shift; start "$@" ;;
     id) [[ $# -eq 1 ]] || { echo "$usage" >&2 && exit 2; }; echo "$copy_id" ;;
-    ax) shift; DIRIGIBLE_BUNDLE_ID="$copy_id" swift "$root/scripts/ax.swift" "$@" ;;
+    ax) shift; report_windows || true; DIRIGIBLE_BUNDLE_ID="$copy_id" swift "$root/scripts/ax.swift" "$@" ;;
     prompt) [[ $# -eq 2 && -n "$2" ]] || { echo "$usage" >&2 && exit 2; }; prompt "$2" ;;
     doctor) [[ $# -eq 1 ]] || { echo "$usage" >&2 && exit 2; }; doctor ;;
     stop) [[ $# -eq 1 ]] || { echo "$usage" >&2 && exit 2; }; stop ;;

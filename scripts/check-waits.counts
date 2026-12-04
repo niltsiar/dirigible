@@ -19,4 +19,4 @@ Tests/DirigibleMCPTests/UntilTests.swift	6	The tests of the hang bound read the 
 Tests/DirigibleAudioTests/Gates.swift	5	The gates read the clock to time the end of a wait, and sleep between polls
 Tests/DirigibleAudioTests/StudioTemplateTests+TakeStart.swift	1	The disk check test waits 300 ms to prove that the take keeps recording after the copy ends
 Sources/DirigibleAudio/Listen/IOBufferRequests.swift	1	The live registry sleeps until 1 s after its last buffer write, so a take writer starts after the device jump
-Tests/DirigibleAudioTests/IOBufferRequestsTests.swift	1	The fake clock reads the clock once for its start time; the fake sleep does not wait
+Tests/DirigibleAudioTests/IOBufferRequestsTests.swift	3	The fake clock reads the clock once for its start time; the fake sleep does not wait; the cancelled live sleep test reads the clock for its deadline and its wake

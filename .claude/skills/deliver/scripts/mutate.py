@@ -299,15 +299,24 @@ def descendants(pid):
 
 def run(command, out, limit=None, env=None):
     """The exit status of `command`, or None when it ran past `limit` seconds."""
-    process = subprocess.Popen(['bash', '-o', 'pipefail', '-c', command], stdout=out, stderr=subprocess.STDOUT,
-                               start_new_session=True, env=env)
+    global deferred
+    process = None
     try:
+        deferred = []
+        try:
+            process = subprocess.Popen(['bash', '-o', 'pipefail', '-c', command], stdout=out, stderr=subprocess.STDOUT,
+                                       start_new_session=True, env=env)
+        finally:
+            pending, deferred = deferred, None
+        if pending:
+            raise KeyboardInterrupt
         return process.wait(timeout=limit)
     except subprocess.TimeoutExpired:
         kill_tree(process)
         return None
     except KeyboardInterrupt:
-        kill_tree(process)
+        if process is not None:
+            kill_tree(process)
         raise
 
 
@@ -362,7 +371,15 @@ def verdict(log, test_start, built, status, expected, build_status=None):
     return result, code, compared
 
 
+# A stop that lands while Popen starts the test is held in `deferred` until Popen returns: raised
+# inside Popen, it would skip kill_tree and leave the test running.
+deferred = None
+
+
 def stop(signum, frame):
+    if deferred is not None:
+        deferred.append(signum)
+        return
     raise KeyboardInterrupt
 
 

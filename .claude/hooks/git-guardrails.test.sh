@@ -32,11 +32,11 @@ trap '[[ -z "${lock_member:-}" ]] || builtin kill "$lock_member" 2>/dev/null; rm
 export DIRIGIBLE_LOCK_AGENTS="$tmp/lock-agents"
 mkdir -p "$DIRIGIBLE_LOCK_AGENTS"
 
-# expect <want> <command> [<run_in_background> [<timeout> [<cwd>]]]: the optional values (true or
-# false, and milliseconds) go to tool_input as the Bash tool gives them; the cwd goes to the top level
-# of the input, as the harness gives it.
-expect() {
-  local want="$1" command="$2" background="${3:-}" limit="${4:-}" cwd="${5:-}" got
+# hook_input <command> [<run_in_background> [<timeout> [<cwd>]]]: write the hook input to $input. The
+# optional values (true or false, and milliseconds) go to tool_input as the Bash tool gives them; the
+# cwd goes to the top level of the input, as the harness gives it.
+hook_input() {
+  local command="$1" background="${2:-}" limit="${3:-}" cwd="${4:-}"
   plutil -create xml1 "$input"
   [[ -z "$cwd" ]] || plutil -insert cwd -string "$cwd" "$input"
   plutil -insert tool_input -dictionary "$input"
@@ -44,6 +44,12 @@ expect() {
   [[ -z "$background" ]] || plutil -insert tool_input.run_in_background -bool "$background" "$input"
   [[ -z "$limit" ]] || plutil -insert tool_input.timeout -integer "$limit" "$input"
   plutil -convert json "$input"
+}
+
+# expect <want> <command> [<run_in_background> [<timeout> [<cwd>]]]: the hook verdict for hook_input.
+expect() {
+  local want="$1" command="$2" got
+  hook_input "${@:2}"
   "$hook" < "$input" 2>/dev/null
   [[ $? -eq 2 ]] && got=block || got=allow
   [[ "$got" == "$want" ]] || { echo "FAIL: expected $want, got $got: $command"; failures=$((failures + 1)); }
@@ -193,6 +199,26 @@ release_has() {
 release_out() {
   if [[ -z "$1" ]]; then [[ ! -s "$tmp/release.out" ]] || { echo "FAIL: release-wait stdout is not empty: $(cat "$tmp/release.out")"; failures=$((failures + 1)); }
   else grep -qF -- "$1" "$tmp/release.out" || { echo "FAIL: release-wait stdout lacks: $1"; failures=$((failures + 1)); }; fi
+}
+# hook_cost <command> <marker>: run the hook on hook_input of the command under /bin/bash -x, the shell
+# of its shebang. Each word of the hook and of lock-words.sh that type -P finds gets a PATH shim that
+# logs its name and runs that path. It sets cost_bytes (xtrace bytes), cost_reads (xtrace lines of the
+# read builtin), cost_execs (shim log lines), and cost_mark (1 when the trace holds the marker, else 0).
+hook_cost() {
+  local shim="$tmp/cost-shim" p
+  if [[ ! -d "$shim" ]]; then
+    mkdir -p "$shim"
+    while IFS= read -r p; do
+      printf '#!/bin/bash\necho %q >> "$SHIM_LOG"\nexec %q "$@"\n' "${p##*/}" "$p" > "$shim/${p##*/}"
+    done < <(type -P $(cat "$hook" "$(dirname "$0")/../../scripts/lock-words.sh" | tr -cs 'A-Za-z0-9_.-' '\n' | grep '^[A-Za-z_]' | sort -u))
+    chmod +x "$shim"/*
+  fi
+  hook_input "$1"
+  : > "$tmp/cost.log"
+  SHIM_LOG="$tmp/cost.log" PATH="$shim:$PATH" PS4='+ ' BASH_ENV= /bin/bash -x "$hook" < "$input" > /dev/null 2> "$tmp/cost.trace"
+  cost_bytes=$(($(wc -c < "$tmp/cost.trace"))) cost_execs=$(($(wc -l < "$tmp/cost.log")))
+  cost_reads=$(grep -cE '^\++ read( |$)' "$tmp/cost.trace") cost_mark=0
+  grep -qF -- "$2" "$tmp/cost.trace" && cost_mark=1
 }
 # The release call forms of the lead, with neutral paths: the nohup bash -c transcript form of the push
 # check, the land, the hooks pass and the push check in one body, and make dmg; then nice, nohup nice,
@@ -2332,19 +2358,38 @@ for run in "bash $sd/tests.sh" "sh $sd/none.sh" "bash $sd/big.sh" "bash $sd/miss
   "WITH_LOCK_MAX_WAIT=0 bash $sd/tests.sh" "bash $sd/data.sh hook.sh" "P='scripts/with-lock.sh make dmg'; echo \"\$P\""; do
   expect_release allow "$rw/live" "$run"
 done
-# The script lines split with one tr call: a 62 KB script with separators on each line and a push check
-# on its last line blocks in under 5 s.
-{ for ((i = 0; i < 1300; i++)); do printf 'x=$((i + 1)); echo "a|b" | cut -d"|" -f1 & wait\n'; done
-  printf 'scripts/with-lock.sh make check-changed BASE=origin/main\n'; } > "$sd/long.sh"
-rw_start=$(date +%s)
+# Counts guard the word pass of 3864ca2c6 and the tr split of aceb64962; a clock does not, as load adds wall time.
+# They catch work on the rest of the text per word or line in the trace, a PATH exec per word or line, a read per word.
+rw_long() { { for ((i = 0; i < $1; i++)); do printf 'x=$((i + 1)); echo "a|b" | cut -d"|" -f1 & wait\n'; done
+  printf 'scripts/with-lock.sh make check-changed BASE=origin/main\n'; } > "$2"; }
+rw_words() { echo "echo $(seq -f 'w%g' 1 "$1" | tr '\n' ' '); bash x.sh"; }
+rw_long 1300 "$sd/long.sh"
 expect_release block "$rw/live" "bash $sd/long.sh"
-(($(date +%s) - rw_start < 5)) || { echo "FAIL: release-wait took $(($(date +%s) - rw_start)) s for a 62 KB script"; failures=$((failures + 1)); }
-# The words of a segment are read in one pass: a 4000-word line with a bash <file> word ends in under 2 s.
-rw_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
-rw_start=$(rw_ms)
-expect allow "echo $(seq -f 'w%g' 1 4000 | tr '\n' ' '); bash x.sh"
-rw_took=$(($(rw_ms) - rw_start))
-((rw_took < 2000)) || { echo "FAIL: the hook took $rw_took ms for a 4000-word line with a bash <file> word"; failures=$((failures + 1)); }
+expect allow "$(rw_words 4000)"
+hook_cost "$(rw_words 10)" w10
+rw_execs=$cost_execs rw_reads=$cost_reads
+hook_cost "$(rw_words 1000)" w1000
+rw_bytes=$cost_bytes
+hook_cost "$(rw_words 2000)" w2000
+((cost_bytes < 3 * rw_bytes)) ||
+  { echo "FAIL: the hook trace is $cost_bytes bytes at 2000 words and $rw_bytes at 1000 (3 times or more): a cost per word that grows with the line"; failures=$((failures + 1)); }
+((cost_mark)) || { echo "FAIL: the hook trace at 2000 words does not hold w2000: the measure did not see the line"; failures=$((failures + 1)); }
+((cost_execs == rw_execs)) ||
+  { echo "FAIL: the hook ran $cost_execs commands through PATH at 2000 words and $rw_execs at 10: a command per word"; failures=$((failures + 1)); }
+((cost_reads == rw_reads)) ||
+  { echo "FAIL: the hook trace has $cost_reads read lines at 2000 words and $rw_reads at 10: a read per word"; failures=$((failures + 1)); }
+for rw_n in 1 325 650; do rw_long "$rw_n" "$sd/long-$rw_n.sh"; done
+hook_cost "bash $sd/long-1.sh" 'cut -d'
+rw_execs=$cost_execs
+hook_cost "bash $sd/long-325.sh" 'cut -d'
+rw_bytes=$cost_bytes
+hook_cost "bash $sd/long-650.sh" 'cut -d'
+((cost_bytes < 3 * rw_bytes)) ||
+  { echo "FAIL: the hook trace is $cost_bytes bytes for a 650-line script and $rw_bytes for 325 lines (3 times or more): a cost per line that grows with the script"; failures=$((failures + 1)); }
+((cost_mark)) || { echo "FAIL: the hook trace for a 650-line script does not hold its body: the measure did not see the lines"; failures=$((failures + 1)); }
+hook_cost "bash $sd/long.sh" 'cut -d'
+((cost_execs == rw_execs)) ||
+  { echo "FAIL: the hook ran $cost_execs commands through PATH for a 1300-line script and $rw_execs for 1 line: a command per line"; failures=$((failures + 1)); }
 # The subagent rule reads the same script lines: a release call in a script is a wait with no limit.
 expect_release block "$rw/empty" "bash $sd/push.sh" '' a1
 expect_release allow "$rw/empty" "bash $sd/tests.sh" '' a1

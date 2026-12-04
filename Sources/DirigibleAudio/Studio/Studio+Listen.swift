@@ -108,6 +108,45 @@ extension Studio {
         for listener in released { await listener.off() }
     }
 
+    /// The take rule of the IO buffer requests (decision 0044, probe P5): no size write while a
+    /// take start runs or a take writer can run, also an unfinished writer of decision 0030. The
+    /// `didSet` of each term calls one of these three with the old value of its term.
+    func holdBuffers(transport old: Transport) {
+        holdBuffers(was: Self.holdsBuffers(isStarting, old, unfinishedWriters))
+    }
+
+    func holdBuffers(unfinished old: [UnfinishedWriter]) {
+        holdBuffers(was: Self.holdsBuffers(isStarting, transport, old))
+    }
+
+    /// Resumes the start waits when `isStarting` becomes false, and applies the take rule.
+    func startingChanged(was old: Bool) {
+        if !isStarting { resumeStartWaits() }
+        holdBuffers(was: Self.holdsBuffers(old, transport, unfinishedWriters))
+    }
+
+    private func holdBuffers(was old: Bool) {
+        switch (old, Self.holdsBuffers(isStarting, transport, unfinishedWriters)) {
+        case (false, true): environment.ioBuffers.takeStarted()
+        case (true, false): environment.ioBuffers.takeEnded()
+        default: break
+        }
+    }
+
+    private static func holdsBuffers(_ starting: Bool, _ transport: Transport, _ unfinished: [UnfinishedWriter])
+        -> Bool
+    {
+        switch transport {
+        case .recording, .finalizing: true
+        default: starting || !unfinished.isEmpty
+        }
+    }
+
+    /// The first step of a take start, after `isStarting` is true and before the pre-roll play and
+    /// the writer start: a device that starts at the small size jumps its sample time once, up to
+    /// `IOBufferRequests.settleLimit` after the write (decision 0044, probe P9).
+    func settleBuffers() async { await environment.ioBuffers.settle() }
+
     nonisolated static func listenReporter(to studio: Studio, number: Int, uid: String)
         -> @Sendable (ListenReport) -> Void
     {

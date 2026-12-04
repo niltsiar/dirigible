@@ -1,3 +1,4 @@
+import CoreAudio
 import Testing
 
 @testable import DirigibleAudio
@@ -22,10 +23,15 @@ struct CaptureEnvironmentTests {
     }
 
     /// With no output device, the monitor writes no IO buffer size of a real device (decision
-    /// 0044). The test calls no request: a live registry would write the device.
-    @Test func theNoDeviceEnvironmentMakesNoRequest() {
+    /// 0044): a request of the default output device holds nothing.
+    @Test func theNoDeviceEnvironmentMakesNoRequest() throws {
         let environment = CaptureEnvironment.live(
             output: AudioOutputSetting(environment: ["DIRIGIBLE_AUDIO_OUTPUT": "none"]))
-        #expect(!environment.ioBuffers.isLive)
+        try #require(!environment.ioBuffers.isLive, "a request of the live registry writes the real device")
+        let device = try #require(
+            AudioDefaults.liveDefault(kAudioHardwarePropertyDefaultOutputDevice), "this Mac has no default output")
+        let hold = environment.ioBuffers.request(device, rate: 48_000)
+        if let hold { environment.ioBuffers.release(hold) }
+        #expect(hold == nil, "the registry of the no-device environment holds the default output")
     }
 }

@@ -45,8 +45,8 @@
 #    folder. A recording of a real voice in any format (.f32, .raw, .opus, and the like), even when
 #    no text file names it, goes to the trash.
 #    The name check reads the text files once, in one awk pass after the walk, so its cost does not
-#    grow with the count of candidates. The Named rule keeps its meaning. A name with a character
-#    other than a letter, a digit, or one of _ . / - gets a scan of the text.
+#    grow with the count of candidates. The Named rule keeps its meaning. Each name, with any byte,
+#    gets a lookup in one token set of the text.
 # 4. It prints the removed worktree, the trash folder, the count and size of the moved and of the
 #    deleted items, and `free after:`. When the trash holds a date folder more than 14 days old, it
 #    prints a `trash:` line with the sweep command.
@@ -250,40 +250,59 @@ visit() { # <dir> <depth>
 }
 visit "$run" 0
 
-# The name check, in one awk pass. The token set holds each run of [A-Za-z0-9_./-] of the text and
-# each slash-aligned sub-path of the run, up to the depth of the deepest candidate. A query of only
-# those characters is named when the set holds it. Any other query gets a scan of the text.
-# The awk prints the number of each candidate that stays.
+# The name check, in one awk pass. A query is a path, the base name of a file, or an ancestor folder
+# up to verify/ or probes/. tr cuts the text into runs of the bytes [A-Za-z0-9_./-] and of each other
+# byte of a candidate path, and sort -u keeps each run once. The awk splits each run into inner
+# tokens (runs of [A-Za-z0-9_.-]) and separators (one other byte). A window of tokens, as long as the
+# longest query, names a query when the bytes around it are not inner bytes. Each name gets the same
+# lookup, so the cost does not grow with the count of candidates. The awk prints the number of each
+# candidate that stays.
 stay=()
 if [[ "$cand_n" -gt 0 ]]; then
-    LC_ALL=C tr -cs 'A-Za-z0-9_./-' '\n' < "$work/names" | LC_ALL=C sort -u > "$work/tokens"
-    awk -F'\t' -v names="$work/names" '
-        NR == FNR { if ($1 ~ /^[0-9]+$/) { n++; cid[n] = $1; cact[n] = $2; ckind[n] = $3
-                        crel[n] = substr($0, length($1 $2 $3) + 4); d = split(crel[n], part, "/"); if (d > maxd) maxd = d }
-                    next }
-        { k = split($0, part, "/")
-          for (i = 1; i <= k; i++) { t = part[i]; if (t != "") set[t] = 1
-              for (j = i + 1; j <= k && j < i + maxd; j++) { t = t "/" part[j]; set[t] = 1 } } }
-        function scan(t,   l, off, i, p, pre, post) {
-            if (t in memo) return memo[t]
-            memo[t] = 0
-            while ((getline l < names) > 0) { off = 0
-                while ((i = index(substr(l, off + 1), t)) > 0) {
-                    p = off + i
-                    pre = (p > 1) ? substr(l, p - 1, 1) : ""
-                    post = substr(l, p + length(t), 1)
-                    if (pre !~ /[A-Za-z0-9_.-]/ && post !~ /[A-Za-z0-9_.-]/) { memo[t] = 1; break }
-                    off = p }
-                if (memo[t]) break }
-            close(names); return memo[t] }
-        function has(t) { if (t ~ /^[A-Za-z0-9_.\/-]+$/) return (t in set); return scan(t) }
+    # An octal escape for each other byte, and the - last: in the middle, tr reads it as a range.
+    # od -v: without it, od prints * for a repeated line.
+    class='A-Za-z0-9_./'
+    while read -r octal; do [[ -z "$octal" ]] || class+="\\$octal"; done < <(cut -f4- "$work/cand" | LC_ALL=C tr -d 'A-Za-z0-9_./\n-' | od -An -v -to1 | tr -s ' ' '\n' | LC_ALL=C sort -u)
+    class+='-'
+    LC_ALL=C tr -cs "$class" '\n' < "$work/names" | LC_ALL=C sort -u > "$work/tokens"
+    LC_ALL=C awk -F'\t' '
+        function tokens(s, tok, kind,   parts, k, m, pos, n) {
+            k = split(s, parts, /[^A-Za-z0-9_.-]/)
+            n = 0; pos = 1
+            for (m = 1; m <= k; m++) {
+                if (parts[m] != "") { n++; tok[n] = parts[m]; kind[n] = 1; pos += length(parts[m]) }
+                if (m < k) { n++; tok[n] = substr(s, pos, 1); kind[n] = 0; pos++ }
+            }
+            return n }
+        function query(q,   k) {
+            if (q in Q) return
+            Q[q] = 1
+            k = tokens(q, qt, qk)
+            if (k > maxk) maxk = k }
+        NR == FNR {
+            if ($1 !~ /^[0-9]+$/) next
+            n++; cid[n] = $1; cact[n] = $2; ckind[n] = $3; crel[n] = substr($0, length($1 $2 $3) + 4)
+            if (cact[n] == "delete") next
+            query(crel[n])
+            if (ckind[n] == "file") { b = crel[n]; sub(/.*\//, "", b); query(b) }
+            rel = crel[n]; anc = rel; sub(/\/[^\/]*$/, "", anc)
+            while (anc != rel && anc != "verify" && anc != "probes") { query(anc); rel = anc; sub(/\/[^\/]*$/, "", anc) }
+            next }
+        { k = tokens($0, tok, kind)
+          for (i = 1; i <= k; i++) {
+              if (!kind[i] && i > 1 && kind[i - 1]) continue
+              w = ""
+              for (j = i; j <= k && j < i + maxk; j++) {
+                  w = w tok[j]
+                  if (!kind[j] && j < k && kind[j + 1]) continue
+                  if (w in Q) hit[w] = 1 } } }
         function named(rel, kind,   anc, b) {
-            if (has(rel)) return 1
+            if (rel in hit) return 1
             b = rel; sub(/.*\//, "", b)
-            if (kind == "file" && has(b)) return 1
+            if (kind == "file" && (b in hit)) return 1
             anc = rel; sub(/\/[^\/]*$/, "", anc)
             while (anc != rel && anc != "verify" && anc != "probes") {
-                if (has(anc)) return 1
+                if (anc in hit) return 1
                 rel = anc; sub(/\/[^\/]*$/, "", anc) }
             return 0 }
         END { for (c = 1; c <= n; c++) if (cact[c] != "delete" && named(crel[c], ckind[c])) print cid[c] }

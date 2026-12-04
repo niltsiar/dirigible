@@ -37,8 +37,13 @@ final class IOBufferRequests: Sendable {
     static let settleLimit = Duration.seconds(1)
 
     static let live = IOBufferRequests(
-        read: readBufferLive, write: writeBufferLive, now: { .now },
-        sleep: { try? await Task.sleep(until: $0, clock: .continuous) }, isLive: true)
+        read: readBufferLive, write: writeBufferLive, now: { .now }, sleep: sleepLive, isLive: true)
+
+    /// Sleeps in a task of its own, so a cancelled take start (an MCP call whose connection closed)
+    /// still waits until `deadline` before its take writer starts.
+    static func sleepLive(until deadline: ContinuousClock.Instant) async {
+        await Task { try? await Task.sleep(until: deadline, clock: .continuous) }.value
+    }
 
     /// A registry with no HAL call: each request returns nil. For `DIRIGIBLE_AUDIO_OUTPUT=none` and tests.
     static func inert() -> IOBufferRequests {

@@ -211,4 +211,18 @@ struct IOBufferRequestsTests {
         await failing.settle()
         #expect(failed.sleeps.isEmpty)
     }
+
+    /// A cancelled take start (an MCP `record` call whose connection closed) still waits out the
+    /// settle limit before its take writer starts.
+    @Test func theLiveSleepWaitsInACancelledTask() async {
+        let (cancelled, deadline, woke) = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            // Read after the task runs: a task that starts late under load must not pass a sleep that returns at once.
+            let deadline = ContinuousClock.now + .milliseconds(500)
+            await IOBufferRequests.sleepLive(until: deadline)
+            return (Task.isCancelled, deadline, ContinuousClock.now)
+        }.value
+        #expect(cancelled, "the sleep ran in a cancelled task")
+        #expect(woke >= deadline, "the sleep returned \(deadline - woke) before its deadline")
+    }
 }

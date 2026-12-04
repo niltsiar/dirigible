@@ -75,6 +75,8 @@ struct StudioListenTests {
         #expect(!CaptureEnvironment.test(TestHAL([])).listenOutput.isLive)
         #expect(!ListenOutput.offline().isLive)
         #expect(ListenOutput.live.isLive)
+        #expect(!CaptureEnvironment.test(TestHAL([])).ioBuffers.isLive)
+        #expect(IOBufferRequests.live.isLive)
     }
 
     // MARK: A16 and A20

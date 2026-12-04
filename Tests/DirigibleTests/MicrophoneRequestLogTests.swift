@@ -56,7 +56,7 @@ import os
             silenceLimit: noWatchdog, firstRecordLimit: noWatchdog,
             microphoneAccess: { granted.withLock { $0 } ? nil : .notDetermined }, freeBytes: { _ in .max },
             diskCheckInterval: .seconds(60), saveSession: CaptureEnvironment.live.saveSession,
-            listenOutput: .offline())
+            listenOutput: .offline(), ioBuffers: .inert())
         environment.log = log
         studio.environment = environment
         let logs = logs

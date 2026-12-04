@@ -12,23 +12,28 @@ struct ListenOutput: Sendable {
     /// Makes and starts an output unit that pulls `ring` at the input `rate`. It calls
     /// `ring.prepare` with the pull of the unit before the start. Returns the stop: true when
     /// the unit stopped (a barrier, probe P9) and is disposed. False: a render can still come, so
-    /// the caller keeps the ring for the process life.
-    var start: @Sendable (_ ring: ListenRing, _ rate: Double, _ inputBlock: Int) throws(HALError) -> Detach
+    /// the caller keeps the ring for the process life. Also returns the IO buffer hold of the
+    /// output device from `buffers`, which the caller releases; a start that throws holds nothing.
+    var start:
+        @Sendable (_ ring: ListenRing, _ rate: Double, _ inputBlock: Int, _ buffers: IOBufferRequests) throws(HALError)
+            -> (stop: Detach, hold: IOBufferHold?)
     /// True only for `live`. Closures have no equality, so a test checks this flag: no test
     /// support environment plays to the real speakers.
     var isLive = false
 
     static let live = ListenOutput(
         watch: { SpeakerGuard.open($0) }, unwatch: { SpeakerGuard.close($0) },
-        start: { ring, rate, inputBlock throws(HALError) in try startLive(ring, rate: rate, inputBlock: inputBlock) },
+        start: { ring, rate, inputBlock, buffers throws(HALError) in
+            try startLive(ring, rate: rate, inputBlock: inputBlock, buffers: buffers)
+        },
         isLive: true)
 
     /// The default output of `offline`: no test device has this ID, so it is never a loopback.
     static let offlineOutput: AudioObjectID = 999
 
-    /// For tests and `DIRIGIBLE_AUDIO_OUTPUT=none`: no unit and no HAL call. The flag is
-    /// `speakers`, stored through the same refresh, and the pull is 512 frames. With `startFails`,
-    /// each start throws. A test renders with `ring.pull`.
+    /// For tests and `DIRIGIBLE_AUDIO_OUTPUT=none`: no unit, no HAL call, and no IO buffer hold.
+    /// The flag is `speakers`, stored through the same refresh, and the pull is 512 frames. With
+    /// `startFails`, each start throws. A test renders with `ring.pull`.
     static func offline(speakers: Bool = false, startFails: Bool = false) -> ListenOutput {
         ListenOutput(
             watch: {
@@ -36,10 +41,10 @@ struct ListenOutput: Sendable {
                 return true
             },
             unwatch: { SpeakerGuard.close($0, remove: { _ in }) },
-            start: { ring, rate, inputBlock throws(HALError) in
+            start: { ring, rate, inputBlock, _ throws(HALError) in
                 if startFails { throw .status(kAudioHardwareUnspecifiedError) }
                 ring.prepare(rate: rate, inputBlock: inputBlock, pull: 512)
-                return { true }
+                return ({ true }, nil)
             })
     }
 }
@@ -50,8 +55,12 @@ private struct OutputUnit: @unchecked Sendable {
 }
 
 /// The default output unit with a 2-channel non-interleaved Float32 client format at the input
-/// rate, so the unit converts the rate and follows the default output (probes P5 and P6).
-private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int) throws(HALError) -> Detach {
+/// rate, so the unit converts the rate and follows the default output (probes P5 and P6). After
+/// the initialize, it requests the IO buffer of the current device of the unit, so the pull that
+/// it reads next is the small size.
+private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int, buffers: IOBufferRequests) throws(HALError)
+    -> (stop: Detach, hold: IOBufferHold?)
+{
     var description = AudioComponentDescription(
         componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_DefaultOutput,
         componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
@@ -76,35 +85,44 @@ private func startLive(_ ring: ListenRing, rate: Double, inputBlock: Int) throws
             UInt32(MemoryLayout<AURenderCallbackStruct>.size))
     }
     if status == noErr { status = AudioUnitInitialize(instance) }
+    var hold: IOBufferHold?
     if status == noErr {
-        ring.prepare(rate: rate, inputBlock: inputBlock, pull: pull(of: instance, rate: rate))
+        let device = currentDevice(of: instance)
+        let outputRate = device.flatMap { try? readValue($0, kAudioDevicePropertyNominalSampleRate, as: Float64.self) }
+        if let device, let outputRate, outputRate > 0 { hold = buffers.request(device, rate: outputRate) }
+        ring.prepare(rate: rate, inputBlock: inputBlock, pull: pull(of: device, outputRate: outputRate, rate: rate))
         status = AudioOutputUnitStart(instance)
     }
     guard status == noErr else {
         AudioUnitUninitialize(instance)
         AudioComponentInstanceDispose(instance)
+        if let hold { buffers.release(hold) }
         throw .status(status)
     }
     let unit = OutputUnit(unit: instance)
-    return {
+    let stop: Detach = {
         guard AudioOutputUnitStop(unit.unit) == noErr else { return false }
         AudioUnitUninitialize(unit.unit)
         AudioComponentInstanceDispose(unit.unit)
         return true
     }
+    return (stop, hold)
 }
 
-/// The IO buffer of the current device of `unit` at the input `rate`, rounded up.
-/// ponytail: 512 when a read fails; a larger pull makes a new rule at the render (DriftRule).
-private func pull(of unit: AudioUnit, rate: Double) -> Int {
+/// The current device of `unit`, nil when the read fails.
+private func currentDevice(of unit: AudioUnit) -> AudioObjectID? {
     var device = AudioObjectID(kAudioObjectUnknown)
     var size = UInt32(MemoryLayout<AudioObjectID>.size)
-    guard
-        AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size)
-            == noErr,
-        let frames = try? readValue(device, kAudioDevicePropertyBufferFrameSize, as: UInt32.self),
-        let outputRate = try? readValue(device, kAudioDevicePropertyNominalSampleRate, as: Float64.self),
-        outputRate > 0
+    let status = AudioUnitGetProperty(
+        unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size)
+    return status == noErr ? device : nil
+}
+
+/// The IO buffer of `device` at the input `rate`, rounded up.
+/// ponytail: 512 when a read fails; a larger pull makes a new rule at the render (DriftRule).
+private func pull(of device: AudioObjectID?, outputRate: Double?, rate: Double) -> Int {
+    guard let device, let outputRate, outputRate > 0,
+        let frames = try? readValue(device, kAudioDevicePropertyBufferFrameSize, as: UInt32.self)
     else { return 512 }
     return Int((Double(frames) * rate / outputRate).rounded(.up))
 }

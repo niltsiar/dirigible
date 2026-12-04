@@ -5,12 +5,14 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// The test `ListenOutput`: each start with the ring, the rate, and the fill before the start;
-/// a stop result, a held stop, and a start that throws. The flag is false (headphones).
+/// The test `ListenOutput`: each start with the ring, the rate, the input block, and the fill
+/// before the start; a stop result, a held stop, and a start that throws. The flag is false
+/// (headphones). A start requests no IO buffer and returns no hold.
 final class TestOutput: @unchecked Sendable {
     struct Start {
         let ring: ListenRing
         let rate: Double
+        let inputBlock: Int
         let fillBefore: Int
     }
 
@@ -41,15 +43,18 @@ final class TestOutput: @unchecked Sendable {
                     add: { _, _, _ in !fails })
             },
             unwatch: { SpeakerGuard.close($0, remove: { _ in }) },
-            start: { [self] ring, rate, inputBlock throws(HALError) in
+            start: { [self] ring, rate, inputBlock, _ throws(HALError) in
                 guard !lock.withLock({ startFails }) else { throw .status(kAudioHardwareUnspecifiedError) }
                 let fill = ring.available
                 ring.prepare(rate: rate, inputBlock: inputBlock, pull: 512)
-                lock.withLock { startList.append(Start(ring: ring, rate: rate, fillBefore: fill)) }
-                return { [self] in
+                lock.withLock {
+                    startList.append(Start(ring: ring, rate: rate, inputBlock: inputBlock, fillBefore: fill))
+                }
+                let stop: Detach = { [self] in
                     lock.withLock { stopGate }?.waitOnce()
                     return lock.withLock { stopResult }
                 }
+                return (stop, nil)
             })
     }
 }
@@ -87,7 +92,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
     func listener(retry: Duration = .milliseconds(20), keepLimit: Int = Listener.keepLimit) -> Listener {
         let reports = reports
         return Listener(
-            uid: "mic", tracks: unityTracks([.mono(1)]), hal: hal.hal, output: output.output,
+            uid: "mic", tracks: unityTracks([.mono(1)]), hal: hal.hal, output: output.output, buffers: .inert(),
             report: { reports.add($0) }, retryInterval: retry, keepLimit: keepLimit)
     }
 

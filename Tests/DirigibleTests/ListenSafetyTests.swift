@@ -19,11 +19,13 @@ struct ListenSafetyTests {
     @Test func anOpenedStudioHasNoLiveOutput() async throws {
         let (_, studio) = try await timelineModel(try folder.package("a"), app: app)
         #expect(!studio.environment.listenOutput.isLive)
+        #expect(!studio.environment.ioBuffers.isLive)
         #expect(studio.environment.playerOutput == .offline)
     }
 
     @Test func theCountingHALEnvironmentHasNoLiveOutput() {
         #expect(!CountingHAL().environment.listenOutput.isLive)
+        #expect(!CountingHAL().environment.ioBuffers.isLive)
         #expect(CountingHAL().environment.playerOutput == .offline)
     }
 }

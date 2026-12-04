@@ -19,7 +19,8 @@ score:   grade.py score <eval> <tag> <result.json> ...
   one with the result UNASKED. Appends
   rows to scores.tsv: tag, scenario, type, set, run, result, missing. A tag that
   scores.tsv already holds exits 2. The type is the Type
-  cell of the Scenarios table of docs/workflow/evals.md in the tree of this script.
+  cell of the Scenarios table of the evals.md copy in the eval folder (run.sh copies it from the
+  new commit).
   An object {"scenario", "key", "result": "UNASKED", "reason"} says that the question of the
   scenario asks no clause of that key point. It adds a row (tag, scenario, key,
   reason) to unasked.tsv. It changes no row of scores.tsv. An object that also has a
@@ -72,14 +73,22 @@ import re
 import string
 import sys
 
-EVALS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "workflow", "evals.md")
 EVAL = ""
+
+
+def evals_lines():
+    """The lines of the evals.md copy in the eval folder; exit 2 when it is missing."""
+    path = os.path.join(EVAL, "evals.md")
+    if not os.path.exists(path):
+        print(f"grade.py: no evals.md in {EVAL}; scripts/eval/run.sh copies it from the new commit", file=sys.stderr)
+        sys.exit(2)
+    return open(path, encoding="utf-8").readlines()
 
 
 def types():
     """The Type cell of each row of the Scenarios table."""
     out, inside = {}, False
-    for line in open(EVALS, encoding="utf-8"):
+    for line in evals_lines():
         if line.startswith("## "):
             inside = line.startswith("## Scenarios")
         elif inside and re.match(r"\| [EH][0-9]+ \|", line):
@@ -108,7 +117,7 @@ def keys():
 def questions():
     """The Question cell of each row of the Scenarios table (the cell that questions.py reads)."""
     out, inside = {}, False
-    for line in open(EVALS, encoding="utf-8"):
+    for line in evals_lines():
         if line.startswith("## "):
             inside = line.startswith("## Scenarios")
         elif inside and re.match(r"\| [EH][0-9]+ \|", line):
@@ -135,7 +144,7 @@ def packets(tag, seed, n, specs):
     scen = [s for s in k if s in held]
     for sid in scen:
         if sid not in asks:
-            sys.exit(f"grade.py: {sid} has no row in {EVALS}")
+            sys.exit(f"grade.py: {sid} has no row in {os.path.join(EVAL, 'evals.md')}")
     answers = {sid: [(set_name, run, kept.get(sid, [])) for set_name, run, kept in reports] for sid in scen}
     used = set()
     rnd.shuffle(scen)
@@ -183,7 +192,7 @@ def score(tag, results):
             continue
         missing = [x for x in k[sid] if got.get((label, x)) != "PASS"]
         if sid not in typ:
-            sys.exit(f"grade.py: {sid} has no row in {EVALS}")
+            sys.exit(f"grade.py: {sid} has no row in {os.path.join(EVAL, 'evals.md')}")
         rows.append((tag, sid, typ[sid], set_name, run, "FAIL" if missing else "PASS", ",".join(missing)))
     order = list(k)
     rows.sort(key=lambda r: (order.index(r[1]), r[3], r[4]))

@@ -921,9 +921,16 @@ expect block 'rm .git/dirigible-hooks-stamp'
 expect block "sed -i '' 1d .git/dirigible-hooks-stamp"
 expect allow 'cat .git/dirigible-hooks-stamp'
 expect allow 'grep -c . "$(git rev-parse --git-common-dir)/dirigible-hooks-stamp"'
+# The per-file pass record of test-hooks.sh makes a stamp when each test of a whole-list run has a
+# line, so it has the same guard as the stamp. A read is allowed.
+expect_each_write .git/dirigible-hooks-files
+expect block 'echo k t d >> "$(git rev-parse --git-common-dir)/dirigible-hooks-files"'
+expect block 'rm .git/dirigible-hooks-files'
+expect allow 'cat .git/dirigible-hooks-files'
+expect allow 'grep -c . "$(git rev-parse --git-common-dir)/dirigible-hooks-files"'
 # Each guarded path allows the read forms of one shared list.
 for guarded in .git/dirigible-flakes .git/dirigible-check-partial .git/dirigible-check-running/5 \
-  .git/dirigible-build.lock .git/dirigible-screen .git/dirigible-hooks-stamp \
+  .git/dirigible-build.lock .git/dirigible-screen .git/dirigible-hooks-stamp .git/dirigible-hooks-files \
   .git/dirigible-bench-marks/5 .git/dirigible-lock-free/5 .git/dirigible-long-waiting/5; do
   expect_each_read "$guarded"
 done
@@ -1008,7 +1015,7 @@ for body in "${sink_bodies[2]}" "${sink_bodies[@]:4}"; do
 done
 for name in dirigible-check-stamp dirigible-slow-date dirigible-flakes dirigible-check-partial \
   dirigible-check-running dirigible-build.lock dirigible-screen dirigible-hooks-stamp \
-  dirigible-bench-marks/5 dirigible-lock-free/5 dirigible-long-waiting/5; do
+  dirigible-hooks-files dirigible-bench-marks/5 dirigible-lock-free/5 dirigible-long-waiting/5; do
   expect block $'python3 - <<\'EOF\'\nimport os\nos.remove(".git/'"$name"$'")\nEOF'
 done
 expect block $'python3 - <<\'EOF\'\nimport os\nos.rmdir(".git/dirigible-build.lock")\nEOF'

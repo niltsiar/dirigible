@@ -503,9 +503,13 @@ if ! reads_only dirigible-screen; then
 fi
 # Only scripts/test-hooks.sh appends to the hooks pass stamp, after a pass of the whole list, so a
 # Bash command cannot write it to skip the hook tests. A read is allowed. This rule covers only the
-# Bash tool, not the Edit and Write tools.
+# Bash tool, not the Edit and Write tools. The per-file pass record makes a stamp when each test of a
+# whole-list run has a line, so it has the same guard.
 if ! reads_only dirigible-hooks-stamp; then
   block "names the hooks pass stamp in a command that is not a read (only scripts/test-hooks.sh appends to it after a pass; read it with cat or grep)"
+fi
+if ! reads_only dirigible-hooks-files; then
+  block "names the hooks per-file pass record in a command that is not a read (only scripts/test-hooks.sh appends to it after a passed test; read it with cat or grep)"
 fi
 # run.md, plan.md, and analysis.md of a run change only with the Edit tool (AGENTS.md, Run ledger).
 # run_file_write prints the name and exits 2 when a segment of $SINK_CUT (split on && || ; | & and a

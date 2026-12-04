@@ -1355,6 +1355,17 @@ mkdir -p "$run/logs"
 printf 'test-hooks: %s passed in 3600 s\n' "$agents_t1" > "$run/logs/hooks-pass.log"
 pass 'the hooks pass log of the checked run folder is no sibling log'
 
+# A Check path that no hook test names runs each test of the HOOK_TESTS list of the Makefile
+# (DIRIGIBLE_HOOKS_ALL=1). The sum is of the per-test seconds in the log. The path is built in two
+# parts, because a test that holds the whole basename is a hook test of that path.
+agents_run 'Agents: A = S1, S2.' 1 1 1
+no_test_path=scripts/release-notes
+sed -i '' "s#\\.claude/workflows/review-panel\\.js#$no_test_path.sh#" "$run/plan.md"
+agents_log past "test-hooks: scripts/probe.test.sh passed in 1800 s"$'\n'"test-hooks: scripts/hid.test.sh passed in 1801 s"
+refuse 'a Check path with no hook test of its own sums the whole HOOK_TESTS list' 'Agents group A (S1, S2) runs 61 min of hook tests (S1 3601 s, S2 0 s)'
+agents_log past "test-hooks: scripts/probe.test.sh passed in 1800 s"$'\n'"test-hooks: scripts/hid.test.sh passed in 1800 s"
+pass 'a whole-list sum at exactly the commit hand-off'
+
 # The groups of the Agents line.
 agents_run 'Agents: A = S1; B = S2.' 1800 1801 1
 pass 'two groups of one slice each'

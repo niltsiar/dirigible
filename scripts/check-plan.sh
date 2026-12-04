@@ -139,7 +139,8 @@
 #   another form adds 0 s. The seconds of a test are the "test-hooks: <test> passed in <s> s" line of the
 #   newest (by mtime) logs/hooks-pass.log of a sibling run folder (the folder of the run itself is none).
 #   A test with no such line counts 0 s and prints the note "no hook time for <test>"; the check does
-#   not fail for it. A run whose first decisions.tsv row is older than agents_cutoff is not checked.
+#   not fail for it. The sum is of per-test seconds, the time of a 1-job agent run, not the wall time
+#   of a 4-job hooks pass. A run whose first decisions.tsv row is older than agents_cutoff is not checked.
 # - A review-diff-<n>.md file with the line `review: lead <commit>` needs the line `review: lead` in
 #   review-plan-1.md, and `scripts/check-changed.sh origin/main`, run at <commit> in a detached worktree of the
 #   run tree, must print `review: lead`. <commit> is the commit that the code gate reviewed, so a later commit

@@ -1,8 +1,10 @@
 #!/bin/bash
 # Check that check-eval-keys.sh refuses an evals.md row that the branch adds or re-keys when no eval
-# folder of the run holds its exact key text and a scores.tsv line of its ID. It passes for a branch
-# with no key change, for a rebased branch, for a holdout and a row of type agent, and for a key
-# change that only the base made after the branch point. It reads the branch tree, also from the
+# folder of the run holds its exact key text and a scores.tsv line of its ID in a tag that also
+# scores another ID (a mixed packet). It refuses a holdout key of holdout-keys.md that differs from
+# the key of an earlier run folder, or that none holds, in the same way. It passes for a branch
+# with no key change, for a rebased branch, for a holdout row of the table and a row of type agent,
+# and for a key change that only the base made after the branch point. It reads the branch tree, also from the
 # main checkout. It exits 2 with the branch name when no worktree holds the run branch, and when
 # the branch of the last `- Branch:` line is landed (no commit off the base). With two `- Branch:`
 # lines it checks the last one, or the tree that the caller names. The refusal of an ungraded key
@@ -57,11 +59,16 @@ branch_evals() {
   g "$1" add docs
   g "$1" commit -q -m keys
 }
-# eval_folder <name> <ID> <key> [noscore]: an eval folder of the run with keys.md and scores.tsv.
+# score <name> <tag> <ID>: add a scores.tsv line of the ID in the tag to the eval folder of the run.
+score() { printf '%s\t%s\tpolicy\ta\t1\tPASS\t\n' "$2" "$3" >> "$run/$1/scores.tsv"; }
+# eval_folder <name> <ID> <key> [noscore|alone]: an eval folder of the run with keys.md and scores.tsv.
+# The line of the ID is in tag p7 with a line of the ID E99 (a mixed packet); alone gives the line only.
 eval_folder() {
   mkdir -p "$run/$1"
   printf '## %s\n%s\n\n' "$2" "$3" >> "$run/$1/keys.md"
-  [[ "${4:-}" == noscore ]] || printf 'p7\t%s\tpolicy\ta\t1\tPASS\t\n' "$2" >> "$run/$1/scores.tsv"
+  [[ "${4:-}" == noscore ]] && return
+  score "$1" p7 "$2"
+  [[ "${4:-}" == alone ]] || score "$1" p7 E99
 }
 # check <name> <want code> <want text> <args...>: run from the main checkout.
 check() {
@@ -82,8 +89,15 @@ eval_folder eval E4 '(a) other text.'
 check 'a folder whose keys.md holds other text' 1 'E4' main "$run"
 rm -rf "$run/eval"; eval_folder eval E4 '(a) new.' noscore
 check 'a folder with the key text and no scores.tsv line of the ID' 1 'E4' main "$run"
+rm -rf "$run/eval"; eval_folder eval E4 '(a) new.' alone
+check 'a folder with the exact key text and a scores.tsv line of the ID alone in its tag' 1 'a mixed packet' main "$run"
+check 'the alone refusal names the ID' 1 'E4' main "$run"
+score eval p7 E5
+check 'the same folder with a line of E5 in tag p7' 0 '' main "$run"
+rm -rf "$run/eval"; eval_folder eval E4 '(a) new.' alone; score eval p8 E5
+check 'E4 in tag p7 and E5 in tag p8 of one folder' 1 'a mixed packet' main "$run"
 rm -rf "$run/eval"; eval_folder eval E4 '(a) new.'
-check 'a folder with the exact key text and a scores.tsv line' 0 '' main "$run"
+check 'a folder with the exact key text and a mixed tag' 0 '' main "$run"
 eval_folder eval-b E7 '(a) other.'
 check 'a second folder for another ID' 0 '' main "$run"
 
@@ -104,7 +118,7 @@ eval_folder eval E1 '(a) base | and (b) bar.'
 check 'a key with an escaped bar is graded as the runner writes it' 0 '' main "$run"
 
 fresh; branch_evals "$tmp/wt1" '(a) base.' "$(row H2 'In the run folder (holdout).')"$'\n'"$(row E8 '(a) the agent runs.' | sed 's/| policy |/| agent |/')"
-check 'a holdout and a row of type agent are skipped' 0 '' main "$run"
+check 'a holdout row of the table and a row of type agent are skipped' 0 '' main "$run"
 
 # A rebased branch has other commit hashes and the same text.
 fresh; branch_evals "$tmp/wt1" '(a) base.' "$(row E4 '(a) new.')"
@@ -150,8 +164,12 @@ check 'two branches, the tree of the first branch' 1 'E4' main "$run" "$tmp/wt1"
 
 # A holdout key line stands only in holdout-keys.md of the run folder. The keys here are made up.
 hkey='(a) the made-up H30 key line.'
-# holdout <ID> <key>: append the heading and the key line of the ID to holdout-keys.md of the run.
-holdout() { printf '# Holdout keys\n\n## %s\n%s\n' "$1" "$2" >> "$run/holdout-keys.md"; }
+# holdout_new <ID> <key>: append the heading and the key line of the ID to holdout-keys.md of the run.
+holdout_new() { printf '# Holdout keys\n\n## %s\n%s\n' "$1" "$2" >> "$run/holdout-keys.md"; }
+# earlier <ID> <key>: the key of the ID in keys.md of an eval folder of a run folder that sorts before the run.
+earlier() { mkdir -p "$main/.scratchpads/runs/2026-01-01-a/eval"; printf '## %s\n%s\n\n' "$1" "$2" >> "$main/.scratchpads/runs/2026-01-01-a/eval/keys.md"; }
+# holdout <ID> <key>: holdout_new with the same key in the earlier run folder, so the key is not new or changed.
+holdout() { holdout_new "$1" "$2"; earlier "$1" "$2"; }
 # put <path> <text>: a file in the run folder.
 put() { mkdir -p "$(dirname "$run/$1")"; printf '%s\n' "$2" > "$run/$1"; }
 
@@ -214,6 +232,30 @@ fresh; holdout H30 "$hkey"; put plan.md "$hkey"
 branch_evals "$tmp/wt1" '(a) base.' "$(row E4 '(a) new.')"
 check 'a key copy and an ungraded key: the copy shows' 1 'H30' main "$run"
 check 'a key copy and an ungraded key: the ungraded key shows' 1 'E4' main "$run"
+
+# A holdout key of holdout-keys.md that is new or differs from the earlier run folder needs a mixed packet.
+h5='(a) the made-up H5 key line.'
+fresh; holdout_new H5 "$h5"
+check 'a new holdout key with no eval folder' 1 'H5 has a new or changed key in holdout-keys.md' main "$run"
+out="$(cd "$main" && "$script" main "$run" 2>&1)"
+[[ "$out" != *'made-up H5'* ]] || fail "the refusal of a holdout key holds the key text: $out"
+eval_folder eval H5 "$h5"
+check 'a new holdout key graded in a mixed tag' 0 '' main "$run"
+rm -rf "$run/eval"; eval_folder eval H5 "$h5" alone
+check 'a new holdout key graded alone' 1 'in a tag that also scores another ID' main "$run"
+rm -rf "$run/eval"; eval_folder eval H5 '(a) another made-up H5 key line.'
+check 'a holdout key whose eval folder holds other text' 1 'H5 has a new or changed key' main "$run"
+fresh; holdout_new H5 "$h5"; earlier H5 "$h5"
+check 'a holdout key equal to the key of the earlier run folder' 0 '' main "$run"
+fresh; holdout_new H5 "$h5"; earlier H5 '(a) the older made-up H5 key line.'
+check 'a changed holdout key with no eval folder' 1 'H5 has a new or changed key' main "$run"
+eval_folder eval H5 "$h5" alone
+check 'a changed holdout key graded alone' 1 'in a tag that also scores another ID' main "$run"
+fresh; holdout_new H5 "$h5"; earlier H5 "$h5"; mkdir -p "$main/.scratchpads/runs/2026-01-02-b/eval"
+printf '## H5\n(a) a later made-up H5 key line.\n\n' > "$main/.scratchpads/runs/2026-01-02-b/eval/keys.md"
+check 'the newest earlier run folder gives the earlier key' 1 'H5 has a new or changed key' main "$run"
+fresh; holdout_new H5 "$h5"; mkdir -p "$main/.scratchpads/runs/zz-later/eval"; printf '## H5\n%s\n\n' "$h5" > "$main/.scratchpads/runs/zz-later/eval/keys.md"
+check 'a run folder that sorts after the run gives no earlier key' 1 'H5 has a new or changed key' main "$run"
 
 # Eval copies of the docs lack evals.md (scripts/eval/build-copy.sh), so E77 and H26 read this header.
 [[ "$(sed -n '/^[^#]/q;p' "$script" | grep -c 'names only the ID')" -eq 1 ]] || fail 'the header of check-eval-keys.sh lacks the placement sentence'

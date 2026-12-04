@@ -704,8 +704,8 @@ gov_out "$tmp/run"
 new_repo
 printf '## Scenarios\n\n| ID | Type | Source | Question | Key points | Files | Old | New |\n|---|---|---|---|---|---|---|---|\n| E4 | policy | s | q | (a) new. | `a.md` | - | - |\n' > "$tmp/r/docs/workflow/evals.md"; commit
 refuse 'an evals.md key with no graded eval folder' 'E4 has a new or changed key' "$tmp/run"
-mkdir "$tmp/run/eval"; printf '## E4\n(a) new.\n\n' > "$tmp/run/eval/keys.md"; printf 'p7\tE4\tpolicy\ta\t1\tPASS\t\n' > "$tmp/run/eval/scores.tsv"
-pass 'an evals.md key with a graded eval folder' "$tmp/run"
+mkdir "$tmp/run/eval"; printf '## E4\n(a) new.\n\n' > "$tmp/run/eval/keys.md"; printf 'p7\tE4\tpolicy\ta\t1\tPASS\t\np7\tE5\tpolicy\ta\t1\tPASS\t\n' > "$tmp/run/eval/scores.tsv"
+pass 'an evals.md key with a graded eval folder in a mixed packet' "$tmp/run"
 
 # The docs pass gate: a branch that changes a docs pass path (the list in the header of check-governance.sh)
 # needs a phase 7 row that starts with `docs pass`, with a log of the run that is not empty, at or after the

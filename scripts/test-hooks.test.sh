@@ -345,6 +345,17 @@ run
 [[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q reuse "$tmp/out" \
     || fail "(C13) the whole run after a make -n run: code $code, ran $(ran): $(out)"
 
+# A recorded pass drops the record lines of other days: a pass of a on one day and a pass of b on the
+# next day leave only the line of b in the record.
+new_repo
+run HOOK_TESTS=t/a.test.sh
+change_date
+run HOOK_TESTS=t/b.test.sh
+record_file="$repo/.git/dirigible-hooks-files"
+[[ $code -eq 0 ]] && grep -qE '^[0-9a-f]{64} t/b\.test\.sh 2026-10-13$' "$record_file" \
+    && ! grep -q ' 2026-10-12$' "$record_file" && [[ $(wc -l < "$record_file" | tr -d ' ') -eq 1 ]] \
+    || fail "(C13) a recorded pass drops the record lines of other days: code $code, record: $(tr '\n' '|' < "$record_file")"
+
 # C2 (j): an argument with commas gives one test for each part. A list of two tests of three runs those
 # two and writes no stamp. Make takes the whole word as one value of HOOK_TESTS.
 new_repo

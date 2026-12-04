@@ -21,7 +21,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | ID | Feature | From | State | Req |
 |---|---|---|---|---|
 | F01 | Multitrack recording, one track per input, from 2+ devices | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 2 | R3, R4 |
-| F02 | Arm, input meter, and record monitor per track | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 runs 3 and 3b and Release 3 run 1 (v0.3.4: the record monitor); Later: a Show Record Head menu item | R3 |
+| F02 | Arm, input meter, and record monitor per track | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 runs 3 and 3b and Release 3 run 1 (v0.3.4: the record monitor) and Release 7 run 14 (the small IO buffer of the record monitor); Later: a Show Record Head menu item | R3 |
 | F03 | Per-device clock data and track alignment | GarageBand, Logic Pro | done, Release 1 run 2 | R3, R4 |
 | F04 | Captured audio survives a crash, unplug, or full disk | Logic Pro | done, Release 1 run 2 | R6 |
 | F05 | Record audio from other apps to its own track | Hindenburg PRO | done, Release 2 run 6 | R12 |

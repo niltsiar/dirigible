@@ -21,6 +21,14 @@
 # in all Swift files under Tests/ than at the reference fails in each mode, with no cap: a flaky
 # test moves to the real-time tier (flake-triage.md, Time box), and no commit adds a quarantine of
 # any form. The gate compares the total, so a rename or a split of a file that keeps the lines passes.
+# The shell-test gate reads each `*.test.sh` file of the work tree (untracked files too) and of the
+# reference. A line counts when it has `time.sleep(`, or a `sleep <N>` with N under 3600 and a lone
+# `&` after it (a background sleep; `&&`, `>&`, `&>`, `<&`, and `2>&1` are no lone `&`). A file with
+# more such lines than at the reference, and over its cap in scripts/check-waits.counts, fails: the
+# same cap lines and the same stale-cap rule as the Swift count gate, but in each mode, so `mode
+# warn` does not soften it. A line of such a file with `date +%s` and `+%H` or `+%M` fails in each
+# mode with no count and no cap: a time text from a second clock read differs from the time of the
+# code under test, so take it from the fixture (the `stat -f %m` time of a file).
 # The debug-only member gate: a line under Tests/ outside `#if DEBUG` that names `.<member>` fails
 # when Sources/ declares that member (a var, let, func, or case at type level, not private) only in
 # a debug branch: `#if DEBUG`, `#if DEBUG && <flag>`, or the `#else` of `#if !DEBUG`.
@@ -253,6 +261,46 @@ rises() {
     <(printf '%s\n' "$1") <(printf '%s\n' "$2") || awk_failed $?
 }
 
+# shell_scan <commit, or - for the work tree>: one `git grep` for the terms of the shell-test gate in
+# all `*.test.sh` files, as "<path>:<line>:<text>". The work tree read includes untracked files.
+shell_scan() {
+  local at="$1"
+  if [[ "$at" == - ]]; then
+    nomatch 'git grep' git -C "$root" grep -anF --untracked -e sleep -e 'date +%s' -- '*.test.sh'
+  else
+    nomatch 'git grep' git -C "$root" grep -anF -e sleep -e 'date +%s' "$at" -- '*.test.sh' | sed "s|^$at:||"
+  fi
+}
+# shell_tally <count or clock> <shell_scan output>: for count, "<path>:<count>" of the wall-clock lines
+# of each file with a match; for clock, one problem line for each line with a second clock read.
+shell_tally() {
+  LC_ALL=C awk -v want="$1" '
+    function bgsleep(t,   rest, n, after) {
+      rest = t
+      while (match(rest, /(^|[^A-Za-z0-9_.-]|\\[nt])sleep[ \t]+[0-9]+(\.[0-9]+)?/)) {
+        n = substr(rest, RSTART, RLENGTH); sub(/.*sleep[ \t]+/, "", n)
+        after = substr(rest, RSTART + RLENGTH); rest = after
+        if (n + 0 >= 3600) continue
+        gsub(/&&|[0-9]?>&[0-9-]?|&>|<&/, "", after)
+        if (index(after, "&")) return 1
+      }
+      return 0
+    }
+    $0 == "" { next }
+    {
+      i = index($0, ":"); path = substr($0, 1, i - 1); rest = substr($0, i + 1); j = index(rest, ":")
+      line = substr(rest, 1, j - 1); text = substr(rest, j + 1)
+      if (want == "clock") {
+        if (index(text, "date +%s") && text ~ /\+%[HM]/)
+          print path ":" line ": a time text from a second clock read (date +%s); take the time from the fixture, for example the stat -f %m time of the file that the code read"
+      } else if (index(text, "time.sleep(") || bgsleep(text)) {
+        if (!(path in n)) order[++files] = path
+        n[path]++
+      }
+    }
+    END { for (f = 1; f <= files; f++) print order[f] ":" n[order[f]] }' <<<"$2" || awk_failed $?
+}
+
 swift_changed=outside-a-work-tree swift_new=""
 if [[ "$(git -C "$root" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]]; then
   if [[ -n "${BASE:-}" ]]; then
@@ -286,30 +334,41 @@ if [[ "$(git -C "$root" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]]
   scan_ref="$(scan "$ref")"
   now_r1="$(tally r1 "$scan_now")"
   ref_r1="$(tally r1 "$scan_ref")"
+  # The shell-test gate: its counts join those of the Swift files (the paths differ), and its lines
+  # fail in each mode.
+  shell_now="$(shell_scan -)"
+  shell_ref="$(shell_scan "$ref")"
+  now_r1+=$'\n'"$(shell_tally count "$shell_now")"
+  ref_r1+=$'\n'"$(shell_tally count "$shell_ref")"
   rise_lines="$(rises "$ref_r1" "$now_r1")"
-  gate=""
+  gate="" shell_gate=""
+  # add_gate <path> <line>: the line goes to the shell-test gate for a *.test.sh path, else to the count gate.
+  add_gate() { if [[ "$1" == *.test.sh ]]; then shell_gate+="$2"$'\n'; else gate+="$2"$'\n'; fi; }
   while IFS=: read -r file n before; do
     [[ -n "$file" ]] || continue
     cap="$(awk -F'\t' -v f="$file" '$1 == f && $2 ~ /^[0-9]+$/ { print $2; exit }' <<<"$caps")"
     [[ -z "$cap" || $((10#$n)) -gt $((10#$cap)) ]] || continue
-    gate+="$file: $n wall-clock lines, $before at $label; add $file<TAB>$n<TAB><reason> to scripts/check-waits.counts"$'\n'
+    add_gate "$file" "$file: $n wall-clock lines, $before at $label; add $file<TAB>$n<TAB><reason> to scripts/check-waits.counts"
   done <<<"$rise_lines"
   while IFS=$'\t' read -r cpath ccap creason; do
     [[ -n "$cpath" ]] || continue
     if [[ -z "${creason//[[:space:]]/}" ]]; then
-      gate+="$cpath: a cap line with no reason"$'\n'
+      add_gate "$cpath" "$cpath: a cap line with no reason"
     elif [[ ! "$ccap" =~ ^[0-9]+$ ]]; then
-      gate+="$cpath: the cap $ccap is not a whole number"$'\n'
+      add_gate "$cpath" "$cpath: the cap $ccap is not a whole number"
     else
       n="$(awk -F: -v f="$cpath" '$1 == f { print $2; exit }' <<<"$now_r1")"
       n="${n:-0}"
       [[ $((10#$ccap)) -le $((10#$n)) ]] ||
-        gate+="$cpath: the cap $ccap is over its count $n; lower the cap to $n or remove the line"$'\n'
+        add_gate "$cpath" "$cpath: the cap $ccap is over its count $n; lower the cap to $n or remove the line"
     fi
   done <<<"$caps"
   if [[ -n "$gate" ]]; then
     if [[ "$mode" == warn ]]; then sed 's/^/check-waits: warning: /' <<<"${gate%$'\n'}" >&2; else problems+="$gate"; fi
   fi
+  problems+="$shell_gate"
+  clock_lines="$(shell_tally clock "$shell_now")"
+  [[ -z "$clock_lines" ]] || problems+="$clock_lines"$'\n'
 
   # The Tests/ total of each refused marker against the reference: a move of a line is no rise.
   now_line="$(tally total "$scan_now")"

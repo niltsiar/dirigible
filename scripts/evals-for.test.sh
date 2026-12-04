@@ -390,6 +390,31 @@ python3 "$tmp/g/scripts/eval/grade.py" score "$tmp/u" t "$tmp/u/res.json" > /dev
 [[ "$(tail -n 2 "$tmp/u/scores.tsv")" == $'t\tE1\tretention\tnew\t1\tFAIL\tb\nt\tE1\tretention\tnew\t2\tFAIL\tb' ]] || fail "grade.py score with UNASKED: scores.tsv got [$(cat "$tmp/u/scores.tsv")]"
 [[ ! -e "$tmp/g/run/unasked.tsv" ]] || fail 'grade.py score with no UNASKED object wrote unasked.tsv'
 
+# An UNASKED object with a clause marks one clause of a key point that the question asks in part.
+# The row has the clause as a fifth field. A clause that the key point does not hold (each
+# whitespace run read as one space) is dropped with a line on stderr, and adds no row.
+clause_case() { # <name> <results.json text>; sets $err
+  local code
+  mkdir -p "$tmp/uc/$1"
+  printf '## E1\n(a) ka (b) kb because of x\n\n' > "$tmp/uc/$1/keys.md"
+  printf 'L1\tt\t1\tE1\tnew\t1\n' > "$tmp/uc/$1/labels.tsv"
+  printf '%s\n' "$2" > "$tmp/uc/$1/res.json"
+  err="$(python3 "$tmp/g/scripts/eval/grade.py" score "$tmp/uc/$1" t "$tmp/uc/$1/res.json" 2>&1 >/dev/null)"
+  code=$?
+  [[ $code -eq 0 ]] || fail "grade.py score clause $1: exit $code: $err"
+}
+labels_pass='{"label": "L1", "key": "(a)", "result": "PASS"}, {"label": "L1", "key": "(b)", "result": "PASS"}'
+clause_case held "[{\"scenario\": \"E1\", \"key\": \"(b)\", \"clause\": \"because  of x\", \"result\": \"UNASKED\", \"reason\": \"the\\nquestion does not ask x\"}, $labels_pass]"
+[[ "$(cat "$tmp/uc/held/unasked.tsv" 2>&1)" == $'t\tE1\t(b)\tthe question does not ask x\tbecause of x' ]] \
+  || fail "grade.py clause row: got [$(cat "$tmp/uc/held/unasked.tsv" 2>&1)]"
+[[ "$(tail -n 1 "$tmp/uc/held/scores.tsv")" == $'t\tE1\tretention\tnew\t1\tPASS\t' ]] \
+  || fail "grade.py clause row: scores.tsv got [$(cat "$tmp/uc/held/scores.tsv")]"
+[[ -z "$err" ]] || fail "grade.py clause row: stderr got [$err]"
+clause_case absent "[{\"scenario\": \"E1\", \"key\": \"(a)\", \"clause\": \"not in ka\", \"result\": \"UNASKED\", \"reason\": \"r\"}, $labels_pass]"
+[[ ! -e "$tmp/uc/absent/unasked.tsv" ]] || fail "grade.py clause not in the key point: row [$(cat "$tmp/uc/absent/unasked.tsv")]"
+[[ "$err" == *'grade.py: the UNASKED clause for E1 (a) is not in the key point; it is dropped'* ]] \
+  || fail "grade.py clause not in the key point: stderr got [$err]"
+
 # grade.py packets labels only the scenarios that the reports of the tag hold (the union of their
 # kept maps), one label for each run. A run with no answer to an asked scenario gets a label with
 # no quotes. stderr names each kept ID that keys.md does not have (then dropped), and each
@@ -620,18 +645,34 @@ unasked_case majority-two "$keys3" $'t\tE23\t(a)\tr\nt\tE23\t(c)\tr\n' 1 'unaske
 # The majority is decided for each tag and scenario: tag t has 3 of 3 keys unasked (base count), tag u has 1 of 3 (second count).
 { scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL a,c; row t E23 policy new 3 FAIL a,c; scm u E23 policy old 3 a,b,c; scm u E23 policy new 3 b; } > "$tmp/rows"
 unasked_case majority-per-tag "$keys3" $'t\tE23\t(a)\tr\nt\tE23\t(b)\tr\nt\tE23\t(c)\tr\nu\tE23\t(b)\tr\n' 0 'policy E23: new 1/6: FAIL' 'unasked majority E23: fix the question or the key' 'unasked fail E23: fix the question or the key' 'verdict: PASS'
+# A clause row (a fifth field) counts as an unasked key, and its line names the clause, one line for
+# each clause. A whole-key row keeps its line with no colon.
+{ scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL b; row t E23 policy new 3 FAIL b; } > "$tmp/rows"
+unasked_case clause-meets "$keys3" $'t\tE23\t(b)\tr\tbecause of x\n' 0 'policy E23: new 1/3: FAIL' 'unasked E23 (b): because of x' 'unasked fail E23: fix the question or the key' 'verdict: PASS'
+grep -qxF 'unasked E23 (b)' <<<"$out" && fail "verdict clause-meets: a line with no clause: [$out]"
+unasked_case clause-two "$keys3" $'t\tE23\t(b)\tr\tc1\nt\tE23\t(b)\tr\tc2\n' 0 'unasked E23 (b): c1' 'unasked E23 (b): c2' 'unasked fail E23: fix the question or the key' 'verdict: PASS'
+unasked_case clause-and-whole "$keys3" $'t\tE23\t(b)\tr\nt\tE23\t(b)\tr\tc1\n' 0 'unasked E23 (b)' 'unasked E23 (b): c1' 'verdict: PASS'
+{ scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL a,b; row t E23 policy new 3 FAIL a,b; } > "$tmp/rows"
+unasked_case clause-asked-missing "$keys3" $'t\tE23\t(b)\tr\tbecause of x\n' 1 'policy E23: new 1/3: rerun due' 'unasked E23 (b): because of x' 'verdict: RERUN DUE'
+grep -qF 'unasked fail' <<<"$out" && fail "verdict clause-asked-missing: an unasked fail line for an asked key: [$out]"
+{ scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL a,c; row t E23 policy new 3 FAIL a,c; } > "$tmp/rows"
+unasked_case clause-majority "$keys3" $'t\tE23\t(a)\tr\tca\nt\tE23\t(c)\tr\tcc\n' 1 'unasked E23 (a): ca' 'unasked E23 (c): cc' 'unasked majority E23: fix the question or the key' 'verdict: FAIL'
+grep -qF 'unasked fail' <<<"$out" && fail "verdict clause-majority: an unasked fail line for a majority: [$out]"
 # With no unasked.tsv, the output is the output of the grader before UNASKED existed.
 { sc t E1 retention old 6 6; sc t E1 retention new 6 6; sc t H6 retention old 6 6; sc t H6 retention new 4 6; sc t E23 policy old 0 3; sc t E23 policy new 2 3; scm t E8 policy old 3 c,d; scm t E8 policy new 3 c,d; } > "$tmp/rows"
 verdict_case no-unasked 1
 [[ "$out" == $'retention: old 12, new 10, bound 2.6: PASS\nbelow E1: old 6/6, new 6/6: PASS\nbelow H6: old 6/6, new 4/6: FAIL\nbelow E23: old 0/3, new 2/3: not due\npolicy E23: new 2/3: PASS\nbelow E8: old 0/3, new 0/3: not due\npolicy E8: new 0/3: FAIL\nout of reach E8 (c)\nout of reach E8 (d)\nholdout fail H6: no changed text\nverdict: FAIL' ]] \
   || fail "verdict no-unasked: the output changed: [$out]"
 
-# The grader prompt gives the UNASKED step: an object with a scenario and a key, before the label objects.
+# The grader prompt gives the UNASKED step: an object with a scenario and a key, before the label
+# objects, and a clause object for a key point that has an asked clause and an unasked clause.
 grader_fn="$(sed -n '/^grader_prompt()/,/^}/p' "$eval_dir/run.sh")"
 prompt="$(eval "$grader_fn"; grader_prompt packet.md result.json)"
-for word in UNASKED scenario packet.md result.json 'asks no clause' 'grade it as usual'; do
+for word in UNASKED scenario packet.md result.json 'asks no clause' '"clause": "<the words of the clause, as the key point writes them>"' 'grade the key point as usual'; do
   [[ "$prompt" == *"$word"* ]] || fail "grader_prompt: no [$word]: [$prompt]"
 done
+[[ "$prompt" != *'also when it has another clause that the question does not ask'* ]] \
+  || fail "grader_prompt: it still forbids the mark of a clause: [$prompt]"
 
 # questions.py: run r of set a and of set b ask the same questions in the same order, and run 1
 # and run 2 differ. The prompt of each set and run fills the template; with no template argument,

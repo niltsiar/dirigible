@@ -2359,8 +2359,8 @@ for run in "bash $sd/tests.sh" "sh $sd/none.sh" "bash $sd/big.sh" "bash $sd/miss
   "WITH_LOCK_MAX_WAIT=0 bash $sd/tests.sh" "bash $sd/data.sh hook.sh" "P='scripts/with-lock.sh make dmg'; echo \"\$P\""; do
   expect_release allow "$rw/live" "$run"
 done
-# Counts guard the word pass of 3864ca2c6 and the tr split of aceb64962; a clock does not, as load adds wall time.
-# They catch work on the rest of the text per word or line in the trace, a PATH exec per word or line, a read per word.
+# Counts of one hook pass (hook_cost) keep its read of a long line or script linear in bash 3.2. They see
+# trace work on the rest of the text per word or line, a PATH exec per word or line, a read per word, a split with no tr.
 rw_long() { { for ((i = 0; i < $1; i++)); do printf 'x=$((i + 1)); echo "a|b" | cut -d"|" -f1 & wait\n'; done
   printf 'scripts/with-lock.sh make check-changed BASE=origin/main\n'; } > "$2"; }
 rw_words() { echo "echo $(seq -f 'w%g' 1 "$1" | tr '\n' ' '); bash x.sh"; }

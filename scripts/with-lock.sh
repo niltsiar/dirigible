@@ -5,8 +5,11 @@
 # The lock is the folder <git common dir>/dirigible-build.lock of the repo that holds this script,
 # so each worktree sees the same lock. The call takes it with mkdir, writes its pid, runs the
 # command as a child, and writes the pid of the child. The command gets each open fd of the caller
-# except fds 18 and 19, which the start uses. While another process holds the lock, the
-# call prints the holder once and tries again each 30 s (WITH_LOCK_RETRY sets other seconds).
+# except the fds that its start uses: fd 19 at the locked start, fds 18 and 19 at the lock-free start.
+# The start forks with fd 2 on /dev/null, so no bash warning of the fork (setpgid, or the fork error
+# of a failed fork) reaches stderr; a failed fork prints the with-lock fork line. While another
+# process holds the lock, the call prints the holder once and tries again each 30 s
+# (WITH_LOCK_RETRY sets other seconds).
 # After a wait, the take appends one line to dirigible-build-waits.log in the git common dir: the
 # start time, the wait seconds, the command, and the command of the holder, with tabs between. A
 # lock-free call has its cause there: "bench marker pid N (<tree>)" or "lock-free call pid N (<command>)".

@@ -92,17 +92,17 @@ code=$?
 [[ $code -eq 3 ]] || fail "failed command: exit $code, not 3"
 [[ ! -e "$lock" ]] || fail 'failed command: the lock stays'
 
-# Caller fds 3, 4, and 5 (a make -j recipe holds 3 and 4) reach the command at both starts, as in a
-# direct run.
-printf '%s\n' 'l=""; for f in 3 4 5 6 7 8 9; do { : >&$f; } 2>/dev/null && l="$l $f"; done; echo "${l# }"' > "$tmp/fds.sh"
+# Each caller fd (a make -j recipe holds 3 and 4) reaches the command as in a direct run, except the
+# fds of the start: fd 19 at the locked start, fds 18 and 19 at the lock-free start.
+printf '%s\n' 'l=""; for f in 3 4 5 6 7 8 9 18 19; do { : >&$f; } 2>/dev/null && l="$l $f"; done; echo "${l# }"' > "$tmp/fds.sh"
 {
     direct="$(bash "$tmp/fds.sh")"
     locked="$("$repo/scripts/with-lock.sh" bash "$tmp/fds.sh" 2>/dev/null)"
     free="$(WITH_LOCK_RUN_ONLY=1 "$repo/scripts/with-lock.sh" bash "$tmp/fds.sh" 2>/dev/null)"
-} 3< /dev/null 4> /dev/null 5> /dev/null
-[[ "$direct" == "3 4 5" ]] || fail "fds: the direct run saw the fds [$direct], not [3 4 5]"
-[[ "$locked" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$locked], not [$direct] (locked start)"
-[[ "$free" == "$direct" ]] || fail "with-lock.sh gave its command the fds [$free], not [$direct] (lock-free start)"
+} 3< /dev/null 4> /dev/null 5> /dev/null 18> /dev/null 19> /dev/null
+for f in 3 4 5 18 19; do [[ " $direct " == *" $f "* ]] || fail "fds: the direct run saw the fds [$direct], with no fd $f"; done
+[[ "$locked" == "${direct% 19}" ]] || fail "with-lock.sh gave its command the fds [$locked], not [${direct% 19}] (locked start)"
+[[ "$free" == "${direct% 18 19}" ]] || fail "with-lock.sh gave its command the fds [$free], not [${direct% 18 19}] (lock-free start)"
 # A closed caller stderr (a nohup or launchd caller) still runs the command at both starts.
 printf 'touch "$1"; exit 3\n' > "$tmp/touch3.sh"
 for start in locked lock-free; do

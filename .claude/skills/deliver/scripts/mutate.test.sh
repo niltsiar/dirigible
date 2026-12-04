@@ -319,8 +319,9 @@ code=$?
 [[ "$code:$(cut -d: -f1 "$tmp/stop.out")" == "130:stopped" ]] || { echo "FAIL: a stop while the test starts gave $code: $(cat "$tmp/stop.out")"; failures=$((failures + 1)); }
 [[ "$(shasum -a 256 "$file")" == "$before" ]] || { echo "FAIL: file changed after a stop while the test starts"; failures=$((failures + 1)); }
 ended "$(cat "$tmp/pid")" || { echo "FAIL: the test still runs after a stop while it starts"; kill "$(cat "$tmp/pid")"; failures=$((failures + 1)); }
-rm -f "$tmp/pid"
+# Each iteration starts with no pid file, so its start gate waits for the PID of its own test.
 for sig in TERM HUP INT EPERM; do
+  rm -f "$tmp/pid"
   fake=""
   [[ $sig == EPERM ]] && sig=TERM fake="$tmp/fake"
   PYTHONPATH="$fake" "$mutate" "$file" 'b = 1' 'b = 2' "$tmp/stop" "$build" "sleep 300 & echo \$! > $tmp/pid; wait" > "$tmp/stop.out" 2>&1 &
@@ -334,7 +335,6 @@ for sig in TERM HUP INT EPERM; do
   [[ "$code:$(cut -d: -f1 "$tmp/stop.out")" == "130:stopped" ]] || { echo "FAIL: SIG$sig gave $code: $(cat "$tmp/stop.out")"; failures=$((failures + 1)); }
   [[ "$(shasum -a 256 "$file")" == "$before" ]] || { echo "FAIL: file changed after SIG$sig"; failures=$((failures + 1)); }
   ended "$(cat "$tmp/pid")" || { echo "FAIL: the test still runs after SIG$sig"; kill "$(cat "$tmp/pid")"; failures=$((failures + 1)); }
-  rm -f "$tmp/pid"
 done
 
 # In a git tree, a run holds a lock in the git dir. A second run refuses while the holder lives; the

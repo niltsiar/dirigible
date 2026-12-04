@@ -5,9 +5,10 @@
 # restores the file, counts a test past --timeout as a kill, refuses an unknown option (the removed
 # replay mode), reports a run of no test as NO TESTS, applies --in=<file> pairs to a second
 # file, restores the file on SIGINT, SIGTERM, and SIGHUP, also when killpg raises EPERM and when the
-# stop lands while the test starts, and in a git tree holds a lock that a second run refuses, refuses an --expect text that Swift Testing never
-# prints before the build, and reports an exit 75 of the build or test as LOCK WAIT. A lone call
-# runs under scripts/with-lock.sh once. Run by `make test-hooks`.
+# stop lands while the test starts, and in a git tree holds a lock that a second run refuses,
+# refuses an --expect text that Swift Testing never prints before the build, and reports an exit 75
+# of the build or test as LOCK WAIT. A lone call runs under scripts/with-lock.sh once. Run by
+# `make test-hooks`.
 set -uo pipefail
 unset MUTATION_PASS_HELD
 mutate="$(cd "$(dirname "$0")" && pwd)/mutate.py"

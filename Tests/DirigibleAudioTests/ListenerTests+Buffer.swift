@@ -24,8 +24,10 @@ extension ListenerTests {
             buffers: buffers, report: { reports.add($0) }, retryInterval: .milliseconds(20))
     }
 
-    /// The test output, whose start requests `device` first and releases it when the start throws.
+    /// The test output with `device` as the default output, whose start requests `device` first
+    /// and releases it when the start throws.
     func requestingOutput(_ device: AudioObjectID) -> ListenOutput {
+        output.setOutput(device)
         var wrapped = output.output
         let start = wrapped.start
         wrapped.start = { ring, rate, inputBlock, buffers throws(HALError) in
@@ -122,6 +124,34 @@ extension ListenerTests {
         #expect(fake.writes == ["7 128", "7 512", "7 128"], "C8: the return requests again")
         #expect(output.starts.map(\.inputBlock) == [128, 128])
         await listener.off()
+    }
+
+    /// C8 (c): the unit follows the default output (probe P6), so the output hold ends when the
+    /// default output leaves its device. The restore moves the settle deadline of a take start.
+    @Test func theOutputHoldEndsWhenTheDefaultOutputMoves() async throws {
+        hal.set("mic", id: 7)
+        let fake = BufferFake()
+        let registry = fake.registry()
+        let listener = bufferListener(fake, registry, output: requestingOutput(9))
+        listener.start()
+        _ = try #require(await input(after: [.playing]))
+        let ring = try #require(output.starts.last?.ring)
+        // The default output listener of the speaker guard ends in this refresh.
+        func refresh(to device: AudioObjectID) async {
+            SpeakerGuard.refresh(ring, output: { device }, watch: { _ in }, speakers: { _ in false })
+            _ = await listener.counts()
+        }
+        await refresh(to: 9)
+        #expect(fake.writes == ["7 128", "9 128"], "a refresh with the same output keeps the hold")
+        output.setOutput(10)
+        fake.at(.seconds(5))
+        await refresh(to: 10)
+        #expect(fake.writes == ["7 128", "9 128", "9 512"], "C8: the move releases the output hold")
+        fake.at(.milliseconds(5100))
+        await registry.settle()
+        #expect(fake.sleeps == [fake.t0 + .seconds(6)], "a take start waits until 1 s after the restore")
+        await listener.off()
+        #expect(fake.writes == ["7 128", "9 128", "9 512", "7 512"], "the off restores only the input")
     }
 
     /// C8 (b): in a take, the release of a lost device waits, and its return joins the hold.

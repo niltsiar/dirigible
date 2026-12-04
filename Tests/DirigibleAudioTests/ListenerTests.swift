@@ -65,7 +65,7 @@ final class TestOutput: @unchecked Sendable {
                     return lock.withLock { stopResult }
                 }
                 return (stop, nil)
-            })
+            }, device: { [self] in lock.withLock { outputID } })
     }
 }
 

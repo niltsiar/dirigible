@@ -218,7 +218,7 @@ final class Listener: @unchecked Sendable {
         let ring = ListenRing(rate: rate, inputBlock: 512, pull: 512, loopback: hal.loopback(found.id)) {
             [weak self] in
             guard let self else { return }
-            queue.async { self.reportLoopback() }
+            queue.async { self.refreshed() }
         }
         shared.withLock {
             $0.ring = ring
@@ -360,8 +360,18 @@ final class Listener: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + retryInterval / .seconds(1)) { [weak self] in self?.tryStart() }
     }
 
-    /// After a refresh of the speaker guard: the loopback flag of the current ring. An unknown set
-    /// reports quiet, because a toggle reads the set again.
+    /// After a refresh of the speaker guard (a default output change among them): the output hold
+    /// ends when the unit left its device, so no hold stays on a device with no IO of the Listener.
+    private func refreshed() {
+        if let hold = outputHold, output.device() != hold.device {
+            buffers.release(hold)
+            outputHold = nil
+        }
+        reportLoopback()
+    }
+
+    /// The loopback flag of the current ring. An unknown set reports quiet, because a toggle reads
+    /// the set again.
     private func reportLoopback() {
         guard phase == .playing, let current else { return }
         let ring = current.input.ring

@@ -18,6 +18,9 @@ struct ListenOutput: Sendable {
     var start:
         @Sendable (_ ring: ListenRing, _ rate: Double, _ inputBlock: Int, _ buffers: IOBufferRequests?) throws(HALError)
             -> (stop: Detach, hold: IOBufferHold?)
+    /// The device that a started unit plays to now: the default output, which the unit follows
+    /// (probe P6). Nil when the read fails.
+    var device: @Sendable () -> AudioObjectID?
     /// True only for `live`. Closures have no equality, so a test checks this flag: no test
     /// support environment plays to the real speakers.
     var isLive = false
@@ -27,7 +30,7 @@ struct ListenOutput: Sendable {
         start: { ring, rate, inputBlock, buffers throws(HALError) in
             try startLive(ring, rate: rate, inputBlock: inputBlock, buffers: buffers)
         },
-        isLive: true)
+        device: { AudioDefaults.liveDefault(kAudioHardwarePropertyDefaultOutputDevice) }, isLive: true)
 
     /// The default output of `offline`: no test device has this ID, so it is never a loopback.
     static let offlineOutput: AudioObjectID = 999
@@ -46,7 +49,7 @@ struct ListenOutput: Sendable {
                 if startFails { throw .status(kAudioHardwareUnspecifiedError) }
                 ring.prepare(rate: rate, inputBlock: inputBlock, pull: 512)
                 return ({ true }, nil)
-            })
+            }, device: { offlineOutput })
     }
 }
 

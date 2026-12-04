@@ -303,25 +303,30 @@ printf '%s\n' 'import errno, os' '_real = os.killpg' 'def killpg(pgid, sig):' ' 
   "    raise PermissionError(errno.EPERM, 'Operation not permitted')" 'os.killpg = killpg' > "$tmp/fake/sitecustomize.py"
 PYTHONPATH="$tmp/fake" check '0:killed (hang)' 'a hang when killpg raises EPERM' --timeout 1 "$file" 'a = 1' 'a = 2' "$tmp/log" "$build" 'sleep 33 | cat'
 # A stop that lands while Popen starts the test (a parent that a loaded scheduler wakes late) must end
-# the test too. The fake holds Popen of the test for 3 s after the real start, and writes a marker
-# when the hold starts and when it ends. The stop must land between the two, and the hold must end
-# after it.
+# the test too. The fake holds Popen of the test after the real start until the case creates
+# hold.release, which it does after the stop. The fake writes hold.start when the hold starts and
+# hold.end when it ends, and hold.timeout when 60 s pass with no release (a broken case must not
+# hang). No time sets the window: the stop lands inside Popen at any load.
 mkdir -p "$tmp/slow"
 printf '%s\n' 'import os, subprocess, time' '_init = subprocess.Popen.__init__' 'def init(self, *args, **kwargs):' \
   '    _init(self, *args, **kwargs)' "    if 'sleep 301' in str(args[0] if args else kwargs.get('args')):" \
-  "        open(os.environ['HOLD_MARK'] + '.start', 'w').close()" '        time.sleep(3)' \
-  "        open(os.environ['HOLD_MARK'] + '.end', 'w').close()" 'subprocess.Popen.__init__ = init' > "$tmp/slow/sitecustomize.py"
-rm -f "$tmp/pid" "$tmp/hold.start" "$tmp/hold.end"
+  "        mark = os.environ['HOLD_MARK']" "        open(mark + '.start', 'w').close()" '        for _ in range(1200):' \
+  "            if os.path.exists(mark + '.release'):" '                break' '            time.sleep(0.05)' '        else:' \
+  "            open(mark + '.timeout', 'w').close()" '            return' "        open(mark + '.end', 'w').close()" \
+  'subprocess.Popen.__init__ = init' > "$tmp/slow/sitecustomize.py"
+rm -f "$tmp/pid" "$tmp"/hold.*
 HOLD_MARK="$tmp/hold" PYTHONPATH="$tmp/slow" "$mutate" "$file" 'b = 1' 'b = 2' "$tmp/stop" "$build" "sleep 301 & echo \$! > $tmp/pid; wait" > "$tmp/stop.out" 2>&1 &
 runner=$!
 started=no
 for _ in $(seq 300); do [[ -s "$tmp/pid" && -e "$tmp/hold.start" ]] && started=yes && break; sleep 0.1; done
 [[ $started == yes ]] || { echo "FAIL: the test did not start while Popen was held"; failures=$((failures + 1)); }
-[[ ! -e "$tmp/hold.end" ]] || { echo "FAIL: the hold of Popen ended before the stop was sent: the case does not reach the window"; failures=$((failures + 1)); }
+[[ ! -e "$tmp/hold.end" ]] || { echo "FAIL: the hold of Popen ended before the stop was sent"; failures=$((failures + 1)); }
 kill -TERM "$runner"
+: > "$tmp/hold.release"
 wait "$runner"
 code=$?
-[[ -e "$tmp/hold.end" ]] || { echo "FAIL: the stop ended the hold of Popen: it was not deferred until Popen returned"; failures=$((failures + 1)); }
+[[ -e "$tmp/hold.end" && ! -e "$tmp/hold.timeout" ]] ||
+  { echo "FAIL: the stop ended the hold of Popen: it was not deferred until Popen returned"; failures=$((failures + 1)); }
 [[ "$code:$(cut -d: -f1 "$tmp/stop.out")" == "130:stopped" ]] || { echo "FAIL: a stop while the test starts gave $code: $(cat "$tmp/stop.out")"; failures=$((failures + 1)); }
 [[ "$(shasum -a 256 "$file")" == "$before" ]] || { echo "FAIL: file changed after a stop while the test starts"; failures=$((failures + 1)); }
 ended "$(cat "$tmp/pid")" || { echo "FAIL: the test still runs after a stop while it starts"; kill "$(cat "$tmp/pid")"; failures=$((failures + 1)); }

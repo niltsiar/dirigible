@@ -261,7 +261,6 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    /// A failed try releases its holds; the retries after it make no request.
     private func failTry() {
         releaseHolds()
         wait()

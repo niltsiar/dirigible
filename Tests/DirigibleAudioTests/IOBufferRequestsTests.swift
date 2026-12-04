@@ -6,8 +6,8 @@ import Testing
 
 /// The fake HAL and clock of an `IOBufferRequests`. Each device reads 512 frames and the range
 /// 15...4096 until the test sets it. A write logs "<device> <frames>" and the label of its queue,
-/// and stores the size when it succeeds. The sleep logs its deadline and returns at once. `events`
-/// has each write and each `note` of a fake HAL in one order.
+/// and stores the size when it succeeds. The sleep logs its deadline and returns at once, or waits
+/// in the gate of `holdSleeps`. `events` has each write and each `note` of a fake HAL in one order.
 final class BufferFake: @unchecked Sendable {
     private let lock = NSLock()
     private var devices: [AudioObjectID: (size: Int, range: ClosedRange<Int>)] = [:]
@@ -17,6 +17,7 @@ final class BufferFake: @unchecked Sendable {
     private var queueLog: [String] = []
     private var offset = Duration.zero
     private var sleepLog: [ContinuousClock.Instant] = []
+    private var sleepGate: AsyncGate?
     let t0 = ContinuousClock.now
 
     var writes: [String] { lock.withLock { writeLog } }
@@ -39,6 +40,9 @@ final class BufferFake: @unchecked Sendable {
     /// Sets the clock to `t0 + offset`.
     func at(_ offset: Duration) { lock.withLock { self.offset = offset } }
 
+    /// The first later sleep waits in `gate` after it logs its deadline.
+    func holdSleeps(in gate: AsyncGate) { lock.withLock { sleepGate = gate } }
+
     func registry() -> IOBufferRequests {
         IOBufferRequests(
             read: { device in self.lock.withLock { self.devices[device] ?? (512, 15...4096) } },
@@ -55,7 +59,13 @@ final class BufferFake: @unchecked Sendable {
                 }
             },
             now: { self.lock.withLock { self.t0 + self.offset } },
-            sleep: { deadline in self.lock.withLock { self.sleepLog.append(deadline) } })
+            sleep: { deadline in
+                let gate = self.lock.withLock { () -> AsyncGate? in
+                    self.sleepLog.append(deadline)
+                    return self.sleepGate
+                }
+                await gate?.wait()
+            })
     }
 }
 

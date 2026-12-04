@@ -9,7 +9,7 @@ import Observation
     /// The package path in `packageIdentity` form. A write that finds the package moved on its
     /// volume sets it (decision 0014).
     public internal(set) var url: URL
-    public internal(set) var transport: Transport = .idle
+    public internal(set) var transport: Transport = .idle { didSet { holdBuffers(transport: oldValue) } }
     public var session: Session { history.session }
     /// One more for each recorded edit, undo, and redo of the session.
     public var sessionRevision: Int { history.revision }
@@ -78,7 +78,7 @@ import Observation
     @ObservationIgnored var sleepAssertion: SleepAssertion?
     /// True while `startRecording` works off the main actor: every other entry point is busy.
     public internal(set) var isStarting = false {
-        didSet { if !isStarting { resumeStartWaits() } }
+        didSet { startingChanged(was: oldValue) }
     }
     /// The waits of `startsQueued()`, resumed when `isStarting` becomes false.
     @ObservationIgnored var startWaits: [CheckedContinuation<Void, Never>] = []
@@ -95,7 +95,7 @@ import Observation
     @ObservationIgnored var startCut: WaitCut?
     /// The writers of the pending take that did not finish by the stop deadline. Retry Finalize
     /// waits for them again. Each one still holds the package lock (decision 0012).
-    @ObservationIgnored var unfinishedWriters: [UnfinishedWriter] = []
+    @ObservationIgnored var unfinishedWriters: [UnfinishedWriter] = [] { didSet { holdBuffers(unfinished: oldValue) } }
     /// The live peaks and the head of the take (live take view), in `Studio+Live.swift`.
     @ObservationIgnored var live = LiveStore()
     /// One more for each take that begins. Two takes can have the same number.

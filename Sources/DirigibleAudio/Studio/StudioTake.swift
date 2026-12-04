@@ -144,6 +144,7 @@ extension Studio {
         let result = await serialized { () async -> Result<(take: Int, generation: Int, stop: UInt64?), StudioError> in
             defer { isStarting = false }
             environment.log.note(.take, "write-chain", ["ms": .since(queued)])
+            await settleBuffers()
             let playhead = await takePlayhead(stopped, playhead)
             let (started, free): (StartedTake, Int64)
             do throws(StudioError) {
@@ -330,6 +331,7 @@ extension Studio {
         await rawSweepsEnded()
         let error = await serialized { () async -> StudioError? in
             defer { isStarting = false }
+            await settleBuffers()
             let playhead = await takePlayhead(stopped, playhead)
             // After the route checks and before the save, as `beginRecording` (decision 0019).
             await exportEnd()?()

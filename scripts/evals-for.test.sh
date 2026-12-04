@@ -355,11 +355,12 @@ copy_refused 'a folder that holds files' "$tmp/t/full" 'holds files'
 [[ "$(cat "$tmp/t/full/marker" 2>/dev/null)" == keep ]] || fail 'a folder that holds files: the marker file changed'
 [[ ! -e "$tmp/copy.log" ]] || fail 'a refused copy wrote its log'
 
-# grade.py takes each Type from the Scenarios table of docs/workflow/evals.md of its tree, and
+# grade.py takes each Type from the Scenarios table of the evals.md copy in the eval folder, and
 # writes scores.tsv in the eval folder that the call names.
-mkdir -p "$tmp/g/scripts/eval" "$tmp/g/docs/workflow" "$tmp/g/run"
+mkdir -p "$tmp/g/scripts/eval" "$tmp/g/run"
 cp "$eval_dir/grade.py" "$tmp/g/scripts/eval/"
-printf '## Scenarios\n\n| ID | Type | Source | Question | Key points | Files | Old | New |\n|---|---|---|---|---|---|---|---|\n| E1 | retention | s | What does E1 ask? | (a) k | `a.md` | - | - |\n| E23 | policy | s | What does E23 ask? | (a) k | `a.md` | - | - |\n| H1 | retention | s | What does H1 ask? | (a) k | `a.md` | - | - |\n' > "$tmp/g/docs/workflow/evals.md"
+printf '## Scenarios\n\n| ID | Type | Source | Question | Key points | Files | Old | New |\n|---|---|---|---|---|---|---|---|\n| E1 | retention | s | What does E1 ask? | (a) k | `a.md` | - | - |\n| E23 | policy | s | What does E23 ask? | (a) k | `a.md` | - | - |\n| H1 | retention | s | What does H1 ask? | (a) k | `a.md` | - | - |\n' > "$tmp/g/evals.md"
+cp "$tmp/g/evals.md" "$tmp/g/run/evals.md"
 printf '## E1\n(a) k\n\n## E23\n(a) k\n' > "$tmp/g/run/keys.md"
 printf 'L1\tt\t1\tE1\tnew\t1\nL2\tt\t1\tE23\tnew\t1\n' > "$tmp/g/run/labels.tsv"
 printf '[{"label": "L1", "key": "(a)", "result": "PASS"}, {"label": "L2", "key": "(a)", "result": "PASS"}]\n' > "$tmp/g/res.json"
@@ -377,11 +378,27 @@ err="$(python3 "$tmp/g/scripts/eval/grade.py" packets "$tmp/g/run" t 1 1 2>&1 >/
 code=$?
 [[ $code -eq 2 && "$err" == *"tag t"* ]] || fail "grade.py packets with a used tag: exit $code: $err"
 [[ "$(shasum -a 256 "$tmp/g/run/scores.tsv" "$tmp/g/run/labels.tsv")" == "$before" ]] || fail 'grade.py with a used tag changed a file'
+# A row that the evals.md copy of the eval folder has is scored, also when the tree of the script
+# lacks it. A folder with no evals.md copy exits 2, and the message names the file.
+mkdir -p "$tmp/g/e99" "$tmp/g/noev"
+printf '## Scenarios\n\n| ID | Type | Source | Question | Key points | Files | Old | New |\n|---|---|---|---|---|---|---|---|\n| E99 | policy | s | What does E99 ask? | (a) k | `a.md` | - | - |\n' > "$tmp/g/e99/evals.md"
+for d in e99 noev; do
+  printf '## E99\n(a) k\n\n' > "$tmp/g/$d/keys.md"
+  printf 'L1\tt\t1\tE99\tnew\t1\n' > "$tmp/g/$d/labels.tsv"
+done
+printf '[{"label": "L1", "key": "(a)", "result": "PASS"}]\n' > "$tmp/g/e99.json"
+err="$(python3 "$tmp/g/scripts/eval/grade.py" score "$tmp/g/e99" t "$tmp/g/e99.json" 2>&1 >/dev/null)"
+code=$?
+[[ $code -eq 0 && "$(tail -n 1 "$tmp/g/e99/scores.tsv" 2>/dev/null | cut -f2,3)" == $'E99\tpolicy' ]] || fail "grade.py score of a row that only the evals.md copy has: exit $code: $err"
+err="$(python3 "$tmp/g/scripts/eval/grade.py" score "$tmp/g/noev" t "$tmp/g/e99.json" 2>&1 >/dev/null)"
+code=$?
+[[ $code -eq 2 && "$err" == *"no evals.md in $tmp/g/noev"* && ! -e "$tmp/g/noev/scores.tsv" ]] || fail "grade.py score with no evals.md copy: exit $code: $err"
 
 # An UNASKED object (a scenario and a key, no label) goes to unasked.tsv with its reason, and the
 # rows of scores.tsv stay as measured: a key point that is not PASS is in missing. An UNASKED
 # result on a label object is a FAIL of that key. A tag with no UNASKED object writes no unasked.tsv.
 mkdir -p "$tmp/u"
+cp "$tmp/g/evals.md" "$tmp/u/evals.md"
 printf '## E1\n(a) ka (b) kb\n\n' > "$tmp/u/keys.md"
 printf 'L1\tt\t1\tE1\tnew\t1\nL2\tt\t1\tE1\tnew\t2\n' > "$tmp/u/labels.tsv"
 printf '[{"scenario": "E1", "key": "(b)", "result": "UNASKED", "reason": "the\\nquestion does not ask kb"}, {"label": "L1", "key": "(a)", "result": "PASS"}, {"label": "L1", "key": "(b)", "result": "FAIL"}, {"label": "L2", "key": "(a)", "result": "PASS"}, {"label": "L2", "key": "(b)", "result": "UNASKED"}]\n' > "$tmp/u/res.json"
@@ -396,6 +413,7 @@ python3 "$tmp/g/scripts/eval/grade.py" score "$tmp/u" t "$tmp/u/res.json" > /dev
 clause_case() { # <name> <results.json text>; sets $err
   local code
   mkdir -p "$tmp/uc/$1"
+  cp "$tmp/g/evals.md" "$tmp/uc/$1/evals.md"
   printf '## E1\n(a) ka (b) kb because of x\n\n' > "$tmp/uc/$1/keys.md"
   printf 'L1\tt\t1\tE1\tnew\t1\n' > "$tmp/uc/$1/labels.tsv"
   printf '%s\n' "$2" > "$tmp/uc/$1/res.json"
@@ -423,6 +441,7 @@ packets_case() {
   local dir="$tmp/p/$1"
   shift
   mkdir -p "$dir"
+  cp "$tmp/g/evals.md" "$dir/evals.md"
   printf '## E1\n(a) k\n\n## H1\n(a) k\n' > "$dir/keys.md"
   local specs=() n=0 report
   for report in "$@"; do
@@ -706,7 +725,8 @@ grep -qF "$q/docs-a" "$q/answer/prompt-a-1.md" 2>/dev/null && grep -qF "$q/answe
 # line to $FAKE_LOG for each call. FAKE_MODE is exit1:<s-r>, nofile:<s-r>, or badjson:<s-r> for
 # the answer session of one set and run, or agent_error. FAKE_GRADE=FAIL makes the grader fail each
 # key point. FAKE_DROP=<ID> leaves that ID out of each answer. FAKE_SLEEP=<seconds> makes each other
-# call sleep. FAKE_EVAL is the eval folder: the log says if keys.md exists at the time of a call.
+# call sleep. FAKE_EVAL is the eval folder: the log says if keys.md and evals.md exist at the time
+# of a call.
 real_run_sh="$eval_dir/run.sh"
 # The runner works in a small repo of its own: make test-hooks runs this test in a tree with no
 # docs/ folder, and the cases need Scenarios rows with known keys.
@@ -768,7 +788,8 @@ entry = {"kind": kind, "cwd": os.path.realpath(os.getcwd()), "argv": ["<prompt>"
          "claude_tmp": os.environ.get("CLAUDE_CODE_TMPDIR", ""), "tmp": os.environ.get("TMPDIR", ""),
          "allowed": allowed, "files": files, "safe": "--safe-mode" in args,
          "settings": args[args.index("--settings") + 1] if "--settings" in args else "",
-         "keys_seen": os.path.exists(ev + "/keys.md") or os.path.exists(ev + "/agent/keys.md")}
+         "keys_seen": os.path.exists(ev + "/keys.md") or os.path.exists(ev + "/agent/keys.md"),
+         "evals_seen": os.path.exists(ev + "/evals.md")}
 if kind == "agent":
     entry["prompt"] = prompt
 with open(os.environ["FAKE_LOG"], "a") as f:
@@ -911,6 +932,52 @@ for line in open(sys.argv[1]):
   git -C "$rt" rev-parse HEAD~1 > "$e_c/logs/build-b.commit"
   RUNS=1 runner "$e_c" HEAD HEAD~1 E2 t3
   [[ $code -eq 0 ]] || fail "run.sh, a second eval folder at another new commit: exit $code: $out"
+
+  # The Scenarios table, the questions, and keys.md come from docs/workflow/evals.md at the new
+  # commit, not from the work tree. A side commit adds row E7 and changes the E2 key; the work tree
+  # stays at HEAD. The copy in the eval folder is the file of the new commit, written after the
+  # answer sessions.
+  side_row='| E7 | retention | s | What does the side commit ask of E7? | (a) The side key of E7. | `AGENTS.md` | - | - |'
+  g_rt switch -q -c side
+  sed -i.bak -e 's/^\(| E2 .*\)| (a) Only the hooks run\..*| `AGENTS.md` |/\1| (a) Only the side hooks run. | `AGENTS.md` |/' "$rt/docs/workflow/evals.md"
+  rm "$rt/docs/workflow/evals.md.bak"
+  printf '%s\n' "$side_row" >> "$rt/docs/workflow/evals.md"
+  g_rt commit -q -am side
+  side="$(git -C "$rt" rev-parse HEAD)"
+  g_rt switch -q main
+  e="$(eval_env side)"
+  printf '%s\n' "$side" > "$e/logs/build-b.commit"
+  RUNS=1 runner "$e" HEAD "$side" E2,E7 t1
+  [[ $code -eq 0 ]] || fail "run.sh with a new commit that has row E7: exit $code: $out"
+  [[ "$(awk '$0 == "## E2" { getline; print }' "$e/keys.md" 2>/dev/null)" == '(a) Only the side hooks run.' \
+    && "$(awk '$0 == "## E7" { getline; print }' "$e/keys.md" 2>/dev/null)" == '(a) The side key of E7.' ]] \
+    || fail "run.sh with a new commit: keys.md is not of the new commit: $(cat "$e/keys.md" 2>&1)"
+  grep -qF 'What does the side commit ask of E7?' "$e/answer-t1/questions-b-1.txt" 2>/dev/null \
+    || fail "run.sh with a new commit: questions-b-1.txt does not ask the E7 question: $(cat "$e/answer-t1/questions-b-1.txt" 2>&1)"
+  cmp -s "$e/evals.md" <(git -C "$rt" show "$side:docs/workflow/evals.md") \
+    || fail 'run.sh: the evals.md copy of the eval folder is not the file of the new commit'
+  [[ "$(calls '"kind": "answer".*"evals_seen": false')" -eq 2 && "$(calls '"kind": "answer".*"evals_seen": true')" -eq 0 ]] \
+    || fail "run.sh: an answer session saw evals.md or the log has no evals_seen: $(cat "$tmp/fake.log")"
+  # An uncommitted change of a key in the work tree does not reach keys.md.
+  cp "$rt/docs/workflow/evals.md" "$tmp/evals.md.keep"
+  sed -i.bak 's/(a) Only the hooks run\./(a) Only the work tree hooks run./' "$rt/docs/workflow/evals.md"
+  rm "$rt/docs/workflow/evals.md.bak"
+  e="$(eval_env worktree-key)"
+  RUNS=1 runner "$e" HEAD HEAD E2 t1
+  cp "$tmp/evals.md.keep" "$rt/docs/workflow/evals.md"
+  [[ $code -eq 0 && "$(awk '$0 == "## E2" { getline; print }' "$e/keys.md" 2>/dev/null)" == '(a) Only the hooks run. (b)'* ]] \
+    || fail "run.sh with a changed work tree key: exit $code, keys.md [$(cat "$e/keys.md" 2>&1)]: $out"
+  # A new commit with no docs/workflow/evals.md exits 2 before any session.
+  g_rt switch -q -c noevals
+  g_rt rm -q docs/workflow/evals.md
+  g_rt commit -q -m noevals
+  noevals="$(git -C "$rt" rev-parse HEAD)"
+  g_rt switch -q main
+  e="$(eval_env noevals)"
+  printf '%s\n' "$noevals" > "$e/logs/build-b.commit"
+  RUNS=1 runner "$e" HEAD "$noevals" E2 t1
+  [[ $code -eq 2 && "$out" == *'no docs/workflow/evals.md at the new commit'* && ! -s "$tmp/fake.log" && ! -e "$e/evals.md" ]] \
+    || fail "run.sh with a new commit that has no evals.md: exit $code: $out"
 
   [[ ! -e "$e/.run-lock" ]] || fail 'run.sh: the lock of the eval folder stays after a call'
   # An ID that no grader scored stops the call before a verdict (exit 3, the packets log named).
@@ -1072,6 +1139,7 @@ for line in open(sys.argv[2]):
   [[ "$(tail -n +2 "$e/agent/scores.tsv" 2>/dev/null | cut -f2 | uniq -c)" == '   3 E41' && "$(grep -c '^t3	E41' <<<"$out")" -eq 3 ]] || fail "run.sh agent row: not 3 score rows of E41: $out"
   [[ ! -e "$e/scores.tsv" ]] || fail 'run.sh agent row: the doc scores.tsv exists'
   ! grep -qE 'of [0-9]+ runs|In each run' "$e/agent/keys.md" || fail "run.sh agent row: agent/keys.md holds a run count: $(cat "$e/agent/keys.md")"
+  cmp -s "$e/agent/evals.md" <(git -C "$rt" show HEAD:docs/workflow/evals.md) || fail 'run.sh agent row: agent/evals.md is not the file of the new commit'
   while IFS= read -r wd; do [[ ! -e "$wd" ]] || fail "run.sh agent row: run folder $wd is not removed"; done < <(python3 -I -c 'import json, sys; [print(json.loads(l)["cwd"]) for l in open(sys.argv[1])]' "$tmp/fake.log")
   e="$(eval_env agent-error)"
   FAKE_MODE=agent_error runner "$e" HEAD HEAD E41 t3

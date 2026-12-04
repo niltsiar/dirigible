@@ -6,7 +6,8 @@
 # (no CLAUDE.md of the operator, no skill, no hook). An agent session needs the skills and the
 # CLAUDE.md of its docs copy: it excludes only the global CLAUDE.md, with claudeMdExcludes.
 # An answer session reads its docs copy and its question file, and writes its answer file; a grader
-# reads its packet and writes its result file. keys.md comes after the answer sessions.
+# reads its packet and writes its result file. keys.md and the evals.md copy (it holds the keys) come
+# after the answer sessions: the copy is the file of the new commit, in the eval folder.
 # Usage: scripts/eval/run.sh <eval folder> <old commit> <new commit> <ID,ID,...> <tag> [--holdout-keys <keys.md>]...
 #   The eval folder is under .scratchpads/ or $TMPDIR. Set a is the old commit, set b the new one.
 #   Each docs copy has a stamp logs/build-<set>.commit. A copy is not built again when its log ends
@@ -14,11 +15,12 @@
 #   Each tag has its answers in <eval folder>/answer-<tag>/. A folder with a file exits 2.
 #   Another eval* folder of the same run folder with scored b rows of an asked ID at the same new
 #   commit exits 2: run again in that folder with a new tag, so the rows of a scenario stay together.
-#   keys.md is the Key points cells of the Scenarios table. A holdout row has its key in the first
-#   --holdout-keys file that has a "## <ID>" line, followed by one line of the key points. With no
-#   such file, the key comes from the newest run folder (by name) of the scratch root whose eval*
-#   folder, the last by name first, has a keys.md with that line; the runner prints its path. Two
-#   runs of one day sort by slug, and eval-10 sorts before eval-2, so an older key can win.
+#   keys.md is the Key points cells of the Scenarios table of evals.md at the new commit. A holdout
+#   row has its key in the first --holdout-keys file that has a "## <ID>" line, followed by one
+#   line of the key points. With no such file, the key comes from the newest run folder (by name)
+#   of the scratch root whose eval* folder, the last by name first, has a keys.md with that line;
+#   the runner prints its path. Two runs of one day sort by slug, and eval-10 sorts before eval-2,
+#   so an older key can win.
 #   A row of type agent that has a quoted prompt and no task in agent-tasks.sh (E41) runs RUNS
 #   sessions of ANSWER_MODEL, each in a copy of set b under /private/tmp. The same grader scores
 #   them in <eval folder>/agent/. The runner prints the score rows; the pass rule of the row is
@@ -27,11 +29,12 @@
 #   other IDs, prints one line "<ID>: ..." with the scripts/eval/agent-tasks.sh call of the row,
 #   and exits 4. The lead runs that call as deliver Phase 7 says.
 # Env: RUNS (3), ANSWER_MODEL (sonnet), GRADER_MODEL (opus).
-work="" lock="" agent_work=()
+work="" lock="" evals_tmp="" agent_work=()
 cleanup() {
     local d
     [[ -z $lock ]] || rm -rf "$lock"
     [[ -z $work ]] || rm -rf "$work"
+    [[ -z $evals_tmp ]] || rm -rf "$evals_tmp"
     for d in ${agent_work[@]+"${agent_work[@]}"}; do rm -rf "$d"; done
 }
 trap cleanup EXIT
@@ -46,7 +49,6 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
 repo="$(git -C "$here" rev-parse --show-toplevel)"
-evals_md="$repo/docs/workflow/evals.md"
 RUNS="${RUNS:-3}"
 ANSWER_MODEL="${ANSWER_MODEL:-sonnet}"
 GRADER_MODEL="${GRADER_MODEL:-opus}"
@@ -74,6 +76,11 @@ tag="${pos[4]}"
 [[ $tag =~ ^[A-Za-z0-9_-]+$ ]] || die 2 "the tag $tag has other characters than letters, digits, - and _"
 hash_a="$(git -C "$repo" rev-parse --verify --quiet "${pos[1]}^{commit}")" || die 2 "no commit ${pos[1]}"
 hash_b="$(git -C "$repo" rev-parse --verify --quiet "${pos[2]}^{commit}")" || die 2 "no commit ${pos[2]}"
+# The table, the questions, and the keys come from evals.md at the new commit, not from the work tree.
+evals_tmp="$(mktemp -d "${TMPDIR:-/tmp}/dirigible-evals-XXXXXX")"
+evals_md="$evals_tmp/evals.md"
+git -C "$repo" show "$hash_b:docs/workflow/evals.md" >"$evals_md" 2>/dev/null \
+    || die 2 "no docs/workflow/evals.md at the new commit $hash_b"
 
 # One line for each ID: ID, type, key points, quoted prompt of the question; the fields are
 # separated by the unit separator, so an empty field stays.
@@ -314,7 +321,8 @@ if [[ ${#doc_ids[@]} -gt 0 ]]; then
         done
     done
     await_sessions
-    # keys.md comes after the answer sessions: no answer session can read a key.
+    # keys.md and evals.md come after the answer sessions: no answer session can read a key.
+    cp "$evals_md" "$eval_dir/evals.md"
     : >"$eval_dir/keys.md"
     for i in "${!doc_ids[@]}"; do printf '## %s\n%s\n\n' "${doc_ids[i]}" "${doc_keys[i]}" >>"$eval_dir/keys.md"; done
     specs=()
@@ -354,6 +362,7 @@ print(json.dumps({"claudeMdExcludes": [os.path.join(os.environ.get("CLAUDE_CONFI
     done
     await_sessions
     printf '## %s\n%s\n' "$agent_id" "$agent_key" >"$ag/keys.md"
+    cp "$evals_md" "$ag/evals.md"
     specs=()
     for ((r = 1; r <= RUNS; r++)); do
         cp "$eval_dir/logs/$tag-agent-$r.out" "$ans/run-$r.json"

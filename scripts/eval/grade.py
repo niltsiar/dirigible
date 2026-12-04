@@ -22,7 +22,10 @@ score:   grade.py score <eval> <tag> <result.json> ...
   cell of the Scenarios table of docs/workflow/evals.md in the tree of this script.
   An object {"scenario", "key", "result": "UNASKED", "reason"} says that the question of the
   scenario asks no clause of that key point. It adds a row (tag, scenario, key,
-  reason) to unasked.tsv. It changes no row of scores.tsv.
+  reason) to unasked.tsv. It changes no row of scores.tsv. An object that also has a
+  "clause" says that the question does not ask that clause of the key point. Its row has the
+  clause as a fifth field. The clause must be in the text of the key point, with each
+  whitespace run read as one space; else stderr names it and the object adds no row.
 verdict: grade.py verdict <eval> <old set> <new set>
   Reads scores.tsv of all tags and counts passes and runs per scenario and set. A set
   with no row exits 2. A tag whose two sets hold different scenarios exits 2 (so each
@@ -52,8 +55,9 @@ verdict: grade.py verdict <eval> <old set> <new set>
   The last line is verdict: PASS (exit 0), verdict: FAIL (exit 1), or verdict: RERUN DUE (exit 1,
   when rerun due lines are the only fails).
   unasked.tsv (from score) makes a second count. A row passes in it when its missing keys are
-  all unasked keys of its tag and scenario. unasked <ID> (<key>) lists the keys after the lines
-  of the scenario. A clause of the retention sum, below, or policy that fails on the first count
+  all unasked keys of its tag and scenario, and a clause row counts as its key. unasked <ID> (<key>)
+  lists the keys after the lines of the scenario, with : <clause> for each clause row, one line
+  for each clause. A clause of the retention sum, below, or policy that fails on the first count
   and passes on the second prints unasked fail <ID>: fix the question or the key (retention
   for the sum), and does not fail the verdict. The second count holds for a tag and scenario
   only while more than half of its key points are asked. With half or more unasked, the base
@@ -168,7 +172,8 @@ def score(tag, results):
     for path in results:
         for row in json.load(open(path, encoding="utf-8")):
             if "scenario" in row and row["result"].strip().upper() == "UNASKED":
-                unasked[(row["scenario"], row["key"].strip("() "))] = " ".join(row.get("reason", "").split())
+                clause = " ".join(str(row.get("clause") or "").split())
+                unasked[(row["scenario"], row["key"].strip("() "), clause)] = " ".join(row.get("reason", "").split())
             else:
                 got[(row["label"], row["key"].strip("() "))] = row["result"].strip().upper()
     rows = []
@@ -192,21 +197,28 @@ def score(tag, results):
     for r in rows:
         print("\t".join(r))
     scenarios = {r[1] for r in rows}
-    held = {(sid, key): reason for (sid, key), reason in sorted(unasked.items()) if sid in scenarios and key in k[sid]}
-    for sid, key in sorted(set(unasked) - set(held)):
+    held = {m: reason for m, reason in sorted(unasked.items()) if m[0] in scenarios and m[1] in k[m[0]]}
+    for sid, key in sorted({m[:2] for m in unasked.keys() - held.keys()}):
         print(f"grade.py: UNASKED for {sid} ({key}) is not a key point of tag {tag}; it is dropped", file=sys.stderr)
+    for sid, key, clause in list(held):
+        if clause and clause not in " ".join(k[sid][key].split()):
+            print(f"grade.py: the UNASKED clause for {sid} ({key}) is not in the key point; it is dropped", file=sys.stderr)
+            del held[(sid, key, clause)]
     if held:
         with open(os.path.join(EVAL, "unasked.tsv"), "a", encoding="utf-8") as f:
-            f.writelines(f"{tag}\t{sid}\t({key})\t{reason}\n" for (sid, key), reason in held.items())
+            f.writelines(
+                "\t".join((tag, sid, f"({key})", reason) + ((clause,) if clause else ())) + "\n"
+                for (sid, key, clause), reason in held.items()
+            )
 
 
-def unasked_keys():
-    """(tag, scenario) -> the key letters that unasked.tsv holds."""
+def unasked_marks():
+    """(tag, scenario) -> the (key letter, clause) pairs that unasked.tsv holds; the clause is "" for a whole key."""
     path, out = os.path.join(EVAL, "unasked.tsv"), {}
     if os.path.exists(path):
         for line in open(path, encoding="utf-8"):
-            tag, sid, key = line.split("\t")[:3]
-            out.setdefault((tag, sid), set()).add(key.strip("() "))
+            fields = line.rstrip("\n").split("\t")
+            out.setdefault((fields[0], fields[1]), set()).add((fields[2].strip("() "), fields[4] if len(fields) > 4 else ""))
     return out
 
 
@@ -234,7 +246,8 @@ def verdict(old, new):
             sys.exit(2)
     # The second count drops the unasked keys of a tag and scenario, only while more than half of
     # its key points are asked. The other tags and scenarios keep the base count.
-    unasked = unasked_keys()
+    marks = unasked_marks()
+    unasked = {ts: {key for key, _ in pairs} for ts, pairs in marks.items()}
     total = {sid: len(points) for sid, points in keys().items()} if unasked else {}
     drops = {ts: u for ts, u in unasked.items() if ts[1] in total and 2 * len(u) < total[ts[1]]}
     passes, passes2, runs, typ, out_of_reach, listed, majority = {}, {}, {}, {}, {}, {}, set()
@@ -247,7 +260,7 @@ def verdict(old, new):
             passes[(sid, set_name)] = passes.get((sid, set_name), 0) + (result == "PASS")
             second = result == "PASS" or bool(keys_missing) and keys_missing <= drops.get((tag, sid), set())
             passes2[(sid, set_name)] = passes2.get((sid, set_name), 0) + second
-            listed.setdefault(sid, set()).update(unasked.get((tag, sid), set()))
+            listed.setdefault(sid, set()).update(marks.get((tag, sid), set()))
             if (tag, sid) in unasked and (tag, sid) not in drops and sid in total:
                 majority.add(sid)
     ok = True
@@ -320,8 +333,8 @@ def verdict(old, new):
                 reruns.append(line)
         for key in sorted(out_of_reach[s]):
             print(f"out of reach {s} ({key})")
-        for key in sorted(listed.get(s, ())):
-            print(f"unasked {s} ({key})")
+        for key, clause in sorted(listed.get(s, ())):
+            print(f"unasked {s} ({key})" + (f": {clause}" if clause else ""))
         if s in majority:
             print(f"unasked majority {s}: {fix}")
         if unasked_fail:

@@ -198,6 +198,8 @@
 # and is not a read.
 # scripts/with-lock.test.sh tests it.
 set -uo pipefail
+# Each start saves stderr with 19>&2, which fails on a closed fd 2 and skips the command.
+: >&2 || exec 2>/dev/null
 [[ $# -ge 1 ]] || { echo "usage: scripts/with-lock.sh <command> [<argument>...]" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 [[ -f "$here/lock-words.sh" ]] || { echo "with-lock: $here/lock-words.sh is missing; scripts/with-lock.sh needs scripts/lock-words.sh beside it" >&2; exit 2; }

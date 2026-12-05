@@ -10,8 +10,12 @@
 #   that is not empty, none, or -, or the targets have test-slow or test-dmg. Repeated: a
 #   `check-changed:` line on a clean tree with the commit and the targets of an earlier line. With
 #   no logs/ folder, the checks and benches lines say so, not zero.
-# - benches: the logs/ files with a `bench:` or `scripts/bench.sh` line; the pairs sets (folders
-#   with a load.txt); repeated: a `bench:` line on a clean tree with an earlier commit and filter.
+# - benches: the logs/ files with a `scripts/bench.sh` line or a `bench: commit <hash>` line whose
+#   commit `git cat-file -e` finds in the repo of the run folder (a test log holds fixture bench
+#   lines); the pairs sets (folders with a load.txt); repeated: a `bench: commit` line of such a
+#   commit, or of a log with a `scripts/bench.sh` line, on a clean tree with an earlier commit and
+#   filter. A log with no bench.sh call counts its bench line only while its commit is a repo
+#   object, so a replay after git prunes a rebased run commit undercounts that log.
 # - controls: the logs at the top of controls/.
 # - late on-screen: the phase 7 rows whose result starts with NOT VERIFIED (after an optional
 #   criterion ID, as for friction) and that say "on screen" or "on-screen".
@@ -90,6 +94,15 @@ done < <(awk -F'\t' '$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/ {
     } END { if (p != "") print p, f, e }' "$run/decisions.tsv")
 
 checks=0 filtered=0 push=0 benches=0
+# A test log holds fixture bench lines of temporary repos: a bench line counts only for a commit
+# of this repo, or in a log with the bench.sh call.
+real=" "
+for sha in $(cat "$run"/logs/* 2>/dev/null | LC_ALL=C sed -n -E 's/^bench: commit ([0-9a-f]{7,64}) .*/\1/p' | sort -u); do
+    ! git -C "$run" cat-file -e "$sha^{commit}" 2>/dev/null || real+="$sha "
+done
+# real_bench <1 for each commit line>: the bench: commit lines of stdin that count.
+real_bench() { awk -v real="$real" -v all="$1" '$1 == "bench:" && $2 == "commit" && (all || index(real, " " $3 " "))'; }
+bench_lines=""
 for f in "$run"/logs/*; do
     [[ -f "$f" ]] || continue
     if grep -qE '^(check-changed: commit |targets: |stamp: delta )' "$f"; then
@@ -100,12 +113,16 @@ for f in "$run"/logs/*; do
             push=$((push + 1))
         fi
     fi
-    grep -qE '^(bench: |scripts/bench\.sh )' "$f" && benches=$((benches + 1))
+    all=0
+    grep -qE '^scripts/bench\.sh ' "$f" && all=1
+    lines="$(real_bench "$all" < "$f")"
+    [[ $all == 1 || -n "$lines" ]] && benches=$((benches + 1))
+    [[ -z "$lines" ]] || bench_lines+="$lines"$'\n'
 done
 # The repeats: the lines on a clean tree whose commit and targets (or filter) came before.
 repeats() { awk -v kind="$1" '$1 == kind ":" && $5 == "clean" { $5 = ""; if (seen[$0]++) n++ } END { print n + 0 }'; }
 check_repeats="$(cat "$run"/logs/* 2>/dev/null | repeats check-changed || true)"
-bench_repeats="$(cat "$run"/logs/* 2>/dev/null | repeats bench || true)"
+bench_repeats="$(printf '%s' "$bench_lines" | repeats bench || true)"
 pairs="$(find "$run" -maxdepth 3 -name load.txt -type f | wc -l | tr -d ' ')"
 if [[ -d "$run/logs" ]]; then
     echo "checks: $checks logs, $filtered filtered, $push push checks, $check_repeats repeated (same commit and targets)"

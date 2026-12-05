@@ -20,9 +20,17 @@ import Testing
 
     init() throws { folder = try TemporaryFolder() }
 
-    func lanes() async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView) {
+    /// Marker m1 at x 200 (frame 102,400) for the flag drags of the ruler.
+    static let flag = Marker(id: "m1", name: "Intro", position: 102_400, kind: .marker)
+    /// A flag drag from x 201 to x 298 puts the flag at x 297, 3 pt from the playhead.
+    static let rawFlag = Frames(102_400 + 97 * 512)
+
+    func lanes(markers: [Marker] = []) async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView) {
         let (model, studio) = try await timelineModel(
             try await timelinePackage(in: folder.url, tracks: 2, seconds: 20), app: app)
+        for marker in markers {
+            try studio.edit(ripple: false) { s throws(SessionError) in try s.setMarker(marker) }
+        }
         let (window, view) = standaloneLanes(model, studio)
         await studio.perform(.seek(.frame(Self.target)))
         await Task { @MainActor in }.value
@@ -50,6 +58,88 @@ import Testing
     }
 
     func start(_ view: TimelineScrollView) -> Frames? { view.lanes.inputs?.session.clip("c1")?.clip.start }
+
+    func ruler(_ type: NSEvent.EventType, _ x: Double, in view: TimelineScrollView, _ flags: NSEvent.ModifierFlags = [])
+        throws
+    {
+        let made = try rulerMouse(type, x, 10, in: view, flags: flags)
+        switch type {
+        case .leftMouseDown: view.ruler.mouseDown(with: made)
+        case .leftMouseDragged: view.ruler.mouseDragged(with: made)
+        default: view.ruler.mouseUp(with: made)
+        }
+    }
+
+    func flagPosition(_ view: TimelineScrollView) -> Frames? { view.lanes.inputs?.session.markers["m1"]?.position }
+
+    /// C9 (a): Command in the flags of the ruler mouse-down turns snap off with no flags change
+    /// before it, and a drag event without Command snaps again.
+    @Test func commandAtARulerPressTurnsSnapOff() async throws {
+        let (model, _, _, view) = try await lanes(markers: [Self.flag])
+        try ruler(.leftMouseDown, 201, in: view, .command)
+        try ruler(.leftMouseDragged, 298, in: view, .command)
+        #expect(flagPosition(view) == Self.rawFlag && view.lanes.guide.isHidden, "Command at the press")
+        try ruler(.leftMouseDragged, 298, in: view)
+        #expect(flagPosition(view) == Self.target && !view.lanes.guide.isHidden, "a drag event with no Command")
+        try ruler(.leftMouseUp, 298, in: view)
+        await model.close()
+    }
+
+    /// C9 (b): a Command key change during a flag drag, with no mouse move, sends the drag again.
+    @Test func commandDuringAFlagDragTurnsSnapOff() async throws {
+        let (model, _, window, view) = try await lanes(markers: [Self.flag])
+        try ruler(.leftMouseDown, 201, in: view)
+        try ruler(.leftMouseDragged, 298, in: view)
+        #expect(flagPosition(view) == Self.target)
+        try flags(.command, in: view, window)
+        #expect(flagPosition(view) == Self.rawFlag && view.lanes.guide.isHidden, "a Command key-down")
+        try flags([], in: view, window)
+        #expect(flagPosition(view) == Self.target && !view.lanes.guide.isHidden, "a Command key-up")
+        try ruler(.leftMouseUp, 298, in: view)
+        await model.close()
+    }
+
+    /// C8: the guide shows over the lanes at the target of the flag, and 3 drag events on one
+    /// target play the haptic once.
+    @Test func aFlagDragShowsTheGuideAndOneHaptic() async throws {
+        let (model, _, _, view) = try await lanes(markers: [Self.flag])
+        var plays = 0
+        view.lanes.guide.feedback = { plays += 1 }
+        try ruler(.leftMouseDown, 201, in: view)
+        for x in [298.0, 299, 300] { try ruler(.leftMouseDragged, x, in: view) }
+        #expect(flagPosition(view) == Self.target && !view.lanes.guide.isHidden && view.lanes.guide.position.x == 300)
+        #expect(plays == 1)
+        try ruler(.leftMouseUp, 300, in: view)
+        #expect(view.lanes.guide.isHidden)
+        await model.close()
+    }
+
+    /// C9 (c): Command at the press of a ruler range drag in the time area keeps the pointer end raw.
+    /// The end at x 1872 is 3 pt from the end of c1 at x 1875.
+    @Test func commandAtARulerPressTurnsSnapOffForARangeDrag() async throws {
+        let (model, _, _, view) = try await lanes()
+        try ruler(.leftMouseDown, 1000, in: view, .command)
+        try ruler(.leftMouseDragged, 1872, in: view, .command)
+        #expect(model.timeline.selection.marks?.outPoint == Frames(1872 * 512) && view.lanes.guide.isHidden)
+        try ruler(.leftMouseDragged, 1872, in: view)
+        #expect(model.timeline.selection.marks?.outPoint == Frames(1875 * 512) && !view.lanes.guide.isHidden)
+        try ruler(.leftMouseUp, 1872, in: view)
+        await model.close()
+    }
+
+    /// C9 (d): the Command of a ruler press does not stay. After the mouse-up, a Command release
+    /// that no lane sees, and a lane move with no Command still snaps.
+    @Test func aCommandReleaseAfterARulerDragLetsALaneDragSnap() async throws {
+        let (model, _, _, view) = try await lanes(markers: [Self.flag])
+        try ruler(.leftMouseDown, 201, in: view, .command)
+        try ruler(.leftMouseDragged, 501, in: view, .command)
+        try ruler(.leftMouseUp, 501, in: view, .command)
+        try event(.leftMouseDown, 100, in: view)
+        try event(.leftMouseDragged, 397, in: view)
+        #expect(start(view) == Self.target && !view.lanes.guide.isHidden)
+        try event(.leftMouseUp, 397, in: view)
+        await model.close()
+    }
 
     /// C7 (b) and (c): Command at a drag event, and a Command key change with no mouse move.
     @Test func commandDuringADragTurnsSnapOff() async throws {

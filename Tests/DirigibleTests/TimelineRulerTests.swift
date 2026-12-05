@@ -135,6 +135,22 @@ import Testing
         await model.close()
     }
 
+    /// Snap-to-grid C3: the ticks of the ruler are the lines of `TimeGrid` in view, also at a
+    /// frames per point that is not whole.
+    @Test(arguments: [480.0, 517.3]) func ticksAreTheGridLines(framesPerPoint: Double) async throws {
+        let (model, _, window, view) = try await lanes()
+        view.navigate(.zoomTo(Zoom(scale: TimelineScale(framesPerPoint: framesPerPoint), origin: 0), stroke: .changed))
+        drawNow(window)
+        let inputs = try #require(view.ruler.inputs)
+        try #require(inputs.geometry.scale.framesPerPoint == framesPerPoint)
+        let grid = TimeGrid(scale: inputs.geometry.scale, rate: inputs.rate)
+        let last = Frames(Int(Double(view.shown.maxX) * framesPerPoint))
+        let lines = grid.lines(in: .zero...last).map { inputs.geometry.x(of: $0) }
+        #expect(lines.count >= 10 && view.ruler.drawnTicks == lines)
+        window.close()
+        await model.close()
+    }
+
     /// The user report of timeline-scroll Q5: on screen, a horizontal scroll shows nothing of the
     /// time ruler over the track headers. AppKit scrolls the ruler by a copy of its pixels, so the
     /// ticks and labels over the lanes moved over the headers. `cacheDisplay` draws the ruler anew,

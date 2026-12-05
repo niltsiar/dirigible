@@ -63,14 +63,31 @@ public struct TakeResult: Hashable, Sendable {
     /// The armed tracks with a gap, each with the cause of its first gap.
     public let gaps: [TrackID: Gap]
     /// The armed tracks whose device dropped frames, each with the count.
-    public var droppedFrames: [TrackID: Int] = [:]
+    public var droppedFrames: [TrackID: Int]
     /// The armed app tracks that showed the silence warning and got no sound in the take, each
     /// with the app name (A9).
-    public var silent: [TrackID: String] = [:]
+    public var silent: [TrackID: String]
     /// The armed tracks of a pre-roll take whose first frame, less its input latency, came after
     /// H_T + 3 IO buffers of its device (decision 0070, **Late start**). A gap of the track is
     /// in `gaps` too.
-    public var lateStarts: Set<TrackID> = []
+    public var lateStarts: Set<TrackID>
+    /// The second copy of the take (decision 0082). Nil with no copy folder, and until the copy
+    /// wait of the stop ends.
+    public var secondCopy: SecondCopyOutcome?
+
+    /// `secondCopy` has no default, so each result names it.
+    init(
+        take: Int, end: TakeEnd, gaps: [TrackID: Gap], droppedFrames: [TrackID: Int] = [:],
+        silent: [TrackID: String] = [:], lateStarts: Set<TrackID> = [], secondCopy: SecondCopyOutcome?
+    ) {
+        self.take = take
+        self.end = end
+        self.gaps = gaps
+        self.droppedFrames = droppedFrames
+        self.silent = silent
+        self.lateStarts = lateStarts
+        self.secondCopy = secondCopy
+    }
 }
 
 /// A microphone access that is not granted. The library reads it and never requests it; the

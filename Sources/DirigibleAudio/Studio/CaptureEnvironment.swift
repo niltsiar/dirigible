@@ -25,6 +25,14 @@ struct CaptureEnvironment: Sendable {
     var startLimit = Duration.seconds(10)
     /// The limit of the writer waits of a stop, from the stop call, and of a Retry Finalize.
     var stopLimit = Duration.seconds(10)
+    /// The bound of the buffer of each second-copy writer: seconds of device frames, and sample
+    /// bytes (decision 0082).
+    var secondCopySeconds = 30.0
+    var secondCopyBytes = 134_217_728
+    /// Tests only: runs on the copy queue before each copy job.
+    var secondCopyGate: (@Sendable () -> Void)?
+    /// Tests only: an errno for a make step of the copy package, by step name.
+    var secondCopyFault: (@Sendable (String) -> Int32?)?
     /// The autosave write of a session into the package that the lock holds. Returns the package
     /// path that it wrote. Called off the main actor. It is async, so a test holds a write with an
     /// async wait and blocks no thread of the concurrency pool.

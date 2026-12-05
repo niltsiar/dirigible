@@ -90,6 +90,14 @@ final class SecondCopyWriter: @unchecked Sendable {
     /// Any thread: true after the copy queue ran `finish`.
     var finished: Bool { buffer.withLock { $0.finished } }
 
+    /// True when the copy queue ran `finish` by `deadline`. It polls, so it holds no thread.
+    func finished(by deadline: ContinuousClock.Instant) async -> Bool {
+        while !finished, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: min(.milliseconds(10), deadline - .now)) } catch { break }
+        }
+        return finished
+    }
+
     /// Any thread: the device frames of the kept writes that the copy has not written.
     var heldFrames: Int { buffer.withLock { $0.frames } }
 

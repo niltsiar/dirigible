@@ -5,6 +5,9 @@
 enum Report: Sendable {
     case state(take: Int, arm: Int, LiveTrack.State, status: Int32?)
     case levels(take: Int, arms: [Int: ArmLevel], latencyNanos: Int64, droppedFrames: Int)
+    /// A fact of the second-copy writer of the device `uid` (decision 0082). The reporter of the
+    /// take carries its generation.
+    case secondCopy(uid: String, SecondCopyReport)
 }
 
 /// The level of one arm in one drain. `peak` is the largest absolute sample and `rms` the largest

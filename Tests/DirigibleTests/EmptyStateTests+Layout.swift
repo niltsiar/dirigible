@@ -22,7 +22,7 @@ extension EmptyStateTests {
         let window = try #require(model.window)
         if let inspector { model.inspectorWidth = InspectorWidth(inspector) }
         if (inspector != nil) != model.showsInspector { model.toggleInspector() }
-        if banner { studio.lastTake = TakeResult(take: 1, end: .diskLow, gaps: [:]) }
+        if banner { studio.lastTake = TakeResult(take: 1, end: .diskLow, gaps: [:], secondCopy: nil) }
         window.setContentSize(NSSize(width: 1180, height: 560))
         await until("the window takes 1180 pt") {
             window.contentView?.layoutSubtreeIfNeeded()

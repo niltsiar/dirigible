@@ -58,7 +58,7 @@ struct StartRecordingTests {
             #expect(studio.lastTake == nil)
             try await studio.stopRecording()
             // Take 1 left its anchor, so the second take is number 2 (decision 0024 P10).
-            #expect(studio.lastTake == TakeResult(take: 2, end: first.end, gaps: first.gaps))
+            #expect(studio.lastTake == TakeResult(take: 2, end: first.end, gaps: first.gaps, secondCopy: nil))
         }
     }
 

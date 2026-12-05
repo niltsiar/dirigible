@@ -76,7 +76,7 @@ struct RecordTests {
         let result = try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(seconds))
         await input.wait()
 
-        #expect(result == TakeResult(take: 1, end: .requested, gaps: [:]))
+        #expect(result == TakeResult(take: 1, end: .requested, gaps: [:], secondCopy: nil))
         #expect(studio.lastTake == result)
         #expect(studio.transport == .idle)
         #expect(clipIDs(studio, "t1") == ["take1-1-1"])
@@ -177,7 +177,7 @@ struct RecordTests {
         let result = try await recorder.value
 
         #expect(watch.elapsed < .seconds(50), "returned after \(watch.elapsed) (wall \(watch.wall))")
-        #expect(result == TakeResult(take: 1, end: .requested, gaps: [:]))
+        #expect(result == TakeResult(take: 1, end: .requested, gaps: [:], secondCopy: nil))
         #expect(studio.transport == .idle)
         #expect(studio.pendingTake == nil)
     }
@@ -226,7 +226,7 @@ struct RecordTests {
 
         let gaps = Dictionary(
             uniqueKeysWithValues: failing.map { (TrackID($0 == "mic" ? "t1" : "t2"), TakeResult.Gap.deviceLost) })
-        #expect(result == TakeResult(take: 1, end: .requested, gaps: gaps))
+        #expect(result == TakeResult(take: 1, end: .requested, gaps: gaps, secondCopy: nil))
         #expect(clipIDs(studio, "t1") == (failing.contains("mic") ? [] : ["take1-1-1"]))
         #expect(clipIDs(studio, "t2") == (failing.contains("box") ? [] : ["take1-2-1"]))
     }

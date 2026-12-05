@@ -58,6 +58,8 @@ final class TimelineRuler: NSRulerView {
     /// The draws and the rect of the last draw, for the ruler guard of a page turn (live take G5).
     private(set) var draws = 0
     private(set) var drawnRect = NSRect.zero
+    /// The document x of each tick of the last draw, for the tests.
+    private(set) var drawnTicks: [Double] = []
     /// The outline draws of a lit flag, for the tests of the highlight.
     private(set) var highlightDraws = 0
     /// The head of the playhead, a layer over the times.
@@ -133,20 +135,20 @@ final class TimelineRuler: NSRulerView {
         NSRect(x: left, y: bounds.minY, width: max(0, bounds.maxX - left), height: bounds.height).clip()
         let points = inputs.geometry.scale.framesPerPoint
         let rate = Double(max(1, inputs.rate))
-        // A label every 80 pt or more.
-        let steps: [Double] = [0.1, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
-        let step = steps.first { $0 * rate / points >= 80 } ?? 7200
-        let first = (Double(visible.minX) * points / rate / step).rounded(.down) * step
-        var seconds = first
+        let grid = TimeGrid(scale: inputs.geometry.scale, rate: inputs.rate)
+        // A label starts 3 pt right of its tick, so the first tick is up to 80 pt left of the lanes.
+        let first = Frames(max(0, Int((Double(visible.minX) - 80) * points)))
+        drawnTicks = []
         NSColor.separatorColor.setFill()
-        while seconds * rate / points <= Double(visible.maxX) {
-            let at = x(of: seconds * rate / points)
+        for frame in grid.lines(in: first...Frames(Int(Double(visible.maxX) * points))) {
+            let tick = inputs.geometry.x(of: frame)
+            drawnTicks.append(tick)
+            let at = x(of: tick)
             NSRect(x: at, y: Self.thickness - 6, width: 1, height: 6).fill()
             let label = typeset(
-                rulerLabel(seconds, tenths: step < 1), color: .secondaryLabelColor,
+                rulerLabel(Double(frame.count) / rate, tenths: grid.step < 1000), color: .secondaryLabelColor,
                 font: .monospacedDigitSystemFont(ofSize: 10, weight: .regular))
             draw(label, at: NSPoint(x: at + 3, y: 2))
-            seconds += step
         }
         // The current marker draws last, so its label is on top.
         let markers = inputs.markers.values.sorted {
@@ -249,79 +251,6 @@ final class TimelineRuler: NSRulerView {
         path.close()
         color.setFill()
         path.fill()
-    }
-
-    // MARK: Mouse
-
-    private var timeline: TimelineScrollView? { scrollView as? TimelineScrollView }
-
-    /// The document x and the ruler y of an event.
-    private func place(_ event: NSEvent) -> Place? {
-        guard let timeline else { return nil }
-        let x = Double(timeline.lanes.convert(event.locationInWindow, from: nil).x)
-        return .ruler(x: x, y: Double(convert(event.locationInWindow, from: nil).y))
-    }
-
-    /// True for a place over the lanes in view. The part of the ruler over the track headers shows
-    /// no time, so a press or a menu there does nothing; a drag that started over the lanes goes on.
-    private func overLanes(_ place: Place) -> Bool {
-        guard case .ruler(let x, _) = place, let shown = timeline?.shown else { return false }
-        return x >= Double(shown.minX)
-    }
-
-    /// The lanes become the first responder, so Esc reaches the gesture also when a track name
-    /// field had the focus (plan gate 2 item 1). The typed text saves first, as at a lane
-    /// mouse-down, so a marker draft keeps its marker. A double-click on a flag shows the Marker
-    /// pane; the press still goes to the gesture, so a drag after it moves the flag (C9).
-    override func mouseDown(with event: NSEvent) {
-        guard let timeline, let place = place(event), overLanes(place) else { return }
-        window?.makeFirstResponder(timeline.lanes)
-        model?.commitDrafts()
-        // Before the press: the target is nil during a gesture.
-        var flag: MarkerID?
-        if event.clickCount == 2, case .ruler(let x, _) = place { flag = timeline.menuTarget(at: x)?.marker }
-        let flags = event.modifierFlags
-        timeline.mouse(.down(place, shift: flags.contains(.shift), command: flags.contains(.command)))
-        showCursor(event)
-        if let flag, let model {
-            model.timeline.marker = flag
-            model.showMarkerInfo()
-        }
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let place = place(event) else { return }
-        timeline?.mouse(.drag(place))
-        timeline?.dragPointer = (event.locationInWindow, ruler: true)
-        showCursor(event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard let place = place(event) else { return }
-        timeline?.mouse(.up(place))
-        showCursor(event)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard trackingAreas.isEmpty else { return }
-        addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-
-    override func mouseMoved(with event: NSEvent) { hoverCursor(event) }
-    override func cursorUpdate(with event: NSEvent) { hoverCursor(event) }
-
-    /// The arrow over the track headers, else the cursor of the gesture.
-    private func hoverCursor(_ event: NSEvent) {
-        guard let place = place(event), overLanes(place) else { return NSCursor.arrow.set() }
-        showCursor(event)
-    }
-
-    private func showCursor(_ event: NSEvent) {
-        guard let place = place(event), let kind = timeline?.cursor(at: place) else { return }
-        NSCursor.timeline(kind).set()
     }
 
     // MARK: Menu

@@ -1142,3 +1142,14 @@
 "banner.archive.damaged" = "Diese Dateien sind beschädigt (%@).";
 "subtitle.archived" = "Archiviert";
 "subtitle.archived.part" = "Teilweise archiviert, %lld von %lld Dateien sind FLAC";
+"secondCopy.setting" = "Zweite Kopie";
+"secondCopy.off" = "Aus";
+"secondCopy.choose" = "Ordner auswählen\U2026";
+"secondCopy.help" = "Jeder Take wird beim Aufnehmen auch in den gewählten Ordner kopiert.";
+"secondCopy.stopped" = "Die zweite Kopie wurde angehalten (%@). Der Take läuft weiter.";
+"secondCopy.incomplete" = "Die zweite Kopie von Take %1$lld ist unvollständig (%2$@).";
+"secondCopy.cause.notAvailable" = "Ordner nicht verfügbar";
+"secondCopy.cause.full" = "Datenträger voll";
+"secondCopy.cause.writeFailed" = "Schreibfehler des Datenträgers";
+"secondCopy.cause.tooSlow" = "Datenträger zu langsam";
+"secondCopy.cause.unfinished" = "Kopie nicht rechtzeitig fertig";

@@ -1142,3 +1142,14 @@
 "banner.archive.damaged" = "Estes ficheiros estão danificados (%@).";
 "subtitle.archived" = "Arquivada";
 "subtitle.archived.part" = "Arquivada em parte, %lld de %lld ficheiros são FLAC";
+"secondCopy.setting" = "Segunda cópia";
+"secondCopy.off" = "Desativada";
+"secondCopy.choose" = "Escolher pasta\U2026";
+"secondCopy.help" = "Cada excerto também é copiado para a pasta escolhida durante a gravação.";
+"secondCopy.stopped" = "A segunda cópia parou (%@). O excerto continua.";
+"secondCopy.incomplete" = "A segunda cópia do excerto %1$lld está incompleta (%2$@).";
+"secondCopy.cause.notAvailable" = "a pasta não está disponível";
+"secondCopy.cause.full" = "o disco está cheio";
+"secondCopy.cause.writeFailed" = "o disco deu um erro de escrita";
+"secondCopy.cause.tooSlow" = "o disco é demasiado lento";
+"secondCopy.cause.unfinished" = "a cópia não terminou a tempo";

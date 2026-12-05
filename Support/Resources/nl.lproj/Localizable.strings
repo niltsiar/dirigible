@@ -1142,3 +1142,14 @@
 "banner.archive.damaged" = "Deze bestanden zijn beschadigd (%@).";
 "subtitle.archived" = "Gearchiveerd";
 "subtitle.archived.part" = "Deels gearchiveerd, %lld van %lld bestanden zijn FLAC";
+"secondCopy.setting" = "Tweede kopie";
+"secondCopy.off" = "Uit";
+"secondCopy.choose" = "Kies map\U2026";
+"secondCopy.help" = "Elke take wordt tijdens het opnemen ook naar de gekozen map gekopieerd.";
+"secondCopy.stopped" = "De tweede kopie is gestopt (%@). De take gaat door.";
+"secondCopy.incomplete" = "De tweede kopie van take %1$lld is niet compleet (%2$@).";
+"secondCopy.cause.notAvailable" = "de map is niet beschikbaar";
+"secondCopy.cause.full" = "de schijf is vol";
+"secondCopy.cause.writeFailed" = "de schijf gaf een schrijffout";
+"secondCopy.cause.tooSlow" = "de schijf is te traag";
+"secondCopy.cause.unfinished" = "de kopie was niet op tijd klaar";

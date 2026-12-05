@@ -126,6 +126,7 @@ struct SettingsView: View {
             if let app {
                 Divider()
                 PreRollSettingsView(app: app)
+                SecondCopySettingsView(app: app)
                 WaveformRangeSettingsView(app: app)
                 Divider()
                 AgentSettingsView(app: app)

@@ -163,6 +163,7 @@ struct TakeBanner: View {
                         kind: .recording, text: L10n.takeRecording.format(take) + "  " + Self.elapsed(since: since))
                 }
             }
+            if let line = studio.secondCopyState?.bannerLine() { BannerRow(kind: .warning, text: line) }
         case .finalizing(let take):
             BannerRow(kind: .info, text: L10n.takeFinishing.format(take))
         case .placing(let segment):
@@ -293,9 +294,9 @@ struct TakeBanner: View {
 
 extension TakeResult {
     /// The rows of the take banner: a disk-low stop, then a row for each gap, each track that dropped
-    /// frames, and each track of a pre-roll take that started late. A clean end has no row: the clips
-    /// show on the timeline, and VoiceOver hears the end. `name` gives a track name and `text` the
-    /// value of a key.
+    /// frames, each track of a pre-roll take that started late, and an incomplete second copy. A clean
+    /// end has no row: the clips show on the timeline, and VoiceOver hears the end. `name` gives a track
+    /// name and `text` the value of a key.
     func bannerLines(name: (TrackID) -> String, text: (L10n) -> String = { $0.text }) -> [String] {
         func row(_ key: L10n, _ arguments: any CVarArg...) -> String {
             String(format: text(key), locale: .current, arguments: arguments)
@@ -308,7 +309,30 @@ extension TakeResult {
             lines.append(row(.takeDropped, name(track), frames))
         }
         for track in lateStarts.sorted() { lines.append(row(.takeLateStart, name(track))) }
+        if case .incomplete(_, let cause)? = secondCopy {
+            lines.append(row(.secondCopyIncomplete, take, text(cause.textKey)))
+        }
         return lines
+    }
+}
+
+extension SecondCopyCause {
+    var textKey: L10n {
+        switch self {
+        case .notAvailable: .secondCopyCauseNotAvailable
+        case .full: .secondCopyCauseFull
+        case .writeFailed: .secondCopyCauseWriteFailed
+        case .tooSlow: .secondCopyCauseTooSlow
+        case .unfinished: .secondCopyCauseUnfinished
+        }
+    }
+}
+
+extension SecondCopyState {
+    /// The line of the take banner while the second copy is stopped. A recording copy has no line.
+    func bannerLine(text: (L10n) -> String = { $0.text }) -> String? {
+        guard case .stopped(let cause) = self else { return nil }
+        return String(format: text(.secondCopyStopped), locale: .current, text(cause.textKey))
     }
 }
 

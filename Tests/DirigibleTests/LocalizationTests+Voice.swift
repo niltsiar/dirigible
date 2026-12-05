@@ -267,6 +267,7 @@ private let formLabelKeys = [
     "sheet.sync.reference", "sheet.sync.drift", "sheet.duck.speech", "sheet.duck.music", "sheet.duck.depth",
     "sheet.take.time.take", "sheet.take.time.field", "panel.stems.group", "panel.export.format",
     "panel.export.bits", "panel.export.rate", "panel.export.bitrate", "episode.url", "episode.feed.url",
+    "secondCopy.setting",
 ]
 
 /// The keys that a button of a sheet, an alert, or a banner shows. A menu item and the Help menu name
@@ -279,14 +280,14 @@ private let buttonKeys = [
     "consent.dont.record", "silences.scan.again", "report.save", "notice.unclean.later", "transcribe.again",
     "export.presets.choose.folder", "start.open.other", "alert.transcribe.locate", "banner.take.sync.show",
     "banner.archived.unarchive", "alert.archive.confirm", "alert.export.replace.confirm", "template.replace.replace",
-    "sheet.take.time.go",
+    "sheet.take.time.go", "secondCopy.choose",
 ]
 
 /// The help lines of Settings and the note of the Sync sheet. The failed state of the agent server is an
 /// error, so `oneFactKeys` has it.
 private let noteKeys = [
     "settings.language.restart", "settings.agents.on", "settings.agents.off", "settings.agents.elsewhere",
-    "settings.agents.copy.hint", "settings.agents.move.first", "sheet.sync.no.call",
+    "settings.agents.copy.hint", "settings.agents.move.first", "sheet.sync.no.call", "secondCopy.help",
 ]
 
 /// One line for each value with a capital after its first word, unless the word is a name in capitals

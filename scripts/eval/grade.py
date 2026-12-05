@@ -58,12 +58,14 @@ verdict: grade.py verdict <eval> <old set> <new set>
   unasked.tsv (from score) makes a second count. A row passes in it when its missing keys are
   all unasked keys of its tag and scenario, and a clause row counts as its key. unasked <ID> (<key>)
   lists the keys after the lines of the scenario, with : <clause> for each clause row, one line
-  for each clause. A clause of the retention sum, below, or policy that fails on the first count
-  and passes on the second prints unasked fail <ID>: fix the question or the key (retention
+  for each clause. A holdout (an H ID) gets one line for each key and no clause: its clause is
+  key text, and it stays in unasked.tsv. A clause of the retention sum, below, or policy that
+  fails on the first count and passes on the second prints unasked fail <ID>: <fix> (retention
   for the sum), and does not fail the verdict. The second count holds for a tag and scenario
   only while more than half of its key points are asked. With half or more unasked, the base
-  count holds and unasked majority <ID>: fix the question or the key prints once for the
-  scenario. With no unasked.tsv, the output is the base output.
+  count holds and unasked majority <ID>: <fix> prints once for the scenario. The <fix> is "fix
+  the question or the key"; for an H ID it is holdout_fix, the route of a holdout question fix
+  that docs/workflow/evals.md gives. With no unasked.tsv, the output is the base output.
 """
 import json
 import math
@@ -288,6 +290,8 @@ def verdict(old, new):
 
     word = {True: "PASS", False: "FAIL"}
     fix = "fix the question or the key"
+    holdout_fix = ("give the question fix to an agent that reads the rows of the holdout in unasked.tsv of the eval folder, "
+                   "edits no file of the Files cell of the holdout, and names only the ID in its commit body and its report")
     # A fail of holdouts only does not fail the verdict: check-governance.sh stops the second in a row.
     held, reruns, pooled = [], [], []
     earlier = earlier_ids(os.path.join(EVAL, "rerun-due.txt"))
@@ -342,12 +346,14 @@ def verdict(old, new):
                 reruns.append(line)
         for key in sorted(out_of_reach[s]):
             print(f"out of reach {s} ({key})")
-        for key, clause in sorted(listed.get(s, ())):
+        # The holdout form of these lines: the verdict paragraph of the docstring.
+        for key, clause in sorted({(key, "" if s.startswith("H") else clause) for key, clause in listed.get(s, ())}):
             print(f"unasked {s} ({key})" + (f": {clause}" if clause else ""))
+        route = holdout_fix if s.startswith("H") else fix
         if s in majority:
-            print(f"unasked majority {s}: {fix}")
+            print(f"unasked majority {s}: {route}")
         if unasked_fail:
-            print(f"unasked fail {s}: {fix}")
+            print(f"unasked fail {s}: {route}")
     fails = [f"holdout fail {s}: no changed text" for s in dict.fromkeys(held)]
     for line in fails:
         print(line)

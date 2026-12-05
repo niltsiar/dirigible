@@ -671,6 +671,19 @@ unasked_case clause-meets "$keys3" $'t\tE23\t(b)\tr\tbecause of x\n' 0 'policy E
 grep -qxF 'unasked E23 (b)' <<<"$out" && fail "verdict clause-meets: a line with no clause: [$out]"
 unasked_case clause-two "$keys3" $'t\tE23\t(b)\tr\tc1\nt\tE23\t(b)\tr\tc2\n' 0 'unasked E23 (b): c1' 'unasked E23 (b): c2' 'unasked fail E23: fix the question or the key' 'verdict: PASS'
 unasked_case clause-and-whole "$keys3" $'t\tE23\t(b)\tr\nt\tE23\t(b)\tr\tc1\n' 0 'unasked E23 (b)' 'unasked E23 (b): c1' 'verdict: PASS'
+# A holdout line names no clause: the clause is holdout key text, and it stays in unasked.tsv. A
+# holdout gets one line for each key, and its fix line gives the route of evals.md; an E line of the
+# same verdict keeps its clause and its fix text.
+hfix='give the question fix to an agent that reads the rows of the holdout in unasked.tsv of the eval folder, edits no file of the Files cell of the holdout, and names only the ID in its commit body and its report'
+{ scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL b; row t E23 policy new 3 FAIL b
+  scm t H30 policy old 3 a,b,c; row t H30 policy new 1 PASS ''; row t H30 policy new 2 FAIL b; row t H30 policy new 3 FAIL b; } > "$tmp/rows"
+unasked_case clause-holdout "$keys3"$'## H30\n(a) ha (b) hb fake clause (c) hc\n\n' \
+  $'t\tE23\t(b)\tr\tbecause of x\nt\tH30\t(b)\tr\thb fake clause\nt\tH30\t(b)\tr\nt\tH30\t(b)\tr\tfake clause\n' \
+  0 'unasked E23 (b): because of x' 'unasked fail E23: fix the question or the key' 'unasked H30 (b)' "unasked fail H30: $hfix" 'verdict: PASS'
+grep -qF 'fake clause' <<<"$out" && fail "verdict clause-holdout: a holdout line names its clause: [$out]"
+[[ "$(grep -c '^unasked H30 (b)' <<<"$out")" -eq 1 ]] || fail "verdict clause-holdout: not one line for the holdout key: [$out]"
+{ scm t H30 policy old 3 a,b,c; row t H30 policy new 1 PASS ''; row t H30 policy new 2 FAIL a,c; row t H30 policy new 3 FAIL a,c; } > "$tmp/rows"
+unasked_case majority-holdout $'## H30\n(a) ha (b) hb (c) hc\n\n' $'t\tH30\t(a)\tr\nt\tH30\t(c)\tr\n' 1 "unasked majority H30: $hfix" 'verdict: FAIL'
 { scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL a,b; row t E23 policy new 3 FAIL a,b; } > "$tmp/rows"
 unasked_case clause-asked-missing "$keys3" $'t\tE23\t(b)\tr\tbecause of x\n' 1 'policy E23: new 1/3: rerun due' 'unasked E23 (b): because of x' 'verdict: RERUN DUE'
 grep -qF 'unasked fail' <<<"$out" && fail "verdict clause-asked-missing: an unasked fail line for an asked key: [$out]"

@@ -959,6 +959,8 @@ Dirigible writes each take to disk while it records. After a crash, an unplug, o
 
 Open the session again. The window shows **Recovering the last take...**, then **Take 1 was recovered.** (with the number of the take). The take is on its tracks.
 
+If the disk of the session is gone or broken, open the package of the second copy in the same way. See [Keep a second copy of each take](#keep-a-second-copy-of-each-take).
+
 ### After an unplug
 
 If a device goes away during a take, its tracks show **Device lost**. The other tracks continue to record. Connect the device again to the same port. A few seconds later, its tracks record again. If a track still shows **Device lost**, do not stop the take: **Transport > Stop** ends the take on every track. After Stop, the window names each track that has a gap. Before the next take, choose the device again in the input menu of the track. If the device does not come back, turn off the arm button of its track, then choose **Record > Record**. The other tracks then record. **Write error** on a track means that Dirigible could not write its audio to the disk.
@@ -969,6 +971,38 @@ If a device goes away during a take, its tracks show **Device lost**. The other 
 - During a take, the subtitle shows the time under 3 hours, and the banner shows at less than 10 minutes.
 - Record does not start when less than 1 GB is free on the disk of the session.
 - If the disk becomes almost full during a take, Dirigible stops the take and keeps the audio.
+- These rules read the disk of the session only, not the disk of a second copy.
+
+### Keep a second copy of each take
+
+A second copy is a second recording of each take, in a folder that you choose. Choose a folder on another disk. If the disk of the session fails, the second copy still has the take.
+
+1. Choose **Dirigible > Settings...** (Command-Comma).
+2. In the row **Second copy**, open the pop-up and choose **Choose Folder...**. Choose the folder, then click **Choose**. The pop-up shows the name of the folder, and the help line reads "Each take is also copied to the chosen folder while you record."
+3. Record. Each window uses the setting at once, also a window that is already open.
+
+At the first start the pop-up shows **Off**. To stop the copies, choose **Off**. With **Off**, Dirigible writes no file outside the session. If the folder that you chose is gone, the pop-up still shows its name, and the next take shows a warning.
+
+For each take, Dirigible makes a package in the folder. Its name is the name of the session, the word "take", and the number of the take, for example "Show take 1.dirigible". If the folder has a package with that name, Dirigible adds a number: "Show take 1 2.dirigible", up to 99. The package holds the armed tracks and the audio of the take, and no clip. Dirigible does not finalize it: it writes the audio as it records.
+
+The package is locked while the second copy writes to it. Dirigible does not open it during the take. After **Transport > Stop**, the session finishes first, and the take is on its tracks. The second copy can need more time. The package stays locked until the last write of the copy ends. If the copy has not ended 10 seconds after Stop, the take counts as incomplete. A copy that ends later with no fault counts as complete.
+
+The take goes on when the second copy has a fault. During the take, a banner shows **The second copy stopped (...). The take goes on.** The text in the parentheses is the cause:
+
+- **the folder isn't available**: the folder is not there, for example because its disk is not connected.
+- **the disk is full**: the disk of the folder has no free space.
+- **the disk reported a write error**: the disk refused a write.
+- **the disk is too slow**: the disk does not keep up. The copy holds up to 30 seconds of audio that it has not written. When more audio waits, Dirigible drops that audio from the copy only, and the copy goes on in a new file after the gap. The session loses nothing.
+
+After a fault, the second copy tries again each second. When the disk works again, the copy records again in a new file. The banner then shows no line. After Stop, if the copy is not complete, the window shows **The second copy of take 1 isn't complete (...).** (with the number of the take). The row names one cause, also when the copy recorded again later. The cause **the copy didn't finish in time** shows when the copy has not ended 10 seconds after Stop and has no other fault.
+
+The second copy gets each piece of audio before the session disk gets it. So a write error of the disk of the session does not stop the second copy. A disk of the session that stops answering stops both copies: they lose the same audio for that time.
+
+A folder on the disk of the session does not protect you from a fault of that disk, and the copy uses space on it.
+
+To open a second copy, choose **File > Open...** and choose its package. Dirigible finalizes the take as after a crash (see [After a crash](#after-a-crash)), and the take is on its tracks. This works also when the session package is gone. The package holds only that take.
+
+On the command line, `dirigible record --second-copy <folder>` records a second copy. A path that is not an existing folder gives exit code 64, and Dirigible changes nothing. `dirigible take finalize` finalizes a second copy package.
 
 ### When Dirigible removes a raw recording
 
@@ -1254,7 +1288,7 @@ To register the server:
 1. Move Dirigible to the Applications folder and open it once. An app that runs from the disk image or from the Downloads folder has a path that changes. For such an app, the pull-down is gone, and Settings says "Move Dirigible to the Applications folder first."
 2. Choose Dirigible > Settings.
 
-   ![Dirigible Settings: the Language pop-up, the Pre-roll row with its stepper, the Default waveform range pop-up, the Let agents edit open sessions switch with its help line, and the Agent setup row with the Copy Command pull-down.](images/screenshot-settings.png)
+   ![Dirigible Settings: the Language pop-up, the Pre-roll row with its stepper, the Second copy pop-up set to Off with its help line, the Default waveform range pop-up, the Let agents edit open sessions switch with its help line, and the Agent setup row with the Copy Command pull-down.](images/screenshot-settings.png)
 
 3. In the row Agent setup, click Copy Command, then choose your agent: Claude Code, Codex, opencode, or Any MCP App.
 4. Paste the text in Terminal and press Return. For Any MCP App, the text is the server command: give it to your app as a local (stdio) server.

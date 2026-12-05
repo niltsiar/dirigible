@@ -13,6 +13,7 @@
 - Amended: 2026-11-01, run `2026-11-01-upkeep-thirteenth`. The No data loss and Real-time thread rules are in **Safety** of `CODING_STANDARDS.md`, not in `AGENTS.md`.
 - Amended: 2026-11-03, run `2026-11-03-caf-removal`. [0071](0071-raw-capture-removal.md) removes the raw CAF of a placed segment after its WAV passes a gate of frames, rate choice, and alignment to the host clock (1 ms), and adds a finalize record to the sidecar. It replaces the rule that Release 1 keeps every raw CAF.
 - Amended: 2026-11-10, run `2026-11-10-upkeep-eighteenth`. **Timing** states where the first frame lies against the take start, for a take with no pre-roll and for a pre-roll take.
+- Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). A take with a second-copy folder gives each device writer a second-copy writer on its own serial queue, with a bounded buffer. The drain hands each record to it before the session write, so a write error of the session disk does not stop the copy, and a hang of the session disk stops both.
 
 ## Context
 

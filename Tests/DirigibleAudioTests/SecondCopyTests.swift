@@ -316,7 +316,10 @@ struct SecondCopyTests {
         var clock = DeviceClock()
         input.play(run(&clock, 1))
         await input.wait()
-        await until("the copy package was not made") { FileManager.default.fileExists(atPath: package.path) }
+        // The folder exists before the lock and `session.xml`; `Capture/` comes after both.
+        await until("the copy package was not made") {
+            FileManager.default.fileExists(atPath: package.appending(path: "Capture").path)
+        }
         await #expect(throws: StudioError.locked) { _ = try await Studio.open(package) }
         try await studio.stopRecording()
         await studio.secondCopyWait?.value

@@ -395,13 +395,14 @@ In Terminal, `dirigible clip move` and `dirigible clip nudge` take `--mode`, and
 
 ### Snap clips into place
 
-When you drag a clip, the edge of a clip, or a selection, its edge snaps to a clip edge on any track, to the playhead, or to a marker or chapter. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line shows where the edge snapped. On a Force Touch trackpad, you also feel a tick.
+When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line shows where the edge snapped. On a Force Touch trackpad, you also feel a tick.
 
 - Choose **View > Snap** (N), or click **Snap** in the toolbar, to turn snap off or on for all windows. Snap is on at the first start.
-- Hold Command during a drag to stop snap for that drag. You can press or release Command while you drag. A drag that starts with Command held is a range selection.
+- Choose **View > Grid** (Shift-G) to show the grid. Faint lines in the lanes, over the clips, mark the time steps. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.
+- Hold Command during a drag to stop snap for that drag. You can press or release Command while you drag. A drag that starts with Command held is a range selection. On the time ruler, press Command before you press the mouse button: a flag drag that starts with Command held does not snap.
 - A clip that is narrower than 12 points on the screen is not a target. At the zoom of the whole session, zoom in to snap to the clip edges.
 - A ripple trim (Option-drag of an edge) does not snap.
-- A drag in the time ruler never snaps to the playhead, because the press moves the playhead to the start of the drag. A range drag in a track does not snap to the playhead when it starts at the playhead. Both drags still snap to clip edges and to markers.
+- A drag in the time area of the time ruler never snaps to the playhead, because the press moves the playhead to the start of the drag. A flag drag on the ruler does not move the playhead, so a flag snaps to the playhead. A range drag in a track does not snap to the playhead when it starts at the playhead. These drags still snap to clip edges and to markers.
 - If you changed the toolbar before, choose **View > Customize Toolbar...** and drag **Snap** to the toolbar.
 
 ### Remove a mistake and close the gap
@@ -1534,6 +1535,7 @@ macOS adds **Show Toolbar** and **Customize Toolbar...** at the top of the View 
 | **Reset Waveform Zoom** | **Restablecer zoom de la forma de onda** | Option-Command-0 |
 | **Automatic Scroll** | **Desplazamiento automático** | Option-Command-F |
 | **Snap** | **Ajuste** | N |
+| **Grid** | **Cuadrícula** | Shift-G |
 | **Show Loudness Meter** / **Hide Loudness Meter** | **Mostrar medidor de sonoridad** / **Ocultar medidor de sonoridad** | Shift-Command-8 |
 | **Show Session Index** / **Hide Session Index** | **Mostrar índice de la sesión** / **Ocultar índice de la sesión** | Shift-Command-2 |
 | **Show Bins** / **Hide Bins** | **Mostrar bandejas** / **Ocultar bandejas** | Option-Command-C |

@@ -240,6 +240,18 @@ Goal: export stems, organize the work with presets, templates, favorites, and bi
 4. **Import Session (F151).** Merge another Dirigible package into the open session (Hindenburg PRO has Import Session Into Session). The use case: two people record apart, with no link between the apps. One of them sends the full package for the edit. A recording from another app, such as Audacity, uses Import Audio and Sync by waveform. The merge adds one track for each imported track, with its name, and the markers as an option. It copies the files with the copy function of the paste across packages (0042: new file IDs, `NewClipFiles`). It gets a `dirigible` command (0011, CLI parity). The other package has no clock in common with this one, so the import keeps the positions of its own timeline, plus an offset: a rough start. The package has one timebase, so all its tracks align with the same drift fit of Sync by waveform (Release 6). The drift fit pairs two tracks that hold one voice, for example the microphone track of one package and the call track of the other. Until the drift fit, the import keeps the source positions plus the offset.
 5. **Session archive (F132).** File > Archive Session... converts each 24-bit clip WAV to FLAC with the same samples, usually to half the size, and Unarchive Session converts them back. `session.xml` is version 22 with `archive="flac"` while the session is archived, so an older build refuses it. An edit, Play, an export, and Record unarchive first, with a progress sheet. It gets `dirigible file archive` and `dirigible file unarchive` and the tools `file_archive` and `file_unarchive` (0011, CLI parity). Decision 0072. Research: `archive.md`.
 
+## Release 8: precise timeline edits
+
+Status: open
+
+Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time.
+
+| Requirement | What Release 8 gives |
+|---|---|
+| R7 | Snap to a time grid, and snap of a marker drag (F130). |
+
+1. **Snap to a time grid (F130).** View > Grid (Shift-G) draws faint grid lines in the lanes. With Grid and Snap on, a clip edge snaps to a grid line, as a last-rank target after the playhead, a marker, and a clip edge. A marker or chapter flag drag on the ruler snaps. Command held before the press turns snap off for a ruler drag. Decision 0020. Research: `snap-grid.md`. Run 1 lands it.
+
 ## Versions
 
 The app version is `0.<release>.<run>`, from the release and the run number of this file, with the fourth number of bullet 1. Release 3 run 4 is `0.3.4`, and Release 4 run 1 is `0.4.1`. A run that lands an F-ID takes the lowest open release and the next run number of that release; the list order below fixes no version.

@@ -3841,9 +3841,29 @@ rs_agent idle 61 151000 none
 touch -t "$(rw_stamp $(($(date +%s) - 30 * 60)))" "$tmp/rs-idle/s/subagents/agent-a2.jsonl"
 hb_expect "$agent_hook" 0 'a meta with no finished key and a transcript idle for 30 min' "$(rs_send idle a2)"
 hb_err_has 'the meta layout note' 'agent-guard.sh could not check the resume of a2:'
-rs_agent nousage 61 - true
+rs_agent nousage 5 - true
 hb_expect "$agent_hook" 0 'a finished agent with no usage line' "$(rs_send nousage a2)"
-hb_err_has 'the usage note' 'agent-guard.sh could not check the resume of a2:'
+hb_err_has 'the usage note' 'agent-guard.sh could not check the resume of a2'
+# Each limit stands on its own read: a failed read of one value turns off only its own limit.
+rs_agent nousage61 61 - true
+hb_expect "$agent_hook" 2 'a finished agent at 61 active minutes with no usage line' "$(rs_send nousage61 a2)"
+hb_err_has 'the minutes refusal with no usage line' 'agent a2 has run 61.0 active minutes (limit 60)'
+hb_err_has 'the minutes refusal with no usage line' 'its last context cannot be read (limit 150000)'
+# A copy of agent-guard.sh beside a stub agent-clock.sh that prints nothing and exits 1.
+rs_stub="$tmp/rs-stub"
+mkdir -p "$rs_stub/.claude/hooks" "$rs_stub/scripts"
+cp "$(dirname "$0")/agent-guard.sh" "$(dirname "$0")/commit-files.awk" "$rs_stub/.claude/hooks/"
+cp "$(dirname "$0")/../../scripts/lock-words.sh" "$rs_stub/scripts/"
+printf '#!/bin/bash\nexit 1\n' > "$rs_stub/.claude/hooks/agent-clock.sh"
+chmod +x "$rs_stub/.claude/hooks/agent-clock.sh"
+rs_agent stub151 5 151000 true
+hb_expect "$rs_stub/.claude/hooks/agent-guard.sh" 2 'a resume at 151000 tokens with no minutes value' "$(rs_send stub151 a2)"
+hb_err_has 'the context refusal with no minutes value' 'the active minutes of agent a2 cannot be read (limit 60)'
+hb_err_has 'the context refusal with no minutes value' 'last context is 151000 tokens (limit 150000)'
+hb_err_has 'the context refusal with no minutes value' 'agent-guard.sh could not check the resume of a2'
+rs_agent stub1 5 1000 true
+hb_expect "$rs_stub/.claude/hooks/agent-guard.sh" 0 'a resume at 1000 tokens with no minutes value' "$(rs_send stub1 a2)"
+hb_err_has 'the minutes note' 'agent-guard.sh could not check the resume of a2'
 # A running agent, a missing file, and a to that is not an agent id pass with no note.
 rs_agent running 61 151000 none
 hb_expect "$agent_hook" 0 'a message to a running agent' "$(rs_send running a2)"

@@ -69,6 +69,8 @@ final class SecondCopyWriter: @unchecked Sendable {
         var running = false
         /// True from a drop to the next kept write.
         var dropping = false
+        /// True from the first `finish`: a later call does nothing.
+        var finishing = false
         var finished = false
     }
 
@@ -90,24 +92,17 @@ final class SecondCopyWriter: @unchecked Sendable {
     /// Any thread: true after the copy queue ran `finish`.
     var finished: Bool { buffer.withLock { $0.finished } }
 
-    /// True when the copy queue ran `finish` by `deadline`. It polls, so it holds no thread.
-    func finished(by deadline: ContinuousClock.Instant) async -> Bool {
-        while !finished, ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: min(.milliseconds(10), deadline - .now)) } catch { break }
-        }
-        return finished
-    }
-
     /// Any thread: the device frames of the kept writes that the copy has not written.
     var heldFrames: Int { buffer.withLock { $0.frames } }
 
     /// Writer queue only. A `.write` past `bufferSeconds` of device frames or `bufferBytes` of
     /// samples is dropped, and the first drop after a kept write reports `tooSlow`. The next kept
     /// `.write` ends the copy segments first, and the copy queue reports `recording` then. The
-    /// other calls are always kept and report nothing.
+    /// other calls are always kept and report nothing. A call after `finish` does nothing.
     func send(_ call: Call) {
         let bytes = if case .write(let record) = call { Self.bytes(of: record) } else { 0 }
         let (start, dropped) = buffer.withLock { buffer -> (Bool, Bool) in
+            guard !buffer.finishing else { return (false, false) }
             if case .write(let record) = call {
                 guard Double(buffer.frames + record.frameCount) <= setup.bufferSeconds * record.nominalRate,
                     buffer.bytes + bytes <= setup.bufferBytes
@@ -127,10 +122,13 @@ final class SecondCopyWriter: @unchecked Sendable {
         if start { queue.async { [self] in run() } }
     }
 
-    /// Writer queue only: after the calls in the buffer, the copy queue ends the segments, runs
-    /// `onEnd`, sets `finished`, and reports `finished`.
+    /// The writer queue, or the stop for a device writer that never attached: after the calls in
+    /// the buffer, the copy queue ends the segments, runs `onEnd`, sets `finished`, and reports
+    /// `finished`. A second call does nothing.
     func finish() {
         let start = buffer.withLock { buffer in
+            guard !buffer.finishing else { return false }
+            buffer.finishing = true
             buffer.jobs.append(.finish)
             return Self.claim(&buffer)
         }

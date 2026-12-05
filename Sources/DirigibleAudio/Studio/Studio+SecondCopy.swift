@@ -73,10 +73,12 @@ struct SecondCopyArms: Sendable {
         return causes.min { $0.rank < $1.rank }.map(SecondCopyState.stopped) ?? .recording
     }
 
-    func outcome(package: URL?, unfinished: Bool) -> SecondCopyOutcome {
+    /// The kept cause, else `unfinished` while fewer than `writers` copy writers sent `finished`,
+    /// else `complete`. Nil for a take with no package and no cause: it recorded nothing.
+    func outcome(package: URL?, finished: Int, writers: Int) -> SecondCopyOutcome? {
         if let lowestRankCause { return .incomplete(package, lowestRankCause) }
-        guard let package, !unfinished else { return .incomplete(package, .unfinished) }
-        return .complete(package)
+        if finished < writers { return .incomplete(package, .unfinished) }
+        return package.map(SecondCopyOutcome.complete)
     }
 }
 
@@ -90,8 +92,12 @@ struct SecondCopyTake {
     var arms = SecondCopyArms()
     /// The copy writers that sent `finished`.
     var finished = 0
-    /// Set when the copy wait ends.
-    var outcome: SecondCopyOutcome?
+    /// Set when the copy wait ends: from then on, each report sets the outcome of `lastTake`.
+    var waited = false
+
+    var outcome: SecondCopyOutcome? {
+        arms.outcome(package: package.url, finished: finished, writers: writers.count)
+    }
 }
 
 extension Studio {
@@ -108,39 +114,32 @@ extension Studio {
     }
 
     /// A copy report of the take generation. Each change of an arm to stopped writes one journal
-    /// line, also after the outcome. After the outcome, a fault still sets the kept cause, and the
-    /// `finished` of the last copy writer turns `incomplete(unfinished)` into `complete` when the
-    /// take reported no cause.
+    /// line, also after the copy wait. After the copy wait, each report sets the outcome again.
     func applySecondCopy(_ report: SecondCopyReport, uid: String) {
         guard var copy = secondCopyTake else { return }
-        let state: SecondCopyState
-        let arm: Int
-        switch report {
-        case .finished:
-            copy.finished += 1
-            if case .incomplete(let package?, .unfinished) = copy.outcome, copy.finished == copy.writers.count,
-                copy.arms.lowestRankCause == nil
-            {
-                copy.outcome = .complete(package)
-                lastTake?.secondCopy = copy.outcome
+        let change: (arm: Int, state: SecondCopyState)? =
+            switch report {
+            case .finished: nil
+            case .recording(let arm): (arm, .recording)
+            case .writeFailed(let arm, let status): (arm, .stopped(SecondCopyCause(status: status)))
+            case .tooSlow(let arm): (arm, .stopped(.tooSlow))
             }
-            secondCopyTake = copy
-            return
-        case .recording(let number): (state, arm) = (.recording, number)
-        case .writeFailed(let number, let status): (state, arm) = (.stopped(SecondCopyCause(status: status)), number)
-        case .tooSlow(let number): (state, arm) = (.stopped(.tooSlow), number)
-        }
-        if copy.arms.apply(uid: uid, arm: arm, state), case .stopped(let cause) = state {
+        if case .finished = report { copy.finished += 1 }
+        if let change, copy.arms.apply(uid: uid, arm: change.arm, change.state), case .stopped(let cause) = change.state
+        {
             environment.log.note(
                 .disk, "second-copy-stopped", level: .error,
                 [
-                    "device": .text(copy.names[uid] ?? uid), "arm": .number(Int64(arm)),
+                    "device": .text(copy.names[uid] ?? uid), "arm": .number(Int64(change.arm)),
                     "cause": .text("\(cause)"), "status": .status(Self.status(of: report)),
                 ])
         }
         secondCopyTake = copy
-        guard copy.outcome == nil, case .recording = transport else { return }
-        secondCopyState = copy.arms.shown
+        if copy.waited {
+            lastTake?.secondCopy = copy.outcome
+        } else if case .recording = transport {
+            secondCopyState = copy.arms.shown
+        }
     }
 
     private static func status(of report: SecondCopyReport) -> Int32 {
@@ -150,18 +149,24 @@ extension Studio {
     /// Tests only: each copy writer of the last take sent `finished`.
     var secondCopyEnded: Bool { secondCopyTake.map { $0.finished == $0.writers.count } ?? true }
 
-    /// The copy wait of a stop, after its `serialized` turn: it waits for each copy writer until
-    /// `deadline`, then sets the outcome of `lastTake` while `generation` is `take`.
+    /// The copy wait of a stop, after its `serialized` turn: it waits until each copy writer sent
+    /// `finished` or until `deadline`, then sets the outcome of `lastTake` while `generation` is
+    /// `take`. After a new take began, the reports of `take` no longer arrive, so the copy queues
+    /// tell the end. It polls, so it holds no thread.
     func waitForSecondCopy(generation take: Int, by deadline: ContinuousClock.Instant) async {
-        guard generation == take, let writers = secondCopyTake?.writers.values else { return }
-        var unfinished = false
-        for writer in writers {
-            if await !writer.finished(by: deadline) { unfinished = true }
-        }
         guard generation == take, var copy = secondCopyTake else { return }
-        let outcome = copy.arms.outcome(package: copy.package.url, unfinished: unfinished)
-        copy.outcome = outcome
+        while true {
+            if generation == take, let current = secondCopyTake {
+                copy = current
+            } else {
+                copy.finished = copy.writers.values.count { $0.finished }
+            }
+            guard copy.finished < copy.writers.count, ContinuousClock.now < deadline else { break }
+            do { try await Task.sleep(for: min(.milliseconds(10), deadline - .now)) } catch { break }
+        }
+        guard generation == take else { return }
+        copy.waited = true
         secondCopyTake = copy
-        lastTake?.secondCopy = outcome
+        lastTake?.secondCopy = copy.outcome
     }
 }

@@ -3549,6 +3549,15 @@ hb_expect "$clock_hook" 0 'a 5 h gap counts 15 min (75 active minutes)' "$(hb_ba
 hb_session short < <(hb_span 11 0)
 AGENT_CLOCK_MIN=10 hb_expect "$clock_hook" 2 'AGENT_CLOCK_MIN sets the limit' "$(hb_bash 'make build')"
 hb_err_has 'AGENT_CLOCK_MIN' 'limit of 10'
+# hb_queued <minutes ago>: a queued task-notification line, which the harness writes with the time
+# of the queue, so it can come after a later entry
+hb_queued() {
+  printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>"}}\n' "$(hb_iso "$1")"
+}
+hb_session backward < <(hb_span 55 5; hb_queued 20; hb_span 4 0)
+AGENT_CLOCK_MIN=60 hb_expect "$clock_hook" 0 'a backward timestamp adds no time (55 active minutes)' "$(hb_bash 'make build')"
+hb_session in-order < <(hb_span 55 21; hb_queued 20; hb_span 20 0)
+AGENT_CLOCK_MIN=60 hb_expect "$clock_hook" 0 'a queued line in time order (55 active minutes)' "$(hb_bash 'make build')"
 # The refusal names the first refused segment, and the log-decision.sh route only for a command
 # that holds log-decision.sh.
 hb_dir="$tmp/over"

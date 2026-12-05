@@ -3539,6 +3539,9 @@ for hb_part in 'Write the handoff in run.md' 'log-decision.sh <run folder> --fro
   hb_rest="${hb_rest#*"$hb_part"}"
 done
 [[ "$(cat "$tmp/hb-err")" != *'still passes'* ]] || { echo "FAIL: the clock refusal says 'still passes'"; failures=$((failures + 1)); }
+hb_err_has 'the clock refusal' 'The first refused segment: make build.'
+[[ "$(cat "$tmp/hb-err")" != *'as a command of its own'* ]] ||
+  { echo "FAIL: the clock refusal of make build names the log-decision.sh route"; failures=$((failures + 1)); }
 hb_session under < <(hb_span 89 0)
 hb_expect "$clock_hook" 0 'make build at 89 active minutes' "$(hb_bash 'make build')"
 hb_session idle < <(hb_span 330 300; hb_span 30 0)
@@ -3546,6 +3549,17 @@ hb_expect "$clock_hook" 0 'a 5 h gap counts 15 min (75 active minutes)' "$(hb_ba
 hb_session short < <(hb_span 11 0)
 AGENT_CLOCK_MIN=10 hb_expect "$clock_hook" 2 'AGENT_CLOCK_MIN sets the limit' "$(hb_bash 'make build')"
 hb_err_has 'AGENT_CLOCK_MIN' 'limit of 10'
+# The refusal names the first refused segment, and the log-decision.sh route only for a command
+# that holds log-decision.sh.
+hb_dir="$tmp/over"
+hb_expect "$clock_hook" 2 'a for loop of log-decision.sh calls' "$(hb_bash 'for n in 1 2; do .claude/skills/deliver/scripts/log-decision.sh r --from f$n; done')"
+hb_err_has 'the for loop refusal' 'The first refused segment: for n in 1 2.'
+hb_err_has 'the for loop refusal' 'Send each log-decision.sh call as a command of its own.'
+hb_expect "$clock_hook" 2 'git status $(make test)' "$(hb_bash 'git status $(make test)')"
+hb_err_has 'the substitution refusal' 'The first refused segment: $(.'
+hb_expect "$clock_hook" 2 'Edit of a Sources/ path' "$(hb_in Edit '{"file_path":"/t/Sources/A/a.swift"}')"
+[[ "$(cat "$tmp/hb-err")" != *'first refused segment'* ]] ||
+  { echo "FAIL: the clock refusal of an Edit names a refused segment: $(cat "$tmp/hb-err")"; failures=$((failures + 1)); }
 
 # The pass and block forms of a refused agent. Each trigger (the limit, the commit hand-off) runs
 # all of them: add a form here, not to one trigger.
@@ -3578,6 +3592,12 @@ clock_block_commands+=('echo x > f' 'echo x >> f' 'git status; echo x < f' 'scri
   'cd scripts && scripts/wiki.py lesson K --from f' 'cd .scratchpads/x; scripts/wiki.py lesson K --from f'
   'cd /tmp && scripts/wiki.py lesson K --from f' 'cd && scripts/wiki.py lesson K --from f'
   'X=1 cd .scratchpads/x && scripts/wiki.py lesson K --from f' 'X=1 Y=2 cd /tmp; scripts/wiki.py lesson K --from f')
+# A read-only filter after a hand-off form: tail, head, cut, or wc with no word that holds > or <.
+clock_pass_commands+=('.claude/skills/deliver/scripts/log-decision.sh r --from f 2>&1 | tail -3'
+  '.claude/skills/deliver/scripts/log-decision.sh r --from f 2>&1 | tail -3; tail -1 decisions.tsv | cut -c1-80'
+  'git commit -F x 2>&1 | tail -4; git log --oneline | head -3' 'head -5 run.md' 'wc -l run.md')
+clock_block_commands+=('tail -3 decisions.tsv > f' 'git status | head -3 >> f' 'cut -c1-9 < f' 'wc -l run.md | tee f'
+  'git log | sort' 'tail -3 f | sh' 'tail -3 f | xargs make test')
 # clock_forms <transcript folder> <trigger name>: each pass and block form against one transcript
 clock_forms() {
   local form tool want input label command

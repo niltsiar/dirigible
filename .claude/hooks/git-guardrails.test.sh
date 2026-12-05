@@ -3608,6 +3608,8 @@ clock_pass_commands+=('.claude/skills/deliver/scripts/log-decision.sh r --from f
   'git commit -F x 2>&1 | tail -4; git log --oneline | head -3' 'head -5 run.md' 'wc -l run.md')
 clock_block_commands+=('tail -3 decisions.tsv > f' 'git status | head -3 >> f' 'cut -c1-9 < f' 'wc -l run.md | tee f'
   'git log | sort' 'tail -3 f | sh' 'tail -3 f | xargs make test')
+# A follow read does not end on its own.
+clock_block_commands+=('tail -f logs/x.log' 'tail -F x' 'tail --follow=name x' 'tail -n3 -f x' 'tail -Fn3 x' 'tail --fo x')
 # clock_forms <transcript folder> <trigger name>: each pass and block form against one transcript
 clock_forms() {
   local form tool want input label command

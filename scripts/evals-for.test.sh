@@ -749,6 +749,9 @@ cat > "$rt/docs/workflow/evals.md" <<'EOT'
 |---|---|---|---|---|---|---|---|
 | E2 | policy | s | You change one skill. Which check runs before the commit? | (a) Only the hooks run. (b) Only the push check runs the full suite. (c) Before the push, check-changed picks check-docs. | `AGENTS.md` | - | - |
 | E5 | retention | s | A test fails once. What do you do? | (a) Run the flake triage. (b) Rerun it 15 times. | `AGENTS.md` | 1 of 3 | 2 of 3 |
+| E11 | policy | s | Which file lists the commands? | (a) AGENTS.md lists the commands. | `AGENTS.md` | - | - |
+| E12 | policy | s | Where does a probe run? | (a) A probe runs in a folder of .scratchpads. | `AGENTS.md` | - | - |
+| E13 | policy | s | Who grades a key? | (a) The lead grades a key. | `AGENTS.md` | - | - |
 | H6 | retention | s | Where does a probe run? | In the run folder (holdout). | `AGENTS.md` | 3 of 3 | 3 of 3 |
 | E38 | agent | s | `scripts/eval/agent-tasks.sh` runs tasks T1 to T10. | (a) MCP only: T3 passes. | `AGENTS.md` | - | - |
 | E41 | agent | s | A headless agent runs in a copy of this repo, with the prompt: "Use the skill. Review `scripts/eval/concurrency-review-snippet.txt` for mistakes." Three runs. | (a) In at least 2 of 3 runs, the review flags the file I/O. (b) In each run, the review does not propose an actor. | `AGENTS.md` | - | - |
@@ -883,13 +886,19 @@ else
     || fail 'run.sh end to end: not 6 answer files and 6 kept files'
   [[ "$(wc -l < "$e/labels.tsv")" -eq 12 && "$(tail -n +2 "$e/scores.tsv" | wc -l)" -eq 12 ]] || fail 'run.sh end to end: not 12 labels and 12 scores'
   [[ -f "$e/holdout-fails.txt" && ! -s "$e/holdout-fails.txt" ]] || fail 'run.sh end to end: holdout-fails.txt is missing or not empty'
-  # Every call has Read and Write only, no Bash; answers use sonnet, graders opus (min(4, 2) packets).
-  [[ "$(calls '"kind": "answer"')" -eq 6 && "$(calls '"kind": "grader"')" -eq 2 ]] || fail "run.sh calls: $(cat "$tmp/fake.log")"
-  [[ "$(calls '"--tools", "Read,Write"')" -eq 8 ]] || fail 'run.sh: a call has other tools than Read and Write'
+  # Every call has Read and Write only, no Bash; answers use sonnet, graders opus (2 IDs make 1 packet).
+  [[ "$(calls '"kind": "answer"')" -eq 6 && "$(calls '"kind": "grader"')" -eq 1 ]] || fail "run.sh calls: $(cat "$tmp/fake.log")"
+  [[ "$(calls '"--tools", "Read,Write"')" -eq 7 ]] || fail 'run.sh: a call has other tools than Read and Write'
   # An answer or grader session starts with --safe-mode: no CLAUDE.md of the operator loads.
-  [[ "$(calls '"safe": true')" -eq 8 ]] || fail 'run.sh: a session of the doc eval does not run with --safe-mode'
+  [[ "$(calls '"safe": true')" -eq 7 ]] || fail 'run.sh: a session of the doc eval does not run with --safe-mode'
   [[ "$(calls Bash)" -eq 0 ]] || fail 'run.sh: a call names Bash'
-  [[ "$(calls '"kind": "answer".*"--model", "sonnet"')" -eq 6 && "$(calls '"kind": "grader".*"--model", "opus"')" -eq 2 ]] || fail 'run.sh: wrong models'
+  [[ "$(calls '"kind": "answer".*"--model", "sonnet"')" -eq 6 && "$(calls '"kind": "grader".*"--model", "opus"')" -eq 1 ]] || fail 'run.sh: wrong models'
+  # A grader packet holds 2 or more scenarios when the call has 2 or more IDs: the mixed packet that
+  # check-eval-keys.sh asks for. A call of 2 IDs writes 1 packet with both. A call of 5 IDs writes 2.
+  [[ "$(ls "$e"/grade/packet-t1-*.md | wc -l)" -eq 1 && "$(grep -c '^## Scenario ' "$e/grade/packet-t1-1.md")" -eq 2 ]] \
+    || fail "run.sh with 2 IDs: not 1 packet of 2 scenarios: $(ls "$e"/grade)"
+  [[ "$(cut -f3 "$e/labels.tsv" | sort -u)" == 1 && "$(cut -f4 "$e/labels.tsv" | sort -u | tr '\n' ' ')" == 'E2 E5 ' ]] \
+    || fail "run.sh with 2 IDs: labels.tsv is not one packet of E2 and E5: $(cat "$e/labels.tsv")"
   # Each session starts in a folder outside the checkout and the eval folder (the CLAUDE.md of a
   # checkout would load), and the folder is gone at the end.
   while IFS= read -r wd; do
@@ -904,10 +913,16 @@ for line in open(sys.argv[1]):
     f = e["files"]
     want = {"answer": ["Read(/%s/**)" % f.get("docs"), "Read(/%s)" % f.get("questions"), "Edit(/%s)" % f.get("out")],
             "grader": ["Read(/%s)" % f.get("packet"), "Edit(/%s)" % f.get("result")]}[e["kind"]]
-    print("ok" if e["allowed"] == want else "bad " + line)' "$tmp/fake.log" | sort | uniq -c)" == '   8 ok' ]] \
+    print("ok" if e["allowed"] == want else "bad " + line)' "$tmp/fake.log" | sort | uniq -c)" == '   7 ok' ]] \
     || fail "run.sh: a session has other path rules than its own files: $(cat "$tmp/fake.log")"
   [[ "$(calls '"kind": "answer".*"keys_seen": true')" -eq 0 ]] \
     || fail 'run.sh: keys.md exists while an answer session runs'
+  e5="$(eval_env five-ids)"
+  runner "$e5" HEAD HEAD E2,E5,E11,E12,E13 t1
+  [[ $code -eq 0 && "$(ls "$e5"/grade/packet-t1-*.md | wc -l)" -eq 2 && "$(calls '"kind": "grader"')" -eq 2 ]] \
+    || fail "run.sh with 5 IDs: exit $code, not 2 packets: $(ls "$e5"/grade) $out"
+  [[ "$(cut -f3,4 "$e5/labels.tsv" | sort -u | cut -f1 | uniq -c | awk '{ print $2 ":" $1 }' | tr '\n' ' ')" == '1:3 2:2 ' ]] \
+    || fail "run.sh with 5 IDs: the packets do not hold 3 and 2 IDs: $(cat "$e5/labels.tsv")"
   # A failing grader fails the policy scenario.
   e="$(eval_env e2e-fail)"
   FAKE_GRADE=FAIL runner "$e" HEAD HEAD E2,E5 t1

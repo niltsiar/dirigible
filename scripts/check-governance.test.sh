@@ -705,6 +705,9 @@ new_repo
 printf '## Scenarios\n\n| ID | Type | Source | Question | Key points | Files | Old | New |\n|---|---|---|---|---|---|---|---|\n| E4 | policy | s | q | (a) new. | `a.md` | - | - |\n' > "$tmp/r/docs/workflow/evals.md"; commit
 refuse 'an evals.md key with no graded eval folder' 'E4 has a new or changed key' "$tmp/run"
 mkdir "$tmp/run/eval"; printf '## E4\n(a) new.\n\n' > "$tmp/run/eval/keys.md"; printf 'p7\tE4\tpolicy\ta\t1\tPASS\t\np7\tE5\tpolicy\ta\t1\tPASS\t\n' > "$tmp/run/eval/scores.tsv"
+printf 'AAAAA\tp7\t1\tE4\ta\t1\nBBBBB\tp7\t2\tE5\ta\t1\n' > "$tmp/run/eval/labels.tsv"
+refuse 'an evals.md key graded in packet 1 with E5 in packet 2 of the same tag' 'a grader packet that also holds another ID' "$tmp/run"
+printf 'AAAAA\tp7\t1\tE4\ta\t1\nBBBBB\tp7\t1\tE5\ta\t1\n' > "$tmp/run/eval/labels.tsv"
 pass 'an evals.md key with a graded eval folder in a mixed packet' "$tmp/run"
 
 # The docs pass gate: a branch that changes a docs pass path (the list in the header of check-governance.sh)

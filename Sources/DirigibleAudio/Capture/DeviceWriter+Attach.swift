@@ -20,7 +20,7 @@ extension DeviceWriter {
             return false
         }
         guard failedDetaches < Self.failedDetachLimit, let found = find(&outcome) else { return false }
-        tracks.use(found.device)
+        useDevice(found.device)
         let capacity = CaptureRing.capacity(for: found.device, seconds: ringSeconds)
         if let spare, spare.capacity != capacity {
             spare.deallocate()

@@ -35,7 +35,7 @@ extension DeviceWriter {
         let span = log.begin(.tap, "rebuild-begin", ["app": .text(app ?? ""), "cause": .text(cause)])
         detach()
         if !silenceStep { silence.rearm() }
-        tracks.endSegment()
+        endSegments()
         guard attach() else {
             span.end("rebuild", level: .error, ["cause": .text(cause), "result": .text("lost")])
             return lose(.attachFailed)

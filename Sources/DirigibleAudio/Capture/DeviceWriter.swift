@@ -30,8 +30,10 @@ final class DeviceWriter: @unchecked Sendable {
     let ringSeconds: Double
     /// At this many kept inputs, the writer attaches no more (decision 0015).
     let keepLimit: Int
-    private let queue: DispatchQueue
+    let queue: DispatchQueue
     var tracks: TrackSegments
+    /// The second copy of the tracks, or nil (decision 0082).
+    let copy: SecondCopyWriter?
     var phase = Phase.ready
     /// The attached appearance of the device, its detach, and for an app the key of the
     /// appearance: its processes and the main sub-device of its aggregate (decision 0030).
@@ -54,8 +56,8 @@ final class DeviceWriter: @unchecked Sendable {
     var silentRetaps = 0
     /// The ring of an attach that threw before its IOProc existed: no call can reach it.
     var spare: CaptureRing?
-    private var unwatch: Detach?
-    private var timer: DispatchSourceTimer?
+    private(set) var unwatch: Detach?
+    private(set) var timer: DispatchSourceTimer?
     /// The watchdog clock: the last valid record, or the attach.
     var lastValid = ContinuousClock.now
     /// True after the first valid record of the current appearance. Before it, the watchdog
@@ -81,7 +83,7 @@ final class DeviceWriter: @unchecked Sendable {
     let lifecycle = WriterLifecycle()
     /// The name of the device or the app, for an error text. Any thread reads it.
     let name: String
-    private let finishLock = OSAllocatedUnfairLock<(record: FinishRecord?, noted: Bool)>(initialState: (nil, false))
+    let finishLock = OSAllocatedUnfairLock<(record: FinishRecord?, noted: Bool)>(initialState: (nil, false))
 
     /// The end of the first finish: the gaps of the take, and the time when the queue ended it.
     struct FinishRecord: Sendable {
@@ -93,13 +95,14 @@ final class DeviceWriter: @unchecked Sendable {
     /// checks of `Studio` make every channel exist on the device. `files` is nil for a monitor,
     /// which reports take 0 (`tracks.take`). `drainInterval`, `silenceLimit`, `firstRecordLimit`,
     /// and `ringSeconds` are parameters so that tests stay fast. `app` is the bundle ID of an app
-    /// source; then `device` has the UID `app:<bundle ID>` and the app name.
+    /// source; then `device` has the UID `app:<bundle ID>` and the app name. `secondCopy` gives
+    /// the tracks a second copy with the same routes.
     init(
         device: InputDevice, tracks: [(arm: Int, channels: Route.Channels)], files: TakeFiles?, hal: DeviceHAL,
         log: DiagnosticLog = .disabled, report: @escaping @Sendable (Report) -> Void = { _ in },
         drainInterval: Duration = .milliseconds(50),
         silenceLimit: Duration = .seconds(2), firstRecordLimit: Duration = .seconds(10), ringSeconds: Double = 10,
-        keepLimit: Int = .max, app: String? = nil, lateStartBase: UInt64? = nil
+        keepLimit: Int = .max, app: String? = nil, lateStartBase: UInt64? = nil, secondCopy: SecondCopySetup? = nil
     ) {
         self.hal = hal
         self.log = log
@@ -116,6 +119,13 @@ final class DeviceWriter: @unchecked Sendable {
         queue = DispatchQueue(label: "Dirigible.DeviceWriter.\(tracks.map(\.arm).min() ?? 0)")
         self.tracks = TrackSegments(
             device: device, tracks: tracks, files: files, report: report, routesLastChannels: app != nil, log: log)
+        copy = secondCopy.map { setup in
+            SecondCopyWriter(
+                segments: TrackSegments(
+                    device: device, tracks: tracks, files: setup.files, report: setup.segmentReport,
+                    routesLastChannels: app != nil, log: .disabled),
+                setup: setup)
+        }
     }
 
     deinit { timer?.cancel() }
@@ -188,43 +198,6 @@ final class DeviceWriter: @unchecked Sendable {
     /// Sends `retapSilent()` to the queue.
     func retapIfSilent() { queue.async { [self] in retapSilent() } }
 
-    /// Detaches, writes the rest of the ring, closes every segment, and ends the timer. Returns
-    /// the gaps of the take. A second call returns the same gaps.
-    @discardableResult
-    func finish() async -> [Int: TakeResult.Gap] {
-        await withCheckedContinuation { (done: CheckedContinuation<[Int: TakeResult.Gap], Never>) in
-            queue.async { [self] in
-                finishSteps()
-                done.resume(returning: tracks.gaps)
-            }
-        }
-    }
-
-    /// The steps of `finish` with no wait: the queue runs them after a blocked attach returns.
-    func finishLater() { queue.async { [self] in finishSteps() } }
-
-    /// The stop gives up a writer that never attached (decision 0030): a late attach tears down
-    /// and writes nothing. False when an attach came first.
-    func abandon() -> Bool { lifecycle.abandon() }
-
-    /// The start state: not attached, attached, or abandoned. Any thread reads it.
-    var startState: WriterLifecycle.Start { lifecycle.state }
-
-    private func finishSteps() {
-        guard phase != .finished else { return }
-        detach()
-        noteLimitedLines(at: .now, force: true)
-        tracks.endSegment()
-        _ = unwatch?()
-        spare?.deallocate()
-        spare = nil
-        timer?.cancel()
-        phase = .finished
-        let gaps = tracks.gaps
-        // The clock read is in the lock section, so a reader that finds no record gets a later time.
-        finishLock.withLock { $0.record = FinishRecord(gaps: gaps, at: .now) }
-    }
-
     /// The writer writes no record that starts at or after `end` (host time), so a take does not
     /// grow while the stop waits for the queue. Any thread calls it, with no queue hop. Such a
     /// record still restarts the watchdog clock.
@@ -257,8 +230,8 @@ final class DeviceWriter: @unchecked Sendable {
         switch event {
         case .layout(let channels):
             // A record in the ring of the other layout ends the segment again and re-routes.
-            tracks.endSegment()
-            guard tracks.use(channels: channels) else { return lose(.layout) }
+            endSegments()
+            guard useChannels(channels) else { return lose(.layout) }
             growRing(rate: tracks.device.nominalRate, channels: tracks.device.channelCount)
         case .rate(let rate):
             // The rate is in the ring already: the next record header breaks the segment.
@@ -304,12 +277,12 @@ final class DeviceWriter: @unchecked Sendable {
         var hosts: (first: UInt64, last: UInt64)?
         while let popped = ring.pop(before: end) {
             guard let record = popped.record else {
-                tracks.endSegment()
+                endSegments()
                 lost += popped.frames
                 continue
             }
             if !startChecked { checkStart(record) }
-            if record.hostTimeNanos < lifecycle.endHostNanos, !tracks.write(record) { lost += record.frameCount }
+            if record.hostTimeNanos < lifecycle.endHostNanos, !writeRecord(record) { lost += record.frameCount }
             lastValid = .now
             hasRecord = true
             hosts = (hosts?.first ?? record.hostTimeNanos, record.hostTimeNanos)
@@ -364,7 +337,7 @@ final class DeviceWriter: @unchecked Sendable {
     func lose(_ cause: LossCause) {
         log.note(.device, "lost", level: .error, ["device": .text(name), "cause": .text(cause.rawValue)])
         detach()
-        tracks.endSegment()
+        endSegments()
         phase = .lost
         comeBacks.lost(at: .now)
         for arm in tracks.arms {

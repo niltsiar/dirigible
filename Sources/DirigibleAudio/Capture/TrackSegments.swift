@@ -293,8 +293,7 @@ struct TrackSegments {
         do throws(SessionFileError) {
             capture = try files.folder()
         } catch {
-            // The package left its volume: the track gets a write error.
-            fail(index, status: ENOENT)
+            fail(index, status: error.captureStatus)
             return false
         }
         do {

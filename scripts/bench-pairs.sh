@@ -89,7 +89,6 @@ if [[ "${1:-}" != "--compare" && "${1:-}" != "--lines" ]]; then
   heads="$(git -C "$main" rev-parse HEAD) $(git -C "$root" rev-parse HEAD)"
   # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.
   [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" == "$0" ]] || DIRIGIBLE_LOCKED_SCRIPT="$0" exec "$root/scripts/with-lock.sh" "$0" "$@"
-  # A pair run is a lead step (AGENTS.md, Commands), so bench.sh builds a cold copy of each tree.
   export WITH_LOCK_MAX_WAIT=0
   mkdir -p "$out"; out="$(cd "$out" && pwd)"
   void=""

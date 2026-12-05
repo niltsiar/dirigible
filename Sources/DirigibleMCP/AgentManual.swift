@@ -15,8 +15,8 @@ package enum AgentManual {
         var rule: String? {
             guard self == .record else { return nil }
             return "the `record` tool asks the user in the app; do not repeat a refused call. "
-                + "`dirigible record <package> --seconds <seconds> --arm <track ID> --playhead <frame>` records at "
-                + "once, with no consent sheet, and replaces the clips under it: run it only when the user asked for "
+                + "`dirigible record <package> --seconds <seconds> --arm <track ID> --playhead <frame>` records "
+                + "with no consent sheet, and replaces the clips under it: run it only when the user asked for "
                 + "a recording, at the user's frame. `--second-copy <folder>` adds a copy."
         }
     }
@@ -135,20 +135,20 @@ package enum AgentManual {
         Rules:
         - Change only what the user asks for. Ask before other changes.
         - Give `package` as an absolute path. Call `session_info` first: it gives the sample rate and the IDs of \
-        tracks, clips, files, and markers. The tools take IDs, not names.
+        the tracks, clips, files, and markers. The tools take IDs, not names.
         - Times are frames: frame = seconds x sample rate, rounded. `silences`, `nearest_pause`, and `meter` read audio by time.
         - A split or a ripple gives new clip IDs. After an edit, read `session_info` again and report it. Saves keep backups: `backup_list`.
-        - The ripple tools move later clips and markers. Give no `track` to keep all tracks in sync. Give all \
+        - The ripple tools move the later clips and markers. Give no `track` to keep all tracks in sync. Give all \
         the ranges of a cut in one call.
-        - On a package open in the app, an edit is one undo step there when Settings > Let agents edit open \
+        - On a package open in the app, an edit is one undo step when Settings > Let agents edit open \
         sessions is on; else it is refused. On "is busy in Dirigible", if the text asks the user, ask and wait. \
         Else try again after a few seconds, at most 3 times.
         - `track_match_voice` matches tracks to a voice.
 
         Phases and recipes, in order:
         \(phaseLines)
-        - For work with no tool, run the CLI in a shell: `dirigible take finalize <package>`. \
-        `dirigible help <command>` gives the options. A command refuses a package that is open in the app.
+        - For work with no tool, run the CLI in a shell, for example `dirigible take finalize <package>`. \
+        `dirigible help <command>` gives the options. A command refuses a package open in the app.
         """
     }
 

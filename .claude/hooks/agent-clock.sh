@@ -33,11 +33,13 @@
 #   - a Bash command in which each segment is `cd <path>`, only NAME=value words, git status, diff,
 #     log, add, or commit (`git -C <path>` and `git -c <key=value>` dropped, as git-guardrails.sh does),
 #     or log-decision.sh by a path that ends in .claude/skills/deliver/scripts/log-decision.sh, or
-#     echo with no word that holds > or <, or scripts/wiki.py lesson or move (the word
-#     scripts/wiki.py, or an absolute path, that resolves to the scripts/wiki.py of the repo of this
-#     hook from the cwd of the hook input after the `cd <path>` segments; a cd before or after a | is not tracked).
+#     echo with no word that holds > or <, or tail, head, cut, or wc with no word that holds > or <,
+#     or scripts/wiki.py lesson or move (the word scripts/wiki.py, or an absolute path, that
+#     resolves to the scripts/wiki.py of the repo of this hook from the cwd of the hook input after
+#     the `cd <path>` segments; a cd before or after a | is not tracked).
 #     Segments split on &&, ||, ;, |, and new lines; each leading NAME=value word of a segment is
 #     dropped, also for the cd tracking. A command with $(, a backtick, <(, >(, or a lone & is refused.
+#     The refusal of a Bash call names the first refused segment (or that form).
 # The hook passes every input that it cannot read: input that is not JSON, no transcript file, or
 # no timestamp.
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -221,6 +223,8 @@ def segment_passes(segment, tree):
         return not any(">" in w or "<" in w for w in words)
     if words[0] == "scripts/wiki.py" or words[0].startswith("/"):
         return os.path.realpath(resolve(tree, words[0])) == WIKI and len(words) > 1 and words[1] in ("lesson", "move")
+    if words[0] in ("tail", "head", "cut", "wc"):
+        return not any(">" in w or "<" in w for w in words)
     if words[0] == "git":
         rest = words[1:]
         while len(rest) >= 2 and rest[0] in ("-C", "-c"):
@@ -229,12 +233,14 @@ def segment_passes(segment, tree):
     return False
 
 
-def command_passes(command, cwd):
-    if "$(" in command or "`" in command or "<(" in command or ">(" in command:
-        return False
+def first_refused(command, cwd):
+    """The first refused part of a command (a substitution form, a lone &, or a segment), else None."""
+    for form, name in (("$(", "$("), ("`", "a backtick"), ("<(", "<("), (">(", ">(")):
+        if form in command:
+            return name
     joined = re.sub(r"[0-9]*>&[0-9-]*|&>>?|>&", "", command.replace("&&", ""))
     if "&" in joined:
-        return False
+        return "a lone &"
     parts = re.split(r"(&&|\|\||;|\||\n)", command)
     tree = cwd if isinstance(cwd, str) else os.getcwd()
     for i in range(0, len(parts), 2):
@@ -242,12 +248,16 @@ def command_passes(command, cwd):
         if not segment.strip():
             continue
         if not segment_passes(segment, tree):
-            return False
+            return segment.strip()
         words = command_words(segment)
         piped = "|" in (parts[i - 1] if i else "", parts[i + 1] if i + 1 < len(parts) else "")
         if words[:1] == ["cd"] and len(words) <= 2 and not piped:
             tree = resolve(tree, words[1] if len(words) == 2 else "~")
-    return True
+    return None
+
+
+def command_passes(command, cwd):
+    return first_refused(command, cwd) is None
 
 
 def main():
@@ -283,18 +293,24 @@ def main():
             return
     if tool in ("Monitor", "TaskOutput") and tasks.running_tasks(path):
         return
+    hint = ""
     if tool == "Bash":
         tool_input = hook.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        if isinstance(command, str) and command_passes(command, hook.get("cwd")):
-            return
+        if isinstance(command, str):
+            part = first_refused(command, hook.get("cwd"))
+            if part is None:
+                return
+            hint = f"The first refused segment: {part}. "
+            if "log-decision.sh" in command:
+                hint += "Send each log-decision.sh call as a command of its own. "
     if over:
         reason = f"this agent has run {minutes:.0f} active minutes, over the limit of {limit:g} "
     else:
         reason = f"this agent made a commit after {COMMIT_MIN} active minutes (commit hand-off, {minutes:.0f} active minutes now) "
     print(
-        f"BLOCKED by .claude/hooks/agent-clock.sh: {reason}"
-        "(docs/workflow/model-routing.md). Write the handoff in run.md (next step, each check result from its log), "
+        f"BLOCKED by .claude/hooks/agent-clock.sh: {reason}(docs/workflow/model-routing.md). {hint}"
+        "Write the handoff in run.md (next step, each check result from its log), "
         "Log each pending decisions.tsv row with .claude/skills/deliver/scripts/log-decision.sh <run folder> --from <file in .scratchpads/> "
         "(write that file under .scratchpads/ with the Write tool). "
         "Then commit with git add <paths> && git commit -F .scratchpads/commit-msg.txt, or leave the working tree as it is. "

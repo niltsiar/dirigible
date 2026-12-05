@@ -684,6 +684,11 @@ grep -qF 'fake clause' <<<"$out" && fail "verdict clause-holdout: a holdout line
 [[ "$(grep -c '^unasked H30 (b)' <<<"$out")" -eq 1 ]] || fail "verdict clause-holdout: not one line for the holdout key: [$out]"
 { scm t H30 policy old 3 a,b,c; row t H30 policy new 1 PASS ''; row t H30 policy new 2 FAIL a,c; row t H30 policy new 3 FAIL a,c; } > "$tmp/rows"
 unasked_case majority-holdout $'## H30\n(a) ha (b) hb (c) hc\n\n' $'t\tH30\t(a)\tr\nt\tH30\t(c)\tr\n' 1 "unasked majority H30: $hfix" 'verdict: FAIL'
+# At 3 runs a retention holdout has no below line: the unasked mark that rescues the retention sum
+# gets the route in a line with its ID, and the retention line keeps the fix of an E ID.
+{ sc t E1 retention old 3 3; sc t E1 retention new 3 3; sc t H1 retention old 3 3; scm t H1 retention new 3 b; } > "$tmp/rows"
+unasked_case retention-holdout $'## E1\n(a) ka\n\n## H1\n(a) ka (b) kb (c) kc\n\n' $'t\tH1\t(b)\tr\n' 0 'retention: old 6, new 3, bound 2.4: FAIL' 'unasked fail retention: fix the question or the key' 'unasked H1 (b)' "unasked fail H1: $hfix" 'verdict: PASS'
+[[ "$(grep -c '^unasked fail H1' <<<"$out")" -eq 1 ]] || fail "verdict retention-holdout: not one fail line for the holdout: [$out]"
 { scm t E23 policy old 3 a,b,c; row t E23 policy new 1 PASS ''; row t E23 policy new 2 FAIL a,b; row t E23 policy new 3 FAIL a,b; } > "$tmp/rows"
 unasked_case clause-asked-missing "$keys3" $'t\tE23\t(b)\tr\tbecause of x\n' 1 'policy E23: new 1/3: rerun due' 'unasked E23 (b): because of x' 'verdict: RERUN DUE'
 grep -qF 'unasked fail' <<<"$out" && fail "verdict clause-asked-missing: an unasked fail line for an asked key: [$out]"

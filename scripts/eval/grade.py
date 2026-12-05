@@ -61,7 +61,8 @@ verdict: grade.py verdict <eval> <old set> <new set>
   for each clause. A holdout (an H ID) gets one line for each key and no clause: its clause is
   key text, and it stays in unasked.tsv. A clause of the retention sum, below, or policy that
   fails on the first count and passes on the second prints unasked fail <ID>: <fix> (retention
-  for the sum), and does not fail the verdict. The second count holds for a tag and scenario
+  for the sum, then one line for each holdout whose unasked marks raise its new count), and does
+  not fail the verdict. The second count holds for a tag and scenario
   only while more than half of its key points are asked. With half or more unasked, the base
   count holds and unasked majority <ID>: <fix> prints once for the scenario. The <fix> is "fix
   the question or the key"; for an H ID it is holdout_fix, the route of a holdout question fix
@@ -294,6 +295,7 @@ def verdict(old, new):
                    "edits no file of the Files cell of the holdout, and names only the ID in its commit body and its report")
     # A fail of holdouts only does not fail the verdict: check-governance.sh stops the second in a row.
     held, reruns, pooled = [], [], []
+    routed = set()
     earlier = earlier_ids(os.path.join(EVAL, "rerun-due.txt"))
     kept = [s for s in live if typ[s] == "retention"]
     old_sum, new_sum, bound = drop(kept, passes)
@@ -302,6 +304,10 @@ def verdict(old, new):
         o2, n2, b2 = drop(kept, passes2)
         if o2 - n2 <= b2:
             print(f"unasked fail retention: {fix}")
+            for s in kept:
+                if s.startswith("H") and passes2.get((s, new), 0) > passes.get((s, new), 0):
+                    print(f"unasked fail {s}: {holdout_fix}")
+                    routed.add(s)
         else:
             e_old, e_new, e_bound = drop([s for s in kept if not s.startswith("H")], passes)
             if e_old - e_new <= e_bound:
@@ -352,7 +358,7 @@ def verdict(old, new):
         route = holdout_fix if s.startswith("H") else fix
         if s in majority:
             print(f"unasked majority {s}: {route}")
-        if unasked_fail:
+        if unasked_fail and s not in routed:
             print(f"unasked fail {s}: {route}")
     fails = [f"holdout fail {s}: no changed text" for s in dict.fromkeys(held)]
     for line in fails:

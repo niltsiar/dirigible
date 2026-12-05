@@ -53,7 +53,7 @@ public struct TimeGrid: Equatable, Sendable {
     }
 
     /// The line nearest to `frame`; the earlier one at an equal distance.
-    public func nearest(to frame: Frames) -> Frames {
+    func nearest(to frame: Frames) -> Frames {
         let before = index(atOrBefore: max(.zero, frame))
         let (earlier, later) = (line(before), line(before + 1))
         return frame - earlier <= later - frame ? earlier : later

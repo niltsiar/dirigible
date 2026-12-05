@@ -47,6 +47,27 @@ struct RecordCommandTests {
                 == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
     }
 
+    /// C13: a second copy that is no existing folder is a usage error before the package opens.
+    /// Control: an existing folder passes the parse and gets the device error of
+    /// `aMissingDeviceExitsOne`.
+    @Test func aSecondCopyThatIsNoFolderExits64() async throws {
+        let file = package.folder.appending(path: "notes.txt")
+        try Data().write(to: file)
+        let missing = package.folder.appending(path: "missing").path
+        for value in [missing, file.path, ""] {
+            let result = try await refused(
+                "record", "PKG", "--seconds", "1", "--arm", "t1", "--second-copy", value)
+            #expect(result.status == 64, "\(value)")
+            #expect(
+                result.stderr.hasPrefix("Error: The second copy must be an existing folder.\n"),
+                "\(value): \(result.stderr)")
+        }
+        #expect(
+            try await refused(
+                "record", "PKG", "--seconds", "1", "--arm", "t1", "--second-copy", package.folder.path)
+                == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
+    }
+
     @Test func anUnknownTrackExitsOne() async throws {
         #expect(
             try await refused("record", "PKG", "--seconds", "1", "--arm", "x")
@@ -107,6 +128,8 @@ struct RecordCommandTests {
     }
 
     @Test func recordHasHelp() async throws {
-        #expect(try await dirigible("record", "--help").stdout.contains("USAGE: dirigible record <package>"))
+        let help = try await dirigible("record", "--help").stdout
+        #expect(help.contains("USAGE: dirigible record <package>"))
+        #expect(help.contains("--second-copy <folder>"), "\(help)")
     }
 }

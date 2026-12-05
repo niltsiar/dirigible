@@ -149,11 +149,11 @@ extension Studio {
     /// Tests only: each copy writer of the last take sent `finished`.
     var secondCopyEnded: Bool { secondCopyTake.map { $0.finished == $0.writers.count } ?? true }
 
-    /// The copy wait of a stop, after its `serialized` turn: it waits until each copy writer sent
-    /// `finished` or until `deadline`, then sets the outcome of `lastTake` while `generation` is
-    /// `take`. After a new take began, the reports of `take` no longer arrive, so the copy queues
-    /// tell the end. It polls, so it holds no thread.
-    func waitForSecondCopy(generation take: Int, by deadline: ContinuousClock.Instant) async {
+    /// The copy wait of take `number`, after the `serialized` turn of its stop: it waits until each
+    /// copy writer sent `finished` or until `deadline`, writes the outcome to the journal, then sets
+    /// the outcome of `lastTake` while `generation` is `take`. After a new take began, the reports
+    /// of `take` no longer arrive, so the copy queues tell the end. It polls, so it holds no thread.
+    func waitForSecondCopy(take number: Int, generation take: Int, by deadline: ContinuousClock.Instant) async {
         guard generation == take, var copy = secondCopyTake else { return }
         while true {
             if generation == take, let current = secondCopyTake {
@@ -164,6 +164,18 @@ extension Studio {
             guard copy.finished < copy.writers.count, ContinuousClock.now < deadline else { break }
             do { try await Task.sleep(for: min(.milliseconds(10), deadline - .now)) } catch { break }
         }
+        let (outcome, cause): (String, SecondCopyCause?) =
+            switch copy.outcome {
+            case nil: ("none", nil)
+            case .complete: ("complete", nil)
+            case .incomplete(_, let cause): ("incomplete", cause)
+            }
+        environment.log.note(
+            .disk, "second-copy-outcome", level: cause == nil ? .notice : .error,
+            [
+                "take": .number(Int64(number)), "outcome": .text(outcome),
+                "cause": .text(cause.map { "\($0)" } ?? "none"),
+            ])
         guard generation == take else { return }
         copy.waited = true
         secondCopyTake = copy

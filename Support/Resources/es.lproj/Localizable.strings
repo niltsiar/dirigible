@@ -1142,3 +1142,14 @@
 "banner.archive.damaged" = "Estos archivos están dañados (%@).";
 "subtitle.archived" = "Archivada";
 "subtitle.archived.part" = "Archivada en parte, %lld de %lld archivos son FLAC";
+"secondCopy.setting" = "Segunda copia";
+"secondCopy.off" = "Desactivada";
+"secondCopy.choose" = "Elegir carpeta\U2026";
+"secondCopy.help" = "Cada toma se copia también en la carpeta elegida mientras grabas.";
+"secondCopy.stopped" = "La segunda copia se detuvo (%@). La toma continúa.";
+"secondCopy.incomplete" = "La segunda copia de la toma %1$lld está incompleta (%2$@).";
+"secondCopy.cause.notAvailable" = "la carpeta no está disponible";
+"secondCopy.cause.full" = "el disco está lleno";
+"secondCopy.cause.writeFailed" = "el disco dio un error de escritura";
+"secondCopy.cause.tooSlow" = "el disco es demasiado lento";
+"secondCopy.cause.unfinished" = "la copia no terminó a tiempo";

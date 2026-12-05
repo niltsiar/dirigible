@@ -47,6 +47,9 @@ import Observation
     /// preferences. Name and Start always show.
     var indexColumns: IndexColumns { didSet { defaults?.set(indexColumns.stored, forKey: Self.indexColumnsKey) } }
     static let indexColumnsKey = "index.columns"
+    /// The folder of the second copy of each take: one value for all windows, kept in the app
+    /// preferences. Nil is Off. `setSecondCopyFolder` is the one writer.
+    var secondCopyFolder: URL?
     /// The speed that Period turns on (decision 0052): the last speed other than 1.
     var lastSpeed: Speed { didSet { defaults?.set(lastSpeed.factor, forKey: Self.speedKey) } }
     static let speedKey = "playback.lastSpeed"
@@ -135,6 +138,15 @@ import Observation
         panel.prompt = L10n.startFolderChoose.text
         panel.beginSheetModal(for: window) { done($0 == .OK ? panel.url : nil) }
     }
+    /// The folder panel of Second Copy in Settings, and the answer. Tests give their own.
+    @ObservationIgnored var chooseSecondCopy: (@escaping @MainActor (URL?) -> Void) -> Void = { done in
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = L10n.startFolderChoose.text
+        panel.begin { done($0 == .OK ? panel.url : nil) }
+    }
     /// The alert of a failed Create. Tests give their own: `runModal()` blocks.
     @ObservationIgnored var showError: @MainActor (StudioError) -> Void = { error in
         let alert = NSAlert()
@@ -202,6 +214,7 @@ import Observation
         waveformRangeDefault = WaveformRange(stored: defaults?.object(forKey: Self.waveformRangeKey))
         indexColumns = IndexColumns(stored: defaults?.object(forKey: Self.indexColumnsKey))
         lastSpeed = Self.lastSpeed(stored: defaults?.object(forKey: Self.speedKey))
+        secondCopyFolder = Self.secondCopyFolder(stored: defaults?.object(forKey: Self.secondCopyKey))
         // Only absolute paths, as for the folder preference. The hint reads no file.
         recent = (defaults?.stringArray(forKey: Self.recentKey) ?? []).filter { $0.hasPrefix("/") }.map {
             URL(fileURLWithPath: $0, isDirectory: true)

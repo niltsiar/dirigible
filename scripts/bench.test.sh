@@ -5,8 +5,10 @@
 # bare bench.sh takes the build lock of its repo, and that the benches of one bench-pairs.sh run
 # share one hold. Check that a second bench keeps each unchanged file of the copy (inode and mtime)
 # and that the copy follows an edit, a new file, and a deleted file of an @main source. Check that
-# a high load voids a run (exit 76) and ends a pairs set. A fake swift, a fake sysctl, and a stub
-# check-changed.sh stand in for the build, the load, and the load wait.
+# a high load voids a run (exit 76) and ends a pairs set. Check that a cold copy (no release test
+# bundle) builds only in the lead form (WITH_LOCK_MAX_WAIT=0): another call exits 75, and make bench
+# exits 2 with Error 75, before any build. A fake swift, a fake sysctl, and a stub check-changed.sh
+# stand in for the build, the load, and the load wait.
 # Run by scripts/bench-pairs.test.sh, which make test-hooks runs.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -17,6 +19,8 @@ trap 'rm -rf "$tmp"' EXIT
 export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 mkdir -p "$SWEEP_USER_TEMP" "$SWEEP_SHORT_TEMP"
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+# The fixture copy is cold (the fake swift builds no test bundle): the lead form lets bench.sh build it.
+export WITH_LOCK_MAX_WAIT=0
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root" cache="$tmp/root/.build/bench/.build"
@@ -83,6 +87,7 @@ printf '@main\nstruct App {}\n' > "$root/Sources/App/main.swift"
 printf 'x\n' > "$root/Tests/T/t.swift"
 # The bench copy stays out of git, so each bench log says tree clean, as bench-pairs.sh needs.
 printf '.build/\n' > "$root/.gitignore"
+cp "$here/../Makefile" "$root/"
 git -C "$root" init -q && git -C "$root" add -A &&
     git -C "$root" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m base
 # The main side of a pair run: a worktree of the same repo (one build lock) on another commit.
@@ -344,6 +349,63 @@ mkdir -p "$tmp/sweep-user/DirigibleTestRun-$dead" "$tmp/sweep-user/DirigibleTest
 SWEEP_USER_TEMP="$tmp/sweep-user" SWEEP_SHORT_TEMP="$tmp/sweep-short" run "sweep"
 [[ "$(cat "$tmp/seen-roots.log" 2>&1)" == "DirigibleTestRun-$$" ]] ||
     fail "sweep: the swift test call saw: $(cat "$tmp/seen-roots.log" 2>&1)"
+
+# A cold copy (no release test bundle) builds only in the lead form, WITH_LOCK_MAX_WAIT=0: another
+# call exits 75 before its bench line, its build, and (bare) its lock wait. Each refusal case
+# clears the variable, as the export at the top and the push check set it. make bench exits 2.
+bare() { WITH_LOCK_MAX_WAIT=0 PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1; }
+ordinary() { env -u WITH_LOCK_MAX_WAIT "$@" PATH="$tmp/bin:$PATH" "$root/scripts/with-lock.sh" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1; }
+rm -rf "$copy/.build" && : > "$tmp/args.log"
+ordinary
+code=$?
+[[ $code -eq 75 && "$(cat "$tmp/out")" == *'bench: cold build:'* ]] || fail "cold, ordinary: exit $code: $(cat "$tmp/out")"
+grep -q '^build ' "$tmp/args.log" && fail "cold, ordinary: swift build ran"
+grep -q '^bench: commit' "$tmp/out" && fail "cold, ordinary: the bench line came before the refusal"
+[[ ! -e "$copy/.build/dirigible-bench-root" ]] || fail "cold, ordinary: the stamp step ran"
+for limit in WITH_LOCK_MAX_WAIT=1 WITH_LOCK_MAX_HOLD=0; do
+    ordinary "$limit"
+    code=$?
+    [[ $code -eq 75 && "$(cat "$tmp/out")" == *'bench: cold build:'* ]] || fail "cold, $limit: exit $code: $(cat "$tmp/out")"
+done
+env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1
+code=$?
+[[ $code -eq 75 && "$(cat "$tmp/out")" == *'bench: cold build:'* ]] || fail "cold, bare with no WITH_LOCK_MAX_WAIT: exit $code: $(cat "$tmp/out")"
+(cd "$root" && env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" scripts/with-lock.sh make bench FILTER=X) > "$tmp/out" 2>&1
+code=$?
+[[ $code -eq 2 && "$(cat "$tmp/out")" == *'Error 75'* && "$(cat "$tmp/out")" == *'do not run it again: hand it to the lead'* ]] ||
+    fail "cold, make bench: exit $code: $(cat "$tmp/out")"
+# A bare cold call beside a holder of the lock refuses before the lock wait: no with-lock line.
+mkfifo "$tmp/hold"
+env -u WITH_LOCK_MAX_WAIT "$root/scripts/with-lock.sh" cat "$tmp/hold" > "$tmp/holder.out" 2>&1 &
+holder=$!
+for _ in $(seq 100); do
+    [[ -s "$root/.git/dirigible-build.lock/pid" ]] && break
+    /bin/sleep 0.1
+done
+env -u WITH_LOCK_MAX_WAIT WITH_LOCK_RETRY=1 PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1 &
+bench=$!
+/bin/sleep 2
+echo release > "$tmp/hold"
+wait "$holder"
+wait "$bench"
+code=$?
+[[ $code -eq 75 && "$(cat "$tmp/out")" != *'with-lock:'* ]] || fail "cold, bare beside a lock holder: exit $code: $(cat "$tmp/out")"
+ordinary WITH_LOCK_MAX_WAIT=0
+code=$?
+[[ $code -eq 0 ]] || fail "cold, WITH_LOCK_MAX_WAIT=0: exit $code: $(cat "$tmp/out")"
+bare
+code=$?
+[[ $code -eq 0 ]] || fail "cold, bare with WITH_LOCK_MAX_WAIT=0: exit $code: $(cat "$tmp/out")"
+mkdir -p "$(dirname "$bundle")" && : > "$bundle"
+ordinary
+code=$?
+[[ $code -eq 0 ]] || fail "warm, ordinary: exit $code: $(cat "$tmp/out")"
+# A pair run is a lead step: it exports the lead form, so a bare call builds both cold copies.
+rm -rf "$copy/.build" "$tmp/main/.build/bench/.build"
+env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" "$root/scripts/bench-pairs.sh" "$tmp/main" X 1 "$root/.build/pairs-cold" > "$tmp/out" 2>&1
+code=$?
+refused="$(cat "$root/.build/pairs-cold"/*.log 2>/dev/null | grep -c 'bench: cold build:')"
+[[ $code -eq 0 && "$refused" -eq 0 ]] || fail "cold pairs, bare with no WITH_LOCK_MAX_WAIT: exit $code, $refused refused benches: $(cat "$tmp/out")"
 
 [[ $failures -eq 0 ]] && echo "bench tests: all passed"
 exit $((failures > 0))

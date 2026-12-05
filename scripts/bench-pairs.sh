@@ -7,7 +7,8 @@
 # from the two `bench: load` lines of its log. A void run (bench.sh exit 76: the load wait ended at
 # its cap, or the end load was high) writes `<run>: the bench is void: <its bench: void line>` there
 # and ends the set: no later bench runs, and the compare follows.
-# A run holds the build lock (with-lock.sh) once for all its benches; --compare takes no lock.
+# A run holds the build lock (with-lock.sh) once for all its benches; --compare takes no lock. It
+# is a lead step: it sets WITH_LOCK_MAX_WAIT=0, so bench.sh builds a cold copy of each tree.
 # A pair run exits 2 before the lock when the run folder of its out folder (the nearest parent with
 # a decisions.tsv, up to .scratchpads/runs) has no phase 7 row after its last phase 4 or phase 6
 # row: the pairs are the Phase 7 verdict. --compare and --lines read no decisions.tsv.
@@ -88,6 +89,8 @@ if [[ "${1:-}" != "--compare" && "${1:-}" != "--lines" ]]; then
   heads="$(git -C "$main" rev-parse HEAD) $(git -C "$root" rev-parse HEAD)"
   # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.
   [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" == "$0" ]] || DIRIGIBLE_LOCKED_SCRIPT="$0" exec "$root/scripts/with-lock.sh" "$0" "$@"
+  # A pair run is a lead step (AGENTS.md, Commands), so bench.sh builds a cold copy of each tree.
+  export WITH_LOCK_MAX_WAIT=0
   mkdir -p "$out"; out="$(cd "$out" && pwd)"
   void=""
   run() { # run <tree> <log name>; after a void run, no later bench runs

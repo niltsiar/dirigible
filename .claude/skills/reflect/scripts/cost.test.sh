@@ -541,7 +541,7 @@ git -C "$b" init -q
 git -C "$b" add -A
 git -C "$b" commit -q -m base
 head="$(git -C "$b" rev-parse HEAD)"
-out="$(cd "$b" && PATH="$bin:$PATH" scripts/bench.sh FooBench 2>&1)" || fail "bench.sh on a clean tree exits $?: $out"
+out="$(cd "$b" && WITH_LOCK_MAX_WAIT=0 PATH="$bin:$PATH" scripts/bench.sh FooBench 2>&1)" || fail "bench.sh on a clean tree exits $?: $out"
 [[ "$(head -n 1 <<<"$out")" == "bench: commit $head tree clean filter FooBench" ]] || fail "bench.sh on a clean tree: $out"
 # After the build, bench.sh waits with the default load maximum of check-changed.sh (the core count:
 # its own build just raised the load), and prints the load before and after the run.
@@ -549,7 +549,7 @@ out="$(cd "$b" && PATH="$bin:$PATH" scripts/bench.sh FooBench 2>&1)" || fail "be
 [[ "$(grep -c '^bench: load [0-9.]*$' <<<"$out")" == 2 ]] || fail "bench.sh load lines: $out"
 # Only a change in a bench input path (here Sources/) makes the tree dirty.
 echo '// x' >> "$b/Sources/App/App.swift"
-out="$(cd "$b" && PATH="$bin:$PATH" scripts/bench.sh FooBench 2>&1)" || fail "bench.sh on a dirty tree exits $?: $out"
+out="$(cd "$b" && WITH_LOCK_MAX_WAIT=0 PATH="$bin:$PATH" scripts/bench.sh FooBench 2>&1)" || fail "bench.sh on a dirty tree exits $?: $out"
 [[ "$(head -n 1 <<<"$out")" == "bench: commit $head tree dirty filter FooBench" ]] || fail "bench.sh on a dirty tree: $out"
 
 [[ $failures -eq 0 ]] && echo "cost tests: all passed"

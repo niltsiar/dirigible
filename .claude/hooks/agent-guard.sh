@@ -16,7 +16,8 @@
 #   with a character other than a letter, a digit, _, or -, a missing file, and a failed meta read
 #   pass. Each limit stands on its own read: a failed minutes or context read turns off only its own
 #   limit and prints a note, and so does a meta with no finished key whose agent transcript is over
-#   15 min old, because the layout may have changed. A refusal holds its notes.
+#   15 min old, because the layout may have changed. A refusal holds its notes on stderr; with no
+#   refusal, the notes go to stdout as one PreToolUse additionalContext object.
 # - A brief whose text holds a git commit -F or --file path other than .scratchpads/commit-msg.txt
 #   or - (stdin) is refused: the agent would commit with the message file of another work tree
 #   (git-guardrails.sh blocks that path in a Bash command), also a file of the run folder or a
@@ -86,6 +87,7 @@ if [[ "$tool" == SendMessage ]]; then
   to="$(plutil -extract tool_input.to raw -o - "$input" 2>/dev/null)"
   session="$(plutil -extract transcript_path raw -o - "$input" 2>/dev/null)"
   agent="${session%.jsonl}/subagents/agent-$to"
+  notes=""
   if [[ "$to" =~ ^[A-Za-z0-9_-]+$ && "$session" == *.jsonl && -f "$agent.jsonl" && -f "$agent.meta.json" ]]; then
     if finished="$(plutil -extract finished raw -o - "$agent.meta.json" 2>/dev/null)"; then
       if [[ "$finished" == true ]]; then
@@ -104,7 +106,7 @@ for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").readl
         print(tokens)
         break
 ' "$agent.jsonl" 2>/dev/null)"
-        over="" notes=""
+        over=""
         if [[ "$minutes" =~ ^[0-9]+\.[0-9]$ ]]; then
           minutes_text="agent $to has run $minutes active minutes"
           (( ${minutes%.*} >= 60 )) && over=1
@@ -124,10 +126,19 @@ for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").readl
             printf '%s' "$notes"; } >&2
           exit 2
         fi
-        printf '%s' "$notes" >&2
       fi
     elif [[ -n "$(find "$agent.jsonl" -mmin +15 2>/dev/null)" ]]; then
-      echo "agent-guard.sh could not check the resume of $to: $agent.meta.json has no finished key, and the agent transcript is over 15 min old, so the meta layout may have changed." >&2
+      notes="agent-guard.sh could not check the resume of $to: $agent.meta.json has no finished key, and the agent transcript is over 15 min old, so the meta layout may have changed."
+    fi
+    # A note reaches the model only as additionalContext: stderr at exit 0 does not.
+    if [[ -n "$notes" ]]; then
+      t="${notes%$'\n'}" t="${t//\\/\\\\}" t="${t//\"/\\\"}" t="${t//$'\n'/\\n}"
+      for c in {1..31}; do
+        ((c == 10)) && continue
+        ch="$(printf "\\$(printf %03o "$c")")"
+        t="${t//"$ch"/$(printf '\\u%04x' "$c")}"
+      done
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' "$t"
     fi
   fi
 fi

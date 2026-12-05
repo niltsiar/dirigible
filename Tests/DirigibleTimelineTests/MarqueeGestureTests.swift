@@ -18,7 +18,7 @@ struct MarqueeGestureTests {
     var context: GestureContext {
         GestureContext(
             session: session, selection: selection, playhead: 0, geometry: Fixture.geometry, canEdit: canEdit,
-            canRipple: true, snaps: snaps)
+            canRipple: true, snaps: snaps, showsGrid: false)
     }
 
     static func clips(_ ids: ClipID...) -> GestureEffect { .selection(.clips(ClipSet(Set(ids))!)) }

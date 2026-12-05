@@ -20,7 +20,7 @@ struct RippleGestureTests {
     func context(canEdit: Bool = true, canRipple: Bool = true) -> GestureContext {
         GestureContext(
             session: session, selection: .none, playhead: 0, geometry: Fixture.geometry, canEdit: canEdit,
-            canRipple: canRipple, snaps: false)
+            canRipple: canRipple, snaps: false, showsGrid: false)
     }
 
     mutating func down(_ x: Double, option: Bool = true, shift: Bool = false, canRipple: Bool = true) {
@@ -106,7 +106,7 @@ struct RippleGestureTests {
         var gesture = TimelineGesture()
         let context = GestureContext(
             session: session, selection: .none, playhead: 0, geometry: Fixture.geometry, canEdit: true, canRipple: true,
-            snaps: false)
+            snaps: false, showsGrid: false)
         _ = gesture.handle(.down(.lanes(x: 1, y: 70), shift: false, command: false, option: true), context)
         _ = gesture.handle(.drag(.lanes(x: -19, y: 70)), context)
         #expect(

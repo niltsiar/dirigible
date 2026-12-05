@@ -23,7 +23,7 @@ struct RulerGestureTests {
     func context(_ session: Session? = nil, canEdit: Bool = true) -> GestureContext {
         GestureContext(
             session: session ?? self.session, selection: selection, playhead: playhead, geometry: Fixture.geometry,
-            canEdit: canEdit, canRipple: true, snaps: snaps)
+            canEdit: canEdit, canRipple: true, snaps: snaps, showsGrid: false)
     }
 
     mutating func down(_ x: Double, _ y: Double) -> [GestureEffect] {

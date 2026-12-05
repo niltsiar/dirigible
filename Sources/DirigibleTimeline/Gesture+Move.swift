@@ -54,18 +54,18 @@ extension TimelineGesture {
 
     /// The drag of the clip at the down: a group move when the selection holds the clip and 2 or
     /// more clips, else a single move.
-    func moveState(_ press: Press, _ clip: Clip, _ lane: Int, _ geometry: LaneGeometry, _ mode: DragMode) -> State {
+    func moveState(_ press: Press, _ clip: Clip, _ lane: Int, _ mode: DragMode) -> State {
         let held = press.selection.selectedClips(in: press.base)
         guard held.count >= 2, held.contains(where: { $0.clip.id == clip.id }) else {
             let track = press.base.tracks[lane].id
-            let snap = Snap(press.base, excluding: [clip.id], geometry: geometry)
+            let snap = Snap(press.base, excluding: [clip.id])
             return .moving(
                 press,
                 Move(
                     clip: clip, lane: lane, track: track, start: clip.start, preview: press.base, snap: snap, mode: mode
                 ))
         }
-        let snap = Snap(press.base, excluding: Set(held.map(\.clip.id)), geometry: geometry)
+        let snap = Snap(press.base, excluding: Set(held.map(\.clip.id)))
         return .grouping(press, GroupMove(clips: held, preview: press.base, anchor: clip, snap: snap, mode: mode))
     }
 

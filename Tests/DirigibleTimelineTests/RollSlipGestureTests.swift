@@ -22,7 +22,7 @@ struct RollSlipGestureTests {
     func context(canEdit: Bool = true) -> GestureContext {
         GestureContext(
             session: session, selection: .none, playhead: playhead, geometry: Fixture.geometry, canEdit: canEdit,
-            canRipple: true, snaps: snaps)
+            canRipple: true, snaps: snaps, showsGrid: false)
     }
 
     mutating func down(_ x: Double, _ y: Double = 10, shift: Bool = true, command: Bool = true, option: Bool = false) {
@@ -296,7 +296,7 @@ struct RollSlipGestureTests {
         let narrow = LaneGeometry(scale: TimelineScale(framesPerPoint: 6_000), laneHeight: 60, range: .standard)!
         let context = GestureContext(
             session: session, selection: .none, playhead: 0, geometry: narrow, canEdit: true, canRipple: true,
-            snaps: false)
+            snaps: false, showsGrid: false)
         _ = gesture.handle(.down(.lanes(x: 12, y: 30), shift: true, command: true), context)
         let effects = gesture.handle(.drag(.lanes(x: 20, y: 30)), context)
         #expect(isRange(effects) && gesture.drawn(session) == session)

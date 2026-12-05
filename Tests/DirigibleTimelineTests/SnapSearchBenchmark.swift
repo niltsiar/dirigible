@@ -43,7 +43,7 @@ struct SnapSearchBenchmark {
                 LaneGeometry(scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: .standard))
             let excluded: Set<ClipID> = [session.tracks[0].clips[1000].id]
             let setUp = ContinuousClock.now
-            let snap = Snap(session, excluding: excluded, geometry: geometry)
+            let snap = Snap(session, excluding: excluded)
             let setUpTime = ContinuousClock.now - setUp
             var times: [Duration] = []
             var found = 0
@@ -52,7 +52,7 @@ struct SnapSearchBenchmark {
                 let start = Frames(n * 16 * clip + Int(2 * framesPerPoint))
                 let edges = [start, start + Frames(clip)]
                 let begin = ContinuousClock.now
-                let shifted = snap.shift(edges, playhead: Frames(Self.frames / 2))
+                let shifted = snap.shift(edges, playhead: Frames(Self.frames / 2), geometry: geometry, grid: false)
                 times.append(ContinuousClock.now - begin)
                 if shifted != nil { found += 1 }
             }

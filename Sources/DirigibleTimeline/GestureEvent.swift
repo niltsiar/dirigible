@@ -17,13 +17,16 @@ public struct GestureContext: Sendable {
     /// True when a move, a trim, or a range drag snaps (decision 0020): the app preference is on and
     /// Command is not held at this event.
     public var snaps: Bool
+    /// True when View > Grid is on: a grid line is a snap target while `snaps` is true too.
+    public var showsGrid: Bool
 
     public init(
         session: Session, selection: Selection, playhead: Frames, geometry: LaneGeometry, canEdit: Bool,
-        canRipple: Bool, snaps: Bool
+        canRipple: Bool, snaps: Bool, showsGrid: Bool
     ) {
         (self.session, self.selection, self.playhead, self.geometry, self.canEdit, self.canRipple, self.snaps) =
             (session, selection, playhead, geometry, canEdit, canRipple, snaps)
+        self.showsGrid = showsGrid
     }
 
     /// The range of the selection; no points for a clip set.

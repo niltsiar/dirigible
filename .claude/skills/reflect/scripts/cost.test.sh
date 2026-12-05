@@ -18,6 +18,10 @@ unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE CHECK_LOAD_MAX
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 TZ=UTC
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+# The run folders sit in a repo with one commit: cost.sh counts a bench line only for a commit of the repo.
+git -C "$tmp" init -q
+git -C "$tmp" commit -q --allow-empty -m fixture
+real="$(git -C "$tmp" rev-parse HEAD)"
 
 run="$tmp/2026-09-20-fixture"
 mkdir -p "$run/logs" "$run/controls/replay" "$run/controls/replay-old" "$run/pairs-a" "$run/logs/pairs-b"
@@ -45,8 +49,8 @@ printf 'check-changed: commit aaa tree dirty base none targets test-filter\ntarg
 printf 'check-changed: commit bbb tree clean base ccc targets check test-slow\ntargets: check test-slow\n' > "$run/logs/verify-check.log"
 printf 'Current branch x is up to date.\ncheck-changed: commit bbb tree clean base ccc targets check test-slow\ntargets: check test-slow\n' > "$run/logs/land.log"
 printf 'classes: docs tests\ntargets: check test-slow\nrisk: no\n' > "$run/logs/old-check.log"
-printf "scripts/bench.sh 'LiveBench'\nbench: commit bbb tree clean filter LiveBench\n" > "$run/logs/b1.log"
-printf 'bench: commit bbb tree clean filter LiveBench\n' > "$run/logs/b2.log"
+printf "scripts/bench.sh 'LiveBench'\nbench: commit %s tree clean filter LiveBench\n" "$real" > "$run/logs/b1.log"
+printf 'bench: commit %s tree clean filter LiveBench\n' "$real" > "$run/logs/b2.log"
 printf "scripts/bench.sh 'LiveBench'\n" > "$run/logs/b3.log"
 printf 'notes\n' > "$run/logs/row.txt"
 : > "$run/pairs-a/load.txt"
@@ -282,7 +286,7 @@ crit_is 1 '| G5 (critical) | premortem | A table row. |'
 late="$tmp/2026-09-20-late"
 mkdir -p "$late/logs"
 printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n2026-09-20T08:31\t1\ta\tw\te\tdone\n2026-09-20T09:01\t2\tb\tw\te\tdone\n2026-09-20T09:05\t2\tc\tw\te\tdone\n' > "$late/decisions.tsv"
-printf 'bench: commit bbb tree clean filter LiveBench\ncheck-changed: load 3.00, under 4: run the tests\nbench: load 3.00\n' > "$late/logs/b1.log"
+printf 'bench: commit %s tree clean filter LiveBench\ncheck-changed: load 3.00, under 4: run the tests\nbench: load 3.00\n' "$real" > "$late/logs/b1.log"
 printf 'stamp: delta check\nclasses: sources\n' > "$late/logs/land.log"
 touch -t 202609200800 "$late"
 out="$(cd "$tmp" && PATH="$bin:$PATH" GH_LOG="$tmp/gh.log" "$cost" "$late" 2>&1)" || fail "a late first row: exit $?: $out"
@@ -298,10 +302,35 @@ done
 traced="$tmp/2026-09-20-traced"
 mkdir -p "$traced/logs"
 printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n2026-09-20T08:31\t4\ta\tw\te\tdone\n' > "$traced/decisions.tsv"
-printf 'bench: commit bbb tree clean filter LiveBench\n' > "$traced/logs/b1.log"
-printf 'bench: commit bbb tree clean filter LiveBench trace\n' > "$traced/logs/b2.log"
+printf 'bench: commit %s tree clean filter LiveBench\n' "$real" > "$traced/logs/b1.log"
+printf 'bench: commit %s tree clean filter LiveBench trace\n' "$real" > "$traced/logs/b2.log"
 out="$(cd "$tmp" && PATH="$bin:$PATH" GH_LOG="$tmp/gh.log" "$cost" "$traced" 2>&1)" || fail "a bench and a trace: exit $?: $out"
 grep -qxF 'benches: 2 bench logs, 0 pairs sets, 0 repeated (same commit and filter)' <<<"$out" || fail "a bench and a trace: $out"
+
+# A test log holds fixture bench lines: a commit that is no object of the repo, a tree object of the
+# repo, and load lines. They count as no bench log and no repeat; a real bench of the run still does,
+# also after a log with bytes that are not UTF-8.
+fixture="$tmp/2026-09-20-fixture-lines"
+mkdir -p "$fixture/logs"
+printf 'trace \xff\xfe\n' > "$fixture/logs/a-binary.log"
+printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n2026-09-20T08:31\t4\ta\tw\te\tdone\n' > "$fixture/decisions.tsv"
+for sha in 0123456789abcdef0123456789abcdef01234567 "$(git -C "$tmp" rev-parse 'HEAD^{tree}')"; do
+  printf 'bench: load 1.00\nbench: commit %s tree clean filter X\nbench: load 1.00\nbench: commit %s tree clean filter X\n' "$sha" "$sha" > "$fixture/logs/s-${sha:0:7}.log"
+done
+printf 'bench: commit %s tree clean filter LiveBench\n' "$real" > "$fixture/logs/b1.log"
+printf 'bench: commit %s tree clean filter LiveBench\n' "$real" > "$fixture/logs/b2.log"
+out="$(cd "$tmp" && PATH="$bin:$PATH" GH_LOG="$tmp/gh.log" "$cost" "$fixture" 2>&1)" || fail "fixture bench lines: exit $?: $out"
+grep -qxF 'benches: 2 bench logs, 0 pairs sets, 1 repeated (same commit and filter)' <<<"$out" || fail "fixture bench lines: $(grep '^benches' <<<"$out")"
+
+# A log with the bench.sh call counts its commit lines also when git pruned the commit (a run branch).
+pruned="$tmp/2026-09-20-pruned-bench"
+mkdir -p "$pruned/logs"
+printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n2026-09-20T08:31\t4\ta\tw\te\tdone\n' > "$pruned/decisions.tsv"
+for n in 1 2; do
+  printf "scripts/bench.sh 'LiveBench'\nbench: commit 0123456789abcdef0123456789abcdef01234567 tree clean filter LiveBench\n" > "$pruned/logs/b$n.log"
+done
+out="$(cd "$tmp" && PATH="$bin:$PATH" GH_LOG="$tmp/gh.log" "$cost" "$pruned" 2>&1)" || fail "pruned bench commit: exit $?: $out"
+grep -qxF 'benches: 2 bench logs, 0 pairs sets, 1 repeated (same commit and filter)' <<<"$out" || fail "pruned bench commit: $(grep '^benches' <<<"$out")"
 
 # A run whose first row is phase 0 (run 2026-10-07-heap-corruption): the phase compares as text, so
 # phase 0 starts a block. As a number it equals the unset phase, and cost.sh printed date errors.

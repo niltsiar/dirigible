@@ -1098,7 +1098,7 @@ for line in open(sys.argv[1]):
   runner "$e" HEAD HEAD E2,H6 t2 --holdout-keys "$tmp/hold3.md"
   [[ $code -eq 2 && "$out" == *H6* && ! -s "$tmp/fake.log" ]] || fail "run.sh holdout key with no key point: exit $code: $out"
 
-  # With no --holdout-keys file that has the ID, the key comes from the newest run folder (by name)
+  # With no --holdout-keys file that has the ID, the key comes from the newest run folder (by start: the first decisions.tsv row, else the name)
   # of the scratch root whose eval folder has a keys.md with the ID, the last eval folder first.
   # A file that has the ID wins. A folder with no ID is skipped for an older one. The first folder
   # that has the ID decides, and a key with no key point exits 2.

@@ -2,9 +2,9 @@
 # Refuse an ungraded eval key. A Scenarios row of docs/workflow/evals.md that the branch adds, or
 # whose key points the branch changes, needs an eval folder in the run folder (at any depth: the
 # folder that scripts/eval/run.sh wrote) with two parts: a keys.md that holds the exact key text
-# under `## <ID>`, and a scores.tsv line of the ID in the same folder, with the ID in a labels.tsv
-# packet of a tag. The packet must hold another ID: a key graded in a grader packet that also holds another ID
-# (a mixed packet, the form of the eval pass) counts. The text counts, not a commit hash, so a rebased
+# under `## <ID>`, and a scores.tsv line of the ID in the same folder, with the ID in
+# a grader packet that also holds another ID (a labels.tsv packet of one tag: a mixed packet, the form
+# of the eval pass). The text counts, not a commit hash, so a rebased
 # branch passes. A row of type agent is skipped. A holdout key of `holdout-keys.md` of the
 # run folder that differs from the key of the newest keys.md of an earlier run folder, or that none
 # holds, needs the same eval folder. Earlier run folders are the siblings of the run folder that

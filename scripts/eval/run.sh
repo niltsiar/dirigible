@@ -334,7 +334,9 @@ if [[ ${#doc_ids[@]} -gt 0 ]]; then
             specs+=("$s:$r:$ans/kept-$s-$r.json")
         done
     done
-    count=${#doc_ids[@]}
+    # Each packet holds 2 or more IDs: check-eval-keys.sh refuses a key graded alone in its packet.
+    count=$((${#doc_ids[@]} / 2))
+    ((count >= 1)) || count=1
     ((count <= 4)) || count=4
     grade "$eval_dir" "$count" "$ids_csv" "a b" "${specs[@]}"
     python3 -I "$here/grade.py" verdict "$eval_dir" a b

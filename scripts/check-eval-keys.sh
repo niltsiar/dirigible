@@ -2,8 +2,9 @@
 # Refuse an ungraded eval key. A Scenarios row of docs/workflow/evals.md that the branch adds, or
 # whose key points the branch changes, needs an eval folder in the run folder (at any depth: the
 # folder that scripts/eval/run.sh wrote) with two parts: a keys.md that holds the exact key text
-# under `## <ID>`, and a scores.tsv line of the ID in the same folder, in a tag that also scores another ID
-# (a mixed packet, the form of the eval pass). The text counts, not a commit hash, so a rebased
+# under `## <ID>`, and a scores.tsv line of the ID in the same folder, with the ID in a labels.tsv
+# packet of a tag. The packet must hold another ID: a key graded in a grader packet that also holds another ID
+# (a mixed packet, the form of the eval pass) counts. The text counts, not a commit hash, so a rebased
 # branch passes. A row of type agent is skipped. A holdout key of `holdout-keys.md` of the
 # run folder that differs from the key of the newest keys.md of an earlier run folder, or that none
 # holds, needs the same eval folder. Earlier run folders are the siblings of the run folder whose
@@ -90,21 +91,26 @@ def key_lines(path):
 
 
 def graded(folder):
-    """The key text of each ID of keys.md, and the IDs that scores.tsv scored in each tag."""
-    tags = {}
+    """The key text of each ID of keys.md, and the scored IDs of each (tag, packet) of labels.tsv."""
+    scored, packets = set(), {}
     if os.path.isfile(folder + "/scores.tsv"):
         for line in open(folder + "/scores.tsv", encoding="utf-8"):
             cells = line.rstrip("\n").split("\t")
             if len(cells) > 1 and cells[:2] != ["tag", "scenario"]:
-                tags.setdefault(cells[0], set()).add(cells[1])
-    return key_lines(folder + "/keys.md"), tags
+                scored.add((cells[0], cells[1]))
+    if os.path.isfile(folder + "/labels.tsv"):
+        for line in open(folder + "/labels.tsv", encoding="utf-8"):
+            cells = line.rstrip("\n").split("\t")
+            if len(cells) > 3 and (cells[1], cells[3]) in scored:
+                packets.setdefault((cells[1], cells[2]), set()).add(cells[3])
+    return key_lines(folder + "/keys.md"), packets
 
 
 def mixed(sid, key):
-    """True when a folder holds the exact key text of the ID and a tag scores the ID and another ID."""
+    """True when a folder holds the exact key text of the ID and one grader packet holds the ID and another ID."""
     return any(
-        keys.get(sid) == key and any(sid in ids and len(ids) > 1 for ids in tags.values())
-        for keys, tags in folders
+        keys.get(sid) == key and any(sid in ids and len(ids) > 1 for ids in packets.values())
+        for keys, packets in folders
     )
 
 
@@ -131,8 +137,8 @@ for sid, (kind, key) in after.items():
     if not mixed(sid, key):
         print(
             f"check-eval-keys: {sid} has a new or changed key and no eval folder in {run} "
-            "with its exact key text in keys.md and a scores.tsv line in a tag that also scores "
-            "another ID (a mixed packet, the form of the eval pass); the lead runs "
+            "with its exact key text in keys.md and a scores.tsv line in "
+            "a grader packet that also holds another ID (a mixed packet, the form of the eval pass); the lead runs "
             "scripts/eval/run.sh for it and at least one other ID in one call in the background, "
             "before the gates; a run agent returns to the lead",
             file=sys.stderr,
@@ -143,9 +149,9 @@ for sid, key in key_lines(run + "/holdout-keys.md").items():
     if re.fullmatch(r"H[0-9]+", sid) and key and key != earlier_key(sid) and not mixed(sid, key):
         print(
             f"check-eval-keys: {sid} has a new or changed key in holdout-keys.md and no eval folder "
-            f"in {run} with that key text in keys.md and a scores.tsv line in a tag that also "
-            f"scores another ID; give run.sh --holdout-keys {run}/holdout-keys.md with at least one "
-            "other ID; a run agent returns to the lead",
+            f"in {run} with that key text in keys.md and a scores.tsv line in "
+            "a grader packet that also holds another ID; give run.sh "
+            f"--holdout-keys {run}/holdout-keys.md with at least one other ID; a run agent returns to the lead",
             file=sys.stderr,
         )
         bad = 1

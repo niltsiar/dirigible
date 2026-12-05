@@ -48,7 +48,7 @@
 #   gives it, with backticks and a note after it removed.
 # - With a run folder, scripts/check-eval-keys.sh passes on this tree: each evals.md key that the
 #   branch adds or changes has an eval folder of the run with its exact key text and a scores.tsv line
-#   in a tag that also scores another ID.
+#   in a grader packet that also holds another ID.
 # - The done runs of the holdout stop are the log statuses `done`, `done:`, and `done,`.
 # - With a run folder, each line of a rerun-due.txt of an eval* folder (grade.py verdict) is due, except a
 #   `pooled <ID>: ...: PASS` line. A `policy` line (a policy miss under six runs that six runs can still

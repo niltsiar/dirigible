@@ -23,7 +23,7 @@ Probes of this run (`mirrorprobe` copies the writer shape: a 10 s ring, a 50 ms 
 - A fill: APFS gave ENOSPC at the flush, then at each reopen. exFAT gave status -40 and left one empty CAF that does not open. Each accepted copy frame read back. A forced detach gave -40 at the write and ENOENT at each reopen, and no call blocked. After a reattach, the image held each accepted frame.
 - A byte copy of a growing CAF reads as a CAF with every whole frame. That makes design (c) possible, but a copier has nothing to copy when the session disk stops.
 - Two CAF files that `AudioFile` writes with the same frames have the same bytes, also with another append grouping. So a copy that runs the same calls on its own `TrackSegments` has the same files as the session.
-- With the copy hand-off before the session write (`probes/mirror/results-d.log`): a 15 s hang of the copy disk lost no frame of either copy, and the hand-off had a p99 of 45.3 us. A 35 s hang dropped 266,752 copy frames and no session frame. A 15 s block of the drain itself (`--main-stall`) dropped 245,760 frames of the ring and of both copies, because both copies are fed by the drain.
+- With the copy hand-off before the session write: a 15 s hang of the copy disk lost no frame of either copy, and the hand-off had a p99 of 45.3 us. A 35 s hang dropped 266,752 copy frames and no session frame. A 15 s block of the drain itself (`--main-stall`) dropped 245,760 frames of the ring and of both copies, because both copies are fed by the drain.
 
 ## Decision
 

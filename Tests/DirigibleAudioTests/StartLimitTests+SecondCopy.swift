@@ -4,8 +4,37 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// Retry Finalize keeps the second-copy outcome of the stop (C6).
+/// Retry Finalize keeps the second-copy outcome of the stop, and a writer that the stop gives up
+/// does not hold the copy wait (C6).
 extension StartLimitTests {
+    /// A stop while the first attach of `box` waits gives up `box`: its copy writer holds no audio
+    /// and ends at the stop, so the copy of `mic` alone decides the outcome, `complete`.
+    @Test func anAbandonedWriterLeavesTheCopyComplete() async throws {
+        let hal = hal()
+        hal.holdAttach("box")
+        defer { hal.releaseAttach("box") }
+        let copies = folder.url.appending(path: "Copies")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: false)
+        let package = copies.appending(path: "Show take 1.dirigible")
+        let studio = try await studio(hal, start: .seconds(120), stop: limit)
+        studio.secondCopyFolder = copies
+        let mics = play(hal, "mic")
+        let started = Task { try await studio.startRecording(armed: ["t1", "t2"], playhead: 0) }
+        await until("the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
+        await until("mic wrote no audio") { (studio.writer("mic")?.wavBytes ?? 0) > 0 }
+
+        let (error, _) = await stop(studio) { hal.releaseAttach("box") }
+        try await started.value
+        await studio.secondCopyWait?.value
+
+        #expect(error == nil)
+        #expect(hal.heldAttachCount("box") >= 1, "the attach of box ended before the copy wait")
+        #expect(studio.lastTake?.secondCopy == .complete(package))
+        hal.releaseAttach("box")
+        await mics.wait()
+        await studio.settle()
+    }
+
     /// A session writer that misses the stop deadline and a held copy: the copy wait gives
     /// `unfinished`, and Retry Finalize keeps it and the late starts of `lastTake`.
     @Test func aRetryKeepsTheCopyOutcome() async throws {

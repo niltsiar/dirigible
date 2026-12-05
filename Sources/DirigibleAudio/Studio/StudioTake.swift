@@ -218,10 +218,12 @@ extension Studio {
         let seconds = session.recording.map { Double(now - min(now, $0.takeStartHostTimeNanos)) / 1e9 }
         for writer in writers.values { writer.end(atHostNanos: now) }
         // A writer that never attached holds no audio, so the stop does not wait for it; its queued
-        // finish runs after its attach returns. The start step returns at once.
+        // finish runs after its attach returns. The start step returns at once. Its copy holds no
+        // audio either, so it ends now and does not hold the copy wait.
         let abandoned = writers.values.filter { $0.abandon() }
         for writer in abandoned {
             writer.finishLater()
+            writer.copy?.finish()
             environment.log.note(.take, "abandoned", ["writer": .text(writer.name)])
         }
         // The deadline counts from `called`, so no await comes before each finish is on its queue.

@@ -63,6 +63,20 @@ extension AppDelegate {
         key?.timelineView?.resendDrag()
     }
 
+    /// The one writer of the grid preference: View > Grid and its Shift-G key. It never writes the
+    /// snap preference. Each window places its lines, then a drag takes the new state at once.
+    func toggleGrid() {
+        toggleGrid(event: NSApp.currentEvent, in: NSApp.keyWindow)
+    }
+
+    func toggleGrid(event: NSEvent?, in keyWindow: NSWindow?) {
+        if let event, forwardTypingKey(event, in: keyWindow) { return }
+        if let event, event.type == .keyDown, event.isARepeat { return }
+        showsGrid.toggle()
+        for window in windows.values { window.timelineView?.lanes.updateGridLines() }
+        key?.timelineView?.resendDrag()
+    }
+
     /// The action of each timeline menu item. A key that a text field uses (H, I, O, Backspace,
     /// Command-B, Command-arrows) goes to text or to a panel first, as the transport keys do (probes
     /// K1, K3, E4b, E5). An item of the Edit group sends its selector from the first responder of
@@ -128,4 +142,22 @@ extension AppDelegate {
         }
         return key.isOn(command)
     }
+
+    /// File > Open Recent > Clear Menu: empties the app list, its preference, the rows of the
+    /// start window, and the system list of the Dock menu (code gate 1, item 3). The app never
+    /// drops a path by itself: a denied path is not a missing path.
+    func clearRecent() {
+        recent = []
+        defaults?.set(recent.map(\.path), forKey: Self.recentKey)
+        NSDocumentController.shared.clearRecentDocuments(nil)
+        start?.model.loadRows()
+    }
+
+    /// The user guide page that `scripts/bundle.sh` makes from `docs/guide.md`. It is English only.
+    nonisolated static func guideURL(in bundle: Bundle) -> URL {
+        bundle.bundleURL.appending(path: "Contents/Resources/Guide/guide.html")
+    }
+
+    /// Help > Dirigible Guide.
+    func openGuide() { openURL(Self.guideURL(in: .main)) }
 }

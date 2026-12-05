@@ -95,6 +95,12 @@ import Testing
         #expect(MenuKeys.all.contains(MenuKeys.monitorTrack), "the key rule checks Monitor Track")
         #expect(MenuKeys.transcript == KeyboardShortcut("t", modifiers: [.command, .shift]), "Show Transcript")
         #expect(MenuKeys.all.contains(MenuKeys.transcript), "the key rule checks Show Transcript")
+        // Snap-to-grid run C10: View > Grid, a plain Shift key like Shift-D, checked with the others.
+        #expect(MenuKeys.grid == KeyboardShortcut("g", modifiers: .shift), "Grid")
+        #expect(MenuKeys.all.contains(MenuKeys.grid), "the key rule checks Grid")
+        #expect(
+            KeyRule.problems(keys + [KeyboardShortcut("g", modifiers: .shift)]) == ["repeat: g ⇧"],
+            "a second Shift-G item repeats Grid")
     }
 
     /// Timeline-navigation N17 (U6, probe K1, plan gate item 2): a symbol or digit key with Shift

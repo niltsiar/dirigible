@@ -472,6 +472,7 @@
 "menu.view.tracks.fit" = "Spuren an Fenster anpassen";
 "menu.view.follow" = "Automatisch scrollen";
 "menu.view.snap" = "Einrasten";
+"menu.view.grid" = "Raster";
 "menu.view.loudness.show" = "Loudness-Anzeige einblenden";
 "menu.view.loudness.hide" = "Loudness-Anzeige ausblenden";
 "menu.view.inspector.show" = "Informationen einblenden";

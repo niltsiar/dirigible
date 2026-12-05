@@ -472,6 +472,7 @@
 "menu.view.tracks.fit" = "Ajustar faixas à janela";
 "menu.view.follow" = "Deslocação automática";
 "menu.view.snap" = "Encaixar";
+"menu.view.grid" = "Grelha";
 "menu.view.loudness.show" = "Mostrar medidor de intensidade";
 "menu.view.loudness.hide" = "Ocultar medidor de intensidade";
 "menu.view.inspector.show" = "Mostrar inspetor";

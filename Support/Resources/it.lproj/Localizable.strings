@@ -472,6 +472,7 @@
 "menu.view.tracks.fit" = "Adatta le tracce alla finestra";
 "menu.view.follow" = "Scorrimento automatico";
 "menu.view.snap" = "Effetto calamita";
+"menu.view.grid" = "Griglia";
 "menu.view.loudness.show" = "Mostra misuratore di intensità";
 "menu.view.loudness.hide" = "Nascondi misuratore di intensità";
 "menu.view.inspector.show" = "Mostra inspector";

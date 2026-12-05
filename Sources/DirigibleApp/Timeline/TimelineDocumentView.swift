@@ -18,6 +18,8 @@ final class TimelineDocumentView: NSView {
     let playhead = PlayheadLine()
     /// The snap guide (snap run).
     let guide = GuideLayer()
+    /// The grid lines of View > Grid (snap-to-grid run).
+    let grid = GridLayer()
     /// The red line at T during the pre-roll of a take (decision 0070).
     let preRollLine = PreRollLine()
     /// The marquee of a Shift-drag (decision 0038).
@@ -106,6 +108,7 @@ final class TimelineDocumentView: NSView {
     func shownMoved() {
         layer?.setNeedsDisplay()
         updateHint()
+        updateGridLines()
     }
 
     /// The hint under the last lane (C17): in the row where a drop of audio files adds tracks. It
@@ -145,6 +148,7 @@ final class TimelineDocumentView: NSView {
         didSet {
             needsDisplay = true
             updateShades()
+            updateGridLines()
             drop.palette = palette
         }
     }
@@ -157,6 +161,7 @@ final class TimelineDocumentView: NSView {
         layer?.addSublayer(tint.layer)
         layer?.addSublayer(silenceShade.layer)
         layer?.addSublayer(drop.layer)
+        layer?.addSublayer(grid)
         playhead.zPosition = 10
         showPlayheadColors()
         layer?.addSublayer(playhead)
@@ -219,6 +224,7 @@ final class TimelineDocumentView: NSView {
         playhead.resize(width: increasesContrast ? 2 : 1, height: height)
         updateShades()
         updateHint()
+        updateGridLines()
     }
 
     private func updateShades() {

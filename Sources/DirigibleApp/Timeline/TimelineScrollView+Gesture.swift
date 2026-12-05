@@ -38,7 +38,7 @@ extension TimelineScrollView {
         var context = GestureContext(
             session: inputs.session, selection: model.timeline.selection, playhead: studio.playhead, geometry: geometry,
             canEdit: model.canEdit,
-            canRipple: studio.canRipple, snaps: model.snaps && !lanes.commandHeld, showsGrid: false)
+            canRipple: studio.canRipple, snaps: model.snaps && !lanes.commandHeld, showsGrid: model.showsGrid)
         context.columnsPerPoint = Double(window?.backingScaleFactor ?? 2)
         context.dragMode = model.dragMode
         return context

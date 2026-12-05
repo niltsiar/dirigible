@@ -472,6 +472,7 @@
 "menu.view.tracks.fit" = "Ajustar Pistas à Janela";
 "menu.view.follow" = "Rolagem Automática";
 "menu.view.snap" = "Encaixar";
+"menu.view.grid" = "Grade";
 "menu.view.loudness.show" = "Mostrar Medidor de Loudness";
 "menu.view.loudness.hide" = "Ocultar Medidor de Loudness";
 "menu.view.inspector.show" = "Mostrar Inspetor";

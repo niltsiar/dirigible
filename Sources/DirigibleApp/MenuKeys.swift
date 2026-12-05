@@ -48,6 +48,8 @@ enum MenuKeys {
     static let transcript = KeyboardShortcut("t", modifiers: [.command, .shift])
     /// View > Snap (snap run): a plain key, so a focused text field gets it first.
     static let snap = KeyboardShortcut("n", modifiers: [])
+    /// View > Grid (snap-to-grid run): Shift-G, so a focused text field types "G" first.
+    static let grid = KeyboardShortcut("g", modifiers: .shift)
     /// Transport > Playback Speed (decision 0052): the Hindenburg keys. The items match the
     /// characters, so ">" and "<" are Shift-Period and Shift-Comma on a US keyboard and the key
     /// left of Z on a Spanish ISO keyboard. Plain keys, so a focused text field gets them first.
@@ -83,7 +85,8 @@ enum MenuKeys {
             stopAndReturn,
             reverse, pause,
             forward, slowReverse, slowForward, start, end, previousClip, nextClip, takeTime, zoomInEquals,
-            loudnessMeter, inspector, showIndex, findInIndex, showBins, transcript, snap, variSpeed, faster, slower,
+            loudnessMeter, inspector, showIndex, findInIndex, showBins, transcript, snap, grid, variSpeed, faster,
+            slower,
         ] + system
 }
 

@@ -34,8 +34,10 @@
 #   - a Bash command in which each segment is `cd <path>`, only NAME=value words, git status, diff,
 #     log, add, or commit (`git -C <path>` and `git -c <key=value>` dropped, as git-guardrails.sh does),
 #     or log-decision.sh by a path that ends in .claude/skills/deliver/scripts/log-decision.sh, or
-#     echo with no word that holds > or <, or tail, head, cut, or wc with no word that holds > or <,
-#     or scripts/wiki.py lesson or move (the word scripts/wiki.py, or an absolute path, that
+#     echo with no word that holds > or <, or tail, head, cut, or wc with no word that holds > or <
+#     (for tail, also no follow word, because a follow read does not end on its own: a short flag
+#     cluster that holds f or F, or --follow, also abbreviated, with or without =<mode>), or
+#     scripts/wiki.py lesson or move (the word scripts/wiki.py, or an absolute path, that
 #     resolves to the scripts/wiki.py of the repo of this hook from the cwd of the hook input after
 #     the `cd <path>` segments; a cd before or after a | is not tracked).
 #     Segments split on &&, ||, ;, |, and new lines; each leading NAME=value word of a segment is
@@ -232,6 +234,8 @@ def segment_passes(segment, tree):
     if words[0] == "scripts/wiki.py" or words[0].startswith("/"):
         return os.path.realpath(resolve(tree, words[0])) == WIKI and len(words) > 1 and words[1] in ("lesson", "move")
     if words[0] in ("tail", "head", "cut", "wc"):
+        if words[0] == "tail" and any(re.fullmatch(r"-[^-]*[fF].*|--(?:f|fo|fol|foll|follo|follow)(?:=.*)?", w) for w in words[1:]):
+            return False
         return not any(">" in w or "<" in w for w in words)
     if words[0] == "git":
         rest = words[1:]

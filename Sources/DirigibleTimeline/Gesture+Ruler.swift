@@ -23,23 +23,24 @@ extension TimelineGesture {
         }
     }
 
-    /// A flag drag event: the marker at its position at the down plus the movement, from 0 to
-    /// `Frames.limit`. A take ends the drag.
-    mutating func markerDrag(_ press: Press, _ original: Marker, _ x: Double, _ context: GestureContext)
-        -> [GestureEffect]
-    {
+    /// A flag drag event: the marker at its position at the down plus the movement, snapped to a
+    /// target, from 0 to `Frames.limit`. A take ends the drag.
+    mutating func markerDrag(
+        _ press: Press, _ original: Marker, _ snap: Snap, _ x: Double, _ context: GestureContext
+    ) -> [GestureEffect] {
         guard context.canEdit else {
             state = .dropped
             return []
         }
         var moved = original
-        let delta = press.delta(to: x, context.geometry)
+        let (delta, target) = Snap.snapped(
+            snap, press.delta(to: x, context.geometry), [original.position], context)
         moved.position = min(max(.zero, original.position + delta), .limit)
         var preview = press.base
         // The clamp keeps the position in range, and the name is the saved one, so no input reaches
         // a throw. A throw keeps the last preview (decision 0020).
         guard (try? preview.setMarker(moved)) != nil else { return [] }
-        state = .markerDrag(press, original, preview: preview)
+        state = .markerDrag(press, original, snap, preview: preview, guide: Snap.guide(target, on: [moved.position]))
         return []
     }
 
@@ -116,11 +117,16 @@ extension TimelineGesture.Target {
         if case .time = self { true } else { false }
     }
 
-    /// Whether a range drag from `frame` has the playhead as a snap target. A time-area drag never
+    /// Whether a drag from `frame` has the playhead as a snap target. A time-area drag never
     /// does: its press seeks to the press frame, and the async seek lands there or later. A lane
-    /// drag does not when the playhead is at the press frame.
+    /// drag does not when the playhead is at the press frame, nor a flag drag when the playhead is
+    /// at the marker (a flag press does not seek, so the press frame is the pointer).
     func snapsPlayhead(at frame: Frames, _ context: GestureContext) -> Bool {
-        !isTime && context.playhead != frame
+        switch self {
+        case .time: false
+        case .flag(let marker): context.playhead != marker.position
+        case .lane, .point: context.playhead != frame
+        }
     }
 }
 

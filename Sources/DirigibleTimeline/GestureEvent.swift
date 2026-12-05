@@ -14,7 +14,7 @@ public struct GestureContext: Sendable {
     /// so the lanes can draw it by a shift (decision 0037).
     public var columnsPerPoint = 1.0
     public var dragMode = DragMode.overwrite
-    /// True when a move, a trim, or a range drag snaps (decision 0020): the app preference is on and
+    /// True when a move, a trim, a range drag, or a flag drag snaps (decision 0020): the app preference is on and
     /// Command is not held at this event.
     public var snaps: Bool
     /// True when View > Grid is on: a grid line is a snap target while `snaps` is true too.

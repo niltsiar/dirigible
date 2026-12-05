@@ -23,7 +23,7 @@ public struct TimelineGesture: Sendable {
         let clicks: Int
         let selection: Selection
         let base: Session
-        /// False when a range drag has no playhead snap target (`Target.snapsPlayhead`); set at the down.
+        /// False when a range or flag drag has no playhead snap target (`Target.snapsPlayhead`); set at the down.
         let snapsPlayhead: Bool
         /// The clip zone of a Shift-Command press with no Option (`Gesture+Roll.swift`): the target
         /// stays the range, so a click with no drag is the Shift click of decision 0017.
@@ -83,8 +83,9 @@ public struct TimelineGesture: Sendable {
         /// A Shift-drag on the lanes (decision 0038): the press and the pointer. The selection is the
         /// clips that the rectangle holds whole, and the session never changes.
         case marqueeing(Press, x: Double, y: Double)
-        /// A flag drag: the marker at the down, and the session with the marker moved.
-        case markerDrag(Press, Marker, preview: Session)
+        /// A flag drag: the marker at the down, its snap targets, the session with the marker moved,
+        /// and the target that the flag is on.
+        case markerDrag(Press, Marker, Snap, preview: Session, guide: Frames?)
         /// A drag of the in or the out triangle: it changes the Marks only.
         case pointDrag(Press, MarkPoint)
     }
@@ -162,7 +163,7 @@ public struct TimelineGesture: Sendable {
             case .rangeGaining(let press, let gain): return commit(press, gain, context)
             case .fading(let press, let fade): return commit(press, fade, context)
             case .crossfading(let press, let crossfade): return commit(press, crossfade, context)
-            case .markerDrag(let press, let original, let preview): return commit(press, original, preview)
+            case .markerDrag(let press, let original, _, let preview, _): return commit(press, original, preview)
             case .ranging(let press, _, _): return press.target.isTime ? rulerRangeUp(effects) : effects
             case .marqueeing, .pointDrag: return effects
             case .idle, .dropped: return []
@@ -209,7 +210,7 @@ public struct TimelineGesture: Sendable {
         case .rangeGaining(_, let gain): gain.preview
         case .fading(_, let fade): fade.preview
         case .crossfading(_, let crossfade): crossfade.preview
-        case .markerDrag(_, _, let preview): preview
+        case .markerDrag(_, _, _, let preview, _): preview
         default: session
         }
     }
@@ -265,7 +266,8 @@ public struct TimelineGesture: Sendable {
             switch press.target {
             case .flag(let marker):
                 guard context.canEdit else { return [] }
-                state = .markerDrag(press, marker, preview: press.base)
+                let snap = Snap(press.base, excludingMarker: marker.id, snapsPlayhead: press.snapsPlayhead)
+                state = .markerDrag(press, marker, snap, preview: press.base, guide: nil)
                 return drag(place, context)
             case .point(let point):
                 state = .pointDrag(press, point)
@@ -360,8 +362,8 @@ public struct TimelineGesture: Sendable {
             return rangeDrag(press, snap, x, y, context)
         case .marqueeing(let press, _, _):
             return marqueeDrag(press, x, y, context)
-        case .markerDrag(let press, let original, _):
-            return markerDrag(press, original, x, context)
+        case .markerDrag(let press, let original, let snap, _, _):
+            return markerDrag(press, original, snap, x, context)
         case .pointDrag(let press, let point):
             return pointDrag(press, point, x, context)
         }

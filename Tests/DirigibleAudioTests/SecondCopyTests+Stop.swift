@@ -166,4 +166,32 @@ extension SecondCopyTests {
         #expect(try names(copies).isEmpty)
         await studio.settle()
     }
+
+    /// A retake while the copy of take 1 still writes clears the result of take 1, but the copy
+    /// wait of take 1 still writes one journal line with its outcome.
+    @Test func aRetakeKeepsTheCopyOutcomeInTheJournal() async throws {
+        let logs = folder.url.appending(path: "logs")
+        let log = startLog(in: logs)
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies, log: log)
+        studio.environment.stopLimit = .seconds(30)
+        let hold = CopyHold()
+        defer { hold.gate.open() }
+        try await holdAtTheStop(studio, hal, hold)
+        try await studio.stopRecording()
+        let wait = try #require(studio.secondCopyWait)
+        _ = try await studio.startTake(armed: ["t1", "t2"], devices: [duo], playhead: nil, hostTimeNanos: takeStart)
+        hold.gate.open()
+        await wait.value
+
+        #expect(studio.lastTake == nil)
+        #expect(studio.transport == .recording(take: 2))
+        try await studio.stopRecording()
+        await studio.settle()
+        log.drain()
+        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
+            .filter { $0.contains("\tdisk\tsecond-copy-outcome\t") }
+        #expect(lines.count == 2, "\(lines)")
+        #expect(lines.first.map { $0.contains("take=1") && $0.contains("outcome=complete") } == true, "\(lines)")
+    }
 }

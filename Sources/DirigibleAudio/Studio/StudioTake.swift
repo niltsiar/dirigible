@@ -270,7 +270,7 @@ extension Studio {
         }
         // After the turn, so neither the stop nor the next take waits for the copy (decision 0082).
         let deadline = called + environment.stopLimit
-        secondCopyWait = Task { await waitForSecondCopy(generation: mine, by: deadline) }
+        secondCopyWait = Task { await waitForSecondCopy(take: take, generation: mine, by: deadline) }
         if let error { throw error }
     }
 

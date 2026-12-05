@@ -76,7 +76,7 @@ struct WaveformRangeTests {
             var gesture = TimelineGesture()
             let context = GestureContext(
                 session: session, selection: .range(marks), playhead: 1000, geometry: geometry, canEdit: true,
-                canRipple: true, snaps: false)
+                canRipple: true, snaps: false, showsGrid: false)
             _ = gesture.handle(
                 .down(.lanes(x: press.0, y: press.1), shift: false, command: false, option: false, clicks: 1), context)
             _ = gesture.handle(.drag(.lanes(x: press.0, y: y)), context)

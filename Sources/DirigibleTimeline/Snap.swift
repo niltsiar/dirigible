@@ -2,10 +2,11 @@ import DirigibleCore
 import Foundation
 
 /// The snap targets of one drag (decision 0020): the clip edges of every lane except the clips of
-/// `excluded`, the markers and chapters, and the playhead of each event, except in a range drag
-/// that has no playhead target (`Press.snapsPlayhead`). A clip narrower than
-/// `LaneGeometry.grabWidth` on screen gives no target, so a drag at fit zoom does not stop at each
-/// clip that the user cannot see. The in and out points are never targets.
+/// `excluded`, the markers and chapters, the playhead of each event, except in a range drag that
+/// has no playhead target (`Press.snapsPlayhead`), and the lines of the `TimeGrid` while View > Grid
+/// is on. A clip narrower than `LaneGeometry.grabWidth` on screen gives no target, so a drag at fit
+/// zoom does not stop at each clip that the user cannot see. The in and out points are never
+/// targets. A `Snap` keeps no geometry: each event gives the one of its zoom to `shift`.
 struct Snap: Sendable {
     /// The reach of a snap (points) at every zoom: a calibration knob of the snap run UI panel.
     static let distance = 6.0
@@ -14,22 +15,26 @@ struct Snap: Sendable {
     let excluded: Set<ClipID>
     /// The marker and chapter positions, sorted once at the drag start.
     let markers: [Frames]
-    let geometry: LaneGeometry
+    let rate: Int
     let snapsPlayhead: Bool
 
-    init(_ session: Session, excluding excluded: Set<ClipID> = [], snapsPlayhead: Bool = true, geometry: LaneGeometry) {
+    init(_ session: Session, excluding excluded: Set<ClipID> = [], snapsPlayhead: Bool = true) {
         lanes = session.tracks.map(\.clips)
         self.excluded = excluded
         self.snapsPlayhead = snapsPlayhead
         markers = session.markers.values.map(\.position).sorted()
-        self.geometry = geometry
+        rate = session.sampleRate
     }
 
-    /// The shift that puts the nearest of `edges` on the nearest target in reach, and that target.
-    /// Nil when no target is in reach. At an equal distance the playhead wins, then a marker, then
-    /// a clip edge.
-    func shift(_ edges: [Frames], playhead: Frames) -> (by: Frames, target: Frames)? {
+    /// The shift that puts the nearest of `edges` on the nearest target in reach at the zoom of
+    /// `geometry`, and that target. Nil when no target is in reach. At an equal distance the
+    /// playhead wins, then a marker, then a clip edge, then a grid line (`grid` true).
+    func shift(_ edges: [Frames], playhead: Frames, geometry: LaneGeometry, grid: Bool) -> (
+        by: Frames, target: Frames
+    )? {
         let reach = Int(Self.distance * geometry.scale.framesPerPoint)
+        let narrowest = LaneGeometry.grabWidth * geometry.scale.framesPerPoint
+        let lines = TimeGrid(scale: geometry.scale, rate: rate)
         // The order key: the distance in frames, then the rank of the target kind.
         var best: (distance: Int, rank: Int, edge: Frames, target: Frames)?
         func offer(_ edge: Frames, _ target: Frames, rank: Int) {
@@ -41,7 +46,10 @@ struct Snap: Sendable {
         for edge in edges {
             if snapsPlayhead { offer(edge, playhead, rank: 0) }
             for marker in nearestMarkers(to: edge) { offer(edge, marker, rank: 1) }
-            for clips in lanes { clipEdges(near: edge, reach: reach, in: clips) { offer(edge, $0, rank: 2) } }
+            for clips in lanes {
+                clipEdges(near: edge, reach: reach, narrowest: narrowest, in: clips) { offer(edge, $0, rank: 2) }
+            }
+            if grid { offer(edge, lines.nearest(to: edge), rank: 3) }
         }
         return best.map { ($0.target - $0.edge, $0.target) }
     }
@@ -53,11 +61,12 @@ struct Snap: Sendable {
     }
 
     /// Calls `body` with each edge in reach of `frame` of a clip that is not excluded and is at
-    /// least `LaneGeometry.grabWidth` wide. The clips do not overlap, so their starts and their ends
+    /// least `narrowest` frames long. The clips do not overlap, so their starts and their ends
     /// are both sorted: the walk starts at the first clip that starts at or after `frame` and goes
     /// out on both sides until a clip is out of reach.
-    private func clipEdges(near frame: Frames, reach: Int, in clips: ClipLane, _ body: (Frames) -> Void) {
-        let narrowest = LaneGeometry.grabWidth * geometry.scale.framesPerPoint
+    private func clipEdges(
+        near frame: Frames, reach: Int, narrowest: Double, in clips: ClipLane, _ body: (Frames) -> Void
+    ) {
         func visit(_ clip: Clip) {
             guard Double(clip.length.count) >= narrowest, !excluded.contains(clip.id) else { return }
             if abs((clip.start - frame).count) <= reach { body(clip.start) }
@@ -94,13 +103,16 @@ struct Snap: Sendable {
 
 extension Snap {
     /// The snap step of a drag (decision 0020): the delta after the nearest of `edges` moved by
-    /// `delta` goes on a target in reach, and that target. No snap targets, snap off, or a delta of
-    /// zero (under the 3 pt threshold, so a click never snaps) keep the delta, with no target.
+    /// `delta` goes on a target in reach at the zoom of this event, and that target. No snap targets,
+    /// snap off, or a delta of zero (under the 3 pt threshold, so a click never snaps) keep the
+    /// delta, with no target. The grid lines are targets only when `context.showsGrid` is true.
     static func snapped(_ snap: Snap?, _ delta: Frames, _ edges: [Frames], _ context: GestureContext)
         -> (delta: Frames, target: Frames?)
     {
         guard let snap, context.snaps, delta != .zero,
-            let shifted = snap.shift(edges.map { $0 + delta }, playhead: context.playhead)
+            let shifted = snap.shift(
+                edges.map { $0 + delta }, playhead: context.playhead, geometry: context.geometry,
+                grid: context.showsGrid)
         else { return (delta, nil) }
         return (delta + shifted.by, shifted.target)
     }
@@ -126,7 +138,7 @@ extension TimelineGesture {
     /// A range drag with the snap targets of the session at the down, or after a session change.
     func rangeState(_ press: Press, _ context: GestureContext) -> State {
         .ranging(
-            press, Snap(context.session, snapsPlayhead: press.snapsPlayhead, geometry: context.geometry), guide: nil)
+            press, Snap(context.session, snapsPlayhead: press.snapsPlayhead), guide: nil)
     }
 
     /// A range drag event. The pointer end snaps after 3 pt of horizontal movement from the press,

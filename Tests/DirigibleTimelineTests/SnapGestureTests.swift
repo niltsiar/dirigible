@@ -21,7 +21,7 @@ struct SnapGestureTests {
     var context: GestureContext {
         GestureContext(
             session: session, selection: selection, playhead: playhead, geometry: Fixture.geometry, canEdit: true,
-            canRipple: true, snaps: snaps)
+            canRipple: true, snaps: snaps, showsGrid: false)
     }
 
     mutating func down(_ x: Double, _ y: Double, shift: Bool = false, option: Bool = false) {

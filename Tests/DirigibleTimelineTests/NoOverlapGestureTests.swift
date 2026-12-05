@@ -17,7 +17,7 @@ struct ModeGesture {
     var context: GestureContext {
         var context = GestureContext(
             session: session, selection: selection, playhead: 0, geometry: Fixture.geometry, canEdit: true,
-            canRipple: canRipple, snaps: false)
+            canRipple: canRipple, snaps: false, showsGrid: false)
         context.dragMode = mode
         return context
     }

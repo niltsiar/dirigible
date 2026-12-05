@@ -222,7 +222,7 @@ extension TimelineGesture {
         // the snap off (decision 0020).
         let snap =
             ripple != .none || press.command
-            ? nil : Snap(press.base, excluding: [clip.id], geometry: context.geometry)
+            ? nil : Snap(press.base, excluding: [clip.id])
         return Trim(
             clip: clip, edge: edge, lane: lane, ripple: ripple, limits: limits, range: clip.range,
             preview: press.base, snap: snap)

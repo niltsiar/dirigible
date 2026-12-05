@@ -112,12 +112,29 @@ final class SecondCopyPackage: Sendable {
         return try path().appending(path: captureFolderName)
     }
 
-    /// The package path: where its lock is now, else the made folder.
+    /// The package path: where its lock is now, else the made folder. A package that left the
+    /// volume of its lock, as at a disk detach, gets a new lock when the made folder is back at its
+    /// path with its `session.xml`.
     private func path() throws(SessionFileError) -> URL {
         let (url, lock) = state.withLock { ($0.url, $0.lock) }
-        if let lock { return try lock.package() }
-        guard let url else { throw .writeFailed(step: Step.folder.name, errno: ENOENT) }
-        return url
+        guard let lock else {
+            guard let url else { throw .writeFailed(step: Step.folder.name, errno: ENOENT) }
+            return url
+        }
+        do throws(SessionFileError) {
+            return try lock.package()
+        } catch {
+            guard error == .packageMoved, let url,
+                FileManager.default.fileExists(atPath: url.appending(path: "session.xml").path)
+            else { throw error }
+            let back = try PackageLock(url)
+            // The old lock is released when the returned value goes, after the state lock.
+            _ = state.withLock { state -> PackageLock? in
+                defer { state.lock = back }
+                return state.lock
+            }
+            return url
+        }
     }
 
     /// `mkdir` of the first free name: the name, then ` 2` to ` 99`. It never makes the copy folder.

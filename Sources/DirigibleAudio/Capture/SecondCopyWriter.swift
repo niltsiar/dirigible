@@ -56,8 +56,9 @@ final class SecondCopyWriter: @unchecked Sendable {
 
     private enum Job: Sendable {
         case call(Call)
-        /// The end of the segments before the first kept record after a drop.
-        case resume
+        /// The end of the segments before the first kept record after a drop, with the arms that
+        /// the drop stopped.
+        case resume(Set<Int>)
         case finish
     }
 
@@ -69,6 +70,10 @@ final class SecondCopyWriter: @unchecked Sendable {
         var running = false
         /// True from a drop to the next kept write.
         var dropping = false
+        /// The arms that the last drop stopped: the arms with no write fault at the drop.
+        var slowed: Set<Int> = []
+        /// The arms with a write fault at the end of the last copy job.
+        var faulted: Set<Int> = []
         /// True from the first `finish`: a later call does nothing.
         var finishing = false
         var finished = false
@@ -96,29 +101,32 @@ final class SecondCopyWriter: @unchecked Sendable {
     var heldFrames: Int { buffer.withLock { $0.frames } }
 
     /// Writer queue only. A `.write` past `bufferSeconds` of device frames or `bufferBytes` of
-    /// samples is dropped, and the first drop after a kept write reports `tooSlow`. The next kept
-    /// `.write` ends the copy segments first, and the copy queue reports `recording` then. The
-    /// other calls are always kept and report nothing. A call after `finish` does nothing.
+    /// samples is dropped, and the first drop after a kept write reports `tooSlow` for each arm
+    /// with no write fault. The next kept `.write` ends the copy segments first, and the copy queue
+    /// then reports `recording` for each of those arms that has no write fault. The other calls
+    /// are always kept and report nothing. A call after `finish` does nothing.
     func send(_ call: Call) {
         let bytes = if case .write(let record) = call { Self.bytes(of: record) } else { 0 }
-        let (start, dropped) = buffer.withLock { buffer -> (Bool, Bool) in
-            guard !buffer.finishing else { return (false, false) }
+        let (start, slowed) = buffer.withLock { buffer -> (Bool, Set<Int>) in
+            guard !buffer.finishing else { return (false, []) }
             if case .write(let record) = call {
                 guard Double(buffer.frames + record.frameCount) <= setup.bufferSeconds * record.nominalRate,
                     buffer.bytes + bytes <= setup.bufferBytes
                 else {
-                    defer { buffer.dropping = true }
-                    return (false, !buffer.dropping)
+                    guard !buffer.dropping else { return (false, []) }
+                    buffer.dropping = true
+                    buffer.slowed = Set(arms).subtracting(buffer.faulted)
+                    return (false, buffer.slowed)
                 }
                 buffer.frames += record.frameCount
                 buffer.bytes += bytes
-                if buffer.dropping { buffer.jobs.append(.resume) }
+                if buffer.dropping { buffer.jobs.append(.resume(buffer.slowed)) }
                 buffer.dropping = false
             }
             buffer.jobs.append(.call(call))
-            return (Self.claim(&buffer), false)
+            return (Self.claim(&buffer), [])
         }
-        if dropped { for arm in arms { setup.report(.tooSlow(arm: arm)) } }
+        for arm in arms where slowed.contains(arm) { setup.report(.tooSlow(arm: arm)) }
         if start { queue.async { [self] in run() } }
     }
 
@@ -167,18 +175,23 @@ final class SecondCopyWriter: @unchecked Sendable {
                 case .call(.endSegment): segments.endSegment()
                 case .call(.use(let device)): segments.use(device)
                 case .call(.useChannels(let channels)): _ = segments.use(channels: channels)
-                case .resume:
+                case .resume(let slowed):
                     segments.endSegment()
-                    for arm in arms { setup.report(.recording(arm: arm)) }
+                    let failed = segments.failedArms
+                    for arm in arms where slowed.contains(arm) && !failed.contains(arm) {
+                        setup.report(.recording(arm: arm))
+                    }
                 case .finish: end()
                 }
             }
             segments.commit()
             // The copy reads no level: the call clears the loudness blocks that the meters keep.
             _ = segments.takeLevels()
+            let failed = segments.failedArms
             buffer.withLock { [frames, bytes] buffer in
                 buffer.frames -= frames
                 buffer.bytes -= bytes
+                buffer.faulted = failed
             }
         }
     }

@@ -43,9 +43,16 @@
 #     The refusal of a Bash call names the first refused segment (or that form).
 # The hook passes every input that it cannot read: input that is not JSON, no transcript file, or
 # no timestamp.
+# `agent-clock.sh --minutes <transcript>` reads no stdin, prints the active minutes of the file with
+# one decimal, and exits 0; a file that it cannot read prints nothing and exits 1. agent-guard.sh
+# reads it for a resume.
 here="$(cd "$(dirname "$0")" && pwd)"
-input="$(cat)"
-[[ "$input" == *'"agent_id"'* ]] || exit 0
+if [[ "${1:-}" == --minutes ]]; then
+  input=--minutes
+else
+  input="$(cat)"
+  [[ "$input" == *'"agent_id"'* ]] || exit 0
+fi
 python3 -I -c '
 import importlib.util
 import json
@@ -262,6 +269,9 @@ def command_passes(command, cwd):
 
 
 def main():
+    if sys.argv[1] == "--minutes":
+        print(f"{scan(sys.argv[4])[0]:.1f}")
+        return
     try:
         hook = json.loads(sys.argv[1])
     except ValueError:
@@ -324,7 +334,9 @@ def main():
 try:
     main()
 except Exception:
-    sys.exit(0)
-' "$input" "$here/background-tasks.py" "${AGENT_CLOCK_MIN:-90}"
-[[ $? -eq 2 ]] && exit 2
+    sys.exit(1 if sys.argv[1] == "--minutes" else 0)
+' "$input" "$here/background-tasks.py" "${AGENT_CLOCK_MIN:-90}" "${2:-}"
+code=$?
+[[ "$input" == --minutes ]] && exit $code
+[[ $code -eq 2 ]] && exit 2
 exit 0

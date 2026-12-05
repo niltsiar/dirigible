@@ -6,6 +6,14 @@
 #   git layout of a deliver run, and its creation set the absolute hooks path of the main checkout
 #   in the shared git config, so each commit in each worktree was refused until `make setup` ran
 #   again. The isolation field of delegate_task is a T3 worktree, so it passes.
+# - The hook refuses a SendMessage resume of an agent of the session (meta file finished true) at 60
+#   active minutes or more (agent-clock.sh --minutes) or over 150000 tokens of last context, because
+#   such a resume costs more than a new agent (docs/workflow/model-routing.md). The files are
+#   <transcript_path without .jsonl>/subagents/agent-<to>.jsonl and .meta.json, and the context is the
+#   input, cache creation, and cache read tokens of the last assistant line with a usage object. A to
+#   with a character other than a letter, a digit, _, or -, a missing file, and each failed read or
+#   call pass. Two of them also print a note: a meta with no finished key whose agent transcript is
+#   over 15 min old, and a finished agent with no usage line, because the layout may have changed.
 # - A brief whose text holds a git commit -F or --file path other than .scratchpads/commit-msg.txt
 #   or - (stdin) is refused: the agent would commit with the message file of another work tree
 #   (git-guardrails.sh blocks that path in a Bash command), also a file of the run folder or a
@@ -70,6 +78,38 @@ isolation="$(plutil -extract tool_input.isolation raw -o - "$input" 2>/dev/null)
 if [[ "$tool" != mcp__t3-code__delegate_task && "$isolation" == worktree ]]; then
   echo "BLOCKED by .claude/hooks/agent-guard.sh: an Agent call with isolation \"worktree\". Make the worktree yourself with git worktree add -b <branch> ../<folder> <base>, give the agent that folder in its brief, and call the agent with no isolation." >&2
   exit 2
+fi
+if [[ "$tool" == SendMessage ]]; then
+  to="$(plutil -extract tool_input.to raw -o - "$input" 2>/dev/null)"
+  session="$(plutil -extract transcript_path raw -o - "$input" 2>/dev/null)"
+  agent="${session%.jsonl}/subagents/agent-$to"
+  if [[ "$to" =~ ^[A-Za-z0-9_-]+$ && "$session" == *.jsonl && -f "$agent.jsonl" && -f "$agent.meta.json" ]]; then
+    if finished="$(plutil -extract finished raw -o - "$agent.meta.json" 2>/dev/null)"; then
+      if [[ "$finished" == true ]]; then
+        minutes="$("$(dirname "$0")/agent-clock.sh" --minutes "$agent.jsonl" < /dev/null)"
+        context="$(python3 -I -c '
+import json, sys
+for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").readlines()):
+    if "\"usage\"" not in line or "\"type\":\"assistant\"" not in line:
+        continue
+    try:
+        usage = json.loads(line)["message"]["usage"]
+        print(sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")))
+        break
+    except (ValueError, KeyError, TypeError):
+        continue
+' "$agent.jsonl" 2>/dev/null)"
+        if [[ -z "$context" ]]; then
+          echo "agent-guard.sh could not check the resume of $to: $agent.jsonl has no assistant line with a usage object that the hook can read, so the transcript layout may have changed." >&2
+        elif [[ "$minutes" =~ ^[0-9]+\.[0-9]$ ]] && (( ${minutes%.*} >= 60 || context > 150000 )); then
+          echo "BLOCKED by .claude/hooks/agent-guard.sh: agent $to has run $minutes active minutes (limit 60) and its last context is $context tokens (limit 150000), so a resume costs more than a new agent (docs/workflow/model-routing.md). Do not resume it: the lead applies plan gate fixes, and a new agent of the slice model takes code gate fixes and slice work, with the handoff in run.md." >&2
+          exit 2
+        fi
+      fi
+    elif [[ -n "$(find "$agent.jsonl" -mmin +15 2>/dev/null)" ]]; then
+      echo "agent-guard.sh could not check the resume of $to: $agent.meta.json has no finished key, and the agent transcript is over 15 min old, so the meta layout may have changed." >&2
+    fi
+  fi
 fi
 if [[ "$tool" == mcp__t3-code__delegate_task ]] \
   && common="$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \

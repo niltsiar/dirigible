@@ -3408,6 +3408,8 @@ fi # usage-hook
 guard_hook="$(dirname "$0")/handback-guard.sh"
 hb_now="$(date +%s)"
 hb_iso() { date -u -r $((hb_now - $1 * 60)) +%Y-%m-%dT%H:%M:%S.000Z; }
+# hb_span <from> <to>: one entry for each minute from <from> to <to> minutes ago
+hb_span() { local m; for ((m = $1; m >= $2; m--)); do hb_text user "$m" x; done; }
 # hb_line <role> <minutes ago> <content JSON>: one line of a transcript
 hb_line() { printf '{"type":"%s","timestamp":"%s","message":{"role":"%s","content":%s}}\n' "$1" "$(hb_iso "$2")" "$1" "$3"; }
 # hb_text <role> <minutes ago> <text>: an entry with a text content
@@ -3516,8 +3518,6 @@ if case_block agent-clock; then
 # The fifth hook, agent-clock.sh, refuses the tool calls of a subagent after 90 active minutes. A gap
 # between two entries of the transcript counts at most 15 min.
 clock_hook="$(dirname "$0")/agent-clock.sh"
-# hb_span <from> <to>: one entry for each minute from <from> to <to> minutes ago
-hb_span() { local m; for ((m = $1; m >= $2; m--)); do hb_text user "$m" x; done; }
 # hb_bash <command>: the hook input of a Bash call of agent a1, with the repo root as its cwd
 clock_root="$(cd "$(dirname "$0")/../.." && pwd)"
 hb_bash() {
@@ -3757,8 +3757,101 @@ for tool in Bash Read; do
   hook_registered "$settings" agent-clock.sh "$tool" ||
     { echo "FAIL: .claude/settings.json does not register agent-clock.sh for $tool"; failures=$((failures + 1)); }
 done
+# agent-clock.sh --minutes <transcript> reads no stdin and prints the active minutes of the file with
+# one decimal; a file that it cannot read prints nothing and exits 1.
+clock_minutes() { # <label> <want stdout> <want exit> <file>
+  local out code
+  out="$("$clock_hook" --minutes "$4" < /dev/null 2>/dev/null)"
+  code=$?
+  [[ "$out" == "$2" && $code -eq $3 ]] ||
+    { echo "FAIL: agent-clock.sh --minutes $1: expected '$2' and exit $3, got '$out' and exit $code"; failures=$((failures + 1)); }
+}
+hb_session minutes < <(hb_span 30 0)
+clock_minutes 'of one entry a minute for 30 minutes' 30.0 0 "$hb_dir/s/subagents/agent-a1.jsonl"
+clock_minutes 'of a transcript with a backward timestamp' 55.0 0 "$tmp/backward/s/subagents/agent-a1.jsonl"
+clock_minutes 'of a missing file' '' 1 "$tmp/none/agent-a1.jsonl"
 
 fi # agent-clock
+if case_block agent-guard; then
+# agent-guard.sh refuses a SendMessage resume of a finished agent at 60 active minutes or more, or
+# with a last context over 150000 tokens. This segment sets agent_hook itself: the first agent-guard
+# segment points it at a stub copy for some cases, and a segment uses no state of another segment.
+agent_hook="$(dirname "$0")/agent-guard.sh"
+# rs_usage <context>: an assistant line whose usage sums to <context> input tokens
+rs_usage() {
+  printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","usage":{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":%s,"output_tokens":5},"content":[{"type":"text","text":"done"}]}}\n' "$(hb_iso 0)" "$(($1 - 1002))"
+}
+# rs_agent <name> <minutes> <last context, or - for none> <true|none|no-meta> [<earlier context>]: a
+# session in $tmp/rs-<name> with agent a2. Its transcript has one entry a minute for <minutes>
+# minutes, then the usage lines. Its meta says finished true (true), has no finished key (none), or
+# does not exist (no-meta).
+rs_agent() {
+  local sub="$tmp/rs-$1/s/subagents"
+  mkdir -p "$sub"
+  : > "$tmp/rs-$1/s.jsonl"
+  { hb_span "$2" 0; [[ -z "${5:-}" ]] || rs_usage "$5"; [[ "$3" == - ]] || rs_usage "$3"; } > "$sub/agent-a2.jsonl"
+  case "$4" in
+    true) printf '{"toolUseId":"t","finished":true}' > "$sub/agent-a2.meta.json" ;;
+    none) printf '{"toolUseId":"t"}' > "$sub/agent-a2.meta.json" ;;
+  esac
+}
+# rs_send <name> <to>: the hook input of a SendMessage call to <to> in the session of rs_agent <name>
+rs_send() {
+  printf '{"tool_name":"SendMessage","transcript_path":"%s/rs-%s/s.jsonl","tool_input":{"to":"%s","message":"Go on."}}' "$tmp" "$1" "$2"
+}
+# rs_quiet <label>: the last hook call printed nothing on stderr
+rs_quiet() {
+  [[ ! -s "$tmp/hb-err" ]] || { echo "FAIL: agent-guard.sh $1: stderr is not empty: $(cat "$tmp/hb-err")"; failures=$((failures + 1)); }
+}
+rs_agent m61 61 1000 true
+hb_expect "$agent_hook" 2 'a resume at 61 active minutes' "$(rs_send m61 a2)"
+for rs_part in 'agent a2 has run 61.0 active minutes' 'last context is 1000 tokens' '(limit 60)' '(limit 150000)' \
+  'docs/workflow/model-routing.md' 'Do not resume it: the lead applies plan gate fixes'; do
+  hb_err_has 'the resume refusal' "$rs_part"
+done
+rs_agent m60 60 1000 true
+hb_expect "$agent_hook" 2 'a resume at exactly 60 active minutes' "$(rs_send m60 a2)"
+hb_err_has 'the resume refusal at 60 minutes' 'has run 60.0 active minutes'
+rs_agent m59 59 1000 true
+hb_expect "$agent_hook" 0 'a resume at 59 active minutes' "$(rs_send m59 a2)"
+rs_quiet 'a resume at 59 active minutes'
+rs_agent c151 5 151000 true
+hb_expect "$agent_hook" 2 'a resume at 151000 tokens of last context' "$(rs_send c151 a2)"
+hb_err_has 'the context refusal' 'last context is 151000 tokens'
+rs_agent c149 5 149000 true
+hb_expect "$agent_hook" 0 'a resume at 149000 tokens of last context' "$(rs_send c149 a2)"
+rs_agent c150 5 150000 true
+hb_expect "$agent_hook" 0 'a resume at exactly 150000 tokens of last context' "$(rs_send c150 a2)"
+rs_agent last 5 149000 true 151000
+hb_expect "$agent_hook" 0 'an earlier usage line of 151000 and a last one of 149000' "$(rs_send last a2)"
+# A guard that cannot read the meta layout or the usage line passes and says so.
+rs_agent idle 61 151000 none
+touch -t "$(rw_stamp $(($(date +%s) - 30 * 60)))" "$tmp/rs-idle/s/subagents/agent-a2.jsonl"
+hb_expect "$agent_hook" 0 'a meta with no finished key and a transcript idle for 30 min' "$(rs_send idle a2)"
+hb_err_has 'the meta layout note' 'agent-guard.sh could not check the resume of a2:'
+rs_agent nousage 61 - true
+hb_expect "$agent_hook" 0 'a finished agent with no usage line' "$(rs_send nousage a2)"
+hb_err_has 'the usage note' 'agent-guard.sh could not check the resume of a2:'
+# A running agent, a missing file, and a to that is not an agent id pass with no note.
+rs_agent running 61 151000 none
+hb_expect "$agent_hook" 0 'a message to a running agent' "$(rs_send running a2)"
+rs_quiet 'a message to a running agent'
+rs_agent nometa 61 151000 no-meta
+hb_expect "$agent_hook" 0 'a message to an agent with no meta file' "$(rs_send nometa a2)"
+rs_quiet 'a message to an agent with no meta file'
+rs_agent nofile 61 151000 true
+rm "$tmp/rs-nofile/s/subagents/agent-a2.jsonl"
+hb_expect "$agent_hook" 0 'a finished agent with no transcript file' "$(rs_send nofile a2)"
+rs_quiet 'a finished agent with no transcript file'
+mkdir -p "$tmp/rs-m61/s/subagents/agent-.."
+cp "$tmp/rs-m61/s/subagents/agent-a2.jsonl" "$tmp/rs-m61/s/subagents/agent-../x.jsonl"
+cp "$tmp/rs-m61/s/subagents/agent-a2.meta.json" "$tmp/rs-m61/s/subagents/agent-../x.meta.json"
+hb_expect "$agent_hook" 0 'a SendMessage to ../x' "$(rs_send m61 ../x)"
+rs_quiet 'a SendMessage to ../x'
+hb_expect "$agent_hook" 0 'an Agent call that names agent a2' \
+  "$(printf '{"tool_name":"Agent","transcript_path":"%s/rs-m61/s.jsonl","tool_input":{"description":"d","prompt":"Go on as agent a2."}}' "$tmp")"
+rs_quiet 'an Agent call that names agent a2'
+fi # agent-guard
 if case_block write-guard; then
 # The sixth hook, write-guard.sh, refuses a Write over an existing run.md, plan.md, or analysis.md
 # of a run folder: the Edit tool changes such a file. A new file and each other name pass.

@@ -6,9 +6,10 @@
 # calls SubagentHandback.
 # Active minutes are the sum of the gaps between the `timestamp` values of the subagent transcript
 # (<session transcript without .jsonl>/subagents/agent-<agent_id>.jsonl), each gap at most 15 min,
-# so an idle night counts 15 min. The sum is a substring scan of each line, not a JSON parse of each
-# line. The hook exits 0 in bash, before Python starts, when the input has no "agent_id": the lead
-# never gets a refusal.
+# so an idle night counts 15 min. Each gap starts at the greatest timestamp before it, so a line
+# with an earlier timestamp (a queued notification) adds no time. The sum is a substring scan of
+# each line, not a JSON parse of each line. The hook exits 0 in bash, before Python starts, when
+# the input has no "agent_id": the lead never gets a refusal.
 # The commit trigger: a Bash call with a git commit segment at 60 or more active minutes, after
 # which the HEAD history of its work tree (the cwd of the entry, moved by each `cd <path>` segment
 # before the commit and then by the `-C <path>`, `--work-tree=`, or `--git-dir=` of the segment; an
@@ -160,7 +161,7 @@ def scan(path):
                 continue
             if prev is not None:
                 total += min(max(at - prev, 0.0), GAP_MAX)
-            prev = at
+            prev = at if prev is None else max(prev, at)
             if total < COMMIT_MIN * 60 or line.startswith(BLOB):
                 continue
             if COORDINATOR in line and "\"type\":\"user\"" in line and coordinator_entry(line):

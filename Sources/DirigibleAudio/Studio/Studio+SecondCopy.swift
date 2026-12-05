@@ -19,11 +19,11 @@ public enum SecondCopyCause: Hashable, Sendable {
     /// A copy writer did not end by the stop deadline.
     case unfinished
 
-    /// The cause of a write-error status: ENOENT, ENXIO, ENODEV give `notAvailable`; ENOSPC,
-    /// EDQUOT give `full`.
+    /// The cause of a write-error status: ENOENT, ENXIO, ENODEV, and the access denials EPERM and
+    /// EACCES give `notAvailable`; ENOSPC, EDQUOT give `full`.
     init(status: Int32) {
         switch status {
-        case ENOENT, ENXIO, ENODEV: self = .notAvailable
+        case ENOENT, ENXIO, ENODEV, EPERM, EACCES: self = .notAvailable
         case ENOSPC, EDQUOT: self = .full
         default: self = .writeFailed(status)
         }

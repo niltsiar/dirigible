@@ -1,3 +1,4 @@
+import DirigibleCore
 import Foundation
 import Testing
 
@@ -5,10 +6,20 @@ import Testing
 
 /// The cause of a copy fault and the shown copy state of a take (C5 c and d).
 struct SecondCopyCauseTests {
+    /// A package error that is not a disk fault of the folder is a write error (EIO); only a
+    /// package that left its path is `notAvailable`.
     @Test func eachStatusHasItsCause() {
-        for status in [ENOENT, ENXIO, ENODEV] { #expect(SecondCopyCause(status: status) == .notAvailable) }
+        for status in [ENOENT, ENXIO, ENODEV, EPERM, EACCES] {
+            #expect(SecondCopyCause(status: status) == .notAvailable)
+        }
         for status in [ENOSPC, EDQUOT] { #expect(SecondCopyCause(status: status) == .full) }
         for status in [EIO, EISDIR, EEXIST, -40] { #expect(SecondCopyCause(status: status) == .writeFailed(status)) }
+        let errors: [(SessionFileError, Int32)] = [
+            (.packageMoved, ENOENT), (.locked, EIO), (.unsafeItem("Capture"), EIO), (.wouldNotReadBack(nil), EIO),
+            (.invalidSession(.unknownTrack("t1")), EIO), (.writeFailed(step: "flush", errno: ENOSPC), ENOSPC),
+            (.readFailed(errno: EACCES), EACCES),
+        ]
+        for (error, status) in errors { #expect(error.captureStatus == status, "\(error)") }
     }
 
     /// A stopped arm shows over a recording one, the order between stopped arms is `notAvailable`,

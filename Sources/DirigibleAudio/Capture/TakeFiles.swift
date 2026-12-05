@@ -9,12 +9,14 @@ struct TakeFiles: Sendable {
 }
 
 extension SessionFileError {
-    /// The write-error status of a track whose `TakeFiles.folder` threw: the errno of a read or a
-    /// write, else ENOENT (the package left its volume).
+    /// The write-error status of a track whose `TakeFiles.folder` threw: ENOENT when the package
+    /// left its path, the errno of a read or a write, else EIO (a lock or package error on a disk
+    /// that is there).
     var captureStatus: Int32 {
         switch self {
-        case .readFailed(let errno), .writeFailed(_, let errno): errno
-        default: ENOENT
+        case .packageMoved: ENOENT
+        case .readFailed(let errno), .writeFailed(_, let errno), .unreadableItem(_, let errno): errno
+        default: EIO
         }
     }
 }

@@ -94,8 +94,7 @@ done < <(awk -F'\t' '$1 ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/ {
     } END { if (p != "") print p, f, e }' "$run/decisions.tsv")
 
 checks=0 filtered=0 push=0 benches=0
-# A test log holds fixture bench lines of temporary repos: a bench line counts only for a commit
-# of this repo, or in a log with the bench.sh call.
+# Which bench lines count: the benches bullet of the header.
 real=" "
 for sha in $(cat "$run"/logs/* 2>/dev/null | LC_ALL=C sed -n -E 's/^bench: commit ([0-9a-f]{7,64}) .*/\1/p' | sort -u); do
     ! git -C "$run" cat-file -e "$sha^{commit}" 2>/dev/null || real+="$sha "

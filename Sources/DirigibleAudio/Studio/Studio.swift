@@ -49,6 +49,15 @@ import Observation
     /// The result of the last take, set when its writers finish, before its finalize. So a
     /// finalize error keeps it. Nil from the start of the next take.
     public internal(set) var lastTake: TakeResult?
+    /// The folder of the second copy of each take (decision 0082), read at each take start. Nil:
+    /// no second copy.
+    public var secondCopyFolder: URL?
+    /// The second copy of the take that records. Nil with no take or no copy folder.
+    public internal(set) var secondCopyState: SecondCopyState?
+    /// The second copy of the take that records or of the last take, in `Studio+SecondCopy.swift`.
+    @ObservationIgnored var secondCopyTake: SecondCopyTake?
+    /// The copy wait of the last stop, after its `serialized` turn.
+    @ObservationIgnored var secondCopyWait: Task<Void, Never>?
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?
@@ -261,6 +270,7 @@ import Observation
             guard case .recording = transport else { break }
             try? await stop(.requested)
         }
+        await secondCopyWait?.value
         if saveError != nil {
             scheduleSave()
             await serialized {}
@@ -273,48 +283,15 @@ import Observation
         settling = false
     }
 
-    /// Step 6 of the start order, on the main actor with no throw: the history entry, the
-    /// results of earlier takes cleared, the writers, and the transport; then each writer
-    /// attaches on its queue.
-    func begin(_ started: StartedTake) {
-        logTake(started)
-        let span = environment.log.begin(.take, "writers-begin")
-        defer { span.end("writers") }
+    /// The take-start part of `begin` that sets the history and the private state: the history
+    /// entry, the results of earlier takes cleared, and the next generation.
+    func recordTakeStart(_ started: StartedTake) {
         history.edit { $0 = started.session }
         (saveError, savedRevision) = (nil, sessionRevision)  // The start save wrote the whole session.
         url = started.package
         lastTake = nil
         recoveredTake = nil
         generation += 1
-        let report = Self.reporter(to: self, generation: generation)
-        // A segment opens in the `Capture/` of the package that the lock holds at that time.
-        let lock = lock
-        let capture: @Sendable () throws(SessionFileError) -> URL = {
-            try lock.package().appending(path: captureFolderName)
-        }
-        var devices: [InputDevice] = []
-        for route in started.routes where !devices.contains(route.device) { devices.append(route.device) }
-        for device in devices {
-            let tracks = started.routes.filter { $0.device == device }.map {
-                (arm: $0.arm, channels: $0.channels)
-            }
-            writers[device.uid] = DeviceWriter(
-                device: device, tracks: tracks, files: TakeFiles(take: started.take, folder: capture),
-                hal: environment.hal, log: environment.log,
-                report: report, silenceLimit: environment.silenceLimit,
-                firstRecordLimit: environment.firstRecordLimit, ringSeconds: environment.ringSeconds,
-                app: started.routes.first { $0.device == device }?.app, lateStartBase: started.lateStartBase)
-        }
-        // Every route's device is in `devices` above, so its writer exists.
-        armed = started.routes.map { ($0.track, writers[$0.device.uid]!) }
-        liveTracks = Dictionary(
-            uniqueKeysWithValues: started.routes.map {
-                ($0.track, LiveTrack(state: .recording, droppedFrames: 0, peak: 0))
-            })
-        recordingSince = .now
-        beginLive(started)
-        transport = .recording(take: started.take)
-        for writer in writers.values where writer.app == nil { writer.start() }  // Apps: `startApps` (A5).
     }
 
     /// The end of a finalize or a placement, on the main actor: the package path, the disk facts,

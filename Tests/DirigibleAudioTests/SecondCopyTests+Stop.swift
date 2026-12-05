@@ -1,0 +1,120 @@
+import DirigibleCore
+import Foundation
+import Testing
+
+@testable import DirigibleAudio
+
+/// The stop of a take with a second copy (C5, C6): the session take finalizes first, and the copy
+/// wait holds neither the stop nor the next take.
+extension SecondCopyTests {
+    /// Plays 1 s, waits until the copy package exists, and holds each copy job from then on.
+    func holdAtTheStop(_ studio: Studio, _ hal: TestHAL, _ hold: CopyHold) async throws {
+        studio.environment.secondCopyGate = hold.closure
+        let input = try await start(studio, hal)
+        var clock = DeviceClock()
+        input.play(run(&clock, 1))
+        await input.wait()
+        await until("the copy package was not made") { FileManager.default.fileExists(atPath: package.path) }
+        hold.hold()
+    }
+
+    /// With a stop limit of 3 s and the copy held, the stop returns with the session take
+    /// finalized, the copy wait ends at the deadline with `unfinished`, and the copy stays locked;
+    /// after the copy ends, the outcome is `complete` and the open succeeds.
+    @Test func aBlockedCopyDoesNotHoldTheStop() async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        studio.environment.stopLimit = .seconds(3)
+        let hold = CopyHold()
+        defer { hold.gate.open() }
+        try await holdAtTheStop(studio, hal, hold)
+        try await studio.stopRecording()
+
+        #expect(takeClips(studio.session) == ["t1 take1-1-1 0 48000", "t2 take1-2-1 0 48000"])
+        #expect(studio.lastTake?.secondCopy == nil)
+        let wait = try #require(studio.secondCopyWait)
+        await wait.value
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+        await #expect(throws: StudioError.locked) { _ = try await Studio.open(package) }
+
+        hold.gate.open()
+        await until("the copy did not end") { studio.lastTake?.secondCopy == .complete(package) }
+        let copy = try await Studio.open(package)
+        await copy.settle()
+        await studio.settle()
+    }
+
+    /// With the default stop limit and the copy held, the stop returns with the session clips and
+    /// the transport idle; after the copy ends, the wait gives `complete`.
+    @Test func theSessionFinalizesBeforeTheCopyEnds() async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        let hold = CopyHold()
+        defer { hold.gate.open() }
+        try await holdAtTheStop(studio, hal, hold)
+        try await studio.stopRecording()
+
+        #expect(studio.transport == .idle)
+        #expect(takeClips(studio.session) == ["t1 take1-1-1 0 48000", "t2 take1-2-1 0 48000"])
+        hold.gate.open()
+        await studio.secondCopyWait?.value
+        #expect(studio.lastTake?.secondCopy == .complete(package))
+        await studio.settle()
+    }
+
+    /// A start right after a stop with a held copy returns while the copy wait of take 1 still
+    /// runs, and that wait does not set the result of take 2. The stop limit is 30 s, so a load
+    /// delay of the start does not reach the copy deadline.
+    @Test func aCopyWaitDoesNotDelayTheNextTake() async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        studio.environment.stopLimit = .seconds(30)
+        let hold = CopyHold()
+        defer { hold.gate.open() }
+        try await holdAtTheStop(studio, hal, hold)
+        try await studio.stopRecording()
+        let wait = try #require(studio.secondCopyWait)
+        let waited = Done()
+        let watch = Task { @MainActor in
+            await wait.value
+            waited.value = true
+        }
+        _ = try await studio.startTake(armed: ["t1", "t2"], devices: [duo], playhead: nil, hostTimeNanos: takeStart)
+
+        #expect(!waited.value, "the start waited for the copy wait of take 1")
+        #expect(studio.transport == .recording(take: 2))
+        hold.gate.open()
+        await watch.value
+        #expect(studio.lastTake == nil)
+        #expect(studio.transport == .recording(take: 2))
+        try await studio.stopRecording()
+        await studio.settle()
+    }
+
+    /// A copy fault after the copy wait writes its journal line, and the copy that ends after it
+    /// stays `incomplete(unfinished)`.
+    @Test func aLateCopyFaultKeepsTheTakeIncomplete() async throws {
+        let logs = folder.url.appending(path: "logs")
+        let log = startLog(in: logs)
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies, log: log)
+        studio.environment.stopLimit = .seconds(3)
+        let hold = CopyHold()
+        defer { hold.gate.open() }
+        try await holdAtTheStop(studio, hal, hold)
+        try await studio.stopRecording()
+        await studio.secondCopyWait?.value
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+
+        studio.apply(.secondCopy(uid: "duo", .writeFailed(arm: 1, status: EIO)), generation: studio.generation)
+        hold.gate.open()
+        await until("the copy did not end") { studio.secondCopyEnded }
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+        await studio.settle()
+        log.drain()
+        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
+            .filter { $0.contains("\tdisk\tsecond-copy-stopped\t") }
+        #expect(lines.count == 1, "\(lines)")
+        #expect(lines.first.map { $0.contains("arm=1") && $0.contains("cause=writeFailed") } == true)
+    }
+}

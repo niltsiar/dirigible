@@ -31,6 +31,8 @@ extension Studio {
             }
             guard transport == .recording(take: take) else { return }
             meter(arms.compactMap { armed.indices.contains($0 - 1) ? (armed[$0 - 1].id, $1) : nil }, droppedFrames)
+        case .secondCopy(let uid, let copy):
+            applySecondCopy(copy, uid: uid)
         }
     }
 }
@@ -57,6 +59,8 @@ extension Studio {
         case .levels(_, let arms, _, let droppedFrames):
             let tracks = monitor.tracks
             meter(arms.compactMap { tracks.indices.contains($0 - 1) ? (tracks[$0 - 1].id, $1) : nil }, droppedFrames)
+        case .secondCopy:
+            return
         }
     }
 }

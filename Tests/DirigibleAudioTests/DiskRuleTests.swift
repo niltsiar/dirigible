@@ -64,7 +64,7 @@ struct DiskRuleTests {
             #expect(studio.recordTimeLeft == nil)
         }
 
-        #expect(studio.lastTake == TakeResult(take: 1, end: low ? .diskLow : .requested, gaps: [:]))
+        #expect(studio.lastTake == TakeResult(take: 1, end: low ? .diskLow : .requested, gaps: [:], secondCopy: nil))
         #expect(studio.session.track("t1")?.clips.map(\.id) == ["take1-1-1"])
         #expect(studio.session.track("t1")?.clips.first?.length == 24_000)
         #expect(try Session(contentsOf: url).recording == nil)

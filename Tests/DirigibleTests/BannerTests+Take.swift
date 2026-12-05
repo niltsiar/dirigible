@@ -291,7 +291,7 @@ extension BannerTests {
     }
 
     @Test func eachLateStartTrackHasARow() throws {
-        let take = TakeResult(take: 2, end: .requested, gaps: [:], lateStarts: ["t2", "t1"])
+        let take = TakeResult(take: 2, end: .requested, gaps: [:], lateStarts: ["t2", "t1"], secondCopy: nil)
         let rows = try rows(take, names: ["t1": "Host", "t2": "Guest"])
 
         #expect(rows.count == 2, "\(rows)")
@@ -302,7 +302,7 @@ extension BannerTests {
     /// A track whose first record came after the stop is a late start with no audio: the row still
     /// reads right. It says that the start of the take is missing, and makes no claim about audio.
     @Test func aLateStartRowReadsRightForATrackWithNoAudio() throws {
-        let take = TakeResult(take: 1, end: .requested, gaps: [:], lateStarts: ["t1"])
+        let take = TakeResult(take: 1, end: .requested, gaps: [:], lateStarts: ["t1"], secondCopy: nil)
         let row = try #require(try rows(take).last)
 
         #expect(row == "Track “t1” misses the start of the take.")
@@ -310,7 +310,7 @@ extension BannerTests {
 
     /// Negative control: a take with no late start has no such row, and a gap keeps its own row.
     @Test func aTakeWithNoLateStartHasNoLateRow() throws {
-        let take = TakeResult(take: 1, end: .requested, gaps: ["t1": .deviceLost])
+        let take = TakeResult(take: 1, end: .requested, gaps: ["t1": .deviceLost], secondCopy: nil)
         let rows = try rows(take)
 
         #expect(rows.count == 1 && !rows.contains { $0.contains("late") }, "\(rows)")
@@ -320,9 +320,9 @@ extension BannerTests {
 
     /// A clean take has no banner row: its clips show on the timeline. A disk-low stop keeps its row.
     @Test func aCleanTakeHasNoRowAndADiskLowStopHasOne() throws {
-        #expect(try rows(TakeResult(take: 2, end: .requested, gaps: [:])) == [])
+        #expect(try rows(TakeResult(take: 2, end: .requested, gaps: [:], secondCopy: nil)) == [])
         #expect(
-            try rows(TakeResult(take: 3, end: .diskLow, gaps: [:]))
+            try rows(TakeResult(take: 3, end: .diskLow, gaps: [:], secondCopy: nil))
                 == ["Take 3 stopped on low disk space. Free some space before the next take."])
     }
 
@@ -334,9 +334,9 @@ extension BannerTests {
         let heard = OSAllocatedUnfairLock(initialState: [String]())
         chrome.announce = { text, _ in heard.withLock { $0.append(text) } }
 
-        studio.lastTake = TakeResult(take: 4, end: .diskLow, gaps: [:])
+        studio.lastTake = TakeResult(take: 4, end: .diskLow, gaps: [:], secondCopy: nil)
         chrome.update()
-        studio.lastTake = TakeResult(take: 5, end: .requested, gaps: [:])
+        studio.lastTake = TakeResult(take: 5, end: .requested, gaps: [:], secondCopy: nil)
         chrome.update()
         chrome.update()
 
@@ -355,7 +355,7 @@ extension BannerTests {
         chrome.announce = { text, _ in heard.withLock { $0.append(text) } }
         let pending = Recording(take: 6, playheadFrame: 0, takeStartHostTimeNanos: 1, armedTracks: ["t1"])
 
-        studio.lastTake = TakeResult(take: 6, end: .requested, gaps: [:])
+        studio.lastTake = TakeResult(take: 6, end: .requested, gaps: [:], secondCopy: nil)
         studio.transport = .finalizing(take: 6)
         chrome.update()
         #expect(heard.withLock { $0 }.isEmpty, "the take still finalizes")

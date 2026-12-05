@@ -42,6 +42,7 @@ extension Studio {
             await Task { try? await Task.sleep(for: .milliseconds(10)) }.value
         }
         await rawSweep
+        await secondCopyWait?.value
         // Another caller can start a new take before this call wakes; that start clears the
         // result, and a finalize error is then of the new take. A start that fails keeps both.
         guard generation == mine, let lastTake else { throw .busy }
@@ -204,7 +205,7 @@ extension Studio {
         guard !isStarting else { throw .busy }
         guard case .recording(let take) = transport else { return }
         environment.log.note(.take, "stop-request", ["take": .number(Int64(take)), "end": .text("\(end)")])
-        let called = ContinuousClock.now
+        let (called, mine) = (ContinuousClock.now, generation)
         transport = .finalizing(take: take)
         // E1: the take ends now on every track, also while an app attach waits for the prompt.
         let now = hostNanosNow()
@@ -239,8 +240,9 @@ extension Studio {
             let wav = writers.values.reduce(Int64(0)) { $0 + $1.wavBytes }
             lastTake = TakeResult(
                 take: take, end: end, gaps: gaps, droppedFrames: Dictionary(uniqueKeysWithValues: dropped),
-                silent: silent, lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)))
+                silent: silent, lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)), secondCopy: nil)
             writers = [:]
+            secondCopyState = nil
             armed = []
             liveTracks = [:]
             recordingSince = nil
@@ -264,6 +266,9 @@ extension Studio {
             }
             return nil
         }
+        // After the turn, so neither the stop nor the next take waits for the copy (decision 0082).
+        let deadline = called + environment.stopLimit
+        secondCopyWait = Task { await waitForSecondCopy(generation: mine, by: deadline) }
         if let error { throw error }
     }
 
@@ -314,47 +319,6 @@ extension Studio {
 
     /// The device writer of `uid` in the take that records. For tests.
     func writer(_ uid: String) -> DeviceWriter? { writers[uid] }
-
-    /// The test seam of decision 0004: starts a take from device descriptions, with no access or
-    /// disk check, no sleep assertion, and no disk watcher. Checks the route of each armed track,
-    /// then, after the write in progress, saves `session.xml` with `<recording>` off the main
-    /// actor, then starts each device writer on the environment HAL. A throw changes nothing, but
-    /// a running export of this studio or of another studio ends before the save.
-    func startTake(
-        armed: [TrackID], devices: [InputDevice], playhead: Frames? = nil, hostTimeNanos: UInt64
-    ) async throws(StudioError) -> [String: DeviceWriter] {
-        try checkIdle()
-        guard pendingTake == nil else { throw .busy }
-        let routes = try checkRoutes(session, armed: armed, devices: devices)
-        isStarting = true
-        let stopped = endPlayForTake()
-        await rawSweepsEnded()
-        let error = await serialized { () async -> StudioError? in
-            defer { isStarting = false }
-            await settleBuffers()
-            let playhead = await takePlayhead(stopped, playhead)
-            // After the route checks and before the save, as `beginRecording` (decision 0019).
-            await exportEnd()?()
-            do throws(StudioError) {
-                begin(
-                    try await saveTestTakeStart(
-                        session, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos,
-                        environment: environment))
-            } catch {
-                return error
-            }
-            isStarting = false
-            let deadline = ContinuousClock.now + environment.startLimit
-            let cut = WaitCut()
-            startCut = cut
-            await startApps(by: deadline, cut: cut)
-            await handOver(by: deadline, cut: cut)
-            startCut = nil
-            return nil
-        }
-        if let error { throw error }
-        return writers
-    }
 
     /// The IDs of the clips of take `take` on every track, in segment name order.
     public func clipIDs(ofTake take: Int) -> [ClipID] {

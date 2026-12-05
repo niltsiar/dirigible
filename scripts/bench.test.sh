@@ -3,8 +3,10 @@
 # built under another root (a .build cloned from another checkout), and keeps them when the root
 # is the same. Check that the names join into one filter, that a run with no test exits 1, that a
 # bare bench.sh takes the build lock of its repo, and that the benches of one bench-pairs.sh run
-# share one hold. Check that a high load voids a run (exit 76) and ends a pairs set. A fake swift,
-# a fake sysctl, and a stub check-changed.sh stand in for the build, the load, and the load wait.
+# share one hold. Check that a second bench keeps each unchanged file of the copy (inode and mtime)
+# and that the copy follows an edit, a new file, and a deleted file of an @main source. Check that
+# a high load voids a run (exit 76) and ends a pairs set. A fake swift, a fake sysctl, and a stub
+# check-changed.sh stand in for the build, the load, and the load wait.
 # Run by scripts/bench-pairs.test.sh, which make test-hooks runs.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -103,6 +105,29 @@ run "the same root"
 echo /other/root/.build/bench > "$cache/dirigible-bench-root"
 run "another root"
 [[ ! -e "$cache/x/release/a.pch" && ! -e "$cache/x/release/ModuleCache" ]] || fail "another root: the cache stays"
+
+# A second bench keeps each rewritten copy file as it is (inode and mtime): a new mtime makes the
+# build compile the module again. The copy still follows an edit, a new file, and a deleted file.
+copy="$root/.build/bench"
+touch -t 202601010000 "$copy/Package.swift" "$copy/Sources/App/main.swift"
+before="$(stat -f '%i %m' "$copy/Package.swift" "$copy/Sources/App/main.swift")"
+run "copy: second bench"
+after="$(stat -f '%i %m' "$copy/Package.swift" "$copy/Sources/App/main.swift")"
+[[ "$before" == "$after" ]] || fail "copy: a second bench rewrote the copy: [$before] then [$after]"
+[[ "$(cat "$copy/Package.swift")" == '.target(name: "App")' && "$(head -1 "$copy/Sources/App/main.swift")" == '' ]] ||
+    fail "copy: no rewrite: $(cat "$copy/Package.swift") / $(head -1 "$copy/Sources/App/main.swift")"
+printf '@main\nstruct App { let v = 2 }\n' > "$root/Sources/App/main.swift"
+run "copy: an edit"
+[[ "$(sed -n 2p "$copy/Sources/App/main.swift")" == 'struct App { let v = 2 }' ]] ||
+    fail "an edit of an @main file is not in the copy: $(cat "$copy/Sources/App/main.swift")"
+mkdir -p "$root/Sources/Cli" && printf '@main\nstruct C {}\n' > "$root/Sources/Cli/c.swift"
+run "copy: a new file"
+[[ "$(head -1 "$copy/Sources/Cli/c.swift")" == '' && "$(sed -n 2p "$copy/Sources/Cli/c.swift")" == 'struct C {}' ]] ||
+    fail "a new @main file is not in the copy, rewritten: $(cat "$copy/Sources/Cli/c.swift" 2>&1)"
+rm "$root/Sources/Cli/c.swift"
+run "copy: a deleted file"
+[[ ! -e "$copy/Sources/Cli/c.swift" ]] || fail "the deleted @main file stays in the copy"
+rm -rf "$root/Sources/Cli" && git -C "$root" checkout -q -- Sources
 
 # Names in one argument (make bench FILTER='A B') or in several join into one filter.
 for names in "A B" "A  B"; do

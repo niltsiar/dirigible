@@ -3,7 +3,8 @@
 # `swift test -c release` in this package runs the @main of an executable target, not the tests.
 # So the script copies the package to .build/bench, makes each executable target a library,
 # removes its @main, and runs the tests in that copy. Tests that start the `dirigible` binary
-# do not work in the copy.
+# do not work in the copy. It writes a copy file only when its rewrite changes, so a bench at an
+# unchanged commit builds no module again.
 # The script holds the build lock (with-lock.sh) for the build and the timed run. Under the hold of
 # a caller (bench-pairs.sh, or an outer with-lock.sh call), it runs at once.
 # Usage: scripts/bench.sh [--trace <file> [--under <frame>]] <name> [<name>...], for example
@@ -68,10 +69,24 @@ if [[ "$(cat "$stamp" 2>/dev/null)" != "$copy" ]]; then
     find "$copy/.build" -type d -name ModuleCache -prune -exec rm -rf {} +
     echo "$copy" > "$stamp"
 fi
-rsync -a --delete --exclude .build "$root/Package.swift" "$root/Package.resolved" "$root/Sources" "$root/Tests" "$copy/"
+# rsync leaves Package.swift and each @main file to put below: a new mtime or inode of a copy file
+# makes the build compile its module again.
+mains=()
+while IFS= read -r file; do mains+=("$file"); done < <(cd "$root" && grep -rl '^@main$' Sources || true)
+excludes=(--exclude .build)
+for file in ${mains[@]+"${mains[@]}"}; do excludes+=(--exclude "/$file"); done
+rsync -a --delete "${excludes[@]}" "$root/Package.resolved" "$root/Sources" "$root/Tests" "$copy/"
+# put <file> <sed argument>...: the copy file gets the rewrite of the source file only when it differs.
+put() {
+    local file="$1"
+    shift
+    mkdir -p "$(dirname "$copy/$file")"
+    sed "$@" "$root/$file" > "$copy/$file.bench-new"
+    if cmp -s "$copy/$file.bench-new" "$copy/$file"; then rm "$copy/$file.bench-new"; else mv "$copy/$file.bench-new" "$copy/$file"; fi
+}
+put Package.swift -e 's/\.executableTarget(/.target(/' -e '/\.executable(name:/d'
+for file in ${mains[@]+"${mains[@]}"}; do put "$file" -e 's/^@main$//'; done
 cd "$copy"
-sed -i '' -e 's/\.executableTarget(/.target(/' -e '/\.executable(name:/d' Package.swift
-grep -rl '^@main$' Sources | xargs sed -i '' 's/^@main$//'
 # A kill leaves the temp folder of the test process that it ended. The sweep runs before the load
 # wait, so its removals are in neither the wait nor the timed run.
 "$root/scripts/sweep-test-temp.sh"

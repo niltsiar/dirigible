@@ -26,6 +26,10 @@ struct Record: AsyncParsableCommand {
             Exit 1 when the take did not start, 2 when the take stays pending, 3 when captured audio is not on \
             the timeline, 4 when the take stopped early because the disk is almost full, 5 when an armed track \
             has a gap or no clip of the take. Ctrl-C ends the process; `dirigible take finalize` recovers the take.
+
+            With --second-copy, each take also goes to the package "<session> take <n>" in that folder. A line \
+            "Second copy: <package>" on stderr names it, and a warning says why a copy is not complete. Its \
+            faults change no exit code. `dirigible take finalize` recovers the copy package.
             """)
     @OptionGroup var package: PackageArgument
     @Option(parsing: .unconditional, help: "The length of the take in seconds, 86400 (24 h) or less.")
@@ -38,6 +42,11 @@ struct Record: AsyncParsableCommand {
             "The seconds of pre-roll, 0 to 10: the session plays from that time before the playhead, and the "
                 + "take starts at the playhead. The take length counts from the playhead."))
     var preRoll = 0
+    @Option(
+        help: ArgumentHelp(
+            "A folder that gets a second copy of each take, in its own package. Use a folder on another disk.",
+            valueName: "folder"))
+    var secondCopy: String?
 
     func validate() throws {
         guard EditRules.takeSeconds(seconds) != nil else {
@@ -46,6 +55,12 @@ struct Record: AsyncParsableCommand {
         guard !arm.isEmpty else { throw ValidationError("Arm one track or more with --arm.") }
         guard playhead >= 0 else { throw ValidationError("The playhead must be 0 or more.") }
         guard EditRules.preRollSeconds(preRoll) != nil else { throw ValidationError("The pre-roll must be 0 to 10 s.") }
+        var isFolder: ObjCBool = false
+        if let secondCopy,
+            !(FileManager.default.fileExists(atPath: secondCopy, isDirectory: &isFolder) && isFolder.boolValue)
+        {
+            throw ValidationError("The second copy must be an existing folder.")
+        }
     }
 
     /// It runs the capture code, so it starts its journal at launch (decision 0059).
@@ -55,7 +70,9 @@ struct Record: AsyncParsableCommand {
         defer { log.quit() }
         try await recordTake(
             package, armed: arm.map { TrackID($0) }, playhead: Frames(playhead), duration: .seconds(seconds),
-            preRoll: preRoll > 0 ? preRoll : nil, log: log)
+            preRoll: preRoll > 0 ? preRoll : nil,
+            secondCopy: secondCopy.map { URL(filePath: $0, directoryHint: .isDirectory) },
+            log: log)
     }
 }
 
@@ -135,9 +152,10 @@ private func placeSegment(
 @MainActor
 private func recordTake(
     _ package: PackageArgument, armed: [TrackID], playhead: Frames, duration: Duration, preRoll: Int?,
-    log: DiagnosticLog
+    secondCopy: URL?, log: DiagnosticLog
 ) async throws(ExitCode) {
     let studio = try await openStudio(package, log: log)
+    studio.secondCopyFolder = secondCopy
     let played = playedPreRoll(preRoll, playhead: playhead, rate: studio.session.sampleRate)
     // A shell command records with no sheet: name each app it records (decision 0050, C18).
     for id in armed {
@@ -161,7 +179,30 @@ private func recordTake(
         throw fail("\(error.message(package: package.path)) The take is still pending.", code: packageError)
     }
     let code = reportTake(studio, take: result.take, armed: armed, result: result)
+    for line in secondCopyLines(result.secondCopy) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     if code != 0 { throw ExitCode(code) }
+}
+
+/// The stderr lines of a take with a second copy: the package path when there is one, then a
+/// warning for an incomplete copy. The exit code does not change (decision 0082).
+private func secondCopyLines(_ outcome: SecondCopyOutcome?) -> [String] {
+    switch outcome {
+    case nil: []
+    case .complete(let package): ["Second copy: \(package.path)"]
+    case .incomplete(let package, let cause):
+        (package.map { ["Second copy: \($0.path)"] } ?? [])
+            + ["Warning: the second copy is not complete: \(secondCopyCauseText(cause))."]
+    }
+}
+
+private func secondCopyCauseText(_ cause: SecondCopyCause) -> String {
+    switch cause {
+    case .notAvailable: "its folder or disk is not there"
+    case .full: "its disk is full"
+    case .writeFailed(let status): "a write error (status \(status))"
+    case .tooSlow: "its disk is too slow, so frames were dropped"
+    case .unfinished: "it did not end by the stop deadline"
+    }
 }
 
 /// Exit 1 for a take start or a placement that the studio refused before it changed the package;

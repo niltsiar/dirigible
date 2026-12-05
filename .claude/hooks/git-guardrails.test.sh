@@ -3426,10 +3426,11 @@ hb_in() {
   [[ -n "$ti" ]] || ti='{}'
   printf '{"transcript_path":"%s/s.jsonl","agent_id":"a1","tool_name":"%s","tool_input":%s}' "$hb_dir" "$1" "$ti"
 }
-# hb_expect <hook> <want exit> <label> <hook input>; the stderr stays in $tmp/hb-err
+# hb_expect <hook> <want exit> <label> <hook input>; the stderr stays in $tmp/hb-err, the stdout in
+# $tmp/hb-out
 hb_expect() {
   local code
-  printf '%s' "$4" | "$1" 2>"$tmp/hb-err"
+  printf '%s' "$4" | "$1" 2>"$tmp/hb-err" >"$tmp/hb-out"
   code=$?
   [[ $code -eq $2 ]] || { echo "FAIL: $(basename "$1") $3: expected exit $2, got $code"; failures=$((failures + 1)); }
 }
@@ -3799,9 +3800,23 @@ rs_agent() {
 rs_send() {
   printf '{"tool_name":"SendMessage","transcript_path":"%s/rs-%s/s.jsonl","tool_input":{"to":"%s","message":"Go on."}}' "$tmp" "$1" "$2"
 }
-# rs_quiet <label>: the last hook call printed nothing on stderr
+# rs_quiet <label>: the last hook call printed nothing on stderr or stdout
 rs_quiet() {
-  [[ ! -s "$tmp/hb-err" ]] || { echo "FAIL: agent-guard.sh $1: stderr is not empty: $(cat "$tmp/hb-err")"; failures=$((failures + 1)); }
+  [[ ! -s "$tmp/hb-err" && ! -s "$tmp/hb-out" ]] ||
+    { echo "FAIL: agent-guard.sh $1: output is not empty: $(cat "$tmp/hb-err" "$tmp/hb-out")"; failures=$((failures + 1)); }
+}
+# rs_note <label> <text>...: the last hook call printed nothing on stderr, and its stdout is one
+# PreToolUse additionalContext JSON object that holds each text. A note on stderr at exit 0 does not
+# reach the model.
+rs_note() {
+  local label="$1" context
+  shift
+  context="$(python3 -I -c 'import json, sys; h = json.load(sys.stdin)["hookSpecificOutput"]; assert h["hookEventName"] == "PreToolUse"; print(h["additionalContext"])' < "$tmp/hb-out" 2>/dev/null)" ||
+    { echo "FAIL: agent-guard.sh $label: stdout is not one PreToolUse additionalContext object: $(cat "$tmp/hb-out")"; failures=$((failures + 1)); return; }
+  [[ ! -s "$tmp/hb-err" ]] || { echo "FAIL: agent-guard.sh $label: stderr is not empty: $(cat "$tmp/hb-err")"; failures=$((failures + 1)); }
+  for text in "$@"; do
+    [[ "$context" == *"$text"* ]] || { echo "FAIL: agent-guard.sh $label: the note has no '$text': $context"; failures=$((failures + 1)); }
+  done
 }
 rs_agent m61 61 1000 true
 hb_expect "$agent_hook" 2 'a resume at 61 active minutes' "$(rs_send m61 a2)"
@@ -3840,10 +3855,10 @@ hb_err_has 'the context refusal after a line with usage 0' 'last context is 2000
 rs_agent idle 61 151000 none
 touch -t "$(rw_stamp $(($(date +%s) - 30 * 60)))" "$tmp/rs-idle/s/subagents/agent-a2.jsonl"
 hb_expect "$agent_hook" 0 'a meta with no finished key and a transcript idle for 30 min' "$(rs_send idle a2)"
-hb_err_has 'the meta layout note' 'agent-guard.sh could not check the resume of a2:'
+rs_note 'the meta layout note' 'agent-guard.sh could not check the resume of a2:' 'agent-a2.meta.json has no finished key'
 rs_agent nousage 5 - true
 hb_expect "$agent_hook" 0 'a finished agent with no usage line' "$(rs_send nousage a2)"
-hb_err_has 'the usage note' 'agent-guard.sh could not check the resume of a2'
+rs_note 'the usage note' 'agent-guard.sh could not check the resume of a2 against the 150000-token limit'
 # Each limit stands on its own read: a failed read of one value turns off only its own limit.
 rs_agent nousage61 61 - true
 hb_expect "$agent_hook" 2 'a finished agent at 61 active minutes with no usage line' "$(rs_send nousage61 a2)"
@@ -3863,7 +3878,10 @@ hb_err_has 'the context refusal with no minutes value' 'last context is 151000 t
 hb_err_has 'the context refusal with no minutes value' 'agent-guard.sh could not check the resume of a2'
 rs_agent stub1 5 1000 true
 hb_expect "$rs_stub/.claude/hooks/agent-guard.sh" 0 'a resume at 1000 tokens with no minutes value' "$(rs_send stub1 a2)"
-hb_err_has 'the minutes note' 'agent-guard.sh could not check the resume of a2'
+rs_note 'the minutes note' 'agent-guard.sh could not check the resume of a2 against the 60-minute limit'
+rs_agent stubnone 5 - true
+hb_expect "$rs_stub/.claude/hooks/agent-guard.sh" 0 'a resume with no minutes value and no usage line' "$(rs_send stubnone a2)"
+rs_note 'the two notes' 'against the 60-minute limit' 'against the 150000-token limit'
 # A running agent, a missing file, and a to that is not an agent id pass with no note.
 rs_agent running 61 151000 none
 hb_expect "$agent_hook" 0 'a message to a running agent' "$(rs_send running a2)"

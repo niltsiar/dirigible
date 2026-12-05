@@ -54,6 +54,9 @@ struct TrackSegments {
 
     var arms: [Int] { outputs.map(\.arm) }
 
+    /// The arms whose segment closed on a write error and has not opened again.
+    var failedArms: Set<Int> { Set(outputs.filter { $0.failedAt != nil }.map(\.arm)) }
+
     /// The highest routed channel: the mixdown channel count of an app source.
     var routedWidth: Int { outputs.flatMap(\.channels).max() ?? 0 }
 

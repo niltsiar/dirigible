@@ -78,6 +78,9 @@ struct DirigibleApp: App {
                     // Snap joins the group of Automatic Scroll. A plain key: never disabled (probe K1).
                     Toggle(L10n.menuViewSnap.key, isOn: Binding(get: { app.snaps }, set: { _ in app.toggleSnap() }))
                         .keyboardShortcut(MenuKeys.snap)
+                    // The grid joins Snap, with a plain Shift key: never disabled (probe K1).
+                    Toggle(L10n.menuViewGrid.key, isOn: Binding(get: { app.showsGrid }, set: { _ in app.toggleGrid() }))
+                        .keyboardShortcut(MenuKeys.grid)
                     Divider()
                     // It has Command in its keys, so it can be off (probe K1 is about plain keys).
                     Button(app.loudnessItem.title.key) { app.key?.toggleLoudness() }

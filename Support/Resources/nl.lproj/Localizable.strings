@@ -472,6 +472,7 @@
 "menu.view.tracks.fit" = "Pas sporen aan venster aan";
 "menu.view.follow" = "Automatisch scrollen";
 "menu.view.snap" = "Op raster";
+"menu.view.grid" = "Raster";
 "menu.view.loudness.show" = "Toon luidheidsmeter";
 "menu.view.loudness.hide" = "Verberg luidheidsmeter";
 "menu.view.inspector.show" = "Toon infovenster";

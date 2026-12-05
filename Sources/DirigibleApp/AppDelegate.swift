@@ -28,6 +28,10 @@ import Observation
     /// no value is stored.
     var snaps: Bool { didSet { defaults?.set(snaps, forKey: Self.snapKey) } }
     static let snapKey = "timeline.snaps"
+    /// View > Grid (snap-to-grid run): one value for all windows, kept in the app preferences. Off
+    /// when no value is stored. `toggleGrid` is the one writer.
+    var showsGrid: Bool { didSet { defaults?.set(showsGrid, forKey: Self.gridKey) } }
+    static let gridKey = "timeline.grid"
     /// Edit > Drag Mode: one value for all windows, kept in the app preferences. Overwrite when no
     /// value or an unknown value is stored.
     var dragMode: DragMode { didSet { defaults?.set(dragMode.rawValue, forKey: Self.dragModeKey) } }
@@ -193,6 +197,7 @@ import Observation
         self.peakCache = peakCache
         self.defaults = defaults
         snaps = defaults?.object(forKey: Self.snapKey) as? Bool ?? true
+        showsGrid = defaults?.object(forKey: Self.gridKey) as? Bool ?? false
         dragMode = defaults?.string(forKey: Self.dragModeKey).flatMap(DragMode.init(rawValue:)) ?? .overwrite
         waveformRangeDefault = WaveformRange(stored: defaults?.object(forKey: Self.waveformRangeKey))
         indexColumns = IndexColumns(stored: defaults?.object(forKey: Self.indexColumnsKey))
@@ -259,16 +264,6 @@ import Observation
         defaults?.set(recent.map(\.path), forKey: Self.recentKey)
     }
 
-    /// File > Open Recent > Clear Menu: empties the app list, its preference, the rows of the
-    /// start window, and the system list of the Dock menu (code gate 1, item 3). The app never
-    /// drops a path by itself: a denied path is not a missing path.
-    func clearRecent() {
-        recent = []
-        defaults?.set(recent.map(\.path), forKey: Self.recentKey)
-        NSDocumentController.shared.clearRecentDocuments(nil)
-        start?.model.loadRows()
-    }
-
     /// By identity: a move can change the key.
     func forget(_ closed: SessionWindow) {
         windows = windows.filter { $0.value !== closed }
@@ -317,16 +312,6 @@ import Observation
         noticeWindowClosed(start?.window)
         start = nil
     }
-
-    // MARK: Help
-
-    /// The user guide page that `scripts/bundle.sh` makes from `docs/guide.md`. It is English only.
-    nonisolated static func guideURL(in bundle: Bundle) -> URL {
-        bundle.bundleURL.appending(path: "Contents/Resources/Guide/guide.html")
-    }
-
-    /// Help > Dirigible Guide.
-    func openGuide() { openURL(Self.guideURL(in: .main)) }
 
     // MARK: NSApplicationDelegate
 

@@ -253,6 +253,8 @@ extension SessionWindow {
 
     /// View > Snap, the app preference: the one predicate of the gesture context and the toolbar.
     var snaps: Bool { app?.snaps == true }
+    /// View > Grid, the app preference: the grid lines of the lanes and the grid target of a drag.
+    var showsGrid: Bool { app?.showsGrid == true }
     var dragMode: DragMode { app?.dragMode ?? .overwrite }
 
     /// Runs a timeline command on this window.

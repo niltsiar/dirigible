@@ -2,6 +2,9 @@ import DirigibleCore
 import Foundation
 import Testing
 
+@testable import DirigibleAudio
+@testable import DirigibleCLI
+
 /// `dirigible record` refusals (criterion 17). Each case fails before the microphone access
 /// read (the lookup or an earlier check), so no test reads or requests the access, and none
 /// opens a device. The success path runs in `RecordTests` through the same `Studio.record` call.
@@ -125,6 +128,28 @@ struct RecordCommandTests {
             try await package.run("track", "route", "PKG", "t1", "--device", "other", "--channels", "1").status == 0)
 
         #expect(try package.xml() != before)
+    }
+
+    /// F124: a take whose finalize failed still names its second copy, in the cases that the second
+    /// copy is for. Control: a take with no copy gets no copy line.
+    @Test func aFailedTakeNamesItsSecondCopy() {
+        let folder = URL(filePath: "/Volumes/Backup/Show-take-1.dirigible")
+        let failed = { (copy: SecondCopyOutcome?) in
+            failedTakeLines(
+                "The take is still pending.",
+                take: TakeResult(take: 1, end: .requested, gaps: ["t1": .writeFailed], secondCopy: copy),
+                armed: ["t1"])
+        }
+        let gap = "Warning: track \"t1\" had a write error during the take."
+        let error = "Error: The take is still pending."
+
+        #expect(failed(.complete(folder)) == [gap, "Second copy: \(folder.path)", error])
+        #expect(
+            failed(.incomplete(folder, .full)) == [
+                gap, "Second copy: \(folder.path)", "Warning: the second copy is not complete: its disk is full.",
+                error,
+            ])
+        #expect(failed(nil) == [gap, error])
     }
 
     @Test func recordHasHelp() async throws {

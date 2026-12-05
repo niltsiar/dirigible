@@ -376,16 +376,20 @@ code=$?
     fail "cold, make bench: exit $code: $(cat "$tmp/out")"
 # A bare cold call beside a holder of the lock refuses before the lock wait: no with-lock line.
 mkfifo "$tmp/hold"
+exec 3<>"$tmp/hold"
 env -u WITH_LOCK_MAX_WAIT "$root/scripts/with-lock.sh" cat "$tmp/hold" > "$tmp/holder.out" 2>&1 &
 holder=$!
+held=""
 for _ in $(seq 100); do
-    [[ -s "$root/.git/dirigible-build.lock/pid" ]] && break
+    [[ -s "$root/.git/dirigible-build.lock/pid" ]] && held=1 && break
     /bin/sleep 0.1
 done
+[[ -n "$held" ]] || fail "cold, bare beside a lock holder: the holder never took the lock"
 env -u WITH_LOCK_MAX_WAIT WITH_LOCK_RETRY=1 PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1 &
 bench=$!
 /bin/sleep 2
-echo release > "$tmp/hold"
+echo release >&3
+exec 3>&-
 wait "$holder"
 wait "$bench"
 code=$?

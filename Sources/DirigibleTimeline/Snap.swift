@@ -3,10 +3,11 @@ import Foundation
 
 /// The snap targets of one drag (decision 0020): the clip edges of every lane except the clips of
 /// `excluded`, the markers and chapters except the marker of a flag drag, the playhead of each
-/// event, except in a drag that has no playhead target (`Press.snapsPlayhead`), and the lines of the `TimeGrid` while View > Grid
-/// is on. A clip narrower than `LaneGeometry.grabWidth` on screen gives no target, so a drag at fit
-/// zoom does not stop at each clip that the user cannot see. The in and out points are never
-/// targets. A `Snap` keeps no geometry: each event gives the one of its zoom to `shift`.
+/// event, except in a drag that has no playhead target (`Press.snapsPlayhead`), and the lines of
+/// the `TimeGrid` while View > Grid is on. A clip narrower than `LaneGeometry.grabWidth` on screen
+/// gives no target, so a drag at fit zoom does not stop at each clip that the user cannot see. The
+/// in and out points are never targets. A `Snap` keeps no geometry: each event gives the one of its
+/// zoom to `shift`.
 struct Snap: Sendable {
     /// The reach of a snap (points) at every zoom: a calibration knob of the snap run UI panel.
     static let distance = 6.0

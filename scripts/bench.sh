@@ -7,6 +7,9 @@
 # unchanged commit builds no module again.
 # The script holds the build lock (with-lock.sh) for the build and the timed run. Under the hold of
 # a caller (bench-pairs.sh, or an outer with-lock.sh call), it runs at once.
+# A copy with no release test bundle is cold, and a cold build is a lead step (AGENTS.md,
+# Commands): unless WITH_LOCK_MAX_WAIT is 0, the script exits 75, before its lock wait, its bench
+# line, and any build, with a line that hands the bench to the lead (make bench: exit 2, Error 75).
 # Usage: scripts/bench.sh [--trace <file> [--under <frame>]] <name> [<name>...], for example
 #        scripts/bench.sh LaneRenderBenchmark
 # The names, also with spaces in one argument (make bench FILTER='<name> <name>'), join into one
@@ -18,7 +21,8 @@
 # failed with budget issues only (exit 1, a report line, no `Exited with unexpected signal` line,
 # no XCTest failure line, and each `✘ Test` issue line has `budget →`), is also void when the load
 # after it is not under CHECK_LOAD_MAX (default: the core count). A crash, a run with no report
-# line, another exit, or another failed expectation keeps its status. Exit 75 stays the lock wait.
+# line, another exit, or another failed expectation keeps its status. Exit 75 stays the lock wait,
+# and the refusal of a cold copy.
 # With --trace <file>, xctrace records a Time Profiler trace of the test run into <file> (a new
 # path), through scripts/test-helper.sh, and stops it after BENCH_TRACE_LIMIT (default 10m), so a
 # held dialog cannot hold the lock with no end. The trace adds sampling cost: it is not a timing
@@ -32,6 +36,13 @@
 # scripts/probe.sh.
 set -euo pipefail
 : "${1:?usage: scripts/bench.sh [--trace <file> [--under <frame>]] <name> [<name>...]}"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+copy="$root/.build/bench"
+bundle="$copy/.build/$(uname -m)-apple-macosx/release/DirigiblePackageTests.xctest/Contents/MacOS/DirigiblePackageTests"
+if [[ ! -e "$bundle" && "${WITH_LOCK_MAX_WAIT:-}" != 0 ]]; then
+    echo "bench: cold build: $copy has no release build, and a cold build is a lead step: an agent hands this bench back as one bash file, and the lead runs it as WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh <command> in the background (AGENTS.md, Commands); do not run it again: hand it to the lead" >&2
+    exit 75
+fi
 # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.
 [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" == "$0" ]] || DIRIGIBLE_LOCKED_SCRIPT="$0" exec "$(dirname "$0")/with-lock.sh" "$0" "$@"
 trace="" under=()
@@ -52,14 +63,12 @@ if [[ "$1" == --trace ]]; then
 fi
 read -ra names <<< "$*"
 filter="$(IFS='|'; echo "${names[*]}")"
-root="$(cd "$(dirname "$0")/.." && pwd)"
 # The cost review of reflect (cost.sh) counts a repeat by the commit and the filter of this line.
 # A trace ends the line with "trace", so a trace and a timed bench of one commit are no repeat.
 # Only a change in a bench input makes the tree dirty (bench-pairs.sh checks the same paths).
 tree=clean
 [[ -z "$(git -C "$root" status --porcelain -- Sources Tests Package.swift Package.resolved scripts/bench.sh)" ]] || tree=dirty
 echo "bench: commit $(git -C "$root" rev-parse HEAD) tree $tree filter $filter${trace:+ trace}"
-copy="$root/.build/bench"
 mkdir -p "$copy/.build"
 # A .build cloned from another checkout holds PCH files with the module cache path of that
 # checkout, and the build fails. The stamp holds the copy path of the last build.
@@ -111,7 +120,6 @@ if [[ -z "$trace" ]]; then
     DIRIGIBLE_SLOW_TESTS=1 swift test -c release -Xswiftc -enable-testing --skip-build --no-parallel --filter "$filter" 2>&1 |
         tee "$out" || code=$?
 else
-    bundle="$copy/.build/$(uname -m)-apple-macosx/release/DirigiblePackageTests.xctest/Contents/MacOS/DirigiblePackageTests"
     xcrun xctrace record --template 'Time Profiler' --no-prompt --time-limit "${BENCH_TRACE_LIMIT:-10m}" \
         --output "$trace" --env DIRIGIBLE_SLOW_TESTS=1 --target-stdout - --launch -- "$root/scripts/test-helper.sh" \
         --test-bundle-path "$bundle" --testing-library swift-testing --no-parallel --filter "$filter" 2>&1 |

@@ -2,8 +2,8 @@ import DirigibleCore
 import Foundation
 
 /// The snap targets of one drag (decision 0020): the clip edges of every lane except the clips of
-/// `excluded`, the markers and chapters, the playhead of each event, except in a range drag that
-/// has no playhead target (`Press.snapsPlayhead`), and the lines of the `TimeGrid` while View > Grid
+/// `excluded`, the markers and chapters except the marker of a flag drag, the playhead of each
+/// event, except in a drag that has no playhead target (`Press.snapsPlayhead`), and the lines of the `TimeGrid` while View > Grid
 /// is on. A clip narrower than `LaneGeometry.grabWidth` on screen gives no target, so a drag at fit
 /// zoom does not stop at each clip that the user cannot see. The in and out points are never
 /// targets. A `Snap` keeps no geometry: each event gives the one of its zoom to `shift`.
@@ -18,11 +18,15 @@ struct Snap: Sendable {
     let rate: Int
     let snapsPlayhead: Bool
 
-    init(_ session: Session, excluding excluded: Set<ClipID> = [], snapsPlayhead: Bool = true) {
+    /// `excludingMarker` is the marker of a flag drag: it is no target of its own drag.
+    init(
+        _ session: Session, excluding excluded: Set<ClipID> = [], excludingMarker dragged: MarkerID? = nil,
+        snapsPlayhead: Bool = true
+    ) {
         lanes = session.tracks.map(\.clips)
         self.excluded = excluded
         self.snapsPlayhead = snapsPlayhead
-        markers = session.markers.values.map(\.position).sorted()
+        markers = session.markers.values.filter { $0.id != dragged }.map(\.position).sorted()
         rate = session.sampleRate
     }
 
@@ -131,6 +135,7 @@ extension TimelineGesture {
         case .grouping(_, let group): group.guide
         case .trimming(_, let trim): trim.guide
         case .ranging(_, _, let guide): guide
+        case .markerDrag(_, _, _, _, let guide): guide
         default: nil
         }
     }

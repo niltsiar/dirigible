@@ -44,14 +44,16 @@ public enum SecondCopyCause: Hashable, Sendable {
 /// The second copy of a take after its copy wait.
 public enum SecondCopyOutcome: Hashable, Sendable {
     case complete(URL)
-    /// The package (nil when none was made) and the first cause of the take.
+    /// The package (nil when none was made) and the cause of the lowest rank that the take reported.
     case incomplete(URL?, SecondCopyCause)
 }
 
-/// The copy state of each device and arm of a take, and the first cause of the take.
+/// The copy state of each device and arm of a take, and the cause of the lowest rank that the
+/// take reported.
 struct SecondCopyArms: Sendable {
     private var states: [String: [Int: SecondCopyState]] = [:]
-    private(set) var firstCause: SecondCopyCause?
+    /// Sticky: a later `recording` does not clear it, and a cause of a lower rank replaces it.
+    private(set) var lowestRankCause: SecondCopyCause?
 
     /// Returns true when the arm changed to a stopped state.
     @discardableResult
@@ -59,7 +61,7 @@ struct SecondCopyArms: Sendable {
         let before = states[uid]?[arm]
         states[uid, default: [:]][arm] = state
         guard case .stopped(let cause) = state else { return false }
-        if firstCause == nil { firstCause = cause }
+        if lowestRankCause.map({ cause.rank < $0.rank }) ?? true { lowestRankCause = cause }
         return before != state
     }
 
@@ -72,7 +74,7 @@ struct SecondCopyArms: Sendable {
     }
 
     func outcome(package: URL?, unfinished: Bool) -> SecondCopyOutcome {
-        if let firstCause { return .incomplete(package, firstCause) }
+        if let lowestRankCause { return .incomplete(package, lowestRankCause) }
         guard let package, !unfinished else { return .incomplete(package, .unfinished) }
         return .complete(package)
     }
@@ -106,9 +108,9 @@ extension Studio {
     }
 
     /// A copy report of the take generation. Each change of an arm to stopped writes one journal
-    /// line, also after the outcome. After the outcome, a fault still sets the first cause, and the
+    /// line, also after the outcome. After the outcome, a fault still sets the kept cause, and the
     /// `finished` of the last copy writer turns `incomplete(unfinished)` into `complete` when the
-    /// take has no first cause.
+    /// take reported no cause.
     func applySecondCopy(_ report: SecondCopyReport, uid: String) {
         guard var copy = secondCopyTake else { return }
         let state: SecondCopyState
@@ -117,7 +119,7 @@ extension Studio {
         case .finished:
             copy.finished += 1
             if case .incomplete(let package?, .unfinished) = copy.outcome, copy.finished == copy.writers.count,
-                copy.arms.firstCause == nil
+                copy.arms.lowestRankCause == nil
             {
                 copy.outcome = .complete(package)
                 lastTake?.secondCopy = copy.outcome

@@ -12,7 +12,8 @@ struct SecondCopyCauseTests {
     }
 
     /// A stopped arm shows over a recording one, the order between stopped arms is `notAvailable`,
-    /// `full`, `writeFailed`, `tooSlow`, and the outcome keeps the first cause of the take.
+    /// `full`, `writeFailed`, `tooSlow`, and the outcome keeps the cause of the lowest rank that the
+    /// take reported.
     @Test func aRecoveredArmHidesNoFault() {
         let package = URL(filePath: "/Copies/Show take 1.dirigible")
         var arms = SecondCopyArms()
@@ -24,8 +25,8 @@ struct SecondCopyCauseTests {
         #expect(arms.shown == .stopped(.writeFailed(EIO)))
         arms.apply(uid: "mic", arm: 1, .recording)
         #expect(arms.shown == .recording)
-        #expect(arms.outcome(package: package, unfinished: false) == .incomplete(package, .writeFailed(EIO)))
-        #expect(arms.outcome(package: package, unfinished: true) == .incomplete(package, .writeFailed(EIO)))
+        #expect(arms.outcome(package: package, unfinished: false) == .incomplete(package, .full))
+        #expect(arms.outcome(package: package, unfinished: true) == .incomplete(package, .full))
 
         var order = SecondCopyArms()
         order.apply(uid: "duo", arm: 1, .stopped(.tooSlow))
@@ -33,7 +34,16 @@ struct SecondCopyCauseTests {
         #expect(order.shown == .stopped(.writeFailed(EIO)))
         order.apply(uid: "mic", arm: 3, .stopped(.notAvailable))
         #expect(order.shown == .stopped(.notAvailable))
-        #expect(order.outcome(package: package, unfinished: false) == .incomplete(package, .tooSlow))
+        #expect(order.outcome(package: package, unfinished: false) == .incomplete(package, .notAvailable))
+
+        var detach = SecondCopyArms()
+        detach.apply(uid: "mic", arm: 1, .stopped(.writeFailed(EIO)))
+        #expect(detach.outcome(package: package, unfinished: false) == .incomplete(package, .writeFailed(EIO)))
+        detach.apply(uid: "mic", arm: 1, .stopped(.notAvailable))
+        #expect(detach.shown == .stopped(.notAvailable))
+        #expect(detach.outcome(package: package, unfinished: false) == .incomplete(package, .notAvailable))
+        detach.apply(uid: "mic", arm: 1, .recording)
+        #expect(detach.outcome(package: package, unfinished: false) == .incomplete(package, .notAvailable))
 
         let clean = SecondCopyArms()
         #expect(clean.outcome(package: package, unfinished: false) == .complete(package))

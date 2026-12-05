@@ -267,6 +267,28 @@ check 'the newest earlier run folder gives the earlier key' 1 'H5 has a new or c
 fresh; holdout_new H5 "$h5"; mkdir -p "$main/.scratchpads/runs/zz-later/eval"; printf '## H5\n%s\n\n' "$h5" > "$main/.scratchpads/runs/zz-later/eval/keys.md"
 check 'a run folder that sorts after the run gives no earlier key' 1 'H5 has a new or changed key' main "$run"
 
+# Earlier means started earlier: the time of the first row of decisions.tsv, not the name. The sibling
+# run folder 2026-02-01-aa started at 20:00 (key kA) and 2026-02-01-zz at 08:00 (key kZ).
+kA='(a) the made-up H5 key of the evening run.'; kZ='(a) the made-up H5 key of the morning run.'
+# sibling <slug> <start> <key>: a run folder of the scratch root with a first decisions.tsv row and an eval folder.
+sibling() {
+  local d="$main/.scratchpads/runs/$1"
+  mkdir -p "$d/eval"
+  printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n%s\t1\tx\ty\tz\tdone\n' "$2" > "$d/decisions.tsv"
+  printf '## H5\n%s\n\n' "$3" > "$d/eval/keys.md"
+}
+# start <time>: the first row of decisions.tsv of the run.
+start() { printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n%s\t0\tx\ty\tz\tdone\n' "$1" > "$run/decisions.tsv"; }
+two_siblings() { fresh; sibling 2026-02-01-aa 2026-02-01T20:00 "$kA"; sibling 2026-02-01-zz 2026-02-01T08:00 "$kZ"; start "$1"; }
+two_siblings 2026-02-02T09:00; holdout_new H5 "$kA"
+check 'a holdout key equal to the key of the sibling that started later, which sorts first by name' 0 '' main "$run"
+two_siblings 2026-02-02T09:00; holdout_new H5 "$kZ"
+check 'a holdout key equal to the key of the sibling that started earlier, which sorts last by name' 1 'H5 has a new or changed key' main "$run"
+two_siblings 2026-02-01T07:00; holdout_new H5 "$kZ"
+check 'a holdout key equal to the key of a sibling that started after the run' 1 'H5 has a new or changed key' main "$run"
+two_siblings 2026-02-01T12:00; holdout_new H5 "$kZ"
+check 'a holdout key equal to the key of the only sibling that started before the run' 0 '' main "$run"
+
 # Eval copies of the docs lack evals.md (scripts/eval/build-copy.sh), so E77 and H26 read this header.
 [[ "$(sed -n '/^[^#]/q;p' "$script" | grep -c 'names only the ID')" -eq 1 ]] || fail 'the header of check-eval-keys.sh lacks the placement sentence'
 

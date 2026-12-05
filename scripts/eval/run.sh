@@ -17,10 +17,11 @@
 #   commit exits 2: run again in that folder with a new tag, so the rows of a scenario stay together.
 #   keys.md is the Key points cells of the Scenarios table of evals.md at the new commit. A holdout
 #   row has its key in the first --holdout-keys file that has a "## <ID>" line, followed by one
-#   line of the key points. With no such file, the key comes from the newest run folder (by name)
+#   line of the key points. With no such file, the key comes from the newest run folder (by start)
 #   of the scratch root whose eval* folder, the last by name first, has a keys.md with that line;
-#   the runner prints its path. Two runs of one day sort by slug, and eval-10 sorts before eval-2,
-#   so an older key can win.
+#   the runner prints its path. The start of a run folder is the time of the first row of its
+#   decisions.tsv, else its name, so two runs of one day keep their start order. eval-10 sorts
+#   before eval-2, so an older key can win.
 #   A row of type agent that has a quoted prompt and no task in agent-tasks.sh (E41) runs RUNS
 #   sessions of ANSWER_MODEL, each in a copy of set b under /private/tmp. The same grader scores
 #   them in <eval folder>/agent/. The runner prints the score rows; the pass rule of the row is
@@ -106,8 +107,16 @@ has_key_point() { [[ $1 =~ (^|[[:space:]])\(a\)\  ]]; }
 # key_line <ID> <file>: the line after "## <ID>" in the file.
 key_line() { awk -v id="## $1" '$0 == id { getline; print; exit }' "$2"; }
 # The runs folder of the scratch root, which sits beside the git common dir. A keys.md of an older
-# run folder is the fallback for a holdout key; the folders sort as names, newest first.
+# run folder is the fallback for a holdout key; the folders go newest start first (the time of the
+# first row of decisions.tsv, else the name), as scripts/check-eval-keys.sh orders them.
 runs_dir="$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")/.scratch""pads/ru""ns"
+runs_newest_first() {
+    local r start
+    while IFS= read -r r; do
+        start="$(sed -n 2p "$runs_dir/$r/decisions.tsv" 2>/dev/null | cut -f1)"
+        printf '%s\t%s\n' "${start:-$r}" "$r"
+    done < <(ls -1 "$runs_dir" 2>/dev/null) | LC_ALL=C sort -r | cut -f2
+}
 # run_folder_key <ID>: sets found and prints the path of the first keys.md that has the ID.
 run_folder_key() {
     local r ev f line
@@ -121,7 +130,7 @@ run_folder_key() {
             echo "run.sh: the key of $1 comes from $f"
             return 0
         done < <(ls -1 "$runs_dir/$r" 2>/dev/null | grep '^eval' | LC_ALL=C sort -r)
-    done < <(ls -1 "$runs_dir" 2>/dev/null | LC_ALL=C sort -r)
+    done < <(runs_newest_first)
 }
 doc_ids=() doc_keys=() agent_id="" agent_key="" agent_prompt="" deferred=()
 while IFS=$'\037' read -r id type key prompt; do

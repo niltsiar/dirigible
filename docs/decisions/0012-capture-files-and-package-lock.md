@@ -8,6 +8,7 @@
 - Amended: 2026-10-05, run `2026-10-05-file-import`. `Clips/` also holds imported WAVs, `<name>.wav`, with no capture. The import uses the same conversion, write order, and flush (see 0040).
 - Amended: 2026-11-04, run `2026-11-03-caf-removal` (see 0071). The sidecar has the record kinds 3 and 4, the finalize record and the saturated record. A WAV-backed segment, with its CAF removed, is unplaced when no file in the session refers to it.
 - Amended: 2026-11-16, run `2026-10-28-package-boundary`. `PackageLock` refuses a `.lock` that is a link, is not a regular file, or has more than 1 link (see Package lock).
+- Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). The package of a second copy gets its `.lock` at its make and holds it until its last copy writer ends, also after the stop.
 
 ## Context
 

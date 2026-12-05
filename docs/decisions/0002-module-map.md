@@ -47,6 +47,7 @@
 - Amended: 2026-11-23, run `2026-10-28-favorites-bins` (see 0081). The locked read-edit-save step (`editPackageCore`, `EditFailure`, and `RippleNeed`) is in `DirigibleAudio/Import/PackageEditCore.swift`, because the Favorites store of `DirigibleAudio` edits its package through it. The CLI and the MCP tools keep their calls. `Import/ExcerptCopy.swift` holds the file copier of a paste and a favorite add, and `Import/Favorites.swift` the store.
 - Amended: 2026-10-26, run `2026-10-26-agent-batch` (see 0063). A batch is one entry of the snapshot undo.
 - Amended: 2026-12-03, run `2026-12-03-architecture-audit-6`. **Folders** names the mix scans, the duck speech runs, the voice match, and the sync and drift reads in `DSP/`, and the drift rule and the mix of the listened tracks in `Listen/`.
+- Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). Each device writer has a second-copy writer on its own serial dispatch queue when the take has a second-copy folder. `Capture/` holds `SecondCopyWriter.swift` and `DeviceWriter+SecondCopy.swift`; `Studio/` holds `SecondCopyPackage.swift` and `Studio+SecondCopy.swift`.
 
 ## Context
 

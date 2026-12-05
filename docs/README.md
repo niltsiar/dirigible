@@ -109,6 +109,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0079](decisions/0079-session-templates.md) | Session templates: a template is a session package, and a new session is a copy of it with the episode data removed | accepted | product |
 | [0080](decisions/0080-export-presets.md) | Export presets: named export options in session.xml, two built-in presets in code, and one export job for several presets | accepted | product |
 | [0081](decisions/0081-favorites-bins.md) | Clip bins in session.xml, and Favorites as one Dirigible package in Application Support | accepted | product |
+| [0082](decisions/0082-second-copy.md) | Second copy: a second-copy writer on its own queue for each device writer, and one copy package for each take | accepted | product |
 
 ## Research
 

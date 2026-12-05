@@ -249,8 +249,10 @@ Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time
 | Requirement | What Release 8 gives |
 |---|---|
 | R7 | Snap to a time grid, and snap of a marker drag (F130). |
+| R6 | A second copy of each take on a second disk (F124). |
 
 1. **Snap to a time grid (F130).** View > Grid (Shift-G) draws faint grid lines in the lanes. With Grid and Snap on, a clip edge snaps to a grid line, as a last-rank target after the playhead, a marker, and a clip edge. A marker or chapter flag drag on the ruler snaps. Command held before the press turns snap off for a ruler drag. Decision 0020. Research: `snap-grid.md`. Run 1 lands it.
+2. **Second copy of each take (F124).** Dirigible > Settings > Second copy sets one folder, Off at the first start. A take with a folder also writes a copy of each track to a package `<session name> take <n>.dirigible` in it, on its own queue for each device, so a stopped, full, or slow second disk costs the session no frame. The copy opens with Open, as a crash recovery. `dirigible record --second-copy <folder>` does the same on the command line (0011, CLI parity). Decision 0082. Research: `second-disk.md`. Run 2 lands it.
 
 ## Versions
 

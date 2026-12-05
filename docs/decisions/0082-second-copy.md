@@ -1,0 +1,67 @@
+# 0082. Second copy: a second-copy writer on its own queue for each device writer, and one copy package for each take
+
+- Status: accepted
+- Date: 2026-12-05
+- Amends: 0004 (a second-copy writer for each device writer, and the drain order), 0012 (the copy package holds its own package lock), 0002 (the copy types in `Capture/` and `Studio/`)
+
+## Context
+
+F124 asks for a second copy of each take on a second disk. A disk fault must not cost the session a frame, and the take must go on. The reference apps are in [the research file](../research/second-disk.md): REAPER writes a second copy live per track, and the Zoom F-series records on two cards and goes on with one when the other fails. No vendor source says what REAPER does when its second disk fails.
+
+Constraints from this repo:
+
+- The IOProc only copies into the ring (0004, 0013). It does no file I/O and takes no lock.
+- `DeviceWriter` drains the ring every 50 ms on one serial queue. A write that blocks there fills the ring (10 s), and then the ring drops frames.
+- `TrackSegments` holds the segment rules: checkpoints, the 5 s flush, the silence fill, and the 1 s reopen after a write error. A second copy must not have a second set of these rules.
+- `Studio.open` recovers a package that has `<recording>` (0004), under the package lock (0012).
+
+Probes of this run (`mirrorprobe` copies the writer shape: a 10 s ring, a 50 ms drain, one float32 CAF and sidecar for each of 4 mono tracks at 48 kHz, `F_FULLFSYNC` each 5 s, a reopen 1 s after a write error; Intel Mac, macOS 15, Swift 6.2.4):
+
+- A copy write on the writer queue (design a): a 15 s hang of the copy disk dropped 257,536 session frames from the ring. On a disk image, the drain had a p99 of 45.1 ms and a maximum of 644 ms at a fill, against 3.6 ms and 184 ms with no copy.
+- A copy on its own queue (design b): the same hang, a slow disk (60 ms for each write), a fill (APFS and exFAT), and a forced detach lost no session frame. A queue that takes one block for each drain fell behind at 60 ms for each write. A queue that takes every pending record in one batch kept up.
+- A hang longer than the buffer (35 s, buffer 30 s) dropped only copy frames: 266,752 frames and a new copy segment. The session lost nothing.
+- A fill: APFS gave ENOSPC at the flush, then at each reopen. exFAT gave status -40 and left one empty CAF that does not open. Each accepted copy frame read back. A forced detach gave -40 at the write and ENOENT at each reopen, and no call blocked. After a reattach, the image held each accepted frame.
+- A byte copy of a growing CAF reads as a CAF with every whole frame. That makes design (c) possible, but a copier has nothing to copy when the session disk stops.
+- Two CAF files that `AudioFile` writes with the same frames have the same bytes, also with another append grouping. So a copy that runs the same calls on its own `TrackSegments` has the same files as the session.
+- With the copy hand-off before the session write (`probes/mirror/results-d.log`): a 15 s hang of the copy disk lost no frame of either copy, and the hand-off had a p99 of 45.3 us. A 35 s hang dropped 266,752 copy frames and no session frame. A 15 s block of the drain itself (`--main-stall`) dropped 245,760 frames of the ring and of both copies, because both copies are fed by the drain.
+
+## Decision
+
+- **Writer.** Each `DeviceWriter` of a take that has a second-copy folder has one `SecondCopyWriter`. It runs a second `TrackSegments` on its own serial queue. `DeviceWriter.init` builds it with the arguments of its own `tracks` (device, tracks, `routesLastChannels`), the copy files, `log: .disabled`, and a report closure. The copy has the same segment rules as the session and no rule of its own.
+- **Four calls.** `DeviceWriter+SecondCopy.swift` holds the only callers of `tracks.write`, `tracks.endSegment`, `tracks.use(channels:)`, and `tracks.use`. Each sends the call to the copy, then runs it on `tracks`.
+- **Drain order.** The copy gets each record before the session write. So a write error of the session disk does not stop the copy. A hang of the session disk blocks the drain, so both copies lose the same frames. A buffer for each destination is later work.
+- **Send.** `send(_:)` never blocks. The pending calls are a list behind one lock, with no I/O inside it. One job of the copy queue takes the whole list and writes it with one append for each file.
+- **Buffer.** The list holds at most 30 s of device frames (`secondCopySeconds`) and at most 128 MiB of samples (`secondCopyBytes`). A `.write` past either bound is dropped for the copy only. The copy reports `tooSlow`, and the copy segment ends before the next kept `.write`. A control call (`endSegment`, `use`, `use(channels:)`) is never dropped, because a dropped `use` call leaves a stale latency in the copy headers. Only the copy queue reports `recording`.
+- **Worst-case memory.** The byte bound is for each copy writer. So the worst case is the device count times 128 MiB for each take whose copy writers have not ended: 4 devices give 512 MiB for each take. A new take can start while the copy writers of the last take still hold their buffers.
+- **Package.** The copy of take n is the package `<session name> take <n>.dirigible` in the folder. It holds the armed tracks of the take (IDs, names, layouts, routes), the `<recording>` element of the take, and `Capture/`. A name that exists gets ` 2` to ` 99`. The first segment open of any device of the take makes it (`SecondCopyPackage.captureFolder()`). A make step that fails is a write error of the copy with its errno. The retry runs only the steps that did not complete, in the same folder.
+- **Lock.** The copy package takes its `.lock` at its make and holds it until the last of its copy writers ends. The `onEnd` of each copy writer calls `writerEnded()` on its copy queue, and the last call drops the lock. The stop never drops it. So `Studio.open` of the copy refuses with `locked` while a copy writer can still write, and `take finalize` exits 2.
+- **Recovery.** The copy stays raw (CAF and sidecar files). An open of its package finalizes it with the recovery of 0004. The stop finalizes the session take only. The copy is not in the active-recordings list (0014).
+- **Faults.** The take goes on. The copy state of each arm is `recording` or `stopped(<cause>)`. ENOENT, ENXIO, and ENODEV give `notAvailable`. ENOSPC and EDQUOT give `full`. Another status gives `writeFailed(status)`. A drop past the buffer gives `tooSlow`. The shown state is a stopped arm over a recording one, and between stopped arms the order `notAvailable`, `full`, `writeFailed`, `tooSlow`. The outcome keeps the cause of the lowest rank that the take reported, so the row after the stop names the cause that the line during the take showed. Each change of an arm to stopped writes one `disk second-copy-stopped` journal line, also after the outcome.
+- **Stop.** The stop finalizes the session take in its write-chain turn. Then a task waits for each copy writer until the stop deadline (`stopLimit`, 10 s from the call), outside that turn, so a new take does not wait. A late copy gives `incomplete(<package>, unfinished)`, and a later finish with no fault makes it `complete`.
+- **Setting.** Dirigible > Settings > Second copy: a pop-up with Off, the folder name, and Choose Folder.... Off at the first start. The app stores the path in the defaults key `record.secondCopy.folder`, and the studio of each window gets it. `dirigible record --second-copy <folder>` is the command-line option (0011): a path that is not an existing folder exits 64, and a fault of the copy changes no exit code.
+
+## Defaults and their Reverse
+
+- One app folder for every session, Off at the first start. Reverse: a folder for each session, or a mode for each track as REAPER.
+- One session package for each take. Reverse: raw `Capture/` files in a plain folder.
+- A copy fault does not stop the take. Reverse: stop the take when the copy fails.
+- A buffer of 30 s and 128 MiB for each copy writer. Reverse: a buffer of 10 s (the ring), or one shared byte budget for the take, which needs a lock that the writer queues share.
+- The stop waits for the copy until the stop deadline. Reverse: no wait at the stop.
+- The copy stays raw after the stop. Reverse: finalize the copy at the stop, which doubles the stop time and the disk use.
+- A folder on the session disk is allowed. Reverse: warn about the same disk, or refuse the take.
+- A low session disk still stops the take (0004 Disk and sleep), also with a healthy copy. Reverse: go on with the copy only, as the Zoom F-series does.
+- A clean copy shows no row and no indicator. Reverse: a subtitle part with the copy disk.
+
+## Consequences
+
+- The copy adds 4 bytes for each sample and channel (the float32 CAF) on the copy disk. A copy on the session disk uses space of the session disk, and the record-time estimate does not count it yet.
+- A disk image keeps its write cache, so the probes could not measure a real USB pull. It stays a manual check.
+- A session-disk hang stops both copies. A buffer for each destination, as later work, removes this.
+- The IOProc, the ring, and the input record do not change (0013).
+
+## Alternatives considered
+
+- **(a) A second `TrackSegments` on the same drain.** Rejected. A 15 s hang of the copy disk dropped 257,536 session frames, and each drain took longer.
+- **(c) A copier that follows the growing session files.** Rejected. It has nothing to copy when the session disk stops, so the take loses the copy exactly when it is needed.
+- **(d) A copy after finalize.** Rejected. A crash during the take leaves no copy.
+- **A buffer for each destination.** Later work. It removes the session-disk hang case of the drain order.

@@ -175,12 +175,21 @@ private func recordTake(
         guard let take = studio.lastTake else {
             throw fail(error.message(package: package.path), code: refusedCode(error))
         }
-        writeGaps(take.gaps, armed: armed)
-        throw fail("\(error.message(package: package.path)) The take is still pending.", code: packageError)
+        let message = "\(error.message(package: package.path)) The take is still pending."
+        warn(failedTakeLines(message, take: take, armed: armed))
+        throw ExitCode(packageError)
     }
     let code = reportTake(studio, take: result.take, armed: armed, result: result)
     for line in secondCopyLines(result.secondCopy) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     if code != 0 { throw ExitCode(code) }
+}
+
+/// The stderr lines of a take that the studio could not finalize: one warning for each armed
+/// track with a gap, the second copy lines (the copy is the good one when the session finalize
+/// failed), then the error `message`.
+func failedTakeLines(_ message: String, take: TakeResult, armed: [TrackID]) -> [String] {
+    gapLines(take.gaps, armed: armed).map { "Warning: \($0)" } + secondCopyLines(take.secondCopy)
+        + ["Error: \(message)"]
 }
 
 /// The stderr lines of a take with a second copy: the package path when there is one, then a
@@ -265,16 +274,19 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
 }
 
 /// One line for each armed track with a gap, in arm order. True when it wrote a line.
-@discardableResult
 private func writeGaps(_ gaps: [TrackID: TakeResult.Gap], armed: [TrackID]) -> Bool {
-    for track in armed {
+    for line in gapLines(gaps, armed: armed) { warn(line) }
+    return !gaps.isEmpty
+}
+
+private func gapLines(_ gaps: [TrackID: TakeResult.Gap], armed: [TrackID]) -> [String] {
+    armed.compactMap { track in
         switch gaps[track] {
-        case .deviceLost: warn("track \"\(track)\" lost its device during the take.")
-        case .writeFailed: warn("track \"\(track)\" had a write error during the take.")
-        case nil: continue
+        case .deviceLost: "track \"\(track)\" lost its device during the take."
+        case .writeFailed: "track \"\(track)\" had a write error during the take."
+        case nil: nil
         }
     }
-    return !gaps.isEmpty
 }
 
 /// A9: one line for each silent app track, in arm order.

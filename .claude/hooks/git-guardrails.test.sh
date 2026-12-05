@@ -3824,6 +3824,18 @@ rs_agent c150 5 150000 true
 hb_expect "$agent_hook" 0 'a resume at exactly 150000 tokens of last context' "$(rs_send c150 a2)"
 rs_agent last 5 149000 true 151000
 hb_expect "$agent_hook" 0 'an earlier usage line of 151000 and a last one of 149000' "$(rs_send last a2)"
+# rs_zero <model>: an assistant line of <model> with usage 0, as Claude Code writes after an API error
+rs_zero() {
+  printf '{"type":"assistant","timestamp":"%s","message":{"model":"%s","role":"assistant","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"API Error"}]}}\n' "$(hb_iso 0)" "$1"
+}
+rs_agent synthetic 5 200000 true
+rs_zero '<synthetic>' >> "$tmp/rs-synthetic/s/subagents/agent-a2.jsonl"
+hb_expect "$agent_hook" 2 'a 200000-token line, then a <synthetic> line with usage 0' "$(rs_send synthetic a2)"
+hb_err_has 'the context refusal after a <synthetic> line' 'last context is 200000 tokens'
+rs_agent zero 5 200000 true
+rs_zero claude-sonnet-4-5 >> "$tmp/rs-zero/s/subagents/agent-a2.jsonl"
+hb_expect "$agent_hook" 2 'a 200000-token line, then a model line with usage 0' "$(rs_send zero a2)"
+hb_err_has 'the context refusal after a line with usage 0' 'last context is 200000 tokens'
 # A guard that cannot read the meta layout or the usage line passes and says so.
 rs_agent idle 61 151000 none
 touch -t "$(rw_stamp $(($(date +%s) - 30 * 60)))" "$tmp/rs-idle/s/subagents/agent-a2.jsonl"

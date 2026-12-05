@@ -141,7 +141,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F127 | Marquee selection of clips | Logic Pro, Final Cut Pro | done, Release 4 run 27 (moved from Later) | R7 |
 | F128 | A short automatic fade at each cut | Hindenburg PRO | Later | R7 |
 | F129 | An output device choice for playback | brief R7 | Later | R7 |
-| F130 | Snap to a time grid, and snap of a marker drag | Logic Pro, Final Cut Pro; tester 2026-10-04 | Release 8 | R7 |
+| F130 | Snap to a time grid, and snap of a marker drag | Logic Pro, Final Cut Pro; tester 2026-10-04 | done, Release 8 run 1 (View > Grid, Shift-G: grid lines in the lanes; a clip edge or a flag snaps to a grid line while Snap is on; a marker or chapter flag drag snaps; Command bypasses snap on the ruler); Later: Fine Grid, a time readout during a flag drag | R7 |
 | F131 | More export formats and options: AIFF, ALAC, Opus, BWF, 32 kHz, MP3 at 32 and 320 kbit/s | Hindenburg PRO, Logic Pro | Later | R11 |
 | F132 | Compact session: FLAC clip files | user 2026-10-05; tester 2026-10-17 | done, Release 7 run 8 (File > Archive Session... and Unarchive Session, dirigible file archive and file unarchive, and the file_archive and file_unarchive tools; an edit, Play, an export, and Record unarchive first); Later: play and export from the FLAC files in place, with a seek table | R6 |
 | F133 | Exclusive solo and solo safe | Adobe Audition | Later | R7 |

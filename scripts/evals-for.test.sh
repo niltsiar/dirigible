@@ -1128,6 +1128,18 @@ for line in open(sys.argv[1]):
   e="$(eval_env holdout-runs-nokey)"
   runner "$e" HEAD HEAD E2,H6 t2
   [[ $code -eq 2 && "$out" == *H6* && ! -s "$tmp/fake.log" ]] || fail "run.sh holdout from a folder with no key point: exit $code: $out"
+  # Two run folders of one day go by their start (the first row of decisions.tsv), not by name:
+  # 2026-10-03-aa started at 20:00 and 2026-10-03-zz at 08:00, so aa is the newer run.
+  for pair in aa:20:00:Evening zz:08:00:Morning; do
+    IFS=: read -r slug hh mm word <<<"$pair"
+    mkdir -p "$runs_dir/2026-10-03-$slug/eval"
+    printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n2026-10-03T%s:%s\t1\tx\ty\tz\tdone\n' "$hh" "$mm" > "$runs_dir/2026-10-03-$slug/decisions.tsv"
+    printf '## H6\n(a) %s one. (b) %s two.\n' "$word" "$word" > "$runs_dir/2026-10-03-$slug/eval/keys.md"
+  done
+  e="$(eval_env holdout-runs-same-day)"
+  runner "$e" HEAD HEAD E2,H6 t2
+  [[ $code -eq 0 && "$out" == *"2026-10-03-aa/eval/keys.md"* && "$(h6_line "$e")" == '(a) Evening one. (b) Evening two.' ]] \
+    || fail "run.sh holdout from two run folders of one day: exit $code, keys.md [$(h6_line "$e")]: $out"
   rm -rf "$rt/.scratch""pads"
 
   # An agent row with a quoted prompt and no task in agent-tasks.sh (E41) runs RUNS sessions in a

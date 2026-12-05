@@ -7,8 +7,10 @@
 # (a mixed packet, the form of the eval pass) counts. The text counts, not a commit hash, so a rebased
 # branch passes. A row of type agent is skipped. A holdout key of `holdout-keys.md` of the
 # run folder that differs from the key of the newest keys.md of an earlier run folder, or that none
-# holds, needs the same eval folder. Earlier run folders are the siblings of the run folder whose
-# names sort before it, newest first, and in each the `eval*` folders, newest name first.
+# holds, needs the same eval folder. Earlier run folders are the siblings of the run folder that
+# started before it, newest start first, and in each the `eval*` folders, newest name first. The
+# start of a run folder is the time of the first row of its decisions.tsv, else its name (also on
+# a tie, the name decides).
 # log-decision.sh (each row that enters phase 5, 6, or 7) and check-governance.sh (the land) run it.
 # The lead grades a key: the refusal says so, and a run agent returns to the lead.
 # A holdout key line stands only in holdout-keys.md of the run folder: each other file of the run
@@ -114,10 +116,21 @@ def mixed(sid, key):
     )
 
 
+def started(runs, name):
+    """The time of the first row of decisions.tsv of a run folder, or its name when it has none."""
+    try:
+        lines = open(os.path.join(runs, name, "decisions.tsv"), encoding="utf-8").read().split("\n")
+    except (OSError, UnicodeDecodeError):
+        return name
+    return (lines[1].split("\t")[0] if len(lines) > 1 else "") or name
+
+
 def earlier_key(sid):
-    """The key line of the ID in the newest keys.md of an eval* folder of an earlier run folder."""
+    """The key line of the ID in the newest keys.md of an eval* folder of a run folder that started earlier."""
     runs, name = os.path.split(os.path.abspath(run))
-    for other in sorted((n for n in os.listdir(runs) if n < name), reverse=True):
+    mine = (started(runs, name), name)
+    starts = sorted(((started(runs, n), n) for n in os.listdir(runs) if n != name), reverse=True)
+    for other in (n for s, n in starts if (s, n) < mine):
         path = os.path.join(runs, other)
         if not os.path.isdir(path):
             continue

@@ -13,9 +13,10 @@
 #   input, cache creation, and cache read tokens of the last assistant line with a usage object whose
 #   model is not <synthetic> and whose sum is over 0 (Claude Code writes a <synthetic> line with
 #   usage 0 after an API error, so the context of a full agent would read as 0). A to
-#   with a character other than a letter, a digit, _, or -, a missing file, and each failed read or
-#   call pass. Two of them also print a note: a meta with no finished key whose agent transcript is
-#   over 15 min old, and a finished agent with no usage line, because the layout may have changed.
+#   with a character other than a letter, a digit, _, or -, a missing file, and a failed meta read
+#   pass. Each limit stands on its own read: a failed minutes or context read turns off only its own
+#   limit and prints a note, and so does a meta with no finished key whose agent transcript is over
+#   15 min old, because the layout may have changed. A refusal holds its notes.
 # - A brief whose text holds a git commit -F or --file path other than .scratchpads/commit-msg.txt
 #   or - (stdin) is refused: the agent would commit with the message file of another work tree
 #   (git-guardrails.sh blocks that path in a Bash command), also a file of the run folder or a
@@ -103,12 +104,27 @@ for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").readl
         print(tokens)
         break
 ' "$agent.jsonl" 2>/dev/null)"
-        if [[ -z "$context" ]]; then
-          echo "agent-guard.sh could not check the resume of $to: $agent.jsonl has no assistant line of a model reply with a usage object that the hook can read, so the transcript layout may have changed." >&2
-        elif [[ "$minutes" =~ ^[0-9]+\.[0-9]$ ]] && (( ${minutes%.*} >= 60 || context > 150000 )); then
-          echo "BLOCKED by .claude/hooks/agent-guard.sh: agent $to has run $minutes active minutes (limit 60) and its last context is $context tokens (limit 150000), so a resume costs more than a new agent (docs/workflow/model-routing.md). Do not resume it: the lead applies plan gate fixes, and a new agent of the slice model takes code gate fixes and slice work, with the handoff in run.md." >&2
+        over="" notes=""
+        if [[ "$minutes" =~ ^[0-9]+\.[0-9]$ ]]; then
+          minutes_text="agent $to has run $minutes active minutes"
+          (( ${minutes%.*} >= 60 )) && over=1
+        else
+          minutes_text="the active minutes of agent $to cannot be read"
+          notes+="agent-guard.sh could not check the resume of $to against the 60-minute limit: .claude/hooks/agent-clock.sh --minutes printed no active minutes for $agent.jsonl."$'\n'
+        fi
+        if [[ -n "$context" ]]; then
+          context_text="its last context is $context tokens"
+          (( context > 150000 )) && over=1
+        else
+          context_text="its last context cannot be read"
+          notes+="agent-guard.sh could not check the resume of $to against the 150000-token limit: $agent.jsonl has no assistant line of a model reply with a usage object that the hook can read, so the transcript layout may have changed."$'\n'
+        fi
+        if [[ -n "$over" ]]; then
+          { echo "BLOCKED by .claude/hooks/agent-guard.sh: $minutes_text (limit 60), and $context_text (limit 150000), so a resume costs more than a new agent (docs/workflow/model-routing.md). Do not resume it: the lead applies plan gate fixes, and a new agent of the slice model takes code gate fixes and slice work, with the handoff in run.md."
+            printf '%s' "$notes"; } >&2
           exit 2
         fi
+        printf '%s' "$notes" >&2
       fi
     elif [[ -n "$(find "$agent.jsonl" -mmin +15 2>/dev/null)" ]]; then
       echo "agent-guard.sh could not check the resume of $to: $agent.meta.json has no finished key, and the agent transcript is over 15 min old, so the meta layout may have changed." >&2

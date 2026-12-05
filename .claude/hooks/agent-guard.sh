@@ -10,7 +10,9 @@
 #   active minutes or more (agent-clock.sh --minutes) or over 150000 tokens of last context, because
 #   such a resume costs more than a new agent (docs/workflow/model-routing.md). The files are
 #   <transcript_path without .jsonl>/subagents/agent-<to>.jsonl and .meta.json, and the context is the
-#   input, cache creation, and cache read tokens of the last assistant line with a usage object. A to
+#   input, cache creation, and cache read tokens of the last assistant line with a usage object whose
+#   model is not <synthetic> and whose sum is over 0 (Claude Code writes a <synthetic> line with
+#   usage 0 after an API error, so the context of a full agent would read as 0). A to
 #   with a character other than a letter, a digit, _, or -, a missing file, and each failed read or
 #   call pass. Two of them also print a note: a meta with no finished key whose agent transcript is
 #   over 15 min old, and a finished agent with no usage line, because the layout may have changed.
@@ -93,14 +95,16 @@ for line in reversed(open(sys.argv[1], encoding="utf-8", errors="replace").readl
     if "\"usage\"" not in line or "\"type\":\"assistant\"" not in line:
         continue
     try:
-        usage = json.loads(line)["message"]["usage"]
-        print(sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")))
-        break
-    except (ValueError, KeyError, TypeError):
+        message = json.loads(line)["message"]
+        tokens = sum(int(message["usage"].get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    except (ValueError, KeyError, TypeError, AttributeError):
         continue
+    if message.get("model") != "<synthetic>" and tokens > 0:
+        print(tokens)
+        break
 ' "$agent.jsonl" 2>/dev/null)"
         if [[ -z "$context" ]]; then
-          echo "agent-guard.sh could not check the resume of $to: $agent.jsonl has no assistant line with a usage object that the hook can read, so the transcript layout may have changed." >&2
+          echo "agent-guard.sh could not check the resume of $to: $agent.jsonl has no assistant line of a model reply with a usage object that the hook can read, so the transcript layout may have changed." >&2
         elif [[ "$minutes" =~ ^[0-9]+\.[0-9]$ ]] && (( ${minutes%.*} >= 60 || context > 150000 )); then
           echo "BLOCKED by .claude/hooks/agent-guard.sh: agent $to has run $minutes active minutes (limit 60) and its last context is $context tokens (limit 150000), so a resume costs more than a new agent (docs/workflow/model-routing.md). Do not resume it: the lead applies plan gate fixes, and a new agent of the slice model takes code gate fixes and slice work, with the handoff in run.md." >&2
           exit 2

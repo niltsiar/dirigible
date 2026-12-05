@@ -1,7 +1,7 @@
 import AppKit
 import DirigibleAudio
 
-/// The menu and key actions that reach the key session window (decisions 0016, 0017).
+/// The menu and key actions that reach the key session window, and the app menu actions that reach none (decisions 0016, 0017).
 extension AppDelegate {
     // MARK: Transport
 

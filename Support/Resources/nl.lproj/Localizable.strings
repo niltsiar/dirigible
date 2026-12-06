@@ -1151,7 +1151,7 @@
 "secondCopy.folder.missing" = "%@ (niet beschikbaar)";
 "secondCopy.stopped" = "De tweede kopie is gestopt.";
 "secondCopy.incomplete" = "De tweede kopie van take %lld is niet compleet.";
-"secondCopy.step.connect" = "Sluit de schijf van de map van de tweede kopie aan, of kies de map opnieuw in Instellingen.";
+"secondCopy.step.connect" = "Sluit de schijf aan of kies de map in Instellingen.";
 "secondCopy.step.free" = "Maak ruimte vrij op de schijf van de tweede kopie.";
 "secondCopy.step.check" = "Controleer de schijf van de tweede kopie in Schijfhulpprogramma.";
 "secondCopy.step.faster" = "Kies in Instellingen een map op een snellere schijf.";

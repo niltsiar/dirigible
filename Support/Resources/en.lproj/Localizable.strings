@@ -1151,7 +1151,7 @@
 "secondCopy.folder.missing" = "%@ (not available)";
 "secondCopy.stopped" = "The second copy stopped.";
 "secondCopy.incomplete" = "The second copy of take %lld isn't complete.";
-"secondCopy.step.connect" = "Connect the disk of the second-copy folder, or choose the folder again in Settings.";
+"secondCopy.step.connect" = "Connect its disk, or choose the folder in Settings.";
 "secondCopy.step.free" = "Free space on the second-copy disk.";
 "secondCopy.step.check" = "Check the second-copy disk in Disk Utility.";
 "secondCopy.step.faster" = "Choose a folder on a faster disk in Settings.";

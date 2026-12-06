@@ -1151,7 +1151,7 @@
 "secondCopy.folder.missing" = "%@ (non disponible)";
 "secondCopy.stopped" = "La deuxième copie s\U2019est arrêtée.";
 "secondCopy.incomplete" = "La deuxième copie de la prise %lld est incomplète.";
-"secondCopy.step.connect" = "Branchez le disque du dossier de la deuxième copie, ou choisissez de nouveau le dossier dans Réglages.";
+"secondCopy.step.connect" = "Branchez son disque ou choisissez le dossier.";
 "secondCopy.step.free" = "Libérez de l\U2019espace sur le disque de la deuxième copie.";
 "secondCopy.step.check" = "Vérifiez le disque de la deuxième copie dans Utilitaire de disque.";
 "secondCopy.step.faster" = "Choisissez dans Réglages un dossier sur un disque plus rapide.";

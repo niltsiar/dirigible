@@ -1151,7 +1151,7 @@
 "secondCopy.folder.missing" = "%@ (indisponível)";
 "secondCopy.stopped" = "A segunda cópia parou.";
 "secondCopy.incomplete" = "A segunda cópia da tomada %lld está incompleta.";
-"secondCopy.step.connect" = "Conecte o disco da pasta da segunda cópia ou escolha a pasta de novo nos Ajustes.";
+"secondCopy.step.connect" = "Conecte o disco ou escolha a pasta nos Ajustes.";
 "secondCopy.step.free" = "Libere espaço no disco da segunda cópia.";
 "secondCopy.step.check" = "Verifique o disco da segunda cópia no Utilitário de Disco.";
 "secondCopy.step.faster" = "Escolha nos Ajustes uma pasta em um disco mais rápido.";

@@ -23,7 +23,7 @@ struct SecondCopyBannerTests {
     }
 
     private static let causes: [(SecondCopyCause, String)] = [
-        (.notAvailable, "Connect the disk of the second-copy folder, or choose the folder again in Settings."),
+        (.notAvailable, "Connect its disk, or choose the folder in Settings."),
         (.full, "Free space on the second-copy disk."),
         (.writeFailed(5), "Check the second-copy disk in Disk Utility."),
         (.tooSlow, "Choose a folder on a faster disk in Settings."),
@@ -42,12 +42,12 @@ struct SecondCopyBannerTests {
     }
 
     /// Each status of `notAvailable` gets the step that is true for it: a disk that is away, a folder
-    /// that moved, and a refused access all end with the folder chosen again.
+    /// that moved, and a refused access all end with the folder chosen in Settings.
     @Test(arguments: [ENOENT, ENXIO, ENODEV, EPERM, EACCES])
     func eachStatusOfNotAvailableShowsAStepThatFitsIt(status: Int32) {
         let line = live(.stopped(SecondCopyCause(status: status)))
 
-        #expect(line?.contains("choose the folder again in Settings") == true, "\(String(describing: line))")
+        #expect(line?.contains("or choose the folder in Settings") == true, "\(String(describing: line))")
     }
 
     @Test func aRecordingCopyAndANilStateShowNoLine() {

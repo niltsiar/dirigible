@@ -110,6 +110,10 @@ import Observation
     @ObservationIgnored var confirmQuit: @MainActor (String, String, Bool) -> Bool = { message, button, unsaved in
         quitQuestion(message, button: button, unsaved: unsaved).runModal() == .alertFirstButtonReturn
     }
+    /// Tests replace the Quit question of a second copy that still writes (true for Wait).
+    @ObservationIgnored var confirmWaitForCopy: @MainActor () -> Bool = {
+        copyQuestion().runModal() == .alertFirstButtonReturn
+    }
     @ObservationIgnored var replyToTerminate: @MainActor (Bool) -> Void = {
         NSApp.reply(toApplicationShouldTerminate: $0)
     }

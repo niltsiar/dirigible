@@ -1153,3 +1153,6 @@
 "secondCopy.cause.writeFailed" = "Schreibfehler des Datenträgers";
 "secondCopy.cause.tooSlow" = "Datenträger zu langsam";
 "secondCopy.cause.unfinished" = "Kopie nicht rechtzeitig fertig";
+"secondCopy.quit" = "Die zweite Kopie wird noch geschrieben. Warte, bis sie fertig ist, oder beende jetzt.";
+"secondCopy.quit.wait" = "Warten";
+"secondCopy.quit.now" = "Jetzt beenden";

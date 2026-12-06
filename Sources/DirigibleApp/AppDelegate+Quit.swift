@@ -23,6 +23,11 @@ extension AppDelegate {
         let open = Array(windows.values)
         Task {
             for window in open { await window.settle() }
+            // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
+            let copying = { open.contains { $0.studio?.secondCopyEnded == false } }
+            if copying(), confirmWaitForCopy() {
+                while copying() { try? await Task.sleep(for: .milliseconds(50)) }
+            }
             let failed = open.filter { $0.studio?.saveError != nil }.map {
                 $0.url.deletingPathExtension().lastPathComponent
             }
@@ -52,5 +57,14 @@ extension AppDelegate {
         action.keyEquivalent = ""
         action.hasDestructiveAction = true
     }
+    return alert
+}
+
+/// Wait takes Return. Quit Now has no key: one key must not cut the end of a copy.
+@MainActor func copyQuestion() -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = L10n.secondCopyQuit.text
+    alert.addButton(withTitle: L10n.secondCopyQuitWait.text)
+    alert.addButton(withTitle: L10n.secondCopyQuitNow.text).hasDestructiveAction = true
     return alert
 }

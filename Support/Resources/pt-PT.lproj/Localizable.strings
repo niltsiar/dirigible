@@ -1153,3 +1153,6 @@
 "secondCopy.cause.writeFailed" = "o disco deu um erro de escrita";
 "secondCopy.cause.tooSlow" = "o disco é demasiado lento";
 "secondCopy.cause.unfinished" = "a cópia não terminou a tempo";
+"secondCopy.quit" = "A segunda cópia ainda está a ser gravada. Pretende aguardar o fim ou sair agora?";
+"secondCopy.quit.wait" = "Aguardar";
+"secondCopy.quit.now" = "Sair agora";

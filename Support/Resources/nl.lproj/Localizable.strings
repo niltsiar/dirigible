@@ -1153,3 +1153,6 @@
 "secondCopy.cause.writeFailed" = "de schijf gaf een schrijffout";
 "secondCopy.cause.tooSlow" = "de schijf is te traag";
 "secondCopy.cause.unfinished" = "de kopie was niet op tijd klaar";
+"secondCopy.quit" = "De tweede kopie wordt nog geschreven. Wacht tot ze klaar is, of sluit nu af.";
+"secondCopy.quit.wait" = "Wacht";
+"secondCopy.quit.now" = "Sluit nu af";

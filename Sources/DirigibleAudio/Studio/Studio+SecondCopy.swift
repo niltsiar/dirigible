@@ -146,8 +146,8 @@ extension Studio {
         if case .writeFailed(_, let status) = report { status } else { 0 }
     }
 
-    /// Tests only: each copy writer of the last take sent `finished`.
-    var secondCopyEnded: Bool { secondCopyTake.map { $0.finished == $0.writers.count } ?? true }
+    /// True when each copy writer of the last take sent `finished`, or the take has no copy.
+    public var secondCopyEnded: Bool { secondCopyTake.map { $0.finished == $0.writers.count } ?? true }
 
     /// The copy wait of take `number`, after the `serialized` turn of its stop: it waits until each
     /// copy writer sent `finished` or until `deadline`, writes the outcome to the journal, then sets

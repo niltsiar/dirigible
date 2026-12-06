@@ -1655,6 +1655,32 @@ printf '2026-12-03T10:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisi
 pass 'an over-limit group in a run that started before agents_cutoff'
 run="$saved_run"
 
+# plan step with a bare hook test: from bare_test_cutoff, a plan.md step span that starts with bash
+# <path>.test.sh (git-guardrails.sh blocks it outside .scratchpads/) is refused. The refused lines are
+# the four steps of the upkeep-thirtieth plan-0 and a span after NAME=value words.
+# bare <line> [first row time]: the good folder with the line in slice S1.
+bare() { good; gadd S1 "$1"; [[ -z "${2:-}" ]] || ROW_AT="$2" row 2 'plan written'; }
+BARE='is a bare bash run of a hook test'
+for line in '- First test (red): Run `bash scripts/evals-for.test.sh > <run>/logs/s1-red.log 2>&1; echo "exit $?" >> <run>/logs/s1-red.log`. Expect a nonzero exit.' \
+  '- Green: `bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1` exits 0 with "evals-for tests: all passed".' \
+  '- First test (red): Run `bash .claude/skills/reflect/scripts/cost.test.sh > <run>/logs/s3-red.log 2>&1`.' \
+  '- Green: `bash .claude/skills/reflect/scripts/cost.test.sh > <run>/logs/s3-green.log 2>&1` exits 0.' \
+  '- Red: `HOOK_CASES=agent-guard bash .claude/hooks/git-guardrails.test.sh` fails.'; do
+  bare "$line"
+  refuse "plan step with a bare hook test: $line" "$BARE"
+done
+bare '- Green: `bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1` exits 0.' 2026-12-07T10:00
+refuse 'plan step with a bare hook test: the message names the line and the test-hooks form' "plan.md line 9: \`bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1\` $BARE"
+refuse 'plan step with a bare hook test: the test-hooks form of the message' "scripts/with-lock.sh make test-hooks HOOK_TESTS='scripts/evals-for.test.sh'"
+for line in "- Green: Run \`scripts/with-lock.sh make test-hooks HOOK_TESTS='scripts/evals-for.test.sh' > <log>\`." \
+  '- Probe: Run `bash .scratchpads/x/a.test.sh > log`.' '- Inputs: Call it for `bash scripts/land.test.sh`, `make test-hooks`.' \
+  '- Never run `bash scripts/check-plan.test.sh > <log>`.' '- Red: Run `bash <path>.test.sh > <log>`.'; do
+  bare "$line"
+  pass "plan step with a bare hook test, near input: $line"
+done
+bare '- Green: `bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1` exits 0.' 2026-12-06T07:00
+pass 'plan step with a bare hook test in a run that started before bare_test_cutoff'
+
 out="$("$script" 2>&1)"
 code=$?
 [[ $code -eq 2 && "$out" == usage:* ]] || fail "no argument: exit $code: $out"

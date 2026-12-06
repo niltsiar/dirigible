@@ -2661,8 +2661,8 @@ if case_block agent-guard; then
 # The second hook, agent-guard.sh, refuses an Agent call with worktree isolation: such a worktree does
 # not fit the run layout, and its creation can set the hooks path of the shared git config. It also
 # refuses a brief of Agent, SendMessage, or delegate_task with a wrong commit message path, and a
-# brief with a lock step while a long call holds the build lock, and a delegate_task to a provider
-# before its recorded rate-limit reset.
+# brief with a lock step while a long call holds the build lock, a brief that runs a hook test with
+# bare bash, and a delegate_task to a provider before its recorded rate-limit reset.
 agent_hook="$(dirname "$0")/agent-guard.sh"
 # The push check runs this file as a release call, and a bench can hold the lock, so a case of the
 # real repo must name no lock step: the real --long-holder would see that holder.
@@ -3016,6 +3016,30 @@ for state in dead-release ordinary dead-ticket free; do
   expect_lock_brief allow "$state" Agent prompt "$lock_step"
   expect_lock_brief allow "$state" SendMessage message "$lock_step"
 done
+# bare hook test form: git-guardrails.sh blocks bash <path>.test.sh outside .scratchpads/, so a brief that
+# tells the agent to run it is refused. Code form: a Build lock: none line and bash <path>.test.sh with no
+# placeholder. Sentence form: .test.sh and "directly with bash" on one line. A negation word earlier in
+# the clause of the match, or a line that names with-lock.sh make test-hooks, passes.
+for text in $'Fix agent.\nBuild lock: none\nRun bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
+  'Plan agent. Build lock: none. Running a .test.sh file directly with bash needs no lock.' \
+  $'Build lock: none\nRun no swift. Run the tests directly: `bash scripts/check-plan.test.sh`.' \
+  $'Build lock: none\n- Steps: bash test files with no lock (`bash scripts/a.test.sh`), make lint.' \
+  $'Build lock: none\nRun \'bash scripts/a.test.sh\' now.'; do
+  expect_brief block Agent prompt "$text"
+done
+expect_brief block SendMessage message 'Then run each .test.sh file directly with bash.'
+expect_brief block mcp__t3-code__delegate_task task $'Build lock: none\nRun bash scripts/a.test.sh.'
+grep -qF 'run a hook test with bare bash (bash scripts/a.test.sh)' "$tmp/agent-err" && grep -qF 'scripts/with-lock.sh make test-hooks HOOK_TESTS=<path>' "$tmp/agent-err" ||
+  { echo "FAIL: agent-guard: the bare hook test form message does not name the match and the test-hooks form: $(cat "$tmp/agent-err")"; failures=$((failures + 1)); }
+for text in 'Run bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
+  $'Build lock: none\nno bare `bash <x>.test.sh` (a hook blocks it)' \
+  $'Build lock: none\nRun bash .scratchpads/runs/x/probes/a.test.sh.' \
+  $'Build lock: none\nDo not run a .test.sh file directly with bash.' \
+  $'Build lock: none\nRun no `swift`, no `make`, no `bash scripts/check-plan.test.sh`.' \
+  $'Build lock: none\nNever run \'bash scripts/a.test.sh\'.'; do
+  expect_brief allow Agent prompt "$text"
+done
+expect_lock_brief allow free Agent prompt $'Build lock: none\nThe brief said "Running a .test.sh file directly with bash needs no lock"; run scripts/with-lock.sh make test-hooks HOOK_TESTS=scripts/a.test.sh.'
 # A holder pid that is dead, with a live child or a live child group, still holds the lock.
 for state in dead-release-child dead-release-group; do
   expect_lock_brief block "$state" Agent prompt "$lock_step"

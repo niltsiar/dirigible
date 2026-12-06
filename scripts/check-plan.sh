@@ -209,9 +209,8 @@ bare_test_cutoff=2026-12-06T08:01
 
 # The awk functions that read the criterion IDs of analysis.md: the undotted ID of a criterion line, the
 # parse of an ID, and the ranges "C2 to C5" and "C2-C5" of a listing text. load_criteria keeps the dotted
-# rule of its own. A program is "$crit_awk" followed by its own text. macOS awk refuses a scalar use of a
-# name that a function body indexes: a program that takes the string uses none of nr, rp, lo, los, hi, his,
-# and ltext as a scalar, and none of gp, gn, and gs as an array.
+# rule of its own. A program is "$crit_awk" followed by its own text.
+# A global used the other way in a program makes awk exit 2: check-plan.test.sh fails a case on an awk: line.
 crit_awk='
 # crit_id(line): the ID of a criterion line (a line that starts with "- ", "<n>. ", or "|"), else "".
 function crit_id(line,  t) {

@@ -95,15 +95,18 @@ Agents: B = S1, S2 (serial: one index).
 EOF
 }
 
-# pass <name>: exit 0. refuse <name> <reason>: exit 1 and the reason in the output.
+# pass <name>: exit 0. refuse <name> <reason>: exit 1 and the reason in the output. Each also fails on
+# an `awk:` line: a program that awk refuses reports nothing, and the exit of that awk is lost.
 pass() {
   local out
   out="$("$script" "$run" 2>&1)" || fail "$1: expected exit 0: $out"
+  ! grep -q '^awk:' <<<"$out" || fail "$1: awk error in: $out"
 }
 refuse() {
   local out code
   out="$("$script" "$run" 2>&1)"
   code=$?
+  ! grep -q '^awk:' <<<"$out" || fail "$1: awk error in: $out"
   [[ $code -eq 1 ]] || fail "$1: expected exit 1, got $code: $out"
   [[ "$out" == *"$2"* ]] || fail "$1: no '$2' in: $out"
 }

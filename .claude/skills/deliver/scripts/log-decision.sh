@@ -298,15 +298,19 @@ fi
 gate_fix_form='^(lead )?((l[0-9]+[a-z]? )?code gate[^:;]{0,30}|[lg][0-9]+[a-z]?) fix check([^a-z]|$)'
 to_come_form='fix check( of( [a-z0-9.,-]+){1,8})?:?( ([0-9]+\.[0-9]+(-[0-9]+\.[0-9]+)?|to|and|-),?)*:? (is |are )?(pending|to come|waits|started|next|after)([^a-z]|$)'
 result_form='(^|[^a-z])(ok|pass(es|ed)?|holds?|held|fail(s|ed)?|corrected)([^a-z]|$)'
-# fix_check_items <run folder> <decision>: the <round>.<item> words of the decision that are an Act on item
-# of a review-diff-<n>.md, a range "a.b to a.c" or "a.b-a.c" of one round expanded, in one line.
-fix_check_items() {
+# act_items <run folder>: one <round>.<item> line for each numbered item under `## Act on` of each review-diff-<n>.md.
+act_items() {
     local review round
     for review in "$1"/review-diff-*.md; do
         [[ "${review##*/}" =~ ^review-diff-([0-9]+)\.md$ ]] || continue
         round=$((10#${BASH_REMATCH[1]}))
         awk -v round="$round" '/^## / { act = ($0 ~ /^## Act on/); next } act && /^[0-9]+\. / { k = $0; sub(/\..*/, "", k); print round "." (k + 0) }' "$review"
-    done | DECISION="$2" awk '
+    done
+}
+# fix_check_items <run folder> <decision>: the <round>.<item> words of the decision that are an Act on item
+# of a review-diff-<n>.md, a range "a.b to a.c" or "a.b-a.c" of one round expanded, in one line.
+fix_check_items() {
+    act_items "$1" | DECISION="$2" awk '
         { item[$0] = 1 }
         END {
             d = tolower(ENVIRON["DECISION"])
@@ -358,12 +362,7 @@ fix_check_report() {
 # word with no round takes the number right after `code gate`, `gate`, or `round`; with none, each round that has the
 # item. `gate fix <n>` is a fix count, no item.
 gate_fix_items() {
-    local review round
-    for review in "$1"/review-diff-*.md; do
-        [[ "${review##*/}" =~ ^review-diff-([0-9]+)\.md$ ]] || continue
-        round=$((10#${BASH_REMATCH[1]}))
-        awk -v round="$round" '/^## / { act = ($0 ~ /^## Act on/); next } act && /^[0-9]+\. / { k = $0; sub(/\..*/, "", k); print round "." (k + 0) }' "$review"
-    done | DECISION="$2" awk '
+    act_items "$1" | DECISION="$2" awk '
         { item[$0] = 1; split($0, p, "."); has[p[1] + 0] = 1 }
         function name(r, n,  key) {
             if (r != "") { key = (r + 0) "." (n + 0); if (key in item) named[key] = 1; return }

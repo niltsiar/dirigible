@@ -134,16 +134,22 @@ import Testing
         for window in app.windows.values { await window.close() }
     }
 
-    /// Black at 12 % in light mode and white at 12 % in Dark Mode.
+    /// A line is a core strip and an edge strip on its right. Light: a core of black at 35 % and an
+    /// edge of white at 50 %. Dark Mode: a core of white at 30 % and an edge of black at 50 %.
     @Test func theLightAndTheDarkColor() async throws {
         let (model, _, view) = try await lanes()
+        let grid = view.lanes.grid
+        func colors() -> [[CGFloat]?] {
+            let edge = grid.sublayers?.compactMap { $0 as? CAShapeLayer }.first
+            return [grid.fillColor?.components, edge?.fillColor?.components]
+        }
         app.showsGrid = true
         view.lanes.updateGridLines()
-        #expect(view.lanes.grid.fillColor?.components == [0, 0.12], "light")
+        #expect(colors() == [[0, 0.35], [1, 0.5]], "light")
         view.lanes.palette = .dark(accent: 0xFF00_7AFF)
-        #expect(view.lanes.grid.fillColor?.components == [1, 0.12], "Dark Mode")
+        #expect(colors() == [[1, 0.3], [0, 0.5]], "Dark Mode")
         view.lanes.palette = .light
-        #expect(view.lanes.grid.fillColor?.components == [0, 0.12], "light again")
+        #expect(colors() == [[0, 0.35], [1, 0.5]], "light again")
         await model.close()
     }
 }

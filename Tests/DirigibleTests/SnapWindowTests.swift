@@ -194,7 +194,7 @@ import Testing
         drawNow(window)
         #expect(start(view) == Self.target)
         let guide = view.lanes.guide
-        #expect(!guide.isHidden && guide.position.x == 300 && guide.bounds.width == 1)
+        #expect(!guide.isHidden && guide.position.x == 300 && guide.bounds.width == 4)
         #expect(guide.bounds.height == view.lanes.bounds.height && guide.zPosition > view.lanes.playhead.zPosition)
         let draws = view.lanes.draws
         try flags(.command, in: view, window)
@@ -203,7 +203,7 @@ import Testing
         #expect(view.lanes.draws == draws, "no lane render")
         view.lanes.increasesContrast = true
         try flags([], in: view, window)
-        #expect(guide.bounds.width == 2, "Increase Contrast")
+        #expect(guide.bounds.width == 5, "Increase Contrast")
         try event(.leftMouseUp, 400, in: view)
         await model.close()
     }

@@ -17,8 +17,9 @@ struct PlayheadColors: Equatable {
     }
 }
 
-/// The actions of a layer that follows the playhead at once: no implicit animation of `keys`.
-private func still(_ keys: String...) -> [String: any CAAction] {
+/// The actions of a layer that follows its parent at once: no implicit animation of `keys`. The
+/// playhead, the grid, and the snap guide use it for their sublayers.
+func still(_ keys: String...) -> [String: any CAAction] {
     keys.reduce(into: [:]) { $0[$1] = NSNull() }
 }
 

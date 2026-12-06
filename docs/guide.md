@@ -1000,7 +1000,7 @@ The second copy gets each piece of audio before the session disk gets it. So a w
 
 A folder on the disk of the session does not protect you from a fault of that disk, and the copy uses space on it.
 
-To open a second copy, choose **File > Open...** and choose its package. Dirigible finalizes the take as after a crash (see [After a crash](#after-a-crash)), and the take is on its tracks. This works also when the session package is gone. The package holds only that take.
+To open a second copy, choose **File > Open...** and choose its package. Dirigible finalizes the take as after a crash (see [After a crash](#after-a-crash)), and the take is on its tracks. This works also when the session package is gone. The package holds only that take. Open writes files in the package, so the disk of the copy needs free space. When that disk is full, Open fails and the take stays pending. Copy the package to a disk with free space, then open it there.
 
 On the command line, `dirigible record --second-copy <folder>` records a second copy. A path that is not an existing folder gives exit code 64, and Dirigible changes nothing. `dirigible take finalize` finalizes a second copy package.
 

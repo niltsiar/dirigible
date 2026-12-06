@@ -57,6 +57,7 @@ Probes of this run (`mirrorprobe` copies the writer shape: a 10 s ring, a 50 ms 
 - The copy adds 4 bytes for each sample and channel (the float32 CAF) on the copy disk. A copy on the session disk uses space of the session disk, and the record-time estimate does not count it yet.
 - A disk image keeps its write cache, so the probes could not measure a real USB pull. It stays a manual check.
 - A session-disk hang stops both copies. A buffer for each destination, as later work, removes this.
+- A copy disk that stops answering can keep the process open after Quit Now, also after SIGKILL, until the disk answers again: the exit waits in the kernel for a copy writer thread in `F_FULLFSYNC`.
 - The IOProc, the ring, and the input record do not change (0013).
 
 ## Alternatives considered

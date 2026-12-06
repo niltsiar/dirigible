@@ -395,10 +395,10 @@ In Terminal, `dirigible clip move` and `dirigible clip nudge` take `--mode`, and
 
 ### Snap clips into place
 
-When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line shows where the edge snapped. On a Force Touch trackpad, you also feel a tick.
+When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line with a dark edge on each side shows where the edge snapped. On a Force Touch trackpad, you also feel a tick.
 
 - Choose **View > Snap** (N), or click **Snap** in the toolbar, to turn snap off or on for all windows. Snap is on at the first start.
-- Choose **View > Grid** (Shift-G) to show the grid. Faint lines in the lanes, over the clips, mark the time steps. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.
+- Choose **View > Grid** (Shift-G) to show the grid. Thin lines in the lanes, over the clips, mark the time steps. Each line has a dark side and a light side, so it shows on a light clip and on a dark clip. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.
 - Hold Command during a drag to stop snap for that drag. You can press or release Command while you drag. A drag that starts with Command held is a range selection. On the time ruler, press Command before you press the mouse button: a flag drag that starts with Command held does not snap.
 - A clip that is narrower than 12 points on the screen is not a target. At the zoom of the whole session, zoom in to snap to the clip edges.
 - A ripple trim (Option-drag of an edge) does not snap.

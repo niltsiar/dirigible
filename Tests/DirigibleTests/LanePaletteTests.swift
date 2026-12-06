@@ -88,17 +88,4 @@ struct LanePaletteTests {
         }
         return sqrt(zip(lab(a), lab(b)).map { ($0 - $1) * ($0 - $1) }.reduce(0, +))
     }
-
-    private func linear(_ channel: UInt32) -> Double {
-        let c = Double(channel & 0xFF) / 255
-        return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
-    }
-
-    private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
-        func luminance(_ pixel: UInt32) -> Double {
-            0.2126 * linear(pixel >> 16) + 0.7152 * linear(pixel >> 8) + 0.0722 * linear(pixel)
-        }
-        let (x, y) = (luminance(a), luminance(b))
-        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-    }
 }

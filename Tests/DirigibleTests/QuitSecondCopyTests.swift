@@ -132,7 +132,7 @@ extension ChromeTests {
             let alert = copyQuestion()
 
             #expect(alert.messageText == "The second copy is still writing.")
-            #expect(alert.informativeText == "If you quit now, the copy of the last take isn't complete.")
+            #expect(alert.informativeText == "If you quit now, the copy of the last take won't be complete.")
             #expect(alert.buttons.map(\.title) == ["Wait", "Quit Now"])
             #expect(alert.buttons.map(\.keyEquivalent) == ["\r", ""])
             #expect(alert.buttons.map(\.hasDestructiveAction) == [false, true])

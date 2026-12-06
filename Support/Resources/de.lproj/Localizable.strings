@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Prüfe den Datenträger der zweiten Kopie im Festplattendienstprogramm.";
 "secondCopy.step.faster" = "Wähle in den Einstellungen einen Ordner auf einem schnelleren Datenträger.";
 "secondCopy.quit" = "Die zweite Kopie wird noch geschrieben.";
-"secondCopy.quit.detail" = "Wenn du jetzt beendest, ist die Kopie des letzten Takes unvollständig.";
+"secondCopy.quit.detail" = "Wenn du jetzt beendest, bleibt die Kopie des letzten Takes unvollständig.";
 "secondCopy.quit.wait" = "Warten";
 "secondCopy.quit.now" = "Jetzt beenden";
 "secondCopy.panel.message" = "Wähle einen Ordner auf einem anderen Datenträger für die zweite Kopie jedes Takes.";

@@ -8,7 +8,7 @@
 # with a text of fewer than 5 words or a text that no file of its target row holds on one line at HEAD, a rules.tsv row that changes to delete with a reason that does not start with stale: or no-op:, a run folder that check-plan.sh refuses (an open Unknowns row), a run research
 # file with no docs/research copy (a base commit since the run start date also counts), a holdout fail in this run and in the newest done run that ran it, and a
 # taken item of the run with status next in the wiki after the reflect row (phase 8), a features.md row
-# of the base that the branch loses, a run number that is not the next of its release, a done run number of the base that the branch loses, a run.md `- Lands:` line whose F-ID keeps its features.md state, and a feat,
+# of the base that the branch loses, a run number that is not the next of its release, a done run number of the base that the branch loses, a run.md `- Lands:` line whose F-ID keeps its features.md state, a land that names an F-ID and sets a release to Status: closed, and a feat,
 # fix, or perf run that changes app code with no `- Lands:` line, and a run that changes a docs pass path with no
 # docs pass row, no log, or a row older than the last commit of such a path. Each case uses a temporary repo with a
 # base commit on main and a branch.

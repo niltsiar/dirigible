@@ -322,8 +322,8 @@ if [[ -n "$run" && -f "$run/run.md" ]]; then
             echo "check-governance: a feat/ landing that changes Sources/ writes - Lands: none; scripts/tag-release.sh needs a done row in features.md for the run number, so name at least one F-ID in - Lands:" >&2
             fail=1
         fi
-        if [[ -n "$ids" ]] && git diff "$base...HEAD" -- docs/requirements/releases.md | grep -q '^+Status: closed'; then
-            echo "check-governance: run.md lands $(tr '\n' ' ' <<<"$ids" | sed 's/ *$//; s/ /, /g') and the branch closes a release in a land that names an F-ID; the end steps of docs/workflow/release-cycle.md (End of a release) come after the last product land, so set the line back to Status: open" >&2
+        if [[ -n "$ids" ]] && grep -q '^+Status: closed' <<<"$(git diff "$base...HEAD" -- docs/requirements/releases.md)"; then
+            echo "check-governance: run.md lands ${ids//$'\n'/, } and the branch closes a release in a land that names an F-ID; the end steps of docs/workflow/release-cycle.md (End of a release) come after the last product land, so set the line back to Status: open" >&2
             fail=1
         fi
         for id in $ids; do

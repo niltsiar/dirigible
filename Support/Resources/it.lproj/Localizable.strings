@@ -1147,11 +1147,11 @@
 "secondCopy.choose" = "Scegli cartella\U2026";
 "secondCopy.help" = "Ogni take viene copiato anche nella cartella scelta durante la registrazione.";
 "secondCopy.help.off" = "Scegli una cartella su un altro disco per conservare una copia di ogni take.";
-"secondCopy.help.missing" = "I take non vengono copiati finché il disco di questa cartella non è di nuovo disponibile.";
+"secondCopy.help.missing" = "I take non vengono copiati finché questa cartella non è di nuovo disponibile o non la scegli di nuovo.";
 "secondCopy.folder.missing" = "%@ (non disponibile)";
 "secondCopy.stopped" = "La seconda copia si è interrotta.";
 "secondCopy.incomplete" = "La seconda copia del take %lld è incompleta.";
-"secondCopy.step.connect" = "Collega il disco della cartella della seconda copia.";
+"secondCopy.step.connect" = "Collega il disco della cartella della seconda copia, oppure scegli di nuovo la cartella in Impostazioni.";
 "secondCopy.step.free" = "Libera spazio sul disco della seconda copia.";
 "secondCopy.step.check" = "Controlla il disco della seconda copia in Utility Disco.";
 "secondCopy.step.faster" = "Scegli in Impostazioni una cartella su un disco più veloce.";

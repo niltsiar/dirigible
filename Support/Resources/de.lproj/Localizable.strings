@@ -1147,11 +1147,11 @@
 "secondCopy.choose" = "Ordner auswählen\U2026";
 "secondCopy.help" = "Jeder Take wird beim Aufnehmen auch in den gewählten Ordner kopiert.";
 "secondCopy.help.off" = "Wähle einen Ordner auf einem anderen Datenträger, um von jedem Take eine Kopie zu speichern.";
-"secondCopy.help.missing" = "Takes werden erst wieder kopiert, wenn der Datenträger dieses Ordners zurück ist.";
+"secondCopy.help.missing" = "Takes werden erst wieder kopiert, wenn dieser Ordner wieder verfügbar ist oder du ihn neu wählst.";
 "secondCopy.folder.missing" = "%@ (nicht verfügbar)";
 "secondCopy.stopped" = "Die zweite Kopie wurde angehalten.";
 "secondCopy.incomplete" = "Die zweite Kopie von Take %lld ist unvollständig.";
-"secondCopy.step.connect" = "Verbinde den Datenträger des Ordners der zweiten Kopie.";
+"secondCopy.step.connect" = "Verbinde den Datenträger des Ordners der zweiten Kopie oder wähle den Ordner in den Einstellungen neu.";
 "secondCopy.step.free" = "Schaffe Platz auf dem Datenträger der zweiten Kopie.";
 "secondCopy.step.check" = "Prüfe den Datenträger der zweiten Kopie im Festplattendienstprogramm.";
 "secondCopy.step.faster" = "Wähle in den Einstellungen einen Ordner auf einem schnelleren Datenträger.";

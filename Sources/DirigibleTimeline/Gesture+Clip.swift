@@ -1,7 +1,7 @@
 import DirigibleCore
 import Foundation
 
-/// What the readout of the window shows during a drag of the gain line or of a fade handle.
+/// What the readout of the window shows during a drag: a value, or the time where a move or a flag drag lands.
 public enum GestureReadout: Equatable, Sendable {
     /// The gain, and the gain at the mouse-down: the readout shows the change (ui-polish C24b).
     case gain(Gain, from: Gain)
@@ -19,6 +19,9 @@ public enum GestureReadout: Equatable, Sendable {
     case slip(Frames)
     /// A No Overlap move stopped at a neighbor clip.
     case stopped
+    /// The time where a move or a flag drag lands, after the snap: the start of the clip, the start of the
+    /// clip under the pointer in a group move, or the position of the flag.
+    case position(Frames)
 }
 
 /// The clip part of the gesture (run 11b-1): a drag of the gain line sets the clip gain, a drag of
@@ -54,7 +57,8 @@ extension TimelineGesture {
         var preview: Session
     }
 
-    /// The value of a gain, fade, crossfade, roll, or slip drag; nil in every other state.
+    /// The value of a gain, fade, crossfade, roll, or slip drag, or the time of a move or a flag drag; nil in
+    /// every other state.
     public var readout: GestureReadout? {
         switch state {
         case .gaining(_, let drag): .gain(drag.gain, from: drag.clip.gain)
@@ -64,6 +68,9 @@ extension TimelineGesture {
         case .slipping(_, let slip): .slip(.zero - slip.delta)
         case .moving(_, let move) where move.stopped: .stopped
         case .grouping(_, let group) where group.stopped: .stopped
+        case .moving(_, let move): .position(move.start)
+        case .grouping(_, let group): .position(group.anchor.start + group.offset)
+        case .markerDrag(_, let marker, _, let preview, _): preview.markers[marker.id].map { .position($0.position) }
         default: envelopeReadout
         }
     }

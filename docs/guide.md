@@ -395,7 +395,7 @@ In Terminal, `dirigible clip move` and `dirigible clip nudge` take `--mode`, and
 
 ### Snap clips into place
 
-When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line with a dark edge on each side shows where the edge snapped. On a Force Touch trackpad, you also feel a tick.
+When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line with a dark edge on each side shows where the edge snapped. On a Force Touch trackpad, you also feel a tick. During a clip move, a tag near the pointer shows the time where the clip lands. During a flag drag, the tag shows at the top of the lanes, for example 0:00:02.000.
 
 - Choose **View > Snap** (N), or click **Snap** in the toolbar, to turn snap off or on for all windows. Snap is on at the first start.
 - Choose **View > Grid** (Shift-G) to show the grid. Thin lines in the lanes, over the clips, mark the time steps. Each line has a dark side and a light side, so it shows on a light clip and on a dark clip. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.

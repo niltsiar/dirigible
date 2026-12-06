@@ -70,7 +70,8 @@ final class TimelineScrollView: NSScrollView {
     private(set) var source: LaneInputs?
     /// The one gesture of the lanes.
     private(set) var gesture = TimelineGesture()
-    /// The document point of the last lane event, also of an autoscroll drag: the readout is there.
+    /// The document point of the last lane event, also of an autoscroll drag: the readout is there. A ruler
+    /// event gives its x at the top of the shown lanes.
     private var lanePoint = NSPoint.zero
     /// The mouse gesture of the overview strip.
     var overviewGesture = OverviewGesture()
@@ -164,6 +165,8 @@ final class TimelineScrollView: NSScrollView {
         switch event {
         case .down(.lanes(let x, let y), _, _, _, _), .drag(.lanes(let x, let y)), .up(.lanes(let x, let y)):
             lanePoint = NSPoint(x: x, y: y)
+        case .down(.ruler(let x, _), _, _, _, _), .drag(.ruler(let x, _)), .up(.ruler(let x, _)):
+            lanePoint = NSPoint(x: x, y: shown.minY)
         default: break
         }
         model.apply(gesture.handle(event, context))

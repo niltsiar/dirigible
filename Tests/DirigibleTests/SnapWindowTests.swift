@@ -114,6 +114,22 @@ import Testing
         await model.close()
     }
 
+    /// C10: a flag drag shows the time of the flag, snapped, at the pointer x and the top of the shown
+    /// lanes (a ruler event sets the readout point). Control: the readout at the last lane point sits at x 12.
+    @Test func aFlagDragShowsItsTime() async throws {
+        let (model, _, _, view) = try await lanes(markers: [Self.flag])
+        let readout = view.lanes.readout
+        try ruler(.leftMouseDown, 201, in: view)
+        #expect(readout.isHidden, "no drag yet")
+        try ruler(.leftMouseDragged, 298, in: view)
+        #expect(flagPosition(view) == Self.target)
+        #expect(!readout.isHidden && (readout.string as? String) == "0:00:03.200", "the snapped flag at 48 kHz")
+        #expect(readout.frame.minX == 298 + 12 && readout.frame.minY == view.shown.minY + 12)
+        try ruler(.leftMouseUp, 298, in: view)
+        #expect(readout.isHidden)
+        await model.close()
+    }
+
     /// C9 (c): Command at the press of a ruler range drag in the time area keeps the pointer end raw.
     /// The end at x 1872 is 3 pt from the end of c1 at x 1875.
     @Test func commandAtARulerPressTurnsSnapOffForARangeDrag() async throws {

@@ -81,8 +81,9 @@ final class ReadoutLayer: CATextLayer {
 
     /// The text of `readout`: the gain in dB to 0.1 and its change since the mouse-down, or the fade
     /// or crossfade length, or the signed move of a roll or slip, in whole ms at `rate`, or the gain of a
-    /// point or of a range gain in dB, in the number format of `locale`. `value` gives the string of a
-    /// key (a test passes a table).
+    /// point or of a range gain in dB, in the number format of `locale`, or the time of a move or a flag drag
+    /// as the toolbar shows it (the same in each language). `value` gives the string of a key (a test passes a
+    /// table).
     static func text(_ readout: GestureReadout, rate: Int, locale: Locale, value: (L10n) -> String) -> String {
         switch readout {
         case .gain(let gain, let start):
@@ -106,6 +107,8 @@ final class ReadoutLayer: CATextLayer {
                 format: value(.timelineReadoutSlip), milliseconds(move, rate: rate, locale: locale, signed: true))
         case .stopped:
             return value(.timelineReadoutStopped)
+        case .position(let frames):
+            return timeDisplayText(frames, rate: rate, playing: false)
         }
     }
 

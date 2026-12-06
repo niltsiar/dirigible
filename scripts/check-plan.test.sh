@@ -1282,6 +1282,30 @@ cidrun '   Criteria: none'
 pass 'Criteria: none with the ID rule on'
 cidrun '   Criteria: V1' 2026-12-05T10:00
 pass 'Criteria: V1 in a run that started before crit_id_cutoff'
+# Only a whole word in the ID form outside a parenthesis is an ID.
+cidrun '   Criteria: C1 (the S2 grader count moves)'
+pass 'Criteria names no criterion: a note in parentheses names S2'
+cidrun '   Criteria: C1, with cases for "S2 part 1 committed" and "S1 to S3 committed".'
+pass 'Criteria names no criterion: quoted case text names S1, S2, S3'
+cidrun '   Criteria: C1 on macOS14'
+pass 'Criteria names no criterion: an ID form inside a word'
+cidrun '   Criteria: C1 and S2 (a note)'
+refuse 'Criteria names no criterion: S2 outside the parentheses' 'Act on item 1 has Criteria: S2, which is no criterion ID'
+# A criterion that a criterion change row names after the fix removes it from analysis.md passes.
+cidrun '   Criteria: C1'
+sed -i '' '/^- C5:/d' "$run/analysis.md"
+refuse 'Criteria names no criterion: C5 removed with no criterion change row' 'Act on item 2 has Criteria: C5, which is no criterion ID'
+ROW_AT=2026-12-07T13:00 row 6 'criterion change C50: old a, new C50 dropped'
+refuse 'Criteria names no criterion: a row that removes C50 does not remove C5' 'Act on item 2 has Criteria: C5, which is no criterion ID'
+ROW_AT=2026-12-07T13:05 row 6 'criterion change C1: old a, new b, as the C5 meter'
+refuse 'Criteria names no criterion: a row that only names C5 does not remove it' 'Act on item 2 has Criteria: C5, which is no criterion ID'
+ROW_AT=2026-12-07T13:10 row 6 'criterion change C5: old the meter stops, new C5 dropped'
+pass 'Criteria names no criterion: C5 removed by a criterion change row'
+CHECK_PLAN_CRITERIA_ITEMS=1.2 pass 'Criteria names no criterion: C5 removed by a criterion change row, item 1.2'
+cidrun '   Criteria: C1'
+sed -i '' '/^- C5:/d' "$run/analysis.md"
+ROW_AT=2026-12-07T13:10 row 6 'criterion change C5 (code gate 1 item 2): old the meter stops, new none'
+pass 'Criteria names no criterion: C5 removed by a row whose new value is none'
 
 # CHECK_PLAN_CRITERIA_ITEMS (words <round>.<item>, or all): the criterion change row of each Criteria: ID of
 # those items, as at the first phase 6 row. Item 1.1 has C1 and item 1.2 has C5 (cidrun).

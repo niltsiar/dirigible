@@ -76,7 +76,8 @@
 #   none_cutoff keeps a bare none.
 # - Each numbered item under `## Act on` of a review-diff-<n>.md file of a run whose first decisions.tsv
 #   row is at or after graders_cutoff also has a `Criteria` field: the IDs of the criteria whose value
-#   the fix moves, or none, as the `Criteria:` field of a plan gate change. A nit tagged
+#   the fix moves, or none, as the `Criteria:` field of a plan gate change. A `Criteria:` in backticks
+#   is a mention of the field, not the field. A nit tagged
 #   `no behavior change` needs none. With CHECK_PLAN_AT_PHASE7=1, each ID needs a decisions.tsv row
 #   from the first phase 6 row on whose decision starts with `criterion change` and names the ID as a
 #   whole word. CHECK_PLAN_CRITERIA_ITEMS (words <round>.<item>, or `all`; log-decision.sh sets it for a
@@ -1427,19 +1428,22 @@ for review in "$run"/review-*.md; do
         # or the first non-empty next line when the colon ends the line, up to the next field). With idrule, each
         # ID is a criterion of analysis.md. At phase 7, and for the items of CHECK_PLAN_CRITERIA_ITEMS, each ID
         # needs a criterion change row from the first phase 6 row on.
-        function crit(what,  n, lines, i, j, rest, id, found, k) {
-            if (text !~ "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:") {
-                print file ": " what " has no Criteria field; write Criteria: <IDs separated by commas> or Criteria: none"
-                return
-            }
+        function crit(what,  n, lines, i, j, rest, id, found, k, m, t, has) {
             n = split(text, lines, "\n")
             for (i = 1; i <= n; i++) {
-                if (!match(lines[i], "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:")) continue
+                m = lines[i]
+                while (match(m, /`[^`]*`/)) { t = substr(m, RSTART, RLENGTH); gsub(/./, "#", t); m = substr(m, 1, RSTART - 1) t substr(m, RSTART + RLENGTH) }
+                if (!match(m, "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:")) continue
+                has = 1
                 rest = substr(lines[i], RSTART + RLENGTH)
                 sub(/^[-*[:space:]]+/, "", rest)
                 for (j = i + 1; rest == "" && j <= n; j++) { rest = lines[j]; sub(/^[-*[:space:]]+/, "", rest) }
                 if (match(rest, /(^|[^A-Za-z])(Invariant|Siblings|Fix)[*[:space:]]*(\([^)]*\))?[*[:space:]]*:/)) rest = substr(rest, 1, RSTART - 1)
                 break
+            }
+            if (!has) {
+                print file ": " what " has no Criteria field; write Criteria: <IDs separated by commas> or Criteria: none"
+                return
             }
             if (tolower(rest) ~ /^none([^a-z]|$)/) return
             while (gsub(/\([^()]*\)/, "", rest)) {}

@@ -1291,6 +1291,15 @@ cidrun '   Criteria: C1 on macOS14'
 pass 'Criteria names no criterion: an ID form inside a word'
 cidrun '   Criteria: C1 and S2 (a note)'
 refuse 'Criteria names no criterion: S2 outside the parentheses' 'Act on item 1 has Criteria: S2, which is no criterion ID'
+# A `Criteria:` in backticks is a mention of the field name, not the field.
+MENTION='   The rule scans the whole `Criteria:` field, so a note in it ("C1 (the S2 grader count moves)") is refused.'
+cidrun "$MENTION"$'\n   Criteria: C1'
+pass 'Criteria names no criterion: a backticked mention before the field'
+CHECK_PLAN_CRITERIA_ITEMS=1.1 refuse 'Criteria names no criterion: the field after a backticked mention reads C1' 'Act on item 1 has Criteria: C1, and no criterion change row for C1'
+cidrun $'   The `Criteria:` field of C1 is wrong.\n   Criteria: V1'
+refuse 'Criteria names no criterion: the field after a mention that names C1 reads V1' "$NOCRIT"
+cidrun "$MENTION"
+refuse 'Criteria names no criterion: only a backticked mention is no field' 'Act on item 1 has no Criteria field'
 # A criterion that a criterion change row names after the fix removes it from analysis.md passes.
 cidrun '   Criteria: C1'
 sed -i '' '/^- C5:/d' "$run/analysis.md"

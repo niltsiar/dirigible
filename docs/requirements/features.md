@@ -135,7 +135,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F121 | Transcript export: VTT, SRT, and JSON | Podcasting 2.0, Apple Podcasts, Spotify | done, Release 4 run 11; Later: JSON | R10 |
 | F122 | Chapters import from chapters.json | Podcasting 2.0 | done, Release 4 run 4 | R10 |
 | F123 | Cue point import from recorder files, and the marker number keys | Hindenburg PRO | Later | R7 |
-| F124 | A second copy of each take on a second disk | Reaper; tester 2026-10-11 | Release 8 | R6 |
+| F124 | A second copy of each take on a second disk | Reaper; tester 2026-10-11 | done, Release 8 run 2 (Dirigible > Settings > Second copy sets a folder; each take also goes to a package there, on its own queue, and a fault of that disk stops no take; `dirigible record --second-copy`); Later: a copy off the Mac, a live indicator of the copy, a fill of a session gap from the copy | R6 |
 | F125 | Episode metadata in WAV and FLAC, a three-state explicit flag, keywords, and category | Hindenburg PRO | Later | R10 |
 | F126 | Fade curves: linear, S-curve, and -3 dB | Final Cut Pro, Logic Pro | Later | R7 |
 | F127 | Marquee selection of clips | Logic Pro, Final Cut Pro | done, Release 4 run 27 (moved from Later) | R7 |

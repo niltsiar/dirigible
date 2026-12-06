@@ -6,14 +6,11 @@ import Testing
 
 /// A copy package that leaves its path during the take and comes back (C5 g).
 extension SecondCopyTests {
-    /// The copy package is replaced by a copy of itself during the take, so the `.lock` of the take
-    /// has another inode, as after a detach and a reattach of the copy disk. With the package back
-    /// at its path, the next copy segment (a layout change) opens in it; with no package there, the
-    /// copy stops as `notAvailable` and makes nothing at that path.
-    @Test(arguments: [true, false])
-    func aCopyPackageThatComesBackGetsTheNextSegment(restored: Bool) async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
+    /// Starts take 1, waits for its first copy segment, and moves the copy package away from its
+    /// path. `back` gets the moved copy, whose `.lock` has another inode, as after a detach and a
+    /// reattach of the copy disk. Then a layout change makes the copy open its next segment, and
+    /// the call returns when that segment exists or the copy stopped.
+    func replaceThePackage(_ studio: Studio, _ hal: TestHAL, back: (URL) throws -> Void) async throws {
         let input = try await start(studio, hal)
         var clock = DeviceClock()
         input.play(run(&clock, 0.5))
@@ -25,7 +22,7 @@ extension SecondCopyTests {
         let away = folder.url.appending(path: "Away.dirigible")
         try FileManager.default.copyItem(at: package, to: away)
         try FileManager.default.removeItem(at: package)
-        if restored { try FileManager.default.moveItem(at: away, to: package) }
+        try back(away)
 
         let wide = clock.run(seconds: 0.5).map { record in
             var record = record
@@ -34,10 +31,22 @@ extension SecondCopyTests {
         }
         input.play(wide)
         await input.wait()
-        let next = capture.appending(path: "take1-1-2.caf")
         await until("the copy neither opened a segment nor stopped") {
-            FileManager.default.fileExists(atPath: next.path) || studio.secondCopyState != .recording
+            FileManager.default.fileExists(atPath: capture.appending(path: "take1-1-2.caf").path)
+                || studio.secondCopyState != .recording
         }
+    }
+
+    /// With the package back at its path, the next copy segment (a layout change) opens in it;
+    /// with no package there, the copy stops as `notAvailable` and makes nothing at that path.
+    @Test(arguments: [true, false])
+    func aCopyPackageThatComesBackGetsTheNextSegment(restored: Bool) async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        try await replaceThePackage(studio, hal) { away in
+            if restored { try FileManager.default.moveItem(at: away, to: package) }
+        }
+        let next = package.appending(path: "Capture/take1-1-2.caf")
         if restored {
             await #expect(throws: StudioError.locked) { _ = try await Studio.open(package) }
         } else {
@@ -55,6 +64,27 @@ extension SecondCopyTests {
             #expect(studio.lastTake?.secondCopy == .incomplete(package, .notAvailable))
             #expect(!FileManager.default.fileExists(atPath: package.path))
         }
+        await studio.settle()
+    }
+
+    /// A folder at the package path with no `session.xml` is not the package: the copy stops as
+    /// `notAvailable`, opens no segment in it, and does not lock it.
+    @Test func aFolderWithNoSessionAtThePackagePathGetsNoLock() async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        try await replaceThePackage(studio, hal) { away in
+            try FileManager.default.moveItem(at: away, to: package)
+            try FileManager.default.removeItem(at: package.appending(path: "session.xml"))
+        }
+
+        #expect(studio.secondCopyState == .stopped(.notAvailable))
+        #expect(!FileManager.default.fileExists(atPath: package.appending(path: "Capture/take1-1-2.caf").path))
+        // Throws `.locked` while the copy holds the folder.
+        _ = try PackageLock(package)
+        try await studio.stopRecording()
+        await studio.secondCopyWait?.value
+
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .notAvailable))
         await studio.settle()
     }
 }

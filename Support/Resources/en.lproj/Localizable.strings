@@ -1153,3 +1153,6 @@
 "secondCopy.cause.writeFailed" = "the disk reported a write error";
 "secondCopy.cause.tooSlow" = "the disk is too slow";
 "secondCopy.cause.unfinished" = "the copy didn't finish in time";
+"secondCopy.quit" = "The second copy is still writing. Wait for it, or quit now.";
+"secondCopy.quit.wait" = "Wait";
+"secondCopy.quit.now" = "Quit Now";

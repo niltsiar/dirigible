@@ -1153,3 +1153,6 @@
 "secondCopy.cause.writeFailed" = "erreur d\U2019écriture du disque";
 "secondCopy.cause.tooSlow" = "disque trop lent";
 "secondCopy.cause.unfinished" = "copie non terminée à temps";
+"secondCopy.quit" = "La deuxième copie s\U2019écrit encore. Attendez sa fin, ou quittez maintenant.";
+"secondCopy.quit.wait" = "Attendre";
+"secondCopy.quit.now" = "Quitter maintenant";

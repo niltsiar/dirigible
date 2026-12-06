@@ -1136,4 +1136,7 @@ enum L10n: String, CaseIterable {
     case secondCopyCauseWriteFailed = "secondCopy.cause.writeFailed"
     case secondCopyCauseTooSlow = "secondCopy.cause.tooSlow"
     case secondCopyCauseUnfinished = "secondCopy.cause.unfinished"
+    case secondCopyQuit = "secondCopy.quit"
+    case secondCopyQuitWait = "secondCopy.quit.wait"
+    case secondCopyQuitNow = "secondCopy.quit.now"
 }

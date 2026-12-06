@@ -981,7 +981,7 @@ A second copy is a second recording of each take, in a folder that you choose. C
 2. In the row **Second copy**, open the pop-up and choose **Choose Folder...**. Choose the folder, then click **Choose**. The pop-up shows the name of the folder, and the help line reads "Each take is also copied to the chosen folder while you record."
 3. Record. Each window uses the setting at once, also a window that is already open.
 
-At the first start the pop-up shows **Off**. To stop the copies, choose **Off**. With **Off**, Dirigible writes no file outside the session. If the folder that you chose is gone, the pop-up still shows its name, and the next take shows a warning.
+At the first start the pop-up shows **Off**, and the help line reads "Choose a folder on another disk to keep a copy of each take." To stop the copies, choose **Off**. With **Off**, Dirigible writes no file outside the session. Settings checks the folder each time that it opens. If the folder that you chose is gone, the pop-up shows its name with "(not available)", for example "Backup Disk (not available)", and the help line reads "Takes aren't copied until the disk of this folder is back." The next take shows a warning.
 
 For each take, Dirigible makes a package in the folder. Its name is the name of the session, the word "take", and the number of the take, for example "Show take 1.dirigible". If the folder has a package with that name, Dirigible adds a number: "Show take 1 2.dirigible", up to 99. The package holds the armed tracks and the audio of the take, and no clip. Dirigible does not finalize it: it writes the audio as it records.
 

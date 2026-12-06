@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-05
 - Amends: 0004 (a second-copy writer for each device writer, and the drain order), 0012 (the copy package holds its own package lock), 0002 (the copy types in `Capture/` and `Studio/`)
+- Amended: 2026-12-06, run `2026-12-06-ui-polish-release-8`. The Setting bullet gives each state of the pop-up its own help line, and a folder that is not there reads "<name> (not available)".
 
 ## Context
 
@@ -38,7 +39,7 @@ Probes of this run (`mirrorprobe` copies the writer shape: a 10 s ring, a 50 ms 
 - **Recovery.** The copy stays raw (CAF and sidecar files). An open of its package finalizes it with the recovery of 0004. The stop finalizes the session take only. The copy is not in the active-recordings list (0014).
 - **Faults.** The take goes on. The copy state of each arm is `recording` or `stopped(<cause>)`. ENOENT, ENXIO, and ENODEV give `notAvailable`. ENOSPC and EDQUOT give `full`. Another status gives `writeFailed(status)`. A drop past the buffer gives `tooSlow`. The shown state is a stopped arm over a recording one, and between stopped arms the order `notAvailable`, `full`, `writeFailed`, `tooSlow`. The outcome keeps the cause of the lowest rank that the take reported, so the row after the stop names the cause that the line during the take showed. Each change of an arm to stopped writes one `disk second-copy-stopped` journal line, also after the outcome.
 - **Stop.** The stop finalizes the session take in its write-chain turn. Then a task waits for each copy writer until the stop deadline (`stopLimit`, 10 s from the call), outside that turn, so a new take does not wait. A late copy gives `incomplete(<package>, unfinished)`, and a later finish with no fault makes it `complete`.
-- **Setting.** Dirigible > Settings > Second copy: a pop-up with Off, the folder name, and Choose Folder.... Off at the first start. The app stores the path in the defaults key `record.secondCopy.folder`, and the studio of each window gets it. `dirigible record --second-copy <folder>` is the command-line option (0011): a path that is not an existing folder exits 64, and a fault of the copy changes no exit code.
+- **Setting.** Dirigible > Settings > Second copy: a pop-up with Off, the folder name, and Choose Folder.... Off at the first start. Off has its own help line. A folder that is not there reads "<name> (not available)" with a help line that says that takes are not copied. `AppDelegate` checks the folder off the main actor, at most one check at a time, each time Settings opens. The app stores the path in the defaults key `record.secondCopy.folder`, and the studio of each window gets it. `dirigible record --second-copy <folder>` is the command-line option (0011): a path that is not an existing folder exits 64, and a fault of the copy changes no exit code.
 
 ## Defaults and their Reverse
 

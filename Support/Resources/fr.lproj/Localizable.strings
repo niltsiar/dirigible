@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Désactivée";
 "secondCopy.choose" = "Choisir le dossier\U2026";
 "secondCopy.help" = "Chaque prise est aussi copiée dans le dossier choisi pendant l\U2019enregistrement.";
+"secondCopy.help.off" = "Choisissez un dossier sur un autre disque pour garder une copie de chaque prise.";
+"secondCopy.help.missing" = "Les prises ne sont pas copiées tant que le disque de ce dossier n\U2019est pas de retour.";
+"secondCopy.folder.missing" = "%@ (non disponible)";
 "secondCopy.stopped" = "La deuxième copie s\U2019est arrêtée (%@). La prise continue.";
 "secondCopy.incomplete" = "La deuxième copie de la prise %1$lld est incomplète (%2$@).";
 "secondCopy.cause.notAvailable" = "dossier indisponible";

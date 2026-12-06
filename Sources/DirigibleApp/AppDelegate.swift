@@ -50,6 +50,10 @@ import Observation
     /// The folder of the second copy of each take: one value for all windows, kept in the app
     /// preferences. Nil is Off. `setSecondCopyFolder` is the one writer.
     var secondCopyFolder: URL?
+    /// The last answer of a check of `secondCopyFolder`: the folder that was checked, and whether it exists.
+    var secondCopyFolderAnswer: (folder: URL, exists: Bool)?
+    /// The one check of the folder in flight. A refresh of the state joins it.
+    @ObservationIgnored var secondCopyFolderCheck: Task<Void, Never>?
     /// The speed that Period turns on (decision 0052): the last speed other than 1.
     var lastSpeed: Speed { didSet { defaults?.set(lastSpeed.factor, forKey: Self.speedKey) } }
     static let speedKey = "playback.lastSpeed"

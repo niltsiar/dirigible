@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Aus";
 "secondCopy.choose" = "Ordner auswählen\U2026";
 "secondCopy.help" = "Jeder Take wird beim Aufnehmen auch in den gewählten Ordner kopiert.";
+"secondCopy.help.off" = "Wähle einen Ordner auf einem anderen Datenträger, um von jedem Take eine Kopie zu speichern.";
+"secondCopy.help.missing" = "Takes werden erst wieder kopiert, wenn der Datenträger dieses Ordners zurück ist.";
+"secondCopy.folder.missing" = "%@ (nicht verfügbar)";
 "secondCopy.stopped" = "Die zweite Kopie wurde angehalten (%@). Der Take läuft weiter.";
 "secondCopy.incomplete" = "Die zweite Kopie von Take %1$lld ist unvollständig (%2$@).";
 "secondCopy.cause.notAvailable" = "Ordner nicht verfügbar";

@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Off";
 "secondCopy.choose" = "Choose Folder\U2026";
 "secondCopy.help" = "Each take is also copied to the chosen folder while you record.";
+"secondCopy.help.off" = "Choose a folder on another disk to keep a copy of each take.";
+"secondCopy.help.missing" = "Takes aren't copied until the disk of this folder is back.";
+"secondCopy.folder.missing" = "%@ (not available)";
 "secondCopy.stopped" = "The second copy stopped (%@). The take goes on.";
 "secondCopy.incomplete" = "The second copy of take %1$lld isn't complete (%2$@).";
 "secondCopy.cause.notAvailable" = "the folder isn't available";

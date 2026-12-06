@@ -21,6 +21,7 @@ extension AppDelegate {
             defaults?.removeObject(forKey: Self.secondCopyKey)
         }
         secondCopyFolder = folder
+        forgetSecondCopyFolderAnswer()
         for window in windows.values { window.studio?.secondCopyFolder = folder }
     }
 
@@ -32,8 +33,81 @@ extension AppDelegate {
     }
 }
 
+/// What Settings shows for the second-copy folder. `checking` is a stored folder before a check of it
+/// returns: the name shows and the help line is hidden.
+enum SecondCopyFolderState: Equatable {
+    case off
+    case checking(URL)
+    case there(URL)
+    case missing(URL)
+
+    /// The title of the folder item of the pop-up. Nil for Off, which has no folder item.
+    var itemTitle: String? {
+        switch self {
+        case .off: nil
+        case .checking(let folder), .there(let folder): folder.lastPathComponent
+        case .missing(let folder): L10n.secondCopyFolderMissing.format(folder.lastPathComponent)
+        }
+    }
+
+    /// The help line below the pop-up. `checking` keeps the line of a folder that is there, hidden.
+    var help: L10n {
+        switch self {
+        case .off: .secondCopyHelpOff
+        case .checking, .there: .secondCopyHelp
+        case .missing: .secondCopyHelpMissing
+        }
+    }
+
+    var showsHelp: Bool {
+        if case .checking = self { false } else { true }
+    }
+}
+
+/// Whether the second-copy folder exists. The disk can hang, so it runs off the main actor.
+@concurrent nonisolated func secondCopyFolderExists(_ folder: URL, exists: @Sendable (URL) -> Bool) async -> Bool {
+    exists(folder)
+}
+
+extension AppDelegate {
+    /// The state that Settings shows. A stored folder is `checking` until a check of that folder returns.
+    var secondCopyFolderState: SecondCopyFolderState {
+        guard let folder = secondCopyFolder else { return .off }
+        guard let answer = secondCopyFolderAnswer, answer.folder == folder else { return .checking(folder) }
+        return answer.exists ? .there(folder) : .missing(folder)
+    }
+
+    /// Returns when the state is no longer `checking`. It starts a check only when none is in flight,
+    /// else it waits for that one, so a slow disk holds one check, not one for each open of Settings.
+    /// A cancelled refresh stops after the check that it waits for.
+    func refreshSecondCopyFolderState() async {
+        while !Task.isCancelled, case .checking(let folder) = secondCopyFolderState {
+            await (secondCopyFolderCheck ?? startSecondCopyFolderCheck(folder)).value
+        }
+    }
+
+    /// The close of Settings, and each change of the folder: the next state is `checking`. A check in
+    /// flight drops its answer.
+    func forgetSecondCopyFolderAnswer() {
+        secondCopyFolderAnswer = nil
+        secondCopyFolderCheck?.cancel()
+    }
+
+    private func startSecondCopyFolderCheck(_ folder: URL) -> Task<Void, Never> {
+        let exists = exists
+        let check = Task {
+            let there = await secondCopyFolderExists(folder, exists: exists)
+            secondCopyFolderCheck = nil
+            if !Task.isCancelled, secondCopyFolder == folder { secondCopyFolderAnswer = (folder, there) }
+        }
+        secondCopyFolderCheck = check
+        return check
+    }
+}
+
 /// The Second Copy pop-up of Settings: Off, the chosen folder by name, and Choose Folder... that opens
-/// the folder panel.
+/// the folder panel. The view reads `secondCopyFolderState` and starts its refresh; the app delegate
+/// owns the check.
 struct SecondCopySettingsView: View {
     let app: AppDelegate
 
@@ -50,9 +124,10 @@ struct SecondCopySettingsView: View {
 
     var body: some View {
         let folder = app.secondCopyFolder
+        let state = app.secondCopyFolderState
         Picker(L10n.secondCopySetting.key, selection: $pick) {
             Text(L10n.secondCopyOff.key).tag(Pick.off)
-            if let folder { Text(verbatim: folder.lastPathComponent).tag(Pick.folder) }
+            if let title = state.itemTitle { Text(verbatim: title).tag(Pick.folder) }
             Divider()
             Text(L10n.secondCopyChoose.key).tag(Pick.choose)
         }
@@ -66,6 +141,9 @@ struct SecondCopySettingsView: View {
             }
         }
         .onChange(of: folder) { _, new in pick = new == nil ? .off : .folder }
-        Text(L10n.secondCopyHelp.key).settingsHelp()
+        .task(id: folder) { await app.refreshSecondCopyFolderState() }
+        .onDisappear { app.forgetSecondCopyFolderAnswer() }
+        let help = Text(state.help.key).settingsHelp()
+        if state.showsHelp { help } else { help.hidden() }
     }
 }

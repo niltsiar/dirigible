@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Check the second-copy disk in Disk Utility.";
 "secondCopy.step.faster" = "Choose a folder on a faster disk in Settings.";
 "secondCopy.quit" = "The second copy is still writing.";
-"secondCopy.quit.detail" = "If you quit now, the copy of the last take isn't complete.";
+"secondCopy.quit.detail" = "If you quit now, the copy of the last take won't be complete.";
 "secondCopy.quit.wait" = "Wait";
 "secondCopy.quit.now" = "Quit Now";
 "secondCopy.panel.message" = "Choose a folder on another disk for the second copy of each take.";

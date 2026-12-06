@@ -18,6 +18,7 @@ Dirigible is a podcast recorder and editor for macOS. It records several microph
 - Start a take at the playhead after a short play of the session with **Record > Record with Pre-Roll** (P).
 - Hear a microphone in your headphones while you record: click the headphones button in the track header, or choose **Track > Monitor Track** (Control-Command-M). The monitor follows the track volume, **M**, and **S**, also during a take, and it plays the voice match of the track.
 - Keep the recorded audio after a crash, an unplug, or a full disk. A banner warns when less than 3 hours of record time is left.
+- Record a second copy of each take in a folder on another disk, with the row **Second copy** of **Dirigible > Settings...** or `dirigible record --second-copy`. If the disk of the session fails, open the package of the copy: see [Keep a second copy of each take](docs/guide.md#keep-a-second-copy-of-each-take).
 - Save a zip of the logs and crash reports of Dirigible with **Help > Report a Problem...**. The zip has no audio, and Dirigible sends nothing.
 - Go back to an earlier state of the session with **File > Revert To**. Dirigible keeps backups of the session, and Undo reverses a revert.
 - Make a session smaller after many retakes with **File > Remove Unused Files...**. It shows the list and the size first, and moves the files to the Trash.

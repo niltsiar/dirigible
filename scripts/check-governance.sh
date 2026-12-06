@@ -44,6 +44,8 @@
 #   note goes on its own line. A `feat/`, `fix/`, or `perf/` branch that changes Sources/,
 #   Package.swift, Package.resolved, or Support/ needs the line. A `feat/` branch that changes
 #   Sources/ cannot write `- Lands: none`: scripts/tag-release.sh needs a done row for its run number.
+#   A last `- Lands:` line that names an F-ID also fails when the diff of docs/requirements/releases.md adds a
+#   `Status: closed` line: the end steps of docs/workflow/release-cycle.md come after the last product land.
 #   The branch of HEAD gives the branch type. On a detached HEAD, the last `- Branch:` line of run.md
 #   gives it, with backticks and a note after it removed.
 # - With a run folder, scripts/check-eval-keys.sh passes on this tree: each evals.md key that the
@@ -318,6 +320,10 @@ if [[ -n "$run" && -f "$run/run.md" ]]; then
         if [[ "$value" == none && "$branch" == feat/* ]] \
             && grep -q '^Sources/' <<<"$(git diff --name-only "$base...HEAD")"; then
             echo "check-governance: a feat/ landing that changes Sources/ writes - Lands: none; scripts/tag-release.sh needs a done row in features.md for the run number, so name at least one F-ID in - Lands:" >&2
+            fail=1
+        fi
+        if [[ -n "$ids" ]] && git diff "$base...HEAD" -- docs/requirements/releases.md | grep -q '^+Status: closed'; then
+            echo "check-governance: run.md lands $(tr '\n' ' ' <<<"$ids" | sed 's/ *$//; s/ /, /g') and the branch closes a release in a land that names an F-ID; the end steps of docs/workflow/release-cycle.md (End of a release) come after the last product land, so set the line back to Status: open" >&2
             fail=1
         fi
         for id in $ids; do

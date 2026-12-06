@@ -111,6 +111,13 @@
 #   lists slice IDs or a range `L2-S1 to L2-S3`, with backticks dropped; a colon after the ID of a
 #   `###` heading is dropped, and the `## Slices` heading may have a suffix. With no Slices column the
 #   rule reads each `- Check:` line of the plan. A run whose first decisions.tsv row is older than the rule is not checked.
+# - A step of plan.md is no bare bash run of a hook test, which git-guardrails.sh blocks outside
+#   .scratchpads/. A step is a backticked span that starts with `bash <path>.test.sh` (NAME=value words
+#   may come first), with a path that has no < or > and is not under .scratchpads/, when the span holds
+#   a >, the word before the span is run, runs, or Run (a colon may follow), or the word after it is
+#   fails, exits, passes, or with. A span passes when no, not, or never comes before it in its clause (a
+#   clause starts after ". ", ;, :, ,, (, or ), or at the line start). A run whose first decisions.tsv
+#   row is older than bare_test_cutoff is not checked.
 # - A round file review-plan-<n>.md or review-diff-<n>.md has no `## ` heading that starts with an
 #   item ID (`## G1:`, `## R2 (`, `## 3.`), also next to `## Act on`, and no `## Fix check` without
 #   a `## Act on` heading: each finding is a numbered item under `## Act on` or another verdict
@@ -191,6 +198,8 @@ agents_cutoff=2026-12-04T00:24
 counts_cutoff=2026-12-04T17:00
 # The same for the rule that a Criteria: ID of a code gate Act on item is a criterion ID of analysis.md.
 crit_id_cutoff=2026-12-06T07:30
+# The same for the rule that a plan.md step is no bare bash run of a hook test.
+bare_test_cutoff=2026-12-06T08:01
 
 # The awk functions that read the criteria of analysis.md and the rg graders of a criterion line; the
 # slice rule and the phase 7 quote rule share them. A program is "$rg_awk" followed by its own text.
@@ -758,6 +767,29 @@ else
                     if (hit == "") continue
                     k = split(hit, h, " ")
                     print "plan.md: Landings row \"" name[r] "\" has branch " br[r] " and Lands none, and its slices change " k " Sources/ paths, for example " h[1] "; scripts/tag-release.sh needs a done row in features.md for the run number, so name at least one F-ID in the Lands cell"
+                }
+            }' "$run/plan.md")
+    fi
+    if [[ -z "$start" || ! "$start" < "$bare_test_cutoff" ]]; then
+        while IFS= read -r msg; do say "$msg"; done < <(awk '
+            # negated(pre): a no, not, or never in the last clause of pre.
+            function negated(pre) {
+                pre = tolower(pre); gsub(/\. |[;:,()]/, "\n", pre); sub(/.*\n/, "", pre)
+                return pre ~ /(^|[^a-z])(no|not|never)([^a-z]|$)/
+            }
+            {
+                n = split($0, part, "`"); pre = part[1]
+                for (i = 2; i < n; i += 2) {
+                    span = part[i]; post = part[i + 1]; s = span
+                    while (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", s)) {}
+                    if (s ~ /^bash[ \t]+[^ \t]+\.test\.sh([ \t]|$)/) {
+                        path = s; sub(/^bash[ \t]+/, "", path); sub(/[ \t].*/, "", path)
+                        if (path !~ /[<>]/ && !index(path, ".scratchpads/") && !negated(pre) &&
+                            (index(span, ">") || pre ~ /(^|[^A-Za-z0-9_])(run|runs|Run)[ \t]*:?[ \t]*$/ ||
+                             post ~ /^[ \t]*(fails|exits|passes|with)([^A-Za-z0-9_]|$)/))
+                            print "plan.md line " NR ": `" span "` is a bare bash run of a hook test, which git-guardrails.sh blocks outside .scratchpads/; write the step as scripts/with-lock.sh make test-hooks HOOK_TESTS='\''" path "'\''"
+                    }
+                    pre = pre "`" span "`" post
                 }
             }' "$run/plan.md")
     fi

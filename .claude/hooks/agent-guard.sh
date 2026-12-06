@@ -44,6 +44,13 @@
 #   scripts/eval/agent-tasks.sh that starts beside a live lock-step agent; the release-wait rule of
 #   git-guardrails.sh reads only a background call of the lead, and long_words of
 #   scripts/lock-words.sh does not list agent-tasks.sh.
+# - A brief that tells the agent to run a hook test with bare bash is refused, because git-guardrails.sh
+#   blocks bash <path>.test.sh outside .scratchpads/. Code form: the brief has a Build lock: none line
+#   and names bash <path>.test.sh (after a start or a character that is no letter, digit, _, ., /, or -)
+#   with a path that has no < or > and is not under .scratchpads/. Sentence form: a line names .test.sh
+#   and the words directly with bash. A match passes when no, not, or never comes before it in its
+#   clause (a clause starts after ". ", ;, :, ,, (, or ), or at the line start), and a line that names
+#   with-lock.sh make test-hooks passes.
 # - A delegate_task whose target providerInstanceId or model equals the name of a line of
 #   dirigible-provider-limits in the git common dir is refused while now is before the reset of that
 #   line. A line is <name><TAB><reset UTC, YYYY-MM-DDTHH:MM>, and scripts/provider-limit.sh writes
@@ -206,8 +213,9 @@ fi
 . "$(dirname "$0")/../../scripts/lock-words.sh"
 steps="$(sed -E 's/with-lock\.sh +--(builders|release-holder|long-holder)//g' <<< "$text")"
 lock_re="with-lock\.sh|(^|[^A-Za-z0-9_-])make([[:space:]]+($lock_make_opt|$lock_make_set|($lock_free_targets)))*[[:space:]]+($lock_targets)([^A-Za-z0-9_-]|\$)|(^|[^A-Za-z0-9_-])($lock_scripts)\.sh|(^|[^A-Za-z0-9_-])swift +($lock_swift)([^A-Za-z0-9_-]|\$)"
-lock_brief=""
-if grep -qE "$lock_re" <<< "$steps" && ! grep -qE '^[[:space:]]*([-*>][[:space:]]+)?Build lock: none' <<< "$text"; then
+lock_brief="" lock_none=""
+grep -qE '^[[:space:]]*([-*>][[:space:]]+)?Build lock: none' <<< "$text" && lock_none=1
+if grep -qE "$lock_re" <<< "$steps" && [[ -z "$lock_none" ]]; then
   lock_brief=1
   holder="$("$(dirname "$0")/../../scripts/with-lock.sh" --long-holder 2>/dev/null)"
   code=$?
@@ -218,6 +226,31 @@ if grep -qE "$lock_re" <<< "$steps" && ! grep -qE '^[[:space:]]*([-*>][[:space:]
     echo "BLOCKED by .claude/hooks/agent-guard.sh: scripts/with-lock.sh --long-holder exited $code, so the hook cannot tell whether a long call holds the build lock, and the brief names a lock step. Fix scripts/with-lock.sh, then start the agent. If the agent runs no with-lock.sh step (a plan, a review, PR text), add the line Build lock: none to the brief, on a line of its own." >&2
     exit 2
   fi
+fi
+# Prints the first bare hook test form of the brief (header bullet). negated(line, pos): a no, not, or never
+# in the clause of line before pos.
+bare="$(awk -v lock="$lock_none" '
+  function negated(line, pos,  pre) {
+    pre = tolower(substr(line, 1, pos - 1)); gsub(/\. |[;:,()]/, "\n", pre); sub(/.*\n/, "", pre)
+    return pre ~ /(^|[^a-z])(no|not|never)([^a-z]|$)/
+  }
+  index($0, "with-lock.sh make test-hooks") { next }
+  {
+    p = index($0, "directly with bash")
+    if (p && index($0, ".test.sh") && !negated($0, p)) { print "directly with bash"; exit }
+    if (!lock) next
+    rest = $0; off = 0
+    while (match(rest, /(^|[^A-Za-z0-9_.\/-])bash +[^ \t`"\047]*\.test\.sh/)) {
+      m = substr(rest, RSTART, RLENGTH); s = off + RSTART
+      if (m !~ /^bash/) { m = substr(m, 2); s++ }
+      path = m; sub(/^bash +/, "", path)
+      if (path !~ /[<>]/ && path !~ /(^|\/)\.scratchpads\// && !negated($0, s)) { print m; exit }
+      off += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH)
+    }
+  }' <<< "$text")"
+if [[ -n "$bare" ]]; then
+  echo "BLOCKED by .claude/hooks/agent-guard.sh: the brief tells the agent to run a hook test with bare bash ($bare). git-guardrails.sh blocks a bare .test.sh run outside .scratchpads/. Tell the agent to run scripts/with-lock.sh make test-hooks HOOK_TESTS=<path>, which takes no build lock and waits behind a release call, or to hand back that exact command." >&2
+  exit 2
 fi
 commit_files() {
   awk -v brief=1 -f "$(dirname "$0")/commit-files.awk"

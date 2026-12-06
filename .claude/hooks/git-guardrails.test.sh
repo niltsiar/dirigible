@@ -3017,9 +3017,9 @@ for state in dead-release ordinary dead-ticket free; do
   expect_lock_brief allow "$state" SendMessage message "$lock_step"
 done
 # bare hook test form: git-guardrails.sh blocks bash <path>.test.sh outside .scratchpads/, so a brief that
-# tells the agent to run it is refused. Code form: a Build lock: none line and bash <path>.test.sh with no
-# placeholder. Sentence form: .test.sh and "directly with bash" on one line. A negation word earlier in
-# the clause of the match, or a line that names with-lock.sh make test-hooks, passes.
+# tells the agent to run it is refused. Code form: a shell word and <path>.test.sh with no placeholder.
+# Sentence form: .test.sh and "directly with bash" on one line. A negation word earlier in the clause of
+# the match, "is blocked" or "blocks" in that clause, or a line that names with-lock.sh make test-hooks, passes.
 for text in $'Fix agent.\nBuild lock: none\nRun bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
   'Plan agent. Build lock: none. Running a .test.sh file directly with bash needs no lock.' \
   $'Build lock: none\nRun no swift. Run the tests directly: `bash scripts/check-plan.test.sh`.' \
@@ -3031,8 +3031,23 @@ expect_brief block SendMessage message 'Then run each .test.sh file directly wit
 expect_brief block mcp__t3-code__delegate_task task $'Build lock: none\nRun bash scripts/a.test.sh.'
 grep -qF 'run a hook test with bare bash (bash scripts/a.test.sh)' "$tmp/agent-err" && grep -qF 'scripts/with-lock.sh make test-hooks HOOK_TESTS=<path>' "$tmp/agent-err" ||
   { echo "FAIL: agent-guard: the bare hook test form message does not name the match and the test-hooks form: $(cat "$tmp/agent-err")"; failures=$((failures + 1)); }
+grep -qF 'A mention passes with a placeholder path' "$tmp/agent-err" ||
+  { echo "FAIL: agent-guard: the bare hook test form message gives no route for a mention: $(cat "$tmp/agent-err")"; failures=$((failures + 1)); }
+# bare hook test form with no Build lock: none line, and the shell words of the git-guardrails.sh block set.
 for text in 'Run bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
-  $'Build lock: none\nno bare `bash <x>.test.sh` (a hook blocks it)' \
+  '1. Red: run `bash scripts/verify-copy.test.sh > <run>/logs/s1-red.log 2>&1`, and confirm it exits nonzero.' \
+  'Checks: `bash scripts/check-changed.test.sh` (exit 0), `make check-docs` (exit 0).' \
+  '`make check-docs` and `bash scripts/bench.test.sh` take no lock if the script header says so.' \
+  'Run sh scripts/a.test.sh.' 'Run /bin/bash scripts/a.test.sh.' 'Run `bash -x scripts/a.test.sh`.' 'Then zsh scripts/a.test.sh.'; do
+  expect_brief block Agent prompt "$text"
+done
+for text in 'Run `bash -n scripts/a.test.sh` to check the syntax.' \
+  'Constraints: run the shell tests in the plan form (a bare `bash scripts/test-hooks.test.sh` is blocked by the guardrails; use the test-hooks form).' \
+  'A hook blocks bash scripts/a.test.sh outside .scratchpads/.' 'A hook blocks a .test.sh run directly with bash.' \
+  'Read the bash header of scripts/a.test.sh first.'; do
+  expect_brief allow Agent prompt "$text"
+done
+for text in $'Build lock: none\nno bare `bash <x>.test.sh` (a hook blocks it)' \
   $'Build lock: none\nRun bash .scratchpads/runs/x/probes/a.test.sh.' \
   $'Build lock: none\nDo not run a .test.sh file directly with bash.' \
   $'Build lock: none\nRun no `swift`, no `make`, no `bash scripts/check-plan.test.sh`.' \

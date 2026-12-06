@@ -79,7 +79,10 @@
 #   the fix moves, or none, as the `Criteria:` field of a plan gate change. A nit tagged
 #   `no behavior change` needs none. With CHECK_PLAN_AT_PHASE7=1, each ID needs a decisions.tsv row
 #   from the first phase 6 row on whose decision starts with `criterion change` and names the ID as a
-#   whole word. A review-plan-<n>.md file and a run with no decisions.tsv row are not checked.
+#   whole word. CHECK_PLAN_CRITERIA_ITEMS (words <round>.<item>, or `all`; log-decision.sh sets it for a
+#   code gate close row, a fix check row, and a gate-fix row) runs that row check for those items only.
+#   In each mode, a run whose first row is at or after crit_id_cutoff needs each ID to be a criterion ID
+#   of analysis.md. A review-plan-<n>.md file and a run with no decisions.tsv row are not checked.
 # - Before the first phase 4 row only: each Swift path under Sources/ or Tests/ of a slice `- Check:`
 #   line that has the check-sizes.sh limit minus 20 lines or more at origin/main, and that
 #   scripts/check-sizes.allow at origin/main does not list, needs a `- Split:` line in that slice
@@ -186,6 +189,8 @@ graders_cutoff=2026-11-19T00:00
 agents_cutoff=2026-12-04T00:24
 # The same for the rule that runs the rg -c graders of analysis.md that state a head value.
 counts_cutoff=2026-12-04T17:00
+# The same for the rule that a Criteria: ID of a code gate Act on item is a criterion ID of analysis.md.
+crit_id_cutoff=2026-12-06T07:30
 
 # The awk functions that read the criteria of analysis.md and the rg graders of a criterion line; the
 # slice rule and the phase 7 quote rule share them. A program is "$rg_awk" followed by its own text.
@@ -1367,12 +1372,16 @@ for review in "$run"/review-*.md; do
             END { if (fix && !act) print file ": has ## Fix check and no ## Act on heading; write ## Act on with a numbered item for each finding, or None. (lead-judgment.md) (a review file from before the rule: do not edit it)" }' "$review")
     fi
     # A code gate round file of a run that started at or after graders_cutoff has a Criteria field in each Act on item.
-    critrule=0
-    if [[ "${review##*/}" =~ ^review-diff-[0-9]+\.md$ && -n "${start-}" && ! "${start-}" < "$graders_cutoff" ]]; then critrule=1; fi
-    while IFS= read -r msg; do say "$msg"; done < <(awk -v file="${review##*/}" -v nitrule=$((mtime >= nit_cutoff)) -v nonerule=$((mtime >= none_cutoff)) -v critrule="$critrule" -v phase7="${CHECK_PLAN_AT_PHASE7:+1}" -v rows="$run/decisions.tsv" -v run="$run" '
+    critrule=0 idrule=0 round_n=0
+    if [[ "${review##*/}" =~ ^review-diff-([0-9]+)\.md$ && -n "${start-}" && ! "${start-}" < "$graders_cutoff" ]]; then
+        critrule=1 round_n=$((10#${BASH_REMATCH[1]}))
+        [[ -f "$run/analysis.md" && ! "$start" < "$crit_id_cutoff" ]] && idrule=1
+    fi
+    while IFS= read -r msg; do say "$msg"; done < <(awk -v file="${review##*/}" -v nitrule=$((mtime >= nit_cutoff)) -v nonerule=$((mtime >= none_cutoff)) -v critrule="$critrule" -v idrule="$idrule" -v round="$round_n" -v items="${CHECK_PLAN_CRITERIA_ITEMS:-}" -v analysis="$run/analysis.md" -v phase7="${CHECK_PLAN_AT_PHASE7:+1}" -v rows="$run/decisions.tsv" -v run="$run" "$rg_awk"'
         # crit <what>: the Criteria field of text names a criterion ID or none (its value is the rest of its line,
-        # or the first non-empty next line when the colon ends the line, up to the next field). At phase 7,
-        # each ID needs a criterion change row from the first phase 6 row on.
+        # or the first non-empty next line when the colon ends the line, up to the next field). With idrule, each
+        # ID is a criterion of analysis.md. At phase 7, and for the items of CHECK_PLAN_CRITERIA_ITEMS, each ID
+        # needs a criterion change row from the first phase 6 row on.
         function crit(what,  n, lines, i, j, rest, id, found, k) {
             if (text !~ "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:") {
                 print file ": " what " has no Criteria field; write Criteria: <IDs separated by commas> or Criteria: none"
@@ -1392,9 +1401,14 @@ for review in "$run"/review-*.md; do
                 print file ": " what " has a Criteria field with no criterion ID and no none; write Criteria: <IDs separated by commas> or Criteria: none"
                 return
             }
-            if (!phase7) return
+            rowcheck = phase7 || items == "all" || index(" " items " ", " " round "." item " ")
             while (match(rest, /[A-Z]+[0-9]+[a-z]*/)) {
                 id = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+                if (idrule && !(id in ctext)) {
+                    print file ": " what " has Criteria: " id ", which is no criterion ID of analysis.md; name a criterion ID or none (a verify check, an unknown, or a manual check is no criterion)"
+                    continue
+                }
+                if (!rowcheck) continue
                 found = 0
                 for (k = 1; k <= nchanges; k++) if (changes[k] ~ ("(^|[^A-Za-z0-9])" id "([^A-Za-z0-9]|$)")) found = 1
                 if (!found)
@@ -1445,7 +1459,8 @@ for review in "$run"/review-*.md; do
         }
         BEGIN {
             field[1] = "Invariant"; field[2] = "Siblings"
-            while (phase7 && (getline line < rows) > 0) {
+            if (idrule) criteria(analysis)
+            while ((phase7 || items != "") && (getline line < rows) > 0) {
                 split(line, c, "\t")
                 if (c[2] == "6") seen6 = 1
                 if (seen6 && tolower(c[3]) ~ /^criterion change/) changes[++nchanges] = c[3]

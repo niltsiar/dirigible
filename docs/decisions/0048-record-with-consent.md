@@ -3,6 +3,7 @@
 - Amended: 2026-10-13, run `2026-10-13-mcp-long-tools` (see 0049). The bridge reads stdin during each call, not only a `record` call, with one read buffer for the call. A cancel line closes the connection, and the call gets no answer (not the lost-call text). EOF of stdin still ends only a `record` call.
 - Amended: 2026-10-17, run `2026-10-16-observation-hang`. A `record` call that gets no line for 30 s gets the `record` limit text of 0046, not the lost-call text.
 - Amended: 2026-11-04, run `2026-10-28-pre-roll` (see 0070). The timer of a timed take stops it at the take start + the length + the largest input latency of the armed devices + 250 ms, so the frames in flight reach the writers. The writers still end at the take start + the length. The take start of a pre-roll take is the heard playhead, after the pre-roll. The `record` tool takes `pre_roll`, 0 to 10 s, with the rule of `dirigible record --pre-roll`; a sheet take and a grant take play it, and the reply names it. The sheet names it in one line under the message: `consent.pre.roll.line`, with the start and the length.
+- Amended: 2026-12-06, run `2026-12-05-second-disk-copy` (see 0082). The `record` tool has no `second_copy` option, unlike `dirigible record --second-copy`. A take of the tool writes a second copy when the Second copy setting of its window has a folder.
 
 - Status: accepted
 - Date accepted: 2026-10-13, after the plan gate of run `2026-10-12-record-with-consent`.

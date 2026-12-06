@@ -49,10 +49,10 @@ import os
         return all(content).compactMap { ($0 as? NSPopUpButton)?.titleOfSelectedItem }
     }
 
-    /// An `exists` that counts its calls and answers `answer`.
+    /// An `isFolder` that counts its calls and answers `answer`.
     private func counting(_ app: AppDelegate, answer: Bool = true) -> OSAllocatedUnfairLock<Int> {
         let calls = OSAllocatedUnfairLock(initialState: 0)
-        app.exists = { _ in
+        app.isFolder = { _ in
             calls.withLock { $0 += 1 }
             return answer
         }
@@ -255,12 +255,12 @@ import os
     @Test func theSameFolderAfterOffChecksAgain() async throws {
         let copies = try copies("Backup Disk")
         let app = app()
-        app.exists = { _ in false }
+        app.isFolder = { _ in false }
         app.setSecondCopyFolder(copies)
         await app.refreshSecondCopyFolderState()
         #expect(app.secondCopyFolderState == .missing(copies))
         app.setSecondCopyFolder(nil)
-        app.exists = { _ in true }
+        app.isFolder = { _ in true }
 
         app.setSecondCopyFolder(copies)
 

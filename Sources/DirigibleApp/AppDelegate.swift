@@ -137,6 +137,12 @@ import Observation
     @ObservationIgnored var nameFormat: @Sendable (Int) -> String = { L10n.startNameDefault.format($0) }
     /// The file checks of the start window, off the main actor. Tests give their own.
     @ObservationIgnored var exists: @Sendable (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    /// The check of the second-copy folder in Settings, off the main actor: a plain file is no folder,
+    /// as in the CLI. Tests give their own.
+    @ObservationIgnored var isFolder: @Sendable (URL) -> Bool = {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
     /// The folder panel of Change…, as a sheet of the start window, and the answer. Tests give
     /// their own.
     @ObservationIgnored var chooseFolder: (NSWindow, @escaping @MainActor (URL?) -> Void) -> Void = { window, done in

@@ -359,4 +359,15 @@ import os
         #expect(defaults.string(forKey: AppDelegate.secondCopyKey) == copies.path)
         await window.close()
     }
+
+    /// The panel of Choose Folder... says what the folder is for, takes folders only, and can make one.
+    @Test func theFolderPanelSaysWhatTheFolderIsFor() async throws {
+        try await HeaderStateLineTests().withStrings("en") {
+            let panel = AppDelegate.secondCopyPanel()
+
+            #expect(panel.message == "Choose a folder on another disk for the second copy of each take.")
+            #expect(panel.prompt == "Choose")
+            #expect(panel.canChooseDirectories && !panel.canChooseFiles && panel.canCreateDirectories)
+        }
+    }
 }

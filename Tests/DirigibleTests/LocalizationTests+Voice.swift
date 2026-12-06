@@ -156,7 +156,9 @@ private let voiceAreas = ["announce"] + messageAreas
 private let oneFactKeys: Set = [
     "transport.stop.output.changed", "transport.stop.package.unavailable", "transport.stop.no.descriptor",
     "sheet.duck.note", "sheet.repair.declip.note", "take.late.start", "take.pending.leave.hint",
-    "sheet.transcribe.check.take", "settings.agents.failed",
+    "sheet.transcribe.check.take", "settings.agents.failed", "secondCopy.stopped", "secondCopy.incomplete",
+    "secondCopy.step.connect", "secondCopy.step.free", "secondCopy.step.check", "secondCopy.step.faster",
+    "secondCopy.quit", "secondCopy.quit.detail", "secondCopy.panel.message",
 ]
 private let voiceKeys = Set(["media.missing", "inspector.clips"]).union(oneFactKeys)
 

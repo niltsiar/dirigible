@@ -9,5 +9,6 @@ DirigibleTests.FavoritesModelTests
 DirigibleTests.GoToTakeTimeTests
 DirigibleTests.HeaderStateLineTests
 DirigibleTests.LoudnessStripTests
+DirigibleTests.QuitSecondCopyTests
 DirigibleTests.SecondCopySettingTests
 DirigibleTests.SessionImportWindowTests

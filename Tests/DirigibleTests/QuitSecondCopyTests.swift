@@ -121,3 +121,21 @@ extension ChromeTests {
         await model.close()
     }
 }
+
+/// The text of the question that Quit asks while a copy writes (decision 0010, Voice), with the
+/// English table.
+@MainActor struct QuitSecondCopyTests {
+    /// The message says what runs, the detail says what Quit Now costs, and the buttons keep their
+    /// order and keys: Wait takes Return, Quit Now is destructive and takes no key.
+    @Test func theQuestionSaysWhatQuitNowCosts() async throws {
+        try await HeaderStateLineTests().withStrings("en") {
+            let alert = copyQuestion()
+
+            #expect(alert.messageText == "The second copy is still writing.")
+            #expect(alert.informativeText == "If you quit now, the copy of the last take isn't complete.")
+            #expect(alert.buttons.map(\.title) == ["Wait", "Quit Now"])
+            #expect(alert.buttons.map(\.keyEquivalent) == ["\r", ""])
+            #expect(alert.buttons.map(\.hasDestructiveAction) == [false, true])
+        }
+    }
+}

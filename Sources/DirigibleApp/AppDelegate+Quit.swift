@@ -60,10 +60,12 @@ extension AppDelegate {
     return alert
 }
 
-/// Wait takes Return. Quit Now has no key: one key must not cut the end of a copy.
+/// The message says that the copy writes, and the detail says what Quit Now costs. Wait takes Return.
+/// Quit Now has no key: one key must not cut the end of a copy.
 @MainActor func copyQuestion() -> NSAlert {
     let alert = NSAlert()
     alert.messageText = L10n.secondCopyQuit.text
+    alert.informativeText = L10n.secondCopyQuitDetail.text
     alert.addButton(withTitle: L10n.secondCopyQuitWait.text)
     alert.addButton(withTitle: L10n.secondCopyQuitNow.text).hasDestructiveAction = true
     return alert

@@ -74,6 +74,12 @@ extension BannerValueTests {
             take: 3, end: .diskLow, gaps: ["t1": .deviceLost, "t2": .writeFailed], droppedFrames: ["t1": 512],
             lateStarts: ["t2"], secondCopy: nil)
         rows += take.bannerLines { $0.rawValue }.map { ("takeResult", $0) }
+        let copyCauses: [SecondCopyCause] = [.notAvailable, .full, .writeFailed(5), .tooSlow, .unfinished]
+        for cause in copyCauses {
+            rows.append(("secondCopy live \(cause)", SecondCopyState.stopped(cause).bannerLine() ?? ""))
+            let after = TakeResult(take: 3, end: .requested, gaps: [:], secondCopy: .incomplete(url, cause))
+            rows += after.bannerLines { $0.rawValue }.map { ("secondCopy row \(cause)", $0) }
+        }
         let unchanged = SyncMoved(lag: 0, drift: .onePartMatched, headCut: 0, replaced: [], rate: 48_000)
         rows.append(("syncMoved unchanged", WindowBanner.syncMoved(unchanged, revision: 2, press: 1).text))
         for (changed, atLimit, unmeasured) in [(0, 3, 3), (0, 0, 3), (0, 0, 0), (0, 3, 0), (2, 3, 3)] {

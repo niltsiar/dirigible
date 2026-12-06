@@ -446,8 +446,9 @@ if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "
         fi
     fi
     [[ -z "$fix_check" ]] || fix_hint=' (a row that reports a fix check also needs the Fix check line of each item that it checks)'
-    [[ -z "$crit_items" ]] || fix_hint+=' (a gate-fix row, a fix check row, and a code gate close row need the criterion change row of each Criteria ID of their items: log it first)'
     if ! out="$(CHECK_PLAN_FIX_CHECK="$fix_check" CHECK_PLAN_FIX_ITEMS="$fix_items" CHECK_PLAN_CRITERIA_ITEMS="$crit_items" "$plan_check" "${file%/*}" 2>&1)"; then
+        [[ -z "$crit_items" || "$out" != *'and no criterion change row for'* ]] ||
+            fix_hint+=' (a gate-fix row, a fix check row, and a code gate close row need the criterion change row of each Criteria ID of their items: log it first)'
         printf '%s\na phase 6 row, or a gate-fix row, needs a passing check-plan.sh: fix the review file or the plan, then log this row%s\n' "$out" "$fix_hint" >&2
         exit 2
     fi

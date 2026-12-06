@@ -742,9 +742,14 @@ gf_accepted 'fix Act on 1 committed at phase 4 in a run with no phase 6 row' gf-
 # A gate-fix row also needs the Fix check line of its item once the round file has a Fix check heading.
 gf_run gf-fix
 sed -i '' '/^- 1.2 OK/d' "$tmp/gf-fix/review-diff-1.md"
+# The refusal gives the criterion change row hint only when a criterion change row is missing.
+crit_hint='need the criterion change row of each Criteria ID'
+err="$("$log" "$tmp/gf-fix" 6 'fix Act on 1 committed 5fc2690aa: the meter moves' 'why. Reverse: say so.' evidence done 2>&1)"
+[[ $? -eq 2 && "$err" == *"$crit_hint"* ]] || fail "gf: the refusal of a missing criterion change row has no row hint: $err"
 gf_crit gf-fix C1; gf_crit gf-fix C5; gf_crit gf-fix C4
 err="$("$log" "$tmp/gf-fix" 6 'fix Act on 2 committed 5fc2690aa: the meter stops' 'why. Reverse: say so.' evidence done 2>&1)"
 [[ $? -eq 2 && "$err" == *'no ## Fix check line for the Act on item(s) 1.2'* ]] || fail "gf: a gate-fix row of item 1.2 with no Fix check line: $err"
+[[ "$err" != *"$crit_hint"* ]] || fail "gf: a Fix check line refusal gives the criterion change row hint: $err"
 gf_accepted 'a gate-fix row of item 1.1, which has its Fix check line' gf-fix 6 'fix Act on 1 committed 5fc2690aa: the meter moves'
 gf_run gf-nofc
 sed -i '' '/^## Fix check/,$d' "$tmp/gf-nofc/review-diff-1.md"

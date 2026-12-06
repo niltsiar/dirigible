@@ -207,23 +207,61 @@ crit_id_cutoff=2026-12-06T07:30
 # The same for the rule that a plan.md step is no bare bash run of a hook test.
 bare_test_cutoff=2026-12-06T08:01
 
-# The awk functions that read the criteria of analysis.md and the rg graders of a criterion line; the
-# slice rule and the phase 7 quote rule share them. A program is "$rg_awk" followed by its own text.
-rg_awk='
+# The awk functions that read the criterion IDs of analysis.md: the undotted ID of a criterion line, the
+# parse of an ID, and the ranges "C2 to C5" and "C2-C5" of a listing text. load_criteria keeps the dotted
+# rule of its own. A program is "$crit_awk" followed by its own text. macOS awk refuses a scalar use of a
+# name that a function body indexes: a program that takes the string uses none of nr, rp, lo, los, hi, his,
+# and ltext as a scalar, and none of gp, gn, and gs as an array.
+crit_awk='
+# crit_id(line): the ID of a criterion line (a line that starts with "- ", "<n>. ", or "|"), else "".
+function crit_id(line,  t) {
+    if (line !~ /^(- |[0-9]+\. |\|)/) return ""
+    t = line; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
+    if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) return ""
+    return substr(t, 1, RLENGTH)
+}
+# parse(id): prefix gp, number gn, and lower-case suffix gs of a criterion ID.
+function parse(id) {
+    gp = id; sub(/[0-9]+[a-z]*$/, "", gp)
+    gn = id; sub(/^[A-Z]+/, "", gn); gn += 0
+    gs = id; sub(/^[A-Z]+[0-9]+/, "", gs)
+}
+# ranges(s): the ranges "C2 to C5" and "C2-C5" of the listing text ltext[s].
+function ranges(s,  rest, r, e, p, ln, lsf) {
+    rest = ltext[s]
+    while (match(rest, /[A-Z]+[0-9]+[a-z]*( to |-)[A-Z]+[0-9]+[a-z]*/)) {
+        r = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+        gsub(/ to |-/, " ", r); split(r, e, " ")
+        parse(e[1]); p = gp; ln = gn; lsf = gs
+        parse(e[2])
+        if (p != gp) continue
+        nr[s]++; rp[s, nr[s]] = p; lo[s, nr[s]] = ln; los[s, nr[s]] = lsf; hi[s, nr[s]] = gn; his[s, nr[s]] = gs
+    }
+}
+# lists(s, id): ltext[s] names id, alone or in a range that ranges(s) read.
+function lists(s, id,  k) {
+    if (ltext[s] ~ ("(^|[^A-Za-z0-9])" id "([^A-Za-z0-9]|$)")) return 1
+    parse(id)
+    for (k = 1; k <= nr[s]; k++)
+        if (rp[s, k] == gp && (gn > lo[s, k] || (gn == lo[s, k] && gs >= los[s, k])) && (gn < hi[s, k] || (gn == hi[s, k] && (his[s, k] == "" || gs <= his[s, k])))) return 1
+    return 0
+}
+'
+
+# The awk functions that read the criteria of analysis.md and the rg graders of a criterion line. A program is
+# "$rg_awk" followed by its own text; the string starts with crit_awk.
+rg_awk="$crit_awk"'
 function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
 # criteria(file): fill order[1..no] with the ID of each criterion line of the ## Acceptance criteria
 # section of file, and ctext[id] with its line and its indented lines.
-function criteria(file,  line, inside, cur, t, id) {
+function criteria(file,  line, inside, cur, id) {
     while ((getline line < file) > 0) {
         if (line ~ /^## /) { inside = (line ~ /^## Acceptance criteria[[:space:]]*$/); cur = ""; continue }
         if (!inside || line ~ /^[[:space:]]*$/) continue
         if (line ~ /^[[:space:]]/) { if (cur != "") ctext[cur] = ctext[cur] " " line; continue }
         cur = ""
-        if (line !~ /^(- |[0-9]+\. |\|)/) continue
-        t = line; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
-        if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) continue
-        id = substr(t, 1, RLENGTH)
-        if (id in ctext) continue
+        id = crit_id(line)
+        if (id == "" || id in ctext) continue
         cur = id; order[++no] = id; ctext[id] = line
     }
     close(file)
@@ -603,51 +641,30 @@ else
     # Cutoff 2026-10-20T11:35, one minute after the commit that added the coverage rule: a run that started earlier passes without it.
     start="$(awk -F'\t' '$1 ~ /^[0-9][0-9][0-9][0-9]-/ { print $1; exit }' "$run/decisions.tsv" 2>/dev/null || true)"
     if [[ -f "$run/analysis.md" && ( -z "$start" || ! "$start" < 2026-10-20T11:35 ) ]]; then
-        while IFS= read -r msg; do say "$msg"; done < <(awk -v plan="$run/plan.md" '
-            # parse(id): prefix gp, number gn, and lower-case suffix gs of a criterion ID.
-            function parse(id) {
-                gp = id; sub(/[0-9]+[a-z]*$/, "", gp)
-                gn = id; sub(/^[A-Z]+/, "", gn); gn += 0
-                gs = id; sub(/^[A-Z]+[0-9]+/, "", gs)
-            }
+        while IFS= read -r msg; do say "$msg"; done < <(awk -v plan="$run/plan.md" "$crit_awk"'
             BEGIN {
                 while ((getline line < plan) > 0) {
                     if (line ~ /^## /) inside = (line ~ /^## (Slices|Criteria map)( .*)?$/ || line ~ /^## Plan gate( [0-9]+)? changes/)
-                    if (inside) text = text "\n" line
+                    if (inside) ltext["plan"] = ltext["plan"] "\n" line
                 }
-                rest = text
-                while (match(rest, /[A-Z]+[0-9]+[a-z]*( to |-)[A-Z]+[0-9]+[a-z]*/)) {
-                    r = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
-                    gsub(/ to |-/, " ", r); split(r, e, " ")
-                    parse(e[1]); p = gp; ln = gn; lsf = gs
-                    parse(e[2])
-                    if (p != gp) continue
-                    nr++; rp[nr] = p; lo[nr] = ln; los[nr] = lsf; hi[nr] = gn; his[nr] = gs
-                }
+                ranges("plan")
                 inside = 0
             }
             /^## / { inside = ($0 ~ /^## Acceptance criteria[[:space:]]*$/); next }
-            inside && /^(- |[0-9]+\. |\|)/ {
-                t = $0; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
-                if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) next
-                id = substr(t, 1, RLENGTH)
-                if (id in seen) next
+            inside {
+                id = crit_id($0)
+                if (id == "" || id in seen) next
                 seen[id] = 1
-                if (text ~ ("(^|[^A-Za-z0-9])" id "([^A-Za-z0-9]|$)")) next
-                parse(id); covered = 0
-                for (k = 1; k <= nr; k++)
-                    if (rp[k] == gp && (gn > lo[k] || (gn == lo[k] && gs >= los[k])) && (gn < hi[k] || (gn == hi[k] && (his[k] == "" || gs <= his[k])))) covered = 1
-                if (!covered)
+                if (!lists("plan", id))
                     print "plan.md does not name criterion " id " of analysis.md; name it under ## Slices, ## Criteria map, or ## Plan gate changes (a range such as C2 to C5 counts)"
             }' "$run/analysis.md")
     fi
     if [[ -f "$run/analysis.md" && ( -z "$start" || ! "$start" < "$bench_stat_cutoff" ) ]]; then
-        while IFS= read -r msg; do say "$msg"; done < <(awk '
+        while IFS= read -r msg; do say "$msg"; done < <(awk "$crit_awk"'
             /^## / { inside = ($0 ~ /^## Acceptance criteria[[:space:]]*$/); next }
-            inside && /^(- |[0-9]+\. |\|)/ {
-                t = $0; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
-                if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) next
-                id = substr(t, 1, RLENGTH)
+            inside {
+                id = crit_id($0)
+                if (id == "") next
                 if (tolower($0) ~ /(^|[^a-z0-9_])(p50|p90|p95|p99|median|maximum|max)([^a-z0-9_]|$)/) next
                 if ($0 ~ /^\|/) { n = 1; sentence[1] = $0 } else n = split($0, sentence, /\. /)
                 for (i = 1; i <= n; i++)
@@ -661,32 +678,6 @@ else
     fi
     if [[ -f "$run/analysis.md" && -f "$run/plan.md" && ( -z "$start" || ! "$start" < "$graders_cutoff" ) ]]; then
         while IFS= read -r msg; do say "$msg"; done < <(awk -v plan="$run/plan.md" -v analysis="$run/analysis.md" "$rg_awk"'
-            # parse(id): prefix gp, number gn, and lower-case suffix gs of a criterion ID.
-            function parse(id) {
-                gp = id; sub(/[0-9]+[a-z]*$/, "", gp)
-                gn = id; sub(/^[A-Z]+/, "", gn); gn += 0
-                gs = id; sub(/^[A-Z]+[0-9]+/, "", gs)
-            }
-            # ranges(s): the ranges "C2 to C5" and "C2-C5" of the listing text of slice s.
-            function ranges(s,  rest, r, e, p, ln, lsf) {
-                rest = ltext[s]
-                while (match(rest, /[A-Z]+[0-9]+[a-z]*( to |-)[A-Z]+[0-9]+[a-z]*/)) {
-                    r = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
-                    gsub(/ to |-/, " ", r); split(r, e, " ")
-                    parse(e[1]); p = gp; ln = gn; lsf = gs
-                    parse(e[2])
-                    if (p != gp) continue
-                    nr[s]++; rp[s, nr[s]] = p; lo[s, nr[s]] = ln; los[s, nr[s]] = lsf; hi[s, nr[s]] = gn; his[s, nr[s]] = gs
-                }
-            }
-            # lists(s, id): the ### heading or a "- Criteria:" line of slice s names id, alone or in a range.
-            function lists(s, id,  k) {
-                if (ltext[s] ~ ("(^|[^A-Za-z0-9])" id "([^A-Za-z0-9]|$)")) return 1
-                parse(id)
-                for (k = 1; k <= nr[s]; k++)
-                    if (rp[s, k] == gp && (gn > lo[s, k] || (gn == lo[s, k] && gs >= los[s, k])) && (gn < hi[s, k] || (gn == hi[s, k] && (his[s, k] == "" || gs <= his[s, k])))) return 1
-                return 0
-            }
             BEGIN {
                 while ((getline line < plan) > 0) {
                     if (line ~ /^## /) { inslices = (line ~ /^## Slices([[:space:]].*)?$/); mode = ""; continue }
@@ -1073,7 +1064,7 @@ else
                         /^commit / { h = $2; hunk = 0; next }
                         /^diff --git / { hunk = 0; path = $0; sub(/^.* b\//, "", path); next }
                         /^@@/ { hunk = 1; next }
-                        hunk && /^-/ { rl[++nr] = substr($0, 2); rh[nr] = h; if (gon) { k = pair(h, path); rbuf[k] = rbuf[k] rl[nr] "\n" }; next }
+                        hunk && /^-/ { rl[++nrm] = substr($0, 2); rh[nrm] = h; if (gon) { k = pair(h, path); rbuf[k] = rbuf[k] rl[nrm] "\n" }; next }
                         hunk && /^\+/ { al[++na] = substr($0, 2); if (gon) { k = pair(h, path); abuf[k] = abuf[k] al[na] "\n" } }
                         END {
                             for (k in rbuf) { printf "%s", rbuf[k] > (gtmp "/r" k); close(gtmp "/r" k) }
@@ -1085,17 +1076,16 @@ else
                             }
                             while ((getline line < analysis) > 0) {
                                 if (line ~ /^## /) { on = (line ~ /^## Acceptance criteria[[:space:]]*$/); continue }
-                                if (!on || line !~ /^(- |[0-9]+\. |\|)/) continue
-                                t = line; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
-                                if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) continue
-                                id = substr(t, 1, RLENGTH)
+                                if (!on) continue
+                                id = crit_id(line)
+                                if (id == "") continue
                                 covered = 0
                                 for (k = 1; k <= m; k++) if (changes[k] ~ ("(^|[^A-Za-z0-9])" id "([^A-Za-z0-9]|$)")) covered = 1
                                 if (covered || id in told) continue
                                 n = texts(line)
                                 for (k = 1; k <= n; k++) {
                                     by = ""
-                                    for (i = 1; i <= nr && by == ""; i++) if (index(rl[i], q[k])) by = rh[i]
+                                    for (i = 1; i <= nrm && by == ""; i++) if (index(rl[i], q[k])) by = rh[i]
                                     if (by == "") continue
                                     for (i = 1; i <= na; i++) if (index(al[i], q[k])) break
                                     if (i <= na) continue
@@ -1129,14 +1119,13 @@ else
     # whose line changed or is gone needs a criterion change row after the first phase 4 row.
     if [[ -f "$run/analysis-gate.md" && -f "$run/analysis.md" ]] &&
         { [[ -n "${CHECK_PLAN_AT_PHASE4:-}" ]] || awk -F'\t' '$2 == "4" { f = 1 } END { exit !f }' "$run/decisions.tsv" 2>/dev/null; }; then
-        while IFS= read -r msg; do say "$msg"; done < <(awk -v rows="$run/decisions.tsv" -v run="$run" '
-            function criteria(file, isgate,  line, t, id, on) {
+        while IFS= read -r msg; do say "$msg"; done < <(awk -v rows="$run/decisions.tsv" -v run="$run" "$crit_awk"'
+            function criteria(file, isgate,  line, id, on) {
                 while ((getline line < file) > 0) {
                     if (line ~ /^## /) { on = (line ~ /^## Acceptance criteria[[:space:]]*$/); continue }
-                    if (!on || line !~ /^(- |[0-9]+\. |\|)/) continue
-                    t = line; sub(/^(- |[0-9]+\. |\|)[*[:space:]]*/, "", t)
-                    if (!match(t, /^[A-Z]+[0-9]+[a-z]*/) || substr(t, RLENGTH + 1, 1) ~ /[A-Za-z0-9]/) continue
-                    id = substr(t, 1, RLENGTH)
+                    if (!on) continue
+                    id = crit_id(line)
+                    if (id == "") continue
                     if (isgate) { if (!(id in gate)) { gate[id] = line; gid[++ng] = id } }
                     else if (!(id in now)) now[id] = line
                 }

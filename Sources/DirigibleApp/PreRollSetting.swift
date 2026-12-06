@@ -29,10 +29,12 @@ func preRollLengthText(seconds: Int, locale: Locale = .current) -> String {
 }
 
 /// The pre-roll row of Settings: the label "Pre-roll" in the label column, and the length with its
-/// stepper in the control column.
+/// stepper in the control column. The length sits in a slot as wide as the widest length of
+/// `PreRollSetting.range` in the locale, so the stepper keeps its x when the value gains a digit.
 struct PreRollSettingsView: View {
     let app: AppDelegate
     @State private var seconds: Int
+    @Environment(\.locale) private var locale
 
     init(app: AppDelegate) {
         self.app = app
@@ -40,10 +42,16 @@ struct PreRollSettingsView: View {
     }
 
     var body: some View {
-        let shown = preRollLengthText(seconds: seconds)
+        let shown = preRollLengthText(seconds: seconds, locale: locale)
         LabeledContent(L10n.settingsPreRoll.key) {
             HStack {
-                Text(verbatim: shown).monospacedDigit()
+                ZStack(alignment: .leading) {
+                    ForEach(PreRollSetting.range, id: \.self) { length in
+                        Text(verbatim: preRollLengthText(seconds: length, locale: locale))
+                            .monospacedDigit().hidden()
+                    }
+                    Text(verbatim: shown).monospacedDigit()
+                }
                 Stepper(value: $seconds, in: PreRollSetting.range) { EmptyView() }
                     .labelsHidden()
                     .accessibilityLabel(Text(L10n.settingsPreRoll.key))

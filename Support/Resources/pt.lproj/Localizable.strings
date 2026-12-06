@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Desativada";
 "secondCopy.choose" = "Escolher pasta\U2026";
 "secondCopy.help" = "Cada tomada também é copiada para a pasta escolhida durante a gravação.";
+"secondCopy.help.off" = "Escolha uma pasta em outro disco para guardar uma cópia de cada tomada.";
+"secondCopy.help.missing" = "As tomadas não são copiadas até o disco desta pasta voltar.";
+"secondCopy.folder.missing" = "%@ (indisponível)";
 "secondCopy.stopped" = "A segunda cópia parou (%@). A tomada continua.";
 "secondCopy.incomplete" = "A segunda cópia da tomada %1$lld está incompleta (%2$@).";
 "secondCopy.cause.notAvailable" = "a pasta não está disponível";

@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Desativada";
 "secondCopy.choose" = "Escolher pasta\U2026";
 "secondCopy.help" = "Cada excerto também é copiado para a pasta escolhida durante a gravação.";
+"secondCopy.help.off" = "Escolher uma pasta noutro disco para guardar uma cópia de cada excerto.";
+"secondCopy.help.missing" = "Os excertos não são copiados até o disco desta pasta estar de volta.";
+"secondCopy.folder.missing" = "%@ (indisponível)";
 "secondCopy.stopped" = "A segunda cópia parou (%@). O excerto continua.";
 "secondCopy.incomplete" = "A segunda cópia do excerto %1$lld está incompleta (%2$@).";
 "secondCopy.cause.notAvailable" = "a pasta não está disponível";

@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Desactivada";
 "secondCopy.choose" = "Elegir carpeta\U2026";
 "secondCopy.help" = "Cada toma se copia también en la carpeta elegida mientras grabas.";
+"secondCopy.help.off" = "Elige una carpeta en otro disco para guardar una copia de cada toma.";
+"secondCopy.help.missing" = "Las tomas no se copian hasta que vuelva el disco de esta carpeta.";
+"secondCopy.folder.missing" = "%@ (no disponible)";
 "secondCopy.stopped" = "La segunda copia se detuvo (%@). La toma continúa.";
 "secondCopy.incomplete" = "La segunda copia de la toma %1$lld está incompleta (%2$@).";
 "secondCopy.cause.notAvailable" = "la carpeta no está disponible";

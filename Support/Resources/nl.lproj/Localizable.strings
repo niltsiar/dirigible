@@ -1146,6 +1146,9 @@
 "secondCopy.off" = "Uit";
 "secondCopy.choose" = "Kies map\U2026";
 "secondCopy.help" = "Elke take wordt tijdens het opnemen ook naar de gekozen map gekopieerd.";
+"secondCopy.help.off" = "Kies een map op een andere schijf om van elke take een kopie te bewaren.";
+"secondCopy.help.missing" = "Takes worden pas gekopieerd als de schijf van deze map weer beschikbaar is.";
+"secondCopy.folder.missing" = "%@ (niet beschikbaar)";
 "secondCopy.stopped" = "De tweede kopie is gestopt (%@). De take gaat door.";
 "secondCopy.incomplete" = "De tweede kopie van take %1$lld is niet compleet (%2$@).";
 "secondCopy.cause.notAvailable" = "de map is niet beschikbaar";

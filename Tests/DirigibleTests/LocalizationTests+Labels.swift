@@ -77,6 +77,7 @@ private let buttonKeys = [
 private let noteKeys = [
     "settings.language.restart", "settings.agents.on", "settings.agents.off", "settings.agents.elsewhere",
     "settings.agents.copy.hint", "settings.agents.move.first", "sheet.sync.no.call", "secondCopy.help",
+    "secondCopy.help.off", "secondCopy.help.missing",
 ]
 
 /// One line for each value with a capital after its first word, unless the word is a name in capitals

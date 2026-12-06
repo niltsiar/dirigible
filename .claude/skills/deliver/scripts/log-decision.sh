@@ -216,22 +216,26 @@ fi
 plan_check="$(cd "$(dirname "$0")/../../../.." && pwd)/scripts/check-plan.sh"
 # commit_slices <plan.md> <decision>: the slice IDs of a decision in the commit form, space separated, else nothing.
 # The form: the start, an optional `slice` or `slices` word, one or more IDs of `###` headings of the plan joined
-# by `,`, `and`, or `+` (an ID ends at a character that is not a letter, a digit, or `-`), then up to 40
-# characters with no `:` or `;`, then the word `committed`. `not` up to three words before `committed`, or
-# `uncommitted`, is no commit row (the not_closed form).
+# by `,`, `and`, or `+` (an ID ends at a character that is not a letter, a digit, or `-`; backticks do not count),
+# then up to 40 characters with no `:` or `;`, then the word `committed`. `<a> to <b>` names each slice from a to b
+# in plan order. `not` up to three words before `committed`, or `uncommitted`, is no commit row (the not_closed
+# form); nor is a part, a stage, or the red step (`part`, `stage`, or `red` before `committed`).
 commit_slices() {
     DECISION="$2" awk -v plan="$1" '
         BEGIN {
             while ((getline l < plan) > 0) {
                 if (l ~ /^## /) { ins = (l ~ /^## Slices([[:space:]].*)?$/); continue }
-                if (ins && l ~ /^### /) { split(l, w, " "); id = w[2]; gsub(/`/, "", id); sub(/:$/, "", id); slice[id] = 1 }
+                if (ins && l ~ /^### /) { split(l, w, " "); id = w[2]; gsub(/`/, "", id); sub(/:$/, "", id); if (!(id in slice)) { slice[id] = ++m; ord[m] = id } }
             }
-            rest = ENVIRON["DECISION"]
+            rest = ENVIRON["DECISION"]; gsub(/`/, "", rest)
             if (match(rest, /^[Ss]lices? +/)) rest = substr(rest, RLENGTH + 1)
-            n = 0
+            n = 0; from = ""
             while (match(rest, /^[A-Za-z0-9-]+/) && (substr(rest, 1, RLENGTH) in slice)) {
-                ids[++n] = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
-                if (!match(rest, /^( *[,+] *| *, *and +| +and +)/)) break
+                id = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (from != "") for (k = slice[from] + 1; k < slice[id]; k++) ids[++n] = ord[k]
+                ids[++n] = id; from = ""
+                if (match(rest, /^ +to +/)) from = id
+                else if (!match(rest, /^( *[,+] *| *, *and +| +and +)/)) break
                 joined = substr(rest, RLENGTH + 1)
                 if (!match(joined, /^[A-Za-z0-9-]+/) || !(substr(joined, 1, RLENGTH) in slice)) break
                 rest = joined
@@ -242,6 +246,7 @@ commit_slices() {
             before = substr(low, 1, RSTART - 1 + (substr(low, RSTART, 1) !~ /[a-z0-9]/))
             if (length(before) > 40 || before ~ /[:;]/) exit
             if (before ~ /(^|[^a-z])not( [a-z]+)?( [a-z]+)?( [a-z]+)? *$/) exit
+            if (before ~ /(^|[^a-z])(parts?|stages?|red)([^a-z]|$)/) exit
             for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? " " : ""), ids[i]
         }'
 }

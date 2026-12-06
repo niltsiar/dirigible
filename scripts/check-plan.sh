@@ -82,7 +82,10 @@
 #   whole word. CHECK_PLAN_CRITERIA_ITEMS (words <round>.<item>, or `all`; log-decision.sh sets it for a
 #   code gate close row, a fix check row, and a gate-fix row) runs that row check for those items only.
 #   In each mode, a run whose first row is at or after crit_id_cutoff needs each ID to be a criterion ID
-#   of analysis.md. A review-plan-<n>.md file and a run with no decisions.tsv row are not checked.
+#   of analysis.md, or an ID that a criterion change row removes (`C5 dropped`, or a row that names C5
+#   before its colon with `new none`; removed, deleted, and gone count as dropped). An ID
+#   is a whole word of capitals, digits, and an optional lower-case suffix outside a parenthesis and
+#   outside double quotes, so a note or a quoted case text names no ID. A review-plan-<n>.md file and a run with no decisions.tsv row are not checked.
 # - Before the first phase 4 row only: each Swift path under Sources/ or Tests/ of a slice `- Check:`
 #   line that has the check-sizes.sh limit minus 20 lines or more at origin/main, and that
 #   scripts/check-sizes.allow at origin/main does not list, needs a `- Split:` line in that slice
@@ -1429,15 +1432,19 @@ for review in "$run"/review-*.md; do
                 break
             }
             if (tolower(rest) ~ /^none([^a-z]|$)/) return
-            if (!match(rest, /[A-Z]+[0-9]+[a-z]*/)) {
+            while (gsub(/\([^()]*\)/, "", rest)) {}
+            gsub(/"[^"]*"/, "", rest)
+            if (!match(rest, idform)) {
                 print file ": " what " has a Criteria field with no criterion ID and no none; write Criteria: <IDs separated by commas> or Criteria: none"
                 return
             }
             rowcheck = phase7 || items == "all" || index(" " items " ", " " round "." item " ")
-            while (match(rest, /[A-Z]+[0-9]+[a-z]*/)) {
-                id = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+            while (match(rest, idform)) {
+                id = substr(rest, RSTART, RLENGTH); sub(/^[^A-Z]/, "", id); sub(/[^A-Za-z0-9_]$/, "", id)
+                rest = substr(rest, RSTART + RLENGTH - (substr(rest, RSTART + RLENGTH - 1, 1) ~ /[^A-Za-z0-9_]/))
                 if (idrule && !(id in ctext)) {
-                    print file ": " what " has Criteria: " id ", which is no criterion ID of analysis.md; name a criterion ID or none (a verify check, an unknown, or a manual check is no criterion)"
+                    if (!removed(id))
+                        print file ": " what " has Criteria: " id ", which is no criterion ID of analysis.md; name a criterion ID or none (a verify check, an unknown, or a manual check is no criterion)"
                     continue
                 }
                 if (!rowcheck) continue
@@ -1446,6 +1453,17 @@ for review in "$run"/review-*.md; do
                 if (!found)
                     print file ": " what " has Criteria: " id ", and no criterion change row for " id " follows the first phase 6 row; edit the criterion in analysis.md first, then log it with .claude/skills/deliver/scripts/log-decision.sh " run " --from <file>: line 1 6, line 2 criterion change " id ": old ..., new ..., then the why, the evidence, and the result"
             }
+        }
+        # removed(id): a criterion change row removes id: "<id> [is|was] dropped" (or removed, deleted, gone), or
+        # its text before the first colon names id and its new value is none, dropped, removed, deleted, or gone.
+        function removed(id,  k, d, head, w) {
+            w = "(^|[^a-z0-9])" tolower(id) "([^a-z0-9]|$)"
+            for (k = 1; k <= nall; k++) {
+                d = tolower(allchanges[k]); head = d; sub(/:.*/, "", head)
+                if (d ~ ("(^|[^a-z0-9])" tolower(id) "( is| was)? (dropped|removed|deleted|gone)([^a-z]|$)")) return 1
+                if (head ~ w && d ~ /(^|[^a-z])new[:,]? (none|dropped|removed|deleted|gone)([^a-z]|$)/) return 1
+            }
+            return 0
         }
         # missing <what>: print each field that text does not have, and a Siblings field that says
         # none with no search in its value (the text after its colon, or the first non-empty next line
@@ -1492,10 +1510,13 @@ for review in "$run"/review-*.md; do
         BEGIN {
             field[1] = "Invariant"; field[2] = "Siblings"
             if (idrule) criteria(analysis)
-            while ((phase7 || items != "") && (getline line < rows) > 0) {
+            idform = "(^|[^A-Za-z0-9_])[A-Z]+[0-9]+[a-z]*([^A-Za-z0-9_]|$)"
+            while ((phase7 || items != "" || idrule) && (getline line < rows) > 0) {
                 split(line, c, "\t")
                 if (c[2] == "6") seen6 = 1
-                if (seen6 && tolower(c[3]) ~ /^criterion change/) changes[++nchanges] = c[3]
+                if (tolower(c[3]) !~ /^criterion change/) continue
+                allchanges[++nall] = c[3]
+                if (seen6) changes[++nchanges] = c[3]
             }
         }
         /^## / {

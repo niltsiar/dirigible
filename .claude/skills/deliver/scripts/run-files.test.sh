@@ -529,7 +529,7 @@ p7_run p7-old 2026-10-01T10:00
 sc="$tmp/sc"
 mkdir -p "$sc/logs"
 printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$sc/analysis.md"
-printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1: one\n\n- Check: x\n\n### S2: two\n\n- Check: x\n\n### S10: ten\n\n- Check: x\n' > "$sc/plan.md"
+printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1: one\n\n- Check: x\n\n### S2: two\n\n- Check: x\n\n### S3: three\n\n- Check: x\n\n### S10: ten\n\n- Check: x\n' > "$sc/plan.md"
 {
   printf '# V\n\n## Act on\n\n'
   for i in 1 2 3; do printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x.\n' "$i" "$i"; done
@@ -572,6 +572,15 @@ sc_files c10.log c2.log
 sc_passes 'S10 committed while only the S1 file is missing' 'S10 committed: c0f13b0e0 x'
 sc_files c1.log c2.log c10.log
 sc_passes 'S2 committed after its control file exists' 'S2 committed: c0f13b0e0 x'
+# A range S<a> to S<b> names each slice from a to b in plan order, and a backticked ID counts. A part, a stage, or
+# the red step of a slice before `committed` is no commit row of the slice.
+sc_files c1.log c10.log
+sc_refused 'S1 to S3 committed with only the S2 file missing' 'S1 to S3 committed: c0f13b0e0 x' logs/c2.log logs/c10.log
+sc_refused 'a backticked slice ID' '`S2` committed: c0f13b0e0 x' logs/c2.log
+sc_refused 'backticked IDs joined by and' 'slices `S1` and `S2` committed' logs/c2.log
+sc_passes 'S2 part 1 committed' 'S2 part 1 committed: c0f13b0e0 x'
+sc_passes 'S2 red test committed' 'S2 red test committed: c0f13b0e0 x'
+sc_passes 'S2 stage A committed' 'S2 stage A committed: c0f13b0e0 x'
 
 # A phase 6 row that reports a fix check needs a line in the ## Fix check of the last review-diff-<n>.md
 # for each Act on item that the row checks: a close row checks each item, another row checks the

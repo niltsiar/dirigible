@@ -18,6 +18,7 @@ struct ToolbarValueTests {
                 "transport.time", "transport.start", "transport.end", "edit.split", "edit.cut", "edit.copy",
                 "edit.paste", "edit.delete", "view.zoom.out", "view.zoom.in", "view.zoom.session", "file.export",
                 "view.inspector", "view.snap", "view.index", "transport.speed", "transport.pre.roll",
+                "view.grid",
             ])
     }
 
@@ -43,7 +44,7 @@ struct ToolbarValueTests {
             .zoomToSession: "arrow.up.left.and.down.right.magnifyingglass", .export: "square.and.arrow.up",
             .start: "backward.end.fill", .end: "forward.end.fill", .inspector: "sidebar.trailing",
             .snap: "arrow.right.and.line.vertical.and.arrow.left", .preRoll: "record.circle",
-            .index: "sidebar.leading",
+            .index: "sidebar.leading", .grid: "squareshape.split.3x3",
         ]
         for id in ToolbarItemID.allCases {
             #expect(id.symbol == symbols[id], "\(id)")
@@ -63,6 +64,7 @@ struct ToolbarValueTests {
             .addTrack: .standard, .start: .standard, .end: .standard, .split: .low, .cut: .low, .copy: .low,
             .paste: .low, .delete: .low, .zoomOut: .low, .zoomIn: .low, .zoomToSession: .low, .snap: .low,
             .speed: .low, .preRoll: .low, .index: .standard,
+            .grid: .low,
         ]
         for id in ToolbarItemID.allCases { #expect(id.priority == priorities[id], "priority of \(id)") }
     }
@@ -290,7 +292,8 @@ struct ToolbarValueTests {
     @Test func theTogglesHaveOneWidth() async throws {
         let (model, _, chrome) = try await open("toggles")
         var widths: [String: Double] = [:]
-        for id in ToolbarItemID.allCases.filter(\.isToggle) {
+        let toggles = ToolbarItemID.allCases.filter(\.isToggle)
+        for id in toggles {
             let item = try #require(
                 chrome.toolbar(chrome.toolbar, itemForItemIdentifier: id.identifier, willBeInsertedIntoToolbar: false))
             let button = try #require(item.view as? NSButton, "\(id)")
@@ -300,7 +303,7 @@ struct ToolbarValueTests {
             }
         }
         let (low, high) = (widths.values.min() ?? 0, widths.values.max() ?? 0)
-        #expect(widths.count == 12 && high - low <= 0.5, "\(widths.sorted { $0.key < $1.key })")
+        #expect(widths.count == toggles.count * 2 && high - low <= 0.5, "\(widths.sorted { $0.key < $1.key })")
         await model.close()
     }
 

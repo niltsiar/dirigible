@@ -191,26 +191,43 @@ extension SessionWindow {
     /// value; Remove Track drops the name drafts of its tracks. An import and a paste from another
     /// package commit the names too, before their blocking run (`commitDrafts`).
     func run(_ command: WindowCommand) {
+        // The menu items of the window actions call this function too.
+        func leaf() { leafCalls?.append("\(command)") }
+        // One case for each command and no `default`: a command with no case fails the build.
         switch command {
         case .timeline(let command): run(command)
         case .transport(let command): transport(command)
-        case .addTrack, .record, .recordPreRoll, .stop, .toggleMonitor, .toggleInspector, .toggleIndex,
-            .toggleSnap, .toggleSidebar:
-            // The menu items of the window actions call this function too.
-            leafCalls?.append("\(command)")
-            switch command {
-            case .addTrack:
-                commitInspector()
-                addTrack()
-            case .record: Task { await record() }
-            case .recordPreRoll: Task { await recordPreRoll() }
-            case .stop: Task { await stopOrPause() }
-            case .toggleInspector: toggleInspector()
-            case .toggleIndex: toggleIndex()
-            case .toggleSidebar: toggleSidebar()
-            case .toggleSnap: app?.toggleSnap()
-            default: monitoring.toggle()
-            }
+        case .addTrack:
+            leaf()
+            commitInspector()
+            addTrack()
+        case .record:
+            leaf()
+            Task { await record() }
+        case .recordPreRoll:
+            leaf()
+            Task { await recordPreRoll() }
+        case .stop:
+            leaf()
+            Task { await stopOrPause() }
+        case .toggleMonitor:
+            leaf()
+            monitoring.toggle()
+        case .toggleInspector:
+            leaf()
+            toggleInspector()
+        case .toggleIndex:
+            leaf()
+            toggleIndex()
+        case .toggleSidebar:
+            leaf()
+            toggleSidebar()
+        case .toggleSnap:
+            leaf()
+            app?.toggleSnap()
+        case .toggleGrid:
+            leaf()
+            app?.toggleGrid()
         }
     }
 

@@ -88,12 +88,14 @@ extension AppDelegate {
         return answer.exists ? .there(folder) : .missing(folder)
     }
 
-    /// Returns when the state is no longer `checking`. It starts a check only when none is in flight,
-    /// else it waits for that one, so a slow disk holds one check, not one for each open of Settings.
-    /// A cancelled refresh stops after the check that it waits for.
+    /// Returns when the state is no longer `checking`. It starts a check only when none of its folder is
+    /// in flight, else it waits for that one, so a slow disk holds one check, not one for each open of
+    /// Settings. A check of an old folder that hangs does not hold a new folder. A cancelled refresh
+    /// stops after the check that it waits for.
     func refreshSecondCopyFolderState() async {
         while !Task.isCancelled, case .checking(let folder) = secondCopyFolderState {
-            await (secondCopyFolderCheck ?? startSecondCopyFolderCheck(folder)).value
+            let inFlight = secondCopyFolderCheck.flatMap { $0.folder == folder ? $0.task : nil }
+            await (inFlight ?? startSecondCopyFolderCheck(folder)).value
         }
     }
 
@@ -101,17 +103,18 @@ extension AppDelegate {
     /// flight drops its answer.
     func forgetSecondCopyFolderAnswer() {
         secondCopyFolderAnswer = nil
-        secondCopyFolderCheck?.cancel()
+        secondCopyFolderCheck?.task.cancel()
     }
 
     private func startSecondCopyFolderCheck(_ folder: URL) -> Task<Void, Never> {
         let exists = exists
+        let id = UUID()
         let check = Task {
             let there = await secondCopyFolderExists(folder, exists: exists)
-            secondCopyFolderCheck = nil
+            if secondCopyFolderCheck?.id == id { secondCopyFolderCheck = nil }
             if !Task.isCancelled, secondCopyFolder == folder { secondCopyFolderAnswer = (folder, there) }
         }
-        secondCopyFolderCheck = check
+        secondCopyFolderCheck = (id, folder, check)
         return check
     }
 }

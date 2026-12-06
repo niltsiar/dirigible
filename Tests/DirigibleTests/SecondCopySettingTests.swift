@@ -18,9 +18,9 @@ import os
         defaults = try #require(UserDefaults(suiteName: "second-copy-\(UUID().uuidString)"))
     }
 
-    private func app() -> AppDelegate { AppDelegate(recordings: nil, defaults: defaults) }
+    func app() -> AppDelegate { AppDelegate(recordings: nil, defaults: defaults) }
 
-    private func copies(_ name: String = "Copies") throws -> URL {
+    func copies(_ name: String = "Copies") throws -> URL {
         let url = folder.url.appending(path: name, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
@@ -57,24 +57,6 @@ import os
             return answer
         }
         return calls
-    }
-
-    /// An `exists` that counts its calls, answers true, and holds its first call until the test signals
-    /// `release`, as a hung disk does. The test signals `release` in a `defer`.
-    private func holdingFirstCall(
-        _ app: AppDelegate
-    ) -> (calls: OSAllocatedUnfairLock<Int>, release: DispatchSemaphore) {
-        let calls = OSAllocatedUnfairLock(initialState: 0)
-        let release = DispatchSemaphore(value: 0)
-        app.exists = { _ in
-            let number = calls.withLock { count -> Int in
-                count += 1
-                return count
-            }
-            if number == 1 { release.wait() }
-            return true
-        }
-        return (calls, release)
     }
 
     @Test func noStoredValueIsOff() async throws {
@@ -300,48 +282,6 @@ import os
         #expect(state.itemTitle == "Backup Disk")
         #expect(!state.showsHelp)
         #expect(calls.withLock { $0 } == 0)
-    }
-
-    /// C3 case h: a refresh while a check holds joins it. `exists` runs once, and both refreshes end
-    /// with the same state. The first call of `exists` holds, as a hung disk does.
-    @Test func aRefreshWhileACheckHoldsJoinsIt() async throws {
-        let copies = try copies("Backup Disk")
-        defaults.set(copies.path, forKey: AppDelegate.secondCopyKey)
-        let app = app()
-        let (calls, release) = holdingFirstCall(app)
-        let first = Task { await app.refreshSecondCopyFolderState() }
-        let second = Task { await app.refreshSecondCopyFolderState() }
-        defer { release.signal() }
-        await until("the check is inside exists") { calls.withLock { $0 } == 1 }
-        #expect(app.secondCopyFolderState == .checking(copies), "the state stays checking while the check holds")
-
-        release.signal()
-        await first.value
-        await second.value
-
-        #expect(calls.withLock { $0 } == 1)
-        #expect(app.secondCopyFolderState == .there(copies))
-    }
-
-    /// A check that returns after the close of Settings does not give the next open an answer.
-    @Test func aCheckThatReturnsAfterTheCloseLeavesTheNextOpenAtChecking() async throws {
-        let copies = try copies("Backup Disk")
-        defaults.set(copies.path, forKey: AppDelegate.secondCopyKey)
-        let app = app()
-        let (calls, release) = holdingFirstCall(app)
-        let open = Task { await app.refreshSecondCopyFolderState() }
-        defer { release.signal() }
-        await until("the check is inside exists") { calls.withLock { $0 } == 1 }
-
-        open.cancel()
-        app.forgetSecondCopyFolderAnswer()
-        release.signal()
-        await open.value
-
-        #expect(app.secondCopyFolderState == .checking(copies))
-        await app.refreshSecondCopyFolderState()
-        #expect(app.secondCopyFolderState == .there(copies))
-        #expect(calls.withLock { $0 } == 2)
     }
 
     @Test func theChoosePanelSetsTheFolderAndACancelChangesNothing() async throws {

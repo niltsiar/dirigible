@@ -75,9 +75,9 @@ enum SecondCopyFolderState: Equatable {
     }
 }
 
-/// Whether the second-copy folder exists. The disk can hang, so it runs off the main actor.
-@concurrent nonisolated func secondCopyFolderExists(_ folder: URL, exists: @Sendable (URL) -> Bool) async -> Bool {
-    exists(folder)
+/// Whether the second-copy folder is a folder. The disk can hang, so it runs off the main actor.
+@concurrent nonisolated func secondCopyFolderExists(_ folder: URL, isFolder: @Sendable (URL) -> Bool) async -> Bool {
+    isFolder(folder)
 }
 
 extension AppDelegate {
@@ -107,10 +107,10 @@ extension AppDelegate {
     }
 
     private func startSecondCopyFolderCheck(_ folder: URL) -> Task<Void, Never> {
-        let exists = exists
+        let isFolder = isFolder
         let id = UUID()
         let check = Task {
-            let there = await secondCopyFolderExists(folder, exists: exists)
+            let there = await secondCopyFolderExists(folder, isFolder: isFolder)
             if secondCopyFolderCheck?.id == id { secondCopyFolderCheck = nil }
             if !Task.isCancelled, secondCopyFolder == folder { secondCopyFolderAnswer = (folder, there) }
         }

@@ -7,14 +7,14 @@ import os
 /// Criterion C3 (run 2026-12-05-second-disk-copy, run 2026-12-06-ui-polish-release-8): the check of the
 /// second-copy folder when a disk hangs, and what counts as a folder.
 extension SecondCopySettingTests {
-    /// An `exists` that counts its calls, answers true, and holds its first call until the test signals
+    /// An `isFolder` that counts its calls, answers true, and holds its first call until the test signals
     /// `release`, as a hung disk does. The test signals `release` in a `defer`.
     private func holdingFirstCall(
         _ app: AppDelegate
     ) -> (calls: OSAllocatedUnfairLock<Int>, release: DispatchSemaphore) {
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let release = DispatchSemaphore(value: 0)
-        app.exists = { _ in
+        app.isFolder = { _ in
             let number = calls.withLock { count -> Int in
                 count += 1
                 return count
@@ -25,8 +25,8 @@ extension SecondCopySettingTests {
         return (calls, release)
     }
 
-    /// C3 case h: a refresh while a check holds joins it. `exists` runs once, and both refreshes end
-    /// with the same state. The first call of `exists` holds, as a hung disk does.
+    /// C3 case h: a refresh while a check holds joins it. `isFolder` runs once, and both refreshes end
+    /// with the same state. The first call of `isFolder` holds, as a hung disk does.
     @Test func aRefreshWhileACheckHoldsJoinsIt() async throws {
         let copies = try copies("Backup Disk")
         defaults.set(copies.path, forKey: AppDelegate.secondCopyKey)
@@ -35,7 +35,7 @@ extension SecondCopySettingTests {
         let first = Task { await app.refreshSecondCopyFolderState() }
         let second = Task { await app.refreshSecondCopyFolderState() }
         defer { release.signal() }
-        await until("the check is inside exists") { calls.withLock { $0 } == 1 }
+        await until("the check is inside isFolder") { calls.withLock { $0 } == 1 }
         #expect(app.secondCopyFolderState == .checking(copies), "the state stays checking while the check holds")
 
         release.signal()
@@ -54,7 +54,7 @@ extension SecondCopySettingTests {
         let (calls, release) = holdingFirstCall(app)
         let open = Task { await app.refreshSecondCopyFolderState() }
         defer { release.signal() }
-        await until("the check is inside exists") { calls.withLock { $0 } == 1 }
+        await until("the check is inside isFolder") { calls.withLock { $0 } == 1 }
 
         open.cancel()
         app.forgetSecondCopyFolderAnswer()
@@ -76,7 +76,7 @@ extension SecondCopySettingTests {
         let app = app()
         let calls = OSAllocatedUnfairLock(initialState: 0)
         let release = DispatchSemaphore(value: 0)
-        app.exists = { url in
+        app.isFolder = { url in
             calls.withLock { $0 += 1 }
             guard url.path == old.path else { return true }
             release.wait()
@@ -84,7 +84,7 @@ extension SecondCopySettingTests {
         }
         let oldRefresh = Task { await app.refreshSecondCopyFolderState() }
         defer { release.signal() }
-        await until("the check of the old folder is inside exists") { calls.withLock { $0 } == 1 }
+        await until("the check of the old folder is inside isFolder") { calls.withLock { $0 } == 1 }
 
         app.setSecondCopyFolder(new)
         let newRefresh = Task { await app.refreshSecondCopyFolderState() }
@@ -97,5 +97,22 @@ extension SecondCopySettingTests {
 
         #expect(app.secondCopyFolderState == .there(new), "the answer of the old folder does not reach the new one")
         #expect(calls.withLock { $0 } == 2)
+    }
+
+    /// The CLI takes a folder only: a plain file at the stored path reads as not available, as a missing
+    /// path does. A folder at the same place shows that the check reaches the default.
+    @Test func aPlainFileAtTheStoredPathIsNotAvailable() async throws {
+        let file = folder.url.appending(path: "Copies")
+        try Data("x".utf8).write(to: file)
+        defaults.set(file.path, forKey: AppDelegate.secondCopyKey)
+        let app = app()
+
+        await app.refreshSecondCopyFolderState()
+
+        #expect(app.secondCopyFolderState == .missing(URL(fileURLWithPath: file.path, isDirectory: true)))
+        let copies = try copies("Real")
+        app.setSecondCopyFolder(copies)
+        await app.refreshSecondCopyFolderState()
+        #expect(app.secondCopyFolderState == .there(copies))
     }
 }

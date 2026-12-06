@@ -31,6 +31,8 @@
 # --hostname-bin, and no path outside the run tree and the run folder.
 # Check that CHECK_PLAN_COMMITTED (the slices of a phase 4 commit row) with CHECK_PLAN_AT_PHASE4=1 refuses a deferred
 # control of those slices whose file is missing, and no other control.
+# Check that a Criteria: ID of a code gate Act on item must be a criterion ID of analysis.md (Criteria names no
+# criterion), and that CHECK_PLAN_CRITERIA_ITEMS runs the criterion change row check for the items that it names.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -1252,6 +1254,52 @@ awk -v more="$tmp/more" '/^## Fix check/ { while ((getline l < more) > 0) print 
 refuse 'the first item has no field, the nit and the third item are fine' 'Act on item 1 has no Criteria field'
 out="$("$script" "$run" 2>&1)"
 [[ "$out" != *'Act on item 2'* && "$out" != *'Act on item 3'* ]] || fail "only item 1 lacks the field: $out"
+
+# Criteria names no criterion: from crit_id_cutoff, a Criteria: ID of a code gate Act on item that is no
+# criterion ID of analysis.md (a verify check, an unknown, a manual check) is refused in each mode.
+# cidrun <Criteria line of item 1> [first row time]: analysis.md has C1 and C5; item 2 has Criteria: C5.
+cidrun() {
+  good
+  printf '\n## Acceptance criteria\n\n- C1: the meter moves.\n- C5: the meter stops.\n' >> "$run/analysis.md"; names 'C1, C5'
+  printf '## Act on\n\n1. (warning, x) A fix.\n   Invariant: i.\n   Siblings: s.\n%s\n2. (warning, x) Another fix.\n   Invariant: i.\n   Siblings: s.\n   Criteria: C5\n\n## Fix check\n\n- 1.1 OK; %s\n- 1.2 OK; %s\n' "$1" "$NF" "$NF" > "$run/review-diff-1.md"
+  ROW_AT="${2:-2026-12-07T10:00}" row 2 'plan written'
+  ROW_AT=2026-12-07T11:00 row 4 'implement'; ROW_AT=2026-12-07T12:00 row 6 'code gate'
+}
+NOCRIT='review-diff-1.md: Act on item 1 has Criteria: V1, which is no criterion ID of analysis.md; name a criterion ID or none'
+cidrun '   Criteria: V1'
+refuse 'Criteria names no criterion: V1 in the mode with no variable' "$NOCRIT"
+CHECK_PLAN_AT_PHASE7=1 refuse 'Criteria names no criterion: V1 at phase 7' "$NOCRIT"
+CHECK_PLAN_CRITERIA_ITEMS=all refuse 'Criteria names no criterion: V1 with CRITERIA_ITEMS' "$NOCRIT"
+cidrun '   Criteria: C1'
+pass 'Criteria: C1 is a criterion ID of analysis.md'
+cidrun '   Criteria: C1, C5'
+pass 'Criteria: C1, C5 are criterion IDs of analysis.md'
+cidrun '   Criteria: C5(c) new case, C1'
+pass 'Criteria: C5(c), C1 with a note in parentheses'
+cidrun '   Criteria: C1, M4'
+refuse_only 'Criteria: C1, M4 names M4 and not C1' 'Criteria: M4, which is no criterion ID' 'Criteria: C1'
+cidrun '   Criteria: none'
+pass 'Criteria: none with the ID rule on'
+cidrun '   Criteria: V1' 2026-12-05T10:00
+pass 'Criteria: V1 in a run that started before crit_id_cutoff'
+
+# CHECK_PLAN_CRITERIA_ITEMS (words <round>.<item>, or all): the criterion change row of each Criteria: ID of
+# those items, as at the first phase 6 row. Item 1.1 has C1 and item 1.2 has C5 (cidrun).
+cidrun '   Criteria: C1'
+ROW_AT=2026-12-07T13:00 row 6 'criterion change C1: old a, new b'
+pass 'CRITERIA_ITEMS unset: item 1.2 has no row for C5 at the land check'
+NOROW5='review-diff-1.md: Act on item 2 has Criteria: C5, and no criterion change row for C5 follows the first phase 6 row'
+CHECK_PLAN_CRITERIA_ITEMS=all refuse_only 'CRITERIA_ITEMS=all: item 1.2 has no row for C5' "$NOROW5" 'criterion change row for C1'
+CHECK_PLAN_CRITERIA_ITEMS=1.2 refuse 'CRITERIA_ITEMS=1.2 while item 1.2 lacks its row' "$NOROW5"
+CHECK_PLAN_CRITERIA_ITEMS='1.1 1.2' refuse 'CRITERIA_ITEMS=1.1 1.2' "$NOROW5"
+CHECK_PLAN_CRITERIA_ITEMS=1.1 pass 'CRITERIA_ITEMS=1.1 while only item 1.2 lacks its row'
+CHECK_PLAN_CRITERIA_ITEMS=2.2 pass 'CRITERIA_ITEMS=2.2: round 2 has no file'
+cidrun '   Criteria: C1'
+ROW_AT=2026-12-07T13:00 row 6 'criterion change C5: old a, new b'
+CHECK_PLAN_CRITERIA_ITEMS=1.2 pass 'CRITERIA_ITEMS=1.2 while only item 1.1 lacks its row'
+CHECK_PLAN_CRITERIA_ITEMS=1.1 refuse 'CRITERIA_ITEMS=1.1 while item 1.1 lacks its row' 'review-diff-1.md: Act on item 1 has Criteria: C1, and no criterion change row for C1'
+ROW_AT=2026-12-07T13:05 row 6 'criterion change C1: old a, new b'
+CHECK_PLAN_CRITERIA_ITEMS=all pass 'CRITERIA_ITEMS=all with a row for each ID'
 
 # CHECK_PLAN_FIX_CHECK=1 (log-decision.sh, for a phase 6 row that reports a fix check) runs the Fix check
 # line rule of the code gate: a line for each Act on item, or for each item of CHECK_PLAN_FIX_ITEMS

@@ -41,6 +41,12 @@
 # started, next, after) follows `fix check`, its `of` part, a colon, or item words (`1.1 to 1.9`), and no
 # clause of the row (split at `;` and a sentence end) with `fix check` or an item has a result word (ok,
 # pass, holds, fails, corrected).
+# The same rows also run CHECK_PLAN_CRITERIA_ITEMS: each Criteria: ID of the items that the row checks needs a
+# criterion change row (all items for a close row; the items of a fix check row; the items of a gate-fix row). A gate-fix
+# row has no `verdict` and `act on <n>` in the clause of a fix verb (fix, fixed, committed) or at its start
+# (`code gate <r> act on <n>:`; gate_fix_items below). It counts at phase 4 or later once the run has a phase 6
+# row, so a relabel to phase 4 gets the check; when the last review-diff-<n>.md has a `## Fix check` heading, the
+# Fix check line of each such item is also needed.
 # A row of a run folder with a run.md that enters phase 5, 6, or 7 (the last row of decisions.tsv
 # has another phase, and the header row counts as none) also needs a passing
 # scripts/check-eval-keys.sh against origin/main: each evals.md key that the branch of the last
@@ -339,15 +345,81 @@ fix_check_report() {
     elif [[ "$d" == "fix check"* || "$d" == *"fix check of"* || "$d" =~ $gate_fix_form ]]; then echo report
     fi
 }
-fix_check="" fix_items="" fix_hint=""
-if [[ "$1" == 6 && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]]; then
-    case "$(fix_check_report "${file%/*}" "$2")" in
-        close) fix_check=1 ;;
-        report) fix_check=1 fix_items="$(fix_check_items "${file%/*}" "$2")" ;;
-    esac
+# gate_fix_items <run folder> <decision>: the <round>.<item> words of a gate-fix row, in one line, else nothing. A
+# gate-fix row has no `verdict`, and `act on <n>` in one of two forms: a fix verb (fix, fixed, committed) in its
+# clause (a clause ends at `:` or `;`), or the start `code gate <r> act on <n>:` or `gate <r> act on <n>:`. The round is
+# the number right after `code gate`, `gate`, or `round`; with none (`gate fix 1` is a fix count), each round that has
+# an Act on item <n>.
+gate_fix_items() {
+    local review round
+    for review in "$1"/review-diff-*.md; do
+        [[ "${review##*/}" =~ ^review-diff-([0-9]+)\.md$ ]] || continue
+        round=$((10#${BASH_REMATCH[1]}))
+        awk -v round="$round" '/^## / { act = ($0 ~ /^## Act on/); next } act && /^[0-9]+\. / { k = $0; sub(/\..*/, "", k); print round "." (k + 0) }' "$review"
+    done | DECISION="$2" awk '
+        { item[$0] = 1; split($0, p, "."); has[p[1] + 0] = 1 }
+        function name(r, n,  key) {
+            if (r != "") { key = (r + 0) "." (n + 0); if (key in item) named[key] = 1; return }
+            for (r in has) { key = r "." (n + 0); if (key in item) named[key] = 1 }
+        }
+        END {
+            d = tolower(ENVIRON["DECISION"])
+            if (d ~ /verdict/) exit
+            rnd = ""
+            if (match(d, /(^|[^a-z])(code gate|gate|round) +[0-9]+([^0-9.]|$)/)) {
+                rnd = substr(d, RSTART, RLENGTH); sub(/^[^0-9]*/, "", rnd); sub(/[^0-9].*$/, "", rnd)
+            }
+            if (match(d, /^(code )?gate +[0-9]+ +act on +[0-9]+:/)) {
+                s = substr(d, RSTART, RLENGTH); sub(/^[^0-9]*/, "", s); split(s, w, " ")
+                name(w[1], w[4] + 0)
+            }
+            nc = split(d, clause, /[:;]/)
+            for (i = 1; i <= nc; i++) {
+                if (clause[i] !~ /(^|[^a-z0-9])(fix|fixed|committed)([^a-z0-9]|$)/) continue
+                c = clause[i]
+                while (match(c, /(^|[^a-z0-9])act on +[0-9]+/)) {
+                    s = substr(c, RSTART, RLENGTH); c = substr(c, RSTART + RLENGTH); sub(/^[^0-9]*/, "", s)
+                    name(rnd, s + 0)
+                }
+            }
+            for (k in named) printf "%s ", k
+        }'
+}
+# diff_fix_checked <run folder>: true when the review-diff-<n>.md with the highest number has a ## Fix check heading.
+diff_fix_checked() {
+    local review last=0 last_review=""
+    for review in "$1"/review-diff-*.md; do
+        [[ "${review##*/}" =~ ^review-diff-([0-9]+)\.md$ ]] || continue
+        if ((10#${BASH_REMATCH[1]} > last)); then last=$((10#${BASH_REMATCH[1]})); last_review="$review"; fi
+    done
+    [[ -n "$last_review" ]] && grep -q '^## Fix check' "$last_review"
+}
+# A gate-fix row of phase 4 or later counts once the run has a phase 6 row (a phase 6 row always counts), so a
+# row that a phase 6 refusal sent to phase 4 gets the same check.
+gate_items=""
+if [[ "$1" =~ ^[4-9]$ && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] \
+    && { [[ "$1" == 6 ]] || awk -F'\t' '$2 == "6" { f = 1 } END { exit !f }' "$file"; }; then
+    gate_items="$(gate_fix_items "${file%/*}" "$2")"
+fi
+fix_check="" fix_items="" fix_hint="" crit_items=""
+if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]]; then
+    if [[ "$1" == 6 ]]; then
+        case "$(fix_check_report "${file%/*}" "$2")" in
+            close) fix_check=1 crit_items=all ;;
+            report) fix_check=1 fix_items="$(fix_check_items "${file%/*}" "$2")" crit_items="${fix_items:-all}" ;;
+        esac
+    fi
+    if [[ -n "$gate_items" ]]; then
+        [[ "$crit_items" == all ]] || crit_items="$crit_items$gate_items"
+        if diff_fix_checked "${file%/*}"; then
+            [[ -n "$fix_check" && -z "$fix_items" ]] || fix_items="$fix_items$gate_items"
+            fix_check=1
+        fi
+    fi
     [[ -z "$fix_check" ]] || fix_hint=' (a row that reports a fix check also needs the Fix check line of each item that it checks)'
-    if ! out="$(CHECK_PLAN_FIX_CHECK="$fix_check" CHECK_PLAN_FIX_ITEMS="$fix_items" "$plan_check" "${file%/*}" 2>&1)"; then
-        printf '%s\na phase 6 row needs a passing check-plan.sh: fix the review file or the plan, then log this row%s\n' "$out" "$fix_hint" >&2
+    [[ -z "$crit_items" ]] || fix_hint+=' (a gate-fix row, a fix check row, and a code gate close row need the criterion change row of each Criteria ID of their items: log it first)'
+    if ! out="$(CHECK_PLAN_FIX_CHECK="$fix_check" CHECK_PLAN_FIX_ITEMS="$fix_items" CHECK_PLAN_CRITERIA_ITEMS="$crit_items" "$plan_check" "${file%/*}" 2>&1)"; then
+        printf '%s\na phase 6 row, or a gate-fix row, needs a passing check-plan.sh: fix the review file or the plan, then log this row%s\n' "$out" "$fix_hint" >&2
         exit 2
     fi
 fi

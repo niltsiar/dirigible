@@ -9,6 +9,10 @@
 # (a Criteria: field for each plan gate change, and a criterion change row for each ID).
 # Check that a phase 4 row in the commit form (<slice> committed) is refused while a control that the Fix check of the
 # plan gate defers to that slice has no file, and that a row that is no commit row is not.
+# Check that a gate-fix row (a fix verb in the clause of `act on <n>`, or the start `code gate <r> act on <n>:`), a row that
+# reports a fix check, and a code gate close row are refused while a Criteria: ID of their Act on items has no criterion
+# change row, also for a phase 4 relabel once the run has a phase 6 row, and that a verdict row, a probe row, and a phase 4
+# row of a run with no phase 6 row are not.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
 # Check that a row that enters phase 5, 6, or 7 needs a graded eval key for each evals.md row that the branch adds or re-keys.
@@ -663,6 +667,81 @@ fc_accepted 'fix check of 1.1-1.1' fc-range 'fix check of 1.1-1.1: ok'
 fc_run fc-parts 2 "- 1.1 OK$FCL- 1.2 OK\n"
 fc_refused 'a line of 1.2 with no new failure part' fc-parts 'fix check of 1.2: ok' 'new failure:'
 fc_accepted 'fix check of 1.1 beside a bad line of 1.2' fc-parts 'fix check of 1.1: ok'
+
+# gate-fix row with no criterion change row: a row that fixes, checks, or closes an Act on item needs a criterion
+# change row (from the first phase 6 row on) for each Criteria: ID of that item. The rows are a gate-fix row (a fix
+# verb in the clause of `act on <n>`, or the start `code gate <r> act on <n>:`) of phase 4 or later once the run has a
+# phase 6 row, a row that reports a fix check, and a code gate close row.
+# gf_run <name> [no6]: round 1 with Act on items 1 (Criteria: C1), 2 (C5), and 3 (C4), a Fix check line for each, and
+# the phase 6 row of the verdict (none with no6). gf_crit <run> <ID>: a criterion change row, appended as a raw row.
+gf_run() {
+  local d="$tmp/$1" i ts
+  ts="$(date +%FT%R)"
+  mkdir "$d"
+  printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n\n## Acceptance criteria\n\n- C1: the meter moves.\n- C4: the meter fades.\n- C5: the meter stops.\n' > "$d/analysis.md"
+  printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: C1, C4, C5\n' > "$d/plan.md"
+  printf '## Act on\n\nNone.\n' > "$d/review-plan-1.md"
+  printf '%s\t2\tplan written\twhy\tevidence\tdone\n%s\t3\tplan gate closed\twhy\tevidence\tdone\n%s\t4\timplement\twhy\tevidence\tdone\n' "$ts" "$ts" "$ts" > "$d/decisions.tsv"
+  [[ "${2:-}" == no6 ]] || printf '%s\t6\tcode gate round 1 verdict: 3 Act on items\twhy\tevidence\tdone\n' "$ts" >> "$d/decisions.tsv"
+  {
+    printf '# V\n\n## Act on\n\n'
+    i=0
+    for id in C1 C5 C4; do
+      i=$((i + 1)); printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: %s.\n' "$i" "$i" "$id"
+    done
+    printf '\n## Fix check\n\n%b' "- 1.1 OK$FCL- 1.2 OK$FCL- 1.3 OK$FCL"
+  } > "$d/review-diff-1.md"
+}
+gf_crit() { printf '%s\t6\tcriterion change %s: old a, new b\twhy\tevidence\tdone\n' "$(date +%FT%R)" "$2" >> "$tmp/$1/decisions.tsv"; }
+gf_refused() { # <name> <run> <phase> <decision> <the ID the refusal names> [<an ID it must not name>]
+  local before err code
+  before="$(shasum -a 256 "$tmp/$2/decisions.tsv")"
+  err="$("$log" "$tmp/$2" "$3" "$4" 'why. Reverse: say so.' evidence done 2>&1)"
+  code=$?
+  [[ $code -eq 2 && "$err" == *"has Criteria: $5, and no criterion change row for $5"* && ( -z "${6:-}" || "$err" != *"criterion change row for $6"* ) ]] || fail "gf: $1: exit $code: $err"
+  [[ "$(shasum -a 256 "$tmp/$2/decisions.tsv")" == "$before" ]] || fail "gf: $1: the refused row changed decisions.tsv"
+}
+gf_accepted() { # <name> <run> <phase> <decision>
+  local rows err
+  rows="$(wc -l < "$tmp/$2/decisions.tsv")"
+  err="$("$log" "$tmp/$2" "$3" "$4" 'why. Reverse: say so.' evidence done 2>&1)" || fail "gf: $1: exit $?: $err"
+  [[ "$(wc -l < "$tmp/$2/decisions.tsv")" -eq $((rows + 1)) ]] || fail "gf: $1: no row appended"
+}
+gf_run gf
+gf_refused 'the thirtieth gate-fix row (the start form)' gf 6 'code gate 1 Act on 1: grade.py prints the unasked line' C1 C5
+gf_refused 'the same row logged as phase 4 (a relabel)' gf 4 'code gate 1 Act on 1: grade.py prints the unasked line' C1 C5
+gf_refused 'fix Act on 2 committed' gf 6 'fix Act on 2 committed 5fc2690aa: the meter stops' C5 C1
+gf_refused 'Code gate 1 Act on 3 fixed' gf 6 'Code gate 1 Act on 3 fixed: the meter fades' C4 C1
+gf_refused 'gate fix 1 (Act on 1)' gf 6 'gate fix 1 (Act on 1) fc963dac0: the meter moves' C1 C5
+gf_refused 'gate 1 Act on 2 (the start form without code)' gf 6 'gate 1 Act on 2: the meter stops' C5 C1
+gf_refused 'a fix check row of item 1.2' gf 6 'fix check of 1.2: holds' C5 C1
+gf_refused 'a code gate close row' gf 6 'code gate closed after round 1 and the fix check: the fixes hold' C1
+gf_accepted 'a verdict row with Act on items and no number' gf 6 'code gate round 1 verdict: 9 Act on items'
+gf_accepted 'a probe row with Act on 3 and no fix verb' gf 6 'Quit Now probe of Act on 3: the window closes'
+gf_accepted 'a judged row that names Act on items and no fix verb' gf 6 'code gate 1 judged: Act on 1 and 2 valid, Act on 3 refuted'
+gf_crit gf C5
+gf_accepted 'fix Act on 2 committed after the row of C5' gf 6 'fix Act on 2 committed 5fc2690aa: the meter stops'
+gf_refused 'fix Act on 1 committed while only item 1.1 lacks its row' gf 6 'fix Act on 1 committed 5fc2690aa: the meter moves' C1 C5
+gf_accepted 'the fix check row of item 1.2 after the row of C5' gf 6 'fix check of 1.2: holds'
+gf_refused 'a close row while C1 and C4 have no row' gf 6 'code gate closed after round 1 and the fix check: the fixes hold' C1
+gf_crit gf C1; gf_crit gf C4
+gf_accepted 'the thirtieth gate-fix row after the rows of C1, C4, and C5' gf 6 'code gate 1 Act on 1: grade.py prints the unasked line'
+gf_accepted 'the phase 4 relabel after the rows' gf 4 'code gate 1 Act on 1: grade.py prints the unasked line'
+gf_accepted 'a code gate close row after the rows' gf 6 'code gate closed after round 1 and the fix check: the fixes hold'
+# A run with no phase 6 row has no code gate yet: its phase 4 row gets no criterion row check.
+gf_run gf-no6 no6
+gf_accepted 'fix Act on 1 committed at phase 4 in a run with no phase 6 row' gf-no6 4 'fix Act on 1 committed: the meter moves'
+# A gate-fix row also needs the Fix check line of its item once the round file has a Fix check heading.
+gf_run gf-fix
+sed -i '' '/^- 1.2 OK/d' "$tmp/gf-fix/review-diff-1.md"
+gf_crit gf-fix C1; gf_crit gf-fix C5; gf_crit gf-fix C4
+err="$("$log" "$tmp/gf-fix" 6 'fix Act on 2 committed 5fc2690aa: the meter stops' 'why. Reverse: say so.' evidence done 2>&1)"
+[[ $? -eq 2 && "$err" == *'no ## Fix check line for the Act on item(s) 1.2'* ]] || fail "gf: a gate-fix row of item 1.2 with no Fix check line: $err"
+gf_accepted 'a gate-fix row of item 1.1, which has its Fix check line' gf-fix 6 'fix Act on 1 committed 5fc2690aa: the meter moves'
+gf_run gf-nofc
+sed -i '' '/^## Fix check/,$d' "$tmp/gf-nofc/review-diff-1.md"
+gf_crit gf-nofc C5
+gf_accepted 'a gate-fix row of item 1.2 with no Fix check heading yet' gf-nofc 6 'fix Act on 2 committed 5fc2690aa: the meter stops'
 
 # The first phase 4 row copies analysis.md to analysis-gate.md when that file is absent and the run
 # has no phase 4 row. After that, a criterion line of analysis.md that differs from the copy, or

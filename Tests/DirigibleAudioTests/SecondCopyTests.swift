@@ -316,9 +316,10 @@ struct SecondCopyTests {
         var clock = DeviceClock()
         input.play(run(&clock, 1))
         await input.wait()
-        // The folder exists before the lock and `session.xml`; `Capture/` comes after both.
-        await until("the copy package was not made") {
-            FileManager.default.fileExists(atPath: package.appending(path: "Capture").path)
+        // The first copy segment opens after the make returns, so the open meets the lock that the
+        // package keeps, not the lock that the make holds until it returns.
+        await until("the copy segment did not open") {
+            FileManager.default.fileExists(atPath: package.appending(path: "Capture/take1-1-1.caf").path)
         }
         await #expect(throws: StudioError.locked) { _ = try await Studio.open(package) }
         try await studio.stopRecording()

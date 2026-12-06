@@ -63,8 +63,8 @@ extension AppDelegate {
         key?.timelineView?.resendDrag()
     }
 
-    /// The one writer of the grid preference: View > Grid and its Shift-G key. It never writes the
-    /// snap preference. Each window places its lines, then a drag takes the new state at once.
+    /// The one writer of the grid preference: View > Grid, its Shift-G key, and the toolbar item. It
+    /// never writes the snap preference. Each window places its lines, then a drag takes the new state at once.
     func toggleGrid() {
         toggleGrid(event: NSApp.currentEvent, in: NSApp.keyWindow)
     }

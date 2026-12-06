@@ -1679,9 +1679,10 @@ printf '2026-12-03T10:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisi
 pass 'an over-limit group in a run that started before agents_cutoff'
 run="$saved_run"
 
-# plan step with a bare hook test: from bare_test_cutoff, a plan.md step span that starts with bash
-# <path>.test.sh (git-guardrails.sh blocks it outside .scratchpads/) is refused. The refused lines are
-# the four steps of the upkeep-thirtieth plan-0 and a span after NAME=value words.
+# plan step with a bare hook test: from bare_test_cutoff, a span of a plan.md step line that starts with
+# a shell word and <path>.test.sh (git-guardrails.sh blocks it outside .scratchpads/) is refused. The refused
+# lines are the four steps of the upkeep-thirtieth plan-0, a span after NAME=value words, and the forms of
+# code gate 1 item 3.
 # bare <line> [first row time]: the good folder with the line in slice S1.
 bare() { good; gadd S1 "$1"; [[ -z "${2:-}" ]] || ROW_AT="$2" row 2 'plan written'; }
 BARE='is a bare bash run of a hook test'
@@ -1693,12 +1694,27 @@ for line in '- First test (red): Run `bash scripts/evals-for.test.sh > <run>/log
   bare "$line"
   refuse "plan step with a bare hook test: $line" "$BARE"
 done
+# A step line has a step head or a context word next to a span, and each span on it counts.
+bare '- Tests: `scripts/a.sh` and `bash scripts/x.test.sh` pass.'
+refuse 'plan step with a bare hook test: the second span of a list' "\`bash scripts/x.test.sh\` $BARE"
+bare '- Check: `bash scripts/x.test.sh`.'
+refuse 'plan step with a bare hook test: a Check line with no context word' "\`bash scripts/x.test.sh\` $BARE"
+bare '- Red: `bash -e scripts/x.test.sh`.'
+refuse 'plan step with a bare hook test: a Red line with a shell flag' "\`bash -e scripts/x.test.sh\` $BARE"
+bare '- First test: `/bin/sh scripts/x.test.sh`.'
+refuse 'plan step with a bare hook test: a First test line with a shell path' "\`/bin/sh scripts/x.test.sh\` $BARE"
+bare '- Green: `bash scripts/a.test.sh` and `zsh scripts/b.test.sh`.'
+refuse 'plan step with a bare hook test: the first span of two' "\`bash scripts/a.test.sh\` $BARE"
+refuse 'plan step with a bare hook test: the second span of two' "\`zsh scripts/b.test.sh\` $BARE"
 bare '- Green: `bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1` exits 0.' 2026-12-07T10:00
 refuse 'plan step with a bare hook test: the message names the line and the test-hooks form' "plan.md line 9: \`bash scripts/evals-for.test.sh > <run>/logs/s1-green.log 2>&1\` $BARE"
 refuse 'plan step with a bare hook test: the test-hooks form of the message' "scripts/with-lock.sh make test-hooks HOOK_TESTS='scripts/evals-for.test.sh'"
+refuse 'plan step with a bare hook test: the message names the routes of a case input' 'a case input passes on a - Inputs: line'
 for line in "- Green: Run \`scripts/with-lock.sh make test-hooks HOOK_TESTS='scripts/evals-for.test.sh' > <log>\`." \
   '- Probe: Run `bash .scratchpads/x/a.test.sh > log`.' '- Inputs: Call it for `bash scripts/land.test.sh`, `make test-hooks`.' \
-  '- Never run `bash scripts/check-plan.test.sh > <log>`.' '- Red: Run `bash <path>.test.sh > <log>`.'; do
+  '- Never run `bash scripts/check-plan.test.sh > <log>`.' '- Red: Run `bash <path>.test.sh > <log>`.' \
+  '- Check: `scripts/a.sh` passes, not `bash scripts/x.test.sh`.' '- Check: `bash -n scripts/x.test.sh`.' \
+  '- Inputs: Run it for `bash scripts/land.test.sh > <log>`.'; do
   bare "$line"
   pass "plan step with a bare hook test, near input: $line"
 done

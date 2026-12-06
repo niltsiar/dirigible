@@ -985,7 +985,7 @@ At the first start the pop-up shows **Off**. To stop the copies, choose **Off**.
 
 For each take, Dirigible makes a package in the folder. Its name is the name of the session, the word "take", and the number of the take, for example "Show take 1.dirigible". If the folder has a package with that name, Dirigible adds a number: "Show take 1 2.dirigible", up to 99. The package holds the armed tracks and the audio of the take, and no clip. Dirigible does not finalize it: it writes the audio as it records.
 
-The package is locked while the second copy writes to it. Dirigible does not open it during the take. After **Transport > Stop**, the session finishes first, and the take is on its tracks. The second copy can need more time. The package stays locked until the last write of the copy ends. If the copy has not ended 10 seconds after Stop, the take counts as incomplete. A copy that ends later with no fault counts as complete.
+The package is locked while the second copy writes to it. Dirigible does not open it during the take. After **Transport > Stop**, the session finishes first, and the take is on its tracks. The second copy can need more time. The package stays locked until the last write of the copy ends. If the copy has not ended 10 seconds after Stop, the take counts as incomplete. A copy that ends later with no fault counts as complete. If you quit while the copy still writes, Dirigible asks. **Wait** keeps the quit pending until the copy ends. **Quit Now** quits at once, and the copy stays incomplete.
 
 The take goes on when the second copy has a fault. During the take, a banner shows **The second copy stopped (...). The take goes on.** The text in the parentheses is the cause:
 

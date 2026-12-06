@@ -1147,11 +1147,11 @@
 "secondCopy.choose" = "Choose Folder\U2026";
 "secondCopy.help" = "Each take is also copied to the chosen folder while you record.";
 "secondCopy.help.off" = "Choose a folder on another disk to keep a copy of each take.";
-"secondCopy.help.missing" = "Takes aren't copied until the disk of this folder is back.";
+"secondCopy.help.missing" = "Takes aren't copied until this folder is available again or you choose it again.";
 "secondCopy.folder.missing" = "%@ (not available)";
 "secondCopy.stopped" = "The second copy stopped.";
 "secondCopy.incomplete" = "The second copy of take %lld isn't complete.";
-"secondCopy.step.connect" = "Connect the disk of the second-copy folder.";
+"secondCopy.step.connect" = "Connect the disk of the second-copy folder, or choose the folder again in Settings.";
 "secondCopy.step.free" = "Free space on the second-copy disk.";
 "secondCopy.step.check" = "Check the second-copy disk in Disk Utility.";
 "secondCopy.step.faster" = "Choose a folder on a faster disk in Settings.";

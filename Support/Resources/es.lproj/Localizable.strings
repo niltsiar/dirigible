@@ -1147,11 +1147,11 @@
 "secondCopy.choose" = "Elegir carpeta\U2026";
 "secondCopy.help" = "Cada toma se copia también en la carpeta elegida mientras grabas.";
 "secondCopy.help.off" = "Elige una carpeta en otro disco para guardar una copia de cada toma.";
-"secondCopy.help.missing" = "Las tomas no se copian hasta que vuelva el disco de esta carpeta.";
+"secondCopy.help.missing" = "Las tomas no se copian hasta que esta carpeta vuelva a estar disponible o la elijas de nuevo.";
 "secondCopy.folder.missing" = "%@ (no disponible)";
 "secondCopy.stopped" = "La segunda copia se detuvo.";
 "secondCopy.incomplete" = "La segunda copia de la toma %lld está incompleta.";
-"secondCopy.step.connect" = "Conecta el disco de la carpeta de la segunda copia.";
+"secondCopy.step.connect" = "Conecta el disco de la carpeta de la segunda copia o elige la carpeta de nuevo en Ajustes.";
 "secondCopy.step.free" = "Libera espacio en el disco de la segunda copia.";
 "secondCopy.step.check" = "Revisa el disco de la segunda copia en Utilidad de Discos.";
 "secondCopy.step.faster" = "Elige en Ajustes una carpeta en un disco más rápido.";

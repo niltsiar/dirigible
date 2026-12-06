@@ -148,7 +148,8 @@ import os
             #expect(state == .missing(gone))
             #expect(state.itemTitle == "Backup Disk (not available)")
             #expect(state.help == .secondCopyHelpMissing)
-            #expect(state.help.text == "Takes aren't copied until the disk of this folder is back.")
+            #expect(
+                state.help.text == "Takes aren't copied until this folder is available again or you choose it again.")
             #expect(state.showsHelp)
         }
         #expect(defaults.string(forKey: AppDelegate.secondCopyKey) == gone.path)

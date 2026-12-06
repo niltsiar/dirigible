@@ -1147,11 +1147,11 @@
 "secondCopy.choose" = "Escolher pasta\U2026";
 "secondCopy.help" = "Cada tomada também é copiada para a pasta escolhida durante a gravação.";
 "secondCopy.help.off" = "Escolha uma pasta em outro disco para guardar uma cópia de cada tomada.";
-"secondCopy.help.missing" = "As tomadas não são copiadas até o disco desta pasta voltar.";
+"secondCopy.help.missing" = "As tomadas não são copiadas até esta pasta ficar disponível de novo ou você escolher a pasta de novo.";
 "secondCopy.folder.missing" = "%@ (indisponível)";
 "secondCopy.stopped" = "A segunda cópia parou.";
 "secondCopy.incomplete" = "A segunda cópia da tomada %lld está incompleta.";
-"secondCopy.step.connect" = "Conecte o disco da pasta da segunda cópia.";
+"secondCopy.step.connect" = "Conecte o disco da pasta da segunda cópia ou escolha a pasta de novo nos Ajustes.";
 "secondCopy.step.free" = "Libere espaço no disco da segunda cópia.";
 "secondCopy.step.check" = "Verifique o disco da segunda cópia no Utilitário de Disco.";
 "secondCopy.step.faster" = "Escolha nos Ajustes uma pasta em um disco mais rápido.";

@@ -495,6 +495,32 @@ pass 'a run with two Lands lines whose last line is set done' "$tmp/run"
 lands_repo '# Run\n\n- Branch: feat/x\n- Lands: F35\n- Lands: F77\n'; set_done F35; commit
 refuse 'a run with two Lands lines whose last line keeps its state' 'run.md lands F77, but features.md keeps its state Release 4' "$tmp/run"
 
+# A land that names an F-ID does not set a release to Status: closed: the end steps of release-cycle.md come after
+# the last product land. release_repo <Lands value> <Status at the base> <Status on the branch>: a docs run
+# whose branch sets the Status line of Release 8 in releases.md.
+release_repo() {
+  lands_repo "# Run\n\n- Branch: docs/x\n- Lands: $1\n"; rm "$tmp/r/Sources/A.swift"
+  g switch -q main; mkdir -p "$tmp/r/docs/requirements"
+  printf '## Release 8: x\n\nStatus: %s\n\nGoal: g\n' "$2" > "$tmp/r/docs/requirements/releases.md"
+  g add -A && g commit -q -m releases; g switch -q -C docs/x
+  printf '## Release 8: x\n\nStatus: %s\n\nGoal: g\n' "$3" > "$tmp/r/docs/requirements/releases.md"
+  [[ "$1" == none ]] || set_done "$1"
+  commit
+}
+release_repo F35 open closed
+refuse 'release closed by a product land' 'closes a release in a land that names an F-ID' "$tmp/run"
+refuse 'release closed by a product land names the end steps' 'end steps of docs/workflow/release-cycle.md' "$tmp/run"
+release_repo 'F35, F89' open closed; set_done F35; set_done F89; commit
+refuse 'release closed by a land of two F-IDs' 'run.md lands F35, F89 and the branch closes a release' "$tmp/run"
+release_repo none open closed
+pass 'release closed by a land with Lands: none' "$tmp/run"
+release_repo F35 open open
+pass 'a product land that leaves the release open' "$tmp/run"
+release_repo F35 closed closed
+pass 'a product land that keeps a closed release closed' "$tmp/run"
+release_repo F35 closed open
+pass 'a product land that reopens a release' "$tmp/run"
+
 # A new run number of a done state is 1 + the highest run number of that release at the base, and all
 # new parts of one land share it. A part of the base is not new. A base with no features.md has no number.
 # runs_repo: main holds F01 done in Release 4 run 1, F35 and F77 at Release 4, and F89 at Release 5.

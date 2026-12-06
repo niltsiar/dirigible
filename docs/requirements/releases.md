@@ -242,7 +242,7 @@ Goal: export stems, organize the work with presets, templates, favorites, and bi
 
 ## Release 8: precise timeline edits
 
-Status: open
+Status: closed
 
 Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time.
 

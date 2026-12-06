@@ -18,13 +18,21 @@ extension SecondCopyTests {
         hold.hold()
     }
 
-    /// With a stop limit of 3 s and the copy held, the stop returns with the session take
-    /// finalized, the copy wait ends at the deadline with `unfinished`, and the copy stays locked;
-    /// after the copy ends, the outcome is `complete` and the open succeeds.
+    /// Moves the clock of the copy wait past the deadline of the last stop. A test that calls it
+    /// sets a stop limit of 1 h: the session writer finish of a loaded suite has no wall-clock
+    /// deadline to miss.
+    func passTheStopDeadline(_ studio: Studio) {
+        let limit = studio.environment.stopLimit
+        studio.environment.secondCopyNow = { .now + limit }
+    }
+
+    /// With the copy held, the stop returns with the session take finalized, the copy wait ends at
+    /// the stop deadline with `unfinished`, and the copy stays locked; after the copy ends, the
+    /// outcome is `complete` and the open succeeds.
     @Test func aBlockedCopyDoesNotHoldTheStop() async throws {
         let hal = TestHAL([duo])
         let studio = try await studio(hal, copyFolder: copies)
-        studio.environment.stopLimit = .seconds(3)
+        studio.environment.stopLimit = .seconds(3600)
         let hold = CopyHold()
         defer { hold.gate.open() }
         try await holdAtTheStop(studio, hal, hold)
@@ -33,6 +41,7 @@ extension SecondCopyTests {
         #expect(takeClips(studio.session) == ["t1 take1-1-1 0 48000", "t2 take1-2-1 0 48000"])
         #expect(studio.lastTake?.secondCopy == nil)
         let wait = try #require(studio.secondCopyWait)
+        passTheStopDeadline(studio)
         await wait.value
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
         await #expect(throws: StudioError.locked) { _ = try await Studio.open(package) }
@@ -98,11 +107,12 @@ extension SecondCopyTests {
         let log = startLog(in: logs)
         let hal = TestHAL([duo])
         let studio = try await studio(hal, copyFolder: copies, log: log)
-        studio.environment.stopLimit = .seconds(3)
+        studio.environment.stopLimit = .seconds(3600)
         let hold = CopyHold()
         defer { hold.gate.open() }
         try await holdAtTheStop(studio, hal, hold)
         try await studio.stopRecording()
+        passTheStopDeadline(studio)
         await studio.secondCopyWait?.value
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
 
@@ -137,12 +147,13 @@ extension SecondCopyTests {
     @Test func theOutcomeCountsTheFinishedReports() async throws {
         let hal = TestHAL([duo])
         let studio = try await studio(hal, copyFolder: copies)
-        studio.environment.stopLimit = .seconds(3)
+        studio.environment.stopLimit = .seconds(3600)
         let hold = CopyHold()
         defer { hold.gate.open() }
         try await holdAtTheStop(studio, hal, hold)
         try await studio.stopRecording()
         studio.apply(.secondCopy(uid: "duo", .finished), generation: studio.generation)
+        passTheStopDeadline(studio)
         await studio.secondCopyWait?.value
 
         #expect(studio.lastTake?.secondCopy == .complete(package))

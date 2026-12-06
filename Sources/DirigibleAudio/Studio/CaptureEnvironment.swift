@@ -33,6 +33,9 @@ struct CaptureEnvironment: Sendable {
     var secondCopyGate: (@Sendable () -> Void)?
     /// Tests only: an errno for a make step of the copy package, by step name.
     var secondCopyFault: (@Sendable (String) -> Int32?)?
+    /// The clock that the copy wait compares with the stop deadline. Tests move it past the
+    /// deadline, so the session writers keep a long `stopLimit`.
+    var secondCopyNow: @Sendable () -> ContinuousClock.Instant = { .now }
     /// The autosave write of a session into the package that the lock holds. Returns the package
     /// path that it wrote. Called off the main actor. It is async, so a test holds a write with an
     /// async wait and blocks no thread of the concurrency pool.

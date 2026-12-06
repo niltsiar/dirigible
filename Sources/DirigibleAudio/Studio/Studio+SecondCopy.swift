@@ -161,8 +161,9 @@ extension Studio {
             } else {
                 copy.finished = copy.writers.values.count { $0.finished }
             }
-            guard copy.finished < copy.writers.count, ContinuousClock.now < deadline else { break }
-            do { try await Task.sleep(for: min(.milliseconds(10), deadline - .now)) } catch { break }
+            let now = environment.secondCopyNow()
+            guard copy.finished < copy.writers.count, now < deadline else { break }
+            do { try await Task.sleep(for: min(.milliseconds(10), deadline - now)) } catch { break }
         }
         let (outcome, cause): (String, SecondCopyCause?) =
             switch copy.outcome {

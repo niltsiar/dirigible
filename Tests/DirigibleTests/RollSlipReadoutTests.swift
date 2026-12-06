@@ -43,6 +43,23 @@ import Testing
         }
     }
 
+    /// C10: the readout of a move or a flag drag is the time of the toolbar, in each language. Control: a text
+    /// with the frame count, or with a comma in the ms, fails.
+    @Test func thePositionReadoutIsTheToolbarTime() {
+        for language in ["en", "es"] {
+            func text(_ frames: Int, rate: Int = 48_000) -> String {
+                ReadoutLayer.text(.position(Frames(frames)), rate: rate, locale: Locale(identifier: language)) { _ in
+                    ""
+                }
+            }
+            #expect(text(96_000) == "0:00:02.000", "\(language)")
+            #expect(text(0) == "0:00:00.000", "\(language)")
+            #expect(text(48_000 * 3_661 + 24_000) == "1:01:01.500", "\(language)")
+            #expect(text(44_100 * 7, rate: 44_100) == "0:00:07.000", "\(language)")
+            #expect(text(47) == "0:00:00.000", "the digits are cut, not rounded")
+        }
+    }
+
     /// C28: the readout layer shows during a drag of `standaloneLanes` and hides at the mouse-up.
     @Test func theReadoutLeavesWithTheDrag() async throws {
         let (model, studio) = try await timelineModel(

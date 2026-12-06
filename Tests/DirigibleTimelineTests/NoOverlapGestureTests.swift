@@ -141,7 +141,7 @@ struct NoOverlapGestureTests {
         let guides = shown.map(\.0)
         let readouts = shown.map(\.1)
         #expect(guides == [192_000, 48_000, nil], "the edge of b that touches c, then a; no mark when free")
-        #expect(readouts == [.stopped, .stopped, nil])
+        #expect(readouts == [.stopped, .stopped, .position(100_000)], "the stop text, then the start of b")
     }
 
     /// Control: a stop effect at each clamped event gives a second effect at 192000.
@@ -172,7 +172,7 @@ struct NoOverlapGestureTests {
         let free = g.gesture.readout
         _ = g.drag(120_000 + 48_001)
         let stopped = g.gesture.readout
-        #expect(free == nil)
+        #expect(free == .position(144_000), "the start of b, the clip under the pointer")
         #expect(stopped == .stopped)
         let result = try #require(g.committed(g.up(120_000 + 48_001)))
         let places = ["a", "b", "c"].map { g.start(ClipID($0), in: result.session) }

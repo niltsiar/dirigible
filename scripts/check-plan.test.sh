@@ -29,6 +29,8 @@
 # base to head (span mode: a phase 4 row) is refused; that a grader with no such text, a run that started before
 # counts_cutoff, and a call with no mode are not run; and that a grader runs no shell, no program of --pre or
 # --hostname-bin, and no path outside the run tree and the run folder.
+# Check that CHECK_PLAN_COMMITTED (the slices of a phase 4 commit row) with CHECK_PLAN_AT_PHASE4=1 refuses a deferred
+# control of those slices whose file is missing, and no other control.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -784,6 +786,33 @@ ctl ' control: probes/p1/c1.log 3 of 3'; : > "$run/probes/p1/c1.log"
 pass 'form (a) with a file and 3 of 3'
 ctl ' control: logs/c1.log after S2'
 pass 'form (b) with a slice heading and no file yet'
+
+# deferred control of a committed slice: with CHECK_PLAN_COMMITTED (the slice IDs of a phase 4 row that
+# marks slices committed), the control of each Fix check line of those slices, and of no other slice,
+# needs its file. cm_run <files in logs/>: three lines, with controls after S1, S2, and S10.
+cm_run() {
+  local f
+  closed; row 3 'criterion change C1 (plan gate 1 item 1): old a, new b'
+  awk '/^## Gates/ { print "### S10 ten\n\n- Check: `targets: check-docs`.\n" } { print }' "$run/plan.md" > "$tmp/plan.new" && mv "$tmp/plan.new" "$run/plan.md"
+  round 1 $'1. (warning, x) A fix.\n   Invariant: i. Siblings: s.\n2. (warning, x) B fix.\n   Invariant: i. Siblings: s.\n3. (warning, x) C fix.\n   Invariant: i. Siblings: s.' \
+    $'\n## Fix check\n\n- 1.1 OK; '"$NF"$' control: logs/c1.log after S1\n- 1.2 OK; '"$NF"$' control: logs/c2.log after S2\n- 1.3 OK; '"$NF"$' control: logs/c10.log after S10\n'
+  mkdir -p "$run/logs"
+  for f in "$@"; do : > "$run/logs/$f"; done
+}
+cm_run c1.log c10.log
+CHECK_PLAN_COMMITTED=S2 refuse_only 'S2 committed while the S2 control file is missing' 'logs/c2.log' 'logs/c1.log'
+CHECK_PLAN_COMMITTED=S2 refuse 'the refusal tells the lead what to run and log' 'log the commit row of S2'
+CHECK_PLAN_COMMITTED=S2 refuse 'the refusal names the Fix check line' 'the Fix check line for 1.2 defers its control to logs/c2.log'
+CHECK_PLAN_COMMITTED='S1 S2' refuse_only 'S1 and S2 committed with only the S2 file missing' 'logs/c2.log' 'logs/c1.log'
+CHECK_PLAN_COMMITTED=S1 pass 'S1 committed while only the S2 file is missing'
+CHECK_PLAN_COMMITTED=S9 pass 'a committed slice that no Fix check line names'
+pass 'a missing S2 control file with no CHECK_PLAN_COMMITTED (a phase 4 row that is no commit row)'
+cm_run c1.log c2.log
+CHECK_PLAN_COMMITTED=S10 refuse_only 'S10 committed with only the S10 file missing' 'logs/c10.log' 'logs/c1.log'
+CHECK_PLAN_COMMITTED='S1 S2' pass 'S1 and S2 committed with both files present'
+cm_run c10.log c2.log
+CHECK_PLAN_COMMITTED=S10 pass 'S10 committed while only the S1 file is missing'
+CHECK_PLAN_COMMITTED=S1 refuse_only 'S1 committed with the S1 file missing and the S10 file present' 'logs/c1.log' 'logs/c10.log'
 
 # A Plan gate changes item as the trigger: the lock-yield shape has a criterion change row with no
 # (plan gate <r> item <i>) name, so only its Plan gate changes item names the gate item.

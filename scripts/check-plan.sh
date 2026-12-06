@@ -37,6 +37,9 @@
 #   (lead-judgment.md, Fix check). A run whose first decisions.tsv row is older than the rule needs none.
 #   From fixline_cutoff, each `- <round>.<item>` line there has the parts that lead-judgment.md, Fix check
 #   names, and each deferred control of the last review-plan-<n>.md has its file in the run folder.
+# - With CHECK_PLAN_AT_PHASE4=1 and CHECK_PLAN_COMMITTED=<slice IDs> (log-decision.sh sets it for a phase 4 row
+#   in the commit form, <slice> committed), each deferred control `control: <file> after <slice>` of the last
+#   review-plan-<n>.md, for those slices only, has its file in the run folder.
 # - With CHECK_PLAN_FIX_CHECK=1 (log-decision.sh sets it for a phase 6 row that reports a fix check),
 #   the same Fix check line and parts rule runs, with the same cutoffs, but not the deferred control
 #   files and not the quote rule below. CHECK_PLAN_FIX_ITEMS (words <round>.<item>, separated by
@@ -324,6 +327,7 @@ function named(file, p,  g, j, c) {
 # of each line, and the control of each item that a criterion change row or a Plan gate changes item names.
 # parts (code gate): the new failure part of each line, of the items of CHECK_PLAN_FIX_ITEMS when it is set.
 # files (phase 7): the file of each deferred control.
+# committed (a phase 4 commit row): the file of each deferred control after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
     local kind="$1" mode="$2" files="" last_file="" last=0 file n msg
     for file in "$run"/review-"$kind"-*.md; do
@@ -333,7 +337,7 @@ fix_lines() {
         ((n > last)) && { last=$n; last_file="$file"; }
     done
     ((last)) || return 0
-    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" '
+    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" '
         function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
         # nf_ok(line): the text after "new failure:" is not empty, and "none" has ": <reason>" after it.
         function nf_ok(line,  i, t) {
@@ -356,7 +360,7 @@ fix_lines() {
         }
         # form(c): "a" for "<path> <result>", "b" for "<path> after <slice>", else "". Sets cpath.
         function form(c,  n, t) {
-            n = split(c, t, /[[:space:]]+/); cpath = t[1]
+            n = split(c, t, /[[:space:]]+/); cpath = t[1]; cslice = t[3]
             if (cpath !~ /^(logs|probes)\/[^[:space:]]+$/ || cpath ~ /(^|\/)\.\.(\/|$)/) return ""
             if (n == 3 && t[2] == "after") return (t[3] in slice) ? "b" : ""
             if (n == 3 && t[2] == "exit" && t[3] ~ /^[0-9]+$/) return "a"
@@ -436,10 +440,12 @@ fix_lines() {
             }
             nonly = split(ENVIRON["FIX_ITEMS"], O, " ")
             for (i = 1; i <= nonly; i++) only[O[i]] = 1
+            ncom = split(ENVIRON["FIX_COMMITTED"], C, " ")
+            for (i = 1; i <= ncom; i++) com[C[i]] = 1
             for (i = 1; i <= nl; i++) {
                 key = lkey[i]
                 if (mode == "parts" && nonly && !(key in only)) continue
-                if (mode != "files" && !nf_ok(ltext[i]))
+                if (mode != "files" && mode != "committed" && !nf_ok(ltext[i]))
                     print lastname ": the Fix check line for " key " has no valid new failure: part; write new failure: <what the fix can break>, or new failure: none: <reason> (lead-judgment.md, Fix check)"
                 c = ctl(ltext[i]); f = form(c)
                 if (mode == "lines" && (key in need) && f == "")
@@ -448,6 +454,8 @@ fix_lines() {
                     print lastname ": the Fix check line for " key " has control: " cpath ", and that file is not in the run folder; run the control and save its log there"
                 else if (mode == "files" && f == "b" && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the slice and save the log there, then log this row"
+                else if (mode == "committed" && f == "b" && (cslice in com) && !exists(cpath))
+                    print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the control, save its log there, then log the commit row of " cslice
             }
         }')
 }
@@ -1275,6 +1283,7 @@ else
         fi
         if ((acts)) && [[ -z "$start" || ! "$start" < "$fixline_cutoff" ]] && grep -q '^## Fix check' "$last_file"; then
             fix_lines plan lines
+            [[ -z "${CHECK_PLAN_COMMITTED:-}" ]] || fix_lines plan committed
         fi
     fi
     # 2026-10-14, the commit that added the number rule: a run with an older plan gate passed without it.

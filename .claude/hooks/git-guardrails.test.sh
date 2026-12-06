@@ -3020,9 +3020,9 @@ done
 # tells the agent to run it is refused. Code form: a shell word and <path>.test.sh with no placeholder.
 # Sentence form: .test.sh and "directly with bash" on one line. A negation word earlier in the clause of
 # the match, "is blocked" or "blocks" in that clause, or a line that names with-lock.sh make test-hooks, passes.
-for text in $'Fix agent.\nBuild lock: none\nRun bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
+for text in $'Fix agent.\nBuild lock: none\nRun bash scripts/a.test.sh > logs/x.log 2>&1.' \
   'Plan agent. Build lock: none. Running a .test.sh file directly with bash needs no lock.' \
-  $'Build lock: none\nRun no swift. Run the tests directly: `bash scripts/check-plan.test.sh`.' \
+  $'Build lock: none\nRun no swift. Run the tests directly: `bash scripts/a.test.sh`.' \
   $'Build lock: none\n- Steps: bash test files with no lock (`bash scripts/a.test.sh`), make lint.' \
   $'Build lock: none\nRun \'bash scripts/a.test.sh\' now.'; do
   expect_brief block Agent prompt "$text"
@@ -3034,7 +3034,7 @@ grep -qF 'run a hook test with bare bash (bash scripts/a.test.sh)' "$tmp/agent-e
 grep -qF 'A mention passes with a placeholder path' "$tmp/agent-err" ||
   { echo "FAIL: agent-guard: the bare hook test form message gives no route for a mention: $(cat "$tmp/agent-err")"; failures=$((failures + 1)); }
 # bare hook test form with no Build lock: none line, and the shell words of the git-guardrails.sh block set.
-for text in 'Run bash scripts/check-plan.test.sh > logs/x.log 2>&1.' \
+for text in 'Run bash scripts/a.test.sh > logs/x.log 2>&1.' \
   '1. Red: run `bash scripts/verify-copy.test.sh > <run>/logs/s1-red.log 2>&1`, and confirm it exits nonzero.' \
   'Checks: `bash scripts/check-changed.test.sh` (exit 0), `make check-docs` (exit 0).' \
   '`make check-docs` and `bash scripts/bench.test.sh` take no lock if the script header says so.' \
@@ -3050,7 +3050,7 @@ done
 for text in $'Build lock: none\nno bare `bash <x>.test.sh` (a hook blocks it)' \
   $'Build lock: none\nRun bash .scratchpads/runs/x/probes/a.test.sh.' \
   $'Build lock: none\nDo not run a .test.sh file directly with bash.' \
-  $'Build lock: none\nRun no `swift`, no `make`, no `bash scripts/check-plan.test.sh`.' \
+  $'Build lock: none\nRun no `swift`, no `make`, no `bash scripts/a.test.sh`.' \
   $'Build lock: none\nNever run \'bash scripts/a.test.sh\'.'; do
   expect_brief allow Agent prompt "$text"
 done

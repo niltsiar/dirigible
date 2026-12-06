@@ -9,10 +9,10 @@
 # (a Criteria: field for each plan gate change, and a criterion change row for each ID).
 # Check that a phase 4 row in the commit form (<slice> committed) is refused while a control that the Fix check of the
 # plan gate defers to that slice has no file, and that a row that is no commit row is not.
-# Check that a gate-fix row (a fix verb in the clause of `act on <n>`, or the start `code gate <r> act on <n>:`), a row that
-# reports a fix check, and a code gate close row are refused while a Criteria: ID of their Act on items has no criterion
-# change row, also for a phase 4 relabel once the run has a phase 6 row, and that a verdict row, a probe row, and a phase 4
-# row of a run with no phase 6 row are not.
+# Check that a gate-fix row (each item form of gate_fix_items in log-decision.sh), a row that reports a fix check, and a
+# code gate close row are refused while a Criteria: ID of their Act on items has no criterion change row, also for a
+# phase 4 relabel once the run has a phase 6 row, and that a verdict row, a probe row, a negated fix clause, a fix count,
+# and a phase 4 row of a run with no phase 6 row are not.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
 # Check that a row that enters phase 5, 6, or 7 needs a graded eval key for each evals.md row that the branch adds or re-keys.
@@ -669,9 +669,8 @@ fc_refused 'a line of 1.2 with no new failure part' fc-parts 'fix check of 1.2: 
 fc_accepted 'fix check of 1.1 beside a bad line of 1.2' fc-parts 'fix check of 1.1: ok'
 
 # gate-fix row with no criterion change row: a row that fixes, checks, or closes an Act on item needs a criterion
-# change row (from the first phase 6 row on) for each Criteria: ID of that item. The rows are a gate-fix row (a fix
-# verb in the clause of `act on <n>`, or the start `code gate <r> act on <n>:`) of phase 4 or later once the run has a
-# phase 6 row, a row that reports a fix check, and a code gate close row.
+# change row (from the first phase 6 row on) for each Criteria: ID of that item. The rows are a gate-fix row of phase 4
+# or later once the run has a phase 6 row, a row that reports a fix check, and a code gate close row.
 # gf_run <name> [no6]: round 1 with Act on items 1 (Criteria: C1), 2 (C5), and 3 (C4), a Fix check line for each, and
 # the phase 6 row of the verdict (none with no6). gf_crit <run> <ID>: a criterion change row, appended as a raw row.
 gf_run() {
@@ -742,6 +741,28 @@ gf_run gf-nofc
 sed -i '' '/^## Fix check/,$d' "$tmp/gf-nofc/review-diff-1.md"
 gf_crit gf-nofc C5
 gf_accepted 'a gate-fix row of item 1.2 with no Fix check heading yet' gf-nofc 6 'fix Act on 2 committed 5fc2690aa: the meter stops'
+# The item forms of a gate-fix row: act on <r>.<n>, a list joined by `,` or `and`, a range with `-` or `to`, gate fix
+# item(s) <n>, gate fix <r>.<n>, and the start form with `round`, a comma, or a parenthesis. A clause with `not` or
+# `nothing` before its fix verb names no item; gate fix <n> is a fix count.
+gf_run gf-forms
+gf_refused 'Act on 1.2 is item 1.2' gf-forms 6 'Act on 1.2 fixed: the meter stops' C5 C1
+gf_refused 'gate fix item 2' gf-forms 6 'gate fix item 2 committed as 5fc2690aa: the meter stops' C5 C1
+gf_refused 'gate fix 1.3' gf-forms 6 'Code gate fix 1.3: the meter fades' C4 C1
+gf_refused 'the start form with round and a comma' gf-forms 6 'Code gate round 1, Act on 3: the meter fades' C4 C1
+gf_refused 'the start form with a commit in parentheses' gf-forms 6 'Code gate 1 Act on 3 (commit 93a6e65): the meter fades' C4 C1
+gf_accepted 'Act on 2 not fixed' gf-forms 6 'Act on 2 not fixed: the build lock held'
+gf_accepted 'nothing to fix for Act on 2' gf-forms 6 'nothing to fix for Act on 2, the test holds'
+gf_accepted 'a start form whose next clause says not fixed' gf-forms 6 'code gate 1 Act on 2: not fixed, the build lock held'
+gf_accepted 'gate fix 3 is a fix count' gf-forms 6 'L1 gate fix 3 commit 7894699c: the take feed restarts'
+gf_crit gf-forms C1
+gf_refused 'act on 1 and 2' gf-forms 6 'Act on 1 and 2 fixed: the meter moves and stops' C5 C1
+gf_refused 'gate fix items 1 and 2' gf-forms 6 'Gate fix items 1 and 2 committed as 5fc2690aa' C5 C1
+gf_crit gf-forms C5
+gf_refused 'act on 2, 3' gf-forms 6 'fix Act on 2, 3 committed: the meter stops and fades' C4 C5
+gf_refused 'act on 1-3' gf-forms 6 'Act on 1-3 fixed: the meter' C4 C1
+gf_refused 'gate fix 1.1 to 1.3' gf-forms 6 'Gate fix 1.1 to 1.3 in one commit' C4 C5
+gf_crit gf-forms C4
+gf_accepted 'act on 1-3 after the rows of C1, C4, and C5' gf-forms 6 'Act on 1-3 fixed: the meter'
 
 # The first phase 4 row copies analysis.md to analysis-gate.md when that file is absent and the run
 # has no phase 4 row. After that, a criterion line of analysis.md that differs from the copy, or

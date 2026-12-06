@@ -20,7 +20,10 @@
 # change, and a criterion change row for each of its IDs, while such a row can still come before
 # Phase 4. The plan gate must be closed: a review-plan-<n>.md file, and a phase 3 row after the
 # last phase 2 row. For a run that starts after the cutoff in check-plan.sh, the Fix check of the last
-# review-plan-<n>.md also has its lines (lead-judgment.md, Fix check). A phase 3 row that closes the
+# review-plan-<n>.md also has its lines (lead-judgment.md, Fix check). A phase 4 row in the commit form
+# (`S2 committed: <hash>`, `S1 and S2 committed`; the rule is in commit_slices below) also needs, in the run
+# folder, the file of each control that the Fix check defers to those slices (`control: <file> after <slice>`).
+# A phase 3 row that closes the
 # plan gate (its decision starts with `plan gate closed` or another close form, such as `plan gate
 # round 2 closed` or `close the plan gate`) of a run with a plan.md runs the same check,
 # with that row counted as the phase 3 row. So does each phase 3 row, whatever its words, once the
@@ -206,9 +209,41 @@ if [[ "$(lower "$2 $3")" =~ $claim ]]; then
 fi
 
 plan_check="$(cd "$(dirname "$0")/../../../.." && pwd)/scripts/check-plan.sh"
-# A phase 4 row: the plan gate is closed, so plan.md must pass check-plan.sh now.
+# commit_slices <plan.md> <decision>: the slice IDs of a decision in the commit form, space separated, else nothing.
+# The form: the start, an optional `slice` or `slices` word, one or more IDs of `###` headings of the plan joined
+# by `,`, `and`, or `+` (an ID ends at a character that is not a letter, a digit, or `-`), then up to 40
+# characters with no `:` or `;`, then the word `committed`. `not` up to three words before `committed`, or
+# `uncommitted`, is no commit row (the not_closed form).
+commit_slices() {
+    DECISION="$2" awk -v plan="$1" '
+        BEGIN {
+            while ((getline l < plan) > 0) {
+                if (l ~ /^## /) { ins = (l ~ /^## Slices([[:space:]].*)?$/); continue }
+                if (ins && l ~ /^### /) { split(l, w, " "); id = w[2]; gsub(/`/, "", id); sub(/:$/, "", id); slice[id] = 1 }
+            }
+            rest = ENVIRON["DECISION"]
+            if (match(rest, /^[Ss]lices? +/)) rest = substr(rest, RLENGTH + 1)
+            n = 0
+            while (match(rest, /^[A-Za-z0-9-]+/) && (substr(rest, 1, RLENGTH) in slice)) {
+                ids[++n] = substr(rest, 1, RLENGTH); rest = substr(rest, RLENGTH + 1)
+                if (!match(rest, /^( *[,+] *| *, *and +| +and +)/)) break
+                joined = substr(rest, RLENGTH + 1)
+                if (!match(joined, /^[A-Za-z0-9-]+/) || !(substr(joined, 1, RLENGTH) in slice)) break
+                rest = joined
+            }
+            if (!n) exit
+            low = tolower(rest)
+            if (!match(low, /(^|[^a-z0-9])committed([^a-z0-9]|$)/)) exit
+            before = substr(low, 1, RSTART - 1 + (substr(low, RSTART, 1) !~ /[a-z0-9]/))
+            if (length(before) > 40 || before ~ /[:;]/) exit
+            if (before ~ /(^|[^a-z])not( [a-z]+)?( [a-z]+)?( [a-z]+)? *$/) exit
+            for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? " " : ""), ids[i]
+        }'
+}
+# A phase 4 row: the plan gate is closed, so plan.md must pass check-plan.sh now. A row in the commit form
+# also needs the file of each control that the Fix check defers to its slices.
 if [[ "$1" == 4 && -f "${file%/*}/plan.md" ]] && ! [[ "$(lower "$2")" == "criterion change"* && -f "${file%/*}/analysis-gate.md" ]]; then
-    if ! out="$(CHECK_PLAN_AT_PHASE4=1 "$plan_check" "${file%/*}" 2>&1)"; then
+    if ! out="$(CHECK_PLAN_AT_PHASE4=1 CHECK_PLAN_COMMITTED="$(commit_slices "${file%/*}/plan.md" "$2")" "$plan_check" "${file%/*}" 2>&1)"; then
         printf '%s\na phase 4 row needs a passing check-plan.sh: fix plan.md, log the rows above, or add the Fix check lines, then log this row\n' "$out" >&2
         exit 2
     fi

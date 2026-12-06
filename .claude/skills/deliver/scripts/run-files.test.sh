@@ -7,6 +7,8 @@
 # the last row for that ID (criteria-logged.tsv), and the words old and new. Check
 # that the first phase 4 row of a run folder with a plan.md needs a passing scripts/check-plan.sh
 # (a Criteria: field for each plan gate change, and a criterion change row for each ID).
+# Check that a phase 4 row in the commit form (<slice> committed) is refused while a control that the Fix check of the
+# plan gate defers to that slice has no file, and that a row that is no commit row is not.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
 # Check that a row that enters phase 5, 6, or 7 needs a graded eval key for each evals.md row that the branch adds or re-keys.
@@ -516,6 +518,56 @@ printf '# V\n\n## Consider\n\n- a nit\n' > "$tmp/p7-none/review-diff-2.md"
 "$log" "$tmp/p7-none" 7 'criterion 1 verified' why evidence done || fail "p7: a run with no Act on item exits $?"
 p7_run p7-old 2026-10-01T10:00
 "$log" "$tmp/p7-old" 7 'criterion 1 verified' why evidence done || fail "p7: a run older than the rule exits $?"
+
+# slice commit row with no control log: a phase 4 row in the commit form (slice IDs of the plan, then
+# `committed`) is refused while a Fix check line of the last review-plan-<n>.md defers its control to
+# logs/<file> after one of those slices and the file is missing. A row that is no commit row is not.
+sc="$tmp/sc"
+mkdir -p "$sc/logs"
+printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$sc/analysis.md"
+printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1: one\n\n- Check: x\n\n### S2: two\n\n- Check: x\n\n### S10: ten\n\n- Check: x\n' > "$sc/plan.md"
+{
+  printf '# V\n\n## Act on\n\n'
+  for i in 1 2 3; do printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x.\n' "$i" "$i"; done
+  printf '\n## Fix check\n\n- 1.1 OK; new failure: none: x; control: logs/c1.log after S1\n- 1.2 OK; new failure: none: x; control: logs/c2.log after S2\n- 1.3 OK; new failure: none: x; control: logs/c10.log after S10\n'
+} > "$sc/review-plan-1.md"
+: > "$sc/decisions.tsv"
+"$log" "$sc" 2 'plan written' why evidence done || fail "sc: the phase 2 row exits $?"
+"$log" "$sc" 3 'plan gate closed' why evidence done || fail "sc: the phase 3 row exits $?"
+sc_files() { rm -f "$sc"/logs/*; local f; for f in "$@"; do : > "$sc/logs/$f"; done; }
+sc_refused() { # <name> <decision> <the file the refusal names> [<a file it must not name>]
+  local before err code
+  before="$(shasum -a 256 "$sc/decisions.tsv")"
+  err="$("$log" "$sc" 4 "$2" why evidence done 2>&1)"
+  code=$?
+  [[ $code -eq 2 ]] || fail "sc: $1: expected exit 2, got $code: $err"
+  [[ "$err" == *"$3"* && "$err" == *'log the commit row of'* ]] || fail "sc: $1: the refusal does not name $3 and the commit row: $err"
+  [[ -z "${4:-}" || "$err" != *"$4"* ]] || fail "sc: $1: the refusal names $4: $err"
+  [[ "$(shasum -a 256 "$sc/decisions.tsv")" == "$before" ]] || fail "sc: $1: the refused row changed decisions.tsv"
+}
+sc_passes() { # <name> <decision>
+  local err
+  err="$("$log" "$sc" 4 "$2" why evidence done 2>&1)" || fail "sc: $1: expected exit 0, got $?: $err"
+}
+sc_files
+sc_refused 'S2 committed with no control file' 'S2 committed: c0f13b0e0 feat(capture): x' logs/c2.log logs/c1.log
+sc_refused 'the slice word before the ID' 'slice S2 committed' logs/c2.log
+sc_files c1.log c10.log
+sc_refused 'S1 and S2 committed with only the S2 file missing' 'S1 and S2 committed: c0f13b0e0 x' logs/c2.log logs/c1.log
+sc_refused 'S1, S2 committed with only the S2 file missing' 'slices S1, S2 committed' logs/c2.log
+sc_refused 'S1, and S2 committed with only the S2 file missing' 'S1, and S2 committed: x' logs/c2.log
+sc_refused 'S1 + S2 committed with only the S2 file missing' 'S1 + S2 committed: x' logs/c2.log
+sc_passes 'S1 committed while only the S2 file is missing' 'S1 committed: c0f13b0e0 x'
+sc_passes 'a row that says S2 not committed' 'S2 not committed: build lock held'
+sc_passes 'a row that says S2 uncommitted' 'S2 uncommitted: build lock held'
+sc_passes 'a plan change row of S2' 'plan change S2: new test name'
+sc_passes 'a colon before committed' 'S2: the agent committed the test'
+sc_files c1.log c2.log
+sc_refused 'S10 committed with only the S10 file missing' 'S10 committed: c0f13b0e0 x' logs/c10.log logs/c1.log
+sc_files c10.log c2.log
+sc_passes 'S10 committed while only the S1 file is missing' 'S10 committed: c0f13b0e0 x'
+sc_files c1.log c2.log c10.log
+sc_passes 'S2 committed after its control file exists' 'S2 committed: c0f13b0e0 x'
 
 # A phase 6 row that reports a fix check needs a line in the ## Fix check of the last review-diff-<n>.md
 # for each Act on item that the row checks: a close row checks each item, another row checks the

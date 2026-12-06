@@ -115,12 +115,14 @@
 #   `###` heading is dropped, and the `## Slices` heading may have a suffix. With no Slices column the
 #   rule reads each `- Check:` line of the plan. A run whose first decisions.tsv row is older than the rule is not checked.
 # - A step of plan.md is no bare bash run of a hook test, which git-guardrails.sh blocks outside
-#   .scratchpads/. A step is a backticked span that starts with `bash <path>.test.sh` (NAME=value words
-#   may come first), with a path that has no < or > and is not under .scratchpads/, when the span holds
-#   a >, the word before the span is run, runs, or Run (a colon may follow), or the word after it is
-#   fails, exits, passes, or with. A span passes when no, not, or never comes before it in its clause (a
-#   clause starts after ". ", ;, :, ,, (, or ), or at the line start). A run whose first decisions.tsv
-#   row is older than bare_test_cutoff is not checked.
+#   .scratchpads/. A step line starts with `- Check:`, `- Red:`, `- Green:`, or `- First test:` (a
+#   parenthesis may come before the colon), or has a span that holds a > and is a step, a span after run,
+#   runs, or Run (a colon may follow), or a span before fails, fail, exits, exit, passes, pass, or with. A
+#   `- Inputs:` line is data. Each backticked span of a step line that starts with a shell word of the
+#   code form of agent-guard.sh (the same regex) and <path>.test.sh (NAME=value words may come first), with
+#   a path that has no < or > and is not under .scratchpads/, is a step. A span passes when no, not, or
+#   never comes before it in its clause (a clause starts after ". ", ;, :, ,, (, or ), or at the line
+#   start). A run whose first decisions.tsv row is older than bare_test_cutoff is not checked.
 # - A round file review-plan-<n>.md or review-diff-<n>.md has no `## ` heading that starts with an
 #   item ID (`## G1:`, `## R2 (`, `## 3.`), also next to `## Act on`, and no `## Fix check` without
 #   a `## Act on` heading: each finding is a numbered item under `## Act on` or another verdict
@@ -780,19 +782,27 @@ else
                 pre = tolower(pre); gsub(/\. |[;:,()]/, "\n", pre); sub(/.*\n/, "", pre)
                 return pre ~ /(^|[^a-z])(no|not|never)([^a-z]|$)/
             }
+            # bare(span): span is a run of a hook test in the shell form of agent-guard.sh, after NAME=value
+            # words. It sets path.
+            function bare(s) {
+                while (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", s)) {}
+                if (!match(s, /^([^ \t`"\047]*\/)?(ba|z|da)?sh([ \t]+-[A-Za-z]+)*[ \t]+[^ \t`"\047]*\.test\.sh/)) return 0
+                s = substr(s, 1, RLENGTH); path = s; sub(/^.*[ \t]/, "", path)
+                return s !~ /[ \t]-[A-Za-z]*n/ && path !~ /[<>]/ && path !~ /(^|\/)\.scratchpads\//
+            }
+            /^[[:space:]]*- Inputs:/ { next }
             {
-                n = split($0, part, "`"); pre = part[1]
+                n = split($0, part, "`")
+                step = $0 ~ /^[[:space:]]*- (Check|Red|Green|First test)( \([^)]*\))?:/
+                for (i = 2; i < n && !step; i += 2)
+                    step = (index(part[i], ">") && bare(part[i])) || part[i - 1] ~ /(^|[^A-Za-z0-9_])(run|runs|Run)[ \t]*:?[ \t]*$/ ||
+                        part[i + 1] ~ /^[ \t]*(fails|fail|exits|exit|passes|pass|with)([^A-Za-z0-9_]|$)/
+                if (!step) next
+                pre = part[1]
                 for (i = 2; i < n; i += 2) {
-                    span = part[i]; post = part[i + 1]; s = span
-                    while (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", s)) {}
-                    if (s ~ /^bash[ \t]+[^ \t]+\.test\.sh([ \t]|$)/) {
-                        path = s; sub(/^bash[ \t]+/, "", path); sub(/[ \t].*/, "", path)
-                        if (path !~ /[<>]/ && !index(path, ".scratchpads/") && !negated(pre) &&
-                            (index(span, ">") || pre ~ /(^|[^A-Za-z0-9_])(run|runs|Run)[ \t]*:?[ \t]*$/ ||
-                             post ~ /^[ \t]*(fails|exits|passes|with)([^A-Za-z0-9_]|$)/))
-                            print "plan.md line " NR ": `" span "` is a bare bash run of a hook test, which git-guardrails.sh blocks outside .scratchpads/; write the step as scripts/with-lock.sh make test-hooks HOOK_TESTS='\''" path "'\''"
-                    }
-                    pre = pre "`" span "`" post
+                    if (bare(part[i]) && !negated(pre))
+                        print "plan.md line " NR ": `" part[i] "` is a bare bash run of a hook test, which git-guardrails.sh blocks outside .scratchpads/; write the step as scripts/with-lock.sh make test-hooks HOOK_TESTS='\''" path "'\''; a case input passes on a - Inputs: line, with a placeholder path (bash <path>.test.sh), or with no, not, or never before it in its clause"
+                    pre = pre "`" part[i] "`" part[i + 1]
                 }
             }' "$run/plan.md")
     fi

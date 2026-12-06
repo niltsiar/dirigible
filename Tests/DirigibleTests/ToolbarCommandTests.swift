@@ -16,7 +16,7 @@ struct ToolbarMenuTests {
         .addTrack: "⌥⌘N", .monitor: "⇧⌘M", .stop: "⌘.", .play: "key.space", .record: "⌘R", .start: "↖",
         .end: "↘", .split: "⌘B", .cut: "⌘X", .copy: "⌘C", .paste: "⌘V", .delete: "⌫", .zoomOut: "⌘-",
         .zoomIn: "⌘+", .zoomToSession: "⌘0", .export: "⌘E", .inspector: "⌥⌘I", .snap: "N", .preRoll: "P",
-        .index: "⇧⌘2",
+        .index: "⇧⌘2", .grid: "⇧G",
     ]
 
     /// A5: each item but the time display and the speed pop-up (a pop-up of picks, decision 0052)
@@ -93,15 +93,20 @@ struct ToolbarMenuTests {
     }
 
     /// A5: for each item but the time display and the pasteboard items, a toolbar click and its
-    /// menu path reach the same leaf of the window with the same argument.
+    /// menu path reach the same leaf of the window with the same argument. Only the Grid click
+    /// changes the grid preference, and it leaves Monitor as it was.
     @Test func theToolbarAndTheMenuReachTheSameLeaf() async throws {
         let (model, studio, window, chrome) = try await open()
         studio.environment.microphoneAccess = { .denied }
         let pasteboard: Set<ToolbarItemID> = [.time, .speed, .cut, .copy, .paste, .delete]
+        #expect(ToolbarItemID.allCases.contains(.grid))
         for id in ToolbarItemID.allCases where !pasteboard.contains(id) {
             let command = try #require(id.command)
             model.leafCalls = []
+            let (grid, monitoring) = (app.showsGrid, model.monitoring)
             try await click(id, chrome)
+            #expect((app.showsGrid != grid) == (id == .grid), "\(id) click: grid \(grid) to \(app.showsGrid)")
+            if id == .grid { #expect(model.monitoring == monitoring, "the Grid click toggled Monitor") }
             let toolbar = model.leafCalls ?? []
             model.leafCalls = []
             switch command {
@@ -109,7 +114,7 @@ struct ToolbarMenuTests {
             case .transport(let command): app.transport(command, event: nil, in: window)
             case .recordPreRoll: app.recordPreRoll(event: nil, in: window)
             case .addTrack, .record, .stop, .toggleMonitor, .toggleInspector, .toggleIndex, .toggleSnap,
-                .toggleSidebar:
+                .toggleGrid, .toggleSidebar:
                 app.key?.run(command)
             }
             let menu = model.leafCalls ?? []
@@ -231,7 +236,7 @@ struct ToolbarMenuTests {
                 == Set(ToolbarItemID.allCases.map(\.rawValue) + ["NSToolbarSpaceItem", "NSToolbarFlexibleSpaceItem"]))
         #expect(
             allowed.subtracting(defaults) == [
-                "edit.cut", "edit.copy", "edit.paste", "transport.end", "transport.pre.roll",
+                "edit.cut", "edit.copy", "edit.paste", "transport.end", "transport.pre.roll", "view.grid",
             ])
 
         let tables = (en: try stringsTable("en"), es: try stringsTable("es"))

@@ -32,6 +32,8 @@ enum ToolbarItemID: String, CaseIterable {
     case speed = "transport.speed"
     /// Record with Pre-roll (decision 0070): in Customize Toolbar only, not in the default set.
     case preRoll = "transport.pre.roll"
+    /// View > Grid: in Customize Toolbar only, not in the default set.
+    case grid = "view.grid"
 
     static let toolbar = NSToolbar.Identifier("dirigible.session")
 
@@ -73,6 +75,7 @@ enum ToolbarItemID: String, CaseIterable {
         case .inspector: "sidebar.trailing"
         case .index: "sidebar.leading"
         case .snap: "arrow.right.and.line.vertical.and.arrow.left"
+        case .grid: "squareshape.split.3x3"
         }
     }
 
@@ -85,12 +88,13 @@ enum ToolbarItemID: String, CaseIterable {
         case .monitor, .export:
             NSToolbarItem.VisibilityPriority(rawValue: NSToolbarItem.VisibilityPriority.standard.rawValue + 500)
         case .addTrack, .start, .end, .index: .standard
-        case .split, .cut, .copy, .paste, .delete, .zoomOut, .zoomIn, .zoomToSession, .snap, .speed, .preRoll: .low
+        case .split, .cut, .copy, .paste, .delete, .zoomOut, .zoomIn, .zoomToSession, .snap, .speed, .preRoll, .grid:
+            .low
         }
     }
 
     /// A push-on-push-off button: its on state is a shape, not only a color.
-    var isToggle: Bool { [.record, .monitor, .play, .inspector, .snap, .index].contains(self) }
+    var isToggle: Bool { [.record, .monitor, .play, .inspector, .snap, .index, .grid].contains(self) }
 
     /// The command of the item. Nil only for the time display and the speed pop-up, whose picks
     /// run `SessionWindow.speed(.set(_))`: a new item with no command does not compile (F16).
@@ -117,6 +121,7 @@ enum ToolbarItemID: String, CaseIterable {
         case .inspector: .toggleInspector
         case .index: .toggleSidebar
         case .snap: .toggleSnap
+        case .grid: .toggleGrid
         }
     }
 
@@ -145,6 +150,7 @@ enum ToolbarItemID: String, CaseIterable {
         case .inspector: .toolbarInspector
         case .index: .toolbarSidebar
         case .snap: .menuViewSnap
+        case .grid: .menuViewGrid
         }
     }
 }
@@ -154,7 +160,7 @@ enum ToolbarItemID: String, CaseIterable {
 enum WindowCommand: Hashable {
     case timeline(TimelineCommand)
     case transport(TransportCommand)
-    case addTrack, record, recordPreRoll, stop, toggleMonitor, toggleInspector, toggleIndex, toggleSnap
+    case addTrack, record, recordPreRoll, stop, toggleMonitor, toggleInspector, toggleIndex, toggleSnap, toggleGrid
     /// The Sidebar item: it shows the leading pane at its last segment, or hides it (C19).
     case toggleSidebar
 
@@ -179,6 +185,7 @@ enum WindowCommand: Hashable {
         // No menu item: the label, and the key that shows the pane at Index.
         case .toggleSidebar: return (.toolbarSidebar, MenuKeys.showIndex)
         case .toggleSnap: return (.menuViewSnap, MenuKeys.snap)
+        case .toggleGrid: return (.menuViewGrid, MenuKeys.grid)
         }
     }
 
@@ -258,7 +265,7 @@ struct ChromeState: Equatable {
         if recording || playing { enabled.insert(.stop) }
         if model.canMonitor { enabled.insert(.monitor) }
         // A zoom changes no session data, so it runs during a take, as the View menu and the gestures.
-        enabled.formUnion([.zoomOut, .zoomIn, .zoomToSession, .snap, .inspector, .index])
+        enabled.formUnion([.zoomOut, .zoomIn, .zoomToSession, .snap, .grid, .inspector, .index])
         if model.canEdit {
             enabled.formUnion([.addTrack, .play, .start, .end, .split, .cut, .copy, .paste, .delete])
             if studio.canChangeSpeed { enabled.insert(.speed) }
@@ -270,6 +277,7 @@ struct ChromeState: Equatable {
         if model.showsInspector { on.insert(.inspector) }
         if model.leadingPane.shown { on.insert(.index) }
         if model.snaps { on.insert(.snap) }
+        if model.showsGrid { on.insert(.grid) }
         // During a take the take start and the disk watch give the time left; before it, the
         // idle read of the armed tracks with a route.
         let left = recording ? studio.recordTimeLeft : model.armedWithRoute.isEmpty ? nil : model.idleRecordTimeLeft

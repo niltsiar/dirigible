@@ -403,7 +403,7 @@ When you drag a clip, the edge of a clip, a selection, or a marker or chapter fl
 - A clip that is narrower than 12 points on the screen is not a target. At the zoom of the whole session, zoom in to snap to the clip edges.
 - A ripple trim (Option-drag of an edge) does not snap.
 - A drag in the time area of the time ruler never snaps to the playhead, because the press moves the playhead to the start of the drag. A flag drag on the ruler does not move the playhead, so a flag snaps to the playhead. A range drag in a track does not snap to the playhead when it starts at the playhead. These drags still snap to clip edges and to markers.
-- If you changed the toolbar before, choose **View > Customize Toolbar...** and drag **Snap** to the toolbar.
+- If you changed the toolbar before, choose **View > Customize Toolbar...** and drag **Snap** to the toolbar. For a **Grid** button, choose **View > Customize Toolbar...** and drag **Grid** to the toolbar. The button is on while the grid shows, and a click on it does the same as **View > Grid**.
 
 ### Remove a mistake and close the gap
 

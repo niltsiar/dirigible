@@ -45,12 +45,13 @@
 #   git-guardrails.sh reads only a background call of the lead, and long_words of
 #   scripts/lock-words.sh does not list agent-tasks.sh.
 # - A brief that tells the agent to run a hook test with bare bash is refused, because git-guardrails.sh
-#   blocks bash <path>.test.sh outside .scratchpads/. Code form: the brief has a Build lock: none line
-#   and names bash <path>.test.sh (after a start or a character that is no letter, digit, _, ., /, or -)
-#   with a path that has no < or > and is not under .scratchpads/. Sentence form: a line names .test.sh
-#   and the words directly with bash. A match passes when no, not, or never comes before it in its
-#   clause (a clause starts after ". ", ;, :, ,, (, or ), or at the line start), and a line that names
-#   with-lock.sh make test-hooks passes.
+#   blocks bash <path>.test.sh outside .scratchpads/. Code form: the brief names a shell word of the
+#   git-guardrails.sh block set (sh, bash, zsh, or dash, with an optional path and flags other than -n;
+#   after a start or a character that is no letter, digit, _, ., /, or -) and then <path>.test.sh with a
+#   path that has no < or > and is not under .scratchpads/. Sentence form: a line names .test.sh and the
+#   words directly with bash. A match passes when no, not, or never comes before it in its clause, or
+#   when is blocked or blocks is in its clause (a clause starts after ". ", ;, :, ,, (, or ), or at the
+#   line start, and ends at the next of them), and a line that names with-lock.sh make test-hooks passes.
 # - A delegate_task whose target providerInstanceId or model equals the name of a line of
 #   dirigible-provider-limits in the git common dir is refused while now is before the reset of that
 #   line. A line is <name><TAB><reset UTC, YYYY-MM-DDTHH:MM>, and scripts/provider-limit.sh writes
@@ -227,29 +228,30 @@ if grep -qE "$lock_re" <<< "$steps" && [[ -z "$lock_none" ]]; then
     exit 2
   fi
 fi
-# Prints the first bare hook test form of the brief (header bullet). negated(line, pos): a no, not, or never
-# in the clause of line before pos.
-bare="$(awk -v lock="$lock_none" '
-  function negated(line, pos,  pre) {
+# Prints the first bare hook test form of the brief (header bullet). mention(line, pos, len): a no, not, or
+# never before the text at pos in its clause, or is blocked or blocks in that clause.
+bare="$(awk '
+  function mention(line, pos, len,  pre, post, i) {
     pre = tolower(substr(line, 1, pos - 1)); gsub(/\. |[;:,()]/, "\n", pre); sub(/.*\n/, "", pre)
-    return pre ~ /(^|[^a-z])(no|not|never)([^a-z]|$)/
+    post = tolower(substr(line, pos + len)); gsub(/\. |[;:,()]/, "\n", post)
+    if ((i = index(post, "\n"))) post = substr(post, 1, i - 1)
+    return pre ~ /(^|[^a-z])(no|not|never)([^a-z]|$)/ || (pre " " post) ~ /(^|[^a-z])(is blocked|blocks)([^a-z]|$)/
   }
   index($0, "with-lock.sh make test-hooks") { next }
   {
     p = index($0, "directly with bash")
-    if (p && index($0, ".test.sh") && !negated($0, p)) { print "directly with bash"; exit }
-    if (!lock) next
+    if (p && index($0, ".test.sh") && !mention($0, p, 18)) { print "directly with bash"; exit }
     rest = $0; off = 0
-    while (match(rest, /(^|[^A-Za-z0-9_.\/-])bash +[^ \t`"\047]*\.test\.sh/)) {
+    while (match(rest, /(^|[^A-Za-z0-9_.\/-])([^ \t`"\047]*\/)?(ba|z|da)?sh([ \t]+-[A-Za-z]+)*[ \t]+[^ \t`"\047]*\.test\.sh/)) {
       m = substr(rest, RSTART, RLENGTH); s = off + RSTART
-      if (m !~ /^bash/) { m = substr(m, 2); s++ }
-      path = m; sub(/^bash +/, "", path)
-      if (path !~ /[<>]/ && path !~ /(^|\/)\.scratchpads\// && !negated($0, s)) { print m; exit }
+      if (substr(m, 1, 1) !~ /[A-Za-z0-9_.\/-]/) { m = substr(m, 2); s++ }
+      path = m; sub(/^.*[ \t]/, "", path)
+      if (m !~ /[ \t]-[A-Za-z]*n/ && path !~ /[<>]/ && path !~ /(^|\/)\.scratchpads\// && !mention($0, s, length(m))) { print m; exit }
       off += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH)
     }
   }' <<< "$text")"
 if [[ -n "$bare" ]]; then
-  echo "BLOCKED by .claude/hooks/agent-guard.sh: the brief tells the agent to run a hook test with bare bash ($bare). git-guardrails.sh blocks a bare .test.sh run outside .scratchpads/. Tell the agent to run scripts/with-lock.sh make test-hooks HOOK_TESTS=<path>, which takes no build lock and waits behind a release call, or to hand back that exact command." >&2
+  echo "BLOCKED by .claude/hooks/agent-guard.sh: the brief tells the agent to run a hook test with bare bash ($bare). git-guardrails.sh blocks a bare .test.sh run outside .scratchpads/. Tell the agent to run scripts/with-lock.sh make test-hooks HOOK_TESTS=<path>, which takes no build lock and waits behind a release call, or to hand back that exact command. A mention passes with a placeholder path (bash <path>.test.sh), with no, not, or never before it in its clause, or with is blocked or blocks in that clause." >&2
   exit 2
 fi
 commit_files() {

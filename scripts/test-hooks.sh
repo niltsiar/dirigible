@@ -10,7 +10,7 @@
 #   DIRIGIBLE_PUSH_CHECK (the push check), DIRIGIBLE_FULL_SUITE (a person), or DIRIGIBLE_HOOKS_ALL
 #   (scripts/check-changed.sh gives it to a local run that needs the whole list). Else the script
 #   prints the reason and exits 1, before the key and the stamp reuse. Before the first test, the
-#   script unsets BASE, FILTER, SINCE, CHECK_RISK, HOOK_TESTS, MAKEFLAGS, MFLAGS, MAKELEVEL,
+#   script unsets BASE, FILTER, SINCE, READERS, CHECK_RISK, HOOK_TESTS, MAKEFLAGS, MFLAGS, MAKELEVEL,
 #   GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, HOOK_JOBS, HOOK_JOBS_PROBE, and each variable that
 #   starts with WITH_LOCK_ or DIRIGIBLE_ (make and the caller put them in the environment of each
 #   recipe), so no hook test reads the context of its caller. PATH and HOME stay, and so does
@@ -241,7 +241,7 @@ if [[ -z $reason ]] && grep -q "^$key " "$stamp" 2>/dev/null; then
     exit 0
 fi
 # The key and the stamp are read: remove the context of the caller before the clone and the tests.
-unset BASE FILTER SINCE CHECK_RISK HOOK_TESTS MAKEFLAGS MFLAGS MAKELEVEL GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE HOOK_JOBS HOOK_JOBS_PROBE
+unset BASE FILTER SINCE READERS CHECK_RISK HOOK_TESTS MAKEFLAGS MFLAGS MAKELEVEL GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE HOOK_JOBS HOOK_JOBS_PROBE
 for v in $(compgen -v WITH_LOCK_) $(compgen -v DIRIGIBLE_); do unset "$v"; done
 # A commit of the key tree, so the checkout has a clean status.
 keycommit="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \

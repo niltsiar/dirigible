@@ -23,22 +23,22 @@ struct SecondCopyBannerTests {
     }
 
     private static let causes: [(SecondCopyCause, String)] = [
-        (.notAvailable, "the folder isn't available"),
-        (.full, "the disk is full"),
-        (.writeFailed(5), "the disk reported a write error"),
-        (.tooSlow, "the disk is too slow"),
-        (.unfinished, "the copy didn't finish in time"),
+        (.notAvailable, "Connect the disk of the second-copy folder."),
+        (.full, "Free space on the second-copy disk."),
+        (.writeFailed(5), "Check the second-copy disk in Disk Utility."),
+        (.tooSlow, "Choose a folder on a faster disk in Settings."),
+        (.unfinished, "Choose a folder on a faster disk in Settings."),
     ]
 
     @Test(arguments: causes)
-    func aStoppedCopyShowsItsCauseDuringTheTake(cause: SecondCopyCause, words: String) {
-        #expect(live(.stopped(cause)) == "The second copy stopped (\(words)). The take goes on.")
+    func aStoppedCopyShowsItsStepDuringTheTake(cause: SecondCopyCause, step: String) {
+        #expect(live(.stopped(cause)) == "The second copy stopped. \(step)")
     }
 
     @Test(arguments: causes)
-    func anIncompleteCopyShowsItsCauseAfterTheTake(cause: SecondCopyCause, words: String) {
-        #expect(rows(.incomplete(package, cause)) == ["The second copy of take 3 isn't complete (\(words))."])
-        #expect(rows(.incomplete(nil, cause)) == ["The second copy of take 3 isn't complete (\(words))."])
+    func anIncompleteCopyShowsItsStepAfterTheTake(cause: SecondCopyCause, step: String) {
+        #expect(rows(.incomplete(package, cause)) == ["The second copy of take 3 isn't complete. \(step)"])
+        #expect(rows(.incomplete(nil, cause)) == ["The second copy of take 3 isn't complete. \(step)"])
     }
 
     @Test func aRecordingCopyAndANilStateShowNoLine() {
@@ -59,6 +59,6 @@ struct SecondCopyBannerTests {
         let lines = take.bannerLines(name: { $0.rawValue }, text: text)
 
         #expect(lines.count == 5, "\(lines)")
-        #expect(lines.last == "The second copy of take 3 isn't complete (the disk is full).")
+        #expect(lines.last == "The second copy of take 3 isn't complete. Free space on the second-copy disk.")
     }
 }

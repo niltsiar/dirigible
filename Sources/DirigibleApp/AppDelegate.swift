@@ -148,11 +148,7 @@ import Observation
     }
     /// The folder panel of Second Copy in Settings, and the answer. Tests give their own.
     @ObservationIgnored var chooseSecondCopy: (@escaping @MainActor (URL?) -> Void) -> Void = { done in
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = L10n.startFolderChoose.text
+        let panel = AppDelegate.secondCopyPanel()
         panel.begin { done($0 == .OK ? panel.url : nil) }
     }
     /// The alert of a failed Create. Tests give their own: `runModal()` blocks.

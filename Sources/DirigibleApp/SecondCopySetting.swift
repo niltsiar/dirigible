@@ -25,6 +25,17 @@ extension AppDelegate {
         for window in windows.values { window.studio?.secondCopyFolder = folder }
     }
 
+    /// The folder panel of Choose Folder...: folders only, and its message says what the folder is for.
+    static func secondCopyPanel() -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.message = L10n.secondCopyPanelMessage.text
+        panel.prompt = L10n.startFolderChoose.text
+        return panel
+    }
+
     /// Choose Folder... of the Settings pop-up: a cancel changes nothing.
     func chooseSecondCopyFolder() {
         chooseSecondCopy { [weak self] url in

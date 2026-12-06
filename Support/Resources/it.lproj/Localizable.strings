@@ -1151,7 +1151,7 @@
 "secondCopy.folder.missing" = "%@ (non disponibile)";
 "secondCopy.stopped" = "La seconda copia si è interrotta.";
 "secondCopy.incomplete" = "La seconda copia del take %lld è incompleta.";
-"secondCopy.step.connect" = "Collega il disco della cartella della seconda copia, oppure scegli di nuovo la cartella in Impostazioni.";
+"secondCopy.step.connect" = "Collega il disco o scegli la cartella in Impostazioni.";
 "secondCopy.step.free" = "Libera spazio sul disco della seconda copia.";
 "secondCopy.step.check" = "Controlla il disco della seconda copia in Utility Disco.";
 "secondCopy.step.faster" = "Scegli in Impostazioni una cartella su un disco più veloce.";

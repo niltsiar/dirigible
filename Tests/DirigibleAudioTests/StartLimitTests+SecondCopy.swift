@@ -48,6 +48,8 @@ extension StartLimitTests {
         let hold = CopyHold()
         defer { hold.gate.open() }
         studio.environment.secondCopyGate = hold.closure
+        // The copy is held to the end of the test, so only the real stop deadline ends the wait.
+        studio.environment.secondCopyNow = { .now }
         let inputs = [play(hal, "mic"), play(hal, "box")]
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
         try await Task.sleep(for: .seconds(1))

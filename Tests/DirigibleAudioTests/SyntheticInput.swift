@@ -62,7 +62,8 @@ extension CaptureEnvironment {
     /// The test HAL, `noWatchdog` as the watchdog limit (also for the first record), the
     /// microphone access `access` (nil: authorized), `free` bytes (default 100 GB), a disk
     /// check each 50 ms, the autosave step `saveSession` (default: the live write), a step
-    /// before each finalize (default: none), and an offline Player.
+    /// before each finalize (default: none), and an offline Player. The copy wait of a stop ends when
+    /// each copy writer ends or at the hang bound plus the stop limit; a real deadline sets `secondCopyNow`.
     static func test(
         _ hal: TestHAL, silenceLimit: Duration = noWatchdog, access: MicrophoneAccess? = nil,
         free: FreeBytes = FreeBytes(),
@@ -70,9 +71,11 @@ extension CaptureEnvironment {
             .saveSession,
         beforeFinalize: @escaping @Sendable () async -> Void = {}
     ) -> CaptureEnvironment {
-        CaptureEnvironment(
+        let bound = waitBound
+        return CaptureEnvironment(
             hal: hal.hal, silenceLimit: silenceLimit, firstRecordLimit: silenceLimit, microphoneAccess: { access },
-            freeBytes: { _ in free.value }, diskCheckInterval: .milliseconds(50), saveSession: saveSession,
+            freeBytes: { _ in free.value }, diskCheckInterval: .milliseconds(50), secondCopyNow: { .now - bound },
+            saveSession: saveSession,
             listenOutput: .offline(), ioBuffers: .inert(), beforeFinalize: beforeFinalize, playerOutput: .offline,
             beforeLookUp: { _ in await hal.beforeLookUp() })
     }

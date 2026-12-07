@@ -79,18 +79,15 @@ public final class PackageLock: Sendable {
     /// The current path of the package that the lock holds (decision 0014, probe P11). A rename or
     /// a move on the same volume moves the lock file with the package, and `F_GETPATH` gives the
     /// new path. After a move to another volume or a delete, `F_GETPATH` gives the old path with
-    /// no error, so the path must still hold the locked file: the same device and inode. Else it
-    /// throws `.packageMoved`. An unlocked value gives the path of the open.
-    public func package() throws(SessionFileError) -> URL {
+    /// no error, so the path must still hold the locked file: the same device and inode
+    /// (`descriptorPath`). Else it throws `.packageMoved`. An unlocked value gives the path of the
+    /// open.
+    public func package() throws(SessionFileError) -> URL { try package(afterRead: {}) }
+
+    /// `package()` with the test seam of `descriptorPath`.
+    package func package(afterRead: () -> Void) throws(SessionFileError) -> URL {
         guard descriptor >= 0 else { return url }
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        var locked = stat()
-        var there = stat()
-        guard fcntl(descriptor, F_GETPATH, &buffer) == 0, fstat(descriptor, &locked) == 0 else {
-            throw .packageMoved
-        }
-        let path = String(cString: &buffer)
-        guard stat(path, &there) == 0, there.st_dev == locked.st_dev, there.st_ino == locked.st_ino else {
+        guard case .at(let path) = descriptorPath(descriptor, sameFile: true, afterRead: afterRead) else {
             throw .packageMoved
         }
         return URL(filePath: path).deletingLastPathComponent()
@@ -115,6 +112,48 @@ public final class PackageLock: Sendable {
             throw locked(error)
         }
         return try withExtendedLifetime(lock) { () throws(Failure) -> Result in try body(lock) }
+    }
+}
+
+/// The path of an open file: where it is now, gone from its path, or not known.
+package enum DescriptorPath: Equatable, Sendable {
+    case at(String)
+    case gone
+    case unknown
+}
+
+/// The path of an open file (decision 0014, probe P11). After a delete or a move to another volume,
+/// `F_GETPATH` gives the old path with no error, so `stat` of that path must find the file; with
+/// `sameFile`, also the device and the inode of `descriptor`. `.gone` needs two reads that agree:
+/// a rename between the `F_GETPATH` and its `stat` gives a new path at the second read. A failed
+/// `F_GETPATH`, `fstat`, or a `stat` error other than ENOENT and ENOTDIR gives `.unknown`.
+/// `afterRead` runs after the first `F_GETPATH` (tests only).
+package func descriptorPath(_ descriptor: Int32, sameFile: Bool, afterRead: () -> Void = {}) -> DescriptorPath {
+    var held = stat()
+    guard !sameFile || fstat(descriptor, &held) == 0 else { return .unknown }
+    /// True when `path` holds the file, false when the file is not there, nil for another error.
+    func holds(_ path: String) -> Bool? {
+        var there = stat()
+        guard stat(path, &there) == 0 else { return errno == ENOENT || errno == ENOTDIR ? false : nil }
+        return !sameFile || (there.st_dev == held.st_dev && there.st_ino == held.st_ino)
+    }
+    func read() -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(descriptor, F_GETPATH, &buffer) == 0 else { return nil }
+        return String(cString: &buffer)
+    }
+    guard let first = read() else { return .unknown }
+    afterRead()
+    switch holds(first) {
+    case true?: return .at(first)
+    case nil: return .unknown
+    case false?: break
+    }
+    guard let second = read() else { return .unknown }
+    switch holds(second) {
+    case true?: return .at(second)
+    case false? where second == first: return .gone
+    default: return .unknown
     }
 }
 

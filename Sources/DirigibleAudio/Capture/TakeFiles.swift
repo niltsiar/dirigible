@@ -6,6 +6,18 @@ import Foundation
 struct TakeFiles: Sendable {
     let take: Int
     let folder: @Sendable () throws(SessionFileError) -> URL
+    /// True when each flush also checks that each segment file is still at its path. A session
+    /// package with no lock descriptor (an SMB share) has false: no probe covers that check there.
+    var pathCheck = true
+
+    /// The flush check of the package: `folder()`, with its error as a write error.
+    func checkFolder() throws(CaptureError) {
+        do throws(SessionFileError) {
+            _ = try folder()
+        } catch {
+            throw .writeFailed(file: captureFolderName, status: error.captureStatus)
+        }
+    }
 }
 
 extension SessionFileError {

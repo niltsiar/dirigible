@@ -5,6 +5,10 @@ import Testing
 
 @testable import DirigibleAudio
 
+/// True when the CAF at `caf` holds a frame. The CAF exists before its `SegmentWriter.init`
+/// returns, and the init still opens it and flushes its folder, so only a frame proves the open.
+func hasFrames(_ caf: URL) -> Bool { ((try? readAudio(caf))?.samples.count ?? 0) > 0 }
+
 /// A package that moves while a studio has it open (decision 0014, probes P11 and P14): every
 /// write goes to the package that the lock holds, and no write makes a folder at an old path.
 @MainActor
@@ -151,5 +155,93 @@ struct MovedPackageTests {
         let saved = try Session(contentsOf: second)
         #expect(saved.recording == nil)
         #expect(saved.track("t1")?.clips.map(\.id) == ["take1-1-1", "take1-1-2"])
+    }
+
+    /// `write` and `F_FULLFSYNC` succeed on a removed file (probe-unlink), so the flush at 5 s of
+    /// device frames checks the path: a removed session CAF gives `t1` a write error with ENOENT.
+    @Test func aRemovedSessionFileFailsAtTheFlush() async throws {
+        let logs = folder.url.appending(path: "logs")
+        let log = startLog(in: logs)
+        let hal = TestHAL([mic])
+        let studio = try await studio(hal)
+        studio.environment.log = log
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let input = SyntheticInput(hal, "mic")
+        var clock = clock()
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        let caf = url.appending(path: "Capture/take1-1-1.caf")
+        await until("the segment did not open") { hasFrames(caf) }
+        try FileManager.default.removeItem(at: caf)
+
+        input.play(clock.run(seconds: 5))
+        await input.wait()
+        await until("t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
+        // The finalize refuses a listed CAF that is gone (0014).
+        try? await studio.stopRecording()
+        await studio.settle()
+        log.drain()
+
+        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
+            .filter { $0.contains("\tdisk\twrite-failed\t") }
+            .map { fieldValues($0.components(separatedBy: "\t")) }
+        #expect(lines == [["device": "USB Mic", "arm": "1", "status": "\(ENOENT)"]])
+    }
+
+    /// A copy that replaces the package at its path during a take: each segment path holds a file
+    /// of the copy, but the lock no longer holds the package there, so the flush gives `t1` a write
+    /// error. The writes would go to the removed files.
+    @Test func aReplacedSessionPackageFailsAtTheFlush() async throws {
+        let hal = TestHAL([mic])
+        let studio = try await studio(hal)
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let input = SyntheticInput(hal, "mic")
+        var clock = clock()
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        await until("the segment did not open") { hasFrames(url.appending(path: "Capture/take1-1-1.caf")) }
+        let away = folder.url.appending(path: "Away.dirigible")
+        try FileManager.default.copyItem(at: url, to: away)
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: away, to: url)
+
+        input.play(clock.run(seconds: 5))
+        await input.wait()
+        await until("t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
+        try? await studio.stopRecording()
+        await studio.settle()
+    }
+
+    /// A session package whose lock holds no descriptor (an SMB share) gets no per-file check:
+    /// a removed CAF gives no fault. Control: with the check, the flush gives ENOENT.
+    @Test(arguments: [false, true])
+    func aRemovedFileFaultsOnlyWithThePathCheck(pathCheck: Bool) async throws {
+        let capture = folder.url.appending(path: "Capture")
+        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: false)
+        let hal = TestHAL([mic])
+        let reports = ReportLog()
+        let writer = DeviceWriter(
+            device: mic, tracks: [(arm: 1, channels: .mono(1))],
+            files: TakeFiles(take: 1, folder: { capture }, pathCheck: pathCheck), hal: hal.hal,
+            report: reports.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
+        writer.start()
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        let caf = capture.appending(path: "take1-1-1.caf")
+        await until("the segment did not open") { hasFrames(caf) }
+        try FileManager.default.removeItem(at: caf)
+
+        input.play(clock.run(seconds: 5))
+        await input.wait()
+        if pathCheck {
+            await until("arm 1 has no write error") { reports.states(arm: 1).contains(.writeFailed) }
+        }
+        await drained(hal, "mic")
+        let gaps = await writer.finish()
+
+        #expect(gaps == (pathCheck ? [1: .writeFailed] : [:]))
+        #expect(reports.statuses(arm: 1) == (pathCheck ? [nil, ENOENT] : [nil]))
     }
 }

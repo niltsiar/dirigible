@@ -22,6 +22,8 @@ final class SegmentWriter {
     private let caf: URL
     private let sidecar: URL
     private let bytesPerFrame: Int
+    /// `TakeFiles.pathCheck`.
+    private let pathCheck: Bool
     private var audioFile: AudioFileID?
     private var sidecarDescriptor: Int32
     private var cafDescriptor: Int32
@@ -34,10 +36,11 @@ final class SegmentWriter {
 
     /// Writes and flushes the magic and the header before it makes the CAF, so a CAF with frames
     /// always has a header.
-    init(folder: URL, name: SegmentName, header: CaptureHeader) throws(CaptureError) {
+    init(folder: URL, name: SegmentName, header: CaptureHeader, pathCheck: Bool = true) throws(CaptureError) {
         caf = folder.appending(path: name.cafName)
         sidecar = folder.appending(path: name.sidecarName)
         bytesPerFrame = 4 * header.channelCount
+        self.pathCheck = pathCheck
 
         sidecarDescriptor = open(sidecar.path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o644)
         cafDescriptor = -1
@@ -88,10 +91,16 @@ final class SegmentWriter {
         try append(Sidecar.encode(checkpoint))
     }
 
-    /// `F_FULLFSYNC` on both files, or `fsync` where the volume refuses it.
+    /// `F_FULLFSYNC` on both files, or `fsync` where the volume refuses it. `write` and the flush
+    /// succeed on a removed file (probe-unlink), so with `pathCheck`, a file that is gone from its
+    /// path throws ENOENT.
     func flush() throws(CaptureError) {
-        try Self.flush(sidecarDescriptor, file: sidecar)
-        try Self.flush(cafDescriptor, file: caf)
+        for (descriptor, file) in [(sidecarDescriptor, sidecar), (cafDescriptor, caf)] {
+            try Self.flush(descriptor, file: file)
+            if pathCheck, descriptorPath(descriptor, sameFile: false) == .gone {
+                throw .writeFailed(file: file.lastPathComponent, status: ENOENT)
+            }
+        }
     }
 
     /// Closes both files and flushes them. The CAF gets its data size.

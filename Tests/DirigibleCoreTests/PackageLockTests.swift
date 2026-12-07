@@ -154,6 +154,73 @@ struct PackageLockTests {
         #expect(throws: SessionFileError.packageMoved) { try lock.package() }
     }
 
+    /// A rename between the first `F_GETPATH` and its `stat` is no move off the volume: the
+    /// second read gives the renamed package.
+    @Test func packageFollowsARenameBetweenItsReads() throws {
+        let lock = try PackageLock(package)
+        let moved = folder.appending(path: "Moved.dirigible")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var renamed: Int32 = -1
+
+        let found = try lock.package(afterRead: { renamed = rename(package.path, moved.path) })
+
+        #expect(renamed == 0)
+        #expect(found.resolvingSymlinksInPath() == moved.resolvingSymlinksInPath())
+    }
+
+    // MARK: The path of a descriptor: two reads that agree
+
+    /// The `.at` path with its symbolic links resolved, else the case name.
+    func resolved(_ path: DescriptorPath) -> String {
+        switch path {
+        case .at(let found): URL(filePath: found).resolvingSymlinksInPath().path
+        case .gone: "gone"
+        case .unknown: "unknown"
+        }
+    }
+
+    /// An open file in the package, and its descriptor.
+    func openFile() throws -> Int32 {
+        let file = package.appending(path: "take1-1-1.caf")
+        try #require(FileManager.default.createFile(atPath: file.path, contents: Data([1])))
+        let descriptor = open(file.path, O_RDONLY | O_CLOEXEC)
+        try #require(descriptor >= 0)
+        return descriptor
+    }
+
+    /// A rename of the folder between the two reads gives the new path, not `.gone`.
+    @Test func descriptorPathFollowsARenameBetweenItsReads() throws {
+        let descriptor = try openFile()
+        let moved = folder.appending(path: "Moved.dirigible")
+        defer {
+            close(descriptor)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var renamed: Int32 = -1
+
+        let path = descriptorPath(descriptor, sameFile: false) { renamed = rename(package.path, moved.path) }
+
+        #expect(renamed == 0)
+        #expect(resolved(path) == moved.appending(path: "take1-1-1.caf").resolvingSymlinksInPath().path)
+    }
+
+    /// A removed folder gives `.gone`; a descriptor that `F_GETPATH` refuses gives `.unknown`.
+    /// Control: the file at its path gives that path.
+    @Test func descriptorPathFindsARemovedFile() throws {
+        let descriptor = try openFile()
+        defer {
+            close(descriptor)
+            try? FileManager.default.removeItem(at: folder)
+        }
+
+        #expect(
+            resolved(descriptorPath(descriptor, sameFile: false))
+                == package.appending(path: "take1-1-1.caf").resolvingSymlinksInPath().path)
+        try FileManager.default.removeItem(at: package)
+        #expect(descriptorPath(descriptor, sameFile: false) == .gone)
+        #expect(descriptorPath(-1, sameFile: false) == .unknown)
+    }
+
     /// The write of a lock holder (the CLI edit and every `Studio` write) never makes the
     /// package folder. Control: the package that the lock holds gets the file.
     @Test(arguments: [false, true])

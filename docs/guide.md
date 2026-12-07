@@ -966,7 +966,7 @@ If the disk of the session is gone or broken, open the package of the second cop
 
 ### After an unplug
 
-If a device goes away during a take, its tracks show **Device lost**. The other tracks continue to record. Connect the device again to the same port. A few seconds later, its tracks record again. If a track still shows **Device lost**, do not stop the take: **Transport > Stop** ends the take on every track. After Stop, the window names each track that has a gap. Before the next take, choose the device again in the input menu of the track. If the device does not come back, turn off the arm button of its track, then choose **Record > Record**. The other tracks then record. **Write error** on a track means that Dirigible could not write its audio to the disk.
+If a device goes away during a take, its tracks show **Device lost**. The other tracks continue to record. Connect the device again to the same port. A few seconds later, its tracks record again. If a track still shows **Device lost**, do not stop the take: **Transport > Stop** ends the take on every track. After Stop, the window names each track that has a gap. Before the next take, choose the device again in the input menu of the track. If the device does not come back, turn off the arm button of its track, then choose **Record > Record**. The other tracks then record. **Write error** on a track means that Dirigible could not write its audio to the disk. A track also shows **Write error** within 5 seconds when a file of the take is deleted, or when the session package is deleted or moved to another disk during the take. A session package on a network share gets no check of its files.
 
 ### When the disk is almost full
 
@@ -992,7 +992,7 @@ The package is locked while the second copy writes to it. Dirigible does not ope
 
 The take goes on when the second copy has a fault. During the take, a banner shows **The second copy stopped.** and the step for the cause, for example "The second copy stopped. Free space on the second-copy disk." The four steps are:
 
-- **Connect its disk, or choose the folder in Settings.** The folder is not available: its disk is not connected, the folder moved or has a new name, or the app has no access to it.
+- **Connect its disk, or choose the folder in Settings.** The folder is not available: its disk is not connected, the folder moved or has a new name, or the app has no access to it. This step also shows within 5 seconds when the package of the second copy, or a file in it, is deleted during the take.
 - **Free space on the second-copy disk.** The disk of the folder has no free space.
 - **Check the second-copy disk in Disk Utility.** The disk refused a write.
 - **Choose a folder on a faster disk in Settings.** The disk does not keep up. The copy holds up to 30 seconds of audio that it has not written. When more audio waits, Dirigible drops that audio from the copy only, and the copy goes on in a new file after the gap. The session loses nothing.

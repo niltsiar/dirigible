@@ -177,6 +177,7 @@ struct TrackSegments {
         current.remember(record)
         if current.fileFrame >= current.nextFlush {
             commit()
+            do throws(CaptureError) { try files?.checkFolder() } catch { each { _ in throw error } }
             each { try $0.flush() }
             current.nextFlush = current.fileFrame + 5 * second
         }
@@ -300,7 +301,8 @@ struct TrackSegments {
             return false
         }
         do {
-            outputs[index].use(try SegmentWriter(folder: capture, name: name, header: header))
+            outputs[index].use(
+                try SegmentWriter(folder: capture, name: name, header: header, pathCheck: files.pathCheck))
         } catch {
             fail(index, status: error.status)
             return false

@@ -29,7 +29,8 @@ extension Studio {
                 (arm: $0.arm, channels: $0.channels)
             }
             writers[device.uid] = DeviceWriter(
-                device: device, tracks: tracks, files: TakeFiles(take: started.take, folder: capture),
+                device: device, tracks: tracks,
+                files: TakeFiles(take: started.take, folder: capture, pathCheck: lock.isHeld),
                 hal: environment.hal, log: environment.log,
                 report: report, silenceLimit: environment.silenceLimit,
                 firstRecordLimit: environment.firstRecordLimit, ringSeconds: environment.ringSeconds,

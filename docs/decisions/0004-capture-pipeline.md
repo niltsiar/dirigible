@@ -14,6 +14,7 @@
 - Amended: 2026-11-03, run `2026-11-03-caf-removal`. [0071](0071-raw-capture-removal.md) removes the raw CAF of a placed segment after its WAV passes a gate of frames, rate choice, and alignment to the host clock (1 ms), and adds a finalize record to the sidecar. It replaces the rule that Release 1 keeps every raw CAF.
 - Amended: 2026-11-10, run `2026-11-10-upkeep-eighteenth`. **Timing** states where the first frame lies against the take start, for a take with no pre-roll and for a pre-roll take.
 - Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). A take with a second-copy folder gives each device writer a second-copy writer on its own serial queue, with a bounded buffer. The drain hands each record to it before the session write, so a write error of the session disk does not stop the copy, and a hang of the session disk stops both.
+- Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. The 5 s flush also checks the path of each segment file and of the package (0014 **A moved package**). A file or a package that is gone is a write error.
 
 ## Context
 
@@ -37,7 +38,7 @@ The plan gate (two rounds) added the rules for rate changes, reconnects, recover
 - Each ring holds 10 s of audio. It is allocated before the IOProc starts.
 - Each device has one writer on its own serial `DispatchQueue`, never on the cooperative pool. The writer drains the ring every 50 ms and takes out the channels of each track (0002, `Track.route`). It writes one float32 CAF per track with synchronous writes. It writes the frames of one drain with one append for each CAF, and it writes the frames that it holds before each checkpoint, before each flush, and at each segment end. A write that the volume takes only in part is a write error.
 - The writer checks each record's byte sizes against frames x channels x 4. On a mismatch, it closes the segment at that record.
-- Every 5 s, the writer calls `fcntl(F_FULLFSYNC)` on each CAF and sidecar.
+- Every 5 s, the writer calls `fcntl(F_FULLFSYNC)` on each CAF and sidecar. `write` and `F_FULLFSYNC` succeed on a removed file on APFS, HFS+, exFAT, and FAT32, so the flush then checks the paths (0014 **A moved package**): the package that the lock holds, and each file at its `F_GETPATH` path. A file or a package that is gone is a write error with ENOENT (0013 **Write errors**).
 
 **Timing.**
 

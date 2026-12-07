@@ -72,8 +72,7 @@ extension SecondCopyTests {
     }
 
     /// A start right after a stop with a held copy returns while the copy wait of take 1 still
-    /// runs, and that wait does not set the result of take 2. The stop limit is 30 s, so a load
-    /// delay of the start does not reach the copy deadline.
+    /// runs, and that wait does not set the result of take 2.
     @Test func aCopyWaitDoesNotDelayTheNextTake() async throws {
         let hal = TestHAL([duo])
         let studio = try await studio(hal, copyFolder: copies)

@@ -27,7 +27,8 @@ struct Record: AsyncParsableCommand {
             the timeline, 4 when the take stopped early because the disk is almost full, 5 when an armed track \
             has a gap or no clip of the take. Ctrl-C ends the process; `dirigible take finalize` recovers the take.
 
-            With --second-copy, each take also goes to the package "<session> take <n>" in that folder. A line \
+            With --second-copy, each take also goes to the package "<session> take <n>" in that folder. After \
+            the take, the command waits until the copy ends; Ctrl-C ends the wait. A line \
             "Second copy: <package>" on stderr names it, and a warning says why a copy is not complete. Its \
             faults change no exit code. `dirigible take finalize` recovers the copy package.
             """)
@@ -172,16 +173,28 @@ private func recordTake(
             result = try await studio.record(armed: armed, playhead: playhead, for: duration, preRoll: played)
         }
     } catch {
-        guard let take = studio.lastTake else {
+        guard var take = studio.lastTake else {
             throw fail(error.message(package: package.path), code: refusedCode(error))
         }
+        noteSecondCopyWait(studio)
+        take.secondCopy = await studio.waitForSecondCopies()
         let message = "\(error.message(package: package.path)) The take is still pending."
         warn(failedTakeLines(message, take: take, armed: armed))
         throw ExitCode(packageError)
     }
     let code = reportTake(studio, take: result.take, armed: armed, result: result)
-    for line in secondCopyLines(result.secondCopy) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+    noteSecondCopyWait(studio)
+    let copy = await studio.waitForSecondCopies()
+    for line in secondCopyLines(copy) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     if code != 0 { throw ExitCode(code) }
+}
+
+/// One stderr line before the wait for a second copy that still writes. The wait has no bound:
+/// Ctrl-C ends the process (decision 0082).
+@MainActor
+private func noteSecondCopyWait(_ studio: Studio) {
+    guard !studio.secondCopyEnded else { return }
+    FileHandle.standardError.write(Data("Waiting for the second copy to end.\n".utf8))
 }
 
 /// The stderr lines of a take that the studio could not finalize: one warning for each armed

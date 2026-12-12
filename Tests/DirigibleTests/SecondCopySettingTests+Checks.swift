@@ -4,9 +4,61 @@ import os
 
 @testable import DirigibleApp
 
-/// Criterion C3 (run 2026-12-05-second-disk-copy, run 2026-12-06-ui-polish-release-8): the check of the
-/// second-copy folder when a disk hangs, and what counts as a folder.
+/// Criterion C3 (run 2026-12-05-second-disk-copy, run 2026-12-06-ui-polish-release-8) and criterion C7
+/// (run 2026-12-07-release-8-hardening): the check of the second-copy folder when a disk hangs, and what
+/// counts as a folder.
 extension SecondCopySettingTests {
+    /// C7 case a: `isFolder` runs on a queue of its own, not on a thread of the concurrency pool, so a
+    /// hung disk holds no pool thread.
+    @Test func theFolderCheckRunsOffTheConcurrencyPool() async throws {
+        let copies = try copies("Backup Disk")
+        defaults.set(copies.path, forKey: AppDelegate.secondCopyKey)
+        let app = app()
+        let label = OSAllocatedUnfairLock<String?>(initialState: nil)
+        app.isFolder = { _ in
+            label.withLock { $0 = String(cString: __dispatch_queue_get_label(nil)) }
+            return true
+        }
+
+        await app.refreshSecondCopyFolderState()
+
+        #expect(app.secondCopyFolderState == .there(copies), "the check reached isFolder")
+        let queue = try #require(label.withLock { $0 })
+        #expect(!queue.contains("cooperative"), "isFolder ran on the queue \(queue)")
+    }
+
+    /// C7 case b: checks of more folders than the concurrency pool has threads all hold in `isFolder`, as
+    /// on a hung disk. A new `@concurrent` task still runs, and a main-actor sleep still ends.
+    @Test func heldChecksLeaveTheConcurrencyPoolFree() async {
+        let count = ProcessInfo.processInfo.activeProcessorCount + 1
+        let entered = OSAllocatedUnfairLock(initialState: 0)
+        let release = DispatchSemaphore(value: 0)
+        let hung: @Sendable (URL) -> Bool = { _ in
+            entered.withLock { $0 += 1 }
+            release.wait()
+            return false
+        }
+        let checks = (0..<count).map { number in
+            let disk = folder.url.appending(path: "Disk \(number)", directoryHint: .isDirectory)
+            return Task { await secondCopyFolderExists(disk, isFolder: hung) }
+        }
+        defer { for _ in 0..<count { release.signal() } }
+        await until("each check is inside isFolder") { entered.withLock { $0 } == count }
+
+        let ran = OSAllocatedUnfairLock(initialState: false)
+        Task { @concurrent in ran.withLock { $0 = true } }
+        await until("a new @concurrent task runs while the checks hold") { ran.withLock { $0 } }
+        let slept = OSAllocatedUnfairLock(initialState: false)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(10))
+            slept.withLock { $0 = true }
+        }
+        await until("a main-actor sleep ends while the checks hold") { slept.withLock { $0 } }
+
+        for _ in 0..<count { release.signal() }
+        for check in checks { #expect(await check.value == false) }
+    }
+
     /// An `isFolder` that counts its calls, answers true, and holds its first call until the test signals
     /// `release`, as a hung disk does. The test signals `release` in a `defer`.
     private func holdingFirstCall(

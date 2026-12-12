@@ -5,7 +5,7 @@ import Foundation
 /// The voice match stage of a reader (decision 0074 D1, D2): the filter, the kernel cache, and
 /// the scratch of one track pass. One owner, not Sendable: the queue of its reader. `update(_:)`
 /// designs kernels; the render only reads them.
-final class MatchStage {
+final class TrackStage {
     let filter: MatchFilter
     /// The longest output range of one pass.
     let span: Int
@@ -109,7 +109,7 @@ extension MixReader {
     /// into the stage scratch, through the filter, and times the gate into the mix. A piece with no
     /// clip extent within its ramps reads nothing.
     func renderMatched(
-        _ track: Track, through kernel: MatchFilter.Kernel, of stage: MatchStage, _ range: Range<Frames>,
+        _ track: Track, through kernel: MatchFilter.Kernel, of stage: TrackStage, _ range: Range<Frames>,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>
     ) {
         let context = stage.filter.contextFrames

@@ -12,7 +12,7 @@ import DirigibleCore
 /// Player or the command-line render. It keeps at most `openLimit` files open and closes the least
 /// recently used one, so a session with many files does not use up the descriptors of the process.
 /// Each read stops at the real length of the file (probe E6c). A heard track with a voice match
-/// that is not bypassed plays through the match stage of decision 0074 (`MixReader+Match.swift`).
+/// that is not bypassed plays through the match stage of decision 0074 (`MixReader+Stage.swift`).
 final class MixReader {
     /// A calibration knob: the process limit is 256 descriptors by default.
     static let openLimit = 32
@@ -24,7 +24,7 @@ final class MixReader {
     /// The longest range that the match stage renders in one pass; a longer render runs in pieces.
     let span: Int
     /// The match stage, made at the first session with a heard match.
-    private(set) var matchStage: MatchStage?
+    private(set) var trackStage: TrackStage?
     /// The faults of the files that this reader opened or read.
     private(set) var faults: [FileID: MediaFault] = [:]
     /// The last open that failed because the process had no free descriptor. The mix of that
@@ -72,8 +72,8 @@ final class MixReader {
         let out = buffer.floatChannelData!
         for channel in 0..<2 { out[channel].update(repeating: 0, count: count) }
         for track in session.heardTracks(in: tracks) {
-            if let matchStage, let kernel = matchStage.kernels[track.id] {
-                renderMatched(track, through: kernel, of: matchStage, range, into: out)
+            if let trackStage, let kernel = trackStage.kernels[track.id] {
+                renderMatched(track, through: kernel, of: trackStage, range, into: out)
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }
@@ -149,9 +149,9 @@ final class MixReader {
     /// gain factors for the longest stage part, so a render allocates nothing for the stage.
     private func updateMatch() {
         let matched = session.heardTracks(in: tracks).filter { $0.match.map { !$0.isBypassed } ?? false }
-        guard !matched.isEmpty || matchStage != nil else { return }
-        let stage = matchStage ?? MatchStage(sampleRate: session.sampleRate, span: span)
-        matchStage = stage
+        guard !matched.isEmpty || trackStage != nil else { return }
+        let stage = trackStage ?? TrackStage(sampleRate: session.sampleRate, span: span)
+        trackStage = stage
         stage.update(matched)
         let count = stage.inputCount
         guard !matched.isEmpty else { return }

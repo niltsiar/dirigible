@@ -151,6 +151,39 @@ import Testing
         await model.close()
     }
 
+    /// Release 8 hardening C10: the ticks of a ruler draw with the right edge of the lanes in view
+    /// at document x `maxX`, in an elastic overscroll past x 0 that the test clip view keeps.
+    func ticksOfAnOverscroll(maxX: CGFloat) async throws -> [Double] {
+        let (model, _, window, view) = try await lanes()
+        let clip = OverscrollClipView(frame: view.contentView.frame)
+        (clip.automaticallyAdjustsContentInsets, clip.contentInsets) = (false, view.contentView.contentInsets)
+        let (document, origin) = (view.lanes, view.contentView.bounds.origin)
+        view.contentView = clip
+        clip.documentView = document
+        clip.setBoundsOrigin(origin)
+        clip.setBoundsOrigin(NSPoint(x: origin.x + maxX - view.shown.maxX, y: origin.y))
+        view.reflectScrolledClipView(clip)
+        try #require(view.shown.maxX == maxX, "the overscroll shows \(view.shown)")
+        let draws = view.ruler.draws
+        drawNow(window)
+        try #require(view.ruler.draws > draws, "the ruler drew")
+        let ticks = view.ruler.drawnTicks
+        window.close()
+        await model.close()
+        return ticks
+    }
+
+    /// The upper bound of the ruler range is never under its first frame, so only the line at
+    /// frame 0 draws, right of the lanes in view.
+    @Test func aRulerLeftOfTheLanesDrawsOnlyTheLineAtZero() async throws {
+        #expect(try await ticksOfAnOverscroll(maxX: -100) == [0])
+    }
+
+    /// Near input: lanes in view that end at x 0 have the line at frame 0.
+    @Test func aRulerThatEndsAtZeroDrawsTheLineAtZero() async throws {
+        #expect(try await ticksOfAnOverscroll(maxX: 0) == [0])
+    }
+
     /// The user report of timeline-scroll Q5: on screen, a horizontal scroll shows nothing of the
     /// time ruler over the track headers. AppKit scrolls the ruler by a copy of its pixels, so the
     /// ticks and labels over the lanes moved over the headers. `cacheDisplay` draws the ruler anew,

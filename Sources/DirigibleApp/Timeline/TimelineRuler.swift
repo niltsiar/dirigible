@@ -140,7 +140,7 @@ final class TimelineRuler: NSRulerView {
         let first = Frames(max(0, Int((Double(visible.minX) - 80) * points)))
         drawnTicks = []
         NSColor.separatorColor.setFill()
-        for frame in grid.lines(in: first...Frames(Int(Double(visible.maxX) * points))) {
+        for frame in grid.lines(in: first...max(first, Frames(Int(Double(visible.maxX) * points)))) {
             let tick = inputs.geometry.x(of: frame)
             drawnTicks.append(tick)
             let at = x(of: tick)

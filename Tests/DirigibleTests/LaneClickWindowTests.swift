@@ -240,6 +240,6 @@ import Testing
 }
 
 /// A clip view that keeps any bounds, as during the elastic overscroll of a scroll gesture.
-private final class OverscrollClipView: NSClipView {
+final class OverscrollClipView: NSClipView {
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect { proposedBounds }
 }

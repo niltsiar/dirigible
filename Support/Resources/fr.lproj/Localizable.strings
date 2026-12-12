@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Vérifiez le disque de la deuxième copie dans Utilitaire de disque.";
 "secondCopy.step.faster" = "Choisissez dans Réglages un dossier sur un disque plus rapide.";
 "secondCopy.quit" = "La deuxième copie s\U2019écrit encore.";
-"secondCopy.quit.detail" = "Si vous quittez maintenant, la copie de la dernière prise sera incomplète.";
+"secondCopy.quit.detail" = "Si vous quittez maintenant, une deuxième copie sera incomplète.";
 "secondCopy.quit.wait" = "Attendre";
 "secondCopy.quit.now" = "Quitter maintenant";
 "secondCopy.panel.message" = "Choisissez un dossier sur un autre disque pour la deuxième copie de chaque prise.";

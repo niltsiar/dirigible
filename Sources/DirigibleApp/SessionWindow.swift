@@ -321,6 +321,7 @@ import SwiftUI
             app?.windows.values.compactMap(\.studio).filter { $0 !== studio } ?? []
         }
         studio.copyJobs = app?.copyJobs
+        studio.secondCopyWriters = app?.secondCopyWriters
         studio.secondCopyFolder = app?.secondCopyFolder
         phase = .open(studio)
         follow(studio)

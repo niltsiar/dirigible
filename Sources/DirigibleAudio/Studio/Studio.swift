@@ -59,6 +59,8 @@ import Observation
     @ObservationIgnored var secondCopyTakes: [Int: SecondCopyTake] = [:]
     /// The copy wait of the last stop, after its `serialized` turn.
     @ObservationIgnored var secondCopyWait: Task<Void, Never>?
+    /// The copy writers of the app, which each copy setup of a take joins. The app sets it; the CLI has none.
+    @ObservationIgnored public var secondCopyWriters: SecondCopyWriters?
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?

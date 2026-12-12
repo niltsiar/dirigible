@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Controlla il disco della seconda copia in Utility Disco.";
 "secondCopy.step.faster" = "Scegli in Impostazioni una cartella su un disco più veloce.";
 "secondCopy.quit" = "La seconda copia è ancora in scrittura.";
-"secondCopy.quit.detail" = "Se esci ora, la copia dell\U2019ultimo take sarà incompleta.";
+"secondCopy.quit.detail" = "Se esci ora, una seconda copia sarà incompleta.";
 "secondCopy.quit.wait" = "Attendi";
 "secondCopy.quit.now" = "Esci ora";
 "secondCopy.panel.message" = "Scegli una cartella su un altro disco per la seconda copia di ogni take.";

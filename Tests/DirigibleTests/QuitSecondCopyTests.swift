@@ -27,8 +27,10 @@ private final class CopyBlock: @unchecked Sendable {
     func release() { semaphore.signal() }
 }
 
-/// Criterion C11 (run 2026-12-05-second-disk-copy): Quit, after its settle, asks to wait while a copy
-/// writer has not ended. Wait keeps the Quit pending until the copy writers end. Quit Now does not wait.
+/// Criterion C11 (run 2026-12-05-second-disk-copy) and C6 (run 2026-12-07-release-8-hardening):
+/// Quit, after its settle, asks while a copy writer of the app has not ended, in any take and any
+/// window, also a closed one. Wait keeps the Quit pending until the copy writers end or the wait
+/// limit passes, and then Quit asks again. Quit Now does not wait.
 extension ChromeTests {
     /// Records 0.5 s with a second copy, holds the copy queue, and stops. After the stop, the copy
     /// writers have not ended.
@@ -53,41 +55,52 @@ extension ChromeTests {
         return (model, studio)
     }
 
-    /// The Quit of `studio`: `wait` answers the copy question, the other questions say yes. Returns
-    /// the number of copy questions, and the reply with the copy state at the moment of the reply.
-    private func quit(_ studio: Studio, wait: Bool, then act: @escaping @MainActor () -> Void = {}) async
-        -> (asked: Int, reply: Bool?, endedAtReply: Bool?)
+    /// The Quit of the app: `answers` answer the copy questions in order (true for Wait), and Quit
+    /// Now answers each later one. The other questions say yes. `act` runs at each copy question
+    /// with its number from 1. Returns the first reply of Quit, the number of copy questions, and
+    /// the final reply with the count of copy writers at the moment of that reply.
+    private func quit(answers: [Bool], then act: @escaping @MainActor (Int) -> Void = { _ in }) async
+        -> (answer: NSApplication.TerminateReply, asked: Int, reply: Bool?, writersAtReply: Int?)
     {
+        let writers = app.secondCopyWriters
         var asked = 0
         var reply: Bool?
-        var endedAtReply: Bool?
+        var writersAtReply: Int?
         app.confirmQuit = { _, _, _ in true }
         app.confirmWaitForCopy = {
             asked += 1
-            act()
-            return wait
+            act(asked)
+            return asked <= answers.count && answers[asked - 1]
         }
         app.replyToTerminate = {
             reply = $0
-            endedAtReply = studio.secondCopyEnded
+            writersAtReply = writers.count
         }
         let answer = app.applicationShouldTerminate(NSApp)
         if answer == .terminateLater { await until("Quit replies") { reply != nil } }
-        return (asked, reply, endedAtReply)
+        return (answer, asked, reply, writersAtReply)
+    }
+
+    /// Releases the copy of `block` and waits until no copy writer of the app writes.
+    private func endTheCopy(_ block: CopyBlock) async {
+        block.release()
+        await until("the copy ends") { app.secondCopyWriters.count == 0 }
     }
 
     /// Wait: the Quit replies only after the copy writers ended. The release comes from a task that
-    /// runs after the question returns, so a Quit that ignores the answer replies before it.
+    /// runs after the question returns, so a Quit that ignores the answer replies before it. The
+    /// wait limit is the hang bound, so only the end of the copy ends the wait.
     @Test func waitKeepsTheQuitPendingUntilTheCopyEnds() async throws {
         let block = CopyBlock()
         defer { block.release() }
-        let (model, studio) = try await stopWithAHeldCopy(block)
+        let (model, _) = try await stopWithAHeldCopy(block)
+        app.copyWaitLimit = waitBound
 
-        let result = await quit(studio, wait: true) { Task { @MainActor in block.release() } }
+        let result = await quit(answers: [true]) { _ in Task { @MainActor in block.release() } }
 
         #expect(result.asked == 1)
         #expect(result.reply == true)
-        #expect(result.endedAtReply == true, "the Quit replied while a copy writer still wrote")
+        #expect(result.writersAtReply == 0, "the Quit replied while a copy writer still wrote")
         await model.close()
     }
 
@@ -95,29 +108,134 @@ extension ChromeTests {
     @Test func quitNowDoesNotWaitForTheCopy() async throws {
         let block = CopyBlock()
         defer { block.release() }
-        let (model, studio) = try await stopWithAHeldCopy(block)
+        let (model, _) = try await stopWithAHeldCopy(block)
 
-        let result = await quit(studio, wait: false)
+        let result = await quit(answers: [false])
 
         #expect(result.asked == 1)
         #expect(result.reply == true)
-        #expect(result.endedAtReply == false)
-        block.release()
-        await until("the copy ends") { studio.secondCopyEnded }
+        #expect(result.writersAtReply == 1)
+        await endTheCopy(block)
         await model.close()
     }
 
     /// Control: a copy that ended before the Quit gives no question.
     @Test func aCopyThatEndedGivesNoQuestion() async throws {
         let block = CopyBlock()
-        let (model, studio) = try await stopWithAHeldCopy(block)
-        block.release()
-        await until("the copy ends") { studio.secondCopyEnded }
+        let (model, _) = try await stopWithAHeldCopy(block)
+        await endTheCopy(block)
 
-        let result = await quit(studio, wait: false)
+        let result = await quit(answers: [false])
 
         #expect(result.asked == 0)
         #expect(result.reply == true)
+        await model.close()
+    }
+
+    /// The copy of take 1 still writes, and take 2 has no copy: Quit asks for the copy of take 1.
+    @Test func theHeldCopyOfAnEarlierTakeGivesAQuestion() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, studio) = try await stopWithAHeldCopy(block)
+        studio.secondCopyFolder = nil
+        await model.record()
+        try #require(model.canStop, "take 2 runs")
+        await hal.feed(seconds: 0.5)
+        await model.stop()
+        try #require(studio.lastTake?.take == 2 && studio.lastTake?.secondCopy == nil, "take 2 has a copy")
+
+        let result = await quit(answers: [false])
+
+        #expect(result.asked == 1)
+        #expect(result.reply == true)
+        #expect(result.writersAtReply == 1)
+        await endTheCopy(block)
+        await model.close()
+    }
+
+    /// The window of a held copy closes, and no window is open: Quit still asks.
+    @Test func theHeldCopyOfAClosedWindowGivesAQuestion() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, _) = try await stopWithAHeldCopy(block)
+        await model.close()
+        try #require(app.windows.isEmpty, "a window is open")
+
+        let result = await quit(answers: [false])
+
+        #expect(result.answer == .terminateLater)
+        #expect(result.asked == 1)
+        #expect(result.reply == true)
+        await endTheCopy(block)
+    }
+
+    /// Control: no window and no copy writer: Quit goes on at once with no question.
+    @Test func noWindowAndNoCopyQuitsNow() async {
+        let result = await quit(answers: [])
+
+        #expect(result.answer == .terminateNow)
+        #expect(result.asked == 0)
+    }
+
+    /// Wait, and the copy does not end within the wait limit: Quit asks again, and Quit Now then
+    /// replies at once while the copy writer still writes.
+    @Test func aWaitPastItsLimitAsksAgain() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, _) = try await stopWithAHeldCopy(block)
+        app.copyWaitLimit = .milliseconds(100)
+
+        let result = await quit(answers: [true, false])
+
+        #expect(result.asked == 2)
+        #expect(result.reply == true)
+        #expect(result.writersAtReply == 1)
+        await endTheCopy(block)
+        await model.close()
+    }
+
+    /// Wait, Wait again, and then the copy ends: the Quit replies after two questions. The second
+    /// Wait has the hang bound as its limit, so only the end of the copy ends it.
+    @Test func aSecondWaitEndsWithTheCopy() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, _) = try await stopWithAHeldCopy(block)
+        app.copyWaitLimit = .milliseconds(100)
+
+        let result = await quit(answers: [true, true]) { asked in
+            guard asked == 2 else { return }
+            app.copyWaitLimit = waitBound
+            Task { @MainActor in block.release() }
+        }
+
+        #expect(result.asked == 2)
+        #expect(result.reply == true)
+        #expect(result.writersAtReply == 0)
+        await model.close()
+    }
+
+    /// The copy ends while the second question shows, and the answer is Wait: no third question.
+    /// The question holds the main thread until the copy ends, as a modal alert does.
+    @Test func aCopyThatEndsDuringTheQuestionGivesNoThirdQuestion() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, _) = try await stopWithAHeldCopy(block)
+        app.copyWaitLimit = .milliseconds(100)
+        let writers = app.secondCopyWriters
+
+        let result = await quit(answers: [true, true]) { asked in
+            guard asked == 2 else { return }
+            block.release()
+            var wait = BoundedWait("question", "the copy did not end during the question")
+            while writers.count > 0 {
+                guard !wait.isPastBound else { return wait.fail() }
+                wait.report()
+            }
+        }
+
+        #expect(result.asked == 2)
+        #expect(result.reply == true)
+        #expect(result.writersAtReply == 0)
         await model.close()
     }
 }
@@ -132,7 +250,7 @@ extension ChromeTests {
             let alert = copyQuestion()
 
             #expect(alert.messageText == "The second copy is still writing.")
-            #expect(alert.informativeText == "If you quit now, the copy of the last take won't be complete.")
+            #expect(alert.informativeText == "If you quit now, a second copy won't be complete.")
             #expect(alert.buttons.map(\.title) == ["Wait", "Quit Now"])
             #expect(alert.buttons.map(\.keyEquivalent) == ["\r", ""])
             #expect(alert.buttons.map(\.hasDestructiveAction) == [false, true])

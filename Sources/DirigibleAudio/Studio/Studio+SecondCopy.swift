@@ -1,5 +1,6 @@
 import DirigibleCore
 import Foundation
+import os
 
 /// The live state of the second copy of a take (decision 0082).
 public enum SecondCopyState: Hashable, Sendable {
@@ -106,17 +107,36 @@ struct SecondCopyTake {
     var ended: Bool { waited && !writing }
 }
 
+/// The copy writers of the app that have not ended, in each window and take (decision 0082).
+/// Quit asks while the count is above 0.
+public final class SecondCopyWriters: Sendable {
+    private let writers = OSAllocatedUnfairLock(initialState: 0)
+
+    public init() {}
+
+    public var count: Int { writers.withLock { $0 } }
+
+    func join() { writers.withLock { $0 += 1 } }
+
+    func leave() { writers.withLock { $0 -= 1 } }
+}
+
 extension Studio {
-    /// The copy setup of the device writer of `uid`, for `begin`. Its reports reach `report`.
+    /// The copy setup of the device writer of `uid`, for `begin`. Its reports reach `report`. The
+    /// setup joins `writers`, and its copy writer leaves it when it ends.
     nonisolated static func secondCopySetup(
         uid: String, package: SecondCopyPackage, take: Int, environment: CaptureEnvironment,
-        report: @escaping @Sendable (Report) -> Void
+        report: @escaping @Sendable (Report) -> Void, writers: SecondCopyWriters?
     ) -> SecondCopySetup {
-        SecondCopySetup(
+        writers?.join()
+        return SecondCopySetup(
             files: TakeFiles(take: take, folder: { () throws(SessionFileError) -> URL in try package.captureFolder() }),
             bufferSeconds: environment.secondCopySeconds, bufferBytes: environment.secondCopyBytes,
             gate: environment.secondCopyGate, report: { report(.secondCopy(uid: uid, $0)) },
-            onEnd: { package.writerEnded() })
+            onEnd: {
+                package.writerEnded()
+                writers?.leave()
+            })
     }
 
     /// A copy report of the take of `take` (a generation), also after a later take began. Each

@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Verificar o disco da segunda cópia no Utilitário de Discos.";
 "secondCopy.step.faster" = "Escolher nas Definições uma pasta num disco mais rápido.";
 "secondCopy.quit" = "A segunda cópia ainda está a ser gravada.";
-"secondCopy.quit.detail" = "Se sair agora, a cópia do último excerto fica incompleta.";
+"secondCopy.quit.detail" = "Se sair agora, uma segunda cópia fica incompleta.";
 "secondCopy.quit.wait" = "Aguardar";
 "secondCopy.quit.now" = "Sair agora";
 "secondCopy.panel.message" = "Escolher uma pasta noutro disco para a segunda cópia de cada excerto.";

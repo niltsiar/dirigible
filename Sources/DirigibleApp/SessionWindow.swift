@@ -98,6 +98,8 @@ import SwiftUI
     @ObservationIgnored var inspectorRuns = 0
     /// The observer of `NSApplication.didBecomeActiveNotification` (`followActivation()`).
     @ObservationIgnored var activeObserver: (any NSObjectProtocol)?
+    /// The journal span of a close: set exactly while the phase is `.closing` (`beginCloseSpan`).
+    @ObservationIgnored var closeSpan: DiagnosticSpan?
     /// The wait before the banner of a paste from another package shows (`ui-panel.md` item 1:
     /// 0.5 s, so a clone shows none). Tests give a wait that they end.
     @ObservationIgnored var bannerWait: @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(500)) }
@@ -332,6 +334,7 @@ import SwiftUI
 
     /// Drops the studio, so its lock goes, and breaks the cycle of the window and its view.
     func finishClose() {
+        endCloseSpan()
         phase = .closed
         activeObserver.map(NotificationCenter.default.removeObserver)
         activeObserver = nil

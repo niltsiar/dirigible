@@ -356,6 +356,8 @@ public struct Track: Identifiable, Hashable, Sendable {
     public internal(set) var role: Role?
     /// The live EQ stage of the track after its rendered levels (decision 0074).
     public internal(set) var match: VoiceMatch?
+    /// The EQ after the match (decision 0083 D1). The flat EQ plays as no EQ.
+    public internal(set) var eq = TrackEQ.flat
 
     /// The raw value is the word of `session.xml`, the CLI, and the tools.
     public enum Role: String, CaseIterable, Sendable {

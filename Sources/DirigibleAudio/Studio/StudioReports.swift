@@ -7,9 +7,14 @@ extension Studio {
         { [weak studio] report in Task { @MainActor in studio?.apply(report, generation: generation) } }
     }
 
-    /// A report of another take, also one with the same number, or of a take that ended,
-    /// changes nothing. The live store takes `.levels` until the hand-off (`Studio+Live.swift`).
+    /// A copy report goes to the copy of its own take, also after a later take began. Any other
+    /// report of another take, also one with the same number, or of a take that ended, changes
+    /// nothing. The live store takes `.levels` until the hand-off (`Studio+Live.swift`).
     func apply(_ report: Report, generation: Int) {
+        if case .secondCopy(let uid, let copy) = report {
+            applySecondCopy(copy, uid: uid, generation: generation)
+            return
+        }
         guard generation == self.generation else { return }
         switch report {
         case .state(let take, let arm, let state, _):
@@ -31,8 +36,8 @@ extension Studio {
             }
             guard transport == .recording(take: take) else { return }
             meter(arms.compactMap { armed.indices.contains($0 - 1) ? (armed[$0 - 1].id, $1) : nil }, droppedFrames)
-        case .secondCopy(let uid, let copy):
-            applySecondCopy(copy, uid: uid)
+        case .secondCopy:
+            return
         }
     }
 }

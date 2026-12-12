@@ -235,6 +235,11 @@ extension Studio {
         let error = await serialized { () async -> StudioError? in
             let deadline = called + environment.stopLimit
             let (gaps, unfinished) = await finishWriters(from: called, by: deadline, abandoned: abandoned)
+            // The copy of a late writer ends now, so its later frames are not in the copy (0082).
+            for late in unfinished {
+                late.writer.copy?.finish()
+                stopCopy(of: late, generation: mine)
+            }
             let silent = await silentTracks(skipping: abandoned + unfinished.map(\.writer))
             let dropped = armed.compactMap { track in
                 track.writer.droppedFrames > 0 ? (track.id, track.writer.droppedFrames) : nil

@@ -1,9 +1,9 @@
 import AVFoundation
-import DirigibleCore
 import Foundation
 import Testing
 
 @testable import DirigibleAudio
+@testable import DirigibleCore
 
 /// Voice match C13 (decision 0074 D2): the match stage of 8 matched stereo tracks fits the refill
 /// budgets of the Player, optimized (`make bench FILTER=MixReaderMatchBenchmark`). The cases time
@@ -71,8 +71,19 @@ struct MixReaderMatchBenchmark {
     @Test(
         .enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: [48_000, 96_000])
     func chunkCasesFitTheBudget(rate: Int) throws {
-        let chunk = rate / 10
         let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
+        try Self.timeChunks(package, package.session, rate: rate, label: "") {
+            try Self.session(package.session, percent: 1 + $0 % 99)
+        }
+    }
+
+    /// Times the chunk cases of `session`, each with a new reader, and checks each p95. A crossfade
+    /// chunk sets `edit(index)`, renders, sets the session before, renders the chunk again, and sets
+    /// `edit(index)` back. `label` starts the case name after the rate.
+    static func timeChunks(
+        _ package: MixPackage, _ session: Session, rate: Int, label: String, edit: (Int) throws -> Session
+    ) throws {
+        let chunk = rate / 10
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
         let span = chunk * 4 + 2
         let (buffer, fade) = try (
@@ -84,13 +95,13 @@ struct MixReaderMatchBenchmark {
             ("1x", 1, false, 10.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
             ("4x crossfade", 4, true, 25.0),
         ] {
-            let reader = MixReader(package: package.url, session: package.session, span: span)
+            let reader = MixReader(package: package.url, session: session, span: span)
             let clock = ContinuousClock()
-            var (times, previous, peak) = ([Duration](), package.session, Float(0))
+            var (times, previous, peak) = ([Duration](), session, Float(0))
             for index in 0..<Self.chunks {
                 let first = index * chunk * speed
                 let range = Frames(first)..<Frames(first + chunk * speed + (speed == 1 ? 1 : 2))
-                let next = try crossfade ? Self.session(package.session, percent: 1 + index % 99) : previous
+                let next = try crossfade ? edit(index) : previous
                 let start = clock.now
                 if crossfade { reader.session = next }
                 reader.render(range, into: buffer)
@@ -104,9 +115,77 @@ struct MixReaderMatchBenchmark {
                 peak = max(peak, abs(buffer.floatChannelData![0][chunk / 4]))
             }
             let limit = Duration.milliseconds(min(50, budget * scale))
-            print("MixReaderMatchBenchmark \(rate) Hz \(name): p95 \(Self.p95(times)), budget \(limit)")
+            print("MixReaderMatchBenchmark \(rate) Hz \(label)\(name): p95 \(Self.p95(times)), budget \(limit)")
             #expect(peak > 0, "the chunks hold audio")
-            expectWithinBudget(Self.p95(times), limit, "voice match \(rate) Hz \(name): p95 \(Self.p95(times))")
+            expectWithinBudget(Self.p95(times), limit, "voice match \(rate) Hz \(label)\(name): p95 \(Self.p95(times))")
+        }
+    }
+
+    /// Criterion C10 of decision 0083: the EQ cases at 48 kHz, with the EQ of the largest L of probe
+    /// U1d, whose L is at most 0.7 x C. The chunk cases run 8 stereo tracks with the match and the
+    /// EQ, then with the EQ only; a crossfade chunk changes the mid gain of t0 (one EQ design). An
+    /// EQ edit of the 8 matched tracks designs 8 EQ kernels before a crossfade chunk: p95 50 ms. One
+    /// drag step sets a new mid gain of t0, which designs one EQ kernel: p95 1.3 ms.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eqCasesFitTheBudget() throws {
+        let rate = 48_000
+        let eq = try EQSectionsTests.longest.eq()
+        let context = MatchFilter(sampleRate: rate).contextFrames
+        let cut = EQSections(eq, sampleRate: rate).impulseResponse(context: context).count
+        print("MixReaderMatchBenchmark EQ cut length \(cut) frames, 0.7 x C \(context * 7 / 10) frames")
+        #expect(cut * 10 <= context * 7, "the EQ of the bench has L \(cut), over 0.7 x C")
+        /// The bench EQ with the mid gain at `tenths`.
+        func midGain(_ tenths: Int) throws -> TrackEQ {
+            let mid = try TrackEQ.Peak(hertz: eq.mid.hertz, gain: #require(TrackEQ.Gain(tenths: tenths)), q: eq.mid.q)
+            return try TrackEQ(highPass: eq.highPass, low: eq.low, mid: mid, high: eq.high)
+        }
+        /// `session` with `eq` on `tracks`.
+        func with(_ eq: TrackEQ, _ session: Session, tracks: Set<TrackID>) -> Session {
+            var session = session
+            for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
+                session.tracks[index].eq = eq
+            }
+            return session
+        }
+        let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
+        let all = Set(package.session.tracks.map(\.id))
+        let matched = with(eq, package.session, tracks: all)
+        var eqOnly = matched
+        try eqOnly.removeMatch(tracks: Array(all))
+        for (label, session) in [("match and EQ ", matched), ("EQ ", eqOnly)] {
+            try Self.timeChunks(package, session, rate: rate, label: label) {
+                try with(midGain(120 - $0 % 99), session, tracks: ["t0"])
+            }
+        }
+        let chunk = rate / 10
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk * 4 + 2)))
+        let reader = MixReader(package: package.url, session: matched, span: chunk * 4 + 2)
+        let clock = ContinuousClock()
+        var (edits, steps, old) = ([Duration](), [Duration](), matched)
+        for run in 0..<Self.runs {
+            let new = try with(midGain(119 - run % 99), matched, tracks: all)
+            let range = Frames(chunk)..<Frames(2 * chunk + 1)
+            let start = clock.now
+            reader.session = new
+            reader.render(range, into: buffer)
+            reader.session = old
+            reader.render(range, into: buffer)
+            reader.session = new
+            edits.append(clock.now - start)
+            old = new
+        }
+        for run in 0..<Self.runs * 4 {
+            let new = try with(midGain(120 - run % 99), old, tracks: ["t0"])
+            let start = clock.now
+            reader.session = new
+            steps.append(clock.now - start)
+            old = new
+        }
+        for (name, times, budget) in [("EQ edit of 8 tracks", edits, 50_000), ("EQ drag step", steps, 1_300)] {
+            let line = "\(rate) Hz \(name): p95 \(Self.p95(times))"
+            print("MixReaderMatchBenchmark \(line), budget \(Duration.microseconds(budget))")
+            expectWithinBudget(Self.p95(times), .microseconds(budget), line)
         }
     }
 

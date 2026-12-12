@@ -5,15 +5,21 @@ import Foundation
 /// The filter of a voice match (decision 0074 D2): a linear-phase FIR made from 25 band gains by
 /// frequency sampling and a Kaiser window (beta 5), applied by FFT overlap-save. The taps scale
 /// with the rate, so each rate keeps the frequency resolution of 16,385 taps at 48 kHz.
-/// One owner, not Sendable: `kernel(_:)` and `filter(_:through:into:)` use the scratch of the
-/// filter. `kernel(_:)` allocates; `filter(_:through:into:)` does not.
+/// The same overlap-save runs the causal kernel of a track EQ (decision 0083 D2).
+/// One owner, not Sendable: the kernel designs and `filter(_:through:into:)` use the scratch of the
+/// filter. A kernel design allocates; `filter(_:through:into:)` does not.
 final class MatchFilter {
     let sampleRate: Int
     /// The power of two at or over rate x 16,384 / 48,000, plus 1: 16,385 at 32 to 48 kHz,
     /// 32,769 at 88.2 and 96 kHz.
     let taps: Int
-    /// The frames that `filter(_:through:into:)` reads before and after each output frame.
+    /// The frames that `filter(_:through:into:)` reads before and after each output frame of a
+    /// match kernel: the context C.
     var contextFrames: Int { (taps - 1) / 2 }
+    #if DEBUG
+        /// The kernels that this filter designed.
+        private(set) var designs = 0
+    #endif
 
     /// The points of a block and of the design grid. A block gives taps - 1 output frames.
     private let points: Int
@@ -27,6 +33,10 @@ final class MatchFilter {
     /// The spectrum of one kernel, scaled for the overlap-save of a filter of the same rate.
     struct Kernel: Sendable {
         fileprivate let sampleRate: Int
+        /// The taps: 2 C + 1 for a match, L for an EQ.
+        let length: Int
+        /// The input frames after each output frame that the kernel reads: C for a match, 0 for an EQ.
+        let lead: Int
         fileprivate let real: [Float]
         fileprivate let imaginary: [Float]
     }
@@ -79,6 +89,23 @@ final class MatchFilter {
         let center = contextFrames
         var padded = [Float](repeating: 0, count: points)
         for tap in 0..<taps { padded[tap] = block[(tap - center + points) % points] / scale * window[tap] }
+        return spectrum(of: padded, length: taps, lead: contextFrames)
+    }
+
+    /// The kernel of the causal taps h (decision 0083 D2): output frame i is the sum of h(k) times
+    /// input frame i + L - 1 - k, for L = `taps.count`, 1 to C taps.
+    func kernel(causal taps: [Double]) -> Kernel {
+        var padded = [Float](repeating: 0, count: points)
+        for (index, tap) in taps.enumerated() { padded[index] = Float(tap) }
+        return spectrum(of: padded, length: taps.count, lead: 0)
+    }
+
+    /// The kernel of the taps `padded` (`points` frames, zeros after the taps).
+    private func spectrum(of padded: [Float], length: Int, lead: Int) -> Kernel {
+        #if DEBUG
+            designs += 1
+        #endif
+        let half = points / 2
         padded.withUnsafeBufferPointer { forward($0.baseAddress!) }
         // A forward transform scales by 2 and an inverse by points, so a product of two forward
         // transforms comes back 4 x points times too large.
@@ -87,21 +114,23 @@ final class MatchFilter {
         var kernelImaginary = [Float](repeating: 0, count: half)
         vDSP_vsmul(real, 1, &factor, &kernelReal, 1, vDSP_Length(half))
         vDSP_vsmul(imaginary, 1, &factor, &kernelImaginary, 1, vDSP_Length(half))
-        return Kernel(sampleRate: sampleRate, real: kernelReal, imaginary: kernelImaginary)
+        return Kernel(sampleRate: sampleRate, length: length, lead: lead, real: kernelReal, imaginary: kernelImaginary)
     }
 
-    /// Writes output frame i from input frames i to i + taps - 1, centered on input frame
-    /// i + `contextFrames`. The input holds the output count plus taps - 1 frames.
+    /// Writes output frame i from input frames i to i + length - 1 of `kernel`: output frame i plays
+    /// input frame i + length - 1 - lead (i + C for a match, i + L - 1 for an EQ). The input holds
+    /// the output count plus length - 1 frames. Each block gives points - (length - 1) output frames.
     func filter(
         _ input: UnsafeBufferPointer<Float>, through kernel: Kernel, into output: UnsafeMutableBufferPointer<Float>
     ) {
         precondition(kernel.sampleRate == sampleRate, "the kernel is of a filter of another rate")
-        precondition(input.count == output.count + taps - 1, "the input holds the context on each side")
+        precondition(input.count == output.count + kernel.length - 1, "the input holds the frames of the kernel")
         guard let source = input.baseAddress, let target = output.baseAddress else { return }
         let half = points / 2
+        let (offset, advance) = (kernel.length - 1, points - (kernel.length - 1))
         var done = 0
         while done < output.count {
-            let count = min(taps - 1, output.count - done)
+            let count = min(advance, output.count - done)
             let available = input.count - done
             if available >= points {
                 forward(source + done)
@@ -124,7 +153,7 @@ final class MatchFilter {
             real[0] = dc
             imaginary[0] = nyquist
             inverse()
-            (target + done).update(from: block + taps - 1, count: count)
+            (target + done).update(from: block + offset, count: count)
             done += count
         }
     }

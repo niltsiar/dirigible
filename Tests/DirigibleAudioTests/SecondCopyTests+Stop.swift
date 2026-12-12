@@ -157,7 +157,7 @@ extension SecondCopyTests {
 
         #expect(studio.lastTake?.secondCopy == .complete(package))
         hold.gate.open()
-        await until("the copy did not end") { studio.secondCopyTake?.finished == 2 }
+        await until("the copy did not end") { studio.secondCopyTakes[studio.generation]?.finished == 2 }
         #expect(studio.lastTake?.secondCopy == .complete(package))
         await studio.settle()
     }

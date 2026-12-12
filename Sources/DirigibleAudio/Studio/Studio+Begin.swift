@@ -40,7 +40,9 @@ extension Studio {
                         uid: device.uid, package: $0, take: started.take, environment: environment, report: report)
                 })
         }
-        secondCopyTake = package.map { package in
+        // The copy of an earlier take stays while it writes or waits (decision 0082).
+        secondCopyTakes = secondCopyTakes.filter { !$0.value.ended }
+        secondCopyTakes[generation] = package.map { package in
             SecondCopyTake(
                 package: package, writers: writers.compactMapValues(\.copy),
                 names: writers.mapValues(\.name))

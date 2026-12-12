@@ -54,8 +54,9 @@ import Observation
     public var secondCopyFolder: URL?
     /// The second copy of the take that records. Nil with no take or no copy folder.
     public internal(set) var secondCopyState: SecondCopyState?
-    /// The second copy of the take that records or of the last take, in `Studio+SecondCopy.swift`.
-    @ObservationIgnored var secondCopyTake: SecondCopyTake?
+    /// The second copy of each take by generation, in `Studio+SecondCopy.swift`: the take that
+    /// records or the last take, and each earlier take whose copy has not ended.
+    @ObservationIgnored var secondCopyTakes: [Int: SecondCopyTake] = [:]
     /// The copy wait of the last stop, after its `serialized` turn.
     @ObservationIgnored var secondCopyWait: Task<Void, Never>?
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized

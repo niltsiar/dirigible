@@ -73,4 +73,53 @@ extension StartLimitTests {
         hold.gate.open()
         await studio.settle()
     }
+
+    /// A session writer that misses the stop deadline: the stop ends its copy as `unfinished`, so
+    /// the copy ends while the writer queue is still held, and the frames that the writer writes
+    /// after its release are not in the copy.
+    @Test func theStopEndsTheCopyOfALateWriter() async throws {
+        let hal = hal()
+        defer { hal.releaseAttach("box") }
+        let copies = folder.url.appending(path: "Copies")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: false)
+        let package = copies.appending(path: "Show take 1.dirigible")
+        let capture = package.appending(path: "Capture")
+        let studio = try await studio(hal, stop: limit)
+        studio.secondCopyFolder = copies
+        let inputs = [play(hal, "mic"), play(hal, "box")]
+        try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
+        await until("box wrote no copy segment") {
+            (try? FileManager.default.contentsOfDirectory(atPath: capture.path))?.contains { $0.hasPrefix("take1-2-") }
+                == true
+        }
+        try await holdComeBack(studio.writer("box"), hal, "box")
+        let (error, _) = await stop(studio) { hal.releaseAttach("box") }
+        #expect(error == .writerDidNotStop("Box"))
+        let late = try #require(studio.unfinishedWriters.first?.writer)
+
+        await until("the copy of box did not end at the stop") { studio.secondCopyEnded }
+        #expect(hal.heldAttachCount("box") >= 1, "the attach of box ended before the copy")
+        await studio.secondCopyWait?.value
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+        let files = { () throws -> [String: Data] in
+            Dictionary(
+                uniqueKeysWithValues: try FileManager.default.contentsOfDirectory(atPath: capture.path).map {
+                    ($0, try Data(contentsOf: capture.appending(path: $0)))
+                })
+        }
+        let before = try files()
+        #expect(before.keys.contains { $0.hasPrefix("take1-2-") }, "\(before.keys.sorted())")
+
+        hal.releaseAttach("box")
+        _ = await late.finish()
+        #expect(late.finishRecord != nil)
+        for input in inputs { await input.wait() }
+        let same = try files() == before
+        #expect(same, "the copy changed after the release of box")
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+        studio.environment.stopLimit = busy
+        try await studio.retryFinalize()
+        #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
+        await studio.settle()
+    }
 }

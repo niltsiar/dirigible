@@ -82,7 +82,7 @@ struct SecondCopyArms: Sendable {
     }
 }
 
-/// The second copy of the take that records or of the last take.
+/// The second copy of one take, in `Studio.secondCopyTakes`.
 struct SecondCopyTake {
     let package: SecondCopyPackage
     /// The copy writer of each device writer, by device UID.
@@ -98,6 +98,12 @@ struct SecondCopyTake {
     var outcome: SecondCopyOutcome? {
         arms.outcome(package: package.url, finished: finished, writers: writers.count)
     }
+
+    /// True while a copy writer has not sent `finished`.
+    var writing: Bool { finished < writers.count }
+
+    /// True when the copy wait ended and each copy writer sent `finished`.
+    var ended: Bool { waited && !writing }
 }
 
 extension Studio {
@@ -113,10 +119,12 @@ extension Studio {
             onEnd: { package.writerEnded() })
     }
 
-    /// A copy report of the take generation. Each change of an arm to stopped writes one journal
-    /// line, also after the copy wait. After the copy wait, each report sets the outcome again.
-    func applySecondCopy(_ report: SecondCopyReport, uid: String) {
-        guard var copy = secondCopyTake else { return }
+    /// A copy report of the take of `take` (a generation), also after a later take began. Each
+    /// change of an arm to stopped writes one journal line, also after the copy wait. The live
+    /// state and the outcome of `lastTake` change only for the current generation: the live state
+    /// while it records, the outcome after its copy wait.
+    func applySecondCopy(_ report: SecondCopyReport, uid: String, generation take: Int) {
+        guard var copy = secondCopyTakes[take] else { return }
         let change: (arm: Int, state: SecondCopyState)? =
             switch report {
             case .finished: nil
@@ -125,16 +133,9 @@ extension Studio {
             case .tooSlow(let arm): (arm, .stopped(.tooSlow))
             }
         if case .finished = report { copy.finished += 1 }
-        if let change, copy.arms.apply(uid: uid, arm: change.arm, change.state), case .stopped(let cause) = change.state
-        {
-            environment.log.note(
-                .disk, "second-copy-stopped", level: .error,
-                [
-                    "device": .text(copy.names[uid] ?? uid), "arm": .number(Int64(change.arm)),
-                    "cause": .text("\(cause)"), "status": .status(Self.status(of: report)),
-                ])
-        }
-        secondCopyTake = copy
+        if let change { setArm(of: &copy, uid: uid, arm: change.arm, change.state, status: Self.status(of: report)) }
+        store(copy, take: take)
+        guard take == generation else { return }
         if copy.waited {
             lastTake?.secondCopy = copy.outcome
         } else if case .recording = transport {
@@ -142,29 +143,52 @@ extension Studio {
         }
     }
 
+    /// The stop ends the copy of `late`, a writer that missed the stop deadline, in the copy of
+    /// the take of `take`: each of its arms is `unfinished`.
+    func stopCopy(of late: UnfinishedWriter, generation take: Int) {
+        guard var copy = secondCopyTakes[take] else { return }
+        for arm in late.tracks.keys.sorted() {
+            setArm(of: &copy, uid: late.uid, arm: arm, .stopped(.unfinished), status: 0)
+        }
+        store(copy, take: take)
+    }
+
+    /// Sets the state of one arm. A change to stopped writes one journal line.
+    private func setArm(of copy: inout SecondCopyTake, uid: String, arm: Int, _ state: SecondCopyState, status: Int32) {
+        guard copy.arms.apply(uid: uid, arm: arm, state), case .stopped(let cause) = state else { return }
+        environment.log.note(
+            .disk, "second-copy-stopped", level: .error,
+            [
+                "device": .text(copy.names[uid] ?? uid), "arm": .number(Int64(arm)), "cause": .text("\(cause)"),
+                "status": .status(status),
+            ])
+    }
+
+    /// The copy of an earlier take goes when it ended; the copy of the current take stays until
+    /// the next `begin`, so a late report still sets the outcome of `lastTake`.
+    private func store(_ copy: SecondCopyTake, take: Int) {
+        secondCopyTakes[take] = take != generation && copy.ended ? nil : copy
+    }
+
     private static func status(of report: SecondCopyReport) -> Int32 {
         if case .writeFailed(_, let status) = report { status } else { 0 }
     }
 
-    /// True when each copy writer of the last take sent `finished`, or the take has no copy.
-    public var secondCopyEnded: Bool { secondCopyTake.map { $0.finished == $0.writers.count } ?? true }
+    /// True when each copy writer of each take sent `finished`, or no take has a copy.
+    public var secondCopyEnded: Bool { !secondCopyTakes.values.contains(where: \.writing) }
 
     /// The copy wait of take `number`, after the `serialized` turn of its stop: it waits until each
     /// copy writer sent `finished` or until `deadline`, writes the outcome to the journal, then sets
-    /// the outcome of `lastTake` while `generation` is `take`. After a new take began, the reports
-    /// of `take` no longer arrive, so the copy queues tell the end. It polls, so it holds no thread.
+    /// the outcome of `lastTake` while `generation` is `take`. It reads the copy of its own
+    /// generation, also when a later take began before this wait ran. It polls, so it holds no
+    /// thread.
     func waitForSecondCopy(take number: Int, generation take: Int, by deadline: ContinuousClock.Instant) async {
-        guard generation == take, var copy = secondCopyTake else { return }
-        while true {
-            if generation == take, let current = secondCopyTake {
-                copy = current
-            } else {
-                copy.finished = copy.writers.values.count { $0.finished }
-            }
+        while let copy = secondCopyTakes[take], copy.writing {
             let now = environment.secondCopyNow()
-            guard copy.finished < copy.writers.count, now < deadline else { break }
+            guard now < deadline else { break }
             do { try await Task.sleep(for: min(.milliseconds(10), deadline - now)) } catch { break }
         }
+        guard var copy = secondCopyTakes[take] else { return }
         let (outcome, cause): (String, SecondCopyCause?) =
             switch copy.outcome {
             case nil: ("none", nil)
@@ -177,9 +201,8 @@ extension Studio {
                 "take": .number(Int64(number)), "outcome": .text(outcome),
                 "cause": .text(cause.map { "\($0)" } ?? "none"),
             ])
-        guard generation == take else { return }
         copy.waited = true
-        secondCopyTake = copy
-        lastTake?.secondCopy = copy.outcome
+        store(copy, take: take)
+        if take == generation { lastTake?.secondCopy = copy.outcome }
     }
 }

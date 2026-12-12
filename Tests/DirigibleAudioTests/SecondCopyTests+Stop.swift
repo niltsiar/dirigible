@@ -4,6 +4,14 @@ import Testing
 
 @testable import DirigibleAudio
 
+/// The sample count of each CAF file of take 1 in the `Capture/` folder `capture`.
+func captureSamples(_ capture: URL) throws -> [String: Int] {
+    let names = try FileManager.default.contentsOfDirectory(atPath: capture.path)
+        .filter { $0.hasPrefix("take1-") && $0.hasSuffix(".caf") }
+    let counts = try names.map { ($0, try readAudio(capture.appending(path: $0)).samples.count) }
+    return Dictionary(uniqueKeysWithValues: counts)
+}
+
 /// The stop of a take with a second copy (C5, C6): the session take finalizes first, and the copy
 /// wait holds neither the stop nor the next take.
 extension SecondCopyTests {
@@ -96,6 +104,37 @@ extension SecondCopyTests {
         #expect(studio.lastTake == nil)
         #expect(studio.transport == .recording(take: 2))
         try await studio.stopRecording()
+        await studio.settle()
+    }
+
+    /// A device writer that misses the stop deadline still holds records from before the stop in
+    /// its ring. Its copy gets them when the writer drains them after the stop, as the session does.
+    @Test func theCopyOfALateWriterKeepsTheRecordsBeforeTheStop() async throws {
+        let hal = TestHAL([duo])
+        let studio = try await studio(hal, copyFolder: copies)
+        studio.environment.stopLimit = .milliseconds(500)
+        let input = try await start(studio, hal)
+        let writer = try #require(studio.writer("duo"))
+        var clock = DeviceClock()
+        input.play(run(&clock, 1))
+        await input.wait()
+        await until("the copy wrote no frame") { hasFrames(package.appending(path: "Capture/take1-1-1.caf")) }
+        let gate = Gate()
+        defer { gate.open() }
+        writer.queue.async { gate.waitOnce() }
+        await gate.entered()
+        input.play(run(&clock, 1))
+        await input.wait()
+        await #expect(throws: StudioError.writerDidNotStop("Duo")) { try await studio.stopRecording() }
+
+        gate.open()
+        await until("the late writer did not end") { writer.finishRecord != nil && writer.copy?.finished == true }
+        let session = try captureSamples(url.appending(path: "Capture"))
+        #expect(session["take1-1-1.caf"] == 96_000, "the session lost frames: \(session)")
+        let copy = try captureSamples(package.appending(path: "Capture"))
+        #expect(copy == session, "the copy lost the records from before the stop")
+        studio.environment.stopLimit = .seconds(3600)
+        try await studio.retryFinalize()
         await studio.settle()
     }
 

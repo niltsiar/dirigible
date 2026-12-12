@@ -74,9 +74,9 @@ extension StartLimitTests {
         await studio.settle()
     }
 
-    /// A session writer that misses the stop deadline: the stop ends its copy as `unfinished`, so
-    /// the copy ends while the writer queue is still held, Quit no longer counts it, and the frames
-    /// that the writer writes after its release are not in the copy.
+    /// A session writer that misses the stop deadline: the stop gives its copy `unfinished`, so the
+    /// copy wait ends while the writer queue is still held and Quit no longer counts it. After its
+    /// release, the copy of the writer holds the same frames as the session.
     @Test func theStopEndsTheCopyOfALateWriter() async throws {
         let hal = hal()
         defer { hal.releaseAttach("box") }
@@ -105,21 +105,17 @@ extension StartLimitTests {
         #expect(hal.heldAttachCount("box") >= 1, "the attach of box ended before the copy")
         await studio.secondCopyWait?.value
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
-        let files = { () throws -> [String: Data] in
-            Dictionary(
-                uniqueKeysWithValues: try FileManager.default.contentsOfDirectory(atPath: capture.path).map {
-                    ($0, try Data(contentsOf: capture.appending(path: $0)))
-                })
-        }
-        let before = try files()
-        #expect(before.keys.contains { $0.hasPrefix("take1-2-") }, "\(before.keys.sorted())")
 
         hal.releaseAttach("box")
         _ = await late.finish()
         #expect(late.finishRecord != nil)
         for input in inputs { await input.wait() }
-        let same = try files() == before
-        #expect(same, "the copy changed after the release of box")
+        await until("the copy of box did not end") { late.copy?.finished == true }
+        #expect(writers.count == 0, "the copy of box left the Quit count twice")
+        let box = { (samples: [String: Int]) in samples.filter { $0.key.hasPrefix("take1-2-") } }
+        let copied = box(try captureSamples(capture))
+        let session = box(try captureSamples(url.appending(path: "Capture")))
+        #expect(!copied.isEmpty && copied == session, "\(copied)")
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
         studio.environment.stopLimit = busy
         try await studio.retryFinalize()

@@ -14,6 +14,8 @@ struct SecondCopySetup: Sendable {
     let report: @Sendable (SecondCopyReport) -> Void
     /// Runs on the copy queue after the copy segments end, before `finished` is true.
     let onEnd: @Sendable () -> Void
+    /// Runs once, before the `finished` report: at `release()`, or after `onEnd`.
+    var onRelease: @Sendable () -> Void = {}
 
     /// The report of the copy `TrackSegments`: its write errors and reopens.
     var segmentReport: @Sendable (Report) -> Void {
@@ -77,6 +79,7 @@ final class SecondCopyWriter: @unchecked Sendable {
         /// True from the first `finish`: a later call does nothing.
         var finishing = false
         var finished = false
+        var released = false
     }
 
     private let setup: SecondCopySetup
@@ -131,7 +134,7 @@ final class SecondCopyWriter: @unchecked Sendable {
     }
 
     /// The writer queue, or the stop for a device writer that never attached: after the calls in
-    /// the buffer, the copy queue ends the segments, runs `onEnd`, sets `finished`, and reports
+    /// the buffer, the copy queue ends the segments, runs `onEnd` and `release()`, and sets
     /// `finished`. A second call does nothing.
     func finish() {
         let start = buffer.withLock { buffer in
@@ -141,6 +144,19 @@ final class SecondCopyWriter: @unchecked Sendable {
             return Self.claim(&buffer)
         }
         if start { queue.async { [self] in run() } }
+    }
+
+    /// The stop for a device writer that misses the stop deadline: runs `onRelease` and reports
+    /// `finished` now, so no wait counts the copy. The copy still takes the calls until its device
+    /// writer finishes it. A second call, or a call after the end, does nothing.
+    func release() {
+        let first = buffer.withLock { buffer in
+            defer { buffer.released = true }
+            return !buffer.released
+        }
+        guard first else { return }
+        setup.onRelease()
+        setup.report(.finished)
     }
 
     private static func bytes(of record: InputRecord) -> Int {
@@ -199,7 +215,7 @@ final class SecondCopyWriter: @unchecked Sendable {
     private func end() {
         segments.endSegment()
         setup.onEnd()
+        release()
         buffer.withLock { $0.finished = true }
-        setup.report(.finished)
     }
 }

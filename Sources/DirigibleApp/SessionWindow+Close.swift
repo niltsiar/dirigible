@@ -6,7 +6,7 @@ extension SessionWindow {
     /// Waits for the open, stops a take, and waits for every write. When the last save failed,
     /// it asks before it closes. Each close that starts writes `close-begin` and, at its end,
     /// `close-end` or `close-cancel` (decision 0059).
-    func close(via trigger: CloseTrigger = .other) async {
+    func close(via trigger: CloseTrigger) async {
         if holdsRefusedEpisode() { return }
         commitDrafts()
         alert = nil

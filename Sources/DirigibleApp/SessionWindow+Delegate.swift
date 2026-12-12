@@ -27,10 +27,16 @@ extension SessionWindow: NSWindowDelegate {
     func requestClose(via trigger: CloseTrigger) {
         if case .closing = phase { return }
         if isTakeRunning {
+            takeCloseTrigger = trigger
             alert = .confirmStopAndClose
             return
         }
         Task { await close(via: trigger) }
+    }
+
+    /// "Close Recording?": Stop and Close, with the trigger of the request that asked.
+    func confirmStopAndClose() async {
+        await close(via: takeCloseTrigger)
     }
 
     /// "Close anyway?": Close.

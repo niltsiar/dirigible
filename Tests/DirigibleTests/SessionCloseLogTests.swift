@@ -133,6 +133,33 @@ import Testing
         await window.close()
     }
 
+    /// The trigger of the request goes to `close-begin` also when the Close Recording alert comes
+    /// between the request and the close.
+    @Test func aTakeCloseKeepsTheTriggerOfItsRequest() async throws {
+        let window = await app.open(try folder.package("taking-pointer"))
+        let studio = try #require(await window.opened() ? window.studio : nil)
+        studio.transport = .recording(take: 1)
+
+        window.requestClose(via: .pointer)
+        #expect(window.alert == .confirmStopAndClose)
+        studio.transport = .idle
+        await window.confirmStopAndClose()
+
+        let lines = try sessionLines()
+        #expect(lines.map(\.event) == ["close-begin", "close-end"], "lines: \(lines.map(\.event))")
+        #expect(lines.first?.value("via") == "pointer")
+    }
+
+    @Test func aCloseWithNoTakeWritesTheTriggerOfItsRequest() async throws {
+        let window = await app.open(try folder.package("key"))
+        #expect(await window.opened())
+
+        window.requestClose(via: .key)
+        await until("the window closes") { app.windows.isEmpty }
+
+        #expect(try sessionLines().first?.value("via") == "key")
+    }
+
     /// A refused episode field stops the close: the window stays open and the journal has no line.
     @Test func aRefusedEpisodeStopsTheCloseWithNoLine() async throws {
         let window = await app.open(try folder.package("refused"))

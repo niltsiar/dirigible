@@ -98,6 +98,8 @@ import SwiftUI
     @ObservationIgnored var inspectorRuns = 0
     /// The observer of `NSApplication.didBecomeActiveNotification` (`followActivation()`).
     @ObservationIgnored var activeObserver: (any NSObjectProtocol)?
+    /// The trigger of the last close request that showed the Close Recording alert: its button reads it.
+    @ObservationIgnored var takeCloseTrigger: CloseTrigger = .other
     /// The journal span of a close, from `close-begin` to its end line (`beginCloseSpan`). A failed open writes both at once.
     @ObservationIgnored var closeSpan: DiagnosticSpan?
     /// The wait before the banner of a paste from another package shows (`ui-panel.md` item 1:

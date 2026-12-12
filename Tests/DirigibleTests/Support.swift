@@ -60,6 +60,9 @@ final class TemporaryFolder {
 }
 
 extension SessionWindow {
+    /// The close of a test names no trigger: `other`, as a File > Close that no event started.
+    func close() async { await close(via: .other) }
+
     /// Waits until the open of the package ends with a studio. The studio gets the offline
     /// listen and player outputs and IO buffer requests with no HAL call, so no test plays to the
     /// real speakers, opens the default output, or writes a device buffer size

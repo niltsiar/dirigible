@@ -1,20 +1,36 @@
 import AppKit
 import DirigibleAudio
 
+/// What asked for the close of a session window: the `via` field of the `close-begin` line. A click
+/// on the close button gives a left mouse up, Command-W a key down, and an accessibility press of
+/// the button or of File > Close no event.
+enum CloseTrigger: String {
+    case pointer, key, other
+
+    init(_ event: NSEvent?) {
+        switch event?.type {
+        case .leftMouseDown, .leftMouseUp: self = .pointer
+        case .keyDown: self = .key
+        default: self = .other
+        }
+    }
+}
+
 extension SessionWindow: NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        requestClose()
+        // `NSApp` stays nil until something makes it, so a window of a test has no event.
+        requestClose(via: CloseTrigger(NSApp?.currentEvent))
         return false
     }
 
     /// The close button and Close: during a take, ask first.
-    func requestClose() {
+    func requestClose(via trigger: CloseTrigger) {
         if case .closing = phase { return }
         if isTakeRunning {
             alert = .confirmStopAndClose
             return
         }
-        Task { await close() }
+        Task { await close(via: trigger) }
     }
 
     /// "Close anyway?": Close.

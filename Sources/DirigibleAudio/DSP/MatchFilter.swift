@@ -129,13 +129,19 @@ final class MatchFilter {
         }
     }
 
-    /// The gain in dB of the kernel at `frequency`: each band gain over the middle three quarters
+    /// The gain in dB of the kernel at `frequency`, as `gain(at:of:sampleRate:)` gives it at the rate
+    /// of the filter.
+    func gain(at frequency: Double, of gains: ThirdOctave.Gains) -> Double {
+        Self.gain(at: frequency, of: gains, sampleRate: sampleRate)
+    }
+
+    /// The gain in dB of a kernel at `frequency`: each band gain over the middle three quarters
     /// of its band on log f, and dB linear on log f over the 1/12 octave around each band edge, so
     /// a narrow cut keeps most of its gain in band power. Past the end bands, a boost goes to 0 dB
     /// at the band edge, a cut at 63 Hz holds to the band edge and goes to 0 dB one octave lower
     /// (28.1 Hz), and a cut at 16 kHz goes to 0 dB at the band edge. DC and each frequency at and
     /// over 0.45 x the rate get 0 dB.
-    func gain(at frequency: Double, of gains: ThirdOctave.Gains) -> Double {
+    static func gain(at frequency: Double, of gains: ThirdOctave.Gains, sampleRate: Int) -> Double {
         let decibels = gains.decibels
         let centers = ThirdOctave.centers
         let last = ThirdOctave.bandCount - 1

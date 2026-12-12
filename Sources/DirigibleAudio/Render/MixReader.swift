@@ -12,18 +12,20 @@ import DirigibleCore
 /// Player or the command-line render. It keeps at most `openLimit` files open and closes the least
 /// recently used one, so a session with many files does not use up the descriptors of the process.
 /// Each read stops at the real length of the file (probe E6c). A heard track with a voice match
-/// that is not bypassed plays through the match stage of decision 0074 (`MixReader+Stage.swift`).
+/// that is not bypassed, or with an EQ that is not flat or bypassed, plays through the track stage
+/// of decisions 0074 and 0083 (`MixReader+Stage.swift`).
 final class MixReader {
     /// A calibration knob: the process limit is 256 descriptors by default.
     static let openLimit = 32
 
-    /// Setting it designs the kernels of the matches that the cache does not hold (0074 D2).
+    /// Setting it designs the kernels of the matches and the EQs that the caches do not hold (0074 D2,
+    /// 0083 D2).
     var session: Session {
-        didSet { updateMatch() }
+        didSet { updateStage() }
     }
-    /// The longest range that the match stage renders in one pass; a longer render runs in pieces.
+    /// The longest range that the track stage renders in one pass; a longer render runs in pieces.
     let span: Int
-    /// The match stage, made at the first session with a heard match.
+    /// The track stage, made at the first session with a heard track that it plays.
     private(set) var trackStage: TrackStage?
     /// The faults of the files that this reader opened or read.
     private(set) var faults: [FileID: MediaFault] = [:]
@@ -62,7 +64,7 @@ final class MixReader {
         self.tracks = tracks
         self.span = span
         openFile = open
-        updateMatch()
+        updateStage()
     }
 
     /// Sets `buffer.frameLength` to the range length. `buffer` is stereo float32 and holds the range.
@@ -72,8 +74,8 @@ final class MixReader {
         let out = buffer.floatChannelData!
         for channel in 0..<2 { out[channel].update(repeating: 0, count: count) }
         for track in session.heardTracks(in: tracks) {
-            if let trackStage, let kernel = trackStage.kernels[track.id] {
-                renderMatched(track, through: kernel, of: trackStage, range, into: out)
+            if let trackStage, let kernels = trackStage.kernels[track.id] {
+                renderStaged(track, through: kernels, of: trackStage, range, into: out)
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }
@@ -145,16 +147,17 @@ final class MixReader {
         }
     }
 
-    /// Makes the stage at the first heard match, gives it the matches of the session, and sizes the
-    /// gain factors for the longest stage part, so a render allocates nothing for the stage.
-    private func updateMatch() {
-        let matched = session.heardTracks(in: tracks).filter { $0.match.map { !$0.isBypassed } ?? false }
-        guard !matched.isEmpty || trackStage != nil else { return }
+    /// Makes the stage at the first heard track that it plays, gives it those tracks of the session,
+    /// and sizes the gain factors for the longest stage part, so a render allocates nothing for the
+    /// stage.
+    private func updateStage() {
+        let staged = session.heardTracks(in: tracks).filter(TrackStage.plays)
+        guard !staged.isEmpty || trackStage != nil else { return }
         let stage = trackStage ?? TrackStage(sampleRate: session.sampleRate, span: span)
         trackStage = stage
-        stage.update(matched)
+        stage.update(staged)
         let count = stage.inputCount
-        guard !matched.isEmpty else { return }
+        guard !staged.isEmpty else { return }
         if factors.count < count { factors = [Float](repeating: 0, count: count) }
         if fadeFactors.count < count { fadeFactors = [Float](repeating: 0, count: count) }
         if layerFactors.count < count { layerFactors = [Float](repeating: 0, count: count) }

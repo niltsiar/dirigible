@@ -160,6 +160,48 @@ private let rates = [(44_100, 16_385), (48_000, 16_385), (96_000, 32_769)]
         #expect(largest <= 1e-6, "largest difference \(largest)")
     }
 
+    /// A causal kernel of L taps and lead 0 (decision 0083 D2) gives the direct convolution of its
+    /// taps within 1e-5, over several blocks and a partial last block: output frame i is the sum of
+    /// h(k) times input frame i + L - 1 - k. A match kernel keeps 2 C + 1 taps and lead C.
+    @Test func aCausalKernelIsTheDirectConvolution() throws {
+        let filter = MatchFilter(sampleRate: 48_000)
+        let match = filter.kernel(try gains(Array(repeating: 0, count: 25)))
+        #expect(match.length == 16_385 && match.lead == 8_192, "the match kernel: \(match.length), \(match.lead)")
+        var random = SeededGenerator(seed: 83)
+        var problems: [String] = []
+        for length in [1, 777, 8_192] {
+            // Decaying random taps with a sum of absolute values of 1, as an EQ ring.
+            var taps = (0..<length).map { Double.random(in: -1...1, using: &random) * exp(-Double($0) / 1_000) }
+            let sum = taps.reduce(0) { $0 + abs($1) }
+            taps = taps.map { $0 / sum }
+            let kernel = filter.kernel(causal: taps)
+            let frames = 70_000
+            let input = (0..<(frames + length - 1)).map { _ in Float.random(in: -0.5...0.5, using: &random) }
+            var output = [Float](repeating: 0, count: frames)
+            input.withUnsafeBufferPointer { source in
+                output.withUnsafeMutableBufferPointer { filter.filter(source, through: kernel, into: $0) }
+            }
+            // Each 13th frame, and the frames around each block edge and at the end.
+            let advance = 32_768 - (length - 1)
+            var checked = Set(stride(from: 0, to: frames, by: 13))
+            for edge in stride(from: 0, through: frames, by: advance) {
+                checked.formUnion(max(0, edge - 8)..<min(frames, edge + 8))
+            }
+            checked.formUnion((frames - 8)..<frames)
+            for frame in checked.sorted() {
+                var direct = 0.0
+                for tap in 0..<length {
+                    direct += taps[tap] * Double(input[frame + length - 1 - tap])
+                }
+                if abs(Double(output[frame]) - direct) > 1e-5 {
+                    problems.append("L \(length), frame \(frame): \(output[frame]) for \(direct)")
+                }
+            }
+            #expect(kernel.length == length && kernel.lead == 0, "the causal kernel of \(length) taps")
+        }
+        #expect(problems.isEmpty, "\(problems.count) frames off the direct convolution: \(problems.prefix(3))")
+    }
+
     /// At 32 kHz the bands at and over 0.45 x the rate (14.4 kHz) get 0 dB, and the bands under
     /// it keep their gain.
     @Test func bandsOverTheLimitAreFlat() throws {

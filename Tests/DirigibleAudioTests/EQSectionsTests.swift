@@ -4,15 +4,15 @@ import Testing
 @testable import DirigibleAudio
 @testable import DirigibleCore
 
-/// The section shapes of the cookbook oracle.
-private enum Shape {
+/// The section shapes of the cookbook oracle. The oracle and `Spec` also serve `MixReaderEQTests`.
+enum Shape {
     case highPass, lowShelf, highShelf
     case peak(Double)
 }
 
 /// The section of the RBJ Audio EQ Cookbook (W3C Note 2021) at `hertz` and `gain` dB, as
 /// [b0, b1, b2, a1, a2] over a0, in Double. A shelf has slope S = 1, and the high-pass Q 1 / sqrt(2).
-private func cookbook(_ shape: Shape, _ hertz: Int, _ gain: Double, rate: Int) -> [Double] {
+func cookbook(_ shape: Shape, _ hertz: Int, _ gain: Double, rate: Int) -> [Double] {
     let a = pow(10, gain / 40)
     let w0 = 2 * Double.pi * Double(hertz) / Double(rate)
     let (c, s) = (cos(w0), sin(w0))
@@ -75,7 +75,7 @@ private func tailSum(_ h: [Double], from start: Int) -> Double {
 
 /// An EQ in steps, with its oracle: each band as (Hz, tenths of a dB, hundredths of a Q), with no
 /// Q for a shelf. The defaults are the values of the flat EQ.
-private struct Spec: Sendable, CustomStringConvertible {
+struct Spec: Sendable, CustomStringConvertible {
     var highPass: Int?
     var low: (Int, Int, Int?) = (100, 0, nil)
     var mid: (Int, Int, Int) = (1_000, 0, 100)
@@ -159,11 +159,11 @@ private func responseProblems(_ spec: Spec, rate: Int, frequencies: [Double]) th
         Spec(highPass: 300, low: (100, 0, nil), mid: (1_500, 40, 70), high: (3_400, -120, nil)),
         Spec(highPass: 60, low: (150, 30, nil), mid: (2_500, -15, 100), high: (8_000, -20, nil)),
     ]
-    private static let voice = presets[1]
+    static let voice = presets[1]
     /// The corner of each band with the longest ring at 48 kHz, all together.
     private static let worst = Spec(highPass: 40, low: (60, 120, 80), mid: (250, 120, 300), high: (2_000, 120, 300))
     /// The longest ring of probe U1d at each rate (record 0083 D1), and the longest mix of three wide cuts.
-    private static let longest = Spec(highPass: 45, low: (60, 120, 80), mid: (250, 120, 50), high: (2_000, -120, 50))
+    static let longest = Spec(highPass: 45, low: (60, 120, 80), mid: (250, 120, 50), high: (2_000, -120, 50))
     private static let wideCuts = Spec(low: (60, -120, 50), mid: (250, -120, 50), high: (2_000, -120, 50))
 
     /// The corners of the D1 ranges, each band alone, and the cases where two bands meet (record

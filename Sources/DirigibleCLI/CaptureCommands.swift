@@ -28,8 +28,9 @@ struct Record: AsyncParsableCommand {
             has a gap or no clip of the take. Ctrl-C ends the process; `dirigible take finalize` recovers the take.
 
             With --second-copy, each take also goes to the package "<session> take <n>" in that folder. After \
-            the take, the command waits until the copy ends; Ctrl-C ends the wait. A line \
-            "Second copy: <package>" on stderr names it, and a warning says why a copy is not complete. Its \
+            the lines of the take, the command waits until the copy ends, with no time limit; a stderr line \
+            before the wait gives the exit code. Ctrl-C ends the wait and changes nothing in the session take. \
+            A line "Second copy: <package>" on stderr names it, and a warning says why a copy is not complete. Its \
             faults change no exit code. `dirigible take finalize` recovers the copy package.
             """)
     @OptionGroup var package: PackageArgument
@@ -173,36 +174,43 @@ private func recordTake(
             result = try await studio.record(armed: armed, playhead: playhead, for: duration, preRoll: played)
         }
     } catch {
-        guard var take = studio.lastTake else {
+        guard let take = studio.lastTake else {
             throw fail(error.message(package: package.path), code: refusedCode(error))
         }
-        noteSecondCopyWait(studio)
-        take.secondCopy = await studio.waitForSecondCopies()
         let message = "\(error.message(package: package.path)) The take is still pending."
-        warn(failedTakeLines(message, take: take, armed: armed))
+        await endTake(
+            failedTakeLines(message, take: take, armed: armed), code: packageError,
+            copyEnded: studio.secondCopyEnded, wait: { await studio.waitForSecondCopies() })
         throw ExitCode(packageError)
     }
     let code = reportTake(studio, take: result.take, armed: armed, result: result)
-    noteSecondCopyWait(studio)
-    let copy = await studio.waitForSecondCopies()
-    for line in secondCopyLines(copy) { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+    await endTake([], code: code, copyEnded: studio.secondCopyEnded, wait: { await studio.waitForSecondCopies() })
     if code != 0 { throw ExitCode(code) }
 }
 
-/// One stderr line before the wait for a second copy that still writes. The wait has no bound:
-/// Ctrl-C ends the process (decision 0082).
+/// The end of `record` (decision 0082): `lines` on stderr, then, while a copy writes, a line that
+/// names the exit code, then the wait for the copy, which has no time limit, then the final copy
+/// lines. So a kill during the wait loses only the copy lines.
 @MainActor
-private func noteSecondCopyWait(_ studio: Studio) {
-    guard !studio.secondCopyEnded else { return }
-    FileHandle.standardError.write(Data("Waiting for the second copy to end.\n".utf8))
+func endTake(
+    _ lines: [String], code: Int32, copyEnded: Bool, wait: () async -> SecondCopyOutcome?,
+    write: (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+) async {
+    for line in lines { write(line) }
+    if !copyEnded {
+        write(
+            "Waiting for the second copy to end, with no time limit. The exit code after the wait is \(code). "
+                + "Control-C ends the wait and changes nothing in the session take.")
+    }
+    let copy = await wait()
+    for line in secondCopyLines(copy) { write(line) }
 }
 
 /// The stderr lines of a take that the studio could not finalize: one warning for each armed
-/// track with a gap, the second copy lines (the copy is the good one when the session finalize
-/// failed), then the error `message`.
+/// track with a gap, then the error `message`. The second copy lines come after the copy wait
+/// (`endTake`); the copy is the good one when the session finalize failed.
 func failedTakeLines(_ message: String, take: TakeResult, armed: [TrackID]) -> [String] {
-    gapLines(take.gaps, armed: armed).map { "Warning: \($0)" } + secondCopyLines(take.secondCopy)
-        + ["Error: \(message)"]
+    gapLines(take.gaps, armed: armed).map { "Warning: \($0)" } + ["Error: \(message)"]
 }
 
 /// The stderr lines of a take with a second copy: the package path when there is one, then a

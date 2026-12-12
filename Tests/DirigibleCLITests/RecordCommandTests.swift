@@ -130,26 +130,47 @@ struct RecordCommandTests {
         #expect(try package.xml() != before)
     }
 
-    /// F124: a take whose finalize failed still names its second copy, in the cases that the second
-    /// copy is for. Control: a take with no copy gets no copy line.
-    @Test func aFailedTakeNamesItsSecondCopy() {
+    /// F124: a take whose finalize failed still names its second copy. The take lines and a line
+    /// that names the exit code go to stderr before the wait for the copy, which has no time limit,
+    /// so a kill during the wait loses only the copy lines, which come after it.
+    @Test @MainActor func theTakeLinesComeBeforeTheCopyWait() async {
         let folder = URL(filePath: "/Volumes/Backup/Show-take-1.dirigible")
-        let failed = { (copy: SecondCopyOutcome?) in
-            failedTakeLines(
-                "The take is still pending.",
-                take: TakeResult(take: 1, end: .requested, gaps: ["t1": .writeFailed], secondCopy: copy),
-                armed: ["t1"])
-        }
+        let take = TakeResult(take: 1, end: .requested, gaps: ["t1": .writeFailed], secondCopy: nil)
         let gap = "Warning: track \"t1\" had a write error during the take."
         let error = "Error: The take is still pending."
+        let waiting =
+            "Waiting for the second copy to end, with no time limit. The exit code after the wait is 2. "
+            + "Control-C ends the wait and changes nothing in the session take."
+        var written: [String] = []
+        var atWait: [String]?
 
-        #expect(failed(.complete(folder)) == [gap, "Second copy: \(folder.path)", error])
+        await endTake(
+            failedTakeLines("The take is still pending.", take: take, armed: ["t1"]), code: 2, copyEnded: false,
+            wait: {
+                atWait = written
+                return .incomplete(folder, .full)
+            }, write: { written.append($0) })
+
+        #expect(atWait == [gap, error, waiting], "a take line came after the copy wait")
         #expect(
-            failed(.incomplete(folder, .full)) == [
-                gap, "Second copy: \(folder.path)", "Warning: the second copy is not complete: its disk is full.",
-                error,
+            written == [
+                gap, error, waiting, "Second copy: \(folder.path)",
+                "Warning: the second copy is not complete: its disk is full.",
             ])
-        #expect(failed(nil) == [gap, error])
+    }
+
+    /// Control: a copy that ended gets no wait line and still gets its copy line after the take
+    /// lines; a take with no copy gets no copy line.
+    @Test @MainActor func anEndedCopyGetsNoWaitLine() async {
+        let folder = URL(filePath: "/Volumes/Backup/Show-take-1.dirigible")
+        var written: [String] = []
+
+        await endTake(
+            ["Error: x"], code: 0, copyEnded: true, wait: { .complete(folder) }, write: { written.append($0) })
+        #expect(written == ["Error: x", "Second copy: \(folder.path)"])
+        written = []
+        await endTake(["Error: x"], code: 2, copyEnded: true, wait: { nil }, write: { written.append($0) })
+        #expect(written == ["Error: x"])
     }
 
     @Test func recordHasHelp() async throws {

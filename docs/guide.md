@@ -1005,7 +1005,7 @@ A folder on the disk of the session does not protect you from a fault of that di
 
 To open a second copy, choose **File > Open...** and choose its package. Dirigible finalizes the take as after a crash (see [After a crash](#after-a-crash)), and the take is on its tracks. This works also when the session package is gone. The package holds only that take. Open writes files in the package, so the disk of the copy needs free space. When that disk is full, Open fails and the take stays pending. Copy the package to a disk with free space, then open it there.
 
-On the command line, `dirigible record --second-copy <folder>` records a second copy. After the take, the command waits until the second copy ends, also past the 10 seconds after Stop. While it waits, it shows "Waiting for the second copy to end." Press Control-C to end the wait; then the copy is not complete. A path that is not an existing folder gives exit code 64, and Dirigible changes nothing. `dirigible take finalize` finalizes a second copy package.
+On the command line, `dirigible record --second-copy <folder>` records a second copy. After the take, the command first shows the lines of the take. Then it waits until the second copy ends, with no time limit, also past the 10 seconds after Stop. Before the wait, one line gives the exit code that the command gives after the wait. Press Control-C to end the wait: the session take is already final, and only the copy is not complete. A path that is not an existing folder gives exit code 64, and Dirigible changes nothing. `dirigible take finalize` finalizes a second copy package.
 
 ### When Dirigible removes a raw recording
 

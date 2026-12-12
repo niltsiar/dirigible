@@ -17,7 +17,7 @@ This file lists every doc of the repo, by group. The [README](../README.md) link
 
 ## Glossary and principles
 
-- [Glossary](../CONTEXT.md): the terms of the product and the code.
+- [Glossary](../CONTEXT.md): the terms of transcripts.
 - [Engineering principles](principles.md): the rules that skills and reviewers cite.
 
 ## Rules for agents and developers
@@ -121,6 +121,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Autosave, session backups, and revert: other editors and macOS Versions](research/autosave-backups.md)
 - [Audio capture](research/capture.md)
 - [Diagnostics for a hang at record start: research and design](research/diagnostics.md)
+- [Core Audio HAL IO buffer size: scope, restore rules, and what other apps do](research/io-buffer-size.md)
 - [Observation cancel cost and registration build-up](research/observation.md)
 - [PAC mask for the frame-pointer walker on macOS arm64](research/pac-mask.md)
 - [Pre-roll recording (F08) and vari-speed playback (F18)](research/preroll-varispeed.md)
@@ -130,6 +131,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Record time left: reference behavior](research/record-time.md)
 - [Recording offset in other editors](research/recording-offset.md)
 - [Recovery of recordings and sessions in Hindenburg PRO](research/recovery-tools.md)
+- [Second disk copy of a take: how the reference apps do it](research/second-disk.md)
 - [Markers during a take: Hindenburg and other editors](research/take-markers.md)
 - [take-sync (reference behavior of editors and the SRT format)](research/take-sync.md)
 
@@ -154,6 +156,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Ripple edit in Hindenburg, Final Cut Pro, Logic Pro, GarageBand, and three other editors](research/ripple-edit.md)
 - [silence tools](research/silence.md)
 - [Snap in the timeline (F82)](research/snap.md)
+- [Snap to a time grid and snap of a marker drag (F130)](research/snap-grid.md)
 - [Timeline edits: reference behavior](research/timeline-edits.md)
 
 ### Levels, repair, and effects
@@ -180,6 +183,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 
 ### Export, files, and metadata
 
+- [Archive a session to FLAC: reference behavior and platform facts](research/archive.md)
 - [export one audio file for each chapter or marker](research/chapter-export.md)
 - [chapters export (JSON chapters, other apps, file name)](research/chapters.md)
 - [chapter title, URL, and image inside the audio file](research/chapters-in-file.md)
@@ -187,6 +191,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Export of the mix](research/export.md)
 - [Export formats and audio DSP](research/export-and-dsp.md)
 - [Export loudness with a true-peak limit: research findings](research/export-loudness.md)
+- [Export range bounds in reference editors](research/export-range-bounds.md)
 - [Export presets and session templates in reference apps](research/presets-templates.md)
 - [Session file formats](research/session-formats.md)
 - [Stem export in reference apps](research/stem-export.md)
@@ -213,6 +218,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [European Portuguese terms of the Dirigible UI (R13)](research/pt-pt-ui.md)
 - [README and user guide for a macOS app](research/readme-and-guide.md)
 - [reference apps 2 (Audacity, Adobe Audition, and a check of FCP, Logic Pro, Hindenburg PRO)](research/reference-apps-2.md)
+- [Result feedback in reference apps](research/result-feedback.md)
 - [session index (F76) and waveform vertical zoom (F78)](research/session-index-zoom.md)
 - [Startup: what the app shows at launch, and how other apps start](research/startup.md)
 - [Timeline clarity: ruler, in and out, clip header, clip edges, playhead, record-over notice](research/timeline-clarity.md)
@@ -220,6 +226,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Timeline view in Hindenburg PRO 2](research/timeline-view.md)
 - [Track header controls at a tall lane, and the header of a recording track](research/track-header.md)
 - [The window chrome and the Apple HIG](research/ui-chrome-hig.md)
+- [UI design audit: Hallmark and Apple HIG (checked)](research/ui-design-audit.md)
 
 ### Agent workflow
 

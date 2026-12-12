@@ -98,7 +98,7 @@ import SwiftUI
     @ObservationIgnored var inspectorRuns = 0
     /// The observer of `NSApplication.didBecomeActiveNotification` (`followActivation()`).
     @ObservationIgnored var activeObserver: (any NSObjectProtocol)?
-    /// The journal span of a close: set exactly while the phase is `.closing` (`beginCloseSpan`).
+    /// The journal span of a close, from `close-begin` to its end line (`beginCloseSpan`). A failed open writes both at once.
     @ObservationIgnored var closeSpan: DiagnosticSpan?
     /// The wait before the banner of a paste from another package shows (`ui-panel.md` item 1:
     /// 0.5 s, so a clone shows none). Tests give a wait that they end.

@@ -168,7 +168,7 @@ private func responseProblems(_ spec: Spec, rate: Int, frequencies: [Double]) th
 
     /// The corners of the D1 ranges, each band alone, and the cases where two bands meet (record
     /// 0083 D2): a high-pass at the low band frequency, and a low peak at the mid frequency.
-    private static let corners: [Spec] = {
+    static let corners: [Spec] = {
         var specs = [Spec(highPass: 40), Spec(highPass: 400), EQSectionsTests.worst]
         specs += [EQSectionsTests.longest, EQSectionsTests.wideCuts]
         for hertz in [60, 500] {

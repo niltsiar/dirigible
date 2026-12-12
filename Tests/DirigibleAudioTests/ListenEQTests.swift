@@ -53,18 +53,19 @@ final class CascadeRun {
 
     /// Runs the frames of `range` of `left`, and of `right` when it is not nil.
     func run(_ left: inout [Double], _ right: inout [Double]?, _ range: Range<Int>) {
+        let mask: UInt32 = (1 << cascade.sectionCount) - 1
         cascade.coefficients.withUnsafeBufferPointer { coefficients in
             left.withUnsafeMutableBufferPointer { left in
                 let first = left.baseAddress! + range.lowerBound
                 guard right != nil else {
                     ListenEQ.run(
-                        coefficients.baseAddress!, sections: cascade.sectionCount, state: state, left: first,
-                        right: nil, frames: range.count)
+                        coefficients.baseAddress!, mask: mask, state: state, left: first, right: nil,
+                        frames: range.count)
                     return
                 }
                 right!.withUnsafeMutableBufferPointer { right in
                     ListenEQ.run(
-                        coefficients.baseAddress!, sections: cascade.sectionCount, state: state, left: first,
+                        coefficients.baseAddress!, mask: mask, state: state, left: first,
                         right: right.baseAddress! + range.lowerBound, frames: range.count)
                 }
             }
@@ -318,6 +319,60 @@ struct ListenEQTests {
         let finite = left[512...].allSatisfy(\.isFinite) && right![512...].allSatisfy(\.isFinite)
         #expect(bad, "control: the chunk with the bad frames ends with frames that are not finite")
         #expect(finite, "C20 b: the chunk after a NaN and an infinite frame plays frames that are not finite")
+    }
+
+    /// C11 e of run track-eq (decision 0083 D5): each corner EQ of C5 a, and the high peaks with the
+    /// smallest pole radius of the D1 ranges (0.0536 at a quarter of 44.1 and 48 kHz), in the EQ
+    /// slots on two channels at 44.1, 48, and 96 kHz. The state rings after the first chunk of
+    /// noise, and after 0.1 s of noise, 1 s of zeros leaves each state value 0.
+    @Test func anEQCornerLeavesNoSubnormalState() throws {
+        let smallest = [Spec(high: (11_025, -1, 50)), Spec(high: (12_000, -1, 50)), Spec(high: (16_000, 1, 50))]
+        var problems: [String] = []
+        for rate in [44_100, 48_000, 96_000] {
+            for spec in EQSectionsTests.corners + smallest {
+                let sections = EQSections(try spec.eq(), sampleRate: rate)
+                var coefficients = [Double](repeating: 0, count: ListenEQ.slotLimit * MatchCascade.coefficientCount)
+                var mask: UInt32 = 0
+                for case (let offset, let section?) in sections.slots.enumerated() {
+                    let first = MatchCascade.coefficientCount * (ListenEQ.eqSlot + offset)
+                    coefficients.replaceSubrange(
+                        first..<first + 5, with: [section.b0, section.b1, section.b2, section.a1, section.a2])
+                    mask |= 1 << (ListenEQ.eqSlot + offset)
+                }
+                let state = UnsafeMutablePointer<Double>.allocate(capacity: ListenEQ.stateCount)
+                defer { state.deallocate() }
+                state.initialize(repeating: 0, count: ListenEQ.stateCount)
+                let frames = rate / 10 + rate
+                var left = lcgNoise(rate / 10, seed: 12345) + [Double](repeating: 0, count: rate)
+                var right = lcgNoise(rate / 10, seed: 54321) + [Double](repeating: 0, count: rate)
+                var rings = false
+                coefficients.withUnsafeBufferPointer { coefficients in
+                    left.withUnsafeMutableBufferPointer { left in
+                        right.withUnsafeMutableBufferPointer { right in
+                            for first in stride(from: 0, to: frames, by: ListenEQ.chunkLimit) {
+                                ListenEQ.run(
+                                    coefficients.baseAddress!, mask: mask, state: state,
+                                    left: left.baseAddress! + first, right: right.baseAddress! + first,
+                                    frames: min(ListenEQ.chunkLimit, frames - first))
+                                if first == 0 { rings = (0..<ListenEQ.stateCount).contains { state[$0] != 0 } }
+                            }
+                        }
+                    }
+                }
+                let zero = (0..<ListenEQ.stateCount).allSatisfy { state[$0] == 0 }
+                if !rings || !zero { problems.append("\(rate) Hz, \(spec): rings \(rings), 0 after 1 s \(zero)") }
+            }
+        }
+        #expect(problems.isEmpty, "C11 e: \(problems.count) EQ designs: \(problems.prefix(3))")
+    }
+}
+
+/// `frames` values of the noise of `aSilentTrackLeavesNoSubnormalState`, from -0.3 to 0.3.
+private func lcgNoise(_ frames: Int, seed: UInt64) -> [Double] {
+    var value = seed
+    return (0..<frames).map { _ in
+        value = (1_103_515_245 * value + 12345) % (1 << 31)
+        return 0.3 * (2 * Double(value) / Double(1 << 31) - 1)
     }
 }
 

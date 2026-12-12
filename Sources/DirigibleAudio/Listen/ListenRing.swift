@@ -89,12 +89,13 @@ struct ListenRing: @unchecked Sendable {
     /// True until `deallocateBytes` frees the mix. For tests.
     var holdsMixSlots: Bool { storage.pointee.mix != nil }
 
-    /// The allocations of the coefficients, the cascade states, and the scratch, until
-    /// `deallocateBytes` frees them. For tests.
+    /// The allocations of the coefficients, the played coefficients, the section states, and the
+    /// scratch, until `deallocateBytes` frees them. For tests.
     var cascadeStorage: [UnsafeRawPointer] {
         let reader = storage.pointee.mixReader!.pointee
         return [
-            UnsafeRawPointer(reader.coefficients), UnsafeRawPointer(reader.states), UnsafeRawPointer(reader.scratch),
+            UnsafeRawPointer(reader.coefficients), UnsafeRawPointer(reader.played), UnsafeRawPointer(reader.states),
+            UnsafeRawPointer(reader.scratch),
         ]
     }
 
@@ -118,10 +119,13 @@ struct ListenRing: @unchecked Sendable {
     /// The ring of a client data pointer.
     init(context: UnsafeMutableRawPointer) { storage = context.assumingMemoryBound(to: Storage.self) }
 
-    /// The next push uses `tracks`, each with its cascade in `cascades` or dry. The frames in the
-    /// ring keep the mix of their push. One caller at a time, and none after `deallocateBytes`.
-    func setMix(_ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:]) {
-        storage.pointee.mix!.pointee.write(tracks, cascades: cascades, state: storage.pointee.mixState)
+    /// The next push uses `tracks`, each with its match cascade in `cascades` and its EQ sections
+    /// in `eqs`, or dry. The frames in the ring keep the mix of their push. One caller at a time,
+    /// and none after `deallocateBytes`.
+    func setMix(
+        _ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:], eqs: [TrackID: EQSections] = [:]
+    ) {
+        storage.pointee.mix!.pointee.write(tracks, cascades: cascades, eqs: eqs, state: storage.pointee.mixState)
     }
 
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }

@@ -39,47 +39,8 @@ final class Listener: @unchecked Sendable {
 
     /// The kept appearances of one Listener (decision 0015): about 200 bytes each after a clean
     /// stop and detach. A failed one keeps the ring bytes (256 KB) and the mix storage (about
-    /// 260 KB, mostly the coefficient slots), so about 0.5 MB each and 33 MB at the limit.
+    /// 370 KB, mostly the coefficient slots), so about 0.6 MB each and 40 MB at the limit.
     static let keepLimit = 64
-
-    /// The state that `mute` and `setMix` change from any thread: the mix, the mute, the ring of
-    /// the current appearance, the rate of that ring, and the last cascade design of each track. A
-    /// new ring takes the mix and the mute.
-    private struct Shared {
-        var tracks: [ListenTrack]
-        var muted = false
-        var ring: ListenRing?
-        var rate: Double?
-        var designs: [TrackID: Design] = [:]
-
-        /// The cascade of each track whose match plays: its design at `rate`, the design of an older
-        /// match while the new one waits. A match with no design at `rate` plays dry.
-        func cascades() -> [TrackID: MatchCascade] {
-            var cascades: [TrackID: MatchCascade] = [:]
-            for track in tracks where track.match != nil {
-                guard let design = designs[track.id], design.rate == rate else { continue }
-                cascades[track.id] = design.cascade
-            }
-            return cascades
-        }
-
-        /// The band gains of each track with no design of them at `rate`.
-        func waiting(at rate: Double) -> [(TrackID, ThirdOctave.Gains)] {
-            tracks.compactMap { track in
-                guard let gains = track.match else { return nil }
-                let design = designs[track.id]
-                return design?.gains == gains && design?.rate == rate ? nil : (track.id, gains)
-            }
-        }
-
-        func writeMix() { ring?.setMix(tracks, cascades: cascades()) }
-    }
-
-    private struct Design {
-        let gains: ThirdOctave.Gains
-        let rate: Double
-        let cascade: MatchCascade
-    }
 
     /// One appearance that plays: its input, the detach of its IOProc, the stop of its unit.
     private struct Appearance {
@@ -133,14 +94,15 @@ final class Listener: @unchecked Sendable {
     func start() { queue.async { [self] in tryStart() } }
 
     /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
-    /// thread. The lock makes the calls of the ring one at a time. It designs no cascade: a
-    /// changed match plays the earlier design of its track until the queue designs the new one. A
-    /// track with no match loses its design, so a later match of it plays dry until its design.
+    /// thread. The lock makes the calls of the ring one at a time. It designs no stage: changed
+    /// stages play the earlier design of their track until the queue designs the new ones. A
+    /// track with no match and no EQ loses its design, so later stages of it play dry until their
+    /// design.
     func setMix(_ tracks: [ListenTrack]) {
         let waits = shared.withLock { shared in
             shared.tracks = tracks
-            let matched = Set(tracks.compactMap { $0.match == nil ? nil : $0.id })
-            shared.designs = shared.designs.filter { matched.contains($0.key) }
+            let staged = Set(tracks.compactMap { $0.stages.plays ? $0.id : nil })
+            shared.designs = shared.designs.filter { staged.contains($0.key) }
             shared.writeMix()
             return shared.rate.map { !shared.waiting(at: $0).isEmpty } ?? false
         }
@@ -291,28 +253,26 @@ final class Listener: @unchecked Sendable {
         wait()
     }
 
-    /// On the queue: designs at `newRate`, else at the current rate, each match of the stored
-    /// tracks with no design there, outside the lock. Then, under the lock, it sets the current
-    /// rate, installs each design whose band gains still match the stored track, and writes the
+    /// On the queue: designs at `newRate`, else at the current rate, the stages of each stored
+    /// track with no design of them there, outside the lock. Then, under the lock, it sets the
+    /// current rate, installs each design whose stages still match the stored track, and writes the
     /// mix from the stored tracks: a `setMix` during the design keeps its gains, channels, and
     /// mute. A `setMix` during the design can queue no job
-    /// (before the first design the rate is nil), so a match that it sent gets a new job here.
+    /// (before the first design the rate is nil), so stages that it sent get a new job here.
     private func design(at newRate: Double? = nil) {
         let (rate, wanted) = shared.withLock { shared in
             let rate = newRate ?? shared.rate
             return (rate, rate.map { shared.waiting(at: $0) } ?? [])
         }
         guard let rate, newRate != nil || !wanted.isEmpty else { return }
-        let made = wanted.map { id, gains in
-            (id, Design(gains: gains, rate: rate, cascade: designCascade(gains, rate)))
-        }
+        let made = wanted.map { id, stages in (id, Design(stages, rate: rate, designMatch: designCascade)) }
         let sent = shared.withLock { shared in
             shared.rate = rate
-            for (id, design) in made where shared.tracks.first(where: { $0.id == id })?.match == design.gains {
+            for (id, design) in made where shared.tracks.first(where: { $0.id == id })?.stages == design.stages {
                 shared.designs[id] = design
             }
             shared.writeMix()
-            // Only a match that this job did not design: the second track of a duplicate ID never
+            // Only stages that this job did not design: the second track of a duplicate ID never
             // installs, so it would queue a job again and again.
             return shared.waiting(at: rate).contains { waiting in !wanted.contains { $0 == waiting } }
         }

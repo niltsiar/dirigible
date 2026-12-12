@@ -62,15 +62,17 @@ final class SecondCopyPackage: Sendable {
         return try result.get()
     }
 
-    /// Copy queue: the last copy writer drops the lock, outside the state lock.
+    /// Copy queue: the last copy writer reads the package path once more, so that a rename after
+    /// the last flush is in the outcome, then drops the lock, outside the state lock.
     func writerEnded() {
-        // The lock is released when the returned value goes, after the state lock.
-        _ = state.withLock { state -> PackageLock? in
+        let last = state.withLock { state -> PackageLock? in
             state.writers -= 1
             guard state.writers == 0 else { return nil }
             defer { state.lock = nil }
             return state.lock
         }
+        // The lock is released when `last` goes, after this read.
+        if let last { _ = try? follow(last) }
     }
 
     /// Make queue only.
@@ -112,9 +114,9 @@ final class SecondCopyPackage: Sendable {
         return try path().appending(path: captureFolderName)
     }
 
-    /// The package path: where its lock is now, else the made folder. A package that left the
-    /// volume of its lock, as at a disk detach, gets a new lock when the made folder is back at its
-    /// path with its `session.xml`.
+    /// The package path: where its lock is now, else the last stored path. A package that left the
+    /// volume of its lock, as at a disk detach, or that is in a Trash folder, gets a new lock when
+    /// a package is at the stored path with its `session.xml`.
     private func path() throws(SessionFileError) -> URL {
         let (url, lock) = state.withLock { ($0.url, $0.lock) }
         guard let lock else {
@@ -122,7 +124,7 @@ final class SecondCopyPackage: Sendable {
             return url
         }
         do throws(SessionFileError) {
-            return try lock.package()
+            return try follow(lock)
         } catch {
             guard error == .packageMoved, let url,
                 FileManager.default.fileExists(atPath: url.appending(path: "session.xml").path)
@@ -137,6 +139,16 @@ final class SecondCopyPackage: Sendable {
         }
     }
 
+    /// The path where `lock` is now. A path in a Trash folder throws `.packageMoved`. A renamed
+    /// package goes into `state.url`, for the outcome and for a new lock after a detach.
+    private func follow(_ lock: PackageLock) throws(SessionFileError) -> URL {
+        let followed = try lock.package()
+        if inTrashFolder(followed) { throw .packageMoved }
+        // `F_GETPATH` gives `/private/var` for `/var`: only another identity is a rename.
+        if url.map(packageIdentity) != packageIdentity(followed) { state.withLock { $0.url = followed } }
+        return followed
+    }
+
     /// `mkdir` of the first free name: the name, then ` 2` to ` 99`. It never makes the copy folder.
     private func makeFolder() throws(SessionFileError) -> URL {
         for number in [nil] + (2...99).map(Optional.some) {
@@ -147,6 +159,10 @@ final class SecondCopyPackage: Sendable {
         throw .writeFailed(step: Step.folder.name, errno: EEXIST)
     }
 }
+
+/// True when a folder of `url` is a Trash folder: `.Trash` of a home folder or `.Trashes` of a
+/// volume, where Move to Trash puts an item.
+func inTrashFolder(_ url: URL) -> Bool { url.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" } }
 
 /// The session of a copy package: the session rate, the armed tracks of `<recording>` with their
 /// names, layouts, and routes, and the `<recording>` element.

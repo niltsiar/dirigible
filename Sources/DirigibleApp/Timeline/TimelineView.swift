@@ -218,9 +218,12 @@ final class TimelineScrollView: NSScrollView {
         viewMoved()
     }
 
+    /// A scroll during a drag (the autoscroll tick, a follow page turn, a wheel, a scroller) sends
+    /// the drag again at the held pointer, so the mouse-up drops the edit where the preview shows it.
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
         viewMoved()
+        resendDrag()
     }
 
     /// The content insets of the clip view at the last tile.

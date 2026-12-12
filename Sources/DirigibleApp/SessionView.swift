@@ -31,7 +31,7 @@ struct SessionView: View {
                 // finalize keeps the audio (HIG). The unsaved Close has no Return: Undo cannot give back
                 // the edits that the failed save lost.
                 case .confirmStopAndClose:
-                    Button(L10n.alertCloseRecordingConfirm.key) { Task { await model.close() } }
+                    Button(L10n.alertCloseRecordingConfirm.key) { Task { await model.confirmStopAndClose() } }
                     Button(L10n.alertCancel.key, role: .cancel) {}
                 case .confirmUnsavedClose:
                     Button(L10n.alertCloseUnsavedConfirm.key, role: .destructive) { model.closeAnyway() }

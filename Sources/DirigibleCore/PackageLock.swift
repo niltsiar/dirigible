@@ -93,6 +93,18 @@ public final class PackageLock: Sendable {
         return URL(filePath: path).deletingLastPathComponent()
     }
 
+    /// The flush check of a take (decision 0014): it throws `.packageMoved` only when two reads
+    /// agree that the package is gone (`descriptorPath`). A read that fails is no fault, so a
+    /// transient error cuts no segment; a segment open still refuses it through `package()`. An
+    /// unlocked value has no check.
+    package func checkPackage(afterRead: () -> Void = {}) throws(SessionFileError) {
+        guard descriptor >= 0 else { return }
+        switch descriptorPath(descriptor, sameFile: true, afterRead: afterRead) {
+        case .gone: throw .packageMoved
+        case .at, .unknown: return
+        }
+    }
+
     /// The free bytes of the volume of the package for a normal process: `fstatfs` on the lock
     /// descriptor, which follows a rename (probe P14). An unlocked value runs `statfs` on the path
     /// of the open. `volumeAvailableCapacityForImportantUsage` also counts purgeable space, which a

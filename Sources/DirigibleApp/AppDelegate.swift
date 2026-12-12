@@ -77,7 +77,7 @@ import Observation
     @ObservationIgnored private(set) var start: StartWindow?
     /// True from the Quit decision until a cancel: no start window shows (decision 0027), and
     /// each agent edit is refused (decision 0046).
-    @ObservationIgnored private(set) var terminating = false
+    @ObservationIgnored var terminating = false
     /// Sets the Dock badge (decision 0050). Tests give their own.
     @ObservationIgnored var dockBadge: @MainActor (String?) -> Void = { NSApp.dockTile.badgeLabel = $0 }
     /// The socket of the agent server. Tests give a short path of their own.
@@ -97,6 +97,8 @@ import Observation
     @ObservationIgnored var panels = ReportPanels()
     /// The template copies that no studio holds yet: a take start in any window ends them (decision 0079).
     @ObservationIgnored let copyJobs = CopyJobs()
+    /// The copy writers of every window and take that have not ended: Quit asks while one writes (decision 0082).
+    @ObservationIgnored let secondCopyWriters = SecondCopyWriters()
     /// The sheets and the Trash call of Save as Template. Tests give their own.
     @ObservationIgnored var templatePanels = TemplatePanels()
     @ObservationIgnored var presetPanels = PresetPanels()
@@ -119,6 +121,8 @@ import Observation
     @ObservationIgnored var confirmWaitForCopy: @MainActor () -> Bool = {
         copyQuestion().runModal() == .alertFirstButtonReturn
     }
+    /// The longest wait of Quit after Wait: then it asks again. Tests give their own.
+    @ObservationIgnored var copyWaitLimit = Duration.seconds(10)
     @ObservationIgnored var replyToTerminate: @MainActor (Bool) -> Void = {
         NSApp.reply(toApplicationShouldTerminate: $0)
     }
@@ -378,12 +382,6 @@ import Observation
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-
-    /// Marks the Quit decision (`terminating` is true until `cancelQuit`).
-    func beginQuit() { terminating = true }
-
-    /// Ends `terminating` after a Quit that a question, a refused draft, or a failed save cancelled.
-    func cancelQuit() { terminating = false }
 
     /// Only a Quit that goes on comes here, so a cancelled Quit writes no `app quit` line.
     /// The watchdog stops first, so no `hang` line comes after `app quit`.

@@ -1156,7 +1156,7 @@
 "secondCopy.step.check" = "Revisa el disco de la segunda copia en Utilidad de Discos.";
 "secondCopy.step.faster" = "Elige en Ajustes una carpeta en un disco más rápido.";
 "secondCopy.quit" = "La segunda copia aún se está escribiendo.";
-"secondCopy.quit.detail" = "Si sales ahora, la copia de la última toma quedará incompleta.";
+"secondCopy.quit.detail" = "Si sales ahora, una segunda copia quedará incompleta.";
 "secondCopy.quit.wait" = "Esperar";
 "secondCopy.quit.now" = "Salir ahora";
 "secondCopy.panel.message" = "Elige una carpeta en otro disco para la segunda copia de cada toma.";

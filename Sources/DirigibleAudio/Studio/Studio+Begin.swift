@@ -37,7 +37,8 @@ extension Studio {
                 app: started.routes.first { $0.device == device }?.app, lateStartBase: started.lateStartBase,
                 secondCopy: package.map {
                     Self.secondCopySetup(
-                        uid: device.uid, package: $0, take: started.take, environment: environment, report: report)
+                        uid: device.uid, package: $0, take: started.take, environment: environment, report: report,
+                        writers: secondCopyWriters)
                 })
         }
         // The copy of an earlier take stays while it writes or waits (decision 0082).

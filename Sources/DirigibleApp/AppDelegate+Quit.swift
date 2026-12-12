@@ -2,10 +2,11 @@ import AppKit
 
 extension AppDelegate {
     /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then every
-    /// window settles; a window whose last save still failed gives one more question.
+    /// window settles. While a copy writer of the app writes, also with no window open, Quit asks
+    /// again after each Wait of `copyWaitLimit`. A window whose last save still failed gives one more question.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
-        guard !windows.isEmpty else { return .terminateNow }
+        guard !windows.isEmpty || secondCopyWriters.count > 0 else { return .terminateNow }
         if windows.values.contains(where: \.isTakeRunning),
             !confirmQuit(L10n.alertQuitRecording.text, L10n.alertQuitRecordingConfirm.text, false)
         {
@@ -24,9 +25,10 @@ extension AppDelegate {
         Task {
             for window in open { await window.settle() }
             // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
-            let copying = { open.contains { $0.studio?.secondCopyEnded == false } }
-            if copying(), confirmWaitForCopy() {
-                while copying() { try? await Task.sleep(for: .milliseconds(50)) }
+            let writers = secondCopyWriters
+            while writers.count > 0, confirmWaitForCopy() {
+                let end = ContinuousClock.now + copyWaitLimit
+                while writers.count > 0, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
             }
             let failed = open.filter { $0.studio?.saveError != nil }.map {
                 $0.url.deletingPathExtension().lastPathComponent
@@ -43,6 +45,12 @@ extension AppDelegate {
         }
         return .terminateLater
     }
+
+    /// Marks the Quit decision (`terminating` is true until `cancelQuit`).
+    func beginQuit() { terminating = true }
+
+    /// Ends `terminating` after a Quit that a question, a refused draft, or a failed save cancelled.
+    func cancelQuit() { terminating = false }
 }
 
 /// A Quit question: the action button, then Cancel with Esc in each language (NSAlert gives Esc

@@ -75,8 +75,8 @@ extension StartLimitTests {
     }
 
     /// A session writer that misses the stop deadline: the stop ends its copy as `unfinished`, so
-    /// the copy ends while the writer queue is still held, and the frames that the writer writes
-    /// after its release are not in the copy.
+    /// the copy ends while the writer queue is still held, Quit no longer counts it, and the frames
+    /// that the writer writes after its release are not in the copy.
     @Test func theStopEndsTheCopyOfALateWriter() async throws {
         let hal = hal()
         defer { hal.releaseAttach("box") }
@@ -86,8 +86,11 @@ extension StartLimitTests {
         let capture = package.appending(path: "Capture")
         let studio = try await studio(hal, stop: limit)
         studio.secondCopyFolder = copies
+        let writers = SecondCopyWriters()
+        studio.secondCopyWriters = writers
         let inputs = [play(hal, "mic"), play(hal, "box")]
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
+        #expect(writers.count == 2)
         await until("box wrote no copy segment") {
             (try? FileManager.default.contentsOfDirectory(atPath: capture.path))?.contains { $0.hasPrefix("take1-2-") }
                 == true
@@ -98,6 +101,7 @@ extension StartLimitTests {
         let late = try #require(studio.unfinishedWriters.first?.writer)
 
         await until("the copy of box did not end at the stop") { studio.secondCopyEnded }
+        await until("Quit still counts the copy of box") { writers.count == 0 }
         #expect(hal.heldAttachCount("box") >= 1, "the attach of box ended before the copy")
         await studio.secondCopyWait?.value
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))

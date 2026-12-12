@@ -314,6 +314,34 @@ struct SecondCopyWriterTests {
         }
     }
 
+    /// Each copy setup of a take joins the copy writers of the app, and its copy writer leaves at
+    /// its end, once: a second `finish` does not leave again.
+    @Test func eachCopyWriterCountsForQuitUntilItEnds() async throws {
+        let writers = SecondCopyWriters()
+        let package = SecondCopyPackage(
+            folder: copy, sessionName: "Show", take: 1, session: Session(sampleRate: 48_000), writers: 2, fault: nil)
+        let copies = ["duo", "box"].map { uid in
+            let setup = Studio.secondCopySetup(
+                uid: uid, package: package, take: 1, environment: .test(TestHAL([duo])), report: { _ in },
+                writers: writers)
+            return SecondCopyWriter(
+                segments: TrackSegments(
+                    device: duo, tracks: [(arm: 1, channels: .mono(1))], files: setup.files,
+                    report: setup.segmentReport),
+                setup: setup)
+        }
+        #expect(writers.count == 2)
+
+        copies[0].finish()
+        copies[0].finish()
+        await until("the first copy writer did not end") { copies[0].finished }
+        #expect(writers.count == 1)
+
+        copies[1].finish()
+        await until("the second copy writer did not end") { copies[1].finished }
+        #expect(writers.count == 0)
+    }
+
     /// A copy folder that throws a write error gives each arm a `writeFailed` report with its
     /// errno. Control: the old catch reported ENOENT for each folder error.
     @Test func aFolderErrorReportsItsErrno() async throws {

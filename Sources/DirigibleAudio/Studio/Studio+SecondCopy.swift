@@ -123,7 +123,7 @@ public final class SecondCopyWriters: Sendable {
 
 extension Studio {
     /// The copy setup of the device writer of `uid`, for `begin`. Its reports reach `report`. The
-    /// setup joins `writers`, and its copy writer leaves it when it ends.
+    /// setup joins `writers`, and its copy writer leaves it at its release (`SecondCopyWriter.release`).
     nonisolated static func secondCopySetup(
         uid: String, package: SecondCopyPackage, take: Int, environment: CaptureEnvironment,
         report: @escaping @Sendable (Report) -> Void, writers: SecondCopyWriters?
@@ -133,10 +133,7 @@ extension Studio {
             files: TakeFiles(take: take, folder: { () throws(SessionFileError) -> URL in try package.captureFolder() }),
             bufferSeconds: environment.secondCopySeconds, bufferBytes: environment.secondCopyBytes,
             gate: environment.secondCopyGate, report: { report(.secondCopy(uid: uid, $0)) },
-            onEnd: {
-                package.writerEnded()
-                writers?.leave()
-            })
+            onEnd: { package.writerEnded() }, onRelease: { writers?.leave() })
     }
 
     /// A copy report of the take of `take` (a generation), also after a later take began. Each

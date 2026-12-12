@@ -92,8 +92,7 @@ final class SegmentWriter {
     }
 
     /// `F_FULLFSYNC` on both files, or `fsync` where the volume refuses it. `write` and the flush
-    /// succeed on a removed file (probe-unlink), so with `pathCheck`, a file that is gone from its
-    /// path throws ENOENT.
+    /// succeed on a removed file, so with `pathCheck`, a file that is gone from its path throws ENOENT.
     func flush() throws(CaptureError) {
         for (descriptor, file) in [(sidecarDescriptor, sidecar), (cafDescriptor, caf)] {
             try Self.flush(descriptor, file: file)

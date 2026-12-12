@@ -67,8 +67,8 @@ struct SegmentWriterTests {
         #expect(back.samples == samples)
     }
 
-    /// `write` and `F_FULLFSYNC` succeed on a removed file (probe-unlink), so the flush checks the
-    /// path: a removed folder throws ENOENT for the first file that the flush reaches.
+    /// `write` and `F_FULLFSYNC` succeed on a removed file, so the flush checks the path: a removed
+    /// folder throws ENOENT for the first file that the flush reaches.
     @Test func aFlushOfARemovedSegmentThrowsENOENT() throws {
         let capture = folder.url.appending(path: "Capture")
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: false)

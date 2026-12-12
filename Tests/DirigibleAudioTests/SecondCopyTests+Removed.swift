@@ -5,7 +5,7 @@ import Testing
 @testable import DirigibleAudio
 
 /// A copy package, its `Capture/`, or one copy CAF that is removed during the take: `write` and
-/// `F_FULLFSYNC` succeed on a removed file (probe-unlink), so the 5 s flush finds the removal.
+/// `F_FULLFSYNC` succeed on a removed file, so the 5 s flush finds the removal.
 extension SecondCopyTests {
     enum Removal: String, CaseIterable, CustomTestStringConvertible {
         case package, capture, caf, none
@@ -15,13 +15,9 @@ extension SecondCopyTests {
     /// Starts take 1, plays 1 s with `removal` after the first copy segment opens, and returns
     /// when the copy wrote that second: less than 5 s of device frames, so no flush came yet.
     func remove(_ removal: Removal, _ studio: Studio, _ hal: TestHAL) async throws -> (SyntheticInput, DeviceClock) {
-        let input = try await start(studio, hal)
-        var clock = DeviceClock()
-        input.play(run(&clock, 0.5))
-        await input.wait()
+        let (input, start) = try await startCopy(studio, hal)
+        var clock = start
         let capture = package.appending(path: "Capture")
-        // Arm 2 opens after arm 1, and both open before the first frame.
-        await until("the copy segment did not open") { hasFrames(capture.appending(path: "take1-2-1.caf")) }
         switch removal {
         case .package: try FileManager.default.removeItem(at: package)
         case .capture: try FileManager.default.removeItem(at: capture)

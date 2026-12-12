@@ -79,8 +79,7 @@ enum SecondCopyFolderState: Equatable {
 /// of the main actor or of the concurrency pool, which has one thread for each core.
 private let secondCopyFolderQueue = DispatchQueue(label: "Dirigible.SecondCopyFolder", attributes: .concurrent)
 
-/// Whether the second-copy folder is a folder. The disk can hang, so `isFolder` runs on a queue of its
-/// own.
+/// Whether the second-copy folder is a folder, with `isFolder` on `secondCopyFolderQueue`.
 nonisolated func secondCopyFolderExists(_ folder: URL, isFolder: @escaping @Sendable (URL) -> Bool) async -> Bool {
     await withCheckedContinuation { continuation in
         secondCopyFolderQueue.async { continuation.resume(returning: isFolder(folder)) }

@@ -197,6 +197,17 @@ extension Studio {
     /// True when each copy writer of each take sent `finished`, or no take has a copy.
     public var secondCopyEnded: Bool { !secondCopyTakes.values.contains(where: \.writing) }
 
+    /// The wait of `dirigible record`: it waits for the copy wait of the last stop, then until
+    /// `secondCopyEnded`, and returns the outcome of `lastTake`. That outcome is final: the last
+    /// `finished` report sets it. It has no bound; a cancel ends it early.
+    public func waitForSecondCopies() async -> SecondCopyOutcome? {
+        await secondCopyWait?.value
+        while !secondCopyEnded {
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { break }
+        }
+        return lastTake?.secondCopy
+    }
+
     /// The copy wait of take `number`, after the `serialized` turn of its stop: it waits until each
     /// copy writer sent `finished` or until `deadline`, writes the outcome to the journal, then sets
     /// the outcome of `lastTake` while `generation` is `take`. It reads the copy of its own

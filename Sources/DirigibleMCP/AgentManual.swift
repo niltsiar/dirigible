@@ -14,10 +14,10 @@ package enum AgentManual {
         /// The rule of the phase in the core. Only `.record` has one, and it has no recipe.
         var rule: String? {
             guard self == .record else { return nil }
-            return "the `record` tool asks the user in the app; do not repeat a refused call. "
+            return "the `record` tool asks the user in the app; never repeat a refused call. "
                 + "`dirigible record <package> --seconds <seconds> --arm <track ID> --playhead <frame>` records "
-                + "with no consent sheet, and replaces the clips under it: run it only when the user asked for "
-                + "a recording, at the user's frame. `--second-copy <folder>` adds a copy."
+                + "with no consent sheet and replaces the clips under it: run it only when the user asked for "
+                + "a recording, at the user's frame. `--second-copy <folder>` adds a copy and waits for it."
         }
     }
 
@@ -127,15 +127,15 @@ package enum AgentManual {
     /// The rules, from the description to the no-tool rule.
     static func core(pathLine: String) -> String {
         """
-        Dirigible records and edits podcasts on macOS. The tools read and edit session packages: folders that end \
+        Dirigible records and edits podcasts. The tools read and edit session packages: folders that end \
         in .dirigible.
 
         \(pathLine)
 
         Rules:
         - Change only what the user asks for. Ask before other changes.
-        - Give `package` as an absolute path. Call `session_info` first: it gives the sample rate and the IDs of \
-        the tracks, clips, files, and markers. The tools take IDs, not names.
+        - Give `package` as an absolute path. Call `session_info` first: it gives the sample rate and the \
+        track, clip, file, and marker IDs. The tools take IDs, not names.
         - Times are frames: frame = seconds x sample rate, rounded. `silences`, `nearest_pause`, and `meter` read audio by time.
         - A split or a ripple gives new clip IDs. After an edit, read `session_info` again and report it. Saves keep backups: `backup_list`.
         - The ripple tools move the later clips and markers. Give no `track` to keep all tracks in sync. Give all \

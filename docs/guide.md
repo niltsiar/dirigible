@@ -35,10 +35,11 @@ Do these steps on the Mac of the recording before the show. The Spanish menu nam
 5. Join the call before you record. In the audio settings of the call app, set the speaker to the output of macOS. Tell the guest that you record: Dirigible gives the call no notice.
 6. Choose **Track > Add Call Tracks** and the call app. **Host** records the default input of macOS: check the input name in the **Host** header. Add one track for each other microphone ([Set up the tracks](#set-up-the-tracks)).
 7. Choose **Record > Input Levels**. Speak into each microphone, and make sure that the meter of its track moves. While the call app plays sound, the **Guest** meter moves too. When macOS asks for System Audio Recording, click **Allow**.
-8. Record a test take of 1 minute while the guest speaks. When macOS asks for the microphone or for System Audio Recording, click **Allow**. After **Stop**, make sure that each track, also **Guest**, shows a waveform.
-9. Connect the power cable and keep the lid open. The app keeps the Mac awake during a take and during each job that shows a progress bar: an import, a split, Reduce Noise, Repair Sound, Transcribe, Sync Clip to Track, a paste of a bin item or a favorite, Import Session, and Add to Favorites. A closed lid still puts a laptop to sleep. `dirigible clip denoise` in Terminal does not keep the Mac awake. If a banner says that less than 3 hr of record time is left, free up disk space. Each hour needs about 1.2 GB for each channel at 48 kHz (2.4 GB at 96 kHz), plus 1 GB.
-10. During the show, do not change the privacy settings. Before each new take, choose **Transport > Go to End** (End, or Fn-Right Arrow on a laptop), so that Record does not replace audio. To start a take, click the Dirigible session window first, then choose **Record > Record** (Command-R). Make sure that the window shows **Recording take 1** (with the number of the take). When the call app is in front, Command-R goes to the call app.
-11. If Dirigible stops during the call, open Dirigible again. The old session opens and recovers its take by itself: the window shows **Recovering the last take...**. Choose **File > New Session...** at once, and record the rest of the call in the new session ([After a crash](#after-a-crash)).
+8. Choose **Dirigible > Settings...** and check the row **Second copy**. To keep a copy of each take, choose a folder on another disk. Else leave it **Off**. The steps are in [Keep a second copy of each take](#keep-a-second-copy-of-each-take).
+9. Record a test take of 1 minute while the guest speaks. When macOS asks for the microphone or for System Audio Recording, click **Allow**. After **Stop**, make sure that each track, also **Guest**, shows a waveform.
+10. Connect the power cable and keep the lid open. The app keeps the Mac awake during a take and during each job that shows a progress bar: an import, a split, Reduce Noise, Repair Sound, Transcribe, Sync Clip to Track, a paste of a bin item or a favorite, Import Session, and Add to Favorites. A closed lid still puts a laptop to sleep. `dirigible clip denoise` in Terminal does not keep the Mac awake. If a banner says that less than 3 hr of record time is left, free up disk space. Each hour needs about 1.2 GB for each channel at 48 kHz (2.4 GB at 96 kHz), plus 1 GB.
+11. During the show, do not change the privacy settings. Before each new take, choose **Transport > Go to End** (End, or Fn-Right Arrow on a laptop), so that Record does not replace audio. To start a take, click the Dirigible session window first, then choose **Record > Record** (Command-R). Make sure that the window shows **Recording take 1** (with the number of the take). When the call app is in front, Command-R goes to the call app.
+12. If Dirigible stops during the call, open Dirigible again. The old session opens and recovers its take by itself: the window shows **Recovering the last take...**. Choose **File > New Session...** at once, and record the rest of the call in the new session ([After a crash](#after-a-crash)).
 
 ## Record your first episode
 
@@ -80,6 +81,8 @@ The start window and **File > Open Recent** list the 10 sessions that you opened
 6. Make sure that the arm button of each track is on. The arm button is the first button of the track header. When it is on, it is red with a white dot.
 
 A track records only when its arm button is on. Click the button to turn it on or off. Dirigible turns it on when you choose an input. On a short track, the input menu is a microphone symbol. One channel gives a mono track. A pair of channels, for example **Channels 1 and 2**, gives a stereo track. Two tracks can have the same input channel, but two armed tracks cannot record it: **Record** then fails with the message "Tracks "A" and "B" use the same input channel." (with the names of the two tracks).
+
+To keep a second copy of each take on another disk, set it before you record: see [Keep a second copy of each take](#keep-a-second-copy-of-each-take).
 
 ### Check the levels
 
@@ -398,8 +401,8 @@ In Terminal, `dirigible clip move` and `dirigible clip nudge` take `--mode`, and
 When you drag a clip, the edge of a clip, a selection, or a marker or chapter flag, its edge snaps to a clip edge on any track, to the playhead, to a marker or chapter, or to a grid line. Snap acts when the edge comes within 6 points of a target on the screen. A yellow line with a dark edge on each side shows where the edge snapped. On a Force Touch trackpad, you also feel a tick. During a clip move, a tag near the pointer shows the time where the clip lands. During a flag drag, the tag shows at the top of the lanes, for example 0:00:02.000.
 
 - Choose **View > Snap** (N), or click **Snap** in the toolbar, to turn snap off or on for all windows. Snap is on at the first start.
-- Choose **View > Grid** (Shift-G) to show the grid. Thin lines in the lanes, over the clips, mark the time steps. Each line has a dark side and a light side, so it shows on a light clip and on a dark clip. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.
-- Hold Command during a drag to stop snap for that drag. You can press or release Command while you drag. A drag that starts with Command held is a range selection. On the time ruler, press Command before you press the mouse button: a flag drag that starts with Command held does not snap.
+- Choose **View > Grid** (Shift-G) to show the grid. Thin lines in the lanes, over the clips, mark the time steps. Each line is at a time label of the time ruler. Each line has a dark side and a light side, so it shows on a light clip and on a dark clip. A clip edge snaps to a grid line when **Grid** and **Snap** are both on. Grid is off at the first start.
+- Hold Command during a drag to stop snap for that drag. You can press or release Command while you drag. A drag that starts with Command held is a range selection. On the time ruler, a flag drag that starts with Command held does not snap.
 - A clip that is narrower than 12 points on the screen is not a target. At the zoom of the whole session, zoom in to snap to the clip edges.
 - A ripple trim (Option-drag of an edge) does not snap.
 - A drag in the time area of the time ruler never snaps to the playhead, because the press moves the playhead to the start of the drag. A flag drag on the ruler does not move the playhead, so a flag snaps to the playhead. A range drag in a track does not snap to the playhead when it starts at the playhead. These drags still snap to clip edges and to markers.
@@ -657,7 +660,7 @@ A marker is a flag in the time ruler. A chapter is a marker for a new part of th
 - Dirigible saves each flag of a take when you add it, so the flags stay after a crash. Each flag is one step of **Edit > Undo**. After the take, the Undo of the take keeps the flags of the take, and each next Undo removes one flag.
 - Control-click a flag and choose **Delete Marker** to delete it.
 - Click a flag to move the playhead to it. The flag becomes the current marker.
-- Drag a flag to move it. The flag becomes the current marker.
+- Drag a flag to move it. The flag becomes the current marker. A flag snaps like a clip edge: see [Snap clips into place](#snap-clips-into-place).
 - The current marker shows its name in bold on a filled label in the flag color. Press Esc or choose **Edit > Deselect All** to clear it.
 - **Edit > Paste** and **Edit > Delete** do not move the flags. **Edit > Cut**, **Edit > Delete and Close Gap**, **Edit > Insert**, and an Option drag of a clip edge move the flags after the edit with the audio. See [Remove a mistake and close the gap](#remove-a-mistake-and-close-the-gap).
 - **Marker Info...**, **Move Marker to Playhead**, and **Delete Marker** act on the current marker. With no current marker, the command beeps.

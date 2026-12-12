@@ -9,11 +9,26 @@ struct TakeFiles: Sendable {
     /// True when each flush also checks that each segment file is still at its path. A session
     /// package with no lock descriptor (an SMB share) has false: no probe covers that check there.
     var pathCheck = true
+    /// The flush check of the package. Nil runs `folder()`, so each throw is a fault: the copy,
+    /// with its Trash and rename rules.
+    var check: (@Sendable () throws(SessionFileError) -> Void)?
 
-    /// The flush check of the package: `folder()`, with its error as a write error.
+    /// The files of the session take: a segment opens in `Capture/` of the package that `lock`
+    /// holds at that time. The flush faults only when two reads agree that the package is gone
+    /// (`PackageLock.checkPackage`), and the per-file check needs a lock descriptor. `afterRead`
+    /// is the seam of the flush check (tests only).
+    static func session(take: Int, lock: PackageLock, afterRead: @escaping @Sendable () -> Void = {}) -> TakeFiles {
+        TakeFiles(
+            take: take,
+            folder: { () throws(SessionFileError) -> URL in try lock.package().appending(path: captureFolderName) },
+            pathCheck: lock.isHeld,
+            check: { () throws(SessionFileError) in try lock.checkPackage(afterRead: afterRead) })
+    }
+
+    /// The flush check of the package, with its error as a write error.
     func checkFolder() throws(CaptureError) {
         do throws(SessionFileError) {
-            _ = try folder()
+            if let check { try check() } else { _ = try folder() }
         } catch {
             throw .writeFailed(file: captureFolderName, status: error.captureStatus)
         }

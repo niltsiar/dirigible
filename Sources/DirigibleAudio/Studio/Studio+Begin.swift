@@ -11,11 +11,6 @@ extension Studio {
         defer { span.end("writers") }
         recordTakeStart(started)
         let report = Self.reporter(to: self, generation: generation)
-        // A segment opens in the `Capture/` of the package that the lock holds at that time.
-        let lock = lock
-        let capture: @Sendable () throws(SessionFileError) -> URL = {
-            try lock.package().appending(path: captureFolderName)
-        }
         var devices: [InputDevice] = []
         for route in started.routes where !devices.contains(route.device) { devices.append(route.device) }
         let package = secondCopyFolder.map { folder in
@@ -30,7 +25,7 @@ extension Studio {
             }
             writers[device.uid] = DeviceWriter(
                 device: device, tracks: tracks,
-                files: TakeFiles(take: started.take, folder: capture, pathCheck: lock.isHeld),
+                files: .session(take: started.take, lock: lock),
                 hal: environment.hal, log: environment.log,
                 report: report, silenceLimit: environment.silenceLimit,
                 firstRecordLimit: environment.firstRecordLimit, ringSeconds: environment.ringSeconds,

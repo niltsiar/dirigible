@@ -2,6 +2,7 @@ import CoreAudio
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -243,5 +244,49 @@ struct MovedPackageTests {
 
         #expect(gaps == (pathCheck ? [1: .writeFailed] : [:]))
         #expect(reports.statuses(arm: 1) == (pathCheck ? [nil, ENOENT] : [nil]))
+    }
+
+    /// The flush check of the session take faults only when two reads agree that the package is
+    /// gone. A read that fails is no fault: here the package moves during the first read, and a link
+    /// loop at the old path gives ELOOP to its `stat`. Control: a package that is gone faults
+    /// (`aReplacedSessionPackageFailsAtTheFlush`).
+    @Test func aFailedPathReadAtTheFlushIsNoFault() async throws {
+        let package = folder.url.appending(path: "Take.dirigible")
+        let away = folder.url.appending(path: "Away.dirigible")
+        try FileManager.default.createDirectory(
+            at: package.appending(path: "Capture"), withIntermediateDirectories: true)
+        let lock = try PackageLock(package)
+        try #require(lock.isHeld)
+        let read = OSAllocatedUnfairLock(initialState: (armed: false, moved: Bool?.none))
+        let files = TakeFiles.session(take: 1, lock: lock) {
+            guard read.withLock({ $0.armed }) else { return }
+            let moved = rename(package.path, away.path) == 0 && symlink(package.lastPathComponent, package.path) == 0
+            read.withLock {
+                $0.armed = false
+                $0.moved = moved
+            }
+        }
+        let hal = TestHAL([mic])
+        let reports = ReportLog()
+        let writer = DeviceWriter(
+            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal, report: reports.closure,
+            silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
+        writer.start()
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        await until("the segment did not open") { hasFrames(package.appending(path: "Capture/take1-1-1.caf")) }
+        read.withLock { $0.armed = true }
+
+        input.play(clock.run(seconds: 5))
+        await input.wait()
+        await until("the flush did not read the path") { read.withLock { $0.moved } != nil }
+        await drained(hal, "mic")
+        let gaps = await writer.finish()
+
+        #expect(read.withLock { $0.moved } == true, "the package did not move during the read")
+        #expect(reports.statuses(arm: 1) == [nil], "a failed path read faulted the take")
+        #expect(gaps == [:])
     }
 }

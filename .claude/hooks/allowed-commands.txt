@@ -47,6 +47,9 @@ any	.claude/skills/deliver/scripts/log-decision.sh .scratchpads/runs/2026-10-27-
 any	R=/x/main/.scratchpads/runs/2026-10-27-armed-app-track; ls $R/onscreen-m2/shots/leg3-lead-085530.png; cd /x/main && for f in leg3 leg2 m4 leg4; do .claude/skills/deliver/scripts/log-decision.sh $R --from $R/onscreen-m2/row-$f.txt; echo "$f exit=$?"; done; tail -4 $R/decisions.tsv | cut -c1-120
 any	R=.scratchpads/runs/2026-10-31-upkeep-tenth && for f in p0-a p1-a p1-b p1-c p1-d p1-e p1-f; do .claude/skills/deliver/scripts/log-decision.sh $R --from $R/rows/$f.txt || echo "FAILED $f"; done; cut -f1-3 $R/decisions.tsv | cut -c1-120
 any	cd /x/main && sed -n 60,82p .claude/skills/deliver/scripts/log-decision.sh
+# git stash reads
+any	git stash list | head -5; rg -n 'stash' .claude/hooks/git-guardrails.sh | head -20; rg -n 'stash' .claude/hooks/git-guardrails.test.sh | head -20; rg -n -i 'stash' AGENTS.md .claude/skills/deliver/ .claude/agents/run-agent.md docs/workflow/rules.tsv | head -20
+any	cd /x/wt-timeline && git stash show --stat stash@{0} | tail -15; echo '---'; git show HEAD -- Makefile scripts/test-shards.weights | head -40
 # long background steps of the lead
 free	cd /x/wt-speed && git status --porcelain && R=/x/main/.scratchpads/runs/2026-10-17-workflow-speed && .claude/skills/deliver/scripts/mutation-pass.sh /x/wt-speed $R/controls/batch-b.txt > $R/controls/pass-b.log 2>&1; echo "exit=$?"; tail -15 $R/controls/pass-b.log
 free	cd /x/main && R=.scratchpads/runs/2026-10-18-envelope-ducking && .claude/skills/deliver/scripts/mutation-pass.sh /x/wt-roles $R/controls/batch-l3.txt > $R/controls/pass-l3.log 2>&1; echo "pass exit $?" >> $R/controls/pass-l3.log

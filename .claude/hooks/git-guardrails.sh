@@ -192,7 +192,7 @@ DANGEROUS_PATTERNS=(
   'git reset --hard'
   'git clean -[a-z]*f'
   'git branch .*(-D|--delete --force|-d -f|-d --force|-f )'
-  'git (checkout|restore) (-- )?\.( |$)'
+  "git (checkout|restore)( [^ '\"]+)* \\./?( |\$)"
   'git switch .*(--discard-changes|-f( |$)|--force)'
   'git stash (drop|clear)'
   'git worktree remove .*(--force|-f( |$))'
@@ -1706,10 +1706,58 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
-# All worktrees share one stash list, so the entry that git stash pop, apply, or branch takes can hold
-# the work of another worktree (AGT-154). As the rows above, the rule matches quoted text too.
-if matches 'git stash (pop|apply|branch)([^A-Za-z0-9_-]|$)' "$NORMALIZED"; then
-  block "applies a stash entry, and all worktrees share one stash list" "Save a change as a file with git diff <path> > <run>/x.patch, restore with git checkout <path>, and apply it with git apply."
+# All worktrees share one stash list, and no agent can drop an entry (drop and clear block above), so
+# each form that applies an entry or makes one blocks (AGT-154). stash_git: git, its global options
+# (-C <path>, --no-pager, --git-dir=<path>, a quoted path too), and the stash word.
+stash_opt="[[:space:]]+((-[Cc]|--(git-dir|work-tree|namespace|config-env))[[:space:]]+(\"[^\"]*\"|'[^']*'|[^[:space:]]+)|-[^[:space:]]+)"
+stash_git="(^|[^[:alnum:]_.-])git($stash_opt)*[[:space:]]+stash"
+stash_route="To check the base, use the base argument of the script or a detached worktree (git worktree add --detach <run>/base origin/main), and remove it after the check with git worktree remove <run>/base. To save a change, write git diff --binary HEAD -- <path> > <run>/x.patch and copy each untracked file. Then reset the file to HEAD with git checkout HEAD -- <path> (a staged new file: git restore --source=HEAD --staged --worktree -- <path>), do the work, then apply the patch with git apply (a staged change comes back unstaged). Name each file, never '.'. To search for a stash form, use a pattern that is not the bare form (git stash[ ]push)."
+# The entry that pop, apply, or branch takes can hold the work of another worktree. As the rows
+# above, the rule matches quoted text too.
+if matches "$stash_git (pop|apply|branch)([^A-Za-z0-9_-]|\$)" "$NORMALIZED"; then
+  block "applies a stash entry, and all worktrees share one stash list" "$stash_route"
+fi
+# A form makes an entry when stash ends the command or comes before a flag, a redirect, or push, save,
+# or store (quoted too). The rule reads the chain text with each separator inside a quoted string
+# masked, so a search for "git stash|x" passes and git stash|cat blocks, and it reads each shell -c
+# body again. echo 'git stash' passes; quoted text that names a subcommand (echo 'git stash push')
+# blocks. An autostash keeps its entry at a conflict: --autostash (or a prefix down to --autos) after
+# git, and a true rebase.autoStash or merge.autoStash in -c or git config (any case), block too. The
+# autostash rule reads each command of the chain text with the quoted separators masked and each ' and
+# " removed, so a search after && passes and -c rebase.autoStash="true" blocks.
+# Misses: a script file (bash <file>), an interpreter call, eval, xargs, GIT_CONFIG_PARAMETERS, and
+# --config-env of an autoStash key.
+stash_entry_re="$stash_git([[:space:]]*(\$|[;&|)}>\`])|[[:space:]]+([0-9]*[<>]|-|[\"']?(push|save|store)([^A-Za-z0-9_-]|\$)))"
+stash_shell_c="(^|[^[:alnum:]_.-])([^[:space:]]*/)?(ba|z|da|k)?sh([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*c[A-Za-z]*[[:space:]]+[\"']"
+# stash_makes_entry <text>: 0 when a command of the text, or of a shell -c body in it, makes an entry.
+stash_makes_entry() {
+  local masked kept head at=0 len
+  masked="$(mask_quoted_data <<< "$1")" || exit 2
+  matches "$stash_entry_re" "$masked" && return 0
+  [[ "$masked" =~ $stash_shell_c ]] || return 1
+  kept="$(mask_quoted_data keep <<< "$1")" || exit 2
+  while [[ "${kept:at}" =~ $stash_shell_c ]]; do
+    head="${kept:at}"
+    head="${head%%"${BASH_REMATCH[0]}"*}"
+    at=$((at + ${#head} + ${#BASH_REMATCH[0]} - 1))
+    bg_body "${kept:at}"
+    len=$body_len
+    stash_makes_entry "$body" && return 0
+    at=$((at + len))
+  done
+  return 1
+}
+stash_key="([Rr][Ee][Bb][Aa][Ss][Ee]|[Mm][Ee][Rr][Gg][Ee])\.[Aa][Uu][Tt][Oo][Ss][Tt][Aa][Ss][Hh]"
+stash_true="([Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]|1)"
+autostash_re="(^|[^[:alnum:]_.-])git([[:space:]].*)?[[:space:]](--autos(t(a(s(h)?)?)?)?([^A-Za-z0-9_-]|\$)|-c[[:space:]]+$stash_key(=$stash_true)?([[:space:]]|\$)|config([[:space:]]+(set|-[^[:space:]]+))*[[:space:]]+$stash_key[[:space:]]+$stash_true([[:space:]]|\$))"
+if [[ "$chained" == *stash* ]] && stash_makes_entry "$chained"; then
+  block "makes a stash entry that no agent can drop, and all worktrees share one stash list" "$stash_route"
+fi
+if [[ "$joined" =~ [Aa][Uu][Tt][Oo][Ss] ]]; then
+  auto_text="$(split_chain "$(mask_quoted_data <<< "$(tr -s '\t ' '  ' <<< "$joined")")")"
+  if matches "$autostash_re" "${auto_text//[\'\"]/}"; then
+    block "makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list" "$stash_route"
+  fi
 fi
 
 # The main checkout stays on main: a second agent that finds another branch there commits to it by

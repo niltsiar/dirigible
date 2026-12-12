@@ -346,6 +346,20 @@ expect block 'git branch -D feat/x'
 expect block 'git branch -d -f feat/x'
 expect block 'git checkout .'
 expect block 'git restore .'
+# A '.' or './' word after any unquoted words resets the whole tree; the stash route names each file.
+expect block 'git checkout HEAD -- .'
+for whole in 'git checkout HEAD .' 'git checkout -q .' 'git restore --source=HEAD .' 'git restore --staged --worktree .' \
+  'git restore --staged .' 'git restore --source=HEAD --staged --worktree -- .' 'git checkout HEAD -- ./' \
+  'git checkout HEAD~1 -- Sources .' 'git -C /x/wt checkout HEAD -- .' \
+  'git diff --binary HEAD -- . > /x/run/x.patch && git checkout HEAD -- .'; do
+  expect block "$whole"
+done
+for named in 'git checkout HEAD -- Sources/A.swift' 'git checkout HEAD -- Sources/A.swift docs/images/a.png' \
+  'git restore --source=HEAD --staged --worktree -- Sources/New.swift' 'git restore --staged Sources/A.swift' \
+  'git diff --binary HEAD -- . > /x/run/x.patch' 'git apply /x/run/x.patch' 'git worktree add --detach /x/run/base origin/main' \
+  'git worktree remove /x/run/base' 'git checkout HEAD -- .scratchpads/x' 'rg -n "git checkout HEAD" .'; do
+  expect allow "$named"
+done
 expect block 'git switch feat/x --discard-changes'
 expect block 'git switch -f main'
 expect block 'git stash drop'
@@ -488,11 +502,10 @@ expect block 'git config --get-all core.hooksPath x'
 expect block 'git config --show-origin --unset core.hooksPath'
 expect block 'git config --get core.hooksPath 2>/dev/null; git config --add core.hooksPath x'
 expect block 'gh pr merge 3 --rebase --delete-branch'
-expect allow 'git stash push -m wip'
 # AGT-154: all worktrees share one stash list, so pop, apply, and branch (it applies and drops the
 # entry) block in each context, data too.
 for stash in 'git stash pop' 'git stash pop -q' 'git stash apply' 'git stash apply stash@{1}' 'git -C /x/wt stash pop' \
-  'git stash branch tmp' 'git stash branch tmp stash@{0}' 'git -c x=y stash branch tmp'; do
+  'git stash branch tmp' 'git stash branch tmp stash@{0}' 'git -c x=y stash branch tmp' 'git --no-pager stash pop'; do
   expect_each_context block "$stash"
 done
 expect block "echo 'git stash pop'"
@@ -500,10 +513,58 @@ expect block "echo 'git stash branch tmp'"
 expect_message 'applies a stash entry, and all worktrees share one stash list' 'git stash branch tmp'
 expect allow 'git stash list'
 expect allow 'git stash show -p stash@{0}'
-expect allow 'git stash'
-expect allow 'git stash push -m pop'
 expect_message 'applies a stash entry, and all worktrees share one stash list' 'git stash pop'
-expect_message 'with git diff <path> > <run>/x.patch, restore with git checkout <path>, and apply it with git apply' 'git stash apply'
+expect_message 'git diff --binary HEAD -- <path>' 'git stash apply'
+# No agent can drop a stash entry, so each form that makes one blocks in each context, for the lead and
+# for a subagent, after any global options of git too.
+for stash in 'git stash' 'git stash -q' 'git stash -q 2>/dev/null' 'git stash push' 'git stash push -m wip' \
+  'git stash push -m pop' 'git stash push -q -- Sources' 'git stash save x' 'git stash store abc123' \
+  'git -C /x/wt stash push -q' 'git -c x=y stash -u' 'git stash && make lint' 'git --no-pager stash push -m wip' \
+  'git -P stash' 'git --git-dir=/x/.git stash' 'git --git-dir /x/.git --work-tree /x stash push' 'git -C/x/wt stash' \
+  'git -C "/a b" stash push' "git -C '/a b' stash -q" 'git stash|cat' 'git stash "push" -m x'; do
+  expect_each_context block "$stash"
+  expect_agent block "$stash"
+done
+expect_agent block 'git stash push -m wip >log'
+for stash in "bash -c 'git stash'" 'sh -c "cd x && git stash"' 'x=`git stash`' "bash -lc 'git stash push -m x'" \
+  'zsh -c "git stash -q"' "/bin/bash -c 'cd /x/wt; git stash'" 'bash -c "echo \"\$(git stash)\""'; do
+  expect block "$stash"
+done
+# An autostash keeps its entry at a conflict.
+for stash in 'git rebase --autostash origin/main' 'git pull --rebase --autostash' 'git merge --autostash feat/x' \
+  'git -c rebase.autoStash=true rebase origin/main'; do
+  expect_each_context block "$stash"
+done
+for stash in 'git -c rebase.autostash rebase origin/main' 'git -c REBASE.AUTOSTASH=TRUE rebase main' \
+  "git -c 'merge.autoStash=yes' merge feat/x" 'git rebase --autosta origin/main' 'git config rebase.autoStash true' \
+  'git -C /x/wt rebase --autostash main' "bash -c 'git rebase --autostash main'" \
+  'git -c rebase.autoStash="true" rebase main' "git -c rebase.autoStash='yes' rebase main" \
+  'git -c merge.autostash="1" merge feat/x' "git -c 'rebase.autoStash'=true rebase main" "git -c merge.autoStash='on' pull"; do
+  expect block "$stash"
+done
+# A read of the list, a search, and quoted text that names no subcommand pass.
+for stash in 'git stash list | head -5' 'git stash list --format=%gd' 'git stash create' 'git stash-all' 'git stash.' \
+  'git stashx' 'git stash pushed' 'no git stash, no git config' "echo 'git stash'" 'echo "git stash"' \
+  'rg -n "git stash|no stash" docs' 'rg -c "git stash|stash push" x' $'git commit -F - <<\'EOF\'\nfix: no git stash push here\nEOF' \
+  $'cat > f <<\'EOF\'\ngit stash\nEOF' 'git rebase --no-autostash origin/main' 'git rebase --autosquash main' 'git rebase origin/main' \
+  'git -c rebase.autoStash=false rebase main' 'git -c rebase.autoStash="false" rebase main' "git -c merge.autoStash='false' pull" \
+  'git config --get rebase.autoStash' 'rg -- --autostash docs' "rg -n 'autostash' docs"; do
+  expect allow "$stash"
+done
+expect allow 'git status && rg -n -- --autostash docs'
+expect_message 'makes a stash entry that no agent can drop, and all worktrees share one stash list' 'git stash -q'
+expect_message 'git diff --binary HEAD -- <path>' 'git stash -q'
+expect_message 'makes a stash entry that no agent can drop, and all worktrees share one stash list' 'git stash push -m wip'
+expect_message 'git diff --binary HEAD -- <path>' 'git stash push -m wip'
+expect_message 'makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list' \
+  'git rebase --autostash origin/main'
+expect_message 'git diff --binary HEAD -- <path>' 'git rebase --autostash origin/main'
+# An allow rule of the settings must not let a form that makes an entry skip the prompt.
+python3 -I -c '
+import json, re, sys
+allow = json.load(open(sys.argv[1])).get("permissions", {}).get("allow", [])
+sys.exit(1 if any(re.match(r"Bash\(git stash( (push|save|store|-).*)?[:)]", e) for e in allow) else 0)
+' "$settings" || { echo "FAIL: .claude/settings.json allows git stash push"; failures=$((failures + 1)); }
 expect allow 'scripts/with-lock.sh make check'
 expect allow 'git -C /repo status'
 expect allow 'git push -u origin feat/main-window'

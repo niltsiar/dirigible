@@ -110,6 +110,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0080](decisions/0080-export-presets.md) | Export presets: named export options in session.xml, two built-in presets in code, and one export job for several presets | accepted | product |
 | [0081](decisions/0081-favorites-bins.md) | Clip bins in session.xml, and Favorites as one Dirigible package in Application Support | accepted | product |
 | [0082](decisions/0082-second-copy.md) | Second copy: a second-copy writer on its own queue for each device writer, and one copy package for each take | accepted | product |
+| [0083](decisions/0083-track-eq.md) | Track EQ: RBJ sections, played as a cut impulse response in the track stage | proposed | product |
 
 ## Research
 
@@ -169,6 +170,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [AUSoundIsolation for the clip render (R8, F35)](research/render-denoise.md)
 - [How editors let the user change processed clips later](research/render-link.md)
 - [reference behavior of Reduce Rumble (F98), Repair Clipped Peaks (F99), and Soften Harsh S (F100)](research/repair-set.md)
+- [Track EQ: reference EQ bands, ranges, presets, and the RBJ formulas (F36)](research/track-eq.md)
 - [Track volume fader in the track header (F94)](research/track-fader.md)
 - [Voice match: EQ of a voice to a reference voice (F37)](research/voice-match.md)
 - [Waveform sync of a clip to another track (F74)](research/waveform-sync.md)

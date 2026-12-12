@@ -157,8 +157,8 @@ struct MovedPackageTests {
         #expect(saved.track("t1")?.clips.map(\.id) == ["take1-1-1", "take1-1-2"])
     }
 
-    /// `write` and `F_FULLFSYNC` succeed on a removed file (probe-unlink), so the flush at 5 s of
-    /// device frames checks the path: a removed session CAF gives `t1` a write error with ENOENT.
+    /// `write` and `F_FULLFSYNC` succeed on a removed file, so the flush at 5 s of device frames
+    /// checks the path: a removed session CAF gives `t1` a write error with ENOENT.
     @Test func aRemovedSessionFileFailsAtTheFlush() async throws {
         let logs = folder.url.appending(path: "logs")
         let log = startLog(in: logs)

@@ -6,7 +6,7 @@ import Testing
 
 /// A copy package that moves during the take: into a Trash folder, or to another name. A test
 /// never calls `trashItem`, which moves a folder into the Trash of the user: it renames the
-/// package into a `.Trashes` folder of its own, as `trashItem` does on a volume (probe-unlink).
+/// package into a `.Trashes` folder of its own, as `trashItem` does on a volume.
 extension SecondCopyTests {
     /// Starts take 1, plays 0.5 s, and returns when each copy segment has frames: a removal
     /// before the writer of a segment opens its file again fails that open.

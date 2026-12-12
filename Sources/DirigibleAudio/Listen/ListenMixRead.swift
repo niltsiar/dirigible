@@ -1,28 +1,30 @@
 import Atomics
 
 /// One entry of a mix slot (decision 0044): the device channels, 0 to 63, that a track plays left
-/// and right, its target gain, the generation of its track at this index, its target wet (1 plays
-/// the match, 0 plays dry), and the section count of its coefficients. Generation 0 is a free
-/// entry.
+/// and right, its target gain, the generation of its track at this index, and the slots of its
+/// coefficients that hold a section (`ListenEQ`). Mask 0 plays dry. Generation 0 is a free entry.
 struct ListenMixEntry {
     var left: Int32
     var right: Int32
     var gain: Float
     var generation: UInt32
-    var wet: Float
-    var sections: Int32
+    var mask: UInt32
 
-    static let free = ListenMixEntry(left: 0, right: 0, gain: 0, generation: 0, wet: 0, sections: 0)
+    static let free = ListenMixEntry(left: 0, right: 0, gain: 0, generation: 0, mask: 0)
 }
 
 /// The push side of the mix of one listen ring (decision 0044): the front slot, its coefficients,
-/// and the push state and cascade state of each entry index, `ListenEQ.stateCount` values for
-/// each. The scratch holds one chunk of each side of a track. Only the push reads or writes it, and
-/// the push reads no field of `ListenMix`.
+/// and the push state, the played coefficients, and the section state of each entry index. The
+/// played coefficients are `ListenMix.cascadeValues` values for each index, the section state
+/// `ListenEQ.stateCount` values. The scratch holds one chunk of each side of a track. Only the push
+/// reads or writes it, and the push reads no field of `ListenMix`.
 struct ListenMixReader {
     let slots: UnsafePointer<ListenMixEntry>
     let coefficients: UnsafePointer<Double>
     let pushed: UnsafeMutablePointer<ListenPushEntry>
+    /// The coefficients that the push plays for each index: a copy of the front slot, kept while a
+    /// dip through dry plays the old mask.
+    let played: UnsafeMutablePointer<Double>
     let states: UnsafeMutablePointer<Double>
     let scratch: UnsafeMutablePointer<Double>
     let sources: UnsafeMutablePointer<ListenSource>

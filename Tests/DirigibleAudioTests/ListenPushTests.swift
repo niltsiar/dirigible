@@ -1,0 +1,132 @@
+import Foundation
+import Testing
+
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// Noise from -0.125 to 0.125, each value a multiple of 2^-23, so a 24-bit WAV holds it exactly.
+func eighthNoise(_ frames: Int, seed: UInt64) -> [Float] {
+    var state = seed
+    return (0..<frames).map { _ in
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Float(Int(state >> 43) - 1_048_576) / 8_388_608
+    }
+}
+
+/// `samples` through `sections`, each [b0, b1, b2, a1, a2], in transposed direct form II in Double,
+/// from a zero state at frame 0: the oracle of the record monitor.
+func sectionsRun(_ sections: [[Double]], _ samples: [Float]) -> [Double] {
+    var signal = samples.map(Double.init)
+    for k in sections {
+        var (s1, s2) = (0.0, 0.0)
+        for n in signal.indices {
+            let x = signal[n]
+            let y = k[0] * x + s1
+            s1 = k[1] * x - k[3] * y + s2
+            s2 = k[2] * x - k[4] * y
+            signal[n] = y
+        }
+    }
+    return signal
+}
+
+/// C11 b of run track-eq (decision 0083 D5): the record monitor plays the EQ of a track with the
+/// phase of the track stage, and each track plays its own sections. The ring runs at 48 kHz, and
+/// each track fades in over 240 frames.
+struct ListenPushTests {
+    static let blocks = 40
+
+    /// The played frame of input frame 0 of `signal`, and the first input frame that the ring
+    /// plays: the ring plays zeros while it primes, then skips to its target fill, so no input
+    /// frame before `start` plays. A dry ring of channel 1 finds both.
+    static func played(_ signal: DeviceSignal) -> (first: Int, start: Int)? {
+        var dry = SignalRun(signal)
+        defer { dry.ring.deallocate() }
+        dry.ring.setMix([ListenTrack(id: "dry", channels: .mono(1), gain: 1)])
+        dry.run(blocks)
+        let input = signal.channels[0]
+        guard let first = ListenRingMixMatchTests.firstPlayed(dry.played.left, input) else { return nil }
+        var start = min(input.count, dry.played.left.count - first)
+        while start > max(0, -first) && dry.played.left[first + start - 1] == input[start - 1] { start -= 1 }
+        return (first, start)
+    }
+
+    /// An EQ-only stereo track plays, at each played frame after its fade-in, the samples of the
+    /// `MixReader` track stage on the same input within 1e-5: the same phase, not only the same
+    /// magnitude. The Voice preset.
+    @Test func anEQTrackPlaysThePlayerSamples() throws {
+        let frames = Self.blocks * 512
+        let package = try MixPackage()
+        try package.addFile("n", channels: [eighthNoise(frames, seed: 1), eighthNoise(frames, seed: 2)])
+        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 0, offset: 0, length: Frames(frames))
+        let plain = try package.mix(0..<Frames(frames))
+        let voice = try EQSectionsTests.voice.eq()
+        var equalized = package.session
+        let index = try #require(equalized.tracks.firstIndex(where: { $0.id == "t1" }))
+        equalized.tracks[index].eq = voice
+        let stage = try package.mix(0..<Frames(frames), session: equalized)
+        let signal = DeviceSignal(channels: plain, layout: [1, 1])
+        var run = SignalRun(signal)
+        defer { run.ring.deallocate() }
+        let track = ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1)
+        run.ring.setMix([track], eqs: ["t1": EQSections(voice, sampleRate: 48_000)])
+        run.run(Self.blocks)
+        let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
+        var errors: [Double] = []
+        for frame in max(240, start)..<frames - first {
+            let left = Double(run.played.left[first + frame]) - Double(stage[0][frame])
+            let right = Double(run.played.right[first + frame]) - Double(stage[1][frame])
+            errors.append(max(abs(left), abs(right)))
+        }
+        let error = errors.max() ?? .infinity
+        let moved = zip(plain[0], stage[0]).map { abs($0 - $1) }.max() ?? 0
+        #expect(moved > 1e-3, "control: the Voice EQ moves the stage samples by \(moved)")
+        #expect(error <= 1e-5, "C11 b: the monitor plays \(error) off the stage samples of the Voice EQ")
+    }
+
+    /// Two stereo tracks, on channels 1 and 2 and on channels 3 and 4, each with its own match and
+    /// its own EQ: each played frame after the fade-in is the sum of the Double oracles of the two
+    /// tracks (the match sections, then the cookbook EQ sections) within 1e-5. A stride that puts
+    /// the slots or the state of one track in the other fails it.
+    @Test func eachTrackPlaysItsOwnMatchAndEQ() throws {
+        let frames = Self.blocks * 512
+        let inputs = (1...4).map { eighthNoise(frames, seed: UInt64($0)) }
+        let signal = DeviceSignal(channels: inputs, layout: [1, 1, 1, 1])
+        let matches = [
+            MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 75), sampleRate: 48_000),
+            MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.interview, amount: 100), sampleRate: 48_000),
+        ]
+        let specs = [
+            EQSectionsTests.voice,
+            Spec(highPass: 120, low: (300, 60, 80), mid: (1_500, -40, 200), high: (6_000, -30, 120)),
+        ]
+        let eqs: [TrackID: EQSections] = [
+            "t1": EQSections(try specs[0].eq(), sampleRate: 48_000),
+            "t2": EQSections(try specs[1].eq(), sampleRate: 48_000),
+        ]
+        let tracks = [
+            ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1),
+            ListenTrack(id: "t2", channels: .stereo(3, 4), gain: 1),
+        ]
+        var run = SignalRun(signal)
+        defer { run.ring.deallocate() }
+        run.ring.setMix(tracks, cascades: ["t1": matches[0], "t2": matches[1]], eqs: eqs)
+        run.run(Self.blocks)
+        let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
+        let oracles = (0..<2).map { track in
+            let cascade = matches[track]
+            let match = (0..<cascade.sectionCount).map { Array(cascade.coefficients[5 * $0..<5 * $0 + 5]) }
+            return match + specs[track].sections(rate: 48_000)
+        }
+        let left = zip(sectionsRun(oracles[0], inputs[0]), sectionsRun(oracles[1], inputs[2])).map { $0 + $1 }
+        let right = zip(sectionsRun(oracles[0], inputs[1]), sectionsRun(oracles[1], inputs[3])).map { $0 + $1 }
+        var errors: [Double] = []
+        for frame in max(240, start)..<frames - first {
+            let leftError: Double = Double(run.played.left[first + frame]) - left[frame]
+            let rightError: Double = Double(run.played.right[first + frame]) - right[frame]
+            errors.append(max(abs(leftError), abs(rightError)))
+        }
+        let error = errors.max() ?? .infinity
+        #expect(error <= 1e-5, "C11 b: t1 and t2 play \(error) off the sum of their own oracles")
+    }
+}

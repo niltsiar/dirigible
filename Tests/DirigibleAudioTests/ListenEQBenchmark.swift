@@ -89,7 +89,7 @@ struct ListenEQBenchmark {
                 let start = clock.now
                 for track in 0..<channels / 2 {
                     ListenEQ.run(
-                        coefficients, sections: 25, state: state + track * ListenEQ.stateCount,
+                        coefficients, mask: (1 << 25) - 1, state: state + track * ListenEQ.stateCount,
                         left: scratch + 2 * track * frames, right: scratch + (2 * track + 1) * frames, frames: frames)
                 }
                 times[chunk] = clock.now - start

@@ -79,9 +79,10 @@
 # and of a person). So do tests that are every entry of the list. A bundle path with no test, and a
 # path of any other class (comments too), needs none. The check-docs gate runs scripts/check-docs.sh
 # with no test, so scripts/check-docs.sh and scripts/check-docs-code.sh need only
-# scripts/check-docs.test.sh, and scripts/check-docs-drift.py and scripts/workflow-words.sh, which
-# check-docs.sh calls, need it beside their own tests. When no path needs a hook test, check-fast
-# becomes static: the gates of STATIC_GATES in the Makefile, with no hook test.
+# scripts/check-docs.test.sh, and the files that check-docs.sh calls (scripts/check-docs-drift.py,
+# scripts/workflow-words.sh, and scripts/guide-html.swift) need it beside their own tests. When no
+# path needs a hook test, check-fast becomes static: the gates of STATIC_GATES in the Makefile, with
+# no hook test.
 # The push never adds either word. SINCE is local, so it adds them.
 set -euo pipefail
 source "$(dirname "$0")/swift-suites.sh"
@@ -257,7 +258,8 @@ hook_tests() {
     local root list readers nested p c t base hits all=" " out="" runner inner
     root="$(cd "$(dirname "$0")/.." && pwd)"
     list="$(hook_list)"
-    # scripts/check-docs.test.sh names the files of its fixtures, not the paths that it tests (below).
+    # scripts/check-docs.test.sh names the files of its fixtures, so no basename match reads it; the
+    # case below names the paths that it tests.
     readers="$(grep -vxF scripts/check-docs.test.sh <<<"$list" || true)"
     nested="$(nested_runs "$root" "$list")"
     while IFS= read -r p; do
@@ -267,7 +269,7 @@ hook_tests() {
         # scripts/check-docs.test.sh tests check-docs.sh and the scripts that it calls.
         case "$p" in
             scripts/check-docs.sh | scripts/check-docs-code.sh) all+="scripts/check-docs.test.sh "; continue ;;
-            scripts/check-docs-drift.py | scripts/workflow-words.sh) all+="scripts/check-docs.test.sh " ;;
+            scripts/check-docs-drift.py | scripts/workflow-words.sh | scripts/guide-html.swift) all+="scripts/check-docs.test.sh " ;;
         esac
         hits=" "
         grep -qxF -- "$p" <<<"$list" && hits+="$p "

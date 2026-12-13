@@ -1173,9 +1173,9 @@ done
 for run in "L=x; bash <<'EOF'" "PATH=stub:\$PATH; cat > f.txt <<'EOF'" "L=x PATH=stub:\$PATH; cat > f.txt <<'EOF'" \
   "L=x; PATH=stub; cat > f.txt <<'EOF'" "export L=x; cat > f.txt <<'EOF'" "mkdir stub; cat > stub/f.txt <<'EOF'" \
   "rm -rf x; cat > f.txt <<'EOF'" "path=stub; cat > f.txt <<'EOF'"; do
-  expect_message "matches 'git (checkout|restore)" "$run$co"
+  expect_message "resets each file of the tree (the path '.')" "$run$co"
 done
-expect_message "matches 'git (checkout|restore)" $'git checkout .; cat > f.txt <<\'EOF\'\nx\nEOF'
+expect_message "resets each file of the tree (the path '.')" $'git checkout .; cat > f.txt <<\'EOF\'\nx\nEOF'
 expect_message 'runs a repo hook test outside the key tree' $'L=x; cat > f.txt <<EOF\n$(bash scripts/land.test.sh)\nEOF'
 expect_message "matches 'git push .*" $'L=x; python3 - <<\'EOF\'\nimport os; os.system(\'git push origin main\')\nEOF'
 expect block $'cd /x && bash <<\'EOF\'\nDIRIGIBLE_LOCKED_SCRIPT="$0" exec\nEOF'

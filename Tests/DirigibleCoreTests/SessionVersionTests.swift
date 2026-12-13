@@ -129,9 +129,24 @@ struct SessionVersionTests {
         return problems
     }
 
+    /// C2 and P3: a session with a track EQ writes `eqSessionVersion`, the version after the archive,
+    /// and a build whose newest version is the archive version refuses the file as newer.
+    @Test func aVersion22BuildRefusesAnEQFile() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        let data = try SessionEQFileTests.with(TrackEQ.Preset.voice.eq, session, tracks: ["t1"]).checkedData()
+        let text = String(decoding: data, as: UTF8.self)
+
+        #expect(eqSessionVersion == archiveSessionVersion + 1)
+        #expect(text.contains(#"version="\#(eqSessionVersion)""#), "\(text)")
+        #expect(throws: SessionFileError.unsupportedVersion(eqSessionVersion)) {
+            try Session(xml: data, newest: archiveSessionVersion)
+        }
+    }
+
     /// From 12 on, `fileVersion` is the largest version of the present features. A
-    /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, and a drift
-    /// link, alone and together, write the larger constant and read back equal.
+    /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
+    /// link, and a track EQ, alone and together, write the larger constant and read back equal.
     @Test func fileVersionIsTheMaxOfThePresentFeatures() throws {
         let repaired = try files.renderedBeforeSource(try files.allRepairs())
         var ridden = repaired
@@ -152,10 +167,13 @@ struct SessionVersionTests {
         try drifted.addFile(driftFile)
         var matchedDrifted = matched
         try matchedDrifted.addFile(driftFile)
+        let voice = TrackEQ.Preset.voice.eq
         let cases: [(Session, Int)] = [
             (repaired, 14), (ridden, rideSessionVersion), (followed, followSessionVersion),
             (riddenFollowed, rideSessionVersion), (matched, matchSessionVersion),
             (drifted, driftSessionVersion), (matchedDrifted, driftSessionVersion),
+            (SessionEQFileTests.with(voice, followed, tracks: ["f"]), eqSessionVersion),
+            (SessionEQFileTests.with(voice, matchedDrifted, tracks: ["r"]), eqSessionVersion),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),
@@ -168,6 +186,6 @@ struct SessionVersionTests {
         #expect(rideSessionVersion > followSessionVersion && matchSessionVersion > rideSessionVersion)
         #expect(driftSessionVersion > matchSessionVersion && presetSessionVersion > driftSessionVersion)
         #expect(binSessionVersion > presetSessionVersion && archiveSessionVersion > binSessionVersion)
-        #expect(sessionVersion == archiveSessionVersion)
+        #expect(eqSessionVersion > archiveSessionVersion && sessionVersion == eqSessionVersion)
     }
 }

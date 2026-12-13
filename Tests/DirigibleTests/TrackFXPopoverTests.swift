@@ -227,22 +227,6 @@ import Testing
 
     static func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
 
-    /// The Details of track `t1` in the Voice preset, in a window, and the field that shows `digits`
-    /// with no group separator of the locale: 80 is the low cut, and 3000 is the Mid frequency.
-    func details(_ model: SessionWindow, field digits: String) async throws -> (NSWindow, NSTextField) {
-        model.applyEQPreset(.voice, track: "t1")
-        let host = NSHostingView(rootView: LiveEQDetails(model: model, track: "t1"))
-        let rect = NSRect(x: 0, y: 0, width: 320, height: 200)
-        let panel = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
-        panel.contentView = host
-        func field() -> NSTextField? {
-            Self.views(host).compactMap { $0 as? NSTextField }
-                .first { $0.isEditable && $0.stringValue.filter(\.isNumber) == digits }
-        }
-        await until("the field of \(digits) shows") { field() != nil }
-        return (panel, try #require(field()))
-    }
-
     /// Esc closes the popover from its own window, and from the window of the `FX` button while the
     /// popover is attached (recheck R4). A field keeps Space and Return; Esc gives the field its old
     /// value back, ends the edit, and keeps the popover open (recheck R5). Then Space plays. As in
@@ -254,12 +238,13 @@ import Testing
         let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 200, height: 24))
         field.stringValue = "120"
         panel.contentView?.addSubview(field)
-        var (plays, closes) = (0, 0)
+        var (plays, closes, drops) = (0, 0, 0)
         func takes(_ characters: String, _ code: UInt16, in window: NSWindow, attached: Bool = true) -> Bool {
             let event = key(.keyDown, characters, code: code, in: window)
             let parent: NSWindow? = attached ? session : nil
             let left = FXPopoverAnchorView.panelKey(
-                event, in: panel, attachedTo: parent, play: { plays += 1 }, close: { closes += 1 })
+                event, in: panel, attachedTo: parent, play: { plays += 1 }, close: { closes += 1 },
+                dropDraft: { drops += 1 })
             return left == nil
         }
         try #require(panel.makeFirstResponder(field))
@@ -269,7 +254,7 @@ import Testing
 
         #expect(takes("\u{1b}", 53, in: session), "Esc ends the edit")
         #expect(!(panel.firstResponder is NSText) && field.stringValue == "120", "the old value")
-        #expect(closes == 0, "the popover stays open")
+        #expect(closes == 0 && drops == 1, "the popover stays open, and the typed value goes")
         #expect(takes(" ", 49, in: panel) && plays == 1, "Space plays")
         #expect(takes("\u{1b}", 53, in: panel) && closes == 1, "Esc closes")
         #expect(takes("\u{1b}", 53, in: session) && closes == 2, "Esc in the window of the button closes")
@@ -295,7 +280,9 @@ import Testing
         var closes = 0
         func send(_ characters: String, _ code: UInt16) -> NSEvent? {
             let event = key(.keyDown, characters, code: code, in: session)
-            return FXPopoverAnchorView.panelKey(event, in: panel, attachedTo: session, play: {}, close: { closes += 1 })
+            return FXPopoverAnchorView.panelKey(
+                event, in: panel, attachedTo: session, play: {}, close: { closes += 1 },
+                dropDraft: { model.escapedDetails = "t1" })
         }
 
         let typed = try await type("120")
@@ -380,21 +367,5 @@ import Testing
         let right: Double = readout.maxX
         #expect(abs(right - edge) <= 2, "the readout ends at the content edge")
         await model.close()
-    }
-}
-
-/// The Details of a track as the popover shows them: each change of the session draws them again,
-/// in a stack with another view of the track, as `EQSection` has them.
-private struct LiveEQDetails: View {
-    let model: SessionWindow
-    let track: TrackID
-
-    var body: some View {
-        if let current = model.studio?.session.track(track) {
-            VStack {
-                Text(verbatim: current.name)
-                EQDetails(model: model, track: current)
-            }
-        }
     }
 }

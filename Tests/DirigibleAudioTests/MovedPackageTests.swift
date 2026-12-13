@@ -246,6 +246,46 @@ struct MovedPackageTests {
         #expect(reports.statuses(arm: 1) == (pathCheck ? [nil, ENOENT] : [nil]))
     }
 
+    /// The session take of a lock with no descriptor (an SMB share) has no per-file check: a removed
+    /// CAF gives no fault. A package folder with no write access and no `.lock` gives such a lock.
+    /// Control: a held lock gives ENOENT at the flush.
+    @Test(arguments: [false, true])
+    func aRemovedFileOfASessionTakeFaultsOnlyWithALockDescriptor(held: Bool) async throws {
+        let package = folder.url.appending(path: "Take.dirigible")
+        let capture = package.appending(path: "Capture")
+        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
+        if !held { chmod(package.path, 0o555) }
+        defer { chmod(package.path, 0o755) }
+        let lock = try PackageLock(package)
+        try #require(lock.isHeld == held)
+        let hal = TestHAL([mic])
+        let reports = ReportLog()
+        let writer = DeviceWriter(
+            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: .session(take: 1, lock: lock), hal: hal.hal,
+            report: reports.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
+        writer.start()
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock()
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        let caf = capture.appending(path: "take1-1-1.caf")
+        await until("the segment did not open") { hasFrames(caf) }
+        try FileManager.default.removeItem(at: caf)
+
+        input.play(clock.run(seconds: 5))
+        await input.wait()
+        if held {
+            await until("arm 1 has no write error") { reports.states(arm: 1).contains(.writeFailed) }
+        }
+        await drained(hal, "mic")
+        let gaps = await writer.finish()
+
+        #expect(gaps == (held ? [1: .writeFailed] : [:]))
+        #expect(
+            reports.statuses(arm: 1) == (held ? [nil, ENOENT] : [nil]),
+            "the removed CAF gave the wrong statuses (held lock: \(held))")
+    }
+
     /// The flush check of the session take faults only when two reads agree that the package is
     /// gone. A read that fails is no fault: here the package moves during the first read, and a link
     /// loop at the old path gives ELOOP to its `stat`. Control: a package that is gone faults

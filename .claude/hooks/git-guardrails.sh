@@ -193,6 +193,7 @@ DANGEROUS_PATTERNS=(
   'git clean -[a-z]*f'
   'git branch .*(-D|--delete --force|-d -f|-d --force|-f )'
   'git switch .*(--discard-changes|-f( |$)|--force)'
+  'git checkout( [^ ]+)* (-[ac-zAC-Z]*f[A-Za-z]*|--f(o(r(c(e)?)?)?)?)([^[:alnum:]_./-]|$)'
   'git stash (drop|clear)'
   'git worktree remove .*(--force|-f( |$))'
   '--no-verify'

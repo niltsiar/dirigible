@@ -364,6 +364,17 @@ expect_message "resets each file of the tree (the path '.'). Name each file: git
   'git restore --staged .'
 expect block 'git switch feat/x --discard-changes'
 expect block 'git switch -f main'
+# git checkout -f, --force, or a prefix of --force throws away each tracked change.
+for force in 'git checkout -f' 'git checkout --force main' 'git -C /x/wt checkout -f'; do
+  expect_each_context block "$force"
+done
+for force in 'git checkout main -f' 'git checkout -qf main' 'git checkout --forc main' 'git checkout -fb x'; do
+  expect block "$force"
+done
+for named in 'git checkout -b x' 'git checkout -b fix-f' 'git checkout -B x origin/main' 'git checkout HEAD -- docs/a-f' \
+  'git checkout --no-force main' 'git checkout-index -f -a'; do
+  expect allow "$named"
+done
 expect block 'git stash drop'
 # A forced worktree remove deletes the uncommitted work of the tree.
 expect block 'git worktree remove --force ../wt'

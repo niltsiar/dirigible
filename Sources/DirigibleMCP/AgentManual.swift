@@ -292,6 +292,8 @@ package enum AgentManual {
 
             \(matchLine)
 
+            \(eqLine)
+
             \(syncLine)
 
             \(presetLine)

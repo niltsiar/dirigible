@@ -47,13 +47,14 @@ extension Studio {
         await listenTurns.run { await applyListen(releasing: released) }
     }
 
-    /// `session` with the gain and the match amount of a fader or slider drag: what the Player and
-    /// the monitor play (decisions 0044 and 0074).
+    /// `session` with the gain, the match amount, and the EQ of a fader, slider, or EQ control drag:
+    /// what the Player and the monitor play (decisions 0044, 0074, and 0083).
     func previewedSession() -> Session {
         var previewed = session
         // An edit during a drag sends the session again: the Player keeps the dragged gain.
         if let preview = play.preview { try? previewed.setGain(preview.gain, track: preview.track) }
         if let preview = play.matchPreview { try? previewed.setMatchAmount(preview.amount, tracks: [preview.track]) }
+        if let preview = play.eqPreview { try? previewed.setEQ([preview.track: preview.eq]) }
         return previewed
     }
 

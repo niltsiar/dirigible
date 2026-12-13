@@ -3,7 +3,8 @@ import DirigibleCore
 import Foundation
 
 /// The text summary of `info`: one line for the session, the `archive:` line of an archived session
-/// (decision 0072), then one line for each object, then the sync line of each take with audio, the
+/// (decision 0072), then one line for each object, with an `eq` line under each track whose EQ is
+/// not flat (decision 0083), then the sync line of each take with audio, the
 /// line of each anchor fault (decision 0061), and the `raw` line of each segment that has its CAF
 /// (decision 0071).
 package func summary(
@@ -26,6 +27,7 @@ package func summary(
         if let role = track.role { line += " role \(role.rawValue)" }
         if let match = track.match { line += " \(match.text)" }
         lines.append(line)
+        if track.eq != .flat { lines.append("  eq \(track.eq.text)") }
         for clip in track.clips {
             lines.append(
                 "  clip \(clip.id) file \(clip.file) start \(clip.start) offset \(clip.offset) length \(clip.length) "

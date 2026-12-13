@@ -120,6 +120,39 @@ package struct SessionView: Encodable {
         let role: String?
         /// Left out with no match (decision 0074).
         let match: MatchView?
+        /// Left out when flat (decision 0083).
+        let eq: EQView?
+    }
+
+    /// The EQ of a track. `highPass` is left out when off, the `q` of a shelf band is left out, and
+    /// `bypassed` is left out when false.
+    struct EQView: Encodable {
+        struct BandView: Encodable {
+            let shape: String
+            let hertz: Int
+            let gain: Double
+            let q: Double?
+        }
+
+        let highPass: Int?
+        let low: BandView
+        let mid: BandView
+        let high: BandView
+        let bypassed: Bool?
+
+        init(_ eq: TrackEQ) {
+            func view(_ band: TrackEQ.Band) -> BandView {
+                switch band.shape {
+                case .shelf: BandView(shape: "shelf", hertz: band.hertz, gain: band.gain.decibels, q: nil)
+                case .peak(let q): BandView(shape: "peak", hertz: band.hertz, gain: band.gain.decibels, q: q.value)
+                }
+            }
+            highPass = eq.highPass?.hertz
+            low = view(eq.low)
+            mid = BandView(shape: "peak", hertz: eq.mid.hertz, gain: eq.mid.gain.decibels, q: eq.mid.q.value)
+            high = view(eq.high)
+            bypassed = eq.isBypassed ? true : nil
+        }
     }
 
     /// The voice match of a track: the amount in percent, the reference name, and the 25 band
@@ -241,7 +274,7 @@ package struct SessionView: Encodable {
                 clips: track.clips.map(ClipView.init), muted: track.isMuted ? true : nil,
                 soloed: track.isSoloed ? true : nil,
                 follow: track.isFollowTrack ? true : nil, role: track.role?.rawValue,
-                match: track.match.map(MatchView.init))
+                match: track.match.map(MatchView.init), eq: track.eq == .flat ? nil : EQView(track.eq))
         }
         markers = session.sortedMarkers.map {
             MarkerView(

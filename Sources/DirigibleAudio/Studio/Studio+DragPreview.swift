@@ -14,12 +14,30 @@ extension Studio {
         if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
-    /// Ends the preview of a drag of a fader or a match amount. When the session value differs from
-    /// the preview value, it sends the session again. After the edit of a mouse-up the Player has the session already.
+    /// Plays `eq` on `track` during play and in the record monitor, with no edit and no autosave: the
+    /// drag of an EQ control (decision 0083). The mouse-up makes the one edit, then `endPreview` ends
+    /// the preview. Stopped, it reaches the monitor only, so the next play starts from the session.
+    /// A take throws `busy`.
+    public func previewEQ(_ eq: TrackEQ, track: TrackID) throws(StudioError) {
+        try checkNotBusy()
+        try checkReadable()
+        var checked = session
+        do { try checked.setEQ([track: eq]) } catch { throw .session(error) }
+        play.eqPreview = (track, eq)
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
+    }
+
+    /// Ends the preview of a drag of a fader, a match amount, or an EQ. When the session value differs
+    /// from the preview value, it sends the session again. After the edit of a mouse-up the Player has
+    /// the session already.
     public func endPreview() {
         if let preview = play.matchPreview {
             play.matchPreview = nil
             if session.track(preview.track)?.match?.amount != preview.amount { sendSession() }
+        }
+        if let preview = play.eqPreview {
+            play.eqPreview = nil
+            if session.track(preview.track)?.eq != preview.eq { sendSession() }
         }
         guard let preview = play.preview else { return }
         play.preview = nil

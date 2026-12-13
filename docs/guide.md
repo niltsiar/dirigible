@@ -823,6 +823,12 @@ Match Voice moves the sound of one track toward the voice of a reference clip. H
 - Limits. The waveform shows the audio before the match. The record monitor plays only an approximation of the match: see [Hear a track while you record](#hear-a-track-while-you-record). The duck, the silence scan, and the loudness of an export hear the match, and Auto Level does not. Match Voice reads the reference clip as its file and its clip gain, without the voice match of its own track. Match Voice can raise peaks: export with a loudness target, or lower the track.
 - In Terminal, `dirigible track match-voice <package> --reference <clip> <track>...` gives each track a live EQ curve that moves its spectrum toward the voice of the reference clip. Add `--from` and `--to` (timeline frames) to learn only a part of the clip, and `--amount` (1 to 100) to set the amount; a new match takes 75, and a replace keeps the amount of the track. Each side needs 10 seconds of voice, music and effects tracks and the track of the reference clip are left out, and no audio file changes. `--amount` and `--bypass on|off` change the match of tracks that have one, and `--remove` removes it. One line for each track: `t1: match 75 % (+4.2 dB, -3.1 dB)`, with `, bypassed` after it for a bypassed match. `dirigible info` shows the same text on the track line, and `dirigible info --json` gives `match` with the amount, the reference name, and the 25 band gains. Bad options exit 64. A refusal exits 1 with its reason and changes nothing: an unknown clip or track, a range outside the clip, a track with no match to change, no track left to match after the music, effects, and reference tracks are left out, or too little voice (the line names the side and the whole seconds found). Control-C exits 130 and changes nothing.
 
+### Set the EQ of a track
+
+Each track has an EQ: a high-pass filter, a low band, a mid band, and a high band. The EQ plays after the voice match, in play, in an export, and in the record monitor. The audio files do not change.
+
+- In Terminal, `dirigible track eq <package> <track>... --preset voice` gives each track the Voice preset (`flat`, `voice`, `phone`, or `warm`). `--high-pass` takes `off` or 40 to 400 Hz. `--low` and `--high` take `shelf:<Hz>:<dB>` or `peak:<Hz>:<dB>:<Q>`, and `--mid` takes `<Hz>:<dB>:<Q>`. A gain is from -12.0 to +12.0 dB. An option that is not given keeps its value, and the preset applies before the other options. `--preset flat` removes the EQ. `--bypass` plays the tracks with no EQ and keeps the values, and `--no-bypass` plays the EQ again. One line for each track: `t1: eq high-pass 80 Hz, low shelf 200 Hz -2.0 dB, mid 3000 Hz +2.0 dB Q 1.00, high shelf 10000 Hz +2.0 dB`, with `, bypassed` after it for a bypassed EQ. `dirigible info` shows the same text on an `eq` line under the track, and `dirigible info --json` gives `eq`. A value out of range exits 64 with the range. An unknown track exits 1 and changes nothing. The tool `track_eq` takes the same values, and a call is one step of **Edit > Undo**.
+
 ### Set the volume of a track
 
 A track header with two lines has a volume slider and its value in dB at the end of the second line. The volume is the level of the track in the mix: it does not change the recording level. The slider goes from -60 dB to +20 dB, and 0 dB is three quarters of the way.
@@ -1392,10 +1398,10 @@ The sheet guards only the `record` tool. An agent that runs `dirigible record` i
 
 A rule is not a security boundary: a command such as `sh -c '...'` does not match it. To stop a shell agent from recording, do not give the microphone to its terminal app in System Settings > Privacy & Security > Microphone.
 
-The 97 tools, in groups:
+The 98 tools, in groups:
 
 - Session: `session_create`, `session_info`.
-- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`.
+- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`.
 - Marker: `marker_set`, `marker_remove`.
 - Episode: `episode_set`, `episode_get`. The keys of `episode_get` are the argument names of `episode_set`.
 - Pool: `capture_remove`, `file_remove`, `file_prune`, `file_archive`, `file_unarchive`. `file_prune` gives the lines of `dirigible file prune`. With `dry_run` set to true, it changes nothing. The tool cannot see the clipboard of an app window. `file_archive` and `file_unarchive` give the lines of the commands of the same name, and an edit tool on an archived package converts the files back first.

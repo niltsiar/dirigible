@@ -197,6 +197,23 @@ struct SplitStereoTests {
         #expect(session.tracks[0].route != nil, "the source track keeps its route")
     }
 
+    /// C13 of run track-eq: both new tracks copy the EQ of the source track, its bypass included
+    /// (decision 0083 D6). A source track with the flat EQ gives two flat tracks.
+    @Test func tracksCopyTheEQ() throws {
+        let voice = TrackEQ.Preset.voice.eq
+        let eq = try TrackEQ(
+            highPass: voice.highPass, low: voice.low, mid: voice.mid, high: voice.high, isBypassed: true)
+        var session = try session(clips: [("A", 1_000_000, 100_000)])
+        try session.setEQ(["t": eq])
+        var plain = try self.session(clips: [("A", 1_000_000, 100_000)])
+
+        _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
+        _ = try plain.splitStereo(pairs(plain, ["A"]), names: ("L", "R"))
+
+        #expect(session.tracks.map(\.eq) == [eq, eq, eq], "C13: each mono track has the EQ of its source")
+        #expect(plain.tracks.map(\.eq) == [.flat, .flat, .flat])
+    }
+
     /// C3. A run that is not the run of its clips, and a stem whose ID or path is in the pool, throw
     /// and change nothing.
     @Test func badPairRefused() throws {

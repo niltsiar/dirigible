@@ -1722,16 +1722,19 @@ if matches "$stash_git (pop|apply|branch)([^A-Za-z0-9_-]|\$)" "$NORMALIZED"; the
   block "applies a stash entry, and all worktrees share one stash list" "$stash_route"
 fi
 # A form makes an entry when stash ends the command or comes before a flag, a redirect, or push, save,
-# or store (quoted too). The rule reads the chain text with each separator inside a quoted string
+# store, or import (quoted too). The rule reads the chain text with each separator inside a quoted string
 # masked, so a search for "git stash|x" passes and git stash|cat blocks, and it reads each shell -c
 # body again. echo 'git stash' passes; quoted text that names a subcommand (echo 'git stash push')
-# blocks. An autostash keeps its entry at a conflict: --autostash (or a prefix down to --autos) after
-# git, and a true rebase.autoStash or merge.autoStash in -c or git config (any case), block too. The
-# autostash rule reads each command of the chain text with the quoted separators masked and each ' and
-# " removed, so a search after && passes and -c rebase.autoStash="true" blocks.
+# blocks. An autostash keeps its entry at a conflict, so these block too: --autostash after git, and
+# each prefix that git takes for it (from --au after merge or pull, from --autost after any other word;
+# rebase refuses --au to --autos as ambiguous with --autosquash), and a true rebase.autoStash,
+# merge.autoStash, or pull.autoStash in -c or git config (-f <file> too, any case). The autostash rule
+# reads each command of the chain text with the quoted separators masked and each ' and " removed, so
+# -c rebase.autoStash="true" blocks. Only a search outside git passes (rg -- --autostash); git grep,
+# git log -S, and a -m text that name the flag block.
 # Misses: a script file (bash <file>), an interpreter call, eval, xargs, GIT_CONFIG_PARAMETERS, and
 # --config-env of an autoStash key.
-stash_entry_re="$stash_git([[:space:]]*(\$|[;&|)}>\`])|[[:space:]]+([0-9]*[<>]|-|[\"']?(push|save|store)([^A-Za-z0-9_-]|\$)))"
+stash_entry_re="$stash_git([[:space:]]*(\$|[;&|)}>\`])|[[:space:]]+([0-9]*[<>]|-|[\"']?(push|save|store|import)([^A-Za-z0-9_-]|\$)))"
 stash_shell_c="(^|[^[:alnum:]_.-])([^[:space:]]*/)?(ba|z|da|k)?sh([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*c[A-Za-z]*[[:space:]]+[\"']"
 # stash_makes_entry <text>: 0 when a command of the text, or of a shell -c body in it, makes an entry.
 stash_makes_entry() {
@@ -1751,16 +1754,19 @@ stash_makes_entry() {
   done
   return 1
 }
-stash_key="([Rr][Ee][Bb][Aa][Ss][Ee]|[Mm][Ee][Rr][Gg][Ee])\.[Aa][Uu][Tt][Oo][Ss][Tt][Aa][Ss][Hh]"
+stash_key="([Rr][Ee][Bb][Aa][Ss][Ee]|[Mm][Ee][Rr][Gg][Ee]|[Pp][Uu][Ll][Ll])\.[Aa][Uu][Tt][Oo][Ss][Tt][Aa][Ss][Hh]"
 stash_true="([Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]|1)"
-autostash_re="(^|[^[:alnum:]_.-])git([[:space:]].*)?[[:space:]](--autos(t(a(s(h)?)?)?)?([^A-Za-z0-9_-]|\$)|-c[[:space:]]+$stash_key(=$stash_true)?([[:space:]]|\$)|config([[:space:]]+(set|-[^[:space:]]+))*[[:space:]]+$stash_key[[:space:]]+$stash_true([[:space:]]|\$))"
+stash_au="--au(t(o(s(t(a(s(h)?)?)?)?)?)?)?([^A-Za-z0-9_-]|\$)"
+autostash_re="(^|[^[:alnum:]_.-])git([[:space:]].*)?[[:space:]](--autost(a(s(h)?)?)?([^A-Za-z0-9_-]|\$)|(merge|pull)([[:space:]].*)?[[:space:]]$stash_au|-c[[:space:]]+$stash_key(=$stash_true)?([[:space:]]|\$)|config([[:space:]]+(set|(-f|--file)[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+$stash_key[[:space:]]+$stash_true([[:space:]]|\$))"
 if [[ "$chained" == *stash* ]] && stash_makes_entry "$chained"; then
   block "makes a stash entry that no agent can drop, and all worktrees share one stash list" "$stash_route"
 fi
-if [[ "$joined" =~ [Aa][Uu][Tt][Oo][Ss] ]]; then
+auto_hint="--[Aa][Uu]|[Aa][Uu][Tt][Oo][Ss]"
+if [[ "$joined" =~ $auto_hint ]]; then
   auto_text="$(split_chain "$(mask_quoted_data <<< "$(tr -s '\t ' '  ' <<< "$joined")")")"
   if matches "$autostash_re" "${auto_text//[\'\"]/}"; then
-    block "makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list" "$stash_route"
+    block "makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list" \
+      "Commit or save the change first, then run the command again with no --autostash and no autoStash key. $stash_route"
   fi
 fi
 

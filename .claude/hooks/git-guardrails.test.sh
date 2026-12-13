@@ -544,6 +544,18 @@ for stash in 'git -c rebase.autostash rebase origin/main' 'git -c REBASE.AUTOSTA
   'git -c merge.autostash="1" merge feat/x' "git -c 'rebase.autoStash'=true rebase main" "git -c merge.autoStash='on' pull"; do
   expect block "$stash"
 done
+# git takes each unique prefix of a flag: merge and pull from --au, rebase from --autost (--autos is
+# ambiguous with --autosquash there). A config file option, the pull key, and stash import block too.
+for stash in 'git merge --au feat/x' 'git merge --autos feat/x' 'git pull --au' 'git pull --rebase --autos' \
+  'git -c x=y pull --no-edit --aut . main' 'git rebase --autost main' 'git config -f .git/config rebase.autoStash true' \
+  'git config --file .git/config merge.autoStash yes' 'git -c pull.autoStash=true pull' 'git config pull.autoStash true' \
+  'git stash import abc123' 'git merge "--au" feat/x'; do
+  expect block "$stash"
+done
+for stash in 'git rebase --autos main' 'git rebase --au main' 'git merge --abort' 'git mergetool --au' 'git log --author=x' \
+  'git stash export --print' 'git config -f .git/config rebase.autoStash false' 'git -c pull.autoStash=false pull'; do
+  expect allow "$stash"
+done
 # A read of the list, a search, and quoted text that names no subcommand pass.
 for stash in 'git stash list | head -5' 'git stash list --format=%gd' 'git stash create' 'git stash-all' 'git stash.' \
   'git stashx' 'git stash pushed' 'no git stash, no git config' "echo 'git stash'" 'echo "git stash"' \
@@ -561,12 +573,19 @@ expect_message 'git diff --binary HEAD -- <path>' 'git stash push -m wip'
 expect_message 'makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list' \
   'git rebase --autostash origin/main'
 expect_message 'git diff --binary HEAD -- <path>' 'git rebase --autostash origin/main'
-# An allow rule of the settings must not let a form that makes an entry skip the prompt.
+expect_message 'Commit or save the change first, then run the command again with no --autostash' 'git merge --au feat/x'
+# An allow rule of the settings must not let a form that makes an entry skip the prompt. The read rule
+# of the list proves that the check reads the allow list.
 python3 -I -c '
 import json, re, sys
-allow = json.load(open(sys.argv[1])).get("permissions", {}).get("allow", [])
-sys.exit(1 if any(re.match(r"Bash\(git stash( (push|save|store|-).*)?[:)]", e) for e in allow) else 0)
-' "$settings" || { echo "FAIL: .claude/settings.json allows git stash push"; failures=$((failures + 1)); }
+allow = json.load(open(sys.argv[1]))["permissions"]["allow"]
+if "Bash(git stash list)" not in allow:
+    print("FAIL: .claude/settings.json lacks Bash(git stash list)")
+    sys.exit(1)
+if any(re.match(r"Bash\(git stash( (push|save|store|import|-|\*).*)?[:)]", e) for e in allow):
+    print("FAIL: .claude/settings.json allows git stash push")
+    sys.exit(1)
+' "$settings" || failures=$((failures + 1))
 expect allow 'scripts/with-lock.sh make check'
 expect allow 'git -C /repo status'
 expect allow 'git push -u origin feat/main-window'

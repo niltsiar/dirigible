@@ -1718,14 +1718,16 @@ stash_opt="[[:space:]]+((-[Cc]|--(git-dir|work-tree|namespace|config-env))[[:spa
 stash_git="(^|[^[:alnum:]_.-])git($stash_opt)*[[:space:]]+stash"
 stash_route="To check the base, use the base argument of the script or a detached worktree (git worktree add --detach <run>/base origin/main), and remove it after the check with git worktree remove <run>/base. To save a change, write git diff --binary HEAD -- <path> > <run>/x.patch and copy each untracked file. Then reset the file to HEAD with git checkout HEAD -- <path> (a staged new file: git restore --source=HEAD --staged --worktree -- <path>), do the work, then apply the patch with git apply (a staged change comes back unstaged). Name each file, never '.'. To search for a stash form, use a pattern that is not the bare form (git stash[ ]push)."
 # The entry that pop, apply, or branch takes can hold the work of another worktree. As the rows
-# above, the rule matches quoted text too.
-if matches "$stash_git (pop|apply|branch)([^A-Za-z0-9_-]|\$)" "$NORMALIZED"; then
+# above, the rule matches quoted text too, and a quoted subcommand (git stash "pop"). It also reads
+# the chain text, which keeps a quoted -C path whole (git -C "/a b" stash pop).
+stash_apply_re="$stash_git [\"']?(pop|apply|branch)([^A-Za-z0-9_-]|\$)"
+if matches "$stash_apply_re" "$NORMALIZED" || matches "$stash_apply_re" "$chained"; then
   block "applies a stash entry, and all worktrees share one stash list" "$stash_route"
 fi
 # A form makes an entry when stash ends the command or comes before a flag, a redirect, or push, save,
-# store, or import (quoted too). The rule reads the chain text with each separator inside a quoted string
-# masked, so a search for "git stash|x" passes and git stash|cat blocks, and it reads each shell -c
-# body again. echo 'git stash' passes; quoted text that names a subcommand (echo 'git stash push')
+# store, or import (quoted too). The rule reads the chain text with each separator inside a quoted
+# string masked, so a search for "git stash|x" passes and git stash|cat blocks, and it reads each
+# shell -c body again. echo 'git stash' passes; quoted text that names a subcommand (echo 'git stash push')
 # blocks. An autostash keeps its entry at a conflict, so these block too: --autostash after git, and
 # each prefix that git takes for it (from --au after merge or pull, from --autost after any other word;
 # rebase refuses --au to --autos as ambiguous with --autosquash), and a true rebase.autoStash,
@@ -1733,8 +1735,10 @@ fi
 # reads each command of the chain text with the quoted separators masked and each ' and " removed, so
 # -c rebase.autoStash="true" blocks. Only a search outside git passes (rg -- --autostash); git grep,
 # git log -S, and a -m text that name the flag block.
-# Misses: a script file (bash <file>), an interpreter call, eval, xargs, GIT_CONFIG_PARAMETERS, and
-# --config-env of an autoStash key.
+# Misses: a script file (bash <file>), an interpreter call, eval, xargs, GIT_CONFIG_PARAMETERS,
+# --config-env of an autoStash key, git stash show -p into git apply, a stash ref as the source of
+# checkout, restore, or cherry-pick, an alias whose value is stash, and each caller that is not a
+# Claude tool call.
 stash_entry_re="$stash_git([[:space:]]*(\$|[;&|)}>\`])|[[:space:]]+([0-9]*[<>]|-|[\"']?(push|save|store|import)([^A-Za-z0-9_-]|\$)))"
 stash_shell_c="(^|[^[:alnum:]_.-])([^[:space:]]*/)?(ba|z|da|k)?sh([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*c[A-Za-z]*[[:space:]]+[\"']"
 # stash_makes_entry <text>: 0 when a command of the text, or of a shell -c body in it, makes an entry.

@@ -39,10 +39,6 @@ struct TrackHeaders: View {
     /// state stays inside the row (`HeaderRowTests.aLiveRowShowsTheFaderFromItsGate`). Under it the
     /// row keeps the meter and the state, and Track > Raise Track Volume still acts.
     static let faderLiveWidth = 336.0
-    /// The header width from which a one-line row shows the follow glyph next to a match mark: the
-    /// narrowest width where the four marks stay inside the row (`HeaderRowTests`, the sweep
-    /// `theFollowGlyphWithAMatchFitsFromTheGateOnAOneLineRow`). Only a test sets `followMatchGate`.
-    static let followMatchWidth = 191.0
     var followMatchGate = followMatchWidth
 
     /// The boxes of a row of `width`: M and S from their gate, Monitor from its gate.
@@ -69,6 +65,7 @@ struct TrackHeaders: View {
                         showsFader: laneHeight >= 56 && geometry.size.width >= Self.faderTwoLineWidth,
                         showsFaderLive: laneHeight >= 56 && geometry.size.width >= Self.faderLiveWidth,
                         showsFollowWithMatch: laneHeight >= 56 || geometry.size.width >= followMatchGate,
+                        showsFXOff: Self.showsFXOff(width: geometry.size.width, twoLines: laneHeight >= 56),
                         learning: matching.contains(track.id)
                     )
                     .frame(height: laneHeight, alignment: .leading).clipped()
@@ -114,9 +111,11 @@ private struct TrackRow: View {
     /// The fader after the meter of a live row, from `TrackHeaders.faderLiveWidth`. A Bool, as
     /// `showsLayout`.
     let showsFaderLive: Bool
-    /// The follow glyph of a matched row, from `TrackHeaders.followMatchWidth` on one line. A Bool, as
-    /// `showsLayout`.
+    /// The follow glyph next to the `FX` button, from `TrackHeaders.followMatchWidth` on one line. A
+    /// Bool, as `showsLayout`.
     let showsFollowWithMatch: Bool
+    /// The `FX` button of a row with no stage, from `TrackHeaders.fxOffWidth`. A Bool, as `showsLayout`.
+    let showsFXOff: Bool
     /// A Match Voice reads this track now. A Bool, as `showsLayout`.
     let learning: Bool
     @FocusState private var focused: Bool
@@ -125,12 +124,11 @@ private struct TrackRow: View {
 
     private var style: HeaderRowStyle { HeaderRowStyle(selected: selected, emphasized: activeState == .key) }
     private var renaming: Bool { model.renamingTrack == track.id }
-    private var matchState: MatchMarkState? { MatchMarkState(track.match, learning: learning) }
-    private var showsFollow: Bool { track.isFollowTrack && (matchState == nil || showsFollowWithMatch) }
     /// The glyphs and their spacing come out of the name, so the width gates hold with them.
-    private var nameMinWidth: Double {
-        (secondLine ? 60 : 54) - HeaderGlyphs.room(track, follow: showsFollow, marked: matchState != nil)
+    private var glyphs: HeaderGlyphs {
+        HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, fx: showsFX)
     }
+    private var showsFX: Bool { showsFXOff || learning || FXState(track) != .off }
 
     var body: some View {
         let _ = model.countHeaderRun(row: true)
@@ -138,9 +136,9 @@ private struct TrackRow: View {
             HStack(spacing: 8) {
                 TrackToggles(model: model, track: track, boxes: boxes)
                 if let role = track.role { RoleGlyph(role: role) }
-                if showsFollow { FollowGlyph() }
+                if glyphs.follow { FollowGlyph() }
                 if taking { takeName } else { nameField }
-                if let matchState { MatchMark(model: model, track: track, state: matchState) }
+                FXButton(model: model, track: track, learning: learning, shows: showsFX)
                 if showsLayout {
                     // One line: a squeezed text wraps into the lane below. It is cut only after the
                     // name is at its minimum, so the route and the state always show.
@@ -231,14 +229,14 @@ private struct TrackRow: View {
                 }
             }
             // A one-line row has the arm box of 18 pt at every width, so its name gives up 6 pt.
-            .frame(minWidth: nameMinWidth, maxWidth: .infinity)
+            .frame(minWidth: glyphs.nameMinWidth, maxWidth: .infinity)
     }
 
     /// The name during a take: 13 pt in the row text color. A dimmed field reads as broken; the
     /// rename stays blocked.
     private var takeName: some View {
         Text(verbatim: track.name).font(.body).lineLimit(1).truncationMode(.middle)
-            .frame(minWidth: nameMinWidth, maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: glyphs.nameMinWidth, maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(Text(L10n.trackName.key)).accessibilityValue(Text(verbatim: track.name))
     }
 

@@ -6,8 +6,8 @@ extension VoiceMatch.Amount {
     static func text(_ percent: Int) -> String { percent.formatted(.percent) }
 }
 
-/// What the match mark of a header row shows (decision 0074). A track with no match and no read
-/// has no mark.
+/// The state of the match of a track, for the tooltip of the `FX` button (decisions 0074 and 0083).
+/// A track with no match and no read has none.
 enum MatchMarkState: Equatable {
     case learning
     case matched(VoiceMatch.Amount)
@@ -54,81 +54,44 @@ extension VoiceMatch {
     }
 }
 
-/// The room that the glyphs of a header row take from its name, so the name gives way first at
-/// each width gate (`HeaderRowTests`).
-@MainActor enum HeaderGlyphs {
-    static func room(_ track: Track, follow: Bool, marked: Bool) -> Double {
-        (track.role == nil ? 0 : RoleGlyph.size + 8) + (follow ? FollowGlyph.size + 8 : 0)
-            + (marked ? MatchMark.size + 8 : 0)
-    }
-}
-
-/// The mark of a matched track in its header, after the name: a button that opens the popover. A
-/// filled symbol is a match that plays, an outline in the secondary color is a bypassed match, and
-/// a small progress wheel is the read of a match.
-struct MatchMark: View {
-    static let size = 14.0
+/// The Match section of the effects popover (decisions 0074 D8 and 0083 D7): the power
+/// switch, what the stored curve does at the amount, the Amount slider, and Remove. With no match,
+/// one line says so. A take turns the controls off.
+struct MatchSection: View {
     let model: SessionWindow
     let track: Track
-    let state: MatchMarkState
-    @State private var open = false
 
     var body: some View {
-        Button {
-            open = true
-        } label: {
-            symbol
-        }
-        .buttonStyle(.borderless)
-        .frame(width: Self.size, height: Self.size)
-        .disabled(track.match == nil || state == .learning || !model.canEdit)
-        .help(Text(verbatim: state.help(reference: track.match?.reference ?? "")))
-        .accessibilityLabel(Text(L10n.menuTrackMatch.key))
-        .accessibilityValue(Text(verbatim: state.value()))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            if let match = track.match { MatchPopover(model: model, track: track.id, match: match) }
+        if let match = track.match {
+            matched(match).disabled(!model.canEdit)
+        } else {
+            Text(L10n.trackFXMatchNone.key).foregroundStyle(.secondary)
         }
     }
 
-    @ViewBuilder private var symbol: some View {
-        switch state {
-        case .learning: ProgressView().controlSize(.mini)
-        case .matched: Image(systemName: "waveform.circle.fill").font(.system(size: 13)).foregroundStyle(.primary)
-        case .bypassed: Image(systemName: "waveform.circle").font(.system(size: 13)).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// The popover of the mark: what the stored curve does at the amount, the Amount slider, Bypass,
-/// and Remove. The header has no room for a slider (decision 0074, UI council ruling 1).
-struct MatchPopover: View {
-    let model: SessionWindow
-    let track: TrackID
-    let match: VoiceMatch
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
+    private func matched(_ match: VoiceMatch) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Toggle(isOn: playing(match)) { Text(L10n.menuTrackMatch.key) }.toggleStyle(PowerToggleStyle())
+                Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
                 Text(L10n.trackMatchAmount.key)
-                MatchAmountSlider(model: model, track: track, percent: match.amount.percent)
+                // The readout ends at the trailing edge, in the column of the EQ gain readouts.
+                Spacer(minLength: 0)
+                MatchAmountSlider(model: model, track: track.id, percent: match.amount.percent)
+                    .frame(width: MatchAmountView.size.width)
             }
-            Toggle(
-                L10n.trackMatchBypass.key,
-                isOn: Binding(get: { match.isBypassed }, set: { model.setMatchBypassed($0, tracks: [track]) })
-            ).toggleStyle(.checkbox)
             HStack {
                 Spacer()
-                Button(L10n.trackMatchRemove.key) {
-                    dismiss()
-                    model.removeMatch(tracks: [track])
-                }
+                Button(L10n.trackMatchRemove.key) { model.removeMatch(tracks: [track.id]) }
             }
         }
-        .padding(12)
-        .frame(width: 300)
+    }
+
+    private func playing(_ match: VoiceMatch) -> Binding<Bool> {
+        Binding(get: { !match.isBypassed }, set: { model.setMatchBypassed(!$0, tracks: [track.id]) })
     }
 }
 

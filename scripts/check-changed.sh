@@ -77,10 +77,11 @@
 # build path with no test gives the word DIRIGIBLE_HOOKS_ALL=1 in place of HOOK_TESTS:
 # scripts/test-hooks.sh runs the whole list only with that word (or the switches of the push check
 # and of a person). So do tests that are every entry of the list. A bundle path with no test, and a
-# path of any other class (comments too), needs none. So do scripts/check-docs.sh and
-# scripts/check-docs-code.sh: the check-docs gate runs both and the test of check-docs.sh. When no
-# path needs a hook test, check-fast becomes static: the gates of STATIC_GATES in the Makefile,
-# with no hook test.
+# path of any other class (comments too), needs none. The check-docs gate runs scripts/check-docs.sh
+# with no test, so scripts/check-docs.sh and scripts/check-docs-code.sh need only
+# scripts/check-docs.test.sh, and scripts/check-docs-drift.py and scripts/workflow-words.sh, which
+# check-docs.sh calls, need it beside their own tests. When no path needs a hook test, check-fast
+# becomes static: the gates of STATIC_GATES in the Makefile, with no hook test.
 # The push never adds either word. SINCE is local, so it adds them.
 set -euo pipefail
 source "$(dirname "$0")/swift-suites.sh"
@@ -253,16 +254,21 @@ nested_runs() {
 # listed test that runs, with bash "<path>/<file>.test.sh", an unlisted test that names it. It prints
 # "all" when a path of class tooling or build has no test, and nothing when no path needs a hook test.
 hook_tests() {
-    local root list nested p c t base hits all=" " out="" runner inner
+    local root list readers nested p c t base hits all=" " out="" runner inner
     root="$(cd "$(dirname "$0")/.." && pwd)"
     list="$(hook_list)"
+    # scripts/check-docs.test.sh names the files of its fixtures, not the paths that it tests (below).
+    readers="$(grep -vxF scripts/check-docs.test.sh <<<"$list" || true)"
     nested="$(nested_runs "$root" "$list")"
     while IFS= read -r p; do
         [[ -n "$p" ]] || continue
-        # The check-docs target runs check-docs.sh and its test, so a change of either needs no hook test.
-        case "$p" in scripts/check-docs.sh | scripts/check-docs-code.sh) continue ;; esac
         if comment_only "$p"; then c=comments; else c="$(class_of "$p")"; fi
         [[ $c == tooling || $c == bundle || $c == build ]] || continue
+        # scripts/check-docs.test.sh tests check-docs.sh and the scripts that it calls.
+        case "$p" in
+            scripts/check-docs.sh | scripts/check-docs-code.sh) all+="scripts/check-docs.test.sh "; continue ;;
+            scripts/check-docs-drift.py | scripts/workflow-words.sh) all+="scripts/check-docs.test.sh " ;;
+        esac
         hits=" "
         grep -qxF -- "$p" <<<"$list" && hits+="$p "
         case "$p" in *.sh | *.py) t="${p%.*}.test.sh"; grep -qxF -- "$t" <<<"$list" && hits+="$t " ;; esac
@@ -270,7 +276,7 @@ hook_tests() {
         [[ $p == .githooks/pre-push ]] && hits+="scripts/land.test.sh "
         base="${p##*/}"
         # A basename that no test names is no failure: grep exits 1 with no match.
-        while IFS= read -r t; do hits+="$t "; done < <(cd "$root" && grep -lsF -- "$base" $list || true)
+        while IFS= read -r t; do hits+="$t "; done < <(cd "$root" && grep -lsF -- "$base" $readers || true)
         while read -r runner inner; do
             [[ -n "$runner" ]] || continue
             grep -qsF -- "$base" "$root/$inner" && hits+="$runner "

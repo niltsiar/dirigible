@@ -134,6 +134,7 @@ HOOK_TESTS = \
 	scripts/bundle.test.sh \
 	scripts/guide-html.test.sh \
 	scripts/check-docs-drift.test.sh \
+	scripts/check-docs.test.sh \
 	scripts/check-changed.test.sh \
 	scripts/check-stamp.test.sh \
 	scripts/evals-for.test.sh \
@@ -167,7 +168,6 @@ test-hooks:
 	scripts/test-hooks.sh $(HOOK_TESTS)
 
 check-docs:
-	scripts/check-docs.test.sh
 	scripts/check-docs.sh
 
 # Each target of the package treats warnings as errors, with no exception (Package.swift).

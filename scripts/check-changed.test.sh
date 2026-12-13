@@ -22,7 +22,7 @@
 # when the paths need no hook test. Check the line `filter: <names>` of a local git run, its near
 # cases, and exit 3 for a FILTER that leaves out one of the names.
 # Check the READERS word of a doc or script that a Swift test reads (the suites, test, test-app, and
-# test-dmg), through make too, and that the check-docs scripts need no hook test.
+# test-dmg), through make too, and that the check-docs scripts need the hook test of check-docs.sh.
 # Check the hooks pass guard: a push check (BASE in the environment) with the target check or
 # check-fast exits 1 with the hooks pass command when no stamp matches (a stub test-hooks.sh), keeps
 # the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does (today, else the day before; the
@@ -81,7 +81,10 @@ hw() {
   for p in "$@"; do
     found="" b="${p##*/}"
     for t in $hook_list; do
-      if [[ $t == "$p" || $t == "${p%.*}.test.sh" ]] || grep -qF -- "$b" "$repo/$t" 2> /dev/null; then found+=" $t"; fi
+      if [[ $t == "$p" || $t == "${p%.*}.test.sh" ]]; then found+=" $t"; continue; fi
+      # check-docs.test.sh names the files of its fixtures: check-changed.sh reads no reader from it.
+      [[ $t == scripts/check-docs.test.sh ]] && continue
+      if grep -qF -- "$b" "$repo/$t" 2> /dev/null; then found+=" $t"; fi
     done
     # An unlisted test on disk that names the basename: each listed test that runs it by its name.
     while IFS= read -r u; do
@@ -235,15 +238,24 @@ FILTER=XTests rexpect 'a doc that two suites read, with FILTER' "$(out docs 'che
 FILTER=ATests rexpect 'a doc that two suites read and a Sources path, with FILTER' "$(out 'docs sources' 'check-docs test-filter READERS=ATests,BTests' no)" \
   <<<$'docs/guide.md\nSources/DirigibleApp/AppDelegate.swift'
 
-# A change of only the check-docs script or its code-rules script needs no hook test: the check-docs
-# gate runs both and the test of the first. The paths are built from parts, so this file does not name them.
-docs_script="scripts/check-docs"'.sh' docs_code_script="scripts/check-docs-code"'.sh'
-expect 'the check-docs script alone' "$(out tooling static no)" <<<"$docs_script"
-expect 'the check-docs code-rules script alone' "$(out tooling static no)" <<<"$docs_code_script"
-expect 'the check-docs script and a script with a test' "$(out tooling "check-fast$(hw scripts/probe.sh)" no)" <<<"$docs_script"$'\nscripts/probe.sh'
-# The drift script has no such exemption: the check-docs target does not run its test.
-drift_script="scripts/check-docs-drift"'.py'
-expect 'the check-docs drift script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs-drift.test.sh' no)" <<<"$drift_script"
+# The check-docs target runs only the check-docs script, and the test of that script is an entry of
+# HOOK_TESTS. A change of the script or its code-rules script needs only that test; a change of the
+# drift script or the words script, which the script calls, needs it beside their own tests. The
+# paths are built from parts, so no word of the drift or words script holds this file.
+docs_script="scripts/check-docs"'.sh' docs_code_script="scripts/check-docs-code"'.sh' docs_test="scripts/check-docs"'.test.sh'
+got="$(unset MAKEFLAGS MAKELEVEL MFLAGS; cd "$repo" && make -n check-docs 2>&1)"
+[[ "$got" == "$docs_script" ]] || fail "make -n check-docs: got [$got], want [$docs_script]"
+grep -qxF -- "$docs_test" <<<"$hook_list" || fail "HOOK_TESTS of the Makefile lacks $docs_test"
+expect 'the check-docs script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_script"
+expect 'the check-docs code-rules script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_code_script"
+expect 'the check-docs script before the push' "$(out tooling check-fast no)" --push <<<"$docs_script"
+probe_word="$(hw scripts/probe.sh)" want=""
+for t in $hook_list; do [[ ",${probe_word# HOOK_TESTS=},$docs_test," == *",$t,"* ]] && want+=",$t"; done
+expect 'the check-docs script and a script with a test' "$(out tooling "check-fast HOOK_TESTS=${want#,}" no)" <<<"$docs_script"$'\nscripts/probe.sh'
+drift_script="scripts/check-docs-drift"'.py' words_script="scripts/workflow-"'words.sh'
+expect 'the check-docs drift script alone' "$(out tooling "check-fast HOOK_TESTS=scripts/check-docs-drift.test.sh,$docs_test" no)" <<<"$drift_script"
+expect 'the words script alone' \
+  "$(out tooling "check-fast HOOK_TESTS=.claude/skills/deliver/scripts/run-files.test.sh,$docs_test,scripts/check-governance.test.sh" no)" <<<"$words_script"
 
 # The HOOK_TESTS word. A local run with check-fast names the hook tests that the changed paths
 # need, so make runs those and not the whole list: the entry itself, the <name>.test.sh of a
@@ -268,6 +280,7 @@ expect 'a script with a test, before the push' "$(out tooling check-fast no)" --
 has_test scripts/run-checks.sh scripts/check-changed.test.sh
 has_test .claude/hooks/agent-guard.sh .claude/hooks/git-guardrails.test.sh
 has_test .claude/settings.json .claude/hooks/git-guardrails.test.sh
+has_test "$docs_test" "$docs_test"
 # Nested runners: a listed test runs an unlisted test with bash "<path>/<file>.test.sh", and the
 # unlisted test names the changed path, so the listed test is the one that make can run. Three path
 # forms of the repo: the dirname of $0, a here variable, and the dirname of a script variable. The
@@ -1549,7 +1562,7 @@ review_repo 1 1
 
 # The READERS word through the real recipe: the suites that read a changed doc reach the swift calls,
 # before the push (no FILTER) and with a FILTER of the user, whose names come first. The check-docs
-# scripts are stubs: only the reader suites are under test here. The fake swift is that of the FILTER cases above.
+# script is a stub: only the reader suites are under test here. The fake swift is that of the FILTER cases above.
 printf '#!/bin/bash\necho "swift $*" >> "%s"\necho "◇ Suite ATests started."\necho "◇ Suite BTests started."\necho "◇ Suite CTests started."\necho "Test run with 3 tests passed after 0.1 seconds."\n' "$tmp/swift.log" > "$tmp/bin/swift"
 readers_repo() {
   make_repo
@@ -1557,8 +1570,7 @@ readers_repo() {
   printf 'struct ATests {\n  @Test func a() { _ = "../../docs/guide.md" }\n}\n' > "$tmp/r/Tests/DirigibleCoreTests/GuideATests.swift"
   printf 'struct BTests {\n  @Test func b() { _ = "docs/guide.md" }\n}\n' > "$tmp/r/Tests/DirigibleCoreTests/GuideBTests.swift"
   printf '#!/bin/bash\nexit 0\n' > "$tmp/r/scripts/check-docs.sh"
-  cp "$tmp/r/scripts/check-docs.sh" "$tmp/r/scripts/check-docs.test.sh"
-  chmod +x "$tmp/r/scripts/check-docs.sh" "$tmp/r/scripts/check-docs.test.sh"
+  chmod +x "$tmp/r/scripts/check-docs.sh"
   printf 'guide\n' > "$tmp/r/docs/guide.md"
   g add -A
   g commit -q -m readers

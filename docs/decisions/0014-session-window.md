@@ -12,7 +12,7 @@
 - Amended: 2026-10-08, run app-bug-batch. In the question that stops a take, Close and Quit are the default buttons (Return) with no destructive style; Cancel has the cancel role (Esc). The questions after a failed save, Close and Quit, have the destructive style and no Return; Esc gives Cancel. One key must not drop edits that Undo cannot give back.
 - Amended: 2026-10-09, run `2026-10-09-autosave-backups` (see 0043). Versions is decided: it takes no part. Backups are copies of `session.xml` in `Backups/` of the package, and File > Revert To restores one as one undo entry that keeps `<recording>`.
 - Amended: 2026-10-17, run `2026-10-16-observation-hang`. `Studio.liveStates` mirrors the states of `liveTracks` and changes only at a state change. The track rows and the live draw read it. Only the meter views observe `liveTracks`, so a meter report runs no row body; the display tick of the loudness strip reads it with no observation (see `docs/research/observation.md`).
-- Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. **A moved package**: `package()` needs two reads that agree, and a take also checks the path at each 5 s flush, where only a package that is gone is a fault. A segment file that is gone is a write error when the lock holds a descriptor.
+- Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. **A moved package**: a moved or removed verdict needs two reads that agree, and a take also checks the path at each 5 s flush, where only a package that is gone is a fault. A segment file that is gone is a write error when the lock holds a descriptor.
 
 ## Context
 

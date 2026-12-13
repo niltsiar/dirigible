@@ -19,6 +19,7 @@ struct FXPopoverAnchor: NSViewRepresentable {
 
 final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     private let model: SessionWindow
+    private let track: TrackID
     private let close: () -> Void
     private let popover: NSPopover
     private let host: NSHostingController<TrackFXPopover>
@@ -27,7 +28,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     private var shown = false
 
     init(model: SessionWindow, track: TrackID, close: @escaping () -> Void) {
-        (self.model, self.close, popover) = (model, close, NSPopover())
+        (self.model, self.track, self.close, popover) = (model, track, close, NSPopover())
         host = NSHostingController(rootView: TrackFXPopover(model: model, track: track))
         super.init(frame: .zero)
         host.sizingOptions = [.preferredContentSize]
@@ -58,22 +59,26 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
             guard let self, let panel = host.view.window else { return event }
             return Self.panelKey(
                 event, in: panel, attachedTo: popover.isDetached ? nil : window,
-                play: { self.model.transport(.playStop) }, close: { self.popover.close() })
+                play: { self.model.transport(.playStop) }, close: { self.popover.close() },
+                dropDraft: { self.model.escapedDetails = self.track })
         }
     }
 
     /// Does what a plain key does while the popover shows, and gives back a key that it does not use.
-    /// A field that edits keeps Space and Return; Esc gives it its old value and ends the edit. Its keys
-    /// come with `parent`, the window of the `FX` button, while attached, so no event window is read.
-    /// Else Space in the popover window plays and toggles no control (UI panel 4), and Esc closes the
-    /// popover, which does not close at Esc by itself, also from `parent` while attached.
+    /// A field that edits keeps Space and Return; Esc calls `dropDraft` before the focus goes, gives
+    /// the field its old value, and ends the edit. Its keys come with `parent`, the window of the `FX`
+    /// button, while attached, so no event window is read. Else Space in the popover window plays and
+    /// toggles no control (UI panel 4), and Esc closes the popover, which does not close at Esc by
+    /// itself, also from `parent` while attached.
     static func panelKey(
-        _ event: NSEvent, in panel: NSWindow, attachedTo parent: NSWindow?, play: () -> Void, close: () -> Void
+        _ event: NSEvent, in panel: NSWindow, attachedTo parent: NSWindow?, play: () -> Void, close: () -> Void,
+        dropDraft: () -> Void
     ) -> NSEvent? {
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return event }
         let escape = event.keyCode == 53
         if let editor = panel.firstResponder as? NSText {
             guard escape else { return event }
+            dropDraft()
             editedField(editor)?.abortEditing()
             if panel.firstResponder is NSText { panel.makeFirstResponder(nil) }
             return nil

@@ -2,10 +2,10 @@ import DirigibleCore
 import SwiftUI
 
 /// The Details of the EQ section: the low cut frequency, the shape of the low and the high band,
-/// and the frequency and the Q of each band. Return, or a focus move to another field (Tab), edits
-/// the session with the typed value, and a value outside its range beeps once and changes nothing.
-/// Esc drops the typed value. The units head their columns, and each text keeps one line: the rows
-/// of the widest table (`de`) stay inside the 320 pt of the popover.
+/// and the frequency and the Q of each band. Return, Tab, and each other focus loss edit the session
+/// with the typed value, and a value outside its range beeps once and changes nothing. Only Esc
+/// (`SessionWindow.escapedDetails`) drops the typed value. The units head their columns, and each
+/// text keeps one line: the rows of the widest table (`de`) stay inside the 320 pt of the popover.
 struct EQDetails: View {
     let model: SessionWindow
     let track: Track
@@ -43,9 +43,10 @@ struct EQDetails: View {
             if let focus, let draft = drafts[focus] { model.changeEQ(draft, track: track.id) }
             (drafts, focus) = ([:], nil)
         }
-        // Tab moves the focus to the next field and keeps the value. Esc ends the edit with no field.
-        .onChange(of: focus) { old, next in
-            if let old, next != nil, let draft = drafts[old] { model.changeEQ(draft, track: track.id) }
+        .onChange(of: focus) { old, _ in
+            let escaped = model.escapedDetails == track.id
+            if escaped { model.escapedDetails = nil }
+            if let old, !escaped, let draft = drafts[old] { model.changeEQ(draft, track: track.id) }
             drafts = [:]
         }
     }

@@ -1,0 +1,28 @@
+import DirigibleCore
+import Foundation
+
+extension Studio {
+    /// Plays `gain` on `track` during play, with no edit and no autosave: the drag of the track
+    /// fader (F94). The mouse-up makes the one edit, then `endPreview` ends the preview. Stopped,
+    /// it reaches the monitor only, so the next play starts from the session. It acts when
+    /// `canChangeMix` is true.
+    public func previewGain(_ gain: Gain, track: TrackID) throws(StudioError) {
+        try checkMixChange()
+        var checked = session
+        do { try checked.setGain(gain, track: track) } catch { throw .session(error) }
+        play.preview = (track, gain)
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
+    }
+
+    /// Ends the preview of a drag of a fader or a match amount. When the session value differs from
+    /// the preview value, it sends the session again. After the edit of a mouse-up the Player has the session already.
+    public func endPreview() {
+        if let preview = play.matchPreview {
+            play.matchPreview = nil
+            if session.track(preview.track)?.match?.amount != preview.amount { sendSession() }
+        }
+        guard let preview = play.preview else { return }
+        play.preview = nil
+        if session.track(preview.track)?.gain != preview.gain { sendSession() }
+    }
+}

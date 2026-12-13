@@ -5,6 +5,7 @@
 - Accepted: 2026-10-29, after plan gates 1 and 2 of run `2026-10-27-repair-set`.
 - Amends: 0054 (the chain has stages before and after the engine; a de-clip keeps the product of its pass scales as a level loss), 0057 (the level rule for a kind with no level; the unchanged rule for the repair kinds; three origin elements)
 - Amended: 2026-11-17, run `2026-10-14-voice-match` (see 0074 D7). D2: the chain order holds for the rendered kinds. The voice match stage runs live after the top rendered level, so a rendered de-ess comes before the match.
+- Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see [0083](0083-track-eq.md) D3). D2: the live track stage runs the match and its gate, then the EQ, after the rendered kinds. So a rendered de-ess comes before the match and the EQ.
 
 ## Context
 

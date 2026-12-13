@@ -1,7 +1,8 @@
 # 0083. Track EQ: RBJ sections, played as a cut impulse response in the track stage
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-12
+- Accepted: 2026-12-13, after the plan gates (2 rounds) of run `2026-12-12-track-eq`.
 - Feature: F36 (landing 1, the EQ; the one-dial compressor is landing 2).
 - Amends: 0074 (D1 and D2: the match stage becomes the track stage, which runs the match and then the EQ; D7 and D8: chain order and the `FX` button), 0044 (the monitor plays the EQ sections; the flush proof; a change of the stages that play dips through the dry input), 0024 (the version table: version 23 with a track EQ), 0072 (State: an archived session writes the larger of 22 and the version of its features), 0064 D2 (the chain order), 0002 (Folders: the EQ design in `DSP/`), 0011 (CLI parity: `track eq`).
 
@@ -66,7 +67,7 @@ Constraints of this repo:
 - The duck scan, the silence scan, the export loudness, and the loudness strip read the mix, so they hear the EQ. Auto Level and the ride measure read the file, so they do not (0074 Consequences).
 - The ranges are narrower than Logic Channel EQ (Q up to 100, 8 bands) and narrower than a stage with a warm-up read could allow: the D1 bounds come from L at most C.
 - The push budget of the monitor has less margin: 4 more sections for each track. The Voice and Warm presets run 4 EQ slots, and Phone runs 3, so the bench measures 4 slots, and the push runs a stereo section in one SIMD2 loop (D5).
-- A stage change dips the monitor through the dry input (D5): a 5 ms ramp down, dry frames to the end of that push (at most one push), and a 5 ms ramp up, so about 10 to 16 ms at 48 kHz with pushes of up to 512 frames. A gain slider drag that stops on 0 dB while the monitor plays takes the band out of the mask, and the next step puts it back: the headphones dip through the dry input at these changes. The guide says so only if the on-screen check of the run hears the dip. An EQ edit and an EQ preview, as a match edit and a match preview, are refused during a take (0044), so during a take only a design that the `Listener` installs can make a dip.
+- A stage change dips the monitor through the dry input (D5): a 5 ms ramp down, dry frames to the end of that push (at most one push), and a 5 ms ramp up, so about 10 to 16 ms at 48 kHz with pushes of up to 512 frames. A gain slider drag that stops on 0 dB while the monitor plays takes the band out of the mask, and the next step puts it back: the headphones dip through the dry input at these changes. No on-screen check judged the dip by ear, so the guide has no line on it. An EQ edit and an EQ preview, as a match edit and a match preview, are refused during a take (0044), so during a take only a design that the `Listener` installs can make a dip.
 
 ## Alternatives considered
 

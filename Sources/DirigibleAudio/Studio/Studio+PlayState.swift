@@ -26,6 +26,9 @@ struct PlayState {
     /// The amount of a match slider drag: each session that the Player gets has it, until
     /// `endPreview` (decision 0074).
     var matchPreview: (track: TrackID, amount: VoiceMatch.Amount)?
+    /// The EQ of an EQ control drag: each session that the Player gets has it, until `endPreview`
+    /// (decision 0083).
+    var eqPreview: (track: TrackID, eq: TrackEQ)?
     /// The armed tracks and T of a pre-roll take from its take play start to its end: each
     /// session that the Player gets is the take mix (decision 0070).
     var takeMix: (armed: [TrackID], from: Frames)?

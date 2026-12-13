@@ -77,7 +77,7 @@ enum FXState: Equatable {
         let role: Double = track.role == nil ? 0 : RoleGlyph.size + 8
         let glyph: Double = follow ? FollowGlyph.size + 8 : 0
         let room: Double = role + glyph + (fx ? FXButton.size + 8 : 0)
-        nameMinWidth = (secondLine ? 60 : 54) - room
+        nameMinWidth = max(0, (secondLine ? 60 : 54) - room)
     }
 }
 

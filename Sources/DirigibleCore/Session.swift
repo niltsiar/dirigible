@@ -268,9 +268,10 @@ public struct Session: Hashable, Sendable {
         !track.isMuted && (track.isSoloed || !tracks.contains(where: \.isSoloed))
     }
 
-    /// The `session.xml` version that holds this session (decision 0024 P6): `archiveSessionVersion`
-    /// while the session is archived (decision 0072); else from 12 on, the largest
-    /// version of the present features: `binSessionVersion` with a bin (F22), `presetSessionVersion`
+    /// The `session.xml` version that holds this session (decision 0024 P6): from 12 on, the largest
+    /// version of the present features: `eqSessionVersion` with a track EQ that is not flat (decision
+    /// 0083 D6), `archiveSessionVersion` while the session is archived (decision 0072, State as 0083
+    /// amends it), `binSessionVersion` with a bin (F22), `presetSessionVersion`
     /// with an export preset (decision 0080),
     /// `driftSessionVersion` with a drift link (decision 0077), `matchSessionVersion` with a voice match
     /// (decision 0074),
@@ -284,8 +285,9 @@ public struct Session: Hashable, Sendable {
     /// (decision 0036), else 3 with a fade (decision 0035), else 2 with an app route (decision 0029),
     /// else 1.
     public var fileVersion: Int {
-        if archive != nil { return archiveSessionVersion }
-        let features = [
+        let features: [Int?] = [
+            tracks.contains { $0.eq != .flat } ? eqSessionVersion : nil,
+            archive == nil ? nil : archiveSessionVersion,
             bins.isEmpty ? nil : binSessionVersion,
             exportPresets.isEmpty ? nil : presetSessionVersion,
             files.values.contains { $0.drift != nil } ? driftSessionVersion : nil,

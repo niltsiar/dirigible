@@ -47,6 +47,7 @@ import Testing
         try session.setRole(.dialogue, tracks: ["t1"])
         try session.setFollowTrack(true, tracks: ["t2"])
         try session.setMatch(["t1": try VoiceMatchTests.match(VoiceMatchTests.curve([0: 6.5, 12: -3.1]))])
+        session = SessionEQFileTests.with(try SessionEQFileTests.example(), session, tracks: ["t2"])
         try session.setMarker(
             try MarkerFieldTests.chapter(url: "https://example.com/a?b=1&c=<2>", image: MarkerFieldTests.image))
         session.setEpisode(try EpisodeSessionTests.fullEpisode())

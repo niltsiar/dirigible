@@ -93,13 +93,16 @@ final class SegmentWriter {
 
     /// `F_FULLFSYNC` on both files, or `fsync` where the volume refuses it. `write` and the flush
     /// succeed on a removed file, so with `pathCheck`, a file that is gone from its path throws ENOENT.
+    /// Both flushes and both checks run before the first error throws.
     func flush() throws(CaptureError) {
-        for (descriptor, file) in [(sidecarDescriptor, sidecar), (cafDescriptor, caf)] {
-            try Self.flush(descriptor, file: file)
-            if pathCheck, descriptorPath(descriptor, sameFile: false) == .gone {
-                throw .writeFailed(file: file.lastPathComponent, status: ENOENT)
-            }
+        let files = [(sidecarDescriptor, sidecar), (cafDescriptor, caf)]
+        var errors = files.compactMap { descriptor, file in
+            fullFlush(descriptor).map { CaptureError.writeFailed(file: file.lastPathComponent, status: $0) }
         }
+        for (descriptor, file) in files where pathCheck && descriptorPath(descriptor, sameFile: false) == .gone {
+            errors.append(.writeFailed(file: file.lastPathComponent, status: ENOENT))
+        }
+        if let first = errors.first { throw first }
     }
 
     /// Closes both files and flushes them. The CAF gets its data size.

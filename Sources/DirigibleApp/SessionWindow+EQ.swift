@@ -177,6 +177,17 @@ extension SessionWindow {
     /// The EQ controls act on an idle studio, as the match controls (`canEdit`): a take turns them off.
     func canChangeEQ(_ track: TrackID) -> Bool { idleStudio?.session.track(track) != nil }
 
+    /// Ends the Details field edit of `track`: its typed value is one edit, and the field loses the
+    /// focus. Each EQ control edit calls it first, so the control edit comes after the typed value.
+    func endDetailsEdit(_ track: TrackID) {
+        guard let drafts = detailsDrafts.removeValue(forKey: track) else { return }
+        // Only the focused field sets a draft, so this is one value or none.
+        for draft in drafts.values { changeEQ(draft, track: track) }
+    }
+
+    /// Esc: the typed value goes, and the field loses the focus.
+    func dropDetailsEdit(_ track: TrackID) { detailsDrafts[track] = nil }
+
     /// One edit. A value equal to the session EQ makes no edit. Returns true for an edit.
     @discardableResult func setEQ(_ eq: TrackEQ, track: TrackID) -> Bool {
         guard let old = idleStudio?.session.track(track)?.eq, old != eq else { return false }
@@ -198,17 +209,20 @@ extension SessionWindow {
 
     /// A preset sets its values, so a bypassed EQ plays again. Flat removes the EQ.
     func applyEQPreset(_ preset: TrackEQ.Preset, track: TrackID) {
+        endDetailsEdit(track)
         setEQ(preset.eq, track: track)
     }
 
     /// The low cut takes the 80 Hz of the Voice preset when it comes on, and keeps a frequency that
     /// it has.
     func setHighPass(_ on: Bool, track: TrackID) {
+        endDetailsEdit(track)
         guard let eq = studio?.session.track(track)?.eq else { return }
         setEQ(eq.withHighPass(on ? eq.highPass ?? TrackEQ.Preset.voice.eq.highPass : nil), track: track)
     }
 
     func setEQBypassed(_ on: Bool, track: TrackID) {
+        endDetailsEdit(track)
         guard let eq = studio?.session.track(track)?.eq else { return }
         setEQ(eq.bypassed(on), track: track)
     }
@@ -230,6 +244,7 @@ extension SessionWindow {
     /// plays, each stage that plays is bypassed; with each stage bypassed, each one plays again. A
     /// track with no stage makes no edit.
     func toggleFXBypass(_ track: TrackID) {
+        endDetailsEdit(track)
         guard let current = studio?.session.track(track), FXState(current) != .off else { return }
         let bypass = FXState(current) == .on
         edit(ripple: false) { session throws(SessionError) in

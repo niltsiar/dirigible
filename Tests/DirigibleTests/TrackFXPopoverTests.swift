@@ -307,7 +307,7 @@ import Testing
             let event = key(.keyDown, characters, code: code, in: session)
             return FXPopoverAnchorView.panelKey(
                 event, in: panel, attachedTo: session, play: {}, close: { closes += 1 },
-                dropDraft: { model.escapedDetails = "t1" })
+                dropDraft: { model.dropDetailsEdit("t1") })
         }
 
         let typed = try await type("120")

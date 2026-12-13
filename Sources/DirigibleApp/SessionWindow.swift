@@ -152,9 +152,9 @@ import SwiftUI
     /// The refusal banner of the last Match Voice, at its session revision.
     var voiceMatchReport: ToolBannerShown?
     @ObservationIgnored var matchPresses = 0
-    /// The track whose Details field edit Esc ended: its `EQDetails` drops the typed value at the
-    /// focus change that follows, and clears this.
-    @ObservationIgnored var escapedDetails: TrackID?
+    /// The Details field edit of each track while a field has the focus: the typed value of each
+    /// field since the last focus change (`EQDetails`). An EQ control edit commits it first.
+    var detailsDrafts: [TrackID: [EQDetails.Field: EQDetail]] = [:]
     /// The result line of the last Import Session, at its session revision (decision 0075).
     var sessionImportReport: ToolBannerShown?
     @ObservationIgnored var sessionImportPresses = 0

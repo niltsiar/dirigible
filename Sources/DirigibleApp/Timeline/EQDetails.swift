@@ -4,18 +4,12 @@ import SwiftUI
 /// The Details of the EQ section: the low cut frequency, the shape of the low and the high band,
 /// and the frequency and the Q of each band. Return, Tab, and each other focus loss edit the session
 /// with the typed value, and a value outside its range beeps once and changes nothing. Only Esc
-/// (`SessionWindow.escapedDetails`) drops the typed value. The units head their columns, and each
+/// (`SessionWindow.dropDetailsEdit`) drops the typed value. The units head their columns, and each
 /// text keeps one line: the rows of the widest table (`de`) stay inside the 320 pt of the popover.
 struct EQDetails: View {
     let model: SessionWindow
     let track: Track
     @FocusState private var focus: Field?
-    /// The typed value of each field since the last focus change. A SwiftUI number field sets its
-    /// value at each key, so with no draft each part of a value ("1" and "15" of 150) is an edit or
-    /// a beep. The field that takes the focus also sets its value, before `onChange(of: focus)`.
-    /// Only the focused field sets its draft: after an edit, the field that lost the focus sets the
-    /// old value of `track` for one pass, before the parent view gives the new track (recheck R6b).
-    @State private var drafts: [Field: EQDetail] = [:]
 
     enum Field: Hashable {
         case highPass
@@ -40,16 +34,28 @@ struct EQDetails: View {
         .controlSize(.small)
         // Return keeps the value and ends the edit, so the next Space plays (UI panel 4).
         .onSubmit {
-            if let focus, let draft = drafts[focus] { model.changeEQ(draft, track: track.id) }
-            (drafts, focus) = ([:], nil)
+            model.endDetailsEdit(track.id)
+            focus = nil
         }
-        .onChange(of: focus) { old, _ in
-            let escaped = model.escapedDetails == track.id
-            if escaped { model.escapedDetails = nil }
-            if let old, !escaped, let draft = drafts[old] { model.changeEQ(draft, track: track.id) }
-            drafts = [:]
+        .onChange(of: focus) { old, new in
+            if let old, let draft = drafts?[old] { model.changeEQ(draft, track: track.id) }
+            model.detailsDrafts[track.id] = new == nil ? nil : [:]
         }
+        // Esc and each EQ control edit end the edit in the model first.
+        .onChange(of: drafts == nil) { _, ended in
+            if ended { focus = nil }
+        }
+        // A view that goes away gets no focus change, and its draft stays in the model.
+        .onDisappear { model.endDetailsEdit(track.id) }
     }
+
+    /// The typed value of each field since the last focus change; nil while no field has the focus.
+    /// A SwiftUI number field sets its value at each key, so with no draft each part of a value ("1"
+    /// and "15" of 150) is an edit or a beep. The field that takes the focus also sets its value,
+    /// before `onChange(of: focus)`. Only the focused field sets its draft: after an edit, the field
+    /// that lost the focus sets the old value of `track` for one pass, before the parent view gives
+    /// the new track (recheck R6b).
+    private var drafts: [Field: EQDetail]? { model.detailsDrafts[track.id] }
 
     private func unit(_ text: L10n) -> some View {
         Text(text.key).fixedSize().foregroundStyle(.secondary).accessibilityHidden(true)
@@ -101,7 +107,7 @@ struct EQDetails: View {
     private var highPass: Binding<Int?> {
         Binding(
             get: {
-                guard case .highPass(let hertz)? = drafts[.highPass] else { return track.eq.highPass?.hertz }
+                guard case .highPass(let hertz)? = drafts?[.highPass] else { return track.eq.highPass?.hertz }
                 return hertz
             },
             set: { hertz in setDraft(.highPass, hertz.map { .highPass(hertz: $0) }) })
@@ -110,7 +116,7 @@ struct EQDetails: View {
     private func hertz(_ band: EQBand) -> Binding<Int?> {
         Binding(
             get: {
-                guard case .hertz(band, let hertz)? = drafts[.hertz(band)] else { return track.eq.hertz(of: band) }
+                guard case .hertz(band, let hertz)? = drafts?[.hertz(band)] else { return track.eq.hertz(of: band) }
                 return hertz
             },
             set: { hertz in setDraft(.hertz(band), hertz.map { .hertz(band, $0) }) })
@@ -120,19 +126,23 @@ struct EQDetails: View {
     private func q(_ band: EQBand, _ current: TrackEQ.Q) -> Binding<Double> {
         Binding(
             get: {
-                guard case .q(band, let hundredths)? = drafts[.q(band)] else { return current.value }
+                guard case .q(band, let hundredths)? = drafts?[.q(band)] else { return current.value }
                 return Double(hundredths) / 100
             },
             set: { q in setDraft(.q(band), .q(band, hundredths: Int(exactly: (q * 100).rounded()) ?? .max)) })
     }
 
+    /// A write after the end of the edit (Esc, an EQ control edit) goes nowhere.
     private func setDraft(_ field: Field, _ detail: EQDetail?) {
-        if focus == field { drafts[field] = detail }
+        if focus == field { model.detailsDrafts[track.id]?[field] = detail }
     }
 
     private func peak(_ shelf: EQShelfBand, _ band: EQBand) -> Binding<Bool> {
         Binding(
             get: { track.eq.q(of: band) != nil },
-            set: { peak in model.changeEQ(.shape(shelf, peak: peak), track: track.id) })
+            set: { peak in
+                model.endDetailsEdit(track.id)
+                model.changeEQ(.shape(shelf, peak: peak), track: track.id)
+            })
     }
 }

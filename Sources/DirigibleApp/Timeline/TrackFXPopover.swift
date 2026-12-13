@@ -62,7 +62,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
             return Self.panelKey(
                 event, in: panel, attachedTo: popover.isDetached ? nil : window,
                 play: { self.model.transport(.playStop) }, close: { self.popover.close() },
-                dropDraft: { self.model.escapedDetails = self.track })
+                dropDraft: { self.model.dropDetailsEdit(self.track) })
         }
     }
 
@@ -265,7 +265,7 @@ struct EQSection: View {
 
 /// A gain slider of the EQ section: -12.0 to +12.0 dB in steps of 0.1 dB. A drag plays each step
 /// with no edit, and the mouse-up makes one edit, as the match Amount slider. A key or VoiceOver
-/// step is one edit.
+/// step is one edit. The start of a drag and a step end the Details edit first (`endDetailsEdit`).
 struct EQGainSlider: View {
     let model: SessionWindow
     let track: Track
@@ -277,6 +277,7 @@ struct EQGainSlider: View {
         let eq = draft ?? track.eq
         Slider(value: value, in: -12...12) { editing in
             dragging = editing
+            if editing { model.endDetailsEdit(track.id) }
             guard !editing, let draft else { return }
             self.draft = nil
             model.commitEQ(draft, track: track.id)
@@ -290,7 +291,9 @@ struct EQGainSlider: View {
         Binding(
             get: { (draft ?? track.eq).gain(of: band).decibels },
             set: { decibels in
-                let old = draft ?? track.eq
+                if !dragging { model.endDetailsEdit(track.id) }
+                // The session EQ has the typed Details value before `track` gets it.
+                let old = draft ?? model.studio?.session.track(track.id)?.eq ?? track.eq
                 let new = old.setting(TrackEQ.Gain.slider(decibels), of: band)
                 guard new != old else { return }
                 if dragging {

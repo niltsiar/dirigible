@@ -27,6 +27,12 @@ private final class CopyBlock: @unchecked Sendable {
     func release() { semaphore.signal() }
 }
 
+/// A Record that a test runs during a Quit: whether Record was on, and what the start gave.
+@MainActor private final class RecordAttempt {
+    var could: Bool?
+    var start: RecordStart?
+}
+
 /// Criterion C11 (run 2026-12-05-second-disk-copy) and C6 (run 2026-12-07-release-8-hardening):
 /// Quit, after its settle, asks while a copy writer of the app has not ended, in any take and any
 /// window, also a closed one. Wait keeps the Quit pending until the copy writers end or the wait
@@ -101,6 +107,32 @@ extension ChromeTests {
         #expect(result.asked == 1)
         #expect(result.reply == true)
         #expect(result.writersAtReply == 0, "the Quit replied while a copy writer still wrote")
+        await model.close()
+    }
+
+    /// Wait, and a Record during the wait: no take starts, because the reply of the Quit ends the
+    /// app. Take 2 has no copy, so the end of the held copy ends the wait.
+    @Test func recordDuringTheCopyWaitStartsNoTake() async throws {
+        let block = CopyBlock()
+        defer { block.release() }
+        let (model, studio) = try await stopWithAHeldCopy(block)
+        studio.secondCopyFolder = nil
+        app.copyWaitLimit = waitBound
+        try #require(model.canRecord, "Record is off before the Quit")
+        let attempt = RecordAttempt()
+
+        let result = await quit(answers: [true]) { _ in
+            Task { @MainActor in
+                attempt.could = model.canRecord
+                attempt.start = await model.startTake(armed: ["t1"], playhead: nil)
+                block.release()
+            }
+        }
+
+        #expect(attempt.start == .busy(.quit), "Record started a take during the Quit")
+        #expect(attempt.could == false, "Record was on during the Quit")
+        #expect(result.reply == true)
+        if model.canStop { await model.stop() }
         await model.close()
     }
 

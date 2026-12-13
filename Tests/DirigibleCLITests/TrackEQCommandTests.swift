@@ -103,6 +103,23 @@ struct TrackEQCommandTests {
         #expect(xml.components(separatedBy: "<eq ").count == 2, "only t2 writes an EQ: \(xml)")
     }
 
+    /// A bypass on a flat track, also after `--preset flat`, keeps the flat EQ: the track writes no
+    /// `<eq>` element, and session.xml keeps its version (decision 0083 D1 and D6).
+    @Test func aBypassOnAFlatTrackKeepsTheFlatEQ() async throws {
+        let package = try Self.package()
+        let version = #"version="\#(try package.read().fileVersion)""#
+        try #require(String(decoding: try package.xml(), as: UTF8.self).contains(version))
+
+        for options in [["--bypass"], ["--preset", "flat", "--bypass"]] {
+            let run = try await package.run(["track", "eq", "PKG", "t1"] + options)
+            let xml = String(decoding: try package.xml(), as: UTF8.self)
+
+            #expect(run.status == 0 && run.stdout == "t1: eq flat\n", "\(options): \(run)")
+            #expect(try package.read().track("t1")?.eq == .flat && !xml.contains("<eq "), "\(options): \(xml)")
+            #expect(xml.contains(version), "\(options): session.xml keeps \(version)")
+        }
+    }
+
     /// A value that does not parse or is out of range exits 64 with the rule of its option and
     /// changes nothing; its near value exits 0 and sets the EQ.
     @Test(arguments: [

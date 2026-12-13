@@ -54,13 +54,13 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F33 | Crossfades | Hindenburg PRO, Logic Pro | done, Release 2 runs 11c-1 and 11c-2 | R7 |
 | F34 | Ducking music under speech | Hindenburg PRO, Logic Pro | done, Release 4 run 9 (moved from Release 7) | R10 |
 | F35 | Noise reduction, one control | Hindenburg PRO | done, Release 4 run 25 (run 19 landed a fixed 12 dB) | R8 |
-| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | Later | R7 |
+| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | done, Release 9 run 1 (a high-pass and three bands for each track, with the FX button of the track header, `dirigible track eq`, and the tool `track_eq`); Later: the one-dial compressor | R7 |
 | F37 | Voice Profiler: learned EQ per voice | Hindenburg PRO | done, Release 4 run 31 (voice match to a reference clip or to a range of it); Later: a profile per voice | R10 |
 | F38 | Magic Levels: bleed, gain riding, auto duck | Hindenburg PRO | done, Release 4 run 30 (gain riding as Level Over Time; bleed is F42, auto duck is F34) | R10 |
 | F39 | Audio Unit plug-ins | Hindenburg PRO, GarageBand, Logic Pro | Later | - |
 | F40 | Loudness meter (ITU-R BS.1770, EBU R128) | Hindenburg PRO, Logic Pro | done, Release 2 run 9b | R10 |
 | F41 | Mono or stereo per track and for the mix | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11, R15 |
-| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | Later (the reference can be the clean file that the guest recorded, after F74 aligns it) | R14 |
+| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | Release 9 (the reference can be the clean file that the guest recorded, after F74 aligns it) | R14 |
 | F43 | Headphone check: warn when the output is the built-in speakers during recording | brief R14 | done, Release 2 run 6 | R14 |
 | F50 | Export mix to WAV | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
 | F51 | Export mix to AAC (.m4a) | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
@@ -115,7 +115,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F101 | Fit a music bed to a duration | Adobe Audition; user 2026-10-14 | Later | R7 |
 | F102 | Agent tools on files outside the session folder (MCP roots) | soundcraft; user 2026-10-14 | Later | R16 |
 | F103 | Match the loudness of files outside a session | Adobe Audition | Later | R9 |
-| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | Later | R8 |
+| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | Release 9 | R8 |
 | F105 | Click repair | Adobe Audition, Audacity | Later | R8 |
 | F106 | Health check of a session and its files | soundcraft | Later | R5 |
 | F107 | Markers during a take | Hindenburg PRO; user 2026-10-14 | done, Release 4 run 21 | R7 |
@@ -161,7 +161,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F147 | Agent tools for peaks, capture place, take finalize, capture add, and file add | brief R16 (decision 0041 parity list) | Later | R16 |
 | F148 | A clip mark on a live peak at 0 dBFS during a take | Audacity | Later | R3 |
 | F149 | Split a whole stereo track into L and R tracks that replace it | Audacity | Later | R7 |
-| F150 | Pan (balance) of a track | Hindenburg PRO, Logic Pro | Later | R7 |
+| F150 | Pan (balance) of a track | Hindenburg PRO, Logic Pro | Release 9 | R7 |
 | F151 | Import Session: merge the tracks of another Dirigible package into the open session | Hindenburg PRO; user 2026-10-15 | done, Release 7 run 5 (File > Import Session..., dirigible import-session, and the import_session tool); Later: the drift fit of a shared voice (landing 2, after F74 L2) | R7 |
 | F152 | The record time and its warning show only under 3 hours | tester 2026-10-15 | done, Release 4 run 1 | R1 |
 | F153 | The record-over warning is a chip over the track headers, with a menu to go to the end, show the clip, or turn off record | tester 2026-10-15 | done, Release 4 run 3 | R7 |

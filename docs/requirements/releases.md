@@ -254,6 +254,25 @@ Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time
 1. **Snap to a time grid (F130).** View > Grid (Shift-G) draws thin grid lines in the lanes. With Grid and Snap on, a clip edge snaps to a grid line, as a last-rank target after the playhead, a marker, and a clip edge. A marker or chapter flag drag on the ruler snaps. Command held before the press turns snap off for a ruler drag. Decision 0020. Research: `snap-grid.md`. Runs 1 and 3 land it.
 2. **Second copy of each take (F124).** Dirigible > Settings > Second copy sets one folder, Off at the first start. A take with a folder also writes a copy of each track to a package `<session name> take <n>.dirigible` in it, on its own queue for each device, so a stopped, full, or slow second disk costs the session no frame. The copy opens with Open, as a crash recovery. `dirigible record --second-copy <folder>` does the same on the command line (0011, CLI parity). Decision 0082. Research: `second-disk.md`. Runs 2 and 3 land it.
 
+## Release 9: track sound
+
+Status: open
+
+Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compressor, pan, a live de-ess, and a gate, and remove the remote-guest bleed from the local microphone track.
+
+| Requirement | What Release 9 gives |
+|---|---|
+| R7 | Part: EQ and a one-dial compressor for each track, and the pan of a track (F36, F150). |
+| R8 | Part: de-ess on the live track stage, and a noise gate (F104). |
+| R14 | Remove the remote-guest bleed from the local microphone track, offline after the recording (F42). |
+
+1. **Track EQ (F36 landing 1).** A high-pass and three bands (low, mid, high) for each track on the live track stage of 0074, with presets and a bypass, in playback, export, and the record monitor (0044). It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 23 with a track EQ. Decision 0083. Research: `track-eq.md`. Run 1 lands it.
+2. **One-dial compressor (F36 landing 2).** One dial for each track, after the EQ. An architect run decides first how the compressor state stays the same in playback, export, and a seek.
+3. **Track pan (F150).** A pan control in the track header, in playback, export, and stem export, also for a mono export (R15).
+4. **Live de-ess.** De-ess moves from a render to the live track stage, after noise and match. A session with a rendered de-ess still opens and plays. Measure the de-ess latency first.
+5. **Bleed removal (F42).** An offline step removes the remote-guest audio from the local microphone track, with the call track as the reference. A research run and an architect run come first.
+6. **Noise gate (F104).** A gate or an expander for each track, with the detector of the compressor.
+
 ## Versions
 
 The app version is `0.<release>.<run>`, from the release and the run number of this file, with the fourth number of bullet 1. Release 3 run 4 is `0.3.4`, and Release 4 run 1 is `0.4.1`. A run that lands an F-ID takes the lowest open release and the next run number of that release; the list order below fixes no version.

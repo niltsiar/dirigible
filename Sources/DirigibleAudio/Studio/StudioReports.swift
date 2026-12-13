@@ -11,20 +11,19 @@ extension Studio {
     /// report of another take, also one with the same number, or of a take that ended, changes
     /// nothing. The live store takes `.levels` until the hand-off (`Studio+Live.swift`).
     func apply(_ report: Report, generation: Int) {
-        if case .secondCopy(let uid, let copy) = report {
-            applySecondCopy(copy, uid: uid, generation: generation)
-            return
-        }
-        guard generation == self.generation else { return }
         switch report {
+        case .secondCopy(let uid, let copy):
+            applySecondCopy(copy, uid: uid, generation: generation)
         case .state(let take, let arm, let state, _):
-            guard transport == .recording(take: take), armed.indices.contains(arm - 1) else { return }
+            guard generation == self.generation, transport == .recording(take: take), armed.indices.contains(arm - 1)
+            else { return }
             liveTracks[armed[arm - 1].id]?.state = state
             if state == .deviceLost {
                 liveTracks[armed[arm - 1].id]?.peak = 0
                 liveTracks[armed[arm - 1].id]?.shortTerm = nil
             }
         case .levels(let take, let arms, let latencyNanos, let droppedFrames):
+            guard generation == self.generation else { return }
             // The live store takes the final drains of the finalize too, through its own arm map.
             if transport == .recording(take: take) || transport == .finalizing(take: take) {
                 let now = hostNanosNow()
@@ -36,8 +35,6 @@ extension Studio {
             }
             guard transport == .recording(take: take) else { return }
             meter(arms.compactMap { armed.indices.contains($0 - 1) ? (armed[$0 - 1].id, $1) : nil }, droppedFrames)
-        case .secondCopy:
-            return
         }
     }
 }

@@ -160,6 +160,31 @@ import Testing
         #expect(y == [0, 0, 0.5, 0.75, 1, 1])
     }
 
+    /// The curve of a session under 40 kHz ends at half its rate, so it draws no mirror image of the
+    /// EQ above that frequency.
+    @Test func theCurveEndsAtHalfTheSessionRate() throws {
+        var session = Session(sampleRate: 22_050)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        try session.setEQ(["t1": TrackEQ.Preset.voice.eq])
+        let curve = EQCurve(track: try #require(session.track("t1")), sampleRate: 22_050)
+        let last = try #require(curve.hertz.last)
+        #expect(last <= 11_025 && last > 10_000 && curve.decibels.count == curve.hertz.count, "the end: \(last) Hz")
+    }
+
+    /// The key monitor of the popover goes when its anchor leaves the window with the popover shown.
+    @Test func theKeyMonitorGoesWhenTheAnchorLeavesItsWindow() async throws {
+        let (model, _) = try await model()
+        let rect = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
+        let anchor = FXPopoverAnchorView(model: model, track: "t1", close: {})
+        anchor.frame = NSRect(x: 10, y: 10, width: 20, height: 20)
+        window.contentView?.addSubview(anchor)
+        await until("the popover shows") { anchor.keyMonitor != nil }
+        anchor.removeFromSuperview()
+        #expect(anchor.keyMonitor == nil, "the anchor left its window")
+        await model.close()
+    }
+
     /// A take turns the EQ controls off, and a change during it makes no edit and no preview.
     @Test func theEQControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()

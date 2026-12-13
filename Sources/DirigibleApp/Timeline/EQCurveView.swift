@@ -4,8 +4,9 @@ import Foundation
 import SwiftUI
 
 /// The curve of the EQ section (UI panel 7): the gain of the match and the EQ of a track at
-/// log-spaced frequencies from 20 Hz to 20 kHz. `TrackCurve` gives each value (decision 0083 D2),
-/// so the app has no filter math of its own.
+/// log-spaced frequencies from 20 Hz to 20 kHz, and no higher than half the session rate, where the
+/// response mirrors. `TrackCurve` gives each value (decision 0083 D2), so the app has no filter math
+/// of its own.
 struct EQCurve: Equatable {
     static let pointCount = 129
     static let lowest = 20.0
@@ -18,9 +19,12 @@ struct EQCurve: Equatable {
     init(track: Track, sampleRate: Int) {
         var hertz: [Double] = []
         let ratio: Double = Self.highest / Self.lowest
+        let nyquist = Double(sampleRate) / 2
         for index in 0..<Self.pointCount {
             let fraction: Double = Double(index) / Double(Self.pointCount - 1)
-            hertz.append(Self.lowest * pow(ratio, fraction))
+            let point = Self.lowest * pow(ratio, fraction)
+            guard point <= nyquist else { break }
+            hertz.append(point)
         }
         self.hertz = hertz
         decibels = TrackCurve.decibels(of: track, at: hertz, sampleRate: sampleRate)

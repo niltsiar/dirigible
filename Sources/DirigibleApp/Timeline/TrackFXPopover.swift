@@ -23,7 +23,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     private let close: () -> Void
     private let popover: NSPopover
     private let host: NSHostingController<TrackFXPopover>
-    private var keyMonitor: Any?
+    private(set) var keyMonitor: Any?
     /// The popover shows once for each anchor. After a close, the button removes this view.
     private var shown = false
 
@@ -41,10 +41,12 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     required init?(coder: NSCoder) { fatalError("FXPopoverAnchorView has no coder") }
 
     /// The SwiftUI layout gives this view its frame after it joins the window, so the popover shows
-    /// on the next turn of the main actor. A row that goes away closes the popover.
+    /// on the next turn of the main actor. A row that goes away closes the popover and removes the key
+    /// monitor at once: `popoverDidClose` comes later, and this view can be gone by then.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else {
+            removeKeyMonitor()
             if popover.isShown { popover.close() }
             return
         }
@@ -109,12 +111,16 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     /// The button forgets the popover on the next turn of the main actor, after AppKit ends the
     /// close, and only while its row is in the window: a row that goes away already removed this view.
     func popoverDidClose(_ notification: Notification) {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        removeKeyMonitor()
         Task { [weak self] in
             guard let self, window != nil else { return }
             close()
         }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
     }
 }
 

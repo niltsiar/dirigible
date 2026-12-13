@@ -45,12 +45,6 @@ extension AppDelegate {
         }
         return .terminateLater
     }
-
-    /// Marks the Quit decision (`terminating` is true until `cancelQuit`).
-    func beginQuit() { terminating = true }
-
-    /// Ends `terminating` after a Quit that a question, a refused draft, or a failed save cancelled.
-    func cancelQuit() { terminating = false }
 }
 
 /// A Quit question: the action button, then Cancel with Esc in each language (NSAlert gives Esc

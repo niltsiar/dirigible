@@ -240,8 +240,9 @@ FILTER=ATests rexpect 'a doc that two suites read and a Sources path, with FILTE
 
 # The check-docs target runs only the check-docs script, and the test of that script is an entry of
 # HOOK_TESTS. A change of the script or its code-rules script needs only that test; a change of the
-# drift script or the words script, which the script calls, needs it beside their own tests. The
-# paths are built from parts, so no word of the drift or words script holds this file.
+# drift script, the words script, or the guide converter, which the script calls, needs it beside
+# their own tests. The paths are built from parts, so no word of the drift or words script holds this
+# file.
 docs_script="scripts/check-docs"'.sh' docs_code_script="scripts/check-docs-code"'.sh' docs_test="scripts/check-docs"'.test.sh'
 got="$(unset MAKEFLAGS MAKELEVEL MFLAGS; cd "$repo" && make -n check-docs 2>&1)"
 [[ "$got" == "$docs_script" ]] || fail "make -n check-docs: got [$got], want [$docs_script]"
@@ -249,13 +250,19 @@ grep -qxF -- "$docs_test" <<<"$hook_list" || fail "HOOK_TESTS of the Makefile la
 expect 'the check-docs script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_script"
 expect 'the check-docs code-rules script alone' "$(out tooling 'check-fast HOOK_TESTS=scripts/check-docs.test.sh' no)" <<<"$docs_code_script"
 expect 'the check-docs script before the push' "$(out tooling check-fast no)" --push <<<"$docs_script"
-probe_word="$(hw scripts/probe.sh)" want=""
-for t in $hook_list; do [[ ",${probe_word# HOOK_TESTS=},$docs_test," == *",$t,"* ]] && want+=",$t"; done
-expect 'the check-docs script and a script with a test' "$(out tooling "check-fast HOOK_TESTS=${want#,}" no)" <<<"$docs_script"$'\nscripts/probe.sh'
+# plus_docs <hw word>: the tests of the word and the check-docs test, in the order of HOOK_TESTS.
+plus_docs() {
+  local t want=""
+  for t in $hook_list; do [[ ",${1# HOOK_TESTS=},$docs_test," == *",$t,"* ]] && want+=",$t"; done
+  echo "${want#,}"
+}
+expect 'the check-docs script and a script with a test' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs "$(hw scripts/probe.sh)")" no)" \
+  <<<"$docs_script"$'\nscripts/probe.sh'
 drift_script="scripts/check-docs-drift"'.py' words_script="scripts/workflow-"'words.sh'
 expect 'the check-docs drift script alone' "$(out tooling "check-fast HOOK_TESTS=scripts/check-docs-drift.test.sh,$docs_test" no)" <<<"$drift_script"
-expect 'the words script alone' \
-  "$(out tooling "check-fast HOOK_TESTS=.claude/skills/deliver/scripts/run-files.test.sh,$docs_test,scripts/check-governance.test.sh" no)" <<<"$words_script"
+expect 'the words script alone' "$(out tooling "check-fast HOOK_TESTS=$(plus_docs "$(hw "$words_script")")" no)" <<<"$words_script"
+FILTER=ClipTests expect 'the guide converter with FILTER' \
+  "$(out bundle "check-fast test-filter test-app HOOK_TESTS=$(plus_docs "$(hw scripts/guide-html.swift)")" no)" <<<'scripts/guide-html.swift'
 
 # The HOOK_TESTS word. A local run with check-fast names the hook tests that the changed paths
 # need, so make runs those and not the whole list: the entry itself, the <name>.test.sh of a

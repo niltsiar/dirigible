@@ -86,7 +86,8 @@ public struct TrackEQ: Hashable, Sendable {
     public let low: Band
     public let mid: Peak
     public let high: Band
-    /// A bypassed EQ keeps each value, and the mix plays the track with no EQ.
+    /// A bypassed EQ keeps each value, and the mix plays the track with no EQ. The flat values are
+    /// never bypassed, so a bypass on them is `flat` and writes no element (decision 0083 D1 and D6).
     public let isBypassed: Bool
 
     /// Throws the band whose frequency is outside its range, and `low` for a low peak with a Q over
@@ -96,11 +97,17 @@ public struct TrackEQ: Hashable, Sendable {
         if case .peak(let q) = low.shape, q.hundredths > Self.lowPeakQLimit.hundredths { throw .low }
         guard Self.midHertz.contains(mid.hertz) else { throw .mid }
         guard Self.highHertz.contains(high.hertz) else { throw .high }
-        (self.highPass, self.low, self.mid, self.high, self.isBypassed) = (highPass, low, mid, high, isBypassed)
+        let flat = highPass == nil && low == Self.flatLow && mid == Self.flatMid && high == Self.flatHigh
+        (self.highPass, self.low, self.mid, self.high) = (highPass, low, mid, high)
+        self.isBypassed = isBypassed && !flat
     }
 
+    private static let flatLow = Band(hertz: 100, gain: .zero, shape: .shelf)
+    private static let flatMid = Peak(hertz: 1_000, gain: .zero, q: Q(hundredths: 100)!)
+    private static let flatHigh = Band(hertz: 8_000, gain: .zero, shape: .shelf)
+
     /// The EQ of a new track: no high-pass, and each band at 0 dB, so it plays as no EQ.
-    public static let flat = steps(highPass: nil, low: (100, 0, nil), mid: (1_000, 0, 100), high: (8_000, 0, nil))
+    public static let flat = try! TrackEQ(highPass: nil, low: flatLow, mid: flatMid, high: flatHigh)
 
     /// The presets of the app and the CLI. A preset sets values; the session stores no preset name.
     public enum Preset: String, CaseIterable, Sendable {

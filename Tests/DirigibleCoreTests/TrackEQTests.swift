@@ -87,6 +87,27 @@ struct TrackEQTests {
         #expect([eq.low.gain, eq.mid.gain, eq.high.gain].allSatisfy { $0 == .zero })
     }
 
+    /// D1: the flat values with the bypass on are the flat EQ, so `setEQ` removes the EQ and the file
+    /// keeps its version. A bypassed EQ that differs from flat in one part keeps its bypass.
+    @Test func aBypassedFlatEQIsTheFlatEQ() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("a", name: "Host", layout: .mono)
+        let version = session.fileVersion
+
+        try session.setEQ(["a": try Self.eq(bypassed: true)])
+        #expect(session.track("a")?.eq == .flat && session.fileVersion == version, "the flat EQ, no new version")
+
+        let parts: [(String, TrackEQ)] = [
+            ("high-pass", try Self.eq(highPass: 40, bypassed: true)),
+            ("low", try Self.eq(low: (100, 1, nil), bypassed: true)),
+            ("mid", try Self.eq(mid: (1_001, 0, 100), bypassed: true)),
+            ("high", try Self.eq(high: (8_000, 0, 50), bypassed: true)),
+        ]
+        for (part, eq) in parts {
+            #expect(eq.isBypassed && eq != .flat, "a bypassed EQ with another \(part) keeps its bypass")
+        }
+    }
+
     /// Each preset holds its values, each inside the ranges of the checked init.
     @Test func eachPresetHoldsItsValues() throws {
         let values: [TrackEQ.Preset: TrackEQ] = [

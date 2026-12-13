@@ -41,6 +41,8 @@ extension SessionWindow {
     /// keeps (no armed track is needed). The one owner of these rules.
     private var takeRefusal: RecordStart? {
         guard case .open(let studio) = phase else { return .closed }
+        // The reply of a Quit that waits for a second copy ends the app (decision 0082).
+        guard app?.terminating != true else { return .busy(.quit) }
         guard exportStep == nil || exportStep == .checking else { return .busy(.dialog) }
         guard studio.isIdle, studio.pendingTake == nil else { return .busy(.task) }
         return nil

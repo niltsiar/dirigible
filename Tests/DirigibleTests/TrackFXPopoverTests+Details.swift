@@ -66,7 +66,7 @@ extension TrackFXPopoverTests {
         editor.insertText("150", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         let escape = key(.keyDown, "\u{1b}", code: 53, in: panel)
         let left = FXPopoverAnchorView.panelKey(
-            escape, in: panel, attachedTo: nil, play: {}, close: {}, dropDraft: { model.escapedDetails = "t1" })
+            escape, in: panel, attachedTo: nil, play: {}, close: {}, dropDraft: { model.dropDetailsEdit("t1") })
         await settle(panel)
         #expect(left == nil && lowCut.stringValue.filter(\.isNumber) == "80", "Esc shows the old value")
 

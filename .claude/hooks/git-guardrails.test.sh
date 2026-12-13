@@ -360,6 +360,8 @@ for named in 'git checkout HEAD -- Sources/A.swift' 'git checkout HEAD -- Source
   'git worktree remove /x/run/base' 'git checkout HEAD -- .scratchpads/x' 'rg -n "git checkout HEAD" .'; do
   expect allow "$named"
 done
+expect_message "resets each file of the tree (the path '.'). Name each file: git restore --staged <path> unstages it, and git checkout HEAD -- <path> resets it." \
+  'git restore --staged .'
 expect block 'git switch feat/x --discard-changes'
 expect block 'git switch -f main'
 expect block 'git stash drop'

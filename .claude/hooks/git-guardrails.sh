@@ -192,7 +192,6 @@ DANGEROUS_PATTERNS=(
   'git reset --hard'
   'git clean -[a-z]*f'
   'git branch .*(-D|--delete --force|-d -f|-d --force|-f )'
-  "git (checkout|restore)( [^ '\"]+)* \\./?( |\$)"
   'git switch .*(--discard-changes|-f( |$)|--force)'
   'git stash (drop|clear)'
   'git worktree remove .*(--force|-f( |$))'
@@ -1706,6 +1705,11 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
+# A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a
+# glob, .., a quoted word before the '.', and a '.' before ) or a lone &.
+if matches "git (checkout|restore)( [^ '\"]+)* \\./?( |\$)" "$NORMALIZED"; then
+  block "resets each file of the tree (the path '.')" "Name each file: git restore --staged <path> unstages it, and git checkout HEAD -- <path> resets it."
+fi
 # All worktrees share one stash list, and no agent can drop an entry (drop and clear block above), so
 # each form that applies an entry or makes one blocks (AGT-154). stash_git: git, its global options
 # (-C <path>, --no-pager, --git-dir=<path>, a quoted path too), and the stash word.

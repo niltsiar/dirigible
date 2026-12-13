@@ -85,6 +85,8 @@ extension TrackEQ {
     }
 
     /// The same values with `gain` on `band`. The frequencies and the Q stay, so the init accepts it.
+    /// A value change plays the EQ, as a preset does: each value method returns an EQ that is not
+    /// bypassed, so a drag on a bypassed EQ is heard.
     func setting(_ gain: Gain, of band: EQBand) -> TrackEQ {
         switch band {
         case .low: return try! copy(low: Band(hertz: low.hertz, gain: gain, shape: low.shape))
@@ -95,7 +97,7 @@ extension TrackEQ {
 
     /// The same values with the low cut `pass`; nil turns it off.
     func withHighPass(_ pass: HighPass?) -> TrackEQ {
-        try! TrackEQ(highPass: pass, low: low, mid: mid, high: high, isBypassed: isBypassed)
+        try! TrackEQ(highPass: pass, low: low, mid: mid, high: high)
     }
 
     func bypassed(_ on: Bool) -> TrackEQ { try! copy(bypassed: on) }
@@ -121,12 +123,12 @@ extension TrackEQ {
         }
     }
 
-    private func copy(low: Band? = nil, mid: Peak? = nil, high: Band? = nil, bypassed: Bool? = nil) throws(Field)
+    private func copy(low: Band? = nil, mid: Peak? = nil, high: Band? = nil, bypassed: Bool = false) throws(Field)
         -> TrackEQ
     {
         try TrackEQ(
             highPass: highPass, low: low ?? self.low, mid: mid ?? self.mid, high: high ?? self.high,
-            isBypassed: bypassed ?? isBypassed)
+            isBypassed: bypassed)
     }
 
     private func settingHertz(_ hertz: Int, of band: EQBand) throws(Field) -> TrackEQ {

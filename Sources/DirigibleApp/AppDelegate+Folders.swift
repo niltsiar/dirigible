@@ -10,3 +10,9 @@ extension AppDelegate {
         return (ActiveRecordings.file(bundleID: id, support: support), PeakFile.folder(bundleID: id, caches: caches))
     }
 }
+
+/// `packageIdentity` off the main actor.
+@concurrent nonisolated func identity(of url: URL) async -> URL {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    return packageIdentity(url)
+}

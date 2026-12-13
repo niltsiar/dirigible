@@ -24,6 +24,7 @@ struct LocalizationCopyTests {
 /// and words that are the same).
 private let sameAsEnglish: [String: Set<String>] = [
     "de": [
+        "track.eq.title", "track.eq.q", "track.eq.preset.warm",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
         "waveform.zoom.readout",
@@ -51,6 +52,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "es": [
+        "track.eq.title", "track.eq.q",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
         "waveform.zoom.readout",
@@ -71,6 +73,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "fr": [
+        "track.eq.title", "track.eq.q",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -96,6 +99,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "it": [
+        "track.eq.title", "track.eq.q",
         "sheet.unused.total.one",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono", "export.presets.summary.stereo",
@@ -120,6 +124,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "nl": [
+        "track.eq.title", "track.eq.q", "track.eq.preset.warm",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono", "export.presets.summary.stereo",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -149,6 +154,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.choice", "inspector.hertz",
     ],
     "pt": [
+        "track.eq.title", "track.eq.q",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -170,6 +176,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "pt-PT": [
+        "track.eq.title", "track.eq.q",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",

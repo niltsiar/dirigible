@@ -6,7 +6,7 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// The match mark of a header row (decision 0074, criteria C21 and C22). The test process builds no
+/// The match in a header row (decisions 0074 and 0083, criteria C21 and C22). The test process builds no
 /// SwiftUI accessibility tree for a hosted view, so the label and the value are checked through
 /// `MatchMarkState` (`MatchVoiceWindowTests.statesAndValues`) and on screen.
 extension HeaderRowTests {
@@ -16,8 +16,8 @@ extension HeaderRowTests {
             curve: Array(repeating: 2.0, count: 25), targetPowers: Array(repeating: 1, count: 25))
     }
 
-    /// C21: a matched track adds the mark to its row. The rows of the other tracks stay as they
-    /// were, and a removed match gives the old row back.
+    /// C21: a matched track turns on the `FX` button of its row (record 0083 D7). The rows of the
+    /// other tracks stay as they were, and a removed match gives the old row back.
     @Test func aMatchedTrackShowsTheMark() async throws {
         let (model, studio) = try await model(tracks: 3)
         let plain = try await rowPixels(model, studio)
@@ -55,7 +55,7 @@ extension HeaderRowTests {
 
     /// C22: a row with the four marks stays inside the row at each width gate, on one line and on
     /// two lines, and at the minimum header width. Control: the mark width left out of
-    /// `HeaderGlyphs.room` puts a view outside the row at 180 pt.
+    /// `HeaderGlyphs` puts a view outside the row at 180 pt.
     @Test func aMatchedRowStaysInsideTheRowAtEachWidthGate() async throws {
         let (model, studio) = try await fourMarks()
         let forms = [

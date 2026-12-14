@@ -119,13 +119,15 @@ struct ListenRing: @unchecked Sendable {
     /// The ring of a client data pointer.
     init(context: UnsafeMutableRawPointer) { storage = context.assumingMemoryBound(to: Storage.self) }
 
-    /// The next push uses `tracks`, each with its match cascade in `cascades` and its EQ sections
-    /// in `eqs`, or dry. The frames in the ring keep the mix of their push. One caller at a time,
-    /// and none after `deallocateBytes`.
+    /// The next push uses `tracks`, each with its match cascade in `cascades`, its EQ sections in
+    /// `eqs`, and its detector parameters in `compressors`, or dry. The frames in the ring keep the
+    /// mix of their push. One caller at a time, and none after `deallocateBytes`.
     func setMix(
-        _ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:], eqs: [TrackID: EQSections] = [:]
+        _ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:], eqs: [TrackID: EQSections] = [:],
+        compressors: [TrackID: CompressorDetector.Parameters] = [:]
     ) {
-        storage.pointee.mix!.pointee.write(tracks, cascades: cascades, eqs: eqs, state: storage.pointee.mixState)
+        storage.pointee.mix!.pointee.write(
+            tracks, cascades: cascades, eqs: eqs, compressors: compressors, state: storage.pointee.mixState)
     }
 
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }

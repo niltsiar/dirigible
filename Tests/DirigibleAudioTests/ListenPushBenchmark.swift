@@ -68,7 +68,10 @@ func allocateOnFreshThread() {
 /// Each 16th block writes the mix again. A debug build only prints the times and the allocation
 /// count.
 struct ListenPushBenchmark {
-    typealias Mix = (tracks: [ListenTrack], cascades: [TrackID: MatchCascade], eqs: [TrackID: EQSections])
+    typealias Mix = (
+        tracks: [ListenTrack], cascades: [TrackID: MatchCascade], eqs: [TrackID: EQSections],
+        compressors: [TrackID: CompressorDetector.Parameters]
+    )
 
     static let budget: Duration = .milliseconds(1)
     #if DEBUG
@@ -82,16 +85,30 @@ struct ListenPushBenchmark {
         (0..<8).map { ListenTrack(id: TrackID("t\($0 + 1)"), channels: .stereo(2 * $0 + 1, 2 * $0 + 2), gain: gain) }
     }
 
-    static func matched(_ gain: Float, _ cascade: MatchCascade, _ eq: EQSections? = nil) -> Mix {
+    static func matched(
+        _ gain: Float, _ cascade: MatchCascade, _ eq: EQSections? = nil,
+        _ compressor: CompressorDetector.Parameters? = nil
+    ) -> Mix {
         let ids = tracks(gain).map(\.id)
         let eqs = eq.map { eq in Dictionary(uniqueKeysWithValues: ids.map { ($0, eq) }) } ?? [:]
-        return (tracks(gain), Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) }), eqs)
+        let compressors = compressor.map { value in Dictionary(uniqueKeysWithValues: ids.map { ($0, value) }) } ?? [:]
+        return (tracks(gain), Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) }), eqs, compressors)
+    }
+
+    /// p7-older at amount 100 (25 sections), and two EQs of 4 slots, the most that a preset runs.
+    static func fourSlots() throws -> (match: MatchCascade, voice: EQSections, warmer: EQSections) {
+        let match = MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 100), sampleRate: 48_000)
+        let voice = EQSections(try EQSectionsTests.voice.eq(), sampleRate: 48_000)
+        let other = Spec(highPass: 100, low: (250, -30, nil), mid: (2_500, 30, 100), high: (8_000, 20, nil))
+        return (match, voice, EQSections(try other.eq(), sampleRate: 48_000))
     }
 
     /// Each 16th block changes the gains, so a ramp runs.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightStereoTracksFitTheBudget() throws {
-        try Self.measure("C9", "8 stereo tracks", Self.sines) { (Self.tracks($0 % 32 == 0 ? 0.25 : 0.5), [:], [:]) }
+        try Self.measure("C9", "8 stereo tracks", Self.sines) {
+            (Self.tracks($0 % 32 == 0 ? 0.25 : 0.5), [:], [:], [:])
+        }
     }
 
     /// C20 a: each track plays p7-older at amount 100 (25 sections), for each input case: a steady
@@ -122,10 +139,7 @@ struct ListenPushBenchmark {
     /// change and new EQ values at each 16th block, and exact zeros after a signal.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightMatchedStereoTracksWithFourEQSlotsFitTheBudget() throws {
-        let match = MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 100), sampleRate: 48_000)
-        let voice = EQSections(try EQSectionsTests.voice.eq(), sampleRate: 48_000)
-        let other = Spec(highPass: 100, low: (250, -30, nil), mid: (2_500, 30, 100), high: (8_000, 20, nil))
-        let warmer = EQSections(try other.eq(), sampleRate: 48_000)
+        let (match, voice, warmer) = try Self.fourSlots()
         let slots = [voice, warmer].map { $0.slots.compactMap { $0 }.count }
         #expect(slots == [4, 4], "each EQ of the case runs 4 slots: \(slots)")
         let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
@@ -135,6 +149,23 @@ struct ListenPushBenchmark {
         }
         try Self.measure("C11 a", "\(name), zeros after a signal", zeros, prime: Self.sines) { _ in
             Self.matched(0.5, match, voice)
+        }
+    }
+
+    /// C7 a of run track-compressor (decision 0084 D5): each track of the C11 a case also plays a
+    /// compressor at amount 100. The sines of amplitude 0.5 are over its knee at each grid frame, so
+    /// each grid frame takes a log and an exp.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eightCompressedStereoTracksFitTheBudget() throws {
+        let (match, voice, warmer) = try Self.fourSlots()
+        let compressor = try ListenPushTests.compressor(100)
+        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
+        let name = "8 matched stereo tracks with 4 EQ slots and a compressor"
+        try Self.measure("C7 a", "\(name), steady signal", Self.sines) {
+            Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, $0 % 32 == 0 ? voice : warmer, compressor)
+        }
+        try Self.measure("C7 a", "\(name), zeros after a signal", zeros, prime: Self.sines) { _ in
+            Self.matched(0.5, match, voice, compressor)
         }
     }
 
@@ -149,7 +180,7 @@ struct ListenPushBenchmark {
         defer { ring.deallocate() }
         ring.storeSpeakers(false, ticket: 1)
         let first = mix(0)
-        ring.setMix(first.tracks, cascades: first.cascades, eqs: first.eqs)
+        ring.setMix(first.tracks, cascades: first.cascades, eqs: first.eqs, compressors: first.compressors)
         let times = UnsafeMutableBufferPointer<Duration>.allocate(capacity: Self.blocks)
         defer { times.deallocate() }
         let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
@@ -183,7 +214,7 @@ struct ListenPushBenchmark {
                 if block % 16 == 0 {
                     hook.pointee = before
                     let next = mix(block)
-                    ring.setMix(next.tracks, cascades: next.cascades, eqs: next.eqs)
+                    ring.setMix(next.tracks, cascades: next.cascades, eqs: next.eqs, compressors: next.compressors)
                     hook.pointee = MallocCount.logger
                 }
                 let start = clock.now

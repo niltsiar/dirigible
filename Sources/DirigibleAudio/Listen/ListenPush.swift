@@ -34,13 +34,17 @@ struct ListenRamp {
 }
 
 /// The push state of one mix entry index: the gain ramp, the wet ramp, the generation of the track
-/// that the state belongs to, and the mask of the slots that the push plays. Only the push reads or
-/// writes it.
+/// that the state belongs to, the mask of the slots that the push plays, the detector parameters
+/// that it plays, and the detector state with the next frame of its box ring. Each detector start
+/// sets the state. Only the push reads or writes it.
 struct ListenPushEntry {
     var gain = ListenRamp()
     var wet = ListenRamp()
     var generation: UInt32 = 0
     var mask: UInt32 = 0
+    var compressor: CompressorDetector.Parameters?
+    var detector = CompressorDetector.State(phase: 0, previousGain: 0, gain: 0)
+    var slot = 0
 }
 
 /// One device channel of the buffer list of a push: its first sample and the distance between its
@@ -50,7 +54,8 @@ struct ListenSource {
     var stride: Int
 }
 
-// MARK: Real-time path: pointer math, adds, and atomic loads and stores only.
+// MARK: Real-time path: pointer math, adds, atomic loads and stores, and the vForce and vDSP calls
+// of the detector only.
 
 extension ListenRing {
     /// Adds each track of the mix to the left and the right sum at its gain, then clips each frame
@@ -63,7 +68,11 @@ extension ListenRing {
     /// ramps the wet to 1, or keeps it at 0 for mask 0. With the same mask, each push takes the new
     /// coefficients and keeps the state. While the wet and its target are 0, the push skips the
     /// sections and sets their state to 0. The sections run also at a gain of 0, so an unmute has
-    /// no cold start. The push reads the input buffer list and never writes it, because the take
+    /// no cold start. A compressor runs on the output of the sections, before the wet crossfade and
+    /// the gain (decision 0084 D5). A compressor that enters or leaves, and new box and hold lengths,
+    /// are a stage change as a new mask is, and the detector starts from zero state; new parameters
+    /// with the same lengths play from the next push with the detector state kept. The push reads
+    /// the input buffer list and never writes it, because the take
     /// writer IOProc copies the same list: the sections run on a copy in the scratch. It reads no
     /// channel by a track channel number: it finds the channels of the list of this call, buffer by
     /// buffer, so a track channel that the list does not have adds nothing, and a device channel
@@ -108,15 +117,24 @@ extension ListenRing {
             }
             track.pointee.gain.aim(at: entry.gain, frames: ramp)
             let played = reader.pointee.played + index * ListenMix.cascadeValues
-            let stageChange = track.pointee.mask != entry.mask
+            let detector = reader.pointee.detectors[index]
+            let stageChange =
+                track.pointee.mask != entry.mask || !sameLengths(track.pointee.compressor, entry.compressor)
             if stageChange && track.pointee.wet.applied != 0 {
                 track.pointee.wet.aim(at: 0, frames: ramp)
             } else {
-                if stageChange { state.update(repeating: 0, count: ListenEQ.stateCount) }
+                if stageChange {
+                    state.update(repeating: 0, count: ListenEQ.stateCount)
+                    if let compressor = entry.compressor {
+                        track.pointee.detector = CompressorDetector.start(compressor, detector)
+                        track.pointee.slot = 0
+                    }
+                }
                 track.pointee.mask = entry.mask
+                track.pointee.compressor = entry.compressor
                 let coefficients = ListenMixReader.coefficients(of: reader, index: index)
                 played.update(from: coefficients, count: ListenMix.cascadeValues)
-                track.pointee.wet.aim(at: entry.mask == 0 ? 0 : 1, frames: ramp)
+                track.pointee.wet.aim(at: entry.mask == 0 && entry.compressor == nil ? 0 : 1, frames: ramp)
             }
             let sides = Sides(
                 left: sources[Int(entry.left)], right: sources[Int(entry.right)], leftSum: left, rightSum: right,
@@ -127,7 +145,7 @@ extension ListenRing {
             } else {
                 let cascade = Cascade(
                     coefficients: played, mask: track.pointee.mask, state: state, scratch: reader.pointee.scratch,
-                    stereo: entry.left != entry.right)
+                    stereo: entry.left != entry.right, detector: detector)
                 addMatched(track, sides, cascade, frames: frames)
             }
         }
@@ -191,14 +209,23 @@ extension ListenRing {
     }
 
     /// The coefficients, the mask, and the state of the sections of one track in one push, the
-    /// scratch, and whether the track has two channels. A mono track runs one chain and adds it to
-    /// both sides.
+    /// scratch, whether the track has two channels, and the detector scratch of the entry. A mono
+    /// track runs one chain and adds it to both sides.
     private struct Cascade {
         let coefficients: UnsafePointer<Double>
         let mask: UInt32
         let state: UnsafeMutablePointer<Double>
         let scratch: UnsafeMutablePointer<Double>
         let stereo: Bool
+        let detector: CompressorDetector.Scratch
+    }
+
+    /// True when both are nil, or both have the same box and hold lengths.
+    private static func sameLengths(_ one: CompressorDetector.Parameters?, _ other: CompressorDetector.Parameters?)
+        -> Bool
+    {
+        guard let one, let other else { return one == nil && other == nil }
+        return one.box == other.box && one.holdCount == other.holdCount
     }
 
     /// Adds one track. In a ramp, the applied gain moves one step per frame and ends at the target.
@@ -223,13 +250,65 @@ extension ListenRing {
             sides.copy(from: first, count: count, into: left, right)
             ListenEQ.run(
                 cascade.coefficients, mask: cascade.mask, state: cascade.state, left: left, right: right, frames: count)
-            for frame in 0..<count {
-                let gain = Double(track.pointee.gain.next())
-                let wet = Double(track.pointee.wet.next())
-                let matched = (left: left[frame], right: right?[frame] ?? left[frame])
-                sides.add(frame: first + frame, gain: gain, wet: wet, matched: matched)
+            if let compressor = track.pointee.compressor {
+                compress(track, sides, cascade.detector, compressor, left, right ?? left, from: first, count: count)
+            } else {
+                for frame in 0..<count {
+                    let gain = Double(track.pointee.gain.next())
+                    let wet = Double(track.pointee.wet.next())
+                    let matched = (left: left[frame], right: right?[frame] ?? left[frame])
+                    sides.add(frame: first + frame, gain: gain, wet: wet, matched: matched)
+                }
             }
             first += count
+        }
+    }
+
+    /// Adds one chunk of the section output `left` and `right` through the compressor (decision
+    /// 0084 D5). The first pass adds the power of each frame to the box sum of the ring and keeps
+    /// the box sum of each grid frame; the gain computer runs on the grid frames only; the second
+    /// pass multiplies each frame by its straight-line gain, then adds it to the ring as the wet
+    /// part of the crossfade with the dry input. The grid is on the frame count from the detector
+    /// start.
+    private static func compress(
+        _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ scratch: CompressorDetector.Scratch,
+        _ parameters: CompressorDetector.Parameters, _ left: UnsafePointer<Double>, _ right: UnsafePointer<Double>,
+        from first: Int, count: Int
+    ) {
+        let grid = CompressorDetector.grid
+        let start = track.pointee.detector.phase
+        var (sum, slot, phase, frames) = (track.pointee.detector.sum, track.pointee.slot, start, 0)
+        for frame in 0..<count {
+            let power = CompressorDetector.power(Float(left[frame]), Float(right[frame]))
+            sum += power - scratch.powers[slot]
+            scratch.powers[slot] = power
+            slot = slot + 1 == parameters.box ? 0 : slot + 1
+            if phase == 0 {
+                scratch.sums[frames] = sum
+                frames += 1
+            }
+            phase = phase + 1 == grid ? 0 : phase + 1
+        }
+        (track.pointee.detector.sum, track.pointee.detector.phase, track.pointee.slot) = (sum, phase, slot)
+        CompressorDetector.step(
+            scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector)
+        var (index, k) = (0, 0)
+        phase = start
+        while index < count {
+            if phase == 0 { k += 1 }
+            let span = min(grid - phase, count - index)
+            let (before, last) = (scratch.gains[k], scratch.gains[k + 1])
+            for t in 0..<span {
+                let line = Double(CompressorDetector.line(before, last, offset: phase + t))
+                let gain = Double(track.pointee.gain.next())
+                let wet = Double(track.pointee.wet.next())
+                let frame = index + t
+                sides.add(
+                    frame: first + frame, gain: gain, wet: wet, matched: (line * left[frame], line * right[frame]))
+            }
+            index += span
+            phase += span
+            if phase == grid { phase = 0 }
         }
     }
 

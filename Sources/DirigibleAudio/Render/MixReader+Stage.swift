@@ -71,7 +71,7 @@ final class TrackStage {
     }
 
     /// True when `track` has a match or an EQ that plays.
-    static func plays(_ track: Track) -> Bool { track.match?.plays ?? false || track.eq.plays }
+    static func plays(_ track: Track) -> Bool { (track.match?.plays ?? false) || track.eq.plays }
 
     /// Sets the kernels of `tracks` and designs each one that the caches do not hold. A track whose
     /// EQ makes no section plays only its match.

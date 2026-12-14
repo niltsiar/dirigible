@@ -1367,6 +1367,19 @@ expect allow "git commit -F .scratchpads/commit-msg.txt && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 || $ld"
 expect block "scripts/detach.sh l.log make build; $ld"
+# A scripts/detach.sh launch exits 0 at once, so no join waits for the job: a row after the launch,
+# or a commit after a detached make check, blocks with each join, && and || too. A row or a commit in
+# the quoted command of the job comes after its status, so it passes.
+for join in ' && ' ' || ' '; ' $'\n'; do
+  expect block "scripts/detach.sh l.log scripts/with-lock.sh make test-filter FILTER=X${join}.claude/skills/deliver/scripts/log-decision.sh r 4 a b c VERIFIED"
+  expect block "scripts/detach.sh l.log bash f.sh${join}$ld"
+  expect block "scripts/detach.sh l.log scripts/with-lock.sh make check${join}git commit -F .scratchpads/commit-msg.txt"
+done
+expect block 'scripts/detach.sh l.log scripts/with-lock.sh make check && git commit -F msg'
+expect_message 'after a scripts/detach.sh launch' "scripts/detach.sh l.log bash f.sh && $ld"
+expect_message 'after a detached make check' 'scripts/detach.sh l.log scripts/with-lock.sh make check && git -C /x/wt commit -F .scratchpads/commit-msg.txt'
+expect allow "scripts/detach.sh l.log bash -c 'scripts/with-lock.sh make test-filter FILTER=X && $ld'"
+expect allow "scripts/detach.sh l.log bash -c 'scripts/with-lock.sh make check && git commit -F .scratchpads/commit-msg.txt'"
 expect allow "$ld"
 # A background job: the row comes before make ends. A redirect with & is not a background job.
 expect block "make test > log 2>&1 & $ld"

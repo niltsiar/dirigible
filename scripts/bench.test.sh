@@ -370,6 +370,11 @@ done
 env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > "$tmp/out" 2>&1
 code=$?
 [[ $code -eq 75 && "$(cat "$tmp/out")" == *'bench: cold build:'* ]] || fail "cold, bare with no WITH_LOCK_MAX_WAIT: exit $code: $(cat "$tmp/out")"
+# The refusal on stderr hands the bench to the lead, who runs it detached.
+env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" "$root/scripts/bench.sh" X > /dev/null 2> "$tmp/err"
+code=$?
+[[ $code -eq 75 && "$(cat "$tmp/err")" == *'the lead runs it detached'* ]] ||
+    fail "cold, bare: the refusal names the detached lead step: exit $code: $(cat "$tmp/err")"
 (cd "$root" && env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" scripts/with-lock.sh make bench FILTER=X) > "$tmp/out" 2>&1
 code=$?
 [[ $code -eq 2 && "$(cat "$tmp/out")" == *'Error 75'* && "$(cat "$tmp/out")" == *'do not run it again: hand it to the lead'* ]] ||

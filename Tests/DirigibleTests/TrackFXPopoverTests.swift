@@ -226,30 +226,6 @@ import Testing
         #expect(english(.inspectorEffects) == "Effects" && FXState.on.value(text: english) == "On")
     }
 
-    /// Runs 20 layout passes of the window, each followed by a main-actor turn, so SwiftUI ends a
-    /// focus move. A pass is no wall-clock wait.
-    func settle(_ window: NSWindow) async {
-        for _ in 0..<20 {
-            window.contentView?.layoutSubtreeIfNeeded()
-            await Task.yield()
-        }
-    }
-
-    /// Gives `field` the focus as a click does, so SwiftUI sets the focus state before the first key.
-    /// All windows of the test process share one SwiftUI field editor, and a field of a parallel
-    /// suite can take it during the settle: then `field` takes the focus again.
-    func focus(_ field: NSTextField, in panel: NSWindow) async throws -> NSTextView {
-        var attempts = 0
-        repeat {
-            try #require(panel.makeFirstResponder(field))
-            await settle(panel)
-            attempts += 1
-        } while panel.firstResponder !== field.currentEditor() && attempts < 10
-        let editor = try #require(field.currentEditor() as? NSTextView, "the field has the focus")
-        try #require(panel.firstResponder === editor, "the field has the focus")
-        return editor
-    }
-
     static func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
 
     /// Esc closes the popover from its own window, and from the window of the `FX` button while the
@@ -298,7 +274,7 @@ import Testing
         let (panel, lowCut) = try await details(model, field: "80")
         let session = NSWindow(contentRect: panel.frame, styleMask: [.titled], backing: .buffered, defer: false)
         func type(_ text: String) async throws -> NSTextView {
-            let editor = try await focus(lowCut, in: panel)
+            let editor = try await focus(lowCut, in: panel, model)
             editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
             return editor
         }
@@ -341,17 +317,11 @@ import Testing
         var beeps = 0
         model.beep = { beeps += 1 }
         let (panel, midHertz) = try await details(model, field: "3000")
-        // A field of a parallel suite can take the field editor before SwiftUI sees the Tab: run again.
         func typeAndTab(_ text: String) async throws {
-            var attempts = 0
-            repeat {
-                beeps = 0
-                let editor = try await focus(midHertz, in: panel)
-                editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-                editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
-                await settle(panel)
-                attempts += 1
-            } while !(panel.firstResponder is NSTextView) && attempts < 10
+            let editor = try await focus(midHertz, in: panel, model)
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+            await settle(panel)
         }
         let revision = studio.sessionRevision
 

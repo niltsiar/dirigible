@@ -21,6 +21,36 @@ extension TrackFXPopoverTests {
         return (panel, try #require(Self.field(digits, in: panel)))
     }
 
+    /// Runs 20 layout passes of the window, each followed by a main-actor turn, so SwiftUI ends a
+    /// focus move. A pass is no wall-clock wait.
+    func settle(_ window: NSWindow) async {
+        for _ in 0..<20 {
+            window.contentView?.layoutSubtreeIfNeeded()
+            await Task.yield()
+        }
+    }
+
+    /// Gives `field` the focus as a click does, so SwiftUI sets the focus state before the first key.
+    /// All windows of the test process share one SwiftUI field editor, and a field of a parallel
+    /// suite can take it at any main-actor turn. So the wait takes the focus again at each poll, and
+    /// ends when the panel has the editor and SwiftUI has the focus state (the draft exists). No
+    /// await comes between the return and the keys of the caller.
+    func focus(_ field: NSTextField, in panel: NSWindow, _ model: SessionWindow) async throws -> NSTextView {
+        try #require(panel.makeFirstResponder(field))
+        await settle(panel)
+        await until("the panel keeps the focus") {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            guard let editor = field.currentEditor(), panel.firstResponder === editor else {
+                panel.makeFirstResponder(field)
+                return false
+            }
+            return model.detailsDrafts["t1"] != nil
+        }
+        let editor = try #require(field.currentEditor() as? NSTextView, "the field has the focus")
+        try #require(panel.firstResponder === editor, "the field has the focus")
+        return editor
+    }
+
     static func field(_ digits: String, in panel: NSWindow) -> NSTextField? {
         views(panel.contentView ?? NSView()).compactMap { $0 as? NSTextField }
             .first { $0.isEditable && $0.stringValue.filter(\.isNumber) == digits }
@@ -36,7 +66,7 @@ extension TrackFXPopoverTests {
         let (panel, lowCut) = try await details(model, field: "80")
         let revision = studio.sessionRevision
         func typeAndLeave(_ text: String) async throws {
-            let editor = try await focus(lowCut, in: panel)
+            let editor = try await focus(lowCut, in: panel, model)
             editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
             panel.makeFirstResponder(nil)
             await settle(panel)
@@ -62,7 +92,7 @@ extension TrackFXPopoverTests {
         let (panel, lowCut) = try await details(model, field: "80")
         let midHertz = try #require(Self.field("3000", in: panel))
         let revision = studio.sessionRevision
-        let editor = try await focus(lowCut, in: panel)
+        let editor = try await focus(lowCut, in: panel, model)
         editor.insertText("150", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         let escape = key(.keyDown, "\u{1b}", code: 53, in: panel)
         let left = FXPopoverAnchorView.panelKey(
@@ -70,12 +100,56 @@ extension TrackFXPopoverTests {
         await settle(panel)
         #expect(left == nil && lowCut.stringValue.filter(\.isNumber) == "80", "Esc shows the old value")
 
-        _ = try await focus(midHertz, in: panel)
+        _ = try await focus(midHertz, in: panel, model)
         panel.makeFirstResponder(nil)
         await settle(panel)
         let kept = try eq(studio).highPass?.hertz
         #expect(kept == 80 && studio.sessionRevision == revision, "no edit after Esc")
         #expect(lowCut.stringValue.filter(\.isNumber) == "80", "the field shows 80 Hz")
+        await model.close()
+    }
+
+    /// A field of a parallel suite takes the one field editor of the test process each time the panel
+    /// gets it. The typed value and the preset after it still make two edits: the focus helper takes
+    /// the focus again, as long as it needs.
+    @Test func aTypedValueStaysWhenAnotherWindowTakesTheFieldEditor() async throws {
+        let (model, studio) = try await model()
+        let (panel, midHertz) = try await details(model, field: "3000")
+        let other = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 80), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        other.contentView = NSHostingView(rootView: OtherWindowField())
+        var found: NSTextField?
+        await until("the field of the other window shows") {
+            other.contentView?.layoutSubtreeIfNeeded()
+            found = other.contentView.flatMap(firstEditableField)
+            return found != nil
+        }
+        let thiefField = try #require(found)
+        let thefts = Thefts()
+        let observation = panel.observe(\.firstResponder, options: [.new]) { panel, _ in
+            MainActor.assumeIsolated {
+                guard (panel.firstResponder as? NSTextView)?.isFieldEditor == true, thefts.started < 10 else { return }
+                thefts.started += 1
+                Task { @MainActor in
+                    if other.makeFirstResponder(thiefField) { thefts.taken += 1 }
+                }
+            }
+        }
+        defer {
+            observation.invalidate()
+            other.makeFirstResponder(nil)
+        }
+        let revision = studio.sessionRevision
+        try await type("3300", in: midHertz, panel, model)
+
+        model.applyEQPreset(.warm, track: "t1")
+        await settle(panel)
+        #expect(thefts.taken == 10, "the other window took the field editor 10 times")
+        #expect(!(panel.firstResponder is NSText), "the field edit ends")
+        #expect(try eq(studio) == TrackEQ.Preset.warm.eq && studio.sessionRevision == revision + 2, "two edits")
+        try studio.undo()
+        #expect(try eq(studio).mid.hertz == 3300, "the typed value is the step before")
         await model.close()
     }
 }
@@ -94,4 +168,17 @@ private struct LiveEQDetails: View {
             }
         }
     }
+}
+
+/// The count of takes of the other window in `aTypedValueStaysWhenAnotherWindowTakesTheFieldEditor`.
+@MainActor private final class Thefts {
+    var started = 0
+    var taken = 0
+}
+
+/// A SwiftUI text field of a window of another suite.
+private struct OtherWindowField: View {
+    @State private var text = "other"
+
+    var body: some View { TextField(text: $text) { Text(verbatim: "other") }.frame(width: 100) }
 }

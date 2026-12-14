@@ -36,10 +36,7 @@ extension ClipCommand {
         var to: Int?
 
         func work() throws(ValidationError) -> RideWork {
-            switch RideWork.parse(clips: clips, clear: clear, from: from, to: to) {
-            case .success(let work): return work
-            case .failure(let error): throw ValidationError(error.message)
-            }
+            try parsedWork(RideWork.parse(clips: clips, clear: clear, from: from, to: to))
         }
 
         func validate() throws { _ = try work() }

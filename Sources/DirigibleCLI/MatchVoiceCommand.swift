@@ -46,13 +46,10 @@ extension TrackCommand {
                 guard let word = MatchWork.bypass(word: bypass) else { throw ValidationError("--bypass is on or off.") }
                 bypassed = word
             }
-            switch MatchWork.parse(
-                tracks: tracks, reference: reference, from: from, to: to, amount: amount, bypass: bypassed,
-                remove: remove)
-            {
-            case .success(let work): return work
-            case .failure(let error): throw ValidationError(error.message)
-            }
+            return try parsedWork(
+                MatchWork.parse(
+                    tracks: tracks, reference: reference, from: from, to: to, amount: amount, bypass: bypassed,
+                    remove: remove))
         }
 
         func validate() throws { _ = try work() }

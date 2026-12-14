@@ -325,17 +325,11 @@ actor EffectPreview {
     _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?, kept: RepairMeasure?,
     addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>, number: Int
 ) async -> Result<PreviewAudio, ClipRenderError> {
-    await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
-            dispatchPrecondition(condition: .notOnQueue(.main))
-            do throws(ClipRenderError) {
-                let audio = try renderPreview(
-                    window, of: session, in: package, readFault: readFault, kept: kept, addedStage: addedStage?(),
-                    isCancelled: { latest.withLock { $0 } != number })
-                continuation.resume(returning: .success(audio))
-            } catch {
-                continuation.resume(returning: .failure(error))
-            }
+    await onJobThread(qos: .userInitiated) {
+        Result { () throws(ClipRenderError) in
+            try renderPreview(
+                window, of: session, in: package, readFault: readFault, kept: kept, addedStage: addedStage?(),
+                isCancelled: { latest.withLock { $0 } != number })
         }
     }
 }

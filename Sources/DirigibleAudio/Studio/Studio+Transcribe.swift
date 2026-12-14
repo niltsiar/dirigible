@@ -167,7 +167,9 @@ extension Studio {
         defer { endRead(run) }
         let stopped: @Sendable () -> Bool = { run.cancelled.withLock { $0 } }
         let result = await withTaskCancellationHandler {
-            await onJobThread { Result { () throws(ModelFileCheckError) in try body(environment, stopped) } }
+            await onJobThread(qos: .userInitiated) {
+                Result { () throws(ModelFileCheckError) in try body(environment, stopped) }
+            }
         } onCancel: {
             run.cancel()
         }

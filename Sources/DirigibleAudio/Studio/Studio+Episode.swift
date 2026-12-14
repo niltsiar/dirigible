@@ -54,7 +54,5 @@ extension Studio {
         do throws(SessionError) { try apply(&session, name) } catch { return .failure(.session(error)) }
         return .success((session, ()))
     }
-    return await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async { continuation.resume(returning: run()) }
-    }
+    return await onJobThread(qos: .utility, run)
 }

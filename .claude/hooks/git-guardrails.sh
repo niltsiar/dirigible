@@ -273,6 +273,7 @@ drop_safe_joins() {
 
 # A commit in the same command as a make check must run only when the check passed, so only
 # && may join them. After `;`, `||`, a pipe, a background `&`, or a new line, a red check still commits.
+# After a scripts/detach.sh launch of the check, no join is safe (the detach chain rule below).
 # The text read keeps the body of an interpreter heredoc only when it names a process call.
 if [[ "$chained_data" =~ make\ check(.*)git\ commit ]]; then
   drop_safe_joins "${BASH_REMATCH[1]}"
@@ -877,6 +878,25 @@ if [[ "$chained_data" =~ $log_row_re ]]; then
     drop_safe_joins "${middle//||/}"
     if [[ "$stripped" =~ [\;\|\&]|$'\n' ]]; then
       block "logs a decisions.tsv row after git commit, make, or swift joined by ;, a new line, a pipe, or & (the row can come before the status). Run log-decision.sh in its own command after you read the status"
+    fi
+  fi
+fi
+
+# A scripts/detach.sh launch exits 0 at once, so no join after it waits for the job: a log-decision.sh
+# row after the launch, or a git commit after a detached make check, comes before the status of the
+# job with each join, && and || too. The match is read again on the text of mask_quoted_data, so a
+# row or a commit in the quoted command of the job passes.
+if [[ "$chained_data" == *detach.sh* ]]; then
+  detach_launch="$start[^[:space:]]*detach\.sh[[:space:]]"
+  detach_row_re="$detach_launch.*$start[^[:space:]]*log-decision\.sh"
+  detach_commit_re="$detach_launch[^;&|"$'\n'"]*make check.*${start}git commit"
+  if [[ "$chained_data" =~ $detach_row_re || "$chained_data" =~ $detach_commit_re ]]; then
+    detach_masked="$(mask_quoted_data <<< "$chained_data")" || exit 2
+    if [[ "$detach_masked" =~ $detach_row_re ]]; then
+      block "logs a decisions.tsv row after a scripts/detach.sh launch (the launch exits 0 at once, so the row comes before the status of the job)" "Run log-decision.sh in its own command after the wait line of the launch prints the exit status."
+    fi
+    if [[ "$detach_masked" =~ $detach_commit_re ]]; then
+      block "runs git commit after a detached make check (the launch exits 0 at once, so a red check still commits)" "Run git commit in its own command after the wait line of the launch prints exit 0."
     fi
   fi
 fi

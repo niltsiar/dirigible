@@ -162,6 +162,7 @@ HOOK_TESTS = \
 	scripts/test-stress.test.sh \
 	scripts/flake-stats.test.sh \
 	scripts/fetch-whisper-test-model.test.sh \
+	scripts/detach.test.sh \
 	scripts/test-hooks.test.sh
 
 test-hooks:

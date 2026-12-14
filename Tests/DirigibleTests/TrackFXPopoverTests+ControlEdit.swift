@@ -9,8 +9,8 @@ import Testing
 /// is its own edit first, the field edit ends, and then the control edit wins. Esc drops the value.
 extension TrackFXPopoverTests {
     /// Types `text` in `field` and keeps the field edit open, as before a click on a control.
-    func type(_ text: String, in field: NSTextField, _ panel: NSWindow) async throws {
-        let editor = try await focus(field, in: panel)
+    func type(_ text: String, in field: NSTextField, _ panel: NSWindow, _ model: SessionWindow) async throws {
+        let editor = try await focus(field, in: panel, model)
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         await settle(panel)
     }
@@ -22,7 +22,7 @@ extension TrackFXPopoverTests {
         let (panel, midHertz) = try await details(model, field: "3000")
         let gain = try #require(TrackEQ.Gain(tenths: 50))
         let revision = studio.sessionRevision
-        try await type("3300", in: midHertz, panel)
+        try await type("3300", in: midHertz, panel, model)
 
         model.endDetailsEdit("t1")
         model.commitEQ(try eq(studio).setting(gain, of: .mid), track: "t1")
@@ -43,7 +43,7 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let (panel, midHertz) = try await details(model, field: "3000")
         let revision = studio.sessionRevision
-        try await type("3300", in: midHertz, panel)
+        try await type("3300", in: midHertz, panel, model)
 
         model.applyEQPreset(.warm, track: "t1")
         await settle(panel)
@@ -60,7 +60,7 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let (panel, lowCut) = try await details(model, field: "80")
         let revision = studio.sessionRevision
-        try await type("150", in: lowCut, panel)
+        try await type("150", in: lowCut, panel, model)
 
         model.setHighPass(false, track: "t1")
         await settle(panel)
@@ -85,7 +85,7 @@ extension TrackFXPopoverTests {
         for (control, hertz, bypass) in bypasses {
             model.setEQBypassed(false, track: "t1")
             let revision = studio.sessionRevision
-            try await type(String(hertz), in: midHertz, panel)
+            try await type(String(hertz), in: midHertz, panel, model)
 
             bypass()
             await settle(panel)
@@ -105,7 +105,7 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let (panel, lowCut) = try await details(model, field: "80")
         let revision = studio.sessionRevision
-        try await type("150", in: lowCut, panel)
+        try await type("150", in: lowCut, panel, model)
 
         panel.contentView = NSView()
         await settle(panel)
@@ -122,7 +122,7 @@ extension TrackFXPopoverTests {
         let (panel, lowCut) = try await details(model, field: "80")
         let gain = try #require(TrackEQ.Gain(tenths: 50))
         let revision = studio.sessionRevision
-        try await type("150", in: lowCut, panel)
+        try await type("150", in: lowCut, panel, model)
         let escape = key(.keyDown, "\u{1b}", code: 53, in: panel)
         _ = FXPopoverAnchorView.panelKey(
             escape, in: panel, attachedTo: nil, play: {}, close: {}, dropDraft: { model.dropDetailsEdit("t1") })

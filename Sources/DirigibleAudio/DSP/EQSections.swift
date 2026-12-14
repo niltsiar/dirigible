@@ -132,7 +132,7 @@ public enum TrackCurve {
     /// its amount when the track has a match that is not bypassed.
     public static func decibels(of track: Track, at frequencies: [Double], sampleRate: Int) -> [Double] {
         let sections = EQSections(track.eq, sampleRate: sampleRate)
-        let match = track.match.flatMap { $0.isBypassed ? nil : $0.gains(at: $0.amount) }
+        let match = track.match?.playedGains
         return frequencies.map { frequency in
             let eq = sections.response(at: frequency)
             guard let match else { return eq }

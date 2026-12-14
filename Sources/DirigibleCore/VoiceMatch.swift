@@ -60,6 +60,12 @@ public struct VoiceMatch: Hashable, Sendable {
         return copy
     }
 
+    /// True when the match is not bypassed: the rule of the mix, the monitor, and the track curve.
+    public var plays: Bool { !isBypassed }
+
+    /// The band gains that the match stage plays: the gains at the amount, or nil when bypassed.
+    public var playedGains: ThirdOctave.Gains? { plays ? gains(at: amount) : nil }
+
     /// The band gains of the stage: the curve times the amount, less the offset that keeps the
     /// K-weighted power of the target bands. The offset keeps on and off at one loudness, not one
     /// peak, so the largest gain can be over the boost cap (C25).

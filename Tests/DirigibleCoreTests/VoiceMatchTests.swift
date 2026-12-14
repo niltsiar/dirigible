@@ -129,4 +129,15 @@ struct VoiceMatchTests {
         #expect(noCut.boost == 0.1 && noCut.cut == 0 && noCut.cut.sign == .plus, "\(noCut)")
         #expect(tinyCut.boost == 0 && tinyCut.cut == 0 && tinyCut.cut.sign == .plus, "\(tinyCut)")
     }
+
+    /// A match plays the gains at its amount; the same match bypassed plays nothing.
+    @Test func playedGainsAreTheGainsAtTheAmountUnlessBypassed() throws {
+        let curve = Self.curve([4: 8.4, 18: -6.2])
+        let match = try Self.match(curve, target: Self.curve([4: 1]), amount: 60)
+        #expect(match.plays, "not bypassed")
+        #expect(match.playedGains == match.gains(at: match.amount), "not bypassed")
+        let bypassed = try Self.match(curve, target: Self.curve([4: 1]), amount: 60, bypassed: true)
+        #expect(!bypassed.plays, "bypassed")
+        #expect(bypassed.playedGains == nil, "bypassed")
+    }
 }

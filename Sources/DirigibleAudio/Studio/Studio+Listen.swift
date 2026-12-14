@@ -69,8 +69,8 @@ extension Studio {
         for id in listenRequest {
             guard let track = session.track(id), case .device(let uid, let channels) = track.route else { continue }
             let gain = heard.contains(id) ? Float(pow(10, min(track.gain.dB, Gain.levelLimit) / 20)) : 0
-            let match = track.match.flatMap { $0.isBypassed ? nil : $0.gains(at: $0.amount) }
-            let eq = track.eq.isBypassed || track.eq == .flat ? nil : track.eq
+            let match = track.match?.playedGains
+            let eq = track.eq.plays ? track.eq : nil
             plan[uid, default: []].append(ListenTrack(id: id, channels: channels, gain: gain, match: match, eq: eq))
         }
         return plan

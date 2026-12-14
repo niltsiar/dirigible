@@ -57,7 +57,5 @@ extension Studio {
             return .failure(.sessionImport(error, source: name))
         }
     }
-    return await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async { continuation.resume(returning: run()) }
-    }
+    return await onJobThread(qos: .utility, run)
 }

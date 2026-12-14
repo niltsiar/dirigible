@@ -152,7 +152,7 @@ extension PassedModelFile {
         }
     case .file(let url, let record):
         await announce(.check)
-        let result = await onJobThread {
+        let result = await onJobThread(qos: .userInitiated) {
             Result { () throws(ModelFileCheckError) in
                 try environment.checkModelFile(url, record, stopped)
             }
@@ -173,7 +173,7 @@ extension PassedModelFile {
         await environment.modelFileCheckDone()
     }
     let (job, file) = (language, passed)
-    return await onJobThread { () -> Result<(TranscribedWords, PassedModelFile?)?, StudioError> in
+    return await onJobThread(qos: .userInitiated) { () -> Result<(TranscribedWords, PassedModelFile?)?, StudioError> in
         guard !stopped() else { return .success(nil) }
         let package: URL
         do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }
@@ -197,7 +197,7 @@ private func catalogModel(
 ) async -> Result<CheckedModel?, TranscribeError> {
     let store = environment.modelStore
     let file = store.folder.appending(path: model.fileName)
-    let check = { await onJobThread { environment.checkModel(model, store.folder) } }
+    let check = { await onJobThread(qos: .userInitiated) { environment.checkModel(model, store.folder) } }
     var checked: CheckedModel?
     do {
         if FileManager.default.fileExists(atPath: file.path) { checked = await check() }
@@ -214,17 +214,6 @@ private func catalogModel(
     }
     guard let checked else { return .failure(.modelChecksum) }
     return .success(checked)
-}
-
-/// `body` on a `.userInitiated` GCD thread: the model hash and the engine block for seconds, so
-/// they stay off the cooperative pool.
-func onJobThread<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
-    await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
-            dispatchPrecondition(condition: .notOnQueue(.main))
-            continuation.resume(returning: body())
-        }
-    }
 }
 
 /// The error of the model download step of a job in `folder`: a `URLError` is the network, a

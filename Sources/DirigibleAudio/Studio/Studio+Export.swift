@@ -318,16 +318,12 @@ extension Studio {
         _ session: Session, in range: Range<Frames>, to url: URL, form: ChaptersForm, replacingImages: Bool
     ) async throws(ExportError) {
         let lock = lock
-        let result = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(
-                    returning: Result { () throws(ExportError) in
-                        let package: URL
-                        do { package = try lock.package() } catch { throw .packageUnavailable }
-                        try writeChapters(
-                            session, in: range, to: url, form: form, replacingImages: replacingImages,
-                            package: package)
-                    })
+        let result = await onJobThread(qos: .utility) {
+            Result { () throws(ExportError) in
+                let package: URL
+                do { package = try lock.package() } catch { throw .packageUnavailable }
+                try writeChapters(
+                    session, in: range, to: url, form: form, replacingImages: replacingImages, package: package)
             }
         }
         try result.get()

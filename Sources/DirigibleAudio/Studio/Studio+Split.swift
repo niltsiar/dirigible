@@ -76,7 +76,5 @@ private func derivations(of parts: [SplitPart], before: Session, after: Session)
             return .failure(.split(error))
         }
     }
-    return await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async { continuation.resume(returning: run()) }
-    }
+    return await onJobThread(qos: .utility, run)
 }

@@ -141,6 +141,7 @@ struct SessionEQFileTests {
             (mid, #"mid="peak 3000 2.0 1.40""#, mid, invalid("mid")),
             (mid, #"mid="3000.5 2.0 1.40""#, #"mid="3001 2.0 1.40""#, invalid("mid")),
             (mid, #"mid="3e3 2.0 1.40""#, mid, invalid("mid")),
+            (mid, #"mid="+3000 2.0 1.40""#, mid, invalid("mid")),
             (mid, #"mid="249 2.0 1.40""#, #"mid="250 2.0 1.40""#, invalid("mid")),
             (mid, #"mid="8001 2.0 1.40""#, #"mid="8000 2.0 1.40""#, invalid("mid")),
             (low, #"low="shelf 59 -3.0""#, #"low="shelf 60 -3.0""#, invalid("low")),
@@ -159,6 +160,7 @@ struct SessionEQFileTests {
             (pass, #"highPass="80.5""#, #"highPass="81""#, invalid("highPass")),
             (pass, #"highPass="39""#, #"highPass="40""#, invalid("highPass")),
             (pass, #"highPass="401""#, #"highPass="400""#, invalid("highPass")),
+            (pass, #"highPass="+80""#, pass, invalid("highPass")),
             (pass, #"highPass="off""#, "", invalid("highPass")),
             (pass, #"bypassed="yes""#, #"bypassed="false""#, invalid("bypassed")),
         ]

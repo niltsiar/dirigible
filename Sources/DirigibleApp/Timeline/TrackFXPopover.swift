@@ -248,7 +248,7 @@ struct EQSection: View {
 
     private var playing: Binding<Bool> {
         Binding(
-            get: { track.eq != .flat && !track.eq.isBypassed },
+            get: { track.eq.plays },
             set: { model.setEQBypassed(!$0, track: track.id) })
     }
 

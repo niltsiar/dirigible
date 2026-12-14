@@ -109,6 +109,10 @@ public struct TrackEQ: Hashable, Sendable {
     /// The EQ of a new track: no high-pass, and each band at 0 dB, so it plays as no EQ.
     public static let flat = try! TrackEQ(highPass: nil, low: flatLow, mid: flatMid, high: flatHigh)
 
+    /// True when the EQ is not flat and not bypassed. `EQSections` still decides which bands make a
+    /// section, so an EQ that plays can make no section.
+    public var plays: Bool { !isBypassed && self != .flat }
+
     /// The presets of the app and the CLI. A preset sets values; the session stores no preset name.
     public enum Preset: String, CaseIterable, Sendable {
         case flat, voice, phone, warm

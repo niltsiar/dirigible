@@ -70,12 +70,8 @@ final class TrackStage {
         equalized.deallocate()
     }
 
-    /// True when `track` has a match that is not bypassed, or an EQ that is not flat or bypassed.
-    static func plays(_ track: Track) -> Bool {
-        (track.match.map { !$0.isBypassed } ?? false) || equalizes(track)
-    }
-
-    private static func equalizes(_ track: Track) -> Bool { !track.eq.isBypassed && track.eq != .flat }
+    /// True when `track` has a match or an EQ that plays.
+    static func plays(_ track: Track) -> Bool { track.match?.plays ?? false || track.eq.plays }
 
     /// Sets the kernels of `tracks` and designs each one that the caches do not hold. A track whose
     /// EQ makes no section plays only its match.
@@ -83,12 +79,11 @@ final class TrackStage {
         kernels.removeAll(keepingCapacity: true)
         for track in tracks {
             var match: MatchFilter.Kernel?
-            if let voice = track.match, !voice.isBypassed {
-                let gains = voice.gains(at: voice.amount)
+            if let gains = track.match?.playedGains {
                 match = cached(gains, in: &matchDesigns[track.id, default: []]) { filter.kernel(gains) }
             }
             let eq =
-                Self.equalizes(track)
+                track.eq.plays
                 ? cached(track.eq, in: &eqDesigns[track.id, default: []]) { eqKernel(track.eq) } : nil
             switch (match, eq) {
             case (let match?, let eq?): kernels[track.id] = .matchAndEQ(match: match, eq: eq)

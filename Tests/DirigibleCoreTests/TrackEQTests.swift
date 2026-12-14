@@ -121,4 +121,14 @@ struct TrackEQTests {
             #expect(preset.eq == values[preset], "\(preset)")
         }
     }
+
+    /// The EQ plays unless it is flat or bypassed.
+    @Test func playsOnlyWhenNotFlatAndNotBypassed() throws {
+        let voice = TrackEQ.Preset.voice.eq
+        let bypassed = try TrackEQ(
+            highPass: voice.highPass, low: voice.low, mid: voice.mid, high: voice.high, isBypassed: true)
+        #expect(!TrackEQ.flat.plays, "flat")
+        #expect(voice.plays, "voice")
+        #expect(!bypassed.plays, "voice bypassed")
+    }
 }

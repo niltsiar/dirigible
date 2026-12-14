@@ -35,7 +35,8 @@ struct CompressorDetector {
     struct Scratch {
         let boxLimit: Int
         let holdLimit: Int
-        /// The powers of the last box frames, then the powers of a block.
+        /// The powers of the last box frames, then the powers of a block. The record monitor keeps
+        /// only the last box frames, as a ring (decision 0084 D5).
         let powers: UnsafeMutablePointer<Int64>
         let sums: UnsafeMutablePointer<Int64>
         /// The reductions of the last hold - 1 grid frames, then the reductions of a block.
@@ -98,9 +99,14 @@ struct CompressorDetector {
     /// offset of the next frame after its grid frame.
     mutating func reset(phase: Int) {
         precondition((0..<Self.grid).contains(phase), "A grid phase is from 0 to G - 1")
-        scratch.powers.update(repeating: 0, count: parameters.box)
-        scratch.reductions.update(repeating: 0, count: parameters.holdCount - 1)
-        state = State(phase: phase, previousGain: parameters.unity, gain: parameters.unity)
+        state = Self.start(parameters, scratch, phase: phase)
+    }
+
+    /// Sets the box and the hold history of `s` to zero, and gives the zero state.
+    static func start(_ p: Parameters, _ s: Scratch, phase: Int = 0) -> State {
+        s.powers.update(repeating: 0, count: p.box)
+        s.reductions.update(repeating: 0, count: p.holdCount - 1)
+        return State(phase: phase, previousGain: p.unity, gain: p.unity)
     }
 
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each
@@ -130,16 +136,41 @@ struct CompressorDetector {
         state.sum = sum
         memmove(s.powers, s.powers + count, p.box * MemoryLayout<Int64>.stride)
 
-        // The grid frames of the block, and the reduction of each.
+        // The grid frames of the block.
         let start = state.phase
         let first = (grid - start) % grid
         let frames = first < count ? (count - 1 - first) / grid + 1 : 0
+        Self.step(s.sums + first, stride: grid, frames: frames, all: gains != nil, p, s, &state)
+        state.phase = (start + count) % grid
+        guard let gains else { return }
+
+        // The straight line from the gain of the grid frame before to the gain of the last one.
+        var (index, k, phase) = (0, 0, start)
+        while index < count {
+            if phase == 0 { k += 1 }
+            let span = min(grid - phase, count - index)
+            let (before, last) = (s.gains[k], s.gains[k + 1])
+            for t in 0..<span { gains[index + t] = Self.line(before, last, offset: phase + t) }
+            index += span
+            phase += span
+            if phase == grid { phase = 0 }
+        }
+    }
+
+    /// The gain computer on `frames` grid frames whose box sums are `sums[0]`, `sums[stride]`, and
+    /// on: the reduction, the hold, and the release of each, into `state.level`, and the gain of
+    /// each into `s.gains` from index 2, after the two gains of `state`. With `all` false, only the
+    /// last two gains, for the next block.
+    static func step(
+        _ sums: UnsafePointer<Int64>, stride: Int, frames: Int, all: Bool, _ p: Parameters, _ s: Scratch,
+        _ state: inout State
+    ) {
         let keep = p.holdCount - 1
         let current = s.reductions + keep
         var logged = 0
         for k in 0..<frames {
             current[k] = 0
-            let boxSum = s.sums[first + k * grid]
+            let boxSum = sums[k * stride]
             guard boxSum >= p.kneeSum else { continue }
             s.picked[logged] = Int32(k)
             s.work[logged] = Float(Double(boxSum) * p.sumScale)
@@ -148,7 +179,7 @@ struct CompressorDetector {
         if logged > 0 {
             var length = Int32(logged)
             vvlog10f(s.result, s.work, &length)
-            for m in 0..<logged { current[Int(s.picked[m])] = Self.reduction(10 * s.result[m] - p.threshold, p) }
+            for m in 0..<logged { current[Int(s.picked[m])] = reduction(10 * s.result[m] - p.threshold, p) }
         }
         if frames > 0 {
             vDSP_vswmax(s.reductions, 1, s.held, 1, vDSP_Length(frames), vDSP_Length(p.holdCount))
@@ -162,36 +193,22 @@ struct CompressorDetector {
             s.levels[k] = level
         }
         state.level = level
-
-        // The gains of the grid frames after the two of the state; with no gain pointer, only the
-        // last two, for the next block.
         s.gains[0] = state.previousGain
         s.gains[1] = state.gain
-        gridGains(from: gains == nil ? max(0, frames - 2) : 0, to: frames)
+        gridGains(from: all ? 0 : max(0, frames - 2), to: frames, p, s)
         (state.previousGain, state.gain) = (s.gains[frames], s.gains[frames + 1])
-        state.phase = (start + count) % grid
-        guard let gains else { return }
-
-        // The straight line from the gain of the grid frame before to the gain of the last one.
-        var (index, k, phase) = (0, 0, start)
-        while index < count {
-            if phase == 0 { k += 1 }
-            let span = min(grid - phase, count - index)
-            let (before, last) = (s.gains[k], s.gains[k + 1])
-            for t in 0..<span {
-                let j = Float(phase + t)
-                gains[index + t] = before * ((Float(grid) - 1 - j) / Float(grid)) + last * ((j + 1) / Float(grid))
-            }
-            index += span
-            phase += span
-            if phase == grid { phase = 0 }
-        }
     }
 
-    /// The gains of the grid frames `lower..<upper` of the block into `scratch.gains` from index 2:
-    /// the makeup gain at e = 0, else `vvexpf` of (makeup - e) ln(10) / 20.
-    private func gridGains(from lower: Int, to upper: Int) {
-        let (p, s) = (parameters, scratch)
+    /// The gain at `offset` frames after a grid frame: the straight line from `before`, the gain of
+    /// the grid frame before, to `last`, the gain of the last grid frame.
+    @inline(__always) static func line(_ before: Float, _ last: Float, offset: Int) -> Float {
+        let j = Float(offset)
+        return before * ((Float(grid) - 1 - j) / Float(grid)) + last * ((j + 1) / Float(grid))
+    }
+
+    /// The gains of the grid frames `lower..<upper` of the block into `s.gains` from index 2: the
+    /// makeup gain at e = 0, else `vvexpf` of (makeup - e) ln(10) / 20.
+    private static func gridGains(from lower: Int, to upper: Int, _ p: Parameters, _ s: Scratch) {
         var count = 0
         for k in lower..<upper {
             if s.levels[k] == 0 {
@@ -210,7 +227,7 @@ struct CompressorDetector {
 
     /// The power of a linked stereo frame in fixed point: a non-finite sample counts as 0, and a
     /// sample over 8.0 as 8.0, so the conversion to Int64 never traps.
-    @inline(__always) private static func power(_ left: Float, _ right: Float) -> Int64 {
+    @inline(__always) static func power(_ left: Float, _ right: Float) -> Int64 {
         let l = Double(left.isFinite ? min(abs(left), 8) : 0)
         let r = Double(right.isFinite ? min(abs(right), 8) : 0)
         return Int64((l * l + r * r) * 0.5 * fixedOne)

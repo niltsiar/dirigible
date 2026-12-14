@@ -31,8 +31,9 @@ func sectionsRun(_ sections: [[Double]], _ samples: [Float]) -> [Double] {
 }
 
 /// C11 b of run track-eq (decision 0083 D5): the record monitor plays the EQ of a track with the
-/// phase of the track stage, and each track plays its own sections. The ring runs at 48 kHz, and
-/// each track fades in over 240 frames.
+/// phase of the track stage, and each track plays its own sections. C7 b and f of run
+/// track-compressor (decision 0084 D5): it plays the compressor of the stage. The ring runs at
+/// 48 kHz, and each track fades in over 240 frames.
 struct ListenPushTests {
     static let blocks = 40
 
@@ -128,5 +129,94 @@ struct ListenPushTests {
         }
         let error = errors.max() ?? .infinity
         #expect(error <= 1e-5, "C11 b: t1 and t2 play \(error) off the sum of their own oracles")
+    }
+
+    static func compressor(_ amount: Int) throws -> CompressorDetector.Parameters {
+        CompressorDetector.Parameters(curve: try TrackCompressor.Amount(amount).curve, sampleRate: 48_000)
+    }
+
+    /// C7 b of run track-compressor (decision 0084 D5): the push input starts at session frame 0, a
+    /// grid frame, so the push and the stage have the same grid phase. At amount 100, a
+    /// compressor-only stereo track plays the samples of the `MixReader` stage within 1e-6, and a
+    /// track with the Voice EQ and the compressor within 2e-5. Near input: the push at amount 99,
+    /// and the push of the input from session frame 1 (grid phase 1), play more than 2e-5 off the
+    /// stage. The noise is about -23 dBFS RMS, with a burst 6 times louder for 20 ms.
+    @Test func aCompressedTrackPlaysThePlayerSamples() throws {
+        let frames = Self.blocks * 512
+        let input = { (seed: UInt64) in
+            eighthNoise(frames, seed: seed).enumerated().map { $0 >= 9_600 && $0 < 10_560 ? 6 * $1 : $1 }
+        }
+        let package = try MixPackage()
+        try package.addFile("n", channels: [input(1), input(2)])
+        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 0, offset: 0, length: Frames(frames))
+        let plain = try package.mix(0..<Frames(frames))
+        let voice = try EQSectionsTests.voice.eq()
+        let full = try MixReaderCompressorTests.compressor(100)
+        let session = package.session
+        let stage = try package.mix(
+            0..<Frames(frames), session: MixReaderCompressorTests.with(full, session, tracks: ["t1"]))
+        let equalized = try package.mix(
+            0..<Frames(frames), session: MixReaderCompressorTests.with(full, eq: voice, session, tracks: ["t1"]))
+        // The largest difference of the push of the input from session frame `offset` to `reference`.
+        func error(_ reference: [[Float]], amount: Int, eq: TrackEQ? = nil, offset: Int = 0) throws -> Double {
+            let shifted = plain.map { Array($0[offset...]) + [Float](repeating: 0, count: offset) }
+            let signal = DeviceSignal(channels: shifted, layout: [1, 1])
+            var run = SignalRun(signal)
+            defer { run.ring.deallocate() }
+            let eqs: [TrackID: EQSections] = eq.map { ["t1": EQSections($0, sampleRate: 48_000)] } ?? [:]
+            run.ring.setMix(
+                [ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1)], eqs: eqs,
+                compressors: ["t1": try Self.compressor(amount)])
+            run.run(Self.blocks)
+            let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
+            var largest = 0.0
+            for frame in max(240, start)..<frames - first - offset {
+                let left = Double(run.played.left[first + frame]) - Double(reference[0][frame + offset])
+                let right = Double(run.played.right[first + frame]) - Double(reference[1][frame + offset])
+                largest = max(largest, abs(left), abs(right))
+            }
+            return largest
+        }
+        let moved = zip(plain[0], stage[0]).map { abs($0 - $1) }.max() ?? 0
+        #expect(moved > 1e-3, "control: the compressor moves the stage samples by \(moved)")
+        let compressorOnly = try error(stage, amount: 100)
+        #expect(compressorOnly <= 1e-6, "C7 b: a compressor-only track plays \(compressorOnly) off the stage")
+        let withEQ = try error(equalized, amount: 100, eq: voice)
+        #expect(withEQ <= 2e-5, "C7 b: an EQ and compressor track plays \(withEQ) off the stage")
+        let otherAmount = try error(stage, amount: 99)
+        #expect(otherAmount > 2e-5, "near input: amount 99 plays only \(otherAmount) off the stage of 100")
+        let otherPhase = try error(stage, amount: 100, offset: 1)
+        #expect(otherPhase > 2e-5, "near input: grid phase 1 plays only \(otherPhase) off the stage")
+    }
+
+    /// C7 f of run track-compressor (decision 0084 D2): a NaN, +inf, or -inf input sample on a
+    /// compressor-only track plays with no trap, and the detector counts it as power 0: each other
+    /// played frame equals the run with a 0 there. Near input: a sample of 9.0 counts as 8.0, and a
+    /// sample of 8.0 changes the frames after it.
+    @Test func aNonFiniteSamplePlaysWithNoTrap() throws {
+        let frames = Self.blocks * 512
+        let (left, right) = (eighthNoise(frames, seed: 3), eighthNoise(frames, seed: 4))
+        let changed = 5_000
+        let full = try Self.compressor(100)
+        func played(_ sample: Float) -> Played {
+            var channel = left
+            channel[changed] = sample
+            var run = SignalRun(DeviceSignal(channels: [channel, right], layout: [1, 1]))
+            defer { run.ring.deallocate() }
+            run.ring.setMix([ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1)], compressors: ["t1": full])
+            run.run(Self.blocks)
+            return run.played
+        }
+        let (first, _) = try #require(Self.played(DeviceSignal(channels: [left, right], layout: [1, 1])))
+        func same(_ one: Played, _ other: Played) -> Bool {
+            one.right == other.right
+                && one.left.indices.allSatisfy { $0 == first + changed || one.left[$0] == other.left[$0] }
+        }
+        let zero = played(0)
+        for sample in [Float.nan, .infinity, -.infinity] {
+            #expect(same(played(sample), zero), "C7 f: a sample of \(sample) counts as power 0")
+        }
+        #expect(same(played(9), played(8)), "C7 f: a sample of 9.0 counts as 8.0")
+        #expect(!same(played(8), zero), "control: a sample of 8.0 changes the gain of the frames after it")
     }
 }

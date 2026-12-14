@@ -2,17 +2,23 @@ import Atomics
 import DirigibleCore
 
 /// One listened track of one device (decision 0044): its ID, its device channels, its linear gain,
-/// the band gains of its voice match (decision 0074), nil for no match and a bypassed match, and
-/// its EQ (decision 0083), nil for a flat and a bypassed EQ.
+/// the band gains of its voice match (decision 0074), nil for no match and a bypassed match, its EQ
+/// (decision 0083), nil for a flat and a bypassed EQ, and the amount of its compressor (decision
+/// 0084), nil for off and a bypassed compressor.
 struct ListenTrack: Equatable, Sendable {
     let id: TrackID
     let channels: Route.Channels
     let gain: Float
     let match: ThirdOctave.Gains?
     let eq: TrackEQ?
+    let compressor: TrackCompressor.Amount?
 
-    init(id: TrackID, channels: Route.Channels, gain: Float, match: ThirdOctave.Gains? = nil, eq: TrackEQ? = nil) {
+    init(
+        id: TrackID, channels: Route.Channels, gain: Float, match: ThirdOctave.Gains? = nil, eq: TrackEQ? = nil,
+        compressor: TrackCompressor.Amount? = nil
+    ) {
         (self.id, self.channels, self.gain, self.match, self.eq) = (id, channels, gain, match, eq)
+        self.compressor = compressor
     }
 }
 
@@ -40,6 +46,11 @@ struct ListenMix {
     /// The bit over the index of the middle slot (0, 1, or 2) in the state word.
     static let fresh = 4
     static let slotMask = 3
+    /// The highest rate of a detector design: the detector scratch of each entry holds its box and
+    /// hold, because a rate change keeps the ring and its mix (decision 0084 D5).
+    static let detectorRateLimit = 192_000
+    /// The grid frames of one push chunk, plus the two grid frames of the detector state.
+    static let detectorGridLimit = ListenEQ.chunkLimit / CompressorDetector.grid + 2
 
     /// The index of a track and the generation of its track at that index.
     private struct Place {
@@ -77,8 +88,35 @@ struct ListenMix {
         reader.initialize(
             to: ListenMixReader(
                 slots: UnsafePointer(slots), coefficients: UnsafePointer(coefficients), pushed: pushed, played: played,
-                states: states, scratch: scratch, sources: sources))
+                states: states, scratch: scratch, sources: sources, detectors: allocateDetectors()))
         return (mix, reader)
+    }
+
+    /// The detector scratch of each entry index: its own box ring and reduction history, for the
+    /// box and the hold of `detectorRateLimit`, and the grid work of one chunk, which all entries
+    /// share because the push runs one entry at a time. Each ring is its own allocation, so the
+    /// address sanitizer sees a write past it.
+    private static func allocateDetectors() -> UnsafeMutablePointer<CompressorDetector.Scratch> {
+        func zeros<T: Numeric>(_ count: Int, _: T.Type) -> UnsafeMutablePointer<T> {
+            let pointer = UnsafeMutablePointer<T>.allocate(capacity: count)
+            pointer.initialize(repeating: 0, count: count)
+            return pointer
+        }
+        let box = detectorRateLimit / 100
+        let hold = (box - 1) / CompressorDetector.grid + 1
+        let grid = detectorGridLimit
+        let (sums, held, levels) = (zeros(grid, Int64.self), zeros(grid, Float.self), zeros(grid, Float.self))
+        let (gains, picked) = (zeros(grid, Float.self), zeros(grid, Int32.self))
+        let (work, result) = (zeros(grid, Float.self), zeros(grid, Float.self))
+        let detectors = UnsafeMutablePointer<CompressorDetector.Scratch>.allocate(capacity: capacity)
+        for index in 0..<capacity {
+            (detectors + index).initialize(
+                to: CompressorDetector.Scratch(
+                    boxLimit: box, holdLimit: hold, powers: zeros(box, Int64.self), sums: sums,
+                    reductions: zeros(hold - 1 + grid, Float.self), held: held, levels: levels, gains: gains,
+                    picked: picked, work: work, result: result))
+        }
+        return detectors
     }
 
     static func deallocate(_ mix: UnsafeMutablePointer<ListenMix>, _ reader: UnsafeMutablePointer<ListenMixReader>) {
@@ -89,17 +127,29 @@ struct ListenMix {
         reader.pointee.states.deallocate()
         reader.pointee.scratch.deallocate()
         reader.pointee.sources.deallocate()
+        let detectors = reader.pointee.detectors
+        for index in 0..<capacity {
+            detectors[index].powers.deallocate()
+            detectors[index].reductions.deallocate()
+        }
+        let shared = detectors[0]
+        for pointer in [shared.held, shared.levels, shared.gains, shared.work, shared.result] { pointer.deallocate() }
+        shared.sums.deallocate()
+        shared.picked.deallocate()
+        detectors.deinitialize(count: capacity)
+        detectors.deallocate()
         mix.deinitialize(count: 1)
         mix.deallocate()
         reader.deinitialize(count: 1)
         reader.deallocate()
     }
 
-    /// The next push uses `tracks`, each with its match cascade in `cascades` and its EQ sections
-    /// in `eqs`. A track with neither plays dry. With two tracks of one ID, the first one plays.
+    /// The next push uses `tracks`, each with its match cascade in `cascades`, its EQ sections in
+    /// `eqs`, and its detector parameters in `compressors`. A track with none of them plays dry.
+    /// With two tracks of one ID, the first one plays.
     mutating func write(
         _ tracks: [ListenTrack], cascades: [TrackID: MatchCascade], eqs: [TrackID: EQSections],
-        state: UnsafeAtomic<Int>
+        compressors: [TrackID: CompressorDetector.Parameters], state: UnsafeAtomic<Int>
     ) {
         let playable = tracks.filter { $0.channels.numbers.allSatisfy { (1...Self.channelLimit).contains($0) } }
         var next: [TrackID: Place] = [:]
@@ -127,7 +177,8 @@ struct ListenMix {
             let target = coefficients + (back * Self.capacity + place.index) * Self.cascadeValues
             slot[place.index] = ListenMixEntry(
                 left: Int32(left - 1), right: Int32(right - 1), gain: track.gain, generation: place.generation,
-                mask: Self.place(match: cascades[track.id], eq: eqs[track.id], into: target))
+                mask: Self.place(match: cascades[track.id], eq: eqs[track.id], into: target),
+                compressor: compressors[track.id])
         }
         placed = next
         back = state.exchange(back | Self.fresh, ordering: .acquiringAndReleasing) & Self.slotMask

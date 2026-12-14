@@ -9,17 +9,20 @@ import Testing
 /// tones of `ListenRingMixMatchTests` on channel 1 of a mono track at 48 kHz, and a ramp lasts
 /// 240 frames (5 ms).
 struct ListenRingMixEQTests {
-    /// The stages of track t1: a match, an EQ, both, or none.
+    /// The stages of track t1: a match, an EQ, and a compressor, each present or not.
     struct Stages {
         var match: MatchCascade?
         var eq: Spec?
+        var compressor: CompressorDetector.Parameters?
 
         func set(on ring: ListenRing) throws {
             var cascades: [TrackID: MatchCascade] = [:]
             var eqs: [TrackID: EQSections] = [:]
             if let match { cascades["t1"] = match }
             if let eq { eqs["t1"] = EQSections(try eq.eq(), sampleRate: 48_000) }
-            ring.setMix([ListenTrack(id: "t1", channels: .mono(1), gain: 1)], cascades: cascades, eqs: eqs)
+            ring.setMix(
+                [ListenTrack(id: "t1", channels: .mono(1), gain: 1)], cascades: cascades, eqs: eqs,
+                compressors: compressor.map { [TrackID("t1"): $0] } ?? [:])
         }
     }
 

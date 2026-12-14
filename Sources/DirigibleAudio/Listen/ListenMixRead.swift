@@ -2,15 +2,18 @@ import Atomics
 
 /// One entry of a mix slot (decision 0044): the device channels, 0 to 63, that a track plays left
 /// and right, its target gain, the generation of its track at this index, and the slots of its
-/// coefficients that hold a section (`ListenEQ`). Mask 0 plays dry. Generation 0 is a free entry.
+/// coefficients that hold a section (`ListenEQ`), and its detector parameters (decision 0084 D5),
+/// with the box and hold lengths of their design. Mask 0 with no compressor plays dry. Generation 0
+/// is a free entry.
 struct ListenMixEntry {
     var left: Int32
     var right: Int32
     var gain: Float
     var generation: UInt32
     var mask: UInt32
+    var compressor: CompressorDetector.Parameters?
 
-    static let free = ListenMixEntry(left: 0, right: 0, gain: 0, generation: 0, mask: 0)
+    static let free = ListenMixEntry(left: 0, right: 0, gain: 0, generation: 0, mask: 0, compressor: nil)
 }
 
 /// The push side of the mix of one listen ring (decision 0044): the front slot, its coefficients,
@@ -28,6 +31,9 @@ struct ListenMixReader {
     let states: UnsafeMutablePointer<Double>
     let scratch: UnsafeMutablePointer<Double>
     let sources: UnsafeMutablePointer<ListenSource>
+    /// The detector scratch of each index: the box ring of `powers` and the reduction history are
+    /// its own, the grid work is shared.
+    let detectors: UnsafeMutablePointer<CompressorDetector.Scratch>
     var front = 0
 }
 

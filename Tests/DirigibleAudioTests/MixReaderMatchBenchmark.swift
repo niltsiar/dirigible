@@ -77,11 +77,17 @@ struct MixReaderMatchBenchmark {
         }
     }
 
+    /// (name, speed, crossfade, p95 budget in ms at 48 kHz) of each chunk case.
+    static let chunkCases = [
+        ("1x", 1, false, 10.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0), ("4x crossfade", 4, true, 25.0),
+    ]
+
     /// Times the chunk cases of `session`, each with a new reader, and checks each p95. A crossfade
     /// chunk sets `edit(index)`, renders, sets the session before, renders the chunk again, and sets
     /// `edit(index)` back. `label` starts the case name after the rate.
     static func timeChunks(
-        _ package: MixPackage, _ session: Session, rate: Int, label: String, edit: (Int) throws -> Session
+        _ package: MixPackage, _ session: Session, rate: Int, label: String,
+        cases: [(String, Int, Bool, Double)] = chunkCases, edit: (Int) throws -> Session
     ) throws {
         let chunk = rate / 10
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
@@ -91,10 +97,7 @@ struct MixReaderMatchBenchmark {
             #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span)))
         )
         let scale = rate == 48_000 ? 1.0 : 2.5
-        for (name, speed, crossfade, budget) in [
-            ("1x", 1, false, 10.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
-            ("4x crossfade", 4, true, 25.0),
-        ] {
+        for (name, speed, crossfade, budget) in cases {
             let reader = MixReader(package: package.url, session: session, span: span)
             let clock = ContinuousClock()
             var (times, previous, peak) = ([Duration](), session, Float(0))
@@ -186,6 +189,53 @@ struct MixReaderMatchBenchmark {
             let line = "\(rate) Hz \(name): p95 \(Self.p95(times))"
             print("MixReaderMatchBenchmark \(line), budget \(Duration.microseconds(budget))")
             expectWithinBudget(Self.p95(times), .microseconds(budget), line)
+        }
+    }
+
+    /// Criterion C6 of decision 0084: 8 stereo tracks at 48 kHz, each with the tilt match at amount
+    /// 75, the EQ of the largest L, and a compressor at amount 100, then with only the compressor.
+    /// Budgets: p95 10 ms at 1x, 25 ms at 2x, at 4x, and with a crossfade, and 35 ms for a 4x
+    /// crossfade. A crossfade chunk changes the amount of t0. The match pass of a piece gives the
+    /// M + G frames before it, the EQ history, and the piece: one block at 1x, 2 at 4x as with no
+    /// compressor, and 2 at 2x (1 with no compressor).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func compressorCasesFitTheBudget() throws {
+        let rate = 48_000
+        let eq = try EQSectionsTests.longest.eq()
+        let context = MatchFilter(sampleRate: rate).contextFrames
+        let cut = EQSections(eq, sampleRate: rate).impulseResponse(context: context).count
+        let memory = CompressorDetector.memory(sampleRate: rate)
+        let chunk = rate / 10
+        /// The match blocks of a read of `frames`: a block gives 2 C output frames.
+        func blocks(_ frames: Int, compressed: Bool) -> Int {
+            (frames + cut - 1 + (compressed ? memory : 0) + 2 * context - 1) / (2 * context)
+        }
+        let (one, two, four) = (chunk + 1, 2 * chunk + 2, 4 * chunk + 2)
+        print(
+            "MixReaderMatchBenchmark compressor M + G \(memory) frames, match blocks at 1x, 2x, 4x: "
+                + "\(blocks(one, compressed: true)), \(blocks(two, compressed: true)), \(blocks(four, compressed: true))"
+        )
+        #expect(blocks(one, compressed: true) == 1 && blocks(one, compressed: false) == 1, "1x: one match block")
+        #expect(blocks(four, compressed: true) == blocks(four, compressed: false), "4x: no added match block")
+        #expect(blocks(two, compressed: true) == 2 && blocks(two, compressed: false) == 1, "2x: one added block")
+        /// `session` with `compressor` and, when given, `eq` on `tracks`.
+        func with(_ compressor: TrackCompressor, eq: TrackEQ?, _ session: Session, tracks: Set<TrackID>) -> Session {
+            MixReaderCompressorTests.with(compressor, eq: eq, session, tracks: tracks)
+        }
+        let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
+        let all = Set(package.session.tracks.map(\.id))
+        let loudest = try MixReaderCompressorTests.compressor(100)
+        let chained = with(loudest, eq: eq, package.session, tracks: all)
+        var compressorOnly = with(loudest, eq: nil, package.session, tracks: all)
+        try compressorOnly.removeMatch(tracks: Array(all))
+        let cases = [
+            ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
+            ("4x crossfade", 4, true, 35.0),
+        ]
+        for (label, session) in [("match, EQ, and compressor ", chained), ("compressor ", compressorOnly)] {
+            try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
+                try with(MixReaderCompressorTests.compressor(100 - $0 % 99), eq: nil, session, tracks: ["t0"])
+            }
         }
     }
 

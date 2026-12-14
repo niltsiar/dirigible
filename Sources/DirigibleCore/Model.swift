@@ -358,6 +358,8 @@ public struct Track: Identifiable, Hashable, Sendable {
     public internal(set) var match: VoiceMatch?
     /// The EQ after the match (decision 0083 D1). The flat EQ plays as no EQ.
     public internal(set) var eq = TrackEQ.flat
+    /// The compressor after the EQ (decision 0084 D1).
+    public internal(set) var compressor = TrackCompressor.off
 
     /// The raw value is the word of `session.xml`, the CLI, and the tools.
     public enum Role: String, CaseIterable, Sendable {

@@ -3,8 +3,8 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// `onJobThread(qos:)`, the one bridge of a blocking job body: the body runs off the main thread
-/// and off the cooperative pool, at the QoS of the call, and the call returns its value.
+/// `onJobThread(qos:)`, the bridge of a blocking job body with no cancel flag: the body runs off the
+/// main thread and off the cooperative pool, at the QoS of the call, and the call returns its value.
 @MainActor struct OnJobThreadTests {
     /// What the body sees of its thread.
     struct Seen: Sendable {

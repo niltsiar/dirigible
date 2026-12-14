@@ -972,16 +972,17 @@ unlimited_forms=(
 for form in "${unlimited_forms[@]}"; do
   expect_agent block "$form"
   grep -q 'return to the lead' "$tmp/agent.err" || { echo "FAIL: the subagent block says nothing of the lead: $form"; failures=$((failures + 1)); }
-  grep -q 'one bash file' "$tmp/agent.err" && grep -qF 'scripts/detach.sh' "$tmp/agent.err" \
-    || { echo "FAIL: the subagent block names no bash file or no lead command: $form"; failures=$((failures + 1)); }
+  grep -q 'one bash file' "$tmp/agent.err" && grep -qF 'scripts/detach.sh <log> bash <file> (deliver Phase 7)' "$tmp/agent.err" \
+    || { echo "FAIL: the subagent block names no bash file or no hand-back form of deliver Phase 7: $form"; failures=$((failures + 1)); }
   expect allow "$form"
 done
 # Only the lead runs the hooks pass, detached: a subagent call of it blocks and names
-# scripts/detach.sh. A HOOK_TESTS= word is the plain lock-free call, which a subagent runs.
+# scripts/detach.sh and deliver Phase 7. A HOOK_TESTS= word is the plain lock-free call, which a
+# subagent runs.
 for form in 'scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1' 'DIRIGIBLE_HOOKS_ALL=1 scripts/with-lock.sh make test-hooks' \
   "bash -c 'scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1 > h.log 2>&1'"; do
   expect_agent block "$form"
-  grep -q 'only the lead runs the hooks pass' "$tmp/agent.err" && grep -qF 'scripts/detach.sh' "$tmp/agent.err" ||
+  grep -q 'only the lead runs the hooks pass' "$tmp/agent.err" && grep -qF 'scripts/detach.sh (deliver Phase 7)' "$tmp/agent.err" ||
     { echo "FAIL: the subagent block of the hooks pass does not say that only the lead runs it: $form"; failures=$((failures + 1)); }
   expect allow "$form"
 done
@@ -1367,17 +1368,20 @@ expect allow "git commit -F .scratchpads/commit-msg.txt && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 || $ld"
 expect block "scripts/detach.sh l.log make build; $ld"
-# A scripts/detach.sh launch exits 0 at once, so no join waits for the job: a row after the launch,
-# or a commit after a detached make check, blocks with each join, && and || too. A row or a commit in
-# the quoted command of the job comes after its status, so it passes.
+# A scripts/detach.sh launch exits 0 at once, so no join waits for the job: a row or a commit after
+# the launch blocks with each join, && and || too. A row or a commit in the quoted command of the job
+# comes after its status, so it passes.
 for join in ' && ' ' || ' '; ' $'\n'; do
   expect block "scripts/detach.sh l.log scripts/with-lock.sh make test-filter FILTER=X${join}.claude/skills/deliver/scripts/log-decision.sh r 4 a b c VERIFIED"
   expect block "scripts/detach.sh l.log bash f.sh${join}$ld"
   expect block "scripts/detach.sh l.log scripts/with-lock.sh make check${join}git commit -F .scratchpads/commit-msg.txt"
+  expect block "scripts/detach.sh l.log bash f.sh${join}git commit -F .scratchpads/commit-msg.txt"
 done
 expect block 'scripts/detach.sh l.log scripts/with-lock.sh make check && git commit -F msg'
+expect allow "git commit -F .scratchpads/commit-msg.txt && scripts/detach.sh l.log bash f.sh"
 expect_message 'after a scripts/detach.sh launch' "scripts/detach.sh l.log bash f.sh && $ld"
-expect_message 'after a detached make check' 'scripts/detach.sh l.log scripts/with-lock.sh make check && git -C /x/wt commit -F .scratchpads/commit-msg.txt'
+expect_message 'runs git commit after a scripts/detach.sh launch' 'scripts/detach.sh l.log scripts/with-lock.sh make check && git -C /x/wt commit -F .scratchpads/commit-msg.txt'
+expect_message 'runs git commit after a scripts/detach.sh launch' 'scripts/detach.sh l.log bash f.sh && git commit -F .scratchpads/commit-msg.txt'
 expect allow "scripts/detach.sh l.log bash -c 'scripts/with-lock.sh make test-filter FILTER=X && $ld'"
 expect allow "scripts/detach.sh l.log bash -c 'scripts/with-lock.sh make check && git commit -F .scratchpads/commit-msg.txt'"
 expect allow "$ld"

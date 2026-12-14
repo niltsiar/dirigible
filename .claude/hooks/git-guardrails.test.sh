@@ -972,16 +972,16 @@ unlimited_forms=(
 for form in "${unlimited_forms[@]}"; do
   expect_agent block "$form"
   grep -q 'return to the lead' "$tmp/agent.err" || { echo "FAIL: the subagent block says nothing of the lead: $form"; failures=$((failures + 1)); }
-  grep -q 'one bash file' "$tmp/agent.err" && grep -qF 'WITH_LOCK_MAX_WAIT=0 bash' "$tmp/agent.err" \
+  grep -q 'one bash file' "$tmp/agent.err" && grep -qF 'scripts/detach.sh' "$tmp/agent.err" \
     || { echo "FAIL: the subagent block names no bash file or no lead command: $form"; failures=$((failures + 1)); }
   expect allow "$form"
 done
-# Only the lead runs the hooks pass, in the background: a subagent call of it blocks and names the
-# bash file route. A HOOK_TESTS= word is the plain lock-free call, which a subagent runs.
+# Only the lead runs the hooks pass, detached: a subagent call of it blocks and names
+# scripts/detach.sh. A HOOK_TESTS= word is the plain lock-free call, which a subagent runs.
 for form in 'scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1' 'DIRIGIBLE_HOOKS_ALL=1 scripts/with-lock.sh make test-hooks' \
   "bash -c 'scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1 > h.log 2>&1'"; do
   expect_agent block "$form"
-  grep -q 'only the lead runs the hooks pass' "$tmp/agent.err" && grep -qF 'WITH_LOCK_MAX_WAIT=0 bash' "$tmp/agent.err" ||
+  grep -q 'only the lead runs the hooks pass' "$tmp/agent.err" && grep -qF 'scripts/detach.sh' "$tmp/agent.err" ||
     { echo "FAIL: the subagent block of the hooks pass does not say that only the lead runs it: $form"; failures=$((failures + 1)); }
   expect allow "$form"
 done
@@ -1383,7 +1383,8 @@ expect block "git -C '/x y/wt' commit -F .scratchpads/commit-msg.txt; $ld"
 expect block "git -C \"/x y/wt\" commit -F .scratchpads/commit-msg.txt; $ld"
 expect_message 'in its own command' "swift build; $ld"
 # The rule matches git commit, make, or swift only at a command start, after the prefix words
-# NAME=value, time, with-lock.sh, and probe.sh <folder>. The word make in row text is data.
+# NAME=value, time, with-lock.sh, detach.sh <log>, and probe.sh <folder>. The word make in row text
+# is data.
 expect allow $'printf \'4\\twe make the row\\n\' > row.txt; .claude/skills/deliver/scripts/log-decision.sh r --from row.txt'
 expect allow $'cat > row.txt <<\'EOF\'\n4\nwe make the row\nEOF\n.claude/skills/deliver/scripts/log-decision.sh r --from row.txt'
 # The rule fires only when log-decision.sh starts a command, so a read of the script passes.
@@ -1656,10 +1657,11 @@ for run in 'scripts/detach.sh l.log make build' 'scripts/detach.sh l.log swift b
 done
 expect allow 'scripts/detach.sh l.log scripts/with-lock.sh make build'
 
-# A background lock job needs a Bash timeout of 7200000 (AGENTS.md, Commands): the Bash tool stops a
-# background call at 30 min by default and the result of a land, a push check, or a mutation pass is
-# lost. Each lock word blocks with the flag true and a timeout below 7200000. The same commands pass
-# with 7200000, with no flag, and with the flag false. Three of them also run in each shell context.
+# A background lock job with a Bash timeout below 7200000 blocks: the Bash tool stops a background call
+# at 30 min by default and the result of a land, a push check, or a mutation pass is lost. The message
+# sends the lead to scripts/detach.sh (AGENTS.md, Commands). Each lock word blocks with the flag true and
+# a timeout below 7200000. The same commands pass with 7200000, with no flag, and with the flag false.
+# Three of them also run in each shell context.
 bg_jobs=(
   'WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make check-changed BASE=origin/main'
   'scripts/with-lock.sh make test-filter FILTER=X'
@@ -1700,10 +1702,14 @@ expect allow 'rg -n with-lock.sh AGENTS.md' true
 expect allow 'git status' true
 expect_agent block 'scripts/with-lock.sh make test-filter FILTER=X' true
 expect_agent block 'scripts/land.sh "t" x/pr.md' true 1800000
-grep -q '7200000' "$tmp/agent.err" && grep -q 'AGENTS.md' "$tmp/agent.err" ||
-  { echo "FAIL: the background block names no 7200000 or no AGENTS.md"; failures=$((failures + 1)); }
+grep -qF 'scripts/detach.sh' "$tmp/agent.err" && grep -q 'AGENTS.md' "$tmp/agent.err" ||
+  { echo "FAIL: the background block names no scripts/detach.sh or no AGENTS.md"; failures=$((failures + 1)); }
 expect_agent allow 'scripts/with-lock.sh make test-filter FILTER=X' true 7200000
 expect_agent allow 'scripts/with-lock.sh make test-filter FILTER=X'
+hook_input 'scripts/with-lock.sh make build' true 1800000
+bg_msg="$("$hook" < "$input" 2>&1)"
+[[ "$bg_msg" == *scripts/detach.sh* && "$bg_msg" == *AGENTS.md* && "$bg_msg" != *7200000* ]] ||
+  { echo "FAIL: the background block of the lead names no scripts/detach.sh or no AGENTS.md, or names 7200000: $bg_msg"; failures=$((failures + 1)); }
 
 # One background call runs one lock job: a second job can wait for the lock behind other work until the
 # 2 h limit of the call stops it mid-run. Two jobs block at any timeout, also in a shell -c body and in

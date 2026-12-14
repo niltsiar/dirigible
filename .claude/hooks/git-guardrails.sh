@@ -860,12 +860,12 @@ sys.stdout.write("".join(out))
 # [[:space:]] and not $: in [[ =~ ]], $ is the end of the text, not the end of a line.
 # The rule matches git commit, make, or swift only at a command start: the text start, or after
 # `;`, `|`, `&`, `(`, or a new line, then the prefix words `{`, `!`, if, then, do, else, while,
-# NAME=value, time, env, bash, with-lock.sh, and probe.sh <folder>, in any order. So the word make
-# in row text is data. log-decision.sh also counts only at a command start, after the same prefix
-# words, so a read of the script (cat, sed -n, head) after a commit or a build passes. A match is
-# read again on the text of mask_quoted_data, where a separator inside a quoted string is blank: a
-# printf row that quotes (make check-changed ...) passes. A command after another wrapper word
-# (nice, nohup, caffeinate, xcrun) or after a quote character is not blocked.
+# NAME=value, time, env, bash, with-lock.sh, detach.sh <log>, and probe.sh <folder>, in any order.
+# So the word make in row text is data. log-decision.sh also counts only at a command start, after
+# the same prefix words, so a read of the script (cat, sed -n, head) after a commit or a build
+# passes. A match is read again on the text of mask_quoted_data, where a separator inside a quoted
+# string is blank: a printf row that quotes (make check-changed ...) passes. A command after another
+# wrapper word (nice, nohup, caffeinate, xcrun) or after a quote character is not blocked.
 start="(^|[;|&(]|"$'\n'") ?(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |bash |[^[:space:]]*with-lock\.sh |[^[:space:]]*detach\.sh $word |[^[:space:]]*probe\.sh $word )*"
 log_row_re="$start(git commit|make|swift)([[:space:]].*)?$start[^[:space:]]*log-decision\.sh"
 if [[ "$chained_data" =~ $log_row_re ]]; then
@@ -881,9 +881,11 @@ if [[ "$chained_data" =~ $log_row_re ]]; then
   fi
 fi
 
-# A background lock job needs a Bash timeout of 7200000 (AGENTS.md, Commands): the Bash tool stops a
-# background call at 30 min by default and the result of a land, a push check, or a mutation pass is
-# lost. A string test for a lock word opens the rule, so a Bash call with no lock word makes no read
+# A background lock job with a Bash timeout under 7200000 blocks: the Bash tool stops a background
+# call at 30 min by default and the result of a land, a push check, or a mutation pass is lost. The
+# message sends the lead to scripts/detach.sh <log> <command> (AGENTS.md, Commands), which runs the
+# job outside the Bash call. bg_pre has no detach.sh word: a background start of detach.sh waits for
+# nothing. A string test for a lock word opens the rule, so a Bash call with no lock word makes no read
 # of the two keys. Each segment of the chain (the masked text of the hook test rule below) is read from
 # its start, after the prefix words (bg_pre, nohup and nice [-n N] included). A lock job has a
 # with-lock.sh word in the prefix (also a lock-free call: it can wait for a long holder); or land.sh,
@@ -1040,7 +1042,7 @@ if [[ "$chained" =~ $bg_gate ]]; then
       while IFS= read -r segment; do
         bg_lock_job "$segment" "$bg_pre"
         if [[ -n "$lock_job" ]]; then
-          block "runs a lock job in the background with a Bash timeout under 7200000" "A background Bash call stops at 30 min by default. The lead: set the Bash timeout to 7200000 (AGENTS.md, Commands). A subagent: run the step in the foreground for 10 min or less, or return to the lead."
+          block "runs a lock job in the background with a Bash timeout under 2 h" "A background Bash call stops at 30 min by default. The lead: run it as scripts/detach.sh <log> <command> in the foreground (AGENTS.md, Commands). A subagent: run the step in the foreground for 10 min or less, or return to the lead."
         fi
       done <<< "$bg_segments"
     fi
@@ -1440,20 +1442,23 @@ if [[ "$release_found" == *hooks$'\t'* ]]; then
 fi
 
 # A subagent never runs a lock wait with no limit: after a second exit 75 it writes the remaining
-# locked steps as one bash file and returns its path to the lead, which runs the file in the
-# background as WITH_LOCK_MAX_WAIT=0 bash <file> (AGENTS.md, Commands). The input of a subagent holds
+# locked steps as one bash file and returns its path to the lead, which runs the file with
+# scripts/detach.sh (AGENTS.md, Commands). The input of a subagent holds
 # agent_id; the input of the lead does not. The wait has no limit with WITH_LOCK_MAX_WAIT set to
 # zeros, with each with-lock.sh release call that release_segments finds (a land, a push check, make
 # dmg, also in a shell -c body or a script file), and with mutation-pass.sh (it wraps itself) on the
 # masked text, so text in a quote of rg or echo is data. A bench and a flake loop pass: a slice runs
-# a bench in the foreground. Only the lead runs the hooks pass, in the background, so a subagent call
-# of it (a hooks line of release_segments, also from a script file) blocks too.
+# a bench in the foreground. Only the lead runs the hooks pass, detached, so a subagent call
+# of it (a hooks line of release_segments, also from a script file) blocks too. A detach.sh word at a
+# command start blocks too: the detached job outlives the agent and its clock. So the gate reads
+# agent_id for a detach.sh word, also with no with-lock.sh word. A delegate_task child has no
+# agent_id, so the hook reads its call as one of the lead.
 agent=""
 if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *with-lock.sh* || "$chained_data" == *mutation-pass.sh* || "$chained_data" == *detach.sh* || "$release_found" == *lock$'\t'* || -n "$hooks_found" ]]; then
   agent="$(plutil -extract agent_id raw -o - "$input" 2>/dev/null)" || agent=""
 fi
 if [[ -n "$agent" ]]; then
-  agent_way="After a second exit 75, write the remaining locked steps as one bash file in the run folder, then return to the lead with its path. The lead runs the file in the background as WITH_LOCK_MAX_WAIT=0 bash <file>."
+  agent_way="After a second exit 75, write the remaining locked steps as one bash file in the run folder, then return to the lead with its path. The lead runs the file with scripts/detach.sh (AGENTS.md, Commands)."
   shell_c="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']?"
   agent_pre="(\{ |! |if |then |do |else |while |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |$shell_c|bash |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh )*"
   agent_start="(^|[;|&(]|"$'\n'") ?$agent_pre"
@@ -1467,15 +1472,16 @@ if [[ -n "$agent" ]]; then
     block "runs a with-lock.sh call with no wait limit in a subagent (a land, a push check, make dmg, or a mutation pass)" "$agent_way"
   fi
   if [[ -n "$hooks_found" ]]; then
-    block "runs the hooks pass in a subagent: only the lead runs the hooks pass, in the background" "Return to the lead and name the pass in the hand-back. The lead runs it, or a bash file of locked steps as WITH_LOCK_MAX_WAIT=0 bash <file>, in the background."
+    block "runs the hooks pass in a subagent: only the lead runs the hooks pass, detached" "Return to the lead and name the pass in the hand-back. The lead runs it, or a bash file of locked steps, with scripts/detach.sh (AGENTS.md, Commands)."
   fi
   if [[ "$agent_masked" =~ ${agent_start}[^[:space:]]*detach\.sh([[:space:]]|$) ]]; then
     block "runs scripts/detach.sh in a subagent: a detached job outlives the agent and its clock" "Return to the lead and name the step in the hand-back."
   fi
 fi
 
-# A release call waits while an agent whose brief names a lock step runs (AGT-152). A long background
-# step of the lead (input with run_in_background true and no agent_id; a command that long_words of
+# A release call waits while an agent whose brief names a lock step runs (AGT-152), also after a
+# detach.sh <log> prefix. A long background step of the lead (input with no agent_id and with
+# run_in_background true or a detach.sh word at a command start; a command that long_words of
 # scripts/lock-words.sh takes: a bench, a mutation pass, a flake loop, or a stress lane, bare, after a
 # with-lock.sh word, or as a line of a script file) waits the same way: the agent would wait behind its
 # lock hold on its 90 min clock. The message names the first such step. agent-guard.sh
@@ -1505,9 +1511,10 @@ fi
 # and run as bash -c "$NAME" or eval, a quoted NAME='a b' word before the command word, an end text
 # that reaches the lead inside a running turn, and a child thread that runs again after its end text
 # (a retry of its thread). A python3 heredoc body with a process call or a backtick stays code to the
-# mask, so a release text in its quotes can block. Long-step misses: a foreground call of the lead; a
-# background step of a delegate_task child, which has no agent_id, so its own record holds it until
-# RELEASE_PAST=<id>; and scripts/eval/agent-tasks.sh, which long_words does not list.
+# mask, so a release text in its quotes can block. Long-step misses: a foreground call of the lead
+# with no detach.sh word; a background step of a delegate_task child, which has no agent_id, so its
+# own record holds it until RELEASE_PAST=<id>; and scripts/eval/agent-tasks.sh, which long_words
+# does not list.
 release_note=""
 release_past_re="(^|[[:space:];&|(\`\"'])RELEASE_PAST=(\"[^\"]*\"|'[^']*'|[^[:space:];&|()\`\"']*)(.*)\$"
 if [[ -n "$release_found" ]]; then

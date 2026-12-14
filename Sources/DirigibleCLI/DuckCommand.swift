@@ -48,13 +48,10 @@ struct DuckCommand: ParsableCommand {
     var hold: Int?
 
     func work() throws(ValidationError) -> DuckWork {
-        switch DuckWork.parse(
-            speech: speech, music: music, from: from, to: to, depth: depth, attack: attack, release: release,
-            threshold: threshold, hold: hold)
-        {
-        case .success(let work): return work
-        case .failure(let error): throw ValidationError(error.message)
-        }
+        try parsedWork(
+            DuckWork.parse(
+                speech: speech, music: music, from: from, to: to, depth: depth, attack: attack, release: release,
+                threshold: threshold, hold: hold))
     }
 
     func validate() throws { _ = try work() }

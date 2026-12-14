@@ -38,14 +38,6 @@ func runRead(_ work: ReadWork, package: PackageArgument) throws {
     for line in output.stdout { print(line) }
 }
 
-/// The parse of a read: a refusal is a usage error.
-func readWork(_ parsed: Result<ReadWork, ToolError>) throws(ValidationError) -> ReadWork {
-    switch parsed {
-    case .success(let work): return work
-    case .failure(let error): throw ValidationError(error.message)
-    }
-}
-
 /// `dirigible silences` (decision 0062).
 struct SilencesCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -72,7 +64,7 @@ struct SilencesCommand: ParsableCommand {
     var minLength: Int?
 
     func work() throws(ValidationError) -> ReadWork {
-        try readWork(
+        try parsedWork(
             ReadWork.silences(
                 from: range.from, to: range.to, tracks: tracks.track, threshold: threshold, minLength: minLength,
                 spelling: .cli))
@@ -113,7 +105,7 @@ struct NearestPauseCommand: ParsableCommand {
     var minLength: Int?
 
     func work() throws(ValidationError) -> ReadWork {
-        try readWork(
+        try parsedWork(
             ReadWork.nearestPause(
                 at: at, window: window, tracks: tracks.track, threshold: threshold, minLength: minLength,
                 spelling: .cli))
@@ -149,7 +141,7 @@ struct MeterCommand: ParsableCommand {
     var step: Int?
 
     func work() throws(ValidationError) -> ReadWork {
-        try readWork(ReadWork.meter(from: range.from, to: range.to, tracks: tracks.track, step: step, spelling: .cli))
+        try parsedWork(ReadWork.meter(from: range.from, to: range.to, tracks: tracks.track, step: step, spelling: .cli))
     }
 
     func validate() throws { _ = try work() }

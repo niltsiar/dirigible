@@ -20,6 +20,14 @@ func fail(_ message: String, code: Int32) -> ExitCode {
     return ExitCode(code)
 }
 
+/// The parse of a command: a refusal is a usage error.
+func parsedWork<Work>(_ parsed: Result<Work, ToolError>) throws(ValidationError) -> Work {
+    switch parsed {
+    case .success(let work): return work
+    case .failure(let error): throw ValidationError(error.message)
+    }
+}
+
 func readPackage(_ package: PackageArgument) throws(ExitCode) -> Session {
     do {
         return try Session(contentsOf: package.url)

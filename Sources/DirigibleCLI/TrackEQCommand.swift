@@ -31,12 +31,9 @@ extension TrackCommand {
         var bypass: Bool?
 
         func work() throws(ValidationError) -> EQWork {
-            switch EQWork.parse(
-                tracks: tracks, preset: preset, highPass: highPass, low: low, mid: mid, high: high, bypass: bypass)
-            {
-            case .success(let work): return work
-            case .failure(let error): throw ValidationError(error.message)
-            }
+            try parsedWork(
+                EQWork.parse(
+                    tracks: tracks, preset: preset, highPass: highPass, low: low, mid: mid, high: high, bypass: bypass))
         }
 
         func validate() throws { _ = try work() }

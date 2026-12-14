@@ -866,14 +866,14 @@ sys.stdout.write("".join(out))
 # read again on the text of mask_quoted_data, where a separator inside a quoted string is blank: a
 # printf row that quotes (make check-changed ...) passes. A command after another wrapper word
 # (nice, nohup, caffeinate, xcrun) or after a quote character is not blocked.
-start="(^|[;|&(]|"$'\n'") ?(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |bash |[^[:space:]]*with-lock\.sh |[^[:space:]]*probe\.sh $word )*"
+start="(^|[;|&(]|"$'\n'") ?(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |bash |[^[:space:]]*with-lock\.sh |[^[:space:]]*detach\.sh $word |[^[:space:]]*probe\.sh $word )*"
 log_row_re="$start(git commit|make|swift)([[:space:]].*)?$start[^[:space:]]*log-decision\.sh"
 if [[ "$chained_data" =~ $log_row_re ]]; then
   log_masked="$(mask_quoted_data <<< "$chained_data")" || exit 2
   if [[ "$log_masked" =~ $log_row_re ]]; then
-    # Group 6 is optional, so the start before log-decision.sh can take a new line right after make.
-    # Group 7 is that separator: it stays in the test below.
-    middle="${BASH_REMATCH[6]}${BASH_REMATCH[7]}"
+    # start holds five groups. Group 7 is optional, so the start before log-decision.sh can take a
+    # new line right after make. Group 8 is that separator: it stays in the test below.
+    middle="${BASH_REMATCH[7]}${BASH_REMATCH[8]}"
     drop_safe_joins "${middle//||/}"
     if [[ "$stripped" =~ [\;\|\&]|$'\n' ]]; then
       block "logs a decisions.tsv row after git commit, make, or swift joined by ;, a new line, a pipe, or & (the row can come before the status). Run log-decision.sh in its own command after you read the status"
@@ -1058,7 +1058,7 @@ fi
 test_path="[\"']?([^[:space:]\"']*)\.test\.sh[\"']?([[:space:])}<>]|\$)"
 hooks_path="[\"']?([^[:space:]\"']*/)?test-hooks\.sh[\"']?([[:space:])}<>]|\$)"
 make_hooks="^([^[:space:]]*/)?make(([[:space:]]+[^[:space:]]+)*)[[:space:]]+test-hooks([[:space:])}<>]|\$)"
-test_pre="(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |[^[:space:]]*probe\.sh $word |[^[:space:]]*with-lock\.sh (--bench-mark )?)*"
+test_pre="(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |[^[:space:]]*probe\.sh $word |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh (--bench-mark )?)*"
 lock_way="The one form is scripts/with-lock.sh make test-hooks HOOK_TESTS='<names>', which takes no lock but waits while a long holder holds it (the header of scripts/with-lock.sh)."
 if [[ "$chained" == *.test.sh* || "$chained" == *test-hooks* ]]; then
   test_segments="$(mask_quoted_data <<< "$chained")" || exit 2
@@ -1163,7 +1163,7 @@ lock_gate='(^|[^[:alnum:]_.-])(swift|make)([^[:alnum:]_.-]|$)|probe\.sh'
 lock_step_way="Run it as scripts/with-lock.sh <command>. A probe that only runs a built binary and times nothing runs as WITH_LOCK_RUN_ONLY=1 scripts/with-lock.sh scripts/probe.sh <folder> <absolute path of the binary> (AGENTS.md, Commands)."
 lock_masked=""
 if [[ "$chained" =~ $lock_gate ]]; then
-  lock_pre="(\{ |! |if |then |do |else |elif |while |until |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |[^[:space:]]*with-lock\.sh )*"
+  lock_pre="(\{ |! |if |then |do |else |elif |while |until |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh )*"
   lock_masked="$(mask_quoted_data <<< "$chained")" || exit 2
   lock_segments="$lock_masked"
   for sep in ';' '&' '|' '(' '`'; do lock_segments="${lock_segments//"$sep"/$'\n'}"; done
@@ -1198,7 +1198,7 @@ fi
 
 release_shell_q="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']"
 release_shell_c="$release_shell_q?"
-release_pre_words="\{ |! |if |then |do |else |elif |while |until |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |nohup |nice( +-n +-?[0-9]+| +-[0-9]+)? |[^[:space:]]*with-lock\.sh[\"']? "
+release_pre_words="\{ |! |if |then |do |else |elif |while |until |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |nohup |nice( +-n +-?[0-9]+| +-[0-9]+)? |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh[\"']? "
 release_pre="($release_pre_words|$release_shell_c)*"
 # release_body_re: a segment from its start to the quote mark of its first shell -c body.
 release_body_re="^[[:space:]]*($release_pre_words)*$release_shell_q"
@@ -1412,14 +1412,22 @@ release_segments() {
   done <<< "$scripts"
 }
 release_found="" release_masked="" release_long=""
-# The long kind reads each background call of the lead: a subagent input holds agent_id. Each long
-# holder has a .sh, shell, or make word, so bg_gate matches its text and background holds the flag.
-if [[ "$background" == true ]] &&
+# The long kind reads each background call of the lead, and each call of the lead with a detach.sh
+# word at a command start (the detached job runs past the call): a subagent input holds agent_id. Each
+# long holder has a .sh, shell, or make word, so bg_gate matches its text and background holds the flag.
+detach_re="$start[^[:space:]]*detach\.sh[[:space:]]"
+if [[ "$background" == true || "$chained" == *detach.sh* ]] &&
   ! plutil -extract agent_id raw -o - "$input" > /dev/null 2>&1; then
-  release_long=1
+  if [[ "$background" == true ]]; then
+    release_long=1
+  else
+    release_masked="$lock_masked"
+    [[ -n "$release_masked" ]] || release_masked="$(mask_quoted_data <<< "$chained")" || exit 2
+    [[ "$release_masked" =~ $detach_re ]] && release_long=1
+  fi
 fi
 if [[ "$chained" == *with-lock.sh* || "$chained" == *land.sh* || -n "$release_long" || "$chained" =~ (^|[^A-Za-z0-9_.-])(ba|z|da)?sh[[:space:]] ]]; then
-  release_masked="$lock_masked"
+  [[ -n "$release_masked" ]] || release_masked="$lock_masked"
   [[ -n "$release_masked" ]] || release_masked="$(mask_quoted_data <<< "$chained")" || exit 2
   # bg_kept: the keep mask that the background block sets when the text has a shell -c body.
   release_found="$(release_segments "$release_masked" "$(plutil -extract cwd raw -o - "$input" 2> /dev/null)" 0 "${bg_kept:-}")"
@@ -1441,13 +1449,13 @@ fi
 # a bench in the foreground. Only the lead runs the hooks pass, in the background, so a subagent call
 # of it (a hooks line of release_segments, also from a script file) blocks too.
 agent=""
-if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *with-lock.sh* || "$chained_data" == *mutation-pass.sh* || "$release_found" == *lock$'\t'* || -n "$hooks_found" ]]; then
+if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *with-lock.sh* || "$chained_data" == *mutation-pass.sh* || "$chained_data" == *detach.sh* || "$release_found" == *lock$'\t'* || -n "$hooks_found" ]]; then
   agent="$(plutil -extract agent_id raw -o - "$input" 2>/dev/null)" || agent=""
 fi
 if [[ -n "$agent" ]]; then
   agent_way="After a second exit 75, write the remaining locked steps as one bash file in the run folder, then return to the lead with its path. The lead runs the file in the background as WITH_LOCK_MAX_WAIT=0 bash <file>."
   shell_c="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']?"
-  agent_pre="(\{ |! |if |then |do |else |while |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |$shell_c|bash |[^[:space:]]*with-lock\.sh )*"
+  agent_pre="(\{ |! |if |then |do |else |while |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |$shell_c|bash |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh )*"
   agent_start="(^|[;|&(]|"$'\n'") ?$agent_pre"
   if [[ "$chained_data" =~ ${agent_start}WITH_LOCK_MAX_WAIT=[\"\']?0+[\"\']?([^0-9A-Za-z_.\"\'-]|$) ]]; then
     block "sets WITH_LOCK_MAX_WAIT=0 in a subagent" "$agent_way"
@@ -1460,6 +1468,9 @@ if [[ -n "$agent" ]]; then
   fi
   if [[ -n "$hooks_found" ]]; then
     block "runs the hooks pass in a subagent: only the lead runs the hooks pass, in the background" "Return to the lead and name the pass in the hand-back. The lead runs it, or a bash file of locked steps as WITH_LOCK_MAX_WAIT=0 bash <file>, in the background."
+  fi
+  if [[ "$agent_masked" =~ ${agent_start}[^[:space:]]*detach\.sh([[:space:]]|$) ]]; then
+    block "runs scripts/detach.sh in a subagent: a detached job outlives the agent and its clock" "Return to the lead and name the step in the hand-back."
   fi
 fi
 

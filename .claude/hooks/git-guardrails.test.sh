@@ -1007,6 +1007,17 @@ expect_agent allow 'scripts/land.sh --help'
 expect_agent allow 'scripts/with-lock.sh make check-changed FILTER="a dmg"'
 # The subagent rule reads release_segments on the masked text, so a release text in a quote is data.
 expect_agent allow 'echo "(scripts/with-lock.sh make check-changed BASE=origin/main)"'
+# A subagent never starts scripts/detach.sh, also with no with-lock.sh word: the detached job outlives
+# the agent and its clock. The lead runs the same commands.
+for form in 'scripts/detach.sh x.log scripts/with-lock.sh make build' 'cd /x/wt && scripts/detach.sh x.log scripts/with-lock.sh make build' \
+  '( scripts/detach.sh x.log scripts/with-lock.sh make build )' 'scripts/detach.sh x.log scripts/swift-test.sh --filter X' \
+  'scripts/detach.sh x.log bash f.sh'; do
+  expect_agent block "$form"
+  grep -qF 'runs scripts/detach.sh in a subagent' "$tmp/agent.err" && grep -qF 'Return to the lead' "$tmp/agent.err" ||
+    { echo "FAIL: the subagent block of scripts/detach.sh does not send the step to the lead: $form"; failures=$((failures + 1)); }
+  expect allow "$form"
+done
+expect_agent allow "echo 'scripts/detach.sh x.log make build'"
 expect_agent allow "echo 'x; scripts/with-lock.sh make dmg'"
 # Only scripts/with-lock.sh takes and removes the build lock, after its own take: a hand-written
 # mkdir and rmdir chain removed the lock of another agent three times. A read is allowed.
@@ -1355,6 +1366,7 @@ expect block "make test-filter FILTER=X | tail -3 && log-decision.sh r 4 a b c V
 expect allow "git commit -F .scratchpads/commit-msg.txt && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 && $ld"
 expect allow "scripts/with-lock.sh make test-filter FILTER=X > log 2>&1 || $ld"
+expect block "scripts/detach.sh l.log make build; $ld"
 expect allow "$ld"
 # A background job: the row comes before make ends. A redirect with & is not a background job.
 expect block "make test > log 2>&1 & $ld"
@@ -1637,6 +1649,12 @@ for run in 'bash scripts/land.test.sh' 'make test-hooks' 'scripts/test-hooks.sh'
   expect_each_context block "$run"
   expect_each_context allow "$run"
 done
+# The scripts/detach.sh <log> prefix hides no command from the lock rule and the hook test rule.
+for run in 'scripts/detach.sh l.log make build' 'scripts/detach.sh l.log swift build' 'scripts/detach.sh l.log bash scripts/land.test.sh'; do
+  expect_each_context block "$run"
+  expect_each_context allow "$run"
+done
+expect allow 'scripts/detach.sh l.log scripts/with-lock.sh make build'
 
 # A background lock job needs a Bash timeout of 7200000 (AGENTS.md, Commands): the Bash tool stops a
 # background call at 30 min by default and the result of a land, a push check, or a mutation pass is
@@ -2266,6 +2284,21 @@ for text in "a1: Agent \"Implement S1\", newest record at $(date -r "$(cut -f1 "
 done
 expect_release allow "$rw/empty" "RELEASE_PAST=toolu_zz $P"
 rm -f "$rw_sub/agent-a1.meta.json"
+
+# A release call or a long step of the lead after the scripts/detach.sh <log> prefix waits too, in the
+# foreground: the detached job runs past the call. A build after the prefix, the hooks pass, and a
+# foreground bench with no detach.sh word pass (a slice runs a bench in the foreground).
+for run in 'scripts/detach.sh l.log scripts/with-lock.sh make check-changed BASE=origin/main' \
+  'scripts/detach.sh l.log scripts/with-lock.sh scripts/land.sh t pr.md' 'scripts/detach.sh l.log WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make dmg' \
+  'scripts/detach.sh b.log scripts/with-lock.sh scripts/bench.sh X' 'scripts/detach.sh m.log .claude/skills/deliver/scripts/mutation-pass.sh wt batch.txt'; do
+  expect_release block "$rw/live" "$run"
+  expect_release allow "$rw/live" "RELEASE_PAST=alive $run"
+  expect_release allow "$rw/empty" "$run"
+done
+for run in 'scripts/detach.sh l.log scripts/with-lock.sh make build' 'scripts/with-lock.sh scripts/bench.sh X' \
+  'scripts/detach.sh h.log scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1'; do
+  expect_release allow "$rw/live" "$run"
+done
 
 # A bench that the lead runs in the background (no agent_id) waits the same way (item 1730): after a
 # with-lock.sh word or bare. The same call in the foreground, a --compare or --lines run, a make goal

@@ -12,8 +12,10 @@ import DirigibleCore
 /// Player or the command-line render. It keeps at most `openLimit` files open and closes the least
 /// recently used one, so a session with many files does not use up the descriptors of the process.
 /// Each read stops at the real length of the file (probe E6c). A heard track with a voice match
-/// that is not bypassed, or with an EQ that is not flat or bypassed, plays through the track stage
-/// of decisions 0074 and 0083 (`MixReader+Stage.swift`).
+/// that is not bypassed, an EQ that is not flat or bypassed, or a compressor that is not off or
+/// bypassed plays through the track stage of decisions 0074, 0083, and 0084 (`MixReader+Stage.swift`).
+/// For a track with a compressor, the clip gain and the fade factor go into the stage, and the
+/// track gain and the gain layers multiply its output (0084 D3).
 final class MixReader {
     /// A calibration knob: the process limit is 256 descriptors by default.
     static let openLimit = 32
@@ -83,18 +85,20 @@ final class MixReader {
     }
 
     /// Adds the sounding parts of `clips` of `track` in `range` to `left` and `right`, whose frame 0
-    /// is the range start.
+    /// is the range start. With `post` (a compressed track), each part gets only its clip gain and
+    /// fade factor, and its fade weights and layer factors go to `post`.
     func add(
         _ track: Track, _ clips: [SoundingClip], _ range: Range<Frames>, into left: UnsafeMutablePointer<Float>,
-        _ right: UnsafeMutablePointer<Float>
+        _ right: UnsafeMutablePointer<Float>, after post: PostFactors? = nil
     ) {
         for sounding in clips {
             let clip = sounding.clip
             let part = max(clip.start, range.lowerBound)..<min(clip.end, range.upperBound)
+            if let post { addLayers(sounding, part, to: post) }
             guard let read = read(clip.file, from: clip.offset + (part.lowerBound - clip.start), part) else {
                 continue
             }
-            let decibels = clip.gain.dB + track.gain.dB
+            let decibels = clip.gain.dB + (post == nil ? track.gain.dB : 0)
             var gain = Float(pow(10, decibels / 20))
             let target = part.lowerBound.count - range.lowerBound.count
             let count = Int(read.frameLength)
@@ -104,7 +108,7 @@ final class MixReader {
             // either gain layer keeps the one-gain path.
             let first = part.lowerBound - clip.start
             let faded = clip.fades.fadeIn > first || clip.fades.fadeOut > clip.length - first - Frames(count)
-            let enveloped = clip.hasLayers
+            let enveloped = clip.hasLayers && post == nil
             if faded || enveloped {
                 if factors.count < count { factors = [Float](repeating: 0, count: count) }
                 if faded, enveloped, fadeFactors.count < count { fadeFactors = [Float](repeating: 0, count: count) }
@@ -143,6 +147,35 @@ final class MixReader {
                 } else {
                     vDSP_vsma(source, 1, &gain, destination, 1, destination, 1, frames)
                 }
+            }
+        }
+    }
+
+    /// Adds the fade weight of each frame of `part` in the piece of `post` to `post.weights`, and the
+    /// weight times the factor of the gain layers of the clip to `post.layers` (0084 D3).
+    private func addLayers(_ sounding: SoundingClip, _ part: Range<Frames>, to post: PostFactors) {
+        let clip = sounding.clip
+        let (low, high) = (max(part.lowerBound, post.piece.lowerBound), min(part.upperBound, post.piece.upperBound))
+        guard low < high else { return }
+        let (count, first) = (high.count - low.count, low - clip.start)
+        let (frames, target) = (vDSP_Length(count), low.count - post.piece.lowerBound.count)
+        let (weights, layers) = (post.weights + target, post.layers + target)
+        fadeFactors.withUnsafeMutableBufferPointer { all in
+            let fades = UnsafeMutableBufferPointer(rebasing: all[..<count])
+            gainFactors(clip.fades, curves: sounding.curves, length: clip.length, from: first, gain: 1, into: fades)
+            vDSP_vadd(fades.baseAddress!, 1, weights, 1, weights, 1, frames)
+            guard clip.hasLayers else {
+                vDSP_vadd(fades.baseAddress!, 1, layers, 1, layers, 1, frames)
+                return
+            }
+            factors.withUnsafeMutableBufferPointer { all in
+                let factors = UnsafeMutableBufferPointer(rebasing: all[..<count])
+                layerFactors.withUnsafeMutableBufferPointer { scratch in
+                    envelopeFactors(
+                        [clip.envelope, clip.ride], from: clip.offset + first, decibels: 0, into: factors,
+                        scratch: UnsafeMutableBufferPointer(rebasing: scratch[..<count]))
+                }
+                vDSP_vma(fades.baseAddress!, 1, factors.baseAddress!, 1, layers, 1, layers, 1, frames)
             }
         }
     }

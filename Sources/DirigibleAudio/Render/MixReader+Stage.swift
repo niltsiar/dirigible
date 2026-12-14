@@ -7,24 +7,14 @@ import Foundation
 /// track with an EQ, then the EQ kernel. One owner, not Sendable: the queue of its reader.
 /// `update(_:)` designs kernels; the render only reads them.
 final class TrackStage {
-    /// The kernels that a track plays, in the chain order of 0083 D3.
-    enum Kernels {
-        case match(MatchFilter.Kernel)
-        case eq(MatchFilter.Kernel)
-        case matchAndEQ(match: MatchFilter.Kernel, eq: MatchFilter.Kernel)
+    /// The stages that a track plays, in the chain order of 0083 D3. A chain has at least one stage.
+    struct Chain {
+        let match: MatchFilter.Kernel?
+        let eq: MatchFilter.Kernel?
 
-        var match: MatchFilter.Kernel? {
-            switch self {
-            case .match(let match), .matchAndEQ(let match, _): match
-            case .eq: nil
-            }
-        }
-
-        var eq: MatchFilter.Kernel? {
-            switch self {
-            case .eq(let eq), .matchAndEQ(_, let eq): eq
-            case .match: nil
-            }
+        init?(match: MatchFilter.Kernel?, eq: MatchFilter.Kernel?) {
+            guard match != nil || eq != nil else { return nil }
+            (self.match, self.eq) = (match, eq)
         }
     }
 
@@ -34,8 +24,8 @@ final class TrackStage {
     /// The frames that a pass reads: the span, the EQ history of L - 1 frames (L at most C), and the
     /// match context C on each side.
     let inputCount: Int
-    /// The kernels of each heard track that the stage plays, in the current session.
-    private(set) var kernels: [TrackID: Kernels] = [:]
+    /// The chain of each heard track that the stage plays, in the current session.
+    private(set) var chains: [TrackID: Chain] = [:]
     /// At most two designs for each track: the current session first, then the one before it.
     private var matchDesigns: [TrackID: [(key: ThirdOctave.Gains, value: MatchFilter.Kernel)]] = [:]
     /// The same for the EQ, keyed by the EQ value. Nil: the EQ makes no section.
@@ -73,10 +63,10 @@ final class TrackStage {
     /// True when `track` has a match or an EQ that plays.
     static func plays(_ track: Track) -> Bool { (track.match?.plays ?? false) || track.eq.plays }
 
-    /// Sets the kernels of `tracks` and designs each one that the caches do not hold. A track whose
+    /// Sets the chains of `tracks` and designs each kernel that the caches do not hold. A track whose
     /// EQ makes no section plays only its match.
     func update(_ tracks: [Track]) {
-        kernels.removeAll(keepingCapacity: true)
+        chains.removeAll(keepingCapacity: true)
         for track in tracks {
             var match: MatchFilter.Kernel?
             if let gains = track.match?.playedGains {
@@ -85,12 +75,7 @@ final class TrackStage {
             let eq =
                 track.eq.plays
                 ? cached(track.eq, in: &eqDesigns[track.id, default: []]) { eqKernel(track.eq) } : nil
-            switch (match, eq) {
-            case (let match?, let eq?): kernels[track.id] = .matchAndEQ(match: match, eq: eq)
-            case (let match?, nil): kernels[track.id] = .match(match)
-            case (nil, let eq?): kernels[track.id] = .eq(eq)
-            case (nil, nil): break
-            }
+            chains[track.id] = Chain(match: match, eq: eq)
         }
     }
 
@@ -101,24 +86,39 @@ final class TrackStage {
         return filter.kernel(causal: sections.impulseResponse(context: filter.contextFrames))
     }
 
-    /// Adds `count` output frames of `kernels` to `destination` from `input`, which holds the EQ
-    /// history and the match context of the kernels. The gate holds the frames of the match output.
+    /// The track pass: adds `count` output frames of `chain` to `out[0]` and `out[1]` from `target`.
+    /// `left` and `right` hold the `input` frames of the piece, with the EQ history and the match
+    /// context of the chain. The gate holds the frames of the match output.
     func play(
-        _ input: UnsafeBufferPointer<Float>, through kernels: Kernels, count: Int,
+        input: Int, through chain: Chain, count: Int, into out: UnsafePointer<UnsafeMutablePointer<Float>>,
+        at target: Int
+    ) {
+        for channel in 0..<2 {
+            let scratch = channel == 0 ? left : right
+            filterPhase(
+                UnsafeBufferPointer(start: scratch, count: input), through: chain, count: count,
+                into: out[channel] + target)
+        }
+    }
+
+    /// The filter phase of one channel: the match, the gate, and the EQ of `chain` over `input`,
+    /// added to `count` frames of `destination`.
+    private func filterPhase(
+        _ input: UnsafeBufferPointer<Float>, through chain: Chain, count: Int,
         into destination: UnsafeMutablePointer<Float>
     ) {
-        switch kernels {
-        case .match(let match):
-            filter.filter(input, through: match, into: UnsafeMutableBufferPointer(start: filtered, count: count))
-            vDSP_vma(filtered, 1, gate, 1, destination, 1, destination, 1, vDSP_Length(count))
-        case .eq(let eq):
-            equalize(input, through: eq, count: count, into: destination)
-        case .matchAndEQ(let match, let eq):
-            let frames = input.count - (match.length - 1)
-            filter.filter(input, through: match, into: UnsafeMutableBufferPointer(start: filtered, count: frames))
-            vDSP_vmul(filtered, 1, gate, 1, filtered, 1, vDSP_Length(frames))
-            equalize(UnsafeBufferPointer(start: filtered, count: frames), through: eq, count: count, into: destination)
+        guard let match = chain.match else {
+            if let eq = chain.eq { equalize(input, through: eq, count: count, into: destination) }
+            return
         }
+        let frames = input.count - (match.length - 1)
+        filter.filter(input, through: match, into: UnsafeMutableBufferPointer(start: filtered, count: frames))
+        guard let eq = chain.eq else {
+            vDSP_vma(filtered, 1, gate, 1, destination, 1, destination, 1, vDSP_Length(count))
+            return
+        }
+        vDSP_vmul(filtered, 1, gate, 1, filtered, 1, vDSP_Length(frames))
+        equalize(UnsafeBufferPointer(start: filtered, count: frames), through: eq, count: count, into: destination)
     }
 
     /// Adds the EQ pass of `input` to `destination`. An output frame whose L input frames are all 0
@@ -200,17 +200,17 @@ private func cached<Key: Equatable, Value>(
 }
 
 extension MixReader {
-    /// Adds `track` through its stage kernels to `out` over `range` (0074 D1, D2; 0083 D2): for each
+    /// Adds `track` through its stage chain to `out` over `range` (0074 D1, D2; 0083 D2): for each
     /// piece of at most the span, the track over the piece, the L - 1 frames of EQ history before it,
     /// and the match context on each side (zeros before frame 0) go into the stage scratch and
-    /// through the kernels into the mix. With a match, the gate covers the input of the EQ pass. A
+    /// through the chain into the mix. With a match, the gate covers the input of the EQ pass. A
     /// piece with no clip extent within its ramps, or with no clip in its window, reads nothing.
     func renderStaged(
-        _ track: Track, through kernels: TrackStage.Kernels, of stage: TrackStage, _ range: Range<Frames>,
+        _ track: Track, through chain: TrackStage.Chain, of stage: TrackStage, _ range: Range<Frames>,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>
     ) {
-        let context = kernels.match?.lead ?? 0
-        let history = (kernels.eq?.length ?? 1) - 1
+        let context = chain.match?.lead ?? 0
+        let history = (chain.eq?.length ?? 1) - 1
         var start = range.lowerBound.count
         while start < range.upperBound.count {
             let end = min(start + stage.span, range.upperBound.count)
@@ -219,19 +219,14 @@ extension MixReader {
             let frames = count + history
             let read = Frames(max(0, first - context))..<Frames(end + context)
             let clips = track.clips.sounding(in: read)
-            let open = kernels.match == nil ? !clips.isEmpty : stage.fillGate(clips, from: first, count: frames)
+            let open = chain.match == nil ? !clips.isEmpty : stage.fillGate(clips, from: first, count: frames)
             if open {
                 let (input, skip) = (frames + 2 * context, read.lowerBound.count - (first - context))
                 stage.left.update(repeating: 0, count: input)
                 stage.right.update(repeating: 0, count: input)
                 add(track, clips, read, into: stage.left + skip, stage.right + skip)
-                let target = start - range.lowerBound.count
-                for channel in 0..<2 {
-                    let scratch = channel == 0 ? stage.left : stage.right
-                    stage.play(
-                        UnsafeBufferPointer(start: scratch, count: input), through: kernels, count: count,
-                        into: out[channel] + target)
-                }
+                stage.play(
+                    input: input, through: chain, count: count, into: out, at: start - range.lowerBound.count)
             }
             start = end
         }

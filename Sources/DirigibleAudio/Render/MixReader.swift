@@ -74,8 +74,8 @@ final class MixReader {
         let out = buffer.floatChannelData!
         for channel in 0..<2 { out[channel].update(repeating: 0, count: count) }
         for track in session.heardTracks(in: tracks) {
-            if let trackStage, let kernels = trackStage.kernels[track.id] {
-                renderStaged(track, through: kernels, of: trackStage, range, into: out)
+            if let trackStage, let chain = trackStage.chains[track.id] {
+                renderStaged(track, through: chain, of: trackStage, range, into: out)
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }

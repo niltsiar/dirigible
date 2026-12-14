@@ -572,7 +572,7 @@ stamp_setup
 stamp HEAD
 land_in "Add x" "$c/pr.md"
 code=$?
-want="push check: cd $(git -C "$c/work" rev-parse --show-toplevel) && WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make check-changed BASE=origin/main > $c/logs/push-check.log 2>&1"
+want="push check: cd $(git -C "$c/work" rev-parse --show-toplevel) && scripts/detach.sh $c/logs/push-check.log scripts/with-lock.sh make check-changed BASE=origin/main"
 [[ $code -eq 4 ]] || fail "base off main, first call: exit $code, want 4: $(cat "$c/out")"
 grep -qx 'stamp: none (base moved)' "$c/out" || fail "base off main, first call: no stamp line: $(cat "$c/out")"
 grep -qxF "$want" "$c/out" || fail "base off main, first call: no push check line [$want]: $(cat "$c/out")"
@@ -601,7 +601,7 @@ commit_file scripts/x.sh
 stamp HEAD
 land_in "Add x" "$c/pr.md"
 code=$?
-want_hooks="hooks pass: cd $(git -C "$c/work" rev-parse --show-toplevel) && WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1 > $c/logs/hooks-pass.log 2>&1"
+want_hooks="hooks pass: cd $(git -C "$c/work" rev-parse --show-toplevel) && scripts/detach.sh $c/logs/hooks-pass.log WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make test-hooks DIRIGIBLE_HOOKS_ALL=1"
 [[ $code -eq 4 ]] || fail "base off main, tooling branch: exit $code, want 4: $(cat "$c/out")"
 grep -qxF "$want_hooks" "$c/out" || fail "base off main, tooling branch: no hooks pass line [$want_hooks]: $(cat "$c/out")"
 [[ "$(grep -o '^hooks pass:\|^push check:' "$c/out" | paste -sd, -)" == 'hooks pass:,push check:' ]] ||

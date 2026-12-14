@@ -19,7 +19,7 @@
 # one agent call (an Intel i5-8259U, 8 logical CPUs, 16 GiB, macOS 15), and 600 s is the foreground
 # limit of .claude/agents/run-agent.md. A cold build with the CWhisper target (612 s build plus 53 s
 # slice tests, one run) does not fit the 600 s limit, so a run agent returns it to the lead, which
-# runs it in the background (AGENTS.md, Commands). The wait sleeps the seconds that are left, so the
+# runs it detached (AGENTS.md, Commands). The wait sleeps the seconds that are left, so the
 # call stops at the limit. These calls have no limit: WITH_LOCK_MAX_WAIT=0, a release call (below),
 # a call with the DIRIGIBLE_LOCKED_SCRIPT marker (a script that runs itself under this one), and
 # mutation-pass.sh.
@@ -28,8 +28,8 @@
 # an exit75 line of the same command and tree that ended (start plus wait) under 10 min before this
 # call started, the call also prints "second exit 75 of this command in this tree since <time>" and
 # the hand-back route of AGENTS.md: an agent writes its remaining locked steps as one bash file and
-# returns its path to the lead, and the lead runs that file or its own command with
-# WITH_LOCK_MAX_WAIT=0 in the background. The wait limit of this call does not shrink the 10 min.
+# returns its path to the lead, and the lead runs that file or its own command with scripts/detach.sh,
+# which sets WITH_LOCK_MAX_WAIT=0. The wait limit of this call does not shrink the 10 min.
 # When the append fails, the call prints the route at each exit 75 and says to take it at the second.
 # scripts/flake-monitor/loop.sh sets the 0, and scripts/run-checks.sh sets it for a push check (BASE
 # set), so an exit 75 never reads as a red test. A run-checks.sh call with no BASE keeps the limit,
@@ -618,7 +618,7 @@ stop75() {
     fi
     if [[ -z "$logged" || -n "$since" ]]; then
         echo "with-lock: an agent writes its remaining locked steps as one bash file in the run folder and returns its path to the lead; the file starts with set -euo pipefail and a cd to the worktree, runs each locked step as scripts/with-lock.sh <command>, and has no DIRIGIBLE_LOCKED_SCRIPT line" >&2
-        echo "with-lock: the lead runs that file as WITH_LOCK_MAX_WAIT=0 bash <file>, and its own command as WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh <command>, with run_in_background, a Bash timeout of 7200000, and a Monitor (AGENTS.md, Commands)" >&2
+        echo "with-lock: the lead runs that file as scripts/detach.sh <log> bash <file>, and its own command as scripts/detach.sh <log> scripts/with-lock.sh <command>, with a Monitor on the wait line that detach.sh prints (AGENTS.md, Commands)" >&2
     fi
     exit 75
 }

@@ -40,7 +40,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 copy="$root/.build/bench"
 bundle="$copy/.build/$(uname -m)-apple-macosx/release/DirigiblePackageTests.xctest/Contents/MacOS/DirigiblePackageTests"
 if [[ ! -e "$bundle" && "${WITH_LOCK_MAX_WAIT:-}" != 0 ]]; then
-    echo "bench: cold build: $copy has no release build, and a cold build is a lead step: an agent hands this bench back as one bash file, and the lead runs it as WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh <command> in the background (AGENTS.md, Commands); do not run it again: hand it to the lead" >&2
+    echo "bench: cold build: $copy has no release build, and a cold build is a lead step: an agent hands this bench back as one bash file, and the lead runs it detached (AGENTS.md, Commands); do not run it again: hand it to the lead" >&2
     exit 75
 fi
 # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.

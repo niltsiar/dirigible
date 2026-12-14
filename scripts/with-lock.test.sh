@@ -390,7 +390,7 @@ IFS=$'\t' read -r started seconds command held wtree kind < "$waits"
 x75 "$repo" touch "$tmp/ran"
 [[ $code -eq 75 && ! -e "$tmp/ran" && "$out" == *"$again"$'\n'"with-lock: second exit 75 of this command in this tree since $started"* ]] ||
     fail "second exit 75: exit $code, no second-exit line after the rerun line: $out"
-[[ "$out" == *"$route"* && "$out" == *'set -euo pipefail and a cd to the worktree'* && "$out" == *'no DIRIGIBLE_LOCKED_SCRIPT line'* && "$out" == *'the lead runs that file as WITH_LOCK_MAX_WAIT=0 bash <file>, and its own command as WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh <command>, with run_in_background'* ]] ||
+[[ "$out" == *"$route"* && "$out" == *'set -euo pipefail and a cd to the worktree'* && "$out" == *'no DIRIGIBLE_LOCKED_SCRIPT line'* && "$out" == *'the lead runs that file as scripts/detach.sh <log> bash <file>, and its own command as scripts/detach.sh <log> scripts/with-lock.sh <command>, with a Monitor on the wait line that detach.sh prints (AGENTS.md, Commands)'* ]] ||
     fail "second exit 75: no hand-back route: $out"
 [[ "$(awk -F'\t' '$6 == "exit75"' "$waits" | wc -l | tr -d ' ')" == 2 && "$(cat "$lock/pid")" == "$holder" ]] ||
     fail "second exit 75: the wait lines [$(cat "$waits" 2>/dev/null)] or the holder"

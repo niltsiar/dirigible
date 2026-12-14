@@ -382,7 +382,7 @@ fi
 # policy ID, or, after a docs fix, at another commit with a full-size pooled pass of a below or pooled ID.
 # run.sh refuses a rerun in the same folder at another commit.
 runs_re='old [0-9]+/([0-9]+), new [0-9]+/([0-9]+)'
-background='as a background run (AGENTS.md, Commands); a subagent returns to the lead'
+background='as a detached run (AGENTS.md, Commands); a subagent returns to the lead'
 if [[ -n "$run" ]]; then
     for due in "$run"/eval*/rerun-due.txt; do
         [[ -s "$due" ]] || continue

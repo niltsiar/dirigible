@@ -20,13 +20,13 @@
 # the files, which add the tests that read a changed file (its header). With no
 # stamp, it runs `make check-changed BASE=origin/main`, except when the reason is `base moved`
 # (the stamp has an older base, or the file has no line of this branch): then it runs no check,
-# prints `stamp: none (base moved)` and the line `push check: cd <worktree> && ... make
-# check-changed BASE=origin/main > <run folder>/logs/push-check.log 2>&1`, and exits 4 with
-# nothing pushed. When `check-changed.sh origin/main` prints a `hooks:` line, the line
-# `hooks pass: cd <worktree> && <command> > <run folder>/logs/hooks-pass.log 2>&1` comes first,
-# and the lead runs the push check only after the exit 0 of that pass (the push check refuses with
-# no hooks pass stamp). The branch stays rebased, so the lead runs those lines as their own
-# background steps (the push check stamps the rebased HEAD), then runs land.sh again with the
+# prints `stamp: none (base moved)` and the line `push check: cd <worktree> && scripts/detach.sh
+# <run folder>/logs/push-check.log scripts/with-lock.sh make check-changed BASE=origin/main`, and
+# exits 4 with nothing pushed. When `check-changed.sh origin/main` prints a `hooks:` line, the line
+# `hooks pass: cd <worktree> && scripts/detach.sh <run folder>/logs/hooks-pass.log <command>` comes
+# first, and the lead runs the push check only after the exit 0 of that pass (the push check refuses
+# with no hooks pass stamp). The branch stays rebased, so the lead runs those lines as their own
+# detached steps (the push check stamps the rebased HEAD), then runs land.sh again with the
 # same arguments; the second call reads that stamp before its rebase and reuses it, or runs the
 # delta when origin/main moved again.
 # The delta runs through run-checks.sh with the risk of origin/main. A land that stops keeps its stamp commit in the file
@@ -287,11 +287,11 @@ else
         hooks="$(sed -n 's/^hooks: //p' <<<"$out")"
         first=""
         if [[ -n "$hooks" ]]; then
-            echo "hooks pass: cd $top && $hooks > $logs/hooks-pass.log 2>&1"
-            first="Run the hooks pass first, as its own background step, and the push check after its exit 0. "
+            echo "hooks pass: cd $top && scripts/detach.sh $logs/hooks-pass.log $hooks"
+            first="Run the hooks pass first, as its own detached step, and the push check after its exit 0. "
         fi
-        echo "push check: cd $top && WITH_LOCK_MAX_WAIT=0 scripts/with-lock.sh make check-changed BASE=origin/main > $logs/push-check.log 2>&1"
-        echo "land.sh: no pass stamp has the base of origin/main. ${first}Run the push check command above as its own background step (AGENTS.md, Commands), then run land.sh again with the same arguments. Nothing is pushed." >&2
+        echo "push check: cd $top && scripts/detach.sh $logs/push-check.log scripts/with-lock.sh make check-changed BASE=origin/main"
+        echo "land.sh: no pass stamp has the base of origin/main. ${first}Run each command above as its own step (AGENTS.md, Commands), then run land.sh again with the same arguments. Nothing is pushed." >&2
         exit 4
     fi
     make check-changed BASE=origin/main || die "the checks failed; nothing is pushed"

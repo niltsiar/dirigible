@@ -1631,7 +1631,7 @@ for case_ in 'check:Sources/DirigibleApp/X.swift' 'check-fast:scripts/x.sh'; do
   guard_repo "$path"
   guard_run BASE=main FAKE_STAMP=1
   [[ $code -eq 1 ]] && ! grep -q '^targets:' "$tmp/guard.out" || fail "guard $word, no stamp: want exit 1 and no targets line, got $code: $(cat "$tmp/guard.out")"
-  [[ "$(cat "$tmp/guard.err")" == *"the push targets $word "*"no hooks pass stamp"*"$hooks_cmd"* ]] || fail "guard $word, no stamp: stderr: $(cat "$tmp/guard.err")"
+  [[ "$(cat "$tmp/guard.err")" == *"the push targets $word "*"no hooks pass stamp"*'detached with scripts/detach.sh <log> <command>'*"$hooks_cmd"* ]] || fail "guard $word, no stamp: stderr: $(cat "$tmp/guard.err")"
   [[ "$(cat "$STUB_LOG" 2> /dev/null)" == "args: --stamped"$'\n'"date: $(date +%F)"$'\n'"args: --stamped"$'\n'"date: $(days_ago 1)" ]] || fail "guard $word, no stamp: stub log: $(cat "$STUB_LOG" 2>&1)"
   [[ "$(cat "$tmp/guard.err")" == *"$(date +%F)"*"$(days_ago 1)"* ]] || fail "guard $word, no stamp: stderr names no date pair: $(cat "$tmp/guard.err")"
   # A stamp that matches: exit 0, and the targets line ends with the date word of the stub call.

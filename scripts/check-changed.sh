@@ -770,7 +770,7 @@ if [[ $mode == git && -n "$base" && ( " $targets " == *" check "* || " $targets 
         if [[ -n $stamped_on ]]; then
             targets+=" DIRIGIBLE_HOOKS_DATE=$stamped_on"
         else
-            echo "check-changed: the push targets $targets run the whole hook list, and no hooks pass stamp of $today or $yesterday matches this tree. Run the hooks pass first, in the background: $hooks_pass. After its exit 0, run this push check again." >&2
+            echo "check-changed: the push targets $targets run the whole hook list, and no hooks pass stamp of $today or $yesterday matches this tree. Run the hooks pass first, detached with scripts/detach.sh <log> <command> (AGENTS.md, Commands): $hooks_pass. After its exit 0, run this push check again." >&2
             exit 1
         fi
     fi

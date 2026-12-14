@@ -883,20 +883,20 @@ if [[ "$chained_data" =~ $log_row_re ]]; then
 fi
 
 # A scripts/detach.sh launch exits 0 at once, so no join after it waits for the job: a log-decision.sh
-# row after the launch, or a git commit after a detached make check, comes before the status of the
-# job with each join, && and || too. The match is read again on the text of mask_quoted_data, so a
-# row or a commit in the quoted command of the job passes.
+# row or a git commit after the launch comes before the status of the job with each join, && and ||
+# too. The match is read again on the text of mask_quoted_data, so a row or a commit in the quoted
+# command of the job passes.
 if [[ "$chained_data" == *detach.sh* ]]; then
   detach_launch="$start[^[:space:]]*detach\.sh[[:space:]]"
   detach_row_re="$detach_launch.*$start[^[:space:]]*log-decision\.sh"
-  detach_commit_re="$detach_launch[^;&|"$'\n'"]*make check.*${start}git commit"
+  detach_commit_re="$detach_launch.*${start}git commit"
   if [[ "$chained_data" =~ $detach_row_re || "$chained_data" =~ $detach_commit_re ]]; then
     detach_masked="$(mask_quoted_data <<< "$chained_data")" || exit 2
     if [[ "$detach_masked" =~ $detach_row_re ]]; then
       block "logs a decisions.tsv row after a scripts/detach.sh launch (the launch exits 0 at once, so the row comes before the status of the job)" "Run log-decision.sh in its own command after the wait line of the launch prints the exit status."
     fi
     if [[ "$detach_masked" =~ $detach_commit_re ]]; then
-      block "runs git commit after a detached make check (the launch exits 0 at once, so a red check still commits)" "Run git commit in its own command after the wait line of the launch prints exit 0."
+      block "runs git commit after a scripts/detach.sh launch (the launch exits 0 at once, so the commit comes before the status of the job)" "Run git commit in its own command after the wait line of the launch prints exit 0."
     fi
   fi
 fi
@@ -1463,7 +1463,7 @@ fi
 
 # A subagent never runs a lock wait with no limit: after a second exit 75 it writes the remaining
 # locked steps as one bash file and returns its path to the lead, which runs the file with
-# scripts/detach.sh (AGENTS.md, Commands). The input of a subagent holds
+# scripts/detach.sh (deliver Phase 7). The input of a subagent holds
 # agent_id; the input of the lead does not. The wait has no limit with WITH_LOCK_MAX_WAIT set to
 # zeros, with each with-lock.sh release call that release_segments finds (a land, a push check, make
 # dmg, also in a shell -c body or a script file), and with mutation-pass.sh (it wraps itself) on the
@@ -1478,7 +1478,7 @@ if [[ "$chained_data" == *WITH_LOCK_MAX_WAIT* || "$chained_data" == *with-lock.s
   agent="$(plutil -extract agent_id raw -o - "$input" 2>/dev/null)" || agent=""
 fi
 if [[ -n "$agent" ]]; then
-  agent_way="After a second exit 75, write the remaining locked steps as one bash file in the run folder, then return to the lead with its path. The lead runs the file with scripts/detach.sh (AGENTS.md, Commands)."
+  agent_way="After a second exit 75, write the remaining locked steps as one bash file in the run folder, then return to the lead with its path. The lead runs the file as scripts/detach.sh <log> bash <file> (deliver Phase 7)."
   shell_c="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']?"
   agent_pre="(\{ |! |if |then |do |else |while |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |$shell_c|bash |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh )*"
   agent_start="(^|[;|&(]|"$'\n'") ?$agent_pre"
@@ -1492,7 +1492,7 @@ if [[ -n "$agent" ]]; then
     block "runs a with-lock.sh call with no wait limit in a subagent (a land, a push check, make dmg, or a mutation pass)" "$agent_way"
   fi
   if [[ -n "$hooks_found" ]]; then
-    block "runs the hooks pass in a subagent: only the lead runs the hooks pass, detached" "Return to the lead and name the pass in the hand-back. The lead runs it, or a bash file of locked steps, with scripts/detach.sh (AGENTS.md, Commands)."
+    block "runs the hooks pass in a subagent: only the lead runs the hooks pass, detached" "Return to the lead and name the pass in the hand-back. The lead runs it, or a bash file of locked steps, with scripts/detach.sh (deliver Phase 7)."
   fi
   if [[ "$agent_masked" =~ ${agent_start}[^[:space:]]*detach\.sh([[:space:]]|$) ]]; then
     block "runs scripts/detach.sh in a subagent: a detached job outlives the agent and its clock" "Return to the lead and name the step in the hand-back."

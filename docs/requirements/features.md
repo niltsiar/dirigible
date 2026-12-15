@@ -54,7 +54,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F33 | Crossfades | Hindenburg PRO, Logic Pro | done, Release 2 runs 11c-1 and 11c-2 | R7 |
 | F34 | Ducking music under speech | Hindenburg PRO, Logic Pro | done, Release 4 run 9 (moved from Release 7) | R10 |
 | F35 | Noise reduction, one control | Hindenburg PRO | done, Release 4 run 25 (run 19 landed a fixed 12 dB) | R8 |
-| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | done, Release 9 run 1 (a high-pass and three bands for each track, with the FX button of the track header, `dirigible track eq`, and the tool `track_eq`); Later: the one-dial compressor | R7 |
+| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | done, Release 9 runs 1 and 2 (a high-pass and three bands for each track, with the FX button of the track header, `dirigible track eq`, and the tool `track_eq`; run 2: the one-dial compressor, with the Compression slider and the Reduction meter in the FX popover, `dirigible track compressor`, and the tool `track_compressor`) | R7 |
 | F37 | Voice Profiler: learned EQ per voice | Hindenburg PRO | done, Release 4 run 31 (voice match to a reference clip or to a range of it); Later: a profile per voice | R10 |
 | F38 | Magic Levels: bleed, gain riding, auto duck | Hindenburg PRO | done, Release 4 run 30 (gain riding as Level Over Time; bleed is F42, auto duck is F34) | R10 |
 | F39 | Audio Unit plug-ins | Hindenburg PRO, GarageBand, Logic Pro | Later | - |

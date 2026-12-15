@@ -50,6 +50,7 @@
 - Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). Each device writer has a second-copy writer on its own serial dispatch queue when the take has a second-copy folder. `Capture/` holds `SecondCopyWriter.swift` and `DeviceWriter+SecondCopy.swift`; `Studio/` holds `SecondCopyPackage.swift` and `Studio+SecondCopy.swift`.
 - Amended: 2026-12-06, run `2026-12-06-architecture-audit-7`. The `DirigibleTimeline` row names the time grid (`TimeGrid`, 0020), and **Folders** names the IO buffer requests of the monitor in `Listen/` (0044).
 - Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see [0083](0083-track-eq.md)). **Folders** names the EQ sections and the track curve (`DSP/EQSections.swift`, with `TrackCurve`) in `DSP/`, the track stage in `Render/`, and the design of the stages of a listened track (`Listen/ListenDesign.swift`) in `Listen/`.
+- Amended: 2026-12-15, run `2026-12-14-track-compressor` (F36 landing 2, see [0084](0084-track-compressor.md)). **Folders** names the compressor detector (`DSP/CompressorDetector.swift`, with its parameter design in `DSP/CompressorDetector+Design.swift`) in `DSP/`, and the meter value of the Player (`Render/CompressionMeter.swift`) in `Render/`.
 
 ## Context
 

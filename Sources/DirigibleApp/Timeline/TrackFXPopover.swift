@@ -125,7 +125,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 }
 
 /// The effects popover of a track (UI panel 5): the track name and the switch of the whole chain,
-/// then the Match section and the EQ section, in signal order.
+/// then the Match, EQ, and Compressor sections, in signal order.
 struct TrackFXPopover: View {
     let model: SessionWindow
     let track: TrackID
@@ -139,6 +139,8 @@ struct TrackFXPopover: View {
                 MatchSection(model: model, track: current)
                 Divider()
                 EQSection(model: model, session: session, track: current)
+                Divider()
+                CompressorSection(model: model, track: current)
             }
             .padding(12)
             .padding(.top, detached ? 12 : 0)

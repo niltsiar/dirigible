@@ -129,6 +129,11 @@
 "track.eq.frequency.label" = "Frequentie (%@)";
 "track.eq.q" = "Q";
 "track.eq.q.label" = "Q (%@)";
+"track.fx.compressor.title" = "Compressor";
+"track.fx.compressor.dial" = "Compressie";
+"track.fx.compressor.value" = "%lld van 100";
+"track.fx.help.compressor.on" = "Compressor aan";
+"track.fx.help.compressor.bypassed" = "Compressor omzeild";
 "match.result" = "%1$d sporen afgestemd, van een verzwakking van %3$@ tot een versterking van %2$@.";
 "match.result.one" = "1 spoor afgestemd, van een verzwakking van %2$@ tot een versterking van %1$@.";
 "error.silences.read" = "Een audiobestand kon niet worden gelezen (fout %lld). Controleer de schijf en zoek opnieuw.";

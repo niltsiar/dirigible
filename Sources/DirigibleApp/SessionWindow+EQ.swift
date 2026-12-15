@@ -254,6 +254,9 @@ extension SessionWindow {
             if current.eq != .flat, current.eq.isBypassed != bypass {
                 try session.setEQ([track: current.eq.bypassed(bypass)])
             }
+            if let amount = current.compressor.amount, current.compressor.isBypassed != bypass {
+                try session.setCompressor([track: TrackCompressor(amount: amount, isBypassed: bypass)])
+            }
         }
     }
 }

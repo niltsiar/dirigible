@@ -129,6 +129,11 @@
 "track.eq.frequency.label" = "Fréquence (%@)";
 "track.eq.q" = "Q";
 "track.eq.q.label" = "Q (%@)";
+"track.fx.compressor.title" = "Compresseur";
+"track.fx.compressor.dial" = "Compression";
+"track.fx.compressor.value" = "%lld sur 100";
+"track.fx.help.compressor.on" = "Compresseur activé";
+"track.fx.help.compressor.bypassed" = "Compresseur contourné";
 "match.result" = "%1$d pistes mises en correspondance, d\U2019une atténuation de %3$@ à une accentuation de %2$@.";
 "match.result.one" = "1 piste mise en correspondance, d\U2019une atténuation de %2$@ à une accentuation de %1$@.";
 "error.silences.read" = "Un fichier audio n\U2019a pas pu être lu (erreur %lld). Vérifiez le disque et recommencez la recherche.";

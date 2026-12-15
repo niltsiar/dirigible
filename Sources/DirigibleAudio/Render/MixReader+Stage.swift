@@ -82,12 +82,7 @@ final class TrackStage {
 
     /// True when `track` has a match, an EQ, or a compressor that plays.
     static func plays(_ track: Track) -> Bool {
-        (track.match?.plays ?? false) || track.eq.plays || compressor(of: track) != nil
-    }
-
-    /// The amount of the compressor of `track` when it plays: nil when it is off or bypassed.
-    private static func compressor(of track: Track) -> TrackCompressor.Amount? {
-        track.compressor.isBypassed ? nil : track.compressor.amount
+        (track.match?.plays ?? false) || track.eq.plays || track.compressor.playedAmount != nil
     }
 
     /// Sets the chains of `tracks` and designs each kernel that the caches do not hold. A track whose
@@ -102,7 +97,7 @@ final class TrackStage {
             let eq =
                 track.eq.plays
                 ? cached(track.eq, in: &eqDesigns[track.id, default: []]) { eqKernel(track.eq) } : nil
-            let compressor = Self.compressor(of: track).map {
+            let compressor = track.compressor.playedAmount.map {
                 CompressorDetector.Parameters(curve: $0.curve, sampleRate: filter.sampleRate)
             }
             chains[track.id] = Chain(match: match, eq: eq, compressor: compressor)

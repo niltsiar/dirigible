@@ -52,6 +52,9 @@ public struct TrackCompressor: Hashable, Sendable {
     /// `off` is never bypassed.
     public let isBypassed: Bool
 
+    /// The amount that the mix plays: nil when the compressor is off or bypassed.
+    public var playedAmount: Amount? { isBypassed ? nil : amount }
+
     public init(amount: Amount?, isBypassed: Bool = false) {
         self.amount = amount
         self.isBypassed = isBypassed && amount != nil

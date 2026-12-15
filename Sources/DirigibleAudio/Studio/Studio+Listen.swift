@@ -73,7 +73,7 @@ extension Studio {
             let gain = heard.contains(id) ? Float(pow(10, min(track.gain.dB, Gain.levelLimit) / 20)) : 0
             let match = track.match?.playedGains
             let eq = track.eq.plays ? track.eq : nil
-            let compressor = track.compressor.isBypassed ? nil : track.compressor.amount
+            let compressor = track.compressor.playedAmount
             plan[uid, default: []].append(
                 ListenTrack(id: id, channels: channels, gain: gain, match: match, eq: eq, compressor: compressor))
         }

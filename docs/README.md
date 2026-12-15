@@ -111,7 +111,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0081](decisions/0081-favorites-bins.md) | Clip bins in session.xml, and Favorites as one Dirigible package in Application Support | accepted | product |
 | [0082](decisions/0082-second-copy.md) | Second copy: a second-copy writer on its own queue for each device writer, and one copy package for each take | accepted | product |
 | [0083](decisions/0083-track-eq.md) | Track EQ: RBJ sections, played as a cut impulse response in the track stage | accepted | product |
-| [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | proposed | product |
+| [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | accepted | product |
 
 ## Research
 

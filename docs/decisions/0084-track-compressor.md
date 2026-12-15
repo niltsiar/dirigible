@@ -1,7 +1,8 @@
 # 0084. Track compressor: a finite-memory detector, played as a cold start in the track stage
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
+- Accepted: 2026-12-15, after the plan gates (2 rounds) of run `2026-12-14-track-compressor`.
 - Feature: F36 (landing 2, the one-dial compressor; landing 1 is the EQ of 0083).
 - Used by: F104 (the noise gate of Release 9 reuses this detector).
 - Amends: 0083 (D3: the chain order; the track gain moves after the compressor), 0074 (D1 and D2: the track stage runs the match, the EQ, and then the compressor), 0044 (the monitor runs the compressor after the EQ slots and before the gain), 0024 (the version table: version 24 with a track compressor), 0002 (Folders: the detector in `DSP/`), 0011 (CLI parity: `track compressor`), 0060 and 0035 (for a compressed track, the envelope and the ride apply after the compressor).
@@ -21,7 +22,7 @@ Constraints of this repo:
 
 **D1. Stored value.** `Track.compressor: TrackCompressor`, in `DirigibleCore`. Every track has one; a new track has `TrackCompressor.off`.
 
-- `amount`: off, or a whole number from 1 to 100 (`Amount(_:)`, the checked init). The app shows it as the "Compression" dial with no unit (F36 UI panel, item 3).
+- `amount`: off, or a whole number from 1 to 100 (`Amount(_:)`, the checked init). The app shows it as the "Compression" slider with no unit (F36 UI panel, item 3).
 - `isBypassed`: a bypassed compressor keeps its amount, and the mix plays the track with no compressor. `off` is never bypassed.
 - The curve of an amount a: threshold T = -12 - 0.24 a dBFS (RMS), ratio R = 1 + 3 a / 100, a soft knee of 6 dB (finding 38), and a makeup gain of half the static reduction at -20 dBFS RMS (the estimate of finding 45, halved), at most 6 dB. So amount 50 is 2.5:1 at -24 dBFS with 1.2 dB of makeup, and amount 100 is 4:1 at -36 dBFS with 6.0 dB of makeup. No reference gives this map: it is a default (decisions row 2026-12-14T15:03).
 - One public mutating method, `Session.setCompressor(_:)`, sets the compressor of each named track; `off` removes it.
@@ -60,7 +61,7 @@ Constraints of this repo:
 
 **D6. Format.** `<compressor amount="50"/>` in `<track>`, after `<eq>`, else after `<match>`, else after `<route>`; `bypassed="true"` only on a bypassed compressor. The reader parses digits. A track with `off` writes no element, so `session.xml` is version 24 (`compressorSessionVersion`) only when a track has a compressor (0024 P6, P7), and an archived session writes the larger of 22 and the version of its features (0072). The reader refuses a `<compressor>` in a file of version 23 or lower, two in a track, an amount that is not a whole number from 1 to 100, and a `bypassed` other than `true` or `false`. Split Stereo to Mono and Import Session copy the compressor, as the EQ; a paste into another package does not.
 
-**D7. Front ends.** `dirigible track compressor <package> <track>... [--amount <1-100>|off] [--bypass|--no-bypass]`: an option that is not given keeps its value. The tool `track_compressor` takes the same values and is a batch step (0063). `info` and `info --json` show each compressor that is not off. The app: the Compressor section of the `FX` popover after the EQ section, with a power toggle, the "Compression" dial, and a live gain-reduction meter (F36 UI panel, items 3, 5, 6). A compressor edit is a studio edit, refused during a take, as an EQ edit; a dial drag previews through `Studio.previewCompressor` in the Player and the monitor, and the mouse-up makes the one edit.
+**D7. Front ends.** `dirigible track compressor <package> <track>... [--amount <1-100>|off] [--bypass|--no-bypass]`: an option that is not given keeps its value. The tool `track_compressor` takes the same values and is a batch step (0063). `info` and `info --json` show each compressor that is not off. The app: the Compressor section of the `FX` popover after the EQ section, with a power toggle, the "Compression" slider, and a live gain-reduction meter (F36 UI panel, items 3, 5, 6). "One-dial" is the product name (Hindenburg): SwiftUI has no dial control, so the control is a horizontal slider from 1 to 100, in the style of the EQ gain sliders. The meter is the "Reduction" row under the slider: a bar from 0 to 20 dB with its dB value, 0 dB at rest. The toggle of an off compressor sets amount 50. The `FX` button counts a compressor that is not off as a stage, and its Option-click bypasses it with the match and the EQ. A compressor edit is a studio edit, refused during a take, as an EQ edit: the section, the meter included, is off during a take. A slider drag previews through `Studio.previewCompressor` in the Player and the monitor, and the mouse-up makes the one edit. Reverse: a rotary knob view in place of the slider.
 
 **D8. Meter.** The stage gives the largest reduction e of each compressed track over the frames of each rendered piece, not over the M + G frames before it. The Player reads the value after the render of the new session of a crossfade chunk, so the meter shows the sound that plays, and publishes it when the output plays the chunk, as the loudness meter of the Player (0033). The push gives the largest e of each entry over each push. The meter reads the source that plays: the Player in play, the monitor while it listens.
 

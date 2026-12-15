@@ -142,4 +142,65 @@ struct PlayerCompressionMeterTests {
         #expect(studio.compression.isEmpty, "C13: a stopped studio with no monitor reads no value")
         await studio.settle()
     }
+
+    /// The Player copies the reductions of each chunk, so the reader keeps the only reference to its
+    /// reduction storage, and each render reuses it, also the render of a crossfade chunk.
+    @Test func eachRenderReusesTheReductionStorageOfTheReader() async throws {
+        let package = try MixPackage()
+        try package.addFile("loud", channels: Self.sine(-10, seconds: 4))
+        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "loud", start: 0, offset: 0, length: 192_000)
+        let url = package.url
+        let player = Player(
+            package: { url }, output: .offline, session: try Self.compressed(100, package.session, tracks: ["t1"]))
+        await player.apply(.play(from: 0, shuttle: forward), number: 1)
+        _ = await player.renderOffline(frames: 4_800)
+        let first = try #require(await player.reductionStorage(), "the feed reader has reductions")
+        var storages: Set<Int> = []
+        for chunk in 0..<8 {
+            if chunk == 4 { await player.update(try Self.compressed(1, package.session, tracks: ["t1"]), revision: 1) }
+            _ = await player.renderOffline(frames: 4_800)
+            storages.insert(try #require(await player.reductionStorage()))
+        }
+        #expect(storages == [first], "the reader reduction storage moved: \(storages.count) storages")
+    }
+
+    /// A play start and a stop clear the Player value of the studio: after a play and a stop, the
+    /// next play reads no value until the Player gives one of that play.
+    @MainActor @Test func aNewPlayReadsNoValueOfTheLastPlay() async throws {
+        let package = try MixPackage()
+        try package.addFile("loud", channels: Self.sine(-10, seconds: 4))
+        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "loud", start: 0, offset: 0, length: 192_000)
+        package.session = try Self.compressed(100, package.session, tracks: ["t1"])
+        try package.session.write(to: package.url)
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([]))
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 96_000)
+        await until("the first play gives 19.5 dB") { abs((studio.compression["t1"] ?? 0) - 19.5) <= 0.05 }
+        await studio.perform(.playStop)
+        #expect(studio.play.compression.isEmpty, "the stop keeps \(studio.play.compression)")
+        await studio.perform(.seek(.start))
+        let start = Task { await studio.perform(.playStop) }
+        // The play start sets `playback` before its first await; the Player reading comes later.
+        var yields = 0
+        while studio.playback == .stopped, yields < 1_000 {
+            await Task.yield()
+            yields += 1
+        }
+        #expect(studio.playback != .stopped, "the second play starts")
+        #expect(studio.compression.isEmpty, "the second play reads \(studio.compression) of the first play")
+        await start.value
+        _ = await studio.renderOffline(frames: 96_000)
+        await until("the second play gives 19.5 dB") { abs((studio.compression["t1"] ?? 0) - 19.5) <= 0.05 }
+        await studio.perform(.playStop)
+        await studio.settle()
+    }
+}
+
+extension Player {
+    /// The address of the reduction storage of the feed reader: a storage identity, for a test.
+    func reductionStorage() -> Int? {
+        feed.map { unsafeBitCast($0.mix.reductions, to: Int.self) }
+    }
 }

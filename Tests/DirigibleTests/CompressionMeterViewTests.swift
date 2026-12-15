@@ -33,6 +33,8 @@ import Testing
         #expect(CompressionMeterReading(studio, track: "t1").decibels == 0, "stopped: no Player value")
 
         studio.play.playback = .playing(Shuttle(direction: .forward, rate: .one))
+        #expect(CompressionMeterReading(studio, track: "t1").decibels == 0, "a play start: no value of the last play")
+        studio.play.compression = ["t1": 12.5]
         #expect(CompressionMeterReading(studio, track: "t1").decibels == 12.5, "the Player value in play")
         #expect(CompressionMeterReading(studio, track: "t2").decibels == 0, "a track with no value")
         studio.play.playback = .stopped

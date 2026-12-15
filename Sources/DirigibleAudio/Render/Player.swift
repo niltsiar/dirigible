@@ -270,7 +270,7 @@ actor Player {
                 render(feed, count: count, into: buffer)
             else { return false }
             // Before the crossfade: its render of the old session sets the reductions again.
-            let reductions = feed.mix.reductions
+            compression.rendered(feed.mix.reductions)
             if let old = feed.fadeFrom {
                 guard crossfade(feed, from: old, count: count, into: buffer) else { return false }
                 feed.fadeFrom = nil
@@ -283,7 +283,7 @@ actor Player {
             graph.node.scheduleBuffer(buffer)
             feed.scheduled += count
             loudness.scheduled(buffer, end: feed.scheduled)
-            compression.scheduled(reductions, end: feed.scheduled)
+            compression.scheduled(end: feed.scheduled)
         }
         return true
     }

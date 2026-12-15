@@ -3,7 +3,10 @@ import Foundation
 
 /// The playback state of a studio (decision 0016). `Studio` stores one value of it.
 struct PlayState {
-    var playback: Playback = .stopped
+    /// A stop and a play start clear `compression`, so a play shows no value of the play before it.
+    var playback: Playback = .stopped {
+        didSet { if (playback == .stopped) != (oldValue == .stopped) { compression = [:] } }
+    }
     /// At open: the session end, so Record in a reopened session appends. Not saved.
     var playhead: Frames {
         didSet { playheadTime = .now }

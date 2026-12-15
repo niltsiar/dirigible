@@ -51,7 +51,7 @@ package let artworkFolderName = "Artwork"
 package func temporaryArtwork(of name: ArtworkName) -> String { ".\(name.name).tmp" }
 /// The newest `session.xml` version that this build reads (decision 0024). A save writes
 /// `Session.fileVersion`.
-package let sessionVersion = eqSessionVersion
+package let sessionVersion = compressorSessionVersion
 /// The `session.xml` version of a pre-roll `<recording>` (decision 0070 **Format**): the next free
 /// number on main at the land.
 package let preRollSessionVersion = 15
@@ -77,6 +77,9 @@ package let archiveSessionVersion = 22
 /// The `session.xml` version of a track EQ (`<eq>` in `<track>`, decision 0083 D6): the next free number
 /// on main at the land.
 package let eqSessionVersion = 23
+/// The `session.xml` version of a track compressor (`<compressor>` in `<track>`, decision 0084 D6): the
+/// next free number on main at the land.
+package let compressorSessionVersion = 24
 
 extension Session {
     /// Writes `session.xml` in the package, and makes the package and its `Clips/` folder if

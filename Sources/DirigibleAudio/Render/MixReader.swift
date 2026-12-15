@@ -7,15 +7,19 @@ import DirigibleCore
 /// 0035 of the sounding clip of the lane, whose fades hold its crossfades with the curve of each
 /// edge (decision 0036), times the factor of the gain layers of the clip: its envelope (decision
 /// 0060) and its ride. A mono clip goes to both channels, a stereo clip left to left and right to
-/// right (0007). It reads only the heard tracks of its track set: muted and unsoloed tracks are out
-/// (decision 0039). Where no clip or no media is, the mix is silence. One owner, not Sendable: the
-/// Player or the command-line render. It keeps at most `openLimit` files open and closes the least
-/// recently used one, so a session with many files does not use up the descriptors of the process.
+/// right (0007), and each channel gets the pan factor of the track (decision 0085 D3); at the
+/// center pan no path multiplies by a pan factor. It reads only the heard tracks of its track
+/// set: muted and unsoloed tracks are out (decision 0039). Where no clip or no media is, the mix
+/// is silence. One owner, not Sendable: the Player or the command-line render. It keeps at most
+/// `openLimit` files open and closes the least recently used one, so a session with many files
+/// does not use up the descriptors of the process.
 /// Each read stops at the real length of the file (probe E6c). A heard track with a voice match
 /// that is not bypassed, an EQ that is not flat or bypassed, or a compressor that is not off or
 /// bypassed plays through the track stage of decisions 0074, 0083, and 0084 (`MixReader+Stage.swift`).
 /// For a track with a compressor, the clip gain and the fade factor go into the stage, and the
-/// track gain and the gain layers multiply its output (0084 D3).
+/// track gain, the gain layers, and the pan multiply its output (0084 D3). Each channel scales
+/// the unscaled factors by its own pan factor, never by a ratio of the two sides, so the far side
+/// of a hard pan is 0 and finite.
 final class MixReader {
     /// A calibration knob: the process limit is 256 descriptors by default.
     static let openLimit = 32
@@ -96,6 +100,7 @@ final class MixReader {
         _ track: Track, _ clips: [SoundingClip], _ range: Range<Frames>, into left: UnsafeMutablePointer<Float>,
         _ right: UnsafeMutablePointer<Float>, after post: PostFactors? = nil
     ) {
+        let pan = post == nil ? track.panFactors : nil
         for sounding in clips {
             let clip = sounding.clip
             let part = max(clip.start, range.lowerBound)..<min(clip.end, range.upperBound)
@@ -104,7 +109,7 @@ final class MixReader {
                 continue
             }
             let decibels = clip.gain.dB + (post == nil ? track.gain.dB : 0)
-            var gain = Float(pow(10, decibels / 20))
+            let gain = Float(pow(10, decibels / 20))
             let target = part.lowerBound.count - range.lowerBound.count
             let count = Int(read.frameLength)
             let frames = vDSP_Length(count)
@@ -144,13 +149,24 @@ final class MixReader {
                     }
                 }
             }
+            if pan != nil, faded || enveloped, fadeFactors.count < count {
+                fadeFactors = [Float](repeating: 0, count: count)
+            }
             for channel in 0..<2 {
                 let source = read.floatChannelData![min(channel, last)]
                 let destination = (channel == 0 ? left : right) + target
+                let side = pan.map { channel == 0 ? $0.left : $0.right }
                 if faded || enveloped {
-                    vDSP_vma(source, 1, factors, 1, destination, 1, destination, 1, frames)
+                    guard let side else {
+                        vDSP_vma(source, 1, factors, 1, destination, 1, destination, 1, frames)
+                        continue
+                    }
+                    var factor = Float(side)
+                    vDSP_vsmul(factors, 1, &factor, &fadeFactors, 1, frames)
+                    vDSP_vma(source, 1, fadeFactors, 1, destination, 1, destination, 1, frames)
                 } else {
-                    vDSP_vsma(source, 1, &gain, destination, 1, destination, 1, frames)
+                    var level = side.map { Float(pow(10, decibels / 20) * $0) } ?? gain
+                    vDSP_vsma(source, 1, &level, destination, 1, destination, 1, frames)
                 }
             }
         }
@@ -246,6 +262,11 @@ final class MixReader {
             return nil
         }
     }
+}
+
+extension Track {
+    /// The pan factor of each channel (decision 0085 D2); nil at the center pan.
+    var panFactors: (left: Double, right: Double)? { pan == .center ? nil : pan.factors(for: layout) }
 }
 
 /// Fills `factors` with `gain` times the fade factor of the clip frames `from ..< from +

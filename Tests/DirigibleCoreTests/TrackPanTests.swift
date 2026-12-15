@@ -62,4 +62,19 @@ struct TrackPanTests {
         let hard = try TrackPan(100).factors(for: .stereo)
         #expect(hard.left == 0.0 && hard.right == 1.0)
     }
+
+    /// C3 (e): `centeringPans` gives each track the center pan and keeps each other value.
+    @Test func centeringPansKeepsEachOtherValue() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("a", name: "Host", layout: .mono)
+        try session.addTrack("b", name: "Guest", layout: .stereo)
+        try session.setGain(#require(Gain(dB: -4)), track: "a")
+        try session.setMuted(true, tracks: ["b"])
+        session.tracks[0].pan = try TrackPan(-50)
+        session.tracks[1].pan = try TrackPan(100)
+        var centered = session.centeringPans
+        #expect(centered.tracks.map(\.pan) == [.center, .center])
+        for index in centered.tracks.indices { centered.tracks[index].pan = session.tracks[index].pan }
+        #expect(centered == session, "only the pans change")
+    }
 }

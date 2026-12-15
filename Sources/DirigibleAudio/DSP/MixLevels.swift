@@ -4,7 +4,8 @@ import DirigibleCore
 
 /// The heard stereo mix of `range` of `session`, as a stereo export of that range (decision 0062):
 /// the values of `MixMeasure` of the frames of `range` exactly, and the window levels of the
-/// range on the grid of `LevelSeries`. Mute and solo count (decision 0039): `tracks` nil is each
+/// range on the grid of `LevelSeries`. Mute, solo, and the pan count (decisions 0039 and
+/// 0085 D4): `tracks` nil is each
 /// heard track. A missing, short, or unreadable file is silence there, and `faults` gives its
 /// fault. `progress` gets the fraction done. `isCancelled` is read before each second of audio; a
 /// cancel throws `ECANCELED`. No free descriptor throws its errno. It blocks, so never call it on
@@ -25,8 +26,9 @@ public func measureMix(
 
 /// The window levels of the mix of `tracks` (nil: every track) in `range` of `session`, on the
 /// grid of `LevelSeries` (decision 0062): the read of `silences`, `nearest_pause`, and the duck.
-/// The clip gain, the fades, the envelope, and the track gain count; mute and solo do not, as
-/// for the duck and Auto Level (decision 0039): `MixReader` reads `session.ignoringMuteAndSolo`.
+/// The clip gain, the fades, the envelope, and the track gain count; mute, solo, and the pan do
+/// not, as for the duck and Auto Level (decisions 0039 and 0085 D4): `MixReader` reads
+/// `session.ignoringMuteAndSolo.centeringPans`.
 /// With `silence`, the scan reads past each edge of `range` until the run of windows at or under
 /// `silence` dBFS that crosses the edge ends, the session edge, or `LevelSeries.edgeWindows`
 /// windows past the edge, so each silence that meets `range` has its whole extent up to that
@@ -50,7 +52,7 @@ func mixLevels(
     progress: (Double) -> Void, isCancelled: () -> Bool, open: @escaping MediaOpen
 ) throws(POSIXError) -> (series: LevelSeries, faults: [FileID: MediaFault]) {
     let reader = MixReader(
-        package: package, session: session.ignoringMuteAndSolo, tracks: tracks, open: open,
+        package: package, session: session.ignoringMuteAndSolo.centeringPans, tracks: tracks, open: open,
         span: LevelSeries.window(rate: session.sampleRate).count * 20)
     let series = try scanMix(
         reader, rate: session.sampleRate, end: session.end, range: range, silence: silence, sink: { _ in },

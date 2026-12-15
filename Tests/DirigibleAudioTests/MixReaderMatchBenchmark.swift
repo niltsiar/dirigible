@@ -197,7 +197,8 @@ struct MixReaderMatchBenchmark {
     /// Budgets: p95 10 ms at 1x, 25 ms at 2x, at 4x, and with a crossfade, and 35 ms for a 4x
     /// crossfade. A crossfade chunk changes the amount of t0. The match pass of a piece gives the
     /// M + G frames before it, the EQ history, and the piece: one block at 1x, 2 at 4x as with no
-    /// compressor, and 2 at 2x (1 with no compressor).
+    /// compressor, and 2 at 2x (1 with no compressor). Criterion C5 of decision 0085 runs the first
+    /// set again with a pan of -30 on each track, with the same budgets.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func compressorCasesFitTheBudget() throws {
         let rate = 48_000
@@ -228,11 +229,16 @@ struct MixReaderMatchBenchmark {
         let chained = with(loudest, eq: eq, package.session, tracks: all)
         var compressorOnly = with(loudest, eq: nil, package.session, tracks: all)
         try compressorOnly.removeMatch(tracks: Array(all))
+        var panned = chained
+        for index in panned.tracks.indices { panned.tracks[index].pan = try TrackPan(-30) }
         let cases = [
             ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
             ("4x crossfade", 4, true, 35.0),
         ]
-        for (label, session) in [("match, EQ, and compressor ", chained), ("compressor ", compressorOnly)] {
+        for (label, session) in [
+            ("match, EQ, and compressor ", chained), ("compressor ", compressorOnly),
+            ("match, EQ, compressor, and pan ", panned),
+        ] {
             try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
                 try with(MixReaderCompressorTests.compressor(100 - $0 % 99), eq: nil, session, tracks: ["t0"])
             }

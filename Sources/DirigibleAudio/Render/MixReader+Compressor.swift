@@ -81,19 +81,30 @@ extension TrackStage {
 
     /// The compressor pass: runs the detector over the `lead` + `count` frames of `left` and `right`
     /// from a cold start, with no gain in the `lead` frames, and adds the piece frames times their
-    /// gain and `post` to `out[0]` and `out[1]` from `target`. Returns the largest e of the piece
-    /// frames, not of the `lead` frames (0084 D8).
+    /// gain, `post`, and the factor of its side of `pan` to `out[0]` and `out[1]` from `target`.
+    /// Returns the largest e of the piece frames, not of the `lead` frames (0084 D8).
     func compress(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, with parameters: CompressorDetector.Parameters,
-        lead: Int, count: Int, into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
+        lead: Int, count: Int, pan: (left: Double, right: Double)?,
+        into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
     ) -> Float {
         var detector = CompressorDetector(parameters: parameters, scratch: detectorScratch)
         detector.run(left, right, count: lead, gains: nil)
         let largest = detector.run(left + lead, right + lead, count: count, gains: gains)
         let frames = vDSP_Length(count)
         vDSP_vmul(gains, 1, post, 1, gains, 1, frames)
-        vDSP_vma(left + lead, 1, gains, 1, out[0] + target, 1, out[0] + target, 1, frames)
-        vDSP_vma(right + lead, 1, gains, 1, out[1] + target, 1, out[1] + target, 1, frames)
+        /// With a pan factor, `post` holds the gains times that factor.
+        func addSide(_ source: UnsafePointer<Float>, side: Double?, to channel: Int) {
+            var weights = gains
+            if let side {
+                var factor = Float(side)
+                vDSP_vsmul(gains, 1, &factor, post, 1, frames)
+                weights = post
+            }
+            vDSP_vma(source, 1, weights, 1, out[channel] + target, 1, out[channel] + target, 1, frames)
+        }
+        addSide(left + lead, side: pan?.left, to: 0)
+        addSide(right + lead, side: pan?.right, to: 1)
         return largest
     }
 }

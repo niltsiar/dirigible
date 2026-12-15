@@ -95,7 +95,8 @@ let stemNameLimit = exportNameLimit - ".flac".utf8.count
 /// a stem removes the staging folder, so `folder` gets no stem. When the stem peaks sum over 1.0,
 /// one pass measures the peak of the mix. Then the staging folder is published as `folder`.
 /// `progress` maps the n stems to 0...n/(n + 1) and the mix peak pass to the last band, or jumps to
-/// 1 when no pass runs. Thread rule: as `exportMix`.
+/// 1 when no pass runs. Mono stems and their mix peak read each track at the center pan
+/// (decision 0085 D4). Thread rule: as `exportMix`.
 public func exportStems(
     _ session: Session, by grouping: StemGrouping, source: ExportSource, titles: StemTitles, options: StemOptions,
     to folder: URL, package: () throws(SessionFileError) -> URL, progress: (Double) -> Void,
@@ -118,6 +119,7 @@ func exportStems(
     to folder: URL, package: () throws(SessionFileError) -> URL, progress: (Double) -> Void,
     isCancelled: () -> Bool, stage: (URL) throws(SessionFileError) -> StagingFolder, freeBytes: (URL) -> Int64
 ) throws(ExportStemsError) -> StemsResult {
+    let session = options.layout == .mono ? session.centeringPans : session
     guard
         let plan = session.stemPlan(
             by: grouping, tracks: source.tracks, range: source.range, titles: titles, limit: stemNameLimit)

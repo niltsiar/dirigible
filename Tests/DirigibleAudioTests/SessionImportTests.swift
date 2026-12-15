@@ -174,6 +174,28 @@ struct SessionImportTests {
         #expect(pastedEQs == [.flat, .flat], "C13: a paste copies the clips, not the EQ")
     }
 
+    /// C11 of run track-compressor: the import copies the compressor of each source track, its bypass
+    /// included, and a paste of the same clips into another package does not (decision 0084 D6).
+    @Test func importCopiesTheCompressorAndAPasteCopiesNone() throws {
+        let source = try Self.package("Guest")
+        try source.addFile("f1", channels: [sine(seconds: 1, rate: 48_000)])
+        try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
+        try source.addTrack("t2", clip: "B", file: "f1", start: 0, offset: 0, length: 24_000)
+        let compressor = TrackCompressor(amount: try TrackCompressor.Amount(80), isBypassed: true)
+        try source.session.setCompressor(["t1": compressor])
+        try source.session.write(to: source.url)
+        let excerpt = try source.session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
+
+        let imported = try run(source.url)
+        let pasted = try pasteClipboard(
+            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
+            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
+            on: .unselected, freeBytes: { .max })
+
+        #expect(imported.tracks.map { imported.session.track($0)?.compressor } == [compressor, .off], "C11: import")
+        #expect(pasted.tracks.map { pasted.session.track($0)?.compressor } == [.off, .off], "C11: a paste")
+    }
+
     /// C1b: two call-preset packages; a clash takes the source session name, and a call track imports muted.
     @Test func twoCallPresetPackagesGiveTheChosenNamesAndMute() throws {
         let host = try Self.callPackage("Host")

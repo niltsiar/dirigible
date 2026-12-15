@@ -99,7 +99,7 @@ extension Session {
                 try setRole(track.role, tracks: [track.id])
                 if let match = track.match { try setMatch([track.id: match]) }
                 if let eq = track.eq { try setEQ([track.id: eq]) }
-                if let compressor = track.compressor { self.tracks[try trackIndex(track.id)].compressor = compressor }
+                if let compressor = track.compressor { try setCompressor([track.id: compressor]) }
             }
             // setMarker replaces a marker with the same ID, so a file with two would lose one.
             var markerIDs: Set<MarkerID> = []

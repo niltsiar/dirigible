@@ -340,6 +340,8 @@ public struct Track: Identifiable, Hashable, Sendable {
     public let id: TrackID
     public internal(set) var name: String
     public internal(set) var gain: Gain
+    /// The pan after the track stage (decision 0085).
+    public internal(set) var pan = TrackPan.center
     public internal(set) var layout: ChannelLayout
     public internal(set) var route: Route?
     public internal(set) var clips: ClipLane

@@ -8,13 +8,25 @@ struct CompressionMeter {
     /// The chunks of the running play that the output did not play yet, in order. The key is the
     /// end of the chunk in output frames from the play start.
     private var chunks: [(end: Int, reductions: [TrackID: Float])] = []
+    /// The reductions of the last render, for the next chunk, and the storage of played chunks for
+    /// the next renders.
+    private var next: [TrackID: Float] = [:]
+    private var spare: [[TrackID: Float]] = []
     /// The reductions of the last chunk that the output played: `MixReader.reductions` of its
     /// render. Empty while no play runs.
     private(set) var reductions: [TrackID: Float] = [:]
 
-    /// The Player scheduled a chunk with `reductions`, which ends at `end` output frames.
-    mutating func scheduled(_ reductions: [TrackID: Float], end: Int) {
-        chunks.append((end, reductions))
+    /// The Player rendered a chunk. Copies the values of `reductions`, so the reader keeps the only
+    /// reference to its storage, and its next render reuses it (0084 D3).
+    mutating func rendered(_ reductions: [TrackID: Float]) {
+        next.removeAll(keepingCapacity: true)
+        for (track, value) in reductions { next[track] = value }
+    }
+
+    /// The Player scheduled the rendered chunk, which ends at `end` output frames.
+    mutating func scheduled(end: Int) {
+        chunks.append((end, next))
+        next = spare.popLast() ?? [:]
     }
 
     /// The output played `played` frames of the play: publishes the last chunk that ends at or before it.
@@ -23,6 +35,7 @@ struct CompressionMeter {
         while fed < chunks.count, chunks[fed].end <= played { fed += 1 }
         guard fed > 0 else { return }
         reductions = chunks[fed - 1].reductions
+        for index in 0..<fed - 1 { spare.append(chunks[index].reductions) }
         chunks.removeFirst(fed)
     }
 

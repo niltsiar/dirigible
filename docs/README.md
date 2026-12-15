@@ -112,6 +112,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0082](decisions/0082-second-copy.md) | Second copy: a second-copy writer on its own queue for each device writer, and one copy package for each take | accepted | product |
 | [0083](decisions/0083-track-eq.md) | Track EQ: RBJ sections, played as a cut impulse response in the track stage | accepted | product |
 | [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | accepted | product |
+| [0085](decisions/0085-track-pan.md) | Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage | proposed | product |
 
 ## Research
 
@@ -173,6 +174,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [reference behavior of Reduce Rumble (F98), Repair Clipped Peaks (F99), and Soften Harsh S (F100)](research/repair-set.md)
 - [Track compressor: how one-dial and simple voice compressors are shaped (F36 landing 2)](research/track-compressor.md)
 - [Track EQ: reference EQ bands, ranges, presets, and the RBJ formulas (F36)](research/track-eq.md)
+- [Track pan: vendor facts for the pan law and the stereo-source rule (F150)](research/track-pan.md)
 - [Track volume fader in the track header (F94)](research/track-fader.md)
 - [Voice match: EQ of a voice to a reference voice (F37)](research/voice-match.md)
 - [Waveform sync of a clip to another track (F74)](research/waveform-sync.md)

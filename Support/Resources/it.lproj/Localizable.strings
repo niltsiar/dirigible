@@ -132,6 +132,7 @@
 "track.fx.compressor.title" = "Compressore";
 "track.fx.compressor.dial" = "Compressione";
 "track.fx.compressor.value" = "%lld su 100";
+"track.fx.compressor.reduction" = "Riduzione";
 "track.fx.help.compressor.on" = "Compressore attivo";
 "track.fx.help.compressor.bypassed" = "Compressore escluso";
 "match.result" = "%1$d tracce abbinate, da un taglio di %3$@ a un aumento di %2$@.";

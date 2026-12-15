@@ -2,9 +2,11 @@ import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
-/// The Compressor section (decision 0084 D7): the power switch and one "Compression" dial with no
-/// unit. A take turns the controls off.
+/// The Compressor section (decision 0084 D7): the power switch, one "Compression" dial with no
+/// unit, and the gain-reduction meter under it. A take turns the controls off.
 struct CompressorSection: View {
+    /// The width of the readout column, for the dial and the meter.
+    static let readoutWidth = 58.0
     let model: SessionWindow
     let track: Track
     /// The value of a dial drag: the readout follows it before the release edit.
@@ -28,8 +30,13 @@ struct CompressorSection: View {
                     // The font of the EQ gain readout, so the readouts make one column.
                     Text(verbatim: String(shown.value)).font(.system(size: 11)).monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .frame(width: 58, alignment: .trailing)
+                        .frame(width: Self.readoutWidth, alignment: .trailing)
                         .accessibilityHidden(true)
+                }
+                GridRow {
+                    Text(L10n.trackCompressorReduction.key)
+                    CompressionMeterBar(model: model, track: track.id)
+                    CompressionMeterReadout(model: model, track: track.id)
                 }
             }
         }

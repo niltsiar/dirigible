@@ -132,6 +132,7 @@
 "track.fx.compressor.title" = "Compresseur";
 "track.fx.compressor.dial" = "Compression";
 "track.fx.compressor.value" = "%lld sur 100";
+"track.fx.compressor.reduction" = "Réduction";
 "track.fx.help.compressor.on" = "Compresseur activé";
 "track.fx.help.compressor.bypassed" = "Compresseur contourné";
 "match.result" = "%1$d pistes mises en correspondance, d\U2019une atténuation de %3$@ à une accentuation de %2$@.";

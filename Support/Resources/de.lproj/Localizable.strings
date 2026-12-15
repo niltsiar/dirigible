@@ -132,6 +132,7 @@
 "track.fx.compressor.title" = "Kompressor";
 "track.fx.compressor.dial" = "Kompression";
 "track.fx.compressor.value" = "%lld von 100";
+"track.fx.compressor.reduction" = "Reduktion";
 "track.fx.help.compressor.on" = "Kompressor ein";
 "track.fx.help.compressor.bypassed" = "Kompressor umgangen";
 "match.result" = "%1$d Spuren angeglichen, von einer Absenkung um %3$@ bis zu einer Anhebung um %2$@.";

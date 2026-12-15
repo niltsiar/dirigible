@@ -132,6 +132,7 @@
 "track.fx.compressor.title" = "Compressor";
 "track.fx.compressor.dial" = "Compression";
 "track.fx.compressor.value" = "%lld of 100";
+"track.fx.compressor.reduction" = "Reduction";
 "track.fx.help.compressor.on" = "Compressor on";
 "track.fx.help.compressor.bypassed" = "Compressor bypassed";
 "match.result" = "Matched %1$d tracks, from a %3$@ cut to a %2$@ boost.";

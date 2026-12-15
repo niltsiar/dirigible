@@ -129,6 +129,11 @@
 "track.eq.frequency.label" = "Frequenza (%@)";
 "track.eq.q" = "Q";
 "track.eq.q.label" = "Q (%@)";
+"track.fx.compressor.title" = "Compressore";
+"track.fx.compressor.dial" = "Compressione";
+"track.fx.compressor.value" = "%lld su 100";
+"track.fx.help.compressor.on" = "Compressore attivo";
+"track.fx.help.compressor.bypassed" = "Compressore escluso";
 "match.result" = "%1$d tracce abbinate, da un taglio di %3$@ a un aumento di %2$@.";
 "match.result.one" = "1 traccia abbinata, da un taglio di %2$@ a un aumento di %1$@.";
 "error.silences.read" = "Non è stato possibile leggere un file audio (errore %lld). Controlla il disco e ripeti la ricerca.";

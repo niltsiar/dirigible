@@ -19,7 +19,7 @@ extension HeaderRowTests {
     }
 
     /// A one-track session whose track has the stages of a case.
-    func track(match: Bool?, eq: Bool?) throws -> Track {
+    func track(match: Bool?, eq: Bool?, compressor: Bool? = nil) throws -> Track {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         if let match {
@@ -29,6 +29,10 @@ extension HeaderRowTests {
         if let eq {
             let value = try midBoost(bypassed: eq)
             try session.setEQ(["t1": value])
+        }
+        if let compressor {
+            let amount = try TrackCompressor.Amount(50)
+            try session.setCompressor(["t1": TrackCompressor(amount: amount, isBypassed: compressor)])
         }
         return try #require(session.track("t1"))
     }
@@ -44,6 +48,39 @@ extension HeaderRowTests {
             let state = FXState(try track(match: item.match, eq: item.eq))
             #expect(state == item.state, "match \(String(describing: item.match)), EQ \(String(describing: item.eq))")
         }
+    }
+
+    /// The compressor is a stage as the EQ is: it alone turns the button on, and a bypassed one with
+    /// no other stage that plays gives bypassed. The value of each argument is the bypass of that
+    /// stage; nil is no stage.
+    @Test func theCompressorSetsTheButtonState() throws {
+        let cases: [(match: Bool?, eq: Bool?, compressor: Bool?, state: FXState)] = [
+            (nil, nil, false, .on), (nil, nil, true, .bypassed), (nil, true, false, .on), (nil, false, true, .on),
+            (true, true, true, .bypassed), (true, nil, true, .bypassed), (true, nil, false, .on),
+        ]
+        for item in cases {
+            let track = try track(match: item.match, eq: item.eq, compressor: item.compressor)
+            let name = "match \(String(describing: item.match)), EQ \(String(describing: item.eq))"
+            #expect(FXState(track) == item.state, "\(name), compressor \(String(describing: item.compressor))")
+        }
+    }
+
+    /// The tooltip has a line for the compressor after the EQ line, with a stage that plays and with
+    /// a bypassed one, in English and Spanish. A track with no compressor has no such line.
+    @Test func theHelpNamesTheCompressor() throws {
+        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
+        func help(_ track: Track, _ table: [String: String]) -> String {
+            FXState.help(track) { table[$0.rawValue] ?? $0.rawValue }
+        }
+        let option = "Option-click to bypass or restore all effects."
+        let on = help(try track(match: nil, eq: nil, compressor: false), en)
+        #expect(on == "EQ off\nCompressor on\n" + option)
+        let bypassed = help(try track(match: nil, eq: false, compressor: true), en)
+        #expect(bypassed == "EQ on\nCompressor bypassed\n" + option)
+        let spanish = help(try track(match: nil, eq: nil, compressor: false), es)
+        #expect(spanish == "EQ desactivado\nCompresor activado\nOpción-clic para omitir o restaurar todos los efectos.")
+        let none = help(try track(match: nil, eq: false), en)
+        #expect(!none.contains("Compressor"), "no compressor, no line")
     }
 
     /// VoiceOver reads the state, and the tooltip names the state of each stage, in English and
@@ -106,6 +143,42 @@ extension HeaderRowTests {
         let before = studio.sessionRevision
         model.toggleFXBypass("t2")
         #expect(studio.sessionRevision == before && model.alert == nil, "no stage: no edit")
+        await model.close()
+    }
+
+    /// The Option-click bypasses the compressor with the other stages as one undo step, and the next
+    /// one restores each stage. A compressor that was bypassed alone joins the bypass. A track with
+    /// only a compressor bypasses it.
+    @Test func optionClickBypassesTheCompressorWithTheOtherStages() async throws {
+        let (model, studio) = try await model(tracks: 2)
+        let (eq, amount) = (try midBoost(), try TrackCompressor.Amount(70))
+        let compressor = TrackCompressor(amount: amount)
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setEQ(["t1": eq])
+            try session.setCompressor(["t1": compressor, "t2": compressor])
+        }
+        let playing = studio.session
+        let revision = studio.sessionRevision
+
+        model.toggleFXBypass("t1")
+        let bypassed = try #require(studio.session.track("t1"))
+        #expect(bypassed.eq.isBypassed && bypassed.compressor.isBypassed, "the compressor joins the bypass")
+        #expect(bypassed.compressor.amount == amount && studio.sessionRevision == revision + 1, "one edit")
+        model.toggleFXBypass("t1")
+        #expect(studio.session == playing && studio.sessionRevision == revision + 2, "each stage plays again")
+        try studio.undo()
+        #expect(FXState(try #require(studio.session.track("t1"))) == .bypassed, "one undo step")
+
+        try studio.undo()
+        model.setCompressorPower(false, track: "t1")
+        model.toggleFXBypass("t1")
+        let joined = try #require(studio.session.track("t1"))
+        #expect(FXState(joined) == .bypassed && joined.eq.isBypassed, "the EQ joins the bypass")
+        model.toggleFXBypass("t1")
+        #expect(studio.session.track("t1")?.compressor == compressor, "Option-click turns the compressor on")
+
+        model.toggleFXBypass("t2")
+        #expect(studio.session.track("t2")?.compressor == TrackCompressor(amount: amount, isBypassed: true))
         await model.close()
     }
 

@@ -73,7 +73,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "fr": [
-        "track.eq.title", "track.eq.q",
+        "track.eq.title", "track.eq.q", "track.fx.compressor.dial",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -124,7 +124,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "nl": [
-        "track.eq.title", "track.eq.q", "track.eq.preset.warm",
+        "track.eq.title", "track.eq.q", "track.fx.compressor.title", "track.eq.preset.warm",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono", "export.presets.summary.stereo",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -154,7 +154,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "panel.transcript.choice", "inspector.hertz",
     ],
     "pt": [
-        "track.eq.title", "track.eq.q",
+        "track.eq.title", "track.eq.q", "track.fx.compressor.title",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -176,7 +176,7 @@ private let sameAsEnglish: [String: Set<String>] = [
         "panel.transcript.format.srt", "panel.transcript.format.vtt", "inspector.hertz",
     ],
     "pt-PT": [
-        "track.eq.title", "track.eq.q",
+        "track.eq.title", "track.eq.q", "track.fx.compressor.title",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",

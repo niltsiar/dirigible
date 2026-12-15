@@ -304,6 +304,7 @@ extension Studio {
     private func accept(_ reading: Player.Reading) -> PlaybackStop? {
         // Each branch of the poll keeps the last values: a play that ends before a poll ran has its I.
         loudness = reading.loudness
+        play.compression = reading.compression
         // Only a fault writes: the view of the lanes reads `missingMedia` (decision 0017).
         if !reading.faults.isEmpty { missingMedia.merge(reading.faults) { $1 } }
         guard let stop = reading.stop ?? (reading.running ? nil : .outputChanged) else { return nil }

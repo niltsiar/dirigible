@@ -82,14 +82,28 @@ struct ListenMix {
         scratch.initialize(repeating: 0, count: 2 * ListenEQ.chunkLimit)
         let sources = UnsafeMutablePointer<ListenSource>.allocate(capacity: channelLimit)
         sources.initialize(repeating: ListenSource(samples: nil, stride: 0), count: channelLimit)
+        let meters = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: capacity)
+        meters.initialize(repeating: .init(0), count: capacity)
         let mix = UnsafeMutablePointer<ListenMix>.allocate(capacity: 1)
         mix.initialize(to: ListenMix(slots: slots, coefficients: coefficients))
         let reader = UnsafeMutablePointer<ListenMixReader>.allocate(capacity: 1)
         reader.initialize(
             to: ListenMixReader(
                 slots: UnsafePointer(slots), coefficients: UnsafePointer(coefficients), pushed: pushed, played: played,
-                states: states, scratch: scratch, sources: sources, detectors: allocateDetectors()))
+                states: states, scratch: scratch, sources: sources, detectors: allocateDetectors(), meters: meters))
         return (mix, reader)
+    }
+
+    /// The largest reduction e in dB of each placed track over the last push, from the meter words
+    /// of the push side: a word counts only with the generation of the track (decision 0084 D8).
+    func reductions(in meters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>) -> [TrackID: Float] {
+        var reductions: [TrackID: Float] = [:]
+        for (id, place) in placed {
+            let word = UnsafeAtomic<UInt64>(at: meters + place.index).load(ordering: .relaxed)
+            guard word >> 32 == UInt64(place.generation) else { continue }
+            reductions[id] = Float(bitPattern: UInt32(truncatingIfNeeded: word))
+        }
+        return reductions
     }
 
     /// The detector scratch of each entry index: its own box ring and reduction history, for the
@@ -127,6 +141,8 @@ struct ListenMix {
         reader.pointee.states.deallocate()
         reader.pointee.scratch.deallocate()
         reader.pointee.sources.deallocate()
+        reader.pointee.meters.deinitialize(count: capacity)
+        reader.pointee.meters.deallocate()
         let detectors = reader.pointee.detectors
         for index in 0..<capacity {
             detectors[index].powers.deallocate()

@@ -165,6 +165,10 @@ final class Listener: @unchecked Sendable {
         await withCheckedContinuation { done in queue.async { [self] in done.resume(returning: counts) } }
     }
 
+    /// The largest reduction e in dB of each compressed track over the last push of the current
+    /// ring (decision 0084 D8), on any thread. No ring: no value.
+    func reductions() -> [TrackID: Float] { shared.withLock { $0.ring?.reductions ?? [:] } }
+
     /// A new appearance with a new ring: attach, then the output. At the keep limit, it reports
     /// quiet and tries no more until the next on.
     private func tryStart() {

@@ -130,6 +130,12 @@ struct ListenRing: @unchecked Sendable {
             tracks, cascades: cascades, eqs: eqs, compressors: compressors, state: storage.pointee.mixState)
     }
 
+    /// The largest reduction e in dB of each compressed track of the mix over the last push (decision
+    /// 0084 D8). One caller at a time with `setMix`, and none after `deallocateBytes`.
+    var reductions: [TrackID: Float] {
+        storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.meters)
+    }
+
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }
 
     /// The frames in the ring. For tests.

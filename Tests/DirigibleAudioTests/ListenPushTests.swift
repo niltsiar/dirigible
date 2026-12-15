@@ -219,4 +219,29 @@ struct ListenPushTests {
         #expect(same(played(9), played(8)), "C7 f: a sample of 9.0 counts as 8.0")
         #expect(!same(played(8), zero), "control: a sample of 8.0 changes the gain of the frames after it")
     }
+
+    /// C13 of run track-compressor (decision 0084 D8): after each push, the ring gives the largest e
+    /// of each compressed track over the push. A 1 kHz sine at -10 dBFS RMS at amount 100 gives
+    /// 19.5 dB, a sine at -50 dBFS RMS, under the knee start, gives 0, and a dry track no value.
+    @Test func thePushGivesTheReduction() throws {
+        let frames = Self.blocks * 512
+        let sine = { (dBFS: Double) in
+            (0..<frames).map { Float(pow(10, dBFS / 20) * 2.squareRoot() * sin(2 * Double.pi * Double($0) / 48)) }
+        }
+        let (loud, quiet) = (sine(-10), sine(-50))
+        var run = SignalRun(DeviceSignal(channels: [loud, loud, quiet], layout: [1, 1, 1]))
+        defer { run.ring.deallocate() }
+        let full = try Self.compressor(100)
+        run.ring.setMix(
+            [
+                ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1),
+                ListenTrack(id: "t2", channels: .mono(3), gain: 1), ListenTrack(id: "t3", channels: .mono(1), gain: 1),
+            ], compressors: ["t1": full, "t2": full])
+        run.run(Self.blocks)
+        let reductions = run.ring.reductions
+        let value = try #require(reductions["t1"], "C13: the compressed track has a value: \(reductions)")
+        #expect(abs(value - 19.5) <= 0.05, "C13: the sine gives 19.5 dB, not \(value)")
+        #expect(reductions["t2"] == 0, "C13: a track under the threshold gives 0: \(reductions)")
+        #expect(reductions["t3"] == nil, "C13: a dry track gives no value: \(reductions)")
+    }
 }

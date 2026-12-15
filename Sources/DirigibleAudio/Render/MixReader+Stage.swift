@@ -119,11 +119,12 @@ final class TrackStage {
     /// The track pass: adds `count` output frames of `chain` to `out[0]` and `out[1]` from `target`.
     /// `left` and `right` hold the `input` frames of the piece, with the `lead` frames of the
     /// detector, the EQ history, and the match context of the chain. The gate holds the frames of the
-    /// match output, and `post` the factor after the compressor.
+    /// match output, and `post` the factor after the compressor. Returns the largest e of the piece,
+    /// 0 with no compressor.
     func play(
         input: Int, through chain: Chain, lead: Int, count: Int,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
-    ) {
+    ) -> Float {
         guard let compressor = chain.compressor else {
             for channel in 0..<2 {
                 let scratch = channel == 0 ? left : right
@@ -131,14 +132,15 @@ final class TrackStage {
                     UnsafeBufferPointer(start: scratch, count: input), through: chain, count: count,
                     into: out[channel] + target)
             }
-            return
+            return 0
         }
         let frames = lead + count
         let detectorLeft = detectorInput(
             UnsafeBufferPointer(start: left, count: input), through: chain, count: frames, into: equalizedLeft)
         let detectorRight = detectorInput(
             UnsafeBufferPointer(start: right, count: input), through: chain, count: frames, into: equalizedRight)
-        compress(detectorLeft, detectorRight, with: compressor, lead: lead, count: count, into: out, at: target)
+        return compress(
+            detectorLeft, detectorRight, with: compressor, lead: lead, count: count, into: out, at: target)
     }
 
     /// The filter phase of one channel of a compressed chain: the match, the gate, and the EQ of
@@ -272,14 +274,14 @@ extension MixReader {
     /// before it, the L - 1 frames of EQ history before those, and the match context on each side
     /// (zeros before frame 0) go into the stage scratch and through the chain into the mix. With a
     /// match, the gate covers the input of the EQ pass. A piece with no clip extent within its ramps,
-    /// or with no clip in its window, reads nothing.
+    /// or with no clip in its window, reads nothing. Returns the largest e of the pieces (0084 D8).
     func renderStaged(
         _ track: Track, through chain: TrackStage.Chain, of stage: TrackStage, _ range: Range<Frames>,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>
-    ) {
+    ) -> Float {
         let context = chain.match?.lead ?? 0
         let history = (chain.eq?.length ?? 1) - 1
-        var start = range.lowerBound.count
+        var (start, largest) = (range.lowerBound.count, Float(0))
         while start < range.upperBound.count {
             let end = min(start + stage.span, range.upperBound.count)
             let lead = chain.compressor == nil ? 0 : stage.detectorLead(before: start)
@@ -300,11 +302,13 @@ extension MixReader {
                     add(track, clips, read, into: stage.left + skip, stage.right + skip, after: post)
                     stage.finishPost(count: count, trackGain: track.gain)
                 }
-                stage.play(
+                let piece = stage.play(
                     input: input, through: chain, lead: lead, count: count, into: out,
                     at: start - range.lowerBound.count)
+                largest = max(largest, piece)
             }
             start = end
         }
+        return largest
     }
 }

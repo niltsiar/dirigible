@@ -1,3 +1,4 @@
+import Atomics
 import AudioToolbox
 import CoreAudio
 
@@ -139,6 +140,7 @@ extension ListenRing {
             let sides = Sides(
                 left: sources[Int(entry.left)], right: sources[Int(entry.right)], leftSum: left, rightSum: right,
                 head: head)
+            var largest: Float?
             if track.pointee.wet.applied == 0 && track.pointee.wet.target == 0 {
                 state.update(repeating: 0, count: ListenEQ.stateCount)
                 add(track, sides, frames: frames)
@@ -146,8 +148,10 @@ extension ListenRing {
                 let cascade = Cascade(
                     coefficients: played, mask: track.pointee.mask, state: state, scratch: reader.pointee.scratch,
                     stereo: entry.left != entry.right, detector: detector)
-                addMatched(track, sides, cascade, frames: frames)
+                largest = addMatched(track, sides, cascade, frames: frames)
             }
+            let meter = largest.map { UInt64(entry.generation) << 32 | UInt64($0.bitPattern) } ?? 0
+            UnsafeAtomic<UInt64>(at: reader.pointee.meters + index).store(meter, ordering: .relaxed)
         }
         // Gains up to the fader top and tracks that add up can pass full scale: the headphones
         // get at most full scale.
@@ -238,20 +242,23 @@ extension ListenRing {
     }
 
     /// Adds one track through its cascade, in chunks of `ListenEQ.chunkLimit` frames or less. The
-    /// applied gain and the applied wet move one step per frame in a ramp.
+    /// applied gain and the applied wet move one step per frame in a ramp. Returns the largest e of
+    /// the push with a compressor, else nil.
     private static func addMatched(
         _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ cascade: Cascade, frames: Int
-    ) {
+    ) -> Float? {
         let left = cascade.scratch
         let right = cascade.stereo ? cascade.scratch + ListenEQ.chunkLimit : nil
-        var first = 0
+        var (first, largest): (Int, Float?) = (0, nil)
         while first < frames {
             let count = min(ListenEQ.chunkLimit, frames - first)
             sides.copy(from: first, count: count, into: left, right)
             ListenEQ.run(
                 cascade.coefficients, mask: cascade.mask, state: cascade.state, left: left, right: right, frames: count)
             if let compressor = track.pointee.compressor {
-                compress(track, sides, cascade.detector, compressor, left, right ?? left, from: first, count: count)
+                let chunk = compress(
+                    track, sides, cascade.detector, compressor, left, right ?? left, from: first, count: count)
+                largest = max(largest ?? 0, chunk)
             } else {
                 for frame in 0..<count {
                     let gain = Double(track.pointee.gain.next())
@@ -262,6 +269,7 @@ extension ListenRing {
             }
             first += count
         }
+        return largest
     }
 
     /// Adds one chunk of the section output `left` and `right` through the compressor (decision
@@ -269,12 +277,12 @@ extension ListenRing {
     /// the box sum of each grid frame; the gain computer runs on the grid frames only; the second
     /// pass multiplies each frame by its straight-line gain, then adds it to the ring as the wet
     /// part of the crossfade with the dry input. The grid is on the frame count from the detector
-    /// start.
+    /// start. Returns the largest e of the grid frames of the chunk.
     private static func compress(
         _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ scratch: CompressorDetector.Scratch,
         _ parameters: CompressorDetector.Parameters, _ left: UnsafePointer<Double>, _ right: UnsafePointer<Double>,
         from first: Int, count: Int
-    ) {
+    ) -> Float {
         let grid = CompressorDetector.grid
         let start = track.pointee.detector.phase
         var (sum, slot, phase, frames) = (track.pointee.detector.sum, track.pointee.slot, start, 0)
@@ -290,7 +298,7 @@ extension ListenRing {
             phase = phase + 1 == grid ? 0 : phase + 1
         }
         (track.pointee.detector.sum, track.pointee.detector.phase, track.pointee.slot) = (sum, phase, slot)
-        CompressorDetector.step(
+        let largest = CompressorDetector.step(
             scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector)
         var (index, k) = (0, 0)
         phase = start
@@ -310,6 +318,7 @@ extension ListenRing {
             phase += span
             if phase == grid { phase = 0 }
         }
+        return largest
     }
 
     /// The source of each device channel under 64 in the list of this call.

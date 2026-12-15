@@ -41,17 +41,19 @@ extension TrackStage {
 
     /// The compressor pass: runs the detector over the `lead` + `count` frames of `left` and `right`
     /// from a cold start, with no gain in the `lead` frames, and adds the piece frames times their
-    /// gain and `post` to `out[0]` and `out[1]` from `target`.
+    /// gain and `post` to `out[0]` and `out[1]` from `target`. Returns the largest e of the piece
+    /// frames, not of the `lead` frames (0084 D8).
     func compress(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, with parameters: CompressorDetector.Parameters,
         lead: Int, count: Int, into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
-    ) {
+    ) -> Float {
         var detector = CompressorDetector(parameters: parameters, scratch: detectorScratch)
         detector.run(left, right, count: lead, gains: nil)
-        detector.run(left + lead, right + lead, count: count, gains: gains)
+        let largest = detector.run(left + lead, right + lead, count: count, gains: gains)
         let frames = vDSP_Length(count)
         vDSP_vmul(gains, 1, post, 1, gains, 1, frames)
         vDSP_vma(left + lead, 1, gains, 1, out[0] + target, 1, out[0] + target, 1, frames)
         vDSP_vma(right + lead, 1, gains, 1, out[1] + target, 1, out[1] + target, 1, frames)
+        return largest
     }
 }

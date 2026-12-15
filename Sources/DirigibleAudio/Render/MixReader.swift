@@ -31,6 +31,9 @@ final class MixReader {
     private(set) var trackStage: TrackStage?
     /// The faults of the files that this reader opened or read.
     private(set) var faults: [FileID: MediaFault] = [:]
+    /// The largest reduction e in dB of each heard compressed track over the piece frames of the last
+    /// render (0084 D8).
+    private(set) var reductions: [TrackID: Float] = [:]
     /// The last open that failed because the process had no free descriptor. The mix of that
     /// file is silence, so a render must fail.
     private(set) var openError: POSIXError?
@@ -75,9 +78,11 @@ final class MixReader {
         buffer.frameLength = AVAudioFrameCount(count)
         let out = buffer.floatChannelData!
         for channel in 0..<2 { out[channel].update(repeating: 0, count: count) }
+        reductions.removeAll(keepingCapacity: true)
         for track in session.heardTracks(in: tracks) {
             if let trackStage, let chain = trackStage.chains[track.id] {
-                renderStaged(track, through: chain, of: trackStage, range, into: out)
+                let largest = renderStaged(track, through: chain, of: trackStage, range, into: out)
+                if chain.compressor != nil { reductions[track.id] = largest }
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }

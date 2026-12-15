@@ -39,7 +39,8 @@ final class Listener: @unchecked Sendable {
 
     /// The kept appearances of one Listener (decision 0015): about 200 bytes each after a clean
     /// stop and detach. A failed one keeps the ring bytes (256 KB) and the mix storage (about
-    /// 370 KB, mostly the coefficient slots), so about 0.6 MB each and 40 MB at the limit.
+    /// 1.4 MB: about 1 MB of detector rings sized for 192 kHz, and mostly the coefficient slots for
+    /// the rest), so about 1.6 MB each and 105 MB at the limit (1 MB is 1,024 KB).
     static let keepLimit = 64
 
     /// One appearance that plays: its input, the detach of its IOProc, the stop of its unit.

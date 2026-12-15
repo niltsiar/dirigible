@@ -99,6 +99,7 @@ extension Session {
                 try setRole(track.role, tracks: [track.id])
                 if let match = track.match { try setMatch([track.id: match]) }
                 if let eq = track.eq { try setEQ([track.id: eq]) }
+                if let compressor = track.compressor { self.tracks[try trackIndex(track.id)].compressor = compressor }
             }
             // setMarker replaces a marker with the same ID, so a file with two would lose one.
             var markerIDs: Set<MarkerID> = []
@@ -128,6 +129,7 @@ private struct ParsedTrack {
     let role: Track.Role?
     let match: VoiceMatch?
     let eq: TrackEQ?
+    let compressor: TrackCompressor?
 
     init(_ node: XMLElement, version: Int, rides: inout RideLists) throws(SessionFileError) {
         id = TrackID(try node.string("id"))
@@ -156,6 +158,11 @@ private struct ParsedTrack {
         let eqs = node.sessionElements("eq")
         guard eqs.count <= 1 else { throw .invalidValue(element: "eq", attribute: "count") }
         eq = try eqs.first.map { eq throws(SessionFileError) in try TrackEQ(eq, version: version) }
+        let compressors = node.sessionElements("compressor")
+        guard compressors.count <= 1 else { throw .invalidValue(element: "compressor", attribute: "count") }
+        compressor = try compressors.first.map { compressor throws(SessionFileError) in
+            try TrackCompressor(compressor, version: version)
+        }
         var clips: [Clip] = []
         for clip in node.sessionElements("clip") { clips.append(try Clip(clip, version: version, rides: &rides)) }
         self.clips = clips

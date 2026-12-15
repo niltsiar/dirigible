@@ -48,6 +48,12 @@ import Testing
         try session.setFollowTrack(true, tracks: ["t2"])
         try session.setMatch(["t1": try VoiceMatchTests.match(VoiceMatchTests.curve([0: 6.5, 12: -3.1]))])
         session = SessionEQFileTests.with(try SessionEQFileTests.example(), session, tracks: ["t2"])
+        let (fifty, bypassed) = (
+            try SessionCompressorFileTests.compressor(50),
+            try SessionCompressorFileTests.compressor(100, bypassed: true)
+        )
+        session = SessionCompressorFileTests.with(fifty, session, tracks: ["t1"])
+        session = SessionCompressorFileTests.with(bypassed, session, tracks: ["t2"])
         try session.setMarker(
             try MarkerFieldTests.chapter(url: "https://example.com/a?b=1&c=<2>", image: MarkerFieldTests.image))
         session.setEpisode(try EpisodeSessionTests.fullEpisode())

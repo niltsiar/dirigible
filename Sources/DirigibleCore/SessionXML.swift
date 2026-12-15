@@ -139,6 +139,7 @@ extension Session {
             }
             if let match = track.match { node.addChild(matchElement(match)) }
             if track.eq != .flat { node.addChild(eqElement(track.eq)) }
+            if let compressor = compressorElement(track.compressor) { node.addChild(compressor) }
             for clip in track.clips { node.addChild(clipElement(clip, ride: rides.lists[clip.id])) }
             trackList.addChild(node)
         }
@@ -292,37 +293,6 @@ private func matchElement(_ match: VoiceMatch) -> XMLElement {
     return node
 }
 
-/// `<eq highPass low mid high>` (decision 0083 D6): a band is its shape word, whole Hz, and the gain in
-/// tenths, then the Q in hundredths for a peak. `highPass` is written only when on, and
-/// `bypassed="true"` only on a bypassed EQ.
-private func eqElement(_ eq: TrackEQ) -> XMLElement {
-    func band(_ band: TrackEQ.Band) -> String {
-        let common = "\(band.hertz) \(decimal(band.gain.tenths, places: 1))"
-        switch band.shape {
-        case .shelf: return "shelf \(common)"
-        case .peak(let q): return "peak \(common) \(decimal(q.hundredths, places: 2))"
-        }
-    }
-    let node = element("eq")
-    if let highPass = eq.highPass { add(("highPass", String(highPass.hertz)), to: node) }
-    let mid = eq.mid
-    let midText = "\(mid.hertz) \(decimal(mid.gain.tenths, places: 1)) \(decimal(mid.q.hundredths, places: 2))"
-    add(("low", band(eq.low)), to: node)
-    add(("mid", midText), to: node)
-    add(("high", band(eq.high)), to: node)
-    if eq.isBypassed { add(("bypassed", "true"), to: node) }
-    return node
-}
-
-/// `steps` with `places` decimals, from the digits of the whole number: -5 and 1 place give "-0.5",
-/// 70 and 2 places give "0.70".
-private func decimal(_ steps: Int, places: Int) -> String {
-    var digits = String(steps.magnitude)
-    if digits.count <= places { digits = String(repeating: "0", count: places + 1 - digits.count) + digits }
-    digits.insert(".", at: digits.index(digits.endIndex, offsetBy: -places))
-    return steps < 0 ? "-" + digits : digits
-}
-
 /// `<origin source offset gain>` (decision 0057), with one element for each effect, in chain order.
 private func originElement(_ origin: RenderOrigin) -> XMLElement {
     let node = element(
@@ -366,7 +336,7 @@ func element(_ name: String, _ attributes: (String, String)...) -> XMLElement {
     return node
 }
 
-private func add(_ attribute: (name: String, value: String), to element: XMLElement) {
+func add(_ attribute: (name: String, value: String), to element: XMLElement) {
     let node = XMLNode(kind: .attribute)
     node.name = attribute.name
     node.stringValue = attribute.value

@@ -132,6 +132,7 @@
 "track.fx.compressor.title" = "Compressor";
 "track.fx.compressor.dial" = "Compressie";
 "track.fx.compressor.value" = "%lld van 100";
+"track.fx.compressor.reduction" = "Reductie";
 "track.fx.help.compressor.on" = "Compressor aan";
 "track.fx.help.compressor.bypassed" = "Compressor omzeild";
 "match.result" = "%1$d sporen afgestemd, van een verzwakking van %3$@ tot een versterking van %2$@.";

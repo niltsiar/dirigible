@@ -599,6 +599,7 @@ enum L10n: String, CaseIterable {
     case trackCompressorTitle = "track.fx.compressor.title"
     case trackCompressorDial = "track.fx.compressor.dial"
     case trackCompressorValue = "track.fx.compressor.value"
+    case trackCompressorReduction = "track.fx.compressor.reduction"
     case trackFXHelpCompressorOn = "track.fx.help.compressor.on"
     case trackFXHelpCompressorBypassed = "track.fx.help.compressor.bypassed"
     case matchResult = "match.result"

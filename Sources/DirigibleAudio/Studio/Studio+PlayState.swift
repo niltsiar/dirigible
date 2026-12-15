@@ -37,6 +37,8 @@ struct PlayState {
     var takeMix: (armed: [TrackID], from: Frames)?
     /// The vari-speed of a 1x play (decision 0052): window state, 1x at open.
     var speed = Speed.one
+    /// The compressor reductions of the last Player reading (decision 0084 D8).
+    var compression: [TrackID: Float] = [:]
     /// Made at the first play from `environment.playerOutput`.
     var player: Player?
     /// Reads the Player every 33 ms while `playback` is `.playing`.
@@ -62,6 +64,13 @@ extension Studio {
     public var playbackStop: PlaybackStop? { play.playbackStop }
     /// The vari-speed of a 1x play (decision 0052).
     public var speed: Speed { play.speed }
+    /// The gain reduction in dB of each compressed track in the sound that plays (decision 0084
+    /// D8): the Player value in play, else the record monitor value. A track with no value has no
+    /// compressor that plays.
+    public var compression: [TrackID: Float] {
+        guard play.playback == .stopped else { return play.compression }
+        return listeners.values.reduce(into: [:]) { $0.merge($1.listener.reductions()) { max($0, $1) } }
+    }
     /// The system has the speed unit; else the speed stays 1 (decision 0052). One lookup for each
     /// environment, with no instance, so the main actor loads no audio unit.
     public var canChangeSpeed: Bool {

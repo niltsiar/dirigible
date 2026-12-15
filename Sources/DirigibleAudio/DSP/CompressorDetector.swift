@@ -110,21 +110,24 @@ struct CompressorDetector {
     }
 
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each
-    /// frame; with none (the frames before a piece), only carries the state.
+    /// frame; with none (the frames before a piece), only carries the state. Returns the largest e
+    /// in dB of the grid frames of the run (decision 0084 D8).
+    @discardableResult
     mutating func run(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
-    ) {
-        var done = 0
+    ) -> Float {
+        var (done, largest): (Int, Float) = (0, 0)
         while done < count {
             let frames = min(Self.blockLimit, count - done)
-            block(left + done, right + done, count: frames, gains: gains.map { $0 + done })
+            largest = max(largest, block(left + done, right + done, count: frames, gains: gains.map { $0 + done }))
             done += frames
         }
+        return largest
     }
 
     private mutating func block(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
-    ) {
+    ) -> Float {
         let (p, s, grid) = (parameters, scratch, Self.grid)
         let fresh = s.powers + p.box
         for index in 0..<count { fresh[index] = Self.power(left[index], right[index]) }
@@ -140,9 +143,9 @@ struct CompressorDetector {
         let start = state.phase
         let first = (grid - start) % grid
         let frames = first < count ? (count - 1 - first) / grid + 1 : 0
-        Self.step(s.sums + first, stride: grid, frames: frames, all: gains != nil, p, s, &state)
+        let largest = Self.step(s.sums + first, stride: grid, frames: frames, all: gains != nil, p, s, &state)
         state.phase = (start + count) % grid
-        guard let gains else { return }
+        guard let gains else { return largest }
 
         // The straight line from the gain of the grid frame before to the gain of the last one.
         var (index, k, phase) = (0, 0, start)
@@ -155,16 +158,17 @@ struct CompressorDetector {
             phase += span
             if phase == grid { phase = 0 }
         }
+        return largest
     }
 
     /// The gain computer on `frames` grid frames whose box sums are `sums[0]`, `sums[stride]`, and
     /// on: the reduction, the hold, and the release of each, into `state.level`, and the gain of
     /// each into `s.gains` from index 2, after the two gains of `state`. With `all` false, only the
-    /// last two gains, for the next block.
+    /// last two gains, for the next block. Returns the largest e of the `frames` grid frames, 0 for none.
     static func step(
         _ sums: UnsafePointer<Int64>, stride: Int, frames: Int, all: Bool, _ p: Parameters, _ s: Scratch,
         _ state: inout State
-    ) {
+    ) -> Float {
         let keep = p.holdCount - 1
         let current = s.reductions + keep
         var logged = 0
@@ -185,18 +189,20 @@ struct CompressorDetector {
             vDSP_vswmax(s.reductions, 1, s.held, 1, vDSP_Length(frames), vDSP_Length(p.holdCount))
             memmove(s.reductions, s.reductions + frames, keep * MemoryLayout<Float>.stride)
         }
-        var level = state.level
+        var (level, largest) = (state.level, Float(0))
         for k in 0..<frames {
             let released = level * p.release - p.step
             let held = s.held[k]
             level = held >= released ? held : released
             s.levels[k] = level
+            largest = max(largest, level)
         }
         state.level = level
         s.gains[0] = state.previousGain
         s.gains[1] = state.gain
         gridGains(from: all ? 0 : max(0, frames - 2), to: frames, p, s)
         (state.previousGain, state.gain) = (s.gains[frames], s.gains[frames + 1])
+        return largest
     }
 
     /// The gain at `offset` frames after a grid frame: the straight line from `before`, the gain of

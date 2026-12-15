@@ -31,7 +31,7 @@ extension ListenerTests {
         var detector = CompressorDetector(parameters: .init(curve: curve, sampleRate: rate), scratch: scratch)
         let tail = Array(samples[start...])
         var gains = [Float](repeating: 0, count: tail.count)
-        tail.withUnsafeBufferPointer { tail in
+        _ = tail.withUnsafeBufferPointer { tail in
             gains.withUnsafeMutableBufferPointer { gains in
                 detector.run(tail.baseAddress!, tail.baseAddress!, count: tail.count, gains: gains.baseAddress!)
             }

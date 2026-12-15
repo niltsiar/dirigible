@@ -69,6 +69,7 @@ extension Player {
             graph.node.stop()
             // The dropped chunks never played.
             loudness.restart(scheduled: 0)
+            compression.restart(scheduled: 0)
             (now, loop) = (checked, checked - now)
         }
         startNode(graph.node, nil)

@@ -19,5 +19,7 @@ extension Player {
         var term: Result<OutputTerm, OutputTermFault>
         /// The start host time of a take play in nanoseconds; nil for a plain play (0070).
         var realStart: UInt64?
+        /// The reductions of the heard chunk (decision 0084 D8): `MixReader.reductions`.
+        var compression: [TrackID: Float]
     }
 }

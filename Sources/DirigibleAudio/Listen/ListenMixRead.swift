@@ -34,6 +34,9 @@ struct ListenMixReader {
     /// The detector scratch of each index: the box ring of `powers` and the reduction history are
     /// its own, the grid work is shared.
     let detectors: UnsafeMutablePointer<CompressorDetector.Scratch>
+    /// The meter word of each index (decision 0084 D8): the generation of its entry over the bits of
+    /// the largest e in dB of the last push, or 0 when the last push played no compressor.
+    let meters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>
     var front = 0
 }
 

@@ -838,6 +838,12 @@ Each track has an EQ: a high-pass filter, a low band, a mid band, and a high ban
 - The waveform shows the audio before the EQ. The duck, the silence scan, and the loudness of an export hear the EQ, and Auto Level does not.
 - In Terminal, `dirigible track eq <package> <track>... --preset voice` gives each track the Voice preset (`flat`, `voice`, `phone`, or `warm`). `--high-pass` takes `off` or 40 to 400 Hz. `--low` and `--high` take `shelf:<Hz>:<dB>` or `peak:<Hz>:<dB>:<Q>`, and `--mid` takes `<Hz>:<dB>:<Q>`. A gain is from -12.0 to +12.0 dB. An option that is not given keeps its value, and the preset applies before the other options. `--preset flat` removes the EQ. `--bypass` plays the tracks with no EQ and keeps the values, and `--no-bypass` plays the EQ again. One line for each track: `t1: eq high-pass 80 Hz, low shelf 200 Hz -2.0 dB, mid 3000 Hz +2.0 dB Q 1.00, high shelf 10000 Hz +2.0 dB`, with `, bypassed` after it for a bypassed EQ. `dirigible info` shows the same text on an `eq` line under the track, and `dirigible info --json` gives `eq`. A value out of range exits 64 with the range. An unknown track exits 1 and changes nothing. The tool `track_eq` takes the same values, and a call is one step of **Edit > Undo**.
 
+### Compress a track
+
+Each track has a one-dial compressor. It is off on a new track. The compressor plays after the voice match and the EQ, in play, in an export, and in the record monitor. The audio files do not change.
+
+- In Terminal, `dirigible track compressor <package> <track>... --amount 50` gives each track the compressor at amount 50. `--amount` takes `off` or a whole number from 1 to 100, and `--amount off` removes the compressor. `--bypass` plays the tracks with no compressor and keeps the amount, and `--no-bypass` plays the compressor again. A bypass on a track with no compressor keeps it off. An option that is not given keeps its value. One line for each track: `t1: compressor 50`, with `, bypassed` after it for a bypassed compressor, or `t1: compressor off`. `dirigible info` shows the same text on a `compressor` line under the track, and `dirigible info --json` gives `compressor`. No option, or an amount that is not `off` or 1 to 100, exits 64. An unknown track exits 1 and changes nothing. The tool `track_compressor` takes the same values, and a call is one step of **Edit > Undo**.
+
 ### Set the volume of a track
 
 A track header with two lines has a volume slider and its value in dB at the end of the second line. The volume is the level of the track in the mix: it does not change the recording level. The slider goes from -60 dB to +20 dB, and 0 dB is three quarters of the way.
@@ -1407,10 +1413,10 @@ The sheet guards only the `record` tool. An agent that runs `dirigible record` i
 
 A rule is not a security boundary: a command such as `sh -c '...'` does not match it. To stop a shell agent from recording, do not give the microphone to its terminal app in System Settings > Privacy & Security > Microphone.
 
-The 98 tools, in groups:
+The 99 tools, in groups:
 
 - Session: `session_create`, `session_info`.
-- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`.
+- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_compressor`.
 - Marker: `marker_set`, `marker_remove`.
 - Episode: `episode_set`, `episode_get`. The keys of `episode_get` are the argument names of `episode_set`.
 - Pool: `capture_remove`, `file_remove`, `file_prune`, `file_archive`, `file_unarchive`. `file_prune` gives the lines of `dirigible file prune`. With `dry_run` set to true, it changes nothing. The tool cannot see the clipboard of an app window. `file_archive` and `file_unarchive` give the lines of the commands of the same name, and an edit tool on an archived package converts the files back first.

@@ -214,6 +214,21 @@ struct SplitStereoTests {
         #expect(plain.tracks.map(\.eq) == [.flat, .flat, .flat])
     }
 
+    /// C11 of run track-compressor: both new tracks copy the compressor of the source track, its
+    /// bypass included (decision 0084 D6). A source track with the compressor off gives two off tracks.
+    @Test func tracksCopyTheCompressor() throws {
+        let compressor = TrackCompressor(amount: try TrackCompressor.Amount(35), isBypassed: true)
+        var session = try session(clips: [("A", 1_000_000, 100_000)])
+        try session.setCompressor(["t": compressor])
+        var plain = try self.session(clips: [("A", 1_000_000, 100_000)])
+
+        _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
+        _ = try plain.splitStereo(pairs(plain, ["A"]), names: ("L", "R"))
+
+        #expect(session.tracks.map(\.compressor) == [compressor, compressor, compressor], "C11: each mono track")
+        #expect(plain.tracks.map(\.compressor) == [.off, .off, .off])
+    }
+
     /// C3. A run that is not the run of its clips, and a stem whose ID or path is in the pool, throw
     /// and change nothing.
     @Test func badPairRefused() throws {

@@ -27,9 +27,21 @@ extension Studio {
         if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
-    /// Ends the preview of a drag of a fader, a match amount, or an EQ. When the session value differs
-    /// from the preview value, it sends the session again. After the edit of a mouse-up the Player has
-    /// the session already.
+    /// Plays `compressor` on `track` during play and in the record monitor, with no edit and no
+    /// autosave: the drag of the compressor dial (decision 0084 D7). The mouse-up makes the one edit,
+    /// then `endPreview` ends the preview. Stopped, it reaches the monitor only. A take throws `busy`.
+    public func previewCompressor(_ compressor: TrackCompressor, track: TrackID) throws(StudioError) {
+        try checkNotBusy()
+        try checkReadable()
+        var checked = session
+        do { try checked.setCompressor([track: compressor]) } catch { throw .session(error) }
+        play.compressorPreview = (track, compressor)
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
+    }
+
+    /// Ends the preview of a drag of a fader, a match amount, an EQ, or a compressor. When the session
+    /// value differs from the preview value, it sends the session again. After the edit of a mouse-up
+    /// the Player has the session already.
     public func endPreview() {
         if let preview = play.matchPreview {
             play.matchPreview = nil
@@ -38,6 +50,10 @@ extension Studio {
         if let preview = play.eqPreview {
             play.eqPreview = nil
             if session.track(preview.track)?.eq != preview.eq { sendSession() }
+        }
+        if let preview = play.compressorPreview {
+            play.compressorPreview = nil
+            if session.track(preview.track)?.compressor != preview.compressor { sendSession() }
         }
         guard let preview = play.preview else { return }
         play.preview = nil

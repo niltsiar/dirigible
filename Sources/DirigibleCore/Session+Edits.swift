@@ -222,15 +222,20 @@ extension Session {
 
     /// Splits each clip on each track that holds a frame strictly inside it. The frames go in
     /// descending order, so the IDs are those of single `split` calls in that order. A frame at a
-    /// clip edge or in a gap does nothing. Returns the IDs of the right parts.
+    /// clip edge or in a gap does nothing. A repeated track or frame counts once, so the work grows
+    /// with the distinct values only. Returns the IDs of the right parts.
     @discardableResult
     public mutating func splitClips(at frames: [Frames], on tracks: [TrackID]) throws(SessionError) -> [ClipID] {
         var indices: [Int] = []
-        for id in tracks { indices.append(try trackIndex(id)) }
+        for id in tracks {
+            let index = try trackIndex(id)
+            if !indices.contains(index) { indices.append(index) }
+        }
+        let cuts = Set(frames).sorted(by: >)
         var taken = clipIDs
         var rights: [ClipID] = []
         for index in indices {
-            for frame in frames.sorted(by: >) {
+            for frame in cuts {
                 guard let at = self.tracks[index].clips.index(cutting: frame) else { continue }
                 let clip = self.tracks[index].clips[at]
                 let right = Self.derivedID(of: clip.id, at: frame, taken: &taken)

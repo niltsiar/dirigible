@@ -25,6 +25,7 @@ Constraints of this repo:
 - `amount`: off, or a whole number from 1 to 100 (`Amount(_:)`, the checked init). The app shows it as the "Compression" slider with no unit (F36 UI panel, item 3).
 - `isBypassed`: a bypassed compressor keeps its amount, and the mix plays the track with no compressor. `off` is never bypassed.
 - The curve of an amount a: threshold T = -12 - 0.24 a dBFS (RMS), ratio R = 1 + 3 a / 100, a soft knee of 6 dB (finding 38), and a makeup gain of half the static reduction at -20 dBFS RMS (the estimate of finding 45, halved), at most 6 dB. So amount 50 is 2.5:1 at -24 dBFS with 1.2 dB of makeup, and amount 100 is 4:1 at -36 dBFS with 6.0 dB of makeup. No reference gives this map: it is a default (decisions row 2026-12-14T15:03).
+- The start point of the guide (the middle of the slider for speech) is measured on 5 minutes of speech of one USB mic, from a published podcast, leveled to -16 LUFS. The largest reduction of each 100 ms has a median of 0.8, 4.6, 9.4, and 14.7 dB (90th percentile 2.9, 7.7, 13.0, and 18.6 dB) at amounts 25, 50, 75, and 100. The threshold is in dBFS, so the same clip 14 dB lower gets a median of 0.0 dB at amount 50 and 4.3 dB at amount 100. So the guide says to level the clips first.
 - One public mutating method, `Session.setCompressor(_:)`, sets the compressor of each named track; `off` removes it.
 
 **D2. Detector.** One type, `CompressorDetector` in `DSP/`, gives the gain of each frame. The track stage and the record monitor run the same code, so the same input gives the same bits.

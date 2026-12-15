@@ -122,7 +122,11 @@ extension TrackFXPopoverTests {
         let (panel, lowCut) = try await details(model, field: "80")
         let gain = try #require(TrackEQ.Gain(tenths: 50))
         let revision = studio.sessionRevision
-        try await type("150", in: lowCut, panel, model)
+        // A field of a parallel suite can take the field editor at an await, and that focus loss
+        // stores the typed value. So no await comes between the typed value and Esc.
+        let editor = try await focus(lowCut, in: panel, model)
+        editor.insertText("150", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        try #require(model.detailsDrafts["t1"]?[.highPass] == .highPass(hertz: 150), "150 is a draft at Esc")
         let escape = key(.keyDown, "\u{1b}", code: 53, in: panel)
         _ = FXPopoverAnchorView.panelKey(
             escape, in: panel, attachedTo: nil, play: {}, close: {}, dropDraft: { model.dropDetailsEdit("t1") })

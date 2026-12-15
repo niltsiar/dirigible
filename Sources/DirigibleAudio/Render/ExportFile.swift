@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import AudioToolbox
 import DirigibleCore
 
@@ -102,4 +103,12 @@ private func setBitRate(_ bitRate: BitRate, of file: ExtAudioFileRef) throws(Exp
 
 private func check(_ status: OSStatus) throws(ExportError) {
     guard status == noErr else { throw .writeFailed(status) }
+}
+
+/// `mono = 0.5 x (L + R)` of `stereo` (decision 0007).
+func fold(_ stereo: AVAudioPCMBuffer, into mono: AVAudioPCMBuffer) {
+    mono.frameLength = stereo.frameLength
+    let channels = stereo.floatChannelData!
+    var half: Float = 0.5
+    vDSP_vasm(channels[0], 1, channels[1], 1, &half, mono.floatChannelData![0], 1, vDSP_Length(stereo.frameLength))
 }

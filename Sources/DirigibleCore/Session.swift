@@ -251,6 +251,14 @@ public struct Session: Hashable, Sendable {
         return copy
     }
 
+    /// A copy with the center pan on each track: the mix of a mono export, a mono stem, the level
+    /// scans, and the sync (decision 0085 D4).
+    public var centeringPans: Session {
+        var copy = self
+        for index in copy.tracks.indices { copy.tracks[index].pan = .center }
+        return copy
+    }
+
     /// The tracks that the mix reads: in `ids` (nil: all tracks) and heard, in session order.
     /// An empty result is silence, never all tracks.
     public func heardTracks(in ids: Set<TrackID>?) -> [Track] {

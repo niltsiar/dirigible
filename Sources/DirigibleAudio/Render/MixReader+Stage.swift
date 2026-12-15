@@ -114,10 +114,11 @@ final class TrackStage {
     /// The track pass: adds `count` output frames of `chain` to `out[0]` and `out[1]` from `target`.
     /// `left` and `right` hold the `input` frames of the piece, with the `lead` frames of the
     /// detector, the EQ history, and the match context of the chain. The gate holds the frames of the
-    /// match output, and `post` the factor after the compressor. Returns the largest e of the piece,
-    /// 0 with no compressor.
+    /// match output, and `post` the factor after the compressor. `pan` multiplies the output of a
+    /// compressed chain; the input of a chain with no compressor has it. Returns the largest e of
+    /// the piece, 0 with no compressor.
     func play(
-        input: Int, through chain: Chain, lead: Int, count: Int,
+        input: Int, through chain: Chain, lead: Int, count: Int, pan: (left: Double, right: Double)?,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
     ) -> Float {
         guard let compressor = chain.compressor else {
@@ -135,7 +136,7 @@ final class TrackStage {
         let detectorRight = detectorInput(
             UnsafeBufferPointer(start: right, count: input), through: chain, count: frames, into: equalizedRight)
         return compress(
-            detectorLeft, detectorRight, with: compressor, lead: lead, count: count, into: out, at: target)
+            detectorLeft, detectorRight, with: compressor, lead: lead, count: count, pan: pan, into: out, at: target)
     }
 
     /// The filter phase of one channel of a compressed chain: the match, the gate, and the EQ of
@@ -298,7 +299,7 @@ extension MixReader {
                     stage.finishPost(post, clips: clips, trackGain: track.gain)
                 }
                 let piece = stage.play(
-                    input: input, through: chain, lead: lead, count: count, into: out,
+                    input: input, through: chain, lead: lead, count: count, pan: track.panFactors, into: out,
                     at: start - range.lowerBound.count)
                 largest = max(largest, piece)
             }

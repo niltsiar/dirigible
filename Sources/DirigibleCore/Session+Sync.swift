@@ -89,9 +89,10 @@ extension Session {
         return SyncCut(head: cut, replaced: replaced)
     }
 
-    /// The session that a sync reads: mute and solo off, and only `clip` on its track.
+    /// The session that a sync reads: mute and solo off, each track at the center pan (decision
+    /// 0085 D4), and only `clip` on its track.
     public func syncSource(_ clip: ClipID) -> Session {
-        var copy = ignoringMuteAndSolo
+        var copy = ignoringMuteAndSolo.centeringPans
         for index in copy.tracks.indices where copy.tracks[index].clips.contains(where: { $0.id == clip }) {
             copy.tracks[index].clips.remove(ids: Set(copy.tracks[index].clips.map(\.id)).subtracting([clip]))
         }

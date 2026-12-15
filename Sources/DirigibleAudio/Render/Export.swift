@@ -6,7 +6,8 @@ import Foundation
 
 /// Renders `source` of `session` and writes it in `options` to `url` (decision 0019). It
 /// renders `chunk` frames at a time into one reused buffer, so the memory does not grow with
-/// the range. A mono export folds each chunk to 0.5 x (L + R) (probe P10). The file rate is the
+/// the range. A mono export renders each track at the center pan (decision 0085 D4) and folds
+/// each chunk to 0.5 x (L + R) (probe P10). The file rate is the
 /// chosen rate; the converter of `ExtAudioFile` resamples (P4), and LAME resamples an MP3.
 ///
 /// With a loudness target it renders the source at least twice (decision 0032). Pass 1 measures
@@ -56,6 +57,7 @@ func exportMix(
     progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { Task.isCancelled },
     chunk: Int = 48_000, flush: ((String) -> Int32?)? = nil, tuning: ExportTuning
 ) throws(ExportError) -> ExportResult {
+    let session = options.layout == .mono ? session.centeringPans : session
     let flush = flush ?? { fullFlush(path: $0) }
     let rate = options.rate.hertz(session: session.sampleRate)
     guard exportSupports(options.format, rate: rate) else { throw .rateNotSupported(rate) }
@@ -336,14 +338,6 @@ private func readArtwork(
         throw .artworkMissing(name.path)
     }
     return data
-}
-
-/// `mono = 0.5 x (L + R)` of `stereo` (decision 0007).
-func fold(_ stereo: AVAudioPCMBuffer, into mono: AVAudioPCMBuffer) {
-    mono.frameLength = stereo.frameLength
-    let channels = stereo.floatChannelData!
-    var half: Float = 0.5
-    vDSP_vasm(channels[0], 1, channels[1], 1, &half, mono.floatChannelData![0], 1, vDSP_Length(stereo.frameLength))
 }
 
 /// Removes the temporary files of the exports to `url` that died (a kill, a crash). First it

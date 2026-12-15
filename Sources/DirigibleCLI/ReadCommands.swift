@@ -122,10 +122,11 @@ struct MeterCommand: ParsableCommand {
         commandName: "meter",
         abstract: "Measure the loudness and the peaks of a range of the heard stereo mix.",
         discussion: """
-            It measures the heard stereo mix of the range, as a stereo export: mute and solo count, and \
-            a mono track goes to both channels. One line: the integrated loudness (BS.1770), the \
-            loudness range (EBU Tech 3342; none under 2 min), the max momentary and short-term \
-            loudness, the true peak, and the sample peak, each with one decimal or "none". With \
+            It measures the heard stereo mix of the range, as a stereo export: mute, solo, and pan \
+            count, and a mono track at the center pan goes to both channels. One line: the \
+            integrated loudness (BS.1770), the loudness range (EBU Tech 3342; none under 2 min), \
+            the max momentary and short-term loudness, the true peak, and the sample peak, each \
+            with one decimal or "none". With \
             --step, then one line for each step from the 50 ms window of --from: its first frame, the \
             RMS level, and the peak, in dBFS (-inf dBFS for digital silence). A missing, short, or unreadable file reads as silence. The warning \
             lines of a stereo export go to stderr: the files that read as silence, and the muted or not \

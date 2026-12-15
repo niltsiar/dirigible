@@ -201,6 +201,22 @@ extension MCPToolTests {
         #expect(toolResult(answer(passed, id: 3)) == ("no clip touches the crossfade edge of clip \"A1\".", true))
     }
 
+    /// C16: `clip_split_at` with 10,000 copies of one track and of one frame (the stress array of
+    /// the fuzz test) splits once, and answers in half of the 20 s limit of a fuzz child.
+    @Test func splitAtWithRepeatedTracksAndFramesAnswersInTime() async throws {
+        let count = 10_000
+        let arguments: [String: Any] = [
+            "package": package.path, "track": [String](repeating: "a", count: count),
+            "at": [Int](repeating: 1, count: count),
+        ]
+        let outcome = try await mcpChild([toolCall(1, "clip_split_at", arguments)], limit: .seconds(10))
+        #expect(!outcome.timedOut, "the child ran past 10 s")
+        let split = outcome.answer(id: 1).map(toolResult)
+        #expect(split?.text == "A1@1" && split?.isError == false, "\(String(describing: split))")
+        let lane = try Session(contentsOf: package.url).tracks.first { $0.id == "a" }?.clips
+        #expect(lane?.map(\.id.rawValue) == ["A1", "A1@1", "A2", "A3"])
+    }
+
     /// RR7 and RR8: each bad range list of `clip_ripple_delete` gives its tool error, and the
     /// package does not change.
     @Test func rippleRangeRefusals() async throws {

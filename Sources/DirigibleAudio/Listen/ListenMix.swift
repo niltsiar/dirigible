@@ -111,23 +111,20 @@ struct ListenMix {
     /// share because the push runs one entry at a time. Each ring is its own allocation, so the
     /// address sanitizer sees a write past it.
     private static func allocateDetectors() -> UnsafeMutablePointer<CompressorDetector.Scratch> {
-        func zeros<T: Numeric>(_ count: Int, _: T.Type) -> UnsafeMutablePointer<T> {
-            let pointer = UnsafeMutablePointer<T>.allocate(capacity: count)
-            pointer.initialize(repeating: 0, count: count)
-            return pointer
-        }
+        typealias Scratch = CompressorDetector.Scratch
         let box = detectorRateLimit / 100
         let hold = (box - 1) / CompressorDetector.grid + 1
         let grid = detectorGridLimit
-        let (sums, held, levels) = (zeros(grid, Int64.self), zeros(grid, Float.self), zeros(grid, Float.self))
-        let (gains, picked) = (zeros(grid, Float.self), zeros(grid, Int32.self))
-        let (work, result) = (zeros(grid, Float.self), zeros(grid, Float.self))
-        let detectors = UnsafeMutablePointer<CompressorDetector.Scratch>.allocate(capacity: capacity)
+        let (sums, picked) = (Scratch.zeros(grid, Int64.self), Scratch.zeros(grid, Int32.self))
+        let (held, levels) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
+        let (gains, work) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
+        let result = Scratch.zeros(grid, Float.self)
+        let detectors = UnsafeMutablePointer<Scratch>.allocate(capacity: capacity)
         for index in 0..<capacity {
             (detectors + index).initialize(
-                to: CompressorDetector.Scratch(
-                    boxLimit: box, holdLimit: hold, powers: zeros(box, Int64.self), sums: sums,
-                    reductions: zeros(hold - 1 + grid, Float.self), held: held, levels: levels, gains: gains,
+                to: Scratch(
+                    boxLimit: box, holdLimit: hold, powers: Scratch.zeros(box, Int64.self), sums: sums,
+                    reductions: Scratch.zeros(hold - 1 + grid, Float.self), held: held, levels: levels, gains: gains,
                     picked: picked, work: work, result: result))
         }
         return detectors

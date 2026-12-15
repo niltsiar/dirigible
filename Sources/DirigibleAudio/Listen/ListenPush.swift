@@ -73,11 +73,10 @@ extension ListenRing {
     /// the gain (decision 0084 D5). A compressor that enters or leaves, and new box and hold lengths,
     /// are a stage change as a new mask is, and the detector starts from zero state; new parameters
     /// with the same lengths play from the next push with the detector state kept. The push reads
-    /// the input buffer list and never writes it, because the take
-    /// writer IOProc copies the same list: the sections run on a copy in the scratch. It reads no
-    /// channel by a track channel number: it finds the channels of the list of this call, buffer by
-    /// buffer, so a track channel that the list does not have adds nothing, and a device channel
-    /// over 64 adds nothing.
+    /// the input buffer list and never writes it, because the take writer IOProc copies the same
+    /// list: the sections run on a copy in the scratch. It reads no channel by a track channel
+    /// number: it finds the channels of the list of this call, buffer by buffer, so a track channel
+    /// that the list does not have adds nothing, and a device channel over 64 adds nothing.
     /// Each track adds its own samples, so two tracks on one channel play it twice. A full ring
     /// drops the whole push.
     static func push(_ storage: UnsafeMutablePointer<Storage>, _ input: UnsafePointer<AudioBufferList>) {

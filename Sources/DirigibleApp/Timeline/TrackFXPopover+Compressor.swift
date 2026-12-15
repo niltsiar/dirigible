@@ -81,7 +81,7 @@ struct CompressorSection: View {
 
     private var playing: Binding<Bool> {
         Binding(
-            get: { track.compressor.amount != nil && !track.compressor.isBypassed },
+            get: { track.compressor.playedAmount != nil },
             set: { model.setCompressorPower($0, track: track.id) })
     }
 }

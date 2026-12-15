@@ -55,17 +55,18 @@ struct CompressorDetector {
         static func allocate(sampleRate: Int) -> Scratch {
             let box = sampleRate / 100
             let hold = (box - 1) / grid + 1
-            func zeros<T: Numeric>(_ count: Int, _: T.Type) -> UnsafeMutablePointer<T> {
-                let pointer = UnsafeMutablePointer<T>.allocate(capacity: count)
-                pointer.initialize(repeating: 0, count: count)
-                return pointer
-            }
             return Scratch(
                 boxLimit: box, holdLimit: hold, powers: zeros(box + blockLimit, Int64.self),
                 sums: zeros(blockLimit, Int64.self), reductions: zeros(hold - 1 + gridLimit, Float.self),
                 held: zeros(gridLimit, Float.self), levels: zeros(gridLimit, Float.self),
                 gains: zeros(gridLimit, Float.self), picked: zeros(gridLimit, Int32.self),
                 work: zeros(gridLimit, Float.self), result: zeros(gridLimit, Float.self))
+        }
+
+        static func zeros<T: Numeric>(_ count: Int, _: T.Type) -> UnsafeMutablePointer<T> {
+            let pointer = UnsafeMutablePointer<T>.allocate(capacity: count)
+            pointer.initialize(repeating: 0, count: count)
+            return pointer
         }
 
         func deallocate() {

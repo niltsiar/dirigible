@@ -100,7 +100,7 @@ extension TrackFXPopoverTests {
     }
 
     /// The dial has a VoiceOver label and a value with no unit, and the section has a title, in
-    /// English and Spanish. The Compression label is the dial of the panel verdict.
+    /// English and Spanish. The dial label is "Compression" (decision 0084 D1).
     @Test func theDialHasItsVoiceOverLabelAndValue() throws {
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
         let english: (L10n) -> String = { en[$0.rawValue] ?? $0.rawValue }

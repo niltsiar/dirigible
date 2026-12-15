@@ -29,14 +29,54 @@ extension TrackStage {
         return PostFactors(weights: gains, layers: post, piece: piece)
     }
 
-    /// Sets `post` to the factor after the compressor: the fade-weighted mean of the layer factors of
-    /// the clips at a frame, or 1 where the fade weights sum to 0, times `trackGain`.
-    func finishPost(count: Int, trackGain: Gain) {
+    /// Sets `post` to the factor after the compressor over the piece of `factors`, times `trackGain`:
+    /// the fade-weighted mean of the layer factors of the clips at a frame. Where the fade weights
+    /// sum to 0 (an EQ ring, a match ramp, the first frame of a fade-in), the factor is the layer
+    /// factor of the nearest frame of `clips`, so that sound plays under the envelope and the ride
+    /// of its clip (0084 D3). `clips` holds each clip within the ring and the ramps of the piece.
+    func finishPost(_ factors: PostFactors, clips: [SoundingClip], trackGain: Gain) {
         let gain = Float(pow(10, trackGain.dB / 20))
-        for frame in 0..<count {
+        let start = factors.piece.lowerBound.count
+        var nearest: (clip: Int, frame: Int, factor: Float)?
+        for frame in 0..<(factors.piece.upperBound.count - start) {
             let weight = gains[frame]
-            post[frame] = (weight > 0 ? post[frame] / weight : 1) * gain
+            if weight > 0 {
+                post[frame] = post[frame] / weight * gain
+                continue
+            }
+            let (clip, at) = nearestFrame(in: clips, to: start + frame)
+            if nearest?.clip != clip || nearest?.frame != at {
+                nearest = (clip, at, layerFactor(of: clips[clip].clip, at: at))
+            }
+            post[frame] = nearest!.factor * gain
         }
+    }
+
+    /// The index in `clips` and the clip frame of the clip frame nearest to the session frame
+    /// `frame`; the earlier clip at a tie.
+    private func nearestFrame(in clips: [SoundingClip], to frame: Int) -> (index: Int, frame: Int) {
+        var best = (index: 0, frame: 0, distance: Int.max)
+        for (index, sounding) in clips.enumerated() {
+            let (first, end) = (sounding.clip.start.count, sounding.clip.end.count)
+            let at = min(max(frame, first), end - 1)
+            if abs(frame - at) < best.distance { best = (index, at - first, abs(frame - at)) }
+        }
+        return (best.index, best.frame)
+    }
+
+    /// The factor of the envelope and the ride of `clip` at the clip frame `frame`.
+    private func layerFactor(of clip: Clip, at frame: Int) -> Float {
+        guard clip.hasLayers else { return 1 }
+        var (factor, scratch) = (Float(0), Float(0))
+        withUnsafeMutablePointer(to: &factor) { factor in
+            withUnsafeMutablePointer(to: &scratch) { scratch in
+                envelopeFactors(
+                    [clip.envelope, clip.ride], from: clip.offset + Frames(frame), decibels: 0,
+                    into: UnsafeMutableBufferPointer(start: factor, count: 1),
+                    scratch: UnsafeMutableBufferPointer(start: scratch, count: 1))
+            }
+        }
+        return factor
     }
 
     /// The compressor pass: runs the detector over the `lead` + `count` frames of `left` and `right`

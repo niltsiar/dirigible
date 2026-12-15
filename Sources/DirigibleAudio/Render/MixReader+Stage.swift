@@ -295,7 +295,7 @@ extension MixReader {
                 } else {
                     let post = stage.postFactors(Frames(start)..<Frames(end))
                     add(track, clips, read, into: stage.left + skip, stage.right + skip, after: post)
-                    stage.finishPost(count: count, trackGain: track.gain)
+                    stage.finishPost(post, clips: clips, trackGain: track.gain)
                 }
                 let piece = stage.play(
                     input: input, through: chain, lead: lead, count: count, into: out,

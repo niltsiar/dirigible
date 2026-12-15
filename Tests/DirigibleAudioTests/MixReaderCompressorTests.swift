@@ -234,7 +234,8 @@ struct MixReaderCompressorTests {
     /// C5: the envelope of a compressed track applies after the compressor. A duck of -12 dB plays,
     /// at each frame, the envelope factor times the render with no envelope within 1e-6, so its depth
     /// is -12 dB. In a crossfade, each frame plays the fade-weighted mean of the two envelope factors;
-    /// at the start of a fade-in after a clip end, both fade weights are 0 and the factor is 1.
+    /// at the start of a fade-in after a clip end, both fade weights are 0 and the factor is that of
+    /// the nearest clip frame.
     @Test func theDuckComesAfterTheCompressor() throws {
         let package = try MixPackage()
         try package.addFile(
@@ -275,7 +276,8 @@ struct MixReaderCompressorTests {
 
     /// The crossfade fixture of decision 0036 on noise, with the Voice EQ and a compressor, envelopes
     /// of -12 dB on A and -3 dB on B, and a clip C of -6 dB with a fade-in of 480 frames at the end
-    /// of B. The EQ rings into frame 21,000, where only C sounds, with a fade weight of 0.
+    /// of B. The EQ rings into frame 21,000, where only C sounds, with a fade weight of 0, and past
+    /// the end of C: those frames play the factor of C.
     private func expectCrossfadeFactors() throws {
         let package = try MixPackage()
         for (file, seed) in [("a", UInt64(1)), ("b", 3), ("c", 5)] {
@@ -308,11 +310,12 @@ struct MixReaderCompressorTests {
         let weights = crossfadedMix(range)
         let (a, b, c) = (pow(10, -12.0 / 20), pow(10, -3.0 / 20), pow(10, -6.0 / 20))
         let factors = range.map { t -> Double in
-            if (21_001..<27_000).contains(t) { return c }
+            if t >= 21_000 { return c }
             let (wa, wb) = (weights[0][t], weights[1][t])
-            return wa + wb > 0 ? (wa * a + wb * b) / (wa + wb) : 1
+            return wa + wb > 0 ? (wa * a + wb * b) / (wa + wb) : a
         }
         #expect(plain[0][21_000] != 0 || plain[1][21_000] != 0, "the EQ rings into the frame with no fade weight")
+        #expect(plain[0][27_000] != 0 || plain[1][27_000] != 0, "the EQ rings past the end of C")
         for channel in 0..<2 {
             let error = maxError(played[channel], zip(plain[channel], factors).map { Double($0) * $1 })
             #expect(error <= 1e-6, "channel \(channel): the crossfade is \(error) from the weighted mean")

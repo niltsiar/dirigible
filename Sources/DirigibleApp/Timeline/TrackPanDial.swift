@@ -44,7 +44,6 @@ final class PanDial: NSSlider {
     var track: TrackID = ""
     var name = ""
     var stereo = false
-    /// The session pan of the track.
     private(set) var stored = TrackPan.center
     /// The start position, the drag travel in steps, and the last drag value, between `beginDrag`
     /// and `endDrag`.
@@ -81,7 +80,6 @@ final class PanDial: NSSlider {
         if !dragging { show(pan) }
     }
 
-    /// The knob at `pan` and its tooltip.
     func show(_ pan: TrackPan) {
         if doubleValue != Double(pan.position) { doubleValue = Double(pan.position) }
         let help = Self.help(pan, stereo: stereo) { $0.text }
@@ -156,8 +154,7 @@ final class PanDial: NSSlider {
         show(edited ? drag.pan : stored)
     }
 
-    /// The label is a tag above the knob, over the row, so the row keeps its layout and the tag
-    /// covers no text of the row.
+    /// The tag sits above the knob in the content view, so it covers no text of the row.
     private func showDragLabel(_ pan: TrackPan) {
         guard let content = window?.contentView else { return }
         let label = dragLabel ?? NSTextField(labelWithString: "")

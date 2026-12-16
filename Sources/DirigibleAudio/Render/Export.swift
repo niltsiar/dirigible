@@ -7,8 +7,8 @@ import Foundation
 /// Renders `source` of `session` and writes it in `options` to `url` (decision 0019). It
 /// renders `chunk` frames at a time into one reused buffer, so the memory does not grow with
 /// the range. A mono export renders each track at the center pan (decision 0085 D4) and folds
-/// each chunk to 0.5 x (L + R) (probe P10). The file rate is the
-/// chosen rate; the converter of `ExtAudioFile` resamples (P4), and LAME resamples an MP3.
+/// each chunk to 0.5 x (L + R) (probe P10). The file rate is the chosen rate; the converter of
+/// `ExtAudioFile` resamples (P4), and LAME resamples an MP3.
 ///
 /// With a loudness target it renders the source at least twice (decision 0032). Pass 1 measures
 /// the loudness and the true peak of the mix before the temporary file exists. When the limiter

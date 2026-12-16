@@ -39,6 +39,8 @@
 #   names, and each deferred control of the last review-plan-<n>.md has its file in the run folder.
 # - From proof_cutoff, the Fix check line of an Act on item whose Invariant starts with each or every has
 #   the covers part, and a code gate line needs the `- <round>.<item>` form (lead-judgment.md, Fix check).
+#   So does the line of an Act on item whose tag (its first parenthesis) has the word demonstrated, with the
+#   revert part and its red log (lead-judgment.md, Fix check).
 # - With CHECK_PLAN_AT_PHASE4=1 and CHECK_PLAN_COMMITTED=<slice IDs> (log-decision.sh sets it for a phase 4 row
 #   in the commit form, <slice> committed), each deferred control `control: <file> after <slice>` of the last
 #   review-plan-<n>.md, for those slices only, has its file in the run folder.
@@ -388,8 +390,9 @@ function named(file, p,  g, j, c) {
 # of each line, and the control of each item that a criterion change row or a Plan gate changes item names.
 # parts (code gate): the new failure part of each line, of the items of CHECK_PLAN_FIX_ITEMS when it is set; from
 # proof_cutoff, also a line for each such item, and the covers part of an each or every Invariant (here and in lines).
-# files (phase 7): the file of each deferred control.
-# committed (a phase 4 commit row): the file of each deferred control after a slice of CHECK_PLAN_COMMITTED.
+# From proof_cutoff, lines and parts also need the revert part of a demonstrated item and a red log for it.
+# files (phase 7): the file of each deferred control, and of each revert after a slice, with a red last result line.
+# committed (a phase 4 commit row): the same files after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
     local kind="$1" mode="$2" files="" last_file="" last=0 file n msg proof=0
     [[ -z "$start" || ! "$start" < "$proof_cutoff" ]] && proof=1
@@ -410,7 +413,7 @@ fix_lines() {
         # pfind(line, name, from): the position at or after from of the part name (or of any part name when name is
         # empty) outside backticks, at a word start: at the line start, or after a character that is no letter, digit, _, or -.
         function pfind(line, name, from,  s) {
-            if (!match(mask(substr(line, from)), "(^|[^[:alnum:]_-])(" (name == "" ? "new failure|control|covers" : name) "):")) return 0
+            if (!match(mask(substr(line, from)), "(^|[^[:alnum:]_-])(" (name == "" ? "new failure|control|covers|revert" : name) "):")) return 0
             s = RSTART
             if (substr(line, from + s - 1, 1) !~ /[[:alnum:]_-]/) s++
             return from + s - 1
@@ -446,6 +449,75 @@ fix_lines() {
             if (!hasp || !match(t, /^[0-9]+[[:space:]]+of[[:space:]]+[0-9]+([^[:alnum:]]|$)/)) return 0
             split(t, cw, /[^0-9]+/); ck = cw[1] + 0; cn = cw[2] + 0
             return cn > 0 ? (ck == cn ? 1 : 2) : 0
+        }
+        # demo(line): the first parenthesis of an Act on item line (its tag) has the word demonstrated, with no
+        # "not" right before it.
+        function demo(line,  t, ws) {
+            if (!match(line, /\([^)]*\)/)) return 0
+            t = tolower(substr(line, RSTART + 1, RLENGTH - 2))
+            while (match(t, /(^|[^[:alnum:]_-])demonstrated([^[:alnum:]_-]|$)/)) {
+                ws = (substr(t, RSTART, 12) == "demonstrated") ? RSTART : RSTART + 1
+                if (substr(t, 1, ws - 1) !~ /(^|[^[:alnum:]_-])not[[:space:]]+$/) return 1
+                t = substr(t, ws + 12)
+            }
+            return 0
+        }
+        # rev(line): the form of the revert part: "a" for "<logs/ or probes/ path> exit <n>" with n over 0, or
+        # "<path> FAIL"; "b" for "<path> after <slice ID of plan.md>"; else "". After the form, the part may go on with
+        # a note in parentheses or a comma and more text. Sets rpath, rres (exit <n> or FAIL), and rslice.
+        function rev(line,  t, r, n, tl) {
+            rpath = rres = rslice = ""
+            t = part(line, "revert", 1)
+            if (!hasp) return ""
+            gsub(/`/, "", t); t = trim(t); sub(/[.]$/, "", t)
+            if (!match(t, /^[^[:space:]]+/)) return ""
+            rpath = substr(t, 1, RLENGTH); r = trim(substr(t, RLENGTH + 1))
+            if (rpath !~ /^(logs|probes)\/[^[:space:]]+$/ || rpath ~ /(^|\/)\.\.(\/|$)/) return ""
+            if (match(r, /^exit[[:space:]]+[0-9]+/)) {
+                n = substr(r, 1, RLENGTH); tl = substr(r, RLENGTH + 1); gsub(/[^0-9]/, "", n); n += 0
+                if (n > 0 && (tl == "" || tl ~ /^[[:space:]]*[(,]/)) { rres = "exit " n; return "a" }
+            } else if (match(r, /^FAIL/)) {
+                tl = substr(r, RLENGTH + 1)
+                if (tl == "" || tl ~ /^[[:space:]]*[(,]/) { rres = "FAIL"; return "a" }
+            } else if (match(r, /^after[[:space:]]+[^[:space:],(]+/)) {
+                n = substr(r, 1, RLENGTH); tl = substr(r, RLENGTH + 1); sub(/^after[[:space:]]+/, "", n)
+                if ((n in slice) && (tl == "" || tl ~ /^[[:space:]]*[(,]/)) { rslice = n; return "b" }
+            }
+            return ""
+        }
+        # lastres(path): reads the file in the run folder; sets rlast to its last result line (the last line with exit <n>
+        # or Error <n>, or with the word FAIL, PASS, or passed; empty for none), and returns 0 when the file is not there.
+        function lastres(path,  f, l, r) {
+            f = run "/" path; rlast = ""
+            r = (getline l < f)
+            if (r < 0) return 0
+            while (r > 0) {
+                if (l ~ /(^|[^[:alnum:]])(exit|Error) [0-9]+/ || l ~ /(^|[^[:alnum:]_])(FAIL|PASS|passed)([^[:alnum:]_]|$)/) rlast = trim(l)
+                r = (getline l < f)
+            }
+            close(f)
+            return 1
+        }
+        # isred(want): rlast is red and equals want: "FAIL" takes the word FAIL, "exit <n>" takes exit <n> or Error <n>, and
+        # an empty want takes any red result (the word FAIL, or exit <n> or Error <n> with n over 0).
+        function isred(want,  s, v) {
+            if (rlast == "") return 0
+            if ((want == "FAIL" || want == "") && rlast ~ /(^|[^[:alnum:]_])FAIL([^[:alnum:]_]|$)/) return 1
+            if (want == "FAIL") return 0
+            s = rlast
+            while (match(s, /(^|[^[:alnum:]])(exit|Error) [0-9]+/)) {
+                v = substr(s, RSTART, RLENGTH); gsub(/[^0-9]/, "", v); v += 0
+                if (v > 0 && (want == "" || want == "exit " v)) return 1
+                s = substr(s, RSTART + RLENGTH)
+            }
+            return 0
+        }
+        # revfile(key, want, verb): the revert file of a Fix check line exists in the run folder and ends in a red result.
+        function revfile(key, want, verb) {
+            if (!lastres(rpath))
+                print lastname ": the Fix check line for " key " " verb " " rpath ", and " rpath " is not in the run folder; run the control or the grader with the fix reverted, and save its log there"
+            else if (!isred(want))
+                print lastname ": the Fix check line for " key " " verb " " rpath ", and " rpath " has no " (want == "" ? "red last result line" : "last result line that equals " want) " (last result line: " (rlast == "" ? "none" : rlast) "); save the log of the run with the fix reverted, with its result line last"
         }
         # lead(v): v with the leading -, *, backtick, quote, and space characters dropped.
         function lead(v) { while (v != "" && index("-*`\"\047 \t", substr(v, 1, 1))) v = substr(v, 2); return v }
@@ -497,7 +569,7 @@ fix_lines() {
                     else if (act && line ~ /^[0-9]+\. /) {
                         eachitem(icur, itext); icur = ""
                         k = line; sub(/\..*/, "", k); key = r "." (k + 0)
-                        if (!(key in seen)) { seen[key] = 1; order[++norder] = key; icur = key; itext = line }
+                        if (!(key in seen)) { seen[key] = 1; order[++norder] = key; icur = key; itext = line; if (demo(line)) demkey[key] = 1 }
                     } else if (icur != "") itext = itext "\n" line
                 }
                 eachitem(icur, itext)
@@ -559,6 +631,14 @@ fix_lines() {
                         print lastname ": the Fix check line for " key " has an Invariant that starts with each or every, and needs covers: <k> of <n> with k equal to n, where n counts the site of the finding and each sibling that the Siblings field lists (lead-judgment.md, Fix check)"
                     else if (cv == 2)
                         print lastname ": the Fix check line for " key " has an Invariant that starts with each or every, and covers " ck " of " cn "; fix each other sibling, or narrow the Invariant (lead-judgment.md, Fix check)"
+                }
+                if (proof && (key in demkey)) {
+                    rf = rev(ltext[i])
+                    if (mode == "lines" || mode == "parts") {
+                        if (rf == "" || (mode == "parts" && rf == "b"))
+                            print lastname ": the Fix check line for " key " has the weight demonstrated, and needs revert: <logs/ or probes/ file> <exit n over 0, or FAIL> with the file in the run folder, the log of the run with the fix reverted" (mode == "lines" ? ", or revert: <logs/ or probes/ file> after <slice ID of plan.md>" : "") " (lead-judgment.md, Fix check)"
+                        else if (rf == "a") revfile(key, rres, "has revert:")
+                    } else if (rf == "b" && (mode == "files" || (rslice in com))) revfile(key, "", "defers its revert to")
                 }
                 c = ctl(ltext[i]); f = form(c)
                 if (mode == "lines" && (key in need) && f == "")

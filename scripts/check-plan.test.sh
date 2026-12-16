@@ -36,6 +36,8 @@
 # Check that a Fix check line of an Act on item whose Invariant starts with each or every needs covers: <k> of <n>
 # with k equal to n, at the plan gate and the code gate, that a line in another list form is no line at the code
 # gate, and that a part name inside a word or a backtick span starts no part.
+# Check that a Fix check line of an Act on item whose tag has the word demonstrated needs revert: <file> <exit n over
+# 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <file> after <slice>.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -851,6 +853,62 @@ refuse 'a real line of 2026-12-16-live-deess with an each Invariant and no cover
 cvrun "$EACH" "$LD; covers: 3 of 3"
 pass 'the same real line with covers: 3 of 3 at its end'
 
+# revert: part. An Act on item whose tag (its first parenthesis) has the word demonstrated needs revert: <logs/ or
+# probes/ file> <exit n over 0, or FAIL> in its Fix check line: the log of the run with the fix reverted, whose
+# last result line is red and equals the result of the part. At the plan gate, revert: <file> after <slice> also counts.
+# rvrun <Fix check line> <log text, or - for no file> [<Act on text>]: item 1 is demonstrated; logs/r.log holds the log text.
+DEM=$'1. (warning, x, demonstrated) A fix.\n   Invariant: i. Siblings: s.'
+rvrun() { fixrun "$1" "${3:-$DEM}"; mkdir -p "$run/logs"; [[ "$2" == - ]] || printf '%s' "$2" > "$run/logs/r.log"; }
+RV='revert: <logs/ or probes/ file> <exit n over 0, or FAIL>'
+rvrun "- 1.1 OK; $NF" -
+refuse 'a demonstrated item and a line with no revert part' "needs $RV"
+refuse 'the refusal names the item key' 'Fix check line for 1.1'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'FAIL: x\nmake: *** [test-hooks] Error 1\n'
+pass 'revert: exit 1 and a log whose last result line is Error 1'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 0" $'exit 0\n'
+refuse 'revert: exit 0, the near input' "needs $RV"
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 00" $'exit 00\n'
+refuse 'revert: exit 00 is exit 0' "needs $RV"
+rvrun "- 1.1 OK; $NF; revert: logs/r.log PASS" $'PASS\n'
+refuse 'revert: PASS' "needs $RV"
+rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'FAIL: x\n'
+pass 'revert: FAIL and a log whose only line is FAIL: x'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" -
+refuse 'revert: exit 1 with no file' 'logs/r.log is not in the run folder'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" ''
+refuse 'revert: exit 1 with an empty file' 'has no last result line that equals exit 1 (last result line: none)'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'step 2: exit 1 (retry)\nall 12 tests passed\nexit 0\n'
+refuse 'revert: exit 1 and a log that ends exit 0 after a passed line' 'last result line: exit 0'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'FAIL: x\nmake: *** [test-hooks] Error 1\nexit 2\n'
+refuse 'revert: exit 1 and a log that ends exit 2' 'has no last result line that equals exit 1 (last result line: exit 2)'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'FAIL: x\nall 12 tests passed\n'
+refuse 'revert: FAIL and a log whose last result line is passed' 'has no last result line that equals FAIL'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1 (mutant M1), a second note" $'exit 1\n'
+pass 'revert: a note in parentheses and a comma after the result'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1 and more" $'exit 1\n'
+refuse 'revert: words after the result that are no note' "needs $RV"
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" -
+pass 'revert: after S1 at the plan gate, with no file yet'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S9" -
+refuse 'revert: after a slice that is no heading' "needs $RV"
+rvrun "- 1.1 OK; $NF; revert: docs/r.log exit 1" $'exit 1\n'
+refuse 'revert: a path outside logs/ and probes/' "needs $RV"
+rvrun "- 1.1 OK; new failure: ; revert: logs/r.log exit 1" $'exit 1\n'
+refuse 'revert: after an empty new failure part leaves it empty' 'new failure:'
+rvrun "- 1.1 OK; $NF" - $'1. (warning, x) A fix.\n   Invariant: i. Siblings: s.'
+pass 'a tag with no demonstrated word needs no revert part'
+rvrun "- 1.1 OK; $NF" - $'1. (warning, premortem, not demonstrated) A fix.\n   Invariant: i. Siblings: s.'
+pass 'a not demonstrated tag needs no revert part'
+rvrun "- 1.1 OK; $NF" - $'1. (warning, x) A fix demonstrated by a probe.\n   Invariant: i. Siblings: s.'
+pass 'the word demonstrated outside the tag needs no revert part'
+rvrun "- 1.1 OK; $NF" - $'1. (warning, not demonstrated, demonstrated) A fix.\n   Invariant: i. Siblings: s.'
+refuse 'a tag with a second demonstrated word that no not precedes' "needs $RV"
+ROW_AT=2026-12-10T10:00 rvrun "- 1.1 OK; $NF" -
+pass 'a demonstrated item with no revert part in a run that started before proof_cutoff'
+# The real log 2026-12-16-upkeep-red-wait-limit/logs/gt-red.log: a passing run, whose last result line is exit 0.
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'test-hooks: start .claude/hooks/git-guardrails.test.sh\ntest-hooks: .claude/hooks/git-guardrails.test.sh passed in 637 s\nguardrails-rules\nred-limit\ntest-hooks: 1 tests in 637 s, 1 jobs\nexit 0\n'
+refuse 'the real passing log gt-red.log of 2026-12-16-upkeep-red-wait-limit' 'last result line: exit 0'
+
 # deferred control of a committed slice: with CHECK_PLAN_COMMITTED (the slice IDs of a phase 4 row that
 # marks slices committed), the control of each Fix check line of those slices, and of no other slice,
 # needs its file. cm_run <files in logs/>: three lines, with controls after S1, S2, and S10.
@@ -877,6 +935,24 @@ CHECK_PLAN_COMMITTED='S1 S2' pass 'S1 and S2 committed with both files present'
 cm_run c10.log c2.log
 CHECK_PLAN_COMMITTED=S10 pass 'S10 committed while only the S1 file is missing'
 CHECK_PLAN_COMMITTED=S1 refuse_only 'S1 committed with the S1 file missing and the S10 file present' 'logs/c1.log' 'logs/c10.log'
+
+# The deferred revert: <file> after <slice>: a commit row of that slice needs its red file, and so does the first
+# phase 7 row (no result to equal there: any red last result line). A commit row of another slice needs none.
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" -
+CHECK_PLAN_COMMITTED=S1 refuse 'S1 committed while the revert file after S1 is missing' 'defers its revert to logs/r.log'
+CHECK_PLAN_COMMITTED=S2 pass 'S2 committed while the revert file after S1 is missing (r2/c3-commit-s2)'
+pass 'the revert file after S1 is missing and no slice is committed'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" $'all 12 tests passed\nexit 0\n'
+CHECK_PLAN_COMMITTED=S1 refuse 'S1 committed and the revert file after S1 has no red line' 'last result line: exit 0'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" $'FAIL: x\nexit 2\n'
+CHECK_PLAN_COMMITTED=S1 pass 'S1 committed and the revert file after S1 ends exit 2'
+CHECK_PLAN_AT_PHASE4= CHECK_PLAN_AT_PHASE7=1 pass 'PHASE7: the revert file after S1 ends exit 2'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" -
+CHECK_PLAN_AT_PHASE4= CHECK_PLAN_AT_PHASE7=1 refuse 'PHASE7: the revert file after S1 is missing' 'defers its revert to logs/r.log'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" $'all 12 tests passed\n'
+CHECK_PLAN_AT_PHASE4= CHECK_PLAN_AT_PHASE7=1 refuse 'PHASE7: the revert file after S1 ends passed' 'has no red last result line (last result line: all 12 tests passed)'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" $'FAIL: x\n'
+CHECK_PLAN_AT_PHASE4= CHECK_PLAN_AT_PHASE7=1 pass 'PHASE7: the revert file after S1 ends FAIL'
 
 # A Plan gate changes item as the trigger: the lock-yield shape has a criterion change row with no
 # (plan gate <r> item <i>) name, so only its Plan gate changes item names the gate item.
@@ -1451,6 +1527,35 @@ dgrun 'each rate has a source.' "$TP; covers: 4 of 4"$'\n- 1.2 OK; '"$NF"
 dgcase pass 'FIX_CHECK: the same real line with covers: 4 of 4 at its end'
 dgrun 'each rate has a source.' "- 1.1 OK; new failure: none: the writer recovers: silence fill; covers: 3 of 3"$'\n- 1.2 OK; '"$NF"
 dgcase pass 'FIX_CHECK: recovers: is text at the code gate'
+# The revert: part at the code gate. dmrun <Fix check lines> <log text, or - for no file>: item 1 is demonstrated.
+dmrun() {
+  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  printf '## Act on\n\n1. (warning, x, demonstrated) A fix.\n   Invariant: i. Siblings: s. Criteria: none.\n2. (warning, x) Another fix.\n   Invariant: i. Siblings: s. Criteria: none.\n\n## Fix check\n\n%s\n' "$1" > "$run/review-diff-1.md"
+  mkdir -p "$run/logs"; [[ "$2" == - ]] || printf '%s' "$2" > "$run/logs/r.log"
+}
+N2=$'\n- 1.2 OK; '"$NF"
+dmrun "- 1.1 OK; $NF$N2" -
+dgcase refuse 'FIX_CHECK: a demonstrated item and no revert part' "needs $RV"
+CHECK_PLAN_FIX_ITEMS=1.2 pass 'FIX_CHECK: a missing revert part of 1.1, and only 1.2 named'
+dmrun "- 1.1 OK; $NF; revert: logs/r.log exit 1$N2" $'FAIL: x\nexit 1\n'
+dgcase pass 'FIX_CHECK: revert: exit 1 and a log that ends exit 1'
+dmrun "- 1.1 OK; $NF; revert: logs/r.log after S1$N2" $'FAIL: x\nexit 1\n'
+dgcase refuse 'FIX_CHECK: revert: after S1 is no code gate form' "needs $RV"
+dmrun "- 1.1 OK; $NF; revert: logs/r.log exit 1$N2" -
+dgcase refuse 'FIX_CHECK: revert: exit 1 with no file' 'logs/r.log is not in the run folder'
+dmrun "- 1.1 OK; $NF; revert: logs/r.log exit 1$N2" $'all 12 tests passed\nexit 0\n'
+dgcase refuse 'FIX_CHECK: revert: exit 1 and a log that ends exit 0' 'last result line: exit 0'
+# The real line 1.4 of 2026-12-16-upkeep-red-wait-limit review-diff-1.md:69 as 1.1: notes with ; and : in its parts.
+IFS= read -r -d '' RW <<'LINE'
+- 1.1 complete for the rule: no regex loop is left, and the lexer reads each character once; adds C12 and its case; contradicts nothing; the C12 case measures the rule on 5000 words only: the base hook with no rule takes over 120 s on a 10 KB quoted string by another rule (probes/gatefix-diff), so the rule-only time of that input is in step 3 of gatefix-locked.sh; new failure: the rule starts a second python3 process (about 41 ms) after mask_quoted_data, and the absolute 200 ms bound of the first C12 case failed at 336 ms on a loaded machine (logs/gf-green.log); 8e45ab1ca bounds the case in python3 starts of the same run (criterion change C12: under 4 starts; 2.3 to 2.9 at the head, also under taskpolicy -b, 103 on the 896ad62c4 hook; logs/gt-split.log, logs/gt-measure.log, logs/gt-case.log); control: logs/gt-red.log exit 0 (the old bound passes at load 2.8: the fail needs load), logs/gt-green.log exit 0 (`red-limit|corpus`), logs/gt-time.log exit 0 (rule adds 0.079 s at the head, 4.129 s at 896ad62c4; rule only on the 10 KB quoted string 0.120 s, was 62.7 s)
+LINE
+RW="${RW%$'\n'}"
+dmrun "$RW$N2" $'FAIL: x\nexit 1\n'
+dgcase refuse 'FIX_CHECK: a real line of 2026-12-16-upkeep-red-wait-limit with a demonstrated tag and no revert part' "needs $RV"
+dmrun "$RW; revert: logs/r.log exit 1 (mutant M1)$N2" $'FAIL: x\nexit 1\n'
+dgcase pass 'FIX_CHECK: the same real line with revert: exit 1 (mutant M1) at its end'
+dmrun "$RW; revert: logs/r.log exit 0 (mutant M1)$N2" $'exit 0\n'
+dgcase refuse 'FIX_CHECK: the same real line with revert: exit 0 (mutant M1)' "needs $RV"
 unset CHECK_PLAN_FIX_CHECK
 fcrun "- 1.1 OK; $NF"
 pass 'the land check with a missing line, no CHECK_PLAN_FIX_CHECK'

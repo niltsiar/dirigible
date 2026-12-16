@@ -22,7 +22,7 @@
 # last phase 2 row. For a run that starts after the cutoff in check-plan.sh, the Fix check of the last
 # review-plan-<n>.md also has its lines (lead-judgment.md, Fix check). A phase 4 row in the commit form
 # (`S2 committed: <hash>`, `S1 and S2 committed`; the rule is in commit_slices below) also needs, in the run
-# folder, the file of each control that the Fix check defers to those slices (`control: <file> after <slice>`).
+# folder, the file of each part that the Fix check defers to those slices (lead-judgment.md, Fix check).
 # A phase 3 row that closes the
 # plan gate (its decision starts with `plan gate closed` or another close form, such as `plan gate
 # round 2 closed` or `close the plan gate`) of a run with a plan.md runs the same check,

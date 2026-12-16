@@ -22,6 +22,15 @@ func eqElement(_ eq: TrackEQ) -> XMLElement {
     return node
 }
 
+/// `<deess hz decibels>` in `<track>` (decision 0086), and `bypassed="true"` only on a bypassed de-ess.
+/// Nil for `off`, so a track with no de-ess keeps its old text (0024 P6).
+func deessElement(_ deess: TrackDeEss) -> XMLElement? {
+    guard let value = deess.value else { return nil }
+    let node = element("deess", ("hz", String(value.hertz)), ("decibels", String(value.decibels)))
+    if deess.isBypassed { add(("bypassed", "true"), to: node) }
+    return node
+}
+
 /// `<compressor amount>` (decision 0084 D6), and `bypassed="true"` only on a bypassed compressor. Nil
 /// for `off`, so a track with no compressor keeps its old text (0024 P6).
 func compressorElement(_ compressor: TrackCompressor) -> XMLElement? {

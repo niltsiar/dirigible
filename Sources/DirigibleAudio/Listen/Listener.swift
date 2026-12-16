@@ -39,8 +39,9 @@ final class Listener: @unchecked Sendable {
 
     /// The kept appearances of one Listener (decision 0015): about 200 bytes each after a clean
     /// stop and detach. A failed one keeps the ring bytes (256 KB) and the mix storage (about
-    /// 1.4 MB: about 1 MB of detector rings sized for 192 kHz, and mostly the coefficient slots for
-    /// the rest), so about 1.6 MB each and 105 MB at the limit (1 MB is 1,024 KB).
+    /// 3.9 MB: about 1 MB of detector rings and 2.5 MB of de-ess rings, each sized for 192 kHz, and
+    /// mostly the coefficient slots for the rest), so about 4.2 MB each and 270 MB at the limit
+    /// (1 MB is 1,024 KB).
     static let keepLimit = 64
 
     /// One appearance that plays: its input, the detach of its IOProc, the stop of its unit.
@@ -97,8 +98,8 @@ final class Listener: @unchecked Sendable {
     /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
     /// thread. The lock makes the calls of the ring one at a time. It designs no stage: changed
     /// stages play the earlier design of their track until the queue designs the new ones. A
-    /// track with no match, no EQ, and no compressor loses its design, so later stages of it play
-    /// dry until their design.
+    /// track with no match, no EQ, no compressor, and no de-ess loses its design, so later stages
+    /// of it play dry until their design.
     func setMix(_ tracks: [ListenTrack]) {
         let waits = shared.withLock { shared in
             shared.tracks = tracks
@@ -168,6 +169,10 @@ final class Listener: @unchecked Sendable {
     /// The largest reduction e in dB of each compressed track over the last push of the current
     /// ring (decision 0084 D8), on any thread. No ring: no value.
     func reductions() -> [TrackID: Float] { shared.withLock { $0.ring?.reductions ?? [:] } }
+
+    /// The largest de-ess cut in dB of each de-essed track over the last push of the current ring
+    /// (decision 0086), on any thread. No ring: no value.
+    func deessReductions() -> [TrackID: Float] { shared.withLock { $0.ring?.deessReductions ?? [:] } }
 
     /// A new appearance with a new ring: attach, then the output. At the keep limit, it reports
     /// quiet and tries no more until the next on.

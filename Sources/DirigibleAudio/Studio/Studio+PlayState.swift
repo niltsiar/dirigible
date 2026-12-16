@@ -84,9 +84,11 @@ extension Studio {
         return listeners.values.reduce(into: [:]) { $0.merge($1.listener.reductions()) { max($0, $1) } }
     }
     /// The largest de-ess cut in dB of each de-essed track in the sound that plays (decision 0086):
-    /// the Player value in play. A track with no value has no de-ess that plays.
+    /// the Player value in play, else the record monitor value. A track with no value has no de-ess
+    /// that plays.
     public var deessReductions: [TrackID: Float] {
-        play.playback == .stopped ? [:] : play.deess
+        guard play.playback == .stopped else { return play.deess }
+        return listeners.values.reduce(into: [:]) { $0.merge($1.listener.deessReductions()) { max($0, $1) } }
     }
     /// The system has the speed unit; else the speed stays 1 (decision 0052). One lookup for each
     /// environment, with no instance, so the main actor loads no audio unit.

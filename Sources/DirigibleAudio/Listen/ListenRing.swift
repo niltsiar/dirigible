@@ -120,20 +120,37 @@ struct ListenRing: @unchecked Sendable {
     init(context: UnsafeMutableRawPointer) { storage = context.assumingMemoryBound(to: Storage.self) }
 
     /// The next push uses `tracks`, each with its match cascade in `cascades`, its EQ sections in
-    /// `eqs`, and its detector parameters in `compressors`, or dry. The frames in the ring keep the
-    /// mix of their push. One caller at a time, and none after `deallocateBytes`.
+    /// `eqs`, its detector parameters in `compressors`, and its de-ess parameters in `deesses`, or
+    /// dry. The frames in the ring keep the mix of their push. One caller at a time, and none after
+    /// `deallocateBytes`.
     func setMix(
         _ tracks: [ListenTrack], cascades: [TrackID: MatchCascade] = [:], eqs: [TrackID: EQSections] = [:],
-        compressors: [TrackID: CompressorDetector.Parameters] = [:]
+        compressors: [TrackID: CompressorDetector.Parameters] = [:],
+        deesses: [TrackID: DeEssDetector.Parameters] = [:]
     ) {
         storage.pointee.mix!.pointee.write(
-            tracks, cascades: cascades, eqs: eqs, compressors: compressors, state: storage.pointee.mixState)
+            tracks, cascades: cascades, eqs: eqs, compressors: compressors, deesses: deesses,
+            state: storage.pointee.mixState)
     }
 
     /// The largest reduction e in dB of each compressed track of the mix over the last push (decision
     /// 0084 D8). One caller at a time with `setMix`, and none after `deallocateBytes`.
     var reductions: [TrackID: Float] {
         storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.meters)
+    }
+
+    /// The largest de-ess cut in dB of each de-essed track of the mix over the last push (decision
+    /// 0086). The same rules as `reductions`.
+    var deessReductions: [TrackID: Float] {
+        storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.deessMeters)
+    }
+
+    /// The 16 split state values of the de-ess of `track`, or none when the track does not play.
+    /// For tests, while no push runs.
+    func deessSplit(of track: TrackID) -> [Double] {
+        guard let index = storage.pointee.mix!.pointee.index(of: track) else { return [] }
+        let split = storage.pointee.mixReader!.pointee.deessScratch[index].split
+        return Array(UnsafeBufferPointer(start: split, count: 16))
     }
 
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }

@@ -68,11 +68,11 @@ struct StudioTrackMixTests {
         await drained(hal, "mic")
     }
 
-    /// The gain, mute, and solo of each track.
+    /// The gain, mute, solo, and pan of each track.
     func mix(_ session: Session) -> [TrackID: [Double]] {
         Dictionary(
             uniqueKeysWithValues: session.tracks.map {
-                ($0.id, [$0.gain.dB, $0.isMuted ? 1 : 0, $0.isSoloed ? 1 : 0])
+                ($0.id, [$0.gain.dB, $0.isMuted ? 1 : 0, $0.isSoloed ? 1 : 0, Double($0.pan.position)])
             })
     }
 
@@ -234,7 +234,7 @@ struct StudioTrackMixTests {
             let tracks = picked.isEmpty ? ["t2"] : picked
             let on = Bool.random(using: &generator)
             let change: TrackMixChange
-            switch Int.random(in: 0..<3, using: &generator) {
+            switch Int.random(in: 0..<4, using: &generator) {
             case 0:
                 change = .gains(
                     Dictionary(
@@ -242,7 +242,13 @@ struct StudioTrackMixTests {
                             ($0, dB(Double(Int.random(in: -24...12, using: &generator))))
                         }))
             case 1: change = .muted(on, tracks: tracks)
-            default: change = .soloed(on, tracks: tracks)
+            case 2: change = .soloed(on, tracks: tracks)
+            default:
+                change = .pans(
+                    Dictionary(
+                        uniqueKeysWithValues: tracks.map {
+                            ($0, try! TrackPan(Int.random(in: TrackPan.range, using: &generator)))
+                        }))
             }
             let (session, entries) = (studio.session, studio.history.entries.count)
 
@@ -254,6 +260,7 @@ struct StudioTrackMixTests {
                 case .gains(let gains): #expect(track.gain == gains[id], "step \(step): the gain of \(id)")
                 case .muted: #expect(track.isMuted == on, "step \(step): the mute of \(id)")
                 case .soloed: #expect(track.isSoloed == on, "step \(step): the solo of \(id)")
+                case .pans(let pans): #expect(track.pan == pans[id], "step \(step): the pan of \(id)")
                 }
             }
             var rest = studio.session
@@ -261,6 +268,7 @@ struct StudioTrackMixTests {
                 try rest.setGain(track.gain, track: track.id)
                 try rest.setMuted(track.isMuted, tracks: [track.id])
                 try rest.setSoloed(track.isSoloed, tracks: [track.id])
+                try rest.setPan(track.pan, track: track.id)
             }
             let onlyMix = rest == session
             #expect(onlyMix, "step \(step): a mix change changed another field")

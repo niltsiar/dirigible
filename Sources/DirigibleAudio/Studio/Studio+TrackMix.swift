@@ -2,18 +2,21 @@ import DirigibleCore
 
 /// A change of the track mix (decision 0039): one of the two kinds of edit that the app can make
 /// while a take records, with a take marker (decision 0018 **Markers**). It changes only the gain,
-/// the mute flag, or the solo flag of tracks.
+/// the mute flag, the solo flag, or the pan of tracks.
 public enum TrackMixChange: Hashable, Sendable {
     /// Each track gets its own gain: Raise, Lower, and Reset Track Volume, and a fader commit.
     case gains([TrackID: Gain])
     case muted(Bool, tracks: [TrackID])
     case soloed(Bool, tracks: [TrackID])
+    /// Each track gets its own pan: a dial commit, reset, or step (decision 0085 D8).
+    case pans([TrackID: TrackPan])
 
     func apply(to session: inout Session) throws(SessionError) {
         switch self {
         case .gains(let gains): for (track, gain) in gains { try session.setGain(gain, track: track) }
         case .muted(let on, let tracks): try session.setMuted(on, tracks: tracks)
         case .soloed(let on, let tracks): try session.setSoloed(on, tracks: tracks)
+        case .pans(let pans): for (track, pan) in pans { try session.setPan(pan, track: track) }
         }
     }
 }

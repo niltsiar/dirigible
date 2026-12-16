@@ -134,6 +134,27 @@ struct DeEssDetectorTests {
         #expect(mismatches(played(9).gains, silent.gains) > 0, "9.0 does not count as 0")
     }
 
+    /// C2 d: the four-frame power pass of the split gives `CompressorDetector.power` of each frame, at
+    /// each lane and in the tail, for non-finite, clamped, subnormal, and random samples.
+    @Test func thePowerPassGivesThePowerOfEachFrame() {
+        let specials: [Float] = [
+            .nan, -.nan, .infinity, -.infinity, 9, -9, 8, 8.000001, -7.999999, .greatestFiniteMagnitude, 1, -0.0, 0,
+            .leastNonzeroMagnitude, -.leastNormalMagnitude, 1e-20,
+        ]
+        var random = SeededGenerator(seed: 86)
+        let left = specials + (0..<200).map { _ in Float.random(in: -10...10, using: &random) }
+        let right = Array(left.reversed().dropFirst(3)) + left.prefix(3)
+        var wrong: [Int] = []
+        let powers = UnsafeMutablePointer<Int64>.allocate(capacity: left.count)
+        defer { powers.deallocate() }
+        for start in 0..<4 {
+            let count = left.count - start
+            DeEssDetector.powers(Array(left[start...]), Array(right[start...]), into: powers, count: count)
+            wrong += (0..<count).filter { powers[$0] != CompressorDetector.power(left[start + $0], right[start + $0]) }
+        }
+        #expect(wrong.isEmpty, "frames with another power: \(wrong.prefix(5))")
+    }
+
     /// C3 a: at 48 kHz, 6,000 Hz, and 10 dB, a 10 kHz tone at -20 dBFS gets a cut of 9.0 dB or more in
     /// its steady part, and a 200 Hz vowel after it a cut under 0.1 dB from 150 ms after the tone end.
     /// Near input: a largest cut of 9 dB gives a steady cut under 9.0 dB. C3 b: at a largest cut of

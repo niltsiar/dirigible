@@ -47,6 +47,8 @@ struct DeEssDetector {
         /// The low and the high band of a block: the left channel, then the right channel from `blockLimit`.
         let lows: UnsafeMutablePointer<Float>
         let highs: UnsafeMutablePointer<Float>
+        /// The first high-pass of a block, in the same layout.
+        let firsts: UnsafeMutablePointer<Float>
         /// The cuts, then the levels, of the grid frames of a block; the gains after the two grid
         /// frames of the state.
         let levels: UnsafeMutablePointer<Float>
@@ -66,7 +68,8 @@ struct DeEssDetector {
                 fullPowers: Memory.zeros(box + blockLimit, Int64.self),
                 highPowers: Memory.zeros(box + blockLimit, Int64.self), fullSums: Memory.zeros(blockLimit, Int64.self),
                 highSums: Memory.zeros(blockLimit, Int64.self), lows: Memory.zeros(2 * blockLimit, Float.self),
-                highs: Memory.zeros(2 * blockLimit, Float.self), levels: Memory.zeros(gridLimit, Float.self),
+                highs: Memory.zeros(2 * blockLimit, Float.self), firsts: Memory.zeros(2 * blockLimit, Float.self),
+                levels: Memory.zeros(gridLimit, Float.self),
                 gains: Memory.zeros(gridLimit, Float.self), picked: Memory.zeros(gridLimit, Int32.self),
                 work: Memory.zeros(gridLimit, Float.self), result: Memory.zeros(gridLimit, Float.self))
         }
@@ -79,6 +82,7 @@ struct DeEssDetector {
             highSums.deallocate()
             lows.deallocate()
             highs.deallocate()
+            firsts.deallocate()
             levels.deallocate()
             gains.deallocate()
             picked.deallocate()
@@ -156,13 +160,21 @@ struct DeEssDetector {
         state.phase = (start + count) % grid
         guard let gains else { return largest }
 
-        // The straight line from the gain of the grid frame before to the gain of the last one.
+        // The straight line from the gain of the grid frame before to the gain of the last one. A
+        // whole grid span takes the weights of `CompressorDetector.line` in one SIMD8, with its bits.
+        let offsets = SIMD8<Float>(0, 1, 2, 3, 4, 5, 6, 7)
+        let (beforeWeights, lastWeights) = ((Float(grid) - 1 - offsets) / Float(grid), (offsets + 1) / Float(grid))
         var (index, k, phase) = (0, 0, start)
         while index < count {
             if phase == 0 { k += 1 }
             let span = min(grid - phase, count - index)
             let (before, last) = (s.gains[k], s.gains[k + 1])
-            for t in 0..<span { gains[index + t] = CompressorDetector.line(before, last, offset: phase + t) }
+            if span == grid, grid == offsets.scalarCount {
+                let line = before * beforeWeights + last * lastWeights
+                UnsafeMutableRawPointer(gains + index).storeBytes(of: line, as: SIMD8<Float>.self)
+            } else {
+                for t in 0..<span { gains[index + t] = CompressorDetector.line(before, last, offset: phase + t) }
+            }
             index += span
             phase += span
             if phase == grid { phase = 0 }
@@ -177,40 +189,82 @@ struct DeEssDetector {
     }
 
     /// The split of `count` frames: the box powers of the full band and of the first high-pass, and
-    /// with `bands`, the low and the high band of each channel.
+    /// with `bands`, the low and the high band of each channel. The left channel is lane x and the
+    /// right channel lane y of each section state.
     private func split(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, bands: Bool) {
         let (p, s) = (parameters, scratch)
         let (hp, lp, state) = (p.high, p.low, s.split)
-        let (full, high) = (s.fullPowers + p.box, s.highPowers + p.box)
         let (rightLows, rightHighs) = (s.lows + Self.blockLimit, s.highs + Self.blockLimit)
-        var l = (state[0], state[1], state[2], state[3], state[4], state[5], state[6], state[7])
-        var r = (state[8], state[9], state[10], state[11], state[12], state[13], state[14], state[15])
+        let (firstLefts, firstRights) = (s.firsts, s.firsts + Self.blockLimit)
+        var v = (
+            SIMD2(state[0], state[8]), SIMD2(state[1], state[9]), SIMD2(state[2], state[10]),
+            SIMD2(state[3], state[11]), SIMD2(state[4], state[12]), SIMD2(state[5], state[13]),
+            SIMD2(state[6], state[14]), SIMD2(state[7], state[15])
+        )
         for index in 0..<count {
-            let (x, y) = (Double(left[index]), Double(right[index]))
-            let (firstLeft, firstRight) = (Self.run(hp, &l.0, &l.1, x), Self.run(hp, &r.0, &r.1, y))
-            let (highLeft, highRight) = (Self.run(hp, &l.2, &l.3, firstLeft), Self.run(hp, &r.2, &r.3, firstRight))
-            let lowLeft = Self.run(lp, &l.6, &l.7, Self.run(lp, &l.4, &l.5, x))
-            let lowRight = Self.run(lp, &r.6, &r.7, Self.run(lp, &r.4, &r.5, y))
-            full[index] = CompressorDetector.power(left[index], right[index])
-            high[index] = CompressorDetector.power(Float(firstLeft), Float(firstRight))
+            let x = SIMD2(Double(left[index]), Double(right[index]))
+            let first = Self.run(hp, &v.0, &v.1, x)
+            let high = Self.run(hp, &v.2, &v.3, first)
+            let low = Self.run(lp, &v.6, &v.7, Self.run(lp, &v.4, &v.5, x))
+            firstLefts[index] = Float(first.x)
+            firstRights[index] = Float(first.y)
             guard bands else { continue }
-            s.lows[index] = Float(lowLeft)
-            s.highs[index] = Float(highLeft)
-            rightLows[index] = Float(lowRight)
-            rightHighs[index] = Float(highRight)
+            s.lows[index] = Float(low.x)
+            s.highs[index] = Float(high.x)
+            rightLows[index] = Float(low.y)
+            rightHighs[index] = Float(high.y)
         }
-        (state[0], state[1], state[2], state[3], state[4], state[5], state[6], state[7]) = l
-        (state[8], state[9], state[10], state[11], state[12], state[13], state[14], state[15]) = r
+        (state[0], state[8], state[1], state[9]) = (v.0.x, v.0.y, v.1.x, v.1.y)
+        (state[2], state[10], state[3], state[11]) = (v.2.x, v.2.y, v.3.x, v.3.y)
+        (state[4], state[12], state[5], state[13]) = (v.4.x, v.4.y, v.5.x, v.5.y)
+        (state[6], state[14], state[7], state[15]) = (v.6.x, v.6.y, v.7.x, v.7.y)
+        Self.powers(left, right, into: s.fullPowers + p.box, count: count)
+        Self.powers(firstLefts, firstRights, into: s.highPowers + p.box, count: count)
     }
 
-    /// One frame of one section with the state `s1` and `s2`.
-    @inline(__always) private static func run(_ c: Section, _ s1: inout Double, _ s2: inout Double, _ x: Double)
-        -> Double
-    {
+    /// One frame of one section on both channels with the state `s1` and `s2`.
+    @inline(__always) private static func run(
+        _ c: Section, _ s1: inout SIMD2<Double>, _ s2: inout SIMD2<Double>, _ x: SIMD2<Double>
+    ) -> SIMD2<Double> {
         let y = c.b0 * x + s1
         s1 = c.b1 * x - c.a1 * y + s2
         s2 = c.b2 * x - c.a2 * y
         return y
+    }
+
+    /// `CompressorDetector.power` of each frame, four frames at a time: the clamp on the bits (a
+    /// non-finite sample has the bits 0x7f800000 or more), the same Double value, and its truncation.
+    /// The value is under 2^52, so the bits of value + 2^52 less those of 2^52 are the value to the
+    /// nearest integer, 1 too large where that rounded up.
+    static func powers(
+        _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, into powers: UnsafeMutablePointer<Int64>,
+        count: Int
+    ) {
+        let magic = SIMD2<Double>(repeating: 0x1p52)
+        let magicBits = unsafeBitCast(magic, to: SIMD2<Int64>.self)
+        @inline(__always) func clamped(_ samples: UnsafePointer<Float>) -> SIMD4<Float> {
+            let bits = UnsafeRawPointer(samples).loadUnaligned(as: SIMD4<Int32>.self) & 0x7fff_ffff
+            let limit = SIMD4<Int32>(repeating: Int32(bitPattern: Float(8).bitPattern))
+            return unsafeBitCast(
+                pointwiseMin(bits, limit).replacing(with: 0, where: bits .>= 0x7f80_0000), to: SIMD4<Float>.self)
+        }
+        @inline(__always) func truncated(_ value: SIMD2<Double>) -> SIMD2<Int64> {
+            let rounded = value + magic
+            let bits = unsafeBitCast(rounded, to: SIMD2<Int64>.self) &- magicBits
+            return bits.replacing(with: bits &- 1, where: rounded - magic .> value)
+        }
+        var index = 0
+        while index + 4 <= count {
+            let (l, r) = (clamped(left + index), clamped(right + index))
+            let (l0, l1) = (SIMD2<Double>(l.lowHalf), SIMD2<Double>(l.highHalf))
+            let (r0, r1) = (SIMD2<Double>(r.lowHalf), SIMD2<Double>(r.highHalf))
+            let first = truncated((l0 * l0 + r0 * r0) * 0.5 * CompressorDetector.fixedOne)
+            let second = truncated((l1 * l1 + r1 * r1) * 0.5 * CompressorDetector.fixedOne)
+            UnsafeMutableRawPointer(powers + index).storeBytes(of: first, as: SIMD2<Int64>.self)
+            UnsafeMutableRawPointer(powers + index + 2).storeBytes(of: second, as: SIMD2<Int64>.self)
+            index += 4
+        }
+        for frame in index..<count { powers[frame] = CompressorDetector.power(left[frame], right[frame]) }
     }
 
     /// The cut and the release of the `frames` grid frames of the block from the frame `first`, into

@@ -48,8 +48,8 @@
 # else 1800 s, and one process in series. A hold of 0 is no limit. A bound over the time left exits
 # 2 before any swift call and names the largest WAIT_LIMIT that fits. With --fit-bound, a bound that
 # does not fit is lowered to the largest that fits, and exit 2 comes only when that is under the
-# default bound (scripts/run-checks.sh reruns with it). A red step whose wait the old code never
-# ends gives a few times the green wait. An exported DIRIGIBLE_WAIT_LIMIT does not reach the tests.
+# default bound (scripts/run-checks.sh reruns with it). Each red step gives its own bound (step 4 of
+# the tdd skill). An exported DIRIGIBLE_WAIT_LIMIT does not reach the tests.
 # Usage: scripts/test-filter.sh [--exact] [--no-parallel] [--skip-build] [--fit-bound] <name>...
 #        make test-filter FILTER='<name> <name>' [WAIT_LIMIT=<seconds>]
 # scripts/test-filter.test.sh tests it.

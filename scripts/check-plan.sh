@@ -500,20 +500,24 @@ fix_lines() {
             r = (getline l < f)
             if (r < 0) return 0
             while (r > 0) {
-                if (l ~ /(^|[^[:alnum:]])(exit|Error) [0-9]+/ || l ~ /(^|[^[:alnum:]_])(FAIL|PASS|passed)([^[:alnum:]_]|$)/) rlast = trim(l)
+                if (l ~ /(^|[^[:alnum:]])(exit|Error) [0-9]+([^[:alnum:]_]|$)/ || l ~ /(^|[^[:alnum:]_])(FAIL|PASS|passed)([^[:alnum:]_]|$)/) rlast = trim(l)
                 r = (getline l < f)
             }
             close(f)
             return 1
         }
         # isred(want): rlast is red and equals want: "FAIL" takes the word FAIL, "exit <n>" takes exit <n> or Error <n>, and
-        # an empty want takes any red result (the word FAIL, or exit <n> or Error <n> with n over 0).
+        # an empty want takes any red result (the word FAIL, or exit <n> or Error <n> with n over 0). A count of 0 before
+        # or after FAIL ("0 FAIL", "FAIL: 0") is no FAIL, and an exit or Error number ends at a non-word character.
         function isred(want,  s, v) {
             if (rlast == "") return 0
-            if ((want == "FAIL" || want == "") && rlast ~ /(^|[^[:alnum:]_])FAIL([^[:alnum:]_]|$)/) return 1
+            s = rlast
+            gsub(/(^|[^[:alnum:]_])0[[:space:]]+FAIL([^[:alnum:]_]|$)/, " ", s)
+            gsub(/(^|[^[:alnum:]_])FAIL:?[[:space:]]+0([^[:alnum:]_]|$)/, " ", s)
+            if ((want == "FAIL" || want == "") && s ~ /(^|[^[:alnum:]_])FAIL([^[:alnum:]_]|$)/) return 1
             if (want == "FAIL") return 0
             s = rlast
-            while (match(s, /(^|[^[:alnum:]])(exit|Error) [0-9]+/)) {
+            while (match(s, /(^|[^[:alnum:]])(exit|Error) [0-9]+([^[:alnum:]_]|$)/)) {
                 v = substr(s, RSTART, RLENGTH); gsub(/[^0-9]/, "", v); v += 0
                 if (v > 0 && (want == "" || want == "exit " v)) return 1
                 s = substr(s, RSTART + RLENGTH)

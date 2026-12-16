@@ -38,6 +38,8 @@
 # gate, and that a part name inside a word or a backtick span starts no part.
 # Check that a Fix check line of an Act on item whose tag has the word demonstrated needs revert: <file> <exit n over
 # 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <file> after <slice>.
+# Check that a Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round, or with
+# Fold <r>.<k>, that a criterion change row names a real item, and that a Fold item has its Fix check line with the control parts.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -971,7 +973,7 @@ done
 gate_item "- 1.1 OK; $NF" C2 '- Plan gate 1 item 1: x Criteria: none'
 pass 'a Plan gate item with Criteria: none needs no control'
 gate_item "- 1.1 OK; $NF" C4 $'- Consider 1 (taken): x Criteria: C4'
-pass 'a Consider item with a Criteria ID names no gate item'
+refuse 'a Consider item with a Criteria ID names no gate item, and no Fold start' 'Fold <r>.<k>'
 closed; row 3 'criterion change C2: old a, new b'; round 1 'None.'; round 2 "$ACT" $'\n## Fix check\n\n- 2.1 OK; '"$NF"$'\n'
 printf '\n## Plan gate changes\n\n- Gate 2 item 1: x Criteria: C2\n' >> "$run/plan.md"
 refuse 'a Gate 2 item 1 item with a Criteria ID and a 2.1 line with no control' '2.1'
@@ -986,6 +988,67 @@ twoloop ''
 refuse_only 'Act on 1 under Plan gate 2 changes with a control on 1.1 alone' '2.1' '1.1'
 twoloop ' control: logs/c4.log exit 0'
 pass 'the same folder with a control on the 2.1 line'
+
+# Fold <r>.<k>. A Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round
+# (Act on <n>, Gate <r> item <n>, Plan gate <r> item <n>), or with Fold <r>.<k> for a folded nit, and the line
+# - Fold <r>.<k> of the Fix check has the parts of a control line.
+# fold_item <round 1 Act on text> <Fix check lines, or - for no Fix check> <criterion ID> <Plan gate changes text>.
+fold_item() {
+  closed; row 3 "criterion change $3: old a, new b"
+  if [[ "$2" == - ]]; then round 1 "$1"; else round 1 "$1" $'\n## Fix check\n\n'"$2"$'\n'; fi
+  printf '\n## Plan gate changes\n\n%s\n' "$4" >> "$run/plan.md"
+  mkdir -p "$run/logs"
+}
+ONE="- 1.1 OK; $NF"
+FOLD_CTL="- Fold 2.1 OK; $NF control: logs/c5.log exit 0"
+FOLD_START='- Fold 2.1: x. Criteria: C5'
+fold_item "$ACT" "$ONE" C5 '- Folded nits: x. Criteria: C5'
+refuse 'a start that is no gate item and no Fold, with an Act on item' 'Fold <r>.<k>'
+refuse 'the refusal names the start words' '"Folded nits: x."'
+refuse 'the refusal names the other forms' 'Act on <n>, Gate <r> item <n>, Plan gate <r> item <n>'
+fold_item 'None.' - C5 '- Folded nits: x. Criteria: C5'
+refuse 'a start that is no gate item and no Fold, with no Act on item and no Fix check' 'Fold <r>.<k>'
+fold_item "$ACT" "$ONE" C2 '- Folded nits: x. Criteria: none'
+pass 'a start that is no gate item, with Criteria: none'
+fold_item 'None.' - C2 '- Folded nits: x. Criteria: none'
+pass 'a start that is no gate item, with Criteria: none and no Act on item'
+fold_item "$ACT" "$ONE" C5 "$FOLD_START"
+refuse 'a Fold start with no Fold line' 'Fold 2.1'
+fold_item 'None.' - C5 "$FOLD_START"
+refuse 'a Fold start with no Act on item and no Fix check' 'Fold 2.1'
+fold_item "$ACT" "$ONE"$'\n'"- Fold 2.1 OK; $NF" C5 "$FOLD_START"
+refuse_only 'a Fold line with no control part' 'control:' '1.1'
+refuse 'the refusal names the Fold line' 'Fold 2.1'
+fold_item "$ACT" "$ONE"$'\n'"- Fold 2.1 OK; control: logs/c5.log exit 0" C5 "$FOLD_START"
+refuse 'a Fold line with no new failure part' 'new failure:'
+fold_item "$ACT" "$ONE"$'\n'"$FOLD_CTL" C5 "$FOLD_START"
+refuse 'a Fold line with a control file that is not in the run folder' 'logs/c5.log'
+printf 'FAIL: x\n' > "$run/logs/c5.log"
+pass 'a Fold line with new failure, a control, and its file'
+fold_item 'None.' "$FOLD_CTL" C5 "$FOLD_START"; printf 'FAIL: x\n' > "$run/logs/c5.log"
+pass 'a Fold line with no Act on item in any round file'
+fold_item "$ACT" "$ONE"$'\n'"$FOLD_CTL" C5 '- fold 2.01: x. Criteria: C5'; printf 'FAIL: x\n' > "$run/logs/c5.log"
+pass 'the start fold 2.01 and the line Fold 2.1 name one item'
+fold_item "$ACT" "$ONE"$'\n'"- fold 2.01 OK; $NF control: logs/c5.log exit 0" C5 "$FOLD_START"; printf 'FAIL: x\n' > "$run/logs/c5.log"
+pass 'the start Fold 2.1 and the line fold 2.01 name one item'
+DEFER="- Fold 2.1 OK; $NF control: logs/c5.log after S1"
+fold_item "$ACT" "$ONE"$'\n'"$DEFER" C5 "$FOLD_START"
+pass 'a Fold line with a control after S1 and no file at the plan gate'
+CHECK_PLAN_AT_PHASE4= CHECK_PLAN_AT_PHASE7=1 refuse 'PHASE7: a Fold line with a control after S1 and no file' 'logs/c5.log'
+fold_item 'None.' "$DEFER" C5 "$FOLD_START"
+CHECK_PLAN_COMMITTED=S1 refuse 'S1 committed, no Act on item, and a Fold control after S1 with no file' 'logs/c5.log'
+CHECK_PLAN_COMMITTED=S2 pass 'S2 committed, and a Fold control after S1 with no file'
+printf 'FAIL: x\n' > "$run/logs/c5.log"
+CHECK_PLAN_COMMITTED=S1 pass 'S1 committed, no Act on item, and the Fold control file is there'
+for start in 'Act on 99' 'Gate 1 item 9' 'Plan gate 1 item 9'; do
+  fold_item "$ACT" "$ONE" C5 "- $start: x. Criteria: C5"
+  refuse "the start '$start' names an item that round 1 has not" 'review-plan-1.md has no Act on item 9'
+done
+fold_item "$ACT" "$ONE" C5 $'- Act on 1: x. Criteria: C5'
+refuse_only 'the start Act on 1 names item 1 of round 1' 'control:' 'has no Act on item'
+closed; row 3 'criterion change C5 (plan gate 1 item 9): old a, new b'; round 1 "$ACT" $'\n## Fix check\n\n'"$ONE"$'\n'
+refuse 'a criterion change row names (plan gate 1 item 9) and round 1 has no item 9' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
+refuse 'the refusal names the round file' 'review-plan-1.md has no Act on item 9'
 unset CHECK_PLAN_AT_PHASE4 ROW_AT
 
 # A feat/ Landings row with Lands none and a Sources/ path in the Check line of one of its slices
@@ -1556,6 +1619,18 @@ dmrun "$RW; revert: logs/r.log exit 1 (mutant M1)$N2" $'FAIL: x\nexit 1\n'
 dgcase pass 'FIX_CHECK: the same real line with revert: exit 1 (mutant M1) at its end'
 dmrun "$RW; revert: logs/r.log exit 0 (mutant M1)$N2" $'exit 0\n'
 dgcase refuse 'FIX_CHECK: the same real line with revert: exit 0 (mutant M1)' "needs $RV"
+# Fold keys and Act on keys of plan.md are plan gate keys: the code gate reads review-diff-1.md only. fkrun <review-diff-1.md
+# Act on text>: plan.md has Act on 2 and Fold 1.1; review-plan-1.md has items 1 and 2, the lines 1.1 and 1.2, and Fold 1.1.
+fkrun() {
+  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  printf '\n## Plan gate changes\n\n- Act on 2: x. Criteria: C2\n- Fold 1.1: y. Criteria: C2\n' >> "$run/plan.md"
+  printf '## Act on\n\n%s\n\n## Fix check\n\n- 1.1 OK; %s\n- 1.2 OK; %s control: logs/c2.log exit 1\n- Fold 1.1 OK; %s control: logs/c2.log exit 1\n' "$ACT2" "$NF" "$NF" "$NF" > "$run/review-plan-1.md"
+  printf '## Act on\n\n%s\n' "$1" > "$run/review-diff-1.md"
+}
+fkrun $'1. (warning, x) A fix.\n   Invariant: i. Siblings: s. Criteria: none.\n\n## Fix check\n\n- 1.1 OK; '"$NF"
+dgcase pass 'FIX_CHECK: Act on 2 and Fold 1.1 of plan.md, and a review-diff-1.md with item 1 only'
+fkrun 'None.'
+dgcase pass 'FIX_CHECK: Act on 2 and Fold 1.1 of plan.md, and a review-diff-1.md with no item'
 unset CHECK_PLAN_FIX_CHECK
 fcrun "- 1.1 OK; $NF"
 pass 'the land check with a missing line, no CHECK_PLAN_FIX_CHECK'

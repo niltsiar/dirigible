@@ -344,18 +344,22 @@ appended 'the rule named by its key' 6 'apply the INR-030/claim rule of log-deci
 # gate change with no Criteria: field, or a criterion with no criterion change row, refuses the
 # row, while a fix can still come before Phase 4. A run with no plan.md is not checked.
 gated="$tmp/gated"
-mkdir "$gated"
+mkdir -p "$gated/logs"
 printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$gated/analysis.md"
 printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. S1: a case.\n' > "$gated/plan.md"
 : > "$gated/decisions.tsv"
-: > "$gated/review-plan-1.md"
+printf '# R\n\n## Act on\n\n1. (warning, x, read) A case. Invariant: the case. Siblings: none, grepped x.\n2. (warning, x, read) A late case. Invariant: the case. Siblings: none, grepped x.\n' > "$gated/review-plan-1.md"
 "$log" "$gated" 3 'plan gate item 1' why evidence done || fail "a phase 3 row with a plan item with no field exits $?"
+# The Fix check comes after that row: a phase 3 row after the heading runs the check of the first phase 4 row.
+printf '\n## Fix check\n\n- 1.1 OK; new failure: none: x; control: logs/c8.log exit 1\n- 1.2 OK; new failure: none: x; control: logs/c5.log exit 1\n' >> "$gated/review-plan-1.md"
+printf 'FAIL: x\n' > "$gated/logs/c8.log"
+printf 'FAIL: x\n' > "$gated/logs/c5.log"
 before="$(shasum -a 256 "$gated/decisions.tsv")"
 err="$("$log" "$gated" 4 'Slice S1 committed' why evidence done 2>&1)"
 [[ $? -eq 2 ]] || fail "the first phase 4 row with a plan item with no Criteria field was not refused"
 [[ "$err" == *'Criteria: <IDs separated by commas> or Criteria: none'* ]] || fail "the refusal names no format: $err"
 [[ "$(shasum -a 256 "$gated/decisions.tsv")" == "$before" ]] || fail "a refused phase 4 row changed decisions.tsv"
-printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. S1: a case. Criteria: C8\n' > "$gated/plan.md"
+printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. Act on 1: a case. Criteria: C8\n' > "$gated/plan.md"
 err="$("$log" "$gated" 4 'Slice S1 committed' why evidence done 2>&1)"
 [[ $? -eq 2 ]] || fail "the first phase 4 row with no criterion change row for C8 was not refused"
 [[ "$err" == *'log-decision.sh'*'criterion change C8: old'* ]] || fail "the refusal gives no fixing command: $err"
@@ -366,7 +370,7 @@ printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate
 "$log" "$gated" 4 'Slice S2 committed' why evidence done 2>/dev/null
 [[ $? -eq 2 ]] || fail "a second phase 4 row with a plan item with no Criteria field was not refused"
 # A late plan gate change (C5, after the first phase 4 row) passes once its row is in.
-printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. S1: a case. Criteria: C8\n2. S1: a late case. Criteria: C5\n' > "$gated/plan.md"
+printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. Act on 1: a case. Criteria: C8\n2. Act on 2: a late case. Criteria: C5\n' > "$gated/plan.md"
 "$log" "$gated" 4 'Slice S3 committed' why evidence done 2>/dev/null
 [[ $? -eq 2 ]] || fail "a phase 4 row with a late C5 and no row was not refused"
 printf '# A\n\n## Acceptance criteria\n\n- C8: 5 s.\n- C5: b.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$gated/analysis.md"
@@ -376,11 +380,11 @@ printf '# A\n\n## Acceptance criteria\n\n- C8: 5 s.\n- C5: b.\n\n## Unknowns\n\n
 # A phase 3 row that closes the plan gate runs the check of the first phase 4 row, so a plan gate
 # change with no criterion change row refuses the close row while a fix can still come.
 closing="$tmp/closing"
-mkdir "$closing"
+mkdir -p "$closing/logs"
 printf '# A\n\n## Acceptance criteria\n\n- C8: 5 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$closing/analysis.md"
-printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. S1: a case. Criteria: C8\n' > "$closing/plan.md"
+printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. Act on 1: a case. Criteria: C8\n' > "$closing/plan.md"
 : > "$closing/decisions.tsv"
-: > "$closing/review-plan-1.md"
+printf '# R\n\n## Act on\n\n1. (warning, x, read) A case. Invariant: the case. Siblings: none, grepped x.\n' > "$closing/review-plan-1.md"
 "$log" "$closing" 2 'plan written' why evidence done || fail "a phase 2 row of the closing run exits $?"
 before="$(shasum -a 256 "$closing/decisions.tsv")"
 err="$("$log" "$closing" 3 'plan gate 1 closed after 2 rounds' why evidence done 2>&1)"
@@ -405,6 +409,8 @@ done
 "$log" "$closing" 3 'plan gate round on s1 not yet closed' why evidence done || fail "a row that says the round is not yet closed exits $?"
 "$log" "$closing" 3 'not plan gate closed' why evidence done || fail "a row that says not plan gate closed exits $?"
 [[ "$(wc -l < "$closing/decisions.tsv")" -eq 7 ]] || fail "the near rows did not append, or a refused row did"
+printf '\n## Fix check\n\n- 1.1 OK; new failure: none: x; control: logs/c8.log exit 1\n' >> "$closing/review-plan-1.md"
+printf 'FAIL: x\n' > "$closing/logs/c8.log"
 printf '# A\n\n## Acceptance criteria\n\n- C8: 6 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$closing/analysis.md"
 "$log" "$closing" 3 'criterion change C8: old 5 s, new 6 s' why evidence done || fail "the criterion change row for C8 on the closing run exits $?"
 "$log" "$closing" 3 'plan gate 1 closed after 2 rounds' why evidence done || fail "a close row after the C8 row exits $?"
@@ -423,10 +429,14 @@ fix_run() {
   local d="$tmp/$1"
   mkdir "$d"
   printf '# A\n\n## Acceptance criteria\n\n- C6: 5 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$d/analysis.md"
-  printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. S1: a case. Criteria: C6\n' > "$d/plan.md"
+  printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n\n## Plan gate changes\n\n1. Act on 1: a case. Criteria: C6\n' > "$d/plan.md"
   : > "$d/decisions.tsv"
   printf '# R\n\n## Act on\n\n1. (warning, x, read) A case. Invariant: a. Siblings: none, grepped x.\n' > "$d/review-plan-1.md"
-  [[ $2 == heading ]] && printf '\n## Fix check\n\n- 1.1 pass: done; new failure: none: x.\n' >> "$d/review-plan-1.md"
+  [[ $2 == heading ]] && {
+    printf '\n## Fix check\n\n- 1.1 pass: done; new failure: none: x; control: logs/c6.log exit 1.\n' >> "$d/review-plan-1.md"
+    mkdir "$d/logs"
+    printf 'FAIL: x\n' > "$d/logs/c6.log"
+  }
   "$log" "$d" 2 'plan written' why evidence done || fail "$1: the phase 2 row exits $?"
   printf '# A\n\n## Acceptance criteria\n\n- C6: 6 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$d/analysis.md"
 }

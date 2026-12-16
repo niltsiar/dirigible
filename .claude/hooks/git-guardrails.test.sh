@@ -2591,7 +2591,7 @@ rl_forms=(
   "block|$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red-1.log 2>&1"
   "block|cd /x/wt"$'\n'"$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
   "block|$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-green.log 2>&1; $rl_lock make test-filter FILTER=b > $rl_run/logs/s6-red.log 2>&1"
-  # The old text of two red calls of allowed-commands.txt. The third is a lead case below.
+  # Two real red calls with no limit, from past runs, block. The third is a lead case below.
   "block|cd /x/wt-transport && mkdir -p /x/main/.scratchpads/runs/2026-10-26-agent-transport/logs && scripts/with-lock.sh make test-filter FILTER='theTransportToolsStateTheEndRules' > /x/main/.scratchpads/runs/2026-10-26-agent-transport/logs/gate1-1-red.log 2>&1; echo \"exit \$?\"; date"
   "block|cd /x/wt-timeline && RUN=/x/main/.scratchpads/runs/2026-10-28-timeline-edits && (scripts/with-lock.sh make check-changed FILTER='FollowTrackCommandLineTests FollowTrackToolTests ParityTests MCPToolListTests MCPEditTableTests AgentManualTests BatchRoleTests InfoCommandTests' > \$RUN/logs/l3-s3-red.log 2>&1; echo \"exit \$?\" >> \$RUN/logs/l3-s3-red.log); tail -30 \$RUN/logs/l3-s3-red.log"
   "allow|$rl_lock make test-filter FILTER='aTest' WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1"
@@ -2615,6 +2615,40 @@ rl_forms=(
   "allow|printf '%s\\n' 4 'red: make test-filter FILTER=a > s5-red.log 2>&1' > $rl_run/row.txt"
   "allow|$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-shred.log 2>&1"
   "allow|make -n test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  # A redirect token (2>&1, >&) does not end the call, and >& <file> writes the file.
+  "allow|$rl_lock make test-filter FILTER=a 2>&1 WAIT_LIMIT=60 > $rl_run/logs/s5-red.log"
+  "block|$rl_lock make 2>&1 test-filter FILTER=a > $rl_run/logs/s5-red.log"
+  "block|$rl_lock make test-filter FILTER=a >& $rl_run/logs/s5-red.log"
+  # A NAME=<path> word counts only when \$NAME or \${NAME} is a write target.
+  "allow|L=$rl_run/logs/s5-red.log; tail -5 \$L; $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-green.log 2>&1"
+  "block|L=$rl_run/logs/s5-red.log; $rl_lock make test-filter FILTER=a 2>&1 | tee -a \"\${L}\""
+  # The rule reads the words that bash runs: \$'...' and quoted words lose their quotes, and a \$(...)
+  # body is a command.
+  "block|echo \$'don\\'t' && $rl_lock make test-filter FILTER='a' > $rl_run/logs/s5-red.log 2>&1"
+  "allow|$rl_lock make test-filter FILTER=\$'a\\'b' WAIT_LIMIT='60' > $rl_run/logs/s5-red.log 2>&1"
+  "block|out=\"\$($rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1)\""
+  "allow|out=\"\$($rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1)\""
+  "block|$rl_lock make 'test-filter' FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|\"$rl_lock\" make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|$rl_lock \"make\" test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|$rl_lock \"scripts/test-filter.sh\" aTest > $rl_run/logs/s5-red.log 2>&1"
+  "block|$rl_lock make test-filter FILTER=a WAIT_LIMIT='6\"0' > $rl_run/logs/s5-red.log 2>&1"
+  # tee writes each operand that is not an option, and only in command position. make -C takes a
+  # folder. The wrappers of skip_wrappers (scripts/with-lock.sh) do not hide the make word, and a
+  # NAME=value word after with-lock.sh is no assignment (with-lock.sh runs it as the command).
+  "block|$rl_lock make test-filter FILTER=a 2>&1 | tee -i $rl_run/logs/s8-red.log"
+  "block|$rl_lock make test-filter FILTER=a 2>&1 | tee --append $rl_run/logs/s8-red.log"
+  "block|$rl_lock make test-filter FILTER=a 2>&1 | tee -ai $rl_run/logs/s8-red.log"
+  "block|$rl_lock make test-filter FILTER=a 2>&1 | tee /dev/stderr $rl_run/logs/s8-red.log"
+  "allow|rg -n tee $rl_run/logs/s5-red.log; $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-green.log 2>&1"
+  "allow|$rl_lock make -C test-filter build > $rl_run/logs/s5-red.log 2>&1"
+  "block|nice $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|nice -n 5 $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "allow|nice -n 5 $rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1"
+  "block|env -u X $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|time -p $rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+  "block|$rl_lock WAIT_LIMIT=60 scripts/test-filter.sh aTest > $rl_run/logs/s5-red.log 2>&1"
+  "allow|env WAIT_LIMIT=60 $rl_lock scripts/test-filter.sh aTest > $rl_run/logs/s5-red.log 2>&1"
 )
 for rl_entry in "${rl_forms[@]}"; do
   expect "${rl_entry%%|*}" "${rl_entry#*|}"
@@ -2626,16 +2660,50 @@ expect block "cd /x/wt-batch && R=/x/main/.scratchpads/runs/2026-10-26-agent-bat
 expect block "scripts/detach.sh $rl_run/logs/s5-red.log $rl_lock make test-filter FILTER=a"
 expect allow "scripts/detach.sh $rl_run/logs/s5-red.log $rl_lock make test-filter FILTER=a WAIT_LIMIT=60"
 expect allow "$rl_lock make check-changed BASE=origin/main > $rl_run/logs/push-check.log 2>&1"
-# The message quotes the call with no limit, and names the place and the value of the limit.
-hook_input "$rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1; $rl_lock make test-filter FILTER=b > $rl_run/logs/s6-green.log 2>&1"
-"$hook" < "$input" 2> "$tmp/red-limit.err"
-for rl_part in 'writes a red log (s5-red.log) with a test call that has no WAIT_LIMIT=<s>: make test-filter FILTER=b.' \
+expect_each_context block "$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+expect_each_context allow "$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
+# rl_message <command> <part>...: the block message of <command> as a lead call holds each part.
+rl_message() {
+  local part
+  hook_input "$1"
+  "$hook" < "$input" 2> "$tmp/red-limit.err"
+  for part in "${@:2}"; do
+    grep -qF -- "$part" "$tmp/red-limit.err" ||
+      { echo "FAIL: the red-step message does not hold '$part': $(cat "$tmp/red-limit.err")"; failures=$((failures + 1)); }
+  done
+}
+# The message quotes the call with no limit, and names the place and the value of the limit. With two
+# test calls, it names the split of the green call.
+rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1; $rl_lock make test-filter FILTER=b > $rl_run/logs/s6-green.log 2>&1" \
+  'writes a red log (s5-red.log) with a test call that has no WAIT_LIMIT=<s>: make test-filter FILTER=b. Give it WAIT_LIMIT=<s>, or run the green call in its own command.' \
   'Put WAIT_LIMIT=<s> after make, or in front of scripts/test-filter.sh, whole seconds from 1 to 300' \
   'a few times the longest green wait, else 60' 'in front of make or in the environment does not reach the tests' \
-  '(tdd SKILL.md, step 4)'; do
-  grep -qF "$rl_part" "$tmp/red-limit.err" ||
-    { echo "FAIL: the red-step message does not hold '$rl_part': $(cat "$tmp/red-limit.err")"; failures=$((failures + 1)); }
-done
+  '(tdd SKILL.md, step 4)'
+rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=301 > $rl_run/logs/s5-red.log 2>&1" \
+  'writes a red log (s5-red.log) with a test call that has a WAIT_LIMIT out of 1 to 300: make test-filter FILTER=a WAIT_LIMIT=301. Put'
+# A 10 KB command costs the rule under 0.2 s: the best of 3 hook times with a red log write, less the
+# best of 3 with a green log, which the rule skips.
+rl_words="$(printf 'a %.0s' $(seq 5000))"
+rl_ms="$(python3 -I - "$hook" "echo $rl_words; $rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1" <<'EOF'
+import json, subprocess, sys, time
+
+
+def best(cmd):
+    data = json.dumps({"tool_input": {"command": cmd}}).encode()
+    times = []
+    for _ in range(3):
+        start = time.monotonic()
+        subprocess.run([sys.argv[1]], input=data, capture_output=True)
+        times.append(time.monotonic() - start)
+    return min(times)
+
+
+red = sys.argv[2]
+print(round((best(red) - best(red.replace("s5-red.log", "s5-green.log"))) * 1000))
+EOF
+)"
+[[ "$rl_ms" =~ ^-?[0-9]+$ ]] && ((rl_ms < 200)) ||
+  { echo "FAIL: the red-step rule adds '$rl_ms' ms to a 10 KB command (limit 200 ms)"; failures=$((failures + 1)); }
 fi # red-limit
 
 # Real allowed commands (TDD-002). Each line of allowed-commands.txt is "<mode><TAB><command>", or a

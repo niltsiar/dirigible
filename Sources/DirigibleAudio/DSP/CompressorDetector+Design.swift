@@ -34,9 +34,8 @@ extension CompressorDetector {
             slope = Float(1 - 1 / curve.ratio)
             knee = Float(curve.knee)
             makeup = Float(curve.makeup)
-            let decay = exp(-Double(grid) / (CompressorDetector.tau * Double(sampleRate)))
-            release = Float(decay)
-            step = Float(CompressorDetector.crossover * (1 - decay))
+            (release, step) = CompressorDetector.releaseMap(
+                tau: CompressorDetector.tau, frames: grid, sampleRate: sampleRate)
             let kneeStart = curve.threshold - curve.knee / 2
             kneeSum = Int64((pow(10, kneeStart / 10) * Double(box) * CompressorDetector.fixedOne).rounded(.up))
             sumScale = 1 / (Double(box) * CompressorDetector.fixedOne)
@@ -58,14 +57,24 @@ extension CompressorDetector {
     /// frames of the release map of one frame from the cap to 0 dB in the Float operations of the
     /// run, 64 frames of slack, and the grid.
     static func memory(sampleRate: Int) -> Int {
-        let box = sampleRate / 100
-        let decay = exp(-1 / (tau * Double(sampleRate)))
-        let (release, step) = (Float(decay), Float(crossover * (1 - decay)))
+        2 * (sampleRate / 100) - 2 + releaseFrames(from: cap, tau: tau, sampleRate: sampleRate) + 64 + grid
+    }
+
+    /// The release map of `frames` frames at the time constant `tau`: e = max(h, `release` e - `step`),
+    /// with the step 3 (1 - `release`) dB, so the release reaches 0 dB in a finite count of frames.
+    static func releaseMap(tau: Double, frames: Int, sampleRate: Int) -> (release: Float, step: Float) {
+        let decay = exp(-Double(frames) / (tau * Double(sampleRate)))
+        return (Float(decay), Float(crossover * (1 - decay)))
+    }
+
+    /// The frames of the release map of one frame from `cap` to 0 dB, in the Float operations of a run.
+    static func releaseFrames(from cap: Float, tau: Double, sampleRate: Int) -> Int {
+        let (release, step) = releaseMap(tau: tau, frames: 1, sampleRate: sampleRate)
         var (level, frames) = (cap, 0)
         while level > 0 {
             level = level * release - step
             frames += 1
         }
-        return 2 * box - 2 + frames + 64 + grid
+        return frames
     }
 }

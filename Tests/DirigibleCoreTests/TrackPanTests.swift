@@ -24,7 +24,7 @@ struct TrackPanTests {
     }
 
     /// C1: a mono track at p 0 plays both sides at unity; at p -100 the near side is sqrt(2) and
-    /// the far side is exactly 0; at p -50 the values are those of `probes/pan-law` within 1e-5.
+    /// the far side is exactly 0; at p -50 the values are those of decision 0085 D2 within 1e-5.
     @Test func theMonoLawGivesTheValuesOfTheRecord() throws {
         let center = try TrackPan(0).factors(for: .mono)
         #expect(center.left == 1.0 && center.right == 1.0)

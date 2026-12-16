@@ -4,9 +4,8 @@ import DirigibleCore
 
 /// The heard stereo mix of `range` of `session`, as a stereo export of that range (decision 0062):
 /// the values of `MixMeasure` of the frames of `range` exactly, and the window levels of the
-/// range on the grid of `LevelSeries`. Mute, solo, and the pan count (decisions 0039 and
-/// 0085 D4): `tracks` nil is each
-/// heard track. A missing, short, or unreadable file is silence there, and `faults` gives its
+/// range on the grid of `LevelSeries`. Mute, solo, and the pan count (decisions 0039 and 0085 D4):
+/// `tracks` nil is each heard track. A missing, short, or unreadable file is silence there, and `faults` gives its
 /// fault. `progress` gets the fraction done. `isCancelled` is read before each second of audio; a
 /// cancel throws `ECANCELED`. No free descriptor throws its errno. It blocks, so never call it on
 /// the main actor.

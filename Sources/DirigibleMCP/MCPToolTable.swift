@@ -45,6 +45,7 @@ private let template = Param<String?>.optional(
         + "with no transcript and no episode title, number, date, summary, notes, URL, or GUID. Give this or "
         + "sample_rate.",
     .string)
+private let position = Param.required("position", "A whole number from -100 to 100.", .pan)
 private let infoTracks = Param<[String]?>.optional(
     "tracks", "Only these track IDs, with the files and captures that their clips use.", .strings(minItems: 1))
 private let infoFrom = Param<Int?>.optional(
@@ -164,6 +165,16 @@ let trackTools = [
         let (track, gain) = (TrackID(try a[Arg.track]), try a[Arg.gain])
         return .edit(ripple: false) { session throws(SessionError) in
             try session.setGain(gain, track: track)
+            return []
+        }
+    },
+    Tool(
+        "track_pan", "Set the pan of a track: -100 is left, 0 the center, and 100 right.",
+        [Arg.track, position], batch: .step
+    ) { a throws(ToolError) in
+        let (track, pan) = (TrackID(try a[Arg.track]), try a[position])
+        return .edit(ripple: false) { session throws(SessionError) in
+            try session.setPan(pan, track: track)
             return []
         }
     },

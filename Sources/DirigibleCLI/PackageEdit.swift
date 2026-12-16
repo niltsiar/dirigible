@@ -125,6 +125,14 @@ func parseGain(_ text: String) throws -> Gain {
     return gain
 }
 
+func parsePan(_ text: String) throws -> TrackPan {
+    guard let position = Int(text), let pan = try? TrackPan(position) else {
+        let range = TrackPan.range
+        throw ValidationError("A pan is a whole number from \(range.lowerBound) to \(range.upperBound).")
+    }
+    return pan
+}
+
 /// "1" or "1,2". `Session` checks that each channel is 1 or more.
 func parseChannels(_ text: String) throws -> Route.Channels {
     let numbers = text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) }

@@ -4,8 +4,8 @@ import Testing
 @testable import DirigibleCore
 
 /// The rule of a new session from a template (decision draft "session templates", T1 and T2). The
-/// show is a 48 kHz session with the tracks Host (mono, -3 dB, muted, dialogue) and Music (stereo,
-/// soloed, music). Host plays "used" (capture cap1) in clip A and "rendered" (origin "source") in
+/// show is a 48 kHz session with the tracks Host (mono, -3 dB, pan -30, muted, dialogue) and Music
+/// (stereo, pan 40, soloed, music). Host plays "used" (capture cap1) in clip A and "rendered" (origin "source") in
 /// clip B. "unused" (capture cap2) and "spare" have no clip; "source" has no clip but is the origin
 /// source of "rendered". A transcript covers clip A, and the marker "m1" has an image.
 struct SessionTemplateTests {
@@ -33,6 +33,8 @@ struct SessionTemplateTests {
         try session.addTrack("host", name: "Host", layout: .mono)
         try session.addTrack("music", name: "Music", layout: .stereo)
         try session.setGain(try #require(Gain(dB: -3)), track: "host")
+        try session.setPan(try TrackPan(-30), track: "host")
+        try session.setPan(try TrackPan(40), track: "music")
         try session.setMuted(true, tracks: ["host"])
         try session.setSoloed(true, tracks: ["music"])
         try session.setRole(.dialogue, tracks: ["host"])
@@ -89,6 +91,7 @@ struct SessionTemplateTests {
         #expect(new.sampleRate == 48_000)
         #expect(new.tracks == source.tracks, "the tracks with each property and each clip with its ID")
         #expect(new.tracks.map(\.name) == ["Host", "Music"] && new.track("host")?.clips.map(\.id) == ["A", "B"])
+        #expect(new.tracks.map(\.pan.position) == [-30, 40], "C9 of run track-pan: a template keeps each pan")
         #expect(new.markers == source.markers && new.markers.count == 2)
     }
 

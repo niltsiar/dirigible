@@ -78,6 +78,7 @@ struct ParityTests {
         "removeMatch": ["track match-voice"],
         "setEQ": ["track eq"],
         "setCompressor": ["track compressor"],
+        "setPan": ["track pan"],
         "shuffle": ["clip shuffle"],
         "sync": ["clip sync"],
         "correctDrift": ["clip sync"],

@@ -861,6 +861,7 @@ A track header with two lines has a volume slider and its value in dB at the end
 - The slider and the menu items work during a take. A row that records or monitors shows its meter before the slider.
 - A lane under 56 pt and a header under 252 pt wide show no slider. A row that records or monitors shows it from 336 pt, and a row with a fault text or the text "No monitor sound" shows no slider. The menu items still work.
 - In Terminal, `dirigible track gain <package> <track> --db <dB>` sets the volume, from -96 dB to +96 dB.
+- In Terminal, `dirigible track pan <package> <track> --position <n>` sets the pan of a track, a whole number from -100 (left) to 100 (right). 0 is the center, the pan of a new track. A mono track pans with constant power, and a stereo track gets a balance. `dirigible info` shows a `pan L 30` line under each track that is not at the center, and `dirigible info --json` gives `pan` on each track. A value outside -100 to 100, or no `--position`, exits 64. An unknown track exits 1 and changes nothing. The tool `track_pan` takes `track` and `position`, and a call is one step of **Edit > Undo**.
 
 ## Export the episode
 
@@ -1420,10 +1421,10 @@ The sheet guards only the `record` tool. An agent that runs `dirigible record` i
 
 A rule is not a security boundary: a command such as `sh -c '...'` does not match it. To stop a shell agent from recording, do not give the microphone to its terminal app in System Settings > Privacy & Security > Microphone.
 
-The 99 tools, in groups:
+The 100 tools, in groups:
 
 - Session: `session_create`, `session_info`.
-- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_compressor`.
+- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_pan`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_compressor`.
 - Marker: `marker_set`, `marker_remove`.
 - Episode: `episode_set`, `episode_get`. The keys of `episode_get` are the argument names of `episode_set`.
 - Pool: `capture_remove`, `file_remove`, `file_prune`, `file_archive`, `file_unarchive`. `file_prune` gives the lines of `dirigible file prune`. With `dry_run` set to true, it changes nothing. The tool cannot see the clipboard of an app window. `file_archive` and `file_unarchive` give the lines of the commands of the same name, and an edit tool on an archived package converts the files back first.

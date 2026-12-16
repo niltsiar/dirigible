@@ -135,6 +135,7 @@ func importSession(
             if call { muted += 1 }
             try result.renameTrack(id, to: names[lane.source] ?? lane.name)
             try result.setGain(track.gain, track: id)
+            try result.setPan(track.pan, track: id)
             try result.setRole(track.role, tracks: [id])
             try result.setMuted(track.isMuted || call, tracks: [id])
             try result.setFollowTrack(track.isFollowTrack, tracks: [id])

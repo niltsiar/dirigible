@@ -35,6 +35,9 @@ struct PlayState {
     /// The compressor of a dial drag: each session that the Player gets has it, until `endPreview`
     /// (decision 0084).
     var compressorPreview: (track: TrackID, compressor: TrackCompressor)?
+    /// The pan of a dial drag: each session that the Player gets has it, until `endPreview`
+    /// (decision 0085 D8).
+    var panPreview: (track: TrackID, pan: TrackPan)?
     /// The armed tracks and T of a pre-roll take from its take play start to its end: each
     /// session that the Player gets is the take mix (decision 0070).
     var takeMix: (armed: [TrackID], from: Frames)?

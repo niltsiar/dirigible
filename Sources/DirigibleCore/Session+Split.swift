@@ -30,10 +30,11 @@ extension Session {
     /// Splits the stereo clips of `pairs` (decision 0053). The caller writes the mono files and gives
     /// their stems. For each source track with a clip in `pairs`, two mono tracks go under it, named
     /// "<name> <names.left>" and "<name> <names.right>". They copy its gain, mute, solo, role, voice
-    /// match, EQ, and compressor, and have no route. Each source clip becomes a left clip and a right
-    /// clip with the same start, length, gain, and fades. The offset is the old offset minus the start of its run, and the
-    /// envelope keeps its gain at each source frame (decision 0060). A crossfade stays when its
-    /// partner is split too. The clip IDs are "<id> L" and "<id> R", then " 2", " 3" when taken.
+    /// match, EQ, and compressor, and have no route. They get the center pan: the pan of the stereo
+    /// source is a balance, not a position of a mono track (decision 0085 D7). Each source clip
+    /// becomes a left clip and a right clip with the same start, length, gain, and fades. The offset
+    /// is the old offset minus the start of its run, and the envelope keeps its gain at each source
+    /// frame (decision 0060). A crossfade stays when its partner is split too. The clip IDs are "<id> L" and "<id> R", then " 2", " 3" when taken.
     /// The source clips go, and the source tracks and files stay. The parts are by source track in
     /// session order, then by clip start.
     ///

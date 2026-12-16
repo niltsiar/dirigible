@@ -3,7 +3,7 @@ import Testing
 
 /// The tool list of `dirigible mcp` (decision 0041).
 struct MCPToolListTests {
-    /// 99 tools in a fixed order, each with a description and a closed schema with `package`,
+    /// 100 tools in a fixed order, each with a description and a closed schema with `package`,
     /// except `devices` and `apps`, which take no argument.
     @Test func toolsListHasEachTool() async throws {
         let answers = try await mcp([modernRequest(1, "tools/list"), modernRequest(2, "tools/list")])
@@ -11,7 +11,8 @@ struct MCPToolListTests {
         #expect(
             tools.compactMap { $0["name"] as? String } == [
                 "session_create", "session_info", "track_add", "track_add_call", "track_remove", "track_rename",
-                "track_gain", "track_route", "track_layout", "track_mute", "track_solo", "track_role", "track_follow",
+                "track_gain", "track_pan", "track_route", "track_layout", "track_mute", "track_solo", "track_role",
+                "track_follow",
                 "track_match_voice", "track_eq", "track_compressor", "preset_set", "preset_remove", "bin_list",
                 "bin_add", "bin_rename", "bin_move", "bin_remove", "bin_item_add", "bin_item_rename", "bin_item_remove",
                 "bin_paste",

@@ -132,6 +132,7 @@ struct InfoCommandTests {
                   "id" : "host",
                   "layout" : "mono",
                   "name" : "Host",
+                  "pan" : 0,
                   "route" : {
                     "channels" : [
                       1
@@ -153,7 +154,8 @@ struct InfoCommandTests {
                   "gain" : 0,
                   "id" : "guest",
                   "layout" : "stereo",
-                  "name" : "Guest"
+                  "name" : "Guest",
+                  "pan" : 0
                 }
               ],
               "version" : 1
@@ -207,6 +209,7 @@ struct InfoCommandTests {
                   "id" : "host",
                   "layout" : "mono",
                   "name" : "Host",
+                  "pan" : 0,
                   "route" : {
                     "channels" : [
                       1
@@ -228,7 +231,8 @@ struct InfoCommandTests {
                   "gain" : 0,
                   "id" : "guest",
                   "layout" : "stereo",
-                  "name" : "Guest"
+                  "name" : "Guest",
+                  "pan" : 0
                 }
               ]
             }

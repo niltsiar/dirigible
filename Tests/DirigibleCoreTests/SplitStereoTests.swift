@@ -229,6 +229,18 @@ struct SplitStereoTests {
         #expect(plain.tracks.map(\.compressor) == [.off, .off, .off])
     }
 
+    /// C9 of run track-pan: the pan of a stereo track is a balance, not a position of a mono track,
+    /// so both new mono tracks get the center pan (decision 0085 D7). Near input: a hard left pan.
+    @Test func tracksGetTheCenterPan() throws {
+        let pan = try TrackPan(-100)
+        var session = try session(clips: [("A", 1_000_000, 100_000)])
+        try session.setPan(pan, track: "t")
+
+        _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
+
+        #expect(session.tracks.map(\.pan) == [pan, .center, .center], "C9: the source keeps its pan")
+    }
+
     /// C3. A run that is not the run of its clips, and a stem whose ID or path is in the pool, throw
     /// and change nothing.
     @Test func badPairRefused() throws {

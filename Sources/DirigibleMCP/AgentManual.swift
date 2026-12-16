@@ -296,6 +296,8 @@ package enum AgentManual {
 
             \(compressorLine)
 
+            \(panLine)
+
             \(syncLine)
 
             \(presetLine)

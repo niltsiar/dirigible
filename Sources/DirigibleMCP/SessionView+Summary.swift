@@ -4,8 +4,9 @@ import Foundation
 
 /// The text summary of `info`: one line for the session, the `archive:` line of an archived session
 /// (decision 0072), then one line for each object, with an `eq` line under each track whose EQ is
-/// not flat (decision 0083) and a `compressor` line under each track whose compressor is not off
-/// (decision 0084), then the sync line of each take with audio, the line of each anchor fault
+/// not flat (decision 0083), a `compressor` line under each track whose compressor is not off
+/// (decision 0084), and a `pan` line under each track that is not at the center, as `pan L 30`
+/// (decision 0085), then the sync line of each take with audio, the line of each anchor fault
 /// (decision 0061), and the `raw` line of each segment that has its CAF (decision 0071).
 package func summary(
     of session: Session, name: String, media: [FileID: MediaFault], takeMap: TakeMapRead,
@@ -29,6 +30,9 @@ package func summary(
         lines.append(line)
         if track.eq != .flat { lines.append("  eq \(track.eq.text)") }
         if track.compressor != .off { lines.append("  compressor \(track.compressor.text)") }
+        if track.pan != .center {
+            lines.append("  pan \(track.pan.position < 0 ? "L" : "R") \(abs(track.pan.position))")
+        }
         for clip in track.clips {
             lines.append(
                 "  clip \(clip.id) file \(clip.file) start \(clip.start) offset \(clip.offset) length \(clip.length) "

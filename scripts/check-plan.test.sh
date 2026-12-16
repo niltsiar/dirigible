@@ -38,7 +38,8 @@
 # gate, and that a part name inside a word or a backtick span starts no part.
 # Check that a Fix check line of an Act on item whose tag has the word demonstrated needs revert: <logs/ or probes/ file>
 # <exit n over 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <logs/ or
-# probes/ file> after <slice>.
+# probes/ file> after <slice>. A zero count (0 FAIL, FAIL=0, FAIL: 0 at the end of the line) is no red result; FAIL: <text>
+# is red, and my_exit 1 is no exit token.
 # Check that a Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round, or with
 # Fold <r>.<k>, that a criterion change row names a real item, and that a Fold item has its Fix check line with the control parts.
 # Check that a correcting row clears a wrong key of a criterion change row only for the rows before it, and that the real
@@ -903,8 +904,20 @@ rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'FAIL: x\nall 12 tests passed\n'
 refuse 'revert: FAIL and a log whose last result line is passed' 'has no last result line that equals FAIL'
 rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'all 12 passed (0 FAIL)\n'
 refuse 'revert: FAIL and a last result line with a pass word and 0 FAIL' 'has no last result line that equals FAIL'
-rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'FAIL: 0 of 12 tests\n'
-refuse 'revert: FAIL and a last result line with FAIL: 0' 'has no last result line that equals FAIL'
+rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'FAIL: 0\n'
+refuse 'revert: FAIL and a last result line FAIL: 0, a count that ends the line' 'has no last result line that equals FAIL'
+# A zero count is 0 before FAIL, or FAIL with = or : and a 0 that ends the line or the field. FAIL: <text> is the name of a
+# failed check, and a name can start with 0.
+for green in 'PASS=12 FAIL=0' 'FAIL:0' 'PASS=12, FAIL=0, SKIP=1' 'FAIL=0 FAIL=0' 'ok (FAIL: 0)'; do
+  rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" "$green"$'\n'
+  refuse "revert: FAIL and the count line '$green'" 'has no last result line that equals FAIL'
+done
+for red in 'PASS=9 FAIL=3' 'FAIL: 0 != 1' 'FAIL: 0 of 12 passed' 'FAIL: 0 of 12 tests' 'FAIL: 0.5 s' 'FAIL=0.5' 'FAIL: 0 minutes is refused'; do
+  rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" "$red"$'\n'
+  pass "revert: FAIL and the message line '$red'"
+done
+rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'my_exit 1\n'
+refuse 'revert: exit 1 and a last line my_exit 1, no exit token' 'last result line: none'
 rvrun "- 1.1 OK; $NF; revert: logs/r.log FAIL" $'3 FAIL, 9 passed\n'
 pass 'revert: FAIL and a last result line with 3 FAIL, though a pass word follows the count'
 rvrun "- 1.1 OK; $NF; revert: logs/r.log exit 1" $'exit 1x\n'

@@ -502,24 +502,25 @@ fix_lines() {
             r = (getline l < f)
             if (r < 0) return 0
             while (r > 0) {
-                if (l ~ /(^|[^[:alnum:]])(exit|Error) [0-9]+([^[:alnum:]_]|$)/ || l ~ /(^|[^[:alnum:]_])(FAIL|PASS|passed)([^[:alnum:]_]|$)/) rlast = trim(l)
+                if (l ~ /(^|[^[:alnum:]_])(exit|Error) [0-9]+([^[:alnum:]_]|$)/ || l ~ /(^|[^[:alnum:]_])(FAIL|PASS|passed)([^[:alnum:]_]|$)/) rlast = trim(l)
                 r = (getline l < f)
             }
             close(f)
             return 1
         }
         # isred(want): rlast is red and equals want: "FAIL" takes the word FAIL, "exit <n>" takes exit <n> or Error <n>, and
-        # an empty want takes any red result (the word FAIL, or exit <n> or Error <n> with n over 0). A count of 0 before
-        # or after FAIL ("0 FAIL", "FAIL: 0") is no FAIL, and an exit or Error number ends at a non-word character.
+        # an empty want takes any red result (the word FAIL, or exit <n> or Error <n> with n over 0). A zero count is no
+        # FAIL: a 0 before FAIL ("0 FAIL"), or FAIL with = or : and a 0 that ends the line or the field ("FAIL=0", "FAIL: 0").
+        # "FAIL: <text>" is the name of a failed check, so "FAIL: 0 != 1" stays red. A red token has a non-word character
+        # or the line start on its left, and an exit or Error number ends at a non-word character.
         function isred(want,  s, v) {
             if (rlast == "") return 0
             s = rlast
-            gsub(/(^|[^[:alnum:]_])0[[:space:]]+FAIL([^[:alnum:]_]|$)/, " ", s)
-            gsub(/(^|[^[:alnum:]_])FAIL:?[[:space:]]+0([^[:alnum:]_]|$)/, " ", s)
+            while (gsub(/(^|[[:space:](,;])0[[:space:]]+FAIL([^[:alnum:]_]|$)/, " ", s) + gsub(/(^|[^[:alnum:]_])FAIL[=:]0([[:space:],;)]|$)/, " ", s) + gsub(/(^|[^[:alnum:]_])FAIL[=:][[:space:]]+0[[:space:]]*([,;)]|$)/, " ", s)) {}
             if ((want == "FAIL" || want == "") && s ~ /(^|[^[:alnum:]_])FAIL([^[:alnum:]_]|$)/) return 1
             if (want == "FAIL") return 0
             s = rlast
-            while (match(s, /(^|[^[:alnum:]])(exit|Error) [0-9]+([^[:alnum:]_]|$)/)) {
+            while (match(s, /(^|[^[:alnum:]_])(exit|Error) [0-9]+([^[:alnum:]_]|$)/)) {
                 v = substr(s, RSTART, RLENGTH); gsub(/[^0-9]/, "", v); v += 0
                 if (v > 0 && (want == "" || want == "exit " v)) return 1
                 s = substr(s, RSTART + RLENGTH)

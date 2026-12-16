@@ -1222,115 +1222,254 @@ fi
 # 1 to 300 with no leading 0 and no suffix. A red test call is make (any path) with the target
 # test-filter or check-changed, which takes the word after the make word (the Makefile drops a value in
 # front of make or in the environment), or a command word that ends in test-filter.sh, which takes the
-# word in its prefix (a word after the script is a test name). A red log has a base name that matches
-# red_log_re (s5-red.log, red.log, s5-red-1.log). A command writes it with a redirect (>, >>, &>, &>>,
-# <n>>, >|), a tee or tee -a operand, the log of detach.sh, or a NAME=<path> word, so a path set in one
-# segment and written in another counts. A red step whose wait the old code does not end runs to the
-# 600 s bound of each wait, and two waits reach the 1800 s hold of the lock with no verdict. The rule
-# reads the keep text of mask_quoted_data, with each quoted string and each \ pair as one block of word
-# text: a make word or a limit word inside quotes is data, and WAIT_LIMIT='60' is a limit word. The
-# prefix words are those of lock_pre, nohup, and the shell keywords. make -n, --dry-run, --version, and
-# --help pass. Misses: a call in a step file that bash <file> runs (later item 2254), a log path from an
-# earlier Bash call, a red log with no red word in its name, a shell -c string, and bash
-# scripts/test-filter.sh.
-red_log_re='(^|[-_])reds?[0-9]*([-_.][^/]*)?\.log$'
+# value that bash (an assignment before the command word) or env gives it. A red log has a base name
+# that matches RED (s5-red.log, red.log, s5-red-1.log). A command writes it with a redirect (>, >>, >|,
+# &>, &>>, >&, <>), a tee operand, or the log of detach.sh. A $NAME or ${NAME} target takes the value of
+# an earlier NAME=<path> assignment. A red step whose wait the old code does not end runs to the 600 s
+# bound of each wait, and two waits reach the 1800 s hold of the lock with no verdict.
+# One python3 pass reads the keep text of mask_quoted_data (no comment, no data heredoc body) in linear
+# time. It removes the quotes of each word as bash does, and reads each $(...), backtick, <(...), and
+# >(...) body as a command. Before the command word it skips the shell keywords, NAME=value words, and
+# the wrappers of skip_wrappers in scripts/with-lock.sh (time, nice, xcrun, env) with their options,
+# command, nohup, with-lock.sh, and detach.sh <log>. After a wrapper other than env, a NAME=value word is
+# the command that the wrapper runs, so it gives no limit. make -n, --dry-run, --version, and --help
+# pass. Misses: a call in a step file that bash <file> runs (later item 2254), a log path from an
+# earlier Bash call or from a for list or read, a red log with no red word in its name, a shell -c
+# string, bash scripts/test-filter.sh, and a case pattern with ) inside $(...).
 red_way="Put WAIT_LIMIT=<s> after make, or in front of scripts/test-filter.sh, whole seconds from 1 to 300: a few times the longest green wait, else 60. A wait that the old code never ends then fails at <s>, not at the 1800 s hold of the lock. A WAIT_LIMIT in front of make or in the environment does not reach the tests (tdd SKILL.md, step 4)."
 if [[ "$chained" == *red*.log* && "$chained" =~ test-filter|check-changed ]]; then
   red_kept="$(mask_quoted_data keep <<< "$chained")" || exit 2
-  # red_flat: red_kept with each quoted string and each \ pair as a run of Q, so each separator and
-  # space in it stands outside quotes, at the position that it has in red_kept.
-  red_quote_re="^([^'\"\\]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")(.*)\$"
-  red_flat="" red_text="$red_kept"
-  while [[ "$red_text" =~ $red_quote_re ]]; do
-    red_q="${BASH_REMATCH[2]}"
-    red_flat+="${BASH_REMATCH[1]}${red_q//?/Q}" red_text="${BASH_REMATCH[4]}"
-  done
-  red_flat+="$red_text"
-  red_nl=$'\n' red_tab=$'\t'
-  red_tok_re="^([ $red_tab]*)($red_nl|[0-9]*>>?[|]?|&>>?|<+|[;&|()\`]|[^ $red_tab$red_nl;&|()<>\`]+)"
-  red_word_re="^[^ $red_tab$red_nl;&|()<>\`]+\$"
-  red_write_re='^([0-9]*>>?[|]?|&>>?)$' red_redirect_re='^([0-9]*>>?[|]?|&>>?|<+)$'
-  red_toks=() red_offs=() red_off=0
-  while [[ "${red_flat:red_off}" =~ $red_tok_re ]]; do
-    red_off=$((red_off + ${#BASH_REMATCH[1]}))
-    red_toks+=("${BASH_REMATCH[2]}") red_offs+=("$red_off")
-    red_off=$((red_off + ${#BASH_REMATCH[2]}))
-  done
-  # red_word <index> [<skip>]: sets red_w to the red_kept text of that token after its first <skip>
-  # characters, with each ' " and \ removed.
-  red_word() {
-    local skip="${2:-0}" tok="${red_toks[$1]}"
-    local from=$((red_offs[$1] + skip)) size=$((${#tok} - skip))
-    red_w="${red_kept:from:size}"
-    red_w=${red_w//[\"\'\\]/}
-  }
-  red_name=""
-  for ((red_i = 0; red_i < ${#red_toks[@]}; red_i++)); do
-    red_t="${red_toks[red_i]}" red_j=""
-    if [[ "$red_t" =~ $red_write_re ]]; then red_j=$((red_i + 1)) red_s=0
-    elif [[ "$red_t" =~ $red_word_re && "${red_t##*/}" == tee ]]; then
-      red_j=$((red_i + 1)) red_s=0
-      [[ "${red_toks[red_j]:-}" == -a ]] && red_j=$((red_j + 1))
-    elif [[ "$red_t" =~ $red_word_re && "$red_t" == *detach.sh ]]; then red_j=$((red_i + 1)) red_s=0
-    elif [[ "$red_t" =~ ^([A-Za-z_][A-Za-z0-9_]*=). ]]; then red_j=$red_i red_s=${#BASH_REMATCH[1]}
-    fi
-    [[ -n "$red_j" && "${red_toks[red_j]:-}" =~ $red_word_re ]] || continue
-    red_word "$red_j" "$red_s"
-    [[ "${red_w##*/}" =~ $red_log_re ]] && { red_name="${red_w##*/}"; break; }
-  done
-  if [[ -n "$red_name" ]]; then
-    # Each segment: its words, with no redirect and no redirect target, then a separator token.
-    red_seg=() red_toks+=(";") red_offs+=("${#red_kept}")
-    for ((red_i = 0; red_i < ${#red_toks[@]}; red_i++)); do
-      red_t="${red_toks[red_i]}"
-      if [[ "$red_t" =~ $red_word_re ]]; then red_seg+=("$red_i"); continue; fi
-      if [[ "$red_t" =~ $red_redirect_re ]]; then
-        [[ "${red_toks[red_i + 1]:-}" =~ $red_word_re ]] && red_i=$((red_i + 1))
-        continue
-      fi
-      # A separator ends the segment: skip its prefix words, then read its command word.
-      red_p=0 red_n=${#red_seg[@]}
-      while ((red_p < red_n)); do
-        red_v="${red_toks[${red_seg[red_p]}]}"
-        case "$red_v" in
-          '{'|'!'|if|then|do|else|elif|while|until|time|env|command|nohup|*with-lock.sh) red_p=$((red_p + 1)) ;;
-          *detach.sh) red_p=$((red_p + 2)) ;;
-          *) [[ "$red_v" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break; red_p=$((red_p + 1)) ;;
-        esac
-      done
-      red_call="" red_limit="" red_from=$red_p red_to=$red_n
-      if ((red_p < red_n)); then
-        red_v="${red_toks[${red_seg[red_p]}]}"
-        if [[ "${red_v##*/}" == make ]]; then
-          red_from=$((red_p + 1))
-          for ((red_k = red_p + 1; red_k < red_n; red_k++)); do
-            case "${red_toks[${red_seg[red_k]}]}" in
-              -n|--dry-run|--version|--help) red_call="" && break ;;
-              test-filter|check-changed) red_call=1 ;;
-            esac
-          done
-        elif [[ "$red_v" == *test-filter.sh ]]; then
-          red_call=1 red_from=0 red_to=$red_p
-        fi
-      fi
-      if [[ -n "$red_call" ]]; then
-        for ((red_k = red_from; red_k < red_to; red_k++)); do
-          red_word "${red_seg[red_k]}"
-          [[ "$red_w" =~ ^WAIT_LIMIT=([1-9][0-9]{0,2})$ ]] && ((BASH_REMATCH[1] <= 300)) && red_limit=1
-        done
-        if [[ -z "$red_limit" ]]; then
-          red_miss=""
-          for ((red_k = red_p; red_k < red_n; red_k++)); do
-            red_x=${red_seg[red_k]} red_t=${red_toks[red_x]}
-            red_x=${red_offs[red_x]}
-            red_miss+="${red_miss:+ }${red_kept:red_x:${#red_t}}"
-          done
-          block "writes a red log ($red_name) with a test call that has no WAIT_LIMIT=<s>: ${red_miss:0:100}" "$red_way"
-        fi
-      fi
-      red_seg=()
-    done
-  fi
+  red_reason="$(python3 -I -c '
+import re
+import sys
+
+text = sys.stdin.read()
+n = len(text)
+SQ = chr(39)
+STOP = " \t\n;&|()<>"
+RED = re.compile(r"(^|[-_])reds?[0-9]*([-_.][^/]*)?\.log$")
+ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=")
+VAR = re.compile(r"\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})")
+LIMIT = re.compile(r"[1-9][0-9]{0,2}")
+OPS = ("&>>", "&>", ">>", ">|", ">&", "<<<", "<<-", "<<", "<&", "<>", ">", "<")
+WRITES = ("&>>", "&>", ">>", ">|", ">&", "<>", ">")
+KEYWORDS = ("{", "}", "!", "if", "then", "do", "else", "elif", "while", "until")
+WRAPPERS = {"time": ("-o",), "nice": ("-n",), "xcrun": ("-sdk", "--sdk", "-toolchain", "--toolchain"),
+            "env": ("-u", "-C", "-S", "-P"), "command": (), "nohup": ()}
+MAKE_ARG = re.compile(r"-[A-Za-z]*[CfIoW]|--(directory|file|makefile|include-dir|old-file|assume-old|what-if|new-file|assume-new)")
+MAKE_NUM = re.compile(r"-[A-Za-z]*[jl]")
+commands = []
+
+
+def brace(i):
+    depth = 0
+    while i < n:
+        if text[i] == "\\":
+            i += 1
+        elif text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return n
+
+
+def nested(i, start, end, buf):
+    k = lex(i, end)
+    buf.append(text[start : k + 1])
+    return k + 1
+
+
+def double(i, buf):
+    while i < n:
+        c = text[i]
+        if c == "\"":
+            return i + 1
+        if c == "\\" and i + 1 < n:
+            d = text[i + 1]
+            buf.append(d if d in "$`\"\\" else "" if d == "\n" else c + d)
+            i += 2
+        elif text.startswith("$(", i):
+            i = nested(i + 2, i, ")", buf)
+        elif c == "`":
+            i = nested(i + 1, i, "`", buf)
+        elif text.startswith("${", i):
+            k = brace(i)
+            buf.append(text[i:k])
+            i = k
+        else:
+            buf.append(c)
+            i += 1
+    return n
+
+
+def word(i, in_tick):
+    # A word: (its value after quote removal, its text).
+    start = i
+    buf = []
+    while i < n:
+        c = text[i]
+        if c in "<>" and i == start and text.startswith("(", i + 1):
+            i = nested(i + 2, i, ")", buf)
+        elif c in STOP or (c == "`" and in_tick):
+            break
+        elif c == "`":
+            i = nested(i + 1, i, "`", buf)
+        elif c == "\\":
+            buf.append(text[i + 1 : i + 2].replace("\n", ""))
+            i += 2
+        elif c == SQ:
+            k = text.find(SQ, i + 1)
+            k = n if k < 0 else k
+            buf.append(text[i + 1 : k])
+            i = k + 1
+        elif text.startswith("$" + SQ, i):
+            i += 2
+            while i < n and text[i] != SQ:
+                if text[i] == "\\" and i + 1 < n:
+                    buf.append({"n": "\n", "t": "\t"}.get(text[i + 1], text[i + 1]))
+                    i += 2
+                else:
+                    buf.append(text[i])
+                    i += 1
+            i += 1
+        elif c == "\"":
+            i = double(i + 1, buf)
+        elif text.startswith("$\"", i):
+            i = double(i + 2, buf)
+        elif text.startswith("$(", i):
+            i = nested(i + 2, i, ")", buf)
+        elif text.startswith("${", i):
+            k = brace(i)
+            buf.append(text[i:k])
+            i = k
+        else:
+            buf.append(c)
+            i += 1
+    return ("".join(buf), text[start:i]), i
+
+
+def lex(i, end):
+    # Adds each command from i to the close of a $( or backtick body (end) to commands, as a list of
+    # words and a list of redirects (operator, target word). Returns the index of the close.
+    words, redirects = [], []
+    depth = 0
+    while i < n:
+        c = text[i]
+        if c in " \t":
+            i += 1
+        elif c == "#" and (i == 0 or text[i - 1] in STOP):
+            k = text.find("\n", i)
+            i = n if k < 0 else k
+        elif (c == "`" and end == "`") or (c == ")" and end == ")" and depth == 0):
+            break
+        elif (c in "<>" and not text.startswith("(", i + 1)) or text.startswith("&>", i):
+            op = next(o for o in OPS if text.startswith(o, i))
+            i += len(op)
+            while i < n and text[i] in " \t":
+                i += 1
+            target, i = word(i, end == "`")
+            redirects.append((op, target))
+        elif c in "\n;&|()":
+            depth += 1 if c == "(" else -1 if c == ")" and depth else 0
+            if words or redirects:
+                commands.append((words, redirects))
+                words, redirects = [], []
+            i += 2 if text.startswith(("&&", "||", "|&", ";;", ";&"), i) else 1
+        else:
+            w, i = word(i, end == "`")
+            if not (w[1].isdigit() and i < n and text[i] in "<>"):
+                words.append(w)
+    if words or redirects:
+        commands.append((words, redirects))
+    return i
+
+
+lex(0, None)
+assigned = {}
+red_name = None
+calls = []
+for words, redirects in commands:
+    targets = [w for op, w in redirects if op in WRITES and not (op == ">&" and (w[0].isdigit() or w[0] == "-"))]
+    m = len(words)
+    k = 0
+    limit = None
+    while k < m and (words[k][1] in KEYWORDS or words[k][1] == "time" or ASSIGN.match(words[k][1])):
+        a = ASSIGN.match(words[k][1])
+        if a and a.group(1) == "WAIT_LIMIT":
+            limit = words[k][0][11:]
+        k += 2 if words[k][1] == "time" and k + 1 < m and words[k + 1][1] == "-p" else 1
+    if k == m:
+        for w in words:
+            a = ASSIGN.match(w[1])
+            if a:
+                assigned[a.group(1)] = w[0][a.end() :]
+    while k < m:
+        base = words[k][0].rsplit("/", 1)[-1]
+        if base.endswith("detach.sh"):
+            targets += words[k + 1 : k + 2]
+            k += 2
+            continue
+        if base not in WRAPPERS and not base.endswith("with-lock.sh"):
+            break
+        k += 1
+        while k < m and words[k][0].startswith("-"):
+            opt = words[k][0]
+            if base == "env" and (opt in ("-i", "-", "--ignore-environment") or (opt == "-u" and words[k + 1 : k + 2] and words[k + 1][0] == "WAIT_LIMIT")):
+                limit = None
+            k += 2 if opt in WRAPPERS.get(base, ()) else 1
+        while k < m and ASSIGN.match(words[k][0]):
+            if base == "env" and words[k][0].startswith("WAIT_LIMIT="):
+                limit = words[k][0][11:]
+            k += 1
+    base = words[k][0].rsplit("/", 1)[-1] if k < m else ""
+    if base == "tee":
+        dashes = False
+        for w in words[k + 1 :]:
+            if dashes or not w[0].startswith("-") or w[0] == "-":
+                targets.append(w)
+            dashes = dashes or w[0] == "--"
+    elif base == "make":
+        call = dry = False
+        limit = None
+        j = k + 1
+        while j < m:
+            v = words[j][0]
+            if v in ("-n", "--dry-run", "--version", "--help"):
+                dry = True
+            elif MAKE_ARG.fullmatch(v) or (MAKE_NUM.fullmatch(v) and j + 1 < m and words[j + 1][0].isdigit()):
+                j += 1
+            elif v.startswith("WAIT_LIMIT="):
+                limit = v[11:]
+            elif v in ("test-filter", "check-changed"):
+                call = True
+            j += 1
+        if call and not dry:
+            calls.append((limit, words[k:]))
+    elif base.endswith("test-filter.sh"):
+        calls.append((limit, words[k:]))
+    elif base in ("export", "declare", "typeset", "local", "readonly"):
+        for w in words[k + 1 :]:
+            a = ASSIGN.match(w[0])
+            if a:
+                assigned[a.group(1)] = w[0][a.end() :]
+    for w in targets:
+        v = VAR.fullmatch(w[0])
+        path = assigned.get(v.group(1) or v.group(2), w[0]) if v else w[0]
+        if red_name is None and RED.search(path.rsplit("/", 1)[-1]):
+            red_name = path.rsplit("/", 1)[-1]
+missing = [c for c in calls if not (c[0] is not None and LIMIT.fullmatch(c[0]) and int(c[0]) <= 300)]
+if red_name and missing:
+    limit, call = missing[0]
+    kind = "no WAIT_LIMIT=<s>" if limit is None else "a WAIT_LIMIT out of 1 to 300"
+    reason = "writes a red log (" + red_name + ") with a test call that has " + kind + ": " + " ".join(w[1] for w in call)[:100]
+    if len(calls) > 1:
+        reason += ". Give it WAIT_LIMIT=<s>, or run the green call in its own command"
+    print(reason)
+' <<< "$red_kept")" || block "cannot be checked for a red-step WAIT_LIMIT (python3 failed)"
+  [[ -z "$red_reason" ]] || block "$red_reason" "$red_way"
 fi
 
 release_shell_q="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']"

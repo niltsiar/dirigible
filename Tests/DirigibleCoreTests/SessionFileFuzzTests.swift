@@ -53,6 +53,7 @@ import Testing
             try SessionCompressorFileTests.compressor(100, bypassed: true)
         )
         session = SessionCompressorFileTests.with(fifty, session, tracks: ["t1"])
+        session = try SessionPanFileTests.with(-30, session, tracks: ["t1"])
         session = SessionCompressorFileTests.with(bypassed, session, tracks: ["t2"])
         try session.setMarker(
             try MarkerFieldTests.chapter(url: "https://example.com/a?b=1&c=<2>", image: MarkerFieldTests.image))

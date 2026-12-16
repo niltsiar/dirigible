@@ -861,6 +861,7 @@ A track header with two lines has a volume slider and its value in dB at the end
 - The slider and the menu items work during a take. A row that records or monitors shows its meter before the slider.
 - A lane under 56 pt and a header under 252 pt wide show no slider. A row that records or monitors shows it from 336 pt, and a row with a fault text or the text "No monitor sound" shows no slider. The menu items still work.
 - In Terminal, `dirigible track gain <package> <track> --db <dB>` sets the volume, from -96 dB to +96 dB.
+
 ### Pan a track
 
 Each track has a pan: it moves the track to the left or to the right of the stereo mix. The pan of a new track is the center. The audio files do not change.

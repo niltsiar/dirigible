@@ -395,7 +395,8 @@ function named(file, p,  g, j, c) {
 # proof_cutoff, also a line for each such item, and the covers part of an each or every Invariant (here and in lines).
 # From proof_cutoff, lines and parts also need the revert part of a demonstrated item and a red log for it.
 # From proof_cutoff, lines also refuses a Plan gate changes start or a criterion change row that names no Act on item of its round
-# or no known start form, and a Fold <r>.<k> item with no "- Fold <r>.<k>" line; a Fold line has the parts of a control line.
+# or no known start form (a row that starts "correcting row" and names the same (plan gate <r> item <n>) clears the row), and
+# a Fold <r>.<k> item with no "- Fold <r>.<k>" line; a Fold line has the parts of a control line.
 # files (phase 7): the file of each deferred control, and of each revert after a slice, with a red last result line.
 # committed (a phase 4 commit row): the same files after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
@@ -607,11 +608,13 @@ fix_lines() {
             close(last_file)
             while ((getline line < (run "/decisions.tsv")) > 0) {
                 split(line, cols, "\t"); d = tolower(cols[3])
-                if (d !~ /^criterion change/) continue
+                if (d !~ /^(criterion change|correcting row)/) continue
+                retract = (d ~ /^correcting row/)
                 while (match(d, /plan gate [0-9]+ item [0-9]+/)) {
                     split(substr(d, RSTART, RLENGTH), w, " ")
-                    k = (w[3] + 0) "." (w[5] + 0); need[k] = 1
-                    if (!(k in rkseen)) { rkseen[k] = 1; rkey[++nrkey] = k }
+                    k = (w[3] + 0) "." (w[5] + 0)
+                    if (retract) rkgone[k] = 1
+                    else { need[k] = 1; if (!(k in rkseen)) { rkseen[k] = 1; rkey[++nrkey] = k } }
                     d = substr(d, RSTART + RLENGTH)
                 }
             }
@@ -642,9 +645,9 @@ fix_lines() {
                     split(skey[i], w, ".")
                     print "plan.md: the Plan gate changes item " sname[i] " names " skey[i] ", and review-plan-" w[1] ".md has no Act on item " w[2] "; name a real item, or start Fold <r>.<k> for a nit"
                 }
-                for (i = 1; i <= nrkey; i++) if (!(rkey[i] in seen)) {
+                for (i = 1; i <= nrkey; i++) if (!(rkey[i] in seen) && !(rkey[i] in rkgone)) {
                     split(rkey[i], w, ".")
-                    print "decisions.tsv: a criterion change row names (plan gate " w[1] " item " w[2] "), and review-plan-" w[1] ".md has no Act on item " w[2] "; log a correcting row that names a real item"
+                    print "decisions.tsv: a criterion change row names (plan gate " w[1] " item " w[2] "), and review-plan-" w[1] ".md has no Act on item " w[2] "; log a row that starts correcting row and names (plan gate " w[1] " item " w[2] ")"
                 }
                 for (k in fneed) if (!(k in has))
                     print lastname ": the ## Fix check has no \"- " k "\" line for the Plan gate changes item that starts " k "; write one line that starts with - " k ", with a new failure: part and a control: part (lead-judgment.md, Fix check)"

@@ -1049,6 +1049,11 @@ refuse_only 'the start Act on 1 names item 1 of round 1' 'control:' 'has no Act 
 closed; row 3 'criterion change C5 (plan gate 1 item 9): old a, new b'; round 1 "$ACT" $'\n## Fix check\n\n'"$ONE"$'\n'
 refuse 'a criterion change row names (plan gate 1 item 9) and round 1 has no item 9' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
 refuse 'the refusal names the round file' 'review-plan-1.md has no Act on item 9'
+refuse 'the refusal names the correcting row form' 'starts correcting row'
+row 3 'correcting row: (plan gate 1 item 8) of the C5 row is a wrong key'
+refuse 'a correcting row for item 8 leaves the refusal for item 9' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
+row 3 'Correcting row: (plan gate 1 item 9) of the C5 row is a wrong key; item 1 is the item'
+pass 'a correcting row that names (plan gate 1 item 9) clears the refusal'
 unset CHECK_PLAN_AT_PHASE4 ROW_AT
 
 # A feat/ Landings row with Lands none and a Sources/ path in the Check line of one of its slices

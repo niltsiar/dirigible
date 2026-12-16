@@ -21,5 +21,7 @@ extension Player {
         var realStart: UInt64?
         /// The reductions of the heard chunk (decision 0084 D8): `MixReader.reductions`.
         var compression: [TrackID: Float]
+        /// The de-ess cuts of the heard chunk (decision 0086): `MixReader.deessReductions`.
+        var deess: [TrackID: Float]
     }
 }

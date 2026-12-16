@@ -14,10 +14,11 @@ import DirigibleCore
 /// `openLimit` files open and closes the least recently used one, so a session with many files
 /// does not use up the descriptors of the process.
 /// Each read stops at the real length of the file (probe E6c). A heard track with a voice match
-/// that is not bypassed, an EQ that is not flat or bypassed, or a compressor that is not off or
-/// bypassed plays through the track stage of decisions 0074, 0083, and 0084 (`MixReader+Stage.swift`).
-/// For a track with a compressor, the clip gain and the fade factor go into the stage, and the
-/// track gain, the gain layers, and the pan multiply its output (0084 D3). Each channel scales
+/// that is not bypassed, an EQ that is not flat or bypassed, or a de-ess or a compressor that is
+/// not off or bypassed plays through the track stage of decisions 0074, 0083, 0084, and 0086
+/// (`MixReader+Stage.swift`). For a track with a de-ess or a compressor, the clip gain and the fade
+/// factor go into the stage, and the track gain, the gain layers, and the pan multiply its output
+/// (0084 D3, 0086). Each channel scales
 /// the unscaled factors by its own pan factor, never by a ratio of the two sides, so the far side
 /// of a hard pan is 0 and finite.
 final class MixReader {
@@ -38,6 +39,9 @@ final class MixReader {
     /// The largest reduction e in dB of each heard compressed track over the piece frames of the last
     /// render (0084 D8).
     private(set) var reductions: [TrackID: Float] = [:]
+    /// The largest de-ess cut in dB of each heard de-essed track over the piece frames of the last
+    /// render (decision 0086).
+    private(set) var deessReductions: [TrackID: Float] = [:]
     /// The last open that failed because the process had no free descriptor. The mix of that
     /// file is silence, so a render must fail.
     private(set) var openError: POSIXError?
@@ -83,10 +87,12 @@ final class MixReader {
         let out = buffer.floatChannelData!
         for channel in 0..<2 { out[channel].update(repeating: 0, count: count) }
         reductions.removeAll(keepingCapacity: true)
+        deessReductions.removeAll(keepingCapacity: true)
         for track in session.heardTracks(in: tracks) {
             if let trackStage, let chain = trackStage.chains[track.id] {
                 let largest = renderStaged(track, through: chain, of: trackStage, range, into: out)
-                if chain.compressor != nil { reductions[track.id] = largest }
+                if chain.compressor != nil { reductions[track.id] = largest.compression }
+                if chain.deess != nil { deessReductions[track.id] = largest.deess }
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }

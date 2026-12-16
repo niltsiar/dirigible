@@ -2591,7 +2591,7 @@ rl_forms=(
   "block|$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red-1.log 2>&1"
   "block|cd /x/wt"$'\n'"$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-red.log 2>&1"
   "block|$rl_lock make test-filter FILTER=a > $rl_run/logs/s5-green.log 2>&1; $rl_lock make test-filter FILTER=b > $rl_run/logs/s6-red.log 2>&1"
-  # The old text of three red calls of allowed-commands.txt.
+  # The old text of two red calls of allowed-commands.txt. The third is a lead case below.
   "block|cd /x/wt-transport && mkdir -p /x/main/.scratchpads/runs/2026-10-26-agent-transport/logs && scripts/with-lock.sh make test-filter FILTER='theTransportToolsStateTheEndRules' > /x/main/.scratchpads/runs/2026-10-26-agent-transport/logs/gate1-1-red.log 2>&1; echo \"exit \$?\"; date"
   "block|cd /x/wt-timeline && RUN=/x/main/.scratchpads/runs/2026-10-28-timeline-edits && (scripts/with-lock.sh make check-changed FILTER='FollowTrackCommandLineTests FollowTrackToolTests ParityTests MCPToolListTests MCPEditTableTests AgentManualTests BatchRoleTests InfoCommandTests' > \$RUN/logs/l3-s3-red.log 2>&1; echo \"exit \$?\" >> \$RUN/logs/l3-s3-red.log); tail -30 \$RUN/logs/l3-s3-red.log"
   "allow|$rl_lock make test-filter FILTER='aTest' WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1"

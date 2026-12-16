@@ -108,6 +108,8 @@ package struct SessionView: Encodable {
         let id: String
         let name: String
         let gain: Double
+        /// On each track, 0 at the center (decision 0085 D8).
+        let pan: Int
         let layout: String
         let route: RouteView?
         var clips: [ClipView]
@@ -271,7 +273,8 @@ package struct SessionView: Encodable {
         }
         tracks = session.tracks.map { track in
             TrackView(
-                id: track.id.rawValue, name: track.name, gain: track.gain.dB, layout: track.layout.rawValue,
+                id: track.id.rawValue, name: track.name, gain: track.gain.dB, pan: track.pan.position,
+                layout: track.layout.rawValue,
                 route: track.route.map(RouteView.init),
                 clips: track.clips.map(ClipView.init), muted: track.isMuted ? true : nil,
                 soloed: track.isSoloed ? true : nil,

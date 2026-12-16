@@ -7,8 +7,8 @@ struct TrackCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "track", abstract: "Add, change, and remove tracks.",
         subcommands: [
-            Add.self, AddCall.self, Remove.self, Rename.self, SetGain.self, SetLayout.self, SetRoute.self, Mute.self,
-            Solo.self, SetRole.self, Follow.self, MatchVoice.self, EQ.self, Compressor.self,
+            Add.self, AddCall.self, Remove.self, Rename.self, SetGain.self, SetPan.self, SetLayout.self, SetRoute.self,
+            Mute.self, Solo.self, SetRole.self, Follow.self, MatchVoice.self, EQ.self, Compressor.self,
         ])
 
     struct Add: ParsableCommand {
@@ -103,6 +103,22 @@ struct TrackCommand: ParsableCommand {
         func run() throws {
             try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
                 try session.setGain(db, track: TrackID(track))
+            }
+        }
+    }
+
+    struct SetPan: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "pan", abstract: "Set the pan of a track: -100 is left, 0 the center, and 100 right.",
+            discussion: "A mono track pans with constant power, and a stereo track gets a balance.")
+        @OptionGroup var package: PackageArgument
+        @Argument var track: String
+        @Option(parsing: .unconditional, help: "A whole number from -100 to 100.", transform: parsePan)
+        var position: TrackPan
+
+        func run() throws {
+            try editPackage(package, ripple: false, touchesClips: false) { session throws(SessionError) in
+                try session.setPan(position, track: TrackID(track))
             }
         }
     }

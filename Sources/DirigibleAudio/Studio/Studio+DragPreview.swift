@@ -39,9 +39,21 @@ extension Studio {
         if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
-    /// Ends the preview of a drag of a fader, a match amount, an EQ, or a compressor. When the session
-    /// value differs from the preview value, it sends the session again. After the edit of a mouse-up
-    /// the Player has the session already.
+    /// Plays `pan` on `track` during play and in the record monitor, with no edit and no autosave: the
+    /// drag of the pan dial (decision 0085 D8). The mouse-up makes the one edit, then `endPreview` ends
+    /// the preview. Stopped, it reaches the monitor only. It acts when `canChangeMix` is true, so a
+    /// drag works during a take, as the fader drag of `previewGain` does.
+    public func previewPan(_ pan: TrackPan, track: TrackID) throws(StudioError) {
+        try checkMixChange()
+        var checked = session
+        do { try checked.setPan(pan, track: track) } catch { throw .session(error) }
+        play.panPreview = (track, pan)
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
+    }
+
+    /// Ends the preview of a drag of a fader, a match amount, an EQ, a compressor, or a pan. When the
+    /// session value differs from the preview value, it sends the session again. After the edit of a
+    /// mouse-up the Player has the session already.
     public func endPreview() {
         if let preview = play.matchPreview {
             play.matchPreview = nil
@@ -54,6 +66,10 @@ extension Studio {
         if let preview = play.compressorPreview {
             play.compressorPreview = nil
             if session.track(preview.track)?.compressor != preview.compressor { sendSession() }
+        }
+        if let preview = play.panPreview {
+            play.panPreview = nil
+            if session.track(preview.track)?.pan != preview.pan { sendSession() }
         }
         guard let preview = play.preview else { return }
         play.preview = nil

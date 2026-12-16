@@ -50,6 +50,14 @@ extension Kind where T == Gain {
         expected: "a number of dB under 0, \(Int(Gain.range.lowerBound)) or more", parse: gain.parse)
 }
 
+extension Kind where T == TrackPan {
+    /// A whole position in `TrackPan.range` (decision 0085 D8).
+    static let pan = Kind(
+        schema: ["type": "integer", "minimum": TrackPan.range.lowerBound, "maximum": TrackPan.range.upperBound],
+        expected: "an integer from \(TrackPan.range.lowerBound) to \(TrackPan.range.upperBound)"
+    ) { value in exactInteger(value).flatMap { try? TrackPan($0) } }
+}
+
 extension Kind where T == NoiseReduction {
     /// A whole number of dB in `NoiseReduction.range`.
     static let reduction = Kind(

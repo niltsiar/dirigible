@@ -1218,6 +1218,121 @@ if [[ "$chained" =~ $lock_gate ]]; then
   done <<< "$lock_segments"
 fi
 
+# A command that writes a red log gives WAIT_LIMIT=<s> to each test call in it, <s> a whole number from
+# 1 to 300 with no leading 0 and no suffix. A red test call is make (any path) with the target
+# test-filter or check-changed, which takes the word after the make word (the Makefile drops a value in
+# front of make or in the environment), or a command word that ends in test-filter.sh, which takes the
+# word in its prefix (a word after the script is a test name). A red log has a base name that matches
+# red_log_re (s5-red.log, red.log, s5-red-1.log). A command writes it with a redirect (>, >>, &>, &>>,
+# <n>>, >|), a tee or tee -a operand, the log of detach.sh, or a NAME=<path> word, so a path set in one
+# segment and written in another counts. A red step whose wait the old code does not end runs to the
+# 600 s bound of each wait, and two waits reach the 1800 s hold of the lock with no verdict. The rule
+# reads the keep text of mask_quoted_data, with each quoted string and each \ pair as one block of word
+# text: a make word or a limit word inside quotes is data, and WAIT_LIMIT='60' is a limit word. The
+# prefix words are those of lock_pre, nohup, and the shell keywords. make -n, --dry-run, --version, and
+# --help pass. Misses: a call in a step file that bash <file> runs (later item 2254), a log path from an
+# earlier Bash call, a red log with no red word in its name, a shell -c string, and bash
+# scripts/test-filter.sh.
+red_log_re='(^|[-_])reds?[0-9]*([-_.][^/]*)?\.log$'
+red_way="Put WAIT_LIMIT=<s> after make, or in front of scripts/test-filter.sh, whole seconds from 1 to 300: a few times the longest green wait, else 60. A wait that the old code never ends then fails at <s>, not at the 1800 s hold of the lock. A WAIT_LIMIT in front of make or in the environment does not reach the tests (tdd SKILL.md, step 4)."
+if [[ "$chained" == *red*.log* && "$chained" =~ test-filter|check-changed ]]; then
+  red_kept="$(mask_quoted_data keep <<< "$chained")" || exit 2
+  # red_flat: red_kept with each quoted string and each \ pair as a run of Q, so each separator and
+  # space in it stands outside quotes, at the position that it has in red_kept.
+  red_quote_re="^([^'\"\\]*)(\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")(.*)\$"
+  red_flat="" red_text="$red_kept"
+  while [[ "$red_text" =~ $red_quote_re ]]; do
+    red_q="${BASH_REMATCH[2]}"
+    red_flat+="${BASH_REMATCH[1]}${red_q//?/Q}" red_text="${BASH_REMATCH[4]}"
+  done
+  red_flat+="$red_text"
+  red_nl=$'\n' red_tab=$'\t'
+  red_tok_re="^([ $red_tab]*)($red_nl|[0-9]*>>?[|]?|&>>?|<+|[;&|()\`]|[^ $red_tab$red_nl;&|()<>\`]+)"
+  red_word_re="^[^ $red_tab$red_nl;&|()<>\`]+\$"
+  red_write_re='^([0-9]*>>?[|]?|&>>?)$' red_redirect_re='^([0-9]*>>?[|]?|&>>?|<+)$'
+  red_toks=() red_offs=() red_off=0
+  while [[ "${red_flat:red_off}" =~ $red_tok_re ]]; do
+    red_off=$((red_off + ${#BASH_REMATCH[1]}))
+    red_toks+=("${BASH_REMATCH[2]}") red_offs+=("$red_off")
+    red_off=$((red_off + ${#BASH_REMATCH[2]}))
+  done
+  # red_word <index> [<skip>]: sets red_w to the red_kept text of that token after its first <skip>
+  # characters, with each ' " and \ removed.
+  red_word() {
+    local skip="${2:-0}" tok="${red_toks[$1]}"
+    local from=$((red_offs[$1] + skip)) size=$((${#tok} - skip))
+    red_w="${red_kept:from:size}"
+    red_w=${red_w//[\"\'\\]/}
+  }
+  red_name=""
+  for ((red_i = 0; red_i < ${#red_toks[@]}; red_i++)); do
+    red_t="${red_toks[red_i]}" red_j=""
+    if [[ "$red_t" =~ $red_write_re ]]; then red_j=$((red_i + 1)) red_s=0
+    elif [[ "$red_t" =~ $red_word_re && "${red_t##*/}" == tee ]]; then
+      red_j=$((red_i + 1)) red_s=0
+      [[ "${red_toks[red_j]:-}" == -a ]] && red_j=$((red_j + 1))
+    elif [[ "$red_t" =~ $red_word_re && "$red_t" == *detach.sh ]]; then red_j=$((red_i + 1)) red_s=0
+    elif [[ "$red_t" =~ ^([A-Za-z_][A-Za-z0-9_]*=). ]]; then red_j=$red_i red_s=${#BASH_REMATCH[1]}
+    fi
+    [[ -n "$red_j" && "${red_toks[red_j]:-}" =~ $red_word_re ]] || continue
+    red_word "$red_j" "$red_s"
+    [[ "${red_w##*/}" =~ $red_log_re ]] && { red_name="${red_w##*/}"; break; }
+  done
+  if [[ -n "$red_name" ]]; then
+    # Each segment: its words, with no redirect and no redirect target, then a separator token.
+    red_seg=() red_toks+=(";") red_offs+=("${#red_kept}")
+    for ((red_i = 0; red_i < ${#red_toks[@]}; red_i++)); do
+      red_t="${red_toks[red_i]}"
+      if [[ "$red_t" =~ $red_word_re ]]; then red_seg+=("$red_i"); continue; fi
+      if [[ "$red_t" =~ $red_redirect_re ]]; then
+        [[ "${red_toks[red_i + 1]:-}" =~ $red_word_re ]] && red_i=$((red_i + 1))
+        continue
+      fi
+      # A separator ends the segment: skip its prefix words, then read its command word.
+      red_p=0 red_n=${#red_seg[@]}
+      while ((red_p < red_n)); do
+        red_v="${red_toks[${red_seg[red_p]}]}"
+        case "$red_v" in
+          '{'|'!'|if|then|do|else|elif|while|until|time|env|command|nohup|*with-lock.sh) red_p=$((red_p + 1)) ;;
+          *detach.sh) red_p=$((red_p + 2)) ;;
+          *) [[ "$red_v" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break; red_p=$((red_p + 1)) ;;
+        esac
+      done
+      red_call="" red_limit="" red_from=$red_p red_to=$red_n
+      if ((red_p < red_n)); then
+        red_v="${red_toks[${red_seg[red_p]}]}"
+        if [[ "${red_v##*/}" == make ]]; then
+          red_from=$((red_p + 1))
+          for ((red_k = red_p + 1; red_k < red_n; red_k++)); do
+            case "${red_toks[${red_seg[red_k]}]}" in
+              -n|--dry-run|--version|--help) red_call="" && break ;;
+              test-filter|check-changed) red_call=1 ;;
+            esac
+          done
+        elif [[ "$red_v" == *test-filter.sh ]]; then
+          red_call=1 red_from=0 red_to=$red_p
+        fi
+      fi
+      if [[ -n "$red_call" ]]; then
+        for ((red_k = red_from; red_k < red_to; red_k++)); do
+          red_word "${red_seg[red_k]}"
+          [[ "$red_w" =~ ^WAIT_LIMIT=([1-9][0-9]{0,2})$ ]] && ((BASH_REMATCH[1] <= 300)) && red_limit=1
+        done
+        if [[ -z "$red_limit" ]]; then
+          red_miss=""
+          for ((red_k = red_p; red_k < red_n; red_k++)); do
+            red_x=${red_seg[red_k]} red_t=${red_toks[red_x]}
+            red_x=${red_offs[red_x]}
+            red_miss+="${red_miss:+ }${red_kept:red_x:${#red_t}}"
+          done
+          block "writes a red log ($red_name) with a test call that has no WAIT_LIMIT=<s>: ${red_miss:0:100}" "$red_way"
+        fi
+      fi
+      red_seg=()
+    done
+  fi
+fi
+
 release_shell_q="([^[:space:]]*/)?(ba|z|da)?sh( +-[A-Za-z]+)* +-[A-Za-z]*c +[\"']"
 release_shell_c="$release_shell_q?"
 release_pre_words="\{ |! |if |then |do |else |elif |while |until |export |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |nohup |nice( +-n +-?[0-9]+| +-[0-9]+)? |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh[\"']? "

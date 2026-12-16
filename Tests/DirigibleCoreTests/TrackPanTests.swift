@@ -63,6 +63,21 @@ struct TrackPanTests {
         #expect(hard.left == 0.0 && hard.right == 1.0)
     }
 
+    /// C9: a pan is a value of the law of its layout, so a layout change gives the center pan; a
+    /// call with the same layout (a route change) keeps the pan.
+    @Test func aLayoutChangeGivesTheCenterPan() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("a", name: "Host", layout: .mono)
+        try session.setPan(TrackPan(-100), track: "a")
+        try session.setLayout(.mono, route: .device(uid: "usb-1", channels: .mono(2)), track: "a")
+        #expect(session.track("a")?.pan == (try TrackPan(-100)), "the same layout keeps the pan")
+        try session.setLayout(.stereo, route: .device(uid: "usb-1", channels: .stereo(1, 2)), track: "a")
+        #expect(session.track("a")?.pan == .center, "mono to stereo")
+        try session.setPan(TrackPan(60), track: "a")
+        try session.setLayout(.mono, route: nil, track: "a")
+        #expect(session.track("a")?.pan == .center, "stereo to mono")
+    }
+
     /// C3 (e): `centeringPans` gives each track the center pan and keeps each other value.
     @Test func centeringPansKeepsEachOtherValue() throws {
         var session = Session(sampleRate: 48_000)

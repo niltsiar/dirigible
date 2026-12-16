@@ -198,7 +198,8 @@ public struct Session: Hashable, Sendable {
     }
 
     /// Changes the layout and the route in one call, so no step has a route of the other layout.
-    /// A track with clips, and an armed track, keep their layout.
+    /// A track with clips, and an armed track, keep their layout. A layout change gives the center
+    /// pan, because the pan is a value of the law of its layout (decision 0085 D7).
     public mutating func setLayout(_ layout: ChannelLayout, route: Route?, track id: TrackID) throws(SessionError) {
         let index = try trackIndex(id)
         try checkNotArmed(id)
@@ -206,6 +207,7 @@ public struct Session: Hashable, Sendable {
             throw .layoutMismatch(id, .trackHasClips)
         }
         try Self.check(route, layout: layout, track: id)
+        if layout != tracks[index].layout { tracks[index].pan = .center }
         tracks[index].layout = layout
         tracks[index].route = route
     }

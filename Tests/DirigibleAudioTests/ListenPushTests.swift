@@ -244,4 +244,97 @@ struct ListenPushTests {
         #expect(reductions["t2"] == 0, "C13: a track under the threshold gives 0: \(reductions)")
         #expect(reductions["t3"] == nil, "C13: a dry track gives no value: \(reductions)")
     }
+
+    /// C6 a of run track-pan (decision 0085 D6): after the fade-in, a mono route and a stereo route
+    /// at p = -50, -100, and +100 add the track gain times the input times the side factor of
+    /// `TrackPan.factors(for:)` to each side within 1e-6, and the far side of a hard pan is 0. At
+    /// p = 0 each side plays the bits of the gain times the input, as the base push.
+    @Test func aPannedTrackPlaysItsSideGains() throws {
+        let frames = Self.blocks * 512
+        let inputs = [eighthNoise(frames, seed: 5), eighthNoise(frames, seed: 6)]
+        let signal = DeviceSignal(channels: inputs, layout: [1, 1])
+        let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
+        let gain = ListenRingMixTests.minus6
+        let routes: [(Route.Channels, ChannelLayout, [Float], [Float])] = [
+            (.mono(1), .mono, inputs[0], inputs[0]), (.stereo(1, 2), .stereo, inputs[0], inputs[1]),
+        ]
+        for (channels, layout, leftInput, rightInput) in routes {
+            for position in [0, -50, -100, 100] {
+                let factors = try TrackPan(position).factors(for: layout)
+                var run = SignalRun(signal)
+                defer { run.ring.deallocate() }
+                run.ring.setMix([ListenTrack(id: "t1", channels: channels, gain: gain, pan: factors)])
+                run.run(Self.blocks)
+                let played = run.played
+                let range = max(240, start)..<frames - first
+                var largest = 0.0
+                for frame in range {
+                    let left =
+                        Double(played.left[first + frame]) - Double(gain) * Double(leftInput[frame]) * factors.left
+                    let right =
+                        Double(played.right[first + frame]) - Double(gain) * Double(rightInput[frame]) * factors.right
+                    largest = max(largest, abs(left), abs(right))
+                }
+                let name = "\(layout) p \(position)"
+                #expect(largest <= 1e-6, "C6 a: \(name) plays \(largest) off the gain times the side factor")
+                #expect(played.left.allSatisfy(\.isFinite) && played.right.allSatisfy(\.isFinite), "C6 a: \(name)")
+                if abs(position) == 100 {
+                    let far = position < 0 ? played.right : played.left
+                    #expect(far.allSatisfy { $0 == 0 }, "C6 a: \(name): the far side adds more than 0")
+                }
+                if position == 0 {
+                    let bits = range.allSatisfy {
+                        played.left[first + $0] == gain * leftInput[$0]
+                            && played.right[first + $0] == gain * rightInput[$0]
+                    }
+                    #expect(bits, "C6 a: \(name) does not play the bits of the base push")
+                }
+            }
+        }
+    }
+
+    /// C6 c of run track-pan (decision 0085 D6): a compressed mono track and a compressed stereo
+    /// track at p = -100 and +100 play the `MixReader` samples of the same pan within 1e-6 at each
+    /// frame, with the push input from session frame 0 (the grid phase of 0084 C7 b). A side gain
+    /// before the detector changes the power of the stereo balance, so it fails the stereo case.
+    @Test func aPannedCompressedTrackPlaysThePlayerSamples() throws {
+        let frames = Self.blocks * 512
+        let input = { (seed: UInt64) in
+            eighthNoise(frames, seed: seed).enumerated().map { $0 >= 9_600 && $0 < 10_560 ? 6 * $1 : $1 }
+        }
+        let full = try MixReaderCompressorTests.compressor(100)
+        for layout in [ChannelLayout.mono, .stereo] {
+            let package = try MixPackage()
+            try package.addFile("n", channels: layout == .mono ? [input(1)] : [input(1), input(2)])
+            try package.addTrack(
+                "t1", layout: layout, clip: "A", file: "n", start: 0, offset: 0, length: Frames(frames))
+            let plain = try package.mix(0..<Frames(frames))
+            let compressed = MixReaderCompressorTests.with(full, package.session, tracks: ["t1"])
+            let signal =
+                layout == .mono
+                ? DeviceSignal(channels: [plain[0]], layout: [1]) : DeviceSignal(channels: plain, layout: [1, 1])
+            let channels: Route.Channels = layout == .mono ? .mono(1) : .stereo(1, 2)
+            let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
+            for position in [-100, 100] {
+                let stage = try package.mix(0..<Frames(frames), session: MixReaderPanTests.panned(compressed, position))
+                let factors = try TrackPan(position).factors(for: layout)
+                var run = SignalRun(signal)
+                defer { run.ring.deallocate() }
+                run.ring.setMix(
+                    [ListenTrack(id: "t1", channels: channels, gain: 1, pan: factors)],
+                    compressors: ["t1": try Self.compressor(100)])
+                run.run(Self.blocks)
+                var largest = 0.0
+                for frame in max(240, start)..<frames - first {
+                    let left = Double(run.played.left[first + frame]) - Double(stage[0][frame])
+                    let right = Double(run.played.right[first + frame]) - Double(stage[1][frame])
+                    largest = max(largest, abs(left), abs(right))
+                }
+                let name = "\(layout) p \(position)"
+                #expect(largest <= 1e-6, "C6 c: \(name) plays \(largest) off the stage")
+                let finite = run.played.left.allSatisfy(\.isFinite) && run.played.right.allSatisfy(\.isFinite)
+                #expect(finite, "C6 c: \(name) plays a sample that is not finite")
+            }
+        }
+    }
 }

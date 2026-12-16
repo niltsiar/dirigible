@@ -378,6 +378,7 @@ enum L10n: String, CaseIterable {
     case trackPanValueCenter = "track.pan.value.center"
     case trackPanReset = "track.pan.reset"
     case menuTrackCenterPan = "menu.track.center.pan"
+    case menuTrackCenterBalance = "menu.track.center.balance"
     case headerHandle = "timeline.header.handle"
     case headerRename = "timeline.header.rename"
     case trackLayoutMono = "track.layout.mono"

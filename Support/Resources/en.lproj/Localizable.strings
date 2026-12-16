@@ -391,6 +391,7 @@
 "track.pan.value.center" = "Center";
 "track.pan.reset" = "Reset to center";
 "menu.track.center.pan" = "Center Pan";
+"menu.track.center.balance" = "Center Balance";
 "track.layout.mono" = "Mono";
 "track.layout.stereo" = "Stereo";
 "track.route" = "%1$@, %2$@";

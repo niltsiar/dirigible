@@ -279,4 +279,15 @@ import Testing
         #expect(model.centerPanTracks("t1").isEmpty, "C11: no item after the reset")
         await model.close()
     }
+
+    /// The header menu item names the control by the word of the row layout, as the dial does.
+    @Test func theCenterItemOfAStereoRowIsCenterBalance() async throws {
+        let (model, studio) = try await model()
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t3", name: "Bed", layout: .stereo) }
+        #expect(model.centerPanTitle("t1") == .menuTrackCenterPan, "C11: a mono row")
+        #expect(model.centerPanTitle("t3") == .menuTrackCenterBalance, "C11: a stereo row")
+        let en = try stringsTable("en")
+        #expect(en[L10n.menuTrackCenterBalance.rawValue] == "Center Balance")
+        await model.close()
+    }
 }

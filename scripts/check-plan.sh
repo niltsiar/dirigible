@@ -37,6 +37,8 @@
 #   (lead-judgment.md, Fix check). A run whose first decisions.tsv row is older than the rule needs none.
 #   From fixline_cutoff, each `- <round>.<item>` line there has the parts that lead-judgment.md, Fix check
 #   names, and each deferred control of the last review-plan-<n>.md has its file in the run folder.
+# - From proof_cutoff, the Fix check line of an Act on item whose Invariant starts with each or every has
+#   the covers part, and a code gate line needs the `- <round>.<item>` form (lead-judgment.md, Fix check).
 # - With CHECK_PLAN_AT_PHASE4=1 and CHECK_PLAN_COMMITTED=<slice IDs> (log-decision.sh sets it for a phase 4 row
 #   in the commit form, <slice> committed), each deferred control `control: <file> after <slice>` of the last
 #   review-plan-<n>.md, for those slices only, has its file in the run folder.
@@ -191,6 +193,8 @@ say() { echo "check-plan: $1" >&2; fail=1; }
 # Local time at which the rule for the Fix check line parts was written, before its commit (YYYY-MM-DDTHH:MM,
 # as decisions.tsv writes it): a run whose first row is older needs none of them.
 fixline_cutoff=2026-11-02T04:58
+# The same for the rule that a Fix check line proves its claim with a named part (the covers part).
+proof_cutoff=2026-12-16T18:26
 # The same for the rule on a fix commit that removes a quoted criterion text.
 quote_cutoff=2026-11-03T00:00
 # The same for the rule that a bench criterion with a time value names a statistic word.
@@ -382,11 +386,13 @@ function named(file, p,  g, j, c) {
 # fix_lines <plan|diff> <lines|parts|files>: read the ## Fix check of the last round file review-<kind>-<n>.md.
 # lines (plan gate): a "- <round>.<item>" line for each Act on item of each round file, the new failure part
 # of each line, and the control of each item that a criterion change row or a Plan gate changes item names.
-# parts (code gate): the new failure part of each line, of the items of CHECK_PLAN_FIX_ITEMS when it is set.
+# parts (code gate): the new failure part of each line, of the items of CHECK_PLAN_FIX_ITEMS when it is set; from
+# proof_cutoff, also a line for each such item, and the covers part of an each or every Invariant (here and in lines).
 # files (phase 7): the file of each deferred control.
 # committed (a phase 4 commit row): the file of each deferred control after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
-    local kind="$1" mode="$2" files="" last_file="" last=0 file n msg
+    local kind="$1" mode="$2" files="" last_file="" last=0 file n msg proof=0
+    [[ -z "$start" || ! "$start" < "$proof_cutoff" ]] && proof=1
     for file in "$run"/review-"$kind"-*.md; do
         [[ "${file##*/}" =~ ^review-$kind-([0-9]+)\.md$ ]] || continue
         n=$((10#${BASH_REMATCH[1]}))
@@ -394,27 +400,68 @@ fix_lines() {
         ((n > last)) && { last=$n; last_file="$file"; }
     done
     ((last)) || return 0
-    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" '
+    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" -v proof="$proof" '
         function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
+        # mask(s): s with each backtick span turned into # characters: a part name in backticks is text.
+        function mask(s,  t) {
+            while (match(s, /`[^`]*`/)) { t = substr(s, RSTART, RLENGTH); gsub(/./, "#", t); s = substr(s, 1, RSTART - 1) t substr(s, RSTART + RLENGTH) }
+            return s
+        }
+        # pfind(line, name, from): the position at or after from of the part name (or of any part name when name is
+        # empty) outside backticks, at a word start: at the line start, or after a character that is no letter, digit, _, or -.
+        function pfind(line, name, from,  s) {
+            if (!match(mask(substr(line, from)), "(^|[^[:alnum:]_-])(" (name == "" ? "new failure|control|covers" : name) "):")) return 0
+            s = RSTART
+            if (substr(line, from + s - 1, 1) !~ /[[:alnum:]_-]/) s++
+            return from + s - 1
+        }
+        # part(line, name, semi): the text of the part name: it ends at the next part name, and at ";" when semi is 1.
+        # Sets hasp to 1 when the line has the part.
+        function part(line, name, semi,  i, j, t) {
+            i = pfind(line, name, 1); hasp = (i > 0)
+            if (!i) return ""
+            t = substr(line, i + length(name) + 1)
+            j = pfind(t, "", 1); if (j) t = substr(t, 1, j - 1)
+            if (semi) { j = index(t, ";"); if (j) t = substr(t, 1, j - 1) }
+            return t
+        }
         # nf_ok(line): the text after "new failure:" is not empty, and "none" has ": <reason>" after it.
-        function nf_ok(line,  i, t) {
-            i = index(line, "new failure:")
-            if (!i) return 0
-            t = substr(line, i + 12)
-            i = index(t, "control:"); if (i) t = substr(t, 1, i - 1)
-            t = trim(t)
+        function nf_ok(line,  t) {
+            t = trim(part(line, "new failure", 0))
+            if (!hasp) return 0
             if (tolower(t) ~ /^none([^[:alnum:]]|$)/) return substr(t, 5) ~ /^[[:space:]]*:[[:space:]]*[[:alnum:]]/
             return t ~ /[[:alnum:]]/
         }
-        # ctl(line): the text of the control part, up to the next ";" or "new failure:".
-        function ctl(line,  i, t) {
-            i = index(line, "control:"); if (!i) return ""
-            t = substr(line, i + 8)
-            i = index(t, "new failure:"); if (i) t = substr(t, 1, i - 1)
-            i = index(t, ";"); if (i) t = substr(t, 1, i - 1)
+        # ctl(line): the text of the control part.
+        function ctl(line,  t) {
+            t = part(line, "control", 1)
+            if (!hasp) return ""
             gsub(/`/, "", t); t = trim(t); sub(/[.]$/, "", t)
             return t
         }
+        # covcheck(line): 0 for no covers part of the form "<k> of <n>" with n over 0, 1 for k equal to n, 2 for any other k.
+        # Sets ck and cn.
+        function covcheck(line,  t, cw) {
+            t = trim(part(line, "covers", 1))
+            if (!hasp || !match(t, /^[0-9]+[[:space:]]+of[[:space:]]+[0-9]+([^[:alnum:]]|$)/)) return 0
+            split(t, cw, /[^0-9]+/); ck = cw[1] + 0; cn = cw[2] + 0
+            return cn > 0 ? (ck == cn ? 1 : 2) : 0
+        }
+        # lead(v): v with the leading -, *, backtick, quote, and space characters dropped.
+        function lead(v) { while (v != "" && index("-*`\"\047 \t", substr(v, 1, 1))) v = substr(v, 2); return v }
+        # eachinv(text): the Invariant field of an Act on item starts with each or every. Its value is the rest of its
+        # line, or the first non-empty next line, read after the backtick spans are masked.
+        function eachinv(text,  n, L, i, j, v) {
+            n = split(text, L, "\n")
+            for (i = 1; i <= n; i++) {
+                if (!match(mask(L[i]), /Invariant[*[:space:]]*(\([^)]*\))?[*[:space:]]*:/)) continue
+                v = lead(substr(L[i], RSTART + RLENGTH))
+                for (j = i + 1; v == "" && j <= n; j++) v = lead(L[j])
+                return tolower(v) ~ /^(each|every)([^[:alnum:]]|$)/
+            }
+            return 0
+        }
+        function eachitem(key, text) { if (key != "" && eachinv(text)) eachkey[key] = 1 }
         # form(c): "a" for "<path> <result>", "b" for "<path> after <slice>", else "". Sets cpath.
         function form(c,  n, t) {
             n = split(c, t, /[[:space:]]+/); cpath = t[1]; cslice = t[3]
@@ -444,14 +491,16 @@ fix_lines() {
                 if (F[i] == "") continue
                 name = F[i]; sub(/.*\//, "", name)
                 r = name; sub(/^review-[a-z]+-/, "", r); sub(/\.md$/, "", r); r += 0
-                act = 0
+                act = 0; icur = ""
                 while ((getline line < F[i]) > 0) {
-                    if (line ~ /^## /) act = (line ~ /^## Act on/)
+                    if (line ~ /^## /) { eachitem(icur, itext); icur = ""; act = (line ~ /^## Act on/) }
                     else if (act && line ~ /^[0-9]+\. /) {
+                        eachitem(icur, itext); icur = ""
                         k = line; sub(/\..*/, "", k); key = r "." (k + 0)
-                        if (!(key in seen)) { seen[key] = 1; order[++norder] = key }
-                    }
+                        if (!(key in seen)) { seen[key] = 1; order[++norder] = key; icur = key; itext = line }
+                    } else if (icur != "") itext = itext "\n" line
                 }
+                eachitem(icur, itext)
                 close(F[i])
             }
             lastname = last_file; sub(/.*\//, "", lastname)
@@ -490,13 +539,13 @@ fix_lines() {
                 else if (pitem) ptext = ptext "\n" line
             }
             flush_item()
-            if (mode == "lines") {
-                for (i = 1; i <= norder; i++) if (!(order[i] in has)) missing = missing " " order[i]
+            nonly = split(ENVIRON["FIX_ITEMS"], O, " ")
+            for (i = 1; i <= nonly; i++) only[O[i]] = 1
+            if (mode == "lines" || (mode == "parts" && proof)) {
+                for (i = 1; i <= norder; i++) if (!(order[i] in has) && !(mode == "parts" && nonly && !(order[i] in only))) missing = missing " " order[i]
                 if (missing != "")
                     print lastname ": the ## Fix check has no \"- <round>.<item>\" line for the Act on item(s)" missing "; write one line for each item of each round, starting with its <round>.<item> (lead-judgment.md, Fix check)"
             }
-            nonly = split(ENVIRON["FIX_ITEMS"], O, " ")
-            for (i = 1; i <= nonly; i++) only[O[i]] = 1
             ncom = split(ENVIRON["FIX_COMMITTED"], C, " ")
             for (i = 1; i <= ncom; i++) com[C[i]] = 1
             for (i = 1; i <= nl; i++) {
@@ -504,6 +553,13 @@ fix_lines() {
                 if (mode == "parts" && nonly && !(key in only)) continue
                 if (mode != "files" && mode != "committed" && !nf_ok(ltext[i]))
                     print lastname ": the Fix check line for " key " has no valid new failure: part; write new failure: <what the fix can break>, or new failure: none: <reason> (lead-judgment.md, Fix check)"
+                if (proof && (mode == "lines" || mode == "parts") && (key in eachkey)) {
+                    cv = covcheck(ltext[i])
+                    if (cv == 0)
+                        print lastname ": the Fix check line for " key " has an Invariant that starts with each or every, and needs covers: <k> of <n> with k equal to n, where n counts the site of the finding and each sibling that the Siblings field lists (lead-judgment.md, Fix check)"
+                    else if (cv == 2)
+                        print lastname ": the Fix check line for " key " has an Invariant that starts with each or every, and covers " ck " of " cn "; fix each other sibling, or narrow the Invariant (lead-judgment.md, Fix check)"
+                }
                 c = ctl(ltext[i]); f = form(c)
                 if (mode == "lines" && (key in need) && f == "")
                     print lastname ": the Fix check line for " key " names a plan gate item that changes a criterion, and needs control: <logs/ or probes/ file> <exit n, k of n, PASS, or FAIL> with the file in the run folder, or control: <logs/ or probes/ file> after <slice ID of plan.md> (lead-judgment.md, Fix check)"

@@ -33,6 +33,9 @@
 # control of those slices whose file is missing, and no other control.
 # Check that a Criteria: ID of a code gate Act on item must be a criterion ID of analysis.md (Criteria names no
 # criterion), and that CHECK_PLAN_CRITERIA_ITEMS runs the criterion change row check for the items that it names.
+# Check that a Fix check line of an Act on item whose Invariant starts with each or every needs covers: <k> of <n>
+# with k equal to n, at the plan gate and the code gate, that a line in another list form is no line at the code
+# gate, and that a part name inside a word or a backtick span starts no part.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -792,6 +795,62 @@ pass 'form (a) with a file and 3 of 3'
 ctl ' control: logs/c1.log after S2'
 pass 'form (b) with a slice heading and no file yet'
 
+# covers: part. An Act on item whose Invariant starts with each or every needs covers: <k> of <n> with k
+# equal to n in its Fix check line; each part ends at the next part name that starts a word, outside backticks.
+# cvrun <Invariant text> <Fix check line>: item 1 with that Invariant text.
+cvrun() { fixrun "$2" $'1. (warning, x) A fix.\n   '"$1"$' Siblings: S2, S3, grepped x.'; }
+EACH='Invariant: each parameter has a source.'
+cvrun "$EACH" "- 1.1 OK; $NF"
+refuse 'an each Invariant and a line with no covers part' 'needs covers: <k> of <n>'
+refuse 'the refusal names the item key' 'Fix check line for 1.1'
+refuse 'the refusal names the Siblings field' 'Siblings field'
+cvrun "$EACH" "- 1.1 OK; $NF; covers: 6 of 6 parameters"
+pass 'covers: 6 of 6 parameters'
+cvrun "$EACH" "- 1.1 OK; $NF; covers: 5 of 6 parameters"
+refuse 'covers: 5 of 6 parameters, the near input' 'fix each other sibling, or narrow the Invariant'
+cvrun "$EACH" "- 1.1 OK; $NF; covers: 6 of 5 parameters"
+refuse 'covers: 6 of 5 parameters, k over n' 'fix each other sibling, or narrow the Invariant'
+cvrun "$EACH" "- 1.1 OK; $NF; covers: 0 of 0"
+refuse 'covers: 0 of 0, n is not over 0' 'needs covers: <k> of <n>'
+cvrun "$EACH" "- 1.1 OK; $NF; covers: all of them"
+refuse 'covers: with no whole numbers' 'needs covers: <k> of <n>'
+cvrun 'Invariant: Every parameter has a source.' "- 1.1 OK; $NF"
+refuse 'an Invariant that starts with Every' 'needs covers: <k> of <n>'
+cvrun '**Invariant:** each parameter has a source.' "- 1.1 OK; $NF"
+refuse 'a bold Invariant field that starts with each' 'needs covers: <k> of <n>'
+cvrun '- Invariant: each parameter has a source.' "- 1.1 OK; $NF"
+refuse 'a bullet Invariant field that starts with each' 'needs covers: <k> of <n>'
+cvrun 'Invariant: the parameter has a source.' "- 1.1 OK; $NF"
+pass 'an Invariant that starts with the needs no covers part'
+cvrun 'Invariant: everything has a source.' "- 1.1 OK; $NF"
+pass 'an Invariant that starts with everything needs no covers part'
+cvrun "$EACH" "- 1.1 OK; $NF; control: logs/c.log 3 of 3"
+refuse 'a control: part with 3 of 3 is no covers part' 'needs covers: <k> of <n>'
+ROW_AT=2026-12-10T10:00 cvrun "$EACH" "- 1.1 OK; $NF"
+pass 'an each Invariant with no covers part in a run that started before proof_cutoff'
+cvrun "$EACH" "- 1.1 OK; new failure: ; covers: 3 of 3 places"
+refuse 'covers: after an empty new failure part leaves it empty' 'new failure:'
+KB='- 1.1 OK; new failure: none: the text names `covers:` in backticks; covers: 2 of 2'
+cvrun "$EACH" "$KB"
+pass 'a backticked covers: in the new failure part keeps its text, and a covers part follows'
+cvrun "$EACH" '- 1.1 OK; new failure: none: the text names `covers:` in backticks.'
+refuse 'a backticked covers: is no covers part' 'needs covers: <k> of <n>'
+cvrun "$EACH" "- 1.1 OK; new failure: none: the writer recovers: silence fill; covers: 3 of 3"
+pass 'recovers: is text, not a covers: part, so the new failure part keeps its words'
+closed; row 3 'criterion change C1 (plan gate 1 item 1): old a, new b'
+round 1 "$ACT" $'\n## Fix check\n\n- 1.1 OK; new failure: none: no self-control: x; control: logs/c.log exit 1\n'
+mkdir -p "$run/logs"; echo 'FAIL: x' > "$run/logs/c.log"
+pass 'self-control: is text, not a control: part'
+# The real line 1.1 of 2026-12-16-live-deess review-plan-2.md:64, with its control: part before new failure:.
+IFS= read -r -d '' LD <<'LINE'
+- 1.1 Complete: the rule is in the Design summary for both designs, with near inputs in C5 (32 kHz), C8 g (16 and 24 kHz), C11 (22,050 Hz import), and C13 (slider top); round 2 item 2 adds that a de-ess-only track over the limit plays its plain mix, not 0. Breaks no criterion: `off` and bypass keep the base bits (C5), and C10 a already refuses a command corner at or over 0.45 x the rate. Copies: none remain; the grep of "16,000" and "0.45" in the run files finds only the C1 and C10 ranges, which stay true. Grader: no grader counts this rule; the near-input tests are the check. control: logs/s2-red.log after S2; new failure: an import or a device rate change now silences a de-ess with no message; the C11 and C8 g cases pin it, and the FX popover shows the value as it is.
+LINE
+LD="${LD%$'\n'}"
+cvrun "$EACH" "$LD"
+refuse 'a real line of 2026-12-16-live-deess with an each Invariant and no covers part' 'needs covers: <k> of <n>'
+cvrun "$EACH" "$LD; covers: 3 of 3"
+pass 'the same real line with covers: 3 of 3 at its end'
+
 # deferred control of a committed slice: with CHECK_PLAN_COMMITTED (the slice IDs of a phase 4 row that
 # marks slices committed), the control of each Fix check line of those slices, and of no other slice,
 # needs its file. cm_run <files in logs/>: three lines, with controls after S1, S2, and S10.
@@ -1359,6 +1418,39 @@ CHECK_PLAN_FIX_ITEMS=1.1 pass 'FIX_CHECK: a bad line of 1.2, and only 1.1 named'
 fcrun "- 1.1 OK; $NF"$'\n- 1.2 OK; '"$NF"
 pass 'FIX_CHECK: a deferred control with no file'
 CHECK_PLAN_AT_PHASE7=1 refuse 'PHASE7: the same deferred control' 'logs/c1.log'
+# The covers: part and the line form at the code gate. dgrun <Invariant of item 1> <Fix check lines>: a
+# review-diff-1.md with two Act on items, and no plan gate round file. dgcase <name> <mode>: both modes.
+dgrun() {
+  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  printf '## Act on\n\n1. (warning, x) A fix.\n   Invariant: %s Siblings: s. Criteria: none.\n2. (warning, x) Another fix.\n   Invariant: i. Siblings: s. Criteria: none.\n\n## Fix check\n\n%s\n' "$1" "$2" > "$run/review-diff-1.md"
+}
+dgcase() { # <verdict: pass|refuse> <name> [<text>]
+  CHECK_PLAN_FIX_CHECK=1 "$@"
+  CHECK_PLAN_FIX_CHECK= CHECK_PLAN_AT_PHASE7=1 "$1" "PHASE7: ${2#FIX_CHECK: }" "${@:3}"
+}
+dgrun 'each rate has a source.' "- 1.1 OK; $NF"$'\n- 1.2 OK; '"$NF"
+dgcase refuse 'FIX_CHECK: an each Invariant and no covers part' 'needs covers: <k> of <n>'
+CHECK_PLAN_FIX_ITEMS=1.2 pass 'FIX_CHECK: a missing covers part of 1.1, and only 1.2 named'
+dgrun 'each rate has a source.' "- 1.1 OK; $NF; covers: 3 of 3 call sites"$'\n- 1.2 OK; '"$NF"
+dgcase pass 'FIX_CHECK: covers: 3 of 3 call sites'
+dgrun 'each rate has a source.' "- 1.1 OK; $NF; covers: 2 of 3 call sites"$'\n- 1.2 OK; '"$NF"
+dgcase refuse 'FIX_CHECK: covers: 2 of 3 call sites' 'fix each other sibling, or narrow the Invariant'
+for form in '* 1.1 OK' '1.1 OK' '- **1.1** OK'; do
+  dgrun 'i.' "$form; $NF"$'\n- 1.2 OK; '"$NF"
+  dgcase refuse "FIX_CHECK: the line '$form' is no line for 1.1" 'no "- <round>.<item>" line for the Act on item(s) 1.1'
+  CHECK_PLAN_FIX_CHECK=1 CHECK_PLAN_FIX_ITEMS=1.2 pass "FIX_CHECK: the line '$form' of 1.1, and only 1.2 named"
+done
+# The real line 1.1 of 2026-12-15-track-pan review-diff-1.md:64, with control: exit 0 and a note.
+IFS= read -r -d '' TP <<'LINE'
+- 1.1 correct, answers the finding with the asked rule and no other; new failure: `Session.setLayout`, the one layout setter that the app route choice, `track layout`, and `track_layout` share: a pick of the other layout now drops the pan in the same undo step, as asked; the same layout keeps it, and no other caller changes a layout of an existing track (`rg '\.layout = '`: initializers only). control: logs/fix-check-1.log exit 0 (C9: aLayoutChangeGivesTheCenterPan, tracksGetTheCenterPan, importCopiesThePanAndAPasteCopiesNone, aNewEpisodeKeepsTheShowAndClearsTheEpisode, 4 tests).
+LINE
+TP="${TP%$'\n'}"
+dgrun 'each rate has a source.' "$TP"$'\n- 1.2 OK; '"$NF"
+dgcase refuse 'FIX_CHECK: a real line of 2026-12-15-track-pan with an each Invariant and no covers part' 'needs covers: <k> of <n>'
+dgrun 'each rate has a source.' "$TP; covers: 4 of 4"$'\n- 1.2 OK; '"$NF"
+dgcase pass 'FIX_CHECK: the same real line with covers: 4 of 4 at its end'
+dgrun 'each rate has a source.' "- 1.1 OK; new failure: none: the writer recovers: silence fill; covers: 3 of 3"$'\n- 1.2 OK; '"$NF"
+dgcase pass 'FIX_CHECK: recovers: is text at the code gate'
 unset CHECK_PLAN_FIX_CHECK
 fcrun "- 1.1 OK; $NF"
 pass 'the land check with a missing line, no CHECK_PLAN_FIX_CHECK'

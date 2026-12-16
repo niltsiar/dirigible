@@ -270,7 +270,7 @@ Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compress
 2. **One-dial compressor (F36 landing 2).** One dial for each track, after the EQ. An architect run decides first how the compressor state stays the same in playback, export, and a seek.
 3. **Track pan (F150).** A pan control in the track header, in playback, a stereo export, and a stereo stem export. A mono export and a mono stem play each track at the center, so a pan never changes the level of a voice in a mono file (R15). Decision 0085.
 4. **Live de-ess.** De-ess moves from a render to the live track stage, after noise and match. A session with a rendered de-ess still opens and plays. Measure the de-ess latency first.
-5. **Bleed removal (F42).** An offline step removes the remote-guest audio from the local microphone track, with the call track as the reference. A research run and an architect run come first.
+5. **Bleed removal (F42).** An offline step removes the remote-guest audio from the local microphone track, with the call track as the reference. Decision 0087 (proposed). Research: `bleed-removal.md`. The build run runs the two probes of 0087 first.
 6. **Noise gate (F104).** A gate or an expander for each track, with the detector of the compressor.
 
 ## Versions

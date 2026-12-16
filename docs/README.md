@@ -113,6 +113,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0083](decisions/0083-track-eq.md) | Track EQ: RBJ sections, played as a cut impulse response in the track stage | accepted | product |
 | [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | accepted | product |
 | [0085](decisions/0085-track-pan.md) | Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage | accepted | product |
+| [0087](decisions/0087-bleed-removal.md) | Bleed removal: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | proposed | product |
 
 ## Research
 
@@ -165,6 +166,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 ### Levels, repair, and effects
 
 - [Automatic level in reference apps](research/auto-level-reference-apps.md)
+- [Bleed removal: offline echo cancellation of the remote guest in the local mic track (F42)](research/bleed-removal.md)
 - [Gain envelope, track roles, and ducking in reference apps](research/envelope-ducking.md)
 - [Leveler, duck, and manual gain: reference behavior in other editors](research/envelope-ride.md)
 - [Dynamic leveler ("Level Over Time") in reference apps](research/leveler.md)

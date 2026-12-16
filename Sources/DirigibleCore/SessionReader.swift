@@ -88,6 +88,8 @@ extension Session {
             for track in tracks {
                 try addTrack(track.id, name: track.name, layout: track.layout)
                 try setGain(track.gain, track: track.id)
+                let index = try trackIndex(track.id)
+                self.tracks[index].pan = track.pan
                 try setRoute(track.route, track: track.id)
                 try setClips(track.clips, on: track.id)
                 if version <= 8, let clip = self.track(track.id)?.clips.seamlessCrossfade {
@@ -120,6 +122,7 @@ private struct ParsedTrack {
     let id: TrackID
     let name: String
     let gain: Gain
+    let pan: TrackPan
     let layout: ChannelLayout
     let route: Route?
     let clips: [Clip]
@@ -145,6 +148,7 @@ private struct ParsedTrack {
         }
         name = try node.string("name")
         gain = try node.gain("gain")
+        pan = try node.pan(version: version)
         guard let layout = ChannelLayout(rawValue: try node.string("layout")) else {
             throw .invalidValue(element: "track", attribute: "layout")
         }

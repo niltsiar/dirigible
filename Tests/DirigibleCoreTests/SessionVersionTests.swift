@@ -160,10 +160,25 @@ struct SessionVersionTests {
         }
     }
 
+    /// C7 and P3: a session with a track pan writes `panSessionVersion`, the version after the
+    /// compressor, and a build whose newest version is the compressor version refuses the file as newer.
+    @Test func aVersion24BuildRefusesAPanFile() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        let data = try SessionPanFileTests.with(-30, session, tracks: ["t1"]).checkedData()
+        let text = String(decoding: data, as: UTF8.self)
+
+        #expect(panSessionVersion == compressorSessionVersion + 1)
+        #expect(text.contains(#"version="\#(panSessionVersion)""#), "\(text)")
+        #expect(throws: SessionFileError.unsupportedVersion(panSessionVersion)) {
+            try Session(xml: data, newest: compressorSessionVersion)
+        }
+    }
+
     /// From 12 on, `fileVersion` is the largest version of the present features. A
     /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
-    /// link, a track EQ, and a track compressor, alone and together, write the larger constant and
-    /// read back equal.
+    /// link, a track EQ, a track compressor, and a track pan, alone and together, write the larger
+    /// constant and read back equal.
     @Test func fileVersionIsTheMaxOfThePresentFeatures() throws {
         let repaired = try files.renderedBeforeSource(try files.allRepairs())
         var ridden = repaired
@@ -187,6 +202,7 @@ struct SessionVersionTests {
         let voice = TrackEQ.Preset.voice.eq
         let equalized = SessionEQFileTests.with(voice, matchedDrifted, tracks: ["r"])
         let bypassed = try SessionCompressorFileTests.compressor(20, bypassed: true)
+        let compressed = SessionCompressorFileTests.with(bypassed, equalized, tracks: ["r"])
         let cases: [(Session, Int)] = [
             (repaired, 14), (ridden, rideSessionVersion), (followed, followSessionVersion),
             (riddenFollowed, rideSessionVersion), (matched, matchSessionVersion),
@@ -194,7 +210,9 @@ struct SessionVersionTests {
             (SessionEQFileTests.with(voice, followed, tracks: ["f"]), eqSessionVersion),
             (equalized, eqSessionVersion),
             (SessionCompressorFileTests.with(bypassed, followed, tracks: ["f"]), compressorSessionVersion),
-            (SessionCompressorFileTests.with(bypassed, equalized, tracks: ["r"]), compressorSessionVersion),
+            (compressed, compressorSessionVersion),
+            (try SessionPanFileTests.with(-1, followed, tracks: ["f"]), panSessionVersion),
+            (try SessionPanFileTests.with(100, compressed, tracks: ["r"]), panSessionVersion),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),
@@ -208,6 +226,6 @@ struct SessionVersionTests {
         #expect(driftSessionVersion > matchSessionVersion && presetSessionVersion > driftSessionVersion)
         #expect(binSessionVersion > presetSessionVersion && archiveSessionVersion > binSessionVersion)
         #expect(eqSessionVersion > archiveSessionVersion && compressorSessionVersion > eqSessionVersion)
-        #expect(sessionVersion == compressorSessionVersion)
+        #expect(panSessionVersion > compressorSessionVersion && sessionVersion == panSessionVersion)
     }
 }

@@ -121,8 +121,10 @@ extension Session {
         let trackList = element("tracks")
         for track in tracks {
             let node = element(
-                "track", ("id", track.id.rawValue), ("name", track.name), ("gain", text(track.gain.dB)),
-                ("layout", track.layout.rawValue))
+                "track", ("id", track.id.rawValue), ("name", track.name), ("gain", text(track.gain.dB)))
+            // The center writes no pan, so a track at the center keeps its old text (0085 D7).
+            if track.pan != .center { add(("pan", String(track.pan.position)), to: node) }
+            add(("layout", track.layout.rawValue), to: node)
             // A flag is written only when on, so a track with none keeps its old text (0039).
             if track.isMuted { add(("muted", "true"), to: node) }
             if track.isSoloed { add(("soloed", "true"), to: node) }

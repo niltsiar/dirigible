@@ -277,7 +277,8 @@ public struct Session: Hashable, Sendable {
     }
 
     /// The `session.xml` version that holds this session (decision 0024 P6): from 12 on, the largest
-    /// version of the present features: `compressorSessionVersion` with a track compressor that is not
+    /// version of the present features: `panSessionVersion` with a track pan that is not the center
+    /// (decision 0085 D7), `compressorSessionVersion` with a track compressor that is not
     /// `off` (decision 0084 D6), `eqSessionVersion` with a track EQ that is not flat (decision
     /// 0083 D6), `archiveSessionVersion` while the session is archived (decision 0072, State as 0083
     /// amends it), `binSessionVersion` with a bin (F22), `presetSessionVersion`
@@ -295,6 +296,7 @@ public struct Session: Hashable, Sendable {
     /// else 1.
     public var fileVersion: Int {
         let features: [Int?] = [
+            tracks.contains { $0.pan != .center } ? panSessionVersion : nil,
             tracks.contains { $0.compressor != .off } ? compressorSessionVersion : nil,
             tracks.contains { $0.eq != .flat } ? eqSessionVersion : nil,
             archive == nil ? nil : archiveSessionVersion,

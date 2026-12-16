@@ -51,7 +51,7 @@ package let artworkFolderName = "Artwork"
 package func temporaryArtwork(of name: ArtworkName) -> String { ".\(name.name).tmp" }
 /// The newest `session.xml` version that this build reads (decision 0024). A save writes
 /// `Session.fileVersion`.
-package let sessionVersion = compressorSessionVersion
+package let sessionVersion = panSessionVersion
 /// The `session.xml` version of a pre-roll `<recording>` (decision 0070 **Format**): the next free
 /// number on main at the land.
 package let preRollSessionVersion = 15
@@ -80,6 +80,9 @@ package let eqSessionVersion = 23
 /// The `session.xml` version of a track compressor (`<compressor>` in `<track>`, decision 0084 D6): the
 /// next free number on main at the land.
 package let compressorSessionVersion = 24
+/// The `session.xml` version of a track pan (`pan` on `<track>`, decision 0085 D7): the next free number
+/// on main at the land. The law of D2 defines its pan value, so a law change needs a new version.
+package let panSessionVersion = 25
 
 extension Session {
     /// Writes `session.xml` in the package, and makes the package and its `Clips/` folder if

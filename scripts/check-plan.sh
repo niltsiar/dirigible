@@ -416,7 +416,7 @@ fix_lines() {
         function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
         # mask(s): s with each backtick span turned into # characters: a part name in backticks is text.
         function mask(s,  t) {
-            while (match(s, /`[^`]*`/)) { t = substr(s, RSTART, RLENGTH); gsub(/./, "#", t); s =substr(s, 1, RSTART - 1) t substr(s, RSTART + RLENGTH) }
+            while (match(s, /`[^`]*`/)) { t = substr(s, RSTART, RLENGTH); gsub(/./, "#", t); s = substr(s, 1, RSTART - 1) t substr(s, RSTART + RLENGTH) }
             return s
         }
         # pfind(line, name, from): the position at or after from of the part name (or of any part name when name is
@@ -1600,7 +1600,7 @@ for review in "$run"/review-*.md; do
             n = split(text, lines, "\n")
             for (i = 1; i <= n; i++) {
                 m = lines[i]
-                while (match(m, /`[^`]*`/)) { t = substr(m, RSTART, RLENGTH); gsub(/./, "#", t); m =substr(m, 1, RSTART - 1) t substr(m, RSTART + RLENGTH) }
+                while (match(m, /`[^`]*`/)) { t = substr(m, RSTART, RLENGTH); gsub(/./, "#", t); m = substr(m, 1, RSTART - 1) t substr(m, RSTART + RLENGTH) }
                 if (!match(m, "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:")) continue
                 has = 1
                 rest = substr(lines[i], RSTART + RLENGTH)

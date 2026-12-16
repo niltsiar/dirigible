@@ -470,6 +470,7 @@ fix_lines() {
         # rev(line): the form of the revert part: "a" for "<logs/ or probes/ path> exit <n>" with n over 0, or
         # "<path> FAIL"; "b" for "<path> after <slice ID of plan.md>"; else "". After the form, the part may go on with
         # a note in parentheses or a comma and more text. Sets rpath, rres (exit <n> or FAIL), and rslice.
+        function tailok(tl) { return tl == "" || tl ~ /^[[:space:]]*[(,]/ }
         function rev(line,  t, r, n, tl) {
             rpath = rres = rslice = ""
             t = part(line, "revert", 1)
@@ -480,13 +481,13 @@ fix_lines() {
             if (rpath !~ /^(logs|probes)\/[^[:space:]]+$/ || rpath ~ /(^|\/)\.\.(\/|$)/) return ""
             if (match(r, /^exit[[:space:]]+[0-9]+/)) {
                 n = substr(r, 1, RLENGTH); tl = substr(r, RLENGTH + 1); gsub(/[^0-9]/, "", n); n += 0
-                if (n > 0 && (tl == "" || tl ~ /^[[:space:]]*[(,]/)) { rres = "exit " n; return "a" }
+                if (n > 0 && tailok(tl)) { rres = "exit " n; return "a" }
             } else if (match(r, /^FAIL/)) {
                 tl = substr(r, RLENGTH + 1)
-                if (tl == "" || tl ~ /^[[:space:]]*[(,]/) { rres = "FAIL"; return "a" }
+                if (tailok(tl)) { rres = "FAIL"; return "a" }
             } else if (match(r, /^after[[:space:]]+[^[:space:],(]+/)) {
                 n = substr(r, 1, RLENGTH); tl = substr(r, RLENGTH + 1); sub(/^after[[:space:]]+/, "", n)
-                if ((n in slice) && (tl == "" || tl ~ /^[[:space:]]*[(,]/)) { rslice = n; return "b" }
+                if ((n in slice) && tailok(tl)) { rslice = n; return "b" }
             }
             return ""
         }
@@ -550,8 +551,6 @@ fix_lines() {
             return ""
         }
         function exists(path,  r) { r = (getline junk < (run "/" path)); close(run "/" path); return r >= 0 }
-        # startkey(k, name): a start that names item k of a round (key <r>.<n>) is checked against seen[] in the lines mode.
-        function startkey(k, name) { skey[++nskey] = k; sname[nskey] = name }
         # flush_item: a Plan gate changes item with a Criteria ID names the gate item that its start gives: Act on <n>,
         # Gate <r> item <n>, or Plan gate <r> item <n> (key <r>.<n> in need), or Fold <r>.<k> (key "Fold <r>.<k>" in fneed).
         # From proof_cutoff, the lines mode refuses any other start.
@@ -562,9 +561,11 @@ fix_lines() {
             v = ptext; sub(/.*Criteria[*]*:/, "", v); sub(/\n.*/, "", v)
             if (!match(v, /[A-Z]+[0-9]+[a-z]*/)) return
             o = ptext; sub(/^(- |[0-9]+\. )[*[:space:]]*/, "", o); s = tolower(o)
-            if (match(s, /^act on [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = pround "." (w[3] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
-            else if (match(s, /^gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[2] + 0) "." (w[4] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
-            else if (match(s, /^plan gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[3] + 0) "." (w[5] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
+            k = ""
+            if (match(s, /^act on [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = pround "." (w[3] + 0) }
+            else if (match(s, /^gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[2] + 0) "." (w[4] + 0) }
+            else if (match(s, /^plan gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[3] + 0) "." (w[5] + 0) }
+            if (k != "") { need[k] = 1; skey[++nskey] = k; sname[nskey] = substr(o, RSTART, RLENGTH) }
             else if (proof && match(s, /^fold [0-9]+\.[0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, /[ .]/); fneed["Fold " (w[2] + 0) "." (w[3] + 0)] = 1 }
             else if (proof && mode == "lines") {
                 split(o, w, /[[:space:]]+/)
@@ -1476,7 +1477,7 @@ else
         fi
         # Round files are review-plan-<n>.md: a per-lens file such as review-plan-1-premortem.md is none.
         # Cutoff 2026-10-24T10:09, the commit that added the fix check rule: a run that started earlier needs none.
-        last=0 acts=0 last_file=""
+        last=0 acts=0
         for file in "$run"/review-plan-*.md; do
             [[ "${file##*/}" =~ ^review-plan-([0-9]+)\.md$ ]] || continue
             n=$((10#${BASH_REMATCH[1]}))
@@ -1486,11 +1487,9 @@ else
         if ((acts)) && [[ -z "$start" || ! "$start" < 2026-10-24T10:09 ]] && ! grep -q '^## Fix check' "$last_file"; then
             say "${last_file##*/} has no ## Fix check, and a round file has a numbered Act on item; run the fix check after the last round (lead-judgment.md, Fix check) and write its result under ## Fix check"
         fi
-        if ((acts)) && [[ -z "$start" || ! "$start" < "$fixline_cutoff" ]] && grep -q '^## Fix check' "$last_file"; then
-            fix_lines plan lines
-            [[ -z "${CHECK_PLAN_COMMITTED:-}" ]] || fix_lines plan committed
-        elif ((last)) && [[ -z "$start" || ! "$start" < "$proof_cutoff" ]]; then
-            # No Act on item, or no Fix check in the last round file: a Plan gate changes item can still need a line.
+        # From proof_cutoff, a Plan gate changes item needs a line even with no Act on item or no Fix check.
+        if { ((acts)) && [[ -z "$start" || ! "$start" < "$fixline_cutoff" ]] && grep -q '^## Fix check' "$last_file"; } \
+            || { ((last)) && [[ -z "$start" || ! "$start" < "$proof_cutoff" ]]; }; then
             fix_lines plan lines
             [[ -z "${CHECK_PLAN_COMMITTED:-}" ]] || fix_lines plan committed
         fi

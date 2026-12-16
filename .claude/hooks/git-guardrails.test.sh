@@ -2681,29 +2681,31 @@ rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-r
   '(tdd SKILL.md, step 4)'
 rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=301 > $rl_run/logs/s5-red.log 2>&1" \
   'writes a red log (s5-red.log) with a test call that has a WAIT_LIMIT out of 1 to 300: make test-filter FILTER=a WAIT_LIMIT=301. Put'
-# A 10 KB command costs the rule under 0.2 s: the best of 3 hook times with a red log write, less the
-# best of 3 with a green log, which the rule skips.
+# A 10 KB command costs the rule under 4 python3 starts: it starts 2 (mask_quoted_data keep and the
+# lexer), and its linear work gets 2 more. Each of 5 rounds times the hook with a red log write, the hook
+# with a green log (the rule skips it), and a python3 start, in turn, so a slow machine slows all three.
 rl_words="$(printf 'a %.0s' $(seq 5000))"
 rl_ms="$(python3 -I - "$hook" "echo $rl_words; $rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1" <<'EOF'
 import json, subprocess, sys, time
 
 
-def best(cmd):
+def took(argv, cmd):
     data = json.dumps({"tool_input": {"command": cmd}}).encode()
-    times = []
-    for _ in range(3):
-        start = time.monotonic()
-        subprocess.run([sys.argv[1]], input=data, capture_output=True)
-        times.append(time.monotonic() - start)
-    return min(times)
+    start = time.monotonic()
+    subprocess.run(argv, input=data, capture_output=True)
+    return time.monotonic() - start
 
 
 red = sys.argv[2]
-print(round((best(red) - best(red.replace("s5-red.log", "s5-green.log"))) * 1000))
+forms = (([sys.argv[1]], red), ([sys.argv[1]], red.replace("s5-red.log", "s5-green.log")),
+         (["python3", "-I", "-c", "import re, sys; sys.stdin.read()"], red))
+red, green, start = (min(t) for t in zip(*([took(*f) for f in forms] for _ in range(5))))
+print(round((red - green) * 1000), round(start * 1000))
 EOF
 )"
-[[ "$rl_ms" =~ ^-?[0-9]+$ ]] && ((rl_ms < 200)) ||
-  { echo "FAIL: the red-step rule adds '$rl_ms' ms to a 10 KB command (limit 200 ms)"; failures=$((failures + 1)); }
+read -r rl_rule rl_start <<< "$rl_ms"
+[[ "$rl_rule" =~ ^-?[0-9]+$ && "$rl_start" =~ ^[0-9]+$ ]] && ((rl_rule < 4 * rl_start)) ||
+  { echo "FAIL: the red-step rule adds '$rl_rule' ms to a 10 KB command (limit 4 python3 starts of '$rl_start' ms)"; failures=$((failures + 1)); }
 fi # red-limit
 
 # Real allowed commands (TDD-002). Each line of allowed-commands.txt is "<mode><TAB><command>", or a

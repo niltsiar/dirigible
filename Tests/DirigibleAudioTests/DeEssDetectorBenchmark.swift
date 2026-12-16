@@ -44,8 +44,10 @@ struct DeEssDetectorBenchmark {
             detector.run(left, right, count: Self.piece, gains: gains)
         }
         let (p50, p99) = (times[times.count / 2], times[times.count * 99 / 100])
-        print("bench report: de-ess of 8 stereo tracks, 512 frames: p50 \(p50), p99 \(p99)")
-        print("DeEssDetectorBenchmark push: mallocs \(mallocs), CPU \(ListenPushBenchmark.cpu)")
+        let mean = times.reduce(.zero, +) / times.count
+        print("bench report: de-ess of 8 stereo tracks, 512 frames: mean \(mean), p99 \(p99), max \(times.last!)")
+        let microseconds = p50 / .microseconds(1)
+        print("DeEssDetectorBenchmark push: p50 \(microseconds) us, mallocs \(mallocs), CPU \(ListenPushBenchmark.cpu)")
         Self.expectNoAllocation(mallocs, "the push")
         expectWithinBudget(p99, Self.pushBudget, "C2 e: the push p99 is \(p99)")
     }

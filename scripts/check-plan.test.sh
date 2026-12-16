@@ -841,6 +841,10 @@ cvrun "$EACH" '- 1.1 OK; new failure: none: the text names `covers:` in backtick
 refuse 'a backticked covers: is no covers part' 'needs covers: <k> of <n>'
 cvrun "$EACH" "- 1.1 OK; new failure: none: the writer recovers: silence fill; covers: 3 of 3"
 pass 'recovers: is text, not a covers: part, so the new failure part keeps its words'
+cvrun "$EACH" '- 1.1 OK; new failure: ñandú é `ü` and `ö` x; covers: 3 of 3'
+pass 'multibyte characters before and inside backtick spans keep the covers part'
+cvrun "$EACH" '- 1.1 OK; new failure: ñandú é `ü` and `ö` x; covers: 2 of 3'
+refuse 'the same line with covers: 2 of 3 is a near input' 'fix each other sibling, or narrow the Invariant'
 closed; row 3 'criterion change C1 (plan gate 1 item 1): old a, new b'
 round 1 "$ACT" $'\n## Fix check\n\n- 1.1 OK; new failure: none: no self-control: x; control: logs/c.log exit 1\n'
 mkdir -p "$run/logs"; echo 'FAIL: x' > "$run/logs/c.log"
@@ -1501,6 +1505,8 @@ refuse 'Criteria names no criterion: S2 outside the parentheses' 'Act on item 1 
 MENTION='   The rule scans the whole `Criteria:` field, so a note in it ("C1 (the S2 grader count moves)") is refused.'
 cidrun "$MENTION"$'\n   Criteria: C1'
 pass 'Criteria names no criterion: a backticked mention before the field'
+cidrun $'   Note `éééééééééééééé S2` Criteria: C1'
+pass 'Criteria names no criterion: multibyte characters in a backticked span before the field'
 CHECK_PLAN_CRITERIA_ITEMS=1.1 refuse 'Criteria names no criterion: the field after a backticked mention reads C1' 'Act on item 1 has Criteria: C1, and no criterion change row for C1'
 cidrun $'   The `Criteria:` field of C1 is wrong.\n   Criteria: V1'
 refuse 'Criteria names no criterion: the field after a mention that names C1 reads V1' "$NOCRIT"

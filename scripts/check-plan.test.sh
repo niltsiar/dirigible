@@ -1006,7 +1006,7 @@ twoloop ' control: logs/c4.log exit 0'
 pass 'the same folder with a control on the 2.1 line'
 
 # Fold <r>.<k>. A Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round
-# (Act on <n>, Gate <r> item <n>, Plan gate <r> item <n>), or with Fold <r>.<k> for a folded nit, and the line
+# (Act on <n>, Gate <r> item <n>, Plan gate <r> item <n>), or with Fold <r>.<k> for a folded item, and the line
 # - Fold <r>.<k> of the Fix check has the parts of a control line.
 # fold_item <round 1 Act on text> <Fix check lines, or - for no Fix check> <criterion ID> <Plan gate changes text>.
 fold_item() {

@@ -648,7 +648,7 @@ fix_lines() {
             if (mode == "lines" && proof) {
                 for (i = 1; i <= nskey; i++) if (!(skey[i] in seen)) {
                     split(skey[i], w, ".")
-                    print "plan.md: the Plan gate changes item " sname[i] " names " skey[i] ", and review-plan-" w[1] ".md has no Act on item " w[2] "; name a real item, or start Fold <r>.<k> for a nit"
+                    print "plan.md: the Plan gate changes item " sname[i] " names " skey[i] ", and review-plan-" w[1] ".md has no Act on item " w[2] "; name a real item, or start Fold <r>.<k> for a folded item (lead-judgment.md, Fix check)"
                 }
                 for (i = 1; i <= nrkey; i++) if (!(rkey[i] in seen) && !(rkey[i] in rkgone)) {
                     split(rkey[i], w, ".")

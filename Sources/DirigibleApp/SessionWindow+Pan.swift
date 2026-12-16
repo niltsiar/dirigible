@@ -44,4 +44,10 @@ extension SessionWindow {
         guard let session = studio?.session else { return [] }
         return headerMenuTracks(track).filter { session.track($0).map { $0.pan != .center } == true }
     }
+
+    /// The title of the center item of the header menu of `track`: the word of the row layout, as
+    /// the dial label.
+    func centerPanTitle(_ track: TrackID) -> L10n {
+        studio?.session.track(track)?.layout == .stereo ? .menuTrackCenterBalance : .menuTrackCenterPan
+    }
 }

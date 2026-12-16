@@ -869,7 +869,7 @@ Each track has a pan: it moves the track to the left or to the right of the ster
 - The pan is a whole number from L 100 (left) to R 100 (right). The text is "L 30", "C", or "R 30". Hold the pointer on the knob to read it. The tooltip is "Pan: L 30. Double-click or Option-click to center." for a mono track, and "Balance: L 30. ..." for a stereo track.
 - A mono track pans with constant power: its loudness in a stereo file stays the same at each pan. At a hard pan, the track plays on one side only, 3 dB louder on that side. A stereo track gets a balance: the pan lowers the opposite side, and the track gets quieter as you move to a side. So when an empty track changes from mono to stereo, or from stereo to mono (for example, when you choose an input of the other layout), its pan goes back to the center.
 - Drag the knob up to move the pan toward R, and down to move it toward L. While you drag, a small label above the knob shows the value, and you hear the new pan in play and in the record monitor. The change is one step of **Edit > Undo** when you release the mouse button.
-- Double-click or Option-click the knob to set the center. Or Control-click the header and choose **Center Pan**: see [Commands in the track header menu](#commands-in-the-track-header-menu). Each of them is one step of **Edit > Undo**.
+- Double-click or Option-click the knob to set the center. Or Control-click the header and choose **Center Pan** (**Center Balance** on a stereo track): see [Commands in the track header menu](#commands-in-the-track-header-menu). Each of them is one step of **Edit > Undo**.
 - VoiceOver reads the knob as "Pan" and the track name for a mono track, and "Balance" and the track name for a stereo track, with the value "Left 30", "Center", or "Right 30".
 - A mono export and a mono stem play each track at the center, then fold the mix to one channel. So the pan never changes the level of a voice in a mono file. A stereo export and a stereo stem have the pan. **Tools > Find Silences...** and **Tools > Duck Music Under Speech...** hear the tracks at the center, so a pan does not change their result.
 - In Terminal, `dirigible track pan <package> <track> --position <n>` sets the pan of a track, a whole number from -100 (left) to 100 (right). 0 is the center, the pan of a new track. `dirigible info` shows a `pan L 30` line under each track that is not at the center, and `dirigible info --json` gives `pan` on each track. A value outside -100 to 100, or no `--position`, exits 64. An unknown track exits 1 and changes nothing. The tool `track_pan` takes `track` and `position`, and a call is one step of **Edit > Undo**.
@@ -1656,11 +1656,12 @@ The **Track** menu (**Pista**).
 
 ### Commands in the track header menu
 
-This command is an item of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks.
+These commands are items of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** (on a mono track) or **Center Balance** (on a stereo track) shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks.
 
 | Command | Spanish name | Key |
 |---|---|---|
 | **Center Pan** | **Centrar panorámica** | None |
+| **Center Balance** | **Centrar balance** | None |
 
 ### Record
 

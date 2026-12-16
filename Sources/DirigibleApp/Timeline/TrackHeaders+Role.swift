@@ -97,7 +97,8 @@ struct HeaderMenu: View {
         Menu(L10n.menuTrackMatch.key) { MatchItems(model: model, headerRow: track) }
         let offCenter = model.centerPanTracks(track)
         if !offCenter.isEmpty {
-            Button(L10n.menuTrackCenterPan.key) { model.setPan(.center, tracks: offCenter) }.disabled(!model.canMix)
+            Button(model.centerPanTitle(track).key) { model.setPan(.center, tracks: offCenter) }
+                .disabled(!model.canMix)
         }
         Divider()
         Button(L10n.menuToolsTranscribe.key) { model.transcribeTrack(track) }.disabled(!model.canTranscribe)

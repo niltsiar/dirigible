@@ -43,6 +43,8 @@
 # Fold <r>.<k>, that a criterion change row names a real item, and that a Fold item has its Fix check line with the control parts.
 # Check that a correcting row clears a wrong key of a criterion change row only for the rows before it, and that the real
 # item that it names gets the control part that a criterion change row gives.
+# Check that each awk program reads bytes: a multibyte character right before a part name or a Criteria ID gives the same
+# verdict in a UTF-8 locale as in the C locale.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -848,6 +850,12 @@ cvrun "$EACH" '- 1.1 OK; new failure: ñandú é `ü` and `ö` x; covers: 3 of 3
 pass 'multibyte characters before and inside backtick spans keep the covers part'
 cvrun "$EACH" '- 1.1 OK; new failure: ñandú é `ü` and `ö` x; covers: 2 of 3'
 refuse 'the same line with covers: 2 of 3 is a near input' 'fix each other sibling, or narrow the Invariant'
+# A multibyte character right before a part name: a byte-wise substr then reads half a character, and an awk in a UTF-8
+# locale stops with "towc: multibyte conversion failure" and no verdict. The call sets the locale, so the case holds in any shell.
+cvrun "$EACH" $'- 1.1 OK; new failure: x\xe2\x80\x94covers: 2 of 3'
+LC_ALL=en_US.UTF-8 refuse 'a multibyte character before covers: 2 of 3 is refused in a UTF-8 locale' 'fix each other sibling, or narrow the Invariant'
+cvrun "$EACH" $'- 1.1 OK; new failure: x\xe2\x80\x94covers: 3 of 3'
+LC_ALL=en_US.UTF-8 pass 'a multibyte character before covers: 3 of 3 passes in a UTF-8 locale'
 closed; row 3 'criterion change C1 (plan gate 1 item 1): old a, new b'
 round 1 "$ACT" $'\n## Fix check\n\n- 1.1 OK; new failure: none: no self-control: x; control: logs/c.log exit 1\n'
 mkdir -p "$run/logs"; echo 'FAIL: x' > "$run/logs/c.log"
@@ -1535,6 +1543,8 @@ cidrun "$MENTION"$'\n   Criteria: C1'
 pass 'Criteria names no criterion: a backticked mention before the field'
 cidrun $'   Note `éééééééééééééé S2` Criteria: C1'
 pass 'Criteria names no criterion: multibyte characters in a backticked span before the field'
+cidrun $'   Criteria: C1\xe2\x80\x94note, V99'
+LC_ALL=en_US.UTF-8 refuse 'Criteria names no criterion: a multibyte character before V99 in the field, in a UTF-8 locale' 'Act on item 1 has Criteria: V99, which is no criterion ID'
 CHECK_PLAN_CRITERIA_ITEMS=1.1 refuse 'Criteria names no criterion: the field after a backticked mention reads C1' 'Act on item 1 has Criteria: C1, and no criterion change row for C1'
 cidrun $'   The `Criteria:` field of C1 is wrong.\n   Criteria: V1'
 refuse 'Criteria names no criterion: the field after a mention that names C1 reads V1' "$NOCRIT"

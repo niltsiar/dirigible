@@ -194,6 +194,9 @@ set -euo pipefail
 run="${1%/}"
 fail=0
 say() { echo "check-plan: $1" >&2; fail=1; }
+# Each awk program reads bytes: length, substr, match, and gsub then count one unit, and an awk in a UTF-8 locale
+# cannot stop on half a character ("towc: multibyte conversion failure"), which a process substitution hides.
+awk() { LC_ALL=C command awk "$@"; }
 
 # Local time at which the rule for the Fix check line parts was written, before its commit (YYYY-MM-DDTHH:MM,
 # as decisions.tsv writes it): a run whose first row is older needs none of them.
@@ -411,10 +414,9 @@ fix_lines() {
     ((last)) || return 0
     while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" -v proof="$proof" '
         function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
-        # mask(s): s with each backtick span turned into # characters: a part name in backticks is text. The mask has the
-        # length of the span in the unit of substr and match: gsub(/./) counts characters where awk 20200816 counts bytes.
+        # mask(s): s with each backtick span turned into # characters: a part name in backticks is text.
         function mask(s,  t) {
-            while (match(s, /`[^`]*`/)) { t = substr(s, RSTART, RLENGTH); t = sprintf("%" length(t) "s", ""); gsub(/ /, "#", t); s = substr(s, 1, RSTART - 1) t substr(s, RSTART + RLENGTH) }
+            while (match(s, /`[^`]*`/)) { t = substr(s, RSTART, RLENGTH); gsub(/./, "#", t); s =substr(s, 1, RSTART - 1) t substr(s, RSTART + RLENGTH) }
             return s
         }
         # pfind(line, name, from): the position at or after from of the part name (or of any part name when name is
@@ -1597,7 +1599,7 @@ for review in "$run"/review-*.md; do
             n = split(text, lines, "\n")
             for (i = 1; i <= n; i++) {
                 m = lines[i]
-                while (match(m, /`[^`]*`/)) { t = substr(m, RSTART, RLENGTH); t = sprintf("%" length(t) "s", ""); gsub(/ /, "#", t); m = substr(m, 1, RSTART - 1) t substr(m, RSTART + RLENGTH) }
+                while (match(m, /`[^`]*`/)) { t = substr(m, RSTART, RLENGTH); gsub(/./, "#", t); m =substr(m, 1, RSTART - 1) t substr(m, RSTART + RLENGTH) }
                 if (!match(m, "Criteria[*[:space:]]*(\\([^)]*\\))?[*[:space:]]*:")) continue
                 has = 1
                 rest = substr(lines[i], RSTART + RLENGTH)

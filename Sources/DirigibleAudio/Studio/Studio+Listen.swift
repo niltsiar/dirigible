@@ -61,10 +61,10 @@ extension Studio {
 
     /// The device tracks of the request, by device UID, each at its track gain when `session`
     /// hears it (`Session.heardTracks(in:)`), else at 0. A gain over the fader top plays at the
-    /// fader top (`Gain.levelLimit`). A track with a match that is not bypassed plays the band
-    /// gains of its match at its amount. A track with an EQ that is not flat and not bypassed
-    /// plays its EQ. A track with a compressor that is not off and not bypassed plays its
-    /// compressor.
+    /// fader top (`Gain.levelLimit`), and each side plays that gain times its pan factor (decision
+    /// 0085 D6). A track with a match that is not bypassed plays the band gains of its match at
+    /// its amount. A track with an EQ that is not flat and not bypassed plays its EQ. A track with
+    /// a compressor that is not off and not bypassed plays its compressor.
     private func listenPlan(in session: Session) -> [String: [ListenTrack]] {
         let heard = Set(session.heardTracks(in: Set(listenRequest)).map(\.id))
         var plan: [String: [ListenTrack]] = [:]
@@ -75,7 +75,9 @@ extension Studio {
             let eq = track.eq.plays ? track.eq : nil
             let compressor = track.compressor.playedAmount
             plan[uid, default: []].append(
-                ListenTrack(id: id, channels: channels, gain: gain, match: match, eq: eq, compressor: compressor))
+                ListenTrack(
+                    id: id, channels: channels, gain: gain, pan: track.panFactors, match: match, eq: eq,
+                    compressor: compressor))
         }
         return plan
     }

@@ -1,19 +1,21 @@
 import Atomics
 
 /// One entry of a mix slot (decision 0044): the device channels, 0 to 63, that a track plays left
-/// and right, its target gain, the generation of its track at this index, and the slots of its
-/// coefficients that hold a section (`ListenEQ`), and its detector parameters (decision 0084 D5),
-/// with the box and hold lengths of their design. Mask 0 with no compressor plays dry. Generation 0
-/// is a free entry.
+/// and right, the target gain of each side (decision 0085 D6), the generation of its track at this
+/// index, and the slots of its coefficients that hold a section (`ListenEQ`), and its detector
+/// parameters (decision 0084 D5), with the box and hold lengths of their design. Mask 0 with no
+/// compressor plays dry. Generation 0 is a free entry.
 struct ListenMixEntry {
     var left: Int32
     var right: Int32
-    var gain: Float
+    var leftGain: Float
+    var rightGain: Float
     var generation: UInt32
     var mask: UInt32
     var compressor: CompressorDetector.Parameters?
 
-    static let free = ListenMixEntry(left: 0, right: 0, gain: 0, generation: 0, mask: 0, compressor: nil)
+    static let free = ListenMixEntry(
+        left: 0, right: 0, leftGain: 0, rightGain: 0, generation: 0, mask: 0, compressor: nil)
 }
 
 /// The push side of the mix of one listen ring (decision 0044): the front slot, its coefficients,

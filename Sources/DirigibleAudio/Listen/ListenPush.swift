@@ -34,18 +34,22 @@ struct ListenRamp {
     }
 }
 
-/// The push state of one mix entry index: the gain ramp, the wet ramp, the generation of the track
-/// that the state belongs to, the mask of the slots that the push plays, the detector parameters
-/// that it plays, and the detector state with the next frame of its box ring. Each detector start
-/// sets the state. Only the push reads or writes it.
+/// The push state of one mix entry index: the gain ramp of each side, the wet ramp, the generation
+/// of the track that the state belongs to, the mask of the slots that the push plays, the detector
+/// parameters that it plays, and the detector state with the next frame of its box ring. Each
+/// detector start sets the state. Only the push reads or writes it.
 struct ListenPushEntry {
-    var gain = ListenRamp()
+    var leftGain = ListenRamp()
+    var rightGain = ListenRamp()
     var wet = ListenRamp()
     var generation: UInt32 = 0
     var mask: UInt32 = 0
     var compressor: CompressorDetector.Parameters?
     var detector = CompressorDetector.State(phase: 0, previousGain: 0, gain: 0)
     var slot = 0
+
+    /// Moves the gain ramp of each side one frame and gives the applied gain of each side.
+    @inline(__always) mutating func nextGains() -> (left: Float, right: Float) { (leftGain.next(), rightGain.next()) }
 }
 
 /// One device channel of the buffer list of a push: its first sample and the distance between its
@@ -59,18 +63,20 @@ struct ListenSource {
 // of the detector only.
 
 extension ListenRing {
-    /// Adds each track of the mix to the left and the right sum at its gain, then clips each frame
-    /// of the sum to [-1, 1] (decision 0044). A track with a wet over 0 plays its input through
-    /// the sections of its match and its EQ, crossfaded with the dry input by the wet. A new
-    /// generation at an index starts at a gain of 0, a wet of 0, and a section state of 0. The push
-    /// plays its own copy of the coefficients of each track, and the mask of that copy. A new mask
-    /// of the entry ramps the wet to 0 with the old mask and copy (decision 0083 D5). The first push
-    /// that starts at a wet of 0 sets the state to 0, takes the new mask and its coefficients, and
-    /// ramps the wet to 1, or keeps it at 0 for mask 0. With the same mask, each push takes the new
-    /// coefficients and keeps the state. While the wet and its target are 0, the push skips the
-    /// sections and sets their state to 0. The sections run also at a gain of 0, so an unmute has
-    /// no cold start. A compressor runs on the output of the sections, before the wet crossfade and
-    /// the gain (decision 0084 D5). A compressor that enters or leaves, and new box and hold lengths,
+    /// Adds each track of the mix to the left and the right sum at the gain of that side, then clips
+    /// each frame of the sum to [-1, 1] (decisions 0044 and 0085 D6). Each side ramps and multiplies
+    /// by its own gain, never by a ratio of the other side. A track with a wet over 0 plays its
+    /// input through the sections of its match and its EQ, crossfaded with the dry input by the
+    /// wet. A new generation at an index starts at gains of 0, a wet of 0, and a section state of
+    /// 0. The push plays its own copy of the coefficients of each track, and the mask of that copy.
+    /// A new mask of the entry ramps the wet to 0 with the old mask and copy (decision 0083 D5).
+    /// The first push that starts at a wet of 0 sets the state to 0, takes the new mask and its
+    /// coefficients, and ramps the wet to 1, or keeps it at 0 for mask 0. With the same mask, each
+    /// push takes the new coefficients and keeps the state. While the wet and its target are 0, the
+    /// push skips the sections and sets their state to 0. The sections run also at a gain of 0, so
+    /// an unmute has no cold start. A compressor runs on the output of the sections, before the wet
+    /// crossfade and the side gains, so its detector hears the track before the pan (decision 0084
+    /// D5, 0085 D6). A compressor that enters or leaves, and new box and hold lengths,
     /// are a stage change as a new mask is, and the detector starts from zero state; new parameters
     /// with the same lengths play from the next push with the detector state kept. The push reads
     /// the input buffer list and never writes it, because the take writer IOProc copies the same
@@ -115,7 +121,8 @@ extension ListenRing {
                 track.pointee = ListenPushEntry(generation: entry.generation)
                 state.update(repeating: 0, count: ListenEQ.stateCount)
             }
-            track.pointee.gain.aim(at: entry.gain, frames: ramp)
+            track.pointee.leftGain.aim(at: entry.leftGain, frames: ramp)
+            track.pointee.rightGain.aim(at: entry.rightGain, frames: ramp)
             let played = reader.pointee.played + index * ListenMix.cascadeValues
             let detector = reader.pointee.detectors[index]
             let stageChange =
@@ -170,22 +177,24 @@ extension ListenRing {
         let rightSum: UnsafeMutablePointer<Float>
         let head: Int
 
-        @inline(__always) func add(frame: Int, gain: Float) {
+        @inline(__always) func add(frame: Int, gains: (left: Float, right: Float)) {
             let index = (head + frame) & (ListenRing.capacity - 1)
-            if let samples = left.samples { leftSum[index] += gain * samples[frame * left.stride] }
-            if let samples = right.samples { rightSum[index] += gain * samples[frame * right.stride] }
+            if let samples = left.samples { leftSum[index] += gains.left * samples[frame * left.stride] }
+            if let samples = right.samples { rightSum[index] += gains.right * samples[frame * right.stride] }
         }
 
-        /// Adds frame `frame` at `gain`, `wet` of the way from the input to `matched`.
-        @inline(__always) func add(frame: Int, gain: Double, wet: Double, matched: (left: Double, right: Double)) {
+        /// Adds frame `frame` at the gain of each side, `wet` of the way from the input to `matched`.
+        @inline(__always) func add(
+            frame: Int, gains: (left: Float, right: Float), wet: Double, matched: (left: Double, right: Double)
+        ) {
             let index = (head + frame) & (ListenRing.capacity - 1)
             if let samples = left.samples {
                 let dry = Double(samples[frame * left.stride])
-                leftSum[index] += Float(gain * (dry + wet * (matched.left - dry)))
+                leftSum[index] += Float(Double(gains.left) * (dry + wet * (matched.left - dry)))
             }
             if let samples = right.samples {
                 let dry = Double(samples[frame * right.stride])
-                rightSum[index] += Float(gain * (dry + wet * (matched.right - dry)))
+                rightSum[index] += Float(Double(gains.right) * (dry + wet * (matched.right - dry)))
             }
         }
 
@@ -231,17 +240,18 @@ extension ListenRing {
         return one.box == other.box && one.holdCount == other.holdCount
     }
 
-    /// Adds one track. In a ramp, the applied gain moves one step per frame and ends at the target.
+    /// Adds one track. In a ramp, the applied gain of a side moves one step per frame and ends at
+    /// the target. A track skips the frames after the ramps only when both sides have a gain of 0.
     private static func add(_ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, frames: Int) {
-        let ramped = min(frames, track.pointee.gain.remaining)
-        for frame in 0..<ramped { sides.add(frame: frame, gain: track.pointee.gain.next()) }
-        let gain = track.pointee.gain.applied
-        guard gain != 0 else { return }
-        for frame in ramped..<frames { sides.add(frame: frame, gain: gain) }
+        let ramped = min(frames, max(track.pointee.leftGain.remaining, track.pointee.rightGain.remaining))
+        for frame in 0..<ramped { sides.add(frame: frame, gains: track.pointee.nextGains()) }
+        let gains = (left: track.pointee.leftGain.applied, right: track.pointee.rightGain.applied)
+        guard gains.left != 0 || gains.right != 0 else { return }
+        for frame in ramped..<frames { sides.add(frame: frame, gains: gains) }
     }
 
     /// Adds one track through its cascade, in chunks of `ListenEQ.chunkLimit` frames or less. The
-    /// applied gain and the applied wet move one step per frame in a ramp. Returns the largest e of
+    /// applied gains and the applied wet move one step per frame in a ramp. Returns the largest e of
     /// the push with a compressor, else nil.
     private static func addMatched(
         _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ cascade: Cascade, frames: Int
@@ -260,10 +270,10 @@ extension ListenRing {
                 largest = max(largest ?? 0, chunk)
             } else {
                 for frame in 0..<count {
-                    let gain = Double(track.pointee.gain.next())
+                    let gains = track.pointee.nextGains()
                     let wet = Double(track.pointee.wet.next())
                     let matched = (left: left[frame], right: right?[frame] ?? left[frame])
-                    sides.add(frame: first + frame, gain: gain, wet: wet, matched: matched)
+                    sides.add(frame: first + frame, gains: gains, wet: wet, matched: matched)
                 }
             }
             first += count
@@ -307,11 +317,11 @@ extension ListenRing {
             let (before, last) = (scratch.gains[k], scratch.gains[k + 1])
             for t in 0..<span {
                 let line = Double(CompressorDetector.line(before, last, offset: phase + t))
-                let gain = Double(track.pointee.gain.next())
+                let gains = track.pointee.nextGains()
                 let wet = Double(track.pointee.wet.next())
                 let frame = index + t
                 sides.add(
-                    frame: first + frame, gain: gain, wet: wet, matched: (line * left[frame], line * right[frame]))
+                    frame: first + frame, gains: gains, wet: wet, matched: (line * left[frame], line * right[frame]))
             }
             index += span
             phase += span

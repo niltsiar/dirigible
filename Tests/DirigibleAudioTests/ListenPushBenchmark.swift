@@ -81,18 +81,20 @@ struct ListenPushBenchmark {
     #endif
     static let sines = DeviceSignal.sines(seconds: 512.0 / 48_000, layout: [16])
 
-    static func tracks(_ gain: Float) -> [ListenTrack] {
-        (0..<8).map { ListenTrack(id: TrackID("t\($0 + 1)"), channels: .stereo(2 * $0 + 1, 2 * $0 + 2), gain: gain) }
+    static func tracks(_ gain: Float, pan: (left: Double, right: Double)? = nil) -> [ListenTrack] {
+        (0..<8).map {
+            ListenTrack(id: TrackID("t\($0 + 1)"), channels: .stereo(2 * $0 + 1, 2 * $0 + 2), gain: gain, pan: pan)
+        }
     }
 
     static func matched(
         _ gain: Float, _ cascade: MatchCascade, _ eq: EQSections? = nil,
-        _ compressor: CompressorDetector.Parameters? = nil
+        _ compressor: CompressorDetector.Parameters? = nil, pan: (left: Double, right: Double)? = nil
     ) -> Mix {
         let ids = tracks(gain).map(\.id)
         let eqs = eq.map { eq in Dictionary(uniqueKeysWithValues: ids.map { ($0, eq) }) } ?? [:]
         let compressors = compressor.map { value in Dictionary(uniqueKeysWithValues: ids.map { ($0, value) }) } ?? [:]
-        return (tracks(gain), Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) }), eqs, compressors)
+        return (tracks(gain, pan: pan), Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) }), eqs, compressors)
     }
 
     /// p7-older at amount 100 (25 sections), and two EQs of 4 slots, the most that a preset runs.
@@ -166,6 +168,23 @@ struct ListenPushBenchmark {
         }
         try Self.measure("C7 a", "\(name), zeros after a signal", zeros, prime: Self.sines) { _ in
             Self.matched(0.5, match, voice, compressor)
+        }
+    }
+
+    /// C6 d of run track-pan (decision 0085 D6): each track of the C7 a case also plays a pan of
+    /// -30, a balance whose sides play at two gains, and both sides ramp at each gain change.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eightPannedCompressedStereoTracksFitTheBudget() throws {
+        let (match, voice, warmer) = try Self.fourSlots()
+        let compressor = try ListenPushTests.compressor(100)
+        let pan = try TrackPan(-30).factors(for: .stereo)
+        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
+        let name = "8 matched stereo tracks with 4 EQ slots, a compressor, and a pan of -30"
+        try Self.measure("C6 d", "\(name), steady signal", Self.sines) {
+            Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, $0 % 32 == 0 ? voice : warmer, compressor, pan: pan)
+        }
+        try Self.measure("C6 d", "\(name), zeros after a signal", zeros, prime: Self.sines) { _ in
+            Self.matched(0.5, match, voice, compressor, pan: pan)
         }
     }
 

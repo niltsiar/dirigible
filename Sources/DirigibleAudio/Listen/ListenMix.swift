@@ -1,24 +1,27 @@
 import Atomics
 import DirigibleCore
 
-/// One listened track of one device (decision 0044): its ID, its device channels, its linear gain,
-/// the band gains of its voice match (decision 0074), nil for no match and a bypassed match, its EQ
-/// (decision 0083), nil for a flat and a bypassed EQ, and the amount of its compressor (decision
-/// 0084), nil for off and a bypassed compressor.
+/// One listened track of one device (decision 0044): its ID, its device channels, the linear gain
+/// of each side (decision 0085 D6), the band gains of its voice match (decision 0074), nil for no
+/// match and a bypassed match, its EQ (decision 0083), nil for a flat and a bypassed EQ, and the
+/// amount of its compressor (decision 0084), nil for off and a bypassed compressor.
 struct ListenTrack: Equatable, Sendable {
     let id: TrackID
     let channels: Route.Channels
-    let gain: Float
+    let leftGain: Float
+    let rightGain: Float
     let match: ThirdOctave.Gains?
     let eq: TrackEQ?
     let compressor: TrackCompressor.Amount?
 
+    /// Each side plays `gain` times its factor of `pan`; a nil `pan`, the center, plays `gain`.
     init(
-        id: TrackID, channels: Route.Channels, gain: Float, match: ThirdOctave.Gains? = nil, eq: TrackEQ? = nil,
-        compressor: TrackCompressor.Amount? = nil
+        id: TrackID, channels: Route.Channels, gain: Float, pan: (left: Double, right: Double)? = nil,
+        match: ThirdOctave.Gains? = nil, eq: TrackEQ? = nil, compressor: TrackCompressor.Amount? = nil
     ) {
-        (self.id, self.channels, self.gain, self.match, self.eq) = (id, channels, gain, match, eq)
-        self.compressor = compressor
+        (self.id, self.channels, self.match, self.eq, self.compressor) = (id, channels, match, eq, compressor)
+        leftGain = pan.map { Float(Double(gain) * $0.left) } ?? gain
+        rightGain = pan.map { Float(Double(gain) * $0.right) } ?? gain
     }
 }
 
@@ -189,7 +192,8 @@ struct ListenMix {
                 }
             let target = coefficients + (back * Self.capacity + place.index) * Self.cascadeValues
             slot[place.index] = ListenMixEntry(
-                left: Int32(left - 1), right: Int32(right - 1), gain: track.gain, generation: place.generation,
+                left: Int32(left - 1), right: Int32(right - 1), leftGain: track.leftGain, rightGain: track.rightGain,
+                generation: place.generation,
                 mask: Self.place(match: cascades[track.id], eq: eqs[track.id], into: target),
                 compressor: compressors[track.id])
         }

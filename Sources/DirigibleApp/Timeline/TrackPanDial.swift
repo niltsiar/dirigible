@@ -229,7 +229,7 @@ final class PanDial: NSSlider {
 
     override func setAccessibilityValue(_ accessibilityValue: Any?) {
         guard isEnabled, let position = (accessibilityValue as? NSNumber)?.doubleValue,
-            let pan = try? TrackPan(Int(position.rounded()))
+            let whole = Int(exactly: position.rounded()), let pan = try? TrackPan(whole)
         else { return }
         model?.setPan(pan, tracks: [track])
     }

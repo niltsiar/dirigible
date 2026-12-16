@@ -206,7 +206,7 @@ final class FaderSlider: NSSlider {
     }
 
     override func setAccessibilityValue(_ accessibilityValue: Any?) {
-        guard isEnabled, let position = (accessibilityValue as? NSNumber)?.doubleValue,
+        guard isEnabled, let position = (accessibilityValue as? NSNumber)?.doubleValue, position.isFinite,
             let gain = Gain(dB: FaderScale(start: stored).dB(position: position))
         else { return }
         set(gain)

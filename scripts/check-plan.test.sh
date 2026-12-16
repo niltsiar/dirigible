@@ -1033,10 +1033,10 @@ refuse 'a Fold start with no Fold line' 'Fold 2.1'
 fold_item 'None.' - C5 "$FOLD_START"
 refuse 'a Fold start with no Act on item and no Fix check' 'Fold 2.1'
 fold_item "$ACT" "$ONE"$'\n'"- Fold 2.1 OK; $NF" C5 "$FOLD_START"
-refuse_only 'a Fold line with no control part' 'control:' '1.1'
-refuse 'the refusal names the Fold line' 'Fold 2.1'
+refuse_only 'a Fold line with no control part' 'Fix check line for Fold 2.1 names a plan gate item that changes a criterion, and needs control:' '1.1'
+refuse 'the refusal names the Fold line' 'Fix check line for Fold 2.1'
 fold_item "$ACT" "$ONE"$'\n'"- Fold 2.1 OK; control: logs/c5.log exit 0" C5 "$FOLD_START"
-refuse 'a Fold line with no new failure part' 'new failure:'
+refuse 'a Fold line with no new failure part' 'Fix check line for Fold 2.1 has no valid new failure: part'
 fold_item "$ACT" "$ONE"$'\n'"$FOLD_CTL" C5 "$FOLD_START"
 refuse 'a Fold line with a control file that is not in the run folder' 'logs/c5.log'
 printf 'FAIL: x\n' > "$run/logs/c5.log"
@@ -1060,8 +1060,11 @@ for start in 'Act on 99' 'Gate 1 item 9' 'Plan gate 1 item 9'; do
   fold_item "$ACT" "$ONE" C5 "- $start: x. Criteria: C5"
   refuse "the start '$start' names an item that round 1 has not" 'review-plan-1.md has no Act on item 9'
 done
+fold_item "$ACT" "$ONE; control: logs/c5.log exit 1." C5 $'- Act on 1: x. Criteria: C5'
+printf 'FAIL: x\n' > "$run/logs/c5.log"
+pass 'the start Act on 1 names item 1 of round 1, with its control'
 fold_item "$ACT" "$ONE" C5 $'- Act on 1: x. Criteria: C5'
-refuse_only 'the start Act on 1 names item 1 of round 1' 'control:' 'has no Act on item'
+refuse_only 'the start Act on 1 and a line with no control' 'control:' 'has no Act on item'
 closed; row 3 'criterion change C5 (plan gate 1 item 9): old a, new b'; round 1 "$ACT" $'\n## Fix check\n\n'"$ONE"$'\n'
 refuse 'a criterion change row names (plan gate 1 item 9) and round 1 has no item 9' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
 refuse 'the refusal names the round file' 'review-plan-1.md has no Act on item 9'

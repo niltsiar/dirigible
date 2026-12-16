@@ -4,6 +4,7 @@
 - Date: 2026-11-20
 - Amends: 0032 (each stem seeds its dither with its index), 0019 (a further public writer, `exportStems`, over the item loop and `exportMix`; a folder target; `ExportResult.samplePeak`), 0067 (the loop of `exportParts` becomes the item loop of `Render/ExportSet.swift`, which the stems use with their own stop rule, in the `ExportJob` handle; the name in front of `-<NN>-<title>` is the prefix in code and text), 0039 (stems follow the heard rule), 0060 (roles also group stems), 0011 and 0041 (`dirigible export-stems` and `export_stems`), 0049 (one more long tool), 0051 (`export_stems` in the tool list only), 0002 (`DirigibleCore/Stems.swift`, `DirigibleCore/FolderPublish.swift`, `DirigibleAudio/Render/ExportStems.swift`, `DirigibleAudio/Render/ExportSet.swift`, `DirigibleAudio/Render/FilePeak.swift`, `DirigibleMCP/StemsWork.swift`), 0010 (`StemTitles` takes localized role names of the files; the panel, the menu title, and the stem banners add strings). The presets-templates records use `FolderPublish.swift` and the item loop of this record.
 - Amended: 2026-11-28, run `2026-11-28-render-length-limit` (see 0019). `--to` of `export-stems` and `to` of `export_stems` are at most the session end, and a `--from` at or after it is a usage error. `StemsWork.source` calls `SessionRange.source`.
+- Amended: 2026-12-16, run `2026-12-15-track-pan` (F150, see 0085 D4). A stereo stem plays the pan of its tracks. A mono stem plays each track at the center pan, then folds, as a mono export.
 
 ## Context
 
@@ -12,7 +13,7 @@ F73 asks for one file for each track or each role, all from the same start (Rele
 Grounding (run `2026-10-28-stem-export`: its analysis, `docs/research/stem-export.md`, probes P1 and P2, and its plan gates):
 
 - `exportMix` (0019) is the one public writer. It renders an `ExportSource` (a range and a track set) through `MixReader`, writes `.<name>.<UUID>.tmp` beside the target, holds an flock on it, and moves it with `moveNew` or `moveOver`. A failed or cancelled export leaves no file.
-- `MixReader` reads `Session.heardTracks(in:)` (0039) and adds the tracks linearly: clip gain, ride, track gain, fades, the envelope, and the voice match of a track. No bus or master effect exists. So the sum of the track mixes is the mix.
+- `MixReader` reads `Session.heardTracks(in:)` (0039) and adds the tracks linearly: clip gain, ride, track gain, the pan of each channel (the center pan in a mono stem: 0085 D4), fades, the envelope, and the voice match of a track. No bus or master effect exists. So the sum of the track mixes is the mix.
 - `Track.role` is `dialogue`, `music`, `effects`, or nil (0060, `session.xml` version 11).
 - Hindenburg PRO 2.04 has Export Tracks: one file for each track, of the selected tracks or all, inside the selection range. FCP 12.4 shares roles as separate files. Logic normalizes each file. Audacity leaves out muted and unsoloed tracks. No source confirms a shared start.
 - P1 (macOS 15.8.1): `renamex_np(RENAME_EXCL)` moves a folder onto a free name on APFS, and gives EEXIST onto an empty folder or a file. On exFAT it gives ENOTSUP onto a free name. There, `mkdir` of the target, then `rename(2)` of the folder over the empty claim, works. `rename(2)` onto a folder that is not empty gives ENOTEMPTY, and the item in it stays.

@@ -4,6 +4,7 @@
 - Date: 2026-09-24
 - Amended: 2026-09-25. The export writes through `ExtAudioFile`, not `AVAudioFile`, because `AVAudioFile` does not convert the rate. WAV and FLAC are 16 or 24-bit. AAC takes 64 to 256 kbit/s at 48 kHz or less (see 0019).
 - Amended: 2026-10-03, MP3 run. MP3 uses LAME 4.0, not 3.100. The bundle files are `LAME-COPYING.txt` and `LAME-NOTICE.txt`. Warnings in the vendored code are fixed at the cause (see 0034).
+- Amended: 2026-12-16, run `2026-12-15-track-pan` (F150, see 0085 D3 and D4). A mono track feeds both channels at unity at the center pan, and a pan gives each channel its own factor. A mono export renders each track at the center pan before the fold, so a pan never changes the level of a voice in a mono file.
 
 ## Context
 
@@ -16,7 +17,7 @@ R11 asks for MP3, AAC in `.m4a`, WAV, and FLAC. R15 asks for a mono or stereo mi
 ## Decision
 
 - **Release 1:** WAV (24-bit), AAC in `.m4a`, and FLAC, all through `AVAudioFile`. No new dependency.
-- **Mix layout (R15):** the export takes `.mono` or `.stereo`. The mix renders stereo. A mono track feeds both channels at unity. A mono export folds down after the render as `0.5 * (L + R)`, in our own code, pinned by tests. A mono-only session therefore exports at the track level.
+- **Mix layout (R15):** the export takes `.mono` or `.stereo`. The mix renders stereo. A mono track feeds both channels at unity at the center pan (0085). A mono export renders each track at the center pan, then folds down as `0.5 * (L + R)`, in our own code, pinned by tests. A mono-only session therefore exports at the track level, with any pan.
 - **Release 2:** MP3 through LAME 4.0, built from source as the static SwiftPM C target `CLame` (0002).
   - Build without the decoder, so no GPL code is in the app.
   - Ship the LGPL text (`LAME-COPYING.txt`) and a LAME notice (`LAME-NOTICE.txt`) in `Contents/Resources`.

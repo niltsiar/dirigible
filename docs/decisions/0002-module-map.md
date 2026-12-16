@@ -51,6 +51,7 @@
 - Amended: 2026-12-06, run `2026-12-06-architecture-audit-7`. The `DirigibleTimeline` row names the time grid (`TimeGrid`, 0020), and **Folders** names the IO buffer requests of the monitor in `Listen/` (0044).
 - Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see [0083](0083-track-eq.md)). **Folders** names the EQ sections and the track curve (`DSP/EQSections.swift`, with `TrackCurve`) in `DSP/`, the track stage in `Render/`, and the design of the stages of a listened track (`Listen/ListenDesign.swift`) in `Listen/`.
 - Amended: 2026-12-15, run `2026-12-14-track-compressor` (F36 landing 2, see [0084](0084-track-compressor.md)). **Folders** names the compressor detector (`DSP/CompressorDetector.swift`, with its parameter design in `DSP/CompressorDetector+Design.swift`) in `DSP/`, and the meter value of the Player (`Render/CompressionMeter.swift`) in `Render/`.
+- Amended: 2026-12-16, run `2026-12-15-track-pan` (F150, see [0085](0085-track-pan.md)). `DirigibleCore/TrackPan.swift` holds the stored pan and the one law, `TrackPan.factors(for:)`, that the Player, the export, the stems, and the monitor call.
 
 ## Context
 

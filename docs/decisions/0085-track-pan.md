@@ -1,9 +1,10 @@
 # 0085. Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-15
+- Accepted: 2026-12-16, after the plan gates of run `2026-12-15-track-pan`.
 - Feature: F150 (Release 9 bullet 3).
-- Amends: 0007 (Mix layout: a mono track feeds both channels at unity at the center pan; a mono export plays each track at the center pan), 0016 (Mix: the pan factor of each channel), 0044 (the monitor plays each side of a track at its own gain), 0084 (D3: the pan comes after the compressor, with the track gain), 0024 (the version table: version 25 with a pan, whose value the D2 law defines), 0002 (Folders: `DirigibleCore/TrackPan.swift`), 0011 (CLI parity: `track pan`), 0053 (Split Stereo to Mono gives each new mono track the center pan), 0075 (Import Session copies the pan), 0078 (a mono stem plays each track at the center pan).
+- Amends: 0007 (Mix layout: a mono track feeds both channels at unity at the center pan; a mono export plays each track at the center pan), 0016 (Mix: the pan factor of each channel), 0044 (the monitor plays each side of a track at its own gain), 0084 (D3: the pan comes after the compressor, with the track gain), 0024 (the version table: version 25 with a pan, whose value the D2 law defines), 0002 (Folders: `DirigibleCore/TrackPan.swift`), 0011 (CLI parity: `track pan`), 0053 (Split Stereo to Mono gives each new mono track the center pan), 0075 (Import Session copies the pan), 0062 (the meter reads the session pan, and the level scans read the center pan), 0078 (a mono stem plays each track at the center pan).
 
 ## Context
 
@@ -40,7 +41,7 @@ Three facts of the code set the frame:
 
 **D7. Format.** `pan="-30"` on `<track>`, after `gain`; a track at the center writes no attribute, so `session.xml` is version 25 (`panSessionVersion`) only when a track has a pan that is not 0 (0024 P6, P7), and an archived session writes the larger of 22 and the version of its features (0072). The reader parses an optional `-` and digits: it refuses a `pan` in a file of version 24 or lower and a value that is not a whole number from -100 to 100 ("101", "-101", "1.5", "+5", "abc"), and the refusal names the attribute. The pan value of version 25 is defined by the law of D2: a change of the law needs a new session version (0024), so a saved session never plays another mix. A pan value is copied only between tracks of the same layout. Split Stereo to Mono gives each new mono track the center pan: the pan of a stereo source is a balance, and a copy would change the mix (a balance of -100 makes the new R track play at +3 dB on the left). Import Session copies the pan, and a template keeps it (it copies the session): both keep the layout of the track.
 
-**D8. Front ends.** `dirigible track pan <package> <track> --position <-100...100>`. The tool `track_pan` takes the same values and is a batch step (0063). `info` writes the pan of each track that is not at the center; `info --json` has `pan`. The app: a pan dial in row 1 of the track header, beside `FX` (F36 UI panel item 8). A drag previews through `Studio.previewPan` in the Player and the monitor, and the mouse-up makes the one edit. A double-click or an Option-click sets the center, in one undo step, as the fader (research: reset). A pan is a mix change, as the gain: it is allowed during a take (`checkMixChange`).
+**D8. Front ends.** `dirigible track pan <package> <track> --position <-100...100>`. The tool `track_pan` takes the same values and is a batch step (0063). `info` writes the pan of each track that is not at the center; `info --json` has `pan`. The app: a pan dial in row 1 of the track header, beside `FX` (F36 UI panel item 8). A drag previews through `Studio.previewPan` in the Player and the monitor, and the mouse-up makes the one edit. A double-click or an Option-click sets the center, in one undo step, as the fader (research: reset). The header menu has Center Pan for a track that is not at the center. A pan is a mix change, as the gain: it is allowed during a take (`checkMixChange`).
 
 ## Consequences
 

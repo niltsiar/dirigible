@@ -41,6 +41,9 @@
 #   the covers part, and a code gate line needs the `- <round>.<item>` form (lead-judgment.md, Fix check).
 #   So does the line of an Act on item whose tag (its first parenthesis) has the word demonstrated, with the
 #   revert part and its red log (lead-judgment.md, Fix check).
+# - From proof_cutoff, a Plan gate changes item with a Criteria ID starts with the name of a real Act on item of
+#   its round, or with Fold <r>.<k>, and each Fold item has its Fix check line with the parts of a plan gate item
+#   that changes a criterion (deliver SKILL.md, Phase 3, and lead-judgment.md, Fix check).
 # - With CHECK_PLAN_AT_PHASE4=1 and CHECK_PLAN_COMMITTED=<slice IDs> (log-decision.sh sets it for a phase 4 row
 #   in the commit form, <slice> committed), each deferred control `control: <file> after <slice>` of the last
 #   review-plan-<n>.md, for those slices only, has its file in the run folder.
@@ -391,6 +394,8 @@ function named(file, p,  g, j, c) {
 # parts (code gate): the new failure part of each line, of the items of CHECK_PLAN_FIX_ITEMS when it is set; from
 # proof_cutoff, also a line for each such item, and the covers part of an each or every Invariant (here and in lines).
 # From proof_cutoff, lines and parts also need the revert part of a demonstrated item and a red log for it.
+# From proof_cutoff, lines also refuses a Plan gate changes start or a criterion change row that names no Act on item of its round
+# or no known start form, and a Fold <r>.<k> item with no "- Fold <r>.<k>" line; a Fold line has the parts of a control line.
 # files (phase 7): the file of each deferred control, and of each revert after a slice, with a red last result line.
 # committed (a phase 4 commit row): the same files after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
@@ -545,17 +550,26 @@ fix_lines() {
             return ""
         }
         function exists(path,  r) { r = (getline junk < (run "/" path)); close(run "/" path); return r >= 0 }
-        # flush_item: a Plan gate changes item with a Criteria ID names the gate item that its start gives.
-        function flush_item(  v, s, w) {
+        # startkey(k, name): a start that names item k of a round (key <r>.<n>) is checked against seen[] in the lines mode.
+        function startkey(k, name) { skey[++nskey] = k; sname[nskey] = name }
+        # flush_item: a Plan gate changes item with a Criteria ID names the gate item that its start gives: Act on <n>,
+        # Gate <r> item <n>, or Plan gate <r> item <n> (key <r>.<n> in need), or Fold <r>.<k> (key "Fold <r>.<k>" in fneed).
+        # From proof_cutoff, the lines mode refuses any other start.
+        function flush_item(  v, s, o, w, k) {
             if (!pitem) return
             pitem = 0
             if (ptext !~ /Criteria[*]*:/) return
             v = ptext; sub(/.*Criteria[*]*:/, "", v); sub(/\n.*/, "", v)
             if (!match(v, /[A-Z]+[0-9]+[a-z]*/)) return
-            s = ptext; sub(/^(- |[0-9]+\. )[*[:space:]]*/, "", s); s = tolower(s)
-            if (match(s, /^act on [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); need[pround "." (w[3] + 0)] = 1 }
-            else if (match(s, /^gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); need[(w[2] + 0) "." (w[4] + 0)] = 1 }
-            else if (match(s, /^plan gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); need[(w[3] + 0) "." (w[5] + 0)] = 1 }
+            o = ptext; sub(/^(- |[0-9]+\. )[*[:space:]]*/, "", o); s = tolower(o)
+            if (match(s, /^act on [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = pround "." (w[3] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
+            else if (match(s, /^gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[2] + 0) "." (w[4] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
+            else if (match(s, /^plan gate [0-9]+ item [0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, " "); k = (w[3] + 0) "." (w[5] + 0); need[k] = 1; startkey(k, substr(o, RSTART, RLENGTH)) }
+            else if (proof && match(s, /^fold [0-9]+\.[0-9]+/)) { split(substr(s, RSTART, RLENGTH), w, /[ .]/); fneed["Fold " (w[2] + 0) "." (w[3] + 0)] = 1 }
+            else if (proof && mode == "lines") {
+                split(o, w, /[[:space:]]+/)
+                print "plan.md: the Plan gate changes item that starts \"" trim(w[1] " " w[2] " " w[3]) "\" has a Criteria ID, and its start needs one of Act on <n>, Gate <r> item <n>, Plan gate <r> item <n>, or Fold <r>.<k> (deliver SKILL.md, Phase 3; lead-judgment.md, Fix check)"
+            }
         }
         BEGIN {
             nfiles = split(ENVIRON["FIX_FILES"], F, "\n")
@@ -583,6 +597,9 @@ fix_lines() {
                 if (line ~ /^- +[0-9]+\.[0-9]+/) {
                     t = line; sub(/^- +/, "", t); match(t, /^[0-9]+\.[0-9]+/); split(substr(t, RSTART, RLENGTH), kk, ".")
                     ltext[++nl] = line; lkey[nl] = (kk[1] + 0) "." (kk[2] + 0); has[lkey[nl]] = 1; cur = nl
+                } else if (proof && mode != "parts" && tolower(line) ~ /^- +fold +[0-9]+\.[0-9]+/) {
+                    t = tolower(line); sub(/^- +fold +/, "", t); match(t, /^[0-9]+\.[0-9]+/); split(substr(t, RSTART, RLENGTH), kk, ".")
+                    ltext[++nl] = line; lkey[nl] = "Fold " (kk[1] + 0) "." (kk[2] + 0); has[lkey[nl]] = 1; cur = nl
                 } else if (cur && line ~ /[^[:space:]]/ && line !~ /^- /) ltext[cur] = ltext[cur] " " line
                 else cur = 0
             }
@@ -592,7 +609,8 @@ fix_lines() {
                 if (d !~ /^criterion change/) continue
                 while (match(d, /plan gate [0-9]+ item [0-9]+/)) {
                     split(substr(d, RSTART, RLENGTH), w, " ")
-                    need[(w[3] + 0) "." (w[5] + 0)] = 1
+                    k = (w[3] + 0) "." (w[5] + 0); need[k] = 1
+                    if (!(k in rkseen)) { rkseen[k] = 1; rkey[++nrkey] = k }
                     d = substr(d, RSTART + RLENGTH)
                 }
             }
@@ -618,6 +636,18 @@ fix_lines() {
                 if (missing != "")
                     print lastname ": the ## Fix check has no \"- <round>.<item>\" line for the Act on item(s)" missing "; write one line for each item of each round, starting with its <round>.<item> (lead-judgment.md, Fix check)"
             }
+            if (mode == "lines" && proof) {
+                for (i = 1; i <= nskey; i++) if (!(skey[i] in seen)) {
+                    split(skey[i], w, ".")
+                    print "plan.md: the Plan gate changes item " sname[i] " names " skey[i] ", and review-plan-" w[1] ".md has no Act on item " w[2] "; name a real item, or start Fold <r>.<k> for a nit"
+                }
+                for (i = 1; i <= nrkey; i++) if (!(rkey[i] in seen)) {
+                    split(rkey[i], w, ".")
+                    print "decisions.tsv: a criterion change row names (plan gate " w[1] " item " w[2] "), and review-plan-" w[1] ".md has no Act on item " w[2] "; log a correcting row that names a real item"
+                }
+                for (k in fneed) if (!(k in has))
+                    print lastname ": the ## Fix check has no \"- " k "\" line for the Plan gate changes item that starts " k "; write one line that starts with - " k ", with a new failure: part and a control: part (lead-judgment.md, Fix check)"
+            }
             ncom = split(ENVIRON["FIX_COMMITTED"], C, " ")
             for (i = 1; i <= ncom; i++) com[C[i]] = 1
             for (i = 1; i <= nl; i++) {
@@ -641,9 +671,9 @@ fix_lines() {
                     } else if (rf == "b" && (mode == "files" || (rslice in com))) revfile(key, "", "defers its revert to")
                 }
                 c = ctl(ltext[i]); f = form(c)
-                if (mode == "lines" && (key in need) && f == "")
+                if (mode == "lines" && ((key in need) || (key in fneed)) && f == "")
                     print lastname ": the Fix check line for " key " names a plan gate item that changes a criterion, and needs control: <logs/ or probes/ file> <exit n, k of n, PASS, or FAIL> with the file in the run folder, or control: <logs/ or probes/ file> after <slice ID of plan.md> (lead-judgment.md, Fix check)"
-                else if (mode == "lines" && (key in need) && f == "a" && !exists(cpath))
+                else if (mode == "lines" && ((key in need) || (key in fneed)) && f == "a" && !exists(cpath))
                     print lastname ": the Fix check line for " key " has control: " cpath ", and that file is not in the run folder; run the control and save its log there"
                 else if (mode == "files" && f == "b" && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the slice and save the log there, then log this row"
@@ -1446,7 +1476,7 @@ else
         fi
         # Round files are review-plan-<n>.md: a per-lens file such as review-plan-1-premortem.md is none.
         # Cutoff 2026-10-24T10:09, the commit that added the fix check rule: a run that started earlier needs none.
-        last=0 acts=0
+        last=0 acts=0 last_file=""
         for file in "$run"/review-plan-*.md; do
             [[ "${file##*/}" =~ ^review-plan-([0-9]+)\.md$ ]] || continue
             n=$((10#${BASH_REMATCH[1]}))
@@ -1457,6 +1487,10 @@ else
             say "${last_file##*/} has no ## Fix check, and a round file has a numbered Act on item; run the fix check after the last round (lead-judgment.md, Fix check) and write its result under ## Fix check"
         fi
         if ((acts)) && [[ -z "$start" || ! "$start" < "$fixline_cutoff" ]] && grep -q '^## Fix check' "$last_file"; then
+            fix_lines plan lines
+            [[ -z "${CHECK_PLAN_COMMITTED:-}" ]] || fix_lines plan committed
+        elif ((last)) && [[ -z "$start" || ! "$start" < "$proof_cutoff" ]]; then
+            # No Act on item, or no Fix check in the last round file: a Plan gate changes item can still need a line.
             fix_lines plan lines
             [[ -z "${CHECK_PLAN_COMMITTED:-}" ]] || fix_lines plan committed
         fi

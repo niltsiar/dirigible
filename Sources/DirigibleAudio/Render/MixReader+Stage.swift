@@ -45,6 +45,12 @@ final class TrackStage {
     private var matchDesigns: [TrackID: [(key: ThirdOctave.Gains, value: MatchFilter.Kernel)]] = [:]
     /// The same for the EQ, keyed by the EQ value. Nil: the EQ makes no section.
     private var eqDesigns: [TrackID: [(key: TrackEQ, value: MatchFilter.Kernel?)]] = [:]
+    /// The same for the de-ess. Nil: the corner is over `cornerLimit(rate:)`.
+    private var deessParameters: [TrackID: [(key: DeEss, value: DeEssDetector.Parameters?)]] = [:]
+    #if DEBUG
+        /// The de-ess parameters that `update(_:)` designed.
+        private(set) var deessDesigns = 0
+    #endif
     /// The gate ramp at a hard edge: 16 ms, one period of the 63 Hz band.
     let hardRamp: Int
     let left: UnsafeMutablePointer<Float>
@@ -125,8 +131,14 @@ final class TrackStage {
             let compressor = track.compressor.playedAmount.map {
                 CompressorDetector.Parameters(curve: $0.curve, sampleRate: filter.sampleRate)
             }
-            let deess = track.deess.played.flatMap {
-                DeEssDetector.Parameters(hertz: $0.hertz, decibels: $0.decibels, sampleRate: filter.sampleRate)
+            let deess = track.deess.played.flatMap { played in
+                cached(played, in: &deessParameters[track.id, default: []]) {
+                    #if DEBUG
+                        deessDesigns += 1
+                    #endif
+                    return DeEssDetector.Parameters(
+                        hertz: played.hertz, decibels: played.decibels, sampleRate: filter.sampleRate)
+                }
             }
             chains[track.id] = Chain(match: match, eq: eq, deess: deess, compressor: compressor)
         }

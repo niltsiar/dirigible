@@ -353,4 +353,29 @@ struct MixReaderDeEssTests {
             #expect(error <= 1e-5, "channel \(channel): +6 dB is \(error) from the gain after the stage")
         }
     }
+
+    #if DEBUG
+        /// The render designs no de-ess (0074 D2): the init designs one, renders design none, a new
+        /// de-ess value designs one, and a crossfade back to the session before designs none.
+        @Test func theRenderDesignsNoDeEss() throws {
+            let package = try Self.package(clip: 4_800..<100_000)
+            let (strong, light) = (
+                Self.with(try Self.deess(2_000, 40), package.session, tracks: ["t1"]),
+                Self.with(try Self.deess(2_000, 10), package.session, tracks: ["t1"])
+            )
+            let reader = MixReader(package: package.url, session: strong)
+            let stage = try #require(reader.trackStage)
+            #expect(stage.deessDesigns == 1, "the init designs the de-ess")
+            for start in stride(from: 0, to: 48_000, by: 4_800) {
+                _ = try package.render(reader, Frames(start)..<Frames(start + 4_800))
+            }
+            #expect(stage.deessDesigns == 1, "10 renders design nothing")
+            reader.session = light
+            #expect(stage.deessDesigns == 2, "a new de-ess value designs one")
+            reader.session = strong
+            _ = try package.render(reader, 9_600..<14_400)
+            reader.session = light
+            #expect(stage.deessDesigns == 2, "a crossfade back to the session before designs nothing")
+        }
+    #endif
 }

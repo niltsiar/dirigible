@@ -18,7 +18,9 @@ extension DeEssDetector {
             (b2, a1, a2) = (b0, -2 * cosine / a0, (1 - alpha) / a0)
         }
 
-        /// The first `count` values of the impulse response of `sections` sections in series.
+        /// The first `count` values of the impulse response of `sections` sections in series. A
+        /// state value under `ListenEQ.flushLimit` becomes 0: else the ring stays in Double
+        /// subnormals to the end, and each step costs many times a normal one.
         func impulseResponse(sections: Int, count: Int) -> [Double] {
             var values = [Double](repeating: 0, count: count)
             values[0] = 1
@@ -29,6 +31,8 @@ extension DeEssDetector {
                     let y = b0 * x + s1
                     s1 = b1 * x - a1 * y + s2
                     s2 = b2 * x - a2 * y
+                    if s1.magnitude < ListenEQ.flushLimit { s1 = 0 }
+                    if s2.magnitude < ListenEQ.flushLimit { s2 = 0 }
                     values[index] = y
                 }
             }

@@ -99,6 +99,21 @@ struct DeEssDetectorTests {
         #expect(DeEssDetector.Parameters(hertz: 14_400, decibels: 10, sampleRate: 32_000) == nil)
     }
 
+    /// The impulse responses of K and S end in exact zeros with no subnormal value, so a design
+    /// does no subnormal math.
+    @Test func theDesignResponsesHoldNoSubnormal() {
+        for rate in Self.rates {
+            for (hertz, high) in [(2_000, true), (2_000, false), (6_000, true), (6_000, false)] {
+                let section = DeEssDetector.Section(hertz: hertz, sampleRate: rate, high: high)
+                for (sections, count) in [(1, 1 << 16), (2, 1 << 15)] {
+                    let response = section.impulseResponse(sections: sections, count: count)
+                    let subnormals = response.count(where: \.isSubnormal)
+                    #expect(subnormals == 0, "\(hertz) Hz at \(rate) Hz, high \(high), \(sections) sections")
+                }
+            }
+        }
+    }
+
     /// C2 d: NaN, +inf, and -inf count as power 0: on a silent left channel, the gains and the right
     /// channel equal the bits of the same input with 0 there, and the left channel is 0 again from the
     /// next piece. Near input: 9.0 counts as the clamped power of 8.0, not as 0.

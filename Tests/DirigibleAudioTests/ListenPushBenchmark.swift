@@ -70,7 +70,7 @@ func allocateOnFreshThread() {
 struct ListenPushBenchmark {
     typealias Mix = (
         tracks: [ListenTrack], cascades: [TrackID: MatchCascade], eqs: [TrackID: EQSections],
-        compressors: [TrackID: CompressorDetector.Parameters]
+        compressors: [TrackID: CompressorDetector.Parameters], deesses: [TrackID: DeEssDetector.Parameters]
     )
 
     static let budget: Duration = .milliseconds(1)
@@ -89,12 +89,15 @@ struct ListenPushBenchmark {
 
     static func matched(
         _ gain: Float, _ cascade: MatchCascade, _ eq: EQSections? = nil,
-        _ compressor: CompressorDetector.Parameters? = nil, pan: (left: Double, right: Double)? = nil
+        _ compressor: CompressorDetector.Parameters? = nil, _ deess: DeEssDetector.Parameters? = nil,
+        pan: (left: Double, right: Double)? = nil
     ) -> Mix {
         let ids = tracks(gain).map(\.id)
         let eqs = eq.map { eq in Dictionary(uniqueKeysWithValues: ids.map { ($0, eq) }) } ?? [:]
         let compressors = compressor.map { value in Dictionary(uniqueKeysWithValues: ids.map { ($0, value) }) } ?? [:]
-        return (tracks(gain, pan: pan), Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) }), eqs, compressors)
+        let deesses = deess.map { value in Dictionary(uniqueKeysWithValues: ids.map { ($0, value) }) } ?? [:]
+        let cascades = Dictionary(uniqueKeysWithValues: ids.map { ($0, cascade) })
+        return (tracks(gain, pan: pan), cascades, eqs, compressors, deesses)
     }
 
     /// p7-older at amount 100 (25 sections), and two EQs of 4 slots, the most that a preset runs.
@@ -109,7 +112,7 @@ struct ListenPushBenchmark {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightStereoTracksFitTheBudget() throws {
         try Self.measure("C9", "8 stereo tracks", Self.sines) {
-            (Self.tracks($0 % 32 == 0 ? 0.25 : 0.5), [:], [:], [:])
+            (Self.tracks($0 % 32 == 0 ? 0.25 : 0.5), [:], [:], [:], [:])
         }
     }
 
@@ -188,6 +191,26 @@ struct ListenPushBenchmark {
         }
     }
 
+    /// C8 a of run live-deess (decision 0086 D6): each track of the C7 a case also plays a de-ess at
+    /// 2,000 Hz and 40 dB, and the push writes both meter words of each entry. The sines from 3 kHz
+    /// up are over the corner at each grid frame, so each grid frame takes a log and an exp. The
+    /// second case pushes digital silence after the loud sines: the flush takes the split state to
+    /// 0, so no push does subnormal math.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eightDeEssedStereoTracksFitTheBudget() throws {
+        let (match, voice, warmer) = try Self.fourSlots()
+        let compressor = try ListenPushTests.compressor(100)
+        let deess = try ListenPushTests.deess(2_000, 40)
+        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
+        let name = "8 matched stereo tracks with 4 EQ slots, a de-ess, and a compressor"
+        try Self.measure("C8 a", "\(name), steady signal", Self.sines) {
+            Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, $0 % 32 == 0 ? voice : warmer, compressor, deess)
+        }
+        try Self.measure("C8 a", "\(name), zeros after a loud signal", zeros, prime: Self.sines) { _ in
+            Self.matched(0.5, match, voice, compressor, deess)
+        }
+    }
+
     /// Times `blocks` pushes of the first 512 frames of `signal`, after 64 untimed pushes of the
     /// first 512 frames of `prime`. Before the push of each 16th block, the ring gets `mix(block)`
     /// with the hook off.
@@ -199,7 +222,9 @@ struct ListenPushBenchmark {
         defer { ring.deallocate() }
         ring.storeSpeakers(false, ticket: 1)
         let first = mix(0)
-        ring.setMix(first.tracks, cascades: first.cascades, eqs: first.eqs, compressors: first.compressors)
+        ring.setMix(
+            first.tracks, cascades: first.cascades, eqs: first.eqs, compressors: first.compressors,
+            deesses: first.deesses)
         let times = UnsafeMutableBufferPointer<Duration>.allocate(capacity: Self.blocks)
         defer { times.deallocate() }
         let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
@@ -233,7 +258,9 @@ struct ListenPushBenchmark {
                 if block % 16 == 0 {
                     hook.pointee = before
                     let next = mix(block)
-                    ring.setMix(next.tracks, cascades: next.cascades, eqs: next.eqs, compressors: next.compressors)
+                    ring.setMix(
+                        next.tracks, cascades: next.cascades, eqs: next.eqs, compressors: next.compressors,
+                        deesses: next.deesses)
                     hook.pointee = MallocCount.logger
                 }
                 let start = clock.now

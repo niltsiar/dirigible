@@ -3,7 +3,7 @@ import Foundation
 
 extension DeEssDetector {
     /// The coefficients of one RBJ section at Q 0.70711, in transposed direct form II.
-    struct Section: Sendable {
+    struct Section: Equatable, Sendable {
         let b0: Double
         let b1: Double
         let b2: Double

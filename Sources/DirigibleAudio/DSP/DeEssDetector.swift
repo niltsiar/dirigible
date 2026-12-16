@@ -91,7 +91,7 @@ struct DeEssDetector {
         }
     }
 
-    let parameters: Parameters
+    private(set) var parameters: Parameters
     private let scratch: Scratch
     private(set) var state: State
 
@@ -111,6 +111,13 @@ struct DeEssDetector {
         scratch.fullPowers.update(repeating: 0, count: parameters.box)
         scratch.highPowers.update(repeating: 0, count: parameters.box)
         state = State(phase: phase)
+    }
+
+    /// Plays `parameters` from the next run with the split, the boxes, and the release kept: a new
+    /// cut on the same split and box.
+    mutating func changeCut(to parameters: Parameters) {
+        precondition(parameters.box == self.parameters.box, "A kept state needs the same box")
+        self.parameters = parameters
     }
 
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each

@@ -69,7 +69,7 @@ A workflow upkeep run uses the doc lenses of interrogate Step 3 in place of one 
 
 Run `scripts/check-plan.sh <run folder>`: it must exit 0. Run the **interrogate** skill with target `plan` and the lenses of the class table. Keep `Sources/` and `Tests/` unchanged until the gate closes; prototype in the run folder only.
 
-- Put each "Act on" change in `## Plan gate changes` with `Criteria:`, and log it. An item with a `Criteria:` ID starts with `Act on <n>`, `Gate <r> item <n>`, or `Plan gate <r> item <n>` for a real item of round r, or with `Fold <r>.<k>` for a folded nit, a taken Consider item, or a Noted line of round r. Grep each fact that a fix changes, as in Phase 2.
+- Put each "Act on" change in `## Plan gate changes` with `Criteria:`, and log it. An item with a `Criteria:` ID starts with `Act on <n>`, `Gate <r> item <n>`, or `Plan gate <r> item <n>` for a real item of round r, or with `Fold <r>.<k>` for a folded item of round r (lead-judgment.md, Fix check, defines it). Grep each fact that a fix changes, as in Phase 2.
 - After the last round and the fix check, the gate is closed: record open risks in `run.md`, and log a phase 3 row whose decision starts with `plan gate closed`; `log-decision.sh` runs `scripts/check-plan.sh` on it as on the first phase 4 row, and refuses the row until a `criterion change` row names each criterion that a plan gate change moves.
 
 ## Phase 4: Implement

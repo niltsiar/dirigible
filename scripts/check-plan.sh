@@ -618,8 +618,8 @@ fix_lines() {
                 while (match(d, /plan gate [0-9]+ item [0-9]+/)) {
                     split(substr(d, RSTART, RLENGTH), w, " ")
                     k = (w[3] + 0) "." (w[5] + 0)
-                    if (retract) rkgone[k] = 1
-                    else { need[k] = 1; if (!(k in rkseen)) { rkseen[k] = 1; rkey[++nrkey] = k } }
+                    if (retract) { rkgone[k] = 1; if (k in seen) need[k] = 1 }
+                    else { need[k] = 1; delete rkgone[k]; if (!(k in rkseen)) { rkseen[k] = 1; rkey[++nrkey] = k } }
                     d = substr(d, RSTART + RLENGTH)
                 }
             }
@@ -652,7 +652,7 @@ fix_lines() {
                 }
                 for (i = 1; i <= nrkey; i++) if (!(rkey[i] in seen) && !(rkey[i] in rkgone)) {
                     split(rkey[i], w, ".")
-                    print "decisions.tsv: a criterion change row names (plan gate " w[1] " item " w[2] "), and review-plan-" w[1] ".md has no Act on item " w[2] "; log a row that starts correcting row and names (plan gate " w[1] " item " w[2] ")"
+                    print "decisions.tsv: a criterion change row names (plan gate " w[1] " item " w[2] "), and review-plan-" w[1] ".md has no Act on item " w[2] "; log a row that starts correcting row and names the wrong key (plan gate " w[1] " item " w[2] ") and the real item (plan gate " w[1] " item <n>)"
                 }
                 for (k in fneed) if (!(k in has))
                     print lastname ": the ## Fix check has no \"- " k "\" line for the Plan gate changes item that starts " k "; write one line that starts with - " k ", with a new failure: part and a control: part (lead-judgment.md, Fix check)"

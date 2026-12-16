@@ -40,6 +40,8 @@
 # 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <file> after <slice>.
 # Check that a Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round, or with
 # Fold <r>.<k>, that a criterion change row names a real item, and that a Fold item has its Fix check line with the control parts.
+# Check that a correcting row clears a wrong key of a criterion change row only for the rows before it, and that the real
+# item that it names gets the control part that a criterion change row gives.
 # Run by `make test-hooks`.
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/check-plan.sh"
@@ -1073,6 +1075,15 @@ row 3 'correcting row: (plan gate 1 item 8) of the C5 row is a wrong key'
 refuse 'a correcting row for item 8 leaves the refusal for item 9' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
 row 3 'Correcting row: (plan gate 1 item 9) of the C5 row is a wrong key; item 1 is the item'
 pass 'a correcting row that names (plan gate 1 item 9) clears the refusal'
+row 3 'criterion change C2 (plan gate 1 item 9): old a, new b'
+refuse 'a criterion change row after the correcting row brings the refusal for (plan gate 1 item 9) back' 'decisions.tsv: a criterion change row names (plan gate 1 item 9)'
+# The correcting row names the wrong key and the real item: the real item gets the control part that its own row would have given it.
+CORR='correcting row: (plan gate 1 item 9) of the C5 row is a wrong key; the real key is (plan gate 1 item 1)'
+closed; row 3 'criterion change C5 (plan gate 1 item 9): old a, new b'; row 3 "$CORR"; round 1 "$ACT" $'\n## Fix check\n\n'"$ONE"$'\n'
+refuse 'a correcting row that names the real item 1 and a line 1.1 with no control' 'Fix check line for 1.1 names a plan gate item that changes a criterion, and needs control:'
+mkdir -p "$run/logs"; printf 'FAIL: x\n' > "$run/logs/c5.log"
+round 1 "$ACT" $'\n## Fix check\n\n'"$ONE; control: logs/c5.log exit 1."$'\n'
+pass 'a correcting row that names the real item 1 and a line 1.1 with its control and file'
 unset CHECK_PLAN_AT_PHASE4 ROW_AT
 
 # A feat/ Landings row with Lands none and a Sources/ path in the Check line of one of its slices

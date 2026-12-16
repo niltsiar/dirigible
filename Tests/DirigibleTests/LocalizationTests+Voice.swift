@@ -258,7 +258,7 @@ private func hasAppNameSubject(_ key: String, _ value: String) -> Bool {
 }
 
 /// The keys of a label and its value, which keep a colon.
-private let labelColonKeys: Set<String> = []
+private let labelColonKeys: Set<String> = ["track.pan.help", "track.balance.help"]
 
 /// One line for each tell of a text: `<key>: <tell>`, sorted by key.
 private func textProblems(_ values: [String: String], labelKeys: Set<String>) -> [String] {

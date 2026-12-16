@@ -66,6 +66,7 @@ struct TrackHeaders: View {
                         showsFaderLive: laneHeight >= 56 && geometry.size.width >= Self.faderLiveWidth,
                         showsFollowWithMatch: laneHeight >= 56 || geometry.size.width >= followMatchGate,
                         showsFXOff: Self.showsFXOff(width: geometry.size.width, twoLines: laneHeight >= 56),
+                        showsPan: Self.showsPan(width: geometry.size.width, twoLines: laneHeight >= 56),
                         learning: matching.contains(track.id)
                     )
                     .frame(height: laneHeight, alignment: .leading).clipped()
@@ -116,6 +117,8 @@ private struct TrackRow: View {
     let showsFollowWithMatch: Bool
     /// The `FX` button of a row with no stage, from `TrackHeaders.fxOffWidth`. A Bool, as `showsLayout`.
     let showsFXOff: Bool
+    /// The pan dial after the `FX` button, from `TrackHeaders.panWidth`. A Bool, as `showsLayout`.
+    let showsPan: Bool
     /// A Match Voice reads this track now. A Bool, as `showsLayout`.
     let learning: Bool
     @FocusState private var focused: Bool
@@ -126,7 +129,7 @@ private struct TrackRow: View {
     private var renaming: Bool { model.renamingTrack == track.id }
     /// The glyphs and their spacing come out of the name, so the width gates hold with them.
     private var glyphs: HeaderGlyphs {
-        HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, fx: showsFX)
+        HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, fx: showsFX, pan: showsPan)
     }
     private var showsFX: Bool { showsFXOff || learning || FXState(track) != .off }
 
@@ -139,6 +142,7 @@ private struct TrackRow: View {
                 if glyphs.follow { FollowGlyph() }
                 if taking { takeName } else { nameField }
                 FXButton(model: model, track: track, learning: learning, shows: showsFX)
+                if showsPan { TrackPanDial(model: model, track: track).fixedSize().disabled(!model.canMix) }
                 if showsLayout {
                     // One line: a squeezed text wraps into the lane below. It is cut only after the
                     // name is at its minimum, so the route and the state always show.

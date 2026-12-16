@@ -1643,6 +1643,14 @@ The **Track** menu (**Pista**).
 | **Match Voice** | **Igualar voz** | None |
 | **Monitor Track** | **Monitorizar pista** | Control-Command-M |
 
+### Commands in the track header menu
+
+This command is an item of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks.
+
+| Command | Spanish name | Key |
+|---|---|---|
+| **Center Pan** | **Centrar panorámica** | None |
+
 ### Record
 
 The **Record** menu (**Grabación**).

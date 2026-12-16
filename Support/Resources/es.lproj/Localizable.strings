@@ -379,6 +379,18 @@
 "track.volume.label" = "Volumen de %@";
 "track.volume.help" = "Volumen de la pista en la mezcla (\U2303= y \U2303-). Doble clic u Opción-clic para poner 0 dB.";
 "track.volume.value" = "%@ dB";
+"track.pan.label" = "Panorámica, %@";
+"track.balance.label" = "Balance, %@";
+"track.pan.help" = "Panorámica: %@. Doble clic u Opción-clic para centrar.";
+"track.balance.help" = "Balance: %@. Doble clic u Opción-clic para centrar.";
+"track.pan.short.left" = "I %ld";
+"track.pan.short.right" = "D %ld";
+"track.pan.short.center" = "C";
+"track.pan.value.left" = "Izquierda %ld";
+"track.pan.value.right" = "Derecha %ld";
+"track.pan.value.center" = "Centro";
+"track.pan.reset" = "Restablecer al centro";
+"menu.track.center.pan" = "Centrar panorámica";
 "track.layout.mono" = "Mono";
 "track.layout.stereo" = "Estéreo";
 "track.route" = "%1$@, %2$@";

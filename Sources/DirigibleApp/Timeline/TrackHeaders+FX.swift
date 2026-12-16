@@ -69,18 +69,18 @@ enum FXState: Equatable {
     }
 }
 
-/// The glyphs of a header row before the `FX` button, and the room that they and the button take
-/// from the name, so the name gives way first at each width gate (`HeaderRowTests`).
+/// The glyphs of a header row before the `FX` button, and the room that they, the button, and the
+/// pan dial take from the name, so the name gives way first at each width gate (`HeaderRowTests`).
 @MainActor struct HeaderGlyphs {
     /// A follow track shows its glyph where the row has room for it next to the `FX` button.
     let follow: Bool
     let nameMinWidth: Double
 
-    init(_ track: Track, secondLine: Bool, followFits: Bool, fx: Bool) {
+    init(_ track: Track, secondLine: Bool, followFits: Bool, fx: Bool, pan: Bool) {
         follow = track.isFollowTrack && (followFits || !fx)
         let role: Double = track.role == nil ? 0 : RoleGlyph.size + 8
         let glyph: Double = follow ? FollowGlyph.size + 8 : 0
-        let room: Double = role + glyph + (fx ? FXButton.size + 8 : 0)
+        let room: Double = role + glyph + (fx ? FXButton.size + 8 : 0) + (pan ? PanDial.size + 8 : 0)
         nameMinWidth = max(0, (secondLine ? 60 : 54) - room)
     }
 }

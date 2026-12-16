@@ -36,8 +36,9 @@
 # Check that a Fix check line of an Act on item whose Invariant starts with each or every needs covers: <k> of <n>
 # with k equal to n, at the plan gate and the code gate, that a line in another list form is no line at the code
 # gate, and that a part name inside a word or a backtick span starts no part.
-# Check that a Fix check line of an Act on item whose tag has the word demonstrated needs revert: <file> <exit n over
-# 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <file> after <slice>.
+# Check that a Fix check line of an Act on item whose tag has the word demonstrated needs revert: <logs/ or probes/ file>
+# <exit n over 0, or FAIL> with a file whose last result line is red and equals it, or at the plan gate revert: <logs/ or
+# probes/ file> after <slice>.
 # Check that a Plan gate changes item with a Criteria ID starts with the name of a real Act on item of its round, or with
 # Fold <r>.<k>, that a criterion change row names a real item, and that a Fold item has its Fix check line with the control parts.
 # Check that a correcting row clears a wrong key of a criterion change row only for the rows before it, and that the real
@@ -863,7 +864,8 @@ pass 'the same real line with covers: 3 of 3 at its end'
 
 # revert: part. An Act on item whose tag (its first parenthesis) has the word demonstrated needs revert: <logs/ or
 # probes/ file> <exit n over 0, or FAIL> in its Fix check line: the log of the run with the fix reverted, whose
-# last result line is red and equals the result of the part. At the plan gate, revert: <file> after <slice> also counts.
+# last result line is red and equals the result of the part. At the plan gate, revert: <logs/ or probes/ file> after
+# <slice> also counts.
 # rvrun <Fix check line> <log text, or - for no file> [<Act on text>]: item 1 is demonstrated; logs/r.log holds the log text.
 DEM=$'1. (warning, x, demonstrated) A fix.\n   Invariant: i. Siblings: s.'
 rvrun() { fixrun "$1" "${3:-$DEM}"; mkdir -p "$run/logs"; [[ "$2" == - ]] || printf '%s' "$2" > "$run/logs/r.log"; }
@@ -956,8 +958,8 @@ cm_run c10.log c2.log
 CHECK_PLAN_COMMITTED=S10 pass 'S10 committed while only the S1 file is missing'
 CHECK_PLAN_COMMITTED=S1 refuse_only 'S1 committed with the S1 file missing and the S10 file present' 'logs/c1.log' 'logs/c10.log'
 
-# The deferred revert: <file> after <slice>: a commit row of that slice needs its red file, and so does the first
-# phase 7 row (no result to equal there: any red last result line). A commit row of another slice needs none.
+# The deferred revert: <logs/ or probes/ file> after <slice>: a phase 4 row `<slice> committed` needs its red file, and
+# so does the first phase 7 row (no result to equal there: any red last result line). A commit row of another slice needs none.
 rvrun "- 1.1 OK; $NF; revert: logs/r.log after S1" -
 CHECK_PLAN_COMMITTED=S1 refuse 'S1 committed while the revert file after S1 is missing' 'defers its revert to logs/r.log'
 CHECK_PLAN_COMMITTED=S2 pass 'S2 committed while the revert file after S1 is missing (r2/c3-commit-s2)'

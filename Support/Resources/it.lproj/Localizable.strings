@@ -379,6 +379,18 @@
 "track.volume.label" = "Volume di %@";
 "track.volume.help" = "Volume della traccia nel mix (\U2303= e \U2303-). Doppio clic o Opzione-clic per impostare 0 dB.";
 "track.volume.value" = "%@ dB";
+"track.pan.label" = "Pan, %@";
+"track.balance.label" = "Bilanciamento, %@";
+"track.pan.help" = "Pan: %@. Doppio clic o Opzione-clic per centrare.";
+"track.balance.help" = "Bilanciamento: %@. Doppio clic o Opzione-clic per centrare.";
+"track.pan.short.left" = "S %ld";
+"track.pan.short.right" = "D %ld";
+"track.pan.short.center" = "C";
+"track.pan.value.left" = "Sinistra %ld";
+"track.pan.value.right" = "Destra %ld";
+"track.pan.value.center" = "Centro";
+"track.pan.reset" = "Riporta al centro";
+"menu.track.center.pan" = "Centra il pan";
 "track.layout.mono" = "Mono";
 "track.layout.stereo" = "Stereo";
 "track.route" = "%1$@, %2$@";

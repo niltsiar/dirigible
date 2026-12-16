@@ -183,20 +183,26 @@ extension HeaderRowTests {
     }
 
     /// The name of a row keeps a minimum width of 0 or more with each set of glyphs: a role, the
-    /// follow glyph, and the `FX` button, on one line or two. A row with no glyph keeps 54 or 60 pt.
+    /// follow glyph, the `FX` button, and the pan dial, on one line or two. A row with no glyph keeps
+    /// 54 or 60 pt.
     @Test func theNameMinimumIsNeverNegative() throws {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         let plain = try #require(session.track("t1"))
-        let lines = [false, true].map { HeaderGlyphs(plain, secondLine: $0, followFits: true, fx: false).nameMinWidth }
+        let lines = [false, true].map {
+            HeaderGlyphs(plain, secondLine: $0, followFits: true, fx: false, pan: false).nameMinWidth
+        }
         #expect(lines == [54, 60], "a row with no glyph")
         try session.setRole(.dialogue, tracks: ["t1"])
         try session.setFollowTrack(true, tracks: ["t1"])
         let track = try #require(session.track("t1"))
         for secondLine in [false, true] {
             for (followFits, fx) in [(false, false), (false, true), (true, false), (true, true)] {
-                let width = HeaderGlyphs(track, secondLine: secondLine, followFits: followFits, fx: fx).nameMinWidth
-                #expect(width >= 0, "two lines \(secondLine), follow fits \(followFits), FX \(fx): \(width)")
+                for pan in [false, true] {
+                    let width = HeaderGlyphs(track, secondLine: secondLine, followFits: followFits, fx: fx, pan: pan)
+                        .nameMinWidth
+                    #expect(width >= 0, "two lines \(secondLine), follow fits \(followFits), FX \(fx), pan \(pan)")
+                }
             }
         }
     }

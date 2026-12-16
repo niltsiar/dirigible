@@ -379,6 +379,18 @@
 "track.volume.label" = "Volume van %@";
 "track.volume.help" = "Spoorvolume in de mix (\U2303= en \U2303-). Dubbelklik of Option-klik om 0 dB in te stellen.";
 "track.volume.value" = "%@ dB";
+"track.pan.label" = "Pan, %@";
+"track.balance.label" = "Balans, %@";
+"track.pan.help" = "Pan: %@. Dubbelklik of Option-klik om te centreren.";
+"track.balance.help" = "Balans: %@. Dubbelklik of Option-klik om te centreren.";
+"track.pan.short.left" = "L %ld";
+"track.pan.short.right" = "R %ld";
+"track.pan.short.center" = "M";
+"track.pan.value.left" = "Links %ld";
+"track.pan.value.right" = "Rechts %ld";
+"track.pan.value.center" = "Midden";
+"track.pan.reset" = "Terug naar midden";
+"menu.track.center.pan" = "Pan centreren";
 "track.layout.mono" = "Mono";
 "track.layout.stereo" = "Stereo";
 "track.route" = "%1$@, %2$@";

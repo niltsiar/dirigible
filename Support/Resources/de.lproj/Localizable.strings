@@ -379,6 +379,18 @@
 "track.volume.label" = "Lautstärke von %@";
 "track.volume.help" = "Spurlautstärke im Mix (\U2303= und \U2303-). Doppelklick oder Wahltaste-Klick setzt 0 dB.";
 "track.volume.value" = "%@ dB";
+"track.pan.label" = "Panorama, %@";
+"track.balance.label" = "Balance, %@";
+"track.pan.help" = "Panorama: %@. Doppelklick oder Wahltaste-Klick setzt auf Mitte.";
+"track.balance.help" = "Balance: %@. Doppelklick oder Wahltaste-Klick setzt auf Mitte.";
+"track.pan.short.left" = "L %ld";
+"track.pan.short.right" = "R %ld";
+"track.pan.short.center" = "M";
+"track.pan.value.left" = "Links %ld";
+"track.pan.value.right" = "Rechts %ld";
+"track.pan.value.center" = "Mitte";
+"track.pan.reset" = "Auf Mitte setzen";
+"menu.track.center.pan" = "Panorama zentrieren";
 "track.layout.mono" = "Mono";
 "track.layout.stereo" = "Stereo";
 "track.route" = "%1$@, %2$@";

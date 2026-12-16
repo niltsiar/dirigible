@@ -53,7 +53,10 @@ import Testing
         if name.hasPrefix("PlatformViewHost") {
             let kind =
                 name.contains("TextField")
-                ? "name" : name.contains("Progress") ? "meter" : name.contains("TrackFader") ? "fader" : "route"
+                ? "name"
+                : name.contains("Progress")
+                    ? "meter"
+                    : name.contains("TrackFader") ? "fader" : name.contains("TrackPanDial") ? "pan" : "route"
             found.append((kind, view.convert(view.bounds, to: root), view))
         }
         return found + view.subviews.flatMap { controls($0, in: root) }
@@ -192,11 +195,14 @@ import Testing
     @Test func theNameAndRouteFlexWithTheHeaderWidth() async throws {
         let (model, studio) = try await model()
         var names: [Double: Double] = [:]
-        for width in [180.0, 340, 480] {
+        // The growth is measured from 400 pt: in this process the layout text is its key, about
+        // 95 pt wide, and the pan dial cuts it under that width.
+        for width in [180.0, 340, 400, 480] {
             let (window, host) = rows(model, studio, laneHeight: 100, width: width)
             let found = controls(host, in: host)
             #expect(
-                found.filter { $0.kind != "fader" }.count == 4, "\(width): name and route in each row, and no check box"
+                found.filter { $0.kind != "fader" && $0.kind != "pan" }.count == 4,
+                "\(width): name and route in each row, and no check box"
             )
             for control in found {
                 #expect(
@@ -211,8 +217,8 @@ import Testing
             #expect(nameEnd < width - 20, "the layout text shows at \(width): the name ends at \(nameEnd)")
             window.close()
         }
-        let (n180, n340, n480) = (names[180] ?? 0, names[340] ?? 0, names[480] ?? 0)
-        #expect(abs(n480 - n340 - 140) <= 1, "the name grows: \(n340) to \(n480)")
+        let (n180, n400, n480) = (names[180] ?? 0, names[400] ?? 0, names[480] ?? 0)
+        #expect(abs(n480 - n400 - 80) <= 1, "the name grows: \(n400) to \(n480)")
         #expect(n180 >= 60, "the name minimum: \(n180)")
         await model.close()
     }
@@ -237,6 +243,31 @@ import Testing
         #expect(
             studio.session.track("t1")?.name == "T1",
             "no rename before Return: \(studio.session.track("t1")?.name ?? "")")
+        await model.close()
+    }
+
+    /// C11: row 1 shows the pan dial after the name from its gate, on one line and on two, and from
+    /// the gate the name of a plain row keeps its 54 or 60 pt. Under the gate no dial shows.
+    @Test func thePanDialShowsFromItsGate() async throws {
+        let (model, studio) = try await model()
+        for (lane, gate) in [(50.0, TrackHeaders.panWidth), (100, TrackHeaders.panTwoLineWidth)] {
+            func found(_ width: Double) -> [(kind: String, frame: NSRect, view: NSView)] {
+                let (window, host) = rows(model, studio, laneHeight: lane, width: width)
+                defer { window.close() }
+                return controls(host, in: host)
+            }
+            #expect(found(gate - 1).filter { $0.kind == "pan" }.isEmpty, "\(lane) pt lanes: no dial at \(gate - 1)")
+            let from = found(gate)
+            let (dials, names) = (from.filter { $0.kind == "pan" }, from.filter { $0.kind == "name" })
+            try #require(dials.count == 2 && names.count == 2, "\(lane) pt lanes: a dial in each row at \(gate)")
+            for (dial, name) in zip(dials, names) {
+                #expect(dial.frame.minX > name.frame.maxX, "the dial is after the name: \(dial.frame)")
+                #expect(abs(dial.frame.midY - name.frame.midY) < 2, "the dial is on line 1: \(dial.frame)")
+                #expect(dial.frame.size == NSSize(width: 18, height: 18), "the dial size: \(dial.frame)")
+                #expect(dial.frame.maxX <= gate - 8, "the dial is inside the row: \(dial.frame)")
+                #expect(name.frame.width >= (lane >= 56 ? 60 : 54), "the name keeps its minimum: \(name.frame)")
+            }
+        }
         await model.close()
     }
 

@@ -242,6 +242,25 @@ import Testing
         await model.close()
     }
 
+    /// A VoiceOver value that is not finite or not in `Int` range changes nothing and does not trap;
+    /// a fraction rounds to the nearest position.
+    @Test func aVoiceOverValueOutsideIntKeepsThePan() async throws {
+        let (model, studio) = try await model()
+        try setPan(studio, -20)
+        let (window, view) = dial(model, studio)
+        let revision = studio.sessionRevision
+
+        for refused in [Double.nan, .infinity, -.infinity, 1e300] {
+            view.setAccessibilityValue(NSNumber(value: refused))
+            #expect(studio.session.track("t1")?.pan == pan(-20), "\(refused) keeps the pan")
+        }
+        #expect(studio.sessionRevision == revision, "no edit")
+        view.setAccessibilityValue(NSNumber(value: 30.4))
+        #expect(studio.session.track("t1")?.pan == pan(30), "30.4 sets R 30")
+        window.close()
+        await model.close()
+    }
+
     /// The header menu has Center Pan only when a track of the menu is off C, and it sets C on each
     /// in one undo step.
     @Test func centerPanShowsOnlyOffCenterAndIsOneUndoStep() async throws {

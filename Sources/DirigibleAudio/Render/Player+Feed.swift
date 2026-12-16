@@ -23,20 +23,21 @@ extension Player {
         var take: TakeBase?
     }
 
-    /// The heard set, a track gain or pan, or the voice match, the EQ, or the compressor of a heard
-    /// track of the tracks that are in both sessions changed: a mute, solo, fader, pan, match,
-    /// amount, EQ, compressor, or bypass change, or the removal of the only soloed track. A track
-    /// add or remove alone keeps it.
+    /// The heard set, a track gain or pan, or the voice match, the EQ, the de-ess, or the compressor
+    /// of a heard track of the tracks that are in both sessions changed: a mute, solo, fader, pan,
+    /// match, amount, EQ, de-ess, compressor, or bypass change, or the removal of the only soloed
+    /// track. A track add or remove alone keeps it.
     static func mixChanged(from old: Session, to new: Session) -> Bool {
         let shared = Set(old.tracks.map(\.id)).intersection(new.tracks.map(\.id))
         let gains = { (session: Session) in session.tracks.filter { shared.contains($0.id) }.map(\.gain) }
         let pans = { (session: Session) in session.tracks.filter { shared.contains($0.id) }.map(\.pan) }
         let matches = { (session: Session) in session.heardTracks(in: shared).map(\.match) }
         let eqs = { (session: Session) in session.heardTracks(in: shared).map(\.eq) }
+        let deesses = { (session: Session) in session.heardTracks(in: shared).map(\.deess) }
         let compressors = { (session: Session) in session.heardTracks(in: shared).map(\.compressor) }
         return Set(old.heardTracks(in: shared).map(\.id)) != Set(new.heardTracks(in: shared).map(\.id))
             || gains(old) != gains(new) || pans(old) != pans(new) || matches(old) != matches(new)
-            || eqs(old) != eqs(new)
+            || eqs(old) != eqs(new) || deesses(old) != deesses(new)
             || compressors(old) != compressors(new)
     }
 

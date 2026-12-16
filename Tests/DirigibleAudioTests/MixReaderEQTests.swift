@@ -210,6 +210,21 @@ struct MixReaderEQTests {
         }
     }
 
+    /// A chain with no stage left is no chain (decision 0086): in a 32 kHz session, an EQ-only track
+    /// whose one band is at 16,000 Hz, over 0.45 x the rate, renders the bits of the plain mix, not
+    /// 0. Near input: the band at 14,399 Hz plays.
+    @Test func anEQWithNoSectionPlaysThePlainMix() throws {
+        let package = try noisePackage(rate: 32_000, clip: 4_000..<40_000)
+        let range = Frames(0)..<Frames(48_000)
+        let plain = try package.mix(range)
+        let over = equalized(package.session, try Spec(high: (16_000, 60, nil)).eq(), tracks: ["t1"])
+        let played = try package.mix(range, session: over)
+        #expect(played == plain, "an EQ with no section plays the plain mix")
+        #expect(played[0].contains { $0 != 0 }, "the plain mix is not silence")
+        let under = equalized(package.session, try Spec(high: (14_399, 60, nil)).eq(), tracks: ["t1"])
+        #expect(try package.mix(range, session: under) != plain, "a band at 14,399 Hz plays")
+    }
+
     /// C7: a matched track with the Voice preset renders its gated match render through the cookbook,
     /// within 1e-5, and bit 0 from end + R + L - 1 on. With a flat match, it renders the EQ-only
     /// track within 1e-5 at each frame, past the hard clip end too, where the EQ still rings.

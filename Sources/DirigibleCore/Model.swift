@@ -360,6 +360,8 @@ public struct Track: Identifiable, Hashable, Sendable {
     public internal(set) var match: VoiceMatch?
     /// The EQ after the match (decision 0083 D1). The flat EQ plays as no EQ.
     public internal(set) var eq = TrackEQ.flat
+    /// The de-ess after the EQ and before the compressor (decision 0086).
+    public internal(set) var deess = TrackDeEss.off
     /// The compressor after the EQ (decision 0084 D1).
     public internal(set) var compressor = TrackCompressor.off
 

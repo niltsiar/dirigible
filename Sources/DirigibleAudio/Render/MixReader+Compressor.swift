@@ -12,11 +12,11 @@ struct PostFactors {
 }
 
 extension TrackStage {
-    /// The frames before the piece start `start` from which the detector runs: from the first grid
-    /// frame of the M + G frames before it (0084 D3). The grid is on session frames, so a frame gets
-    /// the same grid phase in each read.
-    func detectorLead(before start: Int) -> Int {
-        let (low, grid) = (start - memory, CompressorDetector.grid)
+    /// The frames before the piece start `start` from which the detectors run: from the first grid
+    /// frame of the `memory` frames before it, M + G by default (0084 D3). The grid is on session
+    /// frames, so a frame gets the same grid phase in each read.
+    func detectorLead(before start: Int, memory: Int? = nil) -> Int {
+        let (low, grid) = (start - (memory ?? self.memory), CompressorDetector.grid)
         let first = low >= 0 ? (low + grid - 1) / grid * grid : -(-low / grid * grid)
         return start - first
     }
@@ -80,31 +80,40 @@ extension TrackStage {
     }
 
     /// The compressor pass: runs the detector over the `lead` + `count` frames of `left` and `right`
-    /// from a cold start, with no gain in the `lead` frames, and adds the piece frames times their
-    /// gain, `post`, and the factor of its side of `pan` to `out[0]` and `out[1]` from `target`.
-    /// Returns the largest e of the piece frames, not of the `lead` frames (0084 D8).
+    /// from a cold start, with no gain in the `lead` frames, and sets `gains` to the gain of each
+    /// piece frame times `post`. Returns the largest e of the piece frames, not of the `lead` frames
+    /// (0084 D8).
     func compress(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, with parameters: CompressorDetector.Parameters,
-        lead: Int, count: Int, pan: (left: Double, right: Double)?,
-        into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
+        lead: Int, count: Int
     ) -> Float {
         var detector = CompressorDetector(parameters: parameters, scratch: detectorScratch)
         detector.run(left, right, count: lead, gains: nil)
         let largest = detector.run(left + lead, right + lead, count: count, gains: gains)
+        vDSP_vmul(gains, 1, post, 1, gains, 1, vDSP_Length(count))
+        return largest
+    }
+
+    /// Adds the `count` frames of `left` and `right` times their factor and the factor of its side
+    /// of `pan` to `out[0]` and `out[1]` from `target`. The factor is `gains` (the compressor gain
+    /// times `post`) when `compressed`, else `post`.
+    func addPost(
+        _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, compressed: Bool, count: Int,
+        pan: (left: Double, right: Double)?, into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
+    ) {
         let frames = vDSP_Length(count)
-        vDSP_vmul(gains, 1, post, 1, gains, 1, frames)
-        /// With a pan factor, `post` holds the gains times that factor.
+        let (factors, scratch) = compressed ? (gains, post) : (post, gains)
+        /// With a pan factor, `scratch` holds the factors times that factor.
         func addSide(_ source: UnsafePointer<Float>, side: Double?, to channel: Int) {
-            var weights = gains
+            var weights = factors
             if let side {
                 var factor = Float(side)
-                vDSP_vsmul(gains, 1, &factor, post, 1, frames)
-                weights = post
+                vDSP_vsmul(factors, 1, &factor, scratch, 1, frames)
+                weights = scratch
             }
             vDSP_vma(source, 1, weights, 1, out[channel] + target, 1, out[channel] + target, 1, frames)
         }
-        addSide(left + lead, side: pan?.left, to: 0)
-        addSide(right + lead, side: pan?.right, to: 1)
-        return largest
+        addSide(left, side: pan?.left, to: 0)
+        addSide(right, side: pan?.right, to: 1)
     }
 }

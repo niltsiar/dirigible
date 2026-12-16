@@ -8,23 +8,34 @@ import Foundation
 /// detector. One owner, not Sendable: the queue of its reader. `update(_:)` designs kernels and
 /// detector parameters; the render only reads them.
 final class TrackStage {
-    /// The stages that a track plays, in the chain order of 0084 D3. A chain has at least one stage.
+    /// The stages that a track plays, in the chain order of 0084 D3 and 0086. A chain has at least
+    /// one stage: a track with no stage left has no chain and plays its plain mix.
     struct Chain {
         let match: MatchFilter.Kernel?
         let eq: MatchFilter.Kernel?
+        let deess: DeEssDetector.Parameters?
         let compressor: CompressorDetector.Parameters?
 
-        init?(match: MatchFilter.Kernel?, eq: MatchFilter.Kernel?, compressor: CompressorDetector.Parameters?) {
-            guard match != nil || eq != nil || compressor != nil else { return nil }
-            (self.match, self.eq, self.compressor) = (match, eq, compressor)
+        init?(
+            match: MatchFilter.Kernel?, eq: MatchFilter.Kernel?, deess: DeEssDetector.Parameters?,
+            compressor: CompressorDetector.Parameters?
+        ) {
+            guard match != nil || eq != nil || deess != nil || compressor != nil else { return nil }
+            (self.match, self.eq, self.deess, self.compressor) = (match, eq, deess, compressor)
         }
+
+        /// The clip gain and the fade factor go into the stage, and the other gains and the pan
+        /// multiply its output (0084 D3, 0086): a chain with a detector.
+        var postOrder: Bool { deess != nil || compressor != nil }
     }
 
     let filter: MatchFilter
     /// The longest output range of one pass.
     let span: Int
-    /// The memory M + G of the detector at the stage rate (0084 D2).
+    /// The memory M + G of the detector at the stage rate (0084 D2), and M_d of the de-ess (0086),
+    /// at most M + G.
     let memory: Int
+    let deessMemory: Int
     /// The frames that a pass reads: the span, the M + G frames of the detector, the EQ history of
     /// L - 1 frames (L at most C), and the match context C on each side.
     let inputCount: Int
@@ -49,11 +60,17 @@ final class TrackStage {
     let gains: UnsafeMutablePointer<Float>
     let post: UnsafeMutablePointer<Float>
     let detectorScratch: CompressorDetector.Scratch
+    /// The de-ess detector, the gains of one de-ess block, and the input of one block of each
+    /// channel for the ending rule.
+    let deessScratch: DeEssDetector.Scratch
+    let deessGains: UnsafeMutablePointer<Float>
+    let deessInput: UnsafeMutablePointer<Float>
 
     init(sampleRate: Int, span: Int) {
         filter = MatchFilter(sampleRate: sampleRate)
         self.span = span
         memory = CompressorDetector.memory(sampleRate: sampleRate)
+        deessMemory = DeEssDetector.memory(sampleRate: sampleRate)
         let context = filter.contextFrames
         inputCount = span + 3 * context + memory
         hardRamp = (sampleRate * 16 + 500) / 1_000
@@ -66,6 +83,9 @@ final class TrackStage {
         gains = .allocate(capacity: span)
         post = .allocate(capacity: span)
         detectorScratch = .allocate(sampleRate: sampleRate)
+        deessScratch = .allocate(sampleRate: sampleRate)
+        deessGains = .allocate(capacity: ListenEQ.chunkLimit)
+        deessInput = .allocate(capacity: 2 * ListenEQ.chunkLimit)
     }
 
     deinit {
@@ -78,15 +98,20 @@ final class TrackStage {
         gains.deallocate()
         post.deallocate()
         detectorScratch.deallocate()
+        deessScratch.deallocate()
+        deessGains.deallocate()
+        deessInput.deallocate()
     }
 
-    /// True when `track` has a match, an EQ, or a compressor that plays.
+    /// True when `track` has a match, an EQ, a de-ess, or a compressor that plays.
     static func plays(_ track: Track) -> Bool {
-        (track.match?.plays ?? false) || track.eq.plays || track.compressor.playedAmount != nil
+        (track.match?.plays ?? false) || track.eq.plays || track.deess.played != nil
+            || track.compressor.playedAmount != nil
     }
 
     /// Sets the chains of `tracks` and designs each kernel that the caches do not hold. A track whose
-    /// EQ makes no section plays only its match.
+    /// EQ makes no section plays only its match, and a de-ess corner over `cornerLimit(rate:)`
+    /// makes no de-ess stage.
     func update(_ tracks: [Track]) {
         chains.removeAll(keepingCapacity: true)
         for track in tracks {
@@ -100,7 +125,10 @@ final class TrackStage {
             let compressor = track.compressor.playedAmount.map {
                 CompressorDetector.Parameters(curve: $0.curve, sampleRate: filter.sampleRate)
             }
-            chains[track.id] = Chain(match: match, eq: eq, compressor: compressor)
+            let deess = track.deess.played.flatMap {
+                DeEssDetector.Parameters(hertz: $0.hertz, decibels: $0.decibels, sampleRate: filter.sampleRate)
+            }
+            chains[track.id] = Chain(match: match, eq: eq, deess: deess, compressor: compressor)
         }
     }
 
@@ -114,47 +142,56 @@ final class TrackStage {
     /// The track pass: adds `count` output frames of `chain` to `out[0]` and `out[1]` from `target`.
     /// `left` and `right` hold the `input` frames of the piece, with the `lead` frames of the
     /// detector, the EQ history, and the match context of the chain. The gate holds the frames of the
-    /// match output, and `post` the factor after the compressor. `pan` multiplies the output of a
-    /// compressed chain; the input of a chain with no compressor has it. Returns the largest e of
-    /// the piece, 0 with no compressor.
+    /// match output, and `post` the factor after the stage. `pan` multiplies the output of a chain
+    /// in the post order; the input of another chain has it. Returns the largest e of the
+    /// compressor and the largest de-ess cut of the piece, each 0 with no such stage.
     func play(
         input: Int, through chain: Chain, lead: Int, count: Int, pan: (left: Double, right: Double)?,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
-    ) -> Float {
-        guard let compressor = chain.compressor else {
+    ) -> (compression: Float, deess: Float) {
+        guard chain.postOrder else {
             for channel in 0..<2 {
                 let scratch = channel == 0 ? left : right
                 filterPhase(
                     UnsafeBufferPointer(start: scratch, count: input), through: chain, count: count,
                     into: out[channel] + target)
             }
-            return 0
+            return (0, 0)
         }
         let frames = lead + count
-        let detectorLeft = detectorInput(
-            UnsafeBufferPointer(start: left, count: input), through: chain, count: frames, into: equalizedLeft)
-        let detectorRight = detectorInput(
-            UnsafeBufferPointer(start: right, count: input), through: chain, count: frames, into: equalizedRight)
-        return compress(
-            detectorLeft, detectorRight, with: compressor, lead: lead, count: count, pan: pan, into: out, at: target)
+        let detectorLeft = detectorInput(left, count: input, through: chain, frames: frames, into: equalizedLeft)
+        let detectorRight = detectorInput(right, count: input, through: chain, frames: frames, into: equalizedRight)
+        // Both detectors hear the EQ output: the compressor runs before the de-ess writes in place.
+        let compression = chain.compressor.map {
+            compress(detectorLeft, detectorRight, with: $0, lead: lead, count: count)
+        }
+        let deess = chain.deess.map { deEss(detectorLeft, detectorRight, with: $0, lead: lead, count: count) }
+        addPost(
+            detectorLeft + lead, detectorRight + lead, compressed: compression != nil, count: count, pan: pan,
+            into: out, at: target)
+        return (compression ?? 0, deess ?? 0)
     }
 
-    /// The filter phase of one channel of a compressed chain: the match, the gate, and the EQ of
-    /// `chain` over `input`, as `count` frames in `output`. A chain with neither gives `input`.
+    /// The filter phase of one channel of a chain in the post order: the match, the gate, and the
+    /// EQ of `chain` over the `count` frames of `input`, as `frames` frames in `output`. A chain with
+    /// neither gives `input`.
     private func detectorInput(
-        _ input: UnsafeBufferPointer<Float>, through chain: Chain, count: Int, into output: UnsafeMutablePointer<Float>
-    ) -> UnsafePointer<Float> {
-        var source = input
+        _ input: UnsafeMutablePointer<Float>, count: Int, through chain: Chain, frames: Int,
+        into output: UnsafeMutablePointer<Float>
+    ) -> UnsafeMutablePointer<Float> {
+        var source = UnsafeMutableBufferPointer(start: input, count: count)
         if let match = chain.match {
-            let frames = input.count - (match.length - 1)
-            filter.filter(input, through: match, into: UnsafeMutableBufferPointer(start: filtered, count: frames))
+            let filteredCount = count - (match.length - 1)
+            filter.filter(
+                UnsafeBufferPointer(source), through: match,
+                into: UnsafeMutableBufferPointer(start: filtered, count: filteredCount))
             let gated = chain.eq == nil ? output : filtered
-            vDSP_vmul(filtered, 1, gate, 1, gated, 1, vDSP_Length(frames))
-            source = UnsafeBufferPointer(start: gated, count: frames)
+            vDSP_vmul(filtered, 1, gate, 1, gated, 1, vDSP_Length(filteredCount))
+            source = UnsafeMutableBufferPointer(start: gated, count: filteredCount)
         }
         guard let eq = chain.eq else { return source.baseAddress! }
-        equalize(source, through: eq, count: count, into: output)
-        return UnsafePointer(output)
+        equalize(UnsafeBufferPointer(source), through: eq, count: frames, into: output)
+        return output
     }
 
     /// The filter phase of one channel: the match, the gate, and the EQ of `chain` over `input`,
@@ -270,17 +307,20 @@ extension MixReader {
     /// before it, the L - 1 frames of EQ history before those, and the match context on each side
     /// (zeros before frame 0) go into the stage scratch and through the chain into the mix. With a
     /// match, the gate covers the input of the EQ pass. A piece with no clip extent within its ramps,
-    /// or with no clip in its window, reads nothing. Returns the largest e of the pieces (0084 D8).
+    /// or with no clip in its window, reads nothing. Returns the largest e and the largest de-ess
+    /// cut of the pieces (0084 D8, 0086).
     func renderStaged(
         _ track: Track, through chain: TrackStage.Chain, of stage: TrackStage, _ range: Range<Frames>,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>
-    ) -> Float {
+    ) -> (compression: Float, deess: Float) {
         let context = chain.match?.lead ?? 0
         let history = (chain.eq?.length ?? 1) - 1
-        var (start, largest) = (range.lowerBound.count, Float(0))
+        // With a compressor, M + G; with only a de-ess, M_d.
+        let memory = chain.compressor != nil ? stage.memory : chain.deess != nil ? stage.deessMemory : nil
+        var (start, largest) = (range.lowerBound.count, (compression: Float(0), deess: Float(0)))
         while start < range.upperBound.count {
             let end = min(start + stage.span, range.upperBound.count)
-            let lead = chain.compressor == nil ? 0 : stage.detectorLead(before: start)
+            let lead = memory.map { stage.detectorLead(before: start, memory: $0) } ?? 0
             // The input of the EQ pass is `frames` frames from `first`; the match pass adds the context.
             let (count, first) = (end - start, start - lead - history)
             let frames = count + lead + history
@@ -291,7 +331,7 @@ extension MixReader {
                 let (input, skip) = (frames + 2 * context, read.lowerBound.count - (first - context))
                 stage.left.update(repeating: 0, count: input)
                 stage.right.update(repeating: 0, count: input)
-                if chain.compressor == nil {
+                if !chain.postOrder {
                     add(track, clips, read, into: stage.left + skip, stage.right + skip)
                 } else {
                     let post = stage.postFactors(Frames(start)..<Frames(end))
@@ -301,7 +341,7 @@ extension MixReader {
                 let piece = stage.play(
                     input: input, through: chain, lead: lead, count: count, pan: track.panFactors, into: out,
                     at: start - range.lowerBound.count)
-                largest = max(largest, piece)
+                largest = (max(largest.compression, piece.compression), max(largest.deess, piece.deess))
             }
             start = end
         }

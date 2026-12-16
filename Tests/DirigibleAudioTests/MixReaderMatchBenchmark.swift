@@ -245,6 +245,59 @@ struct MixReaderMatchBenchmark {
         }
     }
 
+    /// Criterion C6 of decision 0086: the cases of 0084 C6 with a de-ess at 2,000 Hz and 40 dB on
+    /// each of the 8 tracks, between the EQ and the compressor, then with only the de-ess, with the
+    /// same budgets. The de-ess memory M_d is at most M + G, so the match pass keeps the blocks of
+    /// 0084 C6. A clip-end case: each clip is a full-scale 2,000 Hz burst that ends 5 % into a 1x
+    /// chunk, and the rest of the chunk is digital silence: p95 at most 10 ms, as for each 1x chunk.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func deessCasesFitTheBudget() throws {
+        let rate = 48_000
+        let (memory, deessMemory) = (
+            CompressorDetector.memory(sampleRate: rate), DeEssDetector.memory(sampleRate: rate)
+        )
+        print("MixReaderMatchBenchmark de-ess M_d \(deessMemory) frames, M + G \(memory) frames")
+        #expect(deessMemory <= memory, "M_d is at most M + G, so the match pass keeps its blocks")
+        let (eq, deess) = (try EQSectionsTests.longest.eq(), try MixReaderDeEssTests.deess(2_000, 40))
+        let loudest = try MixReaderCompressorTests.compressor(100)
+        let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
+        let all = Set(package.session.tracks.map(\.id))
+        let chained = MixReaderDeEssTests.with(deess, compressor: loudest, eq: eq, package.session, tracks: all)
+        var deessOnly = MixReaderDeEssTests.with(deess, package.session, tracks: all)
+        try deessOnly.removeMatch(tracks: Array(all))
+        let cases = [
+            ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
+            ("4x crossfade", 4, true, 35.0),
+        ]
+        for (label, session) in [("match, EQ, de-ess, and compressor ", chained), ("de-ess ", deessOnly)] {
+            try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
+                MixReaderDeEssTests.with(
+                    try MixReaderDeEssTests.deess(2_000, 40 - $0 % 39), compressor: loudest, eq: eq, session,
+                    tracks: ["t0"])
+            }
+        }
+        let chunk = rate / 10
+        let ends = try MixPackage(sampleRate: rate)
+        let frames = rate * (Self.chunks / 10 + 2)
+        let tone = (0..<frames).map { Float(0.999 * sin(2 * Double.pi * 2_000 * Double($0) / Double(rate))) }
+        try ends.addFile("tone", channels: [tone, tone])
+        for track in 0..<8 {
+            let id = TrackID("t\(track)")
+            try ends.session.addTrack(id, name: id.rawValue, layout: .stereo)
+            for index in 1..<(frames / chunk - 1) {
+                let end = index * chunk + chunk / 20
+                try ends.session.place(
+                    Clip(
+                        id: ClipID("\(id.rawValue)-\(index)"), file: "tone", start: Frames(end - chunk / 2),
+                        offset: Frames(end - chunk / 2), length: Frames(chunk / 2)), on: id)
+            }
+        }
+        ends.session = MixReaderDeEssTests.with(deess, compressor: loudest, eq: eq, ends.session, tracks: all)
+        try Self.timeChunks(ends, ends.session, rate: rate, label: "clip end ", cases: [("1x", 1, false, 10.0)]) {
+            _ in ends.session
+        }
+    }
+
     /// The cases of 8 new kernels: a cold start (a new reader with its 8 designs and its first
     /// refill of 3 chunks) and a Match of 8 tracks (8 new curves, then a crossfade chunk), at 1x and
     /// 4x. At 96 kHz they only print (C13: the app makes only 48 kHz sessions).

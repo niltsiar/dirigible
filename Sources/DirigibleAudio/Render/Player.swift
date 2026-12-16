@@ -216,7 +216,7 @@ actor Player {
         return Reading(
             number: number, played: played, frame: position(), ended: ended, running: graph?.engine.isRunning ?? false,
             stop: stop, faults: feed?.mix.faults ?? [:], loudness: loudness.values, term: term,
-            realStart: feed?.take?.host, compression: compression.reductions)
+            realStart: feed?.take?.host, compression: compression.reductions, deess: compression.deess)
     }
 
     func outputChanged() {
@@ -270,7 +270,7 @@ actor Player {
                 render(feed, count: count, into: buffer)
             else { return false }
             // Before the crossfade: its render of the old session sets the reductions again.
-            compression.rendered(feed.mix.reductions)
+            compression.rendered(feed.mix.reductions, deess: feed.mix.deessReductions)
             if let old = feed.fadeFrom {
                 guard crossfade(feed, from: old, count: count, into: buffer) else { return false }
                 feed.fadeFrom = nil

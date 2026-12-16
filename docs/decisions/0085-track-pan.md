@@ -8,7 +8,7 @@
 
 ## Context
 
-F150 asks for "a pan control in the track header, in playback, export, and stem export, also for a mono export (R15)". Hindenburg calls the control "Track Balance" and resets it with a double-click; it documents no law ([research](../research/track-pan.md), section 2). Logic Pro and GarageBand reset the knob with Option-click; Logic balances a stereo strip by default and offers seven pan laws, among them "-3 dB Compensated" (center level kept, +3 dB at a hard pan) (section 3). Apple's `AudioBalanceFadeType` defines the same EqualPower form (1.0 at the center, 1.414 at the sides) and a MaxUnityGain balance in which "the opposite channel fades out" (section 6).
+F150 asks for a pan control in the track header, in playback, export, and stem export; D4 gives the rule of a mono export (R15). Hindenburg calls the control "Track Balance" and resets it with a double-click; it documents no law ([research](../research/track-pan.md), section 2). Logic Pro and GarageBand reset the knob with Option-click; Logic balances a stereo strip by default and offers seven pan laws, among them "-3 dB Compensated" (center level kept, +3 dB at a hard pan) (section 3). Apple's `AudioBalanceFadeType` defines the same EqualPower form (1.0 at the center, 1.414 at the sides) and a MaxUnityGain balance in which "the opposite channel fades out" (section 6).
 
 Three facts of the code set the frame:
 

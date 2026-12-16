@@ -29,7 +29,9 @@
 # with that row counted as the phase 3 row. So does each phase 3 row, whatever its words, once the
 # review-plan-<n>.md with the highest number has a `## Fix check` heading, except a row whose decision
 # starts with `criterion change`: that row repairs the gap, and the check cannot count it before the
-# append. A later round file with no heading ends the check. A phase 6 row needs a passing scripts/check-plan.sh with
+# append. A row that starts with `correcting row` and names (plan gate <r> item <n>) skips the plan checks of
+# phases 3, 4, and 6 for the same reason: a criterion change row with a wrong key stays in decisions.tsv, and the
+# check asks for that row. A later round file with no heading ends the check. A phase 6 row needs a passing scripts/check-plan.sh with
 # no variable, the check of the land: the review files have their fields. A criterion change row skips that check.
 # A phase 6 row that reports a fix check also runs it with CHECK_PLAN_FIX_CHECK=1: the Fix check of the last
 # review-diff-<n>.md has a line, with its parts, for each Act on item that the row checks. A row reports a fix
@@ -123,6 +125,14 @@ criteria() {
         END { flush() }' "$1"
 }
 new_logged=""
+# A correcting row (it starts with those words and names (plan gate <r> item <n>)) is the row that a check-plan.sh
+# refusal asks for after a criterion change row with a wrong key: the check cannot count it before the append, so it
+# skips the plan checks below, as a criterion change row does.
+correcting_row() {
+    local d
+    d="$(lower "$1")"
+    [[ "$d" == "correcting row"* && "$d" =~ plan\ gate\ [0-9]+\ item\ [0-9]+ ]]
+}
 if [[ "$(lower "$2")" == "criterion change"* ]]; then
     run_dir="${file%/*}"
     [[ -f "$run_dir/analysis.md" ]] || {
@@ -252,7 +262,7 @@ commit_slices() {
 }
 # A phase 4 row: the plan gate is closed, so plan.md must pass check-plan.sh now. A row in the commit form
 # also needs the file of each control that the Fix check defers to its slices.
-if [[ "$1" == 4 && -f "${file%/*}/plan.md" ]] && ! [[ "$(lower "$2")" == "criterion change"* && -f "${file%/*}/analysis-gate.md" ]]; then
+if [[ "$1" == 4 && -f "${file%/*}/plan.md" ]] && ! [[ "$(lower "$2")" == "criterion change"* && -f "${file%/*}/analysis-gate.md" ]] && ! correcting_row "$2"; then
     if ! out="$(CHECK_PLAN_AT_PHASE4=1 CHECK_PLAN_COMMITTED="$(commit_slices "${file%/*}/plan.md" "$2")" "$plan_check" "${file%/*}" 2>&1)"; then
         printf '%s\na phase 4 row needs a passing check-plan.sh: fix plan.md, log the rows above, or add the Fix check lines, then log this row\n' "$out" >&2
         exit 2
@@ -277,7 +287,7 @@ if [[ "$1" == 3 && -f "${file%/*}/plan.md" ]]; then
     done
     if [[ -n "$last_review" ]] && grep -q '^## Fix check' "$last_review"; then fix_checked=1; fi
 fi
-if [[ "$1" == 3 && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] \
+if [[ "$1" == 3 && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2" \
     && { [[ $fix_checked -eq 1 ]] || [[ "$(lower "$2")" =~ $close_form && ! "$(lower "$2")" =~ $not_closed ]]; }; then
     if ! out="$(CHECK_PLAN_AT_PHASE4=1 CHECK_PLAN_GATE_CLOSE=1 "$plan_check" "${file%/*}" 2>&1)"; then
         printf '%s\na phase 3 row that closes the plan gate, or comes after its Fix check, needs the check of the first phase 4 row: log the criterion change rows or add the Fix check lines, then log this row\n' "$out" >&2
@@ -425,12 +435,12 @@ diff_fix_checked() {
 # A gate-fix row of phase 4 or later counts once the run has a phase 6 row (a phase 6 row always counts), so a
 # row that a phase 6 refusal sent to phase 4 gets the same check.
 gate_items=""
-if [[ "$1" =~ ^[4-9]$ && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] \
+if [[ "$1" =~ ^[4-9]$ && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2" \
     && { [[ "$1" == 6 ]] || awk -F'\t' '$2 == "6" { f = 1 } END { exit !f }' "$file"; }; then
     gate_items="$(gate_fix_items "${file%/*}" "$2")"
 fi
 fix_check="" fix_items="" fix_hint="" crit_items=""
-if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]]; then
+if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2"; then
     if [[ "$1" == 6 ]]; then
         case "$(fix_check_report "${file%/*}" "$2")" in
             close) fix_check=1 crit_items=all ;;

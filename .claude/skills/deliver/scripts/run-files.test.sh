@@ -7,6 +7,8 @@
 # the last row for that ID (criteria-logged.tsv), and the words old and new. Check
 # that the first phase 4 row of a run folder with a plan.md needs a passing scripts/check-plan.sh
 # (a Criteria: field for each plan gate change, and a criterion change row for each ID).
+# Check that a row that starts correcting row and names (plan gate <r> item <n>) is logged after the Fix check of
+# review-plan-<r>.md, that the real item that it names needs its control at the next row, and that another correcting row is not exempt.
 # Check that a phase 4 row in the commit form (<slice> committed) is refused while a control that the Fix check of the
 # plan gate defers to that slice has no file, and that a row that is no commit row is not.
 # Check that a gate-fix row (each item form of gate_fix_items in log-decision.sh), a row that reports a fix check, and a
@@ -414,6 +416,33 @@ printf 'FAIL: x\n' > "$closing/logs/c8.log"
 printf '# A\n\n## Acceptance criteria\n\n- C8: 6 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$closing/analysis.md"
 "$log" "$closing" 3 'criterion change C8: old 5 s, new 6 s' why evidence done || fail "the criterion change row for C8 on the closing run exits $?"
 "$log" "$closing" 3 'plan gate 1 closed after 2 rounds' why evidence done || fail "a close row after the C8 row exits $?"
+# A criterion change row with a wrong key (plan gate 1 item 9) is cleared by a row that starts correcting row and names
+# that key: once review-plan-1.md has its Fix check, that row is logged although the wrong key stays until it is appended.
+# wk_run <name> <Fix check line>: phase 2 row, then a criterion change row for C8 that names (plan gate 1 item 9).
+wk_run() {
+  local d="$tmp/$1"
+  mkdir -p "$d/logs"
+  printf '# A\n\n## Acceptance criteria\n\n- C8: 5 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$d/analysis.md"
+  printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x. Criteria: C8.\n' > "$d/plan.md"
+  : > "$d/decisions.tsv"
+  printf '# R\n\n## Act on\n\n1. (warning, x, read) A case. Invariant: the case. Siblings: none, grepped x.\n\n## Fix check\n\n%s\n' "$2" > "$d/review-plan-1.md"
+  printf 'FAIL: x\n' > "$d/logs/c8.log"
+  "$log" "$d" 2 'plan written' why evidence done || fail "$1: the phase 2 row exits $?"
+  printf '# A\n\n## Acceptance criteria\n\n- C8: 6 s.\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$d/analysis.md"
+  "$log" "$d" 3 'criterion change C8 (plan gate 1 item 9): old 5 s, new 6 s' why evidence done || fail "$1: the criterion change row exits $?"
+}
+WKFIX='- 1.1 OK; new failure: none: x; control: logs/c8.log exit 1'
+CORR='correcting row: (plan gate 1 item 9) of the C8 row is a wrong key; the real key is (plan gate 1 item 1)'
+wk_run wk1 "$WKFIX"
+"$log" "$tmp/wk1" 3 "$CORR" why evidence done || fail "a correcting row after the Fix check exits $?"
+"$log" "$tmp/wk1" 3 'plan gate 1 closed after 2 rounds' why evidence done || fail "a close row after the correcting row exits $?"
+wk_run wk2 '- 1.1 OK; new failure: none: x'
+"$log" "$tmp/wk2" 3 "$CORR" why evidence done || fail "a correcting row exits $? when the line 1.1 has no control"
+err="$("$log" "$tmp/wk2" 3 'plan gate 1 closed after 2 rounds' why evidence done 2>&1)"
+[[ $? -eq 2 && "$err" == *'needs control:'* ]] || fail "the real item 1 of a correcting row has no control requirement: $err"
+wk_run wk3 "$WKFIX"
+err="$("$log" "$tmp/wk3" 3 'correcting row: a typo in the C8 row' why evidence done 2>&1)"
+[[ $? -eq 2 && "$err" == *'log a row that starts correcting row'* ]] || fail "a correcting row that names no key was not refused: $err"
 # A folder with no plan.md has no plan to check: the close row appends.
 noplan="$tmp/noplan"
 mkdir "$noplan"

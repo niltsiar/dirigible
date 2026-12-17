@@ -174,6 +174,24 @@ struct TrackDeEssCommandTests {
         #expect(off.status == 0 && with.status == 0, "\(off) \(with)")
     }
 
+    /// A value that starts with a hyphen is the value of its option, so the rule of the option answers:
+    /// `--cut -1` the cut rule, `--hz -1` the frequency rule, both exit 64 with no change.
+    @Test func aNegativeValueGetsTheRuleOfItsOption() async throws {
+        let package = try Self.package()
+        let before = try package.xml()
+        let cases = [
+            (["--cut", "-1"], "A cut is off or a whole number from 1 to 40."), (["--hz", "-1"], DeEssWork.hertzRule),
+        ]
+
+        for (options, rule) in cases {
+            let run = try await package.run(["track", "deess", "PKG", "t1"] + options)
+
+            #expect(run.status == 64 && run.stderr.contains(rule), "C10: \(options): \(run)")
+            #expect(!run.stderr.contains("Unknown option"), "C10: \(options): \(run.stderr)")
+        }
+        #expect(try package.xml() == before)
+    }
+
     /// A stored de-ess over the limit of the session rate is inactive: 16,000 Hz at 22,050 Hz, as
     /// Import Session keeps it. An edit that leaves it playing exits 1 with the frequency and the
     /// limit and changes nothing: `--cut 20`, and `--no-bypass` on a bypassed one. Near input: an

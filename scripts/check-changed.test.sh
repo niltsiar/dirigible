@@ -36,6 +36,8 @@
 # Check the line `review: lead` or `review: panel (<reason>)` of --paths and of a base run: each reason, the
 # limit of 200 changed lines with untracked files, and a binary file.
 # Check that --paths with no path on stdin (also one empty line) exits 1 with one stderr line, with and without --push.
+# Check that CHECK_STAMP=ignore prints no stamp line, takes the targets of each path since the base, drops a
+# superseded partial line, and keeps the risk refusal and each name of a partial line that counts (C6).
 # Run by `make test-hooks`.
 set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +48,7 @@ trap 'rm -rf "$tmp"' EXIT
 # The staged scripts run sweep-test-temp.sh: each case sweeps folders of this test, not the real ones.
 export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 # A git or make value of an outer run must not reach the temporary repos of this test.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE CHECK_STAMP CHECK_PARTIAL
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 today="$(date +%F)"
@@ -775,7 +777,7 @@ put Sources/DirigibleAudio/A.swift two
 partial_is 'a bench name and a risk path since P' "stamp: partial $P" 'tests sources-risk' "check test-slow-push RERUN=$P:fast:+slow:aBench" yes
 # risk: yes and no Sources/ or Tests/ path since P (the working tree too): exit 1, no targets
 # line, and a message that names the fix of the test, also in ignore mode.
-for mode in '' CHECK_PARTIAL=ignore; do
+for mode in '' CHECK_PARTIAL=ignore CHECK_STAMP=ignore; do
   partial_case Sources/DirigibleAudio/A.swift
   partial_line "$P" main aFast ''
   put docs/b.md two
@@ -800,6 +802,30 @@ partial_case
 partial_line "$P" main aFast,gone aSlow
 put Tests/DirigibleCoreTests/B.swift two
 partial_is 'ignore mode keeps each name' '' tests "check RERUN=$P:fast:aFast,gone+slow:aSlow" no CHECK_PARTIAL=ignore
+# CHECK_STAMP=ignore (C6): no stamp: line, and the targets of each path since the base. Any other value is no mode.
+stamp_case docs/b.md -
+partial_is 'C6 (a) a pass stamp of HEAD gives the delta' "stamp: delta $stamped" docs none no
+partial_is 'C6 (b) CHECK_STAMP=ignore prints no stamp line and the targets of the base diff' '' docs check-docs no CHECK_STAMP=ignore
+partial_is 'C6 (f) CHECK_STAMP=0 is no mode' "stamp: delta $stamped" docs none no CHECK_STAMP=0
+# A partial line P2 after the pass stamp S counts: the mode takes each path since the base, and the RERUN
+# word keeps each name, as CHECK_PARTIAL=ignore does (that mode keeps the delta of S).
+partial_case
+S="$P"
+stamp_line "$S" main
+put docs/b.md two
+P2="$(g rev-parse HEAD)"
+partial_line "$P2" main aFast,gone aSlow
+partial_is 'C6 (d) CHECK_STAMP=ignore with a partial line that counts' '' 'docs tests' "check RERUN=$P2:fast:aFast,gone+slow:aSlow" no CHECK_STAMP=ignore
+partial_is 'C6 (d) CHECK_PARTIAL=ignore keeps the same word' "stamp: delta $S" 'docs tests' "check-docs RERUN=$P2:fast:aFast,gone+slow:aSlow" no CHECK_PARTIAL=ignore
+# A partial line that S superseded (S descends from P0) is dropped in each mode: no RERUN word.
+partial_case
+partial_line "$P" main aFast ''
+put docs/b.md two
+S="$(g rev-parse HEAD)"
+stamp_line "$S" main
+put docs/c.md three
+partial_is 'C6 (h) CHECK_STAMP=ignore drops a superseded partial line' '' 'docs tests' check no CHECK_STAMP=ignore
+partial_is 'C6 (h) CHECK_PARTIAL=ignore keeps the delta of S' "stamp: delta $S" 'docs tests' check-docs no CHECK_PARTIAL=ignore
 
 # make check-changed with the real Makefile and script. A wrong recipe runs the default goal
 # `setup`, which sets core.hooksPath, so each case also checks that the value stays unset.
@@ -1547,6 +1573,19 @@ make_repo
 printf '#!/bin/bash\necho "classes: none"\n' > "$tmp/r/scripts/check-changed.sh"
 g commit -q -am stub
 make_case 'make check-changed with no targets line' 'no targets line'
+# C6 (c): CHECK_STAMP=ignore reaches the real script through the recipe (a make variable of the command
+# line), so a pass stamp of HEAD does not turn the targets into none.
+make_repo
+printf '#!/bin/bash\nexit 0\n' > "$tmp/r/scripts/check-docs.sh"
+chmod +x "$tmp/r/scripts/check-docs.sh"
+g add -A
+g commit -q -m 'stub check-docs'
+g switch -q -c feat/c
+put docs/b.md one
+stamp_line "$(g rev-parse HEAD)" main
+make_case 'C6 (c) make check-changed with CHECK_STAMP=ignore' '' BASE=main CHECK_STAMP=ignore
+[[ "$output" == "check-changed: commit $(g rev-parse HEAD) tree clean base $(g rev-parse main) targets check-docs"$'\n'* ]] ||
+  fail "C6 (c) make check-changed with CHECK_STAMP=ignore: no check-docs line first: $output"
 
 # The rerun of run-checks.sh through the recipe. A fake test-shards.sh fails with a failed test
 # line, so the real test recipe is red; a fake test-filter.sh passes or fails by FAKE_FILTER.

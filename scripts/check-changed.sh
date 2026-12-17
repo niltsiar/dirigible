@@ -14,6 +14,9 @@
 #          A partial line still needs the exact commit of <base>.
 #          With class sources-risk (risk: yes) and no Sources/ or Tests/ path since P, it exits 1 with no targets line.
 #          CHECK_PARTIAL=ignore: the targets with no partial stamp, and the word with each name.
+#          CHECK_STAMP=ignore: no `stamp:` line, and the targets of each path since <base>. It still reads S, only to
+#          drop a partial line that S superseded. A partial line that counts acts as CHECK_PARTIAL=ignore: the
+#          sources-risk refusal holds, and the word keeps each name.
 #        SINCE=<ref> scripts/check-changed.sh   the commits since <ref> and the working tree; the local
 #          targets and the HOOK_TESTS word, for the group end of one agent. It reads and writes no stamp.
 #          The lead records `git rev-parse HEAD` before it starts the agent. That commit is <ref>: the
@@ -578,7 +581,8 @@ if [[ $mode == stdin || -n "$base" ]]; then review="$(review_line)"; fi
 # The newest pass stamp S of this base, and the partial stamp line that run-checks.sh appends
 # after a check whose only red targets were tests: '<P> <base commit> failed fast:<names>
 # slow:<names>'. This script is its only reader. It takes the last line of this base whose P is
-# HEAD or an ancestor of HEAD, and descends from S and is not S (or with no S).
+# HEAD or an ancestor of HEAD, and descends from S and is not S (or with no S). CHECK_STAMP=ignore
+# still reads S, only to drop a partial line that S superseded.
 pass="" partial=""
 if [[ -n "$base" ]]; then
     stamp="$("$(dirname "$0")/check-stamp.sh" read "$base")" && pass="${stamp%% *}"
@@ -593,7 +597,7 @@ if [[ -n "$base" ]]; then
     done < <(tail -r "$partial_file")
 fi
 # With class sources-risk (risk: yes), a test that failed and passes with no change of Sources/ or Tests/ is a flake of
-# a risk branch: refuse the rerun, also with CHECK_PARTIAL=ignore. A shared guard gives risk: yes only.
+# a risk branch: refuse the rerun, also with CHECK_PARTIAL=ignore or CHECK_STAMP=ignore. A shared guard gives risk: yes only.
 if [[ -n $partial ]]; then
     since="$(git diff --name-only --no-renames "$partial")"$'\n'"$untracked"
     if [[ "$found" == *" sources-risk "* ]] && ! grep -qE '^(Sources|Tests)/' <<<"$since"; then
@@ -604,14 +608,14 @@ fi
 
 # The delta: after a partial stamp P, only the paths changed since P (the working tree too) pick
 # the targets, with the content against P; with CHECK_PARTIAL=ignore, or with no P, the paths
-# changed since the pass stamp S.
+# changed since the pass stamp S; with CHECK_STAMP=ignore, each path since the base and no stamp line.
 scan_paths="$paths"
-if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore ]]; then
+if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore && "${CHECK_STAMP:-}" != ignore ]]; then
     from="$partial"
     echo "stamp: partial $from"
     scan_paths="$since"
     classify "$scan_paths"
-elif [[ -n $pass ]]; then
+elif [[ -n $pass && "${CHECK_STAMP:-}" != ignore ]]; then
     from="$pass"
     echo "stamp: delta $from"
     scan_paths="$(git diff --name-only --no-renames "$from")"$'\n'"$untracked"
@@ -713,7 +717,7 @@ done
 # The word RERUN=<P>:fast:<names>+slow:<names> gives run-checks.sh the failed tests of P. The fast
 # part drops beside check or test, which run each fast test. test-slow-push skips a PUSH_SKIP file
 # that PUSH_RUN does not name, so the slow part stays. A name with no `func <name>(` under Tests/
-# drops. CHECK_PARTIAL=ignore keeps each name.
+# drops. CHECK_PARTIAL=ignore and CHECK_STAMP=ignore keep each name.
 tested() {
     local n left=""
     for n in ${1//,/ }; do
@@ -721,7 +725,7 @@ tested() {
     done
     echo "${left#,}"
 }
-if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore ]]; then
+if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore && "${CHECK_STAMP:-}" != ignore ]]; then
     [[ " $targets " != *" check "* && " $targets " != *" test "* ]] || rerun_fast=""
     rerun_fast="$(tested "$rerun_fast")" rerun_slow="$(tested "$rerun_slow")"
 fi

@@ -31,9 +31,12 @@ package func summary(
         lines.append(line)
         if track.eq != .flat { lines.append("  eq \(track.eq.text)") }
         if track.deess != .off {
+            let limit = cornerLimit(rate: session.sampleRate)
             let inactive =
                 track.deess.isInactive(sampleRate: session.sampleRate)
-                ? ", inactive: the session rate takes \(cornerLimit(rate: session.sampleRate)) Hz at most" : ""
+                ? ", inactive: "
+                    + (limit >= DeEss.hertzRange.lowerBound
+                        ? "the session rate takes \(limit) Hz at most" : DeEssWork.lowestRateText) : ""
             lines.append("  deess \(track.deess.text)\(inactive)")
         }
         if track.compressor != .off { lines.append("  compressor \(track.compressor.text)") }

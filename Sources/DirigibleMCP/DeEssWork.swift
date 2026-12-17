@@ -18,6 +18,11 @@ package struct DeEssWork: Sendable {
     package let hertz: Int?
     package let bypass: Bool?
 
+    /// What a session rate under the lowest de-ess frequency needs: the lowest rate whose corner limit
+    /// takes 2,000 Hz. The refusal names it, not a limit that the frequency rule refuses.
+    static let lowestRateText =
+        "the effect needs a session rate of \(lowestRate(takingCorner: DeEss.hertzRange.lowerBound)) Hz or more"
+
     static let cutRule = "A cut is off or a whole number from 1 to 40."
     package static let hertzRule = "A frequency is a whole number from 2000 to 16000."
 

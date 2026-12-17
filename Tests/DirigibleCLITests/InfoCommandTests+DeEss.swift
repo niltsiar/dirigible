@@ -49,6 +49,21 @@ extension InfoCommandTests {
         }
     }
 
+    /// Under 4,445 Hz no frequency fits, so the inactive line names the lowest rate, not a limit under
+    /// 2,000 Hz that the frequency rule refuses.
+    @Test func anInactiveDeEssAtALowRateNamesTheLowestRate() async throws {
+        var session = Session(sampleRate: 4_000)
+        try session.addTrack("t1", name: "t1", layout: .mono)
+        try session.setDeEss(["t1": try TrackDeEssCommandTests.deess(6_000, 10)])
+        let package = try TemporaryPackage(session)
+
+        let text = try await package.run("info", "PKG").stdout
+
+        #expect(
+            text.contains("  deess 10 dB at 6000 Hz, inactive: the effect needs a session rate of 4445 Hz or more\n"),
+            "C11: \(text)")
+    }
+
     /// A de-ess over the limit of the session rate plays nothing, so its line says inactive with the
     /// limit, and the JSON has `inactive`. Near input: a bypassed one at the same frequency, and one
     /// at the limit (9,922 Hz at 22,050 Hz), have no such text and no key.

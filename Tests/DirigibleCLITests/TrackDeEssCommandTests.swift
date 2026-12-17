@@ -138,6 +138,24 @@ struct TrackDeEssCommandTests {
         #expect(near.status == 0 && near.stdout == "t1: deess 10 dB at 9922 Hz\n", "C10: 9922 Hz: \(near)")
     }
 
+    /// Under 4,445 Hz the session rate takes no de-ess frequency, so the refusal names the lowest
+    /// rate that does, not a limit under 2,000 Hz that the rule refuses. Near input: 4,445 Hz names
+    /// its limit of 2,000 Hz, and takes `--hz 2000`.
+    @Test func aRateThatTakesNoFrequencyNamesTheLowestRate() async throws {
+        let (none, edge) = (try Self.package(rate: 4_444), try Self.package(rate: 4_445))
+        let before = try none.xml()
+
+        let refused = try await none.run("track", "deess", "PKG", "t1", "--cut", "10")
+        let limit = try await edge.run("track", "deess", "PKG", "t1", "--cut", "10")
+        let taken = try await edge.run("track", "deess", "PKG", "t1", "--hz", "2000")
+
+        #expect(refused.status == 1 && refused.stderr.contains("4445 Hz"), "C10: \(refused)")
+        #expect(!refused.stderr.contains("1999 Hz"), "C10: a limit that the rule refuses: \(refused.stderr)")
+        #expect(try none.xml() == before, "C10: a refused corner changed session.xml")
+        #expect(limit.status == 1 && limit.stderr.contains("2000 Hz at most"), "C10: \(limit)")
+        #expect(taken.status == 0 && taken.stdout == "t1: deess 10 dB at 2000 Hz\n", "C10: \(taken)")
+    }
+
     /// A stored de-ess over the limit of the session rate is inactive: 16,000 Hz at 22,050 Hz, as
     /// Import Session keeps it. An edit that leaves it playing exits 1 with the frequency and the
     /// limit and changes nothing: `--cut 20`, and `--no-bypass` on a bypassed one. Near input: an

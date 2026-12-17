@@ -54,9 +54,12 @@ struct DeEssSection: View {
                     DeEssMeterReadout(model: model, track: track.id)
                 }
                 if (draft ?? track.deess).isInactive(sampleRate: sampleRate) {
+                    // A Grid sizes the row of an unsized cell at a width of only the column spacing,
+                    // so the note is a sized cell; its ideal width of 0 keeps the grid in the popover.
                     Text(L10n.trackDeEssOverLimit.key).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
+                        .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .gridCellColumns(3)
                 }
                 if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
                     DisclosureGroup(isExpanded: $details) {

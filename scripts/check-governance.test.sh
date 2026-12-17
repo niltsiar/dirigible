@@ -216,6 +216,10 @@ new_repo; reflect_row; verdicts delete merge; mkdir -p "$tmp/r/scripts"; echo x 
 pass 'two removals in a branch with a script change' "$tmp/run"
 new_repo; reflect_row; verdicts delete merge; commit
 pass 'two removals with no run folder'
+# A reflect row and no changed path: check-changed.sh --paths refuses an empty stdin, so the check
+# does not call it.
+new_repo; reflect_row
+pass 'a reflect row and no changed path' "$tmp/run"
 # check-changed.sh refuses a rerun after a partial stamp on a sources-risk branch with no Sources/ or
 # Tests/ change since the stamp: a flaky test must not read as a governance fault.
 new_repo; reflect_row; mkdir -p "$tmp/r/Sources/DirigibleAudio"; echo x > "$tmp/r/Sources/DirigibleAudio/A.swift"; commit

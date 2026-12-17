@@ -26,6 +26,7 @@
 #          path and one stderr note: `check-changed: <n> commits past origin/main are not checked:
 #          give SINCE=<merge base>`.
 #        scripts/check-changed.sh --paths [--push] <<<$'<path>\n<path>'   the paths from stdin only
+#          With no path on stdin (also a closed stdin: detach.sh sets /dev/null) it exits 1 with one stderr line.
 #        scripts/check-changed.sh --floor       print the risk floor paths only (not the shared guard list)
 #        scripts/check-changed.sh --wait-load <targets>   wait for a normal load and no test of another tree
 #          (for a bench and a push check: no build or test of another tree); a bench at the cap exits 76
@@ -429,11 +430,13 @@ else
     [[ -n "$since_ref" ]] && from="$(git merge-base "$since_ref" HEAD)"
 fi
 paths="$(grep -v '^$' <<<"$paths" | sort -u || true)"
-if [[ -z "$paths" && ( $push == 1 || -n "$since_ref" ) ]]; then
-    if [[ -n "$since_ref" ]]; then
+if [[ -z "$paths" && ( $mode == stdin || $push == 1 || -n "$since_ref" ) ]]; then
+    if [[ $mode == stdin ]]; then
+        echo "check-changed: no path on stdin: --paths reads its paths from stdin" >&2
+    elif [[ -n "$since_ref" ]]; then
         echo "check-changed: no changed paths since $since_ref" >&2
     else
-        echo "check-changed: no changed paths against ${base:-the paths of stdin}" >&2
+        echo "check-changed: no changed paths against $base" >&2
     fi
     exit 1
 fi

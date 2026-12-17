@@ -35,6 +35,7 @@
 # .sourcekit-lsp/config.json (or the file that LSP_CONFIG names) sets backgroundIndexing to false.
 # Check the line `review: lead` or `review: panel (<reason>)` of --paths and of a base run: each reason, the
 # limit of 200 changed lines with untracked files, and a binary file.
+# Check that --paths with no path on stdin (also one empty line) exits 1 with one stderr line, with and without --push.
 # Run by `make test-hooks`.
 set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -70,6 +71,17 @@ expect() {
 # hooks pass guard cases below read those lines only.
 norev() { sed -e '/^review: /d' -e '/^hooks: /d'; }
 out() { printf 'classes: %s\ntargets: %s\nrisk: %s' "$1" "$2" "$3"; }
+# no_path <name> <dir> <stdin file> [--push]: --paths with no path on stdin exits 1, prints nothing on
+# stdout, and prints the one stderr line. A caller that gets a closed stdin must not read it as a pass.
+no_path_line='check-changed: no path on stdin: --paths reads its paths from stdin'
+no_path() {
+  local name="$1" dir="$2" in="$3" got code
+  shift 3
+  got="$(cd "$dir" && "$script" --paths "$@" 2> "$tmp/no-path.err" < "$in")"
+  code=$?
+  [[ $code -eq 1 && -z "$got" ]] || fail "$name: exit $code, stdout [$got]"
+  [[ "$(cat "$tmp/no-path.err")" == "$no_path_line" ]] || fail "$name: stderr [$(cat "$tmp/no-path.err")]"
+}
 # The word of a local check-fast with no HOOK_TESTS word: test-hooks.sh runs the whole list for it.
 all_hooks=' DIRIGIBLE_HOOKS_ALL=1'
 
@@ -148,7 +160,7 @@ expect 'docs and sources' "$(out 'docs sources' 'check-docs test' no)" \
   <<<$'docs/guide.md\nSources/DirigibleApp/AppDelegate.swift'
 expect 'docs, tooling, and the Makefile before the push' "$(out 'docs tooling bundle' 'check test-slow-push test-dmg' no)" --push \
   <<<$'AGENTS.md\nscripts/check-changed.sh\nMakefile'
-expect 'empty list, no base' "$(out none none no)" </dev/null
+no_path 'C5 (d) empty list, no base' "$e" /dev/null
 
 # test-slow before the push: a slow test (a file with the gate) adds it; the local targets do not.
 expect 'a slow test before the push' "$(out tests 'check test-slow-push' no)" --push <<<'Tests/DirigibleCoreTests/LongTests.swift'
@@ -351,6 +363,15 @@ for args in 'scripts/a.sh' '--push scripts/a.sh'; do
   code=$?
   [[ $code -eq 2 && -z "$got" ]] || fail "--paths $args: exit $code, stdout [$got]"
   grep -q 'usage:' "$tmp/paths.err" || fail "--paths $args: no usage line: $(cat "$tmp/paths.err")"
+done
+
+# --paths with no path on stdin exits 1, so a check run with a closed stdin (detach.sh) is no pass.
+# One empty line holds no path. A path on stdin keeps its three lines.
+printf '\n' > "$tmp/one-empty-line"
+for push in '' --push; do
+  no_path "C5 (a) </dev/null${push:+ $push}" "$e" /dev/null $push
+  no_path "C5 (b) one empty line${push:+ $push}" "$e" "$tmp/one-empty-line" $push
+  expect "C5 (c) a path on stdin${push:+ $push}" "$(out docs check-docs no)" $push <<<'docs/a.md'
 done
 
 # The review line of --paths: lead for a small change of docs, comments, tests, and sources, else panel
@@ -1260,8 +1281,9 @@ printf 'x\n' > "$tmp/r/docs/d.md"
 got="$(run_in 2>&1)" || fail "a dirty doc at origin/main: exit $?"
 [[ "$got" == "$(out docs check-docs no)" ]] || fail "a dirty doc at origin/main: got [$got]"
 ahead_repo 1
-got="$(run_in --paths 2>&1 < /dev/null)" || fail "past origin/main with --paths: exit $?"
-[[ "$got" == "$(out none none no)" ]] || fail "past origin/main with --paths: got [$got]"
+no_path 'C5 (d) past origin/main with --paths' "$tmp/r" /dev/null
+got="$(run_in --paths 2>&1 <<<'docs/a.md')" || fail "C5 (e) past origin/main with --paths and a path: exit $?"
+[[ "$got" == "$(out docs check-docs no)" ]] || fail "C5 (e) past origin/main with --paths and a path: got [$got]"
 got="$(run_in --floor 2>&1)" || fail "past origin/main with --floor: exit $?"
 [[ "$got" == "$("$script" --floor)" && "$got" == *SessionWriter.swift* ]] || fail "past origin/main with --floor: got [$got]"
 got="$(run_in --wait-load none 2>&1)" || fail "past origin/main with --wait-load: exit $?"

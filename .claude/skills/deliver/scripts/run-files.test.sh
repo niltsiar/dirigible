@@ -882,6 +882,12 @@ gf_names 1 'code gate 1 fixes 1.2 and 1.5 done: the meter stops' 1.2 1.5
 gf_names 1 'code gate 1 fix 1.2 to 1.5: the meter stops' 1.2 1.3 1.4 1.5
 gf_names 1 'code gate 1 fix 1.6-1.8 applied: the meter stops' 1.6 1.7 1.8
 gf_names 2 'code gate 2 fix 2.1 and 1.9: the meter stops' 1.9 2.1
+# A hyphen makes a range only between two IDs: a signed number, a hyphenated word, and a hyphen after a comma name no item.
+gf_names 1 'code gate 1 fix 1.2 - 1.4: stops' 1.2 1.3 1.4
+gf_names 1 'code gate 1 fix 1.1 (-1.3 dB): the gain floor' 1.1
+gf_names 1 'code gate 1 fix 1.1 (swift-6.2): compiles' 1.1
+gf_names 1 'code gate 1 fix 1.1 for PR-1.2: compiles' 1.1
+gf_names 1 'code gate 1 fix 1.2, - 1.4: stops' 1.2 1.4
 # Nine items, each with its own Criteria ID and no criterion change row: a row that names an item is refused for its ID.
 gf_items_run gf-strict 1 1.1=C1 1.2=C2 1.3=C3 1.4=C4 1.5=C5 1.6=C6 1.7=C7 1.8=C8 1.9=C9
 # An excluded word counts only as a whole word.

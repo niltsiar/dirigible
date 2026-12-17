@@ -17,7 +17,7 @@ let deessTools = [
         "track_deess",
         "Soften harsh \"s\" sounds of tracks, as dirigible track deess. The de-ess plays live after the voice "
             + "match and the EQ, before the compressor, and it changes no audio file. An argument that is not "
-            + "given keeps its value; cut off removes the de-ess, hz on a track with no de-ess turns it on at 10 "
+            + "given keeps its value; cut off removes the de-ess and takes no hz, hz on a track with no de-ess turns it on at 10 "
             + "dB, and a bypass on a track with no de-ess keeps it off. A frequency at or over 0.45 times the "
             + "session rate is refused. Give one line for each track: \"<track>: deess <cut> dB at <hz> Hz\", "
             + "with \", bypassed\" after it for a bypassed de-ess, or \"<track>: deess off\".",

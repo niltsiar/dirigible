@@ -156,6 +156,24 @@ struct TrackDeEssCommandTests {
         #expect(taken.status == 0 && taken.stdout == "t1: deess 10 dB at 2000 Hz\n", "C10: \(taken)")
     }
 
+    /// `--cut off` removes the de-ess, so it takes no `--hz`: exit 64 with a rule, in the command and
+    /// the tool, and no change. Near input: `--cut off` alone, and `--hz` with a cut, exit 0.
+    @Test func aFrequencyWithCutOffIsRefused() async throws {
+        let (cli, tool) = (try Self.package(), try Self.package())
+        let before = try cli.xml()
+
+        let run = try await cli.run("track", "deess", "PKG", "t1", "--cut", "off", "--hz", "16000")
+        let answer = try await call(tool, ["cut": "off", "hz": 16_000, "tracks": ["t1"]])
+
+        let rule = "A cut of off removes the de-ess, so it takes no frequency."
+        #expect(run.status == 64 && run.stderr.contains(rule), "C10: \(run)")
+        #expect(answer == (rule, true), "C10: \(answer)")
+        #expect(try cli.xml() == before && (try tool.xml()) == before, "C10: a refused call changed session.xml")
+        let off = try await cli.run("track", "deess", "PKG", "t1", "--cut", "off")
+        let with = try await cli.run("track", "deess", "PKG", "t1", "--cut", "5", "--hz", "7000")
+        #expect(off.status == 0 && with.status == 0, "\(off) \(with)")
+    }
+
     /// A stored de-ess over the limit of the session rate is inactive: 16,000 Hz at 22,050 Hz, as
     /// Import Session keeps it. An edit that leaves it playing exits 1 with the frequency and the
     /// limit and changes nothing: `--cut 20`, and `--no-bypass` on a bypassed one. Near input: an

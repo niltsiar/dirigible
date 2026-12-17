@@ -33,15 +33,28 @@ struct BleedFixture {
     let host: [Float]
 
     /// `bleedDecibels`: the bleed under the host level. `softClip`: a tanh of drive 2 before the room.
-    init(bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false, change: PathChange? = nil) {
-        let (host, guest, noise) = Self.voices
+    /// `drift`: the bleed lags the reference by this many ms more at the end than at the start, in a
+    /// straight line. `directPath`: the direct path in ms after the reference frame. `burst`: the
+    /// guest 23 dB louder from 122 to 124 s.
+    init(
+        bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false, change: PathChange? = nil,
+        drift: Double = 0, directPath: Double = 30, burst: Bool = false
+    ) {
+        let (host, _, noise) = Self.voices
+        var guest = Self.voices.guest
+        if burst {
+            let loud = 122 * Self.rate..<124 * Self.rate
+            guest.replaceSubrange(loud, with: vDSP.multiply(pow(10, 23.0 / 20), guest[loud]))
+        }
         var source = guest
         if softClip {
             let peak = vDSP.maximumMagnitude(guest)
             source = vDSP.multiply(peak / tanh(2), vForce.tanh(vDSP.multiply(2 / peak, guest)))
         }
-        let delay = Int(0.030 * Double(Self.rate))
-        let path = convolve(source, Self.room(rt60: rt60, seed: 1, delay: delay))
+        if drift != 0 { source = Self.drifted(source, frames: drift / 1000 * Double(Self.rate)) }
+        let delay = Int((directPath / 1000 * Double(Self.rate)).rounded())
+        var path = convolve(source, Self.room(rt60: rt60, seed: 1, delay: max(0, delay)))
+        if delay < 0 { path = Array(path.dropFirst(-delay)) + repeatElement(0, count: -delay) }
         let gain = pow(10, (-22 - bleedDecibels) / 20) / activeRMS(Self.cut(path, [0..<40, 60..<80]))
         var bleed = vDSP.multiply(gain, path)
         let changed: [Double]
@@ -138,6 +151,27 @@ struct BleedFixture {
             multiplication: (tail, sqrt(pow(10, tailDecibels / 10) / vDSP.sumOfSquares(tail))), response)
         response = biquad(biquad(response, highPass: true, hertz: 150), highPass: false, hertz: 10_000)
         return [Double](repeating: 0, count: delay) + response
+    }
+
+    /// `samples` read `frames x k / count` frames late at frame k, by 4-point Lagrange interpolation.
+    private static func drifted(_ samples: [Double], frames: Double) -> [Double] {
+        let count = samples.count
+        var out = [Double](repeating: 0, count: count)
+        samples.withUnsafeBufferPointer { x in
+            out.withUnsafeMutableBufferPointer { out in
+                for k in 0..<count {
+                    let position = Double(k) - frames * Double(k) / Double(count)
+                    let i = Int(position.rounded(.down))
+                    let f = position - Double(i)
+                    guard i >= 1 && i + 2 < count else { continue }
+                    let (before, after, next): (Double, Double, Double) = (f - 1, f + 1, f - 2)
+                    let outer: Double = -f * before * next / 6 * x[i - 1] + after * f * before / 6 * x[i + 2]
+                    let inner: Double = after * before * next / 2 * x[i] - after * f * next / 2 * x[i + 1]
+                    out[k] = outer + inner
+                }
+            }
+        }
+        return out
     }
 
     /// 1 in `spans` (seconds), else 0.

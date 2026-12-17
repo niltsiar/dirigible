@@ -9,7 +9,7 @@
 # guardrails-rules that a narrow HOOK_CASES run gets after a change of the hook, and a test whose
 # output has a line that ends in ": command not found" failing, and the file record of a passed test:
 # a whole run reuses each file that passed on the same file key today (C12), and no stale or partial
-# record is reused (C13).
+# record is reused (C13). Check that no hook test sees CHECK_STAMP or CHECK_PARTIAL of its caller (C6).
 # Each case uses a stub repo whose two stub tests append their name to a log, fake swift,
 # xcodebuild, jq, sw_vers, and date on PATH, and its own TMPDIR. Run by `make test-hooks`.
 set -uo pipefail
@@ -573,12 +573,13 @@ STUB
 commit 'env'
 (cd "$repo" && TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" ENV_FILE="$tmp/env" FAKE_BIN="$tmp/bin" \
     BASE=main FILTER=x SINCE=HEAD READERS=x CHECK_RISK=1 HOOK_TESTS=t/a.test.sh MFLAGS=-s MAKELEVEL=3 \
+    CHECK_STAMP=ignore CHECK_PARTIAL=ignore \
     GIT_DIR="$repo/.git" GIT_WORK_TREE="$repo" GIT_INDEX_FILE="$repo/.git/index" \
     WITH_LOCK_MAX_WAIT=1 WITH_LOCK_OTHER=1 DIRIGIBLE_BUILD_LOCK=$$ DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_OTHER=1 \
     make -s test-hooks) > "$tmp/out" 2>&1
 code=$?
 [[ $code -eq 0 && -f "$tmp/env" ]] || fail "caller context: the run failed: code $code: $(out)"
-caller_vars='^(BASE|FILTER|SINCE|READERS|CHECK_RISK|HOOK_TESTS|MAKEFLAGS|MFLAGS|MAKELEVEL|GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|WITH_LOCK_[A-Z_]+|DIRIGIBLE_[A-Z_]+)='
+caller_vars='^(BASE|FILTER|SINCE|READERS|CHECK_RISK|CHECK_STAMP|CHECK_PARTIAL|HOOK_TESTS|MAKEFLAGS|MFLAGS|MAKELEVEL|GIT_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|WITH_LOCK_[A-Z_]+|DIRIGIBLE_[A-Z_]+)='
 [[ -z "$(grep -oE "$caller_vars" "$tmp/env")" ]] \
     || fail "caller context: the stub test saw $(grep -oE "$caller_vars" "$tmp/env" | tr -d '=' | tr '\n' ' ')"
 { grep -q '^PATH=' "$tmp/env" && grep -q '^HOME=' "$tmp/env"; } || fail 'caller context: PATH or HOME is not in the env of the stub test'

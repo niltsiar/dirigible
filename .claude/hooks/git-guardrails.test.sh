@@ -19,6 +19,13 @@
 # HOOK_CASES=<label pattern> runs only the case blocks whose label matches the whole value, with no
 # anchors: HOOK_CASES=agent-clock, HOOK_CASES='agent-clock|write-guard'. The `labels` array lists
 # them. Each block is an `if case_block <label>; then` segment; the helpers stay outside.
+# The Runs lines name each repo script that this test and the hooks run: scripts/check-changed.sh
+# selects this test for a change to one of them, not for a script that the test names only as data.
+# When a hook or this test runs a new repo script, add its path; scripts/check-changed.test.sh fails
+# on a missing one.
+# Runs: .claude/skills/deliver/scripts/usage-mode.sh
+# Runs: scripts/check-plan.sh scripts/check-sizes.sh scripts/check-test-temp.sh scripts/check-waits.sh
+# Runs: scripts/evals-for.sh scripts/lock-words.sh scripts/wiki.py scripts/with-lock.sh
 set -uo pipefail
 hook="$(dirname "$0")/git-guardrails.sh"
 failures=0

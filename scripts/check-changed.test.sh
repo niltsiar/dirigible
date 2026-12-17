@@ -89,18 +89,32 @@ all_hooks=' DIRIGIBLE_HOOKS_ALL=1'
 
 # The hook tests of Makefile HOOK_TESTS, and a second way to find the tests of plain script paths.
 hook_list="$(awk '/^HOOK_TESTS *=/ { on = 1 } on { print; if (!/\\$/) exit }' "$repo/Makefile" | sed 's/^HOOK_TESTS *=//; s/\\$//' | tr -s ' \t' '\n' | grep .)"
+# runs_of <file>: the Runs list of a hook test, one word for each line: the words of each
+# `# Runs: <path>...` line in the lines before its first line that is not a comment.
+runs_of() { awk '!/^#/ { exit } sub(/^# Runs: /, "") { print }' "$1" 2> /dev/null | tr -s ' \t' '\n' | grep .; }
+# fixed <test> <path>: a fixed rule of check-changed.sh ties the path to the test.
+fixed() {
+  case "$1:$2" in
+    .claude/hooks/git-guardrails.test.sh:.claude/hooks/* | .claude/hooks/git-guardrails.test.sh:.claude/settings.json) return 0 ;;
+    .claude/hooks/git-guardrails.test.sh:.githooks/* | scripts/land.test.sh:.githooks/pre-push) return 0 ;;
+  esac
+  return 1
+}
 # hw <path>...: " HOOK_TESTS=<tests>" for plain script paths, from the test files on disk (a second
 # way to find the tests, for the cases whose paths the test file names itself); empty when a path
-# has no test.
+# has no test. A test with a Runs list matches the words of the list, not a basename.
 hw() {
-  local p b t found all="" word=""
+  local p b t r found all="" word=""
   for p in "$@"; do
     found="" b="${p##*/}"
     for t in $hook_list; do
-      if [[ $t == "$p" || $t == "${p%.*}.test.sh" ]]; then found+=" $t"; continue; fi
+      if [[ $t == "$p" || $t == "${p%.*}.test.sh" ]] || fixed "$t" "$p"; then found+=" $t"; continue; fi
       # check-docs.test.sh names the files of its fixtures: check-changed.sh reads no reader from it.
       [[ $t == scripts/check-docs.test.sh ]] && continue
-      if grep -qF -- "$b" "$repo/$t" 2> /dev/null; then found+=" $t"; fi
+      r="$(runs_of "$repo/$t")"
+      if [[ -n $r ]]; then
+        grep -qxF -- "$p" <<<"$r" && found+=" $t"
+      elif grep -qF -- "$b" "$repo/$t" 2> /dev/null; then found+=" $t"; fi
     done
     # An unlisted test on disk that names the basename: each listed test that runs it by its name.
     while IFS= read -r u; do
@@ -282,8 +296,9 @@ FILTER=ClipTests expect 'the guide converter with FILTER' \
 
 # The HOOK_TESTS word. A local run with check-fast names the hook tests that the changed paths
 # need, so make runs those and not the whole list: the entry itself, the <name>.test.sh of a
-# <name>.sh or <name>.py, the guardrails test for a hook, settings, or .githooks path, and each
-# entry whose text names the basename of a changed tooling path, and each entry that runs, with a
+# <name>.sh or <name>.py, the guardrails test for a hook, settings, or .githooks path, each entry
+# whose Runs list names a changed tooling path, each entry with no Runs list whose text names the
+# basename of a changed tooling path, and each entry that runs, with a
 # bash "<path>/<file>.test.sh" call, a test that is not in the list and names that basename. A
 # changed path of class tooling or build with no test gives the word DIRIGIBLE_HOOKS_ALL=1: test-hooks.sh refuses the whole
 # list with no word. A path of class comments, or of class bundle with no test, needs none. The HOOK_TESTS word never comes before the push.
@@ -331,6 +346,82 @@ done
 # still gives the whole-list word.
 [[ "$(nested_word scripts/xq.sh)" == "check-fast${all_hooks}" ]] || fail "an unlisted test that no listed test runs: got [$(nested_word scripts/xq.sh)]"
 [[ "$(nested_word scripts/nothing.sh)" == "check-fast${all_hooks}" ]] || fail "a path that no test names: got [$(nested_word scripts/nothing.sh)]"
+# The Runs list (C1). The fixture lists t1, t2, and t3. t1 has two Runs lines in its header, one Runs
+# line after its first command, and names b.sh as data; t2 has no Runs line; t3 has a Runs line only
+# after its first command. Each names b.sh, and t2 and t3 keep the basename match.
+runs_case() { # <label> <path> <tests>: the targets line of the fixture for one changed path
+  local got
+  got="$( (cd "$tmp/k" && "$tmp/k/scripts/check-changed.sh" --paths <<<"scripts/$2") | sed -n 's/^targets: //p')"
+  [[ "$got" == "check-fast HOOK_TESTS=$3" ]] || fail "C1 $1: scripts/$2 gives [$got], want HOOK_TESTS=$3"
+}
+rm -rf "$tmp/k"
+mkdir -p "$tmp/k/scripts"
+git -C "$tmp/k" init -q
+cp "$script" "$repo/scripts/swift-suites.sh" "$tmp/k/scripts/"
+printf 'HOOK_TESTS = \\\n\tscripts/t1.test.sh \\\n\tscripts/t2.test.sh \\\n\tscripts/t3.test.sh\n' > "$tmp/k/Makefile"
+printf '#!/bin/bash\n# Runs: scripts/a.sh\n# Runs: scripts/c.py\nset -u\n# Runs: scripts/d.sh\necho "b.sh"\n' > "$tmp/k/scripts/t1.test.sh"
+printf '#!/bin/bash\necho "b.sh"\n' > "$tmp/k/scripts/t2.test.sh"
+printf '#!/bin/bash\nset -u\n# Runs: scripts/d.sh\necho "b.sh"\n' > "$tmp/k/scripts/t3.test.sh"
+runs_case '(a) a basename that a test with a Runs list names as data' b.sh scripts/t2.test.sh,scripts/t3.test.sh
+runs_case '(b) a Runs word' a.sh scripts/t1.test.sh
+runs_case '(c) a word of the second Runs line' c.py scripts/t1.test.sh
+runs_case '(d) the <name>.test.sh of a test with a Runs list' t1.sh scripts/t1.test.sh
+runs_case '(e) a Runs line after the first command adds no word' d.sh scripts/t3.test.sh
+# The guardrails test names the decision row script only as command data, so that script does not select
+# it; the scripts of its Runs list and a hook do.
+guard_test=.claude/hooks/git-guardrails.test.sh
+log_decision=".claude/skills/deliver/scripts/log-deci""sion.sh"
+w="$(word_of <<<"$log_decision")"
+want=""
+for t in $hook_list; do
+  case "$t" in .claude/skills/deliver/scripts/run-fi""les.test.sh | scripts/check-pl""an.test.sh | scripts/check-eval-ke""ys.test.sh | scripts/la""nd.test.sh) want+=",$t" ;; esac
+done
+[[ "$w" == "${want#,}" ]] || fail "C1 $log_decision: the word [$w], want [${want#,}]"
+wiki_py="scripts/wi""ki.py"
+for p in scripts/lock-words.sh "$wiki_py" scripts/with-lock.sh ".claude/hooks/stop-gu""ard.sh"; do has_test "$p" "$guard_test"; done
+
+# The Runs coverage (C2): each repo path that a hook test reaches is a word of its Runs list or tied to
+# the test by a fixed rule. It runs for the guardrails test (an absent list is empty) and each listed
+# test with a Runs list. The scan reads the test and, for the guardrails test, each file of .claude/hooks
+# that is not a test and each file of .githooks, for four forms: $(dirname "$0")/../../<path>,
+# $here/../<path> (a path under .claude), $top/<path>, and "..", "..", "scripts", "<name>".
+# reach_of <root> <test>: the reached paths that are files of <root>, one for each line.
+reach_of() {
+  local files=("$1/$2") f
+  if [[ $2 == "$guard_test" ]]; then
+    while IFS= read -r f; do files+=("$f"); done < <(find "$1/.claude/hooks" "$1/.githooks" -type f ! -name '*.test.sh' 2> /dev/null)
+  fi
+  grep -ohE -e '\$\(dirname "\$0"\)/\.\./\.\./[A-Za-z0-9_./-]+' -e '\$here/\.\./[A-Za-z0-9_./-]+' -e '\$top/[A-Za-z0-9_./-]+' \
+    -e '"\.\.", "\.\.", "scripts", "[^"]+"' "${files[@]}" 2> /dev/null |
+    sed -E 's|^\$\(dirname "\$0"\)/\.\./\.\./||; s|^\$here/\.\./|.claude/|; s|^\$top/||; s|^"\.\.", "\.\.", "scripts", "([^"]+)"$|scripts/\1|' |
+    sort -u | while IFS= read -r f; do [[ -f $1/$f ]] && echo "$f"; done
+}
+# uncovered <root> <test> <file>: each reach of the test that is no word of the Runs list of <file> and that no fixed rule selects.
+uncovered() {
+  local p r
+  r="$(runs_of "$3")"
+  reach_of "$1" "$2" | while IFS= read -r p; do grep -qxF -- "$p" <<<"$r" || fixed "$2" "$p" || echo "$p"; done
+}
+for t in $hook_list; do
+  [[ $t == "$guard_test" || -n "$(runs_of "$repo/$t")" ]] || continue
+  miss="$(uncovered "$repo" "$t" "$repo/$t" | paste -sd ' ' -)"
+  [[ -z $miss ]] || fail "C2 $t: the Runs list lacks the reached paths: $miss"
+done
+# Negative control: a Runs list with no $wiki_py names it.
+sed "/^# Runs: /s| $wiki_py||" "$repo/$guard_test" > "$tmp/guard-no-wiki.test.sh"
+got="$(uncovered "$repo" "$guard_test" "$tmp/guard-no-wiki.test.sh")"
+grep -qxF -- "$wiki_py" <<<"$got" || fail "C2 control: a Runs list with no $wiki_py gives [$got], which lacks it"
+# The scan on a fixture: a reach of a .githooks file is tied by a fixed rule; a reach of a script outside the list is named.
+rm -rf "$tmp/c2"
+mkdir -p "$tmp/c2/.claude/hooks" "$tmp/c2/.githooks" "$tmp/c2/scripts"
+printf 'x\n' > "$tmp/c2/.githooks/x"
+printf 'x\n' > "$tmp/c2/scripts/x.sh"
+printf '#!/bin/bash\n# Runs: scripts/a.sh\nset -u\nbash "$(dirname "$0")/../../.githooks/x"\n' > "$tmp/c2/$guard_test"
+got="$(uncovered "$tmp/c2" "$guard_test" "$tmp/c2/$guard_test")"
+[[ -z $got ]] || fail "C2 fixture: a reach of .githooks/x gives [$got], want none"
+printf 'bash "$(dirname "$0")/../../scripts/x.sh"\n' >> "$tmp/c2/$guard_test"
+got="$(uncovered "$tmp/c2" "$guard_test" "$tmp/c2/$guard_test")"
+[[ $got == scripts/x.sh ]] || fail "C2 fixture: a reach of scripts/x.sh gives [$got], want scripts/x.sh"
 has_test .githooks/pre-commit .claude/hooks/git-guardrails.test.sh
 has_test .githooks/pre-push scripts/land.test.sh
 plan_test="scripts/check-pl""an.test.sh"

@@ -6,8 +6,8 @@ extension DeEss {
     /// True when the session rate `sampleRate` takes the frequency.
     package func fits(sampleRate: Int) -> Bool { hertz <= cornerLimit(rate: sampleRate) }
 
-    /// The top of the Frequency slider: the smaller of 16,000 Hz and the corner limit of the rate.
-    /// Nil when the rate takes no value of the range.
+    /// The highest frequency that the rate takes: the smaller of 16,000 Hz and the corner limit of
+    /// the rate. Nil when the rate takes no value of the range.
     package static func hertzTop(sampleRate: Int) -> Int? {
         let limit = cornerLimit(rate: sampleRate)
         return limit >= hertzRange.lowerBound ? min(hertzRange.upperBound, limit) : nil

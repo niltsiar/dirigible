@@ -86,6 +86,18 @@ extension TrackFXPopoverTests {
         #expect(TrackDeEss.off.moved(decibels: 41, top: 16_000) == nil && high.moved(hertz: 1_999, top: 16_000) == nil)
     }
 
+    /// The Details of the De-ess section hold the Frequency slider only when its range has more than one
+    /// value: at 4,445 and 4,446 Hz the top is the lowest frequency (2,000 Hz), so the row and the
+    /// Details are not shown, and the de-ess keeps its value. Near input: 4,447 Hz shows 2,000 to 2,001.
+    @Test func theFrequencySliderNeedsMoreThanOneValue() {
+        let tops: [(rate: Int, top: Int?)] = [
+            (48_000, 16_000), (22_050, 9_922), (4_447, 2_001), (4_446, nil), (4_445, nil), (4_444, nil),
+        ]
+        for item in tops {
+            #expect(DeEssSection.frequencyTop(sampleRate: item.rate) == item.top, "rate \(item.rate)")
+        }
+    }
+
     /// The meter bar runs from 0 to 40 dB; a value past an end stops at it. It reads
     /// `Studio.deessReductions`: the Player value of its track in play, and 0 for a track with no value.
     @Test func theMeterReadsTheDeEssCutOnAZeroToFortyScale() async throws {

@@ -284,8 +284,8 @@ struct DeEssDetector {
         for k in 0..<frames {
             s.levels[k] = 0
             let (full, high) = (s.fullSums[first + k * grid], s.highSums[first + k * grid])
-            // Under -100 dBFS, or a ratio at or under -10 dB: no cut.
-            guard full >= p.gateSum && 10 * high > full else { continue }
+            // Under -100 dBFS, or a ratio at or under -10 dB: no cut. Not `10 * high`: it overflows.
+            guard full >= p.gateSum && high > full / 10 else { continue }
             s.picked[logged] = Int32(k)
             s.work[logged] = Float(Double(high) / Double(full))
             logged += 1

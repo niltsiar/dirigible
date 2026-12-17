@@ -888,6 +888,13 @@ gf_names 1 'code gate 1 fix 1.1 (-1.3 dB): the gain floor' 1.1
 gf_names 1 'code gate 1 fix 1.1 (swift-6.2): compiles' 1.1
 gf_names 1 'code gate 1 fix 1.1 for PR-1.2: compiles' 1.1
 gf_names 1 'code gate 1 fix 1.2, - 1.4: stops' 1.2 1.4
+# act-on and items are heads alone; not after the fix verb keeps the IDs; a dot after an ID ends a sentence.
+gf_names 1 'Act-on 1.2 fixed: the meter stops' 1.2
+gf_names 1 'Items 1.2 and 1.3 fixed: the meter stops' 1.2 1.3
+gf_names 1 'code gate 1 fix 1.2 committed, not the docs: the meter stops' 1.2
+gf_names 1 'code gate 1 fix 1.3. The meter stops' 1.3
+# A range across two rounds names only its two end IDs.
+gf_names 2 'code gate 2 fix 1.2 to 2.5: the meter stops' 1.2 2.5
 # Nine items, each with its own Criteria ID and no criterion change row: a row that names an item is refused for its ID.
 gf_items_run gf-strict 1 1.1=C1 1.2=C2 1.3=C3 1.4=C4 1.5=C5 1.6=C6 1.7=C7 1.8=C8 1.9=C9
 # An excluded word counts only as a whole word.
@@ -933,6 +940,22 @@ gf_accepted 'a fix verb and an ID with no gate word' gf-strict 4 'S3 committed 1
 gf_unknown 'an ID past the last item' gf-strict 6 'code gate 1 fix 1.12: the meter' 1.12
 gf_unknown 'a list with one unknown ID' gf-strict 6 'code gate 1 fix 1.2, 2.4: the meter' 2.4 1.2
 gf_unknown 'a range to a large number' gf-strict 6 'code gate 1 fix 1.8 to 1.999999999: the meter' 1.999999999 1.8
+gf_unknown 'a repeated unknown ID is named once' gf-strict 6 'code gate 1 fix 1.12, 1.12: the meter' 1.12
+# Act on items 1, 2, and 4 (C1, C5, C4): a range names only the items that exist, so the ID 1.3 stays unknown.
+gf_run gf-gap
+sed -i '' 's/^3\. /4. /; s/^- 1\.3 OK/- 1.4 OK/' "$tmp/gf-gap/review-diff-1.md"
+gf_unknown 'a range over a gap and the gap ID' gf-gap 6 'code gate 1 fix 1.1 to 1.4, 1.3: the meter' 1.3 1.4
+for id in C1 C5 C4; do
+  gf_refused "a range over a gap, $id" gf-gap 6 'code gate 1 fix 1.1 to 1.4: the meter' "$id"
+  gf_crit gf-gap "$id"
+done
+gf_accepted 'a range over a gap after the rows of 1.1, 1.2, and 1.4' gf-gap 6 'code gate 1 fix 1.1 to 1.4: the meter'
+# gate-fix is no head and no fix verb, close after a head is an excluded word, and nothing before the fix verb names no item.
+for dec in 'code gate L2 gate-fix stopped at 6321e7c79: items 4, 7, and 10 are not committed' \
+  'Gate-fix agent of code gate 1 done: it handed back' 'code gate 1 fixes committed, close the gate: ok' \
+  'code gate 1 item 1.2 nothing to fix: the premise was wrong'; do
+  gf_accepted "no gate-fix row: $dec" gf-strict 4 "$dec"
+done
 # A gate-fix row starts with a gate head: an optional landing label, then code gate, gate, item, items, act on, or a fix
 # verb with a gate word. In this check a hyphen is a word letter, so gate-fix, fix-check, and red-step are one word.
 for dec in 'eval pass of reflect rule 8 after the last gate fix (812e5b1ec to 8e45ab1ca, folder eval-final, tag f1): verdict PASS, no revert' \

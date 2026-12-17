@@ -141,6 +141,7 @@
 "track.fx.deess.frequency" = "Frequentie";
 "track.fx.deess.frequency.label" = "Frequentie (de-esser)";
 "track.fx.deess.reduction.label" = "Reductie (de-esser)";
+"track.fx.deess.details.label" = "Details (de-esser)";
 "track.fx.help.deess.on" = "De-esser aan";
 "track.fx.help.deess.bypassed" = "De-esser omzeild";
 "track.fx.help.deess.inactive" = "De-esser inactief";

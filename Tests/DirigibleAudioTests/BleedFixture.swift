@@ -18,24 +18,57 @@ struct BleedFixture {
     private static let hostSpans = hostOnly + doubleTalk
     private static let guestSpans = [0..<40] + guestOnly + doubleTalk
 
+    /// The echo path changes of C6 at 120 s, the start of the second guest-only span.
+    enum PathChange: CaseIterable {
+        /// A room of seed 8 with a tail 2 dB over the direct path, 3 dB louder.
+        case newRoom
+        /// The bleed 6 dB louder.
+        case volumeStep
+        /// The bleed 24 frames (0.5 ms) later and 1 dB louder.
+        case headMove
+    }
+
     let mic: [Float]
     let reference: [Float]
     let host: [Float]
 
     /// `bleedDecibels`: the bleed under the host level. `softClip`: a tanh of drive 2 before the room.
-    init(bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false) {
+    init(bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false, change: PathChange? = nil) {
         let (host, guest, noise) = Self.voices
         var source = guest
         if softClip {
             let peak = vDSP.maximumMagnitude(guest)
             source = vDSP.multiply(peak / tanh(2), vForce.tanh(vDSP.multiply(2 / peak, guest)))
         }
-        let room = Self.room(rt60: rt60, seed: 1, delay: Int(0.030 * Double(Self.rate)))
-        let path = convolve(source, room)
+        let delay = Int(0.030 * Double(Self.rate))
+        let path = convolve(source, Self.room(rt60: rt60, seed: 1, delay: delay))
         let gain = pow(10, (-22 - bleedDecibels) / 20) / activeRMS(Self.cut(path, [0..<40, 60..<80]))
-        mic = vDSP.doubleToFloat(vDSP.add(host, vDSP.add(multiplication: (path, gain), noise)))
+        var bleed = vDSP.multiply(gain, path)
+        let changed: [Double]
+        switch change {
+        case nil: changed = bleed
+        case .newRoom:
+            let room = Self.room(rt60: rt60, seed: 8, delay: delay, tailDecibels: 2)
+            changed = vDSP.multiply(gain * pow(10, 3.0 / 20), convolve(source, room))
+        case .volumeStep: changed = vDSP.multiply(pow(10, 6.0 / 20), bleed)
+        case .headMove:
+            changed = vDSP.multiply(pow(10, 1.0 / 20), [Double](repeating: 0, count: 24) + bleed.dropLast(24))
+        }
+        let at = 120 * Self.rate
+        bleed.replaceSubrange(at..., with: changed[at...])
+        mic = vDSP.doubleToFloat(vDSP.add(host, vDSP.add(bleed, noise)))
         reference = vDSP.doubleToFloat(guest)
         self.host = vDSP.doubleToFloat(host)
+    }
+
+    private init(mic: [Float], reference: [Float], host: [Float]) {
+        (self.mic, self.reference, self.host) = (mic, reference, host)
+    }
+
+    /// The frames of `seconds` of each signal, as a run of their own.
+    func excerpt(_ seconds: Range<Int>) -> BleedFixture {
+        let frames = seconds.lowerBound * Self.rate..<seconds.upperBound * Self.rate
+        return BleedFixture(mic: Array(mic[frames]), reference: Array(reference[frames]), host: Array(host[frames]))
     }
 
     /// The host at -22 dBFS, the guest at -20 dBFS (active RMS), each in its spans, and the noise floor.
@@ -82,10 +115,10 @@ struct BleedFixture {
         return vDSP.multiply(shaped, envelope)
     }
 
-    /// 1.2 s: 1 at frame 0, 8 reflections at 1 to 20 ms, and a Gaussian tail of the energy of the
-    /// direct path that decays by 60 dB in `rt60`, from 3 ms; a high-pass at 150 Hz and a low-pass at
-    /// 10 kHz; `delay` zero frames in front.
-    private static func room(rt60: Double, seed: UInt64, delay: Int) -> [Double] {
+    /// 1.2 s: 1 at frame 0, 8 reflections at 1 to 20 ms, and a Gaussian tail of `tailDecibels` over
+    /// the energy of the direct path that decays by 60 dB in `rt60`, from 3 ms; a high-pass at 150 Hz
+    /// and a low-pass at 10 kHz; `delay` zero frames in front.
+    private static func room(rt60: Double, seed: UInt64, delay: Int, tailDecibels: Double = 0) -> [Double] {
         let length = Int(1.2 * Double(rate))
         var response = [Double](repeating: 0, count: length)
         response[0] = 1
@@ -101,7 +134,8 @@ struct BleedFixture {
                 frame < Int(0.003 * Double(rate))
                 ? 0 : tail[frame] * pow(10, -3 * (Double(frame) / Double(rate)) / rt60)
         }
-        response = vDSP.add(multiplication: (tail, sqrt(1 / vDSP.sumOfSquares(tail))), response)
+        response = vDSP.add(
+            multiplication: (tail, sqrt(pow(10, tailDecibels / 10) / vDSP.sumOfSquares(tail))), response)
         response = biquad(biquad(response, highPass: true, hertz: 150), highPass: false, hertz: 10_000)
         return [Double](repeating: 0, count: delay) + response
     }
@@ -124,9 +158,9 @@ struct BleedFixture {
 // MARK: - Measures
 
 extension BleedFixture {
-    /// The cut of the output under the mic in the guest-only spans, in dB.
-    func erle(_ output: [Float]) -> Double {
-        let (input, cut) = (Self.cut(mic, Self.guestOnly), Self.cut(output, Self.guestOnly))
+    /// The cut of the output under the mic in `spans`, in dB.
+    func erle(_ output: [Float], in spans: [Range<Int>] = guestOnly) -> Double {
+        let (input, cut) = (Self.cut(mic, spans), Self.cut(output, spans))
         return 10 * log10(vDSP.sumOfSquares(vDSP.floatToDouble(input)) / vDSP.sumOfSquares(vDSP.floatToDouble(cut)))
     }
 

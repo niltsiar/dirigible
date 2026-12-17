@@ -1,0 +1,115 @@
+import Accelerate
+import Testing
+
+@testable import DirigibleAudio
+
+/// Both directions of the bleed canceller and the block choice (decision 0087 D5) on `BleedFixture`:
+/// the C1, C2, and C6 bars of the run.
+extension DebleedQualityTests {
+    static let linearBoth = directions(mic: linear.mic, reference: linear.reference).output
+
+    /// The output of `cancel`, and the scratch of each direction. Each scratch starts with the mic
+    /// as its output and 0 as its estimate, so a direction that writes nothing reads as no cut.
+    static func directions(
+        mic: [Float], reference: [Float]
+    ) -> (output: [Float], forward: BleedArrayScratch, backward: BleedArrayScratch) {
+        let empty = BleedArrayScratch(error: mic, estimate: [Float](repeating: 0, count: mic.count))
+        var (forward, backward, output) = (empty, empty, [Float]())
+        BleedCanceller.cancel(
+            mic: BleedArraySource(mic), reference: BleedArraySource(reference),
+            parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate), forward: &forward,
+            backward: &backward
+        ) { output.append(contentsOf: $0) }
+        return (output, forward, backward)
+    }
+
+    @Test(arguments: BleedFixture.PathChange.allCases)
+    func pathChangeRecovers(change: BleedFixture.PathChange) {
+        let fixture = BleedFixture(change: change)
+        let output = Self.directions(mic: fixture.mic, reference: fixture.reference).output
+        let (changeSpan, nextSpan) = (fixture.erle(output, in: [120..<140]), fixture.erle(output, in: [160..<180]))
+        #expect(changeSpan >= 15, "\(change): ERLE \(changeSpan) dB in the 20 s from the change")
+        #expect(nextSpan >= 18, "\(change): ERLE \(nextSpan) dB in the next guest-only span")
+    }
+
+    @Test(arguments: BleedFixture.PathChange.allCases)
+    func forwardOnlyMissesPathChange(change: BleedFixture.PathChange) {
+        let fixture = BleedFixture(change: change)
+        let changeSpan = fixture.erle(Self.twoPass(fixture), in: [120..<140])
+        #expect(changeSpan < 15, "\(change): ERLE \(changeSpan) dB in the 20 s from the change")
+    }
+
+    @Test func longRoomMeetsBars() {
+        let fixture = BleedFixture(rt60: 0.6)
+        let erle = fixture.erle(Self.directions(mic: fixture.mic, reference: fixture.reference).output)
+        #expect(erle >= 25, "ERLE \(erle) dB")
+    }
+
+    @Test func twoDirectionsMeetLinearBars() {
+        let erle = Self.linear.erle(Self.linearBoth)
+        let doubleTalk = Self.linear.hostSISDR(Self.linearBoth, in: BleedFixture.doubleTalk)
+        #expect(erle >= 25, "ERLE \(erle) dB")
+        #expect(doubleTalk >= 35, "double-talk SI-SDR \(doubleTalk) dB")
+    }
+
+    @Test func twoDirectionsKeepMicExactly() {
+        let null = Self.linear.nullDecibels(Self.linearBoth)
+        #expect(Self.linear.erle(Self.linearBoth) >= 25, "the same output cuts the bleed")
+        #expect(null <= -200, "host-only output against the mic \(null) dB")
+    }
+
+    @Test func twoDirectionsBeatSoftClipInput() {
+        let fixture = BleedFixture(softClip: true)
+        let output = Self.directions(mic: fixture.mic, reference: fixture.reference).output
+        let gain =
+            fixture.hostSISDR(output, in: BleedFixture.doubleTalk)
+            - fixture.hostSISDR(fixture.mic, in: BleedFixture.doubleTalk)
+        #expect(fixture.erle(output) >= 12, "ERLE \(fixture.erle(output)) dB")
+        #expect(gain >= 10, "double-talk SI-SDR over the input \(gain) dB")
+    }
+
+    /// A clip reads its span from the run output, so each 20 s span meets the C1 bars.
+    @Test func twentySecondSpansMeetBars() {
+        for span in BleedFixture.guestOnly {
+            let erle = Self.linear.erle(Self.linearBoth, in: [span])
+            #expect(erle >= 25, "ERLE \(erle) dB in \(span) s")
+        }
+        for span in BleedFixture.doubleTalk {
+            let doubleTalk = Self.linear.hostSISDR(Self.linearBoth, in: [span])
+            #expect(doubleTalk >= 35, "double-talk SI-SDR \(doubleTalk) dB in \(span) s")
+        }
+    }
+
+    /// With a pure delay path, the backward estimate lines up with the forward estimate.
+    @Test func directionsHaveNoShift() {
+        let reference = Self.linear.reference
+        let lag = BleedFixture.rate * 30 / 1000
+        let mic = [Float](repeating: 0, count: lag) + reference.dropLast(lag)
+        let run = Self.directions(mic: mic, reference: reference)
+        let (forward, backward) = (run.forward.estimate, run.backward.estimate)
+        for seconds in [0..<10, 170..<180] {
+            let frames = seconds.lowerBound * BleedFixture.rate..<seconds.upperBound * BleedFixture.rate
+            for (name, scratch) in [("forward", run.forward), ("backward", run.backward)] {
+                let cut = 10 * log10(vDSP.sumOfSquares(mic[frames]) / vDSP.sumOfSquares(scratch.error[frames]))
+                #expect(cut >= 20, "\(name) cut \(cut) dB in \(seconds) s")
+            }
+            let shifts = -4...4
+            let scores = shifts.map { shift in
+                let shifted = frames.lowerBound + 4 + shift..<frames.upperBound - 4 + shift
+                return vDSP.dot(backward[frames.lowerBound + 4..<frames.upperBound - 4], forward[shifted])
+            }
+            let peak = shifts.lowerBound + scores.indices.max { scores[$0] < scores[$1] }!
+            #expect(peak == 0, "the cross-correlation peaks at \(peak) frames in \(seconds) s")
+        }
+    }
+
+    /// A 28 s run of one pair with 15.6 s of reference speech: pass 2 starts after half of it.
+    @Test func shortPairMeetsShortBar() {
+        let pair = Self.linear.excerpt(62..<90)
+        let output = Self.directions(mic: pair.mic, reference: pair.reference).output
+        let erle = pair.erle(output, in: [0..<18])
+        let doubleTalk = pair.hostSISDR(output, in: [18..<28])
+        #expect(erle >= 20, "ERLE \(erle) dB")
+        #expect(doubleTalk >= 30, "double-talk SI-SDR \(doubleTalk) dB")
+    }
+}

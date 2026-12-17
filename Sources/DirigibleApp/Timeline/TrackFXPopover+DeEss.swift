@@ -50,7 +50,7 @@ struct DeEssSection: View {
                 if (draft ?? track.deess).isInactive(sampleRate: sampleRate) {
                     Text(L10n.trackDeEssOverLimit.key).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .gridCellColumns(3)
+                        .gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
                 }
                 DisclosureGroup(isExpanded: $details) {
                 } label: {

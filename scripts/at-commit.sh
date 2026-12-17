@@ -53,10 +53,10 @@ cleanup() {
     trap - EXIT
     [[ -z "$child" ]] || kill -TERM -- "-$child" 2> /dev/null
     if [[ -n "$call" ]]; then
-        cd / || true
-        git -C "$top" worktree remove --force "$tree" > /dev/null 2>&1 || true
-        rm -rf "$call" || true
-        git -C "$top" worktree prune > /dev/null 2>&1 || true
+        cd /
+        git -C "$top" worktree remove --force "$tree" > /dev/null 2>&1
+        rm -rf "$call"
+        git -C "$top" worktree prune > /dev/null 2>&1
     fi
     exit "$s"
 }
@@ -158,7 +158,7 @@ for f in "$base"/*/; do
     [[ -d "$f" ]] || continue
     pid="" st="" grp=""
     if [[ -f "$f/pid" ]]; then
-        { read -r pid; read -r st; read -r grp; } < "$f/pid" || true
+        { read -r pid; read -r st; read -r grp; } < "$f/pid"
         if [[ "$pid" =~ ^[0-9]+$ ]]; then
             s="$(start_of "$pid")"
             [[ -n "$s" && "$s" == "$st" ]] && continue
@@ -169,9 +169,9 @@ for f in "$base"/*/; do
         rm -rf "$f"
     fi
 done
-git -C "$top" worktree prune > /dev/null 2>&1 || true
+git -C "$top" worktree prune > /dev/null 2>&1
 
-call="$(mktemp -d "$base/call.XXXXXX")" || { call=""; refuse "cannot make a call folder in $base"; }
+call="$(mktemp -d "$base/call.XXXXXX")" || refuse "cannot make a call folder in $base"
 self_start="$(start_of "$$")"
 printf '%s\n%s\n' "$$" "$self_start" > "$call/pid"
 tree="$call/tree"

@@ -5,7 +5,8 @@
 # (C4), and a run from a key tree that fails on a read outside the key and leaves no git state
 # (C5), and a refusal of the whole list outside the push check, with no stamp reuse before it
 # (C6), and HOOK_CASES: no stamp and no reuse, and an exit 1 with a push check or a hooks pass (C10),
-# and a hook test that runs bash on /bin/bash whatever bash the PATH holds first, and the label
+# and a hook test that runs bash on /bin/bash whatever bash the PATH holds first, also after a rename
+# of each symlink under the git common dir, and the label
 # guardrails-rules that a narrow HOOK_CASES run gets after a change of the hook, and a test whose
 # output has a line that ends in ": command not found" failing, and the file record of a passed test:
 # a whole run reuses each file that passed on the same file key today (C12), and no stale or partial
@@ -603,6 +604,17 @@ want="$(/bin/bash -c 'echo "$BASH_VERSION"')"
 code=$?
 [[ $code -eq 0 && $(ran) -eq 2 ]] && grep -qE '^test-hooks: reuse [0-9a-f]{64}$' "$tmp/out" \
     || fail "PATH bash: another PATH bash did not reuse the pass: code $code, ran $(ran): $(out)"
+
+# A hook test still gets /bin/bash after another process renames each symlink under the git common
+# dir to .<name>.claude-sandbox-quarantine-<hex> in the same folder, as the Claude Code Bash sandbox
+# does before a sandboxed command.
+new_repo
+printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\nfind "$HOOKS_COMMON" -type l | while IFS= read -r l; do mv "$l" "$(dirname "$l")/.$(basename "$l").claude-sandbox-quarantine-0123456789ab"; done\nbash -c '\''echo "$BASH_VERSION"'\'' > "$HOOKS_LOG.bash"\n' > "$repo/t/a.test.sh"
+commit 'quarantined links'
+(cd "$repo" && PATH="$tmp/fakebash:$PATH" HOOKS_COMMON="$repo/.git" TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" make -s test-hooks) > "$tmp/out" 2>&1
+code=$?
+[[ $code -eq 0 && "$(cat "$tmp/log.bash" 2>/dev/null)" == "$want" ]] \
+    || fail "quarantined links: a hook test did not run /bin/bash: code $code, got [$(cat "$tmp/log.bash" 2>&1)], want [$want]: $(out)"
 
 # Jobs: under the build lock the runner runs up to ncpu / 2 tests at a time. The cases fake the lock
 # (a lock folder with a pid file in the git dir, and the same value in DIRIGIBLE_BUILD_LOCK) and

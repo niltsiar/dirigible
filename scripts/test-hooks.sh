@@ -40,7 +40,7 @@
 # versions, and the date: a pass is good for one day. With --stamped or DIRIGIBLE_PUSH_CHECK=1, the
 # date is DIRIGIBLE_HOOKS_DATE (YYYY-MM-DD, else exit 2) when it is set, so a push check that
 # crosses midnight keeps the date that scripts/check-changed.sh checked. The tests run `bash` as
-# /bin/bash (a link first on their PATH), so the key holds no bash version. The tree is HEAD with the changes of a dirty
+# /bin/bash (a file first on their PATH), so the key holds no bash version. The tree is HEAD with the changes of a dirty
 # tree and its untracked files that no ignore rule hides: git add -A on a copy of the real index
 # makes it, so the real index stays as it is. The script computes the key once, before the tests.
 # The tests run from a key tree: a clone with a commit of that tree checked out, in a temporary
@@ -274,7 +274,8 @@ for s in $(seq "$slots"); do
 done
 # A hook test calls bash by name, and the first bash on the PATH can be a newer one than the 3.2
 # of macOS. The tests must run on /bin/bash.
-mkdir "$work/bin" && ln -s /bin/bash "$work/bin/bash" || exit 1
+# A file, not a link: the Claude Code Bash sandbox renames each link under the git common dir.
+mkdir "$work/bin" && printf '#!/bin/sh\nexec /bin/bash "$@"\n' > "$work/bin/bash" && chmod +x "$work/bin/bash" || exit 1
 export PATH="$work/bin:$PATH"
 command -v perl > /dev/null || { echo "test-hooks: perl is missing; the runner needs it to start each test with SIGINT at its default" >&2; exit 1; }
 

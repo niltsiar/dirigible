@@ -253,7 +253,7 @@ clean 'C1 g'
 # empty one, and keeps a new one. Near input: a young folder with an empty pid file (a call that
 # writes its pid file now) stays, and so does the folder of a call that got a KILL while its group lives.
 t="$tmp/t-h"
-mkdir -p "$t/dirigible-at-commit/dead" "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/new" "$t/dirigible-at-commit/young" "$t/dirigible-at-commit/oldempty"
+mkdir -p "$t/dirigible-at-commit/dead" "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/new" "$t/dirigible-at-commit/young" "$t/dirigible-at-commit/oldempty" "$t/dirigible-at-commit/live" "$t/dirigible-at-commit/reused"
 : > "$t/dirigible-at-commit/young/pid"
 : > "$t/dirigible-at-commit/oldempty/pid"
 git worktree add -q --detach "$t/dirigible-at-commit/dead/tree" "$A"
@@ -262,9 +262,15 @@ dpid=$!
 wait "$dpid"
 printf '%s\nThu Jan  1 00:00:00 1970\n%s\n' "$dpid" "$dpid" > "$t/dirigible-at-commit/dead/pid"
 touch -t 202001010000 "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/oldempty"
+# The pid of this test lives. In live/, its start time matches, so the folder stays at once. In
+# reused/, the start time differs (the pid of a dead call that a new process took) and the group is
+# dead, so the folder goes.
+me_start="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | tr -d ' ')"
+printf '%s\n%s\n' "$$" "$me_start" > "$t/dirigible-at-commit/live/pid"
+printf '%s\nThu Jan  1 00:00:00 1970\n%s\n' "$$" "$dpid" > "$t/dirigible-at-commit/reused/pid"
 ac "$A" -- hooks t.test.sh
 is 'C1 h: exit' "$rc" 0
-is 'C1 h: folders after the sweep (a young folder with an empty pid file stays)' "$(folders "$t")" $'new\nyoung'
+is 'C1 h: folders after the sweep (a live pid with its start time and a young folder with an empty pid file stay)' "$(folders "$t")" $'live\nnew\nyoung'
 is 'C1 h: the stale tree' "$(wt_count)" 1
 t="$tmp/t-h2"
 mkdir -p "$t"

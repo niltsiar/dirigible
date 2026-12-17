@@ -15,8 +15,9 @@
 #   check  SINCE=<since commit> scripts/check-changed.sh, then, when each word of its `targets:`
 #          line is check-docs, check-fast, static, none, or a NAME=value word,
 #          SINCE=<since commit> scripts/with-lock.sh make check-changed SINCE=<since commit>
-# Any other verb, or a target that needs the Swift build, exits 2: the build lock keys on the tree,
-# so a Swift step in a detached tree counts as another building tree.
+# Any other verb exits 2. A check run whose `targets:` line has another target, or has no such
+# line, exits 3 after it runs scripts/check-changed.sh: the build lock keys on the tree, so a Swift
+# step in a detached tree counts as another building tree. Run that check in the shared tree.
 # The commands are the scripts at <ref>, scripts/with-lock.sh included. That script keys its tree on
 # the top of the detached tree. Each call has a new tree, so it counts no rerun of an exit 75. At an
 # exit 75 of the command, this script prints one stderr line: after a second exit 75 of the same
@@ -42,6 +43,11 @@ call="" top="" tree="" child=""
 refuse() {
     echo "at-commit: $*" >&2
     exit 2
+}
+# The check needs the shared tree: exit 3, so no other outcome has this status.
+needs_shared_tree() {
+    echo "at-commit: $*" >&2
+    exit 3
 }
 # The TERM goes to the process group of the command: a TERM to its leader alone leaves its children.
 stop() {
@@ -217,11 +223,11 @@ case "$verb" in
         cat "$call/check-changed.out"
         if ((status == 0)); then
             targets="$(sed -n 's/^targets: //p' "$call/check-changed.out" | head -n 1)"
-            [[ -n "$targets" ]] || refuse "scripts/check-changed.sh printed no targets line"
+            [[ -n "$targets" ]] || needs_shared_tree "scripts/check-changed.sh printed no targets line: run the check in the shared tree"
             for w in $targets; do
                 case "$w" in
                     check-docs | check-fast | static | none | *=*) ;;
-                    *) refuse "the targets line has the target '$w', which needs the shared tree: run the check there" ;;
+                    *) needs_shared_tree "the targets line has the target '$w', which needs the shared tree: run the check there" ;;
                 esac
             done
             run_step "" SINCE="$since" scripts/with-lock.sh make check-changed "SINCE=$since"

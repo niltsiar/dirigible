@@ -20,7 +20,9 @@
 # ignore mode. Check the word DIRIGIBLE_HOOKS_ALL=1 of a local check-fast with no HOOK_TESTS word
 # (a tooling or build path that no hook test names), and the target static, in place of check-fast,
 # when the paths need no hook test. Check the line `filter: <names>` of a local git run, its near
-# cases, and exit 3 for a FILTER that leaves out one of the names.
+# cases, and exit 3 for a FILTER that leaves out one of the names. Check that a suite whose tests
+# each have a .enabled or .disabled gate in their trait list is no default name, and that the same
+# text in a signature, a body, a string, or a comment is no gate.
 # Check the READERS word of a doc or script that a Swift test reads (the suites, test, test-app, and
 # test-dmg), through make too, and that the check-docs scripts need the hook test of check-docs.sh.
 # Check the hooks pass guard: a push check (BASE in the environment) with the target check or
@@ -1352,6 +1354,36 @@ new_repo
 put Tests/DirigibleTests/QuoteTests.swift "$(printf 'struct QuoteTests {\n    @Test("open (paren") func open() {}\n    @Test(%s) func slow() {}\n}' "$slow_gate")"
 put Sources/DirigibleApp/Quote.swift x
 default_case 'default FILTER, a parenthesis in a test name' Sources/DirigibleApp/Quote.swift QuoteTests sources no 'filter: QuoteTests'
+# A suite whose tests each have a .enabled or .disabled gate in their trait list is no default name,
+# whatever the gate reads. The gate text outside the trait list (a signature, a body, a string, a
+# comment) is no gate.
+# gate_case <label> <suite> <tests> <want>: <want> is none (no filter line, and a FILTER with no
+# default name exits 0) or the suite name (a default name).
+gate_case() {
+  new_repo
+  put "Tests/DirigibleTests/$2.swift" "$(printf 'struct %s {\n%s\n}' "$2" "$3")"
+  put "Sources/DirigibleApp/${2%Tests}.swift" x
+  if [[ $4 == none ]]; then
+    printf 'y\n' >> "$tmp/r/Sources/DirigibleApp/${2%Tests}.swift"
+    got="$(FILTER=Other run_in 2>&1)"
+    code=$?
+    [[ $code -eq 0 && "$got" == "$(out sources test-filter no)" ]] || fail "C4 $1: exit $code, got [$got]"
+  else
+    default_case "C4 $1" "Sources/DirigibleApp/${2%Tests}.swift" "$2" sources no "filter: $4"
+  fi
+}
+corpus_gate='.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_CORPUS"] != nil)'
+corpus_tests="$(printf '    @Test(%s) func slow() {}\n    @Test(\n        "corpus",\n        %s)\n    func corpus() {}' "$slow_gate" "$corpus_gate")"
+gate_case '(a) a slow gate and a corpus gate on a later trait line' GateAlphaTests "$corpus_tests" none
+gate_case '(b) a .disabled gate' GateBravoTests '    @Test(.disabled("x")) func off() {}' none
+gate_case '(c) an .enabled gate with a condition and a comment' GateCharlieTests '    @Test(.enabled(if: corpus != nil, "c")) func c() {}' none
+gate_case '(d) one test with no gate keeps the suite' GateDeltaTests "$corpus_tests"$'\n    @Test(.timeLimit(.minutes(1))) func timed() {}' GateDeltaTests
+gate_case '(f) the closure form of .enabled' GateFoxtrotTests '    @Test(.enabled { corpus != nil }) func f() {}' none
+gate_case '(g) a signature parameter .disabled' GateGolfTests $'    @Test\n    func g(\n        log: DiagnosticLog = .disabled) {}' GateGolfTests
+gate_case '(h) a .disabled( in the display name' GateHotelTests '    @Test("button is .disabled( when empty") func empty() {}' GateHotelTests
+gate_case '(i) a .disabled(x) in a comment line of the trait list' GateIndiaTests $'    @Test(\n        // not .disabled(x)\n        .timeLimit(.minutes(1)))\n    func t() {}' GateIndiaTests
+gate_case '(j) a .disabled( in a one-line body' GateJulietTests '    @Test func idle() { _ = view.disabled(true) }' GateJulietTests
+gate_case '(k) a signature parameter .disabled(' GateKiloTests $'    @Test\n    func k(\n        mode: Mode = .disabled(reason: "none")) {}' GateKiloTests
 
 # The mode --overlap <base> names other work that changes a Sources/ or Tests/ file of this branch:
 # the commits of <base> since the merge base, each other worktree (commits, working tree, and

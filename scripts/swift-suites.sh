@@ -4,11 +4,14 @@
 # actor, or extension line at column 0 (attributes and modifiers can come first) and sets kind.
 # suite_awk prints each type with a @Test in a top-level block. A block runs from its declaration
 # line to the next declaration line or a line that starts with }.
-# With awk -v slow=skip, a @Test whose traits hold DIRIGIBLE_SLOW_TESTS does not count, because
-# test-filter.sh refuses a name whose tests all skip. The parser reads the gate on the @Test line,
-# or on a later line before the trait parentheses of the @Test close (`@Test(` and then
-# `.enabled(if: ...)` on the next line). A gate in a test body or in a @Suite trait does not count.
-# A quoted string does not count in the parenthesis count (`@Test("a (b")`).
+# With awk -v gated=skip, a @Test whose trait list holds a gate of any kind does not count, because
+# test-filter.sh refuses a name whose tests all skip. A gate is a .enabled or .disabled trait call
+# (`.enabled(if: ...)`, `.enabled { ... }`, `.disabled("x")`). The trait list runs from the "(" right
+# after @Test, spaces allowed, to its matching ")", on the @Test line or on later lines. A @Test with
+# no "(" there has no trait. The parser reads neither the function signature nor the body, so a gate
+# in a test body, a signature parameter (`log: Log = .disabled`), or a @Suite trait does not count.
+# Quoted strings and the text of a // comment count neither as a gate nor in the parenthesis count
+# (`@Test("a (b")`).
 # file_awk prints "D <type>" or "E <type>" for each declaration or extension line.
 # skip_suites: the suites that test-filter.sh always skips (swift test --skip); make test-app and
 # make test-dmg run them.
@@ -21,21 +24,34 @@ decl_awk='function decl(l,   n, w) {
     kind = w[n - 1]
     return w[n]
 }'
-suite_awk='function parens(l,   o) { gsub(/"([^"\\]|\\.)*"/, "", l); o = gsub(/\(/, "", l); return o - gsub(/\)/, "", l) }
+suite_awk='function bare(l) { gsub(/"([^"\\]|\\.)*"/, "", l); sub(/\/\/.*/, "", l); return l }
+function scan(t,   i, c) {
+    for (i = 1; i <= length(t); i++) {
+        c = substr(t, i, 1)
+        if (c == "(") depth++
+        else if (c == ")") { depth--; if (depth == 0) return 1 }
+        buf = buf c
+    }
+    buf = buf " "
+    return 0
+}
 FNR == 1 { cur = ""; held = "" }
 {
-    if (held != "") {
-        if ($0 ~ /DIRIGIBLE_SLOW_TESTS/) held = ""
-        else if ((depth += parens($0)) <= 0) { suite[held] = 1; held = "" }
+    inlist = held != ""
+    if (inlist && scan(bare($0))) {
+        if (buf !~ /\.(enabled|disabled)[ \t]*[({]/) suite[held] = 1
+        held = ""
     }
     d = decl($0)
     if (d != "") cur = d
-    if (cur != "" && $0 !~ /^[ \t]*\/\// && $0 ~ /@Test([^A-Za-z0-9_]|$)/) {
-        if (slow != "skip") suite[cur] = 1
-        else if ($0 !~ /DIRIGIBLE_SLOW_TESTS/) {
-            depth = parens(substr($0, index($0, "@Test")))
-            if (depth > 0) held = cur
-            else suite[cur] = 1
+    if (!inlist && cur != "" && $0 !~ /^[ \t]*\/\// && $0 ~ /@Test([^A-Za-z0-9_]|$)/) {
+        t = bare(substr($0, index($0, "@Test") + 5))
+        if (gated != "skip" || t !~ /^[ \t]*\(/) suite[cur] = 1
+        else {
+            sub(/^[ \t]*/, "", t)
+            depth = 0; buf = ""
+            if (!scan(t)) held = cur
+            else if (buf !~ /\.(enabled|disabled)[ \t]*[({]/) suite[cur] = 1
         }
     }
     if (d != "" && $0 ~ /\{.*\}[ \t]*$/) cur = ""

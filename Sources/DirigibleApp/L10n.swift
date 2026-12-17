@@ -621,6 +621,7 @@ enum L10n: String, CaseIterable {
     case trackDeEssFrequency = "track.fx.deess.frequency"
     case trackDeEssFrequencyLabel = "track.fx.deess.frequency.label"
     case trackDeEssReductionLabel = "track.fx.deess.reduction.label"
+    case trackDeEssDetailsLabel = "track.fx.deess.details.label"
     case trackFXHelpDeEssOn = "track.fx.help.deess.on"
     case trackFXHelpDeEssBypassed = "track.fx.help.deess.bypassed"
     case trackFXHelpDeEssInactive = "track.fx.help.deess.inactive"

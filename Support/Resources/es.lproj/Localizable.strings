@@ -141,6 +141,7 @@
 "track.fx.deess.frequency" = "Frecuencia";
 "track.fx.deess.frequency.label" = "Frecuencia (de-esser)";
 "track.fx.deess.reduction.label" = "Reducción (de-esser)";
+"track.fx.deess.details.label" = "Detalles (de-esser)";
 "track.fx.help.deess.on" = "De-esser activado";
 "track.fx.help.deess.bypassed" = "De-esser omitido";
 "track.fx.help.deess.inactive" = "De-esser inactivo";

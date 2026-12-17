@@ -63,6 +63,7 @@ struct DeEssSection: View {
                     } label: {
                         Text(L10n.episodeDetails.key)
                     }
+                    .accessibilityLabel(Text(L10n.trackDeEssDetailsLabel.key))
                     .gridCellColumns(3)
                     if details {
                         GridRow {

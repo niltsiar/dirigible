@@ -383,7 +383,10 @@ gate_fix_read() {
             if (fc !~ /^ *(l[0-9]+[a-z]? )?(code gate|gate|items?|act[ -]on|fix|fixed|fixes)([^a-z0-9_-]|$)/ || fc !~ word("gate|items?|act[ -]on")) exit
             if (fc ~ word("verdict|fix[ -]check|close|closed|red[ -]step|fold|folds|folded")) exit
             if (!match(fc, word("fix|fixed|fixes|committed|done|applied")) || substr(fc, 1, RSTART) ~ word("not|nothing")) exit
-            gsub(/-/, " - ", fc)
+            while (match(fc, /[0-9]+\.[0-9]+ ?- ?[0-9]+\.[0-9]+/)) {
+                s = substr(fc, RSTART, RLENGTH); sub(/ ?- ?/, " to ", s)
+                fc = substr(fc, 1, RSTART - 1) s substr(fc, RSTART + RLENGTH)
+            }
             n = split(fc, t, /[^0-9a-z_.-]+/)
             for (i = 1; i <= n; i++) sub(/\.+$/, "", t[i])
             for (i = 1; i <= n; i++) {
@@ -391,7 +394,7 @@ gate_fix_read() {
                 ids++
                 split(t[i], a, "."); r = a[1] + 0; lo = a[2] + 0
                 put(r "." lo, ((r "." lo) in item) ? "items" : "unknown")
-                if ((t[i + 1] != "to" && t[i + 1] != "-") || !id(t[i + 2])) continue
+                if (t[i + 1] != "to" || !id(t[i + 2])) continue
                 split(t[i + 2], b, ".")
                 if (b[1] + 0 == r) for (k = lo + 1; k < b[2] + 0 && k <= last[r]; k++) if ((r "." k) in item) put(r "." k, "items")
             }

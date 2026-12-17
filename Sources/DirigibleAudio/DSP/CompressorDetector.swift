@@ -131,7 +131,7 @@ struct CompressorDetector {
     ) -> Float {
         let (p, s, grid) = (parameters, scratch, Self.grid)
         let fresh = s.powers + p.box
-        for index in 0..<count { fresh[index] = Self.power(left[index], right[index]) }
+        DeEssDetector.powers(left, right, into: fresh, count: count)
         var sum = state.sum
         for index in 0..<count {
             sum += fresh[index] - s.powers[index]

@@ -16,7 +16,8 @@ extension TrackCommand {
                 "<track>: deess <cut> dB at <hz> Hz", with ", bypassed" after it for a bypassed de-ess, or \
                 "<track>: deess off". Exit 64 when no track or no option is given, the cut is not off or a \
                 whole number from 1 to 40, or the frequency is not a whole number from 2000 to 16000. Exit 1 \
-                when a track is unknown, or the frequency is at or over 0.45 times the session rate. Exit 2 \
+                when a track is unknown, or when the frequency is at or over 0.45 times the session rate and \
+                the command sets it or leaves the de-ess on: the mix plays no such de-ess. Exit 2 \
                 when the package cannot be read or written, is locked, or has a take that is not finalized.
                 """)
 

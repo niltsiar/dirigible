@@ -48,7 +48,7 @@ import Testing
         #expect(try eq(studio).preset == nil, "a changed value is no preset")
         model.applyEQPreset(.flat, track: "t1")
         let track = try #require(studio.session.track("t1"))
-        #expect(track.eq == .flat && FXState(track) == .off, "Flat removes the EQ")
+        #expect(track.eq == .flat && FXState(track, sampleRate: 48_000) == .off, "Flat removes the EQ")
         try studio.undo()
         #expect(try eq(studio).mid.gain == gain, "one undo step")
         await model.close()

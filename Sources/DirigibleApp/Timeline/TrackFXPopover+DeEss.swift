@@ -19,11 +19,10 @@ struct DeEssSection: View {
 
     private var top: Int? { DeEss.hertzTop(sampleRate: sampleRate) }
 
-    /// The value that the sliders show: the drag value, else the session value, else the standard
-    /// value, with the frequency under the top of its slider.
+    /// The value that the sliders show: the drag value, else the stored value, also over the top of
+    /// the slider, else the start value of the power switch.
     private var shown: DeEss {
-        let value = (draft ?? track.deess).value ?? .standard
-        return DeEss(hertz: min(value.hertz, top ?? value.hertz), decibels: value.decibels) ?? value
+        (draft ?? track.deess).value ?? top.flatMap { TrackDeEss.off.moved(top: $0)?.value } ?? .standard
     }
 
     var body: some View {
@@ -47,6 +46,11 @@ struct DeEssSection: View {
                     Text(L10n.trackCompressorReduction.key)
                     DeEssMeterBar(model: model, track: track.id)
                     DeEssMeterReadout(model: model, track: track.id)
+                }
+                if (draft ?? track.deess).isInactive(sampleRate: sampleRate) {
+                    Text(L10n.trackDeEssOverLimit.key).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .gridCellColumns(3)
                 }
                 DisclosureGroup(isExpanded: $details) {
                 } label: {
@@ -113,6 +117,6 @@ struct DeEssSection: View {
     }
 
     private var playing: Binding<Bool> {
-        Binding(get: { track.deess.played != nil }, set: { model.setDeEssPower($0, track: track.id) })
+        Binding(get: { track.deess.plays(sampleRate: sampleRate) }, set: { model.setDeEssPower($0, track: track.id) })
     }
 }

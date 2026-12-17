@@ -143,6 +143,8 @@
 "track.fx.deess.reduction.label" = "Reducción (de-esser)";
 "track.fx.help.deess.on" = "De-esser activado";
 "track.fx.help.deess.bypassed" = "De-esser omitido";
+"track.fx.help.deess.inactive" = "De-esser inactivo";
+"track.fx.deess.over.limit" = "La frecuencia es demasiado alta para la frecuencia de muestreo de esta sesión, así que el de-esser está inactivo.";
 "match.result" = "%1$d pistas igualadas, de un corte de %3$@ a un realce de %2$@.";
 "match.result.one" = "1 pista igualada, de un corte de %2$@ a un realce de %1$@.";
 "error.silences.read" = "No se pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a buscar.";

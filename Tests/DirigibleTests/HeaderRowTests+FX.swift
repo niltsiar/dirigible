@@ -45,7 +45,7 @@ extension HeaderRowTests {
             (false, true, .on), (true, false, .on), (true, true, .bypassed),
         ]
         for item in cases {
-            let state = FXState(try track(match: item.match, eq: item.eq))
+            let state = FXState(try track(match: item.match, eq: item.eq), sampleRate: 48_000)
             #expect(state == item.state, "match \(String(describing: item.match)), EQ \(String(describing: item.eq))")
         }
     }
@@ -61,7 +61,9 @@ extension HeaderRowTests {
         for item in cases {
             let track = try track(match: item.match, eq: item.eq, compressor: item.compressor)
             let name = "match \(String(describing: item.match)), EQ \(String(describing: item.eq))"
-            #expect(FXState(track) == item.state, "\(name), compressor \(String(describing: item.compressor))")
+            #expect(
+                FXState(track, sampleRate: 48_000) == item.state,
+                "\(name), compressor \(String(describing: item.compressor))")
         }
     }
 
@@ -70,7 +72,7 @@ extension HeaderRowTests {
     @Test func theHelpNamesTheCompressor() throws {
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
         func help(_ track: Track, _ table: [String: String]) -> String {
-            FXState.help(track) { table[$0.rawValue] ?? $0.rawValue }
+            FXState.help(track, sampleRate: 48_000) { table[$0.rawValue] ?? $0.rawValue }
         }
         let option = "Option-click to bypass or restore all effects."
         let on = help(try track(match: nil, eq: nil, compressor: false), en)
@@ -94,7 +96,7 @@ extension HeaderRowTests {
         #expect(value(.off, es) == "Desactivados" && value(.on, es) == "Activados")
         #expect(value(.bypassed, es) == "Omitidos")
         func help(_ track: Track, _ table: [String: String]) -> String {
-            FXState.help(track) { table[$0.rawValue] ?? $0.rawValue }
+            FXState.help(track, sampleRate: 48_000) { table[$0.rawValue] ?? $0.rawValue }
         }
         let none = help(try track(match: nil, eq: nil), en)
         #expect(none == "No effects. Click to set the EQ.")
@@ -129,13 +131,15 @@ extension HeaderRowTests {
         #expect(studio.session == playing && studio.sessionRevision == revision + 2, "each stage plays again")
         try studio.undo()
         let undone = try #require(studio.session.track("t1"))
-        #expect(FXState(undone) == .bypassed, "one undo step")
+        #expect(FXState(undone, sampleRate: 48_000) == .bypassed, "one undo step")
 
         try studio.undo()
         model.setEQBypassed(true, track: "t1")
         model.toggleFXBypass("t1")
         let joined = try #require(studio.session.track("t1"))
-        #expect(FXState(joined) == .bypassed && joined.match?.isBypassed == true, "the match joins the bypass")
+        #expect(
+            FXState(joined, sampleRate: 48_000) == .bypassed && joined.match?.isBypassed == true,
+            "the match joins the bypass")
         model.toggleFXBypass("t1")
         let restored = try #require(studio.session.track("t1"))
         #expect(restored.match == match && restored.eq == eq, "Option-click turns each stage on")
@@ -167,13 +171,13 @@ extension HeaderRowTests {
         model.toggleFXBypass("t1")
         #expect(studio.session == playing && studio.sessionRevision == revision + 2, "each stage plays again")
         try studio.undo()
-        #expect(FXState(try #require(studio.session.track("t1"))) == .bypassed, "one undo step")
+        #expect(FXState(try #require(studio.session.track("t1")), sampleRate: 48_000) == .bypassed, "one undo step")
 
         try studio.undo()
         model.setCompressorPower(false, track: "t1")
         model.toggleFXBypass("t1")
         let joined = try #require(studio.session.track("t1"))
-        #expect(FXState(joined) == .bypassed && joined.eq.isBypassed, "the EQ joins the bypass")
+        #expect(FXState(joined, sampleRate: 48_000) == .bypassed && joined.eq.isBypassed, "the EQ joins the bypass")
         model.toggleFXBypass("t1")
         #expect(studio.session.track("t1")?.compressor == compressor, "Option-click turns the compressor on")
 

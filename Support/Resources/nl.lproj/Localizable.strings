@@ -143,6 +143,8 @@
 "track.fx.deess.reduction.label" = "Reductie (de-esser)";
 "track.fx.help.deess.on" = "De-esser aan";
 "track.fx.help.deess.bypassed" = "De-esser omzeild";
+"track.fx.help.deess.inactive" = "De-esser inactief";
+"track.fx.deess.over.limit" = "De frequentie is te hoog voor de samplefrequentie van deze sessie, dus de de-esser is inactief.";
 "match.result" = "%1$d sporen afgestemd, van een verzwakking van %3$@ tot een versterking van %2$@.";
 "match.result.one" = "1 spoor afgestemd, van een verzwakking van %2$@ tot een versterking van %1$@.";
 "error.silences.read" = "Een audiobestand kon niet worden gelezen (fout %lld). Controleer de schijf en zoek opnieuw.";

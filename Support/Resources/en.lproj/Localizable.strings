@@ -143,6 +143,8 @@
 "track.fx.deess.reduction.label" = "De-ess reduction";
 "track.fx.help.deess.on" = "De-ess on";
 "track.fx.help.deess.bypassed" = "De-ess bypassed";
+"track.fx.help.deess.inactive" = "De-ess inactive";
+"track.fx.deess.over.limit" = "The frequency is too high for the sample rate of this session, so the de-ess is inactive.";
 "match.result" = "Matched %1$d tracks, from a %3$@ cut to a %2$@ boost.";
 "match.result.one" = "Matched 1 track, from a %2$@ cut to a %1$@ boost.";
 "error.silences.read" = "An audio file couldn't be read (error %lld). Check the disk and scan again.";

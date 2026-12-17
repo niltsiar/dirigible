@@ -10,7 +10,7 @@
 # other file has its bytes at <ref>.
 # The two verbs run these commands in the top of the new tree, each in a process group of its own,
 # through env -u of BASE, FILTER, SINCE, MAKEFLAGS, MFLAGS, DIRIGIBLE_PUSH_CHECK,
-# DIRIGIBLE_HOOKS_ALL, CHECK_STAMP, and CHECK_PARTIAL:
+# DIRIGIBLE_HOOKS_ALL, CHECK_STAMP, CHECK_PARTIAL, GIT_DIR, GIT_WORK_TREE, and GIT_INDEX_FILE:
 #   hooks  scripts/with-lock.sh make test-hooks HOOK_TESTS=<the paths joined with commas>
 #   check  SINCE=<since commit> scripts/check-changed.sh, then, when each word of its `targets:`
 #          line is check-docs, check-fast, static, none, or a NAME=value word,
@@ -34,7 +34,7 @@
 # do not live, and each folder with no pid file over 60 min old, then prunes the worktree list.
 # scripts/at-commit.test.sh tests it.
 set -uo pipefail
-unset_vars=(BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL)
+unset_vars=(BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE)
 call="" top="" tree="" child=""
 
 refuse() {

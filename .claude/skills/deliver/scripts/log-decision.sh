@@ -44,8 +44,8 @@
 # clause of the row (split at `;` and a sentence end) with `fix check` or an item has a result word (ok,
 # pass, holds, fails, corrected).
 # The same rows also run CHECK_PLAN_CRITERIA_ITEMS: each Criteria: ID of the items that the row checks needs a
-# criterion change row (all items for a close row; the items of a fix check row; the items of a gate-fix row, whose
-# forms are in gate_fix_forms below). A gate-fix row counts at phase 4 or later once the run has a phase 6
+# criterion change row (all items for a close row; the items of a fix check row; the items of a gate-fix row, in the
+# form in gate_fix_forms below). A gate-fix row counts at phase 4 or later once the run has a phase 6
 # row, so a relabel to phase 4 gets the check; when the last review-diff-<n>.md has a `## Fix check` heading, the
 # Fix check line of each such item is also needed. A gate-fix row that names no item, or an ID that is no Act on item,
 # is refused, and the message prints gate_fix_forms.
@@ -367,20 +367,21 @@ fix_check_report() {
 # gate_fix_forms: the one row form that names an Act on item. This text is the only copy: the refusals below print it,
 # and the header and lead-judgment.md point to it.
 gate_fix_forms='A gate-fix row names each Act on item that it fixes as a <round>.<item> ID in its first clause, before the first colon, for example: code gate 1 fix 1.3: the meter stops. A list (1.2, 1.4) and a range of one round (1.2 to 1.5, or 1.2-1.5) also count. Each ID is an Act on item of review-diff-<round>.md.
-A gate-fix row is a phase 4 to 9 row, at or after the first phase 6 row, whose first clause has a fix verb (fix, fixed, fixes, committed, done, or applied) and the word gate, item, or act on, each a whole word. With not or nothing before the fix verb, the first clause names no item. A first clause with the word verdict, fix check, closed, fold, or red step is no gate-fix row.'
+A gate-fix row is a phase 4 to 9 row, at or after the first phase 6 row, whose first clause starts with a gate head (code gate, gate, item, items, act on, act-on, fix, fixed, or fixes, after an optional landing label such as L2), has the word gate, item, items, act on, or act-on, and has a fix verb (fix, fixed, fixes, committed, done, or applied), each a whole word with a hyphen as a word letter. With not or nothing before the fix verb, the first clause names no item. A first clause with the word verdict, fix check, fix-check, close, closed, red step, red-step, fold, folds, or folded is no gate-fix row.'
 # gate_fix_read <run folder> <decision> <mode>: reads the <round>.<item> IDs of the first clause of a gate-fix row
 # (gate_fix_forms). Mode items prints the IDs that are an Act on item, mode unknown the IDs that are none, each list in one
 # line; mode unnamed prints 1 for a gate-fix row with no ID while the review-diff files have an Act on item. A range names
 # the items between its ends up to the last item of its round.
 gate_fix_read() {
     act_items "$1" | DECISION="$2" MODE="$3" awk '
-        function word(w) { return "(^|[^a-z0-9_])(" w ")([^a-z0-9_]|$)" }
+        function word(w) { return "(^|[^a-z0-9_-])(" w ")([^a-z0-9_-]|$)" }
         function id(w) { return w ~ /^[0-9]+\.[0-9]+$/ }
         function put(key, kind) { if (!(key in seen)) { seen[key] = 1; out[kind] = out[kind] key " " } }
         { item[$0] = 1; split($0, p, "."); if (p[2] + 0 > last[p[1] + 0]) last[p[1] + 0] = p[2] + 0; nitems++ }
         END {
-            fc = tolower(ENVIRON["DECISION"]); sub(/:.*/, "", fc); gsub(/act-on/, "act on", fc)
-            if (fc ~ word("verdict|fix check|closed|fold|red step") || fc !~ word("gate|items?|act on")) exit
+            fc = tolower(ENVIRON["DECISION"]); sub(/:.*/, "", fc)
+            if (fc !~ /^ *(l[0-9]+[a-z]? )?(code gate|gate|items?|act[ -]on|fix|fixed|fixes)([^a-z0-9_-]|$)/ || fc !~ word("gate|items?|act[ -]on")) exit
+            if (fc ~ word("verdict|fix[ -]check|close|closed|red[ -]step|fold|folds|folded")) exit
             if (!match(fc, word("fix|fixed|fixes|committed|done|applied")) || substr(fc, 1, RSTART) ~ word("not|nothing")) exit
             gsub(/-/, " - ", fc)
             n = split(fc, t, /[^0-9a-z_.-]+/)

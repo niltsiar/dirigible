@@ -134,7 +134,7 @@ struct TrackFXPopover: View {
     var body: some View {
         if let session = model.studio?.session, let current = session.track(track) {
             VStack(alignment: .leading, spacing: 10) {
-                header(current)
+                header(current, state: FXState(current, sampleRate: session.sampleRate))
                 Divider()
                 MatchSection(model: model, track: current)
                 Divider()
@@ -150,19 +150,19 @@ struct TrackFXPopover: View {
         }
     }
 
-    private func header(_ current: Track) -> some View {
+    private func header(_ current: Track, state: FXState) -> some View {
         HStack(spacing: 8) {
             Text(verbatim: current.name).font(.headline).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
-            Toggle(isOn: chain(current)) { Text(L10n.trackFXChain.key) }
+            Toggle(isOn: chain(current, state: state)) { Text(L10n.trackFXChain.key) }
                 .toggleStyle(PowerToggleStyle())
                 .help(Text(L10n.trackFXHelpOption.key))
-                .disabled(FXState(current) == .off || !model.canChangeEQ(current.id))
+                .disabled(state == .off || !model.canChangeEQ(current.id))
         }
     }
 
-    private func chain(_ current: Track) -> Binding<Bool> {
-        Binding(get: { FXState(current) == .on }, set: { _ in model.toggleFXBypass(current.id) })
+    private func chain(_ current: Track, state: FXState) -> Binding<Bool> {
+        Binding(get: { state == .on }, set: { _ in model.toggleFXBypass(current.id) })
     }
 }
 

@@ -48,4 +48,36 @@ extension InfoCommandTests {
             #expect(tracks[2]["deess"] == nil, "C10: \(view)")
         }
     }
+
+    /// A de-ess over the limit of the session rate plays nothing, so its line says inactive with the
+    /// limit, and the JSON has `inactive`. Near input: a bypassed one at the same frequency, and one
+    /// at the limit (9,922 Hz at 22,050 Hz), have no such text and no key.
+    @Test func anInactiveDeEssSaysSo() async throws {
+        var session = Session(sampleRate: 22_050)
+        for track in ["t1", "t2", "t3"] { try session.addTrack(TrackID(track), name: track, layout: .mono) }
+        try session.setDeEss([
+            "t1": try TrackDeEssCommandTests.deess(16_000, 40),
+            "t2": try TrackDeEssCommandTests.deess(16_000, 40, bypassed: true),
+            "t3": try TrackDeEssCommandTests.deess(9_922, 40),
+        ])
+        let package = try TemporaryPackage(session)
+
+        let text = try await package.run("info", "PKG").stdout
+        let json = try await package.run("info", "PKG", "--json").stdout
+        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
+
+        let lines = text.split(separator: "\n").map(String.init).filter { $0.hasPrefix("  deess") }
+        #expect(
+            lines == [
+                "  deess 40 dB at 16000 Hz, inactive: the session rate takes 9922 Hz at most",
+                "  deess 40 dB at 16000 Hz, bypassed", "  deess 40 dB at 9922 Hz",
+            ], "C11: \(text)")
+        for view in [json, toolResult(answer(answers, id: 1)).text] {
+            let tracks = try #require(
+                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
+                    as? [[String: Any]])
+            let inactive = tracks.map { ($0["deess"] as? [String: Any])?["inactive"] as? Bool }
+            #expect(inactive == [true, nil, nil], "C11: \(view)")
+        }
+    }
 }

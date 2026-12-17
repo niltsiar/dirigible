@@ -30,7 +30,12 @@ package func summary(
         if let match = track.match { line += " \(match.text)" }
         lines.append(line)
         if track.eq != .flat { lines.append("  eq \(track.eq.text)") }
-        if track.deess != .off { lines.append("  deess \(track.deess.text)") }
+        if track.deess != .off {
+            let inactive =
+                track.deess.isInactive(sampleRate: session.sampleRate)
+                ? ", inactive: the session rate takes \(cornerLimit(rate: session.sampleRate)) Hz at most" : ""
+            lines.append("  deess \(track.deess.text)\(inactive)")
+        }
         if track.compressor != .off { lines.append("  compressor \(track.compressor.text)") }
         if track.pan != .center {
             lines.append("  pan \(track.pan.position < 0 ? "L" : "R") \(abs(track.pan.position))")
@@ -118,15 +123,18 @@ extension SessionView {
         }
     }
 
-    /// The de-ess of a track: nil when off. `bypassed` is left out when false.
+    /// The de-ess of a track: nil when off. `bypassed` and `inactive` (over the limit of the session
+    /// rate, so the mix plays no de-ess) are left out when false.
     struct DeEssView: Encodable {
         let hz: Int
         let decibels: Int
         let bypassed: Bool?
+        let inactive: Bool?
 
-        init?(_ deess: TrackDeEss) {
+        init?(_ deess: TrackDeEss, sampleRate: Int) {
             guard let value = deess.value else { return nil }
             (hz, decibels, bypassed) = (value.hertz, value.decibels, deess.isBypassed ? true : nil)
+            inactive = deess.isInactive(sampleRate: sampleRate) ? true : nil
         }
     }
 }

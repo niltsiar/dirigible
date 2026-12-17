@@ -143,6 +143,8 @@
 "track.fx.deess.reduction.label" = "Reduktion (De-Esser)";
 "track.fx.help.deess.on" = "De-Esser ein";
 "track.fx.help.deess.bypassed" = "De-Esser umgangen";
+"track.fx.help.deess.inactive" = "De-Esser inaktiv";
+"track.fx.deess.over.limit" = "Die Frequenz ist für die Abtastrate dieser Sitzung zu hoch, daher ist der De-Esser inaktiv.";
 "match.result" = "%1$d Spuren angeglichen, von einer Absenkung um %3$@ bis zu einer Anhebung um %2$@.";
 "match.result.one" = "1 Spur angeglichen, von einer Absenkung um %2$@ bis zu einer Anhebung um %1$@.";
 "error.silences.read" = "Eine Audiodatei konnte nicht gelesen werden (Fehler %lld). Prüfe die Festplatte und suche erneut.";

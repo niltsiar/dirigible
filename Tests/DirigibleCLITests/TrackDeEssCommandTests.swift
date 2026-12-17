@@ -138,6 +138,40 @@ struct TrackDeEssCommandTests {
         #expect(near.status == 0 && near.stdout == "t1: deess 10 dB at 9922 Hz\n", "C10: 9922 Hz: \(near)")
     }
 
+    /// A stored de-ess over the limit of the session rate is inactive: 16,000 Hz at 22,050 Hz, as
+    /// Import Session keeps it. An edit that leaves it playing exits 1 with the frequency and the
+    /// limit and changes nothing: `--cut 20`, and `--no-bypass` on a bypassed one. Near input: an
+    /// edit that leaves it bypassed or off, or moves it under the limit, exits 0.
+    @Test func anEditThatLeavesAnInactiveDeEssExits1() async throws {
+        func package(bypassed: Bool) throws -> TemporaryPackage {
+            var session = Session(sampleRate: 22_050)
+            try session.addTrack("t1", name: "t1", layout: .mono)
+            try session.setDeEss(["t1": try Self.deess(16_000, 40, bypassed: bypassed)])
+            return try TemporaryPackage(session)
+        }
+        let refused: [(bypassed: Bool, options: [String])] = [(false, ["--cut", "20"]), (true, ["--no-bypass"])]
+        for (bypassed, options) in refused {
+            let package = try package(bypassed: bypassed)
+            let before = try package.xml()
+
+            let run = try await package.run(["track", "deess", "PKG", "t1"] + options)
+
+            #expect(run.status == 1, "C10: \(options) leaves an inactive de-ess: \(run)")
+            #expect(run.stderr.contains("16000 Hz") && run.stderr.contains("9922 Hz"), "\(run.stderr)")
+            #expect(try package.xml() == before, "C10: \(options) changed session.xml")
+        }
+        let accepted: [(bypassed: Bool, options: [String], line: String)] = [
+            (false, ["--bypass"], "t1: deess 40 dB at 16000 Hz, bypassed"),
+            (true, ["--cut", "20"], "t1: deess 20 dB at 16000 Hz, bypassed"),
+            (false, ["--cut", "off"], "t1: deess off"),
+            (false, ["--hz", "9922"], "t1: deess 40 dB at 9922 Hz"),
+        ]
+        for (bypassed, options, line) in accepted {
+            let run = try await package(bypassed: bypassed).run(["track", "deess", "PKG", "t1"] + options)
+            #expect(run.status == 0 && run.stdout == line + "\n", "C10: \(options): \(run)")
+        }
+    }
+
     /// The tool gives the lines and the session of the command for the same values, and the rule of
     /// a bad value as an error.
     @Test func theToolGivesTheLinesAndTheSessionOfTheCommand() async throws {

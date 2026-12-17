@@ -143,12 +143,13 @@ extension TrackFXPopoverTests {
             if compressor { try session.setCompressor(["t1": TrackCompressor(amount: try .init(50))]) }
             return try #require(session.track("t1"))
         }
-        #expect(try FXState(track(cut(10))) == .on && FXState(track(cut(10, bypassed: true))) == .bypassed)
-        #expect(try FXState(track(cut(10, bypassed: true), compressor: true)) == .on)
+        func state(_ track: Track) -> FXState { FXState(track, sampleRate: 48_000) }
+        #expect(try state(track(cut(10))) == .on && state(track(cut(10, bypassed: true))) == .bypassed)
+        #expect(try state(track(cut(10, bypassed: true), compressor: true)) == .on)
 
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
         func help(_ track: Track, _ table: [String: String]) -> String {
-            FXState.help(track) { table[$0.rawValue] ?? $0.rawValue }
+            FXState.help(track, sampleRate: 48_000) { table[$0.rawValue] ?? $0.rawValue }
         }
         let option = "Option-click to bypass or restore all effects."
         #expect(try help(track(cut(10)), en) == "EQ off\nDe-ess on\n" + option)
@@ -158,6 +159,43 @@ extension TrackFXPopoverTests {
         #expect(
             try help(track(cut(10)), es)
                 == "EQ desactivado\nDe-esser activado\nOpción-clic para omitir o restaurar todos los efectos.")
+    }
+
+    /// A de-ess over the limit of the session rate plays nothing (16,000 Hz at 22,050 Hz, as Import
+    /// Session keeps it): the `FX` button counts it as a stage that does not play, and the tooltip
+    /// says inactive. Near input: the same de-ess at 48 kHz is on.
+    @Test func anInactiveDeEssIsNotOn() throws {
+        var session = Session(sampleRate: 22_050)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        try session.setDeEss(["t1": cut(40, hertz: 16_000)])
+        let track = try #require(session.track("t1"))
+        let en = try stringsTable("en")
+
+        let help = FXState.help(track, sampleRate: 22_050) { en[$0.rawValue] ?? $0.rawValue }
+
+        #expect(FXState(track, sampleRate: 22_050) == .bypassed && FXState(track, sampleRate: 48_000) == .on)
+        #expect(help == "EQ off\nDe-ess inactive\nOption-click to bypass or restore all effects.")
+    }
+
+    /// The power switch of an inactive de-ess, bypassed or not, moves its frequency under the top of
+    /// the slider, as a slider move does, so the de-ess plays: 40 dB at 9,922 Hz in a 22,050 Hz
+    /// session, as one edit.
+    @Test func thePowerSwitchMovesAnInactiveDeEssUnderTheTop() async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, sampleRate: 22_050)
+        let (model, studio) = try await timelineModel(package, app: app)
+        for bypassed in [false, true] {
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                try session.setDeEss(["t1": cut(40, hertz: 16_000, bypassed: bypassed)])
+            }
+            let revision = studio.sessionRevision
+
+            model.setDeEssPower(true, track: "t1")
+
+            let moved = try deess(studio)
+            #expect(moved == cut(40, hertz: 9_922), "bypassed \(bypassed): \(moved)")
+            #expect(studio.sessionRevision == revision + 1, "bypassed \(bypassed): one edit")
+        }
+        await model.close()
     }
 
     /// The Option-click bypasses the de-ess with the other stages as one undo step, and the next one
@@ -180,13 +218,13 @@ extension TrackFXPopoverTests {
         model.toggleFXBypass("t1")
         #expect(studio.session == playing && studio.sessionRevision == revision + 2, "each stage plays again")
         try studio.undo()
-        #expect(FXState(try #require(studio.session.track("t1"))) == .bypassed, "one undo step")
+        #expect(FXState(try #require(studio.session.track("t1")), sampleRate: 48_000) == .bypassed, "one undo step")
 
         try studio.undo()
         model.setDeEssPower(false, track: "t1")
         model.toggleFXBypass("t1")
         let joined = try #require(studio.session.track("t1"))
-        #expect(FXState(joined) == .bypassed && joined.eq.isBypassed, "the EQ joins the bypass")
+        #expect(FXState(joined, sampleRate: 48_000) == .bypassed && joined.eq.isBypassed, "the EQ joins the bypass")
         model.toggleFXBypass("t1")
         #expect(studio.session.track("t1")?.deess == deess, "Option-click turns the de-ess on")
 

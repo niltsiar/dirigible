@@ -131,7 +131,9 @@ private struct TrackRow: View {
     private var glyphs: HeaderGlyphs {
         HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, fx: showsFX, pan: showsPan)
     }
-    private var showsFX: Bool { showsFXOff || learning || FXState(track) != .off }
+    private var showsFX: Bool {
+        showsFXOff || learning || (studio?.session.sampleRate).map { FXState(track, sampleRate: $0) != .off } == true
+    }
 
     var body: some View {
         let _ = model.countHeaderRun(row: true)
@@ -141,7 +143,9 @@ private struct TrackRow: View {
                 if let role = track.role { RoleGlyph(role: role) }
                 if glyphs.follow { FollowGlyph() }
                 if taking { takeName } else { nameField }
-                FXButton(model: model, track: track, learning: learning, shows: showsFX)
+                if let sampleRate = studio?.session.sampleRate {
+                    FXButton(model: model, track: track, sampleRate: sampleRate, learning: learning, shows: showsFX)
+                }
                 if showsPan { TrackPanDial(model: model, track: track).fixedSize().disabled(!model.canMix) }
                 if showsLayout {
                     // One line: a squeezed text wraps into the lane below. It is cut only after the

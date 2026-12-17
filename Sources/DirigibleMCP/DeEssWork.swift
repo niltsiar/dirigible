@@ -71,18 +71,20 @@ package struct DeEssWork: Sendable {
     }
 
     /// The new de-ess of each track as one edit, and one line for each track:
-    /// `<track>: deess <text>`. An unknown track, or a frequency that the work sets at or over 0.45 x
-    /// the session rate (decision 0064 D9), throws and changes nothing.
+    /// `<track>: deess <text>`. An unknown track throws and changes nothing. So does a frequency at
+    /// or over 0.45 x the session rate (decision 0064 D9) that the work sets, or that the work leaves
+    /// in a de-ess that is not bypassed: the mix plays no such de-ess.
     package func edit(_ session: inout Session) throws(SessionError) -> [String] {
         var deesses: [TrackID: TrackDeEss] = [:]
         var lines: [String] = []
-        let limit = cornerLimit(rate: session.sampleRate)
         for id in tracks {
             guard let track = session.track(id) else { throw .unknownTrack(id) }
             let new = deess(from: track.deess)
             let setsHertz = hertz != nil || (track.deess.value == nil && new.value != nil)
-            if setsHertz, let value = new.value, value.hertz > limit {
-                throw .deessCornerTooHigh(hertz: value.hertz, limit: limit)
+            if let value = new.value, setsHertz || new.isInactive(sampleRate: session.sampleRate),
+                !value.fits(sampleRate: session.sampleRate)
+            {
+                throw .deessCornerTooHigh(hertz: value.hertz, limit: cornerLimit(rate: session.sampleRate))
             }
             deesses[id] = new
             lines.append("\(id): deess \(new.text)")

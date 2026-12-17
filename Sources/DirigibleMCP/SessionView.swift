@@ -282,7 +282,8 @@ package struct SessionView: Encodable {
                 soloed: track.isSoloed ? true : nil,
                 follow: track.isFollowTrack ? true : nil, role: track.role?.rawValue,
                 match: track.match.map(MatchView.init), eq: track.eq == .flat ? nil : EQView(track.eq),
-                deess: DeEssView(track.deess), compressor: CompressorView(track.compressor))
+                deess: DeEssView(track.deess, sampleRate: session.sampleRate),
+                compressor: CompressorView(track.compressor))
         }
         markers = session.sortedMarkers.map {
             MarkerView(

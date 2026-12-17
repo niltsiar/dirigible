@@ -1,4 +1,5 @@
 import AppKit
+import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
@@ -21,15 +22,16 @@ extension TrackHeaders {
 
 /// What the `FX` button of a header row shows (decisions 0083 D7, 0084 D7, and 0086). A stage is the
 /// match, the EQ when it is not flat, the de-ess and the compressor when they are not off: off with
-/// no stage, on with a stage that plays, bypassed with each stage bypassed.
+/// no stage, on with a stage that plays, bypassed when no stage plays. A de-ess over the limit of the
+/// session rate plays nothing, so it counts as bypassed.
 enum FXState: Equatable {
     case off, on, bypassed
 
-    init(_ track: Track) {
+    init(_ track: Track, sampleRate: Int) {
         var bypassed: [Bool] = []
         if let match = track.match { bypassed.append(match.isBypassed) }
         if track.eq != .flat { bypassed.append(track.eq.isBypassed) }
-        if track.deess != .off { bypassed.append(track.deess.isBypassed) }
+        if track.deess != .off { bypassed.append(!track.deess.plays(sampleRate: sampleRate)) }
         if track.compressor != .off { bypassed.append(track.compressor.isBypassed) }
         if bypassed.isEmpty {
             self = .off
@@ -49,8 +51,8 @@ enum FXState: Equatable {
 
     /// The tooltip: a line for the match, a line for the EQ, a line for a de-ess and one for a
     /// compressor that is not off, and the Option-click line. With no stage, one line.
-    static func help(_ track: Track, text: (L10n) -> String = { $0.text }) -> String {
-        guard FXState(track) != .off else { return text(.trackFXHelpNone) }
+    static func help(_ track: Track, sampleRate: Int, text: (L10n) -> String = { $0.text }) -> String {
+        guard FXState(track, sampleRate: sampleRate) != .off else { return text(.trackFXHelpNone) }
         var lines: [String] = []
         if let match = track.match, let state = MatchMarkState(match, learning: false) {
             lines.append(state.help(reference: match.reference, text: text))
@@ -63,7 +65,13 @@ enum FXState: Equatable {
         }
         lines.append(text(eq))
         if track.deess != .off {
-            lines.append(text(track.deess.isBypassed ? .trackFXHelpDeEssBypassed : .trackFXHelpDeEssOn))
+            let deess: L10n
+            if track.deess.isBypassed {
+                deess = .trackFXHelpDeEssBypassed
+            } else {
+                deess = track.deess.isInactive(sampleRate: sampleRate) ? .trackFXHelpDeEssInactive : .trackFXHelpDeEssOn
+            }
+            lines.append(text(deess))
         }
         if track.compressor != .off {
             lines.append(text(track.compressor.isBypassed ? .trackFXHelpCompressorBypassed : .trackFXHelpCompressorOn))
@@ -97,6 +105,7 @@ struct FXButton: View {
     static let size = 14.0
     let model: SessionWindow
     let track: Track
+    let sampleRate: Int
     let learning: Bool
     /// From the row: false only for a track with no stage under `TrackHeaders.fxOffWidth`. An open
     /// popover keeps the button, because the popover closes with its anchor.
@@ -108,14 +117,14 @@ struct FXButton: View {
     }
 
     @ViewBuilder private var button: some View {
-        let state = FXState(track)
+        let state = FXState(track, sampleRate: sampleRate)
         let reading: String = MatchMarkState.learning.value()
         Button(action: click) {
             if learning { ProgressView().controlSize(.mini) } else { Image(systemName: "fx") }
         }
         .buttonStyle(FXButtonStyle(state: learning ? .off : state, size: Self.size))
         .disabled(learning)
-        .help(Text(verbatim: learning ? reading : FXState.help(track)))
+        .help(Text(verbatim: learning ? reading : FXState.help(track, sampleRate: sampleRate)))
         .accessibilityLabel(Text(L10n.inspectorEffects.key))
         .accessibilityValue(Text(verbatim: learning ? reading : state.value()))
         .background {

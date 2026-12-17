@@ -623,6 +623,8 @@ enum L10n: String, CaseIterable {
     case trackDeEssReductionLabel = "track.fx.deess.reduction.label"
     case trackFXHelpDeEssOn = "track.fx.help.deess.on"
     case trackFXHelpDeEssBypassed = "track.fx.help.deess.bypassed"
+    case trackFXHelpDeEssInactive = "track.fx.help.deess.inactive"
+    case trackDeEssOverLimit = "track.fx.deess.over.limit"
     case matchResult = "match.result"
     case matchResultOne = "match.result.one"
     case errorSilencesRead = "error.silences.read"

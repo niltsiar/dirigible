@@ -245,8 +245,10 @@ extension SessionWindow {
     /// track with no stage makes no edit.
     func toggleFXBypass(_ track: TrackID) {
         endDetailsEdit(track)
-        guard let current = studio?.session.track(track), FXState(current) != .off else { return }
-        let bypass = FXState(current) == .on
+        guard let session = studio?.session, let current = session.track(track) else { return }
+        let state = FXState(current, sampleRate: session.sampleRate)
+        guard state != .off else { return }
+        let bypass = state == .on
         edit(ripple: false) { session throws(SessionError) in
             if let match = current.match, match.isBypassed != bypass {
                 try session.setMatchBypassed(bypass, tracks: [track])

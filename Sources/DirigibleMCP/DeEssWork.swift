@@ -66,10 +66,8 @@ package struct DeEssWork: Sendable {
         }
         let isBypassed = bypass ?? old.isBypassed
         guard decibels != nil || hertz != nil else { return TrackDeEss(old.value, isBypassed: isBypassed) }
-        let base = old.value ?? .standard
         // `parse` keeps each given value in its range.
-        let value = DeEss(hertz: hertz ?? base.hertz, decibels: decibels ?? base.decibels)!
-        return TrackDeEss(value, isBypassed: isBypassed)
+        return TrackDeEss(old.changed(hertz: hertz, decibels: decibels)!.value, isBypassed: isBypassed)
     }
 
     /// The new de-ess of each track as one edit, and one line for each track:

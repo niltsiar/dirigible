@@ -26,6 +26,6 @@ extension ListenRing {
         if let right {
             for frame in 0..<count { rightSamples[frame] = Float(right[frame]) }
         }
-        return track.pointee.deess!.run(samples, rightSamples, count: count, gains: gains)
+        return track.pointee.deess?.run(samples, rightSamples, count: count, gains: gains)
     }
 }

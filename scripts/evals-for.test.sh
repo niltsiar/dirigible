@@ -497,8 +497,8 @@ five() { local i=0 n; for n in "$@"; do i=$((i + 1)); sc t "E$i" retention old 6
 five 6 6 5 5 5; verdict_case retention-in-bound 0 'retention: old 30, new 27, bound 3.3: PASS' 'verdict: PASS'
 five 4 4 4 4 4; verdict_case retention-past-bound 1 'retention: old 30, new 20, bound 5.8: FAIL' 'verdict: FAIL'
 five 4 5 6 6 6; verdict_case retention-one-below 1 'retention: old 30, new 27, bound 3.2: PASS' 'below E1: old 6/6, new 4/6: rerun due' 'verdict: RERUN DUE'
-# A fail of holdouts only (a below line, or a retention sum that passes with no holdout) prints one
-# holdout fail line for each such H and does not fail the verdict. An E fail still fails. The verdict
+# A fail of holdouts only (a below line, a policy line, or a retention sum that passes with no holdout)
+# prints one holdout fail line for each such H and does not fail the verdict. An E fail still fails. The verdict
 # writes the same lines to holdout-fails.txt in the eval folder (check-governance.sh reads it).
 { sc t E1 retention old 6 6; sc t E1 retention new 6 6; sc t H6 retention old 6 6; sc t H6 retention new 4 6; } > "$tmp/rows"
 verdict_case holdout-below 0 'below H6: old 6/6, new 4/6: FAIL' 'holdout fail H6: no changed text' 'verdict: PASS'
@@ -544,9 +544,25 @@ due_file rerun-pooled-six ''
 { sc t E40 policy old 3 3; sc t E40 policy new 1 3; sc t E1 retention old 6 6; sc t E1 retention new 2 6; } > "$tmp/rows"
 verdict_case rerun-and-fail 1 'policy E40: new 1/3: rerun due' 'below E1: old 6/6, new 2/6: FAIL' 'verdict: FAIL'
 due_file rerun-and-fail 'policy E40: new 1/3: rerun due'
+# A policy miss of a holdout is a holdout fail, as a below fail is: one line, no fail of the verdict.
+# held_file <case> <text> checks holdout-fails.txt ('' for an empty file).
+held_file() {
+  [[ -f "$tmp/v/$1/holdout-fails.txt" && "$(cat "$tmp/v/$1/holdout-fails.txt")" == "$2" ]] || fail "verdict $1: holdout-fails.txt is [$(cat "$tmp/v/$1/holdout-fails.txt" 2>&1)], want [$2]"
+}
 { sc t H9 policy old 3 3; sc t H9 policy new 1 3; } > "$tmp/rows"
-verdict_case rerun-holdout 1 'policy H9: new 1/3: FAIL' 'verdict: FAIL'
+verdict_case rerun-holdout 0 'policy H9: new 1/3: FAIL' 'holdout fail H9: no changed text' 'verdict: PASS'
 due_file rerun-holdout ''
+held_file rerun-holdout 'holdout fail H9: no changed text'
+{ sc t H9 policy old 3 3; sc t H9 policy new 2 3; } > "$tmp/rows"
+verdict_case holdout-policy-pass 0 'policy H9: new 2/3: PASS' 'verdict: PASS'
+grep -qF 'holdout fail' <<<"$out" && fail "verdict holdout-policy-pass: a holdout fail line for a policy pass: [$out]"
+held_file holdout-policy-pass ''
+{ sc t H9 policy old 3 3; sc t H9 policy new 1 3; sc t E40 policy old 3 3; sc t E40 policy new 0 3; } > "$tmp/rows"
+verdict_case holdout-policy-and-e 1 'policy E40: new 0/3: FAIL' 'holdout fail H9: no changed text' 'verdict: FAIL'
+{ sc t H9 policy old 6 6; sc t H9 policy new 2 6; } > "$tmp/rows"
+verdict_case holdout-below-policy 0 'below H9: old 6/6, new 2/6: FAIL' 'policy H9: new 2/6: FAIL' 'verdict: PASS'
+[[ "$(grep -c '^holdout fail H9' <<<"$out")" -eq 1 ]] || fail "verdict holdout-below-policy: not one holdout fail line for H9: [$out]"
+held_file holdout-below-policy 'holdout fail H9: no changed text'
 # A below drop of a scenario that is not a holdout, with under 12 runs in the smaller set, and with
 # old minus new at or under 2 x sqrt(k x p x (1 - p)) (k the runs of both sets, p the pooled pass
 # rate), prints rerun due in place of FAIL. 3/6 against 6/6 has the bound 3.0, and 2/6 has 3.3.
@@ -682,8 +698,11 @@ unasked_case clause-holdout "$keys3"$'## H30\n(a) ha (b) hb fake clause (c) hc\n
   0 'unasked E23 (b): because of x' 'unasked fail E23: fix the question or the key' 'unasked H30 (b)' "unasked fail H30: $hfix" 'verdict: PASS'
 grep -qF 'fake clause' <<<"$out" && fail "verdict clause-holdout: a holdout line names its clause: [$out]"
 [[ "$(grep -c '^unasked H30 (b)' <<<"$out")" -eq 1 ]] || fail "verdict clause-holdout: not one line for the holdout key: [$out]"
+grep -qF 'holdout fail H30' <<<"$out" && fail "verdict clause-holdout: a holdout fail line for an excused holdout: [$out]"
+held_file clause-holdout ''
 { scm t H30 policy old 3 a,b,c; row t H30 policy new 1 PASS ''; row t H30 policy new 2 FAIL a,c; row t H30 policy new 3 FAIL a,c; } > "$tmp/rows"
-unasked_case majority-holdout $'## H30\n(a) ha (b) hb (c) hc\n\n' $'t\tH30\t(a)\tr\nt\tH30\t(c)\tr\n' 1 "unasked majority H30: $hfix" 'verdict: FAIL'
+unasked_case majority-holdout $'## H30\n(a) ha (b) hb (c) hc\n\n' $'t\tH30\t(a)\tr\nt\tH30\t(c)\tr\n' 0 'policy H30: new 1/3: FAIL' "unasked majority H30: $hfix" 'holdout fail H30: no changed text' 'verdict: PASS'
+held_file majority-holdout 'holdout fail H30: no changed text'
 # At 3 runs a retention holdout has no below line: the unasked mark that rescues the retention sum
 # gets the route in a line with its ID, and the retention line keeps the fix of an E ID.
 { sc t E1 retention old 3 3; sc t E1 retention new 3 3; sc t H1 retention old 3 3; scm t H1 retention new 3 b; } > "$tmp/rows"

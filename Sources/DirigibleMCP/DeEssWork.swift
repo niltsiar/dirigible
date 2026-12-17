@@ -24,11 +24,12 @@ package struct DeEssWork: Sendable {
         "the effect needs a session rate of \(lowestRate(takingCorner: DeEss.hertzRange.lowerBound)) Hz or more"
 
     static let cutRule = "A cut is off or a whole number from 1 to 40."
+    static let offHertzRule = "A cut of off removes the de-ess, so it takes no frequency."
     package static let hertzRule = "A frequency is a whole number from 2000 to 16000."
 
     /// Checks the arguments: the text of a refusal, for exit 64 or a tool error. One or more tracks,
     /// and a cut, a frequency, or a bypass. The cut is `off` or ASCII digits in `DeEss.decibelRange`,
-    /// and the frequency is in `DeEss.hertzRange`.
+    /// and the frequency is in `DeEss.hertzRange`. A cut of `off` takes no frequency.
     package static func parse(tracks: [String], cut: String?, hertz: Int?, bypass: Bool?)
         -> Result<DeEssWork, ToolError>
     {
@@ -49,6 +50,7 @@ package struct DeEssWork: Sendable {
             }
         }
         if let hertz, !DeEss.hertzRange.contains(hertz) { return .failure(ToolError(hertzRule)) }
+        if case .off? = setting, hertz != nil { return .failure(ToolError(offHertzRule)) }
         return .success(DeEssWork(tracks: ids, cut: setting, hertz: hertz, bypass: bypass))
     }
 

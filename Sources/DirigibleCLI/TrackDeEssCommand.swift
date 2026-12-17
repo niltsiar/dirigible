@@ -10,15 +10,16 @@ extension TrackCommand {
             discussion: """
                 The de-ess plays after the voice match and the EQ of each track and before the compressor, in \
                 play, export, and the record monitor, and the command changes no audio file. An option that is \
-                not given keeps its value. --cut off removes the de-ess. --hz on a track with no de-ess turns \
-                it on at 10 dB. --bypass plays the tracks with no de-ess and keeps its values; --no-bypass \
-                plays the de-ess again. A bypass on a track with no de-ess keeps it off. A line for each track: \
-                "<track>: deess <cut> dB at <hz> Hz", with ", bypassed" after it for a bypassed de-ess, or \
-                "<track>: deess off". Exit 64 when no track or no option is given, the cut is not off or a \
-                whole number from 1 to 40, or the frequency is not a whole number from 2000 to 16000. Exit 1 \
-                when a track is unknown, or when the frequency is at or over 0.45 times the session rate and \
-                the command sets it or leaves the de-ess on: the mix plays no such de-ess. Exit 2 \
-                when the package cannot be read or written, is locked, or has a take that is not finalized.
+                not given keeps its value. --cut off removes the de-ess and takes no --hz. --hz on a track \
+                with no de-ess turns it on at 10 dB. --bypass plays the tracks with no de-ess and keeps its \
+                values; --no-bypass plays the de-ess again. A bypass on a track with no de-ess keeps it off. \
+                A line for each track: "<track>: deess <cut> dB at <hz> Hz", with ", bypassed" after it for a \
+                bypassed de-ess, or "<track>: deess off". Exit 64 when no track or no option is given, the \
+                cut is not off or a whole number from 1 to 40, the frequency is not a whole number from 2000 \
+                to 16000, or --cut off comes with --hz. Exit 1 when a track is unknown, or when the frequency \
+                is at or over 0.45 times the session rate and the command sets it or leaves the de-ess on: \
+                the mix plays no such de-ess. Exit 2 when the package cannot be read or written, is locked, \
+                or has a take that is not finalized.
                 """)
 
         @OptionGroup var package: PackageArgument

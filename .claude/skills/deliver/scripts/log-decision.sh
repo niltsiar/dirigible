@@ -47,8 +47,8 @@
 # criterion change row (all items for a close row; the items of a fix check row; the items of a gate-fix row, whose
 # forms are in gate_fix_forms below). A gate-fix row counts at phase 4 or later once the run has a phase 6
 # row, so a relabel to phase 4 gets the check; when the last review-diff-<n>.md has a `## Fix check` heading, the
-# Fix check line of each such item is also needed. A gate-fix row that names no item is refused, and the message
-# prints gate_fix_forms.
+# Fix check line of each such item is also needed. A gate-fix row that names no item, or an ID that is no Act on item,
+# is refused, and the message prints gate_fix_forms.
 # A row of a run folder with a run.md that enters phase 5, 6, or 7 (the last row of decisions.tsv
 # has another phase, and the header row counts as none) also needs a passing
 # scripts/check-eval-keys.sh against origin/main: each evals.md key that the branch of the last
@@ -364,128 +364,45 @@ fix_check_report() {
     elif [[ "$d" == "fix check"* || "$d" == *"fix check of"* || "$d" =~ $gate_fix_form ]]; then echo report
     fi
 }
-# gate_fix_forms: the row forms that name an Act on item, and the rule that a negated fix clause names none. This text is
-# the only copy: the refusal below prints it, and the header and lead-judgment.md point to it.
-gate_fix_forms='A gate-fix row names each Act on item that it fixes in one of these forms. A fix verb is fix, fixed, committed, done, or applied, as a whole word.
-1. A clause (it ends at : or ;) with a fix verb that has `act on <items>`, `gate fix [<label>] item(s) <items>`, `gate fix <r>.<n>`, or `(code gate <r> item <n>)`.
-2. The start `(code) gate <r> act on|item(s) <items>:`, also with a landing label, `round` after `gate`, a comma before `act on`, or a parenthesis before the colon.
-3. The start `(code) gate [<r>] [fix <n>,] [fixes] item(s)|nit(s)|act on <items>`, with a fix verb or `fixes` in its first clause.
-4. After a head `(code) gate [<r>] fixes [<fix verb>]:` or `(code) gate [<r>] item(s) <fix verb>:`, a clause that starts with `item(s) <items>`, and each later `, item(s) <items>` of that clause.
-<items> is <n> or <r>.<n> words joined by `,`, `and`, `to`, or `-` (`to` and `-` give a range of one round). The word `item`, `items`, `nit`, or `nits` may come before a word of the list. A word with no round takes the number after `gate` or `round`; with none, each round that has the item.
-A clause with `not` or `nothing` before its fix verb fixes no item. A fix number (`gate fix 3`) and a count of items name no item. A row that names a nit or Consider number is not refused. A fold row, a red-step row, a verdict row, a fix check row, and a code gate close row are no gate-fix row.'
-# gate_fix_read <run folder> <decision> <mode>: reads the decision for the forms in gate_fix_forms. Mode items prints the
-# <round>.<item> words that it names, in one line. Mode unnamed prints 1 for a gate-fix row that names no number in these
-# forms, and nothing else (a row with no Act on item has nothing to name; code_close_form and not_closed give the close row).
-# A call of `match` resets RSTART and RLENGTH, so a helper that calls `match` runs before its caller reads them.
+# gate_fix_forms: the one row form that names an Act on item. This text is the only copy: the refusals below print it,
+# and the header and lead-judgment.md point to it.
+gate_fix_forms='A gate-fix row names each Act on item that it fixes as a <round>.<item> ID in its first clause, before the first colon, for example: code gate 1 fix 1.3: the meter stops. A list (1.2, 1.4) and a range of one round (1.2 to 1.5, or 1.2-1.5) also count. Each ID is an Act on item of review-diff-<round>.md.
+A gate-fix row is a phase 4 to 9 row, at or after the first phase 6 row, whose first clause has a fix verb (fix, fixed, fixes, committed, done, or applied) and the word gate, item, or act on, each a whole word. With not or nothing before the fix verb, the first clause names no item. A first clause with the word verdict, fix check, closed, fold, or red step is no gate-fix row.'
+# gate_fix_read <run folder> <decision> <mode>: reads the <round>.<item> IDs of the first clause of a gate-fix row
+# (gate_fix_forms). Mode items prints the IDs that are an Act on item, mode unknown the IDs that are none, each list in one
+# line; mode unnamed prints 1 for a gate-fix row with no ID while the review-diff files have an Act on item. A range names
+# the items between its ends up to the last item of its round.
 gate_fix_read() {
-    act_items "$1" | DECISION="$2" MODE="$3" CLOSE="$code_close_form" NOTCLOSED="$not_closed" awk '
-        BEGIN {
-            verb = "(^|[^a-z0-9_])(fix|fixed|committed|done|applied)([^a-z0-9_]|$)"
-            V = "(fix|fixed|committed|done|applied)"
-            lab = "^([lg][0-9]+[a-z]? )?(code )?gate( round)?"
-            list = "^[0-9]+(\\.[0-9]+)?( *(,|and|, and|to|-) *((nits?|items?) )?[0-9]+(\\.[0-9]+)?)*"
-        }
-        { item[$0] = 1; split($0, p, "."); has[p[1] + 0] = 1; nitems++ }
-        function name(r, n,  key, rr) {
-            anynum = 1
-            if (r != "") { key = (r + 0) "." (n + 0); if (key in item) named[key] = 1; return }
-            for (rr in has) { key = rr "." (n + 0); if (key in item) named[key] = 1 }
-        }
-        # names(s, r): name each item of the <items> list at the start of s.
-        function names(s, r,  n, t, i, a, b, rr, lo, hi, k) {
-            match(s, list)
-            s = substr(s, 1, RLENGTH); gsub(/ *- */, " to ", s); gsub(/,/, " ", s)
-            n = split(s, t, " ")
-            for (i = 1; i <= n; i++) {
-                if (t[i] !~ /^[0-9]/) continue
-                if (index(t[i], ".")) { split(t[i], a, "."); rr = a[1]; lo = a[2] } else { rr = r; lo = t[i] }
-                name(rr, lo)
-                if (t[i + 1] != "to" || t[i + 2] !~ /^[0-9]/) continue
-                hi = t[i + 2]
-                if (index(hi, ".")) { split(hi, b, "."); if (rr == "" || b[1] + 0 != rr + 0) continue; hi = b[2] }
-                for (k = lo + 1; k < hi + 0; k++) name(rr, k)
-            }
-        }
-        function negated(c) {
-            if (!match(c, /(^|[^a-z])(not|nothing)([^a-z]|$)/)) return 0
-            return substr(c, RSTART + RLENGTH - 1) ~ verb
-        }
-        function roundof(h,  s) {
-            if (!match(h, /gate( round)? +[0-9]+/)) return ""
-            s = substr(h, RSTART, RLENGTH); sub(/^[^0-9]*/, "", s); return s + 0
-        }
-        function parse(d,  rnd, s, h, rest, after, fc, c2, nc, clause, i, c, r, t) {
-            if (d ~ /verdict/) return
-            rnd = ""
-            if (match(d, /(^|[^a-z])(code gate|gate|round) +[0-9]+([^0-9.]|$)/)) {
-                rnd = substr(d, RSTART, RLENGTH); sub(/^[^0-9]*/, "", rnd); sub(/[^0-9].*$/, "", rnd)
-            }
-            fc = d; sub(/[:;].*/, "", fc)
-            # Form 2: the start with an item list before the colon.
-            if (match(d, lab " +[0-9]+,? +(act on|items?) +[0-9]")) {
-                s = substr(d, 1, RLENGTH - 1); sub(/^.*gate( round)? +/, "", s); rest = substr(d, RLENGTH)
-                if (match(rest, list "( *\\([^)]*\\))?:")) {
-                    after = substr(rest, RLENGTH + 1); sub(/[:;].*/, "", after)
-                    if (!negated(after)) names(rest, s + 0)
-                }
-            }
-            # Form 3: the start with a fix verb or fixes in the first clause.
-            if (match(d, lab "( +[0-9]+)?,?( +fix +[0-9]+,?)?( +fixes)? +(items?|nits?|act on) +[0-9]")) {
-                h = substr(d, 1, RLENGTH - 1); rest = substr(d, RLENGTH)
-                if ((fc ~ verb || h ~ / fixes /) && !negated(fc)) names(rest, roundof(h))
-            }
-            # Form 4: a gate-fix head, and the next clause starts with the item list.
-            if (fc ~ (lab "( +[0-9]+)? +(fixes( +" V ")?|items? +" V ") *$")) {
-                split(d, clause, /[:;]/)
-                c2 = clause[2]; gsub(/\([^)]*\)/, "", c2)
-                if (!negated(c2) && match(c2, /^ *items? +[0-9]/)) {
-                    c2 = substr(c2, RLENGTH); r = roundof(fc); names(c2, r)
-                    while (match(c2, /, *items? +[0-9]/)) { c2 = substr(c2, RSTART + RLENGTH - 1); names(c2, r) }
-                }
-            }
-            # Form 1: a clause with a fix verb.
-            nc = split(d, clause, /[:;]/)
-            for (i = 1; i <= nc; i++) {
-                c = clause[i]
-                if (c !~ verb || negated(c)) continue
-                while (match(c, /\(code gate [0-9]+ item [0-9]+\)/)) {
-                    s = substr(c, RSTART, RLENGTH); c = substr(c, RSTART + RLENGTH)
-                    split(s, t, " "); name(t[3], t[5])
-                }
-                c = clause[i]
-                while (match(c, /(^|[^a-z0-9])(act on|gate[- ]fix( [a-z][0-9]?)?( items?)?) +[0-9]/)) {
-                    s = substr(c, RSTART, RLENGTH); c = substr(c, RSTART + RLENGTH - 1)
-                    if (s ~ /act on|item/ || c ~ /^[0-9]+\.[0-9]/) names(c, rnd)
-                }
-            }
-        }
-        function unnamed(d,  fc, nc, clause, i, c, hit) {
-            if (anynum || nitems == 0) return 0
-            if (d ~ /verdict|fix check|red step/) return 0
-            if (d ~ ENVIRON["CLOSE"] && d !~ ENVIRON["NOTCLOSED"]) return 0
-            fc = d; sub(/[:;].*/, "", fc)
-            if (fc ~ /(^|[^a-z])fold([^a-z]|$)/ || d ~ /^fold [0-9]+\.[0-9]+/) return 0
-            hit = 0
-            nc = split(d, clause, /[:;]/)
-            for (i = 1; i <= nc; i++) {
-                c = clause[i]
-                if (c !~ verb || negated(c)) continue
-                if (i == 1 && c ~ (lab "( +[0-9]+)?,? +(fix|fixes|items?|act on)([^a-z]|$)")) hit = 1
-                if (c ~ /(^|[^a-z])act on([^a-z]|$)/) hit = 1
-            }
-            return hit
-        }
+    act_items "$1" | DECISION="$2" MODE="$3" awk '
+        function word(w) { return "(^|[^a-z0-9_])(" w ")([^a-z0-9_]|$)" }
+        function id(w) { return w ~ /^[0-9]+\.[0-9]+$/ }
+        function put(key, kind) { if (!(key in seen)) { seen[key] = 1; out[kind] = out[kind] key " " } }
+        { item[$0] = 1; split($0, p, "."); if (p[2] + 0 > last[p[1] + 0]) last[p[1] + 0] = p[2] + 0; nitems++ }
         END {
-            d = tolower(ENVIRON["DECISION"]); gsub(/act-on/, "act on", d)
-            parse(d)
-            if (ENVIRON["MODE"] == "unnamed") { if (unnamed(d)) print 1; exit }
-            for (k in named) printf "%s ", k
+            fc = tolower(ENVIRON["DECISION"]); sub(/:.*/, "", fc); gsub(/act-on/, "act on", fc)
+            if (fc ~ word("verdict|fix check|closed|fold|red step") || fc !~ word("gate|items?|act on")) exit
+            if (!match(fc, word("fix|fixed|fixes|committed|done|applied")) || substr(fc, 1, RSTART) ~ word("not|nothing")) exit
+            gsub(/-/, " - ", fc)
+            n = split(fc, t, /[^0-9a-z_.-]+/)
+            for (i = 1; i <= n; i++) sub(/\.+$/, "", t[i])
+            for (i = 1; i <= n; i++) {
+                if (!id(t[i])) continue
+                ids++
+                split(t[i], a, "."); r = a[1] + 0; lo = a[2] + 0
+                put(r "." lo, ((r "." lo) in item) ? "items" : "unknown")
+                if ((t[i + 1] != "to" && t[i + 1] != "-") || !id(t[i + 2])) continue
+                split(t[i + 2], b, ".")
+                if (b[1] + 0 == r) for (k = lo + 1; k < b[2] + 0 && k <= last[r]; k++) if ((r "." k) in item) put(r "." k, "items")
+            }
+            if (ENVIRON["MODE"] == "unnamed") { if (!ids && nitems) print 1 }
+            else printf "%s", out[ENVIRON["MODE"]]
         }'
 }
-# gate_fix_items <run folder> <decision>: the <round>.<item> words that a gate-fix row names, in one line, else nothing.
-# The forms are in gate_fix_forms.
+# gate_fix_items <run folder> <decision>: the Act on items that a gate-fix row names, in one line, else nothing.
 gate_fix_items() { gate_fix_read "$1" "$2" items; }
-# gate_fix_unnamed <run folder> <decision>: prints 1 for a gate-fix row that names no item (see gate_fix_read).
+# gate_fix_unknown <run folder> <decision>: the IDs of a gate-fix row that are no Act on item, in one line.
+gate_fix_unknown() { gate_fix_read "$1" "$2" unknown; }
+# gate_fix_unnamed <run folder> <decision>: prints 1 for a gate-fix row with no ID while an Act on item exists.
 gate_fix_unnamed() { gate_fix_read "$1" "$2" unnamed; }
 # diff_fix_checked <run folder>: true when the review-diff-<n>.md with the highest number has a ## Fix check heading.
 diff_fix_checked() {
@@ -502,6 +419,11 @@ gate_items=""
 if [[ "$1" =~ ^[4-9]$ && -f "${file%/*}/plan.md" && "$(lower "$2")" != "criterion change"* ]] && ! correcting_row "$2" \
     && { [[ "$1" == 6 ]] || awk -F'\t' '$2 == "6" { f = 1 } END { exit !f }' "$file"; }; then
     gate_items="$(gate_fix_items "${file%/*}" "$2")"
+    unknown="$(gate_fix_unknown "${file%/*}" "$2")"
+    if [[ -n "$unknown" ]]; then
+        printf 'a gate-fix row names %s, which is no Act on item of its review-diff-<round>.md. Name only Act on items:\n%s\n' "${unknown% }" "$gate_fix_forms" >&2
+        exit 2
+    fi
     if [[ -z "$gate_items" && -n "$(gate_fix_unnamed "${file%/*}" "$2")" ]]; then
         printf 'a gate-fix row names no item, so the Criteria check of its items cannot run. Name each item that the row fixes:\n%s\n' "$gate_fix_forms" >&2
         exit 2

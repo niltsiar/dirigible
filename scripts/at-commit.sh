@@ -2,7 +2,7 @@
 # Run a lock-free hook test or check in a detached tree at a commit, so the shared tree keeps its
 # files: a red step of a .test.sh change runs the new test on the scripts before the fix, and a lead
 # check runs at the last commit of a group while the next agent works in the shared tree.
-# Usage: scripts/at-commit.sh <ref> <file>... -- hooks <path>.test.sh...
+# Usage: scripts/at-commit.sh <ref> [<file>...] -- hooks <path>.test.sh...
 #        scripts/at-commit.sh <ref> [<file>...] -- check <since-ref>
 # Run it in a git work tree. Each <file> is a regular file of the caller work tree, named by its
 # path from the top of that tree. The script copies it over the tree at <ref> (a symlink or a folder
@@ -22,11 +22,12 @@
 # the top of the detached tree. Each call has a new tree, so it counts no rerun of an exit 75. At an
 # exit 75 of the command, this script prints one stderr line: after a second exit 75 of the same
 # command, the lead runs the step as a detached step (scripts/detach.sh).
-# The exit status is that of the last command. Each refusal exits 2 with one stderr line, before it
-# makes a folder or a tree. A refusal comes from, in this order: a call outside a git work tree, no
-# `--`, no ref or a ref that is no commit, a path that is empty, absolute, starts with -, has a
-# `.`, `..`, or `.git` part (in any case), is no regular file of the caller tree (a symlink or a
-# symlinked folder is none), or has a parent that is no folder at <ref>, then the verb and its words.
+# The exit status is that of the last command, or 3 for a check that needs the shared tree (above).
+# Each refusal of an argument exits 2 with one stderr line, before it makes a folder or a tree. A
+# refusal comes from, in this order: a call outside a git work tree, no `--`, no ref or a ref that
+# is no commit, a path that is empty, absolute, starts with -, has a `.`, `..`, or `.git` part (in
+# any case), is no regular file of the caller tree (a symlink or a symlinked folder is none), or has
+# a parent that is no folder at <ref>, then the verb and its words.
 # The call folder is `mktemp -d` under ${TMPDIR:-/tmp}/dirigible-at-commit/ and holds the tree and
 # the file `pid`: line 1 the pid of this script, line 2 its start time (ps lstart in the C locale and
 # UTC, with no spaces), line 3 the process group of the command. A call removes only its own

@@ -24,7 +24,7 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL STUB_CAT STUB_HOLD STUB_EXIT STUB_TARGETS STUB_CC_EXIT
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL STUB_CAT STUB_HOLD STUB_EXIT STUB_TARGETS STUB_NO_TARGETS STUB_CC_EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$tmp"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
@@ -80,7 +80,7 @@ EOF
     cat > scripts/check-changed.sh << 'EOF'
 #!/bin/bash
 echo "check-changed SINCE=[${SINCE-}]"
-echo "targets: ${STUB_TARGETS-check-docs}"
+[[ -n "${STUB_NO_TARGETS:-}" ]] || echo "targets: ${STUB_TARGETS-check-docs}"
 exit "${STUB_CC_EXIT:-0}"
 EOF
     cat > child.sh << 'EOF'
@@ -325,7 +325,8 @@ for v in BASE FILTER MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL C
   has "C1 j: $v of a check" "$out" "var $v=[]"
 done
 
-# C1 (k): the targets of a check. A target outside the lock-free set exits 2 and names the target.
+# C1 (k): the targets of a check. A target outside the lock-free set exits 3 (an argument refusal
+# exits 2, a red check 1) and names the target. A check run that prints no targets line exits 3 too.
 t="$tmp/t-k"
 mkdir -p "$t"
 for tg in 'check-docs' 'check-fast HOOK_TESTS=a,b' 'static' 'none'; do
@@ -336,11 +337,16 @@ done
 for pair in 'test|test' 'check|check' 'check-fast test-app|test-app' 'check test-dmg|check'; do
   tg="${pair%|*}" bad="${pair#*|}"
   STUB_TARGETS="$tg" ac "$A" -- check "$B"
-  is "C1 k: exit for [$tg]" "$rc" 2
+  is "C1 k: exit for [$tg]" "$rc" 3
   [[ -n "$err" && "$err" != *$'\n'* && "$err" == *"'$bad'"* ]] || fail "C1 k: stderr for [$tg] is [$err], want one line that names '$bad'"
   lacks "C1 k: no recipe for [$tg]" "$out" 'with-lock:'
   clean "C1 k [$tg]"
 done
+STUB_NO_TARGETS=1 ac "$A" -- check "$B"
+is 'C1 k: exit for a check run with no targets line' "$rc" 3
+[[ -n "$err" && "$err" != *$'\n'* && "$err" == *'no targets line'* ]] || fail "C1 k: stderr for no targets line is [$err], want one line that names it"
+lacks 'C1 k: no recipe for a check run with no targets line' "$out" 'with-lock:'
+clean 'C1 k: no targets line'
 STUB_CC_EXIT=1 ac "$A" -- check "$B"
 is 'C1 k: exit of a red check-changed.sh' "$rc" 1
 lacks 'C1 k: no recipe after a red check-changed.sh' "$out" 'with-lock:'

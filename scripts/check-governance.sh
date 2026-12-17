@@ -199,10 +199,15 @@ reflected() { [[ -n "$run" && -f "$run/decisions.tsv" ]] && awk -F'\t' '$2 == "8
 rules=docs/workflow/rules.tsv
 if [[ -f "$rules" ]] && reflected; then
     # The classes come from the paths, not from check-changed.sh <base>: that mode refuses a rerun
-    # of a flaky test, and a refusal is no governance fault.
+    # of a flaky test, and a refusal is no governance fault. With no changed path there is no class:
+    # --paths refuses an empty stdin.
     paths="$(git diff --name-only --no-renames "$base...HEAD")"$'\n'"$(git diff --name-only --no-renames HEAD)"$'\n'"$(git ls-files --others --exclude-standard)"
-    out="$("$here/check-changed.sh" --paths <<<"$paths")" || die "check-changed.sh --paths failed"
-    if [[ "$(sed -n 's/^classes: //p' <<<"$out")" == docs ]]; then
+    classes=""
+    if [[ "$paths" == *[![:space:]]* ]]; then
+        out="$("$here/check-changed.sh" --paths <<<"$paths")" || die "check-changed.sh --paths failed"
+        classes="$(sed -n 's/^classes: //p' <<<"$out")"
+    fi
+    if [[ "$classes" == docs ]]; then
         changed="$(at_base "$rules" | awk -F'\t' '
             NR == FNR { if (FNR > 1) old[$1] = $3; next }
             FNR > 1 && $3 ~ /^(delete|merge)$/ && old[$1] !~ /^(delete|merge)$/ { print $1 "\t" $5 }' - "$rules")"

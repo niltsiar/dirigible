@@ -347,6 +347,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       'a prefix with a brace': `a {note that is no JSON\n${tail}`,
       'a prefix with an object with no result': `before {"x": 1}\n${tail}`,
       'a prefix with an object whose result is no panel object': `log {"result": "ok"}\n${tail}`,
+      'a prefix with an object whose panel is no list': `log {"panel": "starting"}\n${tail}`,
     }
     for (const [name, text] of Object.entries(shapes)) {
       const got = read(name, text)
@@ -372,6 +373,8 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       'a failed run': [JSON.stringify({ result: null, error: 'Error: x' }), 3, 'panel-read: the run wrote no result: Error: x'],
       'a failed run with a stack': [JSON.stringify({ result: null, error: 'Error: boom\n    at review-panel.js:146' }), 3, 'panel-read: the run wrote no result: Error: boom at review-panel.js:146'],
       'a failed run with a null error': [JSON.stringify({ result: null, error: null }), 3, hint],
+      'a failed run with a blank error': [JSON.stringify({ result: null, error: '  \n  ' }), 3, hint],
+      'a null result inside another object': [JSON.stringify({ logs: [{ result: null, error: 'substep' }], other: 1 }), 2, 'no JSON object with a panel result'],
       'a text with no JSON': ['the run printed no object', 2, 'panel-read: '],
       'a result string that is no JSON': [JSON.stringify({ result: 'not json' }), 2, 'panel-read: '],
       'an object with no panel': [JSON.stringify({ summary: 'x', logs: [] }), 2, 'panel-read: '],

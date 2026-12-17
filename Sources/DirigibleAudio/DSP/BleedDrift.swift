@@ -25,12 +25,14 @@ enum BleedDrift {
     /// pass that found the least drift renders when that drift is 0.05 ms or less. A fit stands
     /// only when its pass 1 error energy is under that of the first pass; else the drift is 0, so a
     /// path step that reads as drift keeps the reference.
-    static func settle(frames: Int, sampleRate: Int, measure: (_ fit: Double) -> Measure) -> Outcome {
+    static func settle<Failure: Error>(
+        frames: Int, sampleRate: Int, measure: (_ fit: Double) throws(Failure) -> Measure
+    ) throws(Failure) -> Outcome {
         let millisecond = Double(sampleRate) / 1000 / Double(frames)
         var (total, first) = (0.0, Double?.none)
         var best: (left: Double, fit: Double, energy: Double)?
         for _ in 0..<3 {
-            let found = measure(total)
+            let found = try measure(total)
             let base = first ?? found.errorEnergy
             first = base
             if abs(found.drift) < best?.left ?? .infinity { best = (abs(found.drift), total, found.errorEnergy) }
@@ -44,42 +46,63 @@ enum BleedDrift {
     /// Pass 1 on the pair with a snapshot of the foreground filter each 2 s. A snapshot counts when
     /// the reference talks in half or more of its blocks. The lag of each counted snapshot against
     /// the middle one is the peak of a GCC-PHAT from 300 Hz to 4 kHz, upsampled by 8; the drift is
-    /// the median of the slopes of all lag pairs.
+    /// the median of the slopes of all lag pairs. The counted snapshots go to a file in `scratch`,
+    /// and the lags read them back one at a time.
     static func measure(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: BleedCanceller.Parameters
-    ) -> Measure {
+        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: BleedCanceller.Parameters,
+        scratch: URL
+    ) throws(BleedScratchFault) -> Measure {
         let size = parameters.blockSize
         let every = Int((2 * Double(parameters.sampleRate) / Double(size)).rounded())
         let speech = BleedCanceller.speechBlocks(reference, parameters)
         let transforms = Transforms(parameters: parameters)
-        var (energy, snapshots) = (0.0, [(time: Double, response: [Float])]())
+        let file = try BleedScratchFile(in: scratch)
+        var (energy, times, fault) = (0.0, [Double](), BleedScratchFault?.none)
         _ = BleedCanceller.pass(
             mic: mic, reference: reference, parameters: parameters, snapshotEvery: every,
             output: { error, _ in energy += Double(vDSP.sumOfSquares(error)) },
             snapshotted: { block, weights in
-                guard 2 * speech[block + 1 - every...block].filter({ $0 }).count >= every else { return }
-                snapshots.append(((Double(block) + 0.5) * Double(size), transforms.response(weights)))
+                guard fault == nil, 2 * speech[block + 1 - every...block].filter({ $0 }).count >= every else { return }
+                do throws(BleedScratchFault) {
+                    try transforms.response(weights).withUnsafeBufferPointer { response throws(BleedScratchFault) in
+                        try file.append(response)
+                    }
+                    times.append((Double(block) + 0.5) * Double(size))
+                } catch { fault = error }
             })
-        guard snapshots.count >= 2 else { return Measure(drift: 0, errorEnergy: energy) }
-        let middle = transforms.spectrum(snapshots[snapshots.count / 2].response)
-        let lags = snapshots.map { transforms.lag(transforms.spectrum($0.response), against: middle) }
-        var slopes: [Double] = []
+        if let fault { throw fault }
+        guard times.count >= 2 else { return Measure(drift: 0, errorEnergy: energy) }
+        let length = parameters.blockSize * parameters.partitions
+        var response = [Float](repeating: 0, count: length)
+        let spectrum = { (index: Int) in
+            response.withUnsafeMutableBufferPointer { file.read(index * length..<index * length + length, into: $0) }
+            return transforms.spectrum(response)
+        }
+        let middle = spectrum(times.count / 2)
+        let lags = times.indices.map { transforms.lag(spectrum($0), against: middle) }
+        if let code = file.readFault { throw .readFailed(errno: code) }
+        // Float halves the slope memory, which grows with the square of the run length.
+        var slopes: [Float] = []
+        slopes.reserveCapacity(times.count * (times.count - 1) / 2)
         for later in lags.indices {
             for earlier in 0..<later {
-                slopes.append((lags[later] - lags[earlier]) / (snapshots[later].time - snapshots[earlier].time))
+                slopes.append(Float((lags[later] - lags[earlier]) / (times[later] - times[earlier])))
             }
         }
         slopes.sort()
         let half = slopes.count / 2
-        return Measure(
-            drift: slopes.count % 2 == 1 ? slopes[half] : (slopes[half - 1] + slopes[half]) / 2, errorEnergy: energy)
+        let median =
+            slopes.count % 2 == 1 ? Double(slopes[half]) : (Double(slopes[half - 1]) + Double(slopes[half])) / 2
+        return Measure(drift: median, errorEnergy: energy)
     }
 
-    /// `samples` read at frame `k x (1 - drift)` for each frame k, through the sample rate converter
-    /// of `ClipConversion` at the source rate `rate x (1 - drift)`: the lag grows by `drift` frames
-    /// per frame. The output has the frame count of the input.
-    static func resample(_ samples: [Float], sampleRate: Int, drift: Double) -> [Float] {
-        guard drift != 0 else { return samples }
+    /// `source` read at frame `k x (1 - drift)` for each frame k, through the sample rate converter
+    /// of `ClipConversion` at the source rate `rate x (1 - drift)`, into a file in `scratch`: the lag
+    /// grows by `drift` frames per frame. The output has the frame count of the source.
+    static func resample(
+        _ source: some BleedBlockSource, sampleRate: Int, drift: Double, scratch: URL
+    ) throws(BleedScratchFault) -> BleedScratchFile {
+        let file = try BleedScratchFile(in: scratch)
         let capacity: AVAudioFrameCount = 4096
         guard let from = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate) * (1 - drift), channels: 1),
             let to = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1),
@@ -91,28 +114,36 @@ enum BleedDrift {
         converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Normal
         // The converter calls the block on this thread, inside `convert`.
         nonisolated(unsafe) let fed = input
+        nonisolated(unsafe) let reader: any BleedBlockSource = source
         nonisolated(unsafe) var read = 0
-        var (output, status) = ([Float](), AVAudioConverterOutputStatus.haveData)
-        output.reserveCapacity(samples.count)
-        while status == .haveData && output.count < samples.count {
+        let frames = source.frames
+        var status = AVAudioConverterOutputStatus.haveData
+        while status == .haveData && file.frames < frames {
             status = converter.convert(to: written, error: nil) { _, inputStatus in
-                guard read < samples.count else {
+                guard read < frames else {
                     inputStatus.pointee = .endOfStream
                     return nil
                 }
-                let count = min(Int(capacity), samples.count - read)
-                _ = UnsafeMutableBufferPointer(start: fed.floatChannelData![0], count: count)
-                    .update(fromContentsOf: samples[read..<read + count])
+                let count = min(Int(capacity), frames - read)
+                reader.read(
+                    read..<read + count, into: UnsafeMutableBufferPointer(start: fed.floatChannelData![0], count: count)
+                )
                 fed.frameLength = AVAudioFrameCount(count)
                 read += count
                 inputStatus.pointee = .haveData
                 return fed
             }
-            let block = UnsafeBufferPointer(start: written.floatChannelData![0], count: Int(written.frameLength))
-            output.append(contentsOf: block)
+            let count = min(Int(written.frameLength), frames - file.frames)
+            try file.append(UnsafeBufferPointer(start: written.floatChannelData![0], count: count))
         }
         precondition(status != .error, "the converter of a mono float format does not fail")
-        return Array((output + repeatElement(0, count: max(0, samples.count - output.count))).prefix(samples.count))
+        let silence = [Float](repeating: 0, count: Int(capacity))
+        while file.frames < frames {
+            try silence.withUnsafeBufferPointer { silence throws(BleedScratchFault) in
+                try file.append(UnsafeBufferPointer(rebasing: silence[0..<min(silence.count, frames - file.frames)]))
+            }
+        }
+        return file
     }
 }
 

@@ -31,7 +31,9 @@
 # UTC, with no spaces), line 3 the process group of the command. A call removes only its own
 # folder, also after TERM, INT, or HUP (exits 143, 130, and 129, after a TERM to the group of the
 # command). A KILL leaves the folder. At its start, a call removes each folder whose script and group
-# do not live, and each folder with no pid file over 60 min old, then prunes the worktree list.
+# do not live, and each folder over 60 min old whose pid file is missing or has no pid line, then
+# prunes the worktree list. A call writes each version of the pid file through pid.part and mv, so a
+# sweep of another call never reads a partial file.
 # scripts/at-commit.test.sh tests it.
 set -uo pipefail
 unset_vars=(BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE)
@@ -157,12 +159,10 @@ for f in "$base"/*/; do
     f="${f%/}"
     [[ -d "$f" ]] || continue
     pid="" st="" grp=""
-    if [[ -f "$f/pid" ]]; then
-        { read -r pid; read -r st; read -r grp; } < "$f/pid"
-        if [[ "$pid" =~ ^[0-9]+$ ]]; then
-            s="$(start_of "$pid")"
-            [[ -n "$s" && "$s" == "$st" ]] && continue
-        fi
+    [[ -f "$f/pid" ]] && { read -r pid; read -r st; read -r grp; } < "$f/pid"
+    if [[ "$pid" =~ ^[0-9]+$ ]]; then
+        s="$(start_of "$pid")"
+        [[ -n "$s" && "$s" == "$st" ]] && continue
         [[ "$grp" =~ ^[0-9]+$ ]] && kill -0 -- "-$grp" 2> /dev/null && continue
         rm -rf "$f"
     elif [[ -n "$(find "$f" -maxdepth 0 -mmin +60 2> /dev/null)" ]]; then
@@ -173,7 +173,7 @@ git -C "$top" worktree prune > /dev/null 2>&1
 
 call="$(mktemp -d "$base/call.XXXXXX")" || refuse "cannot make a call folder in $base"
 self_start="$(start_of "$$")"
-printf '%s\n%s\n' "$$" "$self_start" > "$call/pid"
+printf '%s\n%s\n' "$$" "$self_start" > "$call/pid.part" && mv -f "$call/pid.part" "$call/pid"
 tree="$call/tree"
 git -C "$top" worktree add --quiet --detach "$tree" "$commit" || { echo "at-commit: git worktree add failed" >&2; exit 1; }
 for p in ${files[@]+"${files[@]}"}; do

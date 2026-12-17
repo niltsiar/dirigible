@@ -70,7 +70,7 @@ mkrepo() {
     cat > scripts/with-lock.sh << 'EOF'
 #!/bin/bash
 echo "with-lock: $*"
-for v in BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL; do echo "var $v=[${!v-}]"; done
+for v in BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; do echo "var $v=[${!v-}]"; done
 for f in ${STUB_CAT:-f.txt g.txt}; do echo "cat $f: $(cat "$f")"; done
 echo "head $(git rev-parse HEAD)"
 if [[ -x run.sh ]]; then echo "run.sh executable"; else echo "run.sh not executable"; fi
@@ -298,18 +298,21 @@ if start_held c1i -- hooks t.test.sh; then
   end_held
 fi
 
-# C1 (j): the variables of the caller that no command may read. Near input: SINCE of a check.
+# C1 (j): the variables of the caller that no command may read, the three git location variables
+# included: they would point check-changed.sh at the caller tree. Near input: SINCE of a check.
 t="$tmp/t-j"
 mkdir -p "$t"
-BASE=origin/main FILTER=x SINCE=x MAKEFLAGS=x MFLAGS=x DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_ALL=1 CHECK_STAMP=ignore CHECK_PARTIAL=ignore ac "$A" -- hooks t.test.sh
+BASE=origin/main FILTER=x SINCE=x MAKEFLAGS=x MFLAGS=x DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_ALL=1 CHECK_STAMP=ignore CHECK_PARTIAL=ignore \
+  GIT_DIR="$rd/.git" GIT_WORK_TREE="$rd" GIT_INDEX_FILE="$rd/.git/index" ac "$A" -- hooks t.test.sh
 is 'C1 j: exit' "$rc" 0
-for v in BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL; do
+for v in BASE FILTER SINCE MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; do
   has "C1 j: $v of a hooks call" "$out" "var $v=[]"
 done
-BASE=origin/main FILTER=x SINCE=x MAKEFLAGS=x MFLAGS=x DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_ALL=1 CHECK_STAMP=ignore CHECK_PARTIAL=ignore ac "$A" -- check "$B"
+BASE=origin/main FILTER=x SINCE=x MAKEFLAGS=x MFLAGS=x DIRIGIBLE_PUSH_CHECK=1 DIRIGIBLE_HOOKS_ALL=1 CHECK_STAMP=ignore CHECK_PARTIAL=ignore \
+  GIT_DIR="$rd/.git" GIT_WORK_TREE="$rd" GIT_INDEX_FILE="$rd/.git/index" ac "$A" -- check "$B"
 is 'C1 j: exit of a check' "$rc" 0
 has 'C1 j: SINCE of a check' "$out" "var SINCE=[$B]"
-for v in BASE FILTER MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL; do
+for v in BASE FILTER MAKEFLAGS MFLAGS DIRIGIBLE_PUSH_CHECK DIRIGIBLE_HOOKS_ALL CHECK_STAMP CHECK_PARTIAL GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; do
   has "C1 j: $v of a check" "$out" "var $v=[]"
 done
 

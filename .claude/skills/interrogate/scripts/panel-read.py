@@ -5,9 +5,10 @@ Usage: panel-read.py <output file>
 The file holds the result of .claude/workflows/review-panel.js in one of these shapes: a task
 output object whose `result` is the result object, the same with `result` as a JSON string, or the
 bare result object. Text may come before the object. The script tries json.JSONDecoder().raw_decode
-at each `{` in turn and takes the first JSON object whose `result` is a panel object (or a JSON
-string of one), or that is a bare object with a `panel` key; it skips other objects. A failed run is
-an empty file, or an object whose `result` is null, with its `error`.
+at each `{` in turn, from the end of each object it decodes, and takes the first JSON object whose
+`result` is a panel object (or a JSON string of one), or that is a bare object with a `panel` list;
+it skips other objects. A failed run is an empty file, or an object whose `result` is null, with its
+`error`.
 Output, one line each (a line break inside a finding text becomes a space):
   <lens>: raised <n>, survived <n>, refuted <n>, nits <n>, out of scope <n>
   survived|refuted|nit [<severity>, <weight>] <title>
@@ -56,18 +57,18 @@ def find_result(text):
     start = text.find("{")
     while start != -1:
         try:
-            obj, _ = decoder.raw_decode(text, start)
+            obj, end = decoder.raw_decode(text, start)
         except ValueError:
-            obj = None
+            obj, end = None, start + 1
         if isinstance(obj, dict) and "result" in obj:
             if obj["result"] is None:
-                raise NoResult(obj.get("error") or HINT)
+                raise NoResult(flat(obj.get("error") or "") or HINT)
             result = panel_of(obj["result"])
             if result is not None:
                 return result
-        elif isinstance(obj, dict) and "panel" in obj:
+        elif isinstance(obj, dict) and isinstance(obj.get("panel"), list):
             return obj
-        start = text.find("{", start + 1)
+        start = text.find("{", end)
     raise Fault("no JSON object with a panel result")
 
 

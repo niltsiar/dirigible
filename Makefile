@@ -163,6 +163,7 @@ HOOK_TESTS = \
 	scripts/flake-stats.test.sh \
 	scripts/fetch-whisper-test-model.test.sh \
 	scripts/detach.test.sh \
+	scripts/at-commit.test.sh \
 	scripts/test-hooks.test.sh
 
 test-hooks:

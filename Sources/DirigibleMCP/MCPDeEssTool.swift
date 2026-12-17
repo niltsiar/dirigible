@@ -10,8 +10,7 @@ private let hz = Param<Int?>.optional(
 private let bypass = Param<Bool?>.optional(
     "bypass", "true plays the tracks with no de-ess and keeps its values, false plays the de-ess.", .boolean)
 
-/// `track_deess` (decision 0086). Its own file because `MCPToolTable.swift` and `MCPClipTools.swift`
-/// are near their size limit.
+/// `track_deess` (decision 0086).
 let deessTools = [
     Tool(
         "track_deess",

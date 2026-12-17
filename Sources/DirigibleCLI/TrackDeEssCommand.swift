@@ -24,8 +24,11 @@ extension TrackCommand {
 
         @OptionGroup var package: PackageArgument
         @Argument(help: "A track. Give one or more.") var tracks: [String] = []
-        @Option(help: "off, or the largest cut in dB, a whole number from 1 to 40.") var cut: String?
-        @Option(help: "The frequency of the de-ess in Hz, a whole number from 2000 to 16000.") var hz: String?
+        @Option(parsing: .unconditional, help: "off, or the largest cut in dB, a whole number from 1 to 40.")
+        var cut: String?
+        @Option(
+            parsing: .unconditional, help: "The frequency of the de-ess in Hz, a whole number from 2000 to 16000.")
+        var hz: String?
         @Flag(
             inversion: .prefixedNo, exclusivity: .exclusive,
             help: "Play the tracks with no de-ess, and keep its values.")

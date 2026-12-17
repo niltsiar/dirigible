@@ -14,8 +14,8 @@
 # Check that a gate-fix row (the <round>.<item> IDs of its first clause, gate_fix_forms in log-decision.sh), a row that
 # reports a fix check, and a code gate close row are refused while a Criteria: ID of their Act on items has no criterion
 # change row, also for a phase 4 relabel once the run has a phase 6 row, that a gate-fix row with no ID or with an ID
-# that is no Act on item is refused, and that a row with no fix verb, a negated fix verb, an excluded first-clause word,
-# or no gate word, and a phase 4 row of a run with no phase 6 row are not.
+# that is no Act on item is refused, and that a row with no gate head, no fix verb, a negated fix verb, an excluded
+# first-clause word, or no gate word, and a phase 4 row of a run with no phase 6 row are not.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
 # Check that a row that enters phase 5, 6, or 7 needs a graded eval key for each evals.md row that the branch adds or re-keys.
@@ -927,6 +927,20 @@ gf_accepted 'a fix verb and an ID with no gate word' gf-strict 4 'S3 committed 1
 gf_unknown 'an ID past the last item' gf-strict 6 'code gate 1 fix 1.12: the meter' 1.12
 gf_unknown 'a list with one unknown ID' gf-strict 6 'code gate 1 fix 1.2, 2.4: the meter' 2.4 1.2
 gf_unknown 'a range to a large number' gf-strict 6 'code gate 1 fix 1.8 to 1.999999999: the meter' 1.999999999 1.8
+# A gate-fix row starts with a gate head: an optional landing label, then code gate, gate, item, items, act on, or a fix
+# verb with a gate word. In this check a hyphen is a word letter, so gate-fix, fix-check, and red-step are one word.
+for dec in 'eval pass of reflect rule 8 after the last gate fix (812e5b1ec to 8e45ab1ca, folder eval-final, tag f1): verdict PASS, no revert' \
+  'deslop of the gate-fix commits c0b52b586..72a9c1c77: no change, no commit' 'wiki items 1649, 1652, 1665 moved from later to done' \
+  'rebased the run branch on origin/main before the gate fixes' 'Gate-fix locked steps handed back: gatefix-locked.sh runs' \
+  'Phase 7 done for all Act on items: every criterion verified' 'close the code gate after the fixes: ok' \
+  'code gate 1 folded nits committed as 81dd8ea0e (test(with-lock): probe caller fds)' \
+  'Code gate round 1 folds committed as 05e59e654 docs(studio): tighten docs' 'code gate 1 fix-check done: ok' \
+  'Gate fix red-step: test passed on unfixed code' 'Fix the artwork flake in the test: await the import job task' \
+  'fix(l10n): correct the rewritten message translations (commit ab3cda2d0)'; do
+  gf_accepted "no gate-fix row: $dec" gf-strict 4 "$dec"
+done
+gf_unnamed 'a landing label before the head' gf-strict 6 'L2 gate 1 item 1 fixed: committed 9da3b341'
+gf_refused 'a landing label before the head, with an ID' gf-strict 6 'L2 code gate 1 fix 1.2: the meter stops' C2 C1
 
 # The first phase 4 row copies analysis.md to analysis-gate.md when that file is absent and the run
 # has no phase 4 row. After that, a criterion line of analysis.md that differs from the copy, or

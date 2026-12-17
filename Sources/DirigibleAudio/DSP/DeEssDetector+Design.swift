@@ -83,9 +83,12 @@ extension DeEssDetector {
     static let lowestCorner = 2_000
 
     /// M_d at a rate: the box, the frames of the release map of one frame from the cap to 0 dB in
-    /// the Float operations of a run, the split settle time S, and the grid.
+    /// the Float operations of a run, the split settle time S, and the grid. 0 at a rate whose
+    /// `cornerLimit(rate:)` is under the lowest corner: it has no de-ess, and the split design of the
+    /// lowest corner is not stable there.
     static func memory(sampleRate: Int) -> Int {
-        sampleRate / 100 + CompressorDetector.releaseFrames(from: cap, tau: tau, sampleRate: sampleRate)
+        guard cornerLimit(rate: sampleRate) >= lowestCorner else { return 0 }
+        return sampleRate / 100 + CompressorDetector.releaseFrames(from: cap, tau: tau, sampleRate: sampleRate)
             + settle(sampleRate: sampleRate) + grid
     }
 

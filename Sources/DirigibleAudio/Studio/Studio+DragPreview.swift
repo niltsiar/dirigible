@@ -39,6 +39,18 @@ extension Studio {
         if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
+    /// Plays `deess` on `track` during play and in the record monitor, with no edit and no autosave:
+    /// the drag of a de-ess slider (decision 0086). The mouse-up makes the one edit, then
+    /// `endPreview` ends the preview. Stopped, it reaches the monitor only. A take throws `busy`.
+    public func previewDeEss(_ deess: TrackDeEss, track: TrackID) throws(StudioError) {
+        try checkNotBusy()
+        try checkReadable()
+        var checked = session
+        do { try checked.setDeEss([track: deess]) } catch { throw .session(error) }
+        play.deessPreview = (track, deess)
+        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
+    }
+
     /// Plays `pan` on `track` during play and in the record monitor, with no edit and no autosave: the
     /// drag of the pan dial (decision 0085 D8). The mouse-up makes the one edit, then `endPreview` ends
     /// the preview. Stopped, it reaches the monitor only. It acts when `canChangeMix` is true, so a
@@ -51,9 +63,9 @@ extension Studio {
         if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
     }
 
-    /// Ends the preview of a drag of a fader, a match amount, an EQ, a compressor, or a pan. When the
-    /// session value differs from the preview value, it sends the session again. After the edit of a
-    /// mouse-up the Player has the session already.
+    /// Ends the preview of a drag of a fader, a match amount, an EQ, a de-ess, a compressor, or a
+    /// pan. When the session value differs from the preview value, it sends the session again. After
+    /// the edit of a mouse-up the Player has the session already.
     public func endPreview() {
         if let preview = play.matchPreview {
             play.matchPreview = nil
@@ -62,6 +74,10 @@ extension Studio {
         if let preview = play.eqPreview {
             play.eqPreview = nil
             if session.track(preview.track)?.eq != preview.eq { sendSession() }
+        }
+        if let preview = play.deessPreview {
+            play.deessPreview = nil
+            if session.track(preview.track)?.deess != preview.deess { sendSession() }
         }
         if let preview = play.compressorPreview {
             play.compressorPreview = nil

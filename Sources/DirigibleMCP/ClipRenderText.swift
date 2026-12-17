@@ -33,6 +33,9 @@ extension ClipRenderError {
             "the clip render refuses \(hertz) Hz: the effect needs a session rate of \(rate) Hz or more."
         case .nonFiniteSample(let file):
             "the clip render refuses \"\(file)\": a rendered sample is not a number, so it writes nothing."
+        case .deessRefused:
+            "the clip render makes no new de-ess: the de-ess plays live on the track. Set it with "
+                + "dirigible track deess or the track_deess tool."
         }
     }
 }

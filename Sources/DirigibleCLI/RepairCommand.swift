@@ -7,7 +7,7 @@ import Foundation
 extension ClipCommand {
     struct Repair: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Reduce rumble, repair clipped peaks, or soften harsh \"s\" sounds in clips.",
+            abstract: "Reduce rumble or repair clipped peaks in clips.",
             discussion: """
                 The command renders each run of clips of one file through the chosen repairs into a new \
                 24-bit WAV in Clips/, with a 10 s handle on each side of the run, and moves the clips onto it. \
@@ -21,14 +21,12 @@ extension ClipCommand {
                 --clipping repairs clipped peaks: a sample at or over this percent of the peak of the run, \
                 from 90 to 100, is a clip candidate; the default is 99. The repair makes the clip quieter \
                 by the level drop that its line names; set the clip gain to that many dB to bring it back. A call or a compressed track can show no clipped peak. \
-                --sibilance softens "s" sounds by a largest cut of 1 to 40 dB; the default is 10. \
-                --sibilance-hz is the frequency of the cut, from 2000 to 16000 Hz; the default is 6000. It \
-                needs --sibilance. A filter corner has a limit: 0.45 times the session rate. Give the \
-                clips before the options, because an option with a bare name takes the next word as its value.
+                Give the clips before the options, because an option with a bare name takes the next word as \
+                its value. To soften harsh "s" sounds, use dirigible track deess: the de-ess plays live on the \
+                track and renders no file.
 
-                Exit 64 when no repair is chosen, a value is outside its range, or --sibilance-hz comes with no \
-                --sibilance. Exit 1 when a clip is unknown or a corner is over the limit of the session rate. \
-                Exit 2 when the package cannot be read or written, is locked, has a take that is not finalized, \
+                Exit 64 when no repair is chosen or a value is outside its range. Exit 1 when a clip is \
+                unknown. Exit 2 when the package cannot be read or written, is locked, has a take that is not finalized, \
                 has a source WAV that is missing or unreadable, has too little free disk space, or the render \
                 fails. Control-C leaves the package as it was and exits 130.
                 """)
@@ -49,17 +47,6 @@ extension ClipCommand {
                     + "clip candidate. The default is 99.",
                 valueName: "percent"))
         var clipping: String?
-        @Option(
-            defaultAsFlag: String(DeEss.standard.decibels), parsing: .next,
-            help: ArgumentHelp(
-                "Soften \"s\" sounds by a largest cut in dB, 1 to 40. The default is 10.", valueName: "dB"))
-        var sibilance: String?
-        @Option(
-            name: .customLong("sibilance-hz"),
-            help: ArgumentHelp(
-                "The frequency of the sibilance repair in Hz, 2000 to 16000. The default is 6000. Needs --sibilance.",
-                valueName: "hz"))
-        var sibilanceHertz: String?
 
         func validate() throws {
             guard !clips.isEmpty else { throw ValidationError("Give one or more clips.") }
@@ -71,9 +58,7 @@ extension ClipCommand {
         private func request() throws -> ClipRenderRequest {
             do throws(ClipRenderWork.RepairRefusal) {
                 return try ClipRenderWork.repairRequest(
-                    rumble: try whole(rumble, else: .rumble), clipping: try whole(clipping, else: .clipping),
-                    sibilance: try whole(sibilance, else: .sibilance),
-                    sibilanceHertz: try whole(sibilanceHertz, else: .sibilanceHertz))
+                    rumble: try whole(rumble, else: .rumble), clipping: try whole(clipping, else: .clipping))
             } catch {
                 throw ValidationError(error.text)
             }

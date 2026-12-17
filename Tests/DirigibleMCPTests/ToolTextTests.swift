@@ -110,6 +110,11 @@ struct ToolTextTests {
                 .nonFiniteSample(file: "f1 DC.wav"),
                 "the clip render refuses \"f1 DC.wav\": a rendered sample is not a number, so it writes nothing."
             ),
+            (
+                .deessRefused,
+                "the clip render makes no new de-ess: the de-ess plays live on the track. Set it with "
+                    + "dirigible track deess or the track_deess tool."
+            ),
         ]
         for (error, text) in neutral { #expect(error.message == text, "\(error)") }
         let noise: [ClipRenderError] = [.effectUnavailable(status: -3000), .trackRole(clip: "m1", role: .music)]

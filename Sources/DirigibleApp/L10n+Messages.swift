@@ -238,7 +238,8 @@ extension L10n {
         case .cornerTooHigh(let hertz, .hertz(let limit)): errorDenoiseCornerLimit.format(hertz, limit)
         case .cornerTooHigh(let hertz, .lowestRate(let rate)): errorDenoiseCornerRate.format(hertz, rate)
         case .nonFiniteSample(let file): errorDenoiseNonFinite.format(file)
-        case .cancelled, .session: errorSessionOther.text
+        // No window path sends a new de-ess render (decision 0086).
+        case .cancelled, .session, .deessRefused: errorSessionOther.text
         }
     }
 
@@ -337,6 +338,7 @@ extension L10n {
             .otherSampleRate, .unknownWord, .noWordOnTrack, .noTakeAudio,
             .wordOutsideFile, .nothingToCut, .chapterOutOfRange, .chapterImageNotKept, .nothingToHeal, .notStereo,
             .noJoin, .followOverlap, .pendingTake, .invalidPreset, .unknownPreset, .unknownBin, .unknownBinItem,
+            .deessCornerTooHigh,
             .binIndexOutOfRange, .clipPastItemEnd,
             // The window keeps the prefilled name when a rename field is empty.
             .emptyName:

@@ -115,6 +115,8 @@ extension SessionError {
         case .unknownBinItem(let id): "no bin item \"\(id)\"."
         case .binIndexOutOfRange(let index): "place \(index) is not in the bin list."
         case .clipPastItemEnd(let id): "clip \"\(id)\" ends after the end of its bin item."
+        case .deessCornerTooHigh(let hertz, let limit):
+            "a de-ess at \(hertz) Hz is refused: the session rate takes a filter corner of \(limit) Hz at most."
         }
     }
 }

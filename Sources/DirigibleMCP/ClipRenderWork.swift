@@ -46,20 +46,14 @@ package struct ClipRenderWork: Sendable {
     /// text is the same for the command and for the tool.
     package enum RepairRefusal: Error, Equatable {
         case nothingToDo
-        case sibilanceHertzWithoutSibilance
         case rumble
         case clipping
-        case sibilance
-        case sibilanceHertz
 
         package var text: String {
             switch self {
-            case .nothingToDo: "Give at least one repair: rumble, clipping, or sibilance."
-            case .sibilanceHertzWithoutSibilance: "A sibilance frequency needs a sibilance."
+            case .nothingToDo: "Give at least one repair: rumble or clipping."
             case .rumble: "A rumble is \(ClipRenderWork.integerForm(Rumble.range))."
             case .clipping: "A clipping is \(ClipRenderWork.integerForm(Declip.range))."
-            case .sibilance: "A sibilance is \(ClipRenderWork.integerForm(DeEss.decibelRange))."
-            case .sibilanceHertz: "A sibilance frequency is \(ClipRenderWork.integerForm(DeEss.hertzRange))."
             }
         }
     }
@@ -70,11 +64,8 @@ package struct ClipRenderWork: Sendable {
     }
 
     /// The one parse of the repair options of the command and of the tool into a request: a nil value
-    /// leaves its effect out. The frequency needs a sibilance, and a sibilance with no frequency uses
-    /// the standard frequency.
-    package static func repairRequest(rumble: Int?, clipping: Int?, sibilance: Int?, sibilanceHertz: Int?)
-        throws(RepairRefusal) -> ClipRenderRequest
-    {
+    /// leaves its effect out. No option asks for a de-ess: it plays live on the track (decision 0086).
+    package static func repairRequest(rumble: Int?, clipping: Int?) throws(RepairRefusal) -> ClipRenderRequest {
         var effects: [Effect] = []
         if let clipping {
             guard let declip = Declip(percent: clipping) else { throw .clipping }
@@ -83,14 +74,6 @@ package struct ClipRenderWork: Sendable {
         if let rumble {
             guard let high = Rumble(hertz: rumble) else { throw .rumble }
             effects.append(.rumble(high))
-        }
-        if let sibilance {
-            let hertz = sibilanceHertz ?? DeEss.standard.hertz
-            guard DeEss.decibelRange.contains(sibilance) else { throw .sibilance }
-            guard DeEss.hertzRange.contains(hertz) else { throw .sibilanceHertz }
-            effects.append(.deess(DeEss(hertz: hertz, decibels: sibilance)!))
-        } else if sibilanceHertz != nil {
-            throw .sibilanceHertzWithoutSibilance
         }
         guard let treatment = Treatment(effects) else { throw .nothingToDo }
         return ClipRenderRequest(treatment)

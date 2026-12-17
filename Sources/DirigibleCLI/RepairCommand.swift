@@ -26,7 +26,8 @@ extension ClipCommand {
                 track and renders no file.
 
                 Exit 64 when no repair is chosen or a value is outside its range. Exit 1 when a clip is \
-                unknown. Exit 2 when the package cannot be read or written, is locked, has a take that is not finalized, \
+                unknown or the rumble is at or over 0.45 times the session rate; the text names the limit. \
+                Exit 2 when the package cannot be read or written, is locked, has a take that is not finalized, \
                 has a source WAV that is missing or unreadable, has too little free disk space, or the render \
                 fails. Control-C leaves the package as it was and exits 130.
                 """)

@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 @testable import DirigibleAudio
+@testable import DirigibleMCP
 
-/// `dirigible clip repair` (decision 0064, criterion C12). The tests use the package of
+/// `dirigible clip repair` (decision 0064, criterion C12). Most tests use the package of
 /// `DenoiseCommandTests`.
 struct RepairCommandTests {
     /// The effects of the origin levels of `c1`, bottom to top.
@@ -121,5 +122,36 @@ struct RepairCommandTests {
         let words = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         #expect(help.status == 0 && words.contains("dirigible track deess"), "C10: \(help)")
         #expect(!help.stdout.contains("sibilance"), "C10: \(help.stdout)")
+    }
+
+    /// C10 of run live-deess: `dirigible create` takes any rate over 0, so a rumble corner can pass
+    /// 0.45 times the session rate: 300 Hz at 666 Hz (limit 299 Hz). It exits 1 with the limit and
+    /// changes no byte of `session.xml` and no file in `Clips/`, and the help and the `clip_repair`
+    /// text name that exit. Near input: 299 Hz renders. The clip is 1 s of a 48 kHz tone that
+    /// `dirigible import` brings to the session rate.
+    @Test func aRumbleOverTheSessionLimitExits1() async throws {
+        func package() async throws -> TemporaryPackage {
+            let package = try TemporaryPackage(Session(sampleRate: 666))
+            let tone = package.folder.appending(path: "tone.wav")
+            try LoudnessCommandTests.writeWAV(tone, seconds: 1, channels: 1)
+            let made = try await package.run("import", "PKG", tone.path, "--at", "0", "--id", "c1", "--no-level")
+            try #require(made.status == 0, "\(made)")
+            return package
+        }
+        let (refused, accepted) = (try await package(), try await package())
+        let before = (try refused.xml(), DenoiseCommandTests.clips(refused))
+
+        let over = try await refused.run("clip", "repair", "PKG", "c1", "--rumble", "300")
+        let near = try await accepted.run("clip", "repair", "PKG", "c1", "--rumble", "299")
+        let help = try await refused.run("clip", "repair", "--help")
+
+        #expect(over.status == 1 && over.stdout == "", "300 Hz: \(over)")
+        #expect(over.stderr.contains("300 Hz") && over.stderr.contains("299 Hz"), "\(over.stderr)")
+        #expect((try refused.xml(), DenoiseCommandTests.clips(refused)) == before, "a refusal changed the package")
+        #expect(near.status == 0, "299 Hz: \(near)")
+        let words = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(words.contains("Exit 1 when a clip is unknown or the rumble is at or over 0.45 times"), "\(words)")
+        let tool = try #require(Tool.all.first { $0.name == "clip_repair" })
+        #expect(tool.description.contains("A rumble at or over 0.45 times the session rate is refused"))
     }
 }

@@ -53,6 +53,12 @@ any	cd /x/main && sed -n 60,82p .claude/skills/deliver/scripts/log-decision.sh
 # git stash reads
 any	git stash list | head -5; rg -n 'stash' .claude/hooks/git-guardrails.sh | head -20; rg -n 'stash' .claude/hooks/git-guardrails.test.sh | head -20; rg -n -i 'stash' AGENTS.md .claude/skills/deliver/ .claude/agents/run-agent.md docs/workflow/rules.tsv | head -20
 any	cd /x/wt-timeline && git stash show --stat stash@{0} | tail -15; echo '---'; git show HEAD -- Makefile scripts/test-shards.weights | head -40
+# reads of the signing keys
+any	git config --get commit.gpgsign
+any	cd /x/wt-upkeep-ccp && git config --show-origin --get-all commit.gpgsign; git config --show-origin --get-all tag.gpgsign; git config --show-origin --get gpg.format; git config --show-origin --get gpg.ssh.program
+any	cd /x/wt-upkeep-ccp && rg -n -i 'gpgsign|no-gpg-sign|GIT_CONFIG_(KEY|VALUE|PARAMETERS|COUNT)' --hidden -g '!.git' . | cut -c1-220 | head -40
+any	cd /x/wt-upkeep-ccp && rg -c -i 'gpgsign|no-gpg-sign' --glob '*.test.sh' . | head; git log --format=%G? -50 | sort | uniq -c
+any	cd /x/main; rg -n -i 'gpgsign|no-gpg-sign|signing' .claude/hooks/git-guardrails.sh | head -20; rg -n -i 'gpgsign|no-gpg-sign' .claude/hooks/git-guardrails.test.sh | head -20
 # long background steps of the lead
 free	cd /x/wt-speed && git status --porcelain && R=/x/main/.scratchpads/runs/2026-10-17-workflow-speed && .claude/skills/deliver/scripts/mutation-pass.sh /x/wt-speed $R/controls/batch-b.txt > $R/controls/pass-b.log 2>&1; echo "exit=$?"; tail -15 $R/controls/pass-b.log
 free	cd /x/main && R=.scratchpads/runs/2026-10-18-envelope-ducking && .claude/skills/deliver/scripts/mutation-pass.sh /x/wt-roles $R/controls/batch-l3.txt > $R/controls/pass-l3.log 2>&1; echo "pass exit $?" >> $R/controls/pass-l3.log

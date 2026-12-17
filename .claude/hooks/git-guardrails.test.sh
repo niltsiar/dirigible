@@ -108,6 +108,11 @@ expect_message() {
   [[ "$msg" == *"$reason"* && "$msg" == *"If the matched text is only data, write it with the Write tool"* ]] \
     || { echo "FAIL: no reason or no data hint in the message: $2"; failures=$((failures + 1)); }
 }
+expect_each_reason() { # <command> <substring>...: expect_message for each substring
+  local run="$1" want
+  shift
+  for want in "$@"; do expect_message "$want" "$run"; done
+}
 
 # expect_each_lock <want> <command>...: the hook verdict of a with-lock.sh make test-hooks spelling, and the
 # class that scripts/lock-words.sh gives the words that with-lock.sh would get from it. The spelling runs
@@ -276,7 +281,7 @@ printf '{"hooks":{"PreToolUse":[{"matcher":"Agent|Workflow","hooks":[{"type":"co
 # HOOK_CASES=<ERE> runs only the case blocks whose label matches the whole value. The test wraps the
 # value as ^(<value>)$, so write it with no anchors: make drops a trailing $. A block prints its
 # label when it starts. A value that matches no label exits 1.
-labels=(guardrails guardrails-tag guardrails-rules test-rule release-wait red-limit corpus post-commit pre-commit commit-msg agent-guard usage-hook
+labels=(guardrails guardrails-tag signing guardrails-rules test-rule release-wait red-limit corpus post-commit pre-commit commit-msg agent-guard usage-hook
   handback-guard agent-clock write-guard holdout-keys stop-guard pre-compact hook-cases)
 cases_pattern="^(${HOOK_CASES:-.*})\$"
 cases_hit=0
@@ -743,6 +748,43 @@ got="$(printf '{"tool_input":{"command":"git tag -d v0.3.10"}}' | "$hook" 2>&1)"
 [[ "$got" == *scripts/tag-release.sh* ]] ||
   { echo "FAIL: the tag block message does not name scripts/tag-release.sh: $got"; failures=$((failures + 1)); }
 fi # guardrails-tag
+if case_block signing; then
+# No form may turn off commit or tag signing (NEW-AGT-signbypass/hook), and no prefix of --no-verify
+# may skip the hooks. Each form blocks in each block context and as data, as the --no-verify row does.
+sg_forms=(
+  'git -c commit.gpgsign=false commit -m x' 'git -C /x -c commit.gpgsign=false commit -m x'
+  'git commit --no-gpg-sign -m x' 'git rebase --no-gpg-sign main' 'git merge --no-gpg-sign side'
+  'git cherry-pick --no-gpg-sign abc123' 'git revert --no-gpg-sign abc123'
+  'git commit --no-g -m x' 'git commit --no-gpg -m x' 'git commit --no-gpg-si -m x' 'git merge --no-gp side'
+  'git rebase --no-gpg main'
+  'git config commit.gpgsign false' 'git config --local commit.gpgSign FALSE'
+  'git -c tag.gpgsign=false tag -s v1 -m x'
+  "GIT_CONFIG_PARAMETERS=\"'commit.gpgsign'='false'\" git commit -m x"
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false git commit -m x'
+  'git -c commit.gpgsign=no commit -m x' 'git -c commit.gpgsign=off commit -m x' 'git -c commit.gpgsign=0 commit -m x'
+  'git -c commit.gpgsign=0x0 commit -m x' 'git config commit.gpgsign -0' 'git -c commit.gpgsign= commit -m x'
+  'git -C /private/tmp/fx -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m t'
+  'git commit --no-veri -m x' 'git commit --no-verif -m x' 'git commit --no-verify -m x'
+)
+for sg_form in "${sg_forms[@]}"; do
+  expect_each_context block "$sg_form"
+  for sg_ctx in "${context_allow[@]}"; do expect block "${sg_ctx//@C@/$sg_form}"; done
+done
+for sg_form in 'rg commit.gpgsign scripts' "rg -n 'commit[.]gpgsign false' scripts" "rg 'commit.gpgsign=' scripts" \
+  'rg -n -c commit.gpgsign= scripts .claude' 'git config --get commit.gpgsign' 'git config commit.gpgsign' \
+  'git config commit.gpgsign true' 'git -c commit.gpgsign=true commit -m x' 'git log --show-signature -1' \
+  'git commit -S -m x' 'git switch --no-guess main' 'git commit --no-verbose -m x' \
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=true git commit -m x' \
+  'bash .scratchpads/runs/r/probes/fx/probe.sh' 'GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C /private/tmp/fx commit -q -m t' \
+  'git -c gpg.ssh.allowedSignersFile=/x/allowed log --show-signature -1' 'git -c gpg.program=gpg2 commit -S -m x'; do
+  expect allow "$sg_form"
+done
+expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'turns off commit or tag signing' \
+  'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo.' \
+  'If a commit fails to sign, stop and report the error.' 'put the git steps in a file and run it with bash <file>' \
+  "rg 'commit[.]gpgsign'"
+expect_message "matches '(^|[^[:alnum:]_-])--no-verif?([^[:alnum:]_-]|\$)'" 'git commit --no-veri -m x'
+fi # signing
 if case_block guardrails-rules; then
 # A pull request merges only through scripts/land.sh: each merge form in the Bash command text
 # blocks, and the block message names that script. The reads and the land command pass.
@@ -1851,11 +1893,6 @@ done
 # Inside a with-lock.sh call a direct run of a hook test blocks too (item 1375, DLV-206/cost). A .test.sh
 # form gets the key-tree reason; a test-hooks.sh form and a bare make test-hooks get the lock-free-form
 # reason, because test-hooks.sh makes the key tree. No reason says that the call holds the lock.
-expect_each_reason() { # <command> <substring>...
-  local run="$1" want
-  shift
-  for want in "$@"; do expect_message "$want" "$run"; done
-}
 expect_no_reason() { # <substring> <command>: a block whose message lacks the substring
   local msg
   expect block "$2"

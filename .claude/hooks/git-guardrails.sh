@@ -197,6 +197,7 @@ DANGEROUS_PATTERNS=(
   'git stash (drop|clear)'
   'git worktree remove .*(--force|-f( |$))'
   '--no-verify'
+  '(^|[^[:alnum:]_-])--no-verif?([^[:alnum:]_-]|$)'
   'git commit( .*)? -n( |$)'
 )
 
@@ -1998,6 +1999,32 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
+# NEW-AGT-signbypass/hook: no form may turn off commit or tag signing. The rule reads $joined, which
+# keeps the git -c words that join_text drops, and blocks quoted data too, as the --no-verify row does.
+# git reads false, no, off, an integer 0 (00, -0, 0x0, 0k), and an empty -c value as false, and takes
+# each prefix of --no-gpg-sign from --no-g on.
+if [[ "$joined" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$joined" == *--no-g* ]]; then
+  sign_text="$(tr -s '\t ' '  ' <<< "$joined")"
+  sign_key='([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])\.[Gg][Pp][Gg][Ss][Ii][Gg][Nn]'
+  sign_false="([Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff]|[-+]?(0+|0[Xx]0+)[KkMmGg]?)([^[:alnum:]_.-]|\$)"
+  sign_off="(^|[^[:alnum:]_.-])$sign_key[\"']*[= ][\"'= ]*$sign_false"
+  sign_opt='(^|[^[:alnum:]_-])--no-g(p(g(-(s(i(g(n)?)?)?)?)?)?)?([^[:alnum:]_-]|$)'
+  # The empty value counts only as a -c value of git in the same command, so rg -c commit.gpgsign= passes.
+  sign_empty="(^|[^[:alnum:]_./-])git( +(-[Cc] +('[^']*'|\"[^\"]*\"|[^ ]+)|-[^ ]+))* +-c +[\"']?$sign_key=[\"']*([ )}<>]|\$)"
+  sign_hit=0
+  if [[ "$sign_text" =~ $sign_off || "$sign_text" =~ $sign_opt ]] || matches "$sign_empty" "$(split_chain "$sign_text")"; then
+    sign_hit=1
+  fi
+  sign_env="GIT_CONFIG_KEY_([0-9]+)=[\"']?$sign_key([^[:alnum:]_.-]|\$)"
+  sign_rest="$sign_text"
+  while ((!sign_hit)) && [[ "$sign_rest" =~ $sign_env ]]; do
+    sign_rest="${sign_rest#*"${BASH_REMATCH[0]}"}"
+    sign_value="(^|[^[:alnum:]_])GIT_CONFIG_VALUE_${BASH_REMATCH[1]}=[\"']*($sign_false|[ )}<>;&|]|\$)"
+    [[ "$sign_text" =~ $sign_value ]] && sign_hit=1
+  done
+  ((sign_hit)) && block "turns off commit or tag signing" \
+    "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo. If a commit fails to sign, stop and report the error. For a fixture repo, put the git steps in a file and run it with bash <file>. To search for the key, use rg 'commit[.]gpgsign'."
+fi
 # A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a
 # glob, .., a quoted word before the '.', and a '.' before ) or a lone &.
 if matches "git (checkout|restore)( [^ '\"]+)* \\./?( |\$)" "$NORMALIZED"; then

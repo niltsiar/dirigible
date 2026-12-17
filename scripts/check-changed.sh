@@ -77,7 +77,10 @@
 # word and scripts/test-hooks.sh splits it. A path of class tooling, bundle, or build needs a test:
 # the entry itself, <name>.test.sh for <name>.sh or <name>.py, the guardrails test for
 # .claude/hooks/*, .claude/settings.json, and .githooks/*, scripts/land.test.sh for
-# .githooks/pre-push, and each entry whose text names the basename of the changed path. A tooling or
+# .githooks/pre-push, each entry whose Runs list names the changed path, and each entry with no Runs
+# list whose text names the basename of the changed path. The Runs list of an entry is the words of
+# each `# Runs: <path>...` line in its header comment block (the lines before its first line that is
+# not a comment): list each repo script that the test and the code that it tests run. A tooling or
 # build path with no test gives the word DIRIGIBLE_HOOKS_ALL=1 in place of HOOK_TESTS:
 # scripts/test-hooks.sh runs the whole list only with that word (or the switches of the push check
 # and of a person). So do tests that are every entry of the list. A bundle path with no test, and a
@@ -254,17 +257,27 @@ nested_runs() {
     done
 }
 
+# runs_words <file>: the Runs list of a hook test, one word for each line (see the usage block).
+runs_words() {
+    awk '!/^#/ { exit } sub(/^# Runs: /, "") { print }' "$1" 2> /dev/null | tr -s ' \t' '\n' | grep . || true
+}
+
 # hook_tests <paths>: the hook tests that the changed paths need, in the order of HOOK_TESTS and
-# joined with commas. A test that names the basename of a changed path is needed, and so is each
-# listed test that runs, with bash "<path>/<file>.test.sh", an unlisted test that names it. It prints
+# joined with commas. A test whose Runs list names a changed path is needed, and so is a test with no
+# Runs list that names the basename of a changed path, and each listed test that runs, with
+# bash "<path>/<file>.test.sh", an unlisted test that names it. It prints
 # "all" when a path of class tooling or build has no test, and nothing when no path needs a hook test.
 hook_tests() {
-    local root list readers nested p c t base hits all=" " out="" runner inner
+    local root list readers runs="" w nested p c t base hits all=" " out="" runner inner
     root="$(cd "$(dirname "$0")/.." && pwd)"
     list="$(hook_list)"
     # scripts/check-docs.test.sh names the files of its fixtures, so no basename match reads it; the
     # case below names the paths that it tests.
-    readers="$(grep -vxF scripts/check-docs.test.sh <<<"$list" || true)"
+    readers=""
+    for t in $(grep -vxF scripts/check-docs.test.sh <<<"$list" || true); do
+        w="$(runs_words "$root/$t")"
+        if [[ -n "$w" ]]; then runs+="$(sed "s|^|$t |" <<<"$w")"$'\n'; else readers+="$t "; fi
+    done
     nested="$(nested_runs "$root" "$list")"
     while IFS= read -r p; do
         [[ -n "$p" ]] || continue
@@ -281,6 +294,7 @@ hook_tests() {
         case "$p" in .claude/hooks/* | .claude/settings.json | .githooks/*) hits+=".claude/hooks/git-guardrails.test.sh " ;; esac
         [[ $p == .githooks/pre-push ]] && hits+="scripts/land.test.sh "
         base="${p##*/}"
+        while read -r t w; do [[ "$w" == "$p" ]] && hits+="$t "; done <<<"$runs"
         # A basename that no test names is no failure: grep exits 1 with no match.
         while IFS= read -r t; do hits+="$t "; done < <(cd "$root" && grep -lsF -- "$base" $readers || true)
         while read -r runner inner; do

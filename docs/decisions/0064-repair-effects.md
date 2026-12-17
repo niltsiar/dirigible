@@ -7,6 +7,7 @@
 - Amended: 2026-11-17, run `2026-10-14-voice-match` (see 0074 D7). D2: the chain order holds for the rendered kinds. The voice match stage runs live after the top rendered level, so a rendered de-ess comes before the match.
 - Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see [0083](0083-track-eq.md) D3). D2: the live track stage runs the match and its gate, then the EQ, after the rendered kinds. So a rendered de-ess comes before the match and the EQ.
 - Amended: 2026-12-15, run `2026-12-14-track-compressor` (F36 landing 2, see [0084](0084-track-compressor.md) D3). D2: the live track stage runs the compressor after the EQ. So a rendered de-ess comes before the compressor.
+- Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md)). D2: the de-ess is live in the track stage, after the EQ and before the compressor, and no new de-ess render is made. D5 stays the render stage that rebuilds a stored de-ess level; a rendered level plays as before. D8: `clip repair` and `clip_repair` have no `--sibilance` and no `--sibilance-hz`, and the Repair Sound sheet has no de-ess row; `dirigible track deess` and the FX popover set the live de-ess. Consequences: a track de-ess takes a corner under 0.45 x the session rate, and a corner over it plays no de-ess.
 
 ## Context
 

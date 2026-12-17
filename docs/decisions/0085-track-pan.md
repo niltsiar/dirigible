@@ -5,6 +5,7 @@
 - Accepted: 2026-12-16, after the plan gates of run `2026-12-15-track-pan`.
 - Feature: F150 (Release 9 bullet 3).
 - Amends: 0007 (Mix layout: a mono track feeds both channels at unity at the center pan; a mono export plays each track at the center pan), 0016 (Mix: the pan factor of each channel), 0044 (the monitor plays each side of a track at its own gain), 0084 (D3: the pan comes after the compressor, with the track gain), 0024 (the version table: version 25 with a pan, whose value the D2 law defines), 0002 (Folders: `DirigibleCore/TrackPan.swift`), 0011 (CLI parity: `track pan`), 0053 (Split Stereo to Mono gives each new mono track the center pan), 0075 (Import Session copies the pan), 0062 (the meter reads the session pan, and the level scans read the center pan), 0078 (a mono stem plays each track at the center pan).
+- Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md) D4). D3: a track with a de-ess stage plays its pan after the stage, with the track gain, as a track with a compressor. The de-ess detector reads the track before the pan.
 
 ## Context
 

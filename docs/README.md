@@ -113,7 +113,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0083](decisions/0083-track-eq.md) | Track EQ: RBJ sections, played as a cut impulse response in the track stage | accepted | product |
 | [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | accepted | product |
 | [0085](decisions/0085-track-pan.md) | Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage | accepted | product |
-| [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | proposed | product |
+| [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | accepted | product |
 | [0087](decisions/0087-bleed-removal.md) | Bleed removal: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | proposed | product |
 
 ## Research
@@ -171,7 +171,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [Gain envelope, track roles, and ducking in reference apps](research/envelope-ducking.md)
 - [Leveler, duck, and manual gain: reference behavior in other editors](research/envelope-ride.md)
 - [Dynamic leveler ("Level Over Time") in reference apps](research/leveler.md)
-- [Live de-esser in real editors: reference behavior (F100)](research/live-deess.md)
+- [Live de-esser in real editors: reference behavior (F175)](research/live-deess.md)
 - [Mute and Solo on a track in other editors](research/mute-solo.md)
 - [AUSoundIsolation for the clip render (R8, F35)](research/render-denoise.md)
 - [How editors let the user change processed clips later](research/render-link.md)

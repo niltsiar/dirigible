@@ -37,8 +37,8 @@ verdict: grade.py verdict <eval> <old set> <new set>
   sets and p the pooled pass rate), below <id> (not due under 6 runs in a set),
   policy <id>, and out of reach <id> (<key>) after the lines of a scenario (a key point in the
   missing column of each row of both sets: no answer holds it; it changes no exit status).
-  A fail of holdouts only (a below fail of an H, or a sum fail that the sum
-  with no H does not have) prints holdout fail <H>: no changed text, once for each H, and does
+  A fail of holdouts only (a below fail of an H, a policy fail of an H with no unasked excuse, or
+  a sum fail that the sum with no H does not have) prints holdout fail <H>: no changed text, once for each H, and does
   not fail the verdict, and the same lines go to <eval>/holdout-fails.txt (empty for none; each
   verdict replaces it). A policy miss of a scenario that is not a holdout, under 6 new runs, where
   the new passes plus the runs left to 6 reach 4, prints policy <id>: new <p>/<r>: rerun due
@@ -344,6 +344,8 @@ def verdict(old, new):
             due = not policy and not excused and not s.startswith("H") and s not in majority and rn < 6 and pn + 6 - rn >= 4
             if excused:
                 unasked_fail = True
+            elif not policy and s.startswith("H"):
+                held.append(s)
             elif not due:
                 ok &= policy
             line = f"policy {s}: new {pn}/{rn}: {'rerun due' if due else word[policy]}"

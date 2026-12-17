@@ -9,8 +9,8 @@
 # changes, the lens effort of each risk and round, and that the result lists the nits of each lens
 # under `nits`, and that each finding has a required weight (demonstrated, read, or enumerated) in the
 # lens schema and in the skeptic list. Check that .claude/skills/interrogate/scripts/panel-read.py
-# prints the raw result of a run in each file shape, with exit 1 for a missing lens and exit 2 for a
-# fault of the input. Run by `make test-hooks`.
+# prints the raw result of a run in each file shape, with exit 1 for a missing lens, exit 3 for a run
+# that wrote no result, and exit 2 for a fault of the shape. Run by `make test-hooks`.
 set -euo pipefail
 PANEL="$(cd "$(dirname "$0")" && pwd)/review-panel.js" exec node - <<'JS'
 const src = require('fs').readFileSync(process.env.PANEL, 'utf8').replace(/^export const meta/m, 'const meta')
@@ -309,7 +309,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
   const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'panel-read-'))
   const read = (name, text) => {
     const file = require('path').join(dir, `${name.replace(/\W+/g, '-')}.json`)
-    require('fs').writeFileSync(file, text)
+    if (text !== null) require('fs').writeFileSync(file, text)
     try {
       return { status: 0, stdout: require('child_process').execFileSync('python3', [READ, file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }
     } catch (error) {
@@ -317,6 +317,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
     }
   }
   const lines = got => got.stdout.split('\n')
+  const errLines = got => got.stderr.trim() ? got.stderr.trim().split('\n').length : 0
   try {
     const found = { premortem: [
       { ...finding('warning', 'warn with suggestion'), suggestion: 'use the other path' },
@@ -345,6 +346,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       'a text prefix': `Workflow output follows:\n${tail}`,
       'a prefix with a brace': `a {note that is no JSON\n${tail}`,
       'a prefix with an object with no result': `before {"x": 1}\n${tail}`,
+      'a prefix with an object whose result is no panel object': `log {"result": "ok"}\n${tail}`,
     }
     for (const [name, text] of Object.entries(shapes)) {
       const got = read(name, text)
@@ -353,23 +355,37 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
     // A missing lens is exit 1 with the key; nothing else gives exit 1.
     const gone = read('a missing lens', JSON.stringify({ ...task, result: { ...raw, missing: ['premortem'] } }))
     if (gone.status !== 1 || !lines(gone).includes('missing: premortem')) fail(`panel-read a missing lens: exit ${gone.status}, want 1 with missing: premortem`)
-    // A fault of the input is exit 2 with one stderr line and no traceback.
+    // A whitespace-only suggestion prints no suggestion part.
+    const blank = JSON.parse(JSON.stringify(raw))
+    blank.panel[0].survived[0].suggestion = '  \n '
+    const spaced = read('a whitespace suggestion', JSON.stringify({ ...task, result: blank }))
+    if (spaced.status !== 0 || !lines(spaced).includes('survived [warning, read] warn with suggestion')) fail(`panel-read a whitespace suggestion: exit ${spaced.status}, stdout ${JSON.stringify(spaced.stdout)}`)
+    // A run that wrote no result is exit 3; a fault of the shape or of the script is exit 2. Each has one stderr line
+    // and no traceback.
     const noLens = JSON.parse(JSON.stringify(raw))
     delete noLens.panel[0].lens
+    const textField = JSON.parse(JSON.stringify(raw))
+    textField.panel[0].survived = ''
+    const hint = 'panel-read: the run wrote no result: read the error of the task notification'
     const faults = {
-      'an empty file': ['', ''],
-      'a text with no JSON': ['the run printed no object', ''],
-      'a failed run': [JSON.stringify({ result: null, error: 'Error: x' }), 'Error: x'],
-      'a result string that is no JSON': [JSON.stringify({ result: 'not json' }), ''],
-      'an object with no panel': [JSON.stringify({ summary: 'x', logs: [] }), ''],
-      'a result with no panel': [JSON.stringify({ result: { summary: 'x' } }), ''],
-      'a panel of the wrong type': [JSON.stringify({ result: { panel: 'x', missing: [] } }), ''],
-      'a panel entry with no lens': [JSON.stringify({ ...task, result: noLens }), ''],
+      'an empty file': ['', 3, hint],
+      'a failed run': [JSON.stringify({ result: null, error: 'Error: x' }), 3, 'panel-read: the run wrote no result: Error: x'],
+      'a failed run with a stack': [JSON.stringify({ result: null, error: 'Error: boom\n    at review-panel.js:146' }), 3, 'panel-read: the run wrote no result: Error: boom at review-panel.js:146'],
+      'a failed run with a null error': [JSON.stringify({ result: null, error: null }), 3, hint],
+      'a text with no JSON': ['the run printed no object', 2, 'panel-read: '],
+      'a result string that is no JSON': [JSON.stringify({ result: 'not json' }), 2, 'panel-read: '],
+      'an object with no panel': [JSON.stringify({ summary: 'x', logs: [] }), 2, 'panel-read: '],
+      'a result with no panel': [JSON.stringify({ result: { summary: 'x' } }), 2, 'panel-read: '],
+      'a panel of the wrong type': [JSON.stringify({ result: { panel: 'x', missing: [] } }), 2, 'panel-read: '],
+      'a missing list that is no list': [JSON.stringify({ result: { panel: [], missing: 'premortem' } }), 2, 'missing'],
+      'a finding list that is a string': [JSON.stringify({ ...task, result: textField }), 2, 'survived'],
+      'a panel entry with no lens': [JSON.stringify({ ...task, result: noLens }), 2, 'panel-read: '],
+      'no file': [null, 2, 'panel-read: no file '],
     }
-    for (const [name, [text, mention]] of Object.entries(faults)) {
+    for (const [name, [text, status, mention]] of Object.entries(faults)) {
       const got = read(name, text)
-      const count = got.stderr.trim().split('\n').length
-      if (got.status !== 2 || count !== 1 || /Traceback/.test(got.stderr) || !got.stderr.includes(mention)) fail(`panel-read ${name}: exit ${got.status}, ${count} stderr line(s) [${got.stderr}], want exit 2, one line with ${JSON.stringify(mention)}, no Traceback`)
+      const count = errLines(got)
+      if (got.status !== status || count !== 1 || got.stdout || /Traceback/.test(got.stderr) || !got.stderr.includes(mention)) fail(`panel-read ${name}: exit ${got.status}, ${count} stderr line(s) [${got.stderr}], stdout [${got.stdout}], want exit ${status}, one line with ${JSON.stringify(mention)}, no Traceback`)
     }
     // A convergence round: a warning with no priorItem is out of scope, and the lead needs its lens and title.
     const converge = (await run({ target: 'plan', round: 2, prior: ['x'], lenses: ['premortem'] }, ['a.sh'], { premortem: [

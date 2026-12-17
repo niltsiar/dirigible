@@ -15,6 +15,7 @@
 - Amended: 2026-11-10, run `2026-11-10-upkeep-eighteenth`. **Timing** states where the first frame lies against the take start, for a take with no pre-roll and for a pre-roll take.
 - Amended: 2026-12-05, run `2026-12-05-second-disk-copy` (see [0082](0082-second-copy.md)). A take with a second-copy folder gives each device writer a second-copy writer on its own serial queue, with a bounded buffer. The drain hands each record to it before the session write, so a write error of the session disk does not stop the copy, and a hang of the session disk stops both.
 - Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. The 5 s flush also checks the path of each segment file and of the package (0014 **A moved package**). A file or a package that is gone is a write error.
+- Amended: 2026-12-17, run `2026-12-17-bleed-removal` (F42, see [0087](0087-bleed-removal.md)). **Echo (R14)**: the offline bleed reduction is decision 0087.
 
 ## Context
 
@@ -99,7 +100,7 @@ A forward jump of 2 s or less gets silence, and the writer logs the gap. The nam
 - Before a take, compute the remaining record time from the free space and that rate; decision 0023 says when the window shows it. During a take, stop cleanly and tell the user when the free space is less than the WAV size of the take so far plus 1 GB.
 - Hold a `kIOPMAssertPreventUserIdleSystemSleep` assertion while recording. It does not stop sleep on lid close, from the Apple menu, or on low battery (IOPMLib.h). A segment break catches the sample-time jump after a wake.
 
-**Echo (R14).** Headphones are the only live measure. From Release 2, when a session has an app source (0006) and the output is the built-in speakers, show "Use headphones". Voice processing is not used: it needs AVAudioEngine, builds its own aggregate device, ducks the call, and changes the raw signal. Offline bleed removal (F42) is later work.
+**Echo (R14).** Headphones are the only live measure. From Release 2, when a session has an app source (0006) and the output is the built-in speakers, show "Use headphones". Voice processing is not used: it needs AVAudioEngine, builds its own aggregate device, ducks the call, and changes the raw signal. Offline bleed reduction (F42) is decision 0087.
 
 ## Consequences
 

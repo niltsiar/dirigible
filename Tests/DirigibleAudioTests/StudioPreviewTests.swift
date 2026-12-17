@@ -57,6 +57,31 @@ struct StudioPreviewTests {
         await studio.settle()
     }
 
+    /// A request with a de-ess does not preview, alone or with a rumble: the de-ess plays live (decision
+    /// 0086), and the closed render path stays closed. The state stays stopped. Near input: the rumble
+    /// alone previews.
+    @Test func aDeEssRequestIsRefused() async throws {
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([mic]))
+        let deess = try #require(DeEss(hertz: 6_000, decibels: 10))
+        let requests = [Treatment(.deess(deess)), try #require(Treatment([.rumble(.standard), .deess(deess)]))]
+
+        for treatment in requests {
+            do throws(StudioError) {
+                try await studio.startEffectPreview(
+                    ClipRenderRequest(treatment), of: "c1", among: ["c1"], listen: .result)
+                Issue.record("\(treatment) previewed")
+            } catch {
+                #expect(error == .clipRender(.deessRefused), "\(treatment): \(error)")
+            }
+            #expect(studio.effectPreviewState == .stopped)
+        }
+        try await studio.startEffectPreview(
+            ClipRenderRequest(Treatment(.rumble(.standard))), of: "c1", among: ["c1"], listen: .result)
+        #expect(studio.effectPreviewState == .playing)
+        await studio.settle()
+    }
+
     @Test func stopsAtTakeStart() async throws {
         let studio = try await previewing()
 

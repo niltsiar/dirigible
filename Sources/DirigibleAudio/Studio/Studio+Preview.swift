@@ -21,13 +21,15 @@ extension Studio {
     /// the request renders, `clip` among them, so a de-clip measures the run of the render. A play
     /// stops first. A newer call wins: an older render ends and changes nothing, and the old loop
     /// plays until the new window is ready. Play, a take start, a blocking run, `settle()`, and a configuration change
-    /// of the preview output stop it. It throws `.busy` when the studio is not idle, and a render
-    /// fault stops the preview and throws it.
+    /// of the preview output stop it. It throws `.busy` when the studio is not idle, a render
+    /// fault stops the preview and throws it, and a request with a de-ess throws `deessRefused`: the
+    /// de-ess plays live (decision 0086).
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
         async throws(StudioError)
     {
         try checkNotBusy()
         try checkReadable()
+        guard !request.kinds.contains(.deess) else { throw .clipRender(.deessRefused) }
         let session = session
         let window: PreviewWindow
         do throws(SessionError) {

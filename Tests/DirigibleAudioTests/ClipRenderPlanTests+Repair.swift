@@ -26,7 +26,15 @@ extension ClipRenderPlanTests {
 
     /// The session of `fixture` after a render of each request in order on "c1".
     func stored(_ fixture: RenderFixture, _ requests: ClipRenderRequest...) throws -> Session {
-        try requests.reduce(fixture.package.session) { try request(fixture, ["c1"], $1, of: $0).session }
+        try requests.reduce(fixture.package.session) { try planned(fixture, $1, of: $0).session }
+    }
+
+    /// The render of the plan of `request` on "c1": `renderRequest` with no refusal of a new de-ess
+    /// (decision 0086), so a test can store a de-ess level as an old session has it.
+    func planned(_ fixture: RenderFixture, _ request: ClipRenderRequest, of session: Session) throws
+        -> ClipRenderOutcome
+    {
+        try levels(fixture, try clipRenderPlan(["c1"], request: request, in: session))
     }
 
     /// C10: Repair Clipped Peaks on a clip with a noise level rebuilds that level as (declip,
@@ -61,7 +69,7 @@ extension ClipRenderPlanTests {
         let session = try stored(fixture, twelve)
         let all = repair(.declip(.standard), .rumble(.standard), .deess(.standard))
 
-        let outcome = try request(fixture, ["c1"], all, of: session)
+        let outcome = try planned(fixture, all, of: session)
 
         let origins = outcome.session.origins(of: "c1")
         let root = Treatment([.declip(.standard), .rumble(.standard), .noise(.standard)])!
@@ -187,13 +195,13 @@ extension ClipRenderPlanTests {
         let before = try fixture.hashes()
         let all = repair(.declip(.standard), .rumble(.standard), .deess(.standard))
 
-        let again = try request(fixture, ["c1"], all, of: session)
+        let again = try planned(fixture, all, of: session)
 
         #expect(again.unchanged == ["c1"] && again.clips.isEmpty && again.made.isEmpty)
         let after = try fixture.hashes()
         #expect(again.session == session && after == before)
         let changed = repair(.declip(.standard), .rumble(.standard), .deess(DeEss(hertz: 6_000, decibels: 12)!))
-        #expect(try request(fixture, ["c1"], changed, of: session).made.count == 2, "control")
+        #expect(try planned(fixture, changed, of: session).made.count == 2, "control")
     }
 
     /// C11: a repaired clip trimmed out to the edge of its rendered file renders again at the same

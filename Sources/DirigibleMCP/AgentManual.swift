@@ -294,6 +294,8 @@ package enum AgentManual {
 
             \(eqLine)
 
+            \(deessLine)
+
             \(compressorLine)
 
             \(panLine)

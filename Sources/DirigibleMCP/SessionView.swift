@@ -124,6 +124,8 @@ package struct SessionView: Encodable {
         let match: MatchView?
         /// Left out when flat (decision 0083).
         let eq: EQView?
+        /// Left out when off (decision 0086).
+        let deess: DeEssView?
         /// Left out when off (decision 0084).
         let compressor: CompressorView?
     }
@@ -280,7 +282,7 @@ package struct SessionView: Encodable {
                 soloed: track.isSoloed ? true : nil,
                 follow: track.isFollowTrack ? true : nil, role: track.role?.rawValue,
                 match: track.match.map(MatchView.init), eq: track.eq == .flat ? nil : EQView(track.eq),
-                compressor: CompressorView(track.compressor))
+                deess: DeEssView(track.deess), compressor: CompressorView(track.compressor))
         }
         markers = session.sortedMarkers.map {
             MarkerView(

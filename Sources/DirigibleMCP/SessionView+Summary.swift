@@ -4,8 +4,9 @@ import Foundation
 
 /// The text summary of `info`: one line for the session, the `archive:` line of an archived session
 /// (decision 0072), then one line for each object, with an `eq` line under each track whose EQ is
-/// not flat (decision 0083), a `compressor` line under each track whose compressor is not off
-/// (decision 0084), and a `pan` line under each track that is not at the center, as `pan L 30`
+/// not flat (decision 0083), a `deess` line under each track whose de-ess is not off (decision
+/// 0086), a `compressor` line under each track whose compressor is not off (decision 0084), and a
+/// `pan` line under each track that is not at the center, as `pan L 30`
 /// (decision 0085), then the sync line of each take with audio, the line of each anchor fault
 /// (decision 0061), and the `raw` line of each segment that has its CAF (decision 0071).
 package func summary(
@@ -29,6 +30,7 @@ package func summary(
         if let match = track.match { line += " \(match.text)" }
         lines.append(line)
         if track.eq != .flat { lines.append("  eq \(track.eq.text)") }
+        if track.deess != .off { lines.append("  deess \(track.deess.text)") }
         if track.compressor != .off { lines.append("  compressor \(track.compressor.text)") }
         if track.pan != .center {
             lines.append("  pan \(track.pan.position < 0 ? "L" : "R") \(abs(track.pan.position))")
@@ -113,6 +115,18 @@ extension SessionView {
         init?(_ compressor: TrackCompressor) {
             guard let amount = compressor.amount else { return nil }
             (self.amount, bypassed) = (amount.value, compressor.isBypassed ? true : nil)
+        }
+    }
+
+    /// The de-ess of a track: nil when off. `bypassed` is left out when false.
+    struct DeEssView: Encodable {
+        let hz: Int
+        let decibels: Int
+        let bypassed: Bool?
+
+        init?(_ deess: TrackDeEss) {
+            guard let value = deess.value else { return nil }
+            (hz, decibels, bypassed) = (value.hertz, value.decibels, deess.isBypassed ? true : nil)
         }
     }
 }

@@ -150,4 +150,7 @@ public enum SessionError: Error, Hashable, Sendable {
     /// A clip of a bin item ends after the item length, so a paste of the item would put it over the
     /// track clips after the pasted block. It changes nothing.
     case clipPastItemEnd(ClipID)
+    /// A de-ess edit sets the frequency `hertz` over `limit`, the highest corner that the session
+    /// rate takes (decisions 0064 D9 and 0086). It changes nothing.
+    case deessCornerTooHigh(hertz: Int, limit: Int)
 }

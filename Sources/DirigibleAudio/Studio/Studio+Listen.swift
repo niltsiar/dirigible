@@ -47,15 +47,16 @@ extension Studio {
         await listenTurns.run { await applyListen(releasing: released) }
     }
 
-    /// `session` with the gain, the match amount, the EQ, the compressor, and the pan of a fader,
-    /// slider, EQ control, or dial drag: what the Player and the monitor play (decisions 0044, 0074,
-    /// 0083, 0084, and 0085).
+    /// `session` with the gain, the match amount, the EQ, the de-ess, the compressor, and the pan of a
+    /// fader, slider, EQ control, or dial drag: what the Player and the monitor play (decisions 0044,
+    /// 0074, 0083, 0084, 0085, and 0086).
     func previewedSession() -> Session {
         var previewed = session
         // An edit during a drag sends the session again: the Player keeps the dragged gain.
         if let preview = play.preview { try? previewed.setGain(preview.gain, track: preview.track) }
         if let preview = play.matchPreview { try? previewed.setMatchAmount(preview.amount, tracks: [preview.track]) }
         if let preview = play.eqPreview { try? previewed.setEQ([preview.track: preview.eq]) }
+        if let preview = play.deessPreview { try? previewed.setDeEss([preview.track: preview.deess]) }
         if let preview = play.compressorPreview { try? previewed.setCompressor([preview.track: preview.compressor]) }
         if let preview = play.panPreview { try? previewed.setPan(preview.pan, track: preview.track) }
         return previewed

@@ -182,7 +182,9 @@ private func runSize(_ clips: [ClipID], in session: Session) throws(ClipRenderEr
 
 /// The one entry of a render request (decision 0057): `clipRenderPlan` on `session`, the role
 /// check of each clip of `clips`, also of an unchanged clip, then `renderLevels`. A request that
-/// needs no render gives `session`, no file, and `unchanged`.
+/// needs no render gives `session`, no file, and `unchanged`. A request with a de-ess throws
+/// `deessRefused` before the plan: the de-ess plays live on the track, and a stored de-ess level
+/// enters the plan as a level, not as a request (decision 0086).
 /// `Studio.renderClips` and `ClipRenderWork` call it. It blocks: never call it on the main actor.
 package func renderRequest(
     _ clips: [ClipID], request: ClipRenderRequest, of session: Session, in package: URL,
@@ -190,6 +192,7 @@ package func renderRequest(
     readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
     progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
+    guard !request.kinds.contains(.deess) else { throw .deessRefused }
     let plan: ClipRenderPlan
     do throws(SessionError) { plan = try clipRenderPlan(clips, request: request, in: session) } catch {
         throw .session(error)

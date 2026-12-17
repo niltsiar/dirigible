@@ -84,7 +84,7 @@ func runClipRender(_ work: ClipRenderWork, in package: PackageArgument) throws {
 private func clipRenderFailure(_ error: ClipRenderError) -> ExitCode {
     switch error {
     case .cancelled: ExitCode(128 + SIGINT)
-    case .session, .trackRole, .mixedTreatments, .effectUnavailable, .cornerTooHigh:
+    case .session, .trackRole, .mixedTreatments, .effectUnavailable, .cornerTooHigh, .deessRefused:
         fail(error.message, code: editRefused)
     case .space, .write, .sourceUnreadable, .sourceMissing, .notDownloaded, .engine, .stillOverFullScale,
         .nonFiniteSample:

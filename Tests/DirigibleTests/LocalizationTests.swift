@@ -170,6 +170,15 @@ struct LocalizationTests {
         }
     }
 
+    /// C10 c of run live-deess (decision 0086): no window path sends a new de-ess render, so its
+    /// refusal shows the text of a refused change and needs no new string. Near input: a corner
+    /// refusal has its own text.
+    @Test func aDeEssRenderRefusalShowsTheRefusedChangeText() {
+        #expect(L10n.message(for: .clipRender(.deessRefused)) == L10n.errorSessionOther.text)
+        let corner = L10n.message(for: .clipRender(.cornerTooHigh(hertz: 9_923, limit: .hertz(9_922))))
+        #expect(corner != L10n.errorSessionOther.text, "\(corner)")
+    }
+
     /// Code gate item E6. An MP3 chapter time is 32-bit in ms: at most about 49.7 days.
     @Test func theMP3ChapterLimitSaysAbout49Point7Days() throws {
         let texts = [

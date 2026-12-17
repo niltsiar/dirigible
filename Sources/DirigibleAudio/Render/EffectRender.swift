@@ -35,6 +35,9 @@ public enum ClipRenderError: Error, Hashable, Sendable {
     case cornerTooHigh(hertz: Int, limit: CornerLimit)
     /// A rendered block of the new WAV `file` holds a NaN or an infinity.
     case nonFiniteSample(file: String)
+    /// The request holds a new de-ess. The de-ess plays live on the track (decision 0086), and only
+    /// the rebuild of a stored de-ess level renders one (decision 0064 D6).
+    case deessRefused
 
     /// The bound that a refused corner names: the highest whole Hz that the session rate takes, or,
     /// when no value of the effect fits, the lowest session rate in Hz that takes the effect.

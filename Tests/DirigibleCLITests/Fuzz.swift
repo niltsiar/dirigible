@@ -296,8 +296,8 @@ enum FuzzValues {
     static let numeric: Set<String> = [
         "at", "from", "to", "start", "length", "offset", "by", "db", "frame", "frames", "until", "latency",
         "sample-time", "host-time", "nominal-rate", "measured-rate", "sample-rate", "bits", "rate", "take",
-        "limit", "depth", "attack", "release", "reduction", "hum", "rumble", "clipping", "sibilance",
-        "sibilance-hz", "threshold", "min-length", "window", "step", "days", "seconds", "pre-roll", "playhead",
+        "limit", "depth", "attack", "release", "reduction", "hum", "rumble", "clipping", "threshold", "min-length",
+        "window", "step", "days", "seconds", "pre-roll", "playhead",
         "episode", "season", "ramp", "in", "keep", "point", "bitrate", "resampled-from",
     ]
 

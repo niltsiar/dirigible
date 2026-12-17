@@ -5,42 +5,23 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// `dirigible clip repair` (decision 0064, criteria C12 and C19). Most tests use the package of
+/// `dirigible clip repair` (decision 0064, criterion C12). The tests use the package of
 /// `DenoiseCommandTests`.
 struct RepairCommandTests {
-    /// A package at `rate` with the clip `c1` of 1 s of a tone, made by `dirigible import` of a 48 kHz
-    /// WAV, so the file is a file that the product makes at that rate.
-    static func package(rate: Int) async throws -> TemporaryPackage {
-        let package = try TemporaryPackage(Session(sampleRate: rate))
-        let tone = package.folder.appending(path: "tone.wav")
-        try LoudnessCommandTests.writeWAV(tone, seconds: 1, channels: 1)
-        let made = try await package.run("import", "PKG", tone.path, "--at", "0", "--id", "c1", "--no-level")
-        try #require(made.status == 0, "\(made)")
-        return package
-    }
-
     /// The effects of the origin levels of `c1`, bottom to top.
     static func effects(of package: TemporaryPackage) throws -> [Effect] {
         try package.read().origins(of: "c1").flatMap(\.treatment.effects)
     }
 
     /// C12: each option writes its element with its value, a bare option writes its standard value,
-    /// and the line is the clip and its new file. The values are literal: 80 Hz, 99 percent, 6,000 Hz
-    /// and 10 dB are the standard values.
+    /// and the line is the clip and its new file. The values are literal: 80 Hz and 99 percent are
+    /// the standard values.
     @Test(arguments: [
         (["--rumble", "120"], [Effect.rumble(Rumble(hertz: 120)!)]),
         (["--rumble"], [.rumble(Rumble(hertz: 80)!)]),
         (["--clipping", "95"], [.declip(Declip(percent: 95)!)]),
         (["--clipping"], [.declip(Declip(percent: 99)!)]),
-        (["--sibilance", "8"], [.deess(DeEss(hertz: 6_000, decibels: 8)!)]),
-        (["--sibilance", "--sibilance-hz", "5000"], [.deess(DeEss(hertz: 5_000, decibels: 10)!)]),
-        (
-            ["--sibilance", "--rumble", "--clipping"],
-            [
-                .declip(Declip(percent: 99)!), .rumble(Rumble(hertz: 80)!),
-                .deess(DeEss(hertz: 6_000, decibels: 10)!),
-            ]
-        ),
+        (["--rumble", "--clipping"], [.declip(Declip(percent: 99)!), .rumble(Rumble(hertz: 80)!)]),
     ])
     func eachOptionWritesItsElement(options: [String], effects: [Effect]) async throws {
         let package = try DenoiseCommandTests.package()
@@ -90,10 +71,12 @@ struct RepairCommandTests {
         #expect(result == CLIResult(status: 0, stdout: "c1\t\(file.id)\n\(text)\n", stderr: ""), "\(result)")
     }
 
-    /// C12: no effect exits 64 and changes nothing. The sibilance frequency alone is no effect.
+    /// C12: no effect exits 64 and changes nothing. The de-ess options of the render are gone, so
+    /// next to a valid repair they are unknown options (decision 0086, C10 b).
     @Test(arguments: [
-        ([String](), "Give at least one repair: rumble, clipping, or sibilance."),
-        (["--sibilance-hz", "5000"], "A sibilance frequency needs a sibilance."),
+        ([String](), "Give at least one repair: rumble or clipping."),
+        (["--clipping", "99", "--sibilance", "10"], "Unknown option '--sibilance'"),
+        (["--clipping", "99", "--sibilance-hz", "5000"], "Unknown option '--sibilance-hz'"),
     ])
     func noEffectExits64(options: [String], reason: String) async throws {
         let package = try DenoiseCommandTests.package()
@@ -115,10 +98,6 @@ struct RepairCommandTests {
         (["--rumble", "abc"], "A rumble is an integer from 20 to 300."),
         (["--clipping", "89"], "A clipping is an integer from 90 to 100."),
         (["--clipping", "101"], "A clipping is an integer from 90 to 100."),
-        (["--sibilance", "0"], "A sibilance is an integer from 1 to 40."),
-        (["--sibilance", "41"], "A sibilance is an integer from 1 to 40."),
-        (["--sibilance", "--sibilance-hz", "1999"], "A sibilance frequency is an integer from 2000 to 16000."),
-        (["--sibilance", "--sibilance-hz", "16001"], "A sibilance frequency is an integer from 2000 to 16000."),
     ])
     func valuePastItsEndExits64(options: [String], reason: String) async throws {
         let package = try DenoiseCommandTests.package()
@@ -132,39 +111,15 @@ struct RepairCommandTests {
         #expect(after == before, "a refused call changed the package")
     }
 
-    /// C19: on a 22,050 Hz package a corner of 9,922 Hz renders and 9,923 Hz is refused with the
-    /// limit in the text; the refusal changes no byte of `session.xml` and no file in `Clips/`
-    /// (fail: a render that clamps the corner).
-    @Test func cornerOverTheSessionLimitIsRefused() async throws {
-        let (accepted, refused) = (try await Self.package(rate: 22_050), try await Self.package(rate: 22_050))
-        let before = (try refused.xml(), DenoiseCommandTests.clips(refused))
+    /// C10 b of run live-deess (decision 0086): the help points to `dirigible track deess`, the live
+    /// de-ess that replaces the de-ess render, and names no sibilance option.
+    @Test func theHelpNamesTrackDeEss() async throws {
+        let package = try DenoiseCommandTests.package()
 
-        let ok = try await accepted.run("clip", "repair", "PKG", "c1", "--sibilance", "--sibilance-hz", "9922")
-        let result = try await refused.run("clip", "repair", "PKG", "c1", "--sibilance", "--sibilance-hz", "9923")
+        let help = try await package.run("clip", "repair", "--help")
 
-        let file = try DenoiseCommandTests.played("c1", in: accepted)
-        #expect(ok == CLIResult(status: 0, stdout: "c1\t\(file.id)\n", stderr: ""), "9922 Hz: \(ok)")
-        #expect(result.status == 1 && result.stdout == "", "9923 Hz: \(result)")
-        #expect(result.stderr.contains("9923 Hz") && result.stderr.contains("9922 Hz"), "\(result.stderr)")
-        let after = (try refused.xml(), DenoiseCommandTests.clips(refused))
-        #expect(after == before, "a refused call changed the package")
-    }
-
-    /// C19: the lowest session rate that takes a de-ess is 4,445 Hz. At that rate 2,000 Hz renders. At
-    /// 4,444 Hz it is refused, and the text names the rate, not a corner that the type refuses
-    /// (fail: the limit text of gate 1, which names 1,999 Hz).
-    @Test func deessUnderTheLowestRateNamesTheRate() async throws {
-        let (accepted, refused) = (try await Self.package(rate: 4_445), try await Self.package(rate: 4_444))
-        let before = (try refused.xml(), DenoiseCommandTests.clips(refused))
-
-        let ok = try await accepted.run("clip", "repair", "PKG", "c1", "--sibilance", "--sibilance-hz", "2000")
-        let result = try await refused.run("clip", "repair", "PKG", "c1", "--sibilance", "--sibilance-hz", "2000")
-
-        let file = try DenoiseCommandTests.played("c1", in: accepted)
-        #expect(ok == CLIResult(status: 0, stdout: "c1\t\(file.id)\n", stderr: ""), "4445 Hz: \(ok)")
-        #expect(result.status == 1 && result.stdout == "", "4444 Hz: \(result)")
-        #expect(result.stderr.contains("4445 Hz") && !result.stderr.contains("1999"), "\(result.stderr)")
-        let after = (try refused.xml(), DenoiseCommandTests.clips(refused))
-        #expect(after == before, "a refused call changed the package")
+        let words = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(help.status == 0 && words.contains("dirigible track deess"), "C10: \(help)")
+        #expect(!help.stdout.contains("sibilance"), "C10: \(help.stdout)")
     }
 }

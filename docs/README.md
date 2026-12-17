@@ -114,7 +114,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0084](decisions/0084-track-compressor.md) | Track compressor: a finite-memory detector, played as a cold start in the track stage | accepted | product |
 | [0085](decisions/0085-track-pan.md) | Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage | accepted | product |
 | [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | accepted | product |
-| [0087](decisions/0087-bleed-removal.md) | Bleed removal: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | proposed | product |
+| [0087](decisions/0087-bleed-removal.md) | Bleed reduction: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | accepted | product |
 
 ## Research
 

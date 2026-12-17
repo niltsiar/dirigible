@@ -8,7 +8,7 @@ import Foundation
 struct RepairResult: Equatable {
     let clips: Int
     let declip: Bool
-    /// True when the request also holds the rumble or the de-ess.
+    /// True when the request also holds the rumble.
     let others: Bool
     let repaired: Int
     let drop: Int
@@ -19,7 +19,7 @@ extension RepairResult {
         let found = report.repairs.values.filter { $0.runs > 0 }
         self.init(
             clips: report.clips.count, declip: report.treatment.declip != nil,
-            others: report.treatment.rumble != nil || report.treatment.deess != nil, repaired: found.count,
+            others: report.treatment.rumble != nil, repaired: found.count,
             drop: Int((found.map(\.levelDrop).max() ?? 0).rounded()))
     }
 }

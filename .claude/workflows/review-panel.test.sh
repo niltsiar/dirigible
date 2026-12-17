@@ -8,7 +8,9 @@
 # fallback of the model and effort of that file, the fallback for an agent file that a worktree diff
 # changes, the lens effort of each risk and round, and that the result lists the nits of each lens
 # under `nits`, and that each finding has a required weight (demonstrated, read, or enumerated) in the
-# lens schema and in the skeptic list. Run by `make test-hooks`.
+# lens schema and in the skeptic list. Check that .claude/skills/interrogate/scripts/panel-read.py
+# prints the raw result of a run in each file shape, with exit 1 for a missing lens and exit 2 for a
+# fault of the input. Run by `make test-hooks`.
 set -euo pipefail
 PANEL="$(cd "$(dirname "$0")" && pwd)/review-panel.js" exec node - <<'JS'
 const src = require('fs').readFileSync(process.env.PANEL, 'utf8').replace(/^export const meta/m, 'const meta')
@@ -21,8 +23,9 @@ let agentCalls = 0
 
 // The stub agent returns the file list for the diff scope step (label 'scope'), the findings of
 // `found[lens]` (none by default) with one checked entry for each lens, and a skeptic verdict that
-// upholds each finding. The stub pipeline passes the lens to each stage.
-async function run(args, files = ['a.sh'], found = {}, typedFails = false) {
+// upholds each finding, except the findings at the indexes of `refuted` (reason "stub"). The stub
+// pipeline passes the lens to each stage. `raw` is the result object that the workflow returns.
+async function run(args, files = ['a.sh'], found = {}, typedFails = false, refuted = []) {
   const prompts = [], labels = [], options = [], logs = []
   const agent = async (prompt, opts) => {
     agentCalls++
@@ -31,7 +34,7 @@ async function run(args, files = ['a.sh'], found = {}, typedFails = false) {
     options.push(opts)
     if (opts.label === 'scope') return { files }
     if (typedFails && opts.agentType) throw new Error('no agent type')
-    if (opts.label.startsWith('verify:')) return { verdicts: [0, 1, 2].map(index => ({ index, upheld: true, reason: 'stub' })) }
+    if (opts.label.startsWith('verify:')) return { verdicts: [0, 1, 2].map(index => ({ index, upheld: !refuted.includes(index), reason: 'stub' })) }
     return { findings: found[opts.label.slice('review:'.length)] || [], checked: ['stub'] }
   }
   const pipeline = (items, ...stages) => Promise.all(items.map(async item => {
@@ -40,7 +43,7 @@ async function run(args, files = ['a.sh'], found = {}, typedFails = false) {
     return r
   }))
   const result = await new AsyncFunction('args', 'log', 'agent', 'pipeline', src)(args, m => logs.push(m), agent, pipeline)
-  return { keys: result.panel.map(p => p.lens), missing: result.missing, prompts, labels, options, logs, panel: result.panel, maxRounds: result.maxRounds }
+  return { keys: result.panel.map(p => p.lens), missing: result.missing, prompts, labels, options, logs, panel: result.panel, maxRounds: result.maxRounds, raw: result }
 }
 
 // The model and effort lines of the frontmatter of an agent file.
@@ -300,6 +303,86 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
     if (!skeptic.includes('[warning, demonstrated] warn one')) fail('weight: the skeptic list line has no weight')
   } catch (error) {
     fail(`weight: threw ${error.message}`)
+  }
+  // panel-read.py reads the raw result of a run in each file shape of a Workflow output file.
+  const READ = require('path').join(require('path').dirname(process.env.PANEL), '../skills/interrogate/scripts/panel-read.py')
+  const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'panel-read-'))
+  const read = (name, text) => {
+    const file = require('path').join(dir, `${name.replace(/\W+/g, '-')}.json`)
+    require('fs').writeFileSync(file, text)
+    try {
+      return { status: 0, stdout: require('child_process').execFileSync('python3', [READ, file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }
+    } catch (error) {
+      return { status: error.status, stdout: String(error.stdout || ''), stderr: String(error.stderr || '') }
+    }
+  }
+  const lines = got => got.stdout.split('\n')
+  try {
+    const found = { premortem: [
+      { ...finding('warning', 'warn with suggestion'), suggestion: 'use the other path' },
+      finding('warning', 'warn with no suggestion'),
+      { ...finding('warning', 'warn refuted'), suggestion: 'drop it' },
+      finding('nit', 'nit one'),
+    ] }
+    const raw = (await run({ target: 'diff', lenses: ['premortem'] }, ['a.sh'], found, false, [2])).raw
+    const task = { summary: 'x', agentCount: 3, logs: ['a'], result: raw }
+    const tail = JSON.stringify(task, null, 2)
+    const want = [
+      'premortem: raised 4, survived 2, refuted 1, nits 1, out of scope 0',
+      'survived [warning, read] warn with suggestion | suggestion: use the other path',
+      'survived [warning, read] warn with no suggestion',
+      'refuted [warning, read] warn refuted | suggestion: drop it | skeptic: stub',
+      'nit [nit, read] nit one',
+      'missing: none',
+    ]
+    const base = read('result object', tail)
+    if (base.status !== 0 || base.stderr) fail(`panel-read result object: exit ${base.status}, stderr [${base.stderr}]`)
+    if (JSON.stringify(lines(base).filter(Boolean)) !== JSON.stringify(want)) fail(`panel-read result object: stdout ${JSON.stringify(lines(base).filter(Boolean))}, want ${JSON.stringify(want)}`)
+    if (/None|undefined/.test(base.stdout)) fail('panel-read result object: the output has None')
+    const shapes = {
+      'result as a JSON string': JSON.stringify({ ...task, result: JSON.stringify(raw) }),
+      'a bare object': JSON.stringify(raw),
+      'a text prefix': `Workflow output follows:\n${tail}`,
+      'a prefix with a brace': `a {note that is no JSON\n${tail}`,
+      'a prefix with an object with no result': `before {"x": 1}\n${tail}`,
+    }
+    for (const [name, text] of Object.entries(shapes)) {
+      const got = read(name, text)
+      if (got.status !== 0 || got.stdout !== base.stdout) fail(`panel-read ${name}: exit ${got.status}, stdout differs from the result object shape: ${got.stderr || got.stdout}`)
+    }
+    // A missing lens is exit 1 with the key; nothing else gives exit 1.
+    const gone = read('a missing lens', JSON.stringify({ ...task, result: { ...raw, missing: ['premortem'] } }))
+    if (gone.status !== 1 || !lines(gone).includes('missing: premortem')) fail(`panel-read a missing lens: exit ${gone.status}, want 1 with missing: premortem`)
+    // A fault of the input is exit 2 with one stderr line and no traceback.
+    const noLens = JSON.parse(JSON.stringify(raw))
+    delete noLens.panel[0].lens
+    const faults = {
+      'an empty file': ['', ''],
+      'a text with no JSON': ['the run printed no object', ''],
+      'a failed run': [JSON.stringify({ result: null, error: 'Error: x' }), 'Error: x'],
+      'a result string that is no JSON': [JSON.stringify({ result: 'not json' }), ''],
+      'an object with no panel': [JSON.stringify({ summary: 'x', logs: [] }), ''],
+      'a result with no panel': [JSON.stringify({ result: { summary: 'x' } }), ''],
+      'a panel of the wrong type': [JSON.stringify({ result: { panel: 'x', missing: [] } }), ''],
+      'a panel entry with no lens': [JSON.stringify({ ...task, result: noLens }), ''],
+    }
+    for (const [name, [text, mention]] of Object.entries(faults)) {
+      const got = read(name, text)
+      const count = got.stderr.trim().split('\n').length
+      if (got.status !== 2 || count !== 1 || /Traceback/.test(got.stderr) || !got.stderr.includes(mention)) fail(`panel-read ${name}: exit ${got.status}, ${count} stderr line(s) [${got.stderr}], want exit 2, one line with ${JSON.stringify(mention)}, no Traceback`)
+    }
+    // A convergence round: a warning with no priorItem is out of scope, and the lead needs its lens and title.
+    const converge = (await run({ target: 'plan', round: 2, prior: ['x'], lenses: ['premortem'] }, ['a.sh'], { premortem: [
+      { ...finding('warning', 'in scope warn'), priorItem: '1.1' },
+      finding('warning', 'stray warn'),
+    ] })).raw
+    const got = read('a convergence round', JSON.stringify({ ...task, result: converge }))
+    if (got.status !== 0 || !lines(got).includes('out of scope premortem [warning, read] stray warn')) fail(`panel-read a convergence round: exit ${got.status}, stdout ${JSON.stringify(got.stdout)}, want the out of scope line with the lens and the title`)
+    if (!lines(got).includes('premortem: raised 2, survived 1, refuted 0, nits 0, out of scope 1')) fail(`panel-read a convergence round: no count line with out of scope 1: ${JSON.stringify(got.stdout)}`)
+  } catch (error) {
+    fail(`panel-read: threw ${error.message}`)
+  } finally {
+    require('fs').rmSync(dir, { recursive: true, force: true })
   }
   if (failures) { console.log(`${failures} failure(s)`); process.exit(1) }
   console.log('review-panel.test.sh: all cases pass')

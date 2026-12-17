@@ -135,6 +135,14 @@
 "track.fx.compressor.reduction" = "Reducción";
 "track.fx.help.compressor.on" = "Compresor activado";
 "track.fx.help.compressor.bypassed" = "Compresor omitido";
+"track.fx.deess.title" = "De-esser";
+"track.fx.deess.amount" = "Cantidad";
+"track.fx.deess.amount.label" = "Cantidad (de-esser)";
+"track.fx.deess.frequency" = "Frecuencia";
+"track.fx.deess.frequency.label" = "Frecuencia (de-esser)";
+"track.fx.deess.reduction.label" = "Reducción (de-esser)";
+"track.fx.help.deess.on" = "De-esser activado";
+"track.fx.help.deess.bypassed" = "De-esser omitido";
 "match.result" = "%1$d pistas igualadas, de un corte de %3$@ a un realce de %2$@.";
 "match.result.one" = "1 pista igualada, de un corte de %2$@ a un realce de %1$@.";
 "error.silences.read" = "No se pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a buscar.";
@@ -316,10 +324,6 @@
 "sheet.repair.declip.note" = "Encuentra picos planos y hace que el clip suene más bajo. Usa Nivelar automáticamente después.";
 "sheet.repair.rumble" = "Reducir retumbo";
 "sheet.repair.rumble.note" = "Corta los sonidos graves, como golpes y viento.";
-"sheet.repair.deess" = "Suavizar sonidos \U00ABs\U00BB";
-"sheet.repair.amount" = "Cantidad";
-"sheet.repair.more" = "Más";
-"sheet.repair.frequency" = "Frecuencia";
 "sheet.repair.cutoff" = "Corte";
 "sheet.repair.none" = "Activa al menos una reparación.";
 "sheet.repair.apply" = "Reparar";

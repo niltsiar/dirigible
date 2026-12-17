@@ -135,6 +135,14 @@
 "track.fx.compressor.reduction" = "Réduction";
 "track.fx.help.compressor.on" = "Compresseur activé";
 "track.fx.help.compressor.bypassed" = "Compresseur contourné";
+"track.fx.deess.title" = "De-esser";
+"track.fx.deess.amount" = "Quantité";
+"track.fx.deess.amount.label" = "Quantité (de-esser)";
+"track.fx.deess.frequency" = "Fréquence";
+"track.fx.deess.frequency.label" = "Fréquence (de-esser)";
+"track.fx.deess.reduction.label" = "Réduction (de-esser)";
+"track.fx.help.deess.on" = "De-esser activé";
+"track.fx.help.deess.bypassed" = "De-esser contourné";
 "match.result" = "%1$d pistes mises en correspondance, d\U2019une atténuation de %3$@ à une accentuation de %2$@.";
 "match.result.one" = "1 piste mise en correspondance, d\U2019une atténuation de %2$@ à une accentuation de %1$@.";
 "error.silences.read" = "Un fichier audio n\U2019a pas pu être lu (erreur %lld). Vérifiez le disque et recommencez la recherche.";
@@ -316,10 +324,6 @@
 "sheet.repair.declip.note" = "Trouve les pics aplatis et rend le clip plus faible. Utilisez ensuite Nivellement automatique.";
 "sheet.repair.rumble" = "Réduire les grondements";
 "sheet.repair.rumble.note" = "Coupe les sons graves, comme les chocs et le vent.";
-"sheet.repair.deess" = "Adoucir les sons \U00AB\U00A0s\U00A0\U00BB";
-"sheet.repair.amount" = "Quantité";
-"sheet.repair.more" = "Plus";
-"sheet.repair.frequency" = "Fréquence";
 "sheet.repair.cutoff" = "Coupure";
 "sheet.repair.none" = "Activez au moins une réparation.";
 "sheet.repair.apply" = "Réparer";

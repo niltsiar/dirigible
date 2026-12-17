@@ -124,14 +124,15 @@ import Testing
         await model.close()
     }
 
-    /// ui-audit G8: a slider with a step of 1 over the 14000 hertz of the de-ess frequency draws
-    /// 14000 tick marks, which merge into one black bar. No slider of the sheet draws a tick mark.
+    /// ui-audit G8: a slider with a step of 1 over a wide range draws one tick mark for each value,
+    /// and the marks merge into one black bar. No slider of the sheet draws a tick mark. The sheet has
+    /// the rumble cutoff only (record 0086).
     @Test func noSliderDrawsTickMarks() async throws {
         let (model, studio) = try await open()
         model.timeline.selection = set("c1")
         model.run(.repairSound)
         var draft = try #require(model.repairDraft)
-        (draft.rumble, draft.deess, draft.showsMore) = (true, true, true)
+        draft.rumble = true
         let host = NSHostingView(rootView: RepairSheet(model: model, studio: studio, draft: draft))
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless], backing: .buffered,
@@ -145,23 +146,22 @@ import Testing
         }
         await until("the sheet has its sliders") {
             host.layoutSubtreeIfNeeded()
-            return sliders(host).count == 3
+            return sliders(host).count == 1
         }
-        #expect(sliders(host).map(\.numberOfTickMarks) == [0, 0, 0])
+        #expect(sliders(host).map(\.numberOfTickMarks) == [0])
         window.close()
         await model.close()
     }
 
-    /// ui-audit A8: each of the three sliders has a visible label on its line, left of it, and the
-    /// three labels start at one edge, so they sit in one column. Fail: a slider with only a
-    /// VoiceOver label. The check reads the drawn pixels, because a hosted SwiftUI sheet gives
+    /// ui-audit A8: each slider has a visible label on its line, left of it, and the labels start at
+    /// one edge, so they sit in one column. Fail: a slider with only a VoiceOver label. The check reads the drawn pixels, because a hosted SwiftUI sheet gives
     /// no accessibility tree to a test.
     @Test func eachSliderHasAVisibleLabelInOneColumn() async throws {
         let (model, studio) = try await open()
         model.timeline.selection = set("c1")
         model.run(.repairSound)
         var draft = try #require(model.repairDraft)
-        (draft.rumble, draft.deess, draft.showsMore) = (true, true, true)
+        draft.rumble = true
         let host = NSHostingView(rootView: RepairSheet(model: model, studio: studio, draft: draft))
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless], backing: .buffered,
@@ -175,7 +175,7 @@ import Testing
         }
         await until("the sheet has its sliders") {
             host.layoutSubtreeIfNeeded()
-            return sliders(host).count == 3
+            return sliders(host).count == 1
         }
         drawNow(window)
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -190,7 +190,7 @@ import Testing
             return gap + abs(color.blueComponent - background.blueComponent) > 0.6
         }
         let all = sliders(host)
-        try #require(all.count == 3, "the three sliders")
+        try #require(all.count == 1, "the cutoff slider")
         let edges: [Int] = try all.map { slider in
             let rect = slider.convert(slider.bounds, to: host)
             let top = host.isFlipped ? rect.minY : host.bounds.height - rect.maxY

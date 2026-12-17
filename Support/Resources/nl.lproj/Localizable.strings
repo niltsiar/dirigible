@@ -135,6 +135,14 @@
 "track.fx.compressor.reduction" = "Reductie";
 "track.fx.help.compressor.on" = "Compressor aan";
 "track.fx.help.compressor.bypassed" = "Compressor omzeild";
+"track.fx.deess.title" = "De-esser";
+"track.fx.deess.amount" = "Hoeveelheid";
+"track.fx.deess.amount.label" = "Hoeveelheid (de-esser)";
+"track.fx.deess.frequency" = "Frequentie";
+"track.fx.deess.frequency.label" = "Frequentie (de-esser)";
+"track.fx.deess.reduction.label" = "Reductie (de-esser)";
+"track.fx.help.deess.on" = "De-esser aan";
+"track.fx.help.deess.bypassed" = "De-esser omzeild";
 "match.result" = "%1$d sporen afgestemd, van een verzwakking van %3$@ tot een versterking van %2$@.";
 "match.result.one" = "1 spoor afgestemd, van een verzwakking van %2$@ tot een versterking van %1$@.";
 "error.silences.read" = "Een audiobestand kon niet worden gelezen (fout %lld). Controleer de schijf en zoek opnieuw.";
@@ -316,10 +324,6 @@
 "sheet.repair.declip.note" = "Vindt platte pieken en maakt de clip zachter. Voer daarna Automatische niveaus uit.";
 "sheet.repair.rumble" = "Gerommel verminderen";
 "sheet.repair.rumble.note" = "Knipt lage geluiden weg, zoals bonken en wind.";
-"sheet.repair.deess" = "Scherpe 's'-klanken verzachten";
-"sheet.repair.amount" = "Hoeveelheid";
-"sheet.repair.more" = "Meer";
-"sheet.repair.frequency" = "Frequentie";
 "sheet.repair.cutoff" = "Afkappunt";
 "sheet.repair.none" = "Zet minstens één herstelactie aan.";
 "sheet.repair.apply" = "Herstellen";

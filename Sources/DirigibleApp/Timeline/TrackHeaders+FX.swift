@@ -19,9 +19,9 @@ extension TrackHeaders {
     }
 }
 
-/// What the `FX` button of a header row shows (decisions 0083 D7 and 0084 D7). A stage is the match,
-/// the EQ when it is not flat, and the compressor when it is not off: off with no stage, on with a
-/// stage that plays, bypassed with each stage bypassed.
+/// What the `FX` button of a header row shows (decisions 0083 D7, 0084 D7, and 0086). A stage is the
+/// match, the EQ when it is not flat, the de-ess and the compressor when they are not off: off with
+/// no stage, on with a stage that plays, bypassed with each stage bypassed.
 enum FXState: Equatable {
     case off, on, bypassed
 
@@ -29,6 +29,7 @@ enum FXState: Equatable {
         var bypassed: [Bool] = []
         if let match = track.match { bypassed.append(match.isBypassed) }
         if track.eq != .flat { bypassed.append(track.eq.isBypassed) }
+        if track.deess != .off { bypassed.append(track.deess.isBypassed) }
         if track.compressor != .off { bypassed.append(track.compressor.isBypassed) }
         if bypassed.isEmpty {
             self = .off
@@ -46,8 +47,8 @@ enum FXState: Equatable {
         }
     }
 
-    /// The tooltip: a line for the match, a line for the EQ, a line for a compressor that is not off,
-    /// and the Option-click line. With no stage, one line.
+    /// The tooltip: a line for the match, a line for the EQ, a line for a de-ess and one for a
+    /// compressor that is not off, and the Option-click line. With no stage, one line.
     static func help(_ track: Track, text: (L10n) -> String = { $0.text }) -> String {
         guard FXState(track) != .off else { return text(.trackFXHelpNone) }
         var lines: [String] = []
@@ -61,6 +62,9 @@ enum FXState: Equatable {
             eq = track.eq.isBypassed ? .trackFXHelpEQBypassed : .trackFXHelpEQOn
         }
         lines.append(text(eq))
+        if track.deess != .off {
+            lines.append(text(track.deess.isBypassed ? .trackFXHelpDeEssBypassed : .trackFXHelpDeEssOn))
+        }
         if track.compressor != .off {
             lines.append(text(track.compressor.isBypassed ? .trackFXHelpCompressorBypassed : .trackFXHelpCompressorOn))
         }

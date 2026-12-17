@@ -51,7 +51,7 @@ Read `references/reviewer-prompt.md` when the Workflow tool is not available: it
 
 ## Step 4: Synthesize
 
-1. Run `python3 .claude/skills/interrogate/scripts/panel-read.py <output file>` on the Workflow output file. It prints the counts of each lens, each finding with its severity, weight, title, and suggestion, the skeptic reason of a refuted finding, each out-of-scope finding, and `missing:`. Read only this output: never read the file whole. At exit 1, run each missing lens again, as in Step 3. At exit 2 after a failed run, run the panel again. At another exit 2, the script has a defect: log it and stop.
+1. Run `python3 .claude/skills/interrogate/scripts/panel-read.py <output file>` on the Workflow output file. Read only this output: never read the file whole. Route by the exit status. At 1, run each missing lens again, as in Step 3. At 3, read the error of the task notification, fix the args, and run the panel again. At 2, the script has a defect: log it and stop.
 2. Findings from two or more lenses independently are the highest signal.
 3. Merge duplicates and note which lenses raised them.
 4. Note disagreements: one lens that contradicts another is useful context.

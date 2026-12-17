@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import DirigibleAudio
@@ -9,29 +10,45 @@ extension DebleedQualityTests {
     /// Returns the outcome, the count of drift passes, the fit in ms over the run, and the output.
     static func followed(
         _ fixture: BleedFixture
-    ) -> (outcome: BleedDrift.Outcome, found: [Double], milliseconds: Double, output: [Float]) {
+    ) throws -> (outcome: BleedDrift.Outcome, found: [Double], milliseconds: Double, output: [Float]) {
         let (rate, frames) = (BleedFixture.rate, fixture.mic.count)
         let parameters = BleedCanceller.Parameters(sampleRate: rate)
+        let scratch = TestTemp.root.appending(path: "drift-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let (mic, original) = (BleedArraySource(fixture.mic), BleedArraySource(fixture.reference))
         let milliseconds = { (drift: Double) in drift * Double(frames) / Double(rate) * 1000 }
         var found: [Double] = []
-        let outcome = BleedDrift.settle(frames: frames, sampleRate: rate) { fit in
-            let measure = BleedDrift.measure(
-                mic: BleedArraySource(fixture.mic),
-                reference: BleedArraySource(BleedDrift.resample(fixture.reference, sampleRate: rate, drift: fit)),
-                parameters: parameters)
+        let outcome = try BleedDrift.settle(frames: frames, sampleRate: rate) { fit throws(BleedScratchFault) in
+            let measure: BleedDrift.Measure
+            if fit == 0 {
+                measure = try BleedDrift.measure(
+                    mic: mic, reference: original, parameters: parameters, scratch: scratch)
+            } else {
+                let resampled = try BleedDrift.resample(original, sampleRate: rate, drift: fit, scratch: scratch)
+                measure = try BleedDrift.measure(
+                    mic: mic, reference: resampled, parameters: parameters, scratch: scratch)
+            }
             found.append(milliseconds(measure.drift))
             return measure
         }
         guard case .fit(let fit) = outcome else { return (outcome, found, .nan, []) }
-        let reference = BleedDrift.resample(fixture.reference, sampleRate: rate, drift: fit)
+        var reference = fixture.reference
+        if fit != 0 {
+            let resampled = try BleedDrift.resample(original, sampleRate: rate, drift: fit, scratch: scratch)
+            reference.withUnsafeMutableBufferPointer { resampled.read(0..<frames, into: $0) }
+            #expect(resampled.readFault == nil)
+        }
+        let left = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
+        #expect(left.isEmpty, "scratch files after the drift passes: \(left)")
         return (outcome, found, milliseconds(fit), directions(mic: fixture.mic, reference: reference).output)
     }
 
     /// Each drift settles: a pass finds 0.025 ms or less within the cap of 3 passes.
     @Test(arguments: [2.0, 10.0, 40.0])
-    func driftIsFollowed(drift: Double) {
+    func driftIsFollowed(drift: Double) throws {
         let fixture = BleedFixture(drift: drift)
-        let run = Self.followed(fixture)
+        let run = try Self.followed(fixture)
         let settled = run.found.count <= 3 && abs(run.found.last ?? .infinity) <= 0.025
         #expect(settled, "\(drift) ms: found \(run.found) ms")
         #expect(abs(run.milliseconds - drift) <= 0.05, "\(drift) ms: fit \(run.milliseconds) ms")
@@ -39,24 +56,25 @@ extension DebleedQualityTests {
         #expect(erle >= 30, "\(drift) ms: ERLE \(erle) dB")
     }
 
-    @Test func noDriftFindsZero() {
-        let run = Self.followed(Self.linear)
+    @Test func noDriftFindsZero() throws {
+        let run = try Self.followed(Self.linear)
         #expect(run.outcome == .fit(0))
         #expect(run.output == Self.linearBoth, "the output with no drift pass")
     }
 
     /// A 2 s guest burst 23 dB louder moves the fit of a 2 ms drift by 0.01 ms or less.
-    @Test func burstKeepsDriftFit() {
-        let (plain, loud) = (Self.followed(BleedFixture(drift: 2)), Self.followed(BleedFixture(drift: 2, burst: true)))
+    @Test func burstKeepsDriftFit() throws {
+        let plain = try Self.followed(BleedFixture(drift: 2))
+        let loud = try Self.followed(BleedFixture(drift: 2, burst: true))
         let move = abs(plain.milliseconds - loud.milliseconds)
         #expect(move <= 0.01, "fit \(plain.milliseconds) and \(loud.milliseconds) ms")
     }
 
     /// The path changes of C6 with the drift pass on: a head move must not read as drift.
     @Test(arguments: BleedFixture.PathChange.allCases)
-    func pathChangeRecoversWithDriftPass(change: BleedFixture.PathChange) {
+    func pathChangeRecoversWithDriftPass(change: BleedFixture.PathChange) throws {
         let fixture = BleedFixture(change: change)
-        let run = Self.followed(fixture)
+        let run = try Self.followed(fixture)
         let output = run.output.isEmpty ? fixture.mic : run.output
         let (changeSpan, nextSpan) = (fixture.erle(output, in: [120..<140]), fixture.erle(output, in: [160..<180]))
         #expect(changeSpan >= 15, "\(change): fit \(run.milliseconds) ms, ERLE \(changeSpan) dB from the change")

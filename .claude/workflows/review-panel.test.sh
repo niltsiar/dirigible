@@ -376,7 +376,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
       'a result string that is no JSON': [JSON.stringify({ result: 'not json' }), 2, 'panel-read: '],
       'an object with no panel': [JSON.stringify({ summary: 'x', logs: [] }), 2, 'panel-read: '],
       'a result with no panel': [JSON.stringify({ result: { summary: 'x' } }), 2, 'panel-read: '],
-      'a panel of the wrong type': [JSON.stringify({ result: { panel: 'x', missing: [] } }), 2, 'panel-read: '],
+      'a panel of the wrong type': [JSON.stringify({ result: { panel: '', missing: [] } }), 2, 'panel list'],
       'a missing list that is no list': [JSON.stringify({ result: { panel: [], missing: 'premortem' } }), 2, 'missing'],
       'a finding list that is a string': [JSON.stringify({ ...task, result: textField }), 2, 'survived'],
       'a panel entry with no lens': [JSON.stringify({ ...task, result: noLens }), 2, 'panel-read: '],

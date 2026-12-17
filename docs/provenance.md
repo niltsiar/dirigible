@@ -16,6 +16,7 @@
 | whisper.cpp v1.9.5 and ggml, the transcription engine | `Sources/CWhisper` | MIT | `Support/Resources/whisper.cpp-LICENSE.txt` | `Contents/Resources/whisper.cpp-LICENSE.txt` |
 | The YaRN code in ggml | `Sources/CWhisper/ggml/src/ggml-cpu/ops.cpp` | MIT | `Support/Resources/yarn-LICENSE.txt` | `Contents/Resources/yarn-LICENSE.txt` |
 | The Silero VAD v6.2.0 model | `Support/Resources/ggml-silero-v6.2.0.bin` | MIT | `Support/Resources/silero-vad-LICENSE.txt` | `Contents/Resources/silero-vad-LICENSE.txt` |
+| The echo canceller rules of SpeexDSP `libspeexdsp/mdf.c` (the learning rate, the leak estimate, the foreground and background filters, and the start step), ported to Swift | `Sources/DirigibleAudio/DSP/BleedFilter.swift` | BSD-3-Clause | The notice of `mdf.c` at the top of `BleedFilter.swift` | None |
 | The agent skills and one hook | `.claude/skills` and `.claude/hooks/git-guardrails.sh` | MIT | [`.claude/skills/THIRD_PARTY.md`](../.claude/skills/THIRD_PARTY.md) | None |
 | The packages swift-argument-parser and swift-atomics | `Package.swift` | Apache-2.0 with the Runtime Library Exception | None | None |
 

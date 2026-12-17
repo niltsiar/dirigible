@@ -101,6 +101,8 @@ final class BleedFilter {
 
     /// The output of the last block: the mic minus the foreground estimate.
     var output: UnsafeBufferPointer<Float> { UnsafeBufferPointer(start: out, count: n) }
+    /// The foreground estimate of the bleed in the last block.
+    var estimate: UnsafeBufferPointer<Float> { UnsafeBufferPointer(start: foreground, count: n) }
 
     var foregroundWeights: BleedCanceller.Weights {
         BleedCanceller.Weights(

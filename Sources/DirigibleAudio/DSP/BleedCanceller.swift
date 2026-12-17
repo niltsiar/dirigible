@@ -51,13 +51,23 @@ enum BleedCanceller {
     /// Pass 1 and pass 2 (D5). Pass 1 adapts in every block and marks double talk. Pass 2 starts
     /// from the pass 1 weights after 30 s of reference speech, or after half the reference speech
     /// of the run when it has under 60 s, adapts only in reference speech outside the marks and
-    /// their hold, and gives `output` each block of the output in order.
+    /// their hold, and gives `output` the output and the filter estimate of each block in order.
     static func run(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
-        output: (UnsafeBufferPointer<Float>) -> Void
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) {
+        run(
+            mic: mic, reference: reference, parameters: parameters, speech: speechBlocks(reference, parameters),
+            output: output)
+    }
+
+    /// `run` with the reference speech of each block given. Returns the pass 1 marks of each block.
+    @discardableResult
+    static func run(
+        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
+    ) -> [Bool] {
         precondition(mic.frames == reference.frames, "the reference spans the run")
-        let speech = speechBlocks(reference, parameters)
         let blockSeconds = Double(parameters.blockSize) / Double(parameters.sampleRate)
         let warm = min(30, Double(speech.filter { $0 }.count) * blockSeconds / 2)
         var (spoken, snapshotBlock) = (0, max(0, speech.count - 1))
@@ -77,10 +87,11 @@ enum BleedCanceller {
         _ = pass(
             mic: mic, reference: reference, parameters: parameters, start: first.snapshot, adapt: adapt,
             output: output)
+        return first.marks
     }
 
     /// The blocks whose reference mean square is over -40 dBFS.
-    private static func speechBlocks(_ reference: some BleedBlockSource, _ parameters: Parameters) -> [Bool] {
+    static func speechBlocks(_ reference: some BleedBlockSource, _ parameters: Parameters) -> [Bool] {
         let size = parameters.blockSize
         var block = [Float](repeating: 0, count: size)
         return stride(from: 0, to: reference.frames, by: size).map { start in
@@ -98,7 +109,7 @@ enum BleedCanceller {
     static func pass(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
         start: Weights? = nil, adapt: [Bool]? = nil, snapshotBlock: Int? = nil,
-        output: (UnsafeBufferPointer<Float>) -> Void = { _ in }
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void = { _, _ in }
     ) -> (marks: [Bool], snapshot: Weights?) {
         let filter = BleedFilter(parameters: parameters, start: start)
         let size = parameters.blockSize
@@ -118,7 +129,9 @@ enum BleedCanceller {
                             speech: isSpeech(UnsafeBufferPointer(referenceBlock)), adapt: adapt?[block] ?? true))
                 }
             }
-            output(UnsafeBufferPointer(rebasing: filter.output[0..<range.count]))
+            output(
+                UnsafeBufferPointer(rebasing: filter.output[0..<range.count]),
+                UnsafeBufferPointer(rebasing: filter.estimate[0..<range.count]))
             if block == snapshotBlock { snapshot = filter.foregroundWeights }
         }
         return (mark, snapshot)

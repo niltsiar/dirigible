@@ -13,7 +13,7 @@ struct DebleedQualityTests {
         BleedCanceller.run(
             mic: BleedArraySource(fixture.mic), reference: BleedArraySource(fixture.reference),
             parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
-        ) { output.append(contentsOf: $0) }
+        ) { error, _ in output.append(contentsOf: error) }
         return output
     }
 
@@ -30,7 +30,7 @@ struct DebleedQualityTests {
         _ = BleedCanceller.pass(
             mic: BleedArraySource(Self.linear.mic), reference: BleedArraySource(Self.linear.reference),
             parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
-        ) { output.append(contentsOf: $0) }
+        ) { error, _ in output.append(contentsOf: error) }
         let doubleTalk = Self.linear.hostSISDR(output, in: BleedFixture.doubleTalk)
         #expect(Self.linear.erle(output) >= 25, "ERLE \(Self.linear.erle(output)) dB")
         #expect(doubleTalk < 50, "double-talk SI-SDR \(doubleTalk) dB")

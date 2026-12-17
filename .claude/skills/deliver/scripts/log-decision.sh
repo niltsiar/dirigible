@@ -436,7 +436,7 @@ gate_fix_read() {
             }
             # Form 4: a gate-fix head, and the next clause starts with the item list.
             if (fc ~ (lab "( +[0-9]+)? +(fixes( +" V ")?|items? +" V ") *$")) {
-                nc = split(d, clause, /[:;]/)
+                split(d, clause, /[:;]/)
                 c2 = clause[2]; gsub(/\([^)]*\)/, "", c2)
                 if (!negated(c2) && match(c2, /^ *items? +[0-9]/)) {
                     c2 = substr(c2, RLENGTH); r = roundof(fc); names(c2, r)

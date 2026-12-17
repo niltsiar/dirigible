@@ -36,6 +36,9 @@ struct DeEssDetector {
     /// owner allocates it off the IO thread, for the largest box of its rates, and deallocates it.
     struct Scratch {
         let boxLimit: Int
+        /// The most frames of one block that the power rings hold after the box: at most `blockLimit`.
+        /// A run goes in blocks of at most this size.
+        let frameLimit: Int
         /// s1 and s2 of the two high-passes and of the two low-passes, for the left channel from
         /// index 0 and for the right channel from index 8.
         let split: UnsafeMutablePointer<Double>
@@ -64,7 +67,7 @@ struct DeEssDetector {
             let box = sampleRate / 100
             typealias Memory = CompressorDetector.Scratch
             return Scratch(
-                boxLimit: box, split: Memory.zeros(16, Double.self),
+                boxLimit: box, frameLimit: blockLimit, split: Memory.zeros(16, Double.self),
                 fullPowers: Memory.zeros(box + blockLimit, Int64.self),
                 highPowers: Memory.zeros(box + blockLimit, Int64.self), fullSums: Memory.zeros(blockLimit, Int64.self),
                 highSums: Memory.zeros(blockLimit, Int64.self), lows: Memory.zeros(2 * blockLimit, Float.self),
@@ -97,6 +100,7 @@ struct DeEssDetector {
 
     init(parameters: Parameters, scratch: Scratch, phase: Int = 0) {
         precondition(parameters.box <= scratch.boxLimit, "The scratch holds the box of the parameters")
+        precondition((1...Self.blockLimit).contains(scratch.frameLimit), "The scratch holds a block")
         self.parameters = parameters
         self.scratch = scratch
         state = State(phase: 0)
@@ -123,7 +127,8 @@ struct DeEssDetector {
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each
     /// frame and the output in place of the input; with none (the frames before a piece), only
     /// carries the state. Then each split state value that is not finite or is under
-    /// `ListenEQ.flushLimit` becomes 0. Returns the largest e in dB of the grid frames of the run.
+    /// `ListenEQ.flushLimit` becomes 0. A run of more than `scratch.frameLimit` frames goes in blocks of
+    /// that size, so it never writes past a power ring. Returns the largest e in dB of the grid frames of the run.
     @discardableResult
     mutating func run(
         _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, count: Int,
@@ -131,7 +136,7 @@ struct DeEssDetector {
     ) -> Float {
         var (done, largest): (Int, Float) = (0, 0)
         while done < count {
-            let frames = min(Self.blockLimit, count - done)
+            let frames = min(scratch.frameLimit, count - done)
             largest = max(largest, block(left + done, right + done, count: frames, gains: gains.map { $0 + done }))
             done += frames
         }

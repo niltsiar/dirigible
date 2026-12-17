@@ -23,6 +23,9 @@ extension DebleedQualityTests {
         return (output, forward, backward)
     }
 
+    /// A 28 s run of one pair with 15.6 s of reference speech, double talk from 18 s.
+    static let shortPair = linear.excerpt(62..<90)
+
     @Test(arguments: BleedFixture.PathChange.allCases)
     func pathChangeRecovers(change: BleedFixture.PathChange) {
         let fixture = BleedFixture(change: change)
@@ -103,13 +106,29 @@ extension DebleedQualityTests {
         }
     }
 
-    /// A 28 s run of one pair with 15.6 s of reference speech: pass 2 starts after half of it.
+    /// A run with under 60 s of reference speech runs the forward direction only, and its pass 2
+    /// starts after half of the reference speech.
     @Test func shortPairMeetsShortBar() {
-        let pair = Self.linear.excerpt(62..<90)
+        let pair = Self.shortPair
         let output = Self.directions(mic: pair.mic, reference: pair.reference).output
         let erle = pair.erle(output, in: [0..<18])
         let doubleTalk = pair.hostSISDR(output, in: [18..<28])
         #expect(erle >= 20, "ERLE \(erle) dB")
-        #expect(doubleTalk >= 30, "double-talk SI-SDR \(doubleTalk) dB")
+        #expect(doubleTalk >= 45, "double-talk SI-SDR \(doubleTalk) dB")
+    }
+
+    /// In reversed time the double talk of the short pair comes first, and backward pass 1 adapts in it.
+    @Test func shortPairBothDirectionsMissShortBar() {
+        let pair = Self.shortPair
+        let parameters = BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
+        let empty = BleedArrayScratch(error: pair.mic, estimate: [Float](repeating: 0, count: pair.mic.count))
+        var (forward, backward, output) = (empty, empty, [Float]())
+        let reference = BleedArraySource(pair.reference)
+        BleedCanceller.bothDirections(
+            mic: BleedArraySource(pair.mic), reference: reference, parameters: parameters,
+            speech: BleedCanceller.speechBlocks(reference, parameters), forward: &forward, backward: &backward
+        ) { output.append(contentsOf: $0) }
+        let doubleTalk = pair.hostSISDR(output, in: [18..<28])
+        #expect(doubleTalk < 45, "double-talk SI-SDR \(doubleTalk) dB")
     }
 }

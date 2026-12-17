@@ -5,6 +5,7 @@
 - Accepted: 2026-12-13, after the plan gates (2 rounds) of run `2026-12-12-track-eq`.
 - Feature: F36 (landing 1, the EQ; the one-dial compressor is landing 2, see 0084).
 - Amended: 2026-12-15, run `2026-12-14-track-compressor` (F36 landing 2, see 0084 D3). A track with a compressor plays it after the EQ kernel, and its track gain, envelope, and ride after the compressor. D3 has the order.
+- Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md) D4). D3: the chain order is match, gate, EQ, de-ess, compressor. A track with a de-ess takes the post order of the compressed chain: the clip gain and the fades before the stage, and the fade weights, the layer factors, the track gain, the envelope, the duck, and the pan after it.
 - Amends: 0074 (D1 and D2: the match stage becomes the track stage, which runs the match and then the EQ; D7 and D8: chain order and the `FX` button), 0044 (the monitor plays the EQ sections; the flush proof; a change of the stages that play dips through the dry input), 0024 (the version table: version 23 with a track EQ), 0072 (State: an archived session writes the larger of 22 and the version of its features), 0064 D2 (the chain order), 0002 (Folders: the EQ design in `DSP/`), 0011 (CLI parity: `track eq`).
 
 ## Context

@@ -111,7 +111,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F97 | Clip audio type (voice, music, call) that sets the defaults | Adobe Audition; user 2026-10-14 | Later | R10 |
 | F98 | Reduce rumble (a high-pass filter) | Adobe Audition; user 2026-10-14 | done, Release 4 run 29 | R8 |
 | F99 | Repair clipped peaks (de-clip) | Adobe Audition; user 2026-10-14 | done, Release 4 run 29 | R8 |
-| F100 | Soften harsh "s" sounds (de-ess) | soundcraft; user 2026-10-14 | done, Release 4 run 29 | R8 |
+| F100 | Soften harsh "s" sounds (de-ess) | soundcraft; user 2026-10-14 | done, Release 4 run 29 (since Release 9 run 4, F175 plays the de-ess live and no new de-ess render is made; the render stays only for a stored de-ess level) | R8 |
 | F101 | Fit a music bed to a duration | Adobe Audition; user 2026-10-14 | Later | R7 |
 | F102 | Agent tools on files outside the session folder (MCP roots) | soundcraft; user 2026-10-14 | Later | R16 |
 | F103 | Match the loudness of files outside a session | Adobe Audition | Later | R9 |
@@ -186,4 +186,4 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F172 | Duck Selection: one key (Shift-D) lowers the selected range by the duck depth | Hindenburg PRO | done, Release 7 run 10 | R7 |
 | F173 | The record monitor follows the track fader, mute, and solo, also during a take | Logic Pro | done, Release 7 run 12 | R3 |
 | F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |
-| F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | Release 9 | R8 |
+| F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | done, Release 9 run 4 (a De-ess section in the FX popover with Amount, Reduction, and Frequency, after the EQ and before the compressor, in playback, export, and the record monitor; `dirigible track deess` and the tool `track_deess`; Repair Sound has no de-ess row) | R8 |

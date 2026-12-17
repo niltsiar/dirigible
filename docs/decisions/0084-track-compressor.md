@@ -7,6 +7,7 @@
 - Used by: F104 (the noise gate of Release 9 reuses this detector).
 - Amends: 0083 (D3: the chain order; the track gain moves after the compressor), 0074 (D1 and D2: the track stage runs the match, the EQ, and then the compressor), 0044 (the monitor runs the compressor after the EQ slots and before the gain), 0064 D2 (the chain order: the compressor after the EQ), 0024 (the version table: version 24 with a track compressor), 0002 (Folders: the detector in `DSP/`), 0011 (CLI parity: `track compressor`), 0060 and 0035 (for a compressed track, the envelope and the ride apply after the compressor).
 - Amended: 2026-12-16, run `2026-12-15-track-pan` (F150, see 0085 D3). The pan factor of each channel multiplies after the compressor, with the track gain. The detector reads the track before the pan.
+- Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md) D4 and D5). D3: the stage order is match, gate, EQ, de-ess, compressor. The de-ess detector and the compressor detector both read the EQ output, so the compressor hears the track before the de-ess, and the lead of a chain is the larger of M_d and M + G. A chain with a de-ess takes the post order of the compressed chain even with no compressor. D8: the stage gives the largest de-ess cut of the piece frames next to the largest reduction; `Studio.deessReductions` and the second meter word of a listen entry carry it.
 
 ## Context
 

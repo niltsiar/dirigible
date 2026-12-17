@@ -269,11 +269,13 @@ struct MixReaderMatchBenchmark {
             ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
             ("4x crossfade", 4, true, 35.0),
         ]
-        for (label, session) in [("match, EQ, de-ess, and compressor ", chained), ("de-ess ", deessOnly)] {
+        for (label, session, isChain) in [
+            ("match, EQ, de-ess, and compressor ", chained, true), ("de-ess ", deessOnly, false),
+        ] {
             try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
                 MixReaderDeEssTests.with(
-                    try MixReaderDeEssTests.deess(2_000, 40 - $0 % 39), compressor: loudest, eq: eq, session,
-                    tracks: ["t0"])
+                    try MixReaderDeEssTests.deess(2_000, 40 - $0 % 39), compressor: isChain ? loudest : nil,
+                    eq: isChain ? eq : nil, session, tracks: ["t0"])
             }
         }
         let chunk = rate / 10

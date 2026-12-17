@@ -6,7 +6,7 @@ extension L10n {
     /// "10 dB": the readout and the VoiceOver value of the Amount slider.
     static func deessAmount(_ decibels: Int, locale: Locale = .current, text: (L10n) -> String = { $0.text }) -> String
     {
-        "\(decibels.formatted(.number.locale(locale))) \(text(.inspectorDecibels))"
+        String(format: text(.trackVolumeValue), decibels.formatted(.number.locale(locale)))
     }
 
     /// "6,000 Hz": the readout and the VoiceOver value of the Frequency slider.

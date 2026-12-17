@@ -581,8 +581,7 @@ if [[ $mode == stdin || -n "$base" ]]; then review="$(review_line)"; fi
 # The newest pass stamp S of this base, and the partial stamp line that run-checks.sh appends
 # after a check whose only red targets were tests: '<P> <base commit> failed fast:<names>
 # slow:<names>'. This script is its only reader. It takes the last line of this base whose P is
-# HEAD or an ancestor of HEAD, and descends from S and is not S (or with no S). CHECK_STAMP=ignore
-# still reads S, only to drop a partial line that S superseded.
+# HEAD or an ancestor of HEAD, and descends from S and is not S (or with no S).
 pass="" partial=""
 if [[ -n "$base" ]]; then
     stamp="$("$(dirname "$0")/check-stamp.sh" read "$base")" && pass="${stamp%% *}"

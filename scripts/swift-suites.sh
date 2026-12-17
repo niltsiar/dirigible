@@ -48,7 +48,6 @@ FNR == 1 { cur = ""; held = "" }
         t = bare(substr($0, index($0, "@Test") + 5))
         if (gated != "skip" || t !~ /^[ \t]*\(/) suite[cur] = 1
         else {
-            sub(/^[ \t]*/, "", t)
             depth = 0; buf = ""
             if (!scan(t)) held = cur
             else if (buf !~ /\.(enabled|disabled)[ \t]*[({]/) suite[cur] = 1

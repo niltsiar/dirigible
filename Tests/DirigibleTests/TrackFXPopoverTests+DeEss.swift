@@ -1,5 +1,7 @@
+import AppKit
 import DirigibleCore
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -187,6 +189,32 @@ extension TrackFXPopoverTests {
 
         #expect(FXState(track, sampleRate: 22_050) == .bypassed && FXState(track, sampleRate: 48_000) == .on)
         #expect(help == "EQ off\nDe-ess inactive\nOption-click to bypass or restore all effects.")
+    }
+
+    /// The over-limit note under the meter adds its own wrapped height and one grid row space (4 pt)
+    /// to the popover, and no more: a gap around the note pushed the Details and the Compressor out
+    /// of the popover on screen. Near input: the same de-ess at 9,922 Hz plays and shows no note.
+    @Test func theOverLimitNoteAddsOnlyItsOwnHeight() async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, sampleRate: 22_050)
+        let (model, studio) = try await timelineModel(package, app: app)
+        func height(hertz: Int) throws -> Double {
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                try session.setDeEss(["t1": cut(20, hertz: hertz)])
+            }
+            return NSHostingView(rootView: TrackFXPopover(model: model, track: "t1")).fittingSize.height
+        }
+        // 320 pt of popover width less the 12 pt padding on each side.
+        let note = NSHostingView(
+            rootView: Text(L10n.trackDeEssOverLimit.key).font(.caption)
+                .fixedSize(horizontal: false, vertical: true).frame(width: 296)
+        ).fittingSize.height
+
+        let (inactive, playing) = (try height(hertz: 12_000), try height(hertz: 9_922))
+
+        #expect(
+            abs(inactive - playing - (note + 4)) <= 1, "inactive \(inactive) pt, playing \(playing) pt, note \(note) pt"
+        )
+        await model.close()
     }
 
     /// The power switch of an inactive de-ess, bypassed or not, moves its frequency under the top of

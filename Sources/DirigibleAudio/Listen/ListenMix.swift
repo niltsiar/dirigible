@@ -158,12 +158,13 @@ struct ListenMix {
         let (levels, gains) = (Memory.zeros(grid, Float.self), Memory.zeros(grid, Float.self))
         let (work, result) = (Memory.zeros(grid, Float.self), Memory.zeros(grid, Float.self))
         let picked = Memory.zeros(grid, Int32.self)
-        let ring = box + ListenEQ.chunkLimit
+        let (frames, ring) = (ListenEQ.chunkLimit, box + ListenEQ.chunkLimit)
         let scratches = UnsafeMutablePointer<Scratch>.allocate(capacity: capacity)
         for index in 0..<capacity {
             (scratches + index).initialize(
                 to: Scratch(
-                    boxLimit: box, split: Memory.zeros(16, Double.self), fullPowers: Memory.zeros(ring, Int64.self),
+                    boxLimit: box, frameLimit: frames, split: Memory.zeros(16, Double.self),
+                    fullPowers: Memory.zeros(ring, Int64.self),
                     highPowers: Memory.zeros(ring, Int64.self), fullSums: fullSums, highSums: highSums, lows: lows,
                     highs: highs, firsts: firsts, levels: levels, gains: gains, picked: picked, work: work,
                     result: result))

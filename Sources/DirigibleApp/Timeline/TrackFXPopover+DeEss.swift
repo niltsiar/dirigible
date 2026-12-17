@@ -19,6 +19,12 @@ struct DeEssSection: View {
 
     private var top: Int? { DeEss.hertzTop(sampleRate: sampleRate) }
 
+    /// The top of the Frequency slider: the top of the stage when it is over the lowest frequency,
+    /// else none. A slider of one value has nothing to move, so the Details are not shown.
+    static func frequencyTop(sampleRate: Int) -> Int? {
+        DeEss.hertzTop(sampleRate: sampleRate).flatMap { $0 > DeEss.hertzRange.lowerBound ? $0 : nil }
+    }
+
     /// The value that the sliders show: the drag value, else the stored value, also over the top of
     /// the slider, else the start value of the power switch.
     private var shown: DeEss {
@@ -52,18 +58,20 @@ struct DeEssSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .gridCellColumns(3).gridCellUnsizedAxes(.horizontal)
                 }
-                DisclosureGroup(isExpanded: $details) {
-                } label: {
-                    Text(L10n.episodeDetails.key)
-                }
-                .gridCellColumns(3)
-                if details, let top {
-                    GridRow {
-                        Text(L10n.trackDeEssFrequency.key)
-                        slider(
-                            frequency, in: Double(DeEss.hertzRange.lowerBound)...Double(top),
-                            label: .trackDeEssFrequencyLabel, value: L10n.deessFrequency(shown.hertz))
-                        readout(L10n.deessFrequency(shown.hertz))
+                if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
+                    DisclosureGroup(isExpanded: $details) {
+                    } label: {
+                        Text(L10n.episodeDetails.key)
+                    }
+                    .gridCellColumns(3)
+                    if details {
+                        GridRow {
+                            Text(L10n.trackDeEssFrequency.key)
+                            slider(
+                                frequency, in: Double(DeEss.hertzRange.lowerBound)...Double(sliderTop),
+                                label: .trackDeEssFrequencyLabel, value: L10n.deessFrequency(shown.hertz))
+                            readout(L10n.deessFrequency(shown.hertz))
+                        }
                     }
                 }
             }

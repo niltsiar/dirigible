@@ -249,19 +249,22 @@ is 'C1 g: exit' "$rc" 0
 has 'C1 g: file from the top' "$out" 'cat f.txt: w'
 clean 'C1 g'
 
-# C1 (h): the sweep removes the folder of a dead call and a folder with no pid file over 60 min, and
-# keeps a new one. Near input: the folder of a call that got a KILL stays while its group lives.
+# C1 (h): the sweep removes the folder of a dead call and a folder over 60 min with no pid file or an
+# empty one, and keeps a new one. Near input: a young folder with an empty pid file (a call that
+# writes its pid file now) stays, and so does the folder of a call that got a KILL while its group lives.
 t="$tmp/t-h"
-mkdir -p "$t/dirigible-at-commit/dead" "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/new"
+mkdir -p "$t/dirigible-at-commit/dead" "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/new" "$t/dirigible-at-commit/young" "$t/dirigible-at-commit/oldempty"
+: > "$t/dirigible-at-commit/young/pid"
+: > "$t/dirigible-at-commit/oldempty/pid"
 git worktree add -q --detach "$t/dirigible-at-commit/dead/tree" "$A"
 sh -c 'exit 0' &
 dpid=$!
 wait "$dpid"
 printf '%s\nThu Jan  1 00:00:00 1970\n%s\n' "$dpid" "$dpid" > "$t/dirigible-at-commit/dead/pid"
-touch -t 202001010000 "$t/dirigible-at-commit/old"
+touch -t 202001010000 "$t/dirigible-at-commit/old" "$t/dirigible-at-commit/oldempty"
 ac "$A" -- hooks t.test.sh
 is 'C1 h: exit' "$rc" 0
-is 'C1 h: folders after the sweep' "$(folders "$t")" 'new'
+is 'C1 h: folders after the sweep (a young folder with an empty pid file stays)' "$(folders "$t")" $'new\nyoung'
 is 'C1 h: the stale tree' "$(wt_count)" 1
 t="$tmp/t-h2"
 mkdir -p "$t"

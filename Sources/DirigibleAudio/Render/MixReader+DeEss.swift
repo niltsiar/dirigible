@@ -34,6 +34,14 @@ extension TrackStage {
         var largest = Float(0)
         while done < lead + count {
             let frames = min(block, lead + count - done)
+            // With no 0 input in the block, each frame is its own last sounding frame.
+            guard Self.containsZero(left + done, count: frames) || Self.containsZero(right + done, count: frames)
+            else {
+                largest = max(largest, detector.run(left + done, right + done, count: frames, gains: deessGains))
+                done += frames
+                (lastLeft, lastRight) = (done - 1, done - 1)
+                continue
+            }
             deessInput.update(from: left + done, count: frames)
             (deessInput + block).update(from: right + done, count: frames)
             largest = max(largest, detector.run(left + done, right + done, count: frames, gains: deessGains))
@@ -47,5 +55,12 @@ extension TrackStage {
             done += frames
         }
         return largest
+    }
+
+    /// True when one of the `count` samples is 0 or -0: the smallest magnitude bits are 0.
+    private static func containsZero(_ samples: UnsafePointer<Float>, count: Int) -> Bool {
+        var smallest = UInt32.max
+        for index in 0..<count { smallest = min(smallest, samples[index].bitPattern & 0x7fff_ffff) }
+        return smallest == 0
     }
 }

@@ -49,24 +49,36 @@ extension BleedCanceller.Parameters {
 }
 
 extension BleedCanceller {
-    /// Both directions and the block choice (D5). A run with under 60 s of reference speech runs
-    /// the forward direction only. Else pass 1 and pass 2 also run on the reversed pair: the
-    /// reversed mic is delayed by the filter span, so the backward filter models the same causal
-    /// lags. Each direction writes its output and its estimate to its scratch. For each block, the
-    /// output takes the direction with less error energy, summed over the blocks of a 1 s window
-    /// that are outside the hold of a block that both directions mark; a window with no such block
-    /// takes the forward output. A switch fades over one block, centered on the block edge.
+    /// The canceller of D5. A run with under 60 s of reference speech runs the forward direction
+    /// only: in reversed time its double talk can come before pass 2 starts. Else both directions
+    /// run with the block choice.
     static func cancel(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
         forward: inout some BleedScratch, backward: inout some BleedScratch,
         output: (UnsafeBufferPointer<Float>) -> Void
     ) {
         let speech = speechBlocks(reference, parameters)
-        let (size, partitions, blocks) = (parameters.blockSize, parameters.partitions, speech.count)
-        guard Double(speech.filter { $0 }.count * size) >= 60 * Double(parameters.sampleRate) else {
+        guard Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(parameters.sampleRate) else {
             run(mic: mic, reference: reference, parameters: parameters, speech: speech) { error, _ in output(error) }
             return
         }
+        bothDirections(
+            mic: mic, reference: reference, parameters: parameters, speech: speech, forward: &forward,
+            backward: &backward, output: output)
+    }
+
+    /// Both directions and the block choice. Pass 1 and pass 2 also run on the reversed pair: the
+    /// reversed mic is delayed by the filter span, so the backward filter models the same causal
+    /// lags. Each direction writes its output and its estimate to its scratch. For each block, the
+    /// output takes the direction with less error energy, summed over the blocks of a 1 s window
+    /// that are outside the hold of a block that both directions mark; a window with no such block
+    /// takes the forward output. A switch fades over one block, centered on the block edge.
+    static func bothDirections(
+        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
+        forward: inout some BleedScratch, backward: inout some BleedScratch,
+        output: (UnsafeBufferPointer<Float>) -> Void
+    ) {
+        let (size, partitions, blocks) = (parameters.blockSize, parameters.partitions, speech.count)
         var energy = (forward: [Float](repeating: 0, count: blocks), backward: [Float](repeating: 0, count: blocks))
         var block = 0
         let forwardMarks = run(mic: mic, reference: reference, parameters: parameters, speech: speech) {

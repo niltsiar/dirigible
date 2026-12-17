@@ -54,8 +54,8 @@
 # the full suite runs only in the push check. A local git run with FILTER whose targets have no
 # test-filter prints the three lines and exits 1: it would run no test. A local git run (SINCE too)
 # prints a fourth line `filter: <names>` when a changed Sources/ Swift path has tests: the suites that
-# the test files of its stem declare or extend, with no suite whose tests all have the slow gate
-# (default_filter; the gate forms are in swift-suites.sh). The refusal with no FILTER names
+# the test files of its stem declare or extend, with no suite whose tests each have a gate of any
+# kind (default_filter; the gate forms are in swift-suites.sh). The refusal with no FILTER names
 # them. A FILTER covers a name when one FILTER name is a substring of it; a FILTER that leaves out a
 # name exits 3 with the full FILTER in the reason, so with-lock.sh exits before the build lock.
 # With no changed path, FILTER gives the target test-filter and one stderr note. The mode --paths
@@ -477,7 +477,7 @@ classify "$paths"
 # The stem is the file name with no .swift and no +<part>. The prefix is the longest run of whole
 # CamelCase words at the start of the stem that starts the stem of a Swift file under Tests/. The
 # names are the suites that those test files declare or extend (the parser of swift-suites.sh, with
-# no suite whose tests all have the slow gate), less each name that a test target name (a folder
+# no suite whose tests each have a gate of any kind), less each name that a test target name (a folder
 # under Tests/) holds: swift test --filter matches <target>.<suite>/<test>, so such a name runs the
 # whole target. A name that holds a name of skip_suites drops too: test-filter.sh skips its tests.
 default_filter() {
@@ -503,7 +503,7 @@ default_filter() {
         types+="$(awk "$decl_awk $file_awk" "${files[@]}" | sed 's/^[DE] //')"$'\n'
     done <<<"$kept"
     [[ -n "${types//$'\n'/}" ]] || return 0
-    suites="$(find Tests -type f -name '*.swift' -exec awk -v slow=skip "$decl_awk $suite_awk" {} + | sort -u)"
+    suites="$(find Tests -type f -name '*.swift' -exec awk -v gated=skip "$decl_awk $suite_awk" {} + | sort -u)"
     while IFS= read -r t; do
         [[ -n $t ]] && grep -qxF -- "$t" <<<"$suites" || continue
         for d in $skip_suites; do
@@ -621,8 +621,8 @@ done
 
 # reader_scan <paths>: the Swift tests that read a changed file of another class (docs/guide.md,
 # scripts/version.sh); the header has the match rule. One pass over Tests/ (grep, then awk) finds
-# the files. The suites of a file come from swift-suites.sh (the types with a @Test in it, slow-gated
-# tests left out), so a file that extends AppBundleTests is a reader of that suite whatever its name.
+# the files. The suites of a file come from swift-suites.sh (the types with a @Test in it, gated
+# tests of any kind left out), so a file that extends AppBundleTests is a reader of that suite whatever its name.
 # It sets reader_names (the suites, joined with commas) and reader_test, reader_app, reader_dmg
 # (yes or no), as the header says.
 reader_scan() {
@@ -651,7 +651,7 @@ reader_scan() {
         END { for (h in hit) print h }' | sort -u)"
     while IFS= read -r f; do
         [[ -n $f ]] || continue
-        s="$(awk -v slow=skip "$decl_awk $suite_awk" "$f" | sort -u)"
+        s="$(awk -v gated=skip "$decl_awk $suite_awk" "$f" | sort -u)"
         if [[ -z $s ]]; then reader_test=yes; continue; fi
         while IFS= read -r p; do
             d=""

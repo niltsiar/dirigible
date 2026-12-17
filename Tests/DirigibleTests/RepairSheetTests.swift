@@ -20,23 +20,23 @@ struct RepairSheetTests {
         return defaults
     }
 
-    /// C13 and council D1: the first open has the three boxes off with the standard values; after a
-    /// Repair press with boxes on, the next open has every box off and the last slider values. Fail:
-    /// a box that starts on, and a slider value that the press forgot.
+    /// C13 and council D1: the first open has the two boxes off with the standard value; after a
+    /// Repair press with boxes on, the next open has every box off and the last slider value. Fail:
+    /// a box that starts on, and a slider value that the press forgot. The press stores no de-ess
+    /// value (record 0086).
     @Test func defaultsAndLastValues() throws {
         let defaults = try defaults()
         let first = draft(defaults: defaults)
-        #expect(!first.declip && !first.rumble && !first.deess, "\(first)")
-        #expect(first.rumbleHertz == 80 && first.deessDecibels == 10 && first.deessHertz == 6_000, "\(first)")
+        #expect(!first.declip && !first.rumble && first.rumbleHertz == 80, "\(first)")
 
         var changed = first
-        (changed.declip, changed.rumble, changed.deess) = (true, true, true)
-        (changed.rumbleHertz, changed.deessDecibels, changed.deessHertz) = (120, 15, 7_000)
+        (changed.declip, changed.rumble, changed.rumbleHertz) = (true, true, 120)
         changed.remember(in: defaults)
 
         let second = draft(defaults: defaults)
-        #expect(!second.declip && !second.rumble && !second.deess, "\(second)")
-        #expect(second.rumbleHertz == 120 && second.deessDecibels == 15 && second.deessHertz == 7_000, "\(second)")
+        #expect(!second.declip && !second.rumble && second.rumbleHertz == 120, "\(second)")
+        let stored = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("repair.") }
+        #expect(stored.sorted() == ["repair.rumbleHz"], "\(stored)")
     }
 
     /// C13: with no box on, Repair is off and the reason is "Turn on at least one repair."; with a
@@ -49,8 +49,8 @@ struct RepairSheetTests {
         draft.declip = true
         #expect(draft.canRepair && draft.reason == nil)
         draft.declip = false
-        draft.deess = true
-        #expect(draft.canRepair && draft.request?.treatment.deess == DeEss.standard)
+        draft.rumble = true
+        #expect(draft.canRepair && draft.request?.treatment.rumble == Rumble.standard)
     }
 
     /// C13: the title names the clip count. Fail: a title with no count.
@@ -61,35 +61,30 @@ struct RepairSheetTests {
         #expect(title(["c1", "c2", "c3"]) == "Repair Sound for 3 Clips")
     }
 
-    /// C13: the rows are in chain order. Fail: rows in the order of the checkboxes of the CLI.
+    /// C13 and C13 of run live-deess: the rows are in chain order, and the sheet has no de-ess row
+    /// (record 0086: the De-ess section of the FX popover plays it live). Fail: rows in the order of
+    /// the checkboxes of the CLI, and a de-ess row.
     @Test func rowsAreInChainOrder() {
-        #expect(RepairDraft.Row.allCases.map(\.kind) == [.declip, .rumble, .deess])
+        #expect(RepairDraft.Row.allCases.map(\.kind) == [.declip, .rumble])
         #expect(RepairDraft.Row.allCases.map(\.kind.rawValue) == RepairDraft.Row.allCases.map(\.kind.rawValue).sorted())
     }
 
-    /// C13: the More group of the de-ess row starts collapsed. Fail: a group that starts open.
-    @Test func moreGroupStartsCollapsed() {
-        #expect(!draft().showsMore)
-    }
-
-    /// C13 and C19: the frequency max is min(16,000, the highest whole Hz under 0.45 x the rate), and
-    /// the start is min(the last or the standard value, the max). Fail: 16,000 Hz at 22,050 Hz,
-    /// floor(0.45 x rate) at 32,000 Hz (14,400 Hz), and a start of 6,000 Hz at 11,025 Hz.
-    @Test func frequencyMaxFollowsTheSessionRate() throws {
-        for (rate, max) in [(22_050, 9_922), (32_000, 14_399), (44_100, 16_000), (48_000, 16_000), (4_445, 2_000)] {
-            #expect(draft(rate: rate).frequencyMax == max, "rate \(rate)")
+    /// C13 and C19: the rumble max is min(300, the highest whole Hz under 0.45 x the rate), and the
+    /// start is min(the last or the standard value, the max). Fail: 300 Hz at 600 Hz, and a row at
+    /// a rate that takes no cutoff.
+    @Test func rumbleMaxFollowsTheSessionRate() throws {
+        for (rate, max) in [(48_000, 300), (667, 300), (666, 299), (600, 269), (45, 20)] {
+            #expect(draft(rate: rate).rumbleMax == max, "rate \(rate)")
         }
-        #expect(draft(rate: 4_444).frequencyMax == nil, "the de-ess row is off at 4,444 Hz")
-        #expect(draft(rate: 11_025).deessHertz == 4_961)
+        #expect(draft(rate: 44).rumbleMax == nil, "the rumble row is off at 44 Hz")
         let defaults = try defaults()
         var last = draft()
-        (last.deess, last.deessHertz) = (true, 12_000)
+        (last.rumble, last.rumbleHertz) = (true, 300)
         last.remember(in: defaults)
-        #expect(draft(rate: 22_050, defaults: defaults).deessHertz == 9_922)
-        #expect(!draft(rate: 4_444, defaults: defaults).deess, "a stored box is off where the row is off")
-        for rate in [22_050, 32_000, 11_025, 4_445] {
+        #expect(draft(rate: 600, defaults: defaults).rumbleHertz == 269)
+        for rate in [600, 666, 45] {
             var edge = draft(rate: rate)
-            (edge.deess, edge.deessHertz) = (true, try #require(edge.frequencyMax))
+            (edge.rumble, edge.rumbleHertz) = (true, try #require(edge.rumbleMax))
             let treatment = try #require(edge.treatment)
             #expect(throws: Never.self, "the render refuses the top at \(rate) Hz") {
                 try RepairSetup.check(treatment, rate: rate)

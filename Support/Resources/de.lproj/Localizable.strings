@@ -135,6 +135,14 @@
 "track.fx.compressor.reduction" = "Reduktion";
 "track.fx.help.compressor.on" = "Kompressor ein";
 "track.fx.help.compressor.bypassed" = "Kompressor umgangen";
+"track.fx.deess.title" = "De-Esser";
+"track.fx.deess.amount" = "Stärke";
+"track.fx.deess.amount.label" = "Stärke (De-Esser)";
+"track.fx.deess.frequency" = "Frequenz";
+"track.fx.deess.frequency.label" = "Frequenz (De-Esser)";
+"track.fx.deess.reduction.label" = "Reduktion (De-Esser)";
+"track.fx.help.deess.on" = "De-Esser ein";
+"track.fx.help.deess.bypassed" = "De-Esser umgangen";
 "match.result" = "%1$d Spuren angeglichen, von einer Absenkung um %3$@ bis zu einer Anhebung um %2$@.";
 "match.result.one" = "1 Spur angeglichen, von einer Absenkung um %2$@ bis zu einer Anhebung um %1$@.";
 "error.silences.read" = "Eine Audiodatei konnte nicht gelesen werden (Fehler %lld). Prüfe die Festplatte und suche erneut.";
@@ -316,10 +324,6 @@
 "sheet.repair.declip.note" = "Findet abgeflachte Spitzen und macht den Clip leiser. Führe danach Auto-Pegel aus.";
 "sheet.repair.rumble" = "Rumpeln reduzieren";
 "sheet.repair.rumble.note" = "Schneidet tiefe Töne ab, etwa Poltern und Wind.";
-"sheet.repair.deess" = "Scharfe \U201ES\U201C-Laute abschwächen";
-"sheet.repair.amount" = "Stärke";
-"sheet.repair.more" = "Mehr";
-"sheet.repair.frequency" = "Frequenz";
 "sheet.repair.cutoff" = "Grenzfrequenz";
 "sheet.repair.none" = "Aktiviere mindestens eine Reparatur.";
 "sheet.repair.apply" = "Reparieren";

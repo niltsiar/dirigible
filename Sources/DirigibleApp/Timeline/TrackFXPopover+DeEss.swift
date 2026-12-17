@@ -1,0 +1,118 @@
+import DirigibleAudio
+import DirigibleCore
+import SwiftUI
+
+/// The De-ess section (decision 0086): the power switch, the Amount slider (the largest cut, 1 to
+/// 40 dB), and the Reduction meter under it. The Details hold the Frequency slider. A take turns the
+/// controls off, and so does a session rate that takes no de-ess frequency.
+struct DeEssSection: View {
+    /// The width of the readout column: the one of the Compressor section, so the readouts of the
+    /// popover make one column.
+    static let readoutWidth = CompressorSection.readoutWidth
+    let model: SessionWindow
+    let track: Track
+    let sampleRate: Int
+    /// The value of a slider drag: the readout follows it before the release edit.
+    @State private var draft: TrackDeEss?
+    @State private var dragging = false
+    @State private var details = false
+
+    private var top: Int? { DeEss.hertzTop(sampleRate: sampleRate) }
+
+    /// The value that the sliders show: the drag value, else the session value, else the standard
+    /// value, with the frequency under the top of its slider.
+    private var shown: DeEss {
+        let value = (draft ?? track.deess).value ?? .standard
+        return DeEss(hertz: min(value.hertz, top ?? value.hertz), decibels: value.decibels) ?? value
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Toggle(isOn: playing) { Text(L10n.trackDeEssTitle.key) }
+                    .toggleStyle(PowerToggleStyle())
+                Text(L10n.trackDeEssTitle.key).font(.headline)
+                Spacer(minLength: 0)
+            }
+            // One grid, so the Frequency row under the Details shares the columns of the face.
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
+                GridRow {
+                    Text(L10n.trackDeEssAmount.key)
+                    slider(
+                        amount, in: Double(DeEss.decibelRange.lowerBound)...Double(DeEss.decibelRange.upperBound),
+                        label: .trackDeEssAmountLabel, value: L10n.deessAmount(shown.decibels))
+                    readout(L10n.deessAmount(shown.decibels))
+                }
+                GridRow {
+                    Text(L10n.trackCompressorReduction.key)
+                    DeEssMeterBar(model: model, track: track.id)
+                    DeEssMeterReadout(model: model, track: track.id)
+                }
+                DisclosureGroup(isExpanded: $details) {
+                } label: {
+                    Text(L10n.episodeDetails.key)
+                }
+                .gridCellColumns(3)
+                if details, let top {
+                    GridRow {
+                        Text(L10n.trackDeEssFrequency.key)
+                        slider(
+                            frequency, in: Double(DeEss.hertzRange.lowerBound)...Double(top),
+                            label: .trackDeEssFrequencyLabel, value: L10n.deessFrequency(shown.hertz))
+                        readout(L10n.deessFrequency(shown.hertz))
+                    }
+                }
+            }
+        }
+        .disabled(!model.canChangeDeEss(track.id) || top == nil)
+    }
+
+    private func slider(_ position: Binding<Double>, in range: ClosedRange<Double>, label: L10n, value: String)
+        -> some View
+    {
+        Slider(value: position, in: range) { editing in
+            dragging = editing
+            if editing { model.endDetailsEdit(track.id) }
+            guard !editing, let draft else { return }
+            self.draft = nil
+            model.commitDeEss(draft, track: track.id)
+        }
+        .controlSize(.small)
+        .accessibilityLabel(Text(label.key))
+        .accessibilityValue(Text(verbatim: value))
+    }
+
+    /// The font of the EQ gain readout, so the readouts make one column.
+    private func readout(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+            .frame(width: Self.readoutWidth, alignment: .trailing)
+            .accessibilityHidden(true)
+    }
+
+    private var amount: Binding<Double> {
+        Binding(get: { Double(shown.decibels) }, set: { move(decibels: Int($0.rounded())) })
+    }
+
+    private var frequency: Binding<Double> {
+        Binding(get: { Double(shown.hertz) }, set: { move(hertz: Int($0.rounded())) })
+    }
+
+    /// A drag plays each step with no edit; a key or VoiceOver step is one edit. The slider has no
+    /// `step`, which draws a tick for each value, so the position is rounded here.
+    private func move(hertz: Int? = nil, decibels: Int? = nil) {
+        guard let top else { return }
+        if !dragging { model.endDetailsEdit(track.id) }
+        let old = draft ?? model.studio?.session.track(track.id)?.deess ?? track.deess
+        guard let new = old.moved(hertz: hertz, decibels: decibels, top: top), new != old else { return }
+        if dragging {
+            draft = new
+            model.previewDeEss(new, track: track.id)
+        } else {
+            model.setDeEss(new, track: track.id)
+        }
+    }
+
+    private var playing: Binding<Bool> {
+        Binding(get: { track.deess.played != nil }, set: { model.setDeEssPower($0, track: track.id) })
+    }
+}

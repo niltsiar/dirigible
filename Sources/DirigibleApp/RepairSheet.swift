@@ -2,24 +2,22 @@ import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
-/// The values of the Repair Sound sheet (decision 0064): the three repairs in chain order, each
-/// with a check box that starts off, and the clips of the selection. The sliders start at the values
-/// of the last Repair press, else at the standard values. The corner sliders stop at the highest whole Hz that
-/// the session rate takes (C19), so a value of the sheet is never refused by the render.
+/// The values of the Repair Sound sheet (decision 0064): the two repairs in chain order, each with
+/// a check box that starts off, and the clips of the selection. The slider starts at the value of
+/// the last Repair press, else at the standard value. The cutoff slider stops at the highest whole
+/// Hz that the session rate takes (C19), so a value of the sheet is never refused by the render.
+/// The de-ess is a live section of the FX popover (decision 0086), not a row of this sheet.
 struct RepairDraft: Equatable {
     static let rumbleHertzKey = "repair.rumbleHz"
-    static let deessDecibelsKey = "repair.deessDb"
-    static let deessHertzKey = "repair.deessHz"
 
     /// The rows of the sheet, in chain order.
     enum Row: CaseIterable {
-        case declip, rumble, deess
+        case declip, rumble
 
         var kind: Effect.Kind {
             switch self {
             case .declip: .declip
             case .rumble: .rumble
-            case .deess: .deess
             }
         }
     }
@@ -30,11 +28,6 @@ struct RepairDraft: Equatable {
     var declip = false
     var rumble = false
     var rumbleHertz: Int
-    var deess = false
-    var deessDecibels: Int
-    var deessHertz: Int
-    /// True when the More group of the de-ess row shows; it starts collapsed.
-    var showsMore = false
     /// The line of the last preview fault, until the next preview starts.
     var previewFault: String?
 
@@ -43,39 +36,20 @@ struct RepairDraft: Equatable {
         rumbleHertz =
             (defaults?.object(forKey: Self.rumbleHertzKey) as? Int).flatMap(Rumble.init(hertz:))?.hertz
             ?? Rumble.standard.hertz
-        deessDecibels =
-            (defaults?.object(forKey: Self.deessDecibelsKey) as? Int)
-            .flatMap { DeEss(hertz: DeEss.standard.hertz, decibels: $0) }?.decibels ?? DeEss.standard.decibels
-        deessHertz = defaults?.object(forKey: Self.deessHertzKey) as? Int ?? DeEss.standard.hertz
         if let top = rumbleMax { rumbleHertz = min(max(rumbleHertz, Rumble.range.lowerBound), top) }
-        if let top = frequencyMax {
-            deessHertz = min(max(deessHertz, DeEss.hertzRange.lowerBound), top)
-        } else {
-            deess = false
-        }
-    }
-
-    /// The highest value of `range` that the session rate takes, or nil when no value fits.
-    private func top(of range: ClosedRange<Int>) -> Int? {
-        let limit = cornerLimit(rate: sampleRate)
-        return limit >= range.lowerBound ? min(range.upperBound, limit) : nil
     }
 
     /// The top of the rumble slider, or nil when the rate takes no rumble cutoff.
-    var rumbleMax: Int? { top(of: Rumble.range) }
-
-    /// The top of the de-ess frequency slider, or nil when the rate takes no de-ess.
-    var frequencyMax: Int? { top(of: DeEss.hertzRange) }
-
-    /// The lowest session rate that takes the lowest de-ess frequency, for the line of a row that is off.
-    static var lowestDeessRate: Int { lowestRate(takingCorner: DeEss.hertzRange.lowerBound) }
+    var rumbleMax: Int? {
+        let limit = cornerLimit(rate: sampleRate)
+        return limit >= Rumble.range.lowerBound ? min(Rumble.range.upperBound, limit) : nil
+    }
 
     /// The effects of the checked boxes, or nil when no box is on.
     var treatment: Treatment? {
         var effects: [Effect] = []
         if declip { effects.append(.declip(.standard)) }
         if rumble, let hertz = Rumble(hertz: rumbleHertz) { effects.append(.rumble(hertz)) }
-        if deess, let shape = DeEss(hertz: deessHertz, decibels: deessDecibels) { effects.append(.deess(shape)) }
         return Treatment(effects)
     }
 
@@ -100,13 +74,11 @@ struct RepairDraft: Equatable {
 
     func remember(in defaults: UserDefaults?) {
         defaults?.set(rumbleHertz, forKey: Self.rumbleHertzKey)
-        defaults?.set(deessDecibels, forKey: Self.deessDecibelsKey)
-        defaults?.set(deessHertz, forKey: Self.deessHertzKey)
     }
 }
 
 /// Tools > Repair Sound... (decision 0064): one check box with one caption for each repair, in
-/// chain order, the sliders of the checked repairs, Preview with Result and Removed Sound, and the
+/// chain order, the slider of the checked repair, Preview with Result and Removed Sound, and the
 /// buttons. Return is Repair, Escape is Cancel, and Space starts or stops Preview unless a check
 /// box has the focus.
 struct RepairSheet: View {
@@ -170,25 +142,6 @@ struct RepairSheet: View {
                 slider(
                     .sheetRepairCutoff, .sheetRepairRumble, $draft.rumbleHertz, Rumble.range.lowerBound...top,
                     unit: .inspectorHertz, enabled: draft.rumble)
-            }
-        case .deess:
-            Toggle(L10n.sheetRepairDeess.key, isOn: $draft.deess).toggleStyle(.checkbox)
-                .disabled(draft.frequencyMax == nil)
-            if let top = draft.frequencyMax {
-                slider(
-                    .sheetRepairAmount, .sheetRepairAmount, $draft.deessDecibels, DeEss.decibelRange,
-                    unit: .inspectorDecibels, enabled: draft.deess)
-                // The slider sits in the grid under the group, so its label stays in the label column.
-                DisclosureGroup(L10n.sheetRepairMore.key, isExpanded: $draft.showsMore) {}
-                    .padding(.leading, 20)
-                if draft.showsMore {
-                    slider(
-                        .sheetRepairFrequency, .sheetRepairFrequency, $draft.deessHertz,
-                        DeEss.hertzRange.lowerBound...top, unit: .inspectorHertz, enabled: draft.deess)
-                }
-            } else {
-                note(L10n.errorDenoiseCornerRate.format(DeEss.hertzRange.lowerBound, RepairDraft.lowestDeessRate))
-                    .padding(.leading, 20)
             }
         }
     }

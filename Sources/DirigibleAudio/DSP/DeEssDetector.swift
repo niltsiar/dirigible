@@ -153,22 +153,29 @@ struct DeEssDetector {
     ) -> Float {
         let (p, s, grid) = (parameters, scratch, Self.grid)
         split(left, right, count: count, bands: gains != nil)
-        var (full, high) = (state.fullSum, state.highSum)
-        for index in 0..<count {
-            full += s.fullPowers[p.box + index] - s.fullPowers[index]
-            high += s.highPowers[p.box + index] - s.highPowers[index]
-            s.fullSums[index] = full
-            s.highSums[index] = high
+
+        // The grid frames of the block, and the box sums of each. A sum stays under 2^57, so the
+        // wrapping adds give the exact sum.
+        let start = state.phase
+        let first = (grid - start) % grid
+        let frames = first < count ? (count - 1 - first) / grid + 1 : 0
+        var (full, high, from) = (state.fullSum, state.highSum, 0)
+        for k in 0..<frames {
+            for index in from...(first + k * grid) {
+                full &+= s.fullPowers[p.box + index] &- s.fullPowers[index]
+                high &+= s.highPowers[p.box + index] &- s.highPowers[index]
+            }
+            (s.fullSums[k], s.highSums[k]) = (full, high)
+            from = first + k * grid + 1
+        }
+        for index in from..<count {
+            full &+= s.fullPowers[p.box + index] &- s.fullPowers[index]
+            high &+= s.highPowers[p.box + index] &- s.highPowers[index]
         }
         (state.fullSum, state.highSum) = (full, high)
         memmove(s.fullPowers, s.fullPowers + count, p.box * MemoryLayout<Int64>.stride)
         memmove(s.highPowers, s.highPowers + count, p.box * MemoryLayout<Int64>.stride)
-
-        // The grid frames of the block.
-        let start = state.phase
-        let first = (grid - start) % grid
-        let frames = first < count ? (count - 1 - first) / grid + 1 : 0
-        let largest = step(from: first, frames: frames, all: gains != nil)
+        let largest = step(frames: frames, all: gains != nil)
         state.phase = (start + count) % grid
         guard let gains else { return largest }
 
@@ -279,16 +286,16 @@ struct DeEssDetector {
         for frame in index..<count { powers[frame] = CompressorDetector.power(left[frame], right[frame]) }
     }
 
-    /// The cut and the release of the `frames` grid frames of the block from the frame `first`, into
-    /// `state.level`, and the gain of each into `s.gains` from index 2, after the two gains of
-    /// `state`. With `all` false, only the last two gains, for the next block. Returns the largest
-    /// e of the grid frames, 0 for none.
-    private mutating func step(from first: Int, frames: Int, all: Bool) -> Float {
-        let (p, s, grid) = (parameters, scratch, Self.grid)
+    /// The cut and the release of the `frames` grid frames of the block, whose box sums are in
+    /// `s.fullSums` and `s.highSums`, into `state.level`, and the gain of each into `s.gains` from
+    /// index 2, after the two gains of `state`. With `all` false, only the last two gains, for the
+    /// next block. Returns the largest e of the grid frames, 0 for none.
+    private mutating func step(frames: Int, all: Bool) -> Float {
+        let (p, s) = (parameters, scratch)
         var logged = 0
         for k in 0..<frames {
             s.levels[k] = 0
-            let (full, high) = (s.fullSums[first + k * grid], s.highSums[first + k * grid])
+            let (full, high) = (s.fullSums[k], s.highSums[k])
             // Under -100 dBFS, or a ratio at or under -10 dB: no cut. Not `10 * high`: it overflows.
             guard full >= p.gateSum && high > full / 10 else { continue }
             s.picked[logged] = Int32(k)

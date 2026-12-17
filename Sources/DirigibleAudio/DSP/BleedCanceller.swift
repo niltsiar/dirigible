@@ -105,11 +105,13 @@ enum BleedCanceller {
 
     /// One pass. With no `start`, the filter starts at 0 with the start step of `mdf.c`; with no
     /// `adapt`, it adapts in every block. Returns the double-talk marks of each block and the
-    /// foreground weights after `snapshotBlock`.
+    /// foreground weights after `snapshotBlock`. With `snapshotEvery` over 0, `snapshotted` gets
+    /// the foreground weights after each block whose count is a multiple of it.
     static func pass(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
-        start: Weights? = nil, adapt: [Bool]? = nil, snapshotBlock: Int? = nil,
-        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void = { _, _ in }
+        start: Weights? = nil, adapt: [Bool]? = nil, snapshotBlock: Int? = nil, snapshotEvery: Int = 0,
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void = { _, _ in },
+        snapshotted: (_ block: Int, _ weights: Weights) -> Void = { _, _ in }
     ) -> (marks: [Bool], snapshot: Weights?) {
         let filter = BleedFilter(parameters: parameters, start: start)
         let size = parameters.blockSize
@@ -133,6 +135,7 @@ enum BleedCanceller {
                 UnsafeBufferPointer(rebasing: filter.output[0..<range.count]),
                 UnsafeBufferPointer(rebasing: filter.estimate[0..<range.count]))
             if block == snapshotBlock { snapshot = filter.foregroundWeights }
+            if snapshotEvery > 0 && (block + 1) % snapshotEvery == 0 { snapshotted(block, filter.foregroundWeights) }
         }
         return (mark, snapshot)
     }

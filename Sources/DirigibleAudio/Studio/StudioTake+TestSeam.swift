@@ -14,6 +14,7 @@ extension Studio {
         guard pendingTake == nil else { throw .busy }
         let routes = try checkRoutes(session, armed: armed, devices: devices)
         isStarting = true
+        endEffectPreviewForTake()
         let stopped = endPlayForTake()
         await rawSweepsEnded()
         let error = await serialized { () async -> StudioError? in

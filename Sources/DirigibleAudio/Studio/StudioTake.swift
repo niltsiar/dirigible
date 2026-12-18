@@ -138,6 +138,7 @@ extension Studio {
         try checkIdle()
         guard pendingTake == nil else { throw .busy }
         isStarting = true
+        endEffectPreviewForTake()
         let stopped = endPlayForTake()
         await rawSweepsEnded()
         let queued = ContinuousClock.now

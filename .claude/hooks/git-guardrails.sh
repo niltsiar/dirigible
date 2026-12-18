@@ -161,14 +161,15 @@ cut_bodies() {
 SINK_CUT="$(cut_bodies sink)"
 DATA_CUT="$(cut_bodies all)"
 
-# join_lines <text>: join a new line after an odd run of backslashes, as the shell does; after an
-# even run the backslashes are literal and the new line ends the command. Each rule reads this join.
+# join_lines <text> [<sep>]: join a new line after an odd run of backslashes, as the shell does, with
+# <sep> (default one space) in place of the backslash and the new line; after an even run the
+# backslashes are literal and the new line ends the command. Each rule reads this join.
 join_lines() {
   [[ "$1" == *\\$'\n'* ]] || { printf '%s' "$1"; return; }
-  printf '%s' "$1" | awk '{ s[NR] = $0 } END {
+  printf '%s' "$1" | awk -v sep="${2- }" '{ s[NR] = $0 } END {
     for (i = 1; i <= NR; i++) {
       n = match(s[i], /\\+$/) ? RLENGTH : 0
-      if (i < NR && n % 2) printf "%s ", substr(s[i], 1, length(s[i]) - 1)
+      if (i < NR && n % 2) printf "%s%s", substr(s[i], 1, length(s[i]) - 1), sep
       else printf "%s%s", s[i], (i < NR ? "\n" : "")
     } }'
 }
@@ -210,7 +211,8 @@ DANGEROUS_PATTERNS=(
 # not split the command only when the command is one line with no substitution, no `$'` or `$"`
 # quote, and no backslash before a quote; each separator of any other command splits. A line whose
 # command word (after NAME=value, time, env, command, and the shell keywords) is rg or grep is a
-# search that names the key as a pattern, so it passes, unless it has --pre (rg runs that command).
+# search that names the key as a pattern, so it passes, unless it has --pre (rg runs that command;
+# the check reads the line with each quote and backslash removed).
 # A NAME=value word before rg or grep holds no quote, so `X='a rg ' git config ...` is no search.
 # A pipe into sh, bash, zsh, dash, ksh, or xargs (with a path or env before it) runs the output of
 # the search, so no line of that command is a search. The rule reads the text of join_lines. A
@@ -255,7 +257,7 @@ if [[ "$joined" =~ $hooks_key ]]; then
   hooks_searches=1
   [[ "$joined" =~ $hooks_pipe ]] && hooks_searches=0
   while IFS= read -r line; do
-    ((hooks_searches)) && [[ "$line" =~ $hooks_search && ! "$line" =~ $hooks_pre ]] && continue
+    ((hooks_searches)) && [[ "$line" =~ $hooks_search && ! "${line//[\'\"\\]/}" =~ $hooks_pre ]] && continue
     [[ "$line" == *core.hookspath* && ! "$line" =~ $hooks_read && ! "$line" =~ $hooks_set ]] && block "changes core.hooksPath"
   done < <(command_lines "$(sed -E "s/$hooks_key/core.hookspath/g" <<< "$joined")")
 fi
@@ -2004,31 +2006,33 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
-# No form may turn off commit or tag signing, and only the user writes git config. The rule reads the
-# text with each backslash-newline, quote, and backslash removed, so a split key or value counts. A
-# command of the chain blocks when it names commit.gpgsign or tag.gpgsign (any case) and is not a
-# search (rg or grep, as the core.hooksPath rule passes it) or a git config read with no value, or
-# when it removes or renames the commit or tag section. Each prefix of --no-gpg-sign from --no-g on
-# blocks anywhere in the text. Quoted data blocks too, as the --no-verify row does.
-sign_raw="${SINK_CUT//\\$'\n'/}"
+# Only the user writes git config, and the user rule allows no signing bypass. The rule reads the
+# whole command text, heredoc bodies included, joined as the shell joins it (join_lines with no
+# space). A command of the chain blocks when, with each quote and backslash removed, it names
+# commit.gpgsign or tag.gpgsign (any case) and is not a search (rg or grep with no --pre, as the
+# core.hooksPath rule passes it) or a git config read with no value. The read form matches the line
+# with its quotes, so a quoted word after the key is a value; it may end in redirects, and >&N and &>
+# lose their & before the split. A command also blocks when it removes or renames the commit or tag
+# section (a space or a redirect ends the option word). A prefix of --no-gpg-sign from --no-g on
+# blocks anywhere in the text, quoted data and heredoc bodies included.
+sign_raw="$(join_lines "$COMMAND" '')"
 sign_flat="${sign_raw//[\'\"\\]/}"
 if [[ "$sign_flat" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$sign_flat" == *--no-g* || "$sign_flat" == *-section* ]]; then
   sign_key='([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])\.[Gg][Pp][Gg][Ss][Ii][Gg][Nn]'
   sign_opt='(^|[^[:alnum:]_-])--no-g(p(g(-(s(i(g(n)?)?)?)?)?)?)?([^[:alnum:]_-]|$)'
-  sign_section='re(move|name)-section( +[^ ]+)* +([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])([^[:alnum:]_.-]|$)'
-  sign_read="^ *git( +-C +[^ ]+)* +config( +get)?( +--(local|global|worktree|get|get-all|show-origin))* +$sign_key( +2>/dev/null)?\$"
+  sign_section='re(move|name)-section([<>][^ ]*)?( +[^ ]+)* +([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])([^[:alnum:]_.-]|$)'
+  sign_redir=' +[0-9]*(>>?|<) *[^] ;&|<>()`$\'\''"]+'
+  sign_read="^ *git( +-C +[^ ]+)* +config( +get)?( +--(local|global|worktree|get|get-all|show-origin))* +($sign_key|\"$sign_key\"|'$sign_key')($sign_redir)* *\$"
   sign_searches=1
   [[ "$sign_raw" =~ $hooks_pipe ]] && sign_searches=0
   sign_hit=0
   [[ "$sign_flat" =~ $sign_opt ]] && sign_hit=1
   while ((!sign_hit)) && IFS= read -r line; do
-    ((sign_searches)) && [[ "$line" =~ $hooks_search && ! "$line" =~ $hooks_pre ]] && continue
-    # Trim the end before the quotes go, so an empty quoted value (git config <key> "") is no read.
-    line="${line%"${line##*[![:space:]]}"}"
-    line="${line//[\'\"\\]/}"
-    [[ ( "$line" =~ $sign_key && ! "$line" =~ $sign_read ) || "$line" =~ $sign_section ]] && sign_hit=1
-  done < <(command_lines "$sign_raw")
-  ((sign_hit)) && block "changes or turns off commit or tag signing" \
+    sign_line="${line//[\'\"\\]/}"
+    ((sign_searches)) && [[ "$line" =~ $hooks_search && ! "$sign_line" =~ $hooks_pre ]] && continue
+    [[ ( "$sign_line" =~ $sign_key && ! "$line" =~ $sign_read ) || "$sign_line" =~ $sign_section ]] && sign_hit=1
+  done < <(command_lines "$(sed -E 's/[0-9]*>&[0-9-]*//g; s/(^|[^&])&>/\1>/g' <<< "$sign_raw")")
+  ((sign_hit)) && block "names commit.gpgsign or tag.gpgsign outside a search or a git config read, removes or renames the commit or tag section, or has a prefix of --no-gpg-sign" \
     "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo, and only the user writes git config. If a commit fails to sign, stop and report the error. To read the key, use git config --get commit.gpgsign. To search for it, use rg 'commit[.]gpgsign'."
 fi
 # A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a

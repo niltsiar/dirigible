@@ -176,15 +176,19 @@ extension Session {
     /// Deletes the leftover temporary files of a crash: the `.session.xml.<UUID>.tmp` files of a
     /// save, of a backup, and of a transcript file, each `Clips/.<stem>.wav.tmp` of an import or a
     /// finalize and each `Clips/.<name>.archive-<UUID>.tmp` of an archive job (decision 0072) that no
-    /// file of the pool names, and each `Artwork/.<name>.tmp` of an artwork
-    /// import. Call it only under the package lock: without the lock it can delete the file of a
-    /// save, an import, or a finalize in progress.
+    /// file of the pool names, each `Artwork/.<name>.tmp` of an artwork import, and each
+    /// `.debleed-<UUID>.tmp` scratch folder of a debleed render with its files (decision 0087). Call
+    /// it only under the package lock: without the lock it can delete the file of a save, an import,
+    /// a finalize, or a render in progress.
     public func removeTemporaryFiles(in package: URL) {
         func names(_ folder: URL) -> [String] {
             (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         }
         for folder in [package, Backup.folder(of: package), package.appending(path: transcriptsFolderName)] {
             for name in names(folder) where isTemporaryName(name) { unlink(folder.appending(path: name).path) }
+        }
+        for name in names(package) where isDebleedScratch(name) {
+            try? FileManager.default.removeItem(at: package.appending(path: name))
         }
         let pool = Set(
             files.values.map { $0.path.split(separator: "/").filter { $0 != "." }.joined(separator: "/").lowercased() })
@@ -218,6 +222,15 @@ func replaceDurably(_ target: URL, with data: Data) throws(SessionFileError) {
 }
 
 private func temporaryName(_ uuid: UUID) -> String { ".session.xml.\(uuid.uuidString).tmp" }
+
+/// The name of the scratch folder of a debleed render in the package (decision 0087 choice 3).
+package func debleedScratchName(_ uuid: UUID) -> String { ".debleed-\(uuid.uuidString).tmp" }
+
+private func isDebleedScratch(_ name: String) -> Bool {
+    guard let match = name.wholeMatch(of: /\.debleed-(.+)\.tmp/), let uuid = UUID(uuidString: String(match.1))
+    else { return false }
+    return name == debleedScratchName(uuid)
+}
 
 private func isTemporaryName(_ name: String) -> Bool {
     guard let match = name.wholeMatch(of: /\.session\.xml\.(.+)\.tmp/), let uuid = UUID(uuidString: String(match.1))

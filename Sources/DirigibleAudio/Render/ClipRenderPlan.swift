@@ -78,13 +78,46 @@ func clipRenderPlan(
 /// above it from `ClipRenderRequest.level(_:taking:)` (a level with no effect left goes), then the
 /// new level. `clipRenderPlan` and the preview window call it; only `clipRenderPlan` applies the
 /// unchanged rule.
+///
+/// A debleed is alone in its level, directly above the declip level or at the bottom, so the declip
+/// reads the unfiltered mic (decision 0064 D6). A new debleed level goes there: a stored level of
+/// declip and later kinds splits into the declip level, the debleed level, and the rest, and the
+/// declip level renders again. A new declip under a debleed level goes in a new level under it.
 func levelRequests(
     _ request: ClipRenderRequest, on chain: [Treatment]
 ) -> (lowest: Int, requests: [ClipRenderRequest])? {
-    let held = chain.map { Set($0.effects.map(\.kind)) }
-    // Top level first, so the lowest level of a match is the last one.
+    // Top level first, as `chain`, with the new levels of the debleed rules. `source` is the index
+    // in `chain` that a rebuild from each level lowers the clip to.
+    var levels = chain.map(\.effects)
+    var source = Array(chain.indices)
     var place: [Effect.Kind: Int] = [:]
-    for kind in request.kinds { place[kind] = held.lastIndex { $0.contains(kind) } }
+    var split: Int?
+    func holding(_ kind: Effect.Kind) -> Int? { levels.lastIndex { $0.contains { $0.kind == kind } } }
+    if request.kinds.contains(.debleed), holding(.debleed) == nil, let bottom = levels.indices.last {
+        let declip = levels[bottom].filter { $0.kind == .declip }
+        if declip.isEmpty {
+            (levels, source) = (levels + [[]], source + [bottom])
+            place[.debleed] = bottom + 1
+        } else if declip.count < levels[bottom].count {
+            levels[bottom].removeAll { $0.kind == .declip }
+            (levels, source) = (levels + [[], declip], source + [bottom, bottom])
+            (place[.debleed], split) = (bottom + 1, bottom + 2)
+        } else if bottom > 0 {
+            levels.insert([], at: bottom)
+            source.insert(bottom - 1, at: bottom)
+            place[.debleed] = bottom
+        }
+    }
+    if request.kinds.contains(.declip), holding(.declip) == nil, !request.removed.contains(.debleed),
+        let debleed = holding(.debleed)
+    {
+        levels.insert([], at: debleed + 1)
+        source.insert(source[debleed], at: debleed + 1)
+        place[.declip] = debleed + 1
+    }
+    let held = levels.map { Set($0.map(\.kind)) }
+    // Top level first, so the lowest level of a match is the last one.
+    for kind in request.kinds where place[kind] == nil { place[kind] = held.lastIndex { $0.contains(kind) } }
     let kept = held.indices.map { index in
         held[index].filter { !request.removed.contains($0) && place[$0, default: index] == index }
     }
@@ -93,14 +126,14 @@ func levelRequests(
     }
     guard
         let lowest = held.indices.last(where: { index in
-            !held[index].isDisjoint(with: request.touched) || place.values.contains(index)
+            index == split || !held[index].isDisjoint(with: request.touched) || place.values.contains(index)
         })
     else { return nil }
     let rebuilt = (0...lowest).reversed().compactMap { index in
-        request.level(chain[index], taking: request.kinds.filter { place[$0] == index })
+        request.level(levels[index], taking: request.kinds.filter { place[$0] == index })
     }
     let top = request.removing(request.kinds.filter { place[$0] != nil })
-    return (lowest, rebuilt + (top.map { [$0] } ?? []))
+    return (source[lowest], rebuilt + (top.map { [$0] } ?? []))
 }
 
 /// Renders the levels of `plan` in order, with one `renderClips` call for each entry: two
@@ -193,12 +226,15 @@ package func renderRequest(
     progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
     guard !request.kinds.contains(.deess) else { throw .deessRefused }
+    let request = try request.resolved(clips, in: session, package: package)
     let plan: ClipRenderPlan
     do throws(SessionError) { plan = try clipRenderPlan(clips, request: request, in: session) } catch {
         throw .session(error)
     }
     try request.treatment.checkRoles(of: clips, in: session)
-    return try renderLevels(
+    var outcome = try renderLevels(
         plan, in: package, freeBytes: freeBytes, component: component, readFault: readFault,
         isDownloaded: isDownloaded, progress: progress, isCancelled: isCancelled)
+    outcome.treatment = request.treatment
+    return outcome
 }

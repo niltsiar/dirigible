@@ -41,11 +41,15 @@ extension Studio {
                 })
             await environment.clipRenderWorkDone()
             return done.map {
-                ($0.session, (clips: $0.clips, unchanged: $0.unchanged, repairs: $0.repairs), made: $0.made)
+                (
+                    $0.session,
+                    (clips: $0.clips, treatment: $0.treatment!, unchanged: $0.unchanged, repairs: $0.repairs),
+                    made: $0.made
+                )
             }
         }
         return ClipRenderReport(
-            clips: rendered.clips, treatment: request.treatment, unchanged: rendered.unchanged,
+            clips: rendered.clips, treatment: rendered.treatment, unchanged: rendered.unchanged,
             repairs: rendered.repairs)
     }
 }

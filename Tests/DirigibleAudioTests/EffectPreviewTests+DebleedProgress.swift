@@ -39,19 +39,16 @@ extension EffectPreviewTests {
     @MainActor @Test func previewProgressRisesToOne() async throws {
         let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
         let studio = try await Self.studio(fixture.session, package)
-        var seen: [DebleedProgress] = []
+        let kept = OSAllocatedUnfairLock<[DebleedProgress]>(initialState: [])
+        studio.environment.effectPreviewAnalyzed = { value in kept.withLock { $0.append(value) } }
 
-        let preview = Self.startPreview(studio)
-        let played = await Self.untilOnMain("The preview never played") {
-            if let value = studio.effectPreviewAnalysis, value != seen.last { seen.append(value) }
-            return studio.effectPreviewState == .playing
-        }
-        try await preview.value
-        let afterPlay = studio.effectPreviewAnalysis
+        try await Self.startPreview(studio).value
+        let (state, afterPlay) = (studio.effectPreviewState, studio.effectPreviewAnalysis)
         let report = try await studio.renderClips(["take1-1-1"], request: Level.request()) { _ in }
 
+        let seen = kept.withLock { $0 }
         let order = seen.map { Self.steps.firstIndex(of: $0.step)! }
-        #expect(played && afterPlay == nil)
+        #expect(state == .playing && afterPlay == nil)
         #expect(Set(seen.map(\.step)) == Set(Self.steps) && order == order.sorted(), "\(seen)")
         #expect(seen.map(\.fraction) == seen.map(\.fraction).sorted() && seen.last?.fraction == 1, "\(seen)")
         #expect(report.analyses == 0)

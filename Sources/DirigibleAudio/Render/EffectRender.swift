@@ -70,6 +70,9 @@ package struct ClipRenderOutcome: Sendable {
     package var treatment: Treatment?
     /// The clips of a debleed level that keep their file, with the reason (decision 0087 D4).
     package var skipped: [ClipID: DebleedSkip] = [:]
+    /// The debleed analyses that the render ran: an entry that reuses the analysis of the caller
+    /// runs none.
+    package var analyses = 0
 }
 
 /// Why a clip of a debleed level keeps its file (decision 0087 D4).

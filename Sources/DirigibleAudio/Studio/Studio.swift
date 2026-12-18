@@ -262,7 +262,7 @@ import Observation
         await endArchive(.close)
         await readsEnded()
         await stopPlay()
-        await endEffectPreview()
+        await closeEffectPreview()
         // The monitor order does not wait for a finalize in progress.
         monitorRequest = []
         await monitorTurns.run { await applyMonitor() }

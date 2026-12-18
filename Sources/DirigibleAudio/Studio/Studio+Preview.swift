@@ -6,11 +6,14 @@ import Foundation
 public enum EffectPreviewState: Hashable, Sendable { case stopped, updating, playing }
 
 /// The effect preview of a studio: the engine, made at the first preview, the number of the last
-/// call, and the state.
+/// call, and the state. `debleed` is the analysis key of the last debleed window that no render
+/// took, and `taking` the last take of an analysis by a render, which a close waits for.
 struct EffectPreviewSlot {
     var engine: EffectPreview?
     var number = 0
     var state = EffectPreviewState.stopped
+    var debleed: DebleedKey?
+    var taking: Task<DebleedAnalysis?, Never>?
 }
 
 extension Studio {
@@ -23,7 +26,8 @@ extension Studio {
     /// plays until the new window is ready. Play, a take start, a blocking run, `settle()`, and a configuration change
     /// of the preview output stop it. It throws `.busy` when the studio is not idle, a render
     /// fault stops the preview and throws it, and a request with a de-ess throws `deessRefused`: the
-    /// de-ess plays live (decision 0086).
+    /// de-ess plays live (decision 0086). A debleed request resolves off the main actor first, and its
+    /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes.
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
         async throws(StudioError)
     {
@@ -31,6 +35,26 @@ extension Studio {
         try checkReadable()
         guard !request.kinds.contains(.deess) else { throw .clipRender(.deessRefused) }
         let session = session
+        var request = request
+        if request.kinds.contains(.debleed) {
+            // The resolve reads the take anchors in the package, so it runs off the main actor.
+            let (lock, unresolved) = (lock, request)
+            let resolved = await onJobThread(qos: .userInitiated) { () -> Result<ClipRenderRequest, StudioError> in
+                do throws(StudioError) {
+                    let package: URL
+                    do throws(SessionFileError) { package = try lock.package() } catch { throw .file(error) }
+                    do throws(ClipRenderError) {
+                        return .success(try unresolved.resolved(clips, in: session, package: package))
+                    } catch {
+                        throw .clipRender(error)
+                    }
+                } catch {
+                    return .failure(error)
+                }
+            }
+            request = try resolved.get()
+            try checkNotBusy()
+        }
         let window: PreviewWindow
         do throws(SessionError) {
             window = try previewWindow(
@@ -38,6 +62,7 @@ extension Studio {
         } catch {
             throw .clipRender(.session(error))
         }
+        effectPreview.debleed = window.debleed?.key
         effectPreview.number += 1
         let number = effectPreview.number
         let engine = effectPreviewEngine()
@@ -60,10 +85,30 @@ extension Studio {
         Task { @concurrent in await engine.stop(number) }
     }
 
-    /// Stops the effect preview and waits for the engine. `settle()` calls it.
-    func endEffectPreview() async {
+    /// Stops the effect preview and removes its debleed analysis, unless a render took it (decision
+    /// 0087 D12): the close of a sheet. It waits for the engine, for a take by a render that started
+    /// before the close, for the end of the analysis job, and for the removal of its folder.
+    /// `settle()` calls it.
+    public func closeEffectPreview() async {
+        effectPreview.debleed = nil
         guard let engine = effectPreview.engine else { return }
-        await engine.stop(takeEffectPreviewStop())
+        let (number, taking) = (takeEffectPreviewStop(), effectPreview.taking)
+        await engine.stop(number)
+        _ = await taking?.value
+        if effectPreview.taking == taking { effectPreview.taking = nil }
+        await engine.removeAnalysis(number)
+    }
+
+    /// Starts the take of the finished debleed analysis of the last debleed window, for a render of
+    /// `request` with a debleed. Call it before the first await of the render, so a close that comes
+    /// later waits for the take. Nil when the request has no debleed or no window has a key.
+    func takeEffectPreviewAnalysis(for request: ClipRenderRequest) -> Task<DebleedAnalysis?, Never>? {
+        guard request.kinds.contains(.debleed), let key = effectPreview.debleed, let engine = effectPreview.engine
+        else { return nil }
+        effectPreview.debleed = nil
+        let taking = Task { @concurrent in await engine.takeAnalysis(key) }
+        effectPreview.taking = taking
+        return taking
     }
 
     /// A new call number for a stop, which ends each older call, and `.stopped`.
@@ -80,7 +125,7 @@ extension Studio {
         let engine = EffectPreview(
             package: { [lock] () throws(SessionFileError) in try lock.package() },
             output: environment.playerOutput, rate: session.sampleRate, start: environment.startEngine,
-            readFault: environment.clipRenderRead,
+            readFault: environment.clipRenderRead, freeBytes: { [lock, environment] in environment.freeBytes(lock) },
             ended: { [weak self] number in
                 guard let self else { return }
                 Task { @MainActor in self.effectPreviewEnded(number) }

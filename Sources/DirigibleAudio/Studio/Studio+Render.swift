@@ -1,5 +1,6 @@
 import DirigibleCore
 import Foundation
+import os
 
 /// The end of a clip render: each moved clip with its new file, the treatment of the request, and
 /// each clip that needed no render (decision 0057). `repairs` holds the de-clip result of each
@@ -9,6 +10,8 @@ public struct ClipRenderReport: Sendable {
     public let treatment: Treatment
     public let unchanged: [ClipID]
     package let repairs: [ClipID: ClipRepair]
+    /// The debleed analyses that the render ran: 0 when it took the analysis of the preview.
+    package var analyses = 0
 }
 
 extension Studio {
@@ -21,18 +24,26 @@ extension Studio {
     /// banner throws `.clipRender(.cancelled)`, and a take in another studio `.clipRenderYielded`.
     /// Then the renamed WAVs go. A throw changes nothing in memory; after a failed save, the WAVs
     /// stay as unused files. Undo keeps them. `progress` and `importProgress` get the fraction on
-    /// the main actor.
+    /// the main actor. A debleed request takes the finished analysis of the effect preview before
+    /// its first await, and the render removes it at each end (decision 0087 D12).
     public func renderClips(
         _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil,
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws(StudioError) -> ClipRenderReport {
         let environment = environment
+        let taking = OSAllocatedUnfairLock(initialState: takeEffectPreviewAnalysis(for: request))
+        // A refusal before the work leaves the taken analysis here.
+        defer {
+            if let left = taking.withLock({ $0.take() }) { Task { @concurrent in await left.value?.remove() } }
+        }
         let rendered = try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .clipRender,
             cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent
         ) { session, lock, flags in
+            let analysis = await taking.withLock { $0.take() }?.value
             let done = await renderOffMain(
-                clips, request: request, of: session, lock: lock, environment: environment, flags: flags,
+                clips, request: request, of: session, lock: lock, analysis: analysis, environment: environment,
+                flags: flags,
                 progress: { fraction in
                     Task { @MainActor [weak self] in
                         self?.importProgressed(flags, fraction)
@@ -43,32 +54,39 @@ extension Studio {
             return done.map {
                 (
                     $0.session,
-                    (clips: $0.clips, treatment: $0.treatment!, unchanged: $0.unchanged, repairs: $0.repairs),
+                    (
+                        clips: $0.clips, treatment: $0.treatment!, unchanged: $0.unchanged, repairs: $0.repairs,
+                        analyses: $0.analyses
+                    ),
                     made: $0.made
                 )
             }
         }
         return ClipRenderReport(
             clips: rendered.clips, treatment: rendered.treatment, unchanged: rendered.unchanged,
-            repairs: rendered.repairs)
+            repairs: rendered.repairs, analyses: rendered.analyses)
     }
 }
 
 /// `renderRequest` on a utility GCD thread, in the package that `lock` holds now, as `convertImport`
-/// runs an import.
+/// runs an import. It removes `analysis` at each end.
 @concurrent nonisolated private func renderOffMain(
     _ clips: [ClipID], request: ClipRenderRequest, of session: Session, lock: PackageLock,
-    environment: CaptureEnvironment, flags: ImportFlags, progress: @escaping @Sendable (Double) -> Void
+    analysis: DebleedAnalysis?, environment: CaptureEnvironment, flags: ImportFlags,
+    progress: @escaping @Sendable (Double) -> Void
 ) async -> Result<ClipRenderOutcome, StudioError> {
     @Sendable func run() -> Result<ClipRenderOutcome, StudioError> {
         dispatchPrecondition(condition: .notOnQueue(.main))
         let package: URL
-        do throws(SessionFileError) { package = try lock.package() } catch { return .failure(.file(error)) }
+        do throws(SessionFileError) { package = try lock.package() } catch {
+            analysis?.remove()
+            return .failure(.file(error))
+        }
         do throws(ClipRenderError) {
             return .success(
                 try renderRequest(
                     clips, request: request, of: session, in: package, freeBytes: { environment.freeBytes(lock) },
-                    readFault: environment.clipRenderRead, progress: progress,
+                    readFault: environment.clipRenderRead, analysis: analysis, progress: progress,
                     isCancelled: {
                         environment.importStep()
                         return flags.isCancelled

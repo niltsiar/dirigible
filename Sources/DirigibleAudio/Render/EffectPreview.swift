@@ -160,6 +160,8 @@ actor EffectPreview {
     private let rate: Int
     private let start: @Sendable (AVAudioEngine) throws -> Void
     private let readFault: ReadFault?
+    /// The free bytes of the volume of the package, for the space check of a debleed analysis.
+    let freeBytes: @Sendable () -> Int64
     /// Makes the stage that runs after the last level (tests only).
     private let addedStage: (@Sendable () -> any RenderStage)?
     /// Gets the number of the newest call when a configuration change of the engine stops the loop.
@@ -183,9 +185,11 @@ actor EffectPreview {
     init(
         package: @escaping @Sendable () throws(SessionFileError) -> URL, output: Player.Output, rate: Int,
         start: @escaping @Sendable (AVAudioEngine) throws -> Void = { try $0.start() }, readFault: ReadFault? = nil,
-        addedStage: (@Sendable () -> any RenderStage)? = nil, ended: @escaping @Sendable (Int) -> Void
+        freeBytes: @escaping @Sendable () -> Int64 = { .max }, addedStage: (@Sendable () -> any RenderStage)? = nil,
+        ended: @escaping @Sendable (Int) -> Void
     ) {
         self.addedStage = addedStage
+        self.freeBytes = freeBytes
         self.package = package
         self.output = output
         self.rate = rate
@@ -197,7 +201,7 @@ actor EffectPreview {
     /// Makes `number` the newest call, so each older call ends with no change.
     nonisolated func supersede(_ number: Int) { latest.withLock { $0 = max($0, number) } }
 
-    private func isNewest(_ number: Int) -> Bool { latest.withLock { $0 } == number }
+    func isNewest(_ number: Int) -> Bool { latest.withLock { $0 } == number }
 
     /// Loops `window` of `session` as `listen` for the call `number`. The window that loops now
     /// only changes what loops; another window renders off the actor first. False when a newer
@@ -227,9 +231,7 @@ actor EffectPreview {
             var debleeded = DebleedWindow.none
             if let source = window.debleed {
                 switch await analysis(source, in: url) {
-                case .success(let analysis):
-                    let made = debleed?.outputs.flatMap { $0.decibels == source.debleed.decibels ? $0.files : nil }
-                    debleeded = made.map(DebleedWindow.made) ?? .make(analysis, decibels: source.debleed.decibels)
+                case .success(let analysis): debleeded = debleedWindow(analysis, source)
                 case .failure(.cancelled): return false
                 case .failure(let error): throw .clipRender(error)
                 }

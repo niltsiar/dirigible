@@ -56,8 +56,9 @@ else
     fi
 
     {
-        git diff -U0 --no-renames "$1...HEAD"
-        git diff -U0 --no-renames HEAD
+        # Fixed prefixes: diff.mnemonicPrefix and diff.noprefix change the --- and +++ lines.
+        git diff -U0 --no-renames --src-prefix=a/ --dst-prefix=b/ "$1...HEAD"
+        git diff -U0 --no-renames --src-prefix=a/ --dst-prefix=b/ HEAD
         while IFS= read -r f; do
             [[ -f $f ]] || continue
             printf 'diff --git a/%s b/%s\n+++ b/%s\n@@\n' "$f" "$f" "$f"

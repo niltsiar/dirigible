@@ -94,6 +94,15 @@ got="$(run --quoted main)" || fail "--quoted: exit $?"
 got="$(run main)" || fail "no --quoted: exit $?"
 [[ "$got" == $'E1\nE2\nE3\nE4\nE5\nE7\nH1\nE6' ]] || fail "no --quoted: got [$(tr '\n' ' ' <<<"$got")]"
 
+# A diff prefix setting of the user (diff.mnemonicPrefix prints c/ and w/ for a working tree diff,
+# diff.noprefix prints no prefix) must not hide the hunks of an uncommitted file. The setting is in
+# the environment of one call only.
+for setting in mnemonicPrefix noprefix; do
+  got="$(cd "$tmp/r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="diff.$setting" GIT_CONFIG_VALUE_0=true "$script" --quoted main)" \
+    || fail "--quoted with diff.$setting: exit $?"
+  [[ "$got" == $'E1\nE5\nE7\nH1\nE6' ]] || fail "--quoted with diff.$setting: got [$(tr '\n' ' ' <<<"$got")], want [E1 E5 E7 H1 E6]"
+done
+
 # --quoted matches a key point only against the words that differ between the deleted and the
 # added lines of one hunk: a clause that stays the same on a changed line does not count. A
 # paragraph that moves to another hunk counts as changed.

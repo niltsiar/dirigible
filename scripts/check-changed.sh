@@ -80,7 +80,7 @@
 # .githooks/pre-push, each entry whose Runs list names the changed path, and each entry with no Runs
 # list whose text names the basename of the changed path. The Runs list of an entry is the words of
 # each `# Runs: <path>...` line in its header comment block (the lines before its first line that is
-# not a comment): list each repo script that the test and the code that it tests run. A tooling or
+# not a comment): list each repo file that the test and the code that it tests run or read. A tooling or
 # build path with no test gives the word DIRIGIBLE_HOOKS_ALL=1 in place of HOOK_TESTS:
 # scripts/test-hooks.sh runs the whole list only with that word (or the switches of the push check
 # and of a person). So do tests that are every entry of the list. A bundle path with no test, and a

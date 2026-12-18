@@ -391,6 +391,8 @@ done
 [[ "$w" == "${want#,}" ]] || fail "C1 $log_decision: the word [$w], want [${want#,}]"
 wiki_py="scripts/wi""ki.py"
 for p in scripts/lock-words.sh "$wiki_py" scripts/with-lock.sh ".claude/hooks/stop-gu""ard.sh"; do has_test "$p" "$guard_test"; done
+# The lock-list cases of the guardrails test read the real Makefile, so its Runs list names it.
+FILTER=X has_test Makefile "$guard_test"
 
 # The Runs coverage (C2): each repo path that a hook test reaches is a word of its Runs list or tied to
 # the test by a fixed rule. It runs for the guardrails test (an absent list is empty) and each listed

@@ -71,9 +71,11 @@ enum BleedLag {
     }
 
     /// The cells of the pair: 60 s from frame 0, and the last part as its own cell when it is 30 s or
-    /// more, else in the cell before it. A pair under 90 s is one cell.
+    /// more, else in the cell before it. A pair under 90 s is one cell. `step` gets the frames done
+    /// before each cell, and a false stops the search with the cells done.
     static func cells(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, sampleRate: Int, kind: ReferenceKind
+        mic: some BleedBlockSource, reference: some BleedBlockSource, sampleRate: Int, kind: ReferenceKind,
+        step: (_ frames: Int) -> Bool = { _ in true }
     ) throws(POSIXError) -> [Cell] {
         precondition(mic.frames == reference.frames, "the reference spans the pair")
         let frames = mic.frames
@@ -81,6 +83,7 @@ enum BleedLag {
         if starts.count > 1 && frames - starts[starts.count - 1] < 30 * sampleRate { starts.removeLast() }
         var result: [Cell] = []
         for (index, start) in starts.enumerated() {
+            guard step(start) else { break }
             let end = index + 1 < starts.count ? starts[index + 1] : frames
             result.append(
                 try search(start..<end, mic: mic, reference: reference, sampleRate: sampleRate, kind: kind))

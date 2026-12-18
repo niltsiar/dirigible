@@ -53,9 +53,11 @@ enum BleedDrift {
     /// the median lag slope from each counted snapshot to the first one `span` or more after it;
     /// when the counted snapshots cover less than `span`, the span is from the first to the last.
     /// The counted snapshots go to a file in `scratch`, and the lags read them back one at a time.
+    /// `step` gets the frames of the pass done before each block; a false stops the pass, and the
+    /// measure of a stopped pass has no use.
     static func measure(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: BleedCanceller.Parameters,
-        scratch: URL
+        scratch: URL, step: (_ frames: Int) -> Bool = { _ in true }
     ) throws(BleedScratchFault) -> Measure {
         let size = parameters.blockSize
         let every = Int((2 * Double(parameters.sampleRate) / Double(size)).rounded())
@@ -74,7 +76,7 @@ enum BleedDrift {
                     }
                     steps.append(block / every)
                 } catch { fault = error }
-            })
+            }, step: step)
         if let fault { throw fault }
         guard let first = steps.first, let last = steps.last, steps.count >= 2 else {
             return Measure(drift: 0, errorEnergy: energy)
@@ -109,9 +111,11 @@ enum BleedDrift {
 
     /// `source` read at frame `k x (1 - drift)` for each frame k, through the sample rate converter
     /// of `ClipConversion` at the source rate `rate x (1 - drift)`, into a file in `scratch`: the lag
-    /// grows by `drift` frames per frame. The output has the frame count of the source.
+    /// grows by `drift` frames per frame. The output has the frame count of the source. `step` gets
+    /// the frames written before each converter call; a false stops the resample with a short file.
     static func resample(
-        _ source: some BleedBlockSource, sampleRate: Int, drift: Double, scratch: URL
+        _ source: some BleedBlockSource, sampleRate: Int, drift: Double, scratch: URL,
+        step: (_ frames: Int) -> Bool = { _ in true }
     ) throws(BleedScratchFault) -> BleedScratchFile {
         let file = try BleedScratchFile(in: scratch)
         let capacity: AVAudioFrameCount = 4096
@@ -130,6 +134,7 @@ enum BleedDrift {
         let frames = source.frames
         var status = AVAudioConverterOutputStatus.haveData
         while status == .haveData && file.frames < frames {
+            guard step(file.frames) else { return file }
             status = converter.convert(to: written, error: nil) { _, inputStatus in
                 guard read < frames else {
                     inputStatus.pointee = .endOfStream

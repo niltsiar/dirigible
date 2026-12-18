@@ -35,14 +35,16 @@ struct DebleedRequestTests {
         }
 
         /// Adds the take file `take<take>-<arm>-<segment>` of `frames` (10 s) of a capture of `uid`,
-        /// which starts where the one before it ends, and its clip of the same ID on `track`.
+        /// which starts at take frame `first`, by default where a segment of its length before it
+        /// ends, and its clip of the same ID on `track`.
         @discardableResult
         mutating func add(
-            take: Int, arm: Int, segment: Int = 1, frames: Int = length, uid: String, on track: TrackID,
-            layout: ChannelLayout = .mono
+            take: Int, arm: Int, segment: Int = 1, frames: Int = length, first: Int? = nil, uid: String,
+            on track: TrackID, layout: ChannelLayout = .mono
         ) throws -> ClipID {
             let id = "take\(take)-\(arm)-\(segment)"
-            let nanos = UInt64((segment - 1) * frames) * 1_000_000_000 / 48_000
+            let first = first ?? (segment - 1) * frames
+            let nanos = UInt64(first) * 1_000_000_000 / 48_000
             try session.addCapture(
                 Capture(
                     id: CaptureID(id), deviceUID: uid, deviceName: uid, hostTimeNanos: Self.takeStart + nanos,
@@ -50,7 +52,7 @@ struct DebleedRequestTests {
             try session.addFile(
                 AudioFile(
                     id: FileID(id), path: "\(id).wav", layout: layout, length: Frames(frames), capture: CaptureID(id)))
-            let start = Frames((take - 1) * 10 * Self.length + (segment - 1) * frames)
+            let start = Frames((take - 1) * 10 * Self.length + first)
             try session.place(
                 Clip(id: ClipID(id), file: FileID(id), start: start, offset: 0, length: Frames(frames)), on: track)
             return ClipID(id)

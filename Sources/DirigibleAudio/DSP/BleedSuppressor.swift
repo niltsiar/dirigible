@@ -6,7 +6,8 @@ import Accelerate
 /// reference talks, each bin gets the Wiener gain 1 - leak x |Y|^2 / |E|^2 of the smoothed powers,
 /// at least the floor of -Strength dB. The leak is the regression of the error power variations on
 /// the estimate power variations. At each edge of a reference speech run, the gain moves between 1
-/// and the gain of the run over 4 hops.
+/// and the gain of the run over 4 hops. A hop with a gain of 1 in both of its frames is the input
+/// sample for sample.
 final class BleedSuppressor {
     private let n: Int
     private let hop: Int
@@ -35,6 +36,8 @@ final class BleedSuppressor {
     private var started = false
     /// The share of the gain of the run, from 0 to 1 in steps of 1/5 for each frame.
     private var activity: Float = 0
+    /// The last frame had a gain of 1 in each bin.
+    private var unity = true
     private var (filled, pushed, emitted, analyzed) = (0, 0, 0, 0)
 
     /// `strength`: the floor in dB under 1, from 0 to 20. At 0 the output is the input.
@@ -166,12 +169,18 @@ final class BleedSuppressor {
         time.withMemoryRebound(to: DSPComplex.self, capacity: hop) { vDSP_ztoc(&split, 1, $0, 2, vDSP_Length(hop)) }
         vDSP_vmul(time, 1, synthesis, 1, time, 1, vDSP_Length(n))
         if analyzed > 0 {
-            vDSP_vadd(tail, 1, time, 1, tail, 1, vDSP_Length(hop))
+            // The overlap-add gives the input only within the rounding of the transforms.
+            if unity && activity == 0 {
+                tail.update(from: error, count: hop)
+            } else {
+                vDSP_vadd(tail, 1, time, 1, tail, 1, vDSP_Length(hop))
+            }
             let count = min(hop, end - emitted)
             output(UnsafeBufferPointer(start: tail, count: count))
             emitted += count
         }
         tail.update(from: time + hop, count: hop)
+        unity = activity == 0
         for buffer in [error, estimate, talk] { buffer.update(from: buffer + hop, count: hop) }
         (filled, analyzed) = (0, analyzed + 1)
     }

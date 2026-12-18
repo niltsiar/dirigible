@@ -68,7 +68,7 @@ extension SessionWindow {
     /// not in it: Export is on while the alert of a failed export shows (criterion 28).
     var dialogShowing: Bool {
         takeTimeDraft != nil || exportStep != nil || duckDraft != nil || syncDraft != nil || denoiseDraft != nil
-            || repairDraft != nil
+            || repairDraft != nil || debleedDraft != nil
             || transcribe.draft != nil || unusedFiles != nil
             || studio?.exportProgress != nil
     }

@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+
+@testable import DirigibleApp
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// The texts of Reduce Bleed (decision 0087 D8, criterion C19): the lines of the refusals, and the counts of
+/// a render that skips clips.
+struct ReduceBleedStringTests {
+    let refusals: [DebleedRefusal] = [
+        .ownTrack(clip: "c1"), .noAppTrack, .appTracks(["a", "b"]), .noTakeTime(clip: "c1"), .noReferenceTake(take: 1),
+        .deviceLead(track: "room"), .noBleed, .noDriftFit, .media(file: "f1", fault: .missing),
+        .media(file: "f1", fault: .short(10)), .media(file: "f1", fault: .unreadable), .severalTracks,
+    ]
+
+    /// C19: the three texts of D8 read as they are in the record, and no refusal text, in any case of
+    /// `DebleedRefusal`, says "failed" or "error": a refusal is a finding, not a fault of the app. Fail:
+    /// a refusal that maps to no text, and a text with one of the two words.
+    @Test func noRefusalSaysFailedOrError() throws {
+        let table = try stringsTable("en")
+        #expect(
+            table[L10n.sheetDebleedNoBleed.rawValue]
+                == "No bleed found. The guest isn't in this microphone track. Nothing changed.")
+        #expect(
+            table[L10n.sheetDebleedDrift.rawValue] == "The two tracks drift apart too much to align. Nothing changed.")
+        #expect(
+            table[L10n.sheetDebleedHost.rawValue]
+                == "This track holds your voice, so Reduce Bleed would cut it. Choose the call track.")
+        #expect(table[L10n.sheetDebleedOneTrack.rawValue] == "Select clips on one track.")
+        for refusal in refusals {
+            let text = try #require(table[L10n.debleedLine(refusal).rawValue], "\(refusal)")
+            #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(refusal): \(text)")
+        }
+        let all = L10n.allCases.filter { $0.rawValue.hasPrefix("sheet.debleed.") || $0.rawValue.hasPrefix("debleed.") }
+        #expect(all.count == 23, "\(all.count) keys")
+        for key in all {
+            let text = try #require(table[key.rawValue], "\(key)")
+            #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(key): \(text)")
+        }
+    }
+
+    /// C19 and C20: the result names the clips that it reduced and the clips that it skipped, each count
+    /// only when it is more than 0, with "1 clip" for one. Fail: a count of 0, a plural of 1, and
+    /// a second count on a render that skipped no clip.
+    @Test func resultCountsSkippedClips() throws {
+        let table = try stringsTable("en")
+        func result(_ reduced: Int, _ noGuest: Int, _ overlap: Int) -> String {
+            L10n.debleedResult(reduced: reduced, noGuest: noGuest, overlap: overlap) { table[$0.rawValue] ?? "" }
+        }
+        #expect(result(2, 1, 0) == "Reduced bleed in 2 clips. 1 clip had no guest speech.")
+        #expect(result(2, 0, 0) == "Reduced bleed in 2 clips.")
+        #expect(result(1, 0, 0) == "Reduced bleed in 1 clip.")
+        #expect(result(3, 2, 0) == "Reduced bleed in 3 clips. 2 clips had no guest speech.")
+        #expect(result(2, 0, 1) == "Reduced bleed in 2 clips. 1 clip overlaps another clip with a different repair.")
+        #expect(
+            result(1, 1, 2)
+                == "Reduced bleed in 1 clip. 1 clip had no guest speech. 2 clips overlap another clip with a different repair."
+        )
+    }
+}

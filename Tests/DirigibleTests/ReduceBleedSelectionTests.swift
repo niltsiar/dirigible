@@ -1,0 +1,59 @@
+import DirigibleTimeline
+import Foundation
+import Testing
+
+@testable import DirigibleApp
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// The clips that the Reduce Bleed sheet takes from a selection (decision 0087 D8, criterion C20),
+/// on the session of `bleedSession`: `mic` holds c1 (frames 0 to 1000) and c2 (2000 to 3000), `room`
+/// holds c3, and `call` holds c4.
+struct ReduceBleedSelectionTests {
+    let session: Session
+
+    init() throws { session = try bleedSession() }
+
+    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
+
+    func sheet(_ selection: Selection) -> ReduceBleedDraft? { ReduceBleedDraft(selection: selection, in: session) }
+
+    /// C20: two clips of one track and a range that touches part of a clip enable the sheet, and the
+    /// range takes the whole clip. Fail: a range that takes no clip or only the frames it covers.
+    @Test func clipsOfOneTrackEnableTheSheet() throws {
+        let cases: [(String, Selection, [ClipID])] = [
+            ("one clip", set("c1"), ["c1"]), ("two clips of one track", set("c2", "c1"), ["c1", "c2"]),
+            ("a range inside a clip", .range(Marks(inPoint: 200, outPoint: 400, tracks: ["mic"])), ["c1"]),
+            (
+                "a range over the end of a clip", .range(Marks(inPoint: 500, outPoint: 2_500, tracks: ["mic"])),
+                ["c1", "c2"]
+            ),
+            ("a track", .range(Marks(tracks: ["mic"])), ["c1", "c2"]),
+        ]
+        for (name, selection, clips) in cases {
+            let draft = try #require(sheet(selection), "\(name)")
+            #expect(draft.clips == clips && draft.staticFault == nil && draft.canApply, "\(name): \(draft.clips)")
+        }
+    }
+
+    /// C20: clips on two or more tracks, also a range over all tracks, give the line "Select clips on
+    /// one track." and turn both buttons off. Fail: a sheet that takes the clips of two tracks.
+    @Test func clipsOfTwoTracksGiveTheFault() throws {
+        let table = try stringsTable("en")
+        let cases: [(String, Selection)] = [
+            ("two clips", set("c1", "c3")), ("a range over all tracks", .range(Marks(inPoint: 0, outPoint: 3_000))),
+            ("two tracks", .range(Marks(tracks: ["mic", "room"]))),
+        ]
+        for (name, selection) in cases {
+            let draft = try #require(sheet(selection), "\(name)")
+            #expect(draft.staticFault == .sheetDebleedOneTrack && !draft.canPreview && !draft.canApply, "\(name)")
+            #expect(draft.staticFault.flatMap { table[$0.rawValue] } == "Select clips on one track.")
+        }
+    }
+
+    /// C20: no selection and a range with no clip give no sheet. Fail: a sheet with no clip.
+    @Test func noClipGivesNoSheet() {
+        #expect(sheet(.none) == nil)
+        #expect(sheet(.range(Marks(inPoint: 20_000, outPoint: 20_010, tracks: ["mic"]))) == nil)
+    }
+}

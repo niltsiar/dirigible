@@ -21,9 +21,10 @@
 # them. Each block is an `if case_block <label>; then` segment; the helpers stay outside.
 # The Runs lines name each repo file that this test and the hooks run or read: scripts/check-changed.sh
 # selects this test for a change to one of them, not for a file that the test names only as data.
-# When a hook or this test runs or reads a new repo file, add its path; scripts/check-changed.test.sh
-# fails on a missing script.
-# Runs: .claude/skills/deliver/scripts/usage-mode.sh AGENTS.md Makefile
+# A docs file that a hook test reads (AGENTS.md) gives no selection: check-changed.sh skips a docs path
+# before it reads the Runs words. When a hook or this test runs or reads a new repo file, add its
+# path; scripts/check-changed.test.sh fails on a missing script.
+# Runs: .claude/skills/deliver/scripts/usage-mode.sh Makefile
 # Runs: scripts/check-plan.sh scripts/check-sizes.sh scripts/check-test-temp.sh scripts/check-waits.sh
 # Runs: scripts/evals-for.sh scripts/lock-words.sh scripts/wiki.py scripts/with-lock.sh
 set -uo pipefail

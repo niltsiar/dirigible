@@ -44,19 +44,13 @@ extension DebleedLevelTests {
             progress: progress, isCancelled: isCancelled)
     }
 
-    /// `render` on a GCD thread, as the app and the tools run it: a `concurrentPerform` on a thread
-    /// of the Swift Testing pool runs its iterations one after the other.
-    static func renderOnJobThread(
+    /// `render` of the take 1 mic clip, with its error as a value.
+    static func result(
         _ session: Session, in package: URL, progress: @escaping @Sendable (Double) -> Void = { _ in },
         isCancelled: @escaping @Sendable () -> Bool
-    ) async -> Result<ClipRenderOutcome, ClipRenderError> {
-        await onJobThread(qos: .utility) {
-            do throws(ClipRenderError) {
-                return .success(
-                    try render(["take1-1-1"], of: session, in: package, progress: progress, isCancelled: isCancelled))
-            } catch {
-                return .failure(error)
-            }
+    ) -> Result<ClipRenderOutcome, ClipRenderError> {
+        Result { () throws(ClipRenderError) in
+            try render(["take1-1-1"], of: session, in: package, progress: progress, isCancelled: isCancelled)
         }
     }
 
@@ -202,7 +196,7 @@ extension DebleedLevelTests {
 
     /// C12: a cancel stops both directions within one block: after the first true of `isCancelled`,
     /// each direction makes at most one more block, so the caller closures run at most once more.
-    @Test func cancelStopsBothDirectionsWithinOneBlock() async throws {
+    @Test func cancelStopsBothDirectionsWithinOneBlock() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
         // The calls of `isCancelled`, the threads that called it, and the calls of both closures
         // after its first true.
@@ -210,7 +204,7 @@ extension DebleedLevelTests {
             initialState: (calls: 0, threads: Set<UInt32>(), checksAfter: 0, reportsAfter: 0))
         let before = try Self.contents(package)
 
-        let result = await Self.renderOnJobThread(
+        let result = Self.result(
             fixture.session, in: package,
             progress: { _ in state.withLock { if $0.calls > 200 { $0.reportsAfter += 1 } } },
             isCancelled: {
@@ -232,12 +226,12 @@ extension DebleedLevelTests {
 
     /// Plan gate 2 item 6: while one direction waits in a slow `isCancelled`, the other direction
     /// keeps making blocks, because no caller closure runs under the lock.
-    @Test func slowCancelCheckKeepsOtherDirection() async throws {
+    @Test func slowCancelCheckKeepsOtherDirection() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
         // The thread that waits, and the checks of the other threads while it waits.
         let state = OSAllocatedUnfairLock(initialState: (calls: 0, waiting: UInt32?.none, others: 0))
 
-        let result = await Self.renderOnJobThread(fixture.session, in: package) {
+        let result = Self.result(fixture.session, in: package) {
             let thread = pthread_mach_thread_np(pthread_self())
             let waits = state.withLock { state in
                 state.calls += 1

@@ -218,24 +218,17 @@ DANGEROUS_PATTERNS=(
 # text does (`git config core.hooks""Path`).
 # A direct write of .git/config is not checked.
 hooks_key='[Cc][Oo][Rr][Ee]\.[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]'
-hooks_unquoted="${joined//[\'\"]/}"
-if [[ "$hooks_unquoted" != "$joined" && "$hooks_unquoted" =~ $hooks_key ]] &&
-  (($(grep -oE "$hooks_key" <<< "$hooks_unquoted" | wc -l) > $(grep -oE "$hooks_key" <<< "$joined" | wc -l))); then
-  block "changes core.hooksPath (the key is split by quotes)"
-fi
-if [[ "$joined" =~ $hooks_key ]]; then
-  hooks_read='^ *git( +-C +[^ ]+)* +config( +get)?( +--(local|worktree|get|get-all|show-origin))* +core\.hookspath( +2>/dev/null)? *$'
-  hooks_set='^ *git( +-C +[^ ]+)* +config( +--local)? +core\.hookspath +\.githooks *$'
-  hooks_search='^ *(((\{|!|if|then|do|else|while|time|env|command|[A-Za-z_][A-Za-z0-9_]*=[^ '\''"]*) +)*)(rg|grep)( |$)'
-  hooks_pipe='(^|[^|])\|&?[[:space:]]*(([^[:space:]]*/)?env([[:space:]]+(-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*[[:space:]]+)?([^[:space:]]*/)?(sh|bash|zsh|dash|ksh|xargs)([[:space:]]|$)'
-  hooks_searches=1
-  [[ "$joined" =~ $hooks_pipe ]] && hooks_searches=0
-  hooks_pre='(^| )--pre([ =]|$)'
-  hooks_split='{ gsub(/&&|\|\||[;&|()`]/, "\n"); print }'
-  if [[ "$joined" != *$'\n'* && "$joined" != *'$('* && "$joined" != *'${'* && "$joined" != *"\$'"* &&
-    "$joined" != *'$"'* && "$joined" != *'`'* && "$joined" != *'<('* && "$joined" != *'>('* &&
-    "$joined" != *"\\'"* && "$joined" != *'\"'* ]]; then
-    hooks_split='{
+hooks_search='^ *(((\{|!|if|then|do|else|while|time|env|command|[A-Za-z_][A-Za-z0-9_]*=[^ '\''"]*) +)*)(rg|grep)( |$)'
+hooks_pipe='(^|[^|])\|&?[[:space:]]*(([^[:space:]]*/)?env([[:space:]]+(-[^[:space:]]*([[:space:]]+[^-[:space:]][^[:space:]]*)?|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*[[:space:]]+)?([^[:space:]]*/)?(sh|bash|zsh|dash|ksh|xargs)([[:space:]]|$)'
+hooks_pre='(^| )--pre([ =]|$)'
+# command_lines <text>: each command of the text on its own line, with each run of tabs and spaces
+# one space, split as the paragraph above says.
+command_lines() {
+  local split='{ gsub(/&&|\|\||[;&|()`]/, "\n"); print }'
+  if [[ "$1" != *$'\n'* && "$1" != *'$('* && "$1" != *'${'* && "$1" != *"\$'"* &&
+    "$1" != *'$"'* && "$1" != *'`'* && "$1" != *'<('* && "$1" != *'>('* &&
+    "$1" != *"\\'"* && "$1" != *'\"'* ]]; then
+    split='{
       s = $0; n = length(s); out = ""; e = 0
       for (k = 1; k <= n; k++) {
         c = substr(s, k, 1)
@@ -249,10 +242,22 @@ if [[ "$joined" =~ $hooks_key ]]; then
       print out
     }'
   fi
+  tr -s '\t ' '  ' <<< "$1" | awk "$split"
+}
+hooks_unquoted="${joined//[\'\"]/}"
+if [[ "$hooks_unquoted" != "$joined" && "$hooks_unquoted" =~ $hooks_key ]] &&
+  (($(grep -oE "$hooks_key" <<< "$hooks_unquoted" | wc -l) > $(grep -oE "$hooks_key" <<< "$joined" | wc -l))); then
+  block "changes core.hooksPath (the key is split by quotes)"
+fi
+if [[ "$joined" =~ $hooks_key ]]; then
+  hooks_read='^ *git( +-C +[^ ]+)* +config( +get)?( +--(local|worktree|get|get-all|show-origin))* +core\.hookspath( +2>/dev/null)? *$'
+  hooks_set='^ *git( +-C +[^ ]+)* +config( +--local)? +core\.hookspath +\.githooks *$'
+  hooks_searches=1
+  [[ "$joined" =~ $hooks_pipe ]] && hooks_searches=0
   while IFS= read -r line; do
     ((hooks_searches)) && [[ "$line" =~ $hooks_search && ! "$line" =~ $hooks_pre ]] && continue
     [[ "$line" == *core.hookspath* && ! "$line" =~ $hooks_read && ! "$line" =~ $hooks_set ]] && block "changes core.hooksPath"
-  done < <(sed -E "s/$hooks_key/core.hookspath/g" <<< "$joined" | tr -s '\t ' '  ' | awk "$hooks_split")
+  done < <(command_lines "$(sed -E "s/$hooks_key/core.hookspath/g" <<< "$joined")")
 fi
 
 # The joined text with one space for each run of tabs and spaces, the git global options removed,
@@ -1999,31 +2004,32 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
-# No form may turn off commit or tag signing. The rule reads $joined, which
-# keeps the git -c words that join_text drops, and blocks quoted data too, as the --no-verify row does.
-# git reads false, no, off, an integer 0 (00, -0, 0x0, 0k), and an empty -c value as false, and takes
-# each prefix of --no-gpg-sign from --no-g on.
-if [[ "$joined" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$joined" == *--no-g* ]]; then
-  sign_text="$(tr -s '\t ' '  ' <<< "$joined")"
+# No form may turn off commit or tag signing, and only the user writes git config. The rule reads the
+# text with each backslash-newline, quote, and backslash removed, so a split key or value counts. A
+# command of the chain blocks when it names commit.gpgsign or tag.gpgsign (any case) and is not a
+# search (rg or grep, as the core.hooksPath rule passes it) or a git config read with no value, or
+# when it removes or renames the commit or tag section. Each prefix of --no-gpg-sign from --no-g on
+# blocks anywhere in the text. Quoted data blocks too, as the --no-verify row does.
+sign_raw="${SINK_CUT//\\$'\n'/}"
+sign_flat="${sign_raw//[\'\"\\]/}"
+if [[ "$sign_flat" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$sign_flat" == *--no-g* || "$sign_flat" == *-section* ]]; then
   sign_key='([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])\.[Gg][Pp][Gg][Ss][Ii][Gg][Nn]'
-  sign_false="([Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Oo][Ff][Ff]|[-+]?(0+|0[Xx]0+)[KkMmGg]?)([^[:alnum:]_.-]|\$)"
-  sign_off="(^|[^[:alnum:]_.-])$sign_key[\"']*[= ][\"'= ]*$sign_false"
   sign_opt='(^|[^[:alnum:]_-])--no-g(p(g(-(s(i(g(n)?)?)?)?)?)?)?([^[:alnum:]_-]|$)'
-  # The empty value counts only as a -c value of git in the same command, so rg -c commit.gpgsign= passes.
-  sign_empty="(^|[^[:alnum:]_./-])git( +(-[Cc] +('[^']*'|\"[^\"]*\"|[^ ]+)|-[^ ]+))* +-c +[\"']?$sign_key=[\"']*([ )}<>]|\$)"
+  sign_section='re(move|name)-section( +[^ ]+)* +([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])([^[:alnum:]_.-]|$)'
+  sign_read="^ *git( +-C +[^ ]+)* +config( +get)?( +--(local|global|worktree|get|get-all|show-origin))* +$sign_key( +2>/dev/null)?\$"
+  sign_searches=1
+  [[ "$sign_raw" =~ $hooks_pipe ]] && sign_searches=0
   sign_hit=0
-  if [[ "$sign_text" =~ $sign_off || "$sign_text" =~ $sign_opt ]] || matches "$sign_empty" "$(split_chain "$sign_text")"; then
-    sign_hit=1
-  fi
-  sign_env="GIT_CONFIG_KEY_([0-9]+)=[\"']?$sign_key([^[:alnum:]_.-]|\$)"
-  sign_rest="$sign_text"
-  while ((!sign_hit)) && [[ "$sign_rest" =~ $sign_env ]]; do
-    sign_rest="${sign_rest#*"${BASH_REMATCH[0]}"}"
-    sign_value="(^|[^[:alnum:]_])GIT_CONFIG_VALUE_${BASH_REMATCH[1]}=[\"']*($sign_false|[ )}<>;&|]|\$)"
-    [[ "$sign_text" =~ $sign_value ]] && sign_hit=1
-  done
-  ((sign_hit)) && block "turns off commit or tag signing" \
-    "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo. If a commit fails to sign, stop and report the error. To search for the key, use rg 'commit[.]gpgsign'."
+  [[ "$sign_flat" =~ $sign_opt ]] && sign_hit=1
+  while ((!sign_hit)) && IFS= read -r line; do
+    ((sign_searches)) && [[ "$line" =~ $hooks_search && ! "$line" =~ $hooks_pre ]] && continue
+    # Trim the end before the quotes go, so an empty quoted value (git config <key> "") is no read.
+    line="${line%"${line##*[![:space:]]}"}"
+    line="${line//[\'\"\\]/}"
+    [[ ( "$line" =~ $sign_key && ! "$line" =~ $sign_read ) || "$line" =~ $sign_section ]] && sign_hit=1
+  done < <(command_lines "$sign_raw")
+  ((sign_hit)) && block "changes or turns off commit or tag signing" \
+    "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo, and only the user writes git config. If a commit fails to sign, stop and report the error. To read the key, use git config --get commit.gpgsign. To search for it, use rg 'commit[.]gpgsign'."
 fi
 # A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a
 # glob, .., a quoted word before the '.', and a '.' before ) or a lone &.

@@ -142,6 +142,7 @@ extension SessionWindow {
             levelReport = nil
             denoiseReport = nil
             repairReport = nil
+            debleedReport = nil
             rideReport = nil
             voiceMatchReport = nil
             duckReport = nil

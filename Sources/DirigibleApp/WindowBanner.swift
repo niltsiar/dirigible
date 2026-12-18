@@ -93,6 +93,10 @@ enum WindowBanner: Equatable {
     /// What a Repair Sound run asks the user to check (decision 0064): the level drop of a de-clip, or
     /// that it found no clipped peak. The press number makes a new key for each run.
     case soundRepaired(RepairResult, press: Int)
+    /// The result of a Reduce Bleed run (decision 0087 D8): the counts of its clips, or the finding of
+    /// the alignment that a run with no Preview met. A warning when a clip was skipped or the run
+    /// found no bleed. The press number makes a new key for each run.
+    case debleedResult(String, warns: Bool, press: Int)
     /// The clips that a Level Over Time run could not measure, as a warning. The press number makes a
     /// new key for each run.
     case leveledOverTime(RideResult, press: Int)
@@ -190,6 +194,7 @@ enum WindowBanner: Equatable {
         case .levelReport(_, let press): "levelReport.\(press)"
         case .noiseUnchanged(let press): "denoiseReport.\(press)"
         case .soundRepaired(_, let press): "repairReport.\(press)"
+        case .debleedResult(_, _, let press): "debleedReport.\(press)"
         case .leveledOverTime(_, let press): "rideReport.\(press)"
         case .voiceMatchRefused(_, let press): "voiceMatchRefused.\(press)"
         case .transcriptImported(_, let press): "transcriptImported.\(press)"
@@ -222,6 +227,7 @@ enum WindowBanner: Equatable {
         case .syncMoved(let moved, _, _): moved.needsCheck ? .warning : .info
         case .levelReport(let report, _): report.atLimit > 0 || report.unmeasured > 0 ? .warning : .info
         case .soundRepaired(let result, _): result.drop > 0 ? .warning : .info
+        case .debleedResult(_, let warns, _): warns ? .warning : .info
         case .exportReport(let report, _, _): report?.exceedsLevelLimit == true ? .warning : .info
         case .exportSetDone(_, let old): old.isEmpty ? .info : .warning
         }
@@ -254,6 +260,7 @@ enum WindowBanner: Equatable {
         case .transcriptImported(let text, _): text
         case .noiseUnchanged: L10n.denoiseUnchanged.text
         case .soundRepaired(let result, _): L10n.repairResult(result)
+        case .debleedResult(let text, _, _): text
         case .leveledOverTime(let result, _): L10n.rideResult(result)
         case .voiceMatchRefused(let text, _): text
         case .unusedFilesFailed(let paths): L10n.bannerUnusedFailed.format(paths.joined(separator: ", "))
@@ -295,7 +302,7 @@ enum WindowBanner: Equatable {
         case .stemsDone: nil
         case .missingMedia, .exportReport, .exportSetDone, .exportSetStopped, .exportSetDropped, .stemsClipped,
             .stemsMixClipped, .stemsStopped, .chaptersDropped, .chapterImagesOmitted, .titleMissing, .transcriptLeftOut,
-            .levelReport, .noiseUnchanged, .soundRepaired, .leveledOverTime, .voiceMatchRefused,
+            .levelReport, .noiseUnchanged, .soundRepaired, .debleedResult, .leveledOverTime, .voiceMatchRefused,
             .transcriptImported, .archived, .archiveSaved, .archiveDamaged, .unusedFilesFailed, .consentExpired,
             .duckNoSpeech, .duckUnread, .takeSyncBroken,
             .transcriptionStopped, .noWordsFound, .syncMoved, .syncCut, .syncNoMatch:

@@ -26,6 +26,9 @@ extension ChromeState {
         if let shown = model.repairReport, shown.revision == studio.sessionRevision {
             banners.append(.soundRepaired(shown.result, press: shown.press))
         }
+        if let shown = model.debleedReport, shown.revision == studio.sessionRevision {
+            banners.append(.debleedResult(shown.text, warns: shown.warns, press: shown.press))
+        }
         if let shown = model.rideReport, shown.revision == studio.sessionRevision {
             banners.append(.leveledOverTime(shown.result, press: shown.press))
         }

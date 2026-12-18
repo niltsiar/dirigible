@@ -48,23 +48,45 @@ extension SessionWindow {
         guard importJob == nil, case .open(let studio) = phase, draft.canApply, let request = draft.request else {
             return
         }
-        render(draft.clips, request: request, studio: studio, canceled: .debleedCanceled) { [weak self] report, _ in
-            self?.showDebleedReport(report)
-        }
+        debleedReport = nil
+        render(
+            draft.clips, request: request, studio: studio, canceled: .debleedCanceled,
+            refused: { [weak self] in self?.showDebleedFinding($0) ?? false },
+            show: { [weak self] report, revision in self?.showDebleedReport(report, revision: revision) })
         cancelDebleed()
     }
 
-    /// VoiceOver hears the counts of a run that changed clips, and "Nothing to change." for a run that
-    /// changed none.
-    private func showDebleedReport(_ report: ClipRenderReport) {
+    /// The banner of a render that met a finding of the alignment: no bleed, no drift fit, or a device
+    /// reference that holds the host. True when it showed the finding. Another error shows its alert.
+    func showDebleedFinding(_ error: StudioError) -> Bool {
+        guard case .clipRender(.debleed(let refusal)) = error, refusal.isFinding, let studio else { return false }
+        denoisePresses += 1
+        debleedReport = DebleedReportShown(
+            text: L10n.debleedLine(refusal).text, warns: true, revision: studio.sessionRevision,
+            press: denoisePresses)
+        return true
+    }
+
+    /// The banner of a run that changed clips names its counts, and one that changed none says "Nothing
+    /// to change.". A banner of a run that skipped a clip is a warning.
+    func showDebleedReport(_ report: ClipRenderReport, revision: Int) {
         guard !report.clips.isEmpty || !report.unchanged.isEmpty else { return }
         let skipped = report.skipped.values
-        let text =
-            report.clips.isEmpty
-            ? L10n.denoiseUnchanged.text
-            : L10n.debleedResult(
-                reduced: report.clips.count, noGuest: skipped.filter { $0 == .noPair }.count,
-                overlap: skipped.filter { $0 == .overlap }.count)
-        chrome?.announce(text, .medium)
+        let (noGuest, overlap) = (skipped.count { $0 == .noPair }, skipped.count { $0 == .overlap })
+        denoisePresses += 1
+        debleedReport = DebleedReportShown(
+            text: report.clips.isEmpty
+                ? L10n.denoiseUnchanged.text
+                : L10n.debleedResult(reduced: report.clips.count, noGuest: noGuest, overlap: overlap),
+            warns: noGuest + overlap > 0, revision: revision, press: denoisePresses)
     }
+}
+
+/// The text of the last Reduce Bleed run for its banner, the session revision after it, and the number of
+/// its run, so each run gives a new banner key.
+struct DebleedReportShown: Equatable {
+    let text: String
+    let warns: Bool
+    let revision: Int
+    let press: Int
 }

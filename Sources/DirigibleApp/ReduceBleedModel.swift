@@ -103,7 +103,7 @@ struct ReduceBleedDraft: Equatable {
 extension DebleedRefusal {
     /// True for a refusal that the alignment finds: the sheet shows it after a Preview and leaves
     /// Reduce Bleed on (decision 0087 D8).
-    fileprivate var isFinding: Bool {
+    var isFinding: Bool {
         switch self {
         case .noBleed, .noDriftFit, .deviceLead: true
         case .ownTrack, .noAppTrack, .appTracks, .noTakeTime, .noReferenceTake, .media, .severalTracks: false

@@ -79,10 +79,11 @@ extension SessionWindow {
     /// A blocking studio run of `request` on `clips`: a render that runs past the banner wait shows
     /// the banner with the progress and Cancel. A cancel changes no clip, shows no alert, and
     /// VoiceOver reads the `canceled` text; another error shows its alert. At the end, `show` gets
-    /// the report and the session revision (decision 0057).
+    /// the report and the session revision (decision 0057). `refused` gets an error first, and true
+    /// says that it showed the error, so no alert shows.
     func render(
         _ clips: [ClipID], request: ClipRenderRequest, studio: Studio, canceled: L10n,
-        show: @escaping (ClipRenderReport, Int) -> Void
+        refused: @escaping (StudioError) -> Bool = { _ in false }, show: @escaping (ClipRenderReport, Int) -> Void
     ) {
         startDelayedBanner(announcing: nil)
         importJob?.task = Task { [weak self] in
@@ -95,7 +96,7 @@ extension SessionWindow {
             } catch .clipRender(.cancelled) {
                 self?.chrome?.announce(canceled.text, .medium)
             } catch {
-                self?.alert = .error(error)
+                if !refused(error) { self?.alert = .error(error) }
             }
             self?.importJob = nil
         }

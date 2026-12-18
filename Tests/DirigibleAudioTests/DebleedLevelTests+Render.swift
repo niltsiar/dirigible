@@ -215,81 +215,92 @@ extension DebleedLevelTests {
         #expect(try Self.scratchFolders(package).isEmpty)
     }
 
-    /// The longest wait of a thread test for the second direction: the hang bound of the run
-    /// (`DIRIGIBLE_WAIT_LIMIT` seconds, else 600). While the pool threads are busy with other
-    /// tests, `concurrentPerform` starts its second iteration late, or runs it after the first.
-    static let hold = TimeInterval(
-        ProcessInfo.processInfo.environment["DIRIGIBLE_WAIT_LIMIT"].flatMap { Int($0) } ?? 600)
+    /// Polls `condition` every millisecond, up to the hang bound of the run (`DIRIGIBLE_WAIT_LIMIT`
+    /// seconds, else 600). True when it holds.
+    static func poll(_ condition: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(
+            TimeInterval(ProcessInfo.processInfo.environment["DIRIGIBLE_WAIT_LIMIT"].flatMap { Int($0) } ?? 600))
+        while !condition() {
+            guard Date.now < end else { return false }
+            usleep(1_000)
+        }
+        return true
+    }
 
-    /// C12: a cancel stops both directions within one block: after the first true of `isCancelled`,
-    /// each direction makes at most one more block, so the caller closures run at most once more.
-    /// The first direction waits in its first check until the second one runs (`hold` at most), and
-    /// the cancel comes after both ran.
-    @Test func cancelStopsBothDirectionsWithinOneBlock() throws {
-        let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
-        // The calls of `isCancelled` in the directions, the threads that made them, its first true,
-        // and the calls of both closures after it.
+    /// C12: a cancel stops both directions within one block. The other direction, on a thread of the
+    /// test, is in its check when the cancel comes: it makes that one block, and then stops with no
+    /// call of a caller closure. A direction that starts after the cancel, as the second iteration
+    /// of `concurrentPerform` does on the calling thread when the pool has no free thread, makes no
+    /// block.
+    @Test func cancelStopsBothDirectionsWithinOneBlock() {
+        // The calls of `isCancelled`, its first true, the calls of both closures after it, the end of
+        // the cancelling step, and the blocks of the other direction.
         let state = OSAllocatedUnfairLock(
             initialState: (
-                calls: 0, threads: Set<UInt32>(), cancelled: false, checksAfter: 0, reportsAfter: 0
+                calls: 0, cancelled: false, checksAfter: 0, reportsAfter: 0, stepped: false, otherBlocks: Int?.none
             ))
-        let before = try Self.contents(package)
-
-        let result = Self.result(
-            fixture.session, in: package,
-            progress: { _ in state.withLock { if $0.cancelled { $0.reportsAfter += 1 } } },
-            isCancelled: {
-                let thread = pthread_mach_thread_np(pthread_self())
-                let starts = state.withLock { $0.calls } == 0 && Self.runState(package) == .directions
-                let (waits, cancelled) = state.withLock { state in
-                    if state.cancelled { state.checksAfter += 1 }
-                    guard state.calls > 0 || starts else { return (false, false) }
-                    state.calls += 1
-                    state.threads.insert(thread)
-                    if state.threads.count == 2, state.calls > 200 { state.cancelled = true }
-                    return (state.calls == 1, state.cancelled)
-                }
-                let end = Date.now.addingTimeInterval(Self.hold)
-                while waits, state.withLock({ $0.threads.count }) < 2, Date.now < end { usleep(10_000) }
+        let report = { @Sendable (_: Int) in state.withLock { if $0.cancelled { $0.reportsAfter += 1 } } }
+        let steps = DebleedDirectionSteps(progress: report) {
+            let (call, cancelled) = state.withLock { state in
+                if state.cancelled { state.checksAfter += 1 }
+                state.calls += 1
+                return (state.calls, state.cancelled)
+            }
+            switch call {
+            case 1:
+                _ = Self.poll { state.withLock { $0.stepped } }
+                return false
+            case 2:
+                state.withLock { $0.cancelled = true }
+                return true
+            default:
                 return cancelled
-            })
+            }
+        }
+        Thread {
+            var blocks = 0
+            while steps.step(1) { blocks += 1 }
+            state.withLock { [blocks] in $0.otherBlocks = blocks }
+        }.start()
 
+        #expect(Self.poll { state.withLock { $0.calls } == 1 })
+        let cancelling = steps.step(1)
+        state.withLock { $0.stepped = true }
+        let later = steps.step(1)
+
+        #expect(Self.poll { state.withLock { $0.otherBlocks } != nil })
         let ended = state.withLock { $0 }
-        #expect(throws: ClipRenderError.cancelled) { try result.get() }
-        #expect(ended.threads.count == 2, "\(ended.threads)")
-        #expect(ended.checksAfter <= 1 && ended.reportsAfter <= 1, "\(ended)")
-        #expect(try Self.contents(package) == before)
+        #expect(!cancelling && !later && ended.otherBlocks == 1, "\(ended)")
+        #expect(ended.checksAfter == 0 && ended.reportsAfter == 0, "\(ended)")
     }
 
     /// Plan gate 2 item 6: while one direction waits in a slow `isCancelled`, the other direction
-    /// keeps making blocks, because no caller closure runs under the lock. The wait ends after 100
-    /// checks of the other direction, or after `hold`.
-    @Test func slowCancelCheckKeepsOtherDirection() throws {
-        let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
-        // The thread that waits, and the checks of the other threads while it waits.
-        let state = OSAllocatedUnfairLock(initialState: (calls: 0, waiting: UInt32?.none, others: 0))
-
-        let result = Self.result(fixture.session, in: package) {
-            let thread = pthread_mach_thread_np(pthread_self())
-            let starts = state.withLock { $0.calls } == 0 && Self.runState(package) == .directions
-            let waits = state.withLock { state in
-                if let waiting = state.waiting, waiting != thread { state.others += 1 }
-                guard state.calls > 0 || starts else { return false }
+    /// keeps making blocks, because no caller closure runs under the lock of the steps. The slow
+    /// direction runs on a thread of the test, so the check does not depend on a free pool thread.
+    /// The wait ends after 100 checks of the other direction, or at the hang bound.
+    @Test func slowCancelCheckKeepsOtherDirection() {
+        // The calls of `isCancelled`, and the checks of the other direction when the slow one ends.
+        let state = OSAllocatedUnfairLock(initialState: (calls: 0, others: Int?.none))
+        let report: @Sendable (Int) -> Void = { _ in }
+        let steps = DebleedDirectionSteps(progress: report) {
+            let call = state.withLock { state in
                 state.calls += 1
-                guard state.calls == 1 else { return false }
-                state.waiting = thread
-                return true
+                return state.calls
             }
-            if waits {
-                let end = Date.now.addingTimeInterval(Self.hold)
-                while state.withLock({ $0.others }) < 100, Date.now < end { usleep(10_000) }
-                state.withLock { $0.waiting = nil }
-            }
+            guard call == 1 else { return false }
+            _ = Self.poll { state.withLock { $0.calls } > 100 }
+            state.withLock { $0.others = $0.calls - 1 }
             return false
         }
+        Thread { _ = steps.step(1) }.start()
 
+        #expect(Self.poll { state.withLock { $0.calls } == 1 })
+        let blocks = (0..<100).filter { _ in steps.step(1) }.count
+
+        #expect(Self.poll { state.withLock { $0.others } != nil })
         let others = state.withLock { $0.others }
-        _ = try result.get()
-        #expect(others >= 100, "blocks of the other direction during the wait: \(others)")
+        #expect(
+            blocks == 100 && others == 100,
+            "blocks of the other direction during the wait: \(String(describing: others))")
     }
 }

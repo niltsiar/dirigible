@@ -176,7 +176,7 @@ func renderLevels(
         for level in plan.levels {
             for entry in level {
                 let (base, frames) = (done, Double(try runSize(entry.clips, in: session).frames))
-                var (clips, debleeded) = (entry.clips, [FileID: URL]())
+                var (clips, debleeded) = (entry.clips, [FileID: DebleedOutput]())
                 if let debleed = entry.request.treatment.debleed {
                     if scratch == nil { scratch = try makeDebleedScratch(in: package) }
                     let folder = scratch!

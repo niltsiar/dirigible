@@ -13,6 +13,7 @@ extension SessionWindow {
         unusedFiles = nil
         denoiseDraft = nil
         repairDraft = nil
+        debleedDraft = nil
         cancelTranscribeSheet()
         closeConsent()
         switch phase {

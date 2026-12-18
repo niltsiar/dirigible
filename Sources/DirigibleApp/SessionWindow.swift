@@ -139,6 +139,8 @@ import SwiftUI
     /// The last Repair Sound for its banner, and the values of its sheet while it shows (decision 0064).
     var repairReport: RepairReportShown?
     var repairDraft: RepairDraft?
+    /// The values of the Reduce Bleed sheet while it shows (decision 0087 D8).
+    var debleedDraft: ReduceBleedDraft?
     /// The last Level Over Time, for its banner at its session revision.
     var rideReport: RideReportShown?
     /// The number of Level Over Time runs of this window, for the key of its banner.

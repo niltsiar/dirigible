@@ -121,7 +121,7 @@ The app item is Tools > Reduce Bleed..., after Repair Sound and before Restore O
 
 A static fault (the reference is the track of the clip, the reference has no take file, a file fault, clips on two or more tracks) disables Preview and Reduce Bleed with one grey line. An alignment finding (no speech, no lag, no drift fit, a device reference that holds the host) shows in the sheet after a Preview, or in a banner after a render with no Preview. The texts are:
 
-- No bleed: "No bleed found. The guest is not in this microphone track. Nothing changed."
+- No bleed: "No bleed found. The guest isn't in this microphone track. Nothing changed."
 - Drift: "The two tracks drift apart too much to align. Nothing changed."
 - Device: "This track holds your voice, so Reduce Bleed would cut it. Choose the call track."
 - Result counts: "Reduced bleed in 2 clips. 1 clip had no guest speech." A clip skipped for an overlap (D4 step 2) has the reason "1 clip overlaps another clip with a different repair."

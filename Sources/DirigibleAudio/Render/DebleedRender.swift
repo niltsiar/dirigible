@@ -32,9 +32,10 @@ extension DebleedReference {
 
     /// The canceller input of channel `channel` of the mic take file `mic` (plan gate 2 item 1): the
     /// take file, with the span of each run of `runs` on a rendered file of `mic` read from that file.
-    /// Under a debleed level that file is a declip level (decision 0064 D6). The input is a scratch
-    /// file at `path` that the value does not remove. Nil when no run is on a rendered file of `mic`:
-    /// then the run reads the take file.
+    /// Under a debleed level that file is a declip level (decision 0064 D6). Then the span of each clip
+    /// of `runs` comes from the file of its run, because the handles of a run can cover a clip of
+    /// another file. The input is a scratch file at `path` that the value does not remove. Nil when
+    /// no run is on a rendered file of `mic`: then the run reads the take file.
     static func stitchedMic(
         _ mic: FileID, runs: [ClipRun], channel: Int, of session: Session, in package: URL, path: String
     ) throws(ClipRenderError) -> BleedScratchFile? {
@@ -60,6 +61,13 @@ extension DebleedReference {
             for run in rendered {
                 let span = run.span.lowerBound.count..<run.span.upperBound.count
                 try copy(reads[run.file]!, span, to: session.root(of: run.file).offset.count + span.lowerBound)
+            }
+            for run in runs where session.root(of: run.file).file == mic {
+                let offset = session.root(of: run.file).offset.count
+                for case let clip? in run.clips.map({ session.clip($0)?.clip }) {
+                    let span = clip.offset.count..<(clip.offset + clip.length).count
+                    try copy(reads[run.file]!, span, to: offset + span.lowerBound)
+                }
             }
         } catch {
             throw scratchError(error, folder)

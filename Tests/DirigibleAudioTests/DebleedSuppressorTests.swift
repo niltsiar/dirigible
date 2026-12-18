@@ -34,6 +34,27 @@ struct DebleedSuppressorTests {
         return output
     }
 
+    /// A false from the output of the block choice ends the stream at that block, so a cancel in the
+    /// run outputs pass reads no more of the scratch. The near input: true to the end gives each block.
+    @Test func chooseStopsAtFalseOutput() {
+        let parameters = BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
+        let frames = parameters.blockSize * 10
+        let scratch = BleedArrayScratch(
+            error: [Float](repeating: 0.1, count: frames), estimate: [Float](repeating: 0, count: frames))
+        func blocks(until stop: Int) -> Int {
+            var calls = 0
+            BleedCanceller.choose(
+                [Bool](repeating: false, count: 10), forward: scratch, backward: scratch, frames: frames,
+                parameters: parameters
+            ) { _, _ in
+                calls += 1
+                return calls < stop
+            }
+            return calls
+        }
+        #expect(blocks(until: 3) == 3 && blocks(until: .max) == 10)
+    }
+
     @Test func strengthZeroKeepsCancellerOutput() {
         let run = Self.longRoomRun
         #expect(Self.suppressed(Self.longRoom, run.output, run.estimate, strength: 0) == run.output)

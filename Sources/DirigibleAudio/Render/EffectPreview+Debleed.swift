@@ -77,13 +77,15 @@ extension EffectPreview {
         return ready
     }
 
-    /// Stops the analysis job and removes the folder of the analysis, and returns when the folder is
-    /// gone: a sheet close. When a call newer than `number` came first, it changes nothing, because
-    /// the window of that call can read the analysis.
+    /// Stops the analysis job and removes the folder of the analysis, and returns when the window
+    /// render and the job have ended and the folder is gone: a sheet close. When a call newer than
+    /// `number` came first, it changes nothing, because the window of that call can read the analysis.
     func removeAnalysis(_ number: Int) async {
-        guard isNewest(number), let slot = debleed else { return }
+        guard isNewest(number) else { return }
+        let slot = debleed
         debleed = nil
-        await Self.discard(slot)
+        _ = await rendering?.value
+        if let slot { await Self.discard(slot) }
     }
 
     /// Stops the job of `slot`, and removes the folder of its analysis when the job ends.

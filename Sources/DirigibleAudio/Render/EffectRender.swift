@@ -38,6 +38,8 @@ public enum ClipRenderError: Error, Hashable, Sendable {
     /// The request holds a new de-ess. The de-ess plays live on the track (decision 0086), and only
     /// the rebuild of a stored de-ess level renders one (decision 0064 D6).
     case deessRefused
+    /// The debleed request does not run (decision 0087 D3 and D4).
+    case debleed(DebleedRefusal)
 
     /// The bound that a refused corner names: the highest whole Hz that the session rate takes, or,
     /// when no value of the effect fits, the lowest session rate in Hz that takes the effect.

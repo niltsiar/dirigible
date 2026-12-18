@@ -1,0 +1,93 @@
+import DirigibleCore
+
+/// Why a debleed request does not run (decision 0087 D3 and D4).
+public enum DebleedRefusal: Hashable, Sendable {
+    /// The request names the track of the mic clip `clip` as the reference.
+    case ownTrack(clip: ClipID)
+    /// The request names no reference, and no other track records an app.
+    case noAppTrack
+    /// The request names no reference, and these tracks record an app.
+    case appTracks([TrackID])
+    /// The root file of the mic clip `clip` has no take time: it is not a take file, or the anchor of
+    /// its take is missing or does not read.
+    case noTakeTime(clip: ClipID)
+    /// The reference track has no take file with take time in `take`, the take of a mic clip.
+    case noReferenceTake(take: Int)
+    /// A pair of the device reference `track` has a lag under 0: its path leads the mic, so it holds
+    /// the host voice.
+    case deviceLead(track: TrackID)
+}
+
+/// The reference of a debleed request on the session that the render reads (decision 0087 D3).
+struct DebleedReference: Hashable, Sendable {
+    /// A reference take file, with its take time and the kind of its capture.
+    struct TakeFile: Hashable, Sendable {
+        let id: FileID
+        let origin: TakeMap.Origin
+        let kind: BleedLag.ReferenceKind
+    }
+
+    let track: TrackID
+    /// In take order, then by take time.
+    let files: [TakeFile]
+
+    /// The reference of the mic clips `clips`: the track `named`, or with none the one track other
+    /// than the mic tracks whose route is an app. Its take files are the root files of its clips in
+    /// the takes of the mic clips, so a segment placed on another track is not in it. The kind of
+    /// each file comes from its capture, not from the route of the track now.
+    static func resolve(
+        _ session: Session, map: TakeMap, clips: [ClipID], track named: TrackID?
+    ) throws(ClipRenderError) -> DebleedReference {
+        var mics: [(clip: ClipID, track: TrackID)] = []
+        var takes = Set<Int>()
+        for id in clips {
+            guard let (clip, track) = session.clip(id) else { throw .session(.unknownClip(id)) }
+            guard let origin = map.origins[session.root(of: clip.file).file] else {
+                throw .debleed(.noTakeTime(clip: id))
+            }
+            mics.append((id, track))
+            takes.insert(origin.take)
+        }
+        let track = try choice(session, named: named, mics: mics)
+        var files: [FileID: TakeFile] = [:]
+        for clip in track.clips {
+            let root = session.root(of: clip.file).file
+            guard let origin = map.origins[root], takes.contains(origin.take) else { continue }
+            let uid = session.files[root]?.capture.flatMap { session.captures[$0] }?.deviceUID
+            files[root] = TakeFile(
+                id: root, origin: origin, kind: uid?.hasPrefix(tapUIDPrefix) == true ? .app : .device)
+        }
+        if let take = takes.sorted().first(where: { take in !files.values.contains { $0.origin.take == take } }) {
+            throw .debleed(.noReferenceTake(take: take))
+        }
+        let sorted = files.values.sorted {
+            ($0.origin.take, $0.origin.frame, $0.id.rawValue) < ($1.origin.take, $1.origin.frame, $1.id.rawValue)
+        }
+        return DebleedReference(track: track.id, files: sorted)
+    }
+
+    /// The reference track of the request (U8): a named track must not hold a mic clip.
+    private static func choice(
+        _ session: Session, named: TrackID?, mics: [(clip: ClipID, track: TrackID)]
+    ) throws(ClipRenderError) -> Track {
+        if let named {
+            guard let track = session.tracks.first(where: { $0.id == named }) else {
+                throw .session(.unknownTrack(named))
+            }
+            if let own = mics.first(where: { $0.track == named }) { throw .debleed(.ownTrack(clip: own.clip)) }
+            return track
+        }
+        let apps = session.tracks.filter { track in
+            guard case .app = track.route else { return false }
+            return !mics.contains { $0.track == track.id }
+        }
+        guard let app = apps.first else { throw .debleed(.noAppTrack) }
+        guard apps.count == 1 else { throw .debleed(.appTracks(apps.map(\.id))) }
+        return app
+    }
+
+    /// The device rule (C23): a pair lag under 0 on any pair refuses the whole request.
+    func check(_ lags: [BleedLag.Outcome]) throws(ClipRenderError) {
+        for case .deviceLead(_) in lags { throw .debleed(.deviceLead(track: track)) }
+    }
+}

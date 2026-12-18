@@ -240,6 +240,8 @@ extension L10n {
         case .nonFiniteSample(let file): errorDenoiseNonFinite.format(file)
         // No window path sends a new de-ess render (decision 0086).
         case .cancelled, .session, .deessRefused: errorSessionOther.text
+        // No window path sends a debleed render before the Reduce Bleed sheet (decision 0087 D8).
+        case .debleed: errorSessionOther.text
         }
     }
 

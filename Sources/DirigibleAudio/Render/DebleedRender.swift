@@ -131,10 +131,11 @@ private func overlapping(_ clips: [ClipID], in session: Session) -> [ClipID] {
 /// each of its channels the two directions as the two iterations of `concurrentPerform`, each with
 /// its own state and scratch files, then the block choice and the suppressor of `debleed`, into the
 /// run output. The canceller reads the stitched mic of the channel (`stitchedMic`). A run with under
-/// 60 s of reference speech runs the forward direction only. One lock guards the frame counter, the
-/// stop flag, and the results; each direction calls `progress` and `isCancelled` outside it before
-/// each block. So a slow `isCancelled` in one direction does not stop the other, and a cancel stops
-/// both within one block. A value of `progress` can come after a larger one, as in `autoLevel`.
+/// 60 s of reference speech runs the forward direction only. The directions call `progress` and
+/// `isCancelled` through `DebleedDirectionSteps` before each block, so a cancel stops both within
+/// one block. When the pool has no free thread, `concurrentPerform` runs both directions on the
+/// calling thread, one after the other. A value of `progress` can come after a larger one, as in
+/// `autoLevel`.
 /// The alignment gives the first part of `progress`, by its share of the passes over the frames.
 /// The scratch files go to `scratch`, which the caller removes. A clip that `overlapping` gives, or
 /// that meets no pair that renders, is in `skipped` with its reason.
@@ -240,13 +241,12 @@ private func directions(
     progress: @escaping @Sendable (Int) -> Void
 ) throws(ClipRenderError) -> [DirectionResult] {
     struct State: Sendable {
-        var done = 0
-        var stopped = false
         var fault: ClipRenderError?
         var results: [Int: [Bool]] = [:]
         var energies: [Int: [Float]] = [:]
     }
     let state = OSAllocatedUnfairLock(initialState: State())
+    let steps = DebleedDirectionSteps(progress: progress, isCancelled: isCancelled)
     let (mic, referencePath) = (run.mic, run.reference!.path)
     let parameters = BleedCanceller.Parameters(sampleRate: session.sampleRate)
     DispatchQueue.concurrentPerform(iterations: count) { direction in
@@ -279,18 +279,7 @@ private func directions(
             ) { frames in
                 let delta = frames - counted
                 counted = frames
-                let (done, stopped) = state.withLock { state in
-                    state.done += delta
-                    return (state.done, state.stopped)
-                }
-                guard !stopped else { return false }
-                // The caller closures can write to stdout or wait on stdin, so they run outside the lock.
-                progress(done)
-                guard !isCancelled() else {
-                    state.withLock { $0.stopped = true }
-                    return false
-                }
-                return true
+                return steps.step(delta)
             }
             if let fault = output.writeFault { throw DebleedReference.scratchError(fault, scratch) }
             if let code = reference.readFault ?? stitched?.readFault {
@@ -302,15 +291,13 @@ private func directions(
                 state.energies[direction] = result.energy
             }
         } catch {
-            state.withLock { state in
-                state.fault = state.fault ?? error
-                state.stopped = true
-            }
+            state.withLock { $0.fault = $0.fault ?? error }
+            steps.stop()
         }
     }
     let ended = state.withLock { $0 }
     if let fault = ended.fault { throw fault }
-    guard !ended.stopped else { throw .cancelled }
+    guard !steps.stopped else { throw .cancelled }
     return (0..<count).map { (ended.results[$0]!, ended.energies[$0]!) }
 }
 

@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "No bleed found. The guest isn't in this microphone track. Nothing changed.";
 "sheet.debleed.drift" = "The two tracks drift apart too much to align. Nothing changed.";
 "sheet.debleed.host" = "This track holds your voice, so Reduce Bleed would cut it. Choose the call track.";
+"sheet.debleed.step.lag" = "Finding the delay";
+"sheet.debleed.step.drift" = "Aligning the tracks";
+"sheet.debleed.step.directions" = "Measuring the bleed";
+"sheet.debleed.cancel.analysis" = "Cancel Analysis";
 "debleed.reduced.one" = "Reduced bleed in 1 clip.";
 "debleed.reduced.many" = "Reduced bleed in %lld clips.";
 "debleed.no.guest.one" = "1 clip had no guest speech.";

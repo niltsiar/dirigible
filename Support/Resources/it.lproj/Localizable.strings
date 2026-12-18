@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Nessun rientro trovato. L’ospite non è in questa traccia del microfono. Non è cambiato nulla.";
 "sheet.debleed.drift" = "Le due tracce si sfasano troppo per allinearle. Non è cambiato nulla.";
 "sheet.debleed.host" = "Questa traccia contiene la tua voce, quindi Riduci rientro la taglierebbe. Scegli la traccia della chiamata.";
+"sheet.debleed.step.lag" = "Ricerca del ritardo";
+"sheet.debleed.step.drift" = "Allineamento delle tracce";
+"sheet.debleed.step.directions" = "Misurazione del rientro";
+"sheet.debleed.cancel.analysis" = "Annulla analisi";
 "debleed.reduced.one" = "Rientro ridotto in 1 clip.";
 "debleed.reduced.many" = "Rientro ridotto in %lld clip.";
 "debleed.no.guest.one" = "1 clip non aveva la voce dell’ospite.";

@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Kein Übersprechen gefunden. Der Gast ist nicht in dieser Mikrofonspur. Nichts wurde geändert.";
 "sheet.debleed.drift" = "Die beiden Spuren laufen zu weit auseinander, um sie abzugleichen. Nichts wurde geändert.";
 "sheet.debleed.host" = "Diese Spur enthält deine Stimme, die abgeschnitten würde. Wähle die Anrufspur.";
+"sheet.debleed.step.lag" = "Verzögerung wird gesucht";
+"sheet.debleed.step.drift" = "Spuren werden ausgerichtet";
+"sheet.debleed.step.directions" = "Übersprechen wird gemessen";
+"sheet.debleed.cancel.analysis" = "Analyse abbrechen";
 "debleed.reduced.one" = "Übersprechen in 1 Clip reduziert.";
 "debleed.reduced.many" = "Übersprechen in %lld Clips reduziert.";
 "debleed.no.guest.one" = "1 Clip enthielt keine Sprache des Gasts.";

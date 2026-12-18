@@ -143,11 +143,13 @@ private func overlapping(_ clips: [ClipID], in session: Session) -> [ClipID] {
 /// within one block. When the pool has no free thread, `concurrentPerform` runs both directions on
 /// the calling thread, one after the other. A value of `progress` can come after a larger one, as
 /// in `autoLevel`. The alignment gives the first part of `progress`, by its share of the passes
-/// over the frames. The files go to `scratch`, which the caller removes. A clip that `overlapping`
-/// gives, or that meets no pair that renders, is in `skipped` with its reason.
+/// over the frames. `stepped` gets each step of `DebleedStep` on the calling thread when it starts.
+/// The files go to `scratch`, which the caller removes. A clip that `overlapping` gives, or that
+/// meets no pair that renders, is in `skipped` with its reason.
 func debleedAnalysis(
     _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL,
-    progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
+    progress: @escaping @Sendable (Double) -> Void, stepped: (DebleedStep) -> Void = { _ in },
+    isCancelled: @escaping @Sendable () -> Bool
 ) throws(ClipRenderError) -> DebleedAnalysis {
     let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
     let overlaps = overlapping(clips, in: session)
@@ -161,9 +163,10 @@ func debleedAnalysis(
         return (work.align + 4 * file.length.count, work.runs + 4 * file.length.count * file.layout.channelCount)
     }
     let share = Double(work.align) / Double(max(1, work.align + work.runs))
+    stepped(.lag)
     let runs = try DebleedReference.stored(debleed, session, map: map).align(
         session, map: map, clips: candidates, package: package, scratch: scratch,
-        progress: { progress(share * $0) }, isCancelled: isCancelled)
+        progress: { progress(share * $0) }, stepped: stepped, isCancelled: isCancelled)
     guard !isCancelled() else { throw .cancelled }
     var skipped = Dictionary(overlaps.map { ($0, DebleedSkip.overlap) }) { $1 }
     var (rendering, inputs) = ([DebleedReference.Run](), [FileID: [ClipRun]]())
@@ -189,6 +192,7 @@ func debleedAnalysis(
     // Each direction counts two passes for each channel.
     let total = Double(rendering.reduce(0) { $0 + 4 * session.files[$1.mic]!.length.count * channels($1) })
     var (analyzed, base) = ([DebleedAnalysis.Run](), 0)
+    stepped(.directions)
     for (index, run) in rendering.enumerated() {
         // A run in `rendering` has a pair that renders, so it has its stitched reference. The new
         // name keeps the file after the value of the alignment goes, which removes its old name.

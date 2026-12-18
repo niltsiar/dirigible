@@ -6,18 +6,26 @@ import Foundation
 public enum EffectPreviewState: Hashable, Sendable { case stopped, updating, playing }
 
 /// The effect preview of a studio: the engine, made at the first preview, the number of the last
-/// call, and the state. `debleed` is the analysis key of the last debleed window that no render
-/// took, and `taking` the last take of an analysis by a render, which a close waits for.
+/// call, and the state. `analysis` is the progress of the debleed analysis that the window waits
+/// for; each set of the state clears it. `debleed` is the analysis key of the last debleed window
+/// that no render took, and `taking` the last take of an analysis by a render, which a close waits for.
 struct EffectPreviewSlot {
     var engine: EffectPreview?
     var number = 0
-    var state = EffectPreviewState.stopped
+    var state = EffectPreviewState.stopped {
+        didSet { analysis = nil }
+    }
+    var analysis: DebleedProgress?
     var debleed: DebleedKey?
     var taking: Task<DebleedAnalysis?, Never>?
 }
 
 extension Studio {
     public var effectPreviewState: EffectPreviewState { effectPreview.state }
+
+    /// The step and the fraction of the debleed analysis that an updating Preview waits for. Nil
+    /// when no analysis reported progress since the last call, and when the Preview plays or stops.
+    public var effectPreviewAnalysis: DebleedProgress? { effectPreview.analysis }
 
     /// Loops a 10 s window of `clip` rendered with `request`, as `listen` (decision 0054): from the
     /// playhead when it is inside the clip, else from the clip start. `clips` are the clips that
@@ -86,7 +94,8 @@ extension Studio {
     }
 
     /// Stops the effect preview and removes its debleed analysis, unless a render took it (decision
-    /// 0087 D12): the close of a sheet. It waits for the engine, for a take by a render that started
+    /// 0087 D12): the close of a sheet, and the Cancel of the analysis of a Preview. It stops a
+    /// running analysis job. It waits for the engine, for a take by a render that started
     /// before the close, for the end of the analysis job, and for the removal of its folder.
     /// `settle()` calls it.
     public func closeEffectPreview() async {
@@ -126,12 +135,20 @@ extension Studio {
             package: { [lock] () throws(SessionFileError) in try lock.package() },
             output: environment.playerOutput, rate: session.sampleRate, start: environment.startEngine,
             readFault: environment.clipRenderRead, freeBytes: { [lock, environment] in environment.freeBytes(lock) },
+            progress: { [weak self] value in Task { @MainActor in self?.effectPreviewAnalyzed(value) } },
             ended: { [weak self] number in
                 guard let self else { return }
                 Task { @MainActor in self.effectPreviewEnded(number) }
             })
         effectPreview.engine = engine
         return engine
+    }
+
+    /// A value of the debleed analysis job: kept while a window updates, unless a larger fraction
+    /// came first, because the directions report from two threads.
+    private func effectPreviewAnalyzed(_ value: DebleedProgress) {
+        guard effectPreview.state == .updating, value.fraction >= effectPreview.analysis?.fraction ?? 0 else { return }
+        effectPreview.analysis = value
     }
 
     /// A configuration change of the preview output stopped the loop of the call `number`. It

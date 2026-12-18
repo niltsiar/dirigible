@@ -17,6 +17,12 @@ extension SessionWindow {
     /// Closes the sheet and removes the analysis of its preview, unless a render took it. No clip changes.
     func cancelDebleed() {
         debleedDraft = nil
+        cancelDebleedAnalysis()
+    }
+
+    /// Cancel of the analysis of a Preview: stops the Preview, stops the analysis job, and removes its
+    /// folder. The next Preview runs the analysis again.
+    func cancelDebleedAnalysis() {
         guard let studio else { return }
         Task { await studio.closeEffectPreview() }
     }

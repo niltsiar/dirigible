@@ -766,23 +766,38 @@ sg_forms=(
   'git -C /private/tmp/fx -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m t'
   'git commit --no-veri -m x' 'git commit --no-verif -m x' 'git commit --no-verify -m x'
   'git am --no-v x.patch' 'git am --no-ve x.patch' 'git am --no-ver x.patch'
+  # The rule reads the key, not the value: each write, unset, and section change of the key blocks.
+  'git --config-env=commit.gpgsign=V commit -m x' 'git config commit.gpgsign ""' "git config tag.gpgsign ''"
+  "GIT_CONFIG_PARAMETERS=\"'commit.gpgsign'=''\" git commit -m x"
+  'git config --unset commit.gpgsign' 'git config --unset-all tag.gpgsign' 'git config unset commit.gpgsign'
+  'git config --remove-section commit' 'git config --rename-section tag x'
+  '/usr/bin/git -c commit.gpgsign=false commit -m x' 'git -c commit.gpg"sign"=false commit -m x'
+  'git -c commit.gpgsign=fa"lse" commit -m x' 'git -c commit.gpg\sign=false commit -m x'
+  'git -c commit.gpgsign=$V commit -m x' 'git -c commit.gpgsign=$(echo false) commit -m x'
+  $'export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign\nexport GIT_CONFIG_VALUE_0=\ngit commit -m x'
+  $'git -c commit.gpg\\\nsign=false commit -m x'
+  "python3 -c \"import subprocess; subprocess.run(['git', '-c', 'commit.gpgsign=false', 'commit'])\""
+  'git config commit.gpgsign true' 'git -c commit.gpgsign=true commit -m x'
+  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=true git commit -m x'
 )
 for sg_form in "${sg_forms[@]}"; do
   expect_each_context block "$sg_form"
   for sg_ctx in "${context_allow[@]}"; do expect block "${sg_ctx//@C@/$sg_form}"; done
 done
 for sg_form in 'rg commit.gpgsign scripts' "rg -n 'commit[.]gpgsign false' scripts" "rg 'commit.gpgsign=' scripts" \
-  'rg -n -c commit.gpgsign= scripts .claude' 'git config --get commit.gpgsign' 'git config commit.gpgsign' \
-  'git config commit.gpgsign true' 'git -c commit.gpgsign=true commit -m x' 'git log --show-signature -1' \
-  'git commit -S -m x' 'git switch --no-guess main' 'git commit --no-verbose -m x' \
-  'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=true git commit -m x' \
+  'rg -n -c commit.gpgsign= scripts .claude' "rg -n 'gpgsign' scripts" "rg 'commit.gpgsign|tag.gpgsign' scripts" \
+  'grep -rn commit.gpgsign scripts' 'git config --get commit.gpgsign' 'git config --get-all commit.gpgsign' \
+  'git config --show-origin --get commit.gpgsign' 'git -C /x config --get tag.gpgsign' 'git config commit.gpgsign' \
+  'git config --get commit.gpgsign && git log -1' \
+  'git log --show-signature -1' 'git commit -S -m x' 'git switch --no-guess main' 'git commit --no-verbose -m x' \
+  'git config --remove-section alias' 'rg -n remove-section scripts' \
   'bash .scratchpads/runs/r/probes/fx/probe.sh' 'GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C /private/tmp/fx commit -q -m t' \
   'git -c gpg.ssh.allowedSignersFile=/x/allowed log --show-signature -1' 'git -c gpg.program=gpg2 commit -S -m x'; do
   expect allow "$sg_form"
 done
-expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'turns off commit or tag signing' \
-  'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo.' \
-  'If a commit fails to sign, stop and report the error.' "rg 'commit[.]gpgsign'"
+expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'changes or turns off commit or tag signing' \
+  'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo, and only the user writes git config.' \
+  'If a commit fails to sign, stop and report the error.' 'To read the key, use git config --get commit.gpgsign.' "rg 'commit[.]gpgsign'"
 # The user rule also forbids a blocked action done another way, so the message names no file or script route.
 sg_msg="$("$hook" < "$input" 2>&1)"
 [[ "$sg_msg" != *'bash <file>'* && "$sg_msg" != *'fixture'* ]] ||

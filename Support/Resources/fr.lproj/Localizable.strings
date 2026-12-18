@@ -548,6 +548,7 @@
 "inspector.effect.declip" = "Réparer les crêtes écrêtées %lld %%";
 "inspector.effect.rumble" = "Réduire le grondement %lld Hz";
 "inspector.effect.deess" = "Adoucir les sons « s » %lld dB à %lld Hz";
+"inspector.effect.debleed" = "Réduire la diaphonie %lld dB";
 "inspector.decibels" = "dB";
 "inspector.milliseconds" = "ms";
 "loudness.meter" = "Indicateur de sonie";

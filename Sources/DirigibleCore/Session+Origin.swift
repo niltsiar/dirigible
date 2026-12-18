@@ -18,21 +18,22 @@ extension Session {
         return levels
     }
 
-    /// Each file that a clip of a track or of a bin plays, and each file in the chain of such a file:
-    /// at each level the origin source or the drift source. Remove Unused Files keeps these files, so
-    /// Restore Original and a second drift fix can go back to each source (decisions 0057 D7 and 0077 D2).
+    /// Each file that a clip of a track or of a bin plays, and each file that such a file names, again
+    /// and again (`AudioFile.namedFiles`). Remove Unused Files keeps these files, so Restore Original, a
+    /// second drift fix, and a new render of a debleed level can read each of them (decisions 0057 D7,
+    /// 0077 D2, and 0087 D7).
     var filesInUse: Set<FileID> {
         var used = clipFiles
-        for file in used {
-            var next = files[file]?.linkedSource
-            while let source = next, used.insert(source).inserted { next = files[source]?.linkedSource }
+        var next = Array(used)
+        while let file = next.popLast() {
+            for named in files[file]?.namedFiles ?? [] where used.insert(named).inserted { next.append(named) }
         }
         return used
     }
 
-    /// Removes each file of `ids` as `removeFile` does, each file before the file that it links to,
-    /// so the order of the set does not matter. It throws `.fileIsSource` when a file outside `ids`
-    /// names a file of `ids` as its source. A throw changes nothing.
+    /// Removes each file of `ids` as `removeFile` does, each file before the files that it names, so
+    /// the order of the set does not matter. It throws `.fileIsSource` when a file outside `ids`
+    /// names a file of `ids`. A throw changes nothing.
     mutating func removeFiles(_ ids: Set<FileID>) throws(SessionError) {
         let ordered = ids.map { (id: $0, depth: linkDepth(of: $0)) }
             .sorted { $0.depth != $1.depth ? $0.depth > $1.depth : $0.id < $1.id }
@@ -42,14 +43,10 @@ extension Session {
         self = copy
     }
 
-    /// The number of link steps (`AudioFile.linkedSource`) from `file` to the end of its chain.
+    /// The most steps of `AudioFile.namedFiles` from `file` to a file that names none. `check(_:of:)`
+    /// keeps a rendered file out of a debleed level, so no path has a cycle.
     private func linkDepth(of file: FileID) -> Int {
-        var (depth, next) = (0, files[file]?.linkedSource)
-        while let source = next {
-            depth += 1
-            next = files[source]?.linkedSource
-        }
-        return depth
+        (files[file]?.namedFiles ?? []).map { linkDepth(of: $0) + 1 }.max() ?? 0
     }
 
     /// The root of the chain of `file` and the sum of the origin offsets. A file with no origin
@@ -140,12 +137,18 @@ extension Session {
 
     /// The origin rule of `addFile`: the source is another file of the pool with the same layout,
     /// and the range `offset ..< offset + file.length` is inside the source. A source that is in the
-    /// pool cannot name the new file, so the chain ends.
+    /// pool cannot name the new file, so the chain ends. Each reference file of a debleed level is a
+    /// file of the pool with no origin (decision 0087 D7).
     func check(_ origin: RenderOrigin, of file: AudioFile) throws(SessionError) {
         guard origin.source != file.id, let source = files[origin.source] else { throw .invalidOrigin(file.id) }
         // Both lengths are in `0...Frames.limit`, so the difference cannot overflow; an offset sum can.
         guard source.layout == file.layout, origin.offset >= .zero, origin.offset <= source.length - file.length
         else { throw .invalidOrigin(file.id) }
+        if let debleed = origin.treatment.debleed,
+            !debleed.files.allSatisfy({ files[$0] != nil && files[$0]?.origin == nil })
+        {
+            throw .invalidOrigin(file.id)
+        }
     }
 
     /// The drift rule of `addFile` and of the load step (decision 0077 D4). The last file frame can map
@@ -206,4 +209,10 @@ extension Session {
         self = copy
         return id
     }
+}
+
+extension AudioFile {
+    /// The files that this file needs to render again: the origin source or the drift source, and
+    /// each reference take file of a debleed level (decisions 0057 D7, 0077 D2, and 0087 D7).
+    var namedFiles: [FileID] { (linkedSource.map { [$0] } ?? []) + (origin?.treatment.debleed?.files ?? []) }
 }

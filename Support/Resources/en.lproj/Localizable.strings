@@ -548,6 +548,7 @@
 "inspector.effect.declip" = "Repair Clipped Peaks %lld %%";
 "inspector.effect.rumble" = "Reduce Rumble %lld Hz";
 "inspector.effect.deess" = "Soften S Sounds %lld dB at %lld Hz";
+"inspector.effect.debleed" = "Reduce Bleed %lld dB";
 "inspector.decibels" = "dB";
 "inspector.milliseconds" = "ms";
 "loudness.meter" = "Loudness meter";

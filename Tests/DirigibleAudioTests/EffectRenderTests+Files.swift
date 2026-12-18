@@ -306,4 +306,13 @@ struct TreatmentTests {
         #expect(Treatment(.hum(.hz50)).accepts(.music) && Treatment(.hum(.hz50)).accepts(.effects))
         #expect(!both.accepts(.music), "noise with hum refuses music")
     }
+
+    /// C11: the stem suffix of a debleed level is " RB", and noise keeps " NR". A debleed level
+    /// refuses a music or effects track (decision 0087 D8), as noise does.
+    @Test func debleedStemSuffix() throws {
+        let debleed = Treatment(.debleed(try #require(Debleed(reference: "t2", decibels: 10, files: ["ref"]))))
+        #expect(debleed.suffix == " RB" && Treatment(.noise(.standard)).suffix == " NR")
+        #expect(debleed.accepts(nil) && debleed.accepts(.dialogue))
+        #expect(!debleed.accepts(.music) && !debleed.accepts(.effects))
+    }
 }

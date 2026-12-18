@@ -66,10 +66,29 @@ public struct DeEss: Hashable, Sendable {
     }
 }
 
-/// One stage of a clip render, in the stored form (decisions 0054, 0057, 0064). The case order is
-/// the chain order.
+/// Reduce Bleed (decision 0087 D6 and D7): the reference track of the render, the Strength (the
+/// largest cut of the suppressor), and the reference take files of the render, in take order. The
+/// level needs the files to render again.
+public struct Debleed: Hashable, Sendable {
+    public static let strengths = 0...20
+    public let reference: TrackID
+    public let decibels: Int
+    public let files: [FileID]
+
+    /// Nil for a track ID that a session cannot store, a Strength outside `strengths`, and no file.
+    public init?(reference: TrackID, decibels: Int, files: [FileID]) {
+        guard reference.rawValue.unicodeScalars.allSatisfy(\.isStorableInSession), Self.strengths.contains(decibels),
+            !files.isEmpty
+        else { return nil }
+        (self.reference, self.decibels, self.files) = (reference, decibels, files)
+    }
+}
+
+/// One stage of a clip render, in the stored form (decisions 0054, 0057, 0064, 0087). The case
+/// order is the chain order.
 public enum Effect: Hashable, Sendable {
     case declip(Declip)
+    case debleed(Debleed)
     case rumble(Rumble)
     case hum(Hum)
     case noise(NoiseReduction)
@@ -79,6 +98,7 @@ public enum Effect: Hashable, Sendable {
     /// the place of the kind in the chain.
     public enum Kind: Int, Sendable, CaseIterable {
         case declip
+        case debleed
         case rumble
         case hum
         case noise
@@ -88,6 +108,7 @@ public enum Effect: Hashable, Sendable {
     public var kind: Kind {
         switch self {
         case .declip: .declip
+        case .debleed: .debleed
         case .rumble: .rumble
         case .hum: .hum
         case .noise: .noise
@@ -97,23 +118,34 @@ public enum Effect: Hashable, Sendable {
 }
 
 /// What a clip render does: one or more effects, each kind once, in chain order. No treatment is
-/// empty.
+/// empty, and a debleed effect is alone (decision 0087 D2).
 public struct Treatment: Hashable, Sendable {
     public let effects: [Effect]
 
     public init(_ effect: Effect) { effects = [effect] }
 
-    /// Nil when `effects` is empty or holds one kind twice; else the effects in chain order.
+    /// Nil when `effects` is empty, holds one kind twice, or holds debleed with another kind; else
+    /// the effects in chain order.
     public init?(_ effects: [Effect]) {
         let sorted = effects.sorted { $0.kind.rawValue < $1.kind.rawValue }
-        guard !sorted.isEmpty, Set(sorted.map(\.kind)).count == sorted.count else { return nil }
+        let kinds = Set(sorted.map(\.kind))
+        guard !sorted.isEmpty, kinds.count == sorted.count, !kinds.contains(.debleed) || kinds.count == 1 else {
+            return nil
+        }
         self.effects = sorted
     }
 
-    /// The `session.xml` version of an origin with this treatment (decisions 0057 D9, 0064 D7): 14
-    /// with declip, rumble, or deess, else 13 with hum, else 12.
+    /// The debleed effect, when the treatment holds one.
+    public var debleed: Debleed? {
+        effects.lazy.compactMap { if case .debleed(let value) = $0 { value } else { nil } }.first
+    }
+
+    /// The `session.xml` version of an origin with this treatment (decisions 0057 D9, 0064 D7, 0087
+    /// D7): `debleedSessionVersion` with debleed, else 14 with declip, rumble, or deess, else 13
+    /// with hum, else 12.
     var fileVersion: Int {
         let kinds = Set(effects.map(\.kind))
+        if kinds.contains(.debleed) { return debleedSessionVersion }
         return !kinds.isDisjoint(with: [.declip, .rumble, .deess]) ? 14 : kinds.contains(.hum) ? 13 : 12
     }
 }

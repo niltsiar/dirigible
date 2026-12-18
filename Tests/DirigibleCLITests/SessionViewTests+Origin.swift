@@ -84,4 +84,33 @@ extension SessionViewTests {
             #expect(pair == [["kind": "hum", "hz": 60], ["kind": "noise", "decibels": 12]] as NSArray, "\(view)")
         }
     }
+
+    /// C11: a debleed origin shows its Strength, its reference track, and its reference take files in
+    /// take order in the `info` text, in `info --json`, and in `session_info`.
+    @Test func debleedOrigin() async throws {
+        var session = try ClipRestoreCommandTests.rendered()
+        let debleed = try #require(Debleed(reference: "t2", decibels: 10, files: ["g", "f"]))
+        try session.addFile(
+            AudioFile(
+                id: "f RB", path: "f RB.wav", layout: .mono, length: 300_000,
+                origin: RenderOrigin(source: "f", offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero))
+        )
+        let package = try TemporaryPackage(session)
+
+        let text = try await dirigible("info", package.path).stdout
+        let json = try await dirigible("info", "--json", package.path).stdout
+        let tool = toolResult(answer(try await mcp([toolCall(1, "session_info", ["package": package.path])]), id: 1))
+
+        let line = text.split(separator: "\n").first { $0.hasPrefix("file f RB") }
+        #expect(
+            line
+                == #"file f RB "f RB.wav" mono length 300000 origin f offset 0 added gain 0.0 dB debleed 10 dB reference t2 files g, f media missing"#,
+            "\(text)")
+        for view in [json, tool.text] {
+            let effects = (try Self.files(view)["f RB"]?["origin"] as? NSDictionary)?["effects"] as? NSArray
+            #expect(
+                effects == [["kind": "debleed", "decibels": 10, "track": "t2", "files": ["g", "f"]]] as NSArray,
+                "\(view)")
+        }
+    }
 }

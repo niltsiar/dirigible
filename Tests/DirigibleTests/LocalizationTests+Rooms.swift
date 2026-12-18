@@ -52,7 +52,7 @@ let inspectorRooms: [(name: String, size: Double, weight: NSFont.Weight, room: D
     // Gain at playhead shares the label column with Gain and the fades: the pane is 216 pt wide inside its
     // padding, less 8 pt of spacing, the 72 pt field, 4 pt, and the 16 pt unit.
     ("gain at playhead", 11, .regular, 116, [.inspectorGainAtPlayhead]),
-    ("clip wide label", 11, .regular, 190, [.inspectorEffects, .inspectorEffectNoise]),
+    ("clip wide label", 11, .regular, 190, [.inspectorEffects, .inspectorEffectNoise, .inspectorEffectDebleed]),
     (
         "episode labels", 11, .regular, 59,
         [

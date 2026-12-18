@@ -1,9 +1,9 @@
 import DirigibleCore
 
 extension Treatment {
-    /// The suffix of the stem of each new file: " NR" when the effects hold noise, " HR" when they
-    /// hold hum and no noise, else " RP" (a repair).
-    var suffix: String { usesSoundIsolation ? " NR" : hum != nil ? " HR" : " RP" }
+    /// The suffix of the stem of each new file: " RB" for debleed, " NR" when the effects hold noise,
+    /// " HR" when they hold hum and no noise, else " RP" (a repair).
+    var suffix: String { debleed != nil ? " RB" : usesSoundIsolation ? " NR" : hum != nil ? " HR" : " RP" }
 
     /// True when the effects hold noise, so the chain loads AUSoundIsolation.
     var usesSoundIsolation: Bool { noise != nil }
@@ -31,12 +31,12 @@ extension Treatment {
     /// The de-ess, when the effects hold one.
     public var deess: DeEss? { effects.lazy.compactMap { if case .deess(let value) = $0 { value } else { nil } }.first }
 
-    /// False for a `.music` or `.effects` track when the effects hold noise, because the voice unit
-    /// removes music and effects; else true. Nil, the default role of every track (decision 0060),
-    /// is true. The one rule of the app filter and of the refusal of `renderClips` and
-    /// `renderRequest`.
+    /// False for a `.music` or `.effects` track when the effects hold noise (the voice unit removes
+    /// music and effects) or debleed (decision 0087 D8); else true. Nil, the default role of
+    /// every track (decision 0060), is true. The one rule of the app filter and of the refusal of
+    /// `renderClips` and `renderRequest`.
     public func accepts(_ role: Track.Role?) -> Bool {
-        guard usesSoundIsolation else { return true }
+        guard usesSoundIsolation || debleed != nil else { return true }
         return role != .music && role != .effects
     }
 

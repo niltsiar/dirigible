@@ -51,7 +51,7 @@ package let artworkFolderName = "Artwork"
 package func temporaryArtwork(of name: ArtworkName) -> String { ".\(name.name).tmp" }
 /// The newest `session.xml` version that this build reads (decision 0024). A save writes
 /// `Session.fileVersion`.
-package let sessionVersion = deessSessionVersion
+package let sessionVersion = debleedSessionVersion
 /// The `session.xml` version of a pre-roll `<recording>` (decision 0070 **Format**): the next free
 /// number on main at the land.
 package let preRollSessionVersion = 15
@@ -86,6 +86,9 @@ package let panSessionVersion = 25
 /// The `session.xml` version of a track de-ess (`<deess>` in `<track>`, decision 0086): the next free
 /// number on main at the land.
 package let deessSessionVersion = 26
+/// The `session.xml` version of a debleed origin (`<debleed>` in `<origin>`, decision 0087 D7): the
+/// next free number on main at the build.
+package let debleedSessionVersion = 27
 
 extension Session {
     /// Writes `session.xml` in the package, and makes the package and its `Clips/` folder if

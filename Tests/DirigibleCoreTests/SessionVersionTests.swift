@@ -191,6 +191,19 @@ struct SessionVersionTests {
         }
     }
 
+    /// C11 and P3: a session with a debleed origin writes `debleedSessionVersion`, the version after
+    /// the track de-ess, and a build whose newest version is the de-ess version refuses the file as newer.
+    @Test func aVersion26BuildRefusesADebleedFile() throws {
+        let data = try SessionFormatTests.debleeded().checkedData()
+        let text = String(decoding: data, as: UTF8.self)
+
+        #expect(debleedSessionVersion == deessSessionVersion + 1)
+        #expect(text.contains(#"version="\#(debleedSessionVersion)""#), "\(text)")
+        #expect(throws: SessionFileError.unsupportedVersion(debleedSessionVersion)) {
+            try Session(xml: data, newest: deessSessionVersion)
+        }
+    }
+
     /// From 12 on, `fileVersion` is the largest version of the present features. A
     /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
     /// link, a track EQ, a track compressor, a track pan, and a track de-ess, alone and together,
@@ -233,6 +246,10 @@ struct SessionVersionTests {
             (panned, panSessionVersion),
             (SessionDeEssFileTests.with(deess, followed, tracks: ["f"]), deessSessionVersion),
             (SessionDeEssFileTests.with(deess, panned, tracks: ["r"]), deessSessionVersion),
+            (
+                SessionDeEssFileTests.with(deess, try SessionFormatTests.debleeded(), tracks: ["t1"]),
+                debleedSessionVersion
+            ),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),
@@ -247,6 +264,6 @@ struct SessionVersionTests {
         #expect(binSessionVersion > presetSessionVersion && archiveSessionVersion > binSessionVersion)
         #expect(eqSessionVersion > archiveSessionVersion && compressorSessionVersion > eqSessionVersion)
         #expect(panSessionVersion > compressorSessionVersion && deessSessionVersion > panSessionVersion)
-        #expect(sessionVersion == deessSessionVersion)
+        #expect(debleedSessionVersion > deessSessionVersion && sessionVersion == debleedSessionVersion)
     }
 }

@@ -25,10 +25,12 @@ struct PreviewAudio: Sendable {
 /// its s1 leaves out the overshoot of a high-pass after the de-clip (a gap of the render scale only,
 /// decision 0064 D9), and a rumble step reads only the window. Every block of every level is checked
 /// for a non-finite sample before the audio is given. `addedStage` runs after the post-stages of
-/// the last level (tests only).
+/// the last level (tests only). A lowest debleed level reads the window from the run output of the
+/// window file in `debleeded`, as the render reads its run.
 func renderPreview(
     _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?,
-    kept: RepairMeasure? = nil, addedStage: (any RenderStage)? = nil, isCancelled: () -> Bool
+    kept: RepairMeasure? = nil, debleeded: [FileID: DebleedOutput] = [:], addedStage: (any RenderStage)? = nil,
+    isCancelled: () -> Bool
 ) throws(ClipRenderError) -> PreviewAudio {
     guard let file = session.files[window.file] else { throw .session(.unknownFile(window.file)) }
     let channels = file.layout.channelCount
@@ -67,9 +69,13 @@ func renderPreview(
         }
         if index == window.levels.count - 1, let addedStage { setup.post.append(addedStage) }
         scale *= setup.scale
-        let chain = try EffectChain(
-            level.treatment, scale: setup.scale, rate: rate, channels: channels, component: .soundIsolation,
-            repair: setup)
+        let run = index == 0 ? debleeded[window.file] : nil
+        let chain =
+            run == nil
+            ? try EffectChain(
+                level.treatment, scale: setup.scale, rate: rate, channels: channels, component: .soundIsolation,
+                repair: setup)
+            : try EffectChain(scale: setup.scale, rate: rate, channels: channels)
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count + window.tail))
         else { throw .engine(status: kAudio_MemFullError) }
         let sink = { (buffer: AVAudioPCMBuffer) throws(ClipRenderError) in
@@ -78,6 +84,14 @@ func renderPreview(
         }
         if let below {
             _ = try chain.render(below, into: sink, isCancelled: isCancelled)
+        } else if let run {
+            let source = try openRunOutput(run.url)
+            defer { close(source.descriptor) }
+            let start = AVAudioFramePosition(run.offset)
+            _ = try chain.render(
+                source.file, descriptor: source.descriptor, span: start + read.lowerBound..<start + read.upperBound,
+                into: sink, file: file.path, stem: stem, readFault: readFault, isCancelled: isCancelled,
+                rendered: { _ in })
         } else {
             _ = try chain.render(
                 opened.file, descriptor: opened.descriptor, span: read, into: sink, file: file.path, stem: stem,
@@ -85,9 +99,16 @@ func renderPreview(
         }
         below = output
     }
+    // One read can give fewer frames than it asks for, as the first read of a file can.
     opened.file.framePosition = span.lowerBound
-    do { try opened.file.read(into: input, frameCount: AVAudioFrameCount(count)) } catch {
-        throw .sourceUnreadable(file: file.path, errno: ioErrno(of: error, file: opened.descriptor) ?? EIO)
+    while Int(input.frameLength) < count {
+        guard let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: input.frameCapacity - input.frameLength)
+        else { throw .engine(status: kAudio_MemFullError) }
+        do { try opened.file.read(into: part, frameCount: part.frameCapacity) } catch {
+            throw .sourceUnreadable(file: file.path, errno: ioErrno(of: error, file: opened.descriptor) ?? EIO)
+        }
+        guard part.frameLength > 0 else { break }
+        append(part, to: input)
     }
     guard let below, Int(below.frameLength) == count + window.tail, Int(input.frameLength) == count else {
         throw .sourceUnreadable(file: file.path, errno: EIO)
@@ -153,6 +174,10 @@ actor EffectPreview {
     /// Tests only: the windows that a render made, and the measures that a render ran.
     private(set) var windows = 0
     private(set) var measures = 0
+    /// The debleed analysis of the last key (`EffectPreview+Debleed.swift`), and the number of
+    /// analyses that the preview started (tests read it).
+    var debleed: DebleedSlot?
+    var analyses = 0
 
     /// Stores values only. The engine is made at the first play.
     init(
@@ -199,12 +224,25 @@ actor EffectPreview {
         if audio == nil {
             let url: URL
             do throws(SessionFileError) { url = try package() } catch { throw .file(error) }
+            var debleeded = DebleedWindow.none
+            if let source = window.debleed {
+                switch await analysis(source, in: url) {
+                case .success(let analysis):
+                    let made = debleed?.outputs.flatMap { $0.decibels == source.debleed.decibels ? $0.files : nil }
+                    debleeded = made.map(DebleedWindow.made) ?? .make(analysis, decibels: source.debleed.decibels)
+                case .failure(.cancelled): return false
+                case .failure(let error): throw .clipRender(error)
+                }
+                guard isNewest(number) else { return false }
+            }
             let known = kept.flatMap { $0.key == window.measure ? $0.measure : nil }
             let made = await renderOffActor(
-                window, of: session, in: url, readFault: readFault, kept: known, addedStage: addedStage,
-                latest: latest, number: number)
+                window, of: session, in: url, readFault: readFault, kept: known, debleeded: debleeded,
+                addedStage: addedStage, latest: latest, number: number)
             switch made {
-            case .success(let made): audio = made
+            case .success(let made):
+                audio = made.audio
+                if case .make = debleeded, let source = window.debleed { keep(made.outputs, source) }
             case .failure(.cancelled): return false
             case .failure(let error): throw .clipRender(error)
             }
@@ -319,17 +357,36 @@ actor EffectPreview {
     }
 }
 
+/// The run outputs that a window with a debleed level reads: none, outputs that an earlier window
+/// made at its Strength, or outputs to make from an analysis first.
+enum DebleedWindow: Sendable {
+    case none
+    case made([FileID: DebleedOutput])
+    case make(DebleedAnalysis, decibels: Int)
+}
+
 /// `renderPreview` on a user-initiated GCD thread, off the actor, as `renderOffMain` runs a clip
-/// render on a utility thread. It ends at the next block when `latest` is no longer `number`.
+/// render on a utility thread, after the run outputs of `debleeded` when it must make them. It ends
+/// at the next block when `latest` is no longer `number`.
 @concurrent nonisolated private func renderOffActor(
     _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?, kept: RepairMeasure?,
-    addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>, number: Int
-) async -> Result<PreviewAudio, ClipRenderError> {
+    debleeded: DebleedWindow, addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>,
+    number: Int
+) async -> Result<(audio: PreviewAudio, outputs: [FileID: DebleedOutput]), ClipRenderError> {
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
-            try renderPreview(
-                window, of: session, in: package, readFault: readFault, kept: kept, addedStage: addedStage?(),
-                isCancelled: { latest.withLock { $0 } != number })
+            let isCancelled = { latest.withLock { $0 } != number }
+            let outputs: [FileID: DebleedOutput]
+            switch debleeded {
+            case .none: outputs = [:]
+            case .made(let made): outputs = made
+            case .make(let analysis, let decibels):
+                outputs = try analysis.outputs(decibels: decibels, isCancelled: isCancelled)
+            }
+            let audio = try renderPreview(
+                window, of: session, in: package, readFault: readFault, kept: kept, debleeded: outputs,
+                addedStage: addedStage?(), isCancelled: isCancelled)
+            return (audio, outputs)
         }
     }
 }

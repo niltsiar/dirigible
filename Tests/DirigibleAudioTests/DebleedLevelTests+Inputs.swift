@@ -68,6 +68,40 @@ extension DebleedLevelTests {
         #expect(plain == nil)
     }
 
+    /// A plain clip that starts in the handle span of a clip on a declip level reads the take file
+    /// in its own span. The near input: the declip clip span reads its declip file.
+    @Test func plainClipBesideDeclipReadsTakeFile() throws {
+        var fixture = try Fixture()
+        let frames = Self.bleed.mic.count
+        try fixture.add(take: 1, arm: 1, frames: frames, uid: "usb", on: "mic")
+        try fixture.add(take: 1, arm: 2, frames: frames, uid: Fixture.tap, on: "call")
+        let declipped = vDSP.multiply(0.5, Array(Self.bleed.mic[0..<40 * Self.rate]))
+        let origin = RenderOrigin(
+            source: "take1-1-1", offset: 0, treatment: Treatment(.declip(.standard)), addedGain: .zero)
+        try fixture.session.addFile(
+            AudioFile(id: "mic DC", path: "mic DC.wav", layout: .mono, length: Frames(40 * Self.rate), origin: origin))
+        try fixture.session.removeClips(["take1-1-1"])
+        let seconds = { (count: Int) in Frames(count * Self.rate) }
+        try fixture.session.place(Clip(id: "a", file: "mic DC", start: 0, offset: 0, length: seconds(30)), on: "mic")
+        try fixture.session.place(
+            Clip(id: "b", file: "take1-1-1", start: seconds(30), offset: seconds(30), length: seconds(30)), on: "mic")
+        let package = try fixture.package([
+            "take1-1-1": Self.bleed.mic, "take1-2-1": Self.bleed.reference, "mic DC": declipped,
+        ])
+
+        let stitched = try #require(
+            try DebleedReference.stitchedMic(
+                "take1-1-1", runs: try fixture.session.clipRuns(of: ["a", "b"]), channel: 0, of: fixture.session,
+                in: package, path: package.appending(path: "mic.f32").path))
+
+        var input = [Float](repeating: 0, count: frames)
+        input.withUnsafeMutableBufferPointer { stitched.read(0..<frames, into: $0) }
+        // A count of the frames that differ: a failed compare of two arrays prints every sample.
+        let differ = { (span: Range<Int>, expected: [Float]) in zip(input[span], expected[span]).count { $0 != $1 } }
+        #expect(differ(30 * Self.rate..<60 * Self.rate, Self.bleed.mic) == 0, "clip b reads the take file")
+        #expect(differ(0..<30 * Self.rate, declipped) == 0, "clip a reads its declip file")
+    }
+
     /// A debleeded clip with the clipped vowel, then a declip request on it with the reference clip
     /// gone from its track: the first render and the declip render.
     static func declipOnDebleed() throws -> (first: Session, again: ClipRenderOutcome, package: URL) {

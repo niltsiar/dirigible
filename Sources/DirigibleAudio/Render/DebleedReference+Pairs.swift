@@ -1,0 +1,290 @@
+import AVFoundation
+import Accelerate
+import DirigibleCore
+import Foundation
+
+extension DebleedReference {
+    /// A segment pair (decision 0087 D4 step 2): a mic take file against a reference take file of
+    /// its take, over the take time that both cover.
+    struct Pair: Hashable, Sendable {
+        enum Outcome: Hashable, Sendable {
+            /// The reference moves by `lag` minus the 30 ms pre-span and is read at the drift fit
+            /// `drift`, in lag frames per frame.
+            case renders(lag: Frames, drift: Double)
+            /// The reference has no speech in the pair.
+            case noSpeech
+            case noLag
+            /// The pair has a lag, and the drift passes find no fit (C17).
+            case noDriftFit
+        }
+
+        let reference: FileID
+        /// The frames of the mic take file.
+        let span: Range<Int>
+        let outcome: Outcome
+    }
+
+    /// The segment pairs of one mic take file, in take time order, and its stitched reference: in
+    /// each pair that renders, the reference moved and read at its drift fit; silence elsewhere.
+    /// Nil when no pair renders.
+    struct Run {
+        let mic: FileID
+        let pairs: [Pair]
+        let reference: BleedScratchFile?
+    }
+
+    /// Why no pair of `outcomes` renders: the drift refusal when a pair has a lag and no drift fit,
+    /// else the no-bleed refusal. Nil when a pair renders.
+    static func refusal(_ outcomes: [Pair.Outcome]) -> DebleedRefusal? {
+        if outcomes.contains(where: { if case .renders = $0 { true } else { false } }) { return nil }
+        return outcomes.contains(.noDriftFit) ? .noDriftFit : .noBleed
+    }
+
+    /// The segment pairs of the mic take files of `clips` against the reference take files, aligned
+    /// before any canceller pass (plan gate 2 item 7): the media check of each file, the speech
+    /// check and the lag of every pair, the device rule over all lags, then the drift passes of each
+    /// pair with a lag. The scratch files go to `scratch`.
+    func align(
+        _ session: Session, map: TakeMap, clips: [ClipID], package: URL, scratch: URL
+    ) throws(ClipRenderError) -> [Run] {
+        var mics: [(id: FileID, origin: TakeMap.Origin)] = []
+        for id in clips {
+            guard let (clip, _) = session.clip(id) else { throw .session(.unknownClip(id)) }
+            let root = session.root(of: clip.file).file
+            guard let origin = map.origins[root] else { throw .debleed(.noTakeTime(clip: id)) }
+            if !mics.contains(where: { $0.id == root }) { mics.append((root, origin)) }
+        }
+        mics.sort { ($0.origin.take, $0.origin.frame) < ($1.origin.take, $1.origin.frame) }
+        let reads = try Self.open(mics.map(\.id) + files.map(\.id), session, package: package)
+        var found: [(mic: FileID, reference: TakeFile, span: Range<Int>, start: Int, lag: BleedLag.Outcome?)] = []
+        for mic in mics {
+            let micFile = reads[mic.id]!
+            for reference in files where reference.origin.take == mic.origin.take {
+                let take =
+                    max(
+                        mic.origin.frame, reference.origin.frame)..<min(
+                        mic.origin.frame + micFile.length, reference.origin.frame + reads[reference.id]!.length)
+                guard !take.isEmpty else { continue }
+                let span = take.lowerBound - mic.origin.frame..<take.upperBound - mic.origin.frame
+                let start = take.lowerBound - reference.origin.frame
+                let cells = try Self.mapped(of: micFile) { () throws(POSIXError) in
+                    try BleedLag.cells(
+                        mic: BleedTakeSpan(file: micFile, start: span.lowerBound, frames: span.count),
+                        reference: BleedTakeSpan(file: reads[reference.id]!, start: start, frames: span.count),
+                        sampleRate: session.sampleRate, kind: reference.kind)
+                }
+                let lag =
+                    cells.allSatisfy { $0 == .noSpeech }
+                    ? nil : BleedLag.pairLag(cells, sampleRate: session.sampleRate, kind: reference.kind)
+                found.append((mic.id, reference, span, start, lag))
+            }
+        }
+        try check(found.compactMap(\.lag))
+        var runs: [Run] = []
+        for mic in mics {
+            var pairs: [Pair] = []
+            var sources: [Int: any BleedBlockSource] = [:]
+            var resampled: [BleedScratchFile] = []
+            for pair in found where pair.mic == mic.id {
+                let outcome: Pair.Outcome
+                switch pair.lag {
+                case nil: outcome = .noSpeech
+                case .noLag?, .deviceLead?: outcome = .noLag
+                case .lag(let lag)?:
+                    let shift = lag.count - session.sampleRate * 30 / 1000
+                    let aligned = BleedTakeSpan(
+                        file: reads[pair.reference.id]!, start: pair.start - shift, frames: pair.span.count)
+                    let mic = BleedTakeSpan(file: reads[mic.id]!, start: pair.span.lowerBound, frames: pair.span.count)
+                    if let fit = try Self.drift(
+                        mic: mic, reference: aligned, sampleRate: session.sampleRate, scratch: scratch)
+                    {
+                        outcome = .renders(lag: lag, drift: fit.drift)
+                        sources[pairs.count] = fit.file ?? aligned
+                        if let file = fit.file { resampled.append(file) }
+                    } else {
+                        outcome = .noDriftFit
+                    }
+                }
+                pairs.append(Pair(reference: pair.reference.id, span: pair.span, outcome: outcome))
+            }
+            let reference =
+                sources.isEmpty
+                ? nil
+                : try Self.stitch(pairs, sources: sources, frames: reads[mic.id]!.length, scratch: scratch)
+            if let code = resampled.lazy.compactMap(\.readFault).first {
+                throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code)
+            }
+            runs.append(Run(mic: mic.id, pairs: pairs, reference: reference))
+        }
+        if let file = reads.values.first(where: { $0.readFault }) {
+            throw .sourceUnreadable(file: file.path, errno: EIO)
+        }
+        if let refusal = Self.refusal(runs.flatMap { $0.pairs.map(\.outcome) }) { throw .debleed(refusal) }
+        return runs
+    }
+
+    /// The take file of each ID, refused with its fault when it is not whole.
+    private static func open(
+        _ ids: [FileID], _ session: Session, package: URL
+    ) throws(ClipRenderError) -> [FileID: BleedTakeFile] {
+        var reads: [FileID: BleedTakeFile] = [:]
+        let clips = package.appending(path: clipsFolderName)
+        for id in ids where reads[id] == nil {
+            guard let file = session.files[id] else { throw .session(.unknownFile(id)) }
+            let opened: OpenedMedia
+            do throws(POSIXError) {
+                opened = try openMedia(file, in: clips, rate: session.sampleRate)
+            } catch {
+                throw .sourceUnreadable(file: file.path, errno: error.code.rawValue)
+            }
+            if let fault = opened.fault { throw .debleed(.media(file: id, fault: fault)) }
+            guard let audio = opened.file else { throw .debleed(.media(file: id, fault: .unreadable)) }
+            reads[id] = BleedTakeFile(audio, path: file.path, length: file.length.count)
+        }
+        return reads
+    }
+
+    /// `body`, with a thrown POSIX error as a read fault of `file`.
+    private static func mapped<T>(of file: BleedTakeFile, _ body: () throws(POSIXError) -> T) throws(ClipRenderError)
+        -> T
+    {
+        do throws(POSIXError) { return try body() } catch {
+            throw .sourceUnreadable(file: file.path, errno: error.code.rawValue)
+        }
+    }
+
+    /// The drift loop of a pair (R4) on its aligned reference: the fit, and the reference resampled
+    /// at it (nil for a fit of 0). Nil for a drift finding.
+    private static func drift(
+        mic: BleedTakeSpan, reference: BleedTakeSpan, sampleRate: Int, scratch: URL
+    ) throws(ClipRenderError) -> (drift: Double, file: BleedScratchFile?)? {
+        let parameters = BleedCanceller.Parameters(sampleRate: sampleRate)
+        var resampled: [Double: BleedScratchFile] = [:]
+        let outcome: BleedDrift.Outcome
+        do throws(BleedScratchFault) {
+            outcome = try BleedDrift.settle(frames: mic.frames, sampleRate: sampleRate) {
+                fit throws(BleedScratchFault) in
+                guard fit != 0 else {
+                    return try BleedDrift.measure(
+                        mic: mic, reference: reference, parameters: parameters, scratch: scratch)
+                }
+                let file = try BleedDrift.resample(reference, sampleRate: sampleRate, drift: fit, scratch: scratch)
+                resampled[fit] = file
+                return try BleedDrift.measure(mic: mic, reference: file, parameters: parameters, scratch: scratch)
+            }
+        } catch {
+            throw scratchError(error, scratch)
+        }
+        if let code = resampled.values.lazy.compactMap(\.readFault).first {
+            throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code)
+        }
+        guard case .fit(let fit) = outcome else { return nil }
+        return (fit, resampled[fit])
+    }
+
+    /// The stitched reference of a mic take file of `frames`: the source of each pair that renders
+    /// over its span, and silence elsewhere. Of two pairs that cover one frame, the first one gives it.
+    private static func stitch(
+        _ pairs: [Pair], sources: [Int: any BleedBlockSource], frames: Int, scratch: URL
+    ) throws(ClipRenderError) -> BleedScratchFile {
+        let block = 65_536
+        var buffer = [Float](repeating: 0, count: block)
+        do throws(BleedScratchFault) {
+            let file = try BleedScratchFile(in: scratch)
+            let silence = [Float](repeating: 0, count: block)
+            func silent(to end: Int) throws(BleedScratchFault) {
+                while file.frames < end {
+                    let count = min(block, end - file.frames)
+                    try silence.withUnsafeBufferPointer { silence throws(BleedScratchFault) in
+                        try file.append(UnsafeBufferPointer(rebasing: silence[0..<count]))
+                    }
+                }
+            }
+            for (index, pair) in pairs.enumerated().sorted(by: {
+                $0.element.span.lowerBound < $1.element.span.lowerBound
+            }) {
+                guard let source = sources[index], pair.span.upperBound > file.frames else { continue }
+                try silent(to: pair.span.lowerBound)
+                while file.frames < pair.span.upperBound {
+                    let first = file.frames - pair.span.lowerBound
+                    let count = min(block, pair.span.upperBound - file.frames)
+                    try buffer.withUnsafeMutableBufferPointer { buffer throws(BleedScratchFault) in
+                        source.read(first..<first + count, into: buffer)
+                        try file.append(UnsafeBufferPointer(rebasing: buffer[0..<count]))
+                    }
+                }
+            }
+            try silent(to: frames)
+            return file
+        } catch {
+            throw scratchError(error, scratch)
+        }
+    }
+
+    private static func scratchError(_ fault: BleedScratchFault, _ scratch: URL) -> ClipRenderError {
+        switch fault {
+        case .openFailed(let code), .writeFailed(let code): .write(file: scratch.lastPathComponent, errno: code)
+        case .readFailed(let code): .sourceUnreadable(file: scratch.lastPathComponent, errno: code)
+        }
+    }
+}
+
+/// A take file read as the mean of its channels (decision 0087 D11), for the bleed passes. A frame
+/// outside the file reads as 0. A read that fails gives 0s and sets `readFault`, which the owner
+/// checks after the passes.
+final class BleedTakeFile {
+    let path: String
+    let length: Int
+    private(set) var readFault = false
+    private let file: AVAudioFile
+    private let buffer: AVAudioPCMBuffer
+    private static let capacity = 65_536
+
+    init(_ file: AVAudioFile, path: String, length: Int) {
+        guard
+            let buffer = AVAudioPCMBuffer(
+                pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(Self.capacity))
+        else { preconditionFailure("the processing format of an open file makes a buffer") }
+        (self.file, self.path, self.length, self.buffer) = (file, path, length, buffer)
+    }
+
+    /// Writes file frames `range` to the start of `target`.
+    func read(_ range: Range<Int>, into target: UnsafeMutableBufferPointer<Float>) {
+        UnsafeMutableBufferPointer(rebasing: target[0..<range.count]).update(repeating: 0)
+        var frame = max(0, range.lowerBound)
+        let end = min(length, range.upperBound)
+        let channels = Int(file.processingFormat.channelCount)
+        var scale = 1 / Float(channels)
+        // A read can give fewer frames than it asks for; a read of none is a fault.
+        while frame < end {
+            file.framePosition = AVAudioFramePosition(frame)
+            do {
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Self.capacity, end - frame)))
+            } catch {
+                readFault = true
+                return
+            }
+            let count = Int(buffer.frameLength)
+            guard count > 0, let data = buffer.floatChannelData else {
+                readFault = true
+                return
+            }
+            let out = target.baseAddress! + frame - range.lowerBound
+            for channel in 0..<channels {
+                vDSP_vsma(data[channel], 1, &scale, out, 1, out, 1, vDSP_Length(count))
+            }
+            frame += count
+        }
+    }
+}
+
+/// `frames` frames of a take file from file frame `start`, which can be under 0 or past the end.
+struct BleedTakeSpan: BleedBlockSource {
+    let file: BleedTakeFile
+    let start: Int
+    let frames: Int
+
+    func read(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) {
+        file.read(start + range.lowerBound..<start + range.upperBound, into: buffer)
+    }
+}

@@ -49,6 +49,13 @@ extension ClipRenderError {
         case .debleed(.deviceLead(let track)):
             "the bleed reduction refuses the reference \"\(track)\": its sound comes before the mic, "
                 + "so it holds the host voice."
+        case .debleed(.noBleed): "the bleed reduction refuses: the mic holds no bleed of the reference."
+        case .debleed(.noDriftFit):
+            "the bleed reduction refuses: the clock of the reference drifts too much against the mic."
+        case .debleed(.media(let file, .missing)): "the bleed reduction refuses: the file \"\(file)\" is missing."
+        case .debleed(.media(let file, .short)): "the bleed reduction refuses: the file \"\(file)\" is too short."
+        case .debleed(.media(let file, .unreadable)):
+            "the bleed reduction refuses: the file \"\(file)\" does not read."
         }
     }
 }

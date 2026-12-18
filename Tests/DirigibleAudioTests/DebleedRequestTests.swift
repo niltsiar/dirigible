@@ -34,25 +34,24 @@ struct DebleedRequestTests {
             }
         }
 
-        /// Adds the 10 s take file `take<take>-<arm>-<segment>` of a capture of `uid`, which starts
-        /// 10 s after the one before it, and its clip of the same ID on `track`.
+        /// Adds the take file `take<take>-<arm>-<segment>` of `frames` (10 s) of a capture of `uid`,
+        /// which starts where the one before it ends, and its clip of the same ID on `track`.
         @discardableResult
-        mutating func add(take: Int, arm: Int, segment: Int = 1, uid: String, on track: TrackID) throws -> ClipID {
+        mutating func add(
+            take: Int, arm: Int, segment: Int = 1, frames: Int = length, uid: String, on track: TrackID
+        ) throws -> ClipID {
             let id = "take\(take)-\(arm)-\(segment)"
-            let seconds = UInt64(segment - 1) * 10
+            let nanos = UInt64((segment - 1) * frames) * 1_000_000_000 / 48_000
             try session.addCapture(
                 Capture(
-                    id: CaptureID(id), deviceUID: uid, deviceName: uid,
-                    hostTimeNanos: Self.takeStart + seconds * 1_000_000_000, sampleTime: 0,
-                    nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
+                    id: CaptureID(id), deviceUID: uid, deviceName: uid, hostTimeNanos: Self.takeStart + nanos,
+                    sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
             try session.addFile(
                 AudioFile(
-                    id: FileID(id), path: "\(id).wav", layout: .mono, length: Frames(Self.length),
-                    capture: CaptureID(id)))
-            let start = Frames((take - 1) * 10 * Self.length + (segment - 1) * Self.length)
+                    id: FileID(id), path: "\(id).wav", layout: .mono, length: Frames(frames), capture: CaptureID(id)))
+            let start = Frames((take - 1) * 10 * Self.length + (segment - 1) * frames)
             try session.place(
-                Clip(id: ClipID(id), file: FileID(id), start: start, offset: 0, length: Frames(Self.length)),
-                on: track)
+                Clip(id: ClipID(id), file: FileID(id), start: start, offset: 0, length: Frames(frames)), on: track)
             return ClipID(id)
         }
 

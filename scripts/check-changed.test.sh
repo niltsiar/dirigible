@@ -353,10 +353,10 @@ done
 # The Runs list (C1). The fixture lists t1, t2, and t3. t1 has two Runs lines in its header, one Runs
 # line after its first command, and names b.sh as data; t2 has no Runs line; t3 has a Runs line only
 # after its first command. Each names b.sh, and t2 and t3 keep the basename match.
-runs_case() { # <label> <path> <tests>: the targets line of the fixture for one changed path
+runs_case() { # <label> <paths> <tests>: the targets line of the fixture for the changed paths, one a line
   local got
-  got="$( (cd "$tmp/k" && "$tmp/k/scripts/check-changed.sh" --paths <<<"scripts/$2") | sed -n 's/^targets: //p')"
-  [[ "$got" == "check-fast HOOK_TESTS=$3" ]] || fail "C1 $1: scripts/$2 gives [$got], want HOOK_TESTS=$3"
+  got="$( (cd "$tmp/k" && sed 's|^|scripts/|' <<<"$2" | "$tmp/k/scripts/check-changed.sh" --paths) | sed -n 's/^targets: //p')"
+  [[ "$got" == "check-fast HOOK_TESTS=$3" ]] || fail "C1 $1: [${2//$'\n'/ }] gives [$got], want HOOK_TESTS=$3"
 }
 rm -rf "$tmp/k"
 mkdir -p "$tmp/k/scripts"
@@ -371,6 +371,11 @@ runs_case '(b) a Runs word' a.sh scripts/t1.test.sh
 runs_case '(c) a word of the second Runs line' c.py scripts/t1.test.sh
 runs_case '(d) the <name>.test.sh of a test with a Runs list' t1.sh scripts/t1.test.sh
 runs_case '(e) a Runs line after the first command adds no word' d.sh scripts/t3.test.sh
+# (g) With no test outside a Runs list, each changed path still selects its tests.
+printf 'HOOK_TESTS = \\\n\tscripts/t1.test.sh \\\n\tscripts/t4.test.sh \\\n\tscripts/t5.test.sh\n' > "$tmp/k/Makefile"
+printf '#!/bin/bash\n# Runs: scripts/e.sh\nset -u\n' > "$tmp/k/scripts/t4.test.sh"
+printf '#!/bin/bash\n# Runs: scripts/f.sh\nset -u\n' > "$tmp/k/scripts/t5.test.sh"
+runs_case '(g) two paths and no test outside a Runs list' $'a.sh\ne.sh' scripts/t1.test.sh,scripts/t4.test.sh
 # The guardrails test names the decision row script only as command data, so that script does not select
 # it; the scripts of its Runs list and a hook do.
 guard_test=.claude/hooks/git-guardrails.test.sh

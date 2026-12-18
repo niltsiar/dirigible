@@ -295,8 +295,9 @@ hook_tests() {
         [[ $p == .githooks/pre-push ]] && hits+="scripts/land.test.sh "
         base="${p##*/}"
         while read -r t w; do [[ "$w" == "$p" ]] && hits+="$t "; done <<<"$runs"
-        # A basename that no test names is no failure: grep exits 1 with no match.
-        while IFS= read -r t; do hits+="$t "; done < <(cd "$root" && grep -lsF -- "$base" $readers || true)
+        # A basename that no test names is no failure: grep exits 1 with no match. With no reader, grep
+        # reads stdin, which is the rest of the path list, so stdin is /dev/null.
+        while IFS= read -r t; do hits+="$t "; done < <(cd "$root" && grep -lsF -- "$base" $readers < /dev/null || true)
         while read -r runner inner; do
             [[ -n "$runner" ]] || continue
             grep -qsF -- "$base" "$root/$inner" && hits+="$runner "

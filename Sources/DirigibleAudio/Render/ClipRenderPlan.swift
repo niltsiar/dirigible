@@ -139,7 +139,8 @@ func levelRequests(
 /// Renders the levels of `plan` in order, with one `renderClips` call for each entry: two
 /// requests in one run of one file cannot share a call (`.mixedTreatments`). One space check
 /// before the first call, for the bytes of the first level times the number of levels, and before
-/// that, with a debleed level, one for those bytes and `debleedScratchBytes`; each later call
+/// that, with a debleed level, one for those bytes and `debleedScratchBytes` with the key of
+/// `analysis`; each later call
 /// checks no space. The progress only rises: each call gets the band of its run frames in
 /// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
@@ -167,7 +168,7 @@ func renderLevels(
     let total = Double(bound.frames) * Double(plan.levels.count)
     var bytes = bound.bytes * Int64(plan.levels.count)
     // The scratch of a debleed level is on disk while the WAVs of its level are written.
-    let scratchBytes = debleedScratchBytes(plan)
+    let scratchBytes = debleedScratchBytes(plan, reused: given?.key)
     if scratchBytes > 0, let short = spaceShortfall(bytes: bytes + scratchBytes, freeBytes: freeBytes) {
         throw .space(needed: short.needed, free: short.free)
     }

@@ -15,29 +15,47 @@ struct DebleedSlot {
 
 extension EffectPreview {
     /// The analysis of `source`: one job for each key, stored before the first await, so a later
-    /// call of the same key awaits that job. A call that a newer call supersedes, also one at
+    /// call of the same key awaits that job. A call that a newer call superseded, also one at
     /// another Strength, does not stop the job. A call of another key stops the job of the old key
-    /// and removes its folder.
+    /// and waits until its folder is gone. A job that fails empties the slot, so the next call of
+    /// the key runs a new job. The job first checks the space for the scratch of the render
+    /// (`debleedScratchBytes`) and refuses with `space`.
     func analysis(_ source: DebleedSource, in package: URL) async -> Result<DebleedAnalysis, ClipRenderError> {
         if let slot = debleed, slot.key == source.key {
             if let ready = slot.ready { return .success(ready) }
-            return await finished(slot.job, key: source.key)
+            return await finished(slot.job)
         }
         let stop = OSAllocatedUnfairLock(initialState: false)
-        let job = Task { await analyzeOffActor(source, in: package, stop: stop) }
+        let job = Task { [freeBytes] in await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop) }
         let old = debleed
         debleed = DebleedSlot(key: source.key, job: job, stop: stop)
         analyses += 1
-        if let old { Self.discard(old) }
-        return await finished(job, key: source.key)
+        if let old { await Self.discard(old) }
+        return await finished(job)
     }
 
     private func finished(
-        _ job: Task<Result<DebleedAnalysis, ClipRenderError>, Never>, key: DebleedKey
+        _ job: Task<Result<DebleedAnalysis, ClipRenderError>, Never>
     ) async -> Result<DebleedAnalysis, ClipRenderError> {
         let result = await job.value
-        if case .success(let analysis) = result, debleed?.key == key { debleed?.ready = analysis }
+        guard debleed?.job == job else { return result }
+        switch result {
+        case .success(let analysis): debleed?.ready = analysis
+        case .failure: debleed = nil
+        }
         return result
+    }
+
+    /// The run outputs that the window of `source` reads: those that the slot keeps at the Strength
+    /// of `source`, or outputs to make from `analysis`. Before a make, the run outputs of another
+    /// Strength go, so the folder holds the scratch of `debleedScratchBytes` at most.
+    func debleedWindow(_ analysis: DebleedAnalysis, _ source: DebleedSource) -> DebleedWindow {
+        if debleed?.key == source.key, let made = debleed?.outputs {
+            if made.decibels == source.debleed.decibels { return .made(made.files) }
+            debleed?.outputs = nil
+            for url in Set(made.files.values.map(\.url)) { unlink(url.path) }
+        }
+        return .make(analysis, decibels: source.debleed.decibels)
     }
 
     /// Keeps `outputs` as the run outputs of the Strength of `source`, and removes the WAVs of the
@@ -57,23 +75,34 @@ extension EffectPreview {
         return ready
     }
 
-    /// Stops the job of `slot` and removes the folder of its analysis when the job ends.
-    private static func discard(_ slot: DebleedSlot) {
+    /// Stops the analysis job and removes the folder of the analysis, and returns when the folder is
+    /// gone: a sheet close. When a call newer than `number` came first, it changes nothing, because
+    /// the window of that call can read the analysis.
+    func removeAnalysis(_ number: Int) async {
+        guard isNewest(number), let slot = debleed else { return }
+        debleed = nil
+        await Self.discard(slot)
+    }
+
+    /// Stops the job of `slot`, and removes the folder of its analysis when the job ends.
+    @concurrent private static func discard(_ slot: DebleedSlot) async {
         slot.stop.withLock { $0 = true }
-        let job = slot.job
-        Task { @concurrent in
-            if case .success(let analysis) = await job.value { analysis.remove() }
-        }
+        if case .success(let analysis) = await slot.job.value { analysis.remove() }
     }
 }
 
 /// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
 /// `package`, which goes when the analysis throws. It ends at the next block when `stop` is set.
 @concurrent nonisolated private func analyzeOffActor(
-    _ source: DebleedSource, in package: URL, stop: OSAllocatedUnfairLock<Bool>
+    _ source: DebleedSource, in package: URL, freeBytes: @escaping @Sendable () -> Int64,
+    stop: OSAllocatedUnfairLock<Bool>
 ) async -> Result<DebleedAnalysis, ClipRenderError> {
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
+            let bytes = debleedScratchBytes(source.key.clips.map(\.id), in: source.session)
+            if let short = spaceShortfall(bytes: bytes, freeBytes: freeBytes) {
+                throw .space(needed: short.needed, free: short.free)
+            }
             let folder = try makeDebleedScratch(in: package)
             do throws(ClipRenderError) {
                 return try debleedAnalysis(

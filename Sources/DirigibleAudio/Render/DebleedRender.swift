@@ -76,25 +76,40 @@ extension DebleedReference {
 /// channel), e and y of two directions of each channel (16 for each channel: the analysis keeps
 /// them for another Strength), and the stitched mic of the channel in work (4) when a clip of the
 /// entry is on a declip level, now or after a lower level of the plan. The alignment holds less:
-/// two resampled references and a fit for each pair, and the drift snapshots.
-func debleedScratchBytes(_ plan: ClipRenderPlan) -> Int64 {
-    let session = plan.lowered
+/// two resampled references and a fit for each pair, and the drift snapshots. A first-level entry
+/// with the key `reused` takes an analysis that is on the disk already, so it counts only the
+/// output of each channel and the run output WAV.
+func debleedScratchBytes(_ plan: ClipRenderPlan, reused: DebleedKey? = nil) -> Int64 {
     var total: Int64 = 0
     for (index, level) in plan.levels.enumerated() {
         let below = Set(plan.levels[..<index].flatMap { $0.flatMap(\.clips) })
-        for entry in level where entry.request.treatment.debleed != nil {
-            var stitched: [FileID: Bool] = [:]
-            for clip in entry.clips {
-                // `renderLevels` sized the runs of the first level, which holds each clip of the plan.
-                let file = session.clip(clip)!.clip.file
-                let root = session.root(of: file).file
-                stitched[root] = stitched[root] == true || file != root || below.contains(clip)
-            }
-            for (root, mic) in stitched {
-                let file = session.files[root]!
-                total += Int64(file.length.count) * Int64(4 + 24 * file.layout.channelCount + (mic ? 4 : 0))
-            }
+        for entry in level {
+            guard let debleed = entry.request.treatment.debleed else { continue }
+            let outputsOnly = index == 0 && reused == DebleedKey(entry.clips, debleed, in: plan.lowered)
+            total += debleedScratchBytes(entry.clips, in: plan.lowered, below: below, outputsOnly: outputsOnly)
         }
+    }
+    return total
+}
+
+/// The scratch bytes of a debleed entry on `clips` of `session`, by the rule of the plan count.
+/// `below` holds the clips that a lower level renders first. The preview counts the clips of its
+/// analysis with no clip below.
+func debleedScratchBytes(
+    _ clips: [ClipID], in session: Session, below: Set<ClipID> = [], outputsOnly: Bool = false
+) -> Int64 {
+    var stitched: [FileID: Bool] = [:]
+    for clip in clips {
+        // `renderLevels` sized the runs of the first level, which holds each clip of the plan.
+        let file = session.clip(clip)!.clip.file
+        let root = session.root(of: file).file
+        stitched[root] = stitched[root] == true || file != root || below.contains(clip)
+    }
+    var total: Int64 = 0
+    for (root, mic) in stitched {
+        let file = session.files[root]!
+        let bytes = outputsOnly ? 8 * file.layout.channelCount : 4 + 24 * file.layout.channelCount + (mic ? 4 : 0)
+        total += Int64(file.length.count) * Int64(bytes)
     }
     return total
 }

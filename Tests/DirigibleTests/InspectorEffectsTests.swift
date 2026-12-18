@@ -1,4 +1,6 @@
+import DirigibleAudio
 import DirigibleCore
+import DirigibleTimeline
 import Foundation
 import Testing
 
@@ -58,5 +60,49 @@ import Testing
             #expect(Self.text(["A", "B"], session, table) == row, "\(language) other reference files")
             #expect(Self.text(["A", "C"], session, table) == mixed, "\(language) two Strengths")
         }
+    }
+
+    /// The session of `session([("A", 10, ["ref 1"])])` with clip A on the plain file, in a new
+    /// package in `folder`. The writes run off the main actor.
+    @concurrent nonisolated static func plainPackage(in folder: URL) async throws -> URL {
+        var plain = try await Self.session([("A", 10, ["ref 1"])])
+        let clip = try #require(plain.clip("A")?.clip)
+        try plain.removeClips(["A"])
+        try plain.place(Clip(id: "A", file: "mic", start: clip.start, offset: 0, length: clip.length), on: "t1")
+        let url = folder.appending(path: "debleed.dirigible")
+        try Session.create(at: url, sampleRate: 48_000)
+        try plain.write(to: url)
+        return url
+    }
+
+    /// C21: Undo of the edit that puts clip A on its debleed level, as a render does, removes the
+    /// row, and Restore Original Audio after Redo removes it too. The near input: after the edit
+    /// and after Redo, the row shows.
+    @Test func undoAndRestoreRemoveDebleedRow() async throws {
+        let folder = try TemporaryFolder()
+        let app = AppDelegate(recordings: nil)
+        let (model, studio, _, _) = try await openLanes(app, try await Self.plainPackage(in: folder.url))
+        let table = try stringsTable("en")
+        let row = { Self.text(["A"], studio.session, table) }
+        let clip = try #require(studio.session.clip("A")?.clip)
+        #expect(row() == nil)
+
+        let render = { (s: inout Session) throws(StudioError) in
+            do throws(SessionError) {
+                try s.removeClips(["A"])
+                try s.place(
+                    Clip(id: "A", file: "mic RB 0", start: clip.start, offset: 0, length: clip.length), on: "t1")
+            } catch { throw .session(error) }
+        }
+        try studio.edit(agent: nil, refused: { $0 }, render)
+        #expect(row() == "Reduce Bleed 10 dB")
+        try studio.undo()
+        #expect(row() == nil, "Undo")
+        try studio.redo()
+        #expect(row() == "Reduce Bleed 10 dB", "Redo")
+        model.timeline.selection = ClipSet(Set(["A"] as [ClipID])).map { .clips($0) } ?? .none
+        model.run(.restoreOriginal)
+        #expect(row() == nil, "Restore Original Audio")
+        await model.close()
     }
 }

@@ -176,7 +176,7 @@ extension DebleedLevelTests {
 
         let outcome = try Self.render(["intro", "talk"], of: fixture.session, in: package)
 
-        #expect(outcome.skipped == ["intro"])
+        #expect(outcome.skipped == ["intro": .noPair])
         #expect(outcome.session.clip("intro")?.clip.file == "take1-1-1")
         let output = try Self.output("talk", of: outcome.session, in: package, from: 30 * Self.rate)
         let differences = (30 * Self.rate..<intro.count).map {

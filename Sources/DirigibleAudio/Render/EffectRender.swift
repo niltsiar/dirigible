@@ -68,9 +68,17 @@ package struct ClipRenderOutcome: Sendable {
     /// The treatment of the request after the resolve of a debleed reference (decision 0087 D3).
     /// `renderRequest` sets it.
     package var treatment: Treatment?
-    /// The clips of a debleed level that meet no segment pair that renders: they keep their file
-    /// (decision 0087 D4).
-    package var skipped: [ClipID] = []
+    /// The clips of a debleed level that keep their file, with the reason (decision 0087 D4).
+    package var skipped: [ClipID: DebleedSkip] = [:]
+}
+
+/// Why a clip of a debleed level keeps its file (decision 0087 D4).
+package enum DebleedSkip: Hashable, Sendable {
+    /// The clip meets no segment pair that renders.
+    case noPair
+    /// The clip covers take file samples of an earlier clip in timeline order with another level
+    /// under debleed, so one stitched mic cannot hold both.
+    case overlap
 }
 
 /// Renders the clips of each group through the effects of its treatment into new WAVs in

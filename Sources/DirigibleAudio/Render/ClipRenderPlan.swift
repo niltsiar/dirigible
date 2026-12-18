@@ -138,8 +138,9 @@ func levelRequests(
 
 /// Renders the levels of `plan` in order, with one `renderClips` call for each entry: two
 /// requests in one run of one file cannot share a call (`.mixedTreatments`). One space check
-/// before the first call, for the bytes of the first level times the number of levels; each later
-/// call checks no space. The progress only rises: each call gets the band of its run frames in
+/// before the first call, for the bytes of the first level times the number of levels, and before
+/// that, with a debleed level, one for those bytes and `debleedScratchBytes`; each later call
+/// checks no space. The progress only rises: each call gets the band of its run frames in
 /// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
 /// de-clip results of all calls. An entry of a debleed level first runs `debleedOutputs` in a
@@ -162,6 +163,11 @@ func renderLevels(
     }
     let total = Double(bound.frames) * Double(plan.levels.count)
     var bytes = bound.bytes * Int64(plan.levels.count)
+    // The scratch of a debleed level is on disk while the WAVs of its level are written.
+    let scratchBytes = debleedScratchBytes(plan)
+    if scratchBytes > 0, let short = spaceShortfall(bytes: bytes + scratchBytes, freeBytes: freeBytes) {
+        throw .space(needed: short.needed, free: short.free)
+    }
     var session = plan.lowered
     var made: [URL] = []
     var order: [ClipID] = []
@@ -169,7 +175,7 @@ func renderLevels(
     var repairs: [ClipID: ClipRepair] = [:]
     var done = 0.0
     var reported = 0.0
-    var skipped: [ClipID] = []
+    var skipped: [ClipID: DebleedSkip] = [:]
     var scratch: URL?
     defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
     do throws(ClipRenderError) {
@@ -185,8 +191,8 @@ func renderLevels(
                         entry.clips, debleed, of: session, in: package, scratch: folder,
                         progress: { [base, frames, total] in progress((base + $0 * frames / 2) / total) },
                         isCancelled: isCancelled)
-                    skipped += outputs.skipped
-                    clips.removeAll { outputs.skipped.contains($0) }
+                    skipped.merge(outputs.skipped) { $1 }
+                    clips.removeAll { outputs.skipped[$0] != nil }
                     debleeded = outputs.files
                 }
                 guard !clips.isEmpty else {

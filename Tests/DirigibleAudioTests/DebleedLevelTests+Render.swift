@@ -121,7 +121,7 @@ extension DebleedLevelTests {
 
         let outcome = try Self.render(["take1-1-1", "take2-1-1"], of: fixture.session, in: package)
 
-        #expect(outcome.skipped == ["take2-1-1"])
+        #expect(outcome.skipped == ["take2-1-1": .noPair])
         #expect(outcome.session.clip("take2-1-1")?.clip.file == "take2-1-1")
         let rendered = try #require(outcome.session.clip("take1-1-1")?.clip.file)
         #expect(outcome.session.files[rendered]?.origin?.treatment.debleed?.files == ["take1-2-1", "take2-2-1"])

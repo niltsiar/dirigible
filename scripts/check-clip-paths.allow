@@ -52,6 +52,10 @@ Sources/DirigibleAudio/Import/TemplateCopy.swift	let packageFD = open(source.pat
 Sources/DirigibleAudio/Import/TemplateCopy.swift	let stagingFD = open(staging.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)	the folder descriptor of the staging folder
 Sources/DirigibleAudio/Import/TemplateCopy.swift	guard let reopened = try? openChecked(name, in: packageFD) else { throw .sourceChanged(path) }	resolver name: name (the identity check after the copy opens the name that the check pass kept)
 Sources/DirigibleAudio/Import/TemplateCopy.swift	let target = openat(folder, path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)	a new file in the staging folder (O_CREAT)
+Sources/DirigibleAudio/Render/DebleedAnalysis.swift	let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)	the read of a run output WAV that the job wrote in its scratch folder
+Sources/DirigibleAudio/Render/DebleedAnalysis.swift	return (descriptor, try AVAudioFile(forReading: url))	the read of a run output WAV that the job wrote in its scratch folder
+Sources/DirigibleAudio/Render/DebleedReference+Pairs.swift	static func open(	the declaration of the take file opener: each pool file opens through the resolver openMedia
+Sources/DirigibleAudio/Render/DebleedRender.swift	let reads = try open([mic] + rendered.map(\.file), session, package: package, channel: channel)	the take files of the stitched mic, opened through the resolver openMedia
 Sources/DirigibleAudio/Render/EffectRender.swift	let wav = "\(clipsFolderName)/\(stems[index]).wav"	a writer of a new clip: the WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)	the read-back of the new WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	return Int(try AVAudioFile(forReading: url).length)	the read-back of the new WAV of an effect render

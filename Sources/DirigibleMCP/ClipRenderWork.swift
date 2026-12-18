@@ -106,8 +106,8 @@ package struct ClipRenderWork: Sendable {
     /// success, and not for a request that needs no render, so the caller saves nothing then. It
     /// gives the moved clips and the de-clip result of each clip of a run with a de-clip.
     package func render(
-        _ session: inout Session, in package: URL, lock: PackageLock, progress: @escaping (Double) -> Void,
-        isCancelled: @escaping () -> Bool
+        _ session: inout Session, in package: URL, lock: PackageLock, progress: @escaping @Sendable (Double) -> Void,
+        isCancelled: @escaping @Sendable () -> Bool
     ) throws(ClipRenderError) -> (clips: [RenderedClip], repairs: [ClipID: ClipRepair]) {
         let outcome = try renderRequest(
             clips, request: request, of: session, in: package, freeBytes: { lock.freeBytes() },

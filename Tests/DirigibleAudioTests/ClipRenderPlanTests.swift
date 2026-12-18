@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 @testable import DirigibleCore
@@ -40,7 +41,8 @@ struct ClipRenderPlanTests {
 
     func levels(
         _ fixture: RenderFixture, _ plan: ClipRenderPlan, freeBytes: Int64 = .max, readFault: ReadFault? = nil,
-        progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false }
+        progress: @escaping @Sendable (Double) -> Void = { _ in },
+        isCancelled: @escaping @Sendable () -> Bool = { false }
     ) throws(ClipRenderError) -> ClipRenderOutcome {
         try renderLevels(
             plan, in: fixture.package.url, freeBytes: { freeBytes }, readFault: readFault,
@@ -190,10 +192,11 @@ struct ClipRenderPlanTests {
     /// C17: over two levels the progress only rises, and 1 comes once, last.
     @Test func progressRisesOnceToOne() throws {
         let fixture = try fixture()
-        var fractions: [Double] = []
+        let reported = OSAllocatedUnfairLock(initialState: [Double]())
 
-        _ = try levels(fixture, twoLevels(fixture), progress: { fractions.append($0) })
+        _ = try levels(fixture, twoLevels(fixture), progress: { fraction in reported.withLock { $0.append(fraction) } })
 
+        let fractions = reported.withLock { $0 }
         #expect(fractions.count > 8 && zip(fractions.dropFirst(), fractions).allSatisfy { $0 > $1 }, "\(fractions)")
         #expect(fractions.last == 1 && fractions.filter { $0 == 1 }.count == 1, "\(fractions)")
     }

@@ -68,6 +68,9 @@ package struct ClipRenderOutcome: Sendable {
     /// The treatment of the request after the resolve of a debleed reference (decision 0087 D3).
     /// `renderRequest` sets it.
     package var treatment: Treatment?
+    /// The clips of a debleed level that meet no segment pair that renders: they keep their file
+    /// (decision 0087 D4).
+    package var skipped: [ClipID] = []
 }
 
 /// Renders the clips of each group through the effects of its treatment into new WAVs in
@@ -96,10 +99,12 @@ package struct ClipRenderOutcome: Sendable {
 /// `secondPassGain` multiplies the scale of a second pass (tests only: a unit that renders louder
 /// the second time), and `addedStage` runs after the post-stages of each chain (tests only: a stage
 /// that renders louder or not finite). The one caller outside tests is `renderLevels`, behind
-/// `renderRequest`.
+/// `renderRequest`. A run of a debleed treatment reads its span from the run output of its file in
+/// `debleeded` (`debleedOutputs`) through a chain with no stage; with no run output it throws
+/// `.effectUnavailable`.
 func renderClips(
     _ groups: [(clips: [ClipID], treatment: Treatment)], of session: Session, in package: URL,
-    bytes: Int64? = nil, freeBytes: () -> Int64,
+    bytes: Int64? = nil, debleeded: [FileID: URL] = [:], freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation },
     readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
     progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false },
@@ -117,6 +122,9 @@ func renderClips(
             throw .mixedTreatments(clips: run.clips)
         }
         guard let source = session.files[run.file] else { throw .session(.unknownFile(run.file)) }
+        guard treatment.debleed == nil || debleeded[run.file] != nil else {
+            throw .effectUnavailable(status: kAudio_UnimplementedError)
+        }
         runs.append((run, source, treatment))
     }
     for (run, _, treatment) in runs {
@@ -172,10 +180,21 @@ func renderClips(
         -> (descriptor: Int32, file: AVAudioFile)
     {
         let opened: (descriptor: Int32, file: AVAudioFile, url: URL)
-        do throws(ImportError) {
-            opened = try openPoolAudio(source, in: package)
-        } catch {
-            throw ClipRenderError(error, source: source.path)
+        if let output = debleeded[source.id] {
+            let descriptor = open(output.path, O_RDONLY | O_CLOEXEC)
+            guard descriptor >= 0 else { throw .sourceUnreadable(file: output.lastPathComponent, errno: errno) }
+            do {
+                opened = (descriptor, try AVAudioFile(forReading: output), output)
+            } catch {
+                close(descriptor)
+                throw .sourceUnreadable(file: output.lastPathComponent, errno: posixCode(of: error) ?? EIO)
+            }
+        } else {
+            do throws(ImportError) {
+                opened = try openPoolAudio(source, in: package)
+            } catch {
+                throw ClipRenderError(error, source: source.path)
+            }
         }
         let format = opened.file.fileFormat
         guard Int(format.channelCount) == channels, format.sampleRate == rate, opened.file.length >= span.upperBound
@@ -206,13 +225,18 @@ func renderClips(
     }
     // The first run of each channel count loads its chain here, so a load failure of any layout
     // throws before the first write.
+    func makeChain(_ index: Int, scale: Float) throws(ClipRenderError) -> EffectChain {
+        let (run, source, treatment) = runs[index]
+        let channels = source.layout.channelCount
+        guard debleeded[run.file] == nil else { return try EffectChain(scale: scale, rate: rate, channels: channels) }
+        return try EffectChain(
+            treatment, scale: scale, rate: rate, channels: channels, component: component(channels),
+            repair: setups[index])
+    }
     var loaded: [Int: EffectChain] = [:]
     var counts: Set<Int> = []
-    for (index, (_, source, treatment)) in runs.enumerated() where counts.insert(source.layout.channelCount).inserted {
-        let channels = source.layout.channelCount
-        loaded[index] = try EffectChain(
-            treatment, scale: setups[index].scale, rate: rate, channels: channels, component: component(channels),
-            repair: setups[index])
+    for (index, (_, source, _)) in runs.enumerated() where counts.insert(source.layout.channelCount).inserted {
+        loaded[index] = try makeChain(index, scale: setups[index].scale)
     }
 
     let total = Double(frames.reduce(0, +))
@@ -232,9 +256,7 @@ func renderClips(
             if let ready = loaded.removeValue(forKey: index) {
                 chain = ready
             } else {
-                chain = try EffectChain(
-                    treatment, scale: scale, rate: rate, channels: channels, component: component(channels),
-                    repair: setups[index])
+                chain = try makeChain(index, scale: scale)
             }
             let writer: ClipWriter
             do throws(FinalizeError) {

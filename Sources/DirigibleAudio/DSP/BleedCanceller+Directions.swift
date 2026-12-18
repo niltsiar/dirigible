@@ -85,22 +85,42 @@ extension BleedCanceller {
         forward: inout some BleedScratch, backward: inout some BleedScratch,
         output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) {
+        let ahead = direction(
+            backward: false, mic: mic, reference: reference, parameters: parameters, speech: speech, scratch: &forward)
+        let behind = direction(
+            backward: true, mic: mic, reference: reference, parameters: parameters, speech: speech, scratch: &backward)
+        choose(
+            takesBackward(forward: ahead, backward: behind, parameters: parameters), forward: forward,
+            backward: backward, frames: mic.frames, parameters: parameters, output: output)
+    }
+
+    /// The marks and the output energy of each block of one direction, in forward block order. Its
+    /// output and estimate go to `scratch` in forward time. `step` gets the frames that its passes
+    /// did before each block, out of 2 x (blocks + M) x N backward and 2 x `mic.frames` forward, and
+    /// a false stops the direction: then the result is not whole.
+    static func direction(
+        backward: Bool, mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
+        speech: [Bool], scratch: inout some BleedScratch, step: (_ frames: Int) -> Bool = { _ in true }
+    ) -> (marks: [Bool], energy: [Float]) {
         let (size, partitions, blocks) = (parameters.blockSize, parameters.partitions, speech.count)
-        var energy = (forward: [Float](repeating: 0, count: blocks), backward: [Float](repeating: 0, count: blocks))
-        var block = 0
-        let forwardMarks = run(mic: mic, reference: reference, parameters: parameters, speech: speech) {
-            error, estimate in
-            forward.write(error: error, estimate: estimate, at: block * size)
-            energy.forward[block] = vDSP.sumOfSquares(error)
-            block += 1
+        var energy = [Float](repeating: 0, count: blocks)
+        guard backward else {
+            var block = 0
+            let marks = run(mic: mic, reference: reference, parameters: parameters, speech: speech, step: step) {
+                error, estimate in
+                scratch.write(error: error, estimate: estimate, at: block * size)
+                energy[block] = vDSP.sumOfSquares(error)
+                block += 1
+            }
+            return (marks, energy)
         }
         let (lead, end) = (partitions * size, blocks * size)
         var reversed = (error: [Float](repeating: 0, count: size), estimate: [Float](repeating: 0, count: size))
-        block = blocks - 1 + partitions
-        let backwardMarks = run(
+        var block = blocks - 1 + partitions
+        let marks = run(
             mic: BleedReversedSource(base: mic, lead: lead, end: end, frames: end + lead),
             reference: BleedReversedSource(base: reference, lead: 0, end: end, frames: end + lead),
-            parameters: parameters, speech: speech.reversed() + repeatElement(false, count: partitions)
+            parameters: parameters, speech: speech.reversed() + repeatElement(false, count: partitions), step: step
         ) { error, estimate in
             defer { block -= 1 }
             guard block < blocks else { return }
@@ -112,35 +132,41 @@ extension BleedCanceller {
             reversed.error.withUnsafeBufferPointer { error in
                 reversed.estimate.withUnsafeBufferPointer { estimate in
                     let samples = UnsafeBufferPointer(rebasing: error[0..<count])
-                    backward.write(
+                    scratch.write(
                         error: samples, estimate: UnsafeBufferPointer(rebasing: estimate[0..<count]), at: block * size)
-                    energy.backward[block] = vDSP.sumOfSquares(samples)
+                    energy[block] = vDSP.sumOfSquares(samples)
                 }
             }
         }
+        let last = blocks - 1 + partitions
+        return ((0..<blocks).map { last - $0 < marks.count && marks[last - $0] }, energy)
+    }
+
+    /// The block choice of each block from the results of `direction`.
+    static func takesBackward(
+        forward: (marks: [Bool], energy: [Float]), backward: (marks: [Bool], energy: [Float]), parameters: Parameters
+    ) -> [Bool] {
+        let blocks = forward.energy.count
         var free = [Bool](repeating: true, count: blocks)
         let hold = parameters.holdBlocks
-        for marked in 0..<blocks where forwardMarks[marked] && backwardMarks[blocks - 1 + partitions - marked] {
+        for marked in 0..<blocks where forward.marks[marked] && backward.marks[marked] {
             for held in max(0, marked - hold)...min(blocks - 1, marked + hold) { free[held] = false }
         }
         let half = parameters.choiceHalfWindow
-        let takesBackward = (0..<blocks).map { block in
+        return (0..<blocks).map { block in
             var (counted, forwardSum, backwardSum) = (false, 0.0, 0.0)
             for near in max(0, block - half)...min(blocks - 1, block + half) where free[near] {
                 counted = true
-                forwardSum += Double(energy.forward[near])
-                backwardSum += Double(energy.backward[near])
+                forwardSum += Double(forward.energy[near])
+                backwardSum += Double(backward.energy[near])
             }
             return counted && backwardSum < forwardSum
         }
-        choose(
-            takesBackward, forward: forward, backward: backward, frames: mic.frames, parameters: parameters,
-            output: output)
     }
 
     /// Streams the output and the estimate of each block from the direction that `takesBackward`
     /// names, with a fade over the N frames around each block edge where the choice switches.
-    private static func choose(
+    static func choose(
         _ takesBackward: [Bool], forward: some BleedScratch, backward: some BleedScratch, frames: Int,
         parameters: Parameters,
         output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void

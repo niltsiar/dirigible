@@ -464,7 +464,7 @@ Each drag and each double-click is one step in the undo history. Where two clips
 
 ![The inspector at the right of the window, for three clips: Gain 0.0 dB, Fade in Mixed, Fade out 0 ms, and Gain at playhead 0.0 dB.](images/screenshot-inspector.png)
 
-Choose **View > Show Inspector** (Option-Command-I), or click **Inspector** at the right end of the toolbar, to show the inspector at the right of the window. If you changed the toolbar before, choose **View > Customize Toolbar...** to add the **Inspector** and **Go to Start** buttons. The inspector shows the Gain in dB, and the Fade in and Fade out in ms, of each clip that the selection touches. With one clip, the top line shows the clip name. With more clips, it shows the clip count, and a field with different values shows "Mixed". For a clip that Reduce Noise or Repair Sound changed, a read-only **Effects** row shows each effect and its amount, for example "Reduce Noise 12 dB" or "Reduce Rumble 80 Hz", or "Mixed" when the clips have different effects.
+Choose **View > Show Inspector** (Option-Command-I), or click **Inspector** at the right end of the toolbar, to show the inspector at the right of the window. If you changed the toolbar before, choose **View > Customize Toolbar...** to add the **Inspector** and **Go to Start** buttons. The inspector shows the Gain in dB, and the Fade in and Fade out in ms, of each clip that the selection touches. With one clip, the top line shows the clip name. With more clips, it shows the clip count, and a field with different values shows "Mixed". For a clip that Reduce Noise, Repair Sound, or Reduce Bleed changed, a read-only **Effects** row shows each effect and its amount, for example "Reduce Noise 12 dB", "Reduce Rumble 80 Hz", or "Reduce Bleed 10 dB", or "Mixed" when the clips have different effects.
 
 - Type a value and press Return to set it on each of these clips. The keys then go back to the lanes.
 - Press Tab to set the value and go to the next field. A click outside the field also sets the value.
@@ -770,6 +770,16 @@ Repair Sound makes two repairs on a clip: it repairs clipped peaks, and it reduc
 - The new file keeps a link to the old file. One **Edit > Undo** gives back the old file for all clips of the run. **Tools > Restore Original Audio** (**Restaurar audio original**) gives back the old file at any time and takes all repairs off the clip.
 - A long clip takes time. In the app, a banner shows the progress, and **Cancel** stops the run with no changed clip and no new file.
 - When an agent starts a job while the sheet is open, **Repair** shows an alert that tells you to wait, and no clip changes.
+
+### Reduce bleed
+
+Bleed is the voice of your guest in your own microphone track: the microphone hears the speakers. Reduce Bleed takes that voice out of your microphone clips. It needs a take that recorded the call on an app track at the same time. In the app, select clips of one microphone track, then choose **Tools > Reduce Bleed...** (**Reducir diafonía**). The command is also in the menu of a right-click on a clip, after **Repair Sound**. It has no key. It is off when no clip is selected and for a clip on an app track, because an app track records no room.
+
+- The sheet title shows the number of clips, for example "Reduce Bleed for 1 Clip". **Reference track** lists the other tracks, app tracks first. With one app track, the sheet chooses it. **Strength** is the largest cut: a slider from 0 dB to 20 dB, and it starts at 10 dB. A high value can cut your voice when both people talk. A device track as the reference shows a caption, because a device that also records your voice makes Reduce Bleed cut your voice. Choose the call track when you can.
+- The sheet has **Preview** with **Result** and **Removed Sound**, and the buttons **Cancel** and **Reduce Bleed**. **Cancel** closes the sheet and changes no clip.
+- **Reduce Bleed** closes the sheet and renders the clips. A banner shows the progress and **Cancel** while the run goes.
+- At the end, a banner says what happened, for example "Reduced bleed in 1 clip."
+- A reduced clip gets a new file, and the clip name ends in "RB". The **Effects** row of the inspector shows "Reduce Bleed 10 dB". **Tools > Restore Original Audio** (**Restaurar audio original**) gives back the old file and removes the row.
 
 ### Mute and solo tracks
 

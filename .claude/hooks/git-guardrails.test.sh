@@ -749,8 +749,9 @@ got="$(printf '{"tool_input":{"command":"git tag -d v0.3.10"}}' | "$hook" 2>&1)"
   { echo "FAIL: the tag block message does not name scripts/tag-release.sh: $got"; failures=$((failures + 1)); }
 fi # guardrails-tag
 if case_block signing; then
-# No form may turn off commit or tag signing, and no prefix of --no-verify
-# may skip the hooks. Each form blocks in each block context and as data, as the --no-verify row does.
+# The signing rule blocks a command that names commit.gpgsign or tag.gpgsign outside a search or a
+# read, a remove or rename of the commit or tag section, and each prefix of --no-gpg-sign from --no-g;
+# each prefix of --no-verify from --no-v blocks too. Each form blocks in each block context and as data.
 sg_forms=(
   'git -c commit.gpgsign=false commit -m x' 'git -C /x -c commit.gpgsign=false commit -m x'
   'git commit --no-gpg-sign -m x' 'git rebase --no-gpg-sign main' 'git merge --no-gpg-sign side'
@@ -779,23 +780,47 @@ sg_forms=(
   "python3 -c \"import subprocess; subprocess.run(['git', '-c', 'commit.gpgsign=false', 'commit'])\""
   'git config commit.gpgsign true' 'git -c commit.gpgsign=true commit -m x'
   'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=true git commit -m x'
+  # A quoted word after the key is a value, also before a redirect.
+  'git config commit.gpgsign "" 2>/dev/null' "git config tag.gpgsign '' 2>/dev/null"
+  'git config --global commit.gpgsign " " >/dev/null' 'git config --local tag.gpgsign "" 2>&1'
+  'git config commit.gpgsign false 2>&1' 'git config commit.gpgsign 2>&1 false' 'git config tag.gpgsign >x false'
+  'git config commit.gpgsign &>x false'
+  # A redirect or a space ends the section option.
+  'git config --remove-section>log commit' 'git config --rename-section>/dev/null tag x'
+  'git config --remove-section<x tag' 'git config remove-section>log commit'
 )
 for sg_form in "${sg_forms[@]}"; do
   expect_each_context block "$sg_form"
   for sg_ctx in "${context_allow[@]}"; do expect block "${sg_ctx//@C@/$sg_form}"; done
 done
+# The rule reads a heredoc body that goes to a file, and joins lines as the shell does: after an even
+# backslash run, the new line ends the command. An rg with --pre runs a command, also in quotes.
+sg_plain=(
+  $'cat > f.sh <<Q\ngit config commit.gpgsign false\nQ\nbash f.sh'
+  $'cat <<Q > f.sh\ngit -c tag.gpgsign=false tag -s v1 -m x\nQ\nbash f.sh'
+  $'tee f.sh <<\'Q\'\ngit commit --no-gpg-sign -m x\nQ\nbash f.sh'
+  $'cat > f.sh <<Q\ngit config --remove-section tag\nQ\nbash f.sh'
+  $'rg foo \\\\\ngit config commit.gpgsign false' $'grep -n x \\\\\ngit config --unset tag.gpgsign'
+  $'rg foo \\\\\ngit config --remove-section commit'
+  "rg '--pre=sh' commit.gpgsign f" 'rg "--pre" sh tag.gpgsign f' 'git config commit.gpgsign &>x false'
+)
+for sg_form in "${sg_plain[@]}"; do expect block "$sg_form"; done
 for sg_form in 'rg commit.gpgsign scripts' "rg -n 'commit[.]gpgsign false' scripts" "rg 'commit.gpgsign=' scripts" \
   'rg -n -c commit.gpgsign= scripts .claude' "rg -n 'gpgsign' scripts" "rg 'commit.gpgsign|tag.gpgsign' scripts" \
   'grep -rn commit.gpgsign scripts' 'git config --get commit.gpgsign' 'git config --get-all commit.gpgsign' \
   'git config --show-origin --get commit.gpgsign' 'git -C /x config --get tag.gpgsign' 'git config commit.gpgsign' \
-  'git config --get commit.gpgsign && git log -1' \
+  'git config --get commit.gpgsign && git log -1' 'git config --get commit.gpgsign 2>/dev/null' \
+  'git config --get commit.gpgsign 2>&1' 'git config --get tag.gpgsign > out.txt' 'git config --get commit.gpgsign >> out.txt' \
+  'git config --show-origin --get commit.gpgsign 2>&1' 'git config --get-all tag.gpgsign >out.txt 2>&1' \
+  'git config --get commit.gpgsign &>/dev/null' "git config --get 'commit.gpgsign'" 'git config --get "tag.gpgsign" 2>&1' \
   'git log --show-signature -1' 'git commit -S -m x' 'git switch --no-guess main' 'git commit --no-verbose -m x' \
   'git config --remove-section alias' 'rg -n remove-section scripts' \
   'bash .scratchpads/runs/r/probes/fx/probe.sh' 'GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C /private/tmp/fx commit -q -m t' \
   'git -c gpg.ssh.allowedSignersFile=/x/allowed log --show-signature -1' 'git -c gpg.program=gpg2 commit -S -m x'; do
   expect allow "$sg_form"
 done
-expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'changes or turns off commit or tag signing' \
+expect_each_reason 'git -c commit.gpgsign=false commit -m x' \
+  'names commit.gpgsign or tag.gpgsign outside a search or a git config read, removes or renames the commit or tag section, or has a prefix of --no-gpg-sign' \
   'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo, and only the user writes git config.' \
   'If a commit fails to sign, stop and report the error.' 'To read the key, use git config --get commit.gpgsign.' "rg 'commit[.]gpgsign'"
 # The user rule also forbids a blocked action done another way, so the message names no file or script route.
@@ -1699,6 +1724,7 @@ expect block 'grep -l x f | xargs git config core.hooksPath'
 expect block 'rg x f; git config core.hooksPath /dev/null'
 expect block 'rg x f && git config core.hooksPath /dev/null'
 expect block "rg --pre 'git config core.hooksPath /dev/null' x f"
+expect block "rg '--pre=sh' core.hooksPath f"
 expect block 'rg x $(git config core.hooksPath /dev/null)'
 # AGT-153: a NAME= value with a quote, a pipe into a shell or xargs, an even backslash run before a
 # new line, and a key split by quotes do not make a search line.

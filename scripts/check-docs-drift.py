@@ -35,6 +35,9 @@ deccites   A four-digit number 0001 up to the highest record number, outside a c
 private    README.md, docs/guide.md, docs/requirements/, docs/decisions/, and docs/research/ name
            no path into `.scratchpads/` (the bare folder name is fine). No file of docs/ names a
            backlog item by number (`item 1234`, `backlog 1234`, in any letter case): the backlog is a local file.
+homepath   No file of DOC_ROOTS (the `.md` files), and no `.tsv` file of docs/, names a home folder path:
+           `/Users/<name>/`, `/home/<name>/`, or `~<name>/`, with a name other than USER, me, or Shared. The
+           part before the path is not a word character or one of `:/.-` (and `~` for `~<name>/`), so a URL passes.
 """
 import pathlib
 import re
@@ -43,6 +46,8 @@ import sys
 ELL = chr(0x2026)
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
 misses = []
+# The docs that carry rules and commands: the root files, docs, and the skills and agents.
+DOC_ROOTS = ("README.md", "AGENTS.md", "CODING_STANDARDS.md", "CONTEXT.md", "REVIEW.md", "docs", ".claude/skills", ".claude/agents")
 
 
 def miss(where, what):
@@ -282,8 +287,7 @@ def rule_deccites():
         return
     top = max(nums)
     gap = re.search(r"The numbers ([0-9, and]+) are not used", text("docs/README.md") or "")
-    files = md_files("README.md", "AGENTS.md", "CODING_STANDARDS.md", "CONTEXT.md", "docs", ".claude/skills", ".claude/agents")
-    for f in files:
+    for f in md_files(*DOC_ROOTS):
         rel = f.relative_to(root)
         for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             if gap and gap.group(0) in line:
@@ -311,7 +315,17 @@ def rule_private():
                     miss(f"{rel}:{n}", f"a backlog number, which a reader cannot open: {m.group(0)}")
 
 
-for rule in (rule_menus, rule_menutables, rule_decstatus, rule_releases, rule_deccites, rule_private):
+def rule_homepath():
+    paths = (re.compile(r"(?<![\w:/.-])/(?:Users|home)/(\w+)"), re.compile(r"(?<![\w/:.~-])~(\w+)/"))
+    files = md_files(*DOC_ROOTS) + (sorted((root / "docs").rglob("*.tsv")) if (root / "docs").is_dir() else [])
+    for f in files:
+        rel = f.relative_to(root)
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if any(m.group(1) not in ("USER", "me", "Shared") for p in paths for m in p.finditer(line)):
+                miss(f"{rel}:{n}", f"a home folder path: {line.strip()[:90]}")
+
+
+for rule in (rule_menus, rule_menutables, rule_decstatus, rule_releases, rule_deccites, rule_private, rule_homepath):
     rule()
 for m in misses:
     print(m, file=sys.stderr)

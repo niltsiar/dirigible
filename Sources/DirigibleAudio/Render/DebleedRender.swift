@@ -3,21 +3,13 @@ import DirigibleCore
 import Foundation
 import os
 
-/// The run output of a mic take file that one clip file reads.
+/// The run output of a mic take file that one clip file reads: a mic take file with a pair that
+/// renders, or a declip level file of one (decision 0087 D4 to D6, choice 3).
 struct DebleedOutput: Hashable, Sendable {
     /// A 32-bit float WAV of the whole mic take file, with its channels, in the scratch folder.
     let url: URL
     /// The take file frame at frame 0 of the clip file: the offset of a declip level file, else 0.
     let offset: Int
-}
-
-/// The run output of the mic take files of a debleed level (decision 0087 D4 to D6, choice 3).
-struct DebleedOutputs {
-    /// The run output that each clip file of the level reads: a mic take file with a pair that
-    /// renders, or a declip level file of one. The render of the level reads its clip runs from it.
-    let files: [FileID: DebleedOutput]
-    /// The clips that keep their file, with the reason (C22).
-    let skipped: [ClipID: DebleedSkip]
 }
 
 extension DebleedReference {
@@ -81,9 +73,10 @@ extension DebleedReference {
 /// space check before the first write. Which pairs render is known only after the alignment, so
 /// each mic take file of the clips of a debleed entry counts. For each frame: the stitched
 /// reference (4 bytes), the output of each channel and the run output WAV (4 and 4 for each
-/// channel), e and y of two directions of the channel in work (16), and its stitched mic (4) when a
-/// clip of the entry is on a declip level, now or after a lower level of the plan. The alignment
-/// holds less: two resampled references and a fit for each pair, and the drift snapshots.
+/// channel), e and y of two directions of each channel (16 for each channel: the analysis keeps
+/// them for another Strength), and the stitched mic of the channel in work (4) when a clip of the
+/// entry is on a declip level, now or after a lower level of the plan. The alignment holds less:
+/// two resampled references and a fit for each pair, and the drift snapshots.
 func debleedScratchBytes(_ plan: ClipRenderPlan) -> Int64 {
     let session = plan.lowered
     var total: Int64 = 0
@@ -99,7 +92,7 @@ func debleedScratchBytes(_ plan: ClipRenderPlan) -> Int64 {
             }
             for (root, mic) in stitched {
                 let file = session.files[root]!
-                total += Int64(file.length.count) * Int64(20 + 8 * file.layout.channelCount + (mic ? 4 : 0))
+                total += Int64(file.length.count) * Int64(4 + 24 * file.layout.channelCount + (mic ? 4 : 0))
             }
         }
     }
@@ -126,32 +119,31 @@ private func overlapping(_ clips: [ClipID], in session: Session) -> [ClipID] {
     return skipped
 }
 
-/// The analysis and the canceller of a debleed level on `clips` (decision 0087 choice 3): the
-/// alignment of every segment pair, then for each mic take file with a pair that renders and for
-/// each of its channels the two directions as the two iterations of `concurrentPerform`, each with
-/// its own state and scratch files, then the block choice and the suppressor of `debleed`, into the
-/// run output. The canceller reads the stitched mic of the channel (`stitchedMic`). A run with under
-/// 60 s of reference speech runs the forward direction only. The directions call `progress` and
-/// `isCancelled` through `DebleedDirectionSteps` before each block, so a cancel stops both within
-/// one block. When the pool has no free thread, `concurrentPerform` runs both directions on the
-/// calling thread, one after the other. A value of `progress` can come after a larger one, as in
-/// `autoLevel`.
-/// The alignment gives the first part of `progress`, by its share of the passes over the frames.
-/// The scratch files go to `scratch`, which the caller removes. A clip that `overlapping` gives, or
-/// that meets no pair that renders, is in `skipped` with its reason.
-func debleedOutputs(
+/// The analysis of a debleed level on `clips` (decision 0087 choice 3): the alignment of every
+/// segment pair, then for each mic take file with a pair that renders and for each of its channels
+/// the two directions as the two iterations of `concurrentPerform`, each with its own state and
+/// scratch files. The canceller reads the stitched mic of the channel (`stitchedMic`). A run with
+/// under 60 s of reference speech runs the forward direction only. The directions call `progress`
+/// and `isCancelled` through `DebleedDirectionSteps` before each block, so a cancel stops both
+/// within one block. When the pool has no free thread, `concurrentPerform` runs both directions on
+/// the calling thread, one after the other. A value of `progress` can come after a larger one, as
+/// in `autoLevel`. The alignment gives the first part of `progress`, by its share of the passes
+/// over the frames. The files go to `scratch`, which the caller removes. A clip that `overlapping`
+/// gives, or that meets no pair that renders, is in `skipped` with its reason.
+func debleedAnalysis(
     _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
-) throws(ClipRenderError) -> DebleedOutputs {
+) throws(ClipRenderError) -> DebleedAnalysis {
     let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
     let overlaps = overlapping(clips, in: session)
     let candidates = clips.filter { !overlaps.contains($0) }
     let clipRuns: [ClipRun]
     do throws(SessionError) { clipRuns = try session.clipRuns(of: candidates) } catch { throw .session(error) }
-    // The alignment counts four passes of each mic take file frame, and the run of each channel five.
+    // The alignment counts four passes of each mic take file frame, and the directions of each
+    // channel four.
     let work = Set(clipRuns.map { session.root(of: $0.file).file }).reduce((align: 0, runs: 0)) { work, mic in
         let file = session.files[mic]!
-        return (work.align + 4 * file.length.count, work.runs + 5 * file.length.count * file.layout.channelCount)
+        return (work.align + 4 * file.length.count, work.runs + 4 * file.length.count * file.layout.channelCount)
     }
     let share = Double(work.align) / Double(max(1, work.align + work.runs))
     let runs = try DebleedReference.stored(debleed, session, map: map).align(
@@ -179,67 +171,56 @@ func debleedOutputs(
     }
     let parameters = BleedCanceller.Parameters(sampleRate: session.sampleRate)
     let channels = { (run: DebleedReference.Run) in session.files[run.mic]!.layout.channelCount }
-    // Each direction counts two passes, and the suppressor one, for each channel.
-    let total = Double(rendering.reduce(0) { $0 + 5 * session.files[$1.mic]!.length.count * channels($1) })
-    var (files, base) = ([FileID: DebleedOutput](), 0)
+    // Each direction counts two passes for each channel.
+    let total = Double(rendering.reduce(0) { $0 + 4 * session.files[$1.mic]!.length.count * channels($1) })
+    var (analyzed, base) = ([DebleedAnalysis.Run](), 0)
     for (index, run) in rendering.enumerated() {
-        // A run in `rendering` has a pair that renders, so it has its stitched reference.
+        // A run in `rendering` has a pair that renders, so it has its stitched reference. The new
+        // name keeps the file after the value of the alignment goes, which removes its old name.
+        let reference = scratch.appending(path: "run-\(index)-reference.f32").path
+        guard rename(run.reference!.path, reference) == 0 else {
+            throw .write(file: scratch.lastPathComponent, errno: errno)
+        }
         let frames = session.files[run.mic]!.length.count
         let speech = BleedCanceller.speechBlocks(run.reference!, parameters)
         let both = Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(session.sampleRate)
-        var outputs: [BleedScratchFile] = []
+        var results: [[DebleedDirectionResult]] = []
         for channel in 0..<channels(run) {
             let name = "run-\(index)-channel-\(channel)"
             let stitched = try DebleedReference.stitchedMic(
                 run.mic, runs: inputs[run.mic]!, channel: channel, of: session, in: package,
                 path: scratch.appending(path: "\(name)-mic.f32").path)
             let start = base
-            let results = try directions(
-                run, input: stitched?.path, channel: channel, frames: frames, of: session, in: package,
-                scratch: scratch, name: name, count: both ? 2 : 1, speech: speech, isCancelled: isCancelled
-            ) { done in progress(share + (1 - share) * min(1, Double(start + done) / total)) }
-            base += 4 * frames
-            outputs.append(
-                try suppress(
-                    run, frames: frames, results: results, parameters: parameters, decibels: debleed.decibels,
-                    scratch: scratch, name: name, isCancelled: isCancelled))
-            // The caller removes the folder; these removals only bound the scratch bytes of a stereo run.
-            for direction in results.indices {
-                let paths = directionPaths(scratch, name: name, direction: direction)
-                unlink(paths.error)
-                unlink(paths.estimate)
-            }
+            results.append(
+                try directions(
+                    run.mic, reference: reference, input: stitched?.path, channel: channel, frames: frames,
+                    of: session, in: package, scratch: scratch, name: name, count: both ? 2 : 1, speech: speech,
+                    isCancelled: isCancelled
+                ) { done in progress(share + (1 - share) * min(1, Double(start + done) / total)) })
+            // The caller removes the folder; this removal only bounds the scratch bytes.
             if let stitched { unlink(stitched.path) }
-            base += frames
+            base += 4 * frames
             progress(share + (1 - share) * min(1, Double(base) / total))
         }
-        let url = scratch.appending(path: "run-\(index).wav")
-        try writeRunOutput(outputs, frames: frames, sampleRate: session.sampleRate, to: url)
-        for clipRun in inputs[run.mic]! {
-            files[clipRun.file] = DebleedOutput(url: url, offset: session.root(of: clipRun.file).offset.count)
-        }
+        let files = inputs[run.mic]!.map { ($0.file, session.root(of: $0.file).offset.count) }
+        analyzed.append(
+            DebleedAnalysis.Run(
+                mic: run.mic, frames: frames, reference: reference, channels: results,
+                files: Dictionary(files) { first, _ in first }))
     }
-    return DebleedOutputs(files: files, skipped: skipped)
+    return DebleedAnalysis(
+        key: DebleedKey(clips, debleed, in: session), folder: scratch, runs: analyzed, skipped: skipped)
 }
 
-/// The marks and the block energies of one direction (`BleedCanceller.direction`).
-private typealias DirectionResult = (marks: [Bool], energy: [Float])
-
-/// The scratch paths of the output and the estimate of direction `direction` of the channel run `name`.
-private func directionPaths(_ scratch: URL, name: String, direction: Int) -> (error: String, estimate: String) {
-    let name = "\(name)-direction-\(direction)"
-    return (scratch.appending(path: "\(name)-e.f32").path, scratch.appending(path: "\(name)-y.f32").path)
-}
-
-/// The `count` directions of channel `channel` of `run` as the iterations of `concurrentPerform`.
-/// Each iteration opens its own read of the mic, which is the stitched mic at `input` or else the
-/// mic take file, its own read of the stitched reference, and its own scratch files. `progress`
-/// gets the frames of all directions done.
+/// The `count` directions of channel `channel` of the mic take file `mic` as the iterations of
+/// `concurrentPerform`. Each iteration opens its own read of the mic, which is the stitched mic at
+/// `input` or else the mic take file, its own read of the stitched reference at `referencePath`,
+/// and its own scratch files. `progress` gets the frames of all directions done.
 private func directions(
-    _ run: DebleedReference.Run, input: String?, channel: Int, frames: Int, of session: Session, in package: URL,
-    scratch: URL, name: String, count: Int, speech: [Bool], isCancelled: @escaping @Sendable () -> Bool,
-    progress: @escaping @Sendable (Int) -> Void
-) throws(ClipRenderError) -> [DirectionResult] {
+    _ mic: FileID, reference referencePath: String, input: String?, channel: Int, frames: Int, of session: Session,
+    in package: URL, scratch: URL, name: String, count: Int, speech: [Bool],
+    isCancelled: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (Int) -> Void
+) throws(ClipRenderError) -> [DebleedDirectionResult] {
     struct State: Sendable {
         var fault: ClipRenderError?
         var results: [Int: [Bool]] = [:]
@@ -247,7 +228,6 @@ private func directions(
     }
     let state = OSAllocatedUnfairLock(initialState: State())
     let steps = DebleedDirectionSteps(progress: progress, isCancelled: isCancelled)
-    let (mic, referencePath) = (run.mic, run.reference!.path)
     let parameters = BleedCanceller.Parameters(sampleRate: session.sampleRate)
     DispatchQueue.concurrentPerform(iterations: count) { direction in
         do throws(ClipRenderError) {
@@ -299,86 +279,4 @@ private func directions(
     if let fault = ended.fault { throw fault }
     guard !steps.stopped else { throw .cancelled }
     return (0..<count).map { (ended.results[$0]!, ended.energies[$0]!) }
-}
-
-/// The block choice of the directions of the channel run `name` and the suppressor, streamed into
-/// a scratch file of the channel output. `isCancelled` is read before each block.
-private func suppress(
-    _ run: DebleedReference.Run, frames: Int, results: [DirectionResult], parameters: BleedCanceller.Parameters,
-    decibels: Int, scratch: URL, name: String, isCancelled: () -> Bool
-) throws(ClipRenderError) -> BleedScratchFile {
-    var scratches: [BleedFileScratch] = []
-    let output: BleedScratchFile
-    do throws(BleedScratchFault) {
-        for direction in results.indices {
-            let paths = directionPaths(scratch, name: name, direction: direction)
-            scratches.append(
-                BleedFileScratch(
-                    error: try BleedScratchFile(path: paths.error, creating: false),
-                    estimate: try BleedScratchFile(path: paths.estimate, creating: false)))
-        }
-        output = try BleedScratchFile(path: scratch.appending(path: "\(name)-out.f32").path, creating: true)
-    } catch {
-        throw DebleedReference.scratchError(error, scratch)
-    }
-    var fault: ClipRenderError?
-    let write = { (samples: UnsafeBufferPointer<Float>) in
-        guard fault == nil else { return }
-        do throws(BleedScratchFault) { try output.append(samples) } catch {
-            fault = DebleedReference.scratchError(error, scratch)
-        }
-    }
-    let suppressor = BleedSuppressor(parameters: parameters, strength: decibels, reference: run.reference!)
-    let takesBackward =
-        results.count == 2
-        ? BleedCanceller.takesBackward(forward: results[0], backward: results[1], parameters: parameters)
-        : [Bool](repeating: false, count: results[0].energy.count)
-    BleedCanceller.choose(
-        takesBackward, forward: scratches[0], backward: scratches[scratches.count - 1], frames: frames,
-        parameters: parameters
-    ) { error, estimate in
-        guard fault == nil else { return }
-        guard !isCancelled() else {
-            fault = .cancelled
-            return
-        }
-        suppressor.push(error: error, estimate: estimate, output: write)
-    }
-    suppressor.finish(output: write)
-    if let fault { throw fault }
-    if let code = scratches.lazy.compactMap(\.readFault).first {
-        throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code)
-    }
-    return output
-}
-
-/// The channel outputs `outputs` of a run as one 32-bit float WAV of `frames` at `url`.
-private func writeRunOutput(
-    _ outputs: [BleedScratchFile], frames: Int, sampleRate: Int, to url: URL
-) throws(ClipRenderError) {
-    let name = url.deletingLastPathComponent().lastPathComponent
-    let block = 65_536
-    guard
-        let format = AVAudioFormat(
-            standardFormatWithSampleRate: Double(sampleRate), channels: AVAudioChannelCount(outputs.count)),
-        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block))
-    else { throw .engine(status: kAudio_MemFullError) }
-    do {
-        // The file closes when the value goes, at the end of this scope.
-        let file = try AVAudioFile(
-            forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
-        for first in stride(from: 0, to: frames, by: block) {
-            let count = min(block, frames - first)
-            for (channel, output) in outputs.enumerated() {
-                output.read(
-                    first..<first + count,
-                    into: UnsafeMutableBufferPointer(start: buffer.floatChannelData![channel], count: count))
-            }
-            buffer.frameLength = AVAudioFrameCount(count)
-            try file.write(from: buffer)
-        }
-    } catch {
-        throw .write(file: name, errno: posixCode(of: error) ?? EIO)
-    }
-    if let code = outputs.lazy.compactMap(\.readFault).first { throw .sourceUnreadable(file: name, errno: code) }
 }

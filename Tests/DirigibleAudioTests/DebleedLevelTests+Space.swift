@@ -47,7 +47,7 @@ extension DebleedLevelTests {
 
     /// C12: the space check before the first write counts the scratch of the run of each mic take
     /// file, the new WAVs, and the 1 GB margin of 0054. At its peak the scratch holds the stitched
-    /// reference (4 bytes per frame), e and y of two directions of the channel in work (16), the
+    /// reference (4 bytes per frame), e and y of two directions of each channel (16 each), the
     /// output of each channel and the run output WAV (4 and 4 for each channel), and, with a clip
     /// on a declip level, the stitched mic of the channel in work (4). A free space 1 byte under
     /// that refuses with `space` and writes nothing. The near input: the exact space renders, and
@@ -63,7 +63,7 @@ extension DebleedLevelTests {
         let output: Int64
         switch layout {
         case .mono: (scratch, output) = (frames * (4 + 16 + 4 + 4), frames * 3)
-        case .stereo: (scratch, output) = (frames * (4 + 16 + 8 + 8), frames * 6)
+        case .stereo: (scratch, output) = (frames * (4 + 32 + 8 + 8), frames * 6)
         case .declip:
             try Self.addDeclip("mic DC", offset: 0, vDSP.multiply(0.9, mic), to: &fixture.session, in: package)
             try fixture.session.removeClips(["take1-1-1"])

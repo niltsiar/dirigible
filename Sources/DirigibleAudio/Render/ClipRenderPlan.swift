@@ -143,16 +143,19 @@ func levelRequests(
 /// checks no space. The progress only rises: each call gets the band of its run frames in
 /// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
-/// de-clip results of all calls. An entry of a debleed level first runs `debleedOutputs` in a
-/// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, and its call renders only
-/// the clips that it does not skip. In the directions of that analysis, a value of `progress` can
-/// come after a larger one (`debleedOutputs`).
+/// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
+/// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, or takes `analysis`
+/// when its key is the key of the entry; then `DebleedAnalysis.outputs` at the Strength of the
+/// entry. Its call renders only the clips that the analysis does not skip. The render owns the
+/// folder of `analysis` and removes it at each end. In the directions of an analysis, a value of
+/// `progress` can come after a larger one (`debleedAnalysis`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
-    isDownloaded: (URL) -> Bool = sourceIsDownloaded, progress: @escaping @Sendable (Double) -> Void = { _ in },
-    isCancelled: @escaping @Sendable () -> Bool = { false }
+    isDownloaded: (URL) -> Bool = sourceIsDownloaded, analysis given: DebleedAnalysis? = nil,
+    progress: @escaping @Sendable (Double) -> Void = { _ in }, isCancelled: @escaping @Sendable () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
+    defer { given?.remove() }
     guard let first = plan.levels.first else {
         return ClipRenderOutcome(session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged)
     }
@@ -176,7 +179,7 @@ func renderLevels(
     var done = 0.0
     var reported = 0.0
     var skipped: [ClipID: DebleedSkip] = [:]
-    var scratch: URL?
+    var (scratch, analyses): (URL?, Int) = (nil, 0)
     defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
     do throws(ClipRenderError) {
         for level in plan.levels {
@@ -184,16 +187,27 @@ func renderLevels(
                 let (base, frames) = (done, Double(try runSize(entry.clips, in: session).frames))
                 var (clips, debleeded) = (entry.clips, [FileID: DebleedOutput]())
                 if let debleed = entry.request.treatment.debleed {
-                    if scratch == nil { scratch = try makeDebleedScratch(in: package) }
-                    let folder = scratch!
-                    // The analysis takes the first half of the band of the entry, the write the rest.
-                    let outputs = try debleedOutputs(
-                        entry.clips, debleed, of: session, in: package, scratch: folder,
-                        progress: { [base, frames, total] in progress((base + $0 * frames / 2) / total) },
+                    // The analysis takes 40 % of the band of the entry, the outputs 10 %, and the write
+                    // the rest. With a reused analysis, the outputs take the first half.
+                    let reused = given.flatMap { $0.key == DebleedKey(entry.clips, debleed, in: session) ? $0 : nil }
+                    let analysis: DebleedAnalysis
+                    if let reused {
+                        analysis = reused
+                    } else {
+                        if scratch == nil { scratch = try makeDebleedScratch(in: package) }
+                        analysis = try debleedAnalysis(
+                            entry.clips, debleed, of: session, in: package, scratch: scratch!,
+                            progress: { [base, frames, total] in progress((base + $0 * frames * 0.4) / total) },
+                            isCancelled: isCancelled)
+                        analyses += 1
+                    }
+                    let start = reused == nil ? 0.4 : 0
+                    debleeded = try analysis.outputs(
+                        decibels: debleed.decibels,
+                        progress: { progress((base + (start + $0 * (0.5 - start)) * frames) / total) },
                         isCancelled: isCancelled)
-                    skipped.merge(outputs.skipped) { $1 }
-                    clips.removeAll { outputs.skipped[$0] != nil }
-                    debleeded = outputs.files
+                    skipped.merge(analysis.skipped) { $1 }
+                    clips.removeAll { analysis.skipped[$0] != nil }
                 }
                 guard !clips.isEmpty else {
                     done += frames
@@ -226,7 +240,7 @@ func renderLevels(
     progress(1)
     return ClipRenderOutcome(
         session: session, made: made, clips: order.map { RenderedClip(clip: $0, file: files[$0]!) },
-        unchanged: plan.unchanged, repairs: repairs, skipped: skipped)
+        unchanged: plan.unchanged, repairs: repairs, skipped: skipped, analyses: analyses)
 }
 
 /// A new scratch folder of a debleed render in `package` (decision 0087 choice 3).
@@ -258,15 +272,18 @@ private func runSize(_ clips: [ClipID], in session: Session) throws(ClipRenderEr
 /// check of each clip of `clips`, also of an unchanged clip, then `renderLevels`. A request that
 /// needs no render gives `session`, no file, and `unchanged`. A request with a de-ess throws
 /// `deessRefused` before the plan: the de-ess plays live on the track, and a stored de-ess level
-/// enters the plan as a level, not as a request (decision 0086).
+/// enters the plan as a level, not as a request (decision 0086). The render owns the folder of
+/// `analysis` and removes it at each end, also when it throws before `renderLevels`.
 /// `Studio.renderClips` and `ClipRenderWork` call it. It blocks: never call it on the main actor.
 package func renderRequest(
     _ clips: [ClipID], request: ClipRenderRequest, of session: Session, in package: URL,
     freeBytes: () -> Int64, component: (Int) -> AudioComponentDescription = { _ in .soundIsolation },
-    readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
+    readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded, analysis: DebleedAnalysis? = nil,
     progress: @escaping @Sendable (Double) -> Void = { _ in },
     isCancelled: @escaping @Sendable () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
+    var owned = analysis
+    defer { owned?.remove() }
     guard !request.kinds.contains(.deess) else { throw .deessRefused }
     let request = try request.resolved(clips, in: session, package: package)
     let plan: ClipRenderPlan
@@ -274,9 +291,10 @@ package func renderRequest(
         throw .session(error)
     }
     try request.treatment.checkRoles(of: clips, in: session)
+    owned = nil
     var outcome = try renderLevels(
         plan, in: package, freeBytes: freeBytes, component: component, readFault: readFault,
-        isDownloaded: isDownloaded, progress: progress, isCancelled: isCancelled)
+        isDownloaded: isDownloaded, analysis: analysis, progress: progress, isCancelled: isCancelled)
     outcome.treatment = request.treatment
     return outcome
 }

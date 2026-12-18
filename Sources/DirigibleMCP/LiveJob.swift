@@ -276,7 +276,7 @@ private func liveSplit(
     }
 }
 
-/// `clip_denoise` and `clip_repair` through `Studio.renderClips`: one undo step with the agent name,
+/// `clip_denoise`, `clip_repair`, and `clip_debleed` through `Studio.renderClips`: one undo step with the agent name,
 /// and the clips on the new files. The banner Cancel or a cancel of the call ends it with no clip
 /// changed and no new WAV (decision 0049).
 @MainActor
@@ -289,7 +289,7 @@ private func liveDenoise(
             work.clips, request: work.request, agent: call.agent, progress: report)
         let note = TakeWork.note(studio, after: revision, agent: call.agent)
         return .result(
-            text: (ClipRenderWork.lines(rendered.clips, repairs: rendered.repairs) + note).joined(separator: "\n"),
+            text: (ClipRenderWork.lines(of: rendered, in: studio.session) + note).joined(separator: "\n"),
             isError: false)
     } catch .clipRender(.cancelled) {
         // A cancel of the call task: the bridge closed, or `AgentServer` gives the server stop text.

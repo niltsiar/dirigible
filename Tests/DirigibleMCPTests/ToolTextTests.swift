@@ -46,11 +46,11 @@ struct ToolTextTests {
         #expect(tool.description.contains("separate ride layer"), "\(tool.description)")
     }
 
-    /// A late cancel of `level`, `import`, `clip_split_stereo`, `clip_denoise`, `clip_repair`, or
-    /// `clip_level_over_time` keeps the change, so the text tells the agent to read the session before a retry
-    /// (decision 0049).
+    /// A late cancel of `level`, `import`, `clip_split_stereo`, `clip_denoise`, `clip_repair`,
+    /// `clip_debleed`, or `clip_level_over_time` keeps the change, so the text tells the agent to read the
+    /// session before a retry (decision 0049).
     @Test(arguments: [
-        "level", "import", "clip_split_stereo", "clip_denoise", "clip_repair", "clip_level_over_time",
+        "level", "import", "clip_split_stereo", "clip_denoise", "clip_repair", "clip_debleed", "clip_level_over_time",
     ])
     func anEditCancelTextTellsTheAgentToReadTheSession(name: String) throws {
         let tool = try #require(Tool.all.first { $0.name == name })

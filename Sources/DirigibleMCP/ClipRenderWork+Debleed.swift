@@ -1,0 +1,59 @@
+import DirigibleAudio
+import DirigibleCore
+
+/// The debleed request and its result of `dirigible clip debleed` and `clip_debleed` (decision 0087 D8).
+extension ClipRenderWork {
+    /// The Strength of a request that gives none: the default of the sheet.
+    package static let standardStrength = 10
+
+    /// The form of a Strength for the command and the tool.
+    package static let strengthExpected = integerForm(Debleed.strengths)
+
+    /// The caption of a device reference: its track can hold the voice of the host. The command prints
+    /// it on stderr, the tool puts it in its result, and the sheet shows it.
+    package static let deviceCaption =
+        "The reference is a device track. If it also records your voice, the bleed reduction cuts your voice. "
+        + "Choose the call track when you can."
+
+    /// The one parse of the options of the command and of the tool into a request: the debleed of
+    /// `reference`, or with nil the one app track, at `strength`. Nil for a Strength outside
+    /// `Debleed.strengths`. The request is resolved under the package lock (decision 0087 D3).
+    package static func debleedRequest(reference: TrackID?, strength: Int) -> ClipRenderRequest? {
+        guard Debleed.strengths.contains(strength) else { return nil }
+        return ClipRenderRequest([.debleed(reference: reference, decibels: strength)])
+    }
+
+    /// The reply lines of a render that the app ran: `session` is the session after it.
+    package static func lines(of report: ClipRenderReport, in session: Session) -> [String] {
+        let debleed = report.treatment.debleed.map {
+            DebleedResult(skipped: report.skipped, device: $0.hasDeviceReference(in: session))
+        }
+        return lines(report.clips, repairs: report.repairs, debleed: debleed) + (debleed?.caption.map { [$0] } ?? [])
+    }
+}
+
+/// What a debleed render tells besides its clip lines (decision 0087 D8): the clips that kept their
+/// file, and whether the reference is a device track.
+package struct DebleedResult: Sendable {
+    let skipped: [ClipID: DebleedSkip]
+    let device: Bool
+
+    /// The caption of a device reference, or nil for an app reference.
+    package var caption: String? { device ? ClipRenderWork.deviceCaption : nil }
+
+    /// The counts of the clips: "Reduced bleed in 2 clips. 1 clip had no guest speech." A count of
+    /// skipped clips shows only when it is more than 0.
+    func summary(reduced: Int) -> String {
+        let noGuest = skipped.values.filter { $0 == .noPair }.count
+        let overlap = skipped.values.filter { $0 == .overlap }.count
+        var parts = ["Reduced bleed in \(Self.clips(reduced))."]
+        if noGuest > 0 { parts.append("\(Self.clips(noGuest)) had no guest speech.") }
+        if overlap > 0 {
+            let verb = overlap == 1 ? "overlaps" : "overlap"
+            parts.append("\(Self.clips(overlap)) \(verb) another clip with a different repair.")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private static func clips(_ count: Int) -> String { count == 1 ? "1 clip" : "\(count) clips" }
+}

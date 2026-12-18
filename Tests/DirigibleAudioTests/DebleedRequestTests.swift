@@ -11,7 +11,8 @@ struct DebleedRequestTests {
     /// an app, with the anchors of take 1 and take 2.
     struct Fixture {
         static let takeStart: UInt64 = 1_000_000_000_000
-        static let tap = tapUIDPrefix + "call"
+        /// The device UID that the capture of an app source gets in a take (`appUID`).
+        static let tap = appUID("us.zoom.xos")
         static let length = 480_000
         var session = Session(sampleRate: 48_000)
         var anchors: [Int: Result<Recording, FinalizeError>] = [:]

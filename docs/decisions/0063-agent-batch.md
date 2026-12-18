@@ -7,6 +7,7 @@
 - Amended: 2026-11-03, run `2026-10-13-replace-roomtone-split` (see 0053). `clip_replace` and `clip_fill` with no `source` are steps, as `clip_paste` and `clip_paste_clips`; with a `source` they copy files, so a batch refuses them. A `clip_replace` step under a split take is refused, as each ripple step.
 - Amended: 2026-11-18, run `2026-10-28-waveform-sync` (see 0076). `clip_sync` reads files, so a batch refuses it: "sync" joins the list of work that a batch cannot hold.
 - Amended: 2026-11-27, run `2026-10-13-replace-roomtone-split` (landing 3, see 0053). `clip_duplicate` and `clip_duplicate_clips` take no `source`, so they are steps, as `clip_paste_clips`.
+- Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). `clip_debleed` reads and writes audio files, so a batch refuses it, and the `batch` text names it in its list of tools that are not steps.
 
 ## Context
 

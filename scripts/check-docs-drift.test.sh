@@ -1,6 +1,6 @@
 #!/bin/bash
 # Check that check-docs-drift.py passes a good docs tree and fails each broken one: for each rule
-# (menus, menutables, decstatus, releases, deccites, private), one bad input with its message and
+# (menus, menutables, decstatus, releases, deccites, private, homepath), one bad input with its message and
 # the near-good inputs that must pass. Run by `make test-hooks`.
 set -uo pipefail
 check="$(cd "$(dirname "$0")" && pwd)/check-docs-drift.py"
@@ -118,6 +118,24 @@ good; printf 'It waits for backlog item 1234.\n' >> "$tmp/docs/decisions/0002-x.
 good; printf 'Deferred: each take has one clock. Backlog 1530 runs it first.\n' >> "$tmp/docs/decisions/0002-x.md"; bad 'a capital Backlog number in a decision record' 'docs/decisions/0002-x.md:[0-9]+: a backlog number, which a reader cannot open: Backlog 1530'
 good; printf 'VER-1\tx\tkeep\tx\t(backlog 4321): why\n' >> "$tmp/docs/workflow/rules.tsv"; bad 'a backlog number in a table of docs' 'docs/workflow/rules.tsv:[0-9]+: a backlog number'
 good; printf 'See item 1234 and item 12.\n' >> "$tmp/AGENTS.md"; ok 'an item number outside docs'
+
+# homepath: each name is made up, never a real home folder.
+good; printf 'Read /Users/alice/projects/x first.\n' > "$tmp/docs/a.md"
+bad 'a /Users/<name>/ path in a doc' 'docs/a.md:[0-9]+: a home folder path: Read /Users/alice/projects/x first\.'
+good; printf 'Open /home/alice/x now.\n' >> "$tmp/README.md"; bad 'a /home/<name>/ path in the README' 'README.md:[0-9]+: a home folder path'
+good; printf 'Read ~alice/notes later.\n' >> "$tmp/AGENTS.md"; bad 'a ~<name>/ path in AGENTS.md' 'AGENTS.md:[0-9]+: a home folder path'
+good; mkdir -p "$tmp/.claude/skills/s"; printf 'Use `/Users/alice/x`.\n' > "$tmp/.claude/skills/s/SKILL.md"
+bad 'a home path in a skill' '\.claude/skills/s/SKILL\.md:[0-9]+: a home folder path'
+good; mkdir -p "$tmp/.claude/agents"; printf 'Use "/Users/alice/x".\n' > "$tmp/.claude/agents/a.md"
+bad 'a home path in an agent' '\.claude/agents/a\.md:[0-9]+: a home folder path'
+good; printf 'A1\tx\tkeep\tx\t(path /Users/alice/x): why\n' >> "$tmp/docs/workflow/rules.tsv"
+bad 'a home path in a table of docs' 'docs/workflow/rules\.tsv:[0-9]+: a home folder path'
+good; printf '# Review\n\nSee /Users/alice/x.\n' > "$tmp/REVIEW.md"; bad 'a home path in REVIEW.md' 'REVIEW\.md:[0-9]+: a home folder path'
+good; printf '# Review\n\nSee 0001.\n' > "$tmp/REVIEW.md"; bad 'a decision number with no record in REVIEW.md' 'REVIEW\.md:[0-9]+: 0001 names no decision record'
+good; printf '%s\n' 'Paths: /Users/USER/Downloads, /Users/me/Podcasts, /Users/Shared/x, and /Users/<name>/x.' \
+  'URLs: https://ccrma.stanford.edu/~jos/x and https://example.com/home/alice/x. Folder: ~/.gradle/daemon/.' \
+  'Words: a~b/c, the Users/alice/x form, and /Users/ alone.' > "$tmp/docs/a.md"; ok 'the placeholder names, a URL, and the bare ~/ form'
+good; printf 'Read /Users/alice/x.\n' > "$tmp/docs/a.txt"; printf 'Read /Users/alice/x.\n' > "$tmp/NOTES.md"; ok 'a home path in a txt file of docs and in a root file that no root names'
 
 [[ $failures -eq 0 ]] && echo "check-docs-drift tests: all passed"
 exit $((failures > 0))

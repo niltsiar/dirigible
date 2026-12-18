@@ -38,8 +38,8 @@ private    README.md, docs/guide.md, docs/requirements/, docs/decisions/, and do
 homepath   No file of DOC_ROOTS (the `.md` files), and no `.tsv` file of docs/, names a home folder path:
            `/Users/<name>`, `/home/<name>`, or `~<name>/`, with a name other than USER, me, or Shared. A
            name starts with a letter or `_` and holds word characters, `.`, and `-`, with no `.` or `-` at
-           its end. The part before the path is `file://`, or not a word character or one of `:/.-` (and
-           `~` for `~<name>/`), so a web URL passes.
+           its end. The part before the path is `file://` or `file://localhost`, or not a word character
+           or one of `:/.-` (and `~` for `~<name>/`), so a web URL passes.
 """
 import pathlib
 import re
@@ -319,7 +319,7 @@ def rule_private():
 
 def rule_homepath():
     name = r"([A-Za-z_](?:[\w.-]*\w)?)"
-    paths = (re.compile(r"(?:(?<![\w:/.-])|(?<=file://))/(?:Users|home)/" + name), re.compile(r"(?<![\w/:.~-])~" + name + "/"))
+    paths = (re.compile(r"(?:(?<![\w:/.-])|(?<=file://)|(?<=file://localhost))/(?:Users|home)/" + name), re.compile(r"(?<![\w/:.~-])~" + name + "/"))
     files = md_files(*DOC_ROOTS) + (sorted((root / "docs").rglob("*.tsv")) if (root / "docs").is_dir() else [])
     for f in files:
         rel = f.relative_to(root)

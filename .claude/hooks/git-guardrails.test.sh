@@ -782,8 +782,11 @@ for sg_form in 'rg commit.gpgsign scripts' "rg -n 'commit[.]gpgsign false' scrip
 done
 expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'turns off commit or tag signing' \
   'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo.' \
-  'If a commit fails to sign, stop and report the error.' 'put the git steps in a file and run it with bash <file>' \
-  "rg 'commit[.]gpgsign'"
+  'If a commit fails to sign, stop and report the error.' "rg 'commit[.]gpgsign'"
+# The user rule also forbids a blocked action done another way, so the message names no file or script route.
+sg_msg="$("$hook" < "$input" 2>&1)"
+[[ "$sg_msg" != *'bash <file>'* && "$sg_msg" != *'fixture'* ]] ||
+  { echo "FAIL: the signing message names a route: $sg_msg"; failures=$((failures + 1)); }
 expect_message "matches '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|\$)'" 'git am --no-v x.patch'
 fi # signing
 if case_block guardrails-rules; then

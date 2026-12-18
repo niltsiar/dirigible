@@ -2023,7 +2023,7 @@ if [[ "$joined" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$joined" == *--no-g* ]]; t
     [[ "$sign_text" =~ $sign_value ]] && sign_hit=1
   done
   ((sign_hit)) && block "turns off commit or tag signing" \
-    "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo. If a commit fails to sign, stop and report the error. For a fixture repo, put the git steps in a file and run it with bash <file>. To search for the key, use rg 'commit[.]gpgsign'."
+    "The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo. If a commit fails to sign, stop and report the error. To search for the key, use rg 'commit[.]gpgsign'."
 fi
 # A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a
 # glob, .., a quoted word before the '.', and a '.' before ) or a lone &.

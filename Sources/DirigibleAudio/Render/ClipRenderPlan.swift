@@ -142,12 +142,15 @@ func levelRequests(
 /// call checks no space. The progress only rises: each call gets the band of its run frames in
 /// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
-/// de-clip results of all calls.
+/// de-clip results of all calls. An entry of a debleed level first runs `debleedOutputs` in a
+/// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, and its call renders only
+/// the clips that it does not skip. In the directions of that analysis, a value of `progress` can
+/// come after a larger one (`debleedOutputs`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
-    isDownloaded: (URL) -> Bool = sourceIsDownloaded, progress: @escaping (Double) -> Void = { _ in },
-    isCancelled: @escaping () -> Bool = { false }
+    isDownloaded: (URL) -> Bool = sourceIsDownloaded, progress: @escaping @Sendable (Double) -> Void = { _ in },
+    isCancelled: @escaping @Sendable () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
     guard let first = plan.levels.first else {
         return ClipRenderOutcome(session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged)
@@ -166,15 +169,36 @@ func renderLevels(
     var repairs: [ClipID: ClipRepair] = [:]
     var done = 0.0
     var reported = 0.0
+    var skipped: [ClipID] = []
+    var scratch: URL?
+    defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
     do throws(ClipRenderError) {
         for level in plan.levels {
             for entry in level {
                 let (base, frames) = (done, Double(try runSize(entry.clips, in: session).frames))
+                var (clips, debleeded) = (entry.clips, [FileID: URL]())
+                if let debleed = entry.request.treatment.debleed {
+                    if scratch == nil { scratch = try makeDebleedScratch(in: package) }
+                    let folder = scratch!
+                    // The analysis takes the first half of the band of the entry, the write the rest.
+                    let outputs = try debleedOutputs(
+                        entry.clips, debleed, of: session, in: package, scratch: folder,
+                        progress: { [base, frames, total] in progress((base + $0 * frames / 2) / total) },
+                        isCancelled: isCancelled)
+                    skipped += outputs.skipped
+                    clips.removeAll { outputs.skipped.contains($0) }
+                    debleeded = outputs.files
+                }
+                guard !clips.isEmpty else {
+                    done += frames
+                    continue
+                }
+                let half = debleeded.isEmpty ? 0 : frames / 2
                 let outcome = try renderClips(
-                    [(entry.clips, entry.request.treatment)], of: session, in: package, bytes: bytes,
+                    [(clips, entry.request.treatment)], of: session, in: package, bytes: bytes, debleeded: debleeded,
                     freeBytes: freeBytes, component: component, readFault: readFault, isDownloaded: isDownloaded,
                     progress: { fraction in
-                        let value = (base + fraction * frames) / total
+                        let value = (base + half + fraction * (frames - half)) / total
                         guard value > reported, value < 1 else { return }
                         reported = value
                         progress(value)
@@ -196,7 +220,18 @@ func renderLevels(
     progress(1)
     return ClipRenderOutcome(
         session: session, made: made, clips: order.map { RenderedClip(clip: $0, file: files[$0]!) },
-        unchanged: plan.unchanged, repairs: repairs)
+        unchanged: plan.unchanged, repairs: repairs, skipped: skipped)
+}
+
+/// A new scratch folder of a debleed render in `package` (decision 0087 choice 3).
+private func makeDebleedScratch(in package: URL) throws(ClipRenderError) -> URL {
+    let folder = package.appending(path: debleedScratchName(UUID()))
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    } catch {
+        throw .write(file: folder.lastPathComponent, errno: posixCode(of: error) ?? EIO)
+    }
+    return folder
 }
 
 /// The frames and the WAV bytes of the runs of `clips` in `session`.
@@ -223,7 +258,8 @@ package func renderRequest(
     _ clips: [ClipID], request: ClipRenderRequest, of session: Session, in package: URL,
     freeBytes: () -> Int64, component: (Int) -> AudioComponentDescription = { _ in .soundIsolation },
     readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
-    progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false }
+    progress: @escaping @Sendable (Double) -> Void = { _ in },
+    isCancelled: @escaping @Sendable () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
     guard !request.kinds.contains(.deess) else { throw .deessRefused }
     let request = try request.resolved(clips, in: session, package: package)

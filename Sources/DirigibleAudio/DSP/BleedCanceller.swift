@@ -62,9 +62,11 @@ enum BleedCanceller {
     }
 
     /// `run` with the reference speech of each block given. Returns the pass 1 marks of each block.
+    /// `step` gets the frames that both passes did before each block, and a false stops the run.
     @discardableResult
     static func run(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
+        step: (_ frames: Int) -> Bool = { _ in true },
         output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) -> [Bool] {
         precondition(mic.frames == reference.frames, "the reference spans the run")
@@ -78,7 +80,14 @@ enum BleedCanceller {
                 break
             }
         }
-        let first = pass(mic: mic, reference: reference, parameters: parameters, snapshotBlock: snapshotBlock)
+        var stopped = false
+        let first = pass(
+            mic: mic, reference: reference, parameters: parameters, snapshotBlock: snapshotBlock,
+            step: { frames in
+                stopped = !step(frames)
+                return !stopped
+            })
+        guard !stopped else { return first.marks }
         var adapt = speech
         for (block, marked) in first.marks.enumerated() where marked {
             let hold = max(0, block - parameters.holdBlocks)...min(speech.count - 1, block + parameters.holdBlocks)
@@ -86,7 +95,7 @@ enum BleedCanceller {
         }
         _ = pass(
             mic: mic, reference: reference, parameters: parameters, start: first.snapshot, adapt: adapt,
-            output: output)
+            output: output, step: { step(mic.frames + $0) })
         return first.marks
     }
 
@@ -106,18 +115,21 @@ enum BleedCanceller {
     /// One pass. With no `start`, the filter starts at 0 with the start step of `mdf.c`; with no
     /// `adapt`, it adapts in every block. Returns the double-talk marks of each block and the
     /// foreground weights after `snapshotBlock`. With `snapshotEvery` over 0, `snapshotted` gets
-    /// the foreground weights after each block whose count is a multiple of it.
+    /// the foreground weights after each block whose count is a multiple of it. `step` gets the
+    /// frames done before each block, and a false stops the pass.
     static func pass(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
         start: Weights? = nil, adapt: [Bool]? = nil, snapshotBlock: Int? = nil, snapshotEvery: Int = 0,
         output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void = { _, _ in },
-        snapshotted: (_ block: Int, _ weights: Weights) -> Void = { _, _ in }
+        snapshotted: (_ block: Int, _ weights: Weights) -> Void = { _, _ in },
+        step: (_ frames: Int) -> Bool = { _ in true }
     ) -> (marks: [Bool], snapshot: Weights?) {
         let filter = BleedFilter(parameters: parameters, start: start)
         let size = parameters.blockSize
         var (mark, snapshot) = ([Bool](), Weights?.none)
         var (micBlock, referenceBlock) = ([Float](repeating: 0, count: size), [Float](repeating: 0, count: size))
         for (block, first) in stride(from: 0, to: mic.frames, by: size).enumerated() {
+            guard step(first) else { break }
             let range = first..<min(first + size, mic.frames)
             micBlock.withUnsafeMutableBufferPointer { micBlock in
                 referenceBlock.withUnsafeMutableBufferPointer { referenceBlock in

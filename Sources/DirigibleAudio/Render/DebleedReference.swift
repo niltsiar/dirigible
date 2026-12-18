@@ -60,9 +60,7 @@ struct DebleedReference: Hashable, Sendable {
         for clip in track.clips {
             let root = session.root(of: clip.file).file
             guard let origin = map.origins[root], takes.contains(origin.take) else { continue }
-            let uid = session.files[root]?.capture.flatMap { session.captures[$0] }?.deviceUID
-            files[root] = TakeFile(
-                id: root, origin: origin, kind: uid?.hasPrefix(tapUIDPrefix) == true ? .app : .device)
+            files[root] = TakeFile(id: root, origin: origin, kind: kind(of: root, in: session))
         }
         if let take = takes.sorted().first(where: { take in !files.values.contains { $0.origin.take == take } }) {
             throw .debleed(.noReferenceTake(take: take))
@@ -71,6 +69,12 @@ struct DebleedReference: Hashable, Sendable {
             ($0.origin.take, $0.origin.frame, $0.id.rawValue) < ($1.origin.take, $1.origin.frame, $1.id.rawValue)
         }
         return DebleedReference(track: track.id, files: sorted)
+    }
+
+    /// The kind of the reference take file `file` from its capture: a tap is an app.
+    static func kind(of file: FileID, in session: Session) -> BleedLag.ReferenceKind {
+        let uid = session.files[file]?.capture.flatMap { session.captures[$0] }?.deviceUID
+        return uid?.hasPrefix(tapUIDPrefix) == true ? .app : .device
     }
 
     /// The reference track of the request (U8): a named track must not hold a mic clip.

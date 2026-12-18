@@ -124,7 +124,7 @@ extension DebleedReference {
     }
 
     /// The take file of each ID, refused with its fault when it is not whole.
-    private static func open(
+    static func open(
         _ ids: [FileID], _ session: Session, package: URL
     ) throws(ClipRenderError) -> [FileID: BleedTakeFile] {
         var reads: [FileID: BleedTakeFile] = [:]
@@ -221,7 +221,7 @@ extension DebleedReference {
         }
     }
 
-    private static func scratchError(_ fault: BleedScratchFault, _ scratch: URL) -> ClipRenderError {
+    static func scratchError(_ fault: BleedScratchFault, _ scratch: URL) -> ClipRenderError {
         switch fault {
         case .openFailed(let code), .writeFailed(let code): .write(file: scratch.lastPathComponent, errno: code)
         case .readFailed(let code): .sourceUnreadable(file: scratch.lastPathComponent, errno: code)

@@ -10,8 +10,10 @@ enum BleedScratchFault: Error, Hashable, Sendable {
 /// A scratch file of 32-bit float frames for a bleed run (decision 0087 D11): appended in order, then
 /// read in blocks. The memory of a run does not grow with its length. The file goes with the value.
 final class BleedScratchFile: BleedBlockSource {
-    private let path: String
+    let path: String
     private let descriptor: Int32
+    /// The value removes its file. Else the owner of the folder does.
+    private let owned: Bool
     private(set) var frames = 0
     /// The errno of the first read that failed. That read gives 0s, so the owner checks it after a pass.
     private(set) var readFault: Int32?
@@ -19,13 +21,29 @@ final class BleedScratchFile: BleedBlockSource {
     /// A new empty file with a unique name in `folder`.
     init(in folder: URL) throws(BleedScratchFault) {
         path = folder.appending(path: "bleed-\(UUID().uuidString).f32").path
+        owned = true
         descriptor = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw .openFailed(errno: errno) }
     }
 
+    /// The file at `path`, new and empty when `creating`, else as it is. The value does not remove
+    /// it, so another value can open it again on another thread.
+    init(path: String, creating: Bool) throws(BleedScratchFault) {
+        (self.path, owned) = (path, false)
+        descriptor = open(path, creating ? O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC : O_RDONLY | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw .openFailed(errno: errno) }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else {
+            let code = errno
+            close(descriptor)
+            throw .openFailed(errno: code)
+        }
+        frames = Int(status.st_size) / 4
+    }
+
     deinit {
         close(descriptor)
-        unlink(path)
+        if owned { unlink(path) }
     }
 
     func append(_ samples: UnsafeBufferPointer<Float>) throws(BleedScratchFault) {
@@ -70,6 +88,8 @@ struct BleedFileScratch: BleedScratch {
     init(in folder: URL) throws(BleedScratchFault) {
         (error, estimate) = (try BleedScratchFile(in: folder), try BleedScratchFile(in: folder))
     }
+
+    init(error: BleedScratchFile, estimate: BleedScratchFile) { (self.error, self.estimate) = (error, estimate) }
 
     var frames: Int { error.frames }
     /// The errno of the first read that failed, of either file.

@@ -70,6 +70,13 @@ struct EffectChain {
             hum: nil, wet: wet, repair: .none, scale: scale, rate: rate, channels: channels, component: component)
     }
 
+    /// The chain with no stage: a debleed level renders the run output of its mic take file (decision
+    /// 0087 choice 3) only at `scale`.
+    init(scale: Float, rate: Double, channels: Int) throws(ClipRenderError) {
+        try self.init(
+            hum: nil, wet: nil, repair: .none, scale: scale, rate: rate, channels: channels, component: .soundIsolation)
+    }
+
     /// The chain with the band-stop of `hum` when it is set, then the voice unit at `wet` when it
     /// is set. Only the voice unit loads `component`.
     private init(

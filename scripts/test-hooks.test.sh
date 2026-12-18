@@ -611,6 +611,7 @@ code=$?
 new_repo
 printf '#!/bin/bash\necho a >> "$HOOKS_LOG"\nfind "$HOOKS_COMMON" -type l | while IFS= read -r l; do mv "$l" "$(dirname "$l")/.$(basename "$l").claude-sandbox-quarantine-0123456789ab"; done\nbash -c '\''echo "$BASH_VERSION"'\'' > "$HOOKS_LOG.bash"\n' > "$repo/t/a.test.sh"
 commit 'quarantined links'
+rm -f "$tmp/log.bash"
 (cd "$repo" && PATH="$tmp/fakebash:$PATH" HOOKS_COMMON="$repo/.git" TMPDIR="$tmp/own" HOOKS_LOG="$tmp/log" make -s test-hooks) > "$tmp/out" 2>&1
 code=$?
 [[ $code -eq 0 && "$(cat "$tmp/log.bash" 2>/dev/null)" == "$want" ]] \

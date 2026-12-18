@@ -765,6 +765,7 @@ sg_forms=(
   'git -c commit.gpgsign=0x0 commit -m x' 'git config commit.gpgsign -0' 'git -c commit.gpgsign= commit -m x'
   'git -C /private/tmp/fx -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m t'
   'git commit --no-veri -m x' 'git commit --no-verif -m x' 'git commit --no-verify -m x'
+  'git am --no-v x.patch' 'git am --no-ve x.patch' 'git am --no-ver x.patch'
 )
 for sg_form in "${sg_forms[@]}"; do
   expect_each_context block "$sg_form"
@@ -783,7 +784,7 @@ expect_each_reason 'git -c commit.gpgsign=false commit -m x' 'turns off commit o
   'The user rule allows no form that turns off commit or tag signing, whatever the signing state of the repo.' \
   'If a commit fails to sign, stop and report the error.' 'put the git steps in a file and run it with bash <file>' \
   "rg 'commit[.]gpgsign'"
-expect_message "matches '(^|[^[:alnum:]_-])--no-verif?([^[:alnum:]_-]|\$)'" 'git commit --no-veri -m x'
+expect_message "matches '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|\$)'" 'git am --no-v x.patch'
 fi # signing
 if case_block guardrails-rules; then
 # A pull request merges only through scripts/land.sh: each merge form in the Bash command text

@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Verzögerung wird gesucht";
 "sheet.debleed.step.drift" = "Spuren werden ausgerichtet";
 "sheet.debleed.step.directions" = "Übersprechen wird gemessen";
+"sheet.debleed.step.reduce" = "Übersprechen wird reduziert";
 "sheet.debleed.cancel.analysis" = "Analyse abbrechen";
 "debleed.reduced.one" = "Übersprechen in 1 Clip reduziert.";
 "debleed.reduced.many" = "Übersprechen in %lld Clips reduziert.";

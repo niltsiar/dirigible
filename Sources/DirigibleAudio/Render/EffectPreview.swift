@@ -164,7 +164,7 @@ actor EffectPreview {
     let freeBytes: @Sendable () -> Int64
     /// Makes the stage that runs after the last level (tests only).
     private let addedStage: (@Sendable () -> any RenderStage)?
-    /// Gets the progress of a debleed analysis job on its thread, until the job stops.
+    /// Gets the progress of a debleed analysis job and of the run outputs pass of a window, on their thread.
     let progress: @Sendable (DebleedProgress) -> Void
     /// Gets the number of the newest call when a configuration change of the engine stops the loop.
     private let ended: @Sendable (Int) -> Void
@@ -243,7 +243,7 @@ actor EffectPreview {
             let known = kept.flatMap { $0.key == window.measure ? $0.measure : nil }
             let made = await renderOffActor(
                 window, of: session, in: url, readFault: readFault, kept: known, debleeded: debleeded,
-                addedStage: addedStage, latest: latest, number: number)
+                addedStage: addedStage, latest: latest, number: number, progress: progress)
             switch made {
             case .success(let made):
                 audio = made.audio
@@ -371,12 +371,12 @@ enum DebleedWindow: Sendable {
 }
 
 /// `renderPreview` on a user-initiated GCD thread, off the actor, as `renderOffMain` runs a clip
-/// render on a utility thread, after the run outputs of `debleeded` when it must make them. It ends
-/// at the next block when `latest` is no longer `number`.
+/// render on a utility thread, after the run outputs of `debleeded` when it must make them, with
+/// the step `reduce` to `progress`. It ends at the next block when `latest` is no longer `number`.
 @concurrent nonisolated private func renderOffActor(
     _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?, kept: RepairMeasure?,
     debleeded: DebleedWindow, addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>,
-    number: Int
+    number: Int, progress: @escaping @Sendable (DebleedProgress) -> Void
 ) async -> Result<(audio: PreviewAudio, outputs: [FileID: DebleedOutput]), ClipRenderError> {
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
@@ -386,7 +386,10 @@ enum DebleedWindow: Sendable {
             case .none: outputs = [:]
             case .made(let made): outputs = made
             case .make(let analysis, let decibels):
-                outputs = try analysis.outputs(decibels: decibels, isCancelled: isCancelled)
+                let report = debleedReporter(isStopped: { latest.withLock { $0 } != number }, progress: progress)
+                report(.reduce, 0)
+                outputs = try analysis.outputs(
+                    decibels: decibels, progress: { report(.reduce, $0) }, isCancelled: isCancelled)
             }
             let audio = try renderPreview(
                 window, of: session, in: package, readFault: readFault, kept: kept, debleeded: outputs,

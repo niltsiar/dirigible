@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Finding the delay";
 "sheet.debleed.step.drift" = "Aligning the tracks";
 "sheet.debleed.step.directions" = "Measuring the bleed";
+"sheet.debleed.step.reduce" = "Reducing the bleed";
 "sheet.debleed.cancel.analysis" = "Cancel Analysis";
 "debleed.reduced.one" = "Reduced bleed in 1 clip.";
 "debleed.reduced.many" = "Reduced bleed in %lld clips.";

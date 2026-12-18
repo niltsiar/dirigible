@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Recherche du délai";
 "sheet.debleed.step.drift" = "Alignement des pistes";
 "sheet.debleed.step.directions" = "Mesure de la diaphonie";
+"sheet.debleed.step.reduce" = "Réduction de la diaphonie";
 "sheet.debleed.cancel.analysis" = "Annuler l’analyse";
 "debleed.reduced.one" = "Diaphonie réduite dans 1 clip.";
 "debleed.reduced.many" = "Diaphonie réduite dans %lld clips.";

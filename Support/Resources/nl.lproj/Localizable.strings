@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Vertraging wordt gezocht";
 "sheet.debleed.step.drift" = "Sporen worden uitgelijnd";
 "sheet.debleed.step.directions" = "Overspraak wordt gemeten";
+"sheet.debleed.step.reduce" = "Overspraak wordt verminderd";
 "sheet.debleed.cancel.analysis" = "Analyse annuleren";
 "debleed.reduced.one" = "Overspraak verminderd in 1 clip.";
 "debleed.reduced.many" = "Overspraak verminderd in %lld clips.";

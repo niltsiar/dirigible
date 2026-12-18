@@ -110,15 +110,16 @@ struct ReduceBleedSheet: View {
         }
     }
 
-    /// The step and the bar of the analysis that the first Preview of a key runs, with its Cancel, as
-    /// the job banners of decision 0049. The button has no key: Escape and Command-period are the
-    /// sheet Cancel, which also stops the analysis.
+    /// The step and the bar of the analysis that the first Preview of a key runs, and of the run
+    /// outputs pass of each new Strength, with its Cancel, as the job banners of decision 0049. The
+    /// button has no key: Escape and Command-period are the sheet Cancel, which also stops the analysis.
     private func analysisRow(_ analysis: DebleedProgress) -> some View {
         let text =
             switch analysis.step {
             case .lag: L10n.sheetDebleedStepLag.text
             case .drift: L10n.sheetDebleedStepDrift.text
             case .directions: L10n.sheetDebleedStepDirections.text
+            case .reduce: L10n.sheetDebleedStepReduce.text
             }
         return HStack {
             Text(verbatim: text).foregroundStyle(.secondary)

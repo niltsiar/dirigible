@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Ricerca del ritardo";
 "sheet.debleed.step.drift" = "Allineamento delle tracce";
 "sheet.debleed.step.directions" = "Misurazione del rientro";
+"sheet.debleed.step.reduce" = "Riduzione del rientro";
 "sheet.debleed.cancel.analysis" = "Annulla analisi";
 "debleed.reduced.one" = "Rientro ridotto in 1 clip.";
 "debleed.reduced.many" = "Rientro ridotto in %lld clip.";

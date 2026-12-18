@@ -30,11 +30,13 @@ struct DebleedKey: Hashable, Sendable {
     }
 }
 
-/// The steps of a debleed analysis, in their order: the lag of each segment pair, the drift passes
-/// of each pair with a lag, and the canceller directions of each channel.
-public enum DebleedStep: Hashable, Sendable { case lag, drift, directions }
+/// The steps of a debleed level in a Preview window, in their order. The analysis: the lag of each
+/// segment pair, the drift passes of each pair with a lag, and the canceller directions of each
+/// channel. Then `reduce`: the suppressor pass that makes the run outputs at the Strength.
+public enum DebleedStep: Comparable, Hashable, Sendable { case lag, drift, directions, reduce }
 
-/// The step of a running debleed analysis, and the fraction of the whole analysis that is done.
+/// The step of a running debleed level, and the fraction that is done: of the whole analysis in
+/// the analysis steps, and of the run outputs pass in `reduce`.
 public struct DebleedProgress: Hashable, Sendable {
     public let step: DebleedStep
     public let fraction: Double
@@ -70,7 +72,7 @@ package struct DebleedAnalysis: Sendable {
 
     /// The run output of each clip file at a Strength of `decibels`: the block choice and the
     /// suppressor of each channel, then one WAV of all channels for each run, in new files of
-    /// `folder`. `isCancelled` is read before each block.
+    /// `folder`. `isCancelled` is read before each block, and `progress` gets the part done after it.
     func outputs(
         decibels: Int, progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool
     ) throws(ClipRenderError) -> [FileID: DebleedOutput] {
@@ -85,7 +87,8 @@ package struct DebleedAnalysis: Sendable {
                     try suppress(
                         run, results: results, parameters: parameters, decibels: decibels,
                         name: "run-\(index)-channel-\(channel)", output: "run-\(index)-channel-\(channel)-\(tag)",
-                        isCancelled: isCancelled))
+                        isCancelled: isCancelled
+                    ) { frames in progress(Double(done + min(frames, run.frames)) / total) })
                 done += run.frames
                 progress(Double(done) / total)
             }
@@ -98,10 +101,11 @@ package struct DebleedAnalysis: Sendable {
     }
 
     /// The block choice of the directions of the channel run `name` and the suppressor, streamed into
-    /// the scratch file `<output>-out.f32` of the channel output. `isCancelled` is read before each block.
+    /// the scratch file `<output>-out.f32` of the channel output. `isCancelled` is read before each
+    /// block, and `pushed` gets the frames that the suppressor took after it.
     private func suppress(
         _ run: Run, results: [DebleedDirectionResult], parameters: BleedCanceller.Parameters, decibels: Int,
-        name: String, output: String, isCancelled: () -> Bool
+        name: String, output: String, isCancelled: () -> Bool, pushed: (Int) -> Void
     ) throws(ClipRenderError) -> BleedScratchFile {
         var scratches: [BleedFileScratch] = []
         let (reference, file): (BleedScratchFile, BleedScratchFile)
@@ -130,6 +134,7 @@ package struct DebleedAnalysis: Sendable {
             results.count == 2
             ? BleedCanceller.takesBackward(forward: results[0], backward: results[1], parameters: parameters)
             : [Bool](repeating: false, count: results[0].energy.count)
+        var frames = 0
         BleedCanceller.choose(
             takesBackward, forward: scratches[0], backward: scratches[scratches.count - 1], frames: run.frames,
             parameters: parameters
@@ -140,6 +145,8 @@ package struct DebleedAnalysis: Sendable {
                 return
             }
             suppressor.push(error: error, estimate: estimate, output: write)
+            frames += error.count
+            pushed(frames)
         }
         suppressor.finish(output: write)
         if let fault { throw fault }

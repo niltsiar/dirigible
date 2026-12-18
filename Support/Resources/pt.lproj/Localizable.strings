@@ -358,6 +358,7 @@
 "sheet.debleed.step.lag" = "Procurando o atraso";
 "sheet.debleed.step.drift" = "Alinhando as pistas";
 "sheet.debleed.step.directions" = "Medindo o vazamento";
+"sheet.debleed.step.reduce" = "Reduzindo o vazamento";
 "sheet.debleed.cancel.analysis" = "Cancelar Análise";
 "debleed.reduced.one" = "Vazamento reduzido em 1 clipe.";
 "debleed.reduced.many" = "Vazamento reduzido em %lld clipes.";

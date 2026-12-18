@@ -6,8 +6,8 @@ import Foundation
 public enum EffectPreviewState: Hashable, Sendable { case stopped, updating, playing }
 
 /// The effect preview of a studio: the engine, made at the first preview, the number of the last
-/// call, and the state. `analysis` is the progress of the debleed analysis that the window waits
-/// for; each set of the state clears it. `debleed` is the analysis key of the last debleed window
+/// call, and the state. `analysis` is the progress of the debleed analysis or of the run outputs
+/// pass that the window waits for; each set of the state clears it. `debleed` is the analysis key of the last debleed window
 /// that no render took, and `taking` the last take of an analysis by a render, which a close waits for.
 struct EffectPreviewSlot {
     var engine: EffectPreview?
@@ -23,8 +23,9 @@ struct EffectPreviewSlot {
 extension Studio {
     public var effectPreviewState: EffectPreviewState { effectPreview.state }
 
-    /// The step and the fraction of the debleed analysis that an updating Preview waits for. Nil
-    /// when no analysis reported progress since the last call, and when the Preview plays or stops.
+    /// The step and the fraction of the debleed analysis or of the run outputs pass that an updating
+    /// Preview waits for. Nil when neither reported progress since the last call, and when the
+    /// Preview plays or stops.
     public var effectPreviewAnalysis: DebleedProgress? { effectPreview.analysis }
 
     /// Loops a 10 s window of `clip` rendered with `request`, as `listen` (decision 0054): from the
@@ -144,10 +145,12 @@ extension Studio {
         return engine
     }
 
-    /// A value of the debleed analysis job: kept while a window updates, unless a larger fraction
-    /// came first, because the directions report from two threads.
+    /// A value of the debleed analysis job or of the run outputs pass: kept while a window updates,
+    /// unless a later step or a larger fraction of the step came first, because the directions
+    /// report from two threads.
     private func effectPreviewAnalyzed(_ value: DebleedProgress) {
-        guard effectPreview.state == .updating, value.fraction >= effectPreview.analysis?.fraction ?? 0 else { return }
+        let last = effectPreview.analysis.map { ($0.step, $0.fraction) } ?? (.lag, 0)
+        guard effectPreview.state == .updating, (value.step, value.fraction) >= last else { return }
         effectPreview.analysis = value
         environment.effectPreviewAnalyzed(value)
     }

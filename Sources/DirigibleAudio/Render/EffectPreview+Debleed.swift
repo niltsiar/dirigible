@@ -93,20 +93,18 @@ extension EffectPreview {
     }
 }
 
-/// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
-/// `package`, which goes when the analysis throws. It ends at the next block when `stop` is set.
-/// `progress` gets a value when the step changes, when the fraction grows by 0.005 or more, and 1 at
-/// the end, until `stop` is set. The directions report from two threads, so a value can come after
-/// a larger one.
-@concurrent nonisolated private func analyzeOffActor(
-    _ source: DebleedSource, in package: URL, freeBytes: @escaping @Sendable () -> Int64,
-    stop: OSAllocatedUnfairLock<Bool>, progress: @escaping @Sendable (DebleedProgress) -> Void
-) async -> Result<DebleedAnalysis, ClipRenderError> {
+/// A report to `progress` of a step and a fraction: a value when the step changes, when the fraction
+/// grows by 0.005 or more, and 1 at the end, until `isStopped`. A nil step keeps the step of the
+/// last value, and a nil fraction its fraction.
+func debleedReporter(
+    isStopped: @escaping @Sendable () -> Bool, progress: @escaping @Sendable (DebleedProgress) -> Void
+) -> @Sendable (DebleedStep?, Double?) -> Void {
     let sent = OSAllocatedUnfairLock<DebleedProgress?>(initialState: nil)
-    let report = { @Sendable (step: DebleedStep?, fraction: Double) in
-        guard !stop.withLock({ $0 }) else { return }
+    return { step, fraction in
+        guard !isStopped() else { return }
         let value = sent.withLock { last -> DebleedProgress? in
-            let next = DebleedProgress(step: step ?? last?.step ?? .lag, fraction: min(1, fraction))
+            let next = DebleedProgress(
+                step: step ?? last?.step ?? .lag, fraction: min(1, fraction ?? last?.fraction ?? 0))
             if let last, next.step == last.step,
                 next.fraction < last.fraction + 0.005 && (next.fraction < 1 || last.fraction == 1)
             {
@@ -117,6 +115,17 @@ extension EffectPreview {
         }
         if let value { progress(value) }
     }
+}
+
+/// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
+/// `package`, which goes when the analysis throws. It ends at the next block when `stop` is set.
+/// `progress` gets the values of `debleedReporter` until `stop` is set. The directions report
+/// from two threads, so a value can come after a larger one.
+@concurrent nonisolated private func analyzeOffActor(
+    _ source: DebleedSource, in package: URL, freeBytes: @escaping @Sendable () -> Int64,
+    stop: OSAllocatedUnfairLock<Bool>, progress: @escaping @Sendable (DebleedProgress) -> Void
+) async -> Result<DebleedAnalysis, ClipRenderError> {
+    let report = debleedReporter(isStopped: { stop.withLock { $0 } }, progress: progress)
     return await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
             let bytes = debleedScratchBytes(source.key.clips.map(\.id), in: source.session)
@@ -127,7 +136,7 @@ extension EffectPreview {
             do throws(ClipRenderError) {
                 let analysis = try debleedAnalysis(
                     source.key.clips.map(\.id), source.debleed, of: source.session, in: package, scratch: folder,
-                    progress: { report(nil, $0) }, stepped: { report($0, sent.withLock { $0?.fraction ?? 0 }) },
+                    progress: { report(nil, $0) }, stepped: { report($0, nil) },
                     isCancelled: { stop.withLock { $0 } })
                 report(nil, 1)
                 return analysis

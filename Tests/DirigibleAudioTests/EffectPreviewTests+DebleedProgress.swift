@@ -9,7 +9,7 @@ import os
 /// panel Q6): the sheet shows the step and the fraction of the analysis, and its Cancel stops the
 /// job and removes its folder (criterion C15 of the bleed-removal run).
 extension EffectPreviewTests {
-    static let steps: [DebleedStep] = [.lag, .drift, .directions]
+    static let steps: [DebleedStep] = [.lag, .drift, .directions, .reduce]
 
     /// Starts the Preview of the take 1 mic clip in `studio`.
     @MainActor static func startPreview(_ studio: Studio) -> Task<Void, any Error> {
@@ -33,9 +33,10 @@ extension EffectPreviewTests {
         return true
     }
 
-    /// C15: the studio value of the sheet gives each step of the analysis in order, with a fraction
-    /// that never falls and ends at 1, and goes when the loop plays. The near input: with no Cancel,
-    /// the render takes the analysis and runs none.
+    /// C15: the studio value of the sheet gives each step of the analysis in order, then the step of
+    /// the run outputs pass. The analysis and the pass each have a fraction that never falls and ends
+    /// at 1. The value goes when the loop plays. The near input: with no Cancel, the render takes the
+    /// analysis and runs none.
     @MainActor @Test func previewProgressRisesToOne() async throws {
         let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
         let studio = try await Self.studio(fixture.session, package)
@@ -50,8 +51,31 @@ extension EffectPreviewTests {
         let order = seen.map { Self.steps.firstIndex(of: $0.step)! }
         #expect(state == .playing && afterPlay == nil)
         #expect(Set(seen.map(\.step)) == Set(Self.steps) && order == order.sorted(), "\(seen)")
-        #expect(seen.map(\.fraction) == seen.map(\.fraction).sorted() && seen.last?.fraction == 1, "\(seen)")
+        let analysis = seen.filter { $0.step != .reduce }.map(\.fraction)
+        let reduce = seen.filter { $0.step == .reduce }.map(\.fraction)
+        #expect(analysis == analysis.sorted() && analysis.last == 1, "\(seen)")
+        #expect(reduce == reduce.sorted() && reduce.last == 1, "\(seen)")
         #expect(report.analyses == 0)
+        await studio.settle()
+    }
+
+    /// C15: a Strength change keeps the analysis, so the sheet value gives only the step of the run
+    /// outputs pass, with a fraction that never falls and ends at 1.
+    @MainActor @Test func strengthChangeReportsOnlyReduce() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(fixture.session, package)
+        try await Self.startPreview(studio).value
+        let kept = OSAllocatedUnfairLock<[DebleedProgress]>(initialState: [])
+        studio.environment.effectPreviewAnalyzed = { value in kept.withLock { $0.append(value) } }
+
+        let louder = try #require(ClipRenderRequest([.debleed(reference: nil, decibels: 12)]))
+        try await studio.startEffectPreview(louder, of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        let seen = kept.withLock { $0 }
+        let analyses = await studio.effectPreview.engine?.analyses
+
+        #expect(Set(seen.map(\.step)) == [.reduce] && seen.last?.fraction == 1, "\(seen)")
+        #expect(seen.map(\.fraction) == seen.map(\.fraction).sorted(), "\(seen)")
+        #expect(studio.effectPreviewState == .playing && analyses == 1)
         await studio.settle()
     }
 

@@ -38,7 +38,8 @@ struct DebleedRequestTests {
         /// which starts where the one before it ends, and its clip of the same ID on `track`.
         @discardableResult
         mutating func add(
-            take: Int, arm: Int, segment: Int = 1, frames: Int = length, uid: String, on track: TrackID
+            take: Int, arm: Int, segment: Int = 1, frames: Int = length, uid: String, on track: TrackID,
+            layout: ChannelLayout = .mono
         ) throws -> ClipID {
             let id = "take\(take)-\(arm)-\(segment)"
             let nanos = UInt64((segment - 1) * frames) * 1_000_000_000 / 48_000
@@ -48,7 +49,7 @@ struct DebleedRequestTests {
                     sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
             try session.addFile(
                 AudioFile(
-                    id: FileID(id), path: "\(id).wav", layout: .mono, length: Frames(frames), capture: CaptureID(id)))
+                    id: FileID(id), path: "\(id).wav", layout: layout, length: Frames(frames), capture: CaptureID(id)))
             let start = Frames((take - 1) * 10 * Self.length + (segment - 1) * frames)
             try session.place(
                 Clip(id: ClipID(id), file: FileID(id), start: start, offset: 0, length: Frames(frames)), on: track)

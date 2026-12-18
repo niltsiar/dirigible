@@ -16,18 +16,39 @@ extension DebleedLevelTests {
     /// The whole fixture: both directions run.
     static let long = BleedFixture()
 
-    /// One take for each pair of `takes`: the mic take file on `mic` and the call take file on
-    /// `call`, in a package with the take anchors.
-    static func package(_ takes: [(mic: [Float], reference: [Float])]) throws -> (fixture: Fixture, package: URL) {
-        var fixture = try Fixture()
+    /// One take for each pair of `takes`: the mic take file on `mic` and the reference take file on
+    /// `reference`, in a package with the take anchors. The reference track `call` is an app track,
+    /// and any other is a device track. With `right`, the mic track and the take 1 mic are stereo,
+    /// with `right` as the second channel.
+    static func package(
+        _ takes: [(mic: [Float], reference: [Float])], reference: TrackID = "call", right: [Float]? = nil
+    ) throws -> (fixture: Fixture, package: URL) {
+        let device = reference != "call"
+        var fixture = try device ? Fixture(apps: [], devices: [reference]) : Fixture()
+        if right != nil {
+            try fixture.session.setLayout(.stereo, route: .device(uid: "usb", channels: .stereo(1, 2)), track: "mic")
+        }
         var samples: [FileID: [Float]] = [:]
         for (index, take) in takes.enumerated() {
-            let mic = try fixture.add(take: index + 1, arm: 1, frames: take.mic.count, uid: "usb", on: "mic")
+            let mic = try fixture.add(
+                take: index + 1, arm: 1, frames: take.mic.count, uid: "usb", on: "mic",
+                layout: right == nil ? .mono : .stereo)
             let call = try fixture.add(
-                take: index + 1, arm: 2, frames: take.reference.count, uid: Fixture.tap, on: "call")
+                take: index + 1, arm: 2, frames: take.reference.count, uid: device ? "usb2" : Fixture.tap,
+                on: reference)
             (samples[FileID(mic.rawValue)], samples[FileID(call.rawValue)]) = (take.mic, take.reference)
         }
         let package = try fixture.package(samples)
+        if let right, let left = takes.first?.mic {
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            ]
+            let file = try AVAudioFile(
+                forWriting: package.appending(path: clipsFolderName).appending(path: "take1-1-1.wav"),
+                settings: settings)
+            try file.write(from: try pcmBuffer([left, right]))
+        }
         try FileManager.default.createDirectory(
             at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
         for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
@@ -54,14 +75,14 @@ extension DebleedLevelTests {
         }
     }
 
-    /// The frames of the WAV of `file` in `package`.
-    static func samples(of file: FileID, in session: Session, package: URL) throws -> [Float] {
+    /// The frames of channel `channel` of the WAV of `file` in `package`.
+    static func samples(of file: FileID, in session: Session, package: URL, channel: Int = 0) throws -> [Float] {
         let path = try #require(session.files[file]?.path)
         let audio = try AVAudioFile(forReading: package.appending(path: clipsFolderName).appending(path: path))
         let buffer = try #require(
             AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)))
         try audio.read(into: buffer)
-        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: Int(buffer.frameLength)))
     }
 
     /// Each file of `package` by its path in the package, with its bytes.
@@ -196,25 +217,33 @@ extension DebleedLevelTests {
 
     /// C12: a cancel stops both directions within one block: after the first true of `isCancelled`,
     /// each direction makes at most one more block, so the caller closures run at most once more.
+    /// The first direction waits in its first check until the second one runs (60 s at most), and
+    /// the cancel comes after both ran: under the load of parallel tests the second iteration of
+    /// `concurrentPerform` can start late.
     @Test func cancelStopsBothDirectionsWithinOneBlock() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
-        // The calls of `isCancelled`, the threads that called it, and the calls of both closures
-        // after its first true.
+        // The calls of `isCancelled`, the threads that called it, its first true, and the calls of
+        // both closures after it.
         let state = OSAllocatedUnfairLock(
-            initialState: (calls: 0, threads: Set<UInt32>(), checksAfter: 0, reportsAfter: 0))
+            initialState: (calls: 0, threads: Set<UInt32>(), cancelled: false, checksAfter: 0, reportsAfter: 0))
         let before = try Self.contents(package)
 
         let result = Self.result(
             fixture.session, in: package,
-            progress: { _ in state.withLock { if $0.calls > 200 { $0.reportsAfter += 1 } } },
+            progress: { _ in state.withLock { if $0.cancelled { $0.reportsAfter += 1 } } },
             isCancelled: {
                 let thread = pthread_mach_thread_np(pthread_self())
-                return state.withLock { state in
-                    if state.calls > 200 { state.checksAfter += 1 }
+                let (waits, cancelled) = state.withLock { state in
+                    if state.cancelled { state.checksAfter += 1 }
                     state.calls += 1
                     state.threads.insert(thread)
-                    return state.calls > 200
+                    if state.threads.count == 2, state.calls > 200 { state.cancelled = true }
+                    // Call 1 is the check after the alignment; call 2 is the first block of a direction.
+                    return (state.calls == 2, state.cancelled)
                 }
+                let end = Date.now.addingTimeInterval(60)
+                while waits, state.withLock({ $0.threads.count }) < 2, Date.now < end { usleep(10_000) }
+                return cancelled
             })
 
         let ended = state.withLock { $0 }
@@ -225,7 +254,9 @@ extension DebleedLevelTests {
     }
 
     /// Plan gate 2 item 6: while one direction waits in a slow `isCancelled`, the other direction
-    /// keeps making blocks, because no caller closure runs under the lock.
+    /// keeps making blocks, because no caller closure runs under the lock. The wait ends after 100
+    /// checks of the other direction, or after 60 s: under the load of parallel tests the second
+    /// iteration of `concurrentPerform` can start late.
     @Test func slowCancelCheckKeepsOtherDirection() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
         // The thread that waits, and the checks of the other threads while it waits.
@@ -242,7 +273,8 @@ extension DebleedLevelTests {
                 return true
             }
             if waits {
-                usleep(500_000)
+                let end = Date.now.addingTimeInterval(60)
+                while state.withLock({ $0.others }) < 100, Date.now < end { usleep(10_000) }
                 state.withLock { $0.waiting = nil }
             }
             return false

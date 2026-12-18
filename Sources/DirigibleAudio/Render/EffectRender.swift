@@ -99,12 +99,12 @@ package struct ClipRenderOutcome: Sendable {
 /// `secondPassGain` multiplies the scale of a second pass (tests only: a unit that renders louder
 /// the second time), and `addedStage` runs after the post-stages of each chain (tests only: a stage
 /// that renders louder or not finite). The one caller outside tests is `renderLevels`, behind
-/// `renderRequest`. A run of a debleed treatment reads its span from the run output of its file in
-/// `debleeded` (`debleedOutputs`) through a chain with no stage; with no run output it throws
-/// `.effectUnavailable`.
+/// `renderRequest`. A run of a debleed treatment reads its span, moved by the offset of its file in
+/// the take file, from the run output of its file in `debleeded` (`debleedOutputs`) through a chain
+/// with no stage; with no run output it throws `.effectUnavailable`.
 func renderClips(
     _ groups: [(clips: [ClipID], treatment: Treatment)], of session: Session, in package: URL,
-    bytes: Int64? = nil, debleeded: [FileID: URL] = [:], freeBytes: () -> Int64,
+    bytes: Int64? = nil, debleeded: [FileID: DebleedOutput] = [:], freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation },
     readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
     progress: @escaping (Double) -> Void = { _ in }, isCancelled: @escaping () -> Bool = { false },
@@ -180,7 +180,7 @@ func renderClips(
         -> (descriptor: Int32, file: AVAudioFile)
     {
         let opened: (descriptor: Int32, file: AVAudioFile, url: URL)
-        if let output = debleeded[source.id] {
+        if let output = debleeded[source.id]?.url {
             let descriptor = open(output.path, O_RDONLY | O_CLOEXEC)
             guard descriptor >= 0 else { throw .sourceUnreadable(file: output.lastPathComponent, errno: errno) }
             do {
@@ -205,7 +205,9 @@ func renderClips(
         return (opened.descriptor, opened.file)
     }
     let spans = runs.map {
-        AVAudioFramePosition($0.run.span.lowerBound.count)..<AVAudioFramePosition($0.run.span.upperBound.count)
+        let start = AVAudioFramePosition(debleeded[$0.run.file]?.offset ?? 0)
+        return start + AVAudioFramePosition($0.run.span.lowerBound.count)..<start
+            + AVAudioFramePosition($0.run.span.upperBound.count)
     }
     var setups: [RepairSetup] = []
     for (index, (_, source, treatment)) in runs.enumerated() {

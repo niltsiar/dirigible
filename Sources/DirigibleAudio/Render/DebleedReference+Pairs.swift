@@ -94,9 +94,10 @@ extension DebleedReference {
                     let shift = lag.count - session.sampleRate * 30 / 1000
                     let aligned = BleedTakeSpan(
                         file: reads[pair.reference.id]!, start: pair.start - shift, frames: pair.span.count)
-                    let mic = BleedTakeSpan(file: reads[mic.id]!, start: pair.span.lowerBound, frames: pair.span.count)
+                    let micSpan = BleedTakeSpan(
+                        file: reads[mic.id]!, start: pair.span.lowerBound, frames: pair.span.count)
                     if let fit = try Self.drift(
-                        mic: mic, reference: aligned, sampleRate: session.sampleRate, scratch: scratch)
+                        mic: micSpan, reference: aligned, sampleRate: session.sampleRate, scratch: scratch)
                     {
                         outcome = .renders(lag: lag, drift: fit.drift)
                         sources[pairs.count] = fit.file ?? aligned
@@ -123,9 +124,10 @@ extension DebleedReference {
         return runs
     }
 
-    /// The take file of each ID, refused with its fault when it is not whole.
+    /// The take file of each ID, refused with its fault when it is not whole. With `channel`, each
+    /// read gives that channel, else the mean of the channels.
     static func open(
-        _ ids: [FileID], _ session: Session, package: URL
+        _ ids: [FileID], _ session: Session, package: URL, channel: Int? = nil
     ) throws(ClipRenderError) -> [FileID: BleedTakeFile] {
         var reads: [FileID: BleedTakeFile] = [:]
         let clips = package.appending(path: clipsFolderName)
@@ -139,7 +141,7 @@ extension DebleedReference {
             }
             if let fault = opened.fault { throw .debleed(.media(file: id, fault: fault)) }
             guard let audio = opened.file else { throw .debleed(.media(file: id, fault: .unreadable)) }
-            reads[id] = BleedTakeFile(audio, path: file.path, length: file.length.count)
+            reads[id] = BleedTakeFile(audio, path: file.path, length: file.length.count, channel: channel)
         }
         return reads
     }
@@ -229,23 +231,24 @@ extension DebleedReference {
     }
 }
 
-/// A take file read as the mean of its channels (decision 0087 D11), for the bleed passes. A frame
-/// outside the file reads as 0. A read that fails gives 0s and sets `readFault`, which the owner
-/// checks after the passes.
+/// A take file read as the mean of its channels (decision 0087 D11), or as one channel, for the
+/// bleed passes. A frame outside the file reads as 0. A read that fails gives 0s and sets
+/// `readFault`, which the owner checks after the passes.
 final class BleedTakeFile {
     let path: String
     let length: Int
     private(set) var readFault = false
     private let file: AVAudioFile
     private let buffer: AVAudioPCMBuffer
+    private let channel: Int?
     private static let capacity = 65_536
 
-    init(_ file: AVAudioFile, path: String, length: Int) {
+    init(_ file: AVAudioFile, path: String, length: Int, channel: Int? = nil) {
         guard
             let buffer = AVAudioPCMBuffer(
                 pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(Self.capacity))
         else { preconditionFailure("the processing format of an open file makes a buffer") }
-        (self.file, self.path, self.length, self.buffer) = (file, path, length, buffer)
+        (self.file, self.path, self.length, self.buffer, self.channel) = (file, path, length, buffer, channel)
     }
 
     /// Writes file frames `range` to the start of `target`.
@@ -253,8 +256,8 @@ final class BleedTakeFile {
         UnsafeMutableBufferPointer(rebasing: target[0..<range.count]).update(repeating: 0)
         var frame = max(0, range.lowerBound)
         let end = min(length, range.upperBound)
-        let channels = Int(file.processingFormat.channelCount)
-        var scale = 1 / Float(channels)
+        let channels = channel.map { $0..<$0 + 1 } ?? 0..<Int(file.processingFormat.channelCount)
+        var scale = 1 / Float(channels.count)
         // A read can give fewer frames than it asks for; a read of none is a fault.
         while frame < end {
             file.framePosition = AVAudioFramePosition(frame)
@@ -270,7 +273,7 @@ final class BleedTakeFile {
                 return
             }
             let out = target.baseAddress! + frame - range.lowerBound
-            for channel in 0..<channels {
+            for channel in channels {
                 vDSP_vsma(data[channel], 1, &scale, out, 1, out, 1, vDSP_Length(count))
             }
             frame += count

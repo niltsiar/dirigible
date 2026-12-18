@@ -777,6 +777,7 @@ Bleed is the voice of your guest in your own microphone track: the microphone he
 
 - The sheet title shows the number of clips, for example "Reduce Bleed for 1 Clip". **Reference track** lists the other tracks, app tracks first. With one app track, the sheet chooses it. **Strength** is the largest cut: a slider from 0 dB to 20 dB, and it starts at 10 dB. A high value can cut your voice when both people talk. A device track as the reference shows a caption, because a device that also records your voice makes Reduce Bleed cut your voice. Choose the call track when you can.
 - The sheet has **Preview** with **Result** and **Removed Sound**, and the buttons **Cancel** and **Reduce Bleed**. **Cancel** closes the sheet and changes no clip.
+- The first **Preview** analyzes the selected clips before it plays. While the analysis runs, a line under Preview shows the step ("Finding the delay", "Aligning the tracks", "Measuring the bleed"), a bar, and **Cancel Analysis**. **Cancel Analysis** stops the analysis, and the sheet stays open. The next Preview starts the analysis again.
 - **Reduce Bleed** closes the sheet and renders the clips. A banner shows the progress and **Cancel** while the run goes.
 - At the end, a banner says what happened, for example "Reduced bleed in 1 clip."
 - A reduced clip gets a new file, and the clip name ends in "RB". The **Effects** row of the inspector shows "Reduce Bleed 10 dB". **Tools > Restore Original Audio** (**Restaurar audio original**) gives back the old file and removes the row.

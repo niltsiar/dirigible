@@ -51,7 +51,7 @@ extension Session {
 
     /// The root of the chain of `file` and the sum of the origin offsets. A file with no origin
     /// gives itself and 0.
-    func root(of file: FileID) -> (file: FileID, offset: Frames) {
+    package func root(of file: FileID) -> (file: FileID, offset: Frames) {
         var root = (file: file, offset: Frames.zero)
         while let origin = files[root.file]?.origin { root = (origin.source, root.offset + origin.offset) }
         return root

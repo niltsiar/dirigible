@@ -36,6 +36,19 @@ extension ClipRenderError {
         case .deessRefused:
             "the clip render makes no new de-ess: the de-ess plays live on the track. Set it with "
                 + "dirigible track deess or the track_deess tool."
+        case .debleed(.ownTrack(let clip)):
+            "the bleed reduction refuses clip \"\(clip)\": its own track cannot be the reference."
+        case .debleed(.noAppTrack): "the bleed reduction needs a reference: no other track records an app."
+        case .debleed(.appTracks(let tracks)):
+            "the bleed reduction needs a reference: the tracks \(tracks.map { "\"\($0)\"" }.joined(separator: ", ")) "
+                + "record an app. Name one of them."
+        case .debleed(.noTakeTime(let clip)):
+            "the bleed reduction refuses clip \"\(clip)\": its file has no take time."
+        case .debleed(.noReferenceTake(let take)):
+            "the bleed reduction refuses: the reference track has no recording of take \(take)."
+        case .debleed(.deviceLead(let track)):
+            "the bleed reduction refuses the reference \"\(track)\": its sound comes before the mic, "
+                + "so it holds the host voice."
         }
     }
 }

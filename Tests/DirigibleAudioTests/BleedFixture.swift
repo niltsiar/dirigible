@@ -133,7 +133,7 @@ struct BleedFixture {
     /// Gaussian noise through a high-pass at 100 Hz, a one-pole low-pass at 500 Hz, and a low-pass at
     /// 8 kHz, in syllables of 0.12 to 0.35 s at a gain of 0.4 to 1, each with 15 ms raised-cosine
     /// edges and a gap of 0.03 to 0.2 s, or of 0.3 to 0.8 s with a chance of 0.15.
-    private static func voice(seed: UInt64, count: Int) -> [Double] {
+    static func voice(seed: UInt64, count: Int) -> [Double] {
         var shaped = biquad(gauss(stream: seed, count: count), highPass: true, hertz: 100)
         let k = 1 - exp(-2 * Double.pi * 500 / Double(rate))
         shaped = filter(shaped, [k, 0, 0, -(1 - k), 0])
@@ -165,7 +165,7 @@ struct BleedFixture {
     /// 1.2 s: 1 at frame 0, 8 reflections at 1 to 20 ms, and a Gaussian tail of `tailDecibels` over
     /// the energy of the direct path that decays by 60 dB in `rt60`, from 3 ms; a high-pass at 150 Hz
     /// and a low-pass at 10 kHz; `delay` zero frames in front.
-    private static func room(rt60: Double, seed: UInt64, delay: Int, tailDecibels: Double = 0) -> [Double] {
+    static func room(rt60: Double, seed: UInt64, delay: Int, tailDecibels: Double = 0) -> [Double] {
         let length = Int(1.2 * Double(rate))
         var response = [Double](repeating: 0, count: length)
         response[0] = 1
@@ -257,7 +257,7 @@ extension BleedFixture {
 }
 
 /// The RMS of the 50 ms windows over -50 dBFS.
-private func activeRMS(_ samples: [Double]) -> Double {
+func activeRMS(_ samples: [Double]) -> Double {
     let window = Int(0.05 * Double(BleedFixture.rate))
     let powers = (0..<samples.count / window).map { vDSP.meanSquare(samples[$0 * window..<($0 + 1) * window]) }
     let active = powers.filter { 10 * log10($0 + 1e-20) > -50 }
@@ -265,7 +265,7 @@ private func activeRMS(_ samples: [Double]) -> Double {
 }
 
 /// splitmix64 of `stream << 40 + index`, in (0, 1).
-private func uniform(stream: UInt64, index: Int) -> Double {
+func uniform(stream: UInt64, index: Int) -> Double {
     var z = (stream << 40) &+ UInt64(index) &+ 0x9E37_79B9_7F4A_7C15
     z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
     z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
@@ -274,7 +274,7 @@ private func uniform(stream: UInt64, index: Int) -> Double {
 }
 
 /// Box-Muller of the uniforms 2i and 2i + 1 of `stream`.
-private func gauss(stream: UInt64, count: Int) -> [Double] {
+func gauss(stream: UInt64, count: Int) -> [Double] {
     let first = (0..<count).map { uniform(stream: stream, index: 2 * $0) }
     let second = (0..<count).map { uniform(stream: stream, index: 2 * $0 + 1) }
     let radius = vForce.sqrt(vDSP.multiply(-2, vForce.log(first)))
@@ -301,7 +301,7 @@ private func filter(_ samples: [Double], _ coefficients: [Double]) -> [Double] {
 }
 
 /// The first `signal.count` frames of `signal` convolved with `kernel`, by FFT overlap-add.
-private func convolve(_ signal: [Double], _ kernel: [Double]) -> [Double] {
+func convolve(_ signal: [Double], _ kernel: [Double]) -> [Double] {
     let size = 1 << (Int.bitWidth - (2 * kernel.count - 1).leadingZeroBitCount)
     let (hop, half) = (size - kernel.count + 1, size / 2)
     guard let forward = vDSP_DFT_zrop_CreateSetupD(nil, vDSP_Length(size), .FORWARD),

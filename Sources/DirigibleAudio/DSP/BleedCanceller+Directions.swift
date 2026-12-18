@@ -5,6 +5,8 @@ import Accelerate
 protocol BleedScratch: BleedBlockSource {
     /// Writes the output and the estimate of `error.count` frames at `frame`, inside `0..<frames`.
     mutating func write(error: UnsafeBufferPointer<Float>, estimate: UnsafeBufferPointer<Float>, at frame: Int)
+    /// Reads the estimate of `range` as `read` reads the output.
+    func readEstimate(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>)
 }
 
 /// The array form of a direction scratch, for tests.
@@ -15,6 +17,10 @@ struct BleedArrayScratch: BleedScratch {
 
     func read(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) {
         _ = buffer.update(fromContentsOf: error[range])
+    }
+
+    func readEstimate(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) {
+        _ = buffer.update(fromContentsOf: estimate[range])
     }
 
     mutating func write(error: UnsafeBufferPointer<Float>, estimate: UnsafeBufferPointer<Float>, at frame: Int) {
@@ -51,15 +57,15 @@ extension BleedCanceller.Parameters {
 extension BleedCanceller {
     /// The canceller of D5. A run with under 60 s of reference speech runs the forward direction
     /// only: in reversed time its double talk can come before pass 2 starts. Else both directions
-    /// run with the block choice.
+    /// run with the block choice. `output` gets the output and the filter estimate of each block.
     static func cancel(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
         forward: inout some BleedScratch, backward: inout some BleedScratch,
-        output: (UnsafeBufferPointer<Float>) -> Void
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) {
         let speech = speechBlocks(reference, parameters)
         guard Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(parameters.sampleRate) else {
-            run(mic: mic, reference: reference, parameters: parameters, speech: speech) { error, _ in output(error) }
+            run(mic: mic, reference: reference, parameters: parameters, speech: speech, output: output)
             return
         }
         bothDirections(
@@ -72,11 +78,12 @@ extension BleedCanceller {
     /// lags. Each direction writes its output and its estimate to its scratch. For each block, the
     /// output takes the direction with less error energy, summed over the blocks of a 1 s window
     /// that are outside the hold of a block that both directions mark; a window with no such block
-    /// takes the forward output. A switch fades over one block, centered on the block edge.
+    /// takes the forward output. A switch fades over one block, centered on the block edge. The
+    /// estimate takes the same choice and fade.
     static func bothDirections(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
         forward: inout some BleedScratch, backward: inout some BleedScratch,
-        output: (UnsafeBufferPointer<Float>) -> Void
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) {
         let (size, partitions, blocks) = (parameters.blockSize, parameters.partitions, speech.count)
         var energy = (forward: [Float](repeating: 0, count: blocks), backward: [Float](repeating: 0, count: blocks))
@@ -131,11 +138,12 @@ extension BleedCanceller {
             output: output)
     }
 
-    /// Streams the output of each block from the direction that `takesBackward` names, with a fade
-    /// over the N frames around each block edge where the choice switches.
+    /// Streams the output and the estimate of each block from the direction that `takesBackward`
+    /// names, with a fade over the N frames around each block edge where the choice switches.
     private static func choose(
         _ takesBackward: [Bool], forward: some BleedScratch, backward: some BleedScratch, frames: Int,
-        parameters: Parameters, output: (UnsafeBufferPointer<Float>) -> Void
+        parameters: Parameters,
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
     ) {
         let size = parameters.blockSize
         // The integral of a Hann window of N frames, from 0 to 1.
@@ -147,27 +155,47 @@ extension BleedCanceller {
         let share = { (from: Bool, to: Bool, frame: Int) -> Float in
             from == to ? (to ? 1 : 0) : (to ? ramp[frame] : 1 - ramp[frame])
         }
-        var (mixed, other) = ([Float](repeating: 0, count: size), [Float](repeating: 0, count: size))
+        var (error, estimate, other) = (
+            [Float](repeating: 0, count: size), [Float](repeating: 0, count: size), [Float](repeating: 0, count: size)
+        )
+        var weights = [Float](repeating: 0, count: size)
         for (block, now) in takesBackward.enumerated() {
             let range = block * size..<min(block * size + size, frames)
             let before = takesBackward[max(0, block - 1)]
             let after = takesBackward[min(takesBackward.count - 1, block + 1)]
-            mixed.withUnsafeMutableBufferPointer { mixed in
-                if before == now && after == now {
-                    if now { backward.read(range, into: mixed) } else { forward.read(range, into: mixed) }
-                } else {
-                    forward.read(range, into: mixed)
+            let fades = before != now || after != now
+            if fades {
+                for frame in 0..<range.count {
+                    weights[frame] =
+                        frame < size / 2 ? share(before, now, frame + size / 2) : share(now, after, frame - size / 2)
+                }
+            }
+            error.withUnsafeMutableBufferPointer { error in
+                estimate.withUnsafeMutableBufferPointer { estimate in
                     other.withUnsafeMutableBufferPointer { other in
+                        guard fades else {
+                            if now {
+                                backward.read(range, into: error)
+                                backward.readEstimate(range, into: estimate)
+                            } else {
+                                forward.read(range, into: error)
+                                forward.readEstimate(range, into: estimate)
+                            }
+                            return
+                        }
+                        forward.read(range, into: error)
                         backward.read(range, into: other)
+                        for frame in 0..<range.count { error[frame] += weights[frame] * (other[frame] - error[frame]) }
+                        forward.readEstimate(range, into: estimate)
+                        backward.readEstimate(range, into: other)
                         for frame in 0..<range.count {
-                            let weight =
-                                frame < size / 2
-                                ? share(before, now, frame + size / 2) : share(now, after, frame - size / 2)
-                            mixed[frame] += weight * (other[frame] - mixed[frame])
+                            estimate[frame] += weights[frame] * (other[frame] - estimate[frame])
                         }
                     }
+                    output(
+                        UnsafeBufferPointer(rebasing: error[0..<range.count]),
+                        UnsafeBufferPointer(rebasing: estimate[0..<range.count]))
                 }
-                output(UnsafeBufferPointer(rebasing: mixed[0..<range.count]))
             }
         }
     }

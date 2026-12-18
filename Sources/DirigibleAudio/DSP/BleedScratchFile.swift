@@ -29,14 +29,19 @@ final class BleedScratchFile: BleedBlockSource {
     }
 
     func append(_ samples: UnsafeBufferPointer<Float>) throws(BleedScratchFault) {
+        try write(samples, at: frames)
+    }
+
+    /// Writes `samples` at `frame`. Frames past the end that no write covers read as 0.
+    func write(_ samples: UnsafeBufferPointer<Float>, at frame: Int) throws(BleedScratchFault) {
         let bytes = UnsafeRawBufferPointer(samples)
         var done = 0
         while done < bytes.count {
-            let count = pwrite(descriptor, bytes.baseAddress! + done, bytes.count - done, off_t(4 * frames + done))
+            let count = pwrite(descriptor, bytes.baseAddress! + done, bytes.count - done, off_t(4 * frame + done))
             guard count > 0 else { throw .writeFailed(errno: errno) }
             done += count
         }
-        frames += samples.count
+        frames = max(frames, frame + samples.count)
     }
 
     func read(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) {
@@ -51,6 +56,37 @@ final class BleedScratchFile: BleedBlockSource {
                 return
             }
             done += count
+        }
+    }
+}
+
+/// The scratch of one direction in two scratch files (decision 0087 D11): the output and the estimate.
+struct BleedFileScratch: BleedScratch {
+    let error: BleedScratchFile
+    let estimate: BleedScratchFile
+    /// The first write that failed. The owner checks it after the canceller.
+    private(set) var writeFault: BleedScratchFault?
+
+    init(in folder: URL) throws(BleedScratchFault) {
+        (error, estimate) = (try BleedScratchFile(in: folder), try BleedScratchFile(in: folder))
+    }
+
+    var frames: Int { error.frames }
+    /// The errno of the first read that failed, of either file.
+    var readFault: Int32? { error.readFault ?? estimate.readFault }
+
+    func read(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) { error.read(range, into: buffer) }
+
+    func readEstimate(_ range: Range<Int>, into buffer: UnsafeMutableBufferPointer<Float>) {
+        estimate.read(range, into: buffer)
+    }
+
+    mutating func write(error: UnsafeBufferPointer<Float>, estimate: UnsafeBufferPointer<Float>, at frame: Int) {
+        do throws(BleedScratchFault) {
+            try self.error.write(error, at: frame)
+            try self.estimate.write(estimate, at: frame)
+        } catch {
+            writeFault = writeFault ?? error
         }
     }
 }

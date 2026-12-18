@@ -8,19 +8,23 @@ import Testing
 extension DebleedQualityTests {
     static let linearBoth = directions(mic: linear.mic, reference: linear.reference).output
 
-    /// The output of `cancel`, and the scratch of each direction. Each scratch starts with the mic
-    /// as its output and 0 as its estimate, so a direction that writes nothing reads as no cut.
+    /// The output and the estimate of `cancel`, and the scratch of each direction. Each scratch
+    /// starts with the mic as its output and 0 as its estimate, so a direction that writes nothing
+    /// reads as no cut.
     static func directions(
         mic: [Float], reference: [Float]
-    ) -> (output: [Float], forward: BleedArrayScratch, backward: BleedArrayScratch) {
+    ) -> (output: [Float], estimate: [Float], forward: BleedArrayScratch, backward: BleedArrayScratch) {
         let empty = BleedArrayScratch(error: mic, estimate: [Float](repeating: 0, count: mic.count))
-        var (forward, backward, output) = (empty, empty, [Float]())
+        var (forward, backward, output, estimate) = (empty, empty, [Float](), [Float]())
         BleedCanceller.cancel(
             mic: BleedArraySource(mic), reference: BleedArraySource(reference),
             parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate), forward: &forward,
             backward: &backward
-        ) { output.append(contentsOf: $0) }
-        return (output, forward, backward)
+        ) { error, filterEstimate in
+            output.append(contentsOf: error)
+            estimate.append(contentsOf: filterEstimate)
+        }
+        return (output, estimate, forward, backward)
     }
 
     /// A 28 s run of one pair with 15.6 s of reference speech, double talk from 18 s.
@@ -43,9 +47,11 @@ extension DebleedQualityTests {
     }
 
     @Test func longRoomMeetsBars() {
-        let fixture = BleedFixture(rt60: 0.6)
-        let erle = fixture.erle(Self.directions(mic: fixture.mic, reference: fixture.reference).output)
+        let (fixture, run) = (DebleedSuppressorTests.longRoom, DebleedSuppressorTests.longRoomRun)
+        let strong = fixture.erle(DebleedSuppressorTests.suppressed(fixture, run.output, run.estimate, strength: 10))
+        let erle = fixture.erle(run.output)
         #expect(erle >= 25, "ERLE \(erle) dB")
+        #expect(strong >= 30, "ERLE \(strong) dB at Strength 10")
     }
 
     @Test func twoDirectionsMeetLinearBars() {
@@ -127,7 +133,7 @@ extension DebleedQualityTests {
         BleedCanceller.bothDirections(
             mic: BleedArraySource(pair.mic), reference: reference, parameters: parameters,
             speech: BleedCanceller.speechBlocks(reference, parameters), forward: &forward, backward: &backward
-        ) { output.append(contentsOf: $0) }
+        ) { error, _ in output.append(contentsOf: error) }
         let doubleTalk = pair.hostSISDR(output, in: [18..<28])
         #expect(doubleTalk < 45, "double-talk SI-SDR \(doubleTalk) dB")
     }

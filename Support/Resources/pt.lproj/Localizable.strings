@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Nenhum vazamento encontrado. O convidado não está nesta pista de microfone. Nada mudou.";
 "sheet.debleed.drift" = "As duas pistas se afastam demais para alinhar. Nada mudou.";
 "sheet.debleed.host" = "Esta pista contém a sua voz, então Reduzir Vazamento a cortaria. Escolha a pista da chamada.";
+"sheet.debleed.step.lag" = "Procurando o atraso";
+"sheet.debleed.step.drift" = "Alinhando as pistas";
+"sheet.debleed.step.directions" = "Medindo o vazamento";
+"sheet.debleed.cancel.analysis" = "Cancelar Análise";
 "debleed.reduced.one" = "Vazamento reduzido em 1 clipe.";
 "debleed.reduced.many" = "Vazamento reduzido em %lld clipes.";
 "debleed.no.guest.one" = "1 clipe não tinha voz do convidado.";

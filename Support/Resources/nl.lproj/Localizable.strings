@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Geen overspraak gevonden. De gast zit niet in dit microfoonspoor. Niets gewijzigd.";
 "sheet.debleed.drift" = "De twee sporen lopen te ver uit elkaar om ze uit te lijnen. Niets gewijzigd.";
 "sheet.debleed.host" = "Dit spoor bevat je stem, dus Overspraak verminderen zou die wegsnijden. Kies het gesprekspoor.";
+"sheet.debleed.step.lag" = "Vertraging wordt gezocht";
+"sheet.debleed.step.drift" = "Sporen worden uitgelijnd";
+"sheet.debleed.step.directions" = "Overspraak wordt gemeten";
+"sheet.debleed.cancel.analysis" = "Analyse annuleren";
 "debleed.reduced.one" = "Overspraak verminderd in 1 clip.";
 "debleed.reduced.many" = "Overspraak verminderd in %lld clips.";
 "debleed.no.guest.one" = "1 clip bevatte geen stem van de gast.";

@@ -30,6 +30,16 @@ struct DebleedKey: Hashable, Sendable {
     }
 }
 
+/// The steps of a debleed analysis, in their order: the lag of each segment pair, the drift passes
+/// of each pair with a lag, and the canceller directions of each channel.
+public enum DebleedStep: Hashable, Sendable { case lag, drift, directions }
+
+/// The step of a running debleed analysis, and the fraction of the whole analysis that is done.
+public struct DebleedProgress: Hashable, Sendable {
+    public let step: DebleedStep
+    public let fraction: Double
+}
+
 /// The marks and the block energies of one direction (`BleedCanceller.direction`).
 typealias DebleedDirectionResult = (marks: [Bool], energy: [Float])
 

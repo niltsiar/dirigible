@@ -45,10 +45,11 @@ extension DebleedReference {
     /// check and the lag of every pair, the device rule over all lags, then the drift passes of each
     /// pair with a lag. The scratch files go to `scratch`. `progress` gets the part done, which
     /// counts a lag read and three drift passes for each pair frame; `isCancelled` is read before
-    /// each lag cell and each block of a drift pass.
+    /// each lag cell and each block of a drift pass. `stepped` gets `.drift` before the first drift pass.
     func align(
         _ session: Session, map: TakeMap, clips: [ClipID], package: URL, scratch: URL,
-        progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }
+        progress: (Double) -> Void = { _ in }, stepped: (DebleedStep) -> Void = { _ in },
+        isCancelled: () -> Bool = { false }
     ) throws(ClipRenderError) -> [Run] {
         var mics: [(id: FileID, origin: TakeMap.Origin)] = []
         for id in clips {
@@ -95,6 +96,7 @@ extension DebleedReference {
             done += pair.span.count
         }
         try check(found.compactMap(\.lag))
+        stepped(.drift)
         var runs: [Run] = []
         for mic in mics {
             var pairs: [Pair] = []

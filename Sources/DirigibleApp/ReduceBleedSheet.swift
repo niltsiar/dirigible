@@ -43,6 +43,7 @@ struct ReduceBleedSheet: View {
             if let line = draft.staticFault ?? draft.finding { note(line.text) }
             Divider()
             preview
+            if let analysis = studio.effectPreviewAnalysis { analysisRow(analysis) }
             if let fault = draft.previewFault { note(fault) }
             HStack {
                 Spacer()
@@ -106,6 +107,24 @@ struct ReduceBleedSheet: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .disabled(!draft.canPreview)
+        }
+    }
+
+    /// The step and the bar of the analysis that the first Preview of a key runs, with its Cancel, as
+    /// the job banners of decision 0049. The button has no key: Escape and Command-period are the
+    /// sheet Cancel, which also stops the analysis.
+    private func analysisRow(_ analysis: DebleedProgress) -> some View {
+        let text =
+            switch analysis.step {
+            case .lag: L10n.sheetDebleedStepLag.text
+            case .drift: L10n.sheetDebleedStepDrift.text
+            case .directions: L10n.sheetDebleedStepDirections.text
+            }
+        return HStack {
+            Text(verbatim: text).foregroundStyle(.secondary)
+            Spacer()
+            ProgressView(value: analysis.fraction).frame(width: 160).accessibilityLabel(Text(verbatim: text))
+            Button(L10n.sheetDebleedCancelAnalysis.key) { model.cancelDebleedAnalysis() }
         }
     }
 

@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Aucune diaphonie trouvée. L’invité n’est pas dans cette piste de micro. Rien n’a changé.";
 "sheet.debleed.drift" = "Les deux pistes dérivent trop pour être alignées. Rien n’a changé.";
 "sheet.debleed.host" = "Cette piste contient votre voix, donc Réduire la diaphonie la couperait. Choisissez la piste de l’appel.";
+"sheet.debleed.step.lag" = "Recherche du délai";
+"sheet.debleed.step.drift" = "Alignement des pistes";
+"sheet.debleed.step.directions" = "Mesure de la diaphonie";
+"sheet.debleed.cancel.analysis" = "Annuler l’analyse";
 "debleed.reduced.one" = "Diaphonie réduite dans 1 clip.";
 "debleed.reduced.many" = "Diaphonie réduite dans %lld clips.";
 "debleed.no.guest.one" = "1 clip ne contenait pas de voix de l’invité.";

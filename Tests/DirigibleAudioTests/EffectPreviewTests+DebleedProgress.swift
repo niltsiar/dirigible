@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+import os
+
+@testable import DirigibleAudio
+@testable import DirigibleCore
+
+/// The progress and the Cancel of the debleed analysis of a Preview (decision 0087, Preview; UI
+/// panel Q6): the sheet shows the step and the fraction of the analysis, and its Cancel stops the
+/// job and removes its folder (criterion C15 of the bleed-removal run).
+extension EffectPreviewTests {
+    static let steps: [DebleedStep] = [.lag, .drift, .directions]
+
+    /// Starts the Preview of the take 1 mic clip in `studio`.
+    @MainActor static func startPreview(_ studio: Studio) -> Task<Void, any Error> {
+        Task {
+            try await studio.startEffectPreview(Level.request(), of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        }
+    }
+
+    /// Yields on the main actor until `condition` holds, up to the hang bound. True when it holds.
+    @MainActor static func untilOnMain(_ message: String, _ condition: () -> Bool) async -> Bool {
+        var wait = BoundedWait("untilOnMain", message)
+        defer { wait.end() }
+        while !condition() {
+            guard !wait.isPastBound else {
+                wait.fail()
+                return false
+            }
+            wait.report()
+            await Task.yield()
+        }
+        return true
+    }
+
+    /// C15: the studio value of the sheet gives each step of the analysis in order, with a fraction
+    /// that never falls and ends at 1, and goes when the loop plays. The near input: with no Cancel,
+    /// the render takes the analysis and runs none.
+    @MainActor @Test func previewProgressRisesToOne() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(fixture.session, package)
+        var seen: [DebleedProgress] = []
+
+        let preview = Self.startPreview(studio)
+        let played = await Self.untilOnMain("The preview never played") {
+            if let value = studio.effectPreviewAnalysis, value != seen.last { seen.append(value) }
+            return studio.effectPreviewState == .playing
+        }
+        try await preview.value
+        let afterPlay = studio.effectPreviewAnalysis
+        let report = try await studio.renderClips(["take1-1-1"], request: Level.request()) { _ in }
+
+        let order = seen.map { Self.steps.firstIndex(of: $0.step)! }
+        #expect(played && afterPlay == nil)
+        #expect(Set(seen.map(\.step)) == Set(Self.steps) && order == order.sorted(), "\(seen)")
+        #expect(seen.map(\.fraction) == seen.map(\.fraction).sorted() && seen.last?.fraction == 1, "\(seen)")
+        #expect(report.analyses == 0)
+        await studio.settle()
+    }
+
+    /// C15: a Cancel while the analysis runs (the studio stop of the sheet) stops the job, removes
+    /// its folder, and leaves no analysis in the studio or in the preview. The next Preview runs a
+    /// new analysis and plays.
+    @MainActor @Test func cancelDuringAnalysisRemovesIt() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(fixture.session, package)
+
+        let preview = Self.startPreview(studio)
+        _ = await Self.untilOnMain("No progress came") {
+            studio.effectPreviewAnalysis != nil || studio.effectPreviewState == .playing
+        }
+        let running = studio.effectPreviewAnalysis
+        await studio.closeEffectPreview()
+        try await preview.value
+        let engine = try #require(studio.effectPreview.engine)
+        let (folders, slot) = (try Level.scratchFolders(package), await engine.debleed?.key)
+        let stopped = (studio.effectPreviewAnalysis, studio.effectPreviewState)
+        try await Self.startPreview(studio).value
+        let analyses = await engine.analyses
+
+        #expect(running != nil && running?.fraction ?? 1 < 1, "\(String(describing: running))")
+        #expect(folders.isEmpty && slot == nil, "\(folders)")
+        #expect(stopped.0 == nil && stopped.1 == .stopped)
+        #expect(studio.effectPreviewState == .playing && analyses == 2)
+        await studio.settle()
+    }
+
+    /// C15: a Cancel in each step of the analysis (the job held in that step) leaves no scratch
+    /// folder and no analysis in the preview, and the next window runs a new analysis and plays.
+    @Test(arguments: [DebleedStep.lag, .drift, .directions]) func cancelInStepLeavesNoAnalysis(step: DebleedStep)
+        async throws
+    {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let session = fixture.session
+        let gate = Gate()
+        defer { gate.open() }
+        let preview = EffectPreview(
+            package: { package }, output: .offline, rate: Level.rate,
+            progress: { if $0.step == step { gate.waitOnce() } }, ended: { _ in })
+        let window = try Self.window(session, in: package)
+
+        preview.supersede(1)
+        let play = Task { try await preview.play(window, of: session, listen: .result, number: 1) }
+        await gate.entered()
+        let stop = try #require(await preview.debleed?.stop)
+        preview.supersede(2)
+        let removal = Task { await preview.removeAnalysis(2) }
+        #expect(await Self.until { stop.withLock { $0 } })
+        gate.open()
+        await removal.value
+        let dropped = try await play.value
+        let (folders, slot) = (try Level.scratchFolders(package), await preview.debleed?.key)
+        preview.supersede(3)
+        let replayed = try await preview.play(window, of: session, listen: .result, number: 3)
+        let analyses = await preview.analyses
+
+        #expect(!dropped && folders.isEmpty && slot == nil, "\(folders)")
+        #expect(replayed && analyses == 2)
+    }
+}

@@ -26,7 +26,9 @@ extension EffectPreview {
             return await finished(slot.job)
         }
         let stop = OSAllocatedUnfairLock(initialState: false)
-        let job = Task { [freeBytes] in await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop) }
+        let job = Task { [freeBytes, progress] in
+            await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop, progress: progress)
+        }
         let old = debleed
         debleed = DebleedSlot(key: source.key, job: job, stop: stop)
         analyses += 1
@@ -93,11 +95,29 @@ extension EffectPreview {
 
 /// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
 /// `package`, which goes when the analysis throws. It ends at the next block when `stop` is set.
+/// `progress` gets a value when the step changes, when the fraction grows by 0.005 or more, and 1 at
+/// the end, until `stop` is set. The directions report from two threads, so a value can come after
+/// a larger one.
 @concurrent nonisolated private func analyzeOffActor(
     _ source: DebleedSource, in package: URL, freeBytes: @escaping @Sendable () -> Int64,
-    stop: OSAllocatedUnfairLock<Bool>
+    stop: OSAllocatedUnfairLock<Bool>, progress: @escaping @Sendable (DebleedProgress) -> Void
 ) async -> Result<DebleedAnalysis, ClipRenderError> {
-    await onJobThread(qos: .userInitiated) {
+    let sent = OSAllocatedUnfairLock<DebleedProgress?>(initialState: nil)
+    let report = { @Sendable (step: DebleedStep?, fraction: Double) in
+        guard !stop.withLock({ $0 }) else { return }
+        let value = sent.withLock { last -> DebleedProgress? in
+            let next = DebleedProgress(step: step ?? last?.step ?? .lag, fraction: min(1, fraction))
+            if let last, next.step == last.step,
+                next.fraction < last.fraction + 0.005 && (next.fraction < 1 || last.fraction == 1)
+            {
+                return nil
+            }
+            last = next
+            return next
+        }
+        if let value { progress(value) }
+    }
+    return await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
             let bytes = debleedScratchBytes(source.key.clips.map(\.id), in: source.session)
             if let short = spaceShortfall(bytes: bytes, freeBytes: freeBytes) {
@@ -105,9 +125,12 @@ extension EffectPreview {
             }
             let folder = try makeDebleedScratch(in: package)
             do throws(ClipRenderError) {
-                return try debleedAnalysis(
+                let analysis = try debleedAnalysis(
                     source.key.clips.map(\.id), source.debleed, of: source.session, in: package, scratch: folder,
-                    progress: { _ in }, isCancelled: { stop.withLock { $0 } })
+                    progress: { report(nil, $0) }, stepped: { report($0, sent.withLock { $0?.fraction ?? 0 }) },
+                    isCancelled: { stop.withLock { $0 } })
+                report(nil, 1)
+                return analysis
             } catch {
                 try? FileManager.default.removeItem(at: folder)
                 throw error

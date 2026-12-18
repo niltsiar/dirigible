@@ -355,6 +355,10 @@
 "sheet.debleed.no.bleed" = "Nenhuma diafonia encontrada. O convidado não está nesta faixa de microfone. Nada mudou.";
 "sheet.debleed.drift" = "As duas faixas afastam-se demasiado para alinhar. Nada mudou.";
 "sheet.debleed.host" = "Esta faixa contém a sua voz, por isso Reduzir diafonia cortá-la-ia. Escolha a faixa da chamada.";
+"sheet.debleed.step.lag" = "A procurar o atraso";
+"sheet.debleed.step.drift" = "A alinhar as faixas";
+"sheet.debleed.step.directions" = "A medir a diafonia";
+"sheet.debleed.cancel.analysis" = "Cancelar análise";
 "debleed.reduced.one" = "Diafonia reduzida em 1 clipe.";
 "debleed.reduced.many" = "Diafonia reduzida em %lld clipes.";
 "debleed.no.guest.one" = "1 clipe não tinha voz do convidado.";

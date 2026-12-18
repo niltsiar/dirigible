@@ -132,6 +132,7 @@ good; printf 'A1\tx\tkeep\tx\t(path /Users/alice/x): why\n' >> "$tmp/docs/workfl
 bad 'a home path in a table of docs' 'docs/workflow/rules\.tsv:[0-9]+: a home folder path'
 good; printf '# Review\n\nSee /Users/alice/x.\n' > "$tmp/REVIEW.md"; bad 'a home path in REVIEW.md' 'REVIEW\.md:[0-9]+: a home folder path'
 good; printf 'Open file:///Users/alice/x.\n' > "$tmp/docs/a.md"; bad 'a home path in a file URL' 'docs/a\.md:[0-9]+: a home folder path'
+good; printf 'Open file://localhost/Users/alice/x.\n' > "$tmp/docs/a.md"; bad 'a home path in a localhost file URL' 'docs/a\.md:[0-9]+: a home folder path'
 good; printf 'Read /Users/me.smith/x.\n' > "$tmp/docs/a.md"; bad 'a name with a dot' 'docs/a\.md:[0-9]+: a home folder path'
 good; printf 'Read ~alice-smith/x.\n' > "$tmp/docs/a.md"; bad 'a ~<name>/ path with a hyphen' 'docs/a\.md:[0-9]+: a home folder path'
 good; printf '# Review\n\nSee 0001.\n' > "$tmp/REVIEW.md"; bad 'a decision number with no record in REVIEW.md' 'REVIEW\.md:[0-9]+: 0001 names no decision record'

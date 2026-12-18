@@ -149,6 +149,7 @@ extension Studio {
     private func effectPreviewAnalyzed(_ value: DebleedProgress) {
         guard effectPreview.state == .updating, value.fraction >= effectPreview.analysis?.fraction ?? 0 else { return }
         effectPreview.analysis = value
+        environment.effectPreviewAnalyzed(value)
     }
 
     /// A configuration change of the preview output stopped the loop of the call `number`. It

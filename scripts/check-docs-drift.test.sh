@@ -131,10 +131,13 @@ bad 'a home path in an agent' '\.claude/agents/a\.md:[0-9]+: a home folder path'
 good; printf 'A1\tx\tkeep\tx\t(path /Users/alice/x): why\n' >> "$tmp/docs/workflow/rules.tsv"
 bad 'a home path in a table of docs' 'docs/workflow/rules\.tsv:[0-9]+: a home folder path'
 good; printf '# Review\n\nSee /Users/alice/x.\n' > "$tmp/REVIEW.md"; bad 'a home path in REVIEW.md' 'REVIEW\.md:[0-9]+: a home folder path'
+good; printf 'Open file:///Users/alice/x.\n' > "$tmp/docs/a.md"; bad 'a home path in a file URL' 'docs/a\.md:[0-9]+: a home folder path'
+good; printf 'Read /Users/me.smith/x.\n' > "$tmp/docs/a.md"; bad 'a name with a dot' 'docs/a\.md:[0-9]+: a home folder path'
+good; printf 'Read ~alice-smith/x.\n' > "$tmp/docs/a.md"; bad 'a ~<name>/ path with a hyphen' 'docs/a\.md:[0-9]+: a home folder path'
 good; printf '# Review\n\nSee 0001.\n' > "$tmp/REVIEW.md"; bad 'a decision number with no record in REVIEW.md' 'REVIEW\.md:[0-9]+: 0001 names no decision record'
 good; printf '%s\n' 'Paths: /Users/USER/Downloads, /Users/me/Podcasts, /Users/Shared/x, and /Users/<name>/x.' \
   'URLs: https://ccrma.stanford.edu/~jos/x and https://example.com/home/alice/x. Folder: ~/.gradle/daemon/.' \
-  'Words: a~b/c, the Users/alice/x form, and /Users/ alone.' > "$tmp/docs/a.md"; ok 'the placeholder names, a URL, and the bare ~/ form'
+  'Words: a~b/c, the Users/alice/x form, /Users/ alone, and a ratio of ~2/3.' > "$tmp/docs/a.md"; ok 'the placeholder names, a URL, and the bare ~/ form'
 good; printf 'Read /Users/alice/x.\n' > "$tmp/docs/a.txt"; printf 'Read /Users/alice/x.\n' > "$tmp/NOTES.md"; ok 'a home path in a txt file of docs and in a root file that no root names'
 
 [[ $failures -eq 0 ]] && echo "check-docs-drift tests: all passed"

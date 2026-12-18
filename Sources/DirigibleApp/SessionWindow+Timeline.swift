@@ -85,6 +85,8 @@ enum TimelineCommand: Hashable, CaseIterable {
     case raiseVolume, lowerVolume, resetVolume
     case exportChapters, exportStems, exportPresets, exportTranscript, episodeInfo
     case autoLevel, autoLevelPerTrack, levelOverTime, removeLevelOverTime, duck, splitStereo, reduceNoise, repairSound
+    /// Tools > Reduce Bleed... and the same item of the clip menu (decision 0087 D8).
+    case reduceBleed
     case restoreOriginal, transcribe
     /// Track > Match Voice > Use as Voice Reference and the same item of the clip menu (decision 0074).
     case useAsVoiceReference
@@ -154,6 +156,8 @@ enum TimelineCommand: Hashable, CaseIterable {
         case .reduceNoise: false
         // Repair Sound has no key: a rare, slow command, as Reduce Noise.
         case .repairSound: false
+        // Reduce Bleed has no key: a rare, slow command, as Repair Sound.
+        case .reduceBleed: false
         // A text field does nothing with Shift-Command-O.
         case .restoreOriginal: false
         // Transcribe Track has no key: a rare, slow command.
@@ -356,6 +360,7 @@ extension SessionWindow {
         case .splitStereo: splitStereo()
         case .reduceNoise: reduceNoise()
         case .repairSound: repairSound()
+        case .reduceBleed: reduceBleed()
         case .transcribe: transcribeTrack()
         case .useAsVoiceReference: useAsVoiceReference()
         case .restoreOriginal: restoreOriginal()

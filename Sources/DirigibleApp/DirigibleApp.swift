@@ -199,7 +199,7 @@ struct DirigibleApp: App {
                         Button(split.title.key) { app.timeline(split.command) }
                             .keyboardShortcut(split.key, modifiers: split.modifiers)
                             .disabled(app.key?.isOn(split.command) != true)
-                        ForEach([TimelineCommand.reduceNoise, .repairSound], id: \.self) { command in
+                        ForEach([TimelineCommand.reduceNoise, .repairSound, .reduceBleed], id: \.self) { command in
                             if let title = TimelineCommand.keylessTitles[command] {
                                 Button(title.key) { app.timeline(command) }
                                     .disabled(app.key?.isOn(command) != true)

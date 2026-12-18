@@ -59,7 +59,9 @@ import Testing
                 split: false, canEdit: true, canRipple: true, closeGaps: false, reference: reference
             ).map { $0.map(\.command) }
         }
-        let tools: [TimelineCommand] = [.delete, .reduceNoise, .repairSound, .levelOverTime, .restoreOriginal, .fade]
+        let tools: [TimelineCommand] = [
+            .delete, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .restoreOriginal, .fade,
+        ]
         let markers: [TimelineCommand] = [.addMarker, .addChapter]
         #expect(commands(true) == [[.cut, .copy, .paste, .duplicate], tools, [.useAsVoiceReference], markers])
         #expect(commands(false) == [[.cut, .copy, .paste, .duplicate], tools, markers])
@@ -74,7 +76,7 @@ import Testing
         let menu = try menu(view, 120, 10)
         #expect(menu.items.allSatisfy { $0.keyEquivalent.isEmpty }, "\(menu.items.map(\.keyEquivalent))")
         #expect(!titles(menu).contains("Undo"))
-        #expect(menu.items.count == 18, "\(titles(menu))")
+        #expect(menu.items.count == 19, "\(titles(menu))")
         await model.close()
     }
 
@@ -300,7 +302,7 @@ import Testing
         #expect(
             model.leafCalls == [
                 "cut", "copy", "paste", "fill", "insert", "replace", "duplicate", "delete", "deleteCloseGap", "split",
-                "reduceNoise", "repairSound", "levelOverTime", "fade", "addMarker", "addChapter",
+                "reduceNoise", "repairSound", "reduceBleed", "levelOverTime", "fade", "addMarker", "addChapter",
             ])
         await model.close()
     }
@@ -337,10 +339,11 @@ extension LaneMenuTests {
                 canEdit: true, canRipple: true, closeGaps: false
             )[1].map(\.command)
         }
-        #expect(group(denoise: true) == [.delete, .split, .reduceNoise, .repairSound, .levelOverTime, .fade])
+        #expect(
+            group(denoise: true) == [.delete, .split, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade])
         #expect(
             group(denoise: true, stereo: true) == [
-                .delete, .split, .splitStereo, .reduceNoise, .repairSound, .levelOverTime, .fade,
+                .delete, .split, .splitStereo, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade,
             ])
         #expect(group(denoise: false) == [.delete, .split, .fade])
         let take = LaneMenu.groups(
@@ -362,10 +365,11 @@ extension LaneMenuTests {
         }
         #expect(
             group(restore: true) == [
-                .delete, .split, .reduceNoise, .repairSound, .levelOverTime, .restoreOriginal, .fade,
+                .delete, .split, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .restoreOriginal, .fade,
             ])
         #expect(group(restore: true, denoise: false) == [.delete, .split, .restoreOriginal, .fade])
-        #expect(group(restore: false) == [.delete, .split, .reduceNoise, .repairSound, .levelOverTime, .fade])
+        #expect(
+            group(restore: false) == [.delete, .split, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade])
         let take = LaneMenu.groups(
             selection: true, clips: true, stereo: false, denoise: true, restore: true, clipboard: false, split: true,
             canEdit: false, canRipple: false, closeGaps: false)
@@ -384,8 +388,9 @@ extension LaneMenuTests {
         #expect(
             shown == [
                 "menu.edit.cut", "menu.edit.copy", "menu.edit.paste (off)", "menu.edit.duplicate", "-",
-                "menu.edit.delete", "menu.tools.reduce.noise", "menu.tools.repair.sound", "menu.tools.level.over.time",
-                "menu.edit.fade", "menu.edit.close.gaps", "-", "menu.markers.add", "menu.markers.add.chapter",
+                "menu.edit.delete", "menu.tools.reduce.noise", "menu.tools.repair.sound", "menu.tools.reduce.bleed",
+                "menu.tools.level.over.time", "menu.edit.fade", "menu.edit.close.gaps", "-", "menu.markers.add",
+                "menu.markers.add.chapter",
             ])
         _ = try menu(view, 50, 110)
         #expect(model.timeline.selection == .clips(ClipSet("c2")), "c2 is not in the set")

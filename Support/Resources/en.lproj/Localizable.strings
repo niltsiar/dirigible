@@ -48,6 +48,7 @@
 "menu.tools.split.stereo" = "Split Stereo to Mono";
 "menu.tools.reduce.noise" = "Reduce Noise\U2026";
 "menu.tools.repair.sound" = "Repair Sound\U2026";
+"menu.tools.reduce.bleed" = "Reduce Bleed\U2026";
 "menu.tools.restore.original" = "Restore Original Audio";
 
 /* Errors */

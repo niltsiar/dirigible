@@ -53,7 +53,8 @@ extension TimelineCommand {
             .muteTracks, .soloTracks, .importAudio, .importTranscript, .importSession, .export, .exportSelection,
             .raiseVolume, .lowerVolume, .resetVolume, .exportChapters, .exportStems, .exportPresets, .exportTranscript,
             .episodeInfo, .autoLevel, .autoLevelPerTrack, .levelOverTime, .removeLevelOverTime, .duck, .splitStereo,
-            .reduceNoise, .repairSound, .restoreOriginal, .transcribe, .useAsVoiceReference, .findSilences, .syncClip,
+            .reduceNoise, .repairSound, .reduceBleed, .restoreOriginal, .transcribe, .useAsVoiceReference,
+            .findSilences, .syncClip,
             .addGainPoint, .duckSelection, .duplicate:
             true
         }

@@ -197,7 +197,7 @@ DANGEROUS_PATTERNS=(
   'git stash (drop|clear)'
   'git worktree remove .*(--force|-f( |$))'
   '--no-verify'
-  '(^|[^[:alnum:]_-])--no-verif?([^[:alnum:]_-]|$)'
+  '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|$)'
   'git commit( .*)? -n( |$)'
 )
 

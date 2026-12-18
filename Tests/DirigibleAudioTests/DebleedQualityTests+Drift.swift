@@ -19,29 +19,45 @@ extension DebleedQualityTests {
         let (mic, original) = (BleedArraySource(fixture.mic), BleedArraySource(fixture.reference))
         let milliseconds = { (drift: Double) in drift * Double(frames) / Double(rate) * 1000 }
         var found: [Double] = []
+        var resampled: [Double: BleedScratchFile] = [:]
         let outcome = try BleedDrift.settle(frames: frames, sampleRate: rate) { fit throws(BleedScratchFault) in
             let measure: BleedDrift.Measure
             if fit == 0 {
                 measure = try BleedDrift.measure(
                     mic: mic, reference: original, parameters: parameters, scratch: scratch)
             } else {
-                let resampled = try BleedDrift.resample(original, sampleRate: rate, drift: fit, scratch: scratch)
-                measure = try BleedDrift.measure(
-                    mic: mic, reference: resampled, parameters: parameters, scratch: scratch)
+                let file = try BleedDrift.resample(original, sampleRate: rate, drift: fit, scratch: scratch)
+                resampled[fit] = file
+                measure = try BleedDrift.measure(mic: mic, reference: file, parameters: parameters, scratch: scratch)
             }
             found.append(milliseconds(measure.drift))
             return measure
         }
         guard case .fit(let fit) = outcome else { return (outcome, found, .nan, []) }
         var reference = fixture.reference
-        if fit != 0 {
-            let resampled = try BleedDrift.resample(original, sampleRate: rate, drift: fit, scratch: scratch)
-            reference.withUnsafeMutableBufferPointer { resampled.read(0..<frames, into: $0) }
-            #expect(resampled.readFault == nil)
+        if let file = resampled[fit] {
+            reference.withUnsafeMutableBufferPointer { file.read(0..<frames, into: $0) }
+            #expect(file.readFault == nil)
         }
+        resampled.removeAll()
         let left = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
         #expect(left.isEmpty, "scratch files after the drift passes: \(left)")
         return (outcome, found, milliseconds(fit), directions(mic: fixture.mic, reference: reference).output)
+    }
+
+    /// 720 s with a 2 ms drift and three head moves settles in 2 passes, and its ERLE is within 1 dB
+    /// of the same moves with no drift and no drift pass (37.27 against 37.44 dB). The median slope over
+    /// all snapshot pairs reads the moves as drift (fit 2.317 ms) and gives 28.84 dB.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func longMovesAndDriftSettle() throws {
+        let spans = BleedFixture.repeated(BleedFixture.guestOnly, blocks: 4)
+        let drifted = BleedFixture(drift: 2, blocks: 4, moves: BleedFixture.longMoves)
+        let run = try Self.followed(drifted)
+        let erle = drifted.erle(run.output.isEmpty ? drifted.mic : run.output, in: spans)
+        let still = BleedFixture(blocks: 4, moves: BleedFixture.longMoves)
+        let base = still.erle(Self.directions(mic: still.mic, reference: still.reference).output, in: spans)
+        #expect(run.found.count == 2, "found \(run.found) ms, fit \(run.milliseconds) ms")
+        #expect(abs(erle - base) <= 1, "ERLE \(erle) dB, fit \(run.milliseconds) ms; no drift \(base) dB")
     }
 
     /// Each drift settles: a pass finds 0.025 ms or less within the cap of 3 passes.

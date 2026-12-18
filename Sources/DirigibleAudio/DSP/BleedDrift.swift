@@ -20,6 +20,10 @@ enum BleedDrift {
         let errorEnergy: Double
     }
 
+    /// The span of the slope pairs of the drift fit, in snapshots: 60 s. A head move changes only
+    /// the slopes of the pairs that span it.
+    static let span = 30
+
     /// The loop of R4. Each pass measures the reference resampled at the summed fit. A pass settles
     /// when it finds 0.025 ms or less over the pair. After 3 passes with no settle, the fit of the
     /// pass that found the least drift renders when that drift is 0.05 ms or less. A fit stands
@@ -45,9 +49,10 @@ enum BleedDrift {
 
     /// Pass 1 on the pair with a snapshot of the foreground filter each 2 s. A snapshot counts when
     /// the reference talks in half or more of its blocks. The lag of each counted snapshot against
-    /// the middle one is the peak of a GCC-PHAT from 300 Hz to 4 kHz, upsampled by 8; the drift is
-    /// the median of the slopes of all lag pairs. The counted snapshots go to a file in `scratch`,
-    /// and the lags read them back one at a time.
+    /// the middle one is the peak of a GCC-PHAT from 300 Hz to 4 kHz, upsampled by 8. The drift is
+    /// the median lag slope from each counted snapshot to the first one `span` or more after it;
+    /// when the counted snapshots cover less than `span`, the span is from the first to the last.
+    /// The counted snapshots go to a file in `scratch`, and the lags read them back one at a time.
     static func measure(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: BleedCanceller.Parameters,
         scratch: URL
@@ -57,7 +62,7 @@ enum BleedDrift {
         let speech = BleedCanceller.speechBlocks(reference, parameters)
         let transforms = Transforms(parameters: parameters)
         let file = try BleedScratchFile(in: scratch)
-        var (energy, times, fault) = (0.0, [Double](), BleedScratchFault?.none)
+        var (energy, steps, fault) = (0.0, [Int](), BleedScratchFault?.none)
         _ = BleedCanceller.pass(
             mic: mic, reference: reference, parameters: parameters, snapshotEvery: every,
             output: { error, _ in energy += Double(vDSP.sumOfSquares(error)) },
@@ -67,33 +72,39 @@ enum BleedDrift {
                     try transforms.response(weights).withUnsafeBufferPointer { response throws(BleedScratchFault) in
                         try file.append(response)
                     }
-                    times.append((Double(block) + 0.5) * Double(size))
+                    steps.append(block / every)
                 } catch { fault = error }
             })
         if let fault { throw fault }
-        guard times.count >= 2 else { return Measure(drift: 0, errorEnergy: energy) }
+        guard let first = steps.first, let last = steps.last, steps.count >= 2 else {
+            return Measure(drift: 0, errorEnergy: energy)
+        }
         let length = parameters.blockSize * parameters.partitions
         var response = [Float](repeating: 0, count: length)
         let spectrum = { (index: Int) in
             response.withUnsafeMutableBufferPointer { file.read(index * length..<index * length + length, into: $0) }
             return transforms.spectrum(response)
         }
-        let middle = spectrum(times.count / 2)
-        let lags = times.indices.map { transforms.lag(spectrum($0), against: middle) }
+        let middle = spectrum(steps.count / 2)
+        let lags = steps.indices.map { transforms.lag(spectrum($0), against: middle) }
         if let code = file.readFault { throw .readFailed(errno: code) }
-        // Float halves the slope memory, which grows with the square of the run length.
-        var slopes: [Float] = []
-        slopes.reserveCapacity(times.count * (times.count - 1) / 2)
-        for later in lags.indices {
-            for earlier in 0..<later {
-                slopes.append(Float((lags[later] - lags[earlier]) / (times[later] - times[earlier])))
-            }
+        let slope = medianSlope(lags: lags, steps: steps, apart: min(span, last - first))
+        return Measure(drift: slope / Double(every * size), errorEnergy: energy)
+    }
+
+    /// The median slope of the lags, in lag frames per snapshot step, over the pairs of each
+    /// snapshot with the first snapshot `apart` steps or more after it.
+    private static func medianSlope(lags: [Double], steps: [Int], apart: Int) -> Double {
+        var slopes: [Double] = []
+        var later = 0
+        for earlier in steps.indices {
+            while later < steps.count && steps[later] < steps[earlier] + apart { later += 1 }
+            guard later < steps.count else { break }
+            slopes.append((lags[later] - lags[earlier]) / Double(steps[later] - steps[earlier]))
         }
         slopes.sort()
         let half = slopes.count / 2
-        let median =
-            slopes.count % 2 == 1 ? Double(slopes[half]) : (Double(slopes[half - 1]) + Double(slopes[half])) / 2
-        return Measure(drift: median, errorEnergy: energy)
+        return slopes.count % 2 == 1 ? slopes[half] : (slopes[half - 1] + slopes[half]) / 2
     }
 
     /// `source` read at frame `k x (1 - drift)` for each frame k, through the sample rate converter

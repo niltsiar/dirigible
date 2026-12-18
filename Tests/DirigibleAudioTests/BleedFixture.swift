@@ -28,6 +28,19 @@ struct BleedFixture {
         case headMove
     }
 
+    /// A head move from `second` on: the bleed `milliseconds` later and `decibels` louder.
+    struct Move {
+        let second: Int
+        let milliseconds: Double
+        let decibels: Double
+    }
+
+    /// The three head moves of the 720 s set of C17.
+    static let longMoves = [
+        Move(second: 300, milliseconds: 0.5, decibels: 1), Move(second: 420, milliseconds: -0.3, decibels: -1),
+        Move(second: 660, milliseconds: 0.4, decibels: 1),
+    ]
+
     let mic: [Float]
     let reference: [Float]
     let host: [Float]
@@ -35,13 +48,13 @@ struct BleedFixture {
     /// `bleedDecibels`: the bleed under the host level. `softClip`: a tanh of drive 2 before the room.
     /// `drift`: the bleed lags the reference by this many ms more at the end than at the start, in a
     /// straight line. `directPath`: the direct path in ms after the reference frame. `burst`: the
-    /// guest 23 dB louder from 122 to 124 s.
+    /// guest 23 dB louder from 122 to 124 s. `blocks`: the count of 180 s span patterns in a row.
     init(
         bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false, change: PathChange? = nil,
-        drift: Double = 0, directPath: Double = 30, burst: Bool = false
+        drift: Double = 0, directPath: Double = 30, burst: Bool = false, blocks: Int = 1, moves: [Move] = []
     ) {
-        let (host, _, noise) = Self.voices
-        var guest = Self.voices.guest
+        let (host, guestVoice, noise) = blocks == 1 ? Self.voices : Self.voices(blocks: blocks)
+        var guest = guestVoice
         if burst {
             let loud = 122 * Self.rate..<124 * Self.rate
             guest.replaceSubrange(loud, with: vDSP.multiply(pow(10, 23.0 / 20), guest[loud]))
@@ -51,7 +64,14 @@ struct BleedFixture {
             let peak = vDSP.maximumMagnitude(guest)
             source = vDSP.multiply(peak / tanh(2), vForce.tanh(vDSP.multiply(2 / peak, guest)))
         }
-        if drift != 0 { source = Self.drifted(source, frames: drift / 1000 * Double(Self.rate)) }
+        if drift != 0 || !moves.isEmpty {
+            let (count, frames) = (Double(source.count), drift / 1000 * Double(Self.rate))
+            source = Self.delayed(source) { k in
+                moves.reduce(frames * Double(k) / count) { delay, move in
+                    k >= move.second * Self.rate ? delay + move.milliseconds / 1000 * Double(Self.rate) : delay
+                }
+            }
+        }
         let delay = Int((directPath / 1000 * Double(Self.rate)).rounded())
         var path = convolve(source, Self.room(rt60: rt60, seed: 1, delay: max(0, delay)))
         if delay < 0 { path = Array(path.dropFirst(-delay)) + repeatElement(0, count: -delay) }
@@ -69,6 +89,10 @@ struct BleedFixture {
         }
         let at = 120 * Self.rate
         bleed.replaceSubrange(at..., with: changed[at...])
+        for move in moves {
+            let after = move.second * Self.rate..<bleed.count
+            bleed.replaceSubrange(after, with: vDSP.multiply(pow(10, move.decibels / 20), bleed[after]))
+        }
         mic = vDSP.doubleToFloat(vDSP.add(host, vDSP.add(bleed, noise)))
         reference = vDSP.doubleToFloat(guest)
         self.host = vDSP.doubleToFloat(host)
@@ -84,17 +108,27 @@ struct BleedFixture {
         return BleedFixture(mic: Array(mic[frames]), reference: Array(reference[frames]), host: Array(host[frames]))
     }
 
+    /// `spans` in each of `blocks` span patterns in a row.
+    static func repeated(_ spans: [Range<Int>], blocks: Int) -> [Range<Int>] {
+        (0..<blocks).flatMap { block in
+            spans.map { $0.lowerBound + block * seconds..<$0.upperBound + block * seconds }
+        }
+    }
+
+    private static let voices = voices(blocks: 1)
+
     /// The host at -22 dBFS, the guest at -20 dBFS (active RMS), each in its spans, and the noise floor.
-    private static let voices: (host: [Double], guest: [Double], noise: [Double]) = {
-        let count = seconds * rate
-        let host = vDSP.multiply(voice(seed: 1, count: count), spans(hostSpans, count: count))
-        let guest = vDSP.multiply(voice(seed: 2, count: count), spans(guestSpans, count: count))
+    private static func voices(blocks: Int) -> (host: [Double], guest: [Double], noise: [Double]) {
+        let count = blocks * seconds * rate
+        let host = vDSP.multiply(voice(seed: 1, count: count), spans(repeated(hostSpans, blocks: blocks), count: count))
+        let guest = vDSP.multiply(
+            voice(seed: 2, count: count), spans(repeated(guestSpans, blocks: blocks), count: count))
         return (
             vDSP.multiply(pow(10, -22.0 / 20) / activeRMS(host), host),
             vDSP.multiply(pow(10, -20.0 / 20) / activeRMS(guest), guest),
             vDSP.multiply(1e-4, gauss(stream: 99, count: count))
         )
-    }()
+    }
 
     /// Gaussian noise through a high-pass at 100 Hz, a one-pole low-pass at 500 Hz, and a low-pass at
     /// 8 kHz, in syllables of 0.12 to 0.35 s at a gain of 0.4 to 1, each with 15 ms raised-cosine
@@ -153,14 +187,14 @@ struct BleedFixture {
         return [Double](repeating: 0, count: delay) + response
     }
 
-    /// `samples` read `frames x k / count` frames late at frame k, by 4-point Lagrange interpolation.
-    private static func drifted(_ samples: [Double], frames: Double) -> [Double] {
+    /// `samples` read `delay(k)` frames late at frame k, by 4-point Lagrange interpolation.
+    private static func delayed(_ samples: [Double], by delay: (Int) -> Double) -> [Double] {
         let count = samples.count
         var out = [Double](repeating: 0, count: count)
         samples.withUnsafeBufferPointer { x in
             out.withUnsafeMutableBufferPointer { out in
                 for k in 0..<count {
-                    let position = Double(k) - frames * Double(k) / Double(count)
+                    let position = Double(k) - delay(k)
                     let i = Int(position.rounded(.down))
                     let f = position - Double(i)
                     guard i >= 1 && i + 2 < count else { continue }

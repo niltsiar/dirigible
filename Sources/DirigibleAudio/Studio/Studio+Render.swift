@@ -12,6 +12,8 @@ public struct ClipRenderReport: Sendable {
     package let repairs: [ClipID: ClipRepair]
     /// The debleed analyses that the render ran: 0 when it took the analysis of the preview.
     package var analyses = 0
+    /// The clips of a debleed level that keep their file, with the reason (decision 0087 D4).
+    package var skipped: [ClipID: DebleedSkip] = [:]
 }
 
 extension Studio {
@@ -56,7 +58,7 @@ extension Studio {
                     $0.session,
                     (
                         clips: $0.clips, treatment: $0.treatment!, unchanged: $0.unchanged, repairs: $0.repairs,
-                        analyses: $0.analyses
+                        analyses: $0.analyses, skipped: $0.skipped
                     ),
                     made: $0.made
                 )
@@ -64,7 +66,7 @@ extension Studio {
         }
         return ClipRenderReport(
             clips: rendered.clips, treatment: rendered.treatment, unchanged: rendered.unchanged,
-            repairs: rendered.repairs, analyses: rendered.analyses)
+            repairs: rendered.repairs, analyses: rendered.analyses, skipped: rendered.skipped)
     }
 }
 

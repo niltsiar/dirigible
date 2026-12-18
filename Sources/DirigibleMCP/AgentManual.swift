@@ -302,6 +302,8 @@ package enum AgentManual {
 
             \(syncLine)
 
+            \(debleedLine)
+
             \(presetLine)
 
             \(binLine)

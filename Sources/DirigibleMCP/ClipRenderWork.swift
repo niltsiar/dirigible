@@ -79,9 +79,10 @@ package struct ClipRenderWork: Sendable {
         return ClipRenderRequest(treatment)
     }
 
-    /// The name of this render in the stop text of a long call: the noise reduction when the request
-    /// sets or removes the noise, else a repair.
+    /// The name of this render in the stop text of a long call: the bleed reduction for a debleed, the
+    /// noise reduction when the request sets or removes the noise, else a repair.
     package var noun: String {
+        if request.effects.contains(where: { $0.kind == .debleed }) { return "bleed reduction" }
         let noise = request.effects.contains { $0.kind == .noise } || request.removed.contains(.noise)
         return noise ? "noise reduction" : "repair"
     }
@@ -89,8 +90,11 @@ package struct ClipRenderWork: Sendable {
     /// One line for each moved clip: the clip and its new file, with a tab between them. No moved
     /// clip: "Nothing to change.", because each clip was unchanged (decision 0057). Then, for each
     /// moved clip in `repairs` (a clip of a run with a de-clip), the clipped runs that the render
-    /// repaired and the level drop in dB: the values that the app banner names (decision 0064 D4).
-    package static func lines(_ clips: [RenderedClip], repairs: [ClipID: ClipRepair] = [:]) -> [String] {
+    /// repaired and the level drop in dB: the values that the app banner names (decision 0064 D4). A
+    /// debleed gives one last line with the counts of its clips (decision 0087 D8).
+    package static func lines(
+        _ clips: [RenderedClip], repairs: [ClipID: ClipRepair] = [:], debleed: DebleedResult? = nil
+    ) -> [String] {
         guard !clips.isEmpty else { return ["Nothing to change."] }
         let repaired = clips.compactMap { clip in
             repairs[clip.clip].map {
@@ -99,16 +103,18 @@ package struct ClipRenderWork: Sendable {
             }
         }
         return clips.map { "\($0.clip)\t\($0.file)" } + repaired
+            + (debleed.map { [$0.summary(reduced: clips.count)] } ?? [])
     }
 
     /// The render of the files body, in the package that `lock` holds. A cancel read after the
     /// renames removes the new WAVs and changes nothing (decision 0049). `session` changes only on
     /// success, and not for a request that needs no render, so the caller saves nothing then. It
-    /// gives the moved clips and the de-clip result of each clip of a run with a de-clip.
+    /// gives the moved clips, the de-clip result of each clip of a run with a de-clip, and the result of
+    /// a debleed.
     package func render(
         _ session: inout Session, in package: URL, lock: PackageLock, progress: @escaping @Sendable (Double) -> Void,
         isCancelled: @escaping @Sendable () -> Bool
-    ) throws(ClipRenderError) -> (clips: [RenderedClip], repairs: [ClipID: ClipRepair]) {
+    ) throws(ClipRenderError) -> (clips: [RenderedClip], repairs: [ClipID: ClipRepair], debleed: DebleedResult?) {
         let outcome = try renderRequest(
             clips, request: request, of: session, in: package, freeBytes: { lock.freeBytes() },
             component: { _ in component }, progress: progress, isCancelled: isCancelled)
@@ -124,7 +130,10 @@ package struct ClipRenderWork: Sendable {
             throw .cancelled
         }
         session = outcome.session
-        return (outcome.clips, outcome.repairs)
+        let debleed = outcome.treatment?.debleed.map {
+            DebleedResult(skipped: outcome.skipped, device: $0.hasDeviceReference(in: outcome.session))
+        }
+        return (outcome.clips, outcome.repairs, debleed)
     }
 
     /// The job of a tool call on the files, under the package lock.
@@ -137,6 +146,7 @@ package struct ClipRenderWork: Sendable {
                     isCancelled: { control.isCancelled() })
             }
         }
-        return (Self.lines(moved.clips, repairs: moved.repairs) + note).joined(separator: "\n")
+        let lines = Self.lines(moved.clips, repairs: moved.repairs, debleed: moved.debleed)
+        return (lines + (moved.debleed?.caption.map { [$0] } ?? []) + note).joined(separator: "\n")
     }
 }

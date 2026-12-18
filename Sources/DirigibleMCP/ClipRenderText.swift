@@ -56,6 +56,8 @@ extension ClipRenderError {
         case .debleed(.media(let file, .short)): "the bleed reduction refuses: the file \"\(file)\" is too short."
         case .debleed(.media(let file, .unreadable)):
             "the bleed reduction refuses: the file \"\(file)\" does not read."
+        case .debleed(.severalTracks):
+            "the bleed reduction refuses these clips: they are on more than one track. Select clips on one track."
         }
     }
 }

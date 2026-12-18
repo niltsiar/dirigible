@@ -23,6 +23,8 @@ public enum DebleedRefusal: Hashable, Sendable {
     case noDriftFit
     /// The mic or reference take file `file` is not whole.
     case media(file: FileID, fault: MediaFault)
+    /// The clips of the request are on two or more tracks (decision 0087 D8).
+    case severalTracks
 }
 
 /// The reference of a debleed request on the session that the render reads (decision 0087 D3).
@@ -55,6 +57,7 @@ struct DebleedReference: Hashable, Sendable {
             mics.append((id, track))
             takes.insert(origin.take)
         }
+        guard Set(mics.map(\.track)).count <= 1 else { throw .debleed(.severalTracks) }
         let track = try choice(session, named: named, mics: mics)
         var files: [FileID: TakeFile] = [:]
         for clip in track.clips {
@@ -71,10 +74,11 @@ struct DebleedReference: Hashable, Sendable {
         return DebleedReference(track: track.id, files: sorted)
     }
 
-    /// The kind of the reference take file `file` from its capture: a tap is an app.
+    /// The kind of the reference take file `file` from its capture: the capture of an app source has
+    /// the device UID `app:<bundle ID>` (`appUID`).
     static func kind(of file: FileID, in session: Session) -> BleedLag.ReferenceKind {
         let uid = session.files[file]?.capture.flatMap { session.captures[$0] }?.deviceUID
-        return uid?.hasPrefix(tapUIDPrefix) == true ? .app : .device
+        return uid?.hasPrefix(appUID("")) == true ? .app : .device
     }
 
     /// The reference track of the request (U8): a named track must not hold a mic clip.
@@ -100,5 +104,13 @@ struct DebleedReference: Hashable, Sendable {
     /// The device rule (C23): a pair lag under 0 on any pair refuses the whole request.
     func check(_ lags: [BleedLag.Outcome]) throws(ClipRenderError) {
         for case .deviceLead(_) in lags { throw .debleed(.deviceLead(track: track)) }
+    }
+}
+
+extension Debleed {
+    /// True when a reference take file was recorded from a device, not from an app tap: the front
+    /// ends then show the device caption (decision 0087 D3).
+    package func hasDeviceReference(in session: Session) -> Bool {
+        files.contains { DebleedReference.kind(of: $0, in: session) == .device }
     }
 }

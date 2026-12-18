@@ -30,6 +30,7 @@
 - Amended: 2026-11-21, run `2026-10-28-presets-templates` (see 0079). The tool `session_create` takes `template`, the absolute path of a template package, in place of `sample_rate`.
 - Amended: 2026-11-22, run `2026-10-28-presets-templates` (see 0080). The tools `preset_set` and `preset_remove` change the export presets of a session. They are not batch steps (role `.alone`). The `export` tool takes `preset`, the option name of `dirigible export --preset`.
 - Amended: 2026-11-01, run `2026-10-28-silence-tool` (see 0066). The tool `silence_edit` edits silences: `from`, `to`, and `action` as arrays, `keep`, and `track`. It gives the text of `dirigible silence-edit`.
+- Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). The tool `clip_debleed` takes `clips`, `reference`, and `strength`. It gives the text of `dirigible clip debleed`, and with a device track as the reference its result ends with the device caption.
 
 ## Context
 

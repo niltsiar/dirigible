@@ -1,0 +1,12 @@
+extension AgentManual {
+    /// What Reduce Bleed takes (decision 0087 D8). In the skill only: the manual has no room under its
+    /// 6000 characters.
+    static let debleedLine =
+        "`clip_debleed` (CLI: `dirigible clip debleed <package> <clip>...`) removes the voice of a call from a "
+        + "mic track, for a mic that hears the speakers: `clips` (on one track), `reference` (the track that holds "
+        + "the call; with no `reference`, the one app track of the take), and `strength` (0 to 20, the default is "
+        + "10). Each clip needs a take with the app track recorded at the same time. A device track as "
+        + "`reference` may hold your voice too: the result then adds a caption, and a reference that leads the mic "
+        + "is refused. The reply gives one line for each clip and the counts of the clips that it reduced and "
+        + "skipped. The clips move onto new files, and Restore Original Audio undoes it."
+}

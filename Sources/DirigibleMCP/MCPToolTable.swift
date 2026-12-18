@@ -9,7 +9,7 @@ import Foundation
 extension Tool {
     static let all =
         sessionTools + trackTools + matchTools + eqTools + deessTools + compressorTools + presetTools + binTools
-        + markerTools + episodeTools + poolTools + clipTools + rideTools
+        + markerTools + episodeTools + poolTools + clipTools + debleedTools + rideTools
         + syncTools
         + timelineEditTools
         + envelopeTools + rippleTools

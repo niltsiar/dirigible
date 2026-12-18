@@ -23,14 +23,14 @@ struct BatchRoleTests {
         "clip_ripple_trim", "silence_edit", "clip_duplicate", "clip_duplicate_clips",
     ]
 
-    /// The 51 tools that are never a step.
+    /// The 52 tools that are never a step.
     static let alone: Set<String> = [
         "preset_set", "preset_remove", "import_session", "bin_list", "bin_add", "bin_rename", "bin_move", "bin_remove",
         "bin_item_add", "bin_item_rename", "bin_item_remove", "bin_paste", "favorites_add",
         "session_create", "session_info", "episode_get", "file_prune", "file_archive", "file_unarchive", "backup_list",
         "backup_revert",
-        "clip_split_stereo", "clip_denoise", "clip_repair", "clip_level_over_time", "clip_sync", "transcript_import",
-        "transcript_words", "transcript_cut",
+        "clip_split_stereo", "clip_denoise", "clip_repair", "clip_debleed", "clip_level_over_time", "clip_sync",
+        "transcript_import", "transcript_words", "transcript_cut",
         "transcript_export", "transcribe", "take_map", "record", "transport_play", "transport_stop", "transport_locate",
         "loudness", "export", "render", "export_stems", "level", "duck", "import", "silences", "nearest_pause", "meter",
         "chapters_export", "chapters_import", "devices", "apps", "batch",
@@ -89,7 +89,7 @@ struct BatchRoleTests {
     }
 
     @Test func eachToolHasItsBatchRole() {
-        #expect(Self.steps.count == 50 && Self.alone.count == 51 && Self.steps.isDisjoint(with: Self.alone))
+        #expect(Self.steps.count == 50 && Self.alone.count == 52 && Self.steps.isDisjoint(with: Self.alone))
         let names = Tool.all.map(\.name)
         let unlisted = Set(names).subtracting(Self.steps).subtracting(Self.alone)
         #expect(unlisted.isEmpty, "BATCH-S2-6 tools in neither list: \(unlisted.sorted())")
@@ -99,5 +99,19 @@ struct BatchRoleTests {
             let expected: Tool.BatchRole = Self.steps.contains(tool.name) ? .step : .alone
             #expect(tool.batch == expected, "\(tool.name) has the role \(tool.batch), the list says \(expected)")
         }
+    }
+
+    /// C14: `clip_debleed` reads and writes audio files, so a batch refuses it before any step runs.
+    @Test func debleedRefusedInBatch() throws {
+        let calls = try BatchWork.parse([["tool": "clip_debleed", "arguments": ["clips": ["c1"]]]])
+
+        let refusal = #expect(throws: BatchWork.CheckFailure.self) {
+            try BatchWork.check(calls, package: "/x.dirigible")
+        }
+
+        #expect(
+            refusal?.message
+                == "calls[0] clip_debleed failed, so the batch changed nothing: "
+                + "clip_debleed cannot run in a batch: a step is an edit of session.xml only.")
     }
 }

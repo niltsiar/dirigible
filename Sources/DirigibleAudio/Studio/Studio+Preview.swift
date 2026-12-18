@@ -109,6 +109,27 @@ extension Studio {
         await engine.removeAnalysis(number)
     }
 
+    /// Stops the effect preview and its debleed analysis job with no wait, and the folder of the
+    /// analysis goes: a take start. Capture comes first (decision 0019), and the app can make the
+    /// analysis again.
+    func endEffectPreviewForTake() {
+        effectPreview.debleed = nil
+        guard let engine = effectPreview.engine else { return }
+        let number = takeEffectPreviewStop()
+        Task { @concurrent in
+            await engine.stop(number)
+            await engine.removeAnalysis(number)
+        }
+    }
+
+    /// `closeEffectPreview` when the preview keeps a debleed analysis or runs its job: the disk check
+    /// of a take in another studio (decision 0019). True when it closed.
+    func endEffectPreviewAnalysis() async -> Bool {
+        guard let engine = effectPreview.engine, await engine.debleed != nil else { return false }
+        await closeEffectPreview()
+        return true
+    }
+
     /// Starts the take of the finished debleed analysis of the last debleed window, for a render of
     /// `request` with a debleed. Call it before the first await of the render, so a close that comes
     /// later waits for the take. Nil when the request has no debleed or no window has a key.

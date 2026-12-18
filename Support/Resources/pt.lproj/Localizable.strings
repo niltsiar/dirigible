@@ -548,6 +548,7 @@
 "inspector.effect.declip" = "Reparar Picos Cortados %lld %%";
 "inspector.effect.rumble" = "Reduzir Ronco %lld Hz";
 "inspector.effect.deess" = "Suavizar Sons de S %lld dB em %lld Hz";
+"inspector.effect.debleed" = "Reduzir Vazamento %lld dB";
 "inspector.decibels" = "dB";
 "inspector.milliseconds" = "ms";
 "loudness.meter" = "Medidor de loudness";

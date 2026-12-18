@@ -129,6 +129,7 @@ enum L10n: String, CaseIterable {
     case inspectorEffectDeclip = "inspector.effect.declip"
     case inspectorEffectRumble = "inspector.effect.rumble"
     case inspectorEffectDeess = "inspector.effect.deess"
+    case inspectorEffectDebleed = "inspector.effect.debleed"
     case inspectorDecibels = "inspector.decibels"
     case inspectorMilliseconds = "inspector.milliseconds"
     case inspectorHandle = "inspector.handle"

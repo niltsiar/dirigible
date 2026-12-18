@@ -34,6 +34,11 @@ import Testing
             source: "fb", offset: 500, ratio: try #require(DriftRatio(1 / (1 + 50e-6))),
             addedGain: try #require(Gain(dB: 1.5)))
         try session.addFile(AudioFile(id: "fb drift", path: "b drift.wav", layout: .mono, length: 9_000, drift: drift))
+        let debleed = try #require(Debleed(reference: "t3", decibels: 20, files: ["fb drift", "fa"]))
+        let debleedOrigin = RenderOrigin(
+            source: "fa", offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
+        try session.addFile(
+            AudioFile(id: "fa RB", path: "a RB.wav", layout: .mono, length: 10_000, origin: debleedOrigin))
         try session.addTrack("t3", name: "Guest app", layout: .mono)
         try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t3")
         try session.place(Clip(id: "A", file: "fa", start: 1_000, offset: 1_000, length: 4_000), on: "t3")

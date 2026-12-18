@@ -304,6 +304,7 @@ private func originElement(_ origin: RenderOrigin) -> XMLElement {
     for effect in origin.treatment.effects {
         switch effect {
         case .declip(let declip): node.addChild(element("declip", ("percent", String(declip.percent))))
+        case .debleed(let debleed): node.addChild(debleedElement(debleed))
         case .rumble(let rumble): node.addChild(element("rumble", ("hz", String(rumble.hertz))))
         case .hum(let hertz): node.addChild(element("hum", ("hz", String(hertz.rawValue))))
         case .noise(let amount): node.addChild(element("noise", ("decibels", String(amount.decibels))))

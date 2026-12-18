@@ -123,7 +123,7 @@ public struct Session: Hashable, Sendable {
 
     /// Removes the file record and the transcript words of the file, and a transcript with no word
     /// left (decision 0055). It refuses a file that a clip of a track or of a bin uses, or that an
-    /// origin or a drift link names (decisions 0057 and 0077).
+    /// origin, a drift link, or a debleed level names (decisions 0057, 0077, and 0087).
     public mutating func removeFile(_ id: FileID) throws(SessionError) {
         try removeFile(id, clipFiles: clipFiles)
     }
@@ -132,7 +132,7 @@ public struct Session: Hashable, Sendable {
     mutating func removeFile(_ id: FileID, clipFiles: Set<FileID>) throws(SessionError) {
         guard files[id] != nil else { throw .unknownFile(id) }
         guard !clipFiles.contains(id) else { throw .fileInUse(id) }
-        if let named = files.values.filter({ $0.linkedSource == id }).map(\.id).min() {
+        if let named = files.values.filter({ $0.namedFiles.contains(id) }).map(\.id).min() {
             throw .fileIsSource(id, of: named)
         }
         files[id] = nil
@@ -279,15 +279,14 @@ public struct Session: Hashable, Sendable {
     }
 
     /// The `session.xml` version that holds this session (decision 0024 P6): from 12 on, the largest
-    /// version of the present features: `deessSessionVersion` with a track de-ess that is not `off`
-    /// (decision 0086), `panSessionVersion` with a track pan that is not the center
-    /// (decision 0085 D7), `compressorSessionVersion` with a track compressor that is not
-    /// `off` (decision 0084 D6), `eqSessionVersion` with a track EQ that is not flat (decision
-    /// 0083 D6), `archiveSessionVersion` while the session is archived (decision 0072, State as 0083
-    /// amends it), `binSessionVersion` with a bin (F22), `presetSessionVersion`
-    /// with an export preset (decision 0080),
-    /// `driftSessionVersion` with a drift link (decision 0077), `matchSessionVersion` with a voice match
-    /// (decision 0074),
+    /// version of the present features: `debleedSessionVersion` with a debleed origin (decision 0087
+    /// D7), `deessSessionVersion` with a track de-ess that is not `off` (decision 0086),
+    /// `panSessionVersion` with a track pan that is not the center (decision 0085 D7),
+    /// `compressorSessionVersion` with a track compressor that is not `off` (decision 0084 D6),
+    /// `eqSessionVersion` with a track EQ that is not flat (decision 0083 D6), `archiveSessionVersion`
+    /// while the session is archived (decision 0072, State as 0083 amends it), `binSessionVersion` with a
+    /// bin (F22), `presetSessionVersion` with an export preset (decision 0080), `driftSessionVersion`
+    /// with a drift link (decision 0077), `matchSessionVersion` with a voice match (decision 0074),
     /// `rideSessionVersion` with a ride point, `followSessionVersion`
     /// with a follow track (decision 0073), `preRollSessionVersion` with a pre-roll `<recording>`, 14
     /// with a repair effect in a file origin (decision 0064), 13 with a hum removal in a file origin

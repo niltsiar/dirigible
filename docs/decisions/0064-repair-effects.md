@@ -8,6 +8,7 @@
 - Amended: 2026-12-13, run `2026-12-12-track-eq` (F36, see [0083](0083-track-eq.md) D3). D2: the live track stage runs the match and its gate, then the EQ, after the rendered kinds. So a rendered de-ess comes before the match and the EQ.
 - Amended: 2026-12-15, run `2026-12-14-track-compressor` (F36 landing 2, see [0084](0084-track-compressor.md) D3). D2: the live track stage runs the compressor after the EQ. So a rendered de-ess comes before the compressor.
 - Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md)). D2: the de-ess is live in the track stage, after the EQ and before the compressor, and no new de-ess render is made. D5 stays the render stage that rebuilds a stored de-ess level; a rendered level plays as before. D8: `clip repair` and `clip_repair` have no `--sibilance` and no `--sibilance-hz`, and the Repair Sound sheet has no de-ess row; `dirigible track deess` and the FX popover set the live de-ess. Consequences: a track de-ess takes a corner under 0.45 x the session rate, and a corner over it plays no de-ess.
+- Amended: 2026-12-18, run `2026-12-17-bleed-removal` (F42, see [0087](0087-bleed-removal.md) D2). D2: debleed comes after declip and before rumble, so de-clip reads samples that no filter changed. A debleed level is alone in its level.
 
 ## Context
 
@@ -19,7 +20,7 @@ macOS has no de-esser unit and no de-clip unit; it has AUHipass, AUNBandEQ, `AVA
 
 **D1. Own DSP stages.** The three effects are `vDSP` and Swift stages of `EffectChain`, not Apple units. The de-clip and the high-pass run on each source block before the player node, in that order; the de-ess runs on each output block after the latency drop and before the scale. Each stage keeps its state across blocks, has a latency in frames, and gives its held frames at the end. Each stage is the identity when it finds nothing to change.
 
-**D2. The chain order.** `Effect` cases, in chain order: declip, rumble, hum, noise, deess. Voice-match puts match after noise and before deess. Level Over Time is not a chain stage: it is the ride layer of 0060.
+**D2. The chain order.** `Effect` cases, in chain order: declip, debleed, rumble, hum, noise, deess. Voice-match puts match after noise and before deess. Level Over Time is not a chain stage: it is the ride layer of 0060.
 
 **D3. Reduce Rumble.** A 2nd-order Butterworth high-pass (12 dB per octave), RBJ coefficients, at a whole cutoff of 20 to 300 Hz, standard 80 Hz.
 

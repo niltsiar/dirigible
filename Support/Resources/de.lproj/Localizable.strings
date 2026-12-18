@@ -548,6 +548,7 @@
 "inspector.effect.declip" = "Übersteuerte Spitzen reparieren %lld %%";
 "inspector.effect.rumble" = "Rumpeln reduzieren %lld Hz";
 "inspector.effect.deess" = "S-Laute abschwächen %lld dB bei %lld Hz";
+"inspector.effect.debleed" = "Übersprechen reduzieren %lld dB";
 "inspector.decibels" = "dB";
 "inspector.milliseconds" = "ms";
 "loudness.meter" = "Loudness-Anzeige";

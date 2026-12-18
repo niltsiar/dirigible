@@ -40,6 +40,14 @@ func compressorElement(_ compressor: TrackCompressor) -> XMLElement? {
     return node
 }
 
+/// `<debleed track decibels>` in `<origin>` (decision 0087 D7), with one `<file id>` child for each
+/// reference take file, in take order.
+func debleedElement(_ debleed: Debleed) -> XMLElement {
+    let node = element("debleed", ("track", debleed.reference.rawValue), ("decibels", String(debleed.decibels)))
+    for file in debleed.files { node.addChild(element("file", ("id", file.rawValue))) }
+    return node
+}
+
 /// `steps` with `places` decimals, from the digits of the whole number: -5 and 1 place give "-0.5",
 /// 70 and 2 places give "0.70".
 private func decimal(_ steps: Int, places: Int) -> String {

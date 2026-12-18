@@ -548,6 +548,7 @@
 "inspector.effect.declip" = "Afgekapte pieken herstellen %lld %%";
 "inspector.effect.rumble" = "Gerommel verminderen %lld Hz";
 "inspector.effect.deess" = "S-klanken verzachten %lld dB bij %lld Hz";
+"inspector.effect.debleed" = "Overspraak verminderen %lld dB";
 "inspector.decibels" = "dB";
 "inspector.milliseconds" = "ms";
 "loudness.meter" = "Luidheidsmeter";

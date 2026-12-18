@@ -161,12 +161,17 @@ extension ClipRenderPlanTests {
         }
     }
 
+    /// The kinds that the level rule of decision 0064 D6 joins. A debleed level is alone in its level
+    /// (decision 0087 D2).
+    static let joiningKinds = Effect.Kind.allCases.filter { $0 != .debleed }
+
     /// A request of 1 to 5 kinds with random values, and each other kind removed at 1 in 4.
     func randomRequest(_ random: inout SeededGenerator) -> ClipRenderRequest {
-        let kinds = Effect.Kind.allCases.filter { _ in Bool.random(using: &random) }
-        let chosen = kinds.isEmpty ? [Effect.Kind.allCases.randomElement(using: &random)!] : kinds
-        let effects: [Effect] = chosen.map { kind in
+        let kinds = Self.joiningKinds.filter { _ in Bool.random(using: &random) }
+        let chosen = kinds.isEmpty ? [Self.joiningKinds.randomElement(using: &random)!] : kinds
+        let effects: [Effect] = chosen.compactMap { kind in
             switch kind {
+            case .debleed: nil
             case .declip: .declip(Declip(percent: .random(in: Declip.range, using: &random))!)
             case .rumble: .rumble(Rumble(hertz: .random(in: Rumble.range, using: &random))!)
             case .hum: .hum(Hum.allCases.randomElement(using: &random)!)
@@ -178,7 +183,7 @@ extension ClipRenderPlanTests {
                         decibels: .random(in: DeEss.decibelRange, using: &random))!)
             }
         }
-        let removed = Effect.Kind.allCases.filter { !chosen.contains($0) && Int.random(in: 0..<4, using: &random) == 0 }
+        let removed = Self.joiningKinds.filter { !chosen.contains($0) && Int.random(in: 0..<4, using: &random) == 0 }
         return ClipRenderRequest(Treatment(effects)!, removing: Set(removed))
     }
 

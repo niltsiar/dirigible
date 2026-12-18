@@ -55,6 +55,7 @@ struct EffectChain {
             case .hum(let hertz): hum = hertz
             case .noise(let amount): wet = amount.wetDryMixPercent
             case .declip, .rumble, .deess: break
+            case .debleed: throw .effectUnavailable(status: kAudio_UnimplementedError)
             }
         }
         try self.init(

@@ -81,6 +81,7 @@ package struct DebleedAnalysis: Sendable {
             }
             let url = folder.appending(path: "run-\(index)-\(tag).wav")
             try writeRunOutput(outputs, frames: run.frames, sampleRate: key.rate, to: url)
+            for output in outputs { unlink(output.path) }
             for (file, offset) in run.files { files[file] = DebleedOutput(url: url, offset: offset) }
         }
         return files
@@ -136,6 +137,18 @@ package struct DebleedAnalysis: Sendable {
             throw .sourceUnreadable(file: folder.lastPathComponent, errno: code)
         }
         return file
+    }
+}
+
+/// The run output WAV at `url`, open for reading, with the descriptor that the caller closes.
+func openRunOutput(_ url: URL) throws(ClipRenderError) -> (descriptor: Int32, file: AVAudioFile) {
+    let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)
+    guard descriptor >= 0 else { throw .sourceUnreadable(file: url.lastPathComponent, errno: errno) }
+    do {
+        return (descriptor, try AVAudioFile(forReading: url))
+    } catch {
+        close(descriptor)
+        throw .sourceUnreadable(file: url.lastPathComponent, errno: posixCode(of: error) ?? EIO)
     }
 }
 

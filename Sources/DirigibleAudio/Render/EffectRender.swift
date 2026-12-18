@@ -192,14 +192,8 @@ func renderClips(
     {
         let opened: (descriptor: Int32, file: AVAudioFile, url: URL)
         if let output = debleeded[source.id]?.url {
-            let descriptor = open(output.path, O_RDONLY | O_CLOEXEC)
-            guard descriptor >= 0 else { throw .sourceUnreadable(file: output.lastPathComponent, errno: errno) }
-            do {
-                opened = (descriptor, try AVAudioFile(forReading: output), output)
-            } catch {
-                close(descriptor)
-                throw .sourceUnreadable(file: output.lastPathComponent, errno: posixCode(of: error) ?? EIO)
-            }
+            let run = try openRunOutput(output)
+            opened = (run.descriptor, run.file, output)
         } else {
             do throws(ImportError) {
                 opened = try openPoolAudio(source, in: package)

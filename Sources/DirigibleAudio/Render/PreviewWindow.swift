@@ -21,6 +21,16 @@ struct PreviewWindow: Hashable, Sendable {
     var tail = 0
     let levels: [ClipRenderRequest]
     var measure: PreviewMeasure?
+    /// Set when the lowest level is a debleed: then that level reads the run output of the analysis.
+    var debleed: DebleedSource?
+}
+
+/// What a debleed analysis of a preview reads: the clips of the request on `session`, each lowered
+/// to the source of its debleed level, as the render plan lowers them.
+struct DebleedSource: Hashable, Sendable {
+    let key: DebleedKey
+    let debleed: Debleed
+    let session: Session
 }
 
 /// The window of a preview of `request` on `clip`, one of the clips `clips` of the request
@@ -33,6 +43,7 @@ struct PreviewWindow: Hashable, Sendable {
 /// level, it also reads up to 1 s of tail past the end, to the end of the clip run that the render
 /// measures (0064 D9): the run of the first-level entry of `clipRenderPlan` that holds `clip`, or
 /// the run of `clip` alone when the request leaves it unchanged, since the render keeps its file.
+/// A debleed request must be resolved (`ClipRenderRequest.resolved`).
 func previewWindow(
     of clip: ClipID, among clips: [ClipID], request: ClipRenderRequest, playhead: Frames, in session: Session
 ) throws(SessionError) -> PreviewWindow {
@@ -52,6 +63,14 @@ func previewWindow(
     let leadIn = min(start.count, rate)
     let lowest = levels[0].treatment
     var window = PreviewWindow(file: lowered.file, span: (start - Frames(leadIn))..<end, leadIn: leadIn, levels: levels)
+    if let debleed = lowest.debleed {
+        var all = session
+        for id in clips {
+            guard let rebuilt = levelRequests(request, on: session.origins(of: id).map(\.treatment)) else { continue }
+            try all.lower([id], levels: rebuilt.lowest + 1)
+        }
+        window.debleed = DebleedSource(key: DebleedKey(clips, debleed, in: all), debleed: debleed, session: all)
+    }
     if let declip = lowest.declip {
         let plan = try clipRenderPlan(clips, request: request, in: session)
         let run: Range<Frames>

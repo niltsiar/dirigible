@@ -244,7 +244,7 @@ func renderLevels(
 }
 
 /// A new scratch folder of a debleed render in `package` (decision 0087 choice 3).
-private func makeDebleedScratch(in package: URL) throws(ClipRenderError) -> URL {
+func makeDebleedScratch(in package: URL) throws(ClipRenderError) -> URL {
     let folder = package.appending(path: debleedScratchName(UUID()))
     do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

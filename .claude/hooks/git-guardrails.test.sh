@@ -749,7 +749,7 @@ got="$(printf '{"tool_input":{"command":"git tag -d v0.3.10"}}' | "$hook" 2>&1)"
   { echo "FAIL: the tag block message does not name scripts/tag-release.sh: $got"; failures=$((failures + 1)); }
 fi # guardrails-tag
 if case_block signing; then
-# No form may turn off commit or tag signing (NEW-AGT-signbypass/hook), and no prefix of --no-verify
+# No form may turn off commit or tag signing, and no prefix of --no-verify
 # may skip the hooks. Each form blocks in each block context and as data, as the --no-verify row does.
 sg_forms=(
   'git -c commit.gpgsign=false commit -m x' 'git -C /x -c commit.gpgsign=false commit -m x'

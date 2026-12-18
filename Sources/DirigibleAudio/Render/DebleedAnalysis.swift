@@ -73,36 +73,45 @@ package struct DebleedAnalysis: Sendable {
     /// The run output of each clip file at a Strength of `decibels`: the block choice and the
     /// suppressor of each channel, then one WAV of all channels for each run, in new files of
     /// `folder`. `isCancelled` is read before each block, and `progress` gets the part done after it.
+    /// A throw unlinks each file that the call made.
     func outputs(
         decibels: Int, progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool
     ) throws(ClipRenderError) -> [FileID: DebleedOutput] {
         let tag = UUID().uuidString
         let total = Double(max(1, runs.reduce(0) { $0 + $1.frames * $1.channels.count }))
-        var (files, done) = ([FileID: DebleedOutput](), 0)
-        for (index, run) in runs.enumerated() {
-            let parameters = BleedCanceller.Parameters(sampleRate: key.rate)
-            var outputs: [BleedScratchFile] = []
-            for (channel, results) in run.channels.enumerated() {
-                outputs.append(
-                    try suppress(
-                        run, results: results, parameters: parameters, decibels: decibels,
-                        name: "run-\(index)-channel-\(channel)", output: "run-\(index)-channel-\(channel)-\(tag)",
-                        isCancelled: isCancelled
-                    ) { frames in progress(Double(done + min(frames, run.frames)) / total) })
-                done += run.frames
-                progress(Double(done) / total)
+        var (files, done, made) = ([FileID: DebleedOutput](), 0, [String]())
+        do throws(ClipRenderError) {
+            for (index, run) in runs.enumerated() {
+                let parameters = BleedCanceller.Parameters(sampleRate: key.rate)
+                var outputs: [BleedScratchFile] = []
+                for (channel, results) in run.channels.enumerated() {
+                    let output = folder.appending(path: "run-\(index)-channel-\(channel)-\(tag)-out.f32").path
+                    made.append(output)
+                    outputs.append(
+                        try suppress(
+                            run, results: results, parameters: parameters, decibels: decibels,
+                            name: "run-\(index)-channel-\(channel)", output: output, isCancelled: isCancelled
+                        ) { frames in progress(Double(done + min(frames, run.frames)) / total) })
+                    done += run.frames
+                    progress(Double(done) / total)
+                }
+                let url = folder.appending(path: "run-\(index)-\(tag).wav")
+                made.append(url.path)
+                try writeRunOutput(outputs, frames: run.frames, sampleRate: key.rate, to: url, isCancelled: isCancelled)
+                for output in outputs { unlink(output.path) }
+                for (file, offset) in run.files { files[file] = DebleedOutput(url: url, offset: offset) }
             }
-            let url = folder.appending(path: "run-\(index)-\(tag).wav")
-            try writeRunOutput(outputs, frames: run.frames, sampleRate: key.rate, to: url)
-            for output in outputs { unlink(output.path) }
-            for (file, offset) in run.files { files[file] = DebleedOutput(url: url, offset: offset) }
+        } catch {
+            for path in made { unlink(path) }
+            throw error
         }
         return files
     }
 
     /// The block choice of the directions of the channel run `name` and the suppressor, streamed into
-    /// the scratch file `<output>-out.f32` of the channel output. `isCancelled` is read before each
-    /// block, and `pushed` gets the frames that the suppressor took after it.
+    /// the new scratch file `output` of the channel output. `isCancelled` is read before each block,
+    /// and the first cancel or fault ends the stream. `pushed` gets the frames that the suppressor
+    /// took after each block.
     private func suppress(
         _ run: Run, results: [DebleedDirectionResult], parameters: BleedCanceller.Parameters, decibels: Int,
         name: String, output: String, isCancelled: () -> Bool, pushed: (Int) -> Void
@@ -118,7 +127,7 @@ package struct DebleedAnalysis: Sendable {
                         estimate: try BleedScratchFile(path: paths.estimate, creating: false)))
             }
             reference = try BleedScratchFile(path: run.reference, creating: false)
-            file = try BleedScratchFile(path: folder.appending(path: "\(output)-out.f32").path, creating: true)
+            file = try BleedScratchFile(path: output, creating: true)
         } catch {
             throw DebleedReference.scratchError(error, folder)
         }
@@ -139,15 +148,17 @@ package struct DebleedAnalysis: Sendable {
             takesBackward, forward: scratches[0], backward: scratches[scratches.count - 1], frames: run.frames,
             parameters: parameters
         ) { error, estimate in
-            guard fault == nil else { return }
+            guard fault == nil else { return false }
             guard !isCancelled() else {
                 fault = .cancelled
-                return
+                return false
             }
             suppressor.push(error: error, estimate: estimate, output: write)
             frames += error.count
             pushed(frames)
+            return true
         }
+        if let fault { throw fault }
         suppressor.finish(output: write)
         if let fault { throw fault }
         if let code = scratches.lazy.compactMap(\.readFault).first ?? reference.readFault {
@@ -176,8 +187,9 @@ func directionPaths(_ scratch: URL, name: String, direction: Int) -> (error: Str
 }
 
 /// The channel outputs `outputs` of a run as one 32-bit float WAV of `frames` at `url`.
+/// `isCancelled` is read before each block.
 private func writeRunOutput(
-    _ outputs: [BleedScratchFile], frames: Int, sampleRate: Int, to url: URL
+    _ outputs: [BleedScratchFile], frames: Int, sampleRate: Int, to url: URL, isCancelled: () -> Bool
 ) throws(ClipRenderError) {
     let name = url.deletingLastPathComponent().lastPathComponent
     let block = 65_536
@@ -191,6 +203,7 @@ private func writeRunOutput(
         let file = try AVAudioFile(
             forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         for first in stride(from: 0, to: frames, by: block) {
+            guard !isCancelled() else { throw CancellationError() }
             let count = min(block, frames - first)
             for (channel, output) in outputs.enumerated() {
                 output.read(
@@ -200,6 +213,8 @@ private func writeRunOutput(
             buffer.frameLength = AVAudioFrameCount(count)
             try file.write(from: buffer)
         }
+    } catch is CancellationError {
+        throw .cancelled
     } catch {
         throw .write(file: name, errno: posixCode(of: error) ?? EIO)
     }

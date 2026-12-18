@@ -97,7 +97,8 @@ extension Studio {
     /// Stops the effect preview and removes its debleed analysis, unless a render took it (decision
     /// 0087 D12): the close of a sheet, and the Cancel of the analysis of a Preview. It stops a
     /// running analysis job. It waits for the engine, for a take by a render that started
-    /// before the close, for the end of the analysis job, and for the removal of its folder.
+    /// before the close, for the end of the window render, for the end of the analysis job, and for
+    /// the removal of its folder.
     /// `settle()` calls it.
     public func closeEffectPreview() async {
         effectPreview.debleed = nil

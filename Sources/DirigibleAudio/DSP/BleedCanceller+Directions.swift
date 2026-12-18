@@ -91,7 +91,11 @@ extension BleedCanceller {
             backward: true, mic: mic, reference: reference, parameters: parameters, speech: speech, scratch: &backward)
         choose(
             takesBackward(forward: ahead, backward: behind, parameters: parameters), forward: forward,
-            backward: backward, frames: mic.frames, parameters: parameters, output: output)
+            backward: backward, frames: mic.frames, parameters: parameters
+        ) {
+            output($0, $1)
+            return true
+        }
     }
 
     /// The marks and the output energy of each block of one direction, in forward block order. Its
@@ -165,11 +169,12 @@ extension BleedCanceller {
     }
 
     /// Streams the output and the estimate of each block from the direction that `takesBackward`
-    /// names, with a fade over the N frames around each block edge where the choice switches.
+    /// names, with a fade over the N frames around each block edge where the choice switches. A false
+    /// from `output` ends the stream after that block.
     static func choose(
         _ takesBackward: [Bool], forward: some BleedScratch, backward: some BleedScratch, frames: Int,
         parameters: Parameters,
-        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
+        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Bool
     ) {
         let size = parameters.blockSize
         // The integral of a Hann window of N frames, from 0 to 1.
@@ -185,6 +190,7 @@ extension BleedCanceller {
             [Float](repeating: 0, count: size), [Float](repeating: 0, count: size), [Float](repeating: 0, count: size)
         )
         var weights = [Float](repeating: 0, count: size)
+        var goesOn = true
         for (block, now) in takesBackward.enumerated() {
             let range = block * size..<min(block * size + size, frames)
             let before = takesBackward[max(0, block - 1)]
@@ -218,11 +224,12 @@ extension BleedCanceller {
                             estimate[frame] += weights[frame] * (other[frame] - estimate[frame])
                         }
                     }
-                    output(
+                    goesOn = output(
                         UnsafeBufferPointer(rebasing: error[0..<range.count]),
                         UnsafeBufferPointer(rebasing: estimate[0..<range.count]))
                 }
             }
+            guard goesOn else { return }
         }
     }
 }

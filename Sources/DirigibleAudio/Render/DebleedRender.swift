@@ -16,8 +16,8 @@ struct DebleedOutputs {
     /// The run output that each clip file of the level reads: a mic take file with a pair that
     /// renders, or a declip level file of one. The render of the level reads its clip runs from it.
     let files: [FileID: DebleedOutput]
-    /// The clips whose runs meet no pair that renders. They keep their file (C22).
-    let skipped: [ClipID]
+    /// The clips that keep their file, with the reason (C22).
+    let skipped: [ClipID: DebleedSkip]
 }
 
 extension DebleedReference {
@@ -69,6 +69,55 @@ extension DebleedReference {
     }
 }
 
+/// The scratch bytes of the debleed levels of `plan` at their peak (decision 0087 D12), for the
+/// space check before the first write. Which pairs render is known only after the alignment, so
+/// each mic take file of the clips of a debleed entry counts. For each frame: the stitched
+/// reference (4 bytes), the output of each channel and the run output WAV (4 and 4 for each
+/// channel), e and y of two directions of the channel in work (16), and its stitched mic (4) when a
+/// clip of the entry is on a declip level, now or after a lower level of the plan. The alignment
+/// holds less: two resampled references and a fit for each pair, and the drift snapshots.
+func debleedScratchBytes(_ plan: ClipRenderPlan) -> Int64 {
+    let session = plan.lowered
+    var total: Int64 = 0
+    for (index, level) in plan.levels.enumerated() {
+        let below = Set(plan.levels[..<index].flatMap { $0.flatMap(\.clips) })
+        for entry in level where entry.request.treatment.debleed != nil {
+            var stitched: [FileID: Bool] = [:]
+            for clip in entry.clips {
+                // `renderLevels` sized the runs of the first level, which holds each clip of the plan.
+                let file = session.clip(clip)!.clip.file
+                let root = session.root(of: file).file
+                stitched[root] = stitched[root] == true || file != root || below.contains(clip)
+            }
+            for (root, mic) in stitched {
+                let file = session.files[root]!
+                total += Int64(file.length.count) * Int64(20 + 8 * file.layout.channelCount + (mic ? 4 : 0))
+            }
+        }
+    }
+    return total
+}
+
+/// The clips of `clips` that cover take file samples of an earlier clip in timeline order on
+/// another file of the same take file (decision 0087 D4 step 2): one stitched mic cannot hold
+/// both levels under the debleed level, so the later clip keeps its file.
+private func overlapping(_ clips: [ClipID], in session: Session) -> [ClipID] {
+    var kept: [(file: FileID, root: FileID, span: Range<Int>)] = []
+    var skipped: [ClipID] = []
+    let placed = clips.compactMap { session.clip($0)?.clip }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+    for clip in placed {
+        let root = session.root(of: clip.file)
+        let start = (clip.offset + root.offset).count
+        let span = start..<start + clip.length.count
+        if kept.contains(where: { $0.root == root.file && $0.file != clip.file && $0.span.overlaps(span) }) {
+            skipped.append(clip.id)
+        } else {
+            kept.append((clip.file, root.file, span))
+        }
+    }
+    return skipped
+}
+
 /// The analysis and the canceller of a debleed level on `clips` (decision 0087 choice 3): the
 /// alignment of every segment pair, then for each mic take file with a pair that renders and for
 /// each of its channels the two directions as the two iterations of `concurrentPerform`, each with
@@ -79,14 +128,17 @@ extension DebleedReference {
 /// each block. So a slow `isCancelled` in one direction does not stop the other, and a cancel stops
 /// both within one block. A value of `progress` can come after a larger one, as in `autoLevel`.
 /// The alignment gives the first part of `progress`, by its share of the passes over the frames.
-/// The scratch files go to `scratch`, which the caller removes.
+/// The scratch files go to `scratch`, which the caller removes. A clip that `overlapping` gives, or
+/// that meets no pair that renders, is in `skipped` with its reason.
 func debleedOutputs(
     _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) throws(ClipRenderError) -> DebleedOutputs {
     let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
+    let overlaps = overlapping(clips, in: session)
+    let candidates = clips.filter { !overlaps.contains($0) }
     let clipRuns: [ClipRun]
-    do throws(SessionError) { clipRuns = try session.clipRuns(of: clips) } catch { throw .session(error) }
+    do throws(SessionError) { clipRuns = try session.clipRuns(of: candidates) } catch { throw .session(error) }
     // The alignment counts four passes of each mic take file frame, and the run of each channel five.
     let work = Set(clipRuns.map { session.root(of: $0.file).file }).reduce((align: 0, runs: 0)) { work, mic in
         let file = session.files[mic]!
@@ -94,10 +146,11 @@ func debleedOutputs(
     }
     let share = Double(work.align) / Double(max(1, work.align + work.runs))
     let runs = try DebleedReference.stored(debleed, session, map: map).align(
-        session, map: map, clips: clips, package: package, scratch: scratch, progress: { progress(share * $0) },
-        isCancelled: isCancelled)
+        session, map: map, clips: candidates, package: package, scratch: scratch,
+        progress: { progress(share * $0) }, isCancelled: isCancelled)
     guard !isCancelled() else { throw .cancelled }
-    var (skipped, rendering, inputs) = ([ClipID](), [DebleedReference.Run](), [FileID: [ClipRun]]())
+    var skipped = Dictionary(overlaps.map { ($0, DebleedSkip.overlap) }) { $1 }
+    var (rendering, inputs) = ([DebleedReference.Run](), [FileID: [ClipRun]]())
     for clipRun in clipRuns {
         let root = session.root(of: clipRun.file)
         let run = runs.first { $0.mic == root.file }
@@ -110,7 +163,7 @@ func debleedOutputs(
                 return pair.span.overlaps(span)
             }
         }
-        skipped += clipRun.clips.filter { !kept.contains($0) }
+        for clip in clipRun.clips where !kept.contains(clip) { skipped[clip] = .noPair }
         guard let run, !kept.isEmpty else { continue }
         if inputs[run.mic] == nil { rendering.append(run) }
         inputs[run.mic, default: []].append(clipRun)

@@ -215,17 +215,24 @@ extension DebleedLevelTests {
         #expect(try Self.scratchFolders(package).isEmpty)
     }
 
+    /// The longest wait of a thread test for the second direction: the hang bound of the run
+    /// (`DIRIGIBLE_WAIT_LIMIT` seconds, else 600). While the pool threads are busy with other
+    /// tests, `concurrentPerform` starts its second iteration late, or runs it after the first.
+    static let hold = TimeInterval(
+        ProcessInfo.processInfo.environment["DIRIGIBLE_WAIT_LIMIT"].flatMap { Int($0) } ?? 600)
+
     /// C12: a cancel stops both directions within one block: after the first true of `isCancelled`,
     /// each direction makes at most one more block, so the caller closures run at most once more.
-    /// The first direction waits in its first check until the second one runs (60 s at most), and
-    /// the cancel comes after both ran: under the load of parallel tests the second iteration of
-    /// `concurrentPerform` can start late.
+    /// The first direction waits in its first check until the second one runs (`hold` at most), and
+    /// the cancel comes after both ran.
     @Test func cancelStopsBothDirectionsWithinOneBlock() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
-        // The calls of `isCancelled`, the threads that called it, its first true, and the calls of
-        // both closures after it.
+        // The calls of `isCancelled` in the directions, the threads that made them, its first true,
+        // and the calls of both closures after it.
         let state = OSAllocatedUnfairLock(
-            initialState: (calls: 0, threads: Set<UInt32>(), cancelled: false, checksAfter: 0, reportsAfter: 0))
+            initialState: (
+                calls: 0, threads: Set<UInt32>(), cancelled: false, checksAfter: 0, reportsAfter: 0
+            ))
         let before = try Self.contents(package)
 
         let result = Self.result(
@@ -233,15 +240,16 @@ extension DebleedLevelTests {
             progress: { _ in state.withLock { if $0.cancelled { $0.reportsAfter += 1 } } },
             isCancelled: {
                 let thread = pthread_mach_thread_np(pthread_self())
+                let starts = state.withLock { $0.calls } == 0 && Self.runState(package) == .directions
                 let (waits, cancelled) = state.withLock { state in
                     if state.cancelled { state.checksAfter += 1 }
+                    guard state.calls > 0 || starts else { return (false, false) }
                     state.calls += 1
                     state.threads.insert(thread)
                     if state.threads.count == 2, state.calls > 200 { state.cancelled = true }
-                    // Call 1 is the check after the alignment; call 2 is the first block of a direction.
-                    return (state.calls == 2, state.cancelled)
+                    return (state.calls == 1, state.cancelled)
                 }
-                let end = Date.now.addingTimeInterval(60)
+                let end = Date.now.addingTimeInterval(Self.hold)
                 while waits, state.withLock({ $0.threads.count }) < 2, Date.now < end { usleep(10_000) }
                 return cancelled
             })
@@ -255,8 +263,7 @@ extension DebleedLevelTests {
 
     /// Plan gate 2 item 6: while one direction waits in a slow `isCancelled`, the other direction
     /// keeps making blocks, because no caller closure runs under the lock. The wait ends after 100
-    /// checks of the other direction, or after 60 s: under the load of parallel tests the second
-    /// iteration of `concurrentPerform` can start late.
+    /// checks of the other direction, or after `hold`.
     @Test func slowCancelCheckKeepsOtherDirection() throws {
         let (fixture, package) = try Self.package([(Self.long.mic, Self.long.reference)])
         // The thread that waits, and the checks of the other threads while it waits.
@@ -264,16 +271,17 @@ extension DebleedLevelTests {
 
         let result = Self.result(fixture.session, in: package) {
             let thread = pthread_mach_thread_np(pthread_self())
+            let starts = state.withLock { $0.calls } == 0 && Self.runState(package) == .directions
             let waits = state.withLock { state in
-                state.calls += 1
                 if let waiting = state.waiting, waiting != thread { state.others += 1 }
-                // Call 1 is the check after the alignment; call 2 is the first block of a direction.
-                guard state.calls == 2 else { return false }
+                guard state.calls > 0 || starts else { return false }
+                state.calls += 1
+                guard state.calls == 1 else { return false }
                 state.waiting = thread
                 return true
             }
             if waits {
-                let end = Date.now.addingTimeInterval(60)
+                let end = Date.now.addingTimeInterval(Self.hold)
                 while state.withLock({ $0.others }) < 100, Date.now < end { usleep(10_000) }
                 state.withLock { $0.waiting = nil }
             }

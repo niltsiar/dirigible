@@ -78,30 +78,40 @@ extension DebleedReference {
 /// stop flag, and the results; each direction calls `progress` and `isCancelled` outside it before
 /// each block. So a slow `isCancelled` in one direction does not stop the other, and a cancel stops
 /// both within one block. A value of `progress` can come after a larger one, as in `autoLevel`.
+/// The alignment gives the first part of `progress`, by its share of the passes over the frames.
 /// The scratch files go to `scratch`, which the caller removes.
 func debleedOutputs(
     _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL,
     progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool
 ) throws(ClipRenderError) -> DebleedOutputs {
     let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
-    let runs = try DebleedReference.stored(debleed, session, map: map).align(
-        session, map: map, clips: clips, package: package, scratch: scratch)
-    guard !isCancelled() else { throw .cancelled }
     let clipRuns: [ClipRun]
     do throws(SessionError) { clipRuns = try session.clipRuns(of: clips) } catch { throw .session(error) }
+    // The alignment counts four passes of each mic take file frame, and the run of each channel five.
+    let work = Set(clipRuns.map { session.root(of: $0.file).file }).reduce((align: 0, runs: 0)) { work, mic in
+        let file = session.files[mic]!
+        return (work.align + 4 * file.length.count, work.runs + 5 * file.length.count * file.layout.channelCount)
+    }
+    let share = Double(work.align) / Double(max(1, work.align + work.runs))
+    let runs = try DebleedReference.stored(debleed, session, map: map).align(
+        session, map: map, clips: clips, package: package, scratch: scratch, progress: { progress(share * $0) },
+        isCancelled: isCancelled)
+    guard !isCancelled() else { throw .cancelled }
     var (skipped, rendering, inputs) = ([ClipID](), [DebleedReference.Run](), [FileID: [ClipRun]]())
     for clipRun in clipRuns {
         let root = session.root(of: clipRun.file)
-        let span = (clipRun.span.lowerBound + root.offset).count..<(clipRun.span.upperBound + root.offset).count
-        guard let run = runs.first(where: { $0.mic == root.file }),
-            run.pairs.contains(where: { pair in
+        let run = runs.first { $0.mic == root.file }
+        // A run can join a clip that meets a pair that renders and a clip that keeps its file (C22).
+        let kept = clipRun.clips.filter { id in
+            guard let run, let clip = session.clip(id)?.clip else { return false }
+            let span = (clip.offset + root.offset).count..<(clip.offset + clip.length + root.offset).count
+            return run.pairs.contains { pair in
                 guard case .renders = pair.outcome else { return false }
                 return pair.span.overlaps(span)
-            })
-        else {
-            skipped += clipRun.clips
-            continue
+            }
         }
+        skipped += clipRun.clips.filter { !kept.contains($0) }
+        guard let run, !kept.isEmpty else { continue }
         if inputs[run.mic] == nil { rendering.append(run) }
         inputs[run.mic, default: []].append(clipRun)
     }
@@ -125,7 +135,7 @@ func debleedOutputs(
             let results = try directions(
                 run, input: stitched?.path, channel: channel, frames: frames, of: session, in: package,
                 scratch: scratch, name: name, count: both ? 2 : 1, speech: speech, isCancelled: isCancelled
-            ) { done in progress(min(1, Double(start + done) / total)) }
+            ) { done in progress(share + (1 - share) * min(1, Double(start + done) / total)) }
             base += 4 * frames
             outputs.append(
                 try suppress(
@@ -139,7 +149,7 @@ func debleedOutputs(
             }
             if let stitched { unlink(stitched.path) }
             base += frames
-            progress(min(1, Double(base) / total))
+            progress(share + (1 - share) * min(1, Double(base) / total))
         }
         let url = scratch.appending(path: "run-\(index).wav")
         try writeRunOutput(outputs, frames: frames, sampleRate: session.sampleRate, to: url)

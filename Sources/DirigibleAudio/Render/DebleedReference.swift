@@ -16,6 +16,13 @@ public enum DebleedRefusal: Hashable, Sendable {
     /// A pair of the device reference `track` has a lag under 0: its path leads the mic, so it holds
     /// the host voice.
     case deviceLead(track: TrackID)
+    /// No segment pair of the request renders, and no pair has a lag with no drift fit: the mic holds
+    /// no bleed of the reference.
+    case noBleed
+    /// No segment pair of the request renders, and a pair has a lag but no drift fit (C17).
+    case noDriftFit
+    /// The mic or reference take file `file` is not whole.
+    case media(file: FileID, fault: MediaFault)
 }
 
 /// The reference of a debleed request on the session that the render reads (decision 0087 D3).

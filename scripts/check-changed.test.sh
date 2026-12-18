@@ -371,6 +371,9 @@ runs_case '(b) a Runs word' a.sh scripts/t1.test.sh
 runs_case '(c) a word of the second Runs line' c.py scripts/t1.test.sh
 runs_case '(d) the <name>.test.sh of a test with a Runs list' t1.sh scripts/t1.test.sh
 runs_case '(e) a Runs line after the first command adds no word' d.sh scripts/t3.test.sh
+# (f) A Runs word matches a whole path: t2 names a.sh, and scripts/sub/a.sh is no word of t1.
+printf '#!/bin/bash\necho "a.sh"\n' > "$tmp/k/scripts/t2.test.sh"
+runs_case '(f) a path with the basename of a Runs word' sub/a.sh scripts/t2.test.sh
 # (g) With no test outside a Runs list, each changed path still selects its tests.
 printf 'HOOK_TESTS = \\\n\tscripts/t1.test.sh \\\n\tscripts/t4.test.sh \\\n\tscripts/t5.test.sh\n' > "$tmp/k/Makefile"
 printf '#!/bin/bash\n# Runs: scripts/e.sh\nset -u\n' > "$tmp/k/scripts/t4.test.sh"

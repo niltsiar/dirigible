@@ -65,6 +65,9 @@ package struct ClipRenderOutcome: Sendable {
     package let clips: [RenderedClip]
     package let unchanged: [ClipID]
     package var repairs: [ClipID: ClipRepair] = [:]
+    /// The treatment of the request after the resolve of a debleed reference (decision 0087 D3).
+    /// `renderRequest` sets it.
+    package var treatment: Treatment?
 }
 
 /// Renders the clips of each group through the effects of its treatment into new WAVs in

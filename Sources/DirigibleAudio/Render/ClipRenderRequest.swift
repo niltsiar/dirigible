@@ -1,14 +1,20 @@
 import DirigibleCore
+import Foundation
 
 /// One effect of a render request, in the form that the user asks for (decision 0057). The
 /// measure phase of a render turns it into the stored `Effect`.
 public enum EffectRequest: Hashable, Sendable {
     /// An effect that needs no measure: the stored form as it is.
     case effect(Effect)
+    /// A debleed against the track `reference`, or with nil the one app track of the session, at a
+    /// Strength of `decibels` in `Debleed.strengths` (decision 0087 D3). `renderRequest` resolves
+    /// it under the package lock into `.effect(.debleed(_:))`, and needs one or more clips for it.
+    case debleed(reference: TrackID?, decibels: Int)
 
     public var kind: Effect.Kind {
         switch self {
         case .effect(let effect): effect.kind
+        case .debleed: .debleed
         }
     }
 }
@@ -29,8 +35,20 @@ public struct ClipRenderRequest: Hashable, Sendable {
         removed = removing.subtracting(treatment.effects.map(\.kind))
     }
 
+    /// The request of `effects` in chain order, or nil for no effect, two effects of one kind, or a
+    /// debleed with another kind (decision 0087 D2).
+    public init?(_ effects: [EffectRequest]) {
+        let kinds = Set(effects.map(\.kind))
+        guard !effects.isEmpty, kinds.count == effects.count, !kinds.contains(.debleed) || kinds.count == 1 else {
+            return nil
+        }
+        self.init(sorted: effects.sorted { $0.kind.rawValue < $1.kind.rawValue }, removed: [])
+    }
+
     /// No check: each caller gives effects of distinct kinds in chain order.
-    private init(sorted effects: [EffectRequest]) { (self.effects, removed) = (effects, []) }
+    private init(sorted effects: [EffectRequest], removed: Set<Effect.Kind> = []) {
+        (self.effects, self.removed) = (effects, removed)
+    }
 
     /// The kinds of the effects.
     var kinds: Set<Effect.Kind> { Set(effects.map(\.kind)) }
@@ -38,11 +56,11 @@ public struct ClipRenderRequest: Hashable, Sendable {
     /// The kinds that a render of this request sets or removes.
     var touched: Set<Effect.Kind> { kinds.union(removed) }
 
-    /// The stored level `stored` in a render of this request that puts the effects of `kinds` there:
-    /// each stored effect of a kind that this request does not set or remove, and each effect of
-    /// `kinds`. Nil when no effect is left: the level goes.
-    func level(_ stored: Treatment, taking kinds: Set<Effect.Kind>) -> ClipRenderRequest? {
-        let kept = stored.effects.filter { !touched.contains($0.kind) }.map(EffectRequest.effect)
+    /// The stored level of the effects `stored` in a render of this request that puts the effects of
+    /// `kinds` there: each stored effect of a kind that this request does not set or remove, and each
+    /// effect of `kinds`. Nil when no effect is left: the level goes.
+    func level(_ stored: [Effect], taking kinds: Set<Effect.Kind>) -> ClipRenderRequest? {
+        let kept = stored.filter { !touched.contains($0.kind) }.map(EffectRequest.effect)
         let all = (kept + effects.filter { kinds.contains($0.kind) }).sorted { $0.kind.rawValue < $1.kind.rawValue }
         return all.isEmpty ? nil : ClipRenderRequest(sorted: all)
     }
@@ -53,12 +71,34 @@ public struct ClipRenderRequest: Hashable, Sendable {
         return kept.isEmpty ? nil : ClipRenderRequest(sorted: kept)
     }
 
-    /// The stored form, as the measure phase gives it.
+    /// This request with its debleed resolved on `session` (decision 0087 D3): the reference track
+    /// and the reference take files that `DebleedReference.resolve` gives for `clips`, with the take
+    /// map from the anchors of `package`. Call it under the package lock, so the session, the
+    /// anchors, and the render read one state.
+    func resolved(_ clips: [ClipID], in session: Session, package: URL) throws(ClipRenderError) -> ClipRenderRequest {
+        var resolved: [EffectRequest] = []
+        for request in effects {
+            guard case .debleed(let named, let decibels) = request else {
+                resolved.append(request)
+                continue
+            }
+            let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
+            let reference = try DebleedReference.resolve(session, map: map, clips: clips, track: named)
+            guard
+                let debleed = Debleed(reference: reference.track, decibels: decibels, files: reference.files.map(\.id))
+            else { preconditionFailure("a debleed request needs clips and a Strength in Debleed.strengths") }
+            resolved.append(.effect(.debleed(debleed)))
+        }
+        return ClipRenderRequest(sorted: resolved, removed: removed)
+    }
+
+    /// The stored form, as the measure phase gives it. Only a resolved request has one.
     var treatment: Treatment {
         Treatment(
             effects.map { request in
                 switch request {
                 case .effect(let effect): effect
+                case .debleed: preconditionFailure("an unresolved debleed request has no stored form")
                 }
             })!
     }

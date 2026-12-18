@@ -51,6 +51,22 @@ struct ReduceBleedSelectionTests {
         }
     }
 
+    /// C15: a clip on an app track or a music track is no clip of the sheet: a selection that holds one
+    /// of those and a mic clip gives the mic clip only, and one that holds only those gives no sheet.
+    /// Fail: a sheet on an app clip.
+    @Test func appAndMusicClipsAreLeftOut() throws {
+        var music = session
+        try music.setRole(.music, tracks: ["room"])
+        func clips(_ selection: Selection) -> [ClipID]? {
+            ReduceBleedDraft(selection: selection, in: music)?.clips
+        }
+        #expect(clips(set("c1", "c4")) == ["c1"], "an app clip")
+        #expect(clips(set("c1", "c3")) == ["c1"], "a music clip")
+        #expect(clips(.range(Marks(inPoint: 0, outPoint: 3_000))) == ["c1", "c2"], "a range over all tracks")
+        #expect(clips(set("c4")) == nil && clips(set("c3")) == nil && clips(set("c3", "c4")) == nil)
+        #expect(clips(.range(Marks(tracks: ["call"]))) == nil)
+    }
+
     /// C20: no selection and a range with no clip give no sheet. Fail: a sheet with no clip.
     @Test func noClipGivesNoSheet() {
         #expect(sheet(.none) == nil)

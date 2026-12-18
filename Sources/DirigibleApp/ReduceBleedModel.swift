@@ -44,12 +44,19 @@ struct ReduceBleedDraft: Equatable {
     }
 
     /// The draft of the clips of `selection` by the rule of Auto Level (decision 0031): a range takes each
-    /// whole clip that it touches. Nil with no clip.
+    /// whole clip that it touches. A clip on an app track or a music track is left out. Nil with no clip.
     init?(selection: Selection, in session: Session) {
         guard let selected = selection.clipsToLevel(in: session) else { return nil }
-        let clips = session.tracks.flatMap { $0.clips.map(\.id) }.filter(selected.contains)
+        let clips = session.tracks.filter(Self.takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
         guard !clips.isEmpty else { return nil }
         self.init(clips: clips, in: session)
+    }
+
+    /// True for a track that can hold a room recording: not an app track, which records no room, and
+    /// not a music track.
+    private static func takesClips(of track: Track) -> Bool {
+        if case .app = track.route { return false }
+        return track.role != .music
     }
 
     /// A choice in the popup. A refusal of the old reference does not hold for the new one.

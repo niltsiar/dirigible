@@ -74,6 +74,7 @@ enum L10n: String, CaseIterable {
     case menuToolsSplitStereo = "menu.tools.split.stereo"
     case menuToolsReduceNoise = "menu.tools.reduce.noise"
     case menuToolsRepairSound = "menu.tools.repair.sound"
+    case menuToolsReduceBleed = "menu.tools.reduce.bleed"
     case menuToolsRestoreOriginal = "menu.tools.restore.original"
     case menuTransport = "menu.transport"
     case menuTransportPlay = "menu.transport.play"

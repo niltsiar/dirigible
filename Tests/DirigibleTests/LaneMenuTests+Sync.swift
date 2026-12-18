@@ -18,7 +18,9 @@ extension LaneMenuTests {
                 split: false, canEdit: true, canRipple: true, closeGaps: false, sync: sync
             ).map { $0.map(\.command) }
         }
-        let tools: [TimelineCommand] = [.delete, .reduceNoise, .repairSound, .levelOverTime, .restoreOriginal]
+        let tools: [TimelineCommand] = [
+            .delete, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .restoreOriginal,
+        ]
         let edits: [TimelineCommand] = [.cut, .copy, .paste, .duplicate]
         #expect(commands(true) == [edits, tools + [.syncClip, .fade], [.addMarker, .addChapter]])
         #expect(commands(false) == [edits, tools + [.fade], [.addMarker, .addChapter]])

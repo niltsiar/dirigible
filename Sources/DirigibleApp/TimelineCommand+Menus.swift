@@ -142,7 +142,7 @@ extension TimelineCommand {
     /// The title of a menu item with no key; the lane menu reads it as it reads `menuItems`.
     static let keylessTitles: [TimelineCommand: L10n] = [
         .removeLevelOverTime: .menuToolsRemoveLevelOverTime, .reduceNoise: .menuToolsReduceNoise,
-        .repairSound: .menuToolsRepairSound, .transcribe: .menuToolsTranscribe,
+        .repairSound: .menuToolsRepairSound, .reduceBleed: .menuToolsReduceBleed, .transcribe: .menuToolsTranscribe,
         .closeGaps: .menuEditCloseGaps, .useAsVoiceReference: .menuTrackMatchReference,
     ]
 

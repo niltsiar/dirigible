@@ -1999,7 +1999,7 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     block "matches '$pattern'"
   fi
 done
-# NEW-AGT-signbypass/hook: no form may turn off commit or tag signing. The rule reads $joined, which
+# No form may turn off commit or tag signing. The rule reads $joined, which
 # keeps the git -c words that join_text drops, and blocks quoted data too, as the --no-verify row does.
 # git reads false, no, off, an integer 0 (00, -0, 0x0, 0k), and an empty -c value as false, and takes
 # each prefix of --no-gpg-sign from --no-g on.

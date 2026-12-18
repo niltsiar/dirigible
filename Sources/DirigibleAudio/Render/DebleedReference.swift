@@ -19,7 +19,7 @@ public enum DebleedRefusal: Hashable, Sendable {
     /// No segment pair of the request renders, and no pair has a lag with no drift fit: the mic holds
     /// no bleed of the reference.
     case noBleed
-    /// No segment pair of the request renders, and a pair has a lag but no drift fit (C17).
+    /// No segment pair of the request renders, and a pair has a lag but no drift fit.
     case noDriftFit
     /// The mic or reference take file `file` is not whole.
     case media(file: FileID, fault: MediaFault)
@@ -101,7 +101,7 @@ struct DebleedReference: Hashable, Sendable {
         return app
     }
 
-    /// The device rule (C23): a pair lag under 0 on any pair refuses the whole request.
+    /// The device rule: a pair lag under 0 on any pair refuses the whole request.
     func check(_ lags: [BleedLag.Outcome]) throws(ClipRenderError) {
         for case .deviceLead(_) in lags { throw .debleed(.deviceLead(track: track)) }
     }

@@ -65,7 +65,7 @@ package struct DebleedAnalysis: Sendable {
     let key: DebleedKey
     let folder: URL
     let runs: [Run]
-    /// The clips that keep their file, with the reason (C22).
+    /// The clips that keep their file, with the reason.
     let skipped: [ClipID: DebleedSkip]
 
     func remove() { try? FileManager.default.removeItem(at: folder) }

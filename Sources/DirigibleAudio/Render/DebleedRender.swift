@@ -22,7 +22,7 @@ extension DebleedReference {
         return DebleedReference(track: debleed.reference, files: files)
     }
 
-    /// The canceller input of channel `channel` of the mic take file `mic` (plan gate 2 item 1): the
+    /// The canceller input of channel `channel` of the mic take file `mic`: the
     /// take file, with the span of each run of `runs` on a rendered file of `mic` read from that file.
     /// Under a debleed level that file is a declip level (decision 0064 D6). Then the span of each clip
     /// of `runs` comes from the file of its run, because the handles of a run can cover a clip of
@@ -173,7 +173,7 @@ func debleedAnalysis(
     for clipRun in clipRuns {
         let root = session.root(of: clipRun.file)
         let run = runs.first { $0.mic == root.file }
-        // A run can join a clip that meets a pair that renders and a clip that keeps its file (C22).
+        // A run can join a clip that meets a pair that renders and a clip that keeps its file.
         let kept = clipRun.clips.filter { id in
             guard let run, let clip = session.clip(id)?.clip else { return false }
             let span = (clip.offset + root.offset).count..<(clip.offset + clip.length + root.offset).count

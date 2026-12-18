@@ -14,7 +14,7 @@ extension DebleedReference {
             /// The reference has no speech in the pair.
             case noSpeech
             case noLag
-            /// The pair has a lag, and the drift passes find no fit (C17).
+            /// The pair has a lag, and the drift passes find no fit.
             case noDriftFit
         }
 
@@ -41,7 +41,7 @@ extension DebleedReference {
     }
 
     /// The segment pairs of the mic take files of `clips` against the reference take files, aligned
-    /// before any canceller pass (plan gate 2 item 7): the media check of each file, the speech
+    /// before any canceller pass: the media check of each file, the speech
     /// check and the lag of every pair, the device rule over all lags, then the drift passes of each
     /// pair with a lag. The scratch files go to `scratch`. `progress` gets the part done, which
     /// counts a lag read and three drift passes for each pair frame; `isCancelled` is read before

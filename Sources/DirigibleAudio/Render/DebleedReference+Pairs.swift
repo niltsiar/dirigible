@@ -80,6 +80,7 @@ extension DebleedReference {
             stopped = isCancelled()
             return !stopped
         }
+        var anchors = [Int](repeating: 0, count: found.count)
         for index in found.indices {
             let (micFile, pair) = (reads[found[index].mic]!, found[index])
             let cells = try Self.mapped(of: micFile) { () throws(POSIXError) in
@@ -93,6 +94,10 @@ extension DebleedReference {
             found[index].lag =
                 cells.allSatisfy { $0 == .noSpeech }
                 ? nil : BleedLag.pairLag(cells, sampleRate: session.sampleRate, kind: pair.reference.kind)
+            if case .lag(let lag)? = found[index].lag {
+                anchors[index] = BleedLag.anchor(
+                    of: lag, in: cells, frames: pair.span.count, sampleRate: session.sampleRate)
+            }
             done += pair.span.count
         }
         try check(found.compactMap(\.lag))
@@ -102,7 +107,7 @@ extension DebleedReference {
             var pairs: [Pair] = []
             var sources: [Int: any BleedBlockSource] = [:]
             var resampled: [BleedScratchFile] = []
-            for pair in found where pair.mic == mic.id {
+            for (index, pair) in found.enumerated() where pair.mic == mic.id {
                 let outcome: Pair.Outcome
                 switch pair.lag {
                 case nil: outcome = .noSpeech
@@ -114,7 +119,8 @@ extension DebleedReference {
                     let micSpan = BleedTakeSpan(
                         file: reads[mic.id]!, start: pair.span.lowerBound, frames: pair.span.count)
                     let fit = try Self.drift(
-                        mic: micSpan, reference: aligned, sampleRate: session.sampleRate, scratch: scratch
+                        mic: micSpan, reference: aligned, anchor: anchors[index], sampleRate: session.sampleRate,
+                        scratch: scratch
                     ) { pass, frames in step(pass * pair.span.count + frames) }
                     if let fit {
                         outcome = .renders(lag: lag, drift: fit.drift)
@@ -175,10 +181,12 @@ extension DebleedReference {
     }
 
     /// The drift loop of a pair (R4) on its aligned reference: the fit, and the reference resampled
-    /// at it (nil for a fit of 0). Nil for a drift finding. `step` gets the pass and its frames done
-    /// before each block, and a false cancels the loop.
+    /// at it (nil for a fit of 0). Nil for a drift finding. The resample keeps the reference at
+    /// `anchor`, the pair frame where the aligned lag holds, so the lag stays in the filter span
+    /// over the whole pair. `step` gets the pass and its frames done before each block, and a
+    /// false cancels the loop.
     private static func drift(
-        mic: BleedTakeSpan, reference: BleedTakeSpan, sampleRate: Int, scratch: URL,
+        mic: BleedTakeSpan, reference: BleedTakeSpan, anchor: Int, sampleRate: Int, scratch: URL,
         step: (_ pass: Int, _ frames: Int) -> Bool
     ) throws(ClipRenderError) -> (drift: Double, file: BleedScratchFile?)? {
         let parameters = BleedCanceller.Parameters(sampleRate: sampleRate)
@@ -197,9 +205,14 @@ extension DebleedReference {
                     measured = try BleedDrift.measure(
                         mic: mic, reference: reference, parameters: parameters, scratch: scratch, step: check)
                 } else {
+                    // Output frame k reads the reference at anchor + (k - anchor)(1 - fit). The read
+                    // goes past the pair end, so a lag that shrinks leaves no silence at the end.
+                    let source = BleedTakeSpan(
+                        file: reference.file, start: reference.start + Int((Double(anchor) * fit).rounded()),
+                        frames: reference.frames + Int((Double(reference.frames) * max(0, -fit)).rounded(.up)) + 1)
                     // The resample reports the start of its pass, so the progress does not go back.
                     let file = try BleedDrift.resample(
-                        reference, sampleRate: sampleRate, drift: fit, scratch: scratch, step: { _ in check(0) })
+                        source, sampleRate: sampleRate, drift: fit, scratch: scratch, step: { _ in check(0) })
                     resampled[fit] = file
                     if !stopped {
                         measured = try BleedDrift.measure(

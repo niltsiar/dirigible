@@ -78,17 +78,27 @@ enum BleedLag {
         step: (_ frames: Int) -> Bool = { _ in true }
     ) throws(POSIXError) -> [Cell] {
         precondition(mic.frames == reference.frames, "the reference spans the pair")
-        let frames = mic.frames
-        var starts = Array(stride(from: 0, to: frames, by: 60 * sampleRate))
-        if starts.count > 1 && frames - starts[starts.count - 1] < 30 * sampleRate { starts.removeLast() }
         var result: [Cell] = []
-        for (index, start) in starts.enumerated() {
-            guard step(start) else { break }
-            let end = index + 1 < starts.count ? starts[index + 1] : frames
-            result.append(
-                try search(start..<end, mic: mic, reference: reference, sampleRate: sampleRate, kind: kind))
+        for range in cellRanges(frames: mic.frames, sampleRate: sampleRate) {
+            guard step(range.lowerBound) else { break }
+            result.append(try search(range, mic: mic, reference: reference, sampleRate: sampleRate, kind: kind))
         }
         return result
+    }
+
+    /// The frames of each cell of a pair of `frames`, as `cells` cuts them.
+    static func cellRanges(frames: Int, sampleRate: Int) -> [Range<Int>] {
+        var starts = Array(stride(from: 0, to: frames, by: 60 * sampleRate))
+        if starts.count > 1 && frames - starts[starts.count - 1] < 30 * sampleRate { starts.removeLast() }
+        return starts.indices.map { starts[$0]..<($0 + 1 < starts.count ? starts[$0 + 1] : frames) }
+    }
+
+    /// The frame where the pair lag `lag` of `cells` holds: the middle of the first cell that matched
+    /// at it. With drift, the lag of each cell is the lag near its middle.
+    static func anchor(of lag: Frames, in cells: [Cell], frames: Int, sampleRate: Int) -> Int {
+        let index = cells.firstIndex { if case .match(lag, _) = $0 { true } else { false } }!
+        let range = cellRanges(frames: frames, sampleRate: sampleRate)[index]
+        return (range.lowerBound + range.upperBound) / 2
     }
 
     /// One cell. The excerpt is the mic in the 50 ms windows of the reference over -40 dBFS, widened

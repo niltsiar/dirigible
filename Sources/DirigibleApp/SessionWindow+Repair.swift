@@ -64,12 +64,13 @@ extension SessionWindow {
     /// Repair of the sheet: closes it and renders the clips with the checked repairs, with the values
     /// kept for the next open. At the end, VoiceOver hears the count, and a banner names the level drop
     /// of a de-clip or says that no clipped peak was found. Another error shows the alert, also the
-    /// busy refusal of a studio that started another job while the sheet was open.
+    /// busy refusal of a studio that started another job while the sheet was open. The render removes
+    /// the bleed analysis of a Preview before its space check, so the sheet closes with no close of it.
     func applyRepair(_ draft: RepairDraft) {
         guard importJob == nil, case .open(let studio) = phase, let request = draft.request,
             !draft.clips.isEmpty
         else { return }
-        cancelRepair()
+        repairDraft = nil
         draft.remember(in: app?.defaults)
         render(draft.clips, request: request, studio: studio, canceled: .repairCanceled) {
             [weak self] report, revision in
@@ -82,5 +83,6 @@ extension SessionWindow {
                 repairReport = RepairReportShown(result: result, revision: revision, press: denoisePresses)
             }
         }
+        studio.stopEffectPreview()
     }
 }

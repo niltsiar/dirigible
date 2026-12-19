@@ -63,11 +63,12 @@ extension DebleedReference {
         var found: [(mic: FileID, reference: TakeFile, span: Range<Int>, start: Int, lag: BleedLag.Outcome?)] = []
         for mic in mics {
             for reference in files where reference.origin.take == mic.origin.take {
-                let take =
-                    max(
-                        mic.origin.frame, reference.origin.frame)..<min(
-                        mic.origin.frame + reads[mic.id]!.length, reference.origin.frame + reads[reference.id]!.length)
-                guard !take.isEmpty else { continue }
+                let first = max(mic.origin.frame, reference.origin.frame)
+                let end = min(
+                    mic.origin.frame + reads[mic.id]!.length, reference.origin.frame + reads[reference.id]!.length)
+                // Two take files of one take with a device change between them can have no common frame.
+                guard first < end else { continue }
+                let take = first..<end
                 let span = take.lowerBound - mic.origin.frame..<take.upperBound - mic.origin.frame
                 found.append((mic.id, reference, span, take.lowerBound - reference.origin.frame, nil))
             }

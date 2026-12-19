@@ -112,17 +112,42 @@ extension DebleedLevelTests {
         #expect(try Self.contents(package) == before)
     }
 
-    /// C22: a clip whose take has no bleed keeps its take file and counts as skipped; the clip of the
-    /// take with bleed gets its debleed level. C13: Restore Original gives the mic clip its take file.
+    /// C22, code gate 1 item 21: the clips of the take with no bleed keep their clips and count once,
+    /// as skipped: one on the take file, one on a stored debleed level of another Strength, and one
+    /// on a stored rumble level, which the plan lowers under a new debleed level. The clip of the
+    /// take with bleed gets its debleed level. Fail: the stored debleed level is gone, and the rumble
+    /// level renders again and counts as rendered too.
     @Test func noLagClipKeepsItsFile() throws {
-        let (fixture, package) = try Self.package([
+        let made = try Self.package([
             (Self.bleed.mic, Self.bleed.reference), (Self.bleed.host, Self.bleed.reference),
         ])
+        var session = made.fixture.session
+        let take = try #require(session.clip("take2-1-1")?.clip)
+        let third = Frames(Self.bleed.host.count / 3)
+        let stored = try #require(Debleed(reference: "call", decibels: 14, files: ["take1-2-1", "take2-2-1"]))
+        for (id, treatment) in [("take2 RB", Treatment(.debleed(stored))), ("take2 RU", Treatment(.rumble(.standard)))]
+            as [(FileID, Treatment)]
+        {
+            let origin = RenderOrigin(source: "take2-1-1", offset: 0, treatment: treatment, addedGain: .zero)
+            try session.addFile(
+                AudioFile(id: id, path: "\(id.rawValue).wav", layout: .mono, length: take.length, origin: origin))
+        }
+        try session.removeClips(["take2-1-1"])
+        let (two, rest) = (third + third, take.length - third - third)
+        try session.place(
+            Clip(id: "take2-1-1", file: "take2-1-1", start: take.start, offset: 0, length: third), on: "mic")
+        try session.place(
+            Clip(id: "b", file: "take2 RB", start: take.start + third, offset: third, length: third), on: "mic")
+        try session.place(
+            Clip(id: "c", file: "take2 RU", start: take.start + two, offset: two, length: rest), on: "mic")
 
-        let outcome = try Self.render(["take1-1-1", "take2-1-1"], of: fixture.session, in: package)
+        let outcome = try Self.render(["take1-1-1", "take2-1-1", "b", "c"], of: session, in: made.package)
 
-        #expect(outcome.skipped == ["take2-1-1": .noPair])
-        #expect(outcome.session.clip("take2-1-1")?.clip.file == "take2-1-1")
+        #expect(outcome.skipped == ["take2-1-1": .noPair, "b": .noPair, "c": .noPair])
+        for clip in ["take2-1-1", "b", "c"] as [ClipID] {
+            #expect(outcome.session.clip(clip)?.clip == session.clip(clip)?.clip, "\(clip)")
+        }
+        #expect(outcome.clips.map(\.clip) == ["take1-1-1"] && outcome.made.count == 1)
         let rendered = try #require(outcome.session.clip("take1-1-1")?.clip.file)
         #expect(outcome.session.files[rendered]?.origin?.treatment.debleed?.files == ["take1-2-1", "take2-2-1"])
     }

@@ -11,8 +11,8 @@ extension ClipCommand {
             abstract: "Reduce the bleed of a call in mic clips and write one line for each clip.",
             discussion: """
                 The mic of a recording can hear the speakers, so the voice of the call is in the mic track. \
-                The command takes the call from the reference track, finds its lag, and cancels it from the \
-                mic. For each run of clips of one file, it makes a new 24-bit WAV in Clips/, with a 10 s \
+                The command takes the call from the reference track, finds its lag, and subtracts it from the \
+                mic. \(ClipRenderWork.callStays) For each run of clips of one file, it makes a new 24-bit WAV in Clips/, with a 10 s \
                 handle on each side, and moves the clips onto it. The source file stays. The clips must be on \
                 one track, and they must come from a take that recorded the reference at the same time. A \
                 line has the clip and its new file, with a tab between them. The last line gives the counts \
@@ -23,8 +23,8 @@ extension ClipCommand {
 
                 --reference is the track that holds the call. With no --reference, it is the one app track \
                 of the take. A device track as the reference prints this line on stderr: "\(ClipRenderWork.deviceCaption)" \
-                --strength is the largest cut of the bleed in dB, a whole number from 0 to 20; the default is \
-                10. A high value can cut your voice when both people talk.
+                --strength is a whole number from 0 to 20; the default is 10. \(ClipRenderWork.strengthMeaning) \
+                A high value can cut your voice when both people talk.
 
                 Exit 64 when --strength is outside its range. Exit 1 when a clip is unknown or has no take \
                 time, the clips are on two or more tracks, the reference is missing, is the track of a clip, \
@@ -42,7 +42,9 @@ extension ClipCommand {
         var reference: String?
         @Option(
             parsing: .unconditional,
-            help: ArgumentHelp("The largest cut of the bleed in dB, 0 to 20. The default is 10.", valueName: "db"))
+            help: ArgumentHelp(
+                "The largest extra cut of the call in dB after the subtraction, 0 to 20. The default is 10.",
+                valueName: "db"))
         var strength: String?
 
         func validate() throws {

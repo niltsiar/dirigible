@@ -9,6 +9,14 @@ extension ClipRenderWork {
     /// The form of a Strength for the command and the tool.
     package static let strengthExpected = integerForm(Debleed.strengths)
 
+    /// What the render does to the call, for the command help and the tool description (decision 0087 D6).
+    package static let callStays = "The render lowers the call and does not remove it: some of the call stays."
+
+    /// What the Strength sets, for the command help and the tool parameter (decision 0087 D6).
+    package static let strengthMeaning =
+        "The strength is the largest extra cut of the call in dB after the subtraction; at 0, only the "
+        + "subtraction runs."
+
     /// The caption of a device reference: its track can hold the voice of the host. The command prints
     /// it on stderr, the tool puts it in its result, and the sheet shows it.
     package static let deviceCaption =

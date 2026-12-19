@@ -75,15 +75,16 @@ extension SessionWindow {
         return true
     }
 
-    /// The banner of a run that changed clips names its counts, and one that changed none says "Nothing
-    /// to change.". A banner of a run that skipped a clip is a warning.
+    /// The banner of a run that changed or skipped clips names its counts, also with 0 reduced clips,
+    /// and one that changed and skipped none says "Nothing to change.". A banner of a run that
+    /// skipped a clip is a warning.
     func showDebleedReport(_ report: ClipRenderReport, revision: Int) {
-        guard !report.clips.isEmpty || !report.unchanged.isEmpty else { return }
+        guard !report.clips.isEmpty || !report.unchanged.isEmpty || !report.skipped.isEmpty else { return }
         let skipped = report.skipped.values
         let (noGuest, overlap) = (skipped.count { $0 == .noPair }, skipped.count { $0 == .overlap })
         denoisePresses += 1
         debleedReport = DebleedReportShown(
-            text: report.clips.isEmpty
+            text: report.clips.isEmpty && skipped.isEmpty
                 ? L10n.denoiseUnchanged.text
                 : L10n.debleedResult(reduced: report.clips.count, noGuest: noGuest, overlap: overlap),
             warns: noGuest + overlap > 0, revision: revision, press: denoisePresses)

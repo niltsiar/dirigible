@@ -260,6 +260,20 @@ struct DebleedCommandTests {
         #expect(DebleedResult(skipped: skipped, device: false).summary(reduced: reduced) == text)
     }
 
+    /// C19, code gate 1 item 6: a render that kept each clip as it was gives the counts line with 0
+    /// reduced clips, for the command and the tool (one `lines`). Near input: a render that moved and
+    /// skipped no clip gives "Nothing to change.".
+    @Test func linesOfARunThatSkipsEachClip() {
+        let skipped = DebleedResult(skipped: ["a": .noPair, "b": .overlap], device: false)
+
+        #expect(
+            ClipRenderWork.lines([], debleed: skipped) == [
+                "Reduced bleed in 0 clips. 1 clip had no guest speech. "
+                    + "1 clip overlaps another clip with a different repair."
+            ])
+        #expect(ClipRenderWork.lines([], debleed: DebleedResult(skipped: [:], device: false)) == ["Nothing to change."])
+    }
+
     /// The help and the tool name the caption of a device reference (C14), and the stop text of a long
     /// call names the bleed reduction.
     @Test func helpAndToolNameTheDeviceReference() async throws {

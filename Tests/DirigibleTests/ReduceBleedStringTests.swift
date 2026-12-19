@@ -41,9 +41,10 @@ struct ReduceBleedStringTests {
         }
     }
 
-    /// C19 and C20: the result names the clips that it reduced and the clips that it skipped, each count
-    /// only when it is more than 0, with "1 clip" for one. Fail: a count of 0, a plural of 1, and
-    /// a second count on a render that skipped no clip.
+    /// C19 and C20: the result names the clips that it reduced, also 0 (code gate 1 item 6), and the
+    /// clips that it skipped, each skipped count only when it is more than 0, with "1 clip" for one.
+    /// Fail: a skipped count of 0, a plural of 1, a second count on a render that skipped no clip, and
+    /// no reduced count on a render that skipped each clip.
     @Test func resultCountsSkippedClips() throws {
         let table = try stringsTable("en")
         func result(_ reduced: Int, _ noGuest: Int, _ overlap: Int) -> String {
@@ -54,6 +55,8 @@ struct ReduceBleedStringTests {
         #expect(result(1, 0, 0) == "Reduced bleed in 1 clip.")
         #expect(result(3, 2, 0) == "Reduced bleed in 3 clips. 2 clips had no guest speech.")
         #expect(result(2, 0, 1) == "Reduced bleed in 2 clips. 1 clip overlaps another clip with a different repair.")
+        #expect(result(0, 2, 0) == "Reduced bleed in 0 clips. 2 clips had no guest speech.")
+        #expect(result(0, 0, 1) == "Reduced bleed in 0 clips. 1 clip overlaps another clip with a different repair.")
         #expect(
             result(1, 1, 2)
                 == "Reduced bleed in 1 clip. 1 clip had no guest speech. 2 clips overlap another clip with a different repair."

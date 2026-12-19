@@ -52,6 +52,18 @@ import Testing
         await model.close()
     }
 
+    /// C19, code gate 1 item 6: a run that kept each clip as it was shows a warning with the count of 0
+    /// reduced clips and the count of each reason. Fail: no banner.
+    @Test func aRunThatSkipsEachClipNamesTheCounts() async throws {
+        let (model, studio) = try await open()
+        model.showDebleedReport(
+            report(rendered: [], skipped: ["c1": .noPair, "c2": .overlap]), revision: studio.sessionRevision)
+        let shown = try #require(banner(model, studio))
+        #expect(shown.text == L10n.debleedResult(reduced: 0, noGuest: 1, overlap: 1) && shown.kind == .warning)
+        #expect(shown.text.contains(L10n.debleedNoGuestOne.text) && shown.text.contains(L10n.debleedOverlapOne.text))
+        await model.close()
+    }
+
     /// C19: a run that needed no change says so, and a banner shows only at the session revision of its
     /// run. Fail: a banner after a later edit.
     @Test func theBannerSaysNothingToChangeAndLeavesWithTheNextEdit() async throws {

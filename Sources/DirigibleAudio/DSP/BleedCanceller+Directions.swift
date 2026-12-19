@@ -75,11 +75,12 @@ extension BleedCanceller {
 
     /// Both directions and the block choice. Pass 1 and pass 2 also run on the reversed pair: the
     /// reversed mic is delayed by the filter span, so the backward filter models the same causal
-    /// lags. Each direction writes its output and its estimate to its scratch. For each block, the
-    /// output takes the direction with less error energy, summed over the blocks of a 1 s window
-    /// that are outside the hold of a block that both directions mark; a window with no such block
-    /// takes the forward output. A switch fades over one block, centered on the block edge. The
-    /// estimate takes the same choice and fade.
+    /// lags, and each reversed block takes the speech flag of the mic block that it reads (the
+    /// reference read is one span earlier). Each direction writes its output and its estimate to
+    /// its scratch. For each block, the output takes the direction with less error energy, summed
+    /// over the blocks of a 1 s window that are outside the hold of a block that both directions
+    /// mark; a window with no such block takes the forward output. A switch fades over one block,
+    /// centered on the block edge. The estimate takes the same choice and fade.
     static func bothDirections(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
         forward: inout some BleedScratch, backward: inout some BleedScratch,
@@ -124,7 +125,7 @@ extension BleedCanceller {
         let marks = run(
             mic: BleedReversedSource(base: mic, lead: lead, end: end, frames: end + lead),
             reference: BleedReversedSource(base: reference, lead: 0, end: end, frames: end + lead),
-            parameters: parameters, speech: speech.reversed() + repeatElement(false, count: partitions), step: step
+            parameters: parameters, speech: repeatElement(false, count: partitions) + speech.reversed(), step: step
         ) { error, estimate in
             defer { block -= 1 }
             guard block < blocks else { return }

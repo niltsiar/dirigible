@@ -6,7 +6,8 @@ import Testing
 /// Both directions of the bleed canceller and the block choice (decision 0087 D5) on `BleedFixture`:
 /// the C1, C2, and C6 bars of the run.
 extension DebleedQualityTests {
-    static let linearBoth = directions(mic: linear.mic, reference: linear.reference).output
+    static let linearRun = directions(mic: linear.mic, reference: linear.reference)
+    static let linearBoth = linearRun.output
 
     /// The output and the estimate of `cancel`, and the scratch of each direction. Each scratch
     /// starts with the mic as its output and 0 as its estimate, so a direction that writes nothing
@@ -44,6 +45,26 @@ extension DebleedQualityTests {
         let fixture = BleedFixture(change: change)
         let changeSpan = fixture.erle(Self.twoPass(fixture), in: [120..<140])
         #expect(changeSpan < 15, "\(change): ERLE \(changeSpan) dB in the 20 s from the change")
+    }
+
+    /// Each reversed block reads the mic one filter span after its reference. The last guest-only
+    /// span comes first in reversed time, so flags of the reference read lose it.
+    @Test(arguments: [false, true])
+    func backwardDirectionMatchesForward(longRoom: Bool) {
+        let (fixture, run) =
+            longRoom
+            ? (DebleedSuppressorTests.longRoom, DebleedSuppressorTests.longRoomRun) : (Self.linear, Self.linearRun)
+        for span in BleedFixture.guestOnly {
+            let (forward, backward) = (
+                fixture.erle(run.forward.error, in: [span]), fixture.erle(run.backward.error, in: [span])
+            )
+            #expect(backward >= forward - 3, "\(span) s: backward ERLE \(backward) dB, forward \(forward) dB")
+        }
+        let (forward, backward) = (
+            fixture.hostSISDR(run.forward.error, in: BleedFixture.doubleTalk),
+            fixture.hostSISDR(run.backward.error, in: BleedFixture.doubleTalk)
+        )
+        #expect(backward >= forward - 3, "double-talk SI-SDR: backward \(backward) dB, forward \(forward) dB")
     }
 
     @Test func longRoomMeetsBars() {

@@ -79,29 +79,31 @@ extension EffectPreviewTests {
         await studio.settle()
     }
 
-    /// C15: a Cancel while the analysis runs (the studio stop of the sheet) stops the job, removes
-    /// its folder, and leaves no analysis in the studio or in the preview. The next Preview runs a
-    /// new analysis and plays.
+    /// C15: a Cancel while the analysis job runs (held in its space check) is the studio stop of the
+    /// sheet: it stops the job, removes its folder, and leaves no analysis in the studio or in the
+    /// preview, and no step shows after it. The next Preview runs a new analysis and plays.
     @MainActor @Test func cancelDuringAnalysisRemovesIt() async throws {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let studio = try await Self.studio(fixture.session, package)
+        let gate = Gate()
+        defer { gate.open() }
+        let held = try await Self.heldAnalysis(gate)
+        let studio = held.studio
+        let shown = OSAllocatedUnfairLock<[DebleedProgress]>(initialState: [])
+        studio.environment.effectPreviewAnalyzed = { value in shown.withLock { $0.append(value) } }
+        let runningAtCancel = !held.stop.withLock { $0 }
 
-        let preview = Self.startPreview(studio)
-        _ = await Self.untilOnMain("No progress came") {
-            studio.effectPreviewAnalysis != nil || studio.effectPreviewState == .playing
-        }
-        let running = studio.effectPreviewAnalysis
-        await studio.closeEffectPreview()
-        try await preview.value
+        let close = Task { await studio.closeEffectPreview() }
+        await untilHolds("the Cancel did not stop the analysis") { held.stop.withLock { $0 } }
+        gate.open()
+        await close.value
+        try await held.preview.value
         let engine = try #require(studio.effectPreview.engine)
-        let (folders, slot) = (try Level.scratchFolders(package), await engine.debleed?.key)
-        let stopped = (studio.effectPreviewAnalysis, studio.effectPreviewState)
+        let (folders, slot) = (try Level.scratchFolders(held.package), await engine.debleed?.key)
+        let stopped = (studio.effectPreviewAnalysis, studio.effectPreviewState, shown.withLock { $0 })
         try await Self.startPreview(studio).value
         let analyses = await engine.analyses
 
-        #expect(running != nil && running?.fraction ?? 1 < 1, "\(String(describing: running))")
-        #expect(folders.isEmpty && slot == nil, "\(folders)")
-        #expect(stopped.0 == nil && stopped.1 == .stopped)
+        #expect(runningAtCancel && folders.isEmpty && slot == nil, "\(folders)")
+        #expect(stopped.0 == nil && stopped.1 == .stopped && stopped.2.isEmpty, "\(stopped.2)")
         #expect(studio.effectPreviewState == .playing && analyses == 2)
         await studio.settle()
     }

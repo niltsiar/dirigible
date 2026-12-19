@@ -45,6 +45,7 @@ Dirigible is a podcast recorder and editor for macOS. It records several microph
 - Even out the level of a voice with the one-dial compressor of the track: open the FX popover, and set the Compression slider in the middle for speech. The Reduction meter shows how far it lowers the level while the track plays. The compressor plays after the EQ and the de-ess, in play, in an export, and in the record monitor, and no audio file changes. An AI agent does the same with `track_compressor`.
 - Move a track to the left or to the right of the stereo mix with the pan knob in the track header, or with `track_pan`. A double-click on the knob sets the center. A mono export plays each track at the center, so a pan never changes the level of a voice in a mono file.
 - Repair a clip with Tools > Repair Sound: repair clipped peaks and reduce rumble, with a preview first. A repair of clipped peaks makes the clip quieter, and a banner says by how much.
+- Lower the voice of a call guest that your microphone heard from the speakers with Tools > Reduce Bleed. The call track of the take is the reference, and you can listen to a preview first. Some of the voice stays. It makes a new file for the clips, and Tools > Restore Original Audio puts the old file back. An AI agent does the same with `clip_debleed`.
 - Read the loudness of the mix in the meter below the tracks while you play.
 - Play forward and backward with the J, K, and L keys, at slow and fast speeds.
 - Play faster or slower with the voices at their pitch, from 0.75x to 2x.

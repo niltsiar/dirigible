@@ -89,6 +89,32 @@ extension DebleedRequestTests {
         #expect(Self.alignRefusal(fixture, package: micOnly) == .media(file: "take1-2-1", fault: .missing))
     }
 
+    /// C22: after a device change, the second mic take file starts at 70 s, after the end of the 60 s
+    /// reference take file, so it has no pair.
+    @Test func micTakeFileAfterReferenceHasNoPair() throws {
+        let rate = Self.rate
+        let bleed = BleedFixture().excerpt(0..<60)
+        var fixture = try Fixture()
+        try fixture.add(take: 1, arm: 1, frames: 60 * rate, uid: "usb", on: "mic")
+        try fixture.add(take: 1, arm: 1, segment: 2, frames: 60 * rate, first: 70 * rate, uid: "usb", on: "mic")
+        try fixture.add(take: 1, arm: 2, frames: 60 * rate, uid: Fixture.tap, on: "call")
+        let package = try fixture.package([
+            "take1-1-1": bleed.mic, "take1-1-2": bleed.mic, "take1-2-1": bleed.reference,
+        ])
+        let clips: [ClipID] = ["take1-1-1", "take1-1-2"]
+
+        let runs = try DebleedReference.resolve(fixture.session, map: fixture.map, clips: clips, track: nil)
+            .align(fixture.session, map: fixture.map, clips: clips, package: package, scratch: package)
+
+        #expect(runs.map(\.mic) == ["take1-1-1", "take1-1-2"])
+        let (first, second) = (try #require(runs.first), try #require(runs.last))
+        #expect(first.pairs.map(\.span) == [0..<60 * rate])
+        #expect(second.pairs.isEmpty && second.reference == nil)
+        let alone = try Self.stitched(bleed.mic, bleed.reference)
+        let same = Self.samples(try #require(first.reference), frames: 60 * rate) == alone
+        #expect(same, "the stitched reference of the first mic take file differs from its pair alone")
+    }
+
     @Test(
         arguments: [
             ([.noLag, .noDriftFit], .noDriftFit), ([.noSpeech, .noLag], .noBleed),

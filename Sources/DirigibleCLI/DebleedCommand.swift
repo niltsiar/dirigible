@@ -22,7 +22,8 @@ extension ClipCommand {
                 source; the same values print "Nothing to change." and write nothing.
 
                 --reference is the track that holds the call. With no --reference, it is the one app track \
-                of the take. A device track as the reference prints this line on stderr: "\(ClipRenderWork.deviceCaption)" \
+                of the session that holds none of the clips. A device track as the reference prints this \
+                line on stderr: "\(ClipRenderWork.deviceCaption)" \
                 --strength is a whole number from 0 to 20; the default is 10. \(ClipRenderWork.strengthMeaning) \
                 A high value can cut your voice when both people talk.
 

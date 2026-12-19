@@ -4,7 +4,8 @@ import DirigibleCore
 private let clips = Param.required("clips", "The clip IDs, on one track: one or more.", .strings(minItems: 1))
 private let reference = Param<String?>.optional(
     "reference",
-    "The ID of the track that holds the call. The default is the one app track of the take of the clips.", .string)
+    "The ID of the track that holds the call. The default is the one app track of the session that holds none of "
+        + "the clips.", .string)
 private let strength = Param.defaulted(
     "strength",
     "\(ClipRenderWork.strengthMeaning) From \(Debleed.strengths.lowerBound) to \(Debleed.strengths.upperBound). A "

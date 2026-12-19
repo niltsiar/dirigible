@@ -25,6 +25,10 @@ struct DebleedConversation {
     let guest: [Float]
     let mic: [Float]
 
+    /// The conversation of the default arguments. Its seeds fix its samples, and a build holds a test
+    /// thread for seconds, so the tests share this one.
+    static let standard = DebleedConversation()
+
     /// `bleedDecibels` is 0 or less. With `silentGuest`, the guest is in no span, so the mic holds no bleed.
     init(bleedDecibels: Double = -10, silentGuest: Bool = false) {
         let host = Self.voice(seed: 11, spans: Self.hostSpans)
@@ -101,7 +105,7 @@ extension DebleedCommandTests {
     /// on `reference`: an app track named `call`, or a device track. With `second`, a clip of the mic
     /// file on another track `mic2`; with `split`, the mic clip cut at 12 s into two clips of one track.
     static func package(
-        _ conversation: DebleedConversation = DebleedConversation(), reference: [Float]? = nil,
+        _ conversation: DebleedConversation = .standard, reference: [Float]? = nil,
         track: TrackID = "call", device: Bool = false, second: Bool = false, split: Bool = false
     ) throws -> TemporaryPackage {
         let start: UInt64 = 1_000_000_000_000

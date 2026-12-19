@@ -87,6 +87,54 @@ extension EffectPreviewTests {
         #expect(try Level.scratchFolders(package).isEmpty)
     }
 
+    /// The take 1 mic clip of `session` on a stored level of declip and rumble, so a debleed request
+    /// renders a declip level under the debleed level.
+    static func onDeclipLevel(_ session: Session) throws -> Session {
+        var session = session
+        let take = try #require(session.clip("take1-1-1")?.clip)
+        let both = try #require(Treatment([.declip(.standard), .rumble(.standard)]))
+        let origin = RenderOrigin(source: "take1-1-1", offset: 0, treatment: both, addedGain: .zero)
+        try session.addFile(
+            AudioFile(id: "mic DR", path: "mic DR.wav", layout: .mono, length: take.length, origin: origin))
+        try session.removeClips(["take1-1-1"])
+        try session.place(
+            Clip(id: "take1-1-1", file: "mic DR", start: take.start, offset: 0, length: take.length), on: "mic")
+        return session
+    }
+
+    /// C14, code gate 2 item 1: the Preview key of a chain with a declip level under the debleed level
+    /// never matches a render key. Reduce Bleed stops that Preview job (held in its space check)
+    /// before the job runs its analysis, and the render runs its own analysis: one analysis in all,
+    /// and no folder stays. Fail: the render waits for the whole Preview analysis and discards it.
+    @MainActor @Test func renderStopsPreviewJobOfDeclipUnderDebleed() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(try Self.onDeclipLevel(fixture.session), package)
+        studio.environment.freeBytes = { _ in
+            gate.waitOnce()
+            return 100_000_000_000
+        }
+        let preview = Self.startPreview(studio)
+        await gate.entered()
+        let slot = try #require(await studio.effectPreview.engine?.debleed)
+        try #require(!slot.key.below.isEmpty)
+
+        let render = Task { try await studio.renderClips(["take1-1-1"], request: Level.request()) { _ in } }
+        let stopped = await Self.untilOnMain("the render did not stop the Preview job") { slot.stop.withLock { $0 } }
+        gate.open()
+        let report = try await render.value
+        _ = try? await preview.value
+        var cancelled = false
+        if case .failure(.cancelled) = await slot.job.value { cancelled = true }
+        let analyses = await studio.effectPreview.engine?.analyses
+
+        #expect(stopped && cancelled, "the Preview job ran its analysis")
+        #expect(report.analyses == 1 && analyses == 1 && report.clips.map(\.clip) == ["take1-1-1"])
+        #expect(try Level.scratchFolders(package).isEmpty)
+        await studio.settle()
+    }
+
     /// C15: a sheet close while a debleed Preview call resolves its request wins. The call throws
     /// nothing, starts no analysis, and leaves no folder.
     @MainActor @Test func closeDuringResolveStartsNoAnalysis() async throws {

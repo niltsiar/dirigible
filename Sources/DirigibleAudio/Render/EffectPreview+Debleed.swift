@@ -123,7 +123,7 @@ extension EffectPreview {
     }
 
     /// Stops the job of `slot`, and removes the folder of its analysis when the job ends.
-    @concurrent private static func discard(_ slot: DebleedSlot) async {
+    @concurrent static func discard(_ slot: DebleedSlot) async {
         slot.stop.withLock { $0 = true }
         if case .success(let analysis) = await slot.job.value { analysis.remove() }
     }

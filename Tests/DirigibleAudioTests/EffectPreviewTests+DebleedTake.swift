@@ -20,6 +20,7 @@ extension EffectPreviewTests {
         let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
         let studio = try await Self.studio(fixture.session, package)
         studio.environment = .test(TestHAL([usb]))
+        studio.environment.previewAnalysisReason = UUID().uuidString
         studio.environment.freeBytes = { _ in
             gate.waitOnce()
             return 100_000_000_000
@@ -28,6 +29,27 @@ extension EffectPreviewTests {
         await gate.entered()
         let stop = try #require(await studio.effectPreview.engine?.debleed?.stop)
         return (studio, package, preview, stop)
+    }
+
+    /// Code gate 1 item 14: the Preview analysis holds one activity that keeps idle sleep away, as a
+    /// blocking run does, and the activity ends with the job. Fail: the system sleeps in a long analysis.
+    @MainActor @Test func analysisHoldsTheActivity() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let held = try await Self.heldAnalysis(gate)
+        let reason = held.studio.environment.previewAnalysisReason
+        let assertions = { try StudioRenderTests().assertions(reason) }
+        let during = try assertions()
+
+        let close = Task { await held.studio.closeEffectPreview() }
+        await untilHolds("the close did not stop the analysis") { held.stop.withLock { $0 } }
+        gate.open()
+        await close.value
+        try await held.preview.value
+
+        #expect(during == 1, "the analysis holds the activity")
+        #expect(try assertions() == 0, "the end of the job ended the activity")
+        await held.studio.settle()
     }
 
     /// C12: the free space of a take falls under its margin while a Preview analysis runs in another

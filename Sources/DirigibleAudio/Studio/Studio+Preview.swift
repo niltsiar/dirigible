@@ -37,6 +37,7 @@ extension Studio {
     /// fault stops the preview and throws it, and a request with a de-ess throws `deessRefused`: the
     /// de-ess plays live (decision 0086). A debleed request resolves off the main actor first, and its
     /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes. A debleed
+    /// window holds an activity that keeps idle sleep away until its render ends. A debleed
     /// call takes its number before the resolve: a close or a newer call during the resolve wins with
     /// no throw of this call, and a refusal of the resolve stops the preview.
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
@@ -89,6 +90,12 @@ extension Studio {
         engine.supersede(number)
         effectPreview.state = .updating
         await stopPlay()
+        let activity =
+            window.debleed == nil
+            ? nil
+            : ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleSystemSleepDisabled], reason: environment.previewAnalysisReason)
+        defer { if let activity { ProcessInfo.processInfo.endActivity(activity) } }
         do throws(StudioError) {
             guard try await engine.play(window, of: session, listen: listen, number: number) else { return }
         } catch {

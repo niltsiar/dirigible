@@ -178,6 +178,9 @@ struct CaptureEnvironment: Sendable {
     var modelStore = WhisperModelStore.live
     /// The reason of the activity of a transcription job. Tests set a UUID text.
     var transcribeReason = "Dirigible transcribes audio"
+    /// The reason of the activity of a debleed Preview while its window renders, with its analysis.
+    /// Tests set a UUID text.
+    var previewAnalysisReason = "Dirigible analyzes the bleed of a Preview"
     /// A step after the engine part of a job returns, before the end turn reads the stop flags.
     /// Tests start a take or hold the job there.
     var transcribeWorkDone: @Sendable () async -> Void = {}

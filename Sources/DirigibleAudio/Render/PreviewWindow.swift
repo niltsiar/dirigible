@@ -40,9 +40,10 @@ struct PreviewWindow: Hashable, Sendable {
     }
 }
 
-/// What a debleed analysis of a preview reads: the clips of the request on `session`, each lowered
-/// to the source of the lowest level that the window renders again, as the render plan lowers them,
-/// and in `key.below` the entries under the debleed level. `clip` is the clip of the window.
+/// What a debleed analysis of a preview reads: the clips of the render entry of the window clip on
+/// `session`, each lowered to the source of the lowest level that the window renders again, as the
+/// render plan lowers them, and in `key.below` the entries under the debleed level. `clip` is the
+/// clip of the window.
 struct DebleedSource: Hashable, Sendable {
     let key: DebleedKey
     let debleed: Debleed
@@ -80,15 +81,7 @@ func previewWindow(
     let leadIn = min(start.count, rate)
     let lowest = levels[0].treatment
     var window = PreviewWindow(file: lowered.file, span: (start - Frames(leadIn))..<end, leadIn: leadIn, levels: levels)
-    if let debleed = lowest.debleed {
-        var all = session
-        for id in clips {
-            guard let rebuilt = levelRequests(request, on: session.origins(of: id).map(\.treatment)) else { continue }
-            try all.lower([id], levels: rebuilt.lowest + 1)
-        }
-        window.debleed = DebleedSource(
-            key: DebleedKey(clips, debleed, in: all), debleed: debleed, session: all, clip: clip)
-    } else if let index = levels.firstIndex(where: { $0.treatment.debleed != nil }),
+    if let index = levels.firstIndex(where: { $0.treatment.debleed != nil }),
         let debleed = levels[index].treatment.debleed
     {
         window.debleed = try debleedSource(
@@ -109,11 +102,11 @@ func previewWindow(
     return window
 }
 
-/// The source of a window whose debleed level `levels[index]` is over other levels, as
-/// `renderLevels` renders it: the entry of the render plan with `clip` at that level on the lowered
-/// session of the plan, and each entry under it that holds one of its clips, so the declip runs and
-/// the analysis equal those of the render. A clip that the plan leaves unchanged takes its own
-/// levels alone on `lowered`, the session of the window.
+/// The source of a window whose debleed level is `levels[index]`, as `renderLevels` renders it: the
+/// entry of the render plan with `clip` at that level on the lowered session of the plan, and each
+/// entry under it that holds one of its clips, so the declip runs, the analysis, and the key equal
+/// those of the render. So the key holds no clip that the plan leaves unchanged. Such a clip takes
+/// its own levels alone on `lowered`, the session of the window.
 private func debleedSource(
     _ debleed: Debleed, at index: Int, of clip: ClipID, among clips: [ClipID], request: ClipRenderRequest,
     levels: [ClipRenderRequest], lowered: Session, in session: Session

@@ -73,13 +73,13 @@ extension DebleedQualityTests {
         #expect(erle >= 30, "\(drift) ms: ERLE \(erle) dB")
     }
 
+    static let driftCases = [(60.0, 3), (-80.0, 0)]
+
     /// The drift loop through the alignment of a request, BleedLag included, over 720 s. In the +60 ms
     /// case the guest is silent in the first 40 s of the first three 180 s blocks, so only the cell at
     /// 540 s matches, and the pair lag is 48.7 ms over the lag at frame 0. A resample that keeps frame 0
     /// in place moves the lag 18.7 ms before the filter span. The -80 ms case reads past the pair end.
-    @Test(
-        .enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"),
-        arguments: [(60.0, 3), (-80.0, 0)])
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: Self.driftCases)
     func alignedDriftStaysInSpan(drift: Double, silentWarmUps: Int) throws {
         let (rate, bleed) = (BleedFixture.rate, BleedFixture(bleedDecibels: 10, drift: drift, blocks: 4))
         var (mic, reference) = (bleed.mic, bleed.reference)

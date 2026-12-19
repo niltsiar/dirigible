@@ -31,14 +31,9 @@ extension Treatment {
     /// The de-ess, when the effects hold one.
     public var deess: DeEss? { effects.lazy.compactMap { if case .deess(let value) = $0 { value } else { nil } }.first }
 
-    /// False for a `.music` or `.effects` track when the effects hold noise (the voice unit removes
-    /// music and effects) or debleed (decision 0087 D8); else true. Nil, the default role of
-    /// every track (decision 0060), is true. The one rule of the app filter and of the refusal of
-    /// `renderClips` and `renderRequest`.
-    public func accepts(_ role: Track.Role?) -> Bool {
-        guard usesSoundIsolation || debleed != nil else { return true }
-        return role != .music && role != .effects
-    }
+    /// True when each effect accepts `role` (`Effect.Kind.accepts`). The one rule of the app filters and
+    /// of the refusal of `renderClips` and `renderRequest`.
+    public func accepts(_ role: Track.Role?) -> Bool { effects.allSatisfy { $0.kind.accepts(role) } }
 
     /// Throws `.trackRole` for the first clip of `clips` whose track has a role that `accepts`
     /// refuses. A clip that is not in `session` passes.
@@ -47,5 +42,15 @@ extension Treatment {
             let role = session.clip(clip).flatMap { session.track($0.track)?.role }
             if let role, !accepts(role) { throw .trackRole(clip: clip, role: role) }
         }
+    }
+}
+
+extension Effect.Kind {
+    /// False for a `.music` or `.effects` track for noise (the voice unit removes music and effects)
+    /// and debleed (decision 0087 D8); else true. Nil, the default role of every track (decision 0060),
+    /// is true.
+    public func accepts(_ role: Track.Role?) -> Bool {
+        guard self == .noise || self == .debleed else { return true }
+        return role != .music && role != .effects
     }
 }

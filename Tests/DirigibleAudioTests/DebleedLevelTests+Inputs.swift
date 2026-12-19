@@ -204,4 +204,26 @@ extension DebleedLevelTests {
 
         #expect(try Self.contents(package) == before)
     }
+
+    /// Item 25: a read fault of the stitched reference in the speech check of the directions step
+    /// throws `sourceUnreadable`. The fault is a cut of the scratch files to 0 bytes at that step.
+    @Test func stitchedReferenceReadFaultThrows() throws {
+        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
+        let resolved = try Self.request().resolved(["take1-1-1"], in: fixture.session, package: package)
+        let debleed = try #require(resolved.treatment.debleed)
+        let scratch = try makeDebleedScratch(in: package)
+        var cut = 0
+
+        #expect(throws: ClipRenderError.sourceUnreadable(file: scratch.lastPathComponent, errno: EIO)) {
+            try debleedAnalysis(
+                ["take1-1-1"], debleed, of: fixture.session, in: package, scratch: scratch, progress: { _ in },
+                stepped: { step in
+                    guard step == .directions else { return }
+                    for name in (try? FileManager.default.contentsOfDirectory(atPath: scratch.path)) ?? [] {
+                        if truncate(scratch.appending(path: name).path, 0) == 0 { cut += 1 }
+                    }
+                }, isCancelled: { false })
+        }
+        #expect(cut >= 1)
+    }
 }

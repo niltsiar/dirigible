@@ -36,6 +36,7 @@ final class BleedScratchFile: BleedBlockSource {
         guard fstat(descriptor, &status) == 0 else {
             let code = errno
             close(descriptor)
+            if creating { unlink(path) }
             throw .openFailed(errno: code)
         }
         frames = Int(status.st_size) / 4
@@ -56,6 +57,7 @@ final class BleedScratchFile: BleedBlockSource {
         var done = 0
         while done < bytes.count {
             let count = pwrite(descriptor, bytes.baseAddress! + done, bytes.count - done, off_t(4 * frame + done))
+            if count < 0 && errno == EINTR { continue }
             guard count > 0 else { throw .writeFailed(errno: errno) }
             done += count
         }
@@ -68,6 +70,7 @@ final class BleedScratchFile: BleedBlockSource {
         while done < bytes.count {
             let count = pread(
                 descriptor, bytes.baseAddress! + done, bytes.count - done, off_t(4 * range.lowerBound + done))
+            if count < 0 && errno == EINTR { continue }
             guard count > 0 else {
                 readFault = readFault ?? (count == 0 ? EIO : errno)
                 UnsafeMutableRawBufferPointer(rebasing: bytes[done...]).initializeMemory(as: UInt8.self, repeating: 0)

@@ -26,11 +26,13 @@ struct PreviewWindow: Hashable, Sendable {
 }
 
 /// What a debleed analysis of a preview reads: the clips of the request on `session`, each lowered
-/// to the source of its debleed level, as the render plan lowers them.
+/// to the source of its debleed level, as the render plan lowers them. `clip` is the clip of the
+/// window.
 struct DebleedSource: Hashable, Sendable {
     let key: DebleedKey
     let debleed: Debleed
     let session: Session
+    let clip: ClipID
 }
 
 /// The window of a preview of `request` on `clip`, one of the clips `clips` of the request
@@ -69,7 +71,8 @@ func previewWindow(
             guard let rebuilt = levelRequests(request, on: session.origins(of: id).map(\.treatment)) else { continue }
             try all.lower([id], levels: rebuilt.lowest + 1)
         }
-        window.debleed = DebleedSource(key: DebleedKey(clips, debleed, in: all), debleed: debleed, session: all)
+        window.debleed = DebleedSource(
+            key: DebleedKey(clips, debleed, in: all), debleed: debleed, session: all, clip: clip)
     }
     if let declip = lowest.declip {
         let plan = try clipRenderPlan(clips, request: request, in: session)

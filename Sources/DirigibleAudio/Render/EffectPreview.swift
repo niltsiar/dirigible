@@ -109,6 +109,10 @@ actor EffectPreview {
                 case .failure(.cancelled): return false
                 case .failure(let error): throw .clipRender(error)
                 }
+                // The render keeps the file of a skipped clip, so the window has no debleed output.
+                if let reason = made.skipped[source.clip] {
+                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
+                }
                 // The render of an older call ends at its next block, so the folder holds one run output set.
                 _ = await rendering?.value
                 guard isNewest(number) else { return false }

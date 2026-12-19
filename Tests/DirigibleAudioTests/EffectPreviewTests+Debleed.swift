@@ -153,6 +153,42 @@ extension EffectPreviewTests {
         #expect(try Level.scratchFolders(package).isEmpty)
     }
 
+    /// C19, code gate 1 item 4: the Preview of a clip that the analysis skips refuses with the skip
+    /// and its reason, as the render counts it: a clip of a take with no guest speech, and a pasted
+    /// copy on a declip level that overlaps its original. Fail: the window plays a debleed level with
+    /// no run output and throws `effectUnavailable`.
+    @Test func previewOfSkippedClipShowsItsReason() async throws {
+        let noGuest = try Level.package([
+            (Level.bleed.mic, Level.bleed.reference), (Level.bleed.host, Level.bleed.reference),
+        ])
+        let made = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        var overlap = made.fixture.session
+        let seconds = { (count: Int) in Frames(count * Level.rate) }
+        let declip = vDSP.multiply(0.5, Array(Level.bleed.mic[10 * Level.rate..<40 * Level.rate]))
+        try Level.addDeclip("mic DC", offset: 10 * Level.rate, declip, to: &overlap, in: made.package)
+        try overlap.removeClips(["take1-1-1"])
+        try overlap.place(Clip(id: "take1-1-1", file: "take1-1-1", start: 0, offset: 0, length: seconds(60)), on: "mic")
+        try overlap.place(
+            Clip(id: "copy", file: "mic DC", start: seconds(70), offset: seconds(5), length: seconds(20)), on: "mic")
+        let cases: [(session: Session, package: URL, clip: ClipID, clips: [ClipID], reason: DebleedSkip)] = [
+            (noGuest.fixture.session, noGuest.package, "take2-1-1", ["take1-1-1", "take2-1-1"], .noPair),
+            (overlap, made.package, "copy", ["copy", "take1-1-1"], .overlap),
+        ]
+
+        for item in cases {
+            let request = try Level.request().resolved(item.clips, in: item.session, package: item.package)
+            let window = try previewWindow(
+                of: item.clip, among: item.clips, request: request, playhead: .zero, in: item.session)
+            let preview = Self.preview(item.package)
+            preview.supersede(1)
+            let skipped = StudioError.clipRender(.debleed(.skipped(clip: item.clip, reason: item.reason)))
+            await #expect(throws: skipped, "\(item.reason)") {
+                try await preview.play(window, of: item.session, listen: .result, number: 1)
+            }
+            await preview.removeAnalysis(1)
+        }
+    }
+
     /// C15, plan gate 1 item 17: with a stored declip level under the debleed level, the window reads
     /// the analysis of the stitched mic, and its samples equal the same span of the render within one
     /// 24-bit step. The near input: a window over the take file, with no declip level, differs.

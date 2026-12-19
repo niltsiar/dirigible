@@ -76,7 +76,7 @@ package struct ClipRenderOutcome: Sendable {
 }
 
 /// Why a clip of a debleed level keeps its file (decision 0087 D4).
-package enum DebleedSkip: Hashable, Sendable {
+public enum DebleedSkip: Hashable, Sendable {
     /// The clip meets no segment pair that renders.
     case noPair
     /// The clip covers take file samples of an earlier clip in timeline order with another level

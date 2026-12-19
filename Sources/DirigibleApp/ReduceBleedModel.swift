@@ -105,7 +105,7 @@ extension DebleedRefusal {
     /// Reduce Bleed on (decision 0087 D8).
     var isFinding: Bool {
         switch self {
-        case .noBleed, .noDriftFit, .deviceLead: true
+        case .noBleed, .noDriftFit, .deviceLead, .skipped: true
         case .ownTrack, .noAppTrack, .appTracks, .noTakeTime, .noReferenceTake, .media, .severalTracks: false
         }
     }
@@ -124,6 +124,8 @@ extension L10n {
         case .noDriftFit: .sheetDebleedDrift
         case .media: .sheetDebleedMedia
         case .severalTracks: .sheetDebleedOneTrack
+        case .skipped(_, .noPair): .debleedNoGuestOne
+        case .skipped(_, .overlap): .debleedOverlapOne
         }
     }
 

@@ -25,6 +25,9 @@ public enum DebleedRefusal: Hashable, Sendable {
     case media(file: FileID, fault: MediaFault)
     /// The clips of the request are on two or more tracks (decision 0087 D8).
     case severalTracks
+    /// The analysis skips the Preview clip `clip` for `reason`, so the render keeps its file. Only a
+    /// Preview throws it: a render counts the skip in its outcome.
+    case skipped(clip: ClipID, reason: DebleedSkip)
 }
 
 /// The reference of a debleed request on the session that the render reads (decision 0087 D3).

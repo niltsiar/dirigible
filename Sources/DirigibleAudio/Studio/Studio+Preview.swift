@@ -156,27 +156,13 @@ extension Studio {
     }
 
     /// Starts the take of the debleed analysis of the last debleed window, finished or with its job
-    /// running, for a render of `request`. Call it before the first await of the render, so a close
-    /// that comes later waits for the take. The task gives the slot when the render can use its
-    /// analysis: the request has a debleed, and the key has no level under the debleed level, as
-    /// each render key. Else it stops the job and removes the folder before it ends, so the render
-    /// waits for no analysis and its space check never counts the folder. Nil when no window has a key.
-    /// From the take of a usable slot, `progress` gets the fraction of the analysis of its job.
-    func takeEffectPreviewAnalysis(
-        for request: ClipRenderRequest, progress: @escaping @MainActor (Double) -> Void
-    ) -> Task<DebleedSlot?, Never>? {
+    /// running, for a render. Call it before the first await of the render, so a close that comes
+    /// later waits for the take. The render keeps the slot only when it can use its analysis. Nil
+    /// when no window has a key.
+    func takeEffectPreviewAnalysis() -> Task<DebleedSlot?, Never>? {
         guard let key = effectPreview.debleed, let engine = effectPreview.engine else { return nil }
         effectPreview.debleed = nil
-        let usable = request.kinds.contains(.debleed) && key.below.isEmpty
-        if usable { effectPreview.handOff = progress }
-        let taking = Task { @concurrent () -> DebleedSlot? in
-            guard let slot = await engine.takeAnalysis(key) else { return nil }
-            guard usable else {
-                await EffectPreview.discard(slot)
-                return nil
-            }
-            return slot
-        }
+        let taking = Task { @concurrent in await engine.takeAnalysis(key) }
         effectPreview.taking = taking
         return taking
     }

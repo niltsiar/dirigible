@@ -139,6 +139,23 @@ func levelRequests(
     return (source[lowest], rebuilt + (top.map { [$0] } ?? []))
 }
 
+/// The keys of the analyses that `renderLevels` can take for `plan`: one for each debleed entry of
+/// the first level.
+func firstLevelKeys(_ plan: ClipRenderPlan) -> [DebleedKey] {
+    (plan.levels.first ?? []).compactMap { entry in
+        entry.request.treatment.debleed.map { DebleedKey(entry.clips, $0, in: plan.lowered) }
+    }
+}
+
+/// The keys of `firstLevelKeys` for the plan of `request` on `clips`, resolved and planned as
+/// `renderRequest` does. Empty when the resolve or the plan refuses: the render then refuses too.
+func renderKeys(_ clips: [ClipID], request: ClipRenderRequest, of session: Session, in package: URL) -> [DebleedKey] {
+    guard !clips.isEmpty, let request = try? request.resolved(clips, in: session, package: package),
+        let plan = try? clipRenderPlan(clips, request: request, in: session)
+    else { return [] }
+    return firstLevelKeys(plan)
+}
+
 /// Renders the levels of `plan` in order, with one `renderClips` call for each entry: two
 /// requests in one run of one file cannot share a call (`.mixedTreatments`). One space check
 /// before the first call, for the bytes of the first level times the number of levels, and before
@@ -168,10 +185,7 @@ func renderLevels(
     guard let first = plan.levels.first else {
         return ClipRenderOutcome(session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged)
     }
-    let keys = first.compactMap { entry in
-        entry.request.treatment.debleed.map { DebleedKey(entry.clips, $0, in: plan.lowered) }
-    }
-    if let analysis = given, !keys.contains(analysis.key) {
+    if let analysis = given, !firstLevelKeys(plan).contains(analysis.key) {
         analysis.remove()
         given = nil
     }

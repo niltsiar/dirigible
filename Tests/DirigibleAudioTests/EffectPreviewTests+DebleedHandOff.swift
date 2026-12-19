@@ -135,6 +135,102 @@ extension EffectPreviewTests {
         await studio.settle()
     }
 
+    /// The take 1 mic and two app tracks, `call` and `call2`, that captured the same reference, in a
+    /// package with the take anchors.
+    static func twoReferences() throws -> (session: Session, package: URL) {
+        var fixture = try Level.Fixture(apps: ["call", "call2"])
+        try fixture.add(take: 1, arm: 1, frames: Level.bleed.mic.count, uid: "usb", on: "mic")
+        try fixture.add(take: 1, arm: 2, frames: Level.bleed.reference.count, uid: Level.Fixture.tap, on: "call")
+        try fixture.add(take: 1, arm: 3, frames: Level.bleed.reference.count, uid: Level.Fixture.tap + "2", on: "call2")
+        let package = try fixture.package([
+            "take1-1-1": Level.bleed.mic, "take1-2-1": Level.bleed.reference, "take1-3-1": Level.bleed.reference,
+        ])
+        try FileManager.default.createDirectory(
+            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
+        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        return (fixture.session, package)
+    }
+
+    /// The render of `clips` for `request` in `studio` while `gate` holds the Preview job of `slot`
+    /// in its space check. `unwaited`: the render ended before the gate opened. `stopped`: the job
+    /// ended cancelled, so it ran no analysis. It opens the gate.
+    @MainActor static func renderWhileJobHeld(
+        _ studio: Studio, _ gate: Gate, _ slot: DebleedSlot, _ clips: [ClipID], _ request: ClipRenderRequest
+    ) async throws -> (report: ClipRenderReport, unwaited: Bool, stopped: Bool) {
+        let ended = OSAllocatedUnfairLock(initialState: false)
+        let render = Task { () async throws -> ClipRenderReport in
+            defer { ended.withLock { $0 = true } }
+            return try await studio.renderClips(clips, request: request) { _ in }
+        }
+        let unwaited = await untilOnMain("the render waited for the held Preview job") { ended.withLock { $0 } }
+        gate.open()
+        let report = try await render.value
+        var stopped = false
+        if case .failure(.cancelled) = await slot.job.value { stopped = true }
+        return (report, unwaited, stopped)
+    }
+
+    /// C14, code gate 2 fix check 2.1 input (a): a Preview with the reference `call`, stopped during
+    /// its analysis, then Reduce Bleed with the reference `call2`. The Preview key is no render key,
+    /// so the render stops the job (held in its space check) with no wait for it, and runs its own
+    /// analysis. Fail: the render waits for the whole Preview analysis and then discards it.
+    @MainActor @Test func renderStopsPreviewJobOfOtherReference() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let (session, package) = try Self.twoReferences()
+        let studio = try await Self.studio(session, package)
+        studio.environment.freeBytes = { _ in
+            gate.waitOnce()
+            return 100_000_000_000
+        }
+        let preview = Task {
+            try await studio.startEffectPreview(
+                Level.request("call"), of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        }
+        await gate.entered()
+        let slot = try #require(await studio.effectPreview.engine?.debleed)
+        studio.stopEffectPreview()
+
+        let held = try await Self.renderWhileJobHeld(studio, gate, slot, ["take1-1-1"], Level.request("call2"))
+        _ = try? await preview.value
+        let analyses = await studio.effectPreview.engine?.analyses
+
+        #expect(held.unwaited && held.stopped, "the render waited for the Preview job, or the job ran its analysis")
+        #expect(held.report.analyses == 1 && analyses == 1 && held.report.clips.map(\.clip) == ["take1-1-1"])
+        #expect(try Level.scratchFolders(package).isEmpty)
+        await studio.settle()
+    }
+
+    /// C14, code gate 2 fix check 2.1 input (b): the Preview of clip `a`, which the render plan leaves
+    /// unchanged, has a key of `a` alone, which no render uses. Reduce Bleed on `a` and `b` stops that
+    /// job (held in its space check) with no wait for it, and analyses `b` itself. Fail: the render
+    /// waits for the whole Preview analysis and then discards it.
+    @MainActor @Test func renderStopsPreviewJobOfUnchangedClip() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let (session, package) = try Self.halves()
+        let studio = try await Self.studio(session, package)
+        studio.environment.freeBytes = { _ in
+            gate.waitOnce()
+            return 100_000_000_000
+        }
+        let preview = Task {
+            try await studio.startEffectPreview(Level.request(), of: "a", among: ["a", "b"], listen: .result)
+        }
+        await gate.entered()
+        let slot = try #require(await studio.effectPreview.engine?.debleed)
+        try #require(slot.key.clips.map(\.id) == ["a"])
+
+        let held = try await Self.renderWhileJobHeld(studio, gate, slot, ["a", "b"], Level.request())
+        _ = try? await preview.value
+
+        #expect(held.unwaited && held.stopped, "the render waited for the Preview job, or the job ran its analysis")
+        #expect(held.report.unchanged == ["a"] && held.report.clips.map(\.clip) == ["b"])
+        #expect(held.report.analyses == 1)
+        #expect(try Level.scratchFolders(package).isEmpty)
+        await studio.settle()
+    }
+
     /// C15: a sheet close while a debleed Preview call resolves its request wins. The call throws
     /// nothing, starts no analysis, and leaves no folder.
     @MainActor @Test func closeDuringResolveStartsNoAnalysis() async throws {

@@ -149,11 +149,9 @@ extension EffectPreviewTests {
         #expect(underFolders.isEmpty && folders.isEmpty)
     }
 
-    /// C14, code gate 2 item 8: Reduce Bleed on two clips, one of them already on the debleed level
-    /// of the request. The render plan leaves that clip unchanged, so the Preview key holds only the
-    /// other clip, and the render takes the Preview analysis and runs none. Fail: the key holds both
-    /// clips, and the render runs a second analysis.
-    @Test func unchangedClipStaysOutOfPreviewKey() async throws {
+    /// The take 1 mic clip split into the clips `a` and `b`, with `a` on the debleed level of
+    /// `Level.request()`, so the render plan of that request on both clips leaves `a` unchanged.
+    static func halves() throws -> (session: Session, package: URL) {
         let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
         var session = fixture.session
         let take = try #require(session.clip("take1-1-1")?.clip)
@@ -165,6 +163,15 @@ extension EffectPreviewTests {
             on: "mic")
         session = try Level.render(["a"], of: session, in: package).session
         try #require(session.clip("a")?.clip.file != "take1-1-1")
+        return (session, package)
+    }
+
+    /// C14, code gate 2 item 8: Reduce Bleed on two clips, one of them already on the debleed level
+    /// of the request. The render plan leaves that clip unchanged, so the Preview key holds only the
+    /// other clip, and the render takes the Preview analysis and runs none. Fail: the key holds both
+    /// clips, and the render runs a second analysis.
+    @Test func unchangedClipStaysOutOfPreviewKey() async throws {
+        let (session, package) = try Self.halves()
         let request = try Level.request().resolved(["a", "b"], in: session, package: package)
         let window = try previewWindow(of: "b", among: ["a", "b"], request: request, playhead: .zero, in: session)
         let analysis = try await Self.analysis(Self.preview(package), window, of: session)

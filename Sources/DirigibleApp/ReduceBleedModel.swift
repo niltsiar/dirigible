@@ -49,7 +49,8 @@ struct ReduceBleedDraft: Equatable {
     }
 
     /// The draft of the clips of `selection` by the rule of Auto Level (decision 0031): a range takes each
-    /// whole clip that it touches. A clip on an app track or a music track is left out. Nil with no clip.
+    /// whole clip that it touches. A clip on an app track, or on a track whose role the render refuses, is
+    /// left out. Nil with no clip.
     init?(selection: Selection, in session: Session, map: TakeMap) {
         guard let selected = selection.clipsToLevel(in: session) else { return nil }
         let clips = session.tracks.filter(Self.takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
@@ -58,10 +59,10 @@ struct ReduceBleedDraft: Equatable {
     }
 
     /// True for a track that can hold a room recording: not an app track, which records no room, and
-    /// not a music track.
+    /// not a track whose role the render refuses (a music or effects track).
     private static func takesClips(of track: Track) -> Bool {
         if case .app = track.route { return false }
-        return track.role != .music
+        return Effect.Kind.debleed.accepts(track.role)
     }
 
     /// A choice in the popup. A refusal of the old reference does not hold for the new one.

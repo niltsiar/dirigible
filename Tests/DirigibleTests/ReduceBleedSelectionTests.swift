@@ -70,6 +70,19 @@ struct ReduceBleedSelectionTests {
         #expect(clips(.range(Marks(tracks: ["call"]))) == nil)
     }
 
+    /// Code gate 1 item 10: the sheet takes a clip exactly when the render of a debleed accepts its track
+    /// role, so Apply never ends in the role refusal. Fail: a sheet on a clip of an effects track.
+    @Test(arguments: [nil, .dialogue, .music, .effects] as [Track.Role?])
+    func sheetTakesTheClipsThatTheRenderAccepts(role: Track.Role?) throws {
+        var roles = session
+        try roles.setRole(role, tracks: ["room"])
+        let debleed = Treatment(.debleed(try #require(Debleed(reference: "call", decibels: 10, files: ["f1"]))))
+        let renders = (try? debleed.checkRoles(of: ["c3"], in: roles)) != nil
+        #expect(renders == (role != .music && role != .effects))
+        #expect((sheet(set("c3"), in: roles) != nil) == renders)
+        #expect(sheet(set("c1", "c3"), in: roles)?.clips == (renders ? ["c1", "c3"] : ["c1"]))
+    }
+
     /// C20: no selection and a range with no clip give no sheet. Fail: a sheet with no clip.
     @Test func noClipGivesNoSheet() {
         #expect(sheet(.none) == nil)

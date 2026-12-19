@@ -34,7 +34,7 @@ struct ReduceBleedStringTests {
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(refusal): \(text)")
         }
         let all = L10n.allCases.filter { $0.rawValue.hasPrefix("sheet.debleed.") || $0.rawValue.hasPrefix("debleed.") }
-        #expect(all.count == 23, "\(all.count) keys")
+        #expect(all.count == 28, "\(all.count) keys")
         for key in all {
             let text = try #require(table[key.rawValue], "\(key)")
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(key): \(text)")

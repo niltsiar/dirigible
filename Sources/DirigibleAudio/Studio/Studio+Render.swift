@@ -28,7 +28,9 @@ extension Studio {
     /// stay as unused files. Undo keeps them. `progress` and `importProgress` get the fraction on
     /// the main actor. A debleed request takes the analysis of the effect preview before its first
     /// await, also with its job still running: the render waits for the job, a cancel of the render
-    /// stops it, and the render removes the analysis at each end (decision 0087 D12).
+    /// stops it, and the render removes the analysis at each end (decision 0087 D12). An analysis
+    /// that the render cannot use (another request, or a key with a level under the debleed level)
+    /// stops and goes before the work.
     public func renderClips(
         _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil,
         progress: @escaping @MainActor @Sendable (Double) -> Void

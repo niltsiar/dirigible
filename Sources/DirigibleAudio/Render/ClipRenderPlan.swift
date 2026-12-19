@@ -1,6 +1,7 @@
 import AudioToolbox
 import DirigibleCore
 import Foundation
+import os
 
 /// The renders of one request (decisions 0057, 0064 D6): for each clip, the levels of
 /// `levelRequests`, or one new level on top when the request changes no stored level. So each kind
@@ -143,8 +144,9 @@ func levelRequests(
 /// before the first call, for the bytes of the first level times the number of levels, and before
 /// that, with a debleed level, one for those bytes and `debleedScratchBytes` with the key of
 /// `analysis`; each later call
-/// checks no space. The progress only rises: each call gets the band of its run frames in
-/// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
+/// checks no space. Each call gets the band of its run frames in the frames of that bound. The
+/// progress reports a value only when it rises by 0.1 % or more, and 1 comes once, after the last
+/// call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
 /// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
 /// scratch folder `<package>/.debleed-<UUID>.tmp` of its own, which goes at each end, or takes `analysis`
@@ -191,7 +193,17 @@ func renderLevels(
     var files: [ClipID: FileID] = [:]
     var repairs: [ClipID: ClipRepair] = [:]
     var done = 0.0
-    var reported = 0.0
+    // The directions of an analysis report from two threads. A rise of less than 0.1 % is not
+    // reported: each call can make a main-actor task.
+    let reported = OSAllocatedUnfairLock(initialState: 0.0)
+    let rise: @Sendable (Double) -> Void = { value in
+        let passes = reported.withLock { last in
+            guard value < 1, value - last >= 0.001 else { return false }
+            last = value
+            return true
+        }
+        if passes { progress(value) }
+    }
     var skipped: [ClipID: DebleedSkip] = [:]
     // Each analysis has its own folder: the analyses of one render name their files alike.
     var scratches: [URL] = []
@@ -215,13 +227,13 @@ func renderLevels(
                         scratches.append(scratch)
                         analysis = try debleedAnalysis(
                             clips, debleed, of: session, in: package, scratch: scratch,
-                            progress: { [base, frames, total] in progress((base + $0 * frames * 0.4) / total) },
+                            progress: { [base, frames, total] in rise((base + $0 * frames * 0.4) / total) },
                             isCancelled: isCancelled)
                     }
                     let start = reused == nil ? 0.4 : 0
                     debleeded = try analysis.outputs(
                         decibels: debleed.decibels,
-                        progress: { progress((base + (start + $0 * (0.5 - start)) * frames) / total) },
+                        progress: { rise((base + (start + $0 * (0.5 - start)) * frames) / total) },
                         isCancelled: isCancelled)
                     // The plan lowered a skipped clip, and a lower declip level can have rendered it.
                     let skips = clips.filter { analysis.skipped[$0] != nil }
@@ -240,12 +252,7 @@ func renderLevels(
                 let outcome = try renderClips(
                     [(clips, entry.request.treatment)], of: session, in: package, bytes: bytes, debleeded: debleeded,
                     freeBytes: freeBytes, component: component, readFault: readFault, isDownloaded: isDownloaded,
-                    progress: { fraction in
-                        let value = (base + half + fraction * (frames - half)) / total
-                        guard value > reported, value < 1 else { return }
-                        reported = value
-                        progress(value)
-                    }, isCancelled: isCancelled)
+                    progress: { rise((base + half + $0 * (frames - half)) / total) }, isCancelled: isCancelled)
                 bytes = 0
                 done += frames
                 session = outcome.session

@@ -39,7 +39,7 @@ struct DebleedCommandTests {
     /// treatment, with the Strength 10 of the sheet by default. The render cuts the guest in a
     /// guest-only span. An app reference prints no caption.
     @Test func cliMatchesToolBytes() async throws {
-        let conversation = DebleedConversation()
+        let conversation = DebleedConversation.standard
         let (cli, tool) = (try Self.package(conversation), try Self.package(conversation))
 
         let run = try await cli.run("clip", "debleed", "PKG", "take1-1-1")
@@ -123,7 +123,7 @@ struct DebleedCommandTests {
     /// tool puts it in its result, and an app reference prints none (`cliMatchesToolBytes`). The
     /// host is 30 dB under the guest in the device track, so the lag is the 30 ms path of the bleed.
     @Test func deviceReferenceWarns() async throws {
-        let conversation = DebleedConversation()
+        let conversation = DebleedConversation.standard
         let reference = conversation.reference(hostDecibels: -30, delayMilliseconds: 6)
         let (cli, tool) = (
             try Self.package(conversation, reference: reference, track: "cohost", device: true),
@@ -148,7 +148,7 @@ struct DebleedCommandTests {
     /// C23: the host in the device track reaches it after the mic, so the pair lag is under 0 ms. The
     /// command and the tool refuse with the device text and write no file.
     @Test func deviceReferenceThatHoldsTheHostRefuses() async throws {
-        let conversation = DebleedConversation()
+        let conversation = DebleedConversation.standard
         let reference = conversation.reference(hostDecibels: 0, delayMilliseconds: 6)
         let (cli, tool) = (
             try Self.package(conversation, reference: reference, track: "cohost", device: true),
@@ -192,13 +192,33 @@ struct DebleedCommandTests {
     /// C5 and C19: with no guest in the mic no pair has a lag, so the command exits 1 with the no-bleed
     /// text and writes nothing.
     @Test func micWithNoBleedRefuses() async throws {
-        let package = try Self.package(DebleedConversation(silentGuest: true), reference: DebleedConversation().guest)
+        let package = try Self.package(
+            DebleedConversation(silentGuest: true), reference: DebleedConversation.standard.guest)
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
         let text = ClipRenderError.debleed(.noBleed).message
 
         let run = try await package.run("clip", "debleed", "PKG", "take1-1-1")
 
         #expect(run == CLIResult(status: 1, stdout: "", stderr: "Error: \(text)\n"), "\(run)")
+        #expect((try package.xml(), DenoiseCommandTests.clips(package)) == before, "a refusal changed the package")
+    }
+
+    /// C14, code gate 1 item 7: the exit code of the help. A reference take file that is missing, that
+    /// does not read, or that is shorter than its length in the session is a source fault: exit 2 with
+    /// the file named, and the package does not change.
+    @Test(arguments: ["missing", "unreadable", "short"]) func takeFileFaultExits2(fault: String) async throws {
+        let package = try Self.package()
+        let call = package.url.appending(path: "\(clipsFolderName)/take1-2-1.wav")
+        switch fault {
+        case "missing": try FileManager.default.removeItem(at: call)
+        case "unreadable": try Data(repeating: 7, count: 4_096).write(to: call)
+        default: try Self.write(Array(DebleedConversation.standard.guest.prefix(DebleedConversation.rate)), to: call)
+        }
+        let before = (try package.xml(), DenoiseCommandTests.clips(package))
+
+        let run = try await package.run("clip", "debleed", "PKG", "take1-1-1")
+
+        #expect(run.status == 2 && run.stdout == "" && run.stderr.contains("\"take1-2-1\""), "\(fault): \(run)")
         #expect((try package.xml(), DenoiseCommandTests.clips(package)) == before, "a refusal changed the package")
     }
 

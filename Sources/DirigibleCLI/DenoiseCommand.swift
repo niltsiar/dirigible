@@ -83,10 +83,12 @@ func runClipRender(_ work: ClipRenderWork, in package: PackageArgument) throws {
 }
 
 /// The error line and the exit code of a render that changed nothing. Control-C gives the status of
-/// the default action, with no message.
+/// the default action, with no message. A take file of a debleed that is missing or not whole is a
+/// source fault of the package, as `sourceMissing`.
 private func clipRenderFailure(_ error: ClipRenderError) -> ExitCode {
     switch error {
     case .cancelled: ExitCode(128 + SIGINT)
+    case .debleed(.media): fail(error.message, code: packageError)
     case .session, .trackRole, .mixedTreatments, .effectUnavailable, .cornerTooHigh, .deessRefused, .debleed:
         fail(error.message, code: editRefused)
     case .space, .write, .sourceUnreadable, .sourceMissing, .notDownloaded, .engine, .stillOverFullScale,

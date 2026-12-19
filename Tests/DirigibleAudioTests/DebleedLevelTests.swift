@@ -113,6 +113,25 @@ struct DebleedLevelTests {
         }
     }
 
+    /// C14: a public request with a Strength outside 0 to 20 dB is nil.
+    @Test func strengthOutsideRangeMakesNoRequest() {
+        #expect(ClipRenderRequest([.debleed(reference: nil, decibels: -1)]) == nil)
+        #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 21)]) == nil)
+        #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 0)]) != nil)
+        #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 20)]) != nil)
+    }
+
+    /// C14: a debleed request for no clip renders nothing and keeps the session.
+    @Test func requestForNoClipRendersNothing() throws {
+        let (fixture, package) = try Self.debleeded()
+
+        let outcome = try renderRequest(
+            [], request: Self.request(), of: fixture.session, in: package, freeBytes: { .max },
+            isDownloaded: { _ in true })
+
+        #expect(outcome.session == fixture.session && outcome.made.isEmpty && outcome.clips.isEmpty)
+    }
+
     /// Item 18: the same request on a debleeded clip renders nothing, and the outcome holds the
     /// resolved treatment. The near input: another Strength renders.
     @Test func sameRequestRendersNothing() throws {

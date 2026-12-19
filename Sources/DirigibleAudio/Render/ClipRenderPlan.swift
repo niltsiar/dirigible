@@ -293,7 +293,8 @@ private func runSize(_ clips: [ClipID], in session: Session) throws(ClipRenderEr
 
 /// The one entry of a render request (decision 0057): `clipRenderPlan` on `session`, the role
 /// check of each clip of `clips`, also of an unchanged clip, then `renderLevels`. A request that
-/// needs no render gives `session`, no file, and `unchanged`. A request with a de-ess throws
+/// needs no render gives `session`, no file, and `unchanged`; a request for no clip gives `session`
+/// and no file before the resolve. A request with a de-ess throws
 /// `deessRefused` before the plan: the de-ess plays live on the track, and a stored de-ess level
 /// enters the plan as a level, not as a request (decision 0086). The render owns the folder of
 /// `analysis` and removes it at each end, also when it throws before `renderLevels`.
@@ -308,6 +309,7 @@ package func renderRequest(
     var owned = analysis
     defer { owned?.remove() }
     guard !request.kinds.contains(.deess) else { throw .deessRefused }
+    guard !clips.isEmpty else { return ClipRenderOutcome(session: session, made: [], clips: [], unchanged: []) }
     let request = try request.resolved(clips, in: session, package: package)
     let plan: ClipRenderPlan
     do throws(SessionError) { plan = try clipRenderPlan(clips, request: request, in: session) } catch {

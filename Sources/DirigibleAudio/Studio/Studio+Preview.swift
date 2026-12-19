@@ -18,6 +18,8 @@ struct EffectPreviewSlot {
     var analysis: DebleedProgress?
     var debleed: DebleedKey?
     var taking: Task<DebleedSlot?, Never>?
+    /// Gets the fraction of the analysis job that a render took, until the job ends.
+    var handOff: (@MainActor (Double) -> Void)?
 }
 
 extension Studio {
@@ -159,10 +161,14 @@ extension Studio {
     /// analysis: the request has a debleed, and the key has no level under the debleed level, as
     /// each render key. Else it stops the job and removes the folder before it ends, so the render
     /// waits for no analysis and its space check never counts the folder. Nil when no window has a key.
-    func takeEffectPreviewAnalysis(for request: ClipRenderRequest) -> Task<DebleedSlot?, Never>? {
+    /// From the take of a usable slot, `progress` gets the fraction of the analysis of its job.
+    func takeEffectPreviewAnalysis(
+        for request: ClipRenderRequest, progress: @escaping @MainActor (Double) -> Void
+    ) -> Task<DebleedSlot?, Never>? {
         guard let key = effectPreview.debleed, let engine = effectPreview.engine else { return nil }
         effectPreview.debleed = nil
         let usable = request.kinds.contains(.debleed) && key.below.isEmpty
+        if usable { effectPreview.handOff = progress }
         let taking = Task { @concurrent () -> DebleedSlot? in
             guard let slot = await engine.takeAnalysis(key) else { return nil }
             guard usable else {
@@ -201,8 +207,12 @@ extension Studio {
 
     /// A value of the debleed analysis job or of the run outputs pass: kept while a window updates,
     /// unless a later step or a larger fraction of the step came first, because the directions
-    /// report from two threads.
+    /// report from two threads. While a render waits for the job that it took, the render gets it.
     private func effectPreviewAnalyzed(_ value: DebleedProgress) {
+        if let handOff = effectPreview.handOff {
+            if value.step != .reduce { handOff(value.fraction) }
+            return
+        }
         let last = effectPreview.analysis.map { ($0.step, $0.fraction) } ?? (.lag, 0)
         guard effectPreview.state == .updating, (value.step, value.fraction) >= last else { return }
         effectPreview.analysis = value

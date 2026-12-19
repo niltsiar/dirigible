@@ -108,6 +108,38 @@ extension EffectPreviewTests {
         await studio.settle()
     }
 
+    /// C15, code gate 2 item 2: while the render waits for the Preview job that it took, the banner
+    /// value moves with the analysis of the job. The render work is held at its first block, after
+    /// the wait, so each value that the banner has then came during the wait. Fail: no value.
+    @MainActor @Test func handOffWaitMovesTheBanner() async throws {
+        let (gate, work) = (Gate(), Gate())
+        defer {
+            gate.open()
+            work.open()
+        }
+        let held = try await Self.heldAnalysis(gate)
+        held.studio.environment.importStep = { work.waitOnce() }
+        let shown = OSAllocatedUnfairLock<[Double]>(initialState: [])
+
+        let render = Task {
+            try await held.studio.renderClips(["take1-1-1"], request: Level.request()) { value in
+                shown.withLock { $0.append(value) }
+            }
+        }
+        _ = await Self.untilOnMain("the render took nothing") { held.studio.effectPreview.taking != nil }
+        _ = await held.studio.effectPreview.taking?.value
+        gate.open()
+        await work.entered()
+        let during = shown.withLock { $0 }
+        work.open()
+        let report = try await render.value
+        _ = try? await held.preview.value
+
+        #expect(Set(during).count >= 2 && during.allSatisfy { (0...0.4).contains($0) }, "\(during)")
+        #expect(report.analyses == 0)
+        await held.studio.settle()
+    }
+
     /// C15: a Cancel in each step of the analysis (the job held in that step) leaves no scratch
     /// folder and no analysis in the preview, and the next window runs a new analysis and plays.
     @Test(arguments: [DebleedStep.lag, .drift, .directions]) func cancelInStepLeavesNoAnalysis(step: DebleedStep)

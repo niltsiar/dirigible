@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import DirigibleAudio
+@testable import DirigibleCore
 
 /// The drift pass and the filter span (decision 0087) on `BleedFixture`: the C6, C17, and C18 bars
 /// of the run.
@@ -70,6 +71,48 @@ extension DebleedQualityTests {
         #expect(abs(run.milliseconds - drift) <= 0.05, "\(drift) ms: fit \(run.milliseconds) ms")
         let erle = run.output.isEmpty ? -Double.infinity : fixture.erle(run.output)
         #expect(erle >= 30, "\(drift) ms: ERLE \(erle) dB")
+    }
+
+    /// The drift loop through the alignment of a request, BleedLag included, over 720 s. In the +60 ms
+    /// case the guest is silent in the first 40 s of the first three 180 s blocks, so only the cell at
+    /// 540 s matches, and the pair lag is 48.7 ms over the lag at frame 0. A resample that keeps frame 0
+    /// in place moves the lag 18.7 ms before the filter span. The -80 ms case reads past the pair end.
+    @Test(
+        .enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"),
+        arguments: [(60.0, 3), (-80.0, 0)])
+    func alignedDriftStaysInSpan(drift: Double, silentWarmUps: Int) throws {
+        let (rate, bleed) = (BleedFixture.rate, BleedFixture(bleedDecibels: 10, drift: drift, blocks: 4))
+        var (mic, reference) = (bleed.mic, bleed.reference)
+        for block in 0..<silentWarmUps {
+            let warmUp = block * BleedFixture.seconds * rate..<(block * BleedFixture.seconds + 40) * rate
+            mic.replaceSubrange(warmUp, with: bleed.host[warmUp])
+            reference.replaceSubrange(warmUp, with: repeatElement(0, count: warmUp.count))
+        }
+        let frames = mic.count
+        var fixture = try DebleedRequestTests.Fixture()
+        try fixture.add(take: 1, arm: 1, frames: frames, uid: "usb", on: "mic")
+        try fixture.add(take: 1, arm: 2, frames: frames, uid: DebleedRequestTests.Fixture.tap, on: "call")
+        let package = try fixture.package(["take1-1-1": mic, "take1-2-1": reference])
+        defer { try? FileManager.default.removeItem(at: package) }
+
+        let runs: [DebleedReference.Run]
+        do throws(ClipRenderError) { runs = try fixture.align(package: package) } catch {
+            Issue.record("align refuses: \(error)")
+            return
+        }
+
+        guard case .renders(let lag, let fit) = runs.first?.pairs.first?.outcome else {
+            Issue.record("outcome \(runs.map { $0.pairs.map(\.outcome) })")
+            return
+        }
+        let stitched = DebleedRequestTests.samples(try #require(runs[0].reference), frames: frames)
+        let output = Self.directions(mic: mic, reference: stitched).output
+        // The guest-only spans miss the silent warm-ups, so the mic of `bleed` is `mic` there.
+        let erle = bleed.erle(output, in: BleedFixture.repeated(BleedFixture.guestOnly, blocks: 4))
+        let milliseconds = fit * Double(frames) / Double(rate) * 1000
+        let found = "lag \(Double(lag.count) * 1000 / Double(rate)) ms, fit \(milliseconds) ms"
+        #expect(abs(milliseconds - drift) <= 0.05, "\(found)")
+        #expect(erle >= 30, "\(found): ERLE \(erle) dB")
     }
 
     @Test func noDriftFindsZero() throws {

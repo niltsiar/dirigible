@@ -88,13 +88,15 @@ package struct ClipRenderWork: Sendable {
     }
 
     /// One line for each moved clip: the clip and its new file, with a tab between them. No moved
-    /// clip: "Nothing to change.", because each clip was unchanged (decision 0057). Then, for each
+    /// clip: "Nothing to change.", because each clip was unchanged (decision 0057), unless a debleed
+    /// skipped a clip: then the one line is its counts, with 0 reduced clips. Then, for each
     /// moved clip in `repairs` (a clip of a run with a de-clip), the clipped runs that the render
     /// repaired and the level drop in dB: the values that the app banner names (decision 0064 D4). A
     /// debleed gives one last line with the counts of its clips (decision 0087 D8).
     package static func lines(
         _ clips: [RenderedClip], repairs: [ClipID: ClipRepair] = [:], debleed: DebleedResult? = nil
     ) -> [String] {
+        if clips.isEmpty, let debleed, !debleed.skipped.isEmpty { return [debleed.summary(reduced: 0)] }
         guard !clips.isEmpty else { return ["Nothing to change."] }
         let repaired = clips.compactMap { clip in
             repairs[clip.clip].map {

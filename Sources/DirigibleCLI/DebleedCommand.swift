@@ -17,7 +17,8 @@ extension ClipCommand {
                 one track, and they must come from a take that recorded the reference at the same time. A \
                 line has the clip and its new file, with a tab between them. The last line gives the counts \
                 of the clips, for example "Reduced bleed in 2 clips. 1 clip had no guest speech." A clip with \
-                no guest speech keeps its file. A clip that this version reduced renders again from its \
+                no guest speech keeps its file. When the command keeps each clip, the counts line is the one \
+                line, for example "Reduced bleed in 0 clips. 1 clip had no guest speech." A clip that this version reduced renders again from its \
                 source; the same values print "Nothing to change." and write nothing.
 
                 --reference is the track that holds the call. With no --reference, it is the one app track \

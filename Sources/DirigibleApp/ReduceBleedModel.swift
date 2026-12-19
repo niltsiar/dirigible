@@ -129,22 +129,20 @@ extension L10n {
         }
     }
 
-    /// The counts of a Reduce Bleed run: "Reduced bleed in 2 clips. 1 clip had no guest speech." A count of
-    /// 0 has no sentence. `text` gives the value of a key, so a test can read a table.
+    /// The counts of a Reduce Bleed run: "Reduced bleed in 2 clips. 1 clip had no guest speech." The
+    /// reduced count shows also at 0; a skipped count of 0 has no sentence. `text` gives the value of a
+    /// key, so a test can read a table.
     static func debleedResult(
         reduced: Int, noGuest: Int, overlap: Int, text: (L10n) -> String = { $0.text }
     ) -> String {
-        func sentence(_ count: Int, one: L10n, many: L10n) -> String? {
-            switch count {
-            case ..<1: nil
-            case 1: text(one)
-            default: String(format: text(many), locale: .current, count)
-            }
+        func sentence(_ count: Int, one: L10n, many: L10n) -> String {
+            count == 1 ? text(one) : String(format: text(many), locale: .current, count)
         }
-        return [
-            sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany),
-            sentence(noGuest, one: .debleedNoGuestOne, many: .debleedNoGuestMany),
-            sentence(overlap, one: .debleedOverlapOne, many: .debleedOverlapMany),
-        ].compactMap { $0 }.joined(separator: " ")
+        let skips: [(count: Int, one: L10n, many: L10n)] = [
+            (noGuest, .debleedNoGuestOne, .debleedNoGuestMany), (overlap, .debleedOverlapOne, .debleedOverlapMany),
+        ]
+        let reducedLine = sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany)
+        let skipLines = skips.filter { $0.count > 0 }.map { sentence($0.count, one: $0.one, many: $0.many) }
+        return ([reducedLine] + skipLines).joined(separator: " ")
     }
 }

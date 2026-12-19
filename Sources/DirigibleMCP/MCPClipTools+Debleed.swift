@@ -23,7 +23,7 @@ let debleedTools = [
             + "of the reference, and a reference that leads the mic, are refused and change nothing. A clip with no "
             + "guest speech keeps its file. With a device track as the reference, the result ends with this line: "
             + "\"\(ClipRenderWork.deviceCaption)\" Give one line for each clip: the clip and its new file, with a tab "
-            + "between them. The last line gives the counts of the clips."
+            + "between them. The last line gives the counts of the clips, also with 0 reduced clips."
             + editCancelNote("no clip changes"),
         [clips, reference, strength], batch: .alone
     ) { a throws(ToolError) in

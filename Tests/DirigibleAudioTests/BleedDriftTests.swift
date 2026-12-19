@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import DirigibleAudio
@@ -40,5 +41,38 @@ struct BleedDriftTests {
         try #require(loweredFits.count == 3)
         #expect(lowered == .fit(loweredFits[2]))
         #expect(abs(loweredFits[2] - Self.drift(0.3756)) < Self.drift(0.0001))
+    }
+
+    /// C17: a pass that finds 0.6 of the pair as drift ends the loop with the drift finding, and no
+    /// resample is measured at its sum. A drift of 1000 ppm (180 ms over 180 s) is measured.
+    @Test func fitOutsideBoundIsNotMeasured() {
+        let (refused, fits) = Self.settle([108_000, 108_000, 108_000])
+        #expect(refused == .finding)
+        #expect(fits == [0])
+        let (renders, measured) = Self.settle([180, 0.01, 0.01])
+        #expect(measured == [0, Self.drift(180)])
+        #expect(renders == .fit(Self.drift(180)))
+    }
+
+    /// C17: at 8 kHz the 4 kHz edge of the drift band is the Nyquist frequency. A pair of noise
+    /// with a fixed path of 30 ms and no drift measures under 1 frame of drift over the pair.
+    @Test func lowRateMeasureFindsNoDrift() throws {
+        let rate = 8_000
+        var state: UInt64 = 1
+        let reference = (0..<20 * rate).map { _ -> Float in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(state >> 40) / Float(1 << 24) - 0.5
+        }
+        let mic = [Float](repeating: 0, count: 240) + reference.dropLast(240).map { 0.3 * $0 }
+        let scratch = TestTemp.root.appending(path: "drift-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+
+        let measured = try BleedDrift.measure(
+            mic: BleedArraySource(mic), reference: BleedArraySource(reference),
+            parameters: BleedCanceller.Parameters(sampleRate: rate), scratch: scratch)
+
+        let frames = measured.drift * Double(mic.count)
+        #expect(abs(frames) < 1, "drift \(frames) frames over the pair")
     }
 }

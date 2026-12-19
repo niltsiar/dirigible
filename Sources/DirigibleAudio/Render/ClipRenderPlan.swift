@@ -240,7 +240,10 @@ func renderLevels(
                     do throws(SessionError) { try session.putBack(skips, from: plan.session) } catch {
                         throw .session(error)
                     }
-                    for clip in skips where files.removeValue(forKey: clip) != nil { order.removeAll { $0 == clip } }
+                    for clip in skips {
+                        repairs.removeValue(forKey: clip)
+                        if files.removeValue(forKey: clip) != nil { order.removeAll { $0 == clip } }
+                    }
                     skipped.merge(analysis.skipped) { $1 }
                     clips.removeAll { skips.contains($0) }
                 }

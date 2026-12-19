@@ -148,4 +148,32 @@ extension EffectPreviewTests {
         let folders = try Level.scratchFolders(package)
         #expect(underFolders.isEmpty && folders.isEmpty)
     }
+
+    /// C14, code gate 2 item 8: Reduce Bleed on two clips, one of them already on the debleed level
+    /// of the request. The render plan leaves that clip unchanged, so the Preview key holds only the
+    /// other clip, and the render takes the Preview analysis and runs none. Fail: the key holds both
+    /// clips, and the render runs a second analysis.
+    @Test func unchangedClipStaysOutOfPreviewKey() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        var session = fixture.session
+        let take = try #require(session.clip("take1-1-1")?.clip)
+        let half = Frames(take.length.count / 2)
+        try session.removeClips(["take1-1-1"])
+        try session.place(Clip(id: "a", file: "take1-1-1", start: take.start, offset: 0, length: half), on: "mic")
+        try session.place(
+            Clip(id: "b", file: "take1-1-1", start: take.start + half, offset: half, length: take.length - half),
+            on: "mic")
+        session = try Level.render(["a"], of: session, in: package).session
+        try #require(session.clip("a")?.clip.file != "take1-1-1")
+        let request = try Level.request().resolved(["a", "b"], in: session, package: package)
+        let window = try previewWindow(of: "b", among: ["a", "b"], request: request, playhead: .zero, in: session)
+        let analysis = try await Self.analysis(Self.preview(package), window, of: session)
+
+        let outcome = try renderRequest(
+            ["a", "b"], request: Level.request(), of: session, in: package, freeBytes: { .max },
+            isDownloaded: { _ in true }, analysis: analysis)
+
+        #expect(outcome.unchanged == ["a"] && outcome.clips.map(\.clip) == ["b"])
+        #expect(outcome.analyses == 0)
+    }
 }

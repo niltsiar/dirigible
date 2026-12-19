@@ -143,6 +143,9 @@ struct CaptureEnvironment: Sendable {
     /// A step on the main actor after the effect preview keeps a progress value of its debleed
     /// analysis. A sample of the studio value can miss a short step, so tests record each value here.
     var effectPreviewAnalyzed: @MainActor @Sendable (DebleedProgress) -> Void = { _ in }
+    /// A step on the main actor after a debleed Preview request resolves, before the call checks
+    /// that it is the newest. Tests close the Preview there.
+    var effectPreviewResolved: @MainActor @Sendable () async -> Void = {}
     /// The reason of the activity that each blocking run holds (decision 0040). Tests set a UUID
     /// text, so the IOPM list of the process shows the activity of one studio.
     var blockingRunReason = "Dirigible imports or changes audio files"

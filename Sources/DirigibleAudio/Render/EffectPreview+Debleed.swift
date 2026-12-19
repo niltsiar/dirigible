@@ -11,28 +11,39 @@ struct DebleedSlot {
     let stop: OSAllocatedUnfairLock<Bool>
     var ready: DebleedAnalysis?
     var outputs: (decibels: Int, files: [FileID: DebleedOutput])?
+
+    /// The analysis of the slot: at once when it is ready, else at the end of the job. Nil when the
+    /// job failed or stopped.
+    func analysis() async -> DebleedAnalysis? {
+        if let ready { return ready }
+        if case .success(let analysis) = await job.value { return analysis }
+        return nil
+    }
 }
 
 extension EffectPreview {
     /// The analysis of `source`: one job for each key, stored before the first await, so a later
     /// call of the same key awaits that job. A call that a newer call superseded, also one at
-    /// another Strength, does not stop the job. A call of another key stops the job of the old key
-    /// and waits until its folder is gone. A job that fails empties the slot, so the next call of
-    /// the key runs a new job. The job first checks the space for the scratch of the render
-    /// (`debleedScratchBytes`) and refuses with `space`.
+    /// another Strength, does not stop the job. A call of another key stops the job of the old key,
+    /// and the new job starts when the window render has ended and the old folder is gone. A job
+    /// that fails empties the slot, so the next call of the key runs a new job. The job first checks
+    /// the space for the scratch of the render (`debleedScratchBytes`) and refuses with `space`.
     func analysis(_ source: DebleedSource, in package: URL) async -> Result<DebleedAnalysis, ClipRenderError> {
         if let slot = debleed, slot.key == source.key {
             if let ready = slot.ready { return .success(ready) }
             return await finished(slot.job)
         }
         let stop = OSAllocatedUnfairLock(initialState: false)
+        let (old, rendering) = (debleed, rendering)
         let job = Task { [freeBytes, progress] in
-            await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop, progress: progress)
+            if let old {
+                _ = await rendering?.value
+                await Self.discard(old)
+            }
+            return await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop, progress: progress)
         }
-        let old = debleed
         debleed = DebleedSlot(key: source.key, job: job, stop: stop)
         analyses += 1
-        if let old { await Self.discard(old) }
         return await finished(job)
     }
 
@@ -69,12 +80,14 @@ extension EffectPreview {
         for url in Set(old).subtracting(outputs.values.map(\.url)) { unlink(url.path) }
     }
 
-    /// The finished analysis of `key`, which the caller now owns: the preview keeps no analysis.
-    /// Nil when the preview has no finished analysis of that key.
-    func takeAnalysis(_ key: DebleedKey) -> DebleedAnalysis? {
-        guard let slot = debleed, slot.key == key, let ready = slot.ready else { return nil }
+    /// The analysis of `key`, finished or with its job still running, which the caller now owns with
+    /// the stop flag of the job: the preview keeps no analysis. It returns when the window render has
+    /// ended, so no window writes in the folder after. Nil when the preview has no analysis of that key.
+    func takeAnalysis(_ key: DebleedKey) async -> DebleedSlot? {
+        guard let slot = debleed, slot.key == key else { return nil }
         debleed = nil
-        return ready
+        _ = await rendering?.value
+        return slot
     }
 
     /// Stops the analysis job and removes the folder of the analysis, and returns when the window

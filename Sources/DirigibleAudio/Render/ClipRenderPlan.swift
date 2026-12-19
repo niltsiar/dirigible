@@ -146,19 +146,28 @@ func levelRequests(
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
 /// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
 /// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, or takes `analysis`
-/// when its key is the key of the entry; then `DebleedAnalysis.outputs` at the Strength of the
-/// entry. Its call renders only the clips that the analysis does not skip. The render owns the
-/// folder of `analysis` and removes it at each end. In the directions of an analysis, a value of
-/// `progress` can come after a larger one (`debleedAnalysis`).
+/// when its key is the key of a first-level entry; then `DebleedAnalysis.outputs` at the Strength
+/// of the entry. Its call renders only the clips that the analysis does not skip. The render owns
+/// the folder of `analysis` and removes it at each end, and before the space check when no
+/// first-level entry has its key. In the directions of an analysis, a value of `progress` can come
+/// after a larger one (`debleedAnalysis`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
-    isDownloaded: (URL) -> Bool = sourceIsDownloaded, analysis given: DebleedAnalysis? = nil,
+    isDownloaded: (URL) -> Bool = sourceIsDownloaded, analysis offered: DebleedAnalysis? = nil,
     progress: @escaping @Sendable (Double) -> Void = { _ in }, isCancelled: @escaping @Sendable () -> Bool = { false }
 ) throws(ClipRenderError) -> ClipRenderOutcome {
+    var given = offered
     defer { given?.remove() }
     guard let first = plan.levels.first else {
         return ClipRenderOutcome(session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged)
+    }
+    let keys = first.compactMap { entry in
+        entry.request.treatment.debleed.map { DebleedKey(entry.clips, $0, in: plan.lowered) }
+    }
+    if let analysis = given, !keys.contains(analysis.key) {
+        analysis.remove()
+        given = nil
     }
     var bound = (frames: Int64(0), bytes: Int64(0))
     for entry in first {

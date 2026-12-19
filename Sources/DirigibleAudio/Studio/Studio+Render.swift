@@ -26,8 +26,9 @@ extension Studio {
     /// banner throws `.clipRender(.cancelled)`, and a take in another studio `.clipRenderYielded`.
     /// Then the renamed WAVs go. A throw changes nothing in memory; after a failed save, the WAVs
     /// stay as unused files. Undo keeps them. `progress` and `importProgress` get the fraction on
-    /// the main actor. A debleed request takes the finished analysis of the effect preview before
-    /// its first await, and the render removes it at each end (decision 0087 D12).
+    /// the main actor. A debleed request takes the analysis of the effect preview before its first
+    /// await, also with its job still running: the render waits for the job, a cancel of the render
+    /// stops it, and the render removes the analysis at each end (decision 0087 D12).
     public func renderClips(
         _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil,
         progress: @escaping @MainActor @Sendable (Double) -> Void
@@ -36,13 +37,22 @@ extension Studio {
         let taking = OSAllocatedUnfairLock(initialState: takeEffectPreviewAnalysis(for: request))
         // A refusal before the work leaves the taken analysis here.
         defer {
-            if let left = taking.withLock({ $0.take() }) { Task { @concurrent in await left.value?.remove() } }
+            if let left = taking.withLock({ $0.take() }) {
+                Task { @concurrent in
+                    guard let slot = await left.value else { return }
+                    slot.stop.withLock { $0 = true }
+                    await slot.analysis()?.remove()
+                }
+            }
         }
         let rendered = try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .clipRender,
             cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent
         ) { session, lock, flags in
-            let analysis = await taking.withLock { $0.take() }?.value
+            let slot = await taking.withLock { $0.take() }?.value
+            if let slot { flags.whenCancelled { slot.stop.withLock { $0 = true } } }
+            // A running analysis job of the Preview ends here, so the render runs no second one.
+            let analysis = await slot?.analysis()
             let done = await renderOffMain(
                 clips, request: request, of: session, lock: lock, analysis: analysis, environment: environment,
                 flags: flags,

@@ -112,6 +112,22 @@ extension DebleedLevelTests {
         #expect((aligning.last ?? 1) <= (later.min() ?? 0) && later.max() == 1)
     }
 
+    /// Code gate 1 item 13: the render reports a value only when the progress rises by 0.1 % or more,
+    /// so the app makes about 1000 main-actor tasks at most, not one for each block of the analysis.
+    /// The directions report from two threads, so the values under 1 are checked in order of size.
+    @Test func progressRisesInSteps() throws {
+        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
+        let values = OSAllocatedUnfairLock(initialState: [Double]())
+
+        let record: @Sendable (Double) -> Void = { value in values.withLock { $0.append(value) } }
+        _ = try Self.render(["take1-1-1"], of: fixture.session, in: package, progress: record)
+
+        let seen = values.withLock { $0 }
+        let sorted = seen.filter { $0 < 1 }.sorted()
+        #expect(seen.count <= 1_000 && seen.last == 1, "\(seen.count) values")
+        #expect(zip(sorted, sorted.dropFirst()).allSatisfy { $1 - $0 >= 0.001 }, "\(sorted.prefix(20))")
+    }
+
     /// C22, plan gate 1 item 22: one canceller runs over the reference segments of the take, so no
     /// filter state switches at a pair edge. After the -20 ms lag step, the cut of the 50 ms after
     /// the edge is within 3 dB of the same take with no step (probe 36.98 against 36.98). After the

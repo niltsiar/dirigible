@@ -85,11 +85,11 @@ extension EffectPreview {
         for url in Set(old).subtracting(outputs.values.map(\.url)) { unlink(url.path) }
     }
 
-    /// The analysis of `key`, finished or with its job still running, which the caller now owns with
-    /// the stop flag of the job: the preview keeps no analysis. It returns when the window render has
-    /// ended, so no window writes in the folder after. Nil when the preview has no analysis of that key.
-    func takeAnalysis(_ key: DebleedKey) async -> DebleedSlot? {
-        guard let slot = debleed, slot.key == key else { return nil }
+    /// The analysis of the preview, finished or with its job still running, which the caller now owns
+    /// with the stop flag of the job: the preview keeps no analysis. It returns when the window render
+    /// has ended, so no window writes in the folder after. Nil when the preview has no analysis.
+    func takeAnalysis() async -> DebleedSlot? {
+        guard let slot = debleed else { return nil }
         debleed = nil
         _ = await rendering?.value
         return slot

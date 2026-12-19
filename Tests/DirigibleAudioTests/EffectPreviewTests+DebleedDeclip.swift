@@ -109,4 +109,40 @@ extension EffectPreviewTests {
         #expect(try Level.scratchFolders(package).isEmpty)
         await studio.settle()
     }
+
+    /// C12, code gate 2 fix check 2.3: a Repair Preview with De-clip on a debleeded clip starts the
+    /// bleed analysis, and the next window, Rumble with no De-clip, has no debleed level. Repair then
+    /// stops that job with no wait for it: `held` holds the job in its space check, else the job ends
+    /// first. No space check counts its folder, and no folder stays. Fail: the job runs on unseen,
+    /// and its folder stays after the render.
+    @MainActor @Test(arguments: [true, false]) func repairEndsAnalysisOfEarlierWindow(held: Bool) async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        if !held { gate.open() }
+        let (session, _, package) = try Self.declipOnDebleed()
+        let studio = try await Self.studio(session, package)
+        let counts = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        let free = Self.countingFolders(package, counts)
+        studio.environment.freeBytes = { _ in
+            gate.waitOnce()
+            return free()
+        }
+        let preview = Task {
+            try await studio.startEffectPreview(Level.declip, of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        }
+        if held { await gate.entered() } else { try await preview.value }
+        let slot = try #require(await studio.effectPreview.engine?.debleed)
+        let rumble = ClipRenderRequest(Treatment(.rumble(.standard)))
+        try await studio.startEffectPreview(rumble, of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        studio.stopEffectPreview()
+
+        let render = try await Self.renderWhileJobHeld(studio, gate, slot, ["take1-1-1"], rumble)
+        _ = try? await preview.value
+
+        #expect(render.unwaited && render.stopped == held, "the Preview job ran on after the render started")
+        #expect(counts.withLock { $0.allSatisfy { $0 == 0 } }, "\(counts.withLock { $0 })")
+        #expect(render.report.clips.map(\.clip) == ["take1-1-1"] && render.report.analyses == 0)
+        #expect(try Level.scratchFolders(package).isEmpty)
+        await studio.settle()
+    }
 }

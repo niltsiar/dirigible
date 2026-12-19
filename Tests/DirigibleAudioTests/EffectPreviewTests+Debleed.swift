@@ -32,7 +32,9 @@ extension EffectPreviewTests {
         preview.supersede(number)
         #expect(try await preview.play(window, of: session, listen: .result, number: number))
         let source = try #require(window.debleed)
-        return try #require(await preview.takeAnalysis(source.key)?.ready)
+        let slot = try #require(await preview.takeAnalysis())
+        #expect(slot.key == source.key)
+        return try #require(slot.ready)
     }
 
     /// The take 1 mic clip of `session` over 20 s of its take file, from 40 s.

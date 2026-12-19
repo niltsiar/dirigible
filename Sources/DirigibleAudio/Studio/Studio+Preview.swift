@@ -7,8 +7,8 @@ public enum EffectPreviewState: Hashable, Sendable { case stopped, updating, pla
 
 /// The effect preview of a studio: the engine, made at the first preview, the number of the last
 /// call, and the state. `analysis` is the progress of the debleed analysis or of the run outputs
-/// pass that the window waits for; each set of the state clears it. `debleed` is the analysis key of the last debleed window
-/// that no render took, and `taking` the last take of an analysis by a render, which a close waits for.
+/// pass that the window waits for; each set of the state clears it. `taking` is the last take of
+/// an analysis by a render, which a close waits for.
 struct EffectPreviewSlot {
     var engine: EffectPreview?
     var number = 0
@@ -16,7 +16,6 @@ struct EffectPreviewSlot {
         didSet { analysis = nil }
     }
     var analysis: DebleedProgress?
-    var debleed: DebleedKey?
     var taking: Task<DebleedSlot?, Never>?
     /// Gets the fraction of the analysis job that a render took, until the job ends.
     var handOff: (@MainActor (Double) -> Void)?
@@ -85,7 +84,6 @@ extension Studio {
         } catch {
             throw .clipRender(.session(error))
         }
-        effectPreview.debleed = window.debleed?.key
         effectPreview.number += 1
         let number = effectPreview.number
         let engine = effectPreviewEngine()
@@ -121,7 +119,6 @@ extension Studio {
     /// the removal of its folder.
     /// `settle()` calls it.
     public func closeEffectPreview() async {
-        effectPreview.debleed = nil
         let (number, taking) = (takeEffectPreviewStop(), effectPreview.taking)
         guard let engine = effectPreview.engine else { return }
         await engine.stop(number)
@@ -134,7 +131,6 @@ extension Studio {
     /// analysis goes: a take start. Capture comes first (decision 0019), and the app can make the
     /// analysis again.
     func endEffectPreviewForTake() {
-        effectPreview.debleed = nil
         guard let engine = effectPreview.engine else { return }
         let number = takeEffectPreviewStop()
         Task { @concurrent in
@@ -149,20 +145,18 @@ extension Studio {
     /// True when an analysis was there.
     func endEffectPreviewAnalysis() async -> Bool {
         guard let engine = effectPreview.engine, await engine.debleed != nil else { return false }
-        effectPreview.debleed = nil
         let number = takeEffectPreviewStop()
         await engine.stop(number)
         return await engine.endAnalysis(number)
     }
 
-    /// Starts the take of the debleed analysis of the last debleed window, finished or with its job
-    /// running, for a render. Call it before the first await of the render, so a close that comes
-    /// later waits for the take. The render keeps the slot only when it can use its analysis. Nil
-    /// when no window has a key.
+    /// Starts the take of the debleed analysis that the engine keeps, finished or with its job
+    /// running, for a render: also when the last window has no debleed level. Call it before the
+    /// first await of the render, so a close that comes later waits for the take. The render keeps
+    /// the slot only when it can use its analysis. Nil when the preview has no engine.
     func takeEffectPreviewAnalysis() -> Task<DebleedSlot?, Never>? {
-        guard let key = effectPreview.debleed, let engine = effectPreview.engine else { return nil }
-        effectPreview.debleed = nil
-        let taking = Task { @concurrent in await engine.takeAnalysis(key) }
+        guard let engine = effectPreview.engine else { return nil }
+        let taking = Task { @concurrent in await engine.takeAnalysis() }
         effectPreview.taking = taking
         return taking
     }

@@ -309,4 +309,21 @@ struct DebleedCommandTests {
             serverStopMessage(.clipRender(work))
                 == "Dirigible stopped its agent server, so the bleed reduction stopped. No clip changed.")
     }
+
+    /// Code gate 1 item 16: the help, the tool, and the skill line say that the render lowers the call
+    /// and does not remove it, and what the Strength sets: the extra cut after the subtraction. They
+    /// give no promise of removal. Fail: "cancels it" with a strength that reads as the whole cut.
+    @Test func helpAndToolSayTheCallStays() async throws {
+        let help = try await dirigible("clip", "debleed", "--help")
+        let tool = try #require(Tool.all.first { $0.name == "clip_debleed" })
+        let strength = try #require(tool.params.first { $0.key == "strength" }?.schema["description"] as? String)
+        let words = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let stays = "lowers the call and does not remove it: some of the call stays."
+        let extra = "largest extra cut of the call in dB after the subtraction; at 0, only the subtraction runs."
+
+        #expect(help.status == 0 && words.contains(stays) && words.contains(extra), "\(words)")
+        #expect(tool.description.contains(stays) && strength.contains(extra), "\(tool.description)\n\(strength)")
+        #expect(![words, tool.description].contains { $0.contains("cancels it") })
+        #expect(AgentManual.debleedLine.contains("lowers the voice of a call in a mic track and does not remove it"))
+    }
 }

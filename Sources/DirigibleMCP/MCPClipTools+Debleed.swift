@@ -7,8 +7,8 @@ private let reference = Param<String?>.optional(
     "The ID of the track that holds the call. The default is the one app track of the take of the clips.", .string)
 private let strength = Param.defaulted(
     "strength",
-    "The largest cut of the bleed in dB, \(Debleed.strengths.lowerBound) to \(Debleed.strengths.upperBound). A high "
-        + "value can cut your voice when both people talk.", .integer(in: Debleed.strengths),
+    "\(ClipRenderWork.strengthMeaning) From \(Debleed.strengths.lowerBound) to \(Debleed.strengths.upperBound). A "
+        + "high value can cut your voice when both people talk.", .integer(in: Debleed.strengths),
     ClipRenderWork.standardStrength)
 
 /// `clip_debleed` (decision 0087 D8): the same render as Tools > Reduce Bleed in the app.
@@ -16,7 +16,8 @@ let debleedTools = [
     Tool(
         "clip_debleed",
         "Reduce the call that a mic track hears from the speakers, as dirigible clip debleed: the render takes "
-            + "the call from the reference track, finds its lag, and cancels it from the mic. For each run of clips "
+            + "the call from the reference track, finds its lag, and subtracts it from the mic. "
+            + "\(ClipRenderWork.callStays) For each run of clips "
             + "of one file, one new 24-bit WAV in Clips/ with a handle of 10 s on each side, and the clips move onto "
             + "it. The source file stays. Give clips on one track; clips on two or more tracks are refused. The "
             + "clips must come from a take that recorded the reference at the same time. A mic that holds no bleed "

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 @testable import DirigibleCore
@@ -86,5 +87,26 @@ extension EffectPreviewTests {
             }
         }
         #expect(try Level.scratchFolders(package).isEmpty)
+    }
+
+    /// C12, code gate 2 item 3: Repair after a Repair Preview on a debleeded clip removes the
+    /// analysis of the Preview before the space check of the render, so the check never counts two
+    /// analyses. Fail: the render counts the Preview folder, and the folder stays.
+    @MainActor @Test func repairRemovesPreviewAnalysisBeforeSpaceCheck() async throws {
+        let (session, _, package) = try Self.declipOnDebleed()
+        let studio = try await Self.studio(session, package)
+        try await studio.startEffectPreview(Level.declip, of: "take1-1-1", among: ["take1-1-1"], listen: .result)
+        let previewFolders = try Level.scratchFolders(package).count
+        let counts = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        let free = Self.countingFolders(package, counts)
+        studio.environment.freeBytes = { _ in free() }
+        studio.stopEffectPreview()
+
+        let report = try await studio.renderClips(["take1-1-1"], request: Level.declip) { _ in }
+
+        #expect(previewFolders == 1 && counts.withLock { $0.first } == 0, "\(counts.withLock { $0 })")
+        #expect(report.clips.map(\.clip) == ["take1-1-1"] && report.analyses == 1)
+        #expect(try Level.scratchFolders(package).isEmpty)
+        await studio.settle()
     }
 }

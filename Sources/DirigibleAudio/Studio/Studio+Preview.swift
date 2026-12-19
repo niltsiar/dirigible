@@ -123,12 +123,16 @@ extension Studio {
         }
     }
 
-    /// `closeEffectPreview` when the preview keeps a debleed analysis or runs its job: the disk check
-    /// of a take in another studio (decision 0019). True when it closed.
+    /// Stops the effect preview and its debleed analysis job when the preview keeps an analysis or
+    /// runs its job, and the folder of the analysis goes later: the disk check of a take in another
+    /// studio (decision 0019). It waits for the stop flag of the job, not for the end of the job.
+    /// True when an analysis was there.
     func endEffectPreviewAnalysis() async -> Bool {
         guard let engine = effectPreview.engine, await engine.debleed != nil else { return false }
-        await closeEffectPreview()
-        return true
+        effectPreview.debleed = nil
+        let number = takeEffectPreviewStop()
+        await engine.stop(number)
+        return await engine.endAnalysis(number)
     }
 
     /// Starts the take of the finished debleed analysis of the last debleed window, for a render of

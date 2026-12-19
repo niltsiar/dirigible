@@ -110,8 +110,9 @@ enum BleedLag {
         kind: ReferenceKind
     ) throws(POSIXError) -> Cell {
         let (latest, earliest) = (sampleRate, -kind.earliestMilliseconds * sampleRate / 1000)
-        let cell = max(range.lowerBound, latest)..<min(range.upperBound, mic.frames - earliest)
-        guard !cell.isEmpty else { return .noSpeech }
+        let (first, end) = (max(range.lowerBound, latest), min(range.upperBound, mic.frames - earliest))
+        guard first < end else { return .noSpeech }
+        let cell = first..<end
         let windowRange = cell.lowerBound - latest..<cell.upperBound + earliest
         let window = read(reference, windowRange)
         let speech = window[latest..<latest + cell.count]

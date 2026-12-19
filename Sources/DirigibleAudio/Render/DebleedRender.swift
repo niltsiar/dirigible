@@ -202,6 +202,7 @@ func debleedAnalysis(
         }
         let frames = session.files[run.mic]!.length.count
         let speech = BleedCanceller.speechBlocks(run.reference!, parameters)
+        if let code = run.reference!.readFault { throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code) }
         let both = Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(session.sampleRate)
         var results: [[DebleedDirectionResult]] = []
         for channel in 0..<channels(run) {

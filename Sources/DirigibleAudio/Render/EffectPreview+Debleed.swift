@@ -71,10 +71,15 @@ extension EffectPreview {
         return .make(analysis, decibels: source.debleed.decibels)
     }
 
-    /// Keeps `outputs` as the run outputs of the Strength of `source`, and removes the WAVs of the
-    /// Strength before, when the slot still has the key of `source`.
-    func keep(_ outputs: [FileID: DebleedOutput], _ source: DebleedSource) {
-        guard debleed?.key == source.key else { return }
+    /// Keeps `outputs`, which the call `number` made from `analysis`, as the run outputs of the
+    /// Strength of `source`, and removes the WAVs of the Strength before. When a newer call came
+    /// first, or the slot holds another analysis, it removes `outputs`: a close can have removed
+    /// their folder, and a new slot of the same key has another folder.
+    func keep(_ outputs: [FileID: DebleedOutput], _ source: DebleedSource, number: Int, analysis: DebleedAnalysis) {
+        guard isNewest(number), debleed?.key == source.key, debleed?.ready?.folder == analysis.folder else {
+            for url in Set(outputs.values.map(\.url)) { unlink(url.path) }
+            return
+        }
         let old = debleed?.outputs?.files.values.map(\.url) ?? []
         debleed?.outputs = (source.debleed.decibels, outputs)
         for url in Set(old).subtracting(outputs.values.map(\.url)) { unlink(url.path) }

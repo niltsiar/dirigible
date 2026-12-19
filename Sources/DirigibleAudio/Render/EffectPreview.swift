@@ -32,6 +32,9 @@ actor EffectPreview {
     let freeBytes: @Sendable () -> Int64
     /// Makes the stage that runs after the last level (tests only).
     private let addedStage: (@Sendable () -> any RenderStage)?
+    /// Gets the number of a call after its window render, before the preview keeps its run outputs
+    /// (tests only).
+    private let rendered: @Sendable (Int) async -> Void
     /// Gets the progress of a debleed analysis job and of the run outputs pass of a window, on their thread.
     let progress: @Sendable (DebleedProgress) -> Void
     /// Gets the number of the newest call when a configuration change of the engine stops the loop.
@@ -58,9 +61,11 @@ actor EffectPreview {
         package: @escaping @Sendable () throws(SessionFileError) -> URL, output: Player.Output, rate: Int,
         start: @escaping @Sendable (AVAudioEngine) throws -> Void = { try $0.start() }, readFault: ReadFault? = nil,
         freeBytes: @escaping @Sendable () -> Int64 = { .max }, addedStage: (@Sendable () -> any RenderStage)? = nil,
+        rendered: @escaping @Sendable (Int) async -> Void = { _ in },
         progress: @escaping @Sendable (DebleedProgress) -> Void = { _ in }, ended: @escaping @Sendable (Int) -> Void
     ) {
         self.addedStage = addedStage
+        self.rendered = rendered
         self.progress = progress
         self.freeBytes = freeBytes
         self.package = package
@@ -127,10 +132,13 @@ actor EffectPreview {
             }
             rendering = render
             let made = await render.value
+            await rendered(number)
             switch made {
             case .success(let made):
                 audio = made.audio
-                if case .make = debleeded, let source = window.debleed { keep(made.outputs, source) }
+                if case .make(let analysis, _) = debleeded, let source = window.debleed {
+                    keep(made.outputs, source, number: number, analysis: analysis)
+                }
             case .failure(.cancelled): return false
             case .failure(let error): throw .clipRender(error)
             }

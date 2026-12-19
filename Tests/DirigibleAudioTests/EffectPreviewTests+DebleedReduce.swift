@@ -78,4 +78,37 @@ extension EffectPreviewTests {
 
         #expect(!dropped && folders.isEmpty, "\(folders)")
     }
+
+    /// Item 11: after the window render of call 1, a close removes the analysis and call 3 of the
+    /// same key makes a new one. Call 1 then keeps no run output, so a later window at the same
+    /// Strength reads the outputs of call 3, which exist.
+    @Test func supersededCallKeepsNoOutputs() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let session = fixture.session
+        let gate = AsyncGate()
+        defer { gate.open() }
+        let preview = EffectPreview(
+            package: { package }, output: .offline, rate: Level.rate,
+            rendered: { if $0 == 1 { await gate.wait() } }, ended: { _ in })
+        let window = try Self.window(session, in: package)
+        let later = try Self.window(session, in: package, playhead: Frames(20 * Level.rate))
+
+        preview.supersede(1)
+        let first = Task { try await preview.play(window, of: session, listen: .result, number: 1) }
+        await gate.entered()
+        preview.supersede(2)
+        await preview.removeAnalysis(2)
+        preview.supersede(3)
+        let third = try await preview.play(window, of: session, listen: .result, number: 3)
+        gate.open()
+        let dropped = try await first.value
+        preview.supersede(4)
+        let fourth: Result<Bool, StudioError>
+        do { fourth = .success(try await preview.play(later, of: session, listen: .result, number: 4)) } catch {
+            fourth = .failure(error)
+        }
+
+        #expect(third && !dropped)
+        #expect(fourth == .success(true))
+    }
 }

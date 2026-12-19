@@ -35,13 +35,16 @@ public struct ClipRenderRequest: Hashable, Sendable {
         removed = removing.subtracting(treatment.effects.map(\.kind))
     }
 
-    /// The request of `effects` in chain order, or nil for no effect, two effects of one kind, or a
-    /// debleed with another kind (decision 0087 D2).
+    /// The request of `effects` in chain order, or nil for no effect, two effects of one kind, a
+    /// debleed with another kind (decision 0087 D2), or a Strength outside `Debleed.strengths`.
     public init?(_ effects: [EffectRequest]) {
         let kinds = Set(effects.map(\.kind))
-        guard !effects.isEmpty, kinds.count == effects.count, !kinds.contains(.debleed) || kinds.count == 1 else {
-            return nil
+        let strengths = effects.allSatisfy { request in
+            guard case .debleed(_, let decibels) = request else { return true }
+            return Debleed.strengths.contains(decibels)
         }
+        guard !effects.isEmpty, kinds.count == effects.count, !kinds.contains(.debleed) || kinds.count == 1, strengths
+        else { return nil }
         self.init(sorted: effects.sorted { $0.kind.rawValue < $1.kind.rawValue }, removed: [])
     }
 

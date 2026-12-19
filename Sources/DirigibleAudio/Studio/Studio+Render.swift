@@ -26,23 +26,23 @@ extension Studio {
     /// banner throws `.clipRender(.cancelled)`, and a take in another studio `.clipRenderYielded`.
     /// Then the renamed WAVs go. A throw changes nothing in memory; after a failed save, the WAVs
     /// stay as unused files. Undo keeps them. `progress` and `importProgress` get the fraction on
-    /// the main actor. A debleed request takes the analysis of the effect preview before its first
-    /// await, also with its job still running: the render waits for the job, a cancel of the render
-    /// stops it, and the render removes the analysis at each end (decision 0087 D12). An analysis
-    /// that the render cannot use (another request, or a key with a level under the debleed level)
-    /// stops and goes before the work.
+    /// the main actor. The render takes the analysis of the effect preview before its first await,
+    /// also with its job still running, and keeps it only when its key is a key of the render plan
+    /// (`renderKeys`). Then the render waits for the job, the banner shows the progress of the job,
+    /// a cancel of the render stops it, and the render removes the analysis at each end. The render
+    /// stops another analysis before the work, with no wait for its job (decision 0087 D12).
     public func renderClips(
         _ clips: [ClipID], request: ClipRenderRequest, agent: AgentName? = nil,
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws(StudioError) -> ClipRenderReport {
         let environment = environment
-        let taken = takeEffectPreviewAnalysis(for: request) { [weak self] fraction in
+        let handOff: @MainActor @Sendable (Double) -> Void = { [weak self] fraction in
             // The analysis takes 40 % of the bar, as in `renderLevels`.
             let value = fraction * 0.4
             if let flags = self?.importRun?.flags { self?.importProgressed(flags, value) }
             progress(value)
         }
-        let taking = OSAllocatedUnfairLock(initialState: taken)
+        let taking = OSAllocatedUnfairLock(initialState: takeEffectPreviewAnalysis())
         // A refusal before the work leaves the taken analysis here.
         defer {
             effectPreview.handOff = nil
@@ -58,8 +58,12 @@ extension Studio {
             name: url.deletingPathExtension().lastPathComponent, kind: .clipRender,
             cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent
         ) { session, lock, flags in
-            let slot = await taking.withLock { $0.take() }?.value
-            if let slot { flags.whenCancelled { slot.stop.withLock { $0 = true } } }
+            let taken = await taking.withLock { $0.take() }?.value
+            let slot = await usableSlot(taken, for: clips, request: request, of: session, lock: lock)
+            if let slot {
+                flags.whenCancelled { slot.stop.withLock { $0 = true } }
+                await MainActor.run { [weak self] in self?.effectPreview.handOff = handOff }
+            }
             // A running analysis job of the Preview ends here, so the render runs no second one.
             let analysis = await slot?.analysis()
             // The main actor got each value of the job before this hop, and the work reports its own.
@@ -89,6 +93,28 @@ extension Studio {
             clips: rendered.clips, treatment: rendered.treatment, unchanged: rendered.unchanged,
             repairs: rendered.repairs, analyses: rendered.analyses, skipped: rendered.skipped)
     }
+}
+
+/// `slot` when the render of `request` on `clips` can use its analysis: its key is in `renderKeys`.
+/// Else nil, and the job stops at once with no wait for it: the folder of a ready analysis goes
+/// now, and a running job removes its folder when it ends.
+@concurrent nonisolated private func usableSlot(
+    _ slot: DebleedSlot?, for clips: [ClipID], request: ClipRenderRequest, of session: Session, lock: PackageLock
+) async -> DebleedSlot? {
+    guard let slot else { return nil }
+    let usable = await onJobThread(qos: .utility) { () -> Bool in
+        if let package = try? lock.package(),
+            renderKeys(clips, request: request, of: session, in: package).contains(slot.key)
+        {
+            return true
+        }
+        slot.stop.withLock { $0 = true }
+        slot.ready?.remove()
+        return false
+    }
+    if usable { return slot }
+    if slot.ready == nil { Task { @concurrent in await EffectPreview.discard(slot) } }
+    return nil
 }
 
 /// `renderRequest` on a utility GCD thread, in the package that `lock` holds now, as `convertImport`

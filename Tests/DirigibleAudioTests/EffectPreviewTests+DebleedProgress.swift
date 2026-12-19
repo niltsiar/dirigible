@@ -126,8 +126,7 @@ extension EffectPreviewTests {
                 shown.withLock { $0.append(value) }
             }
         }
-        _ = await Self.untilOnMain("the render took nothing") { held.studio.effectPreview.taking != nil }
-        _ = await held.studio.effectPreview.taking?.value
+        _ = await Self.untilOnMain("the render kept no job") { held.studio.effectPreview.handOff != nil }
         gate.open()
         await work.entered()
         let during = shown.withLock { $0 }

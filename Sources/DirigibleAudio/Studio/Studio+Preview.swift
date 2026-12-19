@@ -17,7 +17,7 @@ struct EffectPreviewSlot {
     }
     var analysis: DebleedProgress?
     var debleed: DebleedKey?
-    var taking: Task<DebleedAnalysis?, Never>?
+    var taking: Task<DebleedSlot?, Never>?
 }
 
 extension Studio {
@@ -36,7 +36,9 @@ extension Studio {
     /// of the preview output stop it. It throws `.busy` when the studio is not idle, a render
     /// fault stops the preview and throws it, and a request with a de-ess throws `deessRefused`: the
     /// de-ess plays live (decision 0086). A debleed request resolves off the main actor first, and its
-    /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes.
+    /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes. A debleed
+    /// call takes its number before the resolve: a close or a newer call during the resolve wins with
+    /// no throw of this call, and a refusal of the resolve stops the preview.
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
         async throws(StudioError)
     {
@@ -46,6 +48,8 @@ extension Studio {
         let session = session
         var request = request
         if request.kinds.contains(.debleed) {
+            effectPreview.number += 1
+            let number = effectPreview.number
             // The resolve reads the take anchors in the package, so it runs off the main actor.
             let (lock, unresolved) = (lock, request)
             let resolved = await onJobThread(qos: .userInitiated) { () -> Result<ClipRenderRequest, StudioError> in
@@ -61,8 +65,15 @@ extension Studio {
                     return .failure(error)
                 }
             }
-            request = try resolved.get()
-            try checkNotBusy()
+            await environment.effectPreviewResolved()
+            guard effectPreview.number == number else { return }
+            do throws(StudioError) {
+                request = try resolved.get()
+                try checkNotBusy()
+            } catch {
+                stopEffectPreview()
+                throw error
+            }
         }
         let window: PreviewWindow
         do throws(SessionError) {
@@ -102,8 +113,8 @@ extension Studio {
     /// `settle()` calls it.
     public func closeEffectPreview() async {
         effectPreview.debleed = nil
-        guard let engine = effectPreview.engine else { return }
         let (number, taking) = (takeEffectPreviewStop(), effectPreview.taking)
+        guard let engine = effectPreview.engine else { return }
         await engine.stop(number)
         _ = await taking?.value
         if effectPreview.taking == taking { effectPreview.taking = nil }
@@ -135,10 +146,11 @@ extension Studio {
         return await engine.endAnalysis(number)
     }
 
-    /// Starts the take of the finished debleed analysis of the last debleed window, for a render of
-    /// `request` with a debleed. Call it before the first await of the render, so a close that comes
-    /// later waits for the take. Nil when the request has no debleed or no window has a key.
-    func takeEffectPreviewAnalysis(for request: ClipRenderRequest) -> Task<DebleedAnalysis?, Never>? {
+    /// Starts the take of the debleed analysis of the last debleed window, finished or with its job
+    /// running, for a render of `request` with a debleed. Call it before the first await of the
+    /// render, so a close that comes later waits for the take. Nil when the request has no debleed
+    /// or no window has a key.
+    func takeEffectPreviewAnalysis(for request: ClipRenderRequest) -> Task<DebleedSlot?, Never>? {
         guard request.kinds.contains(.debleed), let key = effectPreview.debleed, let engine = effectPreview.engine
         else { return nil }
         effectPreview.debleed = nil

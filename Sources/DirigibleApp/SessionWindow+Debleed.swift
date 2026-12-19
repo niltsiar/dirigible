@@ -48,8 +48,9 @@ extension SessionWindow {
         }
     }
 
-    /// Reduce Bleed of the sheet: starts the render, which takes the analysis of the preview, and then
-    /// closes the sheet, so the close finds no analysis to remove (decision 0087 D12).
+    /// Reduce Bleed of the sheet: starts the render, which takes the analysis of the preview, also with
+    /// its job running, and removes it at each end. The sheet closes and the loop stops with no close
+    /// of the analysis, so the render is its one owner (decision 0087 D12).
     func applyDebleed(_ draft: ReduceBleedDraft) {
         guard importJob == nil, case .open(let studio) = phase, draft.canApply, let request = draft.request else {
             return
@@ -59,7 +60,8 @@ extension SessionWindow {
             draft.clips, request: request, studio: studio, canceled: .debleedCanceled,
             refused: { [weak self] in self?.showDebleedFinding($0) ?? false },
             show: { [weak self] report, revision in self?.showDebleedReport(report, revision: revision) })
-        cancelDebleed()
+        debleedDraft = nil
+        studio.stopEffectPreview()
     }
 
     /// The banner of a render that met a finding of the alignment: no bleed, no drift fit, or a device

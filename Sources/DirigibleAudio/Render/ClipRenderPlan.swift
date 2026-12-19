@@ -242,7 +242,7 @@ func renderLevels(
                         analysis = try debleedAnalysis(
                             clips, debleed, of: session, in: package, scratch: scratch,
                             progress: { [base, frames, total] in rise((base + $0 * frames * 0.4) / total) },
-                            isCancelled: isCancelled)
+                            stepped: { debleedHold($0, isCancelled: isCancelled) }, isCancelled: isCancelled)
                     }
                     let start = reused == nil ? 0.4 : 0
                     debleeded = try analysis.outputs(
@@ -288,6 +288,17 @@ func renderLevels(
     return ClipRenderOutcome(
         session: session, made: made, clips: order.map { RenderedClip(clip: $0, file: files[$0]!) },
         unchanged: plan.unchanged, repairs: repairs, skipped: skipped, analyses: scratches.count)
+}
+
+/// The debleed cancel test: in a debug build, at the step that `DIRIGIBLE_DEBLEED_HOLD` names, the
+/// child says it holds with its scratch folder made, then waits for the interrupt.
+private func debleedHold(_ step: DebleedStep, isCancelled: () -> Bool) {
+    #if DEBUG
+        if ProcessInfo.processInfo.environment["DIRIGIBLE_DEBLEED_HOLD"] == "\(step)" {
+            try? FileHandle.standardError.write(contentsOf: Data("hold\n".utf8))
+            while !isCancelled() { usleep(1_000) }
+        }
+    #endif
 }
 
 /// A new scratch folder of a debleed render in `package` (decision 0087 choice 3).

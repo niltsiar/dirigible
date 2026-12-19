@@ -85,12 +85,16 @@ struct DebleedCommandTests {
     }
 
     /// C14: Control-C during the render, in the alignment and in the directions, leaves no new file, no
-    /// scratch folder, and the same `session.xml`, and exits 130 with nothing on stdout.
-    @Test(arguments: ["aligning", "directions"]) func cancelLeavesNoFile(state: String) async throws {
+    /// scratch folder, and the same `session.xml`, and exits 130 with nothing on stdout. The child holds
+    /// at the start of the step with its scratch folder made and says so on stderr
+    /// (`DIRIGIBLE_DEBLEED_HOLD`), so the signal comes in that step at any load.
+    @Test(arguments: [DebleedStep.lag, .directions]) func cancelLeavesNoFile(step: DebleedStep) async throws {
         let package = try Self.package()
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
         let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible("clip", "debleed", package.path, "take1-1-1", output: (stdout, stderr))
+        let pid = try spawnDirigible(
+            "clip", "debleed", package.path, "take1-1-1", environment: ["DIRIGIBLE_DEBLEED_HOLD": "\(step)"],
+            output: (stdout, stderr))
         var status: Int32 = 0
         defer {
             if waitpid(pid, &status, WNOHANG) == 0 {
@@ -98,16 +102,11 @@ struct DebleedCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
-        let folder = package.url
-        let reached = await untilHolds("the render reaches \(state)") {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-            guard let scratch = names.first(where: { $0.hasPrefix(".debleed-") }) else { return false }
-            guard state == "directions" else { return true }
-            let files =
-                (try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: scratch).path)) ?? []
-            return files.contains { $0.contains("channel-0") }
-        }
-        guard reached else { return }
+        guard
+            await untilHolds(
+                "the render holds in \(step)", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
+        else { return }
+        #expect(!Self.scratch(package).isEmpty, "the held render has no scratch folder")
 
         kill(pid, SIGINT)
         guard await waitForExit(pid, &status, "the render stops") else { return }

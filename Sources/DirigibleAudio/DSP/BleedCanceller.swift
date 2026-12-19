@@ -82,7 +82,7 @@ enum BleedCanceller {
         }
         var stopped = false
         let first = pass(
-            mic: mic, reference: reference, parameters: parameters, snapshotBlock: snapshotBlock,
+            mic: mic, reference: reference, parameters: parameters, speech: speech, snapshotBlock: snapshotBlock,
             step: { frames in
                 stopped = !step(frames)
                 return !stopped
@@ -94,7 +94,7 @@ enum BleedCanceller {
             for held in hold { adapt[held] = false }
         }
         _ = pass(
-            mic: mic, reference: reference, parameters: parameters, start: first.snapshot, adapt: adapt,
+            mic: mic, reference: reference, parameters: parameters, speech: speech, start: first.snapshot, adapt: adapt,
             output: output, step: { step(mic.frames + $0) })
         return first.marks
     }
@@ -113,12 +113,13 @@ enum BleedCanceller {
     }
 
     /// One pass. With no `start`, the filter starts at 0 with the start step of `mdf.c`; with no
-    /// `adapt`, it adapts in every block. Returns the double-talk marks of each block and the
-    /// foreground weights after `snapshotBlock`. With `snapshotEvery` over 0, `snapshotted` gets
+    /// `adapt`, it adapts in every block. The double-talk mark of a block reads its `speech` flag,
+    /// or with no `speech`, the speech of its reference read. Returns the double-talk marks of each
+    /// block and the foreground weights after `snapshotBlock`. With `snapshotEvery` over 0, `snapshotted` gets
     /// the foreground weights after each block whose count is a multiple of it. `step` gets the
     /// frames done before each block, and a false stops the pass.
     static func pass(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
+        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool]? = nil,
         start: Weights? = nil, adapt: [Bool]? = nil, snapshotBlock: Int? = nil, snapshotEvery: Int = 0,
         output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void = { _, _ in },
         snapshotted: (_ block: Int, _ weights: Weights) -> Void = { _, _ in },
@@ -140,7 +141,8 @@ enum BleedCanceller {
                     mark.append(
                         filter.step(
                             mic: micBlock.baseAddress!, reference: referenceBlock.baseAddress!,
-                            speech: isSpeech(UnsafeBufferPointer(referenceBlock)), adapt: adapt?[block] ?? true))
+                            speech: speech?[block] ?? isSpeech(UnsafeBufferPointer(referenceBlock)),
+                            adapt: adapt?[block] ?? true))
                 }
             }
             output(

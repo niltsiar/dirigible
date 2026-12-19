@@ -88,6 +88,22 @@ extension EffectPreview {
         if let slot { await Self.discard(slot) }
     }
 
+    /// Stops the analysis job at once and removes the folder of the analysis later, when the window
+    /// render and the job have ended: the disk check of a take, which must not wait for a job that
+    /// stalls in a read. True when the preview kept an analysis or ran its job. When a call newer
+    /// than `number` came first, it changes nothing.
+    func endAnalysis(_ number: Int) -> Bool {
+        guard isNewest(number), let slot = debleed else { return false }
+        debleed = nil
+        slot.stop.withLock { $0 = true }
+        let rendering = rendering
+        Task { @concurrent in
+            _ = await rendering?.value
+            await Self.discard(slot)
+        }
+        return true
+    }
+
     /// Stops the job of `slot`, and removes the folder of its analysis when the job ends.
     @concurrent private static func discard(_ slot: DebleedSlot) async {
         slot.stop.withLock { $0 = true }

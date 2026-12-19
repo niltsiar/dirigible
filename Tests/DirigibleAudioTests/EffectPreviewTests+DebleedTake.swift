@@ -40,7 +40,10 @@ extension EffectPreviewTests {
         let a = try await ExportStudioFixture.make()
         let studioA = try await a.open(TestHAL([a.mic]))
         let low = OSAllocatedUnfairLock(initialState: false)
-        studioA.environment.freeBytes = { _ in low.withLock { $0 } ? 0 : 100_000_000_000 }
+        // The stop of the job frees the space of its scratch.
+        studioA.environment.freeBytes = { [stop = held.stop] _ in
+            low.withLock { $0 } && !stop.withLock { $0 } ? 0 : 100_000_000_000
+        }
         studioA.otherStudios = { [held.studio] }
         try await studioA.startRecording(armed: ["t1"])
 
@@ -60,6 +63,33 @@ extension EffectPreviewTests {
 
         #expect(stoppedFirst && studioA.lastTake?.end == .requested && recording == .recording(take: 1))
         #expect(folders.isEmpty && slot == nil, "\(folders)")
+        await held.studio.settle()
+    }
+
+    /// C12: the Preview analysis job of another studio stalls in its space check, and the free space
+    /// stays low. The disk check stops the job with no wait for its end, and stops the take at the
+    /// next check.
+    @MainActor @Test func stalledPreviewAnalysisDoesNotHoldDiskLowStop() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let held = try await Self.heldAnalysis(gate)
+        let a = try await ExportStudioFixture.make()
+        let studioA = try await a.open(TestHAL([a.mic]))
+        let low = OSAllocatedUnfairLock(initialState: false)
+        studioA.environment.freeBytes = { _ in low.withLock { $0 } ? 0 : 100_000_000_000 }
+        studioA.otherStudios = { [held.studio] }
+        try await studioA.startRecording(armed: ["t1"])
+
+        low.withLock { $0 = true }
+        await untilHolds("a stalled Preview analysis keeps the take from its disk-low stop") {
+            studioA.lastTake?.end == .diskLow
+        }
+        let stopped = held.stop.withLock { $0 }
+        gate.open()
+        try await held.preview.value
+
+        #expect(stopped && studioA.lastTake?.end == .diskLow)
+        #expect(try Level.scratchFolders(held.package).isEmpty)
         await held.studio.settle()
     }
 

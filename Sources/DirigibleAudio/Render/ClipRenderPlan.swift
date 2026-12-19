@@ -147,7 +147,7 @@ func levelRequests(
 /// the frames of that bound, and 1 comes once, after the last call. A throw removes the files of
 /// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
 /// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
-/// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, or takes `analysis`
+/// scratch folder `<package>/.debleed-<UUID>.tmp` of its own, which goes at each end, or takes `analysis`
 /// when its key is the key of a first-level entry; then `DebleedAnalysis.outputs` at the Strength
 /// of the entry. Its call renders only the clips that the analysis does not skip. A skipped clip
 /// gets back its clip of `plan.session`, so it keeps its file and its stored levels, no later level
@@ -193,8 +193,9 @@ func renderLevels(
     var done = 0.0
     var reported = 0.0
     var skipped: [ClipID: DebleedSkip] = [:]
-    var (scratch, analyses): (URL?, Int) = (nil, 0)
-    defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+    // Each analysis has its own folder: the analyses of one render name their files alike.
+    var scratches: [URL] = []
+    defer { for scratch in scratches { try? FileManager.default.removeItem(at: scratch) } }
     do throws(ClipRenderError) {
         for level in plan.levels {
             for entry in level {
@@ -210,12 +211,12 @@ func renderLevels(
                     if let reused {
                         analysis = reused
                     } else {
-                        if scratch == nil { scratch = try makeDebleedScratch(in: package) }
+                        let scratch = try makeDebleedScratch(in: package)
+                        scratches.append(scratch)
                         analysis = try debleedAnalysis(
-                            clips, debleed, of: session, in: package, scratch: scratch!,
+                            clips, debleed, of: session, in: package, scratch: scratch,
                             progress: { [base, frames, total] in progress((base + $0 * frames * 0.4) / total) },
                             isCancelled: isCancelled)
-                        analyses += 1
                     }
                     let start = reused == nil ? 0.4 : 0
                     debleeded = try analysis.outputs(
@@ -262,7 +263,7 @@ func renderLevels(
     progress(1)
     return ClipRenderOutcome(
         session: session, made: made, clips: order.map { RenderedClip(clip: $0, file: files[$0]!) },
-        unchanged: plan.unchanged, repairs: repairs, skipped: skipped, analyses: analyses)
+        unchanged: plan.unchanged, repairs: repairs, skipped: skipped, analyses: scratches.count)
 }
 
 /// A new scratch folder of a debleed render in `package` (decision 0087 choice 3).

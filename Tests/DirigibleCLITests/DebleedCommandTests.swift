@@ -102,9 +102,10 @@ struct DebleedCommandTests {
                 waitpid(pid, &status, 0)
             }
         }
+        let hold = "hold \(step)\n"
         guard
             await untilHolds(
-                "the render holds in \(step)", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
+                "the render holds in \(step)", { (try? String(contentsOf: stderr, encoding: .utf8)) == hold })
         else { return }
         #expect(!Self.scratch(package).isEmpty, "the held render has no scratch folder")
 

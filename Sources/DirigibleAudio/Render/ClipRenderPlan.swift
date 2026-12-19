@@ -291,11 +291,12 @@ func renderLevels(
 }
 
 /// The debleed cancel test: in a debug build, at the step that `DIRIGIBLE_DEBLEED_HOLD` names, the
-/// child says it holds with its scratch folder made, then waits for the interrupt.
+/// child writes `hold <step>` on stderr with its scratch folder made, so the line names the step. Then
+/// it waits for the interrupt.
 private func debleedHold(_ step: DebleedStep, isCancelled: () -> Bool) {
     #if DEBUG
         if ProcessInfo.processInfo.environment["DIRIGIBLE_DEBLEED_HOLD"] == "\(step)" {
-            try? FileHandle.standardError.write(contentsOf: Data("hold\n".utf8))
+            try? FileHandle.standardError.write(contentsOf: Data("hold \(step)\n".utf8))
             while !isCancelled() { usleep(1_000) }
         }
     #endif

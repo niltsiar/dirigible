@@ -45,9 +45,11 @@ extension SessionWindow {
         repairDraft = RepairDraft(clips: clips, sampleRate: studio.session.sampleRate, defaults: app?.defaults)
     }
 
-    /// Cancel of the sheet: stops the preview and closes the sheet. No clip changes.
+    /// Cancel of the sheet: stops the preview, removes the bleed analysis of a Preview of a de-clip on
+    /// a debleeded clip, and closes the sheet. No clip changes.
     func cancelRepair() {
         studio?.stopEffectPreview()
+        if let studio { Task { await studio.closeEffectPreview() } }
         repairDraft = nil
     }
 

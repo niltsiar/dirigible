@@ -27,13 +27,17 @@ extension DebleedReference {
     /// Under a debleed level that file is a declip level (decision 0064 D6). Then the span of each clip
     /// of `runs` comes from the file of its run, because the handles of a run can cover a clip of
     /// another file. The input is a scratch file at `path` that the value does not remove. Nil when
-    /// no run is on a rendered file of `mic`: then the run reads the take file.
+    /// no run is on a rendered file of `mic`: then the run reads the take file. With `output`, the
+    /// rendered files are in `Clips/` of that folder (`renderClips(output:)`).
     static func stitchedMic(
-        _ mic: FileID, runs: [ClipRun], channel: Int, of session: Session, in package: URL, path: String
+        _ mic: FileID, runs: [ClipRun], channel: Int, of session: Session, in package: URL, output: URL? = nil,
+        path: String
     ) throws(ClipRenderError) -> BleedScratchFile? {
         let rendered = runs.filter { $0.file != mic && session.root(of: $0.file).file == mic }
         guard !rendered.isEmpty else { return nil }
-        let reads = try open([mic] + rendered.map(\.file), session, package: package, channel: channel)
+        var reads = try open([mic], session, package: package, channel: channel)
+        let files = try open(rendered.map(\.file), session, package: output ?? package, channel: channel)
+        reads.merge(files) { $1 }
         let folder = URL(filePath: path).deletingLastPathComponent()
         let file: BleedScratchFile
         var buffer = [Float](repeating: 0, count: 65_536)
@@ -145,9 +149,10 @@ private func overlapping(_ clips: [ClipID], in session: Session) -> [ClipID] {
 /// in `autoLevel`. The alignment gives the first part of `progress`, by its share of the passes
 /// over the frames. `stepped` gets each step of `DebleedStep` on the calling thread when it starts.
 /// The files go to `scratch`, which the caller removes. A clip that `overlapping` gives, or that
-/// meets no pair that renders, is in `skipped` with its reason.
+/// meets no pair that renders, is in `skipped` with its reason. With `output`, the clip files that
+/// are not take files are in `Clips/` of that folder (`renderClips(output:)`).
 func debleedAnalysis(
-    _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL,
+    _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, scratch: URL, output: URL? = nil,
     progress: @escaping @Sendable (Double) -> Void, stepped: (DebleedStep) -> Void = { _ in },
     isCancelled: @escaping @Sendable () -> Bool
 ) throws(ClipRenderError) -> DebleedAnalysis {
@@ -208,7 +213,7 @@ func debleedAnalysis(
         for channel in 0..<channels(run) {
             let name = "run-\(index)-channel-\(channel)"
             let stitched = try DebleedReference.stitchedMic(
-                run.mic, runs: inputs[run.mic]!, channel: channel, of: session, in: package,
+                run.mic, runs: inputs[run.mic]!, channel: channel, of: session, in: package, output: output,
                 path: scratch.appending(path: "\(name)-mic.f32").path)
             let start = base
             results.append(

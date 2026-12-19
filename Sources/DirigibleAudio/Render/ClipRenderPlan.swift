@@ -278,7 +278,7 @@ func makeDebleedScratch(in package: URL) throws(ClipRenderError) -> URL {
 }
 
 /// The frames and the WAV bytes of the runs of `clips` in `session`.
-private func runSize(_ clips: [ClipID], in session: Session) throws(ClipRenderError) -> (frames: Int64, bytes: Int64) {
+func runSize(_ clips: [ClipID], in session: Session) throws(ClipRenderError) -> (frames: Int64, bytes: Int64) {
     let runs: [ClipRun]
     do throws(SessionError) { runs = try session.clipRuns(of: clips) } catch { throw .session(error) }
     var size = (frames: Int64(0), bytes: Int64(0))

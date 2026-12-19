@@ -107,6 +107,7 @@ actor EffectPreview {
             let url: URL
             do throws(SessionFileError) { url = try package() } catch { throw .file(error) }
             var debleeded = DebleedWindow.none
+            var played = (window: window, session: session, package: url)
             if let source = window.debleed {
                 let made: DebleedAnalysis
                 switch await analysis(source, in: url) {
@@ -122,13 +123,22 @@ actor EffectPreview {
                 _ = await rendering?.value
                 guard isNewest(number) else { return false }
                 debleeded = debleedWindow(made, source)
+                // The job rendered the levels under the debleed level into its folder.
+                if let rendered = made.rendered {
+                    do throws(SessionError) {
+                        played.window = try window.above(in: rendered, lowered: source.session, clip: source.clip)
+                    } catch {
+                        throw .clipRender(.session(error))
+                    }
+                    (played.session, played.package) = (rendered, made.folder)
+                }
             }
-            let known = kept.flatMap { $0.key == window.measure ? $0.measure : nil }
+            let known = kept.flatMap { $0.key == played.window.measure ? $0.measure : nil }
             let (readFault, addedStage, latest, progress) = (readFault, addedStage, latest, progress)
-            let render = Task { @concurrent [debleeded] in
+            let render = Task { @concurrent [debleeded, played] in
                 await renderOffActor(
-                    window, of: session, in: url, readFault: readFault, kept: known, debleeded: debleeded,
-                    addedStage: addedStage, latest: latest, number: number, progress: progress)
+                    played.window, of: played.session, in: played.package, readFault: readFault, kept: known,
+                    debleeded: debleeded, addedStage: addedStage, latest: latest, number: number, progress: progress)
             }
             rendering = render
             let made = await render.value
@@ -143,7 +153,7 @@ actor EffectPreview {
             case .failure(let error): throw .clipRender(error)
             }
             windows += 1
-            if known == nil, let key = window.measure, let measure = audio?.measure {
+            if known == nil, let key = played.window.measure, let measure = audio?.measure {
                 kept = (key, measure)
                 measures += 1
             }

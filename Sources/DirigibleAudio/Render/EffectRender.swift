@@ -109,12 +109,15 @@ public enum DebleedSkip: Hashable, Sendable {
 /// `CaptureEnvironment.clipRenderRead`).
 /// `secondPassGain` multiplies the scale of a second pass (tests only: a unit that renders louder
 /// the second time), and `addedStage` runs after the post-stages of each chain (tests only: a stage
-/// that renders louder or not finite). The one caller outside tests is `renderLevels`, behind
-/// `renderRequest`. A run of a debleed treatment reads its span, moved by the offset of its file in
-/// the take file, from the run output of its file in `debleeded` (`debleedOutputs`) through a chain
-/// with no stage; with no run output it throws `.effectUnavailable`.
+/// that renders louder or not finite). The callers outside tests are `renderLevels`, behind
+/// `renderRequest`, and the Preview job of a debleed level. A run of a debleed treatment reads its
+/// span, moved by the offset of its file in the take file, from the run output of its file in
+/// `debleeded` (`debleedOutputs`) through a chain with no stage; with no run output it throws
+/// `.effectUnavailable`. With `output`, the new WAVs go
+/// to `Clips/` in that folder, not in `package`, so the new files of the outcome session are not in
+/// the pool: a Preview job gives its scratch folder (`EffectPreview.analysis`).
 func renderClips(
-    _ groups: [(clips: [ClipID], treatment: Treatment)], of session: Session, in package: URL,
+    _ groups: [(clips: [ClipID], treatment: Treatment)], of session: Session, in package: URL, output: URL? = nil,
     bytes: Int64? = nil, debleeded: [FileID: DebleedOutput] = [:], freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation },
     readFault: ReadFault? = nil, isDownloaded: (URL) -> Bool = sourceIsDownloaded,
@@ -160,7 +163,7 @@ func renderClips(
         }
     var files: NewClipFiles
     do throws(NewClipFault) {
-        files = try NewClipFiles(in: package, bytes: needed, freeBytes: freeBytes)
+        files = try NewClipFiles(in: output ?? package, bytes: needed, freeBytes: freeBytes)
     } catch {
         throw ClipRenderError(error)
     }

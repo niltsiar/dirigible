@@ -93,6 +93,20 @@ struct DebleedAlignmentTests {
         #expect(zeroLags == 0, "zero bleed: \(zeroLags) of 20 pairs")
     }
 
+    /// C16: a pair under the lag range (1 s plus the earliest lag) gives `.noSpeech`. The 2 s pair of
+    /// the same tone shows that the tone is speech.
+    @Test(arguments: [BleedLag.ReferenceKind.app, .device])
+    func pairUnderLagRangeHasNoSpeech(kind: BleedLag.ReferenceKind) throws {
+        let tone = (0..<2 * Self.rate).map { Float(0.1 * sin(2 * Double.pi * 440 * Double($0) / Double(Self.rate))) }
+        let half = Array(tone[0..<Self.rate / 2])
+
+        let short = try Self.cells(mic: half, reference: half, kind: kind)
+        let long = try Self.cells(mic: tone, reference: tone, kind: kind)
+
+        #expect(short == [.noSpeech])
+        #expect(long.count == 1 && long[0] != .noSpeech, "2 s pair: \(long)")
+    }
+
     /// No guest path in the mic: an unrelated reference, a far-end echo, and a burst that both hold.
     @Test func correlatedNonBleedFindsNoLag() throws {
         let echo = Conversation.path(Conversation.host, seed: 9, milliseconds: 250, decibels: -40)

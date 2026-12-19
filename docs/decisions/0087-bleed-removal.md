@@ -124,7 +124,7 @@ A static fault (the reference is the track of the clip, the reference has no tak
 - No bleed: "No bleed found. The guest isn't in this microphone track. Nothing changed."
 - Drift: "The two tracks drift apart too much to align. Nothing changed."
 - Device: "This track holds your voice, so Reduce Bleed would cut it. Choose the call track."
-- Result counts: "Reduced bleed in 2 clips. 1 clip had no guest speech." A clip skipped for an overlap (D4 step 2) has the reason "1 clip overlaps another clip with a different repair."
+- Result counts: "Reduced bleed in 2 clips. 1 clip had no guest speech." A clip skipped for an overlap (D4 step 2) has the reason "1 clip overlaps another clip with a different repair." A Preview of a skipped clip shows the sentence of its reason as a finding.
 
 No text says "failed" or "error". The sheet works on the selected clips of one track. A range takes each whole clip that it touches. Clips that cannot run are skipped and counted once, as skipped. A skipped clip keeps its file and its stored levels, also when the request renders a level under or over its debleed level. The render closes the sheet and shows the steps and Cancel in the 0049 banner, and the Mac stays awake. The clip Inspector Effects show the read-only row "Reduce Bleed <n> dB"; Restore Original Audio and Undo remove it. The item is disabled during a take, an import, a paste, a split, and a render, and for a clip on an app track (an app track records no room). An archived session, a take that waits for finalize, playback, and a sync or drift job give the item the state of Repair Sound.
 

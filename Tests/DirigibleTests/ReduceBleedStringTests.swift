@@ -12,6 +12,7 @@ struct ReduceBleedStringTests {
         .ownTrack(clip: "c1"), .noAppTrack, .appTracks(["a", "b"]), .noTakeTime(clip: "c1"), .noReferenceTake(take: 1),
         .deviceLead(track: "room"), .noBleed, .noDriftFit, .media(file: "f1", fault: .missing),
         .media(file: "f1", fault: .short(10)), .media(file: "f1", fault: .unreadable), .severalTracks,
+        .skipped(clip: "c1", reason: .noPair), .skipped(clip: "c1", reason: .overlap),
     ]
 
     /// C19: the three texts of D8 read as they are in the record, and no refusal text, in any case of

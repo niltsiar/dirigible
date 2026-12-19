@@ -226,6 +226,14 @@ struct DebleedCommandTests {
             (.media(file: "f", fault: .short(100)), "the bleed reduction refuses: the file \"f\" is too short."),
             (.media(file: "f", fault: .unreadable), "the bleed reduction refuses: the file \"f\" does not read."),
             (.severalTracks, "the bleed reduction refuses these clips: they are on more than one track. \(oneTrack)"),
+            (
+                .skipped(clip: "a", reason: .noPair),
+                "the bleed reduction keeps clip \"a\" as it is: the clip has no guest speech."
+            ),
+            (
+                .skipped(clip: "a", reason: .overlap),
+                "the bleed reduction keeps clip \"a\" as it is: the clip overlaps another clip with a different repair."
+            ),
         ] as [(DebleedRefusal, String)])
     func refusalTexts(refusal: DebleedRefusal, text: String) {
         let message = ClipRenderError.debleed(refusal).message

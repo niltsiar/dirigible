@@ -117,6 +117,8 @@ struct ReduceBleedSheetTests {
         let findings: [(DebleedRefusal, L10n)] = [
             (.noBleed, .sheetDebleedNoBleed), (.noDriftFit, .sheetDebleedDrift),
             (.deviceLead(track: "room"), .sheetDebleedHost),
+            (.skipped(clip: "c1", reason: .noPair), .debleedNoGuestOne),
+            (.skipped(clip: "c1", reason: .overlap), .debleedOverlapOne),
         ]
         for (refusal, line) in findings {
             draft.refusal = refusal

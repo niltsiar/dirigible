@@ -16,7 +16,10 @@ struct ReduceBleedSelectionTests {
 
     func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
 
-    func sheet(_ selection: Selection) -> ReduceBleedDraft? { ReduceBleedDraft(selection: selection, in: session) }
+    func sheet(_ selection: Selection, in session: Session? = nil) -> ReduceBleedDraft? {
+        let session = session ?? self.session
+        return ReduceBleedDraft(selection: selection, in: session, map: TakeMap(session, recordings: [:]))
+    }
 
     /// C20: two clips of one track and a range that touches part of a clip enable the sheet, and the
     /// range takes the whole clip. Fail: a range that takes no clip or only the frames it covers.
@@ -58,7 +61,7 @@ struct ReduceBleedSelectionTests {
         var music = session
         try music.setRole(.music, tracks: ["room"])
         func clips(_ selection: Selection) -> [ClipID]? {
-            ReduceBleedDraft(selection: selection, in: music)?.clips
+            sheet(selection, in: music)?.clips
         }
         #expect(clips(set("c1", "c4")) == ["c1"], "an app clip")
         #expect(clips(set("c1", "c3")) == ["c1"], "a music clip")

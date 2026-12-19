@@ -116,4 +116,15 @@ extension Debleed {
     package func hasDeviceReference(in session: Session) -> Bool {
         files.contains { DebleedReference.kind(of: $0, in: session) == .device }
     }
+
+    /// The rule of `hasDeviceReference` before a render, on the take files of `track` that the resolve
+    /// of `clips` gives: the sheet caption. False when that resolve refuses.
+    package static func hasDeviceReference(_ track: TrackID, of clips: [ClipID], in session: Session, map: TakeMap)
+        -> Bool
+    {
+        guard let reference = try? DebleedReference.resolve(session, map: map, clips: clips, track: track) else {
+            return false
+        }
+        return reference.files.contains { $0.kind == .device }
+    }
 }

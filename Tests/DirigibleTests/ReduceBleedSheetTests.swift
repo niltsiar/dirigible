@@ -31,7 +31,32 @@ func bleedSession(_ tracks: [String] = ["mic", "room", "call"]) throws -> Sessio
 /// what a Preview found.
 struct ReduceBleedSheetTests {
     func draft(_ tracks: [String] = ["mic", "room", "call"], clips: [ClipID] = ["c1"]) throws -> ReduceBleedDraft {
-        ReduceBleedDraft(clips: clips, in: try bleedSession(tracks))
+        let session = try bleedSession(tracks)
+        return ReduceBleedDraft(clips: clips, in: session, map: TakeMap(session, recordings: [:]))
+    }
+
+    /// `bleedSession` with take 1 and its take map: the clip `take1-mic` of a take file on `mic`, and a
+    /// take file on `room` with the capture of an app and on `call` with the capture of a device. The
+    /// routes stay those of `bleedSession`, as after a route change of both tracks.
+    func takeSession() throws -> (Session, TakeMap) {
+        var session = try bleedSession()
+        let start: UInt64 = 1_000_000_000_000
+        let tracks = ["mic", "room", "call"]
+        for (track, uid) in zip(tracks, ["usb", appUID("us.zoom.xos"), "usb2"]) {
+            let id = "take1-\(track)"
+            try session.addCapture(
+                Capture(
+                    id: CaptureID(id), deviceUID: uid, deviceName: uid, hostTimeNanos: start, sampleTime: 0,
+                    nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
+            try session.addFile(
+                AudioFile(id: FileID(id), path: "\(id).wav", layout: .mono, length: 48_000, capture: CaptureID(id)))
+            try session.place(
+                Clip(id: ClipID(id), file: FileID(id), start: 10_000, offset: 0, length: 48_000), on: TrackID(track))
+        }
+        let recording = Recording(
+            take: 1, playheadFrame: 0, takeStartHostTimeNanos: start, armedTracks: tracks.map { TrackID($0) })
+        let anchors = Dictionary(uniqueKeysWithValues: tracks.map { (CaptureID("take1-\($0)"), recording) })
+        return (session, TakeMap(session, recordings: anchors))
     }
 
     /// C15: the popup lists app tracks first, then the other tracks, never the track of the clip; the
@@ -73,15 +98,19 @@ struct ReduceBleedSheetTests {
         #expect(draft.previewClip == "c1")
     }
 
-    /// C15: a device track as the reference shows the caption and no fault, so no alert; an app track
-    /// shows no caption. Fail: a caption on an app track, and a device track that turns the buttons off.
-    @Test func deviceCaptionShowsForADeviceReference() throws {
-        var draft = try self.draft()
-        #expect(!draft.showsDeviceCaption)
+    /// C15 and C19, code gate 1 item 8: a reference whose take file recorded a device shows the caption
+    /// and no fault, so no alert; one whose take file recorded an app shows none. The capture decides,
+    /// as in the command and the tool, not the route of the track now: `call` is an app track now and
+    /// `room` a device track. Fail: a caption that follows the route.
+    @Test func deviceCaptionFollowsTheCapture() throws {
+        let (session, map) = try takeSession()
+        var draft = ReduceBleedDraft(clips: ["take1-mic"], in: session, map: map)
+        #expect(draft.reference == "call" && draft.showsDeviceCaption)
+        #expect(draft.staticFault == nil && draft.canPreview && draft.canApply)
         draft.select("room")
-        #expect(draft.showsDeviceCaption && draft.staticFault == nil && draft.canPreview && draft.canApply)
-        draft.select("call")
         #expect(!draft.showsDeviceCaption)
+        let stored = try #require(Debleed(reference: "call", decibels: 10, files: ["take1-call"]))
+        #expect(stored.hasDeviceReference(in: session), "the command decides alike")
     }
 
     /// C19: a static fault turns Preview and Reduce Bleed off and gives one grey line: clips on two

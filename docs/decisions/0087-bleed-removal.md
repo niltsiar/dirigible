@@ -115,7 +115,7 @@ public struct Debleed: Hashable, Sendable {
 
 The app item is Tools > Reduce Bleed..., after Repair Sound and before Restore Original Audio, and the same item in the clip context menu. The sheet "Reduce Bleed for N Clips" is in the pattern of Repair Sound (0064 D8). It has these parts:
 
-- A Reference popup: app tracks first, the one app track preselected, and a caption for a device track.
+- A Reference popup: app tracks first, the one app track preselected, and the device caption when a reference take file of the take of the clips recorded a device. The capture decides, as in the command and the tool (`Debleed.hasDeviceReference`), not the route of the track now.
 - A Strength slider from 0 to 20 dB in 1 dB steps, with the default 10 and the help line "A high value can cut your voice when both people talk."
 - Preview with Result and Removed Sound (0054).
 

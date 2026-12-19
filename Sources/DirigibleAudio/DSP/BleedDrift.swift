@@ -24,9 +24,14 @@ enum BleedDrift {
     /// the slopes of the pairs that span it.
     static let span = 30
 
+    /// The largest summed fit, in lag frames per frame: 10 times the 1000 ppm of the largest drift
+    /// set of decision 0087. A larger sum is a measure fault, and the converter refuses a rate of 0.
+    static let largest = 0.01
+
     /// The loop of R4. Each pass measures the reference resampled at the summed fit. A pass settles
     /// when it finds 0.025 ms or less over the pair. After 3 passes with no settle, the fit of the
-    /// pass that found the least drift renders when that drift is 0.05 ms or less. A fit stands
+    /// pass that found the least drift renders when that drift is 0.05 ms or less. A pass whose sum
+    /// is over `largest` ends the loop before that rule. A fit stands
     /// only when its pass 1 error energy is under that of the first pass; else the drift is 0, so a
     /// path step that reads as drift keeps the reference.
     static func settle<Failure: Error>(
@@ -41,6 +46,7 @@ enum BleedDrift {
             first = base
             if abs(found.drift) < best?.left ?? .infinity { best = (abs(found.drift), total, found.errorEnergy) }
             if abs(found.drift) <= 0.025 * millisecond { return .fit(found.errorEnergy < base ? total : 0) }
+            guard abs(total + found.drift) <= largest else { break }
             total += found.drift
         }
         guard let best, let first, best.left <= 0.05 * millisecond else { return .finding }
@@ -64,7 +70,7 @@ enum BleedDrift {
         let speech = BleedCanceller.speechBlocks(reference, parameters)
         let transforms = Transforms(parameters: parameters)
         let file = try BleedScratchFile(in: scratch)
-        var (energy, steps, fault) = (0.0, [Int](), BleedScratchFault?.none)
+        var (energy, steps, fault, stopped) = (0.0, [Int](), BleedScratchFault?.none, false)
         _ = BleedCanceller.pass(
             mic: mic, reference: reference, parameters: parameters, snapshotEvery: every,
             output: { error, _ in energy += Double(vDSP.sumOfSquares(error)) },
@@ -76,9 +82,13 @@ enum BleedDrift {
                     }
                     steps.append(block / every)
                 } catch { fault = error }
-            }, step: step)
+            },
+            step: { frames in
+                stopped = !step(frames)
+                return !stopped
+            })
         if let fault { throw fault }
-        guard let first = steps.first, let last = steps.last, steps.count >= 2 else {
+        guard !stopped, let first = steps.first, let last = steps.last, steps.count >= 2 else {
             return Measure(drift: 0, errorEnergy: energy)
         }
         let length = parameters.blockSize * parameters.partitions
@@ -179,7 +189,8 @@ extension BleedDrift {
             (n, m) = (parameters.blockSize, parameters.partitions)
             size = 1 << (Int.bitWidth - (2 * n * m - 1).leadingZeroBitCount)
             low = Int((300 * Double(size) / Double(parameters.sampleRate)).rounded(.up))
-            high = Int(4000 * Double(size) / Double(parameters.sampleRate))
+            // The packed DFT has the bins 0 to P/2 - 1: at 8 kHz or less, 4 kHz is at P/2 or over.
+            high = min(size / 2 - 1, Int(4000 * Double(size) / Double(parameters.sampleRate)))
             guard let partition = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(2 * n), .INVERSE),
                 let forward = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(size), .FORWARD),
                 let upsampled = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(8 * size), .INVERSE)
@@ -234,7 +245,7 @@ extension BleedDrift {
             _ spectrum: (real: [Float], imaginary: [Float]), against middle: (real: [Float], imaginary: [Float])
         ) -> Double {
             var (real, imaginary) = ([Float](repeating: 0, count: 4 * size), [Float](repeating: 0, count: 4 * size))
-            for bin in low...high {
+            for bin in stride(from: low, through: high, by: 1) {
                 let (a, b) = (spectrum.real[bin], spectrum.imaginary[bin])
                 let (c, d) = (middle.real[bin], -middle.imaginary[bin])
                 let (x, y) = (a * c - b * d, a * d + b * c)

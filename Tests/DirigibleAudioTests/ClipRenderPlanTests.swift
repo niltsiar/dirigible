@@ -36,7 +36,8 @@ struct ClipRenderPlanTests {
     /// Two levels of c1 by hand: 12 dB, then 6 dB on the file of the first level.
     func twoLevels(_ fixture: RenderFixture) -> ClipRenderPlan {
         ClipRenderPlan(
-            lowered: fixture.package.session, levels: [[(["c1"], twelve)], [(["c1"], amount(6))]], unchanged: [])
+            session: fixture.package.session, lowered: fixture.package.session,
+            levels: [[(["c1"], twelve)], [(["c1"], amount(6))]], unchanged: [])
     }
 
     func levels(
@@ -89,7 +90,8 @@ struct ClipRenderPlanTests {
             "f1", [seededNoise(frames: 1_248_000, level: 0.01, seed: 22)], track: "t1",
             clips: [("a", 576_000, 48_000), ("b", 624_000, 48_000)])
         let plan = ClipRenderPlan(
-            lowered: fixture.package.session, levels: [[(["a"], twelve), (["b"], amount(20))]], unchanged: [])
+            session: fixture.package.session, lowered: fixture.package.session,
+            levels: [[(["a"], twelve), (["b"], amount(20))]], unchanged: [])
 
         let outcome = try levels(fixture, plan)
 

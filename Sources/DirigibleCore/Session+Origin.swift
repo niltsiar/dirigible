@@ -135,6 +135,21 @@ extension Session {
         self = copy
     }
 
+    /// Gives each clip of `clips` back its value in `original`: its file, offset, gain, envelope,
+    /// and ride. A render calls it for a clip that it skips after `lower` or a lower level moved it.
+    /// It refuses a clip that one of the two sessions does not hold. A throw changes nothing.
+    package mutating func putBack(_ clips: [ClipID], from original: Session) throws(SessionError) {
+        var copy = self
+        for id in clips {
+            let (track, index) = try copy.position(of: id)
+            let (from, at) = try original.position(of: id)
+            let clip = original.tracks[from].clips[at]
+            try copy.check(clip, on: copy.tracks[track])
+            copy.tracks[track].clips.replace(at: index, with: clip)
+        }
+        self = copy
+    }
+
     /// The origin rule of `addFile`: the source is another file of the pool with the same layout,
     /// and the range `offset ..< offset + file.length` is inside the source. A source that is in the
     /// pool cannot name the new file, so the chain ends. Each reference file of a debleed level is a

@@ -6,6 +6,8 @@ import Foundation
 /// `levelRequests`, or one new level on top when the request changes no stored level. So each kind
 /// is in one level at most.
 struct ClipRenderPlan {
+    /// The session of the request, before the plan lowered a clip.
+    let session: Session
     /// The session with each clip of `levels` moved below the lowest level that it renders again.
     /// Each other clip keeps its file, offset, gain, and envelope.
     let lowered: Session
@@ -64,7 +66,7 @@ func clipRenderPlan(
         }
         return entries
     }
-    return ClipRenderPlan(lowered: lowered, levels: levels, unchanged: unchanged)
+    return ClipRenderPlan(session: session, lowered: lowered, levels: levels, unchanged: unchanged)
 }
 
 /// The levels that a render of `request` builds again on a clip with the origin chain `chain`, top
@@ -147,7 +149,9 @@ func levelRequests(
 /// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
 /// scratch folder `<package>/.debleed-<UUID>.tmp`, which goes at each end, or takes `analysis`
 /// when its key is the key of a first-level entry; then `DebleedAnalysis.outputs` at the Strength
-/// of the entry. Its call renders only the clips that the analysis does not skip. The render owns
+/// of the entry. Its call renders only the clips that the analysis does not skip. A skipped clip
+/// gets back its clip of `plan.session`, so it keeps its file and its stored levels, no later level
+/// renders it, and the outcome holds it only in `skipped`. The render owns
 /// the folder of `analysis` and removes it at each end, and before the space check when no
 /// first-level entry has its key. In the directions of an analysis, a value of `progress` can come
 /// after a larger one (`debleedAnalysis`).
@@ -194,19 +198,21 @@ func renderLevels(
     do throws(ClipRenderError) {
         for level in plan.levels {
             for entry in level {
-                let (base, frames) = (done, Double(try runSize(entry.clips, in: session).frames))
-                var (clips, debleeded) = (entry.clips, [FileID: DebleedOutput]())
+                // A clip that a lower debleed level skipped keeps its clip, so no later level renders it.
+                var clips = entry.clips.filter { skipped[$0] == nil }
+                let (base, frames) = (done, Double(try runSize(clips, in: session).frames))
+                var debleeded = [FileID: DebleedOutput]()
                 if let debleed = entry.request.treatment.debleed {
                     // The analysis takes 40 % of the band of the entry, the outputs 10 %, and the write
                     // the rest. With a reused analysis, the outputs take the first half.
-                    let reused = given.flatMap { $0.key == DebleedKey(entry.clips, debleed, in: session) ? $0 : nil }
+                    let reused = given.flatMap { $0.key == DebleedKey(clips, debleed, in: session) ? $0 : nil }
                     let analysis: DebleedAnalysis
                     if let reused {
                         analysis = reused
                     } else {
                         if scratch == nil { scratch = try makeDebleedScratch(in: package) }
                         analysis = try debleedAnalysis(
-                            entry.clips, debleed, of: session, in: package, scratch: scratch!,
+                            clips, debleed, of: session, in: package, scratch: scratch!,
                             progress: { [base, frames, total] in progress((base + $0 * frames * 0.4) / total) },
                             isCancelled: isCancelled)
                         analyses += 1
@@ -216,8 +222,14 @@ func renderLevels(
                         decibels: debleed.decibels,
                         progress: { progress((base + (start + $0 * (0.5 - start)) * frames) / total) },
                         isCancelled: isCancelled)
+                    // The plan lowered a skipped clip, and a lower declip level can have rendered it.
+                    let skips = clips.filter { analysis.skipped[$0] != nil }
+                    do throws(SessionError) { try session.putBack(skips, from: plan.session) } catch {
+                        throw .session(error)
+                    }
+                    for clip in skips where files.removeValue(forKey: clip) != nil { order.removeAll { $0 == clip } }
                     skipped.merge(analysis.skipped) { $1 }
-                    clips.removeAll { analysis.skipped[$0] != nil }
+                    clips.removeAll { skips.contains($0) }
                 }
                 guard !clips.isEmpty else {
                     done += frames

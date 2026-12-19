@@ -199,7 +199,8 @@ extension ClipRenderPlanTests {
         let fixture = try shortFixture()
         let root = repair(.declip(.standard), .rumble(.standard), .hum(.hz50))
         let plan = ClipRenderPlan(
-            lowered: fixture.package.session, levels: [[(["c1"], root)], [(["c1"], repair(.deess(.standard)))]],
+            session: fixture.package.session, lowered: fixture.package.session,
+            levels: [[(["c1"], root)], [(["c1"], repair(.deess(.standard)))]],
             unchanged: [])
         let session = try levels(fixture, plan).session
         let before = try fixture.hashes()

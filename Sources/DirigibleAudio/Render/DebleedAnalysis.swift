@@ -14,12 +14,22 @@ struct DebleedKey: Hashable, Sendable {
         let span: Range<Int>
     }
 
+    /// A render entry of a level under the debleed level: `request` on `clips`.
+    struct Below: Hashable, Sendable {
+        let clips: [ClipID]
+        let request: ClipRenderRequest
+    }
+
     let reference: TrackID
     let files: [FileID]
     let rate: Int
     let clips: [Clip]
+    /// The entries of the levels under the debleed level, bottom first, that a Preview job renders
+    /// before the analysis. A render renders them itself, so its keys have none.
+    let below: [Below]
 
-    init(_ clips: [ClipID], _ debleed: Debleed, in session: Session) {
+    init(_ clips: [ClipID], _ debleed: Debleed, in session: Session, below: [Below] = []) {
+        self.below = below
         let placed = clips.compactMap { session.clip($0)?.clip }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
         self.clips = placed.map { clip in
             let root = session.root(of: clip.file)
@@ -67,6 +77,9 @@ package struct DebleedAnalysis: Sendable {
     let runs: [Run]
     /// The clips that keep their file, with the reason.
     let skipped: [ClipID: DebleedSkip]
+    /// The session that a Preview job analysed after it rendered the levels under the debleed level:
+    /// their new files are in `Clips/` of `folder`, not in the pool. Nil when no level is under it.
+    var rendered: Session?
 
     func remove() { try? FileManager.default.removeItem(at: folder) }
 

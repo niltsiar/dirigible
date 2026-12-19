@@ -21,13 +21,28 @@ struct PreviewWindow: Hashable, Sendable {
     var tail = 0
     let levels: [ClipRenderRequest]
     var measure: PreviewMeasure?
-    /// Set when the lowest level is a debleed: then that level reads the run output of the analysis.
+    /// Set when a level is a debleed: then that level reads the run output of the analysis. Over
+    /// other levels, the Preview job renders them first, and the window plays `above` their output.
     var debleed: DebleedSource?
+
+    /// The window of the levels from the debleed level up, on `rendered`, the session in which a
+    /// Preview job rendered the levels under it (`DebleedAnalysis.rendered`): the same frames of the
+    /// file of `clip` there. `lowered` is the session of the window. The job rendered the run of the
+    /// clip with its handles of 10 s or more, so the file holds the lead-in.
+    func above(in rendered: Session, lowered: Session, clip: ClipID) throws(SessionError) -> PreviewWindow {
+        guard let old = lowered.clip(clip)?.clip, let new = rendered.clip(clip)?.clip else {
+            throw .unknownClip(clip)
+        }
+        let shift = old.offset - new.offset
+        return PreviewWindow(
+            file: new.file, span: span.lowerBound - shift..<span.upperBound - shift, leadIn: leadIn,
+            levels: Array(levels.drop { $0.treatment.debleed == nil }), debleed: debleed)
+    }
 }
 
 /// What a debleed analysis of a preview reads: the clips of the request on `session`, each lowered
-/// to the source of its debleed level, as the render plan lowers them. `clip` is the clip of the
-/// window.
+/// to the source of the lowest level that the window renders again, as the render plan lowers them,
+/// and in `key.below` the entries under the debleed level. `clip` is the clip of the window.
 struct DebleedSource: Hashable, Sendable {
     let key: DebleedKey
     let debleed: Debleed
@@ -73,6 +88,11 @@ func previewWindow(
         }
         window.debleed = DebleedSource(
             key: DebleedKey(clips, debleed, in: all), debleed: debleed, session: all, clip: clip)
+    } else if let index = levels.firstIndex(where: { $0.treatment.debleed != nil }),
+        let debleed = levels[index].treatment.debleed
+    {
+        window.debleed = try debleedSource(
+            debleed, at: index, of: clip, among: clips, request: request, levels: levels, lowered: source, in: session)
     }
     if let declip = lowest.declip {
         let plan = try clipRenderPlan(clips, request: request, in: session)
@@ -87,4 +107,29 @@ func previewWindow(
         window.measure = PreviewMeasure(file: lowered.file, run: run, declip: declip.percent)
     }
     return window
+}
+
+/// The source of a window whose debleed level `levels[index]` is over other levels, as
+/// `renderLevels` renders it: the entry of the render plan with `clip` at that level on the lowered
+/// session of the plan, and each entry under it that holds one of its clips, so the declip runs and
+/// the analysis equal those of the render. A clip that the plan leaves unchanged takes its own
+/// levels alone on `lowered`, the session of the window.
+private func debleedSource(
+    _ debleed: Debleed, at index: Int, of clip: ClipID, among clips: [ClipID], request: ClipRenderRequest,
+    levels: [ClipRenderRequest], lowered: Session, in session: Session
+) throws(SessionError) -> DebleedSource {
+    let plan = try clipRenderPlan(clips, request: request, in: session)
+    guard index < plan.levels.count, let entry = plan.levels[index].first(where: { $0.clips.contains(clip) }) else {
+        let below = levels[..<index].map { DebleedKey.Below(clips: [clip], request: $0) }
+        return DebleedSource(
+            key: DebleedKey([clip], debleed, in: lowered, below: below), debleed: debleed, session: lowered, clip: clip)
+    }
+    let below = plan.levels[..<index].flatMap { level in
+        level.filter { $0.clips.contains { entry.clips.contains($0) } }.map {
+            DebleedKey.Below(clips: $0.clips, request: $0.request)
+        }
+    }
+    return DebleedSource(
+        key: DebleedKey(entry.clips, debleed, in: plan.lowered, below: below), debleed: debleed,
+        session: plan.lowered, clip: clip)
 }

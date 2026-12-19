@@ -154,7 +154,9 @@ func debleedReporter(
 }
 
 /// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
-/// `package`, which goes when the analysis throws. It ends at the next block when `stop` is set.
+/// `package`, which goes when the analysis throws. The entries of `source.key.below` render first,
+/// as `renderLevels` renders them, into `Clips/` of the scratch folder, and the analysis reads
+/// their files; their WAVs count in the space check. It ends at the next block when `stop` is set.
 /// `progress` gets the values of `debleedReporter` until `stop` is set. The directions report
 /// from two threads, so a value can come after a larger one.
 @concurrent nonisolated private func analyzeOffActor(
@@ -164,16 +166,26 @@ func debleedReporter(
     let report = debleedReporter(isStopped: { stop.withLock { $0 } }, progress: progress)
     return await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
-            let bytes = debleedScratchBytes(source.key.clips.map(\.id), in: source.session)
+            let (clips, below) = (source.key.clips.map(\.id), source.key.below)
+            var bytes = debleedScratchBytes(clips, in: source.session, below: Set(below.flatMap(\.clips)))
+            for entry in below { bytes += try runSize(entry.clips, in: source.session).bytes }
             if let short = spaceShortfall(bytes: bytes, freeBytes: freeBytes) {
                 throw .space(needed: short.needed, free: short.free)
             }
             let folder = try makeDebleedScratch(in: package)
             do throws(ClipRenderError) {
-                let analysis = try debleedAnalysis(
-                    source.key.clips.map(\.id), source.debleed, of: source.session, in: package, scratch: folder,
-                    progress: { report(nil, $0) }, stepped: { report($0, nil) },
+                var session = source.session
+                for entry in below {
+                    session = try renderClips(
+                        [(entry.clips, entry.request.treatment)], of: session, in: package, output: folder, bytes: 0,
+                        freeBytes: freeBytes, isCancelled: { stop.withLock { $0 } }
+                    ).session
+                }
+                var analysis = try debleedAnalysis(
+                    clips, source.debleed, of: session, in: package, scratch: folder,
+                    output: below.isEmpty ? nil : folder, progress: { report(nil, $0) }, stepped: { report($0, nil) },
                     isCancelled: { stop.withLock { $0 } })
+                if !below.isEmpty { analysis.rendered = session }
                 report(nil, 1)
                 return analysis
             } catch {

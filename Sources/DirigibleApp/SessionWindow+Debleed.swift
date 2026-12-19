@@ -9,7 +9,8 @@ extension SessionWindow {
     /// it does nothing.
     func reduceBleed() {
         guard importJob == nil, !dialogShowing, let studio = idleStudio else { return }
-        guard let draft = ReduceBleedDraft(selection: timeline.selection, in: studio.session) else { return beep() }
+        guard let draft = ReduceBleedDraft(selection: timeline.selection, in: studio.session, map: studio.takeMap.map)
+        else { return beep() }
         commitDrafts()
         debleedDraft = draft
     }

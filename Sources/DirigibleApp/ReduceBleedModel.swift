@@ -21,6 +21,8 @@ struct ReduceBleedDraft: Equatable {
     private let clipTracks: Set<TrackID>
     /// The tracks that can be the reference: not the track of a clip. The app tracks come first.
     let references: [Reference]
+    /// The tracks of `references` with a take file of a device in the takes of the clips.
+    private let deviceTracks: Set<TrackID>
     private(set) var reference: TrackID?
     var strength = ClipRenderWork.standardStrength
     /// The last refusal of a Preview. A finding of the alignment shows as a line and keeps the
@@ -30,7 +32,8 @@ struct ReduceBleedDraft: Equatable {
     var previewFault: String?
 
     /// `clips` are the clips of the selection, in track order. The one app track is preselected.
-    init(clips: [ClipID], in session: Session) {
+    /// `map` is the take map of `session`.
+    init(clips: [ClipID], in session: Session, map: TakeMap) {
         self.clips = clips
         let tracks = Set(clips.compactMap { session.clip($0)?.track })
         clipTracks = tracks
@@ -41,15 +44,17 @@ struct ReduceBleedDraft: Equatable {
         references = others.filter(\.isApp) + others.filter { !$0.isApp }
         let apps = references.filter(\.isApp)
         reference = apps.count == 1 ? apps[0].track : nil
+        deviceTracks = Set(
+            others.map(\.track).filter { Debleed.hasDeviceReference($0, of: clips, in: session, map: map) })
     }
 
     /// The draft of the clips of `selection` by the rule of Auto Level (decision 0031): a range takes each
     /// whole clip that it touches. A clip on an app track or a music track is left out. Nil with no clip.
-    init?(selection: Selection, in session: Session) {
+    init?(selection: Selection, in session: Session, map: TakeMap) {
         guard let selected = selection.clipsToLevel(in: session) else { return nil }
         let clips = session.tracks.filter(Self.takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
         guard !clips.isEmpty else { return nil }
-        self.init(clips: clips, in: session)
+        self.init(clips: clips, in: session, map: map)
     }
 
     /// True for a track that can hold a room recording: not an app track, which records no room, and
@@ -90,8 +95,9 @@ struct ReduceBleedDraft: Equatable {
         reference.flatMap { ClipRenderWork.debleedRequest(reference: $0, strength: strength) }
     }
 
-    /// True when the reference is not an app track: its mic can hold the voice of the host.
-    var showsDeviceCaption: Bool { references.first { $0.track == reference }.map { !$0.isApp } ?? false }
+    /// True when the reference recorded a device, not an app, in the take of the clips: its mic can hold
+    /// the voice of the host. The capture decides, not the route of the track now, as in the command.
+    var showsDeviceCaption: Bool { reference.map { deviceTracks.contains($0) } ?? false }
 
     /// The sheet title with the count of clips. `text` gives the value of a key, so a test can read a table.
     func title(text: (L10n) -> String = { $0.text }) -> String {

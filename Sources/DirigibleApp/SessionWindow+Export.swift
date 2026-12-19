@@ -116,7 +116,9 @@ extension SessionWindow {
             !dialogShowing && canImport && idleStudio.map { !denoiseClips(in: $0.session).isEmpty } == true
         case .reduceBleed:
             !dialogShowing && canImport
-                && idleStudio.map { ReduceBleedDraft(selection: timeline.selection, in: $0.session) != nil } == true
+                && idleStudio.map {
+                    ReduceBleedDraft(selection: timeline.selection, in: $0.session, map: $0.takeMap.map) != nil
+                } == true
         case .removeLevelOverTime:
             !dialogShowing && canImport
                 && idleStudio.map { !removeRideTarget(in: $0.session).clips.isEmpty } == true

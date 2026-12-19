@@ -150,6 +150,42 @@ extension DebleedLevelTests {
         #expect(quiet.session.clip("take1-1-1")?.clip.gain == .zero)
     }
 
+    /// C13, code gate 1 item 9: Repair with De-clip on two clips with stored debleed levels of two
+    /// Strengths renders two debleed entries in one request, with two analyses, and each clip keeps
+    /// the Strength of its level over the new declip level. Fail: the second analysis finds the files
+    /// of the first and refuses with EEXIST.
+    @Test func twoStrengthsRenderInOneRequest() throws {
+        let made = try Self.package([(Self.bleed.mic, Self.bleed.reference), (Self.bleed.mic, Self.bleed.reference)])
+        var session = made.fixture.session
+        let strengths: [(clip: ClipID, decibels: Int)] = [("take1-1-1", 10), ("take2-1-1", 14)]
+        for (clip, decibels) in strengths {
+            let placed = try #require(session.clip(clip)?.clip)
+            let debleed = try #require(
+                Debleed(reference: "call", decibels: decibels, files: ["take1-2-1", "take2-2-1"]))
+            let file = FileID("\(clip.rawValue) RB")
+            let origin = RenderOrigin(
+                source: placed.file, offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
+            try session.addFile(
+                AudioFile(id: file, path: "\(file.rawValue).wav", layout: .mono, length: placed.length, origin: origin))
+            try session.removeClips([clip])
+            try session.place(
+                Clip(id: clip, file: file, start: placed.start, offset: 0, length: placed.length), on: "mic")
+        }
+
+        let outcome = try renderRequest(
+            strengths.map(\.clip), request: Self.declip, of: session, in: made.package, freeBytes: { .max },
+            isDownloaded: { _ in true })
+
+        for (clip, decibels) in strengths {
+            let top = try #require(outcome.session.clip(clip)?.clip.file)
+            let origin = try #require(outcome.session.files[top]?.origin)
+            #expect(origin.treatment.debleed?.decibels == decibels, "\(clip)")
+            #expect(outcome.session.files[origin.source]?.origin?.treatment == Treatment(.declip(.standard)), "\(clip)")
+        }
+        #expect(outcome.analyses == 2)
+        #expect(try Self.scratchFolders(made.package).isEmpty)
+    }
+
     /// C22, lead ruling 2: a pasted copy on a declip level overlaps its original on the take file.
     /// The later clip in timeline order keeps its file, gets no debleed level, and counts with the
     /// overlap reason; the original renders. The near input: a copy that shares the declip level

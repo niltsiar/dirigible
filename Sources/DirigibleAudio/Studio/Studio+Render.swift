@@ -36,9 +36,16 @@ extension Studio {
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws(StudioError) -> ClipRenderReport {
         let environment = environment
-        let taking = OSAllocatedUnfairLock(initialState: takeEffectPreviewAnalysis(for: request))
+        let taken = takeEffectPreviewAnalysis(for: request) { [weak self] fraction in
+            // The analysis takes 40 % of the bar, as in `renderLevels`.
+            let value = fraction * 0.4
+            if let flags = self?.importRun?.flags { self?.importProgressed(flags, value) }
+            progress(value)
+        }
+        let taking = OSAllocatedUnfairLock(initialState: taken)
         // A refusal before the work leaves the taken analysis here.
         defer {
+            effectPreview.handOff = nil
             if let left = taking.withLock({ $0.take() }) {
                 Task { @concurrent in
                     guard let slot = await left.value else { return }
@@ -55,6 +62,8 @@ extension Studio {
             if let slot { flags.whenCancelled { slot.stop.withLock { $0 = true } } }
             // A running analysis job of the Preview ends here, so the render runs no second one.
             let analysis = await slot?.analysis()
+            // The main actor got each value of the job before this hop, and the work reports its own.
+            if slot != nil { await MainActor.run { [weak self] in self?.effectPreview.handOff = nil } }
             let done = await renderOffMain(
                 clips, request: request, of: session, lock: lock, analysis: analysis, environment: environment,
                 flags: flags,

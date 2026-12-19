@@ -55,7 +55,8 @@ Sources/DirigibleAudio/Import/TemplateCopy.swift	let target = openat(folder, pat
 Sources/DirigibleAudio/Render/DebleedAnalysis.swift	let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)	the read of a run output WAV that the job wrote in its scratch folder
 Sources/DirigibleAudio/Render/DebleedAnalysis.swift	return (descriptor, try AVAudioFile(forReading: url))	the read of a run output WAV that the job wrote in its scratch folder
 Sources/DirigibleAudio/Render/DebleedReference+Pairs.swift	static func open(	resolver name: file (the take file opener: openMedia opens the name of poolFileName, or its other name after ENOENT)
-Sources/DirigibleAudio/Render/DebleedRender.swift	let reads = try open([mic] + rendered.map(\.file), session, package: package, channel: channel)	resolver name: mic (the stitched mic and its rendered files open through DebleedReference.open, which calls openMedia)
+Sources/DirigibleAudio/Render/DebleedRender.swift	var reads = try open([mic], session, package: package, channel: channel)	resolver name: mic (the stitched mic opens through DebleedReference.open, which calls openMedia)
+Sources/DirigibleAudio/Render/DebleedRender.swift	let files = try open(rendered.map(\.file), session, package: output ?? package, channel: channel)	resolver name: file (the rendered files of the mic open through DebleedReference.open, in the package or in Clips/ of the Preview scratch folder)
 Sources/DirigibleAudio/Render/EffectRender.swift	let wav = "\(clipsFolderName)/\(stems[index]).wav"	a writer of a new clip: the WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	let descriptor = open(url.path, O_RDONLY | O_CLOEXEC)	the read-back of the new WAV of an effect render
 Sources/DirigibleAudio/Render/EffectRender.swift	return Int(try AVAudioFile(forReading: url).length)	the read-back of the new WAV of an effect render

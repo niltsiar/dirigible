@@ -1,27 +1,30 @@
 import DirigibleCore
 
 /// The stages of one listened track that the design queue of a `Listener` designs: the band gains
-/// of its match, its EQ (decision 0083 D5), the amount of its compressor (decision 0084 D5), and
-/// its de-ess (decision 0086).
+/// of its match, its EQ (decision 0083 D5), the amount of its compressor (decision 0084 D5), its
+/// de-ess (decision 0086), and its noise gate (decision 0088).
 struct ListenStages: Hashable, Sendable {
     let match: ThirdOctave.Gains?
     let eq: TrackEQ?
     let compressor: TrackCompressor.Amount?
     let deess: DeEss?
+    let noiseGate: NoiseGate?
 
     /// True when the track has a stage to design.
-    var plays: Bool { match != nil || eq != nil || compressor != nil || deess != nil }
+    var plays: Bool { match != nil || eq != nil || compressor != nil || deess != nil || noiseGate != nil }
 }
 
 extension ListenTrack {
-    var stages: ListenStages { ListenStages(match: match, eq: eq, compressor: compressor, deess: deess) }
+    var stages: ListenStages {
+        ListenStages(match: match, eq: eq, compressor: compressor, deess: deess, noiseGate: noiseGate)
+    }
 }
 
 extension Listener {
     /// The designs of the stages of one track at one rate: the match cascade, the EQ sections, the
-    /// detector parameters, and the de-ess parameters. A rate over `ListenMix.detectorRateLimit`
-    /// gives no detector and no de-ess, and a de-ess corner over `cornerLimit(rate:)` of the rate
-    /// gives no de-ess.
+    /// detector parameters with the compressor and noise gate parts, and the de-ess parameters. A
+    /// rate over `ListenMix.detectorRateLimit` gives no detector and no de-ess, and a de-ess corner
+    /// over `cornerLimit(rate:)` of the rate gives no de-ess.
     struct Design: Sendable {
         let stages: ListenStages
         let rate: Double
@@ -38,7 +41,10 @@ extension Listener {
             let limited = rate > Double(ListenMix.detectorRateLimit)
             detector =
                 limited
-                ? nil : stages.compressor.map { CompressorDetector.Parameters(curve: $0.curve, sampleRate: Int(rate)) }
+                ? nil
+                : CompressorDetector.Parameters(
+                    curve: stages.compressor?.curve,
+                    noiseGate: stages.noiseGate.map { (Double($0.threshold), Double($0.range)) }, sampleRate: Int(rate))
             deesser =
                 limited
                 ? nil

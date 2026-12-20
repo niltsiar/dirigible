@@ -36,16 +36,16 @@ struct ListenRamp {
 
 /// The push state of one mix entry index: the gain ramp of each side, the wet ramp, the generation
 /// of the track that the state belongs to, the mask of the slots that the push plays, the detector
-/// parameters that it plays, the detector state with the next frame of its box ring, and the de-ess
-/// that it plays (decision 0086), with the scratch of the index. Each detector start sets the state.
-/// Only the push reads or writes it.
+/// parameters that it plays (a compressor part, a noise gate part, or both), the detector state with
+/// the next frame of its box ring, and the de-ess that it plays (decision 0086), with the scratch
+/// of the index. Each detector start sets the state. Only the push reads or writes it.
 struct ListenPushEntry {
     var leftGain = ListenRamp()
     var rightGain = ListenRamp()
     var wet = ListenRamp()
     var generation: UInt32 = 0
     var mask: UInt32 = 0
-    var compressor: CompressorDetector.Parameters?
+    var dynamics: CompressorDetector.Parameters?
     var detector = CompressorDetector.State(phase: 0, previousGain: 0, gain: 0)
     var slot = 0
     var deess: DeEssDetector?
@@ -78,10 +78,11 @@ extension ListenRing {
     /// push skips the sections and sets their state to 0. The sections run also at a gain of 0, so
     /// an unmute has no cold start. A compressor runs on the output of the sections, before the wet
     /// crossfade and the side gains, so its detector hears the track before the pan (decision 0084
-    /// D5, 0085 D6). A compressor that enters or leaves, and new box and hold lengths,
-    /// are a stage change as a new mask is, and the detector starts from zero state; new parameters
-    /// with the same lengths play from the next push with the detector state kept. A de-ess runs on
-    /// the same section output, and the compressor gain multiplies its output (decision 0086). A
+    /// D5, 0085 D6). A compressor or a noise gate that enters or leaves, also while the other part
+    /// stays, and new box and hold lengths, are a stage change as a new mask is, and the detector
+    /// starts from zero state; new parameters with the same parts and lengths play from the next push
+    /// with the detector state kept (decision 0088). A de-ess runs on the same section output, and
+    /// the detector gain multiplies its output (decision 0086). A
     /// de-ess that enters or leaves, and a new split or box, are a stage change; a new cut plays
     /// from the next push with the de-ess state kept. The push reads
     /// the input buffer list and never writes it, because the take writer IOProc copies the same
@@ -131,15 +132,15 @@ extension ListenRing {
             let played = reader.pointee.played + index * ListenMix.cascadeValues
             let detector = reader.pointee.detectors[index]
             let stageChange =
-                track.pointee.mask != entry.mask || !sameLengths(track.pointee.compressor, entry.compressor)
+                track.pointee.mask != entry.mask || !sameParts(track.pointee.dynamics, entry.dynamics)
                 || !sameSplit(track.pointee.deess?.parameters, entry.deess)
             if stageChange && track.pointee.wet.applied != 0 {
                 track.pointee.wet.aim(at: 0, frames: ramp)
             } else {
                 if stageChange {
                     state.update(repeating: 0, count: ListenEQ.stateCount)
-                    if let compressor = entry.compressor {
-                        track.pointee.detector = CompressorDetector.start(compressor, detector)
+                    if let dynamics = entry.dynamics {
+                        track.pointee.detector = CompressorDetector.start(dynamics, detector)
                         track.pointee.slot = 0
                     }
                     track.pointee.deess = entry.deess.map {
@@ -149,16 +150,16 @@ extension ListenRing {
                     track.pointee.deess?.changeCut(to: deess)
                 }
                 track.pointee.mask = entry.mask
-                track.pointee.compressor = entry.compressor
+                track.pointee.dynamics = entry.dynamics
                 let coefficients = ListenMixReader.coefficients(of: reader, index: index)
                 played.update(from: coefficients, count: ListenMix.cascadeValues)
-                let dry = entry.mask == 0 && entry.compressor == nil && entry.deess == nil
+                let dry = entry.mask == 0 && entry.dynamics == nil && entry.deess == nil
                 track.pointee.wet.aim(at: dry ? 0 : 1, frames: ramp)
             }
             let sides = Sides(
                 left: sources[Int(entry.left)], right: sources[Int(entry.right)], leftSum: left, rightSum: right,
                 head: head)
-            var largest: (compression: Float?, deess: Float?) = (nil, nil)
+            var largest: Largest = (nil, nil, nil)
             if track.pointee.wet.applied == 0 && track.pointee.wet.target == 0 {
                 state.update(repeating: 0, count: ListenEQ.stateCount)
                 add(track, sides, frames: frames)
@@ -169,11 +170,9 @@ extension ListenRing {
                     gains: reader.pointee.deessGains)
                 largest = addMatched(track, sides, cascade, frames: frames)
             }
-            let (compression, deess) = largest
-            let meter = compression.map { UInt64(entry.generation) << 32 | UInt64($0.bitPattern) } ?? 0
-            UnsafeAtomic<UInt64>(at: reader.pointee.meters + index).store(meter, ordering: .relaxed)
-            let deessMeter = deess.map { UInt64(entry.generation) << 32 | UInt64($0.bitPattern) } ?? 0
-            UnsafeAtomic<UInt64>(at: reader.pointee.deessMeters + index).store(deessMeter, ordering: .relaxed)
+            store(largest.compression, entry.generation, at: reader.pointee.meters + index)
+            store(largest.deess, entry.generation, at: reader.pointee.deessMeters + index)
+            store(largest.gate, entry.generation, at: reader.pointee.gateMeters + index)
         }
         // Gains up to the fader top and tracks that add up can pass full scale: the headphones
         // get at most full scale.
@@ -257,12 +256,26 @@ extension ListenRing {
         }
     }
 
-    /// True when both are nil, or both have the same box and hold lengths.
-    private static func sameLengths(_ one: CompressorDetector.Parameters?, _ other: CompressorDetector.Parameters?)
+    /// True when both are nil, or both have the same parts with the same box and hold lengths.
+    private static func sameParts(_ one: CompressorDetector.Parameters?, _ other: CompressorDetector.Parameters?)
         -> Bool
     {
         guard let one, let other else { return one == nil && other == nil }
-        return one.box == other.box && one.holdCount == other.holdCount
+        return (one.compressor == nil) == (other.compressor == nil)
+            && one.noiseGate?.holdCount == other.noiseGate?.holdCount && one.box == other.box
+            && one.holdCount == other.holdCount
+    }
+
+    /// The largest compressor reduction, de-ess cut, and noise gate cut of one push, in dB: nil for
+    /// a part that the push did not play.
+    private typealias Largest = (compression: Float?, deess: Float?, gate: Float?)
+
+    /// Stores the meter word of `value`: `generation` over the bits of the value, or 0 for none.
+    @inline(__always) private static func store(
+        _ value: Float?, _ generation: UInt32, at word: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>
+    ) {
+        let bits = value.map { UInt64(generation) << 32 | UInt64($0.bitPattern) } ?? 0
+        UnsafeAtomic<UInt64>(at: word).store(bits, ordering: .relaxed)
     }
 
     /// Adds one track. In a ramp, the applied gain of a side moves one step per frame and ends at
@@ -277,13 +290,14 @@ extension ListenRing {
 
     /// Adds one track through its cascade, in chunks of `ListenEQ.chunkLimit` frames or less. The
     /// applied gains and the applied wet move one step per frame in a ramp. Returns the largest e of
-    /// the push with a compressor, else nil, and the largest de-ess cut with a de-ess, else nil.
+    /// the push with a compressor part, the largest de-ess cut with a de-ess, and the largest noise
+    /// gate cut with a noise gate part, each nil with none.
     private static func addMatched(
         _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ cascade: Cascade, frames: Int
-    ) -> (compression: Float?, deess: Float?) {
+    ) -> Largest {
         let left = cascade.scratch
         let right = cascade.stereo ? cascade.scratch + ListenEQ.chunkLimit : nil
-        var (first, largest): (Int, (compression: Float?, deess: Float?)) = (0, (nil, nil))
+        var (first, largest): (Int, Largest) = (0, (nil, nil, nil))
         while first < frames {
             let count = min(ListenEQ.chunkLimit, frames - first)
             sides.copy(from: first, count: count, into: left, right)
@@ -291,10 +305,10 @@ extension ListenRing {
                 cascade.coefficients, mask: cascade.mask, state: cascade.state, left: left, right: right, frames: count)
             let cut = deEss(track, left, right, count: count, samples: cascade.samples, gains: cascade.gains)
             if let cut { largest.deess = max(largest.deess ?? 0, cut) }
-            if let compressor = track.pointee.compressor {
-                let chunk = compress(
-                    track, sides, cascade, compressor, deessed: cut != nil, from: first, count: count)
-                largest.compression = max(largest.compression ?? 0, chunk)
+            if let dynamics = track.pointee.dynamics {
+                let chunk = compress(track, sides, cascade, dynamics, deessed: cut != nil, from: first, count: count)
+                if dynamics.compressor != nil { largest.compression = max(largest.compression ?? 0, chunk.compression) }
+                if dynamics.noiseGate != nil { largest.gate = max(largest.gate ?? 0, chunk.gate) }
             } else {
                 for frame in 0..<count {
                     let gains = track.pointee.nextGains()
@@ -308,17 +322,17 @@ extension ListenRing {
         return largest
     }
 
-    /// Adds one chunk of the section output of `cascade` through the compressor (decision 0084
-    /// D5). The first pass adds the power of each frame of the section output to the box sum of the
+    /// Adds one chunk of the section output of `cascade` through the detector (decisions 0084 D5
+    /// and 0088). The first pass adds the power of each frame of the section output to the box sum of the
     /// ring and keeps the box sum of each grid frame; the gain computer runs on the grid frames
     /// only; the second pass multiplies each frame of the chunk output (`Cascade.output`) by its
     /// straight-line gain, then adds it to the ring as the wet part of the crossfade with the dry
-    /// input. The grid is on the frame count from the detector start. Returns the largest e of the
-    /// grid frames of the chunk.
+    /// input. The grid is on the frame count from the detector start. Returns the largest e and the
+    /// largest e_g of the grid frames of the chunk.
     private static func compress(
         _ track: UnsafeMutablePointer<ListenPushEntry>, _ sides: Sides, _ cascade: Cascade,
         _ parameters: CompressorDetector.Parameters, deessed: Bool, from first: Int, count: Int
-    ) -> Float {
+    ) -> CompressorDetector.Largest {
         let (scratch, left) = (cascade.detector, cascade.scratch)
         let right = cascade.stereo ? left + ListenEQ.chunkLimit : left
         let grid = CompressorDetector.grid
@@ -337,8 +351,7 @@ extension ListenRing {
         }
         (track.pointee.detector.sum, track.pointee.detector.phase, track.pointee.slot) = (sum, phase, slot)
         let largest = CompressorDetector.step(
-            scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector
-        ).compression
+            scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector)
         var (index, k) = (0, 0)
         phase = start
         while index < count {

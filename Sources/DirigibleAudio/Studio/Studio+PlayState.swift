@@ -95,9 +95,13 @@ extension Studio {
         guard play.playback == .stopped else { return play.deess }
         return listeners.values.reduce(into: [:]) { $0.merge($1.listener.deessReductions()) { max($0, $1) } }
     }
-    /// The largest noise gate cut in dB of each gated track in the play (decision 0088): the Player
-    /// value in play, else none. A track with no value has no noise gate that plays.
-    public var gateReductions: [TrackID: Float] { play.playback == .stopped ? [:] : play.gate }
+    /// The largest noise gate cut in dB of each gated track in the sound that plays (decision 0088):
+    /// the Player value in play, else the record monitor value. A track with no value has no noise
+    /// gate that plays.
+    public var gateReductions: [TrackID: Float] {
+        guard play.playback == .stopped else { return play.gate }
+        return listeners.values.reduce(into: [:]) { $0.merge($1.listener.gateReductions()) { max($0, $1) } }
+    }
     /// The system has the speed unit; else the speed stays 1 (decision 0052). One lookup for each
     /// environment, with no instance, so the main actor loads no audio unit.
     public var canChangeSpeed: Bool {

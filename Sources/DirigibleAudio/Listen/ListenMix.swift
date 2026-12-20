@@ -4,8 +4,9 @@ import DirigibleCore
 /// One listened track of one device (decision 0044): its ID, its device channels, the linear gain
 /// of each side (decision 0085 D6), the band gains of its voice match (decision 0074), nil for no
 /// match and a bypassed match, its EQ (decision 0083), nil for a flat and a bypassed EQ, the
-/// amount of its compressor (decision 0084), nil for off and a bypassed compressor, and its de-ess
-/// (decision 0086), nil for off and a bypassed de-ess.
+/// amount of its compressor (decision 0084), nil for off and a bypassed compressor, its de-ess
+/// (decision 0086), nil for off and a bypassed de-ess, and its noise gate (decision 0088), nil for
+/// off and a bypassed noise gate.
 struct ListenTrack: Equatable, Sendable {
     let id: TrackID
     let channels: Route.Channels
@@ -15,15 +16,16 @@ struct ListenTrack: Equatable, Sendable {
     let eq: TrackEQ?
     let compressor: TrackCompressor.Amount?
     let deess: DeEss?
+    let noiseGate: NoiseGate?
 
     /// Each side plays `gain` times its factor of `pan`; a nil `pan`, the center, plays `gain`.
     init(
         id: TrackID, channels: Route.Channels, gain: Float, pan: (left: Double, right: Double)? = nil,
         match: ThirdOctave.Gains? = nil, eq: TrackEQ? = nil, compressor: TrackCompressor.Amount? = nil,
-        deess: DeEss? = nil
+        deess: DeEss? = nil, noiseGate: NoiseGate? = nil
     ) {
         (self.id, self.channels, self.match, self.eq, self.compressor) = (id, channels, match, eq, compressor)
-        self.deess = deess
+        (self.deess, self.noiseGate) = (deess, noiseGate)
         leftGain = pan.map { Float(Double(gain) * $0.left) } ?? gain
         rightGain = pan.map { Float(Double(gain) * $0.right) } ?? gain
     }
@@ -89,8 +91,8 @@ struct ListenMix {
         scratch.initialize(repeating: 0, count: 2 * ListenEQ.chunkLimit)
         let sources = UnsafeMutablePointer<ListenSource>.allocate(capacity: channelLimit)
         sources.initialize(repeating: ListenSource(samples: nil, stride: 0), count: channelLimit)
-        let meters = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: 2 * capacity)
-        meters.initialize(repeating: .init(0), count: 2 * capacity)
+        let meters = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: 3 * capacity)
+        meters.initialize(repeating: .init(0), count: 3 * capacity)
         let mix = UnsafeMutablePointer<ListenMix>.allocate(capacity: 1)
         mix.initialize(to: ListenMix(slots: slots, coefficients: coefficients))
         let reader = UnsafeMutablePointer<ListenMixReader>.allocate(capacity: 1)
@@ -98,7 +100,7 @@ struct ListenMix {
             to: ListenMixReader(
                 slots: UnsafePointer(slots), coefficients: UnsafePointer(coefficients), pushed: pushed, played: played,
                 states: states, scratch: scratch, sources: sources, detectors: allocateDetectors(), meters: meters,
-                deessScratch: allocateDeEssers(), deessMeters: meters + capacity,
+                deessScratch: allocateDeEssers(), deessMeters: meters + capacity, gateMeters: meters + 2 * capacity,
                 deessSamples: CompressorDetector.Scratch.zeros(2 * ListenEQ.chunkLimit, Float.self),
                 deessGains: CompressorDetector.Scratch.zeros(ListenEQ.chunkLimit, Float.self)))
         return (mix, reader)
@@ -108,7 +110,7 @@ struct ListenMix {
     func index(of track: TrackID) -> Int? { placed[track]?.index }
 
     /// The largest value in dB of each placed track over the last push, from the meter words of the
-    /// push side (`meters` or `deessMeters`): a word counts only with the generation of the track
+    /// push side (`meters`, `deessMeters`, or `gateMeters`): a word counts only with the generation of the track
     /// (decision 0084 D8).
     func reductions(in meters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>) -> [TrackID: Float] {
         var reductions: [TrackID: Float] = [:]
@@ -182,7 +184,7 @@ struct ListenMix {
         reader.pointee.states.deallocate()
         reader.pointee.scratch.deallocate()
         reader.pointee.sources.deallocate()
-        reader.pointee.meters.deinitialize(count: 2 * capacity)
+        reader.pointee.meters.deinitialize(count: 3 * capacity)
         reader.pointee.meters.deallocate()
         reader.pointee.deessSamples.deallocate()
         reader.pointee.deessGains.deallocate()
@@ -253,7 +255,7 @@ struct ListenMix {
                 left: Int32(left - 1), right: Int32(right - 1), leftGain: track.leftGain, rightGain: track.rightGain,
                 generation: place.generation,
                 mask: Self.place(match: cascades[track.id], eq: eqs[track.id], into: target),
-                compressor: compressors[track.id], deess: deesses[track.id])
+                dynamics: compressors[track.id], deess: deesses[track.id])
         }
         placed = next
         back = state.exchange(back | Self.fresh, ordering: .acquiringAndReleasing) & Self.slotMask

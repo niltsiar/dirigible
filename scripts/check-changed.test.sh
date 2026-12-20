@@ -1208,6 +1208,58 @@ PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP='LoudnessBenc
 : > "$tmp/swift.log"
 PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aKeptSlowTest* ]] || fail "make test-slow: swift calls [$(cat "$tmp/swift.log")]"
+# A repo with no file that calls peakFootprint() makes one swift call, with no empty --skip.
+[[ "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 1 && "$(cat "$tmp/swift.log")" == *"--skip AppBundleTests --filter "* ]] ||
+  fail "make test-slow with no footprint file: not one call with no --skip pattern [$(cat "$tmp/swift.log")]"
+
+# A file that calls peakFootprint() runs its slow tests in a swift process of its own, after one
+# process for the other slow tests. The fake swift exits with FIRST_EXIT on its first call and
+# SECOND_EXIT on its second, and logs one line for each call.
+mkdir -p "$tmp/fp-bin"
+cat > "$tmp/fp-bin/swift" <<EOF
+#!/bin/bash
+echo "swift \$*" >> "$tmp/swift.log"
+n=\$(wc -l < "$tmp/swift.log" | tr -d ' ')
+echo "Test run with 1 test passed after 0.1 seconds."
+case \$n in 1) exit "\${FIRST_EXIT:-0}" ;; 2) exit "\${SECOND_EXIT:-0}" ;; esac
+EOF
+chmod +x "$tmp/fp-bin/swift"
+printf '%s\nfunc aFootprintBench() {}\nlet footprint = peakFootprint()\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTests/FootprintBenchmark.swift"
+# footprint_make <target> <first exit> <second exit> [make words]: sets fp_code, fp_out, and fp_log.
+footprint_make() {
+  : > "$tmp/swift.log"
+  rm -f "$tmp/r/.git/dirigible-slow-date"
+  fp_code=0
+  fp_out="$(env FIRST_EXIT="$2" SECOND_EXIT="$3" PATH="$tmp/fp-bin:$PATH" make -s -C "$tmp/r" "$1" "${@:4}" 2>&1)" || fp_code=$?
+  fp_log="$(cat "$tmp/swift.log")"
+}
+for target in test-slow-push test-slow; do
+  footprint_make $target 0 0 PUSH_SKIP=LoudnessBenchmark
+  first="$(sed -n 1p "$tmp/swift.log")"
+  second="$(sed -n 2p "$tmp/swift.log")"
+  [[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 ]] || fail "make $target with a footprint file: not two green calls ($fp_code) [$fp_log]"
+  [[ "$first" == *"--skip aFootprintBench --filter "* && "$first" == *aKeptSlowTest* ]] ||
+    fail "make $target: the first call has not the skip of the footprint tests and the other tests [$first]"
+  [[ "$second" == *"--filter aFootprintBench" && "$second" != *aKeptSlowTest* && "$second" != *"--skip aFootprintBench"* ]] ||
+    fail "make $target: the second call is not the footprint tests alone [$second]"
+  footprint_make $target 1 0 PUSH_SKIP=LoudnessBenchmark
+  [[ $fp_code != 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
+    fail "make $target with a red first call: the second call did not run, or make exited 0, or it wrote the date ($fp_code) [$fp_log]"
+  footprint_make $target 0 1 PUSH_SKIP=LoudnessBenchmark
+  [[ $fp_code != 0 && "$fp_out" == *"Error 1"* && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
+    fail "make $target with a red second call: make exited 0, or it wrote the date, or no Error 1 ($fp_code) [$fp_out]"
+  footprint_make $target 0 75 PUSH_SKIP=LoudnessBenchmark
+  [[ "$fp_out" == *"Error 75"* && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
+    fail "make $target with a second call that exits 75: no Error 75 [$fp_out]"
+  footprint_make $target 1 75 PUSH_SKIP=LoudnessBenchmark
+  [[ "$fp_out" == *"Error 75"* && "$fp_out" != *"Error 1"* ]] ||
+    fail "make $target with a first call that exits 1 and a second that exits 75: no Error 75 alone [$fp_out]"
+done
+# Near input: a PUSH_SKIP footprint file leaves the push with one call and no name of its tests.
+footprint_make test-slow-push 0 0 PUSH_SKIP=FootprintBenchmark
+[[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 1 && "$fp_log" != *aFootprintBench* && "$fp_log" == *"--skip AppBundleTests --filter "* ]] ||
+  fail "make test-slow-push with PUSH_SKIP=FootprintBenchmark: not one call with no footprint test ($fp_code) [$fp_log]"
+rm "$tmp/r/Tests/DirigibleAudioTests/FootprintBenchmark.swift"
 # check-slow-gates fails on a PUSH_SKIP name with no file under Tests/, with the reason.
 got="$(make -s -C "$tmp/r" check-slow-gates PUSH_SKIP='LoudnessBenchmark NoSuchBench' 2>&1)" && fail 'a PUSH_SKIP name with no file: exit 0'
 [[ "$got" == *"PUSH_SKIP names NoSuchBench, which has no file under Tests/"* ]] || fail "a PUSH_SKIP name with no file: no reason: $got"

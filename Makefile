@@ -58,7 +58,25 @@ SLOW_TESTS = $(call slow_tests)
 PUSH_SKIP = LoudnessExportBenchmark PeakyLoudnessExportBenchmark AutoLevelBenchmark LiveLoudnessBenchmark ExportBenchmark PeakComputeBenchmark LoudnessBenchmark InspectionBenchmark EditBenchmark NavigationKeyBenchmark LaneRenderBenchmark MouseEventBenchmark+CommandF FinalizeBenchmark MouseEventBenchmark MouseEventGainBenchmark MouseEventGroupBenchmark MouseEventCrossfadeBenchmark MouseEventRippleBenchmark MouseEventRollSlipBenchmark MouseEventRedrawBenchmark AutoscrollBenchmark FollowScrollBenchmark OverviewBenchmark HeaderDragBenchmark InspectorDragBenchmark LiveTakeBenchmark PlayTickBenchmark DropHighlightBenchmark SnapSearchBenchmark MouseEventSnapBenchmark ReadBenchmark WhisperEngineBenchmark TranscribeBenchmark
 PUSH_RUN ?=
 comma := ,
-SLOW_PUSH_TESTS = $(call slow_tests,$(foreach n,$(filter-out $(subst $(comma), ,$(PUSH_RUN)),$(PUSH_SKIP)),--exclude='$(n).swift'))
+PUSH_EXCLUDE = $(foreach n,$(filter-out $(subst $(comma), ,$(PUSH_RUN)),$(PUSH_SKIP)),--exclude='$(n).swift')
+# peakFootprint() reads the peak footprint of the whole process, so an earlier slow test in the same
+# process raises the value that a footprint assert reads. Each file that uses it runs its slow tests
+# in a process of its own, after one process for the other slow tests. The selector reads the text
+# of the files: a test that reads the peak calls peakFootprint() in its own file.
+FOOTPRINT_FILES = $(notdir $(shell grep -rlF 'peakFootprint()' Tests))
+quoted = $(if $(1),'$(1)')
+# The slow tests of all FOOTPRINT_FILES. With no file, grep would read all of Tests/ and skip every test.
+footprint_tests = $(if $(FOOTPRINT_FILES),$(call slow_tests,$(foreach f,$(FOOTPRINT_FILES),--include='$(f)') $(1)))
+# $(1): the grep options of slow_tests. The recipe runs all processes, then exits with the first
+# nonzero status, or with 75 or 124 when a call gave it: scripts/run-checks.sh reads those two.
+slow_run = code=0; \
+	DIRIGIBLE_SLOW_TESTS=1 scripts/swift-test.sh --no-parallel --skip AppBundleTests \
+		$(if $(call footprint_tests,$(1)),--skip $(call quoted,$(call footprint_tests,$(1)))) \
+		--filter '$(call slow_tests,$(1))' || code=$$?; \
+	for names in $(foreach f,$(FOOTPRINT_FILES),$(call quoted,$(call slow_tests,--include='$(f)' $(1)))); do \
+		DIRIGIBLE_SLOW_TESTS=1 scripts/swift-test.sh --no-parallel --skip AppBundleTests --filter "$$names" \
+			|| { s=$$?; case $$s in 75|124) code=$$s ;; *) [ $$code -ne 0 ] || code=$$s ;; esac; }; \
+	done; exit $$code
 
 # The slow tests only. They run in their own process: their disk and CPU load makes the timed
 # tests fail when both run in one process. Before the push, `make check-changed BASE=<ref>`
@@ -66,12 +84,12 @@ SLOW_PUSH_TESTS = $(call slow_tests,$(foreach n,$(filter-out $(subst $(comma), ,
 # benchmarks do not measure the load of the other slow tests. A pass writes the date of today,
 # so scripts/check-changed.sh adds test-slow-push to a push only once a day (decision 0028).
 test-slow: check-slow-gates
-	DIRIGIBLE_SLOW_TESTS=1 scripts/swift-test.sh --no-parallel --skip AppBundleTests --filter '$(SLOW_TESTS)'
+	$(call slow_run)
 	date +%F > "$$(git rev-parse --git-common-dir)/dirigible-slow-date"
 
 # The slow tests of the push: test-slow with no test of a PUSH_SKIP file outside PUSH_RUN.
 test-slow-push: check-slow-gates
-	DIRIGIBLE_SLOW_TESTS=1 scripts/swift-test.sh --no-parallel --skip AppBundleTests --filter '$(SLOW_PUSH_TESTS)'
+	$(call slow_run,$(PUSH_EXCLUDE))
 	date +%F > "$$(git rev-parse --git-common-dir)/dirigible-slow-date"
 
 # The slow tests that match FILTER in an optimized build, for a budget that holds only with -O.

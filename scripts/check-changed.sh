@@ -71,7 +71,9 @@
 # and appends it to FILTER. The word comes after the FILTER rewrite, so a FILTER run keeps the reader
 # suites, and a target test or check, which runs each suite, gets no word. A reader file with no suite
 # adds test. test and test-filter skip AppBundleTests and DiskImageTests (skip_suites), so a reader
-# suite AppBundleTests adds test-app (not beside check), and DiskImageTests adds test-dmg.
+# suite AppBundleTests adds test-app (not beside check), and DiskImageTests adds test-dmg. A changed
+# Support/Resources/<name>.lproj/<table>.strings adds each Tests file with a code line that names
+# withStrings(, L10n.allCases, or AppLanguage.allCases, a changed key literal, or the L10n case of a changed key.
 # A local run with check-fast (the form of check with FILTER too) adds the word HOOK_TESTS=<tests>:
 # the tests of the changed paths from Makefile HOOK_TESTS, joined with commas, so make gets one
 # word and scripts/test-hooks.sh splits it. A path of class tooling, bundle, or build needs a test:
@@ -640,6 +642,38 @@ for c in $found; do
     for t in $(targets_of "$c"); do wanted+="$t "; done
 done
 
+# strings_readers <paths>: the Tests files that read a changed strings table
+# (Support/Resources/<name>.lproj/<table>.strings), one for each line. A file with a code line (not a //
+# line) that names withStrings(, L10n.allCases, or AppLanguage.allCases reads each table. A file that
+# names a changed key as a string literal, or the L10n case of a changed key, reads that key. The
+# changed keys are the keys that the diff of the table adds or removes, between $from (HEAD when it is
+# empty) and the working tree.
+strings_readers() {
+    local tables keys cases k args
+    tables="$(grep -E '^Support/Resources/[^/]+\.lproj/[^/]+\.strings$' <<<"$1" || true)"
+    [[ -n $tables ]] || return 0
+    keys="$({ while IFS= read -r k; do git diff -U0 "${from:-HEAD}" -- "$k" 2> /dev/null || true; done <<<"$tables"; } |
+        sed -nE 's/^[-+]"([^"]+)"[[:space:]]*=.*/\1/p' | sort -u || true)"
+    cases=""
+    [[ -z $keys ]] || cases="$(KEYS="$keys" awk '
+        BEGIN { n = split(ENVIRON["KEYS"], a, "\n"); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+        /^[ \t]*case [A-Za-z0-9_]+ *= *"/ { split($0, p, "\""); if (p[2] in want) { w = $2; sub(/=.*/, "", w); print w } }
+        ' Sources/DirigibleApp/L10n.swift 2> /dev/null || true)"
+    {
+        grep -rE -e 'withStrings\(|L10n\.allCases|AppLanguage\.allCases' Tests || true
+        if [[ -n $keys ]]; then
+            args=()
+            while IFS= read -r k; do args+=(-e "\"$k\""); done <<<"$keys"
+            grep -rF "${args[@]}" Tests || true
+        fi
+        if [[ -n $cases ]]; then
+            args=()
+            while IFS= read -r k; do args+=(-e "$k"); done <<<"$cases"
+            grep -rwF "${args[@]}" Tests || true
+        fi
+    } | awk '{ i = index($0, ":"); if (substr($0, i + 1) !~ /^[ \t]*(\/\/|\/\*|\*)/) print substr($0, 1, i - 1) }' | sort -u
+}
+
 # reader_scan <paths>: the Swift tests that read a changed file of another class (docs/guide.md,
 # scripts/version.sh); the header has the match rule. One pass over Tests/ (grep, then awk) finds
 # the files. The suites of a file come from swift-suites.sh (the types with a @Test in it, gated
@@ -670,6 +704,7 @@ reader_scan() {
             }
         }
         END { for (h in hit) print h }' | sort -u)"
+    files="$(printf '%s\n%s\n' "$files" "$(strings_readers "$list")" | grep -v '^$' | sort -u || true)"
     while IFS= read -r f; do
         [[ -n $f ]] || continue
         s="$(awk -v gated=skip "$decl_awk $suite_awk" "$f" | sort -u)"

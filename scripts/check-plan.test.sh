@@ -21,9 +21,10 @@
 # Check that a review-diff-1.md with the line `review: lead <commit>` needs the line `review: lead` in
 # review-plan-1.md and in the check-changed.sh output at <commit>, also when check-plan.sh runs from another tree,
 # and that a later commit does not change the verdict.
-# Check that an Agents group of two or more slices with more hook test seconds than the commit hand-off of
-# agent-clock.sh is refused: the limit, the newest sibling hooks pass log, a test with no time, the group
-# forms of the Agents line, a phase 4 row, and a run that started before agents_cutoff.
+# Check that an Agents group, one slice too, whose red and green runs cost more than half the commit hand-off of
+# agent-clock.sh is refused: the test files, the Sources/ and DirigibleApp/ hold terms of the holds log, the
+# Locked line, the newest sibling hooks pass log, a test with no time, the group forms of the Agents line, a
+# phase 4 row, and a run that started before cost_cutoff.
 # Check that a backticked rg grader with a count flag and a "head <value>" text right after it is run, and
 # that a count that misses the head value (head mode: the first phase 7 row and the land) or leaves the span from
 # base to head (span mode: a phase 4 row) is refused; that a grader with no such text, a run that started before
@@ -1910,83 +1911,208 @@ gv 'rg -c foo ../a.txt' '(base 0, head 3)' 4
 gnote 'a .. path' 'leaves the run tree and the run folder'
 script="$saved_script" run="$saved_run"
 
-# An Agents group of two or more slices that has more hook test seconds than COMMIT_MIN x 60 of
-# .claude/hooks/agent-clock.sh is refused. The seconds come from the newest sibling
-# logs/hooks-pass.log. S1 changes the review-panel workflow script, S2 and S3 change a hook test each:
-# one hook test for each slice. The rule runs only for a run that started at or after agents_cutoff,
-# and before the first phase 4 row. The names are built in two parts, because a test that holds the
-# whole basename of a hook test is a hook test of that path (scripts/check-changed.sh).
+# An Agents group, one slice too, whose slices cost more than half the commit hand-off (COMMIT_MIN x 30 s
+# of .claude/hooks/agent-clock.sh) is refused. The cost of a slice is 2 x the seconds of each .test.sh path of
+# its Check path list (the newest sibling logs/hooks-pass.log), plus 2 x S for a Sources/ or Tests/ path, plus V
+# for a Sources/DirigibleApp/ path. S and V are the p90 hold seconds of the build holds log of the last 7 days
+# (CHECK_PLAN_HOLDS_LOG): S of the make test-filter lines, V of the make app and scripts/verify-copy.sh lines.
+# A line "- Locked: <run>/<slice>-locked.sh (red, green)" in the slice sets the 2 x terms to 0. The rule runs
+# only for a run that started at or after cost_cutoff, and before the first phase 4 row. The names are built
+# in two parts, because a test that holds the whole basename of a hook test is a hook test of that path
+# (scripts/check-changed.sh).
 agents_dir="$tmp/agents" agents_js=.claude/workflows/review-panel'.js'
 agents_t1=.claude/workflows/review-panel'.test.sh' agents_t2=scripts/flake-stats'.test.sh' agents_t3=scripts/provider-limit'.test.sh'
-agents_probe=scripts/probe'.test.sh' agents_hid=scripts/hid'.test.sh'
+agents_probe=scripts/probe'.test.sh' agents_hid=scripts/hid'.test.sh' agents_guard=.claude/hooks/git-guardrails'.test.sh'
 agents_now="$(date +%FT%R)"
+agents_holds="$tmp/agents-holds.log"
+export CHECK_PLAN_HOLDS_LOG="$agents_holds"
 # agents_log <folder> <lines>: the hooks pass log of the sibling run folder <folder>.
 agents_log() { mkdir -p "$agents_dir/$1/logs"; printf '%s\n' "$2" > "$agents_dir/$1/logs/hooks-pass.log"; }
-# agents_run <Agents line> <seconds of S1> <seconds of S2> <seconds of S3>
+# holds_lines <command> <seconds> <count> <age as a date -v word>: <count> hold lines of one command that
+# started <age> ago, with the four columns of dirigible-build-holds.log.
+holds_lines() {
+  local ts i
+  ts="$(date -v"$4" +%FT%T)"
+  for ((i = 0; i < $3; i++)); do printf '%s\t%s\t%s\t/tree\n' "$ts" "$2" "$1"; done
+}
+# hold_s <seconds> and hold_v <seconds>: three lines of the make test-filter kind and of the make app kind.
+hold_s() { holds_lines 'make test-filter FILTER=aTest' "$1" 3 -1d; }
+hold_v() { holds_lines 'make app' "$1" 3 -1d; }
+# agents_run <Agents line> <seconds of S1> <seconds of S2> <seconds of S3> [<lines of the holds log>]
 agents_run() {
   rm -rf "$agents_dir"; mkdir -p "$agents_dir"
   run="$agents_dir/run"
   good
   {
     printf '# Plan: x\n\n%s\n\n## Slices\n' "$1"
-    printf "\n### S1 one\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_js'\`\n"
+    printf "\n### S1 one\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t1'\`\n"
     printf "\n### S2 two\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t2'\`\n"
     printf "\n### S3 three\n\n- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t3'\`\n"
   } > "$run/plan.md"
   printf '%s\t2\tplan written\twhy\tevidence\tdone\n' "$agents_now" > "$run/decisions.tsv"
   agents_log past "test-hooks: $agents_t1 passed in $2 s"$'\n'"test-hooks: $agents_t2 passed in $3 s"$'\n'"test-hooks: $agents_t3 passed in $4 s"
+  if [[ -n "${5:-}" ]]; then printf '%s\n' "$5" > "$agents_holds"; else rm -f "$agents_holds"; fi
 }
-over='over the 60 min commit hand-off of .claude/hooks/agent-clock.sh: split the group'
-agents_run 'Agents: A = S1, S2 (one agent).' 1800 1800 1
-pass 'an Agents group of two slices at exactly the commit hand-off'
-agents_run 'Agents: A = S1, S2 (one agent).' 1800 1801 1
-refuse 'an Agents group of two slices 1 s over the commit hand-off' "Agents group A (S1, S2) runs 61 min of hook tests (S1 1800 s, S2 1801 s), $over"
+# agents_paths <slice> <paths joined by \n>: the Check path list of the slice.
+agents_paths() {
+  PATHS="$2" awk -v h="### $1 " 'index($0, h) == 1 { s = 1 } s && /^- Check:/ { print "- Check: `scripts/check-changed.sh --paths <<<$\047" ENVIRON["PATHS"] "\047`"; s = 0; next } { print }' "$run/plan.md" > "$run/plan.new" && mv "$run/plan.new" "$run/plan.md"
+}
+over='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked line'
+agents_run 'Agents: A = S1, S2 (one agent).' 450 450 1
+pass 'an Agents group of two slices at exactly half the commit hand-off'
+agents_run 'Agents: A = S1, S2 (one agent).' 450 451 1
+refuse 'an Agents group of two slices 2 s over half the commit hand-off' "Agents group A (S1, S2) runs 31 min (S1 900 s, S2 902 s), $over"
 agents_run 'Agents: A = S1; B = S2.' 3601 1 1
-pass 'a one-slice Agents group over the commit hand-off'
+refuse 'a one-slice Agents group over half the commit hand-off' "Agents group A (S1) runs 121 min (S1 7202 s), $over"
+agents_run 'Agents: A = S1.' 901 1 1
+refuse 'a one-slice group whose test file has 901 s' "Agents group A (S1) runs 31 min (S1 1802 s), $over"
+agents_run 'Agents: A = S1.' 900 1 1
+pass 'a one-slice group whose test file has 900 s'
+agents_run 'Agents: A = S1.' 1 450 450
+agents_paths S1 "$agents_t2\\n$agents_t3"
+pass 'two test paths of one slice at exactly half the commit hand-off'
+agents_run 'Agents: A = S1.' 1 450 451
+agents_paths S1 "$agents_t2\\n$agents_t3"
+refuse 'two test paths of one slice add their seconds' "Agents group A (S1) runs 31 min (S1 1802 s), $over"
+agents_run 'Agents: A = S1.' 1 450 450
+agents_paths S1 "$agents_t2\\n$agents_t3\\n$agents_t2"
+pass 'a repeated test path of one slice counts once'
 
 # The newest log by mtime that has a "passed in" line for the test gives its seconds.
-agents_run 'Agents: A = S1, S2.' 1800 1801 1
+agents_run 'Agents: A = S1, S2.' 450 451 1
 agents_log recent "test-hooks: $agents_t1 passed in 1 s"$'\n'"test-hooks: $agents_t2 passed in 1 s"
 touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
 pass 'a newer log with fewer seconds than an older log'
-agents_log recent "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
+agents_log recent "test-hooks: $agents_t1 passed in 450 s"$'\n'"test-hooks: $agents_t2 passed in 451 s"
 agents_log past "test-hooks: $agents_t1 passed in 1 s"$'\n'"test-hooks: $agents_t2 passed in 1 s"
 touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
-refuse 'a newer log with more seconds than an older log' 'Agents group A (S1, S2) runs 61 min'
+refuse 'a newer log with more seconds than an older log' 'Agents group A (S1, S2) runs 31 min'
 agents_log recent "test-hooks: reuse $agents_t1"$'\n'"test-hooks: reuse $agents_t2"
-agents_log past "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
+agents_log past "test-hooks: $agents_t1 passed in 450 s"$'\n'"test-hooks: $agents_t2 passed in 451 s"
 touch -t 202001010000 "$agents_dir/past/logs/hooks-pass.log"
-refuse 'a newer log with a reuse line only falls through to an older log' 'Agents group A (S1, S2) runs 61 min'
+refuse 'a newer log with a reuse line only falls through to an older log' 'Agents group A (S1, S2) runs 31 min'
 agents_run 'Agents: A = S1, S2.' 1 1 1
-agents_log past "test-hooks: $agents_t2 passed in 3600 s"
+agents_log past "test-hooks: $agents_t2 passed in 1 s"
 out="$("$script" "$run" 2>&1)"
 code=$?
 [[ $code -eq 0 && "$out" == *"no hook time for $agents_t1"* ]] || fail "a test with no passed line: exit $code, want 0 and the note no hook time for $agents_t1: $out"
-agents_run 'Agents: A = S1, S2.' 1800 1801 1
+agents_run 'Agents: A = S1, S2.' 450 451 1
 rm -rf "$agents_dir/past"
 pass 'a run with no sibling hooks pass log'
 agents_run 'Agents: A = S1, S2.' 1 1 1
 rm -rf "$agents_dir/past"
-agents_log 'past run' "test-hooks: $agents_t1 passed in 1800 s"$'\n'"test-hooks: $agents_t2 passed in 1801 s"
-refuse 'a sibling run folder with a space in its name' 'Agents group A (S1, S2) runs 61 min'
+agents_log 'past run' "test-hooks: $agents_t1 passed in 450 s"$'\n'"test-hooks: $agents_t2 passed in 451 s"
+refuse 'a sibling run folder with a space in its name' 'Agents group A (S1, S2) runs 31 min'
 agents_run 'Agents: A = S1, S2.' 1 1 1
 mkdir -p "$run/logs"
 printf 'test-hooks: %s passed in 3600 s\n' "$agents_t1" > "$run/logs/hooks-pass.log"
 pass 'the hooks pass log of the checked run folder is no sibling log'
 
-# A Check path that no hook test names runs each test of the HOOK_TESTS list of the Makefile
-# (DIRIGIBLE_HOOKS_ALL=1). The sum is of the per-test seconds in the log. The path is built in two
+# C1 (c): a slice with no .test.sh path in its Check path list costs 0 s, though the HOOK_TESTS word of
+# scripts/check-changed.sh for its path names a hook test with seconds in the log. The path is built in two
 # parts, because a test that holds the whole basename is a hook test of that path.
 agents_run 'Agents: A = S1, S2.' 1 1 1
+agents_paths S1 "$agents_js"
+agents_log past "test-hooks: $agents_t1 passed in 3601 s"$'\n'"test-hooks: $agents_t2 passed in 1 s"
+pass 'a Check path with no .test.sh path costs 0 s, though its HOOK_TESTS word names a test of 3601 s'
+agents_run 'Agents: A = S1, S2.' 1 1 1
 no_test_path=scripts/release-notes
-sed -i '' "s#\\.claude/workflows/review-panel\\.js#$no_test_path.sh#" "$run/plan.md"
+agents_paths S1 "$no_test_path.sh"
 agents_log past "test-hooks: $agents_probe passed in 1800 s"$'\n'"test-hooks: $agents_hid passed in 1801 s"
-refuse 'a Check path with no hook test of its own sums the whole HOOK_TESTS list' 'Agents group A (S1, S2) runs 61 min of hook tests (S1 3601 s, S2 0 s)'
-agents_log past "test-hooks: $agents_probe passed in 1800 s"$'\n'"test-hooks: $agents_hid passed in 1800 s"
-pass 'a whole-list sum at exactly the commit hand-off'
+pass 'a Check path of no hook test of its own no longer sums the whole HOOK_TESTS list'
+
+# C1 (d): a Sources/ or Tests/ path adds 2 x S once, S being the p90 of the make test-filter holds.
+agents_src=Sources/DirigibleCore/Nothing'.swift' agents_tst=Tests/DirigibleTests/NothingTests'.swift'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 900)"
+agents_paths S1 "$agents_src"
+pass 'a Sources/ path with a make test-filter p90 of 900 s'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 901)"
+agents_paths S1 "$agents_src"
+refuse 'a Sources/ path with a make test-filter p90 of 901 s' "Agents group A (S1) runs 31 min (S1 1802 s), $over"
+agents_paths S1 "$agents_tst"
+refuse 'a Tests/ path with a make test-filter p90 of 901 s' 'Agents group A (S1) runs 31 min (S1 1802 s)'
+agents_paths S1 "$agents_src\\n$agents_tst"
+refuse 'a Sources/ and a Tests/ path with a p90 of 901 s add 2 x S once' 'Agents group A (S1) runs 31 min (S1 1802 s)'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 900)"
+agents_paths S1 "$agents_src\\n$agents_tst"
+pass 'a Sources/ and a Tests/ path with a p90 of 900 s add 2 x S once'
+agents_run 'Agents: A = S1.' 1 1 1 "$(holds_lines 'make test-filter FILTER=aTest' 450 9 -1d; holds_lines 'make test-filter FILTER=aTest' 9999 1 -1d)"
+agents_paths S1 "$agents_src"
+pass 'a Sources/ path: nine holds of 450 s and one of 9999 s have the p90 450 s (the 9th of 10)'
+agents_run 'Agents: A = S1.' 1 1 1 "$(holds_lines 'make test-filter FILTER=aTest' 1 1 -1d; holds_lines 'make test-filter FILTER=aTest' 901 9 -1d)"
+agents_paths S1 "$agents_src"
+refuse 'a Sources/ path: one hold of 1 s and nine of 901 s have the p90 901 s' 'Agents group A (S1) runs 31 min (S1 1802 s)'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; holds_lines 'swift test --no-parallel --filter aTest' 9999 5 -1d)"
+agents_paths S1 "$agents_src"
+pass 'a Sources/ path: holds of another command are no make test-filter holds'
+
+# C1 (e): a Sources/DirigibleApp/ path adds V, the p90 of the make app and scripts/verify-copy.sh holds,
+# to 2 x S. DirigibleApp is also under Sources/.
+agents_app=Sources/DirigibleApp/Nothing'.swift'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; hold_v 901)"
+agents_paths S1 "$agents_app"
+refuse 'a Sources/DirigibleApp/ path with S 450 s and V 901 s' "Agents group A (S1) runs 31 min (S1 1801 s), $over"
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; hold_v 900)"
+agents_paths S1 "$agents_app"
+pass 'a Sources/DirigibleApp/ path with S 450 s and V 900 s'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; hold_v 901)"
+agents_paths S1 "$agents_src"
+pass 'a Sources/ path outside DirigibleApp adds no V'
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; holds_lines 'make app' 100 5 -1d; holds_lines 'scripts/verify-copy.sh start /x/Show.dirigible' 901 5 -1d)"
+agents_paths S1 "$agents_app"
+refuse 'a Sources/DirigibleApp/ path: the p90 of the make app and verify-copy holds together is 901 s' 'Agents group A (S1) runs 31 min (S1 1801 s)'
+
+# C1 (f): only the structured Locked line zeroes the red and green terms. A name in prose does not.
+agents_run 'Agents: A = S1.' 3601 1 1
+gadd S1 '- Locked: <run>/s1-locked.sh (red, green)'
+pass 'a Locked line with a test of 3601 s'
+agents_run 'Agents: A = S1.' 3601 1 1
+gadd S1 '- Notes: the red and green runs go in s1-locked.sh.'
+refuse 'a slice whose prose names s1-locked.sh keeps its cost' "Agents group A (S1) runs 121 min (S1 7202 s), $over"
+agents_run 'Agents: A = S1.' 3601 1 1
+gadd S1 '- Locked: lead'
+refuse 'a Locked line with no -locked.sh file keeps its cost' 'Agents group A (S1) runs 121 min (S1 7202 s)'
+agents_run 'Agents: A = S1.' 3601 1 1
+gadd S1 '- Locked: <run>/s1-locked.sh'
+refuse 'a Locked line with no (red, green) keeps its cost' 'Agents group A (S1) runs 121 min (S1 7202 s)'
+agents_run 'Agents: A = S1, S2.' 3601 1 1
+gadd S2 '- Locked: <run>/s2-locked.sh (red, green)'
+refuse 'the Locked line of S2 does not zero S1' 'Agents group A (S1, S2) runs 121 min (S1 7202 s, S2 0 s)'
+agents_run 'Agents: A = S1.' 3601 1 1 "$(hold_s 3601; hold_v 900)"
+agents_paths S1 "$agents_t1\\n$agents_app"
+gadd S1 '- Locked: <run>/s1-locked.sh (red, green)'
+pass 'a Locked line zeroes the 2 x S term of a Sources/DirigibleApp/ path too, and keeps V at 900 s'
+agents_run 'Agents: A = S1.' 3601 1 1 "$(hold_s 3601; hold_v 1801)"
+agents_paths S1 "$agents_t1\\n$agents_app"
+gadd S1 '- Locked: <run>/s1-locked.sh (red, green)'
+refuse 'a Locked line keeps V' 'Agents group A (S1) runs 31 min (S1 1801 s)'
+
+# C1 (f2): replay of run 2026-12-14-upkeep-lock-detach S2, whose Check line named git-guardrails.test.sh
+# (1606 s in the hooks pass log). The old rule passed the group of one slice.
+agents_run 'Agents: A = S1.' 1 1 1
+agents_paths S1 "$agents_guard"
+agents_log past "test-hooks: $agents_guard passed in 1606 s"
+refuse 'a one-slice group of git-guardrails.test.sh at 1606 s' "Agents group A (S1) runs 54 min (S1 3212 s), $over"
+gadd S1 '- Locked: <run>/s1-locked.sh (red, green)'
+pass 'the same slice with a Locked line'
+
+# C1 (g): a hold line older than 7 days is no hold of the window, and no holds log is a note and no failure.
+agents_run 'Agents: A = S1.' 1 1 1 "$(hold_s 450; holds_lines 'make test-filter FILTER=aTest' 9999 5 -8d)"
+agents_paths S1 "$agents_src"
+pass 'a Sources/ path: a make test-filter hold of 8 days ago is not read'
+agents_run 'Agents: A = S1.' 1 1 1 "$(holds_lines 'make test-filter FILTER=aTest' 9999 5 -8d)"
+agents_paths S1 "$agents_src"
+out="$("$script" "$run" 2>&1)"
+code=$?
+[[ $code -eq 0 && "$out" == *'no hold time for make test-filter'* ]] || fail "a Sources/ path with holds older than 7 days only: exit $code, want 0 and the note no hold time for make test-filter: $out"
+agents_run 'Agents: A = S1.' 1 1 1
+agents_paths S1 "$agents_app"
+out="$("$script" "$run" 2>&1)"
+code=$?
+[[ $code -eq 0 && "$out" == *'no hold time for make test-filter'* && "$out" == *'no hold time for make app'* ]] || fail "a Sources/DirigibleApp/ path with no holds log: exit $code, want 0 and a note for each kind: $out"
 
 # The groups of the Agents line.
-agents_run 'Agents: A = S1; B = S2.' 1800 1801 1
+agents_run 'Agents: A = S1; B = S2.' 450 450 1
 pass 'two groups of one slice each'
 form='write each group as <name> = <slice IDs>'
 agents_run 'Agents: one group, S1, S2.' 1 1 1
@@ -1997,32 +2123,34 @@ agents_run 'Agents: S1.' 1 1 1
 pass 'an Agents line with one slice ID and no group'
 agents_run 'Agents: one agent for each slice.' 3601 3601 3601
 pass 'an Agents line that says one agent for each slice'
-agents_run 'Agents: B = S3 (after S1).' 1800 1 1801
+agents_run 'Agents: B = S3 (after S1).' 3601 1 450
 pass 'a group that ends at its first parenthesis'
-agents_run 'Agents: A = S1, S2 (S3 starts after it).' 1800 1800 3601
+agents_run 'Agents: A = S1, S2 (S3 starts after it).' 450 450 3601
 pass 'a group with a parenthesis that names another slice'
-agents_run 'Agents: B = S1 to S2.' 1800 1801 1
-refuse 'a range of two slices' 'Agents group B (S1, S2) runs 61 min'
-agents_run 'Agents: A = S1, S3.' 1300 1300 1300
+agents_run 'Agents: B = S1 to S2.' 450 451 1
+refuse 'a range of two slices' 'Agents group B (S1, S2) runs 31 min'
+agents_run 'Agents: A = S1, S3.' 400 3601 400
 pass 'a group of S1 and S3 with S2 outside it'
-agents_run 'Agents: B = S1 to S3.' 1300 1300 1300
-refuse 'a range that holds the slice between its ends' 'Agents group B (S1, S2, S3) runs 65 min'
-agents_run 'Agents: A = S1, S2. B = S3.' 1800 1801 3601
+agents_run 'Agents: B = S1 to S3.' 400 400 400
+refuse 'a range that holds the slice between its ends' 'Agents group B (S1, S2, S3) runs 40 min'
+agents_run 'Agents: A = S1, S2. B = S3.' 450 451 1
 out="$("$script" "$run" 2>&1)"
 [[ "$out" == *'Agents group A (S1, S2)'* && "$out" != *'Agents group B'* ]] || fail "a group that ends at a period: $out"
-agents_run 'Agents: A = S1 B = S2, S3' 1 1800 1801
+agents_run 'Agents: A = S1 B = S2, S3' 1 450 451
 out="$("$script" "$run" 2>&1)"
 [[ "$out" == *'Agents group B (S2, S3)'* && "$out" != *'Agents group A'* ]] || fail "a group that ends at the next name: $out"
 agents_run 'Agents: one.' 3601 3601 3601
 pass 'an Agents line that names no slice'
 
-# A run that started before agents_cutoff, or that has a phase 4 row, gets no Agents minutes check.
-agents_run 'Agents: A = S1, S2.' 1800 1801 1
+# A run that started before cost_cutoff, or that has a phase 4 row, gets no Agents minutes check.
+agents_run 'Agents: A = S1, S2.' 450 451 1
 refuse 'the over-limit group of the cutoff cases' 'Agents group A'
 printf '%s\t4\tstart\twhy\tevidence\tdone\n' "$agents_now" >> "$run/decisions.tsv"
 pass 'an over-limit group with a phase 4 row'
 printf '2026-12-03T10:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisions.tsv"
-pass 'an over-limit group in a run that started before agents_cutoff'
+pass 'an over-limit group in a run that started on 2026-12-03'
+printf '2026-12-20T00:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisions.tsv"
+pass 'an over-limit group in a run that started before cost_cutoff'
 run="$saved_run"
 
 # plan step with a bare hook test: from bare_test_cutoff, a span of a plan.md step line that starts with

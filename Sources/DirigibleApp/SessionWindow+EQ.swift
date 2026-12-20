@@ -259,6 +259,9 @@ extension SessionWindow {
             if let value = current.deess.value, current.deess.isBypassed != bypass {
                 try session.setDeEss([track: TrackDeEss(value, isBypassed: bypass)])
             }
+            if let value = current.noiseGate.value, current.noiseGate.isBypassed != bypass {
+                try session.setNoiseGate([track: TrackNoiseGate(value, isBypassed: bypass)])
+            }
             if let amount = current.compressor.amount, current.compressor.isBypassed != bypass {
                 try session.setCompressor([track: TrackCompressor(amount: amount, isBypassed: bypass)])
             }

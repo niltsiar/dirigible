@@ -5,12 +5,12 @@ import SwiftUI
 /// The sound stage that a Reduction meter reads (decisions 0084 D8, 0086, 0088 D8): its scale in dB,
 /// its VoiceOver label, and its value of `Studio`.
 enum ReductionSource: Equatable {
-    case compressor, deess
+    case compressor, deess, gate
 
     /// The bar runs over this scale: the largest reduction that the stage sets.
     var scale: ClosedRange<Double> {
         switch self {
-        case .compressor: 0...20
+        case .compressor, .gate: 0...20
         case .deess: 0...40
         }
     }
@@ -19,16 +19,18 @@ enum ReductionSource: Equatable {
         switch self {
         case .compressor: .trackCompressorReduction
         case .deess: .trackDeEssReductionLabel
+        case .gate: .trackGateReductionLabel
         }
     }
 
-    /// The value in dB of the sound that plays: `Studio.compression` or `Studio.deessReductions`,
-    /// which choose the source (the Player in play, else the record monitor). A track with no
-    /// value, or no studio, gives 0.
+    /// The value in dB of the sound that plays: `Studio.compression`, `Studio.deessReductions`, or
+    /// `Studio.gateReductions`, which choose the source (the Player in play, else the record
+    /// monitor). A track with no value, or no studio, gives 0.
     @MainActor func decibels(_ studio: Studio?, track: TrackID) -> Double {
         switch self {
         case .compressor: Double(studio?.compression[track] ?? 0)
         case .deess: Double(studio?.deessReductions[track] ?? 0)
+        case .gate: Double(studio?.gateReductions[track] ?? 0)
         }
     }
 }

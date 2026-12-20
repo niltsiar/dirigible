@@ -322,7 +322,7 @@ fixers_check() {
         !fixers && /^(- )?Fixers:/ { fixers = 1; body = $0; sub(/^(- )?Fixers:[[:space:]]*/, "", body); next }
         sec == "act" && /^[0-9]+\. / { k = $0; sub(/\..*/, "", k); item(round "." (k + 0)); next }
         sec == "consider" && /^- Fold [0-9]+\.[0-9]+/ { match($0, /Fold [0-9]+\.[0-9]+/); item(substr($0, RSTART, RLENGTH)); next }
-        sec == "consider" && /^[-*] / { id = ""; next }
+        sec == "consider" && /^[-*] / && !/^- (Check|Locked):/ { id = ""; next }
         id == "" { next }
         /^[[:space:]]*(- )?Locked:/ { print "L\t" id "\t" $0 }
         /^[[:space:]]*(- )?Check:/ {

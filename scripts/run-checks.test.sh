@@ -4,7 +4,7 @@
 # (probe-make-k of run 2026-10-08-workflow-speed-3): the Error and not-remade lines on stderr, a
 # backtick before the target name, and exit 2. Cases: a pass on rerun 2 (the flake line and one
 # dirigible-flakes line), red on 3 reruns, parameterized names (also one with 1 test case), a level-0 make prefix, each
-# refusal with no rerun (also a crashed shard of test-shards.sh), a lock wait that ends at its limit (exit 75, and no 75 for a red hook test that quotes the limit line), CHECK_RISK=yes (1 rerun), the fast and slow split with the slow env, a
+# refusal with no rerun (also a crashed shard of test-shards.sh), a lock wait that ends at its limit (exit 75, and no 75 for a red hook test that quotes the limit line), CHECK_RISK=yes (1 rerun), the fast and slow split with the slow env, a footprint name that reruns alone, a
 # later try with only the names that did not pass again, a real make on a stub Makefile, the
 # static gates first (a red gate stops the check before test, also for the goals static test-filter; a gate runs once; a nested make
 # still runs a gate), --flakes (the read route of the flakes file), the partial stamp line, the
@@ -69,12 +69,14 @@ done
 exit $red
 EOF
 chmod +x "$w/scripts/"*.sh
-# The fake make logs its arguments. For the goal static (the pre-pass of the static gates) it
-# exits 0. Else it prints the lines of $tmp/lines in order: a line that starts with 2: goes to
-# stderr, else to stdout. It exits with $tmp/code. The stub Makefile gives the static gates.
+# The fake make prints the names of $FAKE_FOOTPRINT, one per line, for the goal footprint-tests,
+# and logs nothing. Else it logs its arguments. For the goal static (the pre-pass of the static
+# gates) it exits 0. Else it prints the lines of $tmp/lines in order: a line that starts with 2:
+# goes to stderr, else to stdout. It exits with $tmp/code. The stub Makefile gives the static gates.
 printf 'STATIC_GATES := lint check-sizes\n' > "$w/Makefile"
 cat > "$tmp/bin/make" <<'EOF'
 #!/bin/bash
+[[ " $* " != *" footprint-tests "* ]] || { printf '%s\n' ${FAKE_FOOTPRINT:-}; exit 0; }
 echo "make $*" >> "$FAKE_LOG"
 [[ " $* " == *" static "* ]] && exit 0
 echo "push-check=${DIRIGIBLE_PUSH_CHECK:-unset}" >> "$FAKE_LOG.env"
@@ -206,6 +208,24 @@ DIRIGIBLE_SLOW_TESTS=1 run 1 2 $'✘ Test aFast() failed after 1.0 seconds with 
 [[ "$(cut -d' ' -f2 "$flakes" | paste -sd' ' -)" == 'aFast aSlow' ]] || fail "fast and slow: flakes [$(cat "$flakes")]"
 run 1 2 $'✘ Test aSlow() failed after 9.0 seconds with 1 issue.\n2:make[1]: *** [test-slow-push] Error 1' check test-slow-push
 [[ $code -eq 0 && "$(filters)" == 'test-filter slow=1 --fit-bound --exact --no-parallel aSlow' ]] || fail "only slow: exit $code, reruns [$(filters)]"
+
+# A footprint test reruns alone: a heavy slow test in its process would raise the peak that it reads.
+# The footprint names come from make footprint-tests. The other red slow names rerun in one call.
+slow_lines() {
+  local n out=""
+  for n in "$@"; do out+="✘ Test $n() failed after 9.0 seconds with 1 issue."$'\n'; done
+  printf '%s2:make[1]: *** [test-slow-push] Error 1' "$out"
+}
+rerun_slow='test-filter slow=1 --fit-bound --exact --no-parallel'
+FAKE_FOOTPRINT=aFootprintBench run 1 2 "$(slow_lines aHeavyTest aFootprintBench)" check test-slow-push
+[[ $code -eq 0 && "$(filters)" == "$rerun_slow aHeavyTest"$'\n'"$rerun_slow aFootprintBench" ]] ||
+  fail "a heavy and a footprint name: exit $code, reruns [$(filters)]: $out"
+FAKE_FOOTPRINT="aFootprintBench bFootprintBench" run 1 2 "$(slow_lines aFootprintBench bFootprintBench)" check test-slow-push
+[[ $code -eq 0 && "$(filters)" == "$rerun_slow aFootprintBench"$'\n'"$rerun_slow bFootprintBench" ]] ||
+  fail "two footprint names: exit $code, reruns [$(filters)]: $out"
+FAKE_FOOTPRINT=aFootprintBench run 1 2 "$(slow_lines aHeavyTest bHeavyTest)" check test-slow-push
+[[ $code -eq 0 && "$(filters)" == "$rerun_slow aHeavyTest bHeavyTest" ]] ||
+  fail "no footprint name: exit $code, reruns [$(filters)]: $out"
 
 # Each rerun call gets WAIT_LIMIT=1500 on its command line, also when the caller exports another
 # WAIT_LIMIT or DIRIGIBLE_WAIT_LIMIT.

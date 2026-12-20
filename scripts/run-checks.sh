@@ -10,7 +10,9 @@
 # hold of the push check has left, and refuses when that is under its default bound. The rerun then
 # does not run: the script prints "run-checks: no rerun: the hold of the lock has too little time
 # left for a hang bound" and exits 1, so a hung wait never ends in the exit 124 of the hold with no
-# named failure. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel. A pass on
+# named failure. The names of test-slow-push rerun with DIRIGIBLE_SLOW_TESTS=1 and --no-parallel.
+# Each name of make footprint-tests reruns in its own test-filter.sh call, because a footprint test
+# reads the peak of its whole process; the other slow names rerun in one call. A pass on
 # a rerun prints the flake line and appends '<HEAD> <name> load <1-min load>' to dirigible-flakes
 # in the git common dir: the load at the end of the check, not at the failure. land.sh writes a
 # flake row for each line, and flake-triage.md still applies (decision 0028).
@@ -130,13 +132,26 @@ rerun() {
 tries=3 written=" "
 [[ "${CHECK_RISK:-}" != yes ]] || tries=1
 retry() {
-    local try name head all
+    local try name head all footprints="" others alone left part group
     all="$(xargs <<<"$fast $slow")"
+    if [[ -n "$slow" ]]; then
+        footprints="$("${MAKE:-make}" -s --no-print-directory -C "$here/.." footprint-tests)" ||
+            no_rerun 'the list of footprint tests did not print'
+    fi
     for ((try = 1; try <= tries; try++)); do
         echo "run-checks: rerun $try of $tries: $(xargs <<<"$fast $slow")"
         "$here/check-changed.sh" --wait-load test || exit 1
         [[ -z "$fast" ]] || fast="$(rerun "$fast" env -u DIRIGIBLE_SLOW_TESTS WAIT_LIMIT=1500 "$here/test-filter.sh" --fit-bound --exact $fast)" || exit $?
-        [[ -z "$slow" ]] || slow="$(rerun "$slow" env DIRIGIBLE_SLOW_TESTS=1 WAIT_LIMIT=1500 "$here/test-filter.sh" --fit-bound --exact --no-parallel $slow)" || exit $?
+        others="" alone="" left=""
+        for name in $slow; do
+            if grep -qxF -- "$name" <<<"$footprints"; then alone+=" $name"; else others+=" $name"; fi
+        done
+        for group in "$others" $alone; do
+            [[ -n "$group" ]] || continue
+            part="$(rerun "$group" env DIRIGIBLE_SLOW_TESTS=1 WAIT_LIMIT=1500 "$here/test-filter.sh" --fit-bound --exact --no-parallel $group)" || exit $?
+            left+=" $part"
+        done
+        slow="$(xargs <<<"$left")"
         if [[ -z "$fast$slow" ]]; then
             head="$(git rev-parse HEAD)"
             for name in $all; do

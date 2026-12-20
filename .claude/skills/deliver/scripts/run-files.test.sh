@@ -494,6 +494,9 @@ printf '# R\n\n## Act on\n\n1. (warning, x, read) Again. Invariant: a. Siblings:
 # (check-governance.sh): an Act on item with no Siblings field refuses the row and keeps the --from
 # file. A phase 2 row after the phase 3 row is no refusal, because only the phase 4 check tests the
 # plan gate. The criterion change row of the gated run above is the case that skips the check.
+# A round file of a run dated now has a Fixers line, and each fix item a Check field (check-plan.sh,
+# fixers_cutoff). The Check path names no test, so each Fixers group costs 0 s.
+fx_check="   Check: \`scripts/check-changed.sh --paths <<<\$'x'\`"
 p6="$tmp/p6"
 mkdir "$p6"
 printf '# A\n\n## Unknowns\n\n| id | parent | question | resolver | answer | row |\n|---|---|---|---|---|---|\n| U1 | - | q | code | a | 2026-10-01T10:00 |\n' > "$p6/analysis.md"
@@ -503,7 +506,7 @@ printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: x\n' > "$p6/plan.
 "$log" "$p6" 2 'plan written' why evidence done || fail "p6: the phase 2 row exits $?"
 "$log" "$p6" 3 'plan gate closed' why evidence done || fail "p6: the phase 3 row exits $?"
 "$log" "$p6" 4 'Slice S1 committed' why evidence done || fail "p6: the phase 4 row exits $?"
-printf '# V\n\n## Act on\n\n1. (warning, x, read) A case is missing. Invariant: each case has a test.\n' > "$p6/review-diff-1.md"
+printf '# V\n\nFixers: A = 1.1.\n\n## Act on\n\n1. (warning, x, read) A case is missing. Invariant: each case has a test.\n%s\n' "$fx_check" > "$p6/review-diff-1.md"
 printf '6\ncode gate 1 fix 1.1\nthe case\nevidence\nfixed\n' > "$tmp/p6row"
 before="$(shasum -a 256 "$p6/decisions.tsv")"
 err="$("$log" "$p6" --from "$tmp/p6row" 2>&1)"
@@ -512,7 +515,7 @@ code=$?
 [[ "$err" == *'Siblings'* ]] || fail "p6: the refusal names no Siblings field: $err"
 [[ "$(shasum -a 256 "$p6/decisions.tsv")" == "$before" ]] || fail 'p6: the refused phase 6 row changed decisions.tsv'
 [[ -e "$tmp/p6row" ]] || fail 'p6: the refused --from file is gone'
-printf '# V\n\n## Act on\n\n1. (warning, x, read) A case is missing. Invariant: each case has a test. Siblings: none, grepped x. Criteria: none.\n' > "$p6/review-diff-1.md"
+printf '# V\n\nFixers: A = 1.1.\n\n## Act on\n\n1. (warning, x, read) A case is missing. Invariant: each case has a test. Siblings: none, grepped x. Criteria: none.\n%s\n' "$fx_check" > "$p6/review-diff-1.md"
 "$log" "$p6" --from "$tmp/p6row" || fail "p6: the phase 6 row with both fields exits $?"
 [[ "$(tail -n 1 "$p6/decisions.tsv" | cut -f2-)" == $'6\tcode gate 1 fix 1.1\tthe case\tevidence\tfixed' ]] || fail 'p6: no phase 6 row after the field came'
 [[ ! -e "$tmp/p6row" ]] || fail 'p6: the --from file is still there after the append'
@@ -633,8 +636,10 @@ fc_run() { # <name> <Act on item count> <Fix check lines or empty>: a run with a
   printf '# P\n\nAgents: one.\n\n## Slices\n\n### S1\n\n- Check: C1\n' > "$d/plan.md"
   printf '%s\t2\tplan written\twhy\tevidence\tdone\n' "$(date +%FT%R)" > "$d/decisions.tsv"
   {
-    printf '# V\n\n## Act on\n\n'
-    for ((i = 1; i <= $2; i++)); do printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: none.\n' "$i" "$i"; done
+    printf '# V\n\nFixers: A = 1.1'
+    for ((i = 2; i <= $2; i++)); do printf ', 1.%s' "$i"; done
+    printf '.\n\n## Act on\n\n'
+    for ((i = 1; i <= $2; i++)); do printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: none.\n%s\n' "$i" "$i" "$fx_check"; done
     [[ -z "$3" ]] || printf '\n## Fix check\n\n%b' "$3"
   } > "$d/review-diff-1.md"
 }
@@ -733,10 +738,10 @@ gf_run() {
   printf '%s\t2\tplan written\twhy\tevidence\tdone\n%s\t3\tplan gate closed\twhy\tevidence\tdone\n%s\t4\timplement\twhy\tevidence\tdone\n' "$ts" "$ts" "$ts" > "$d/decisions.tsv"
   [[ "${2:-}" == no6 ]] || printf '%s\t6\tcode gate round 1 verdict: 3 Act on items\twhy\tevidence\tdone\n' "$ts" >> "$d/decisions.tsv"
   {
-    printf '# V\n\n## Act on\n\n'
+    printf '# V\n\nFixers: A = 1.1, 1.2, 1.3.\n\n## Act on\n\n'
     i=0
     for id in C1 C5 C4; do
-      i=$((i + 1)); printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: %s.\n' "$i" "$i" "$id"
+      i=$((i + 1)); printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: %s.\n%s\n' "$i" "$i" "$id" "$fx_check"
     done
     printf '\n## Fix check\n\n%b' "- 1.1 OK$FCL- 1.2 OK$FCL- 1.3 OK$FCL"
   } > "$d/review-diff-1.md"
@@ -854,11 +859,11 @@ gf_items_run() { # <name> <rounds> [<round>.<item>=<ID> ...]: nine Act on items 
   printf '## Act on\n\nNone.\n' > "$d/review-plan-1.md"
   printf '%s\t2\tplan written\twhy\tevidence\tdone\n%s\t3\tplan gate closed\twhy\tevidence\tdone\n%s\t4\timplement\twhy\tevidence\tdone\n%s\t6\tcode gate round 1 verdict: 9 Act on items\twhy\tevidence\tdone\n' "$ts" "$ts" "$ts" "$ts" > "$d/decisions.tsv"
   for ((r = 1; r <= rounds; r++)); do
-    printf '# V\n\n## Act on\n\n' > "$d/review-diff-$r.md"
+    printf '# V\n\nFixers: A = %s.1, %s.2, %s.3, %s.4, %s.5, %s.6, %s.7, %s.8, %s.9.\n\n## Act on\n\n' "$r" "$r" "$r" "$r" "$r" "$r" "$r" "$r" "$r" > "$d/review-diff-$r.md"
     for n in 1 2 3 4 5 6 7 8 9; do
       id=none
       for spec in "$@"; do [[ "${spec%%=*}" == "$r.$n" ]] && id="${spec#*=}"; done
-      printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: %s.\n' "$n" "$n" "$id" >> "$d/review-diff-$r.md"
+      printf '%s. (warning, x, read) Item %s. Invariant: a. Siblings: none, grepped x. Criteria: %s.\n%s\n' "$n" "$n" "$id" "$fx_check" >> "$d/review-diff-$r.md"
     done
   done
 }
@@ -943,7 +948,7 @@ gf_unknown 'a range to a large number' gf-strict 6 'code gate 1 fix 1.8 to 1.999
 gf_unknown 'a repeated unknown ID is named once' gf-strict 6 'code gate 1 fix 1.12, 1.12: the meter' 1.12
 # Act on items 1, 2, and 4 (C1, C5, C4): a range names only the items that exist, so the ID 1.3 stays unknown.
 gf_run gf-gap
-sed -i '' 's/^3\. /4. /; s/^- 1\.3 OK/- 1.4 OK/' "$tmp/gf-gap/review-diff-1.md"
+sed -i '' 's/^3\. /4. /; s/^- 1\.3 OK/- 1.4 OK/; s/^Fixers: A = 1\.1, 1\.2, 1\.3\.$/Fixers: A = 1.1, 1.2, 1.4./' "$tmp/gf-gap/review-diff-1.md"
 gf_unknown 'a range over a gap and the gap ID' gf-gap 6 'code gate 1 fix 1.1 to 1.4, 1.3: the meter' 1.3 1.4
 for id in C1 C5 C4; do
   gf_refused "a range over a gap, $id" gf-gap 6 'code gate 1 fix 1.1 to 1.4: the meter' "$id"

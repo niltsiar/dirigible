@@ -10,12 +10,12 @@ import Testing
 extension ListenPushTests {
     /// Detector parameters with a noise gate at `threshold` dBFS and `range` dB, and a compressor
     /// at `amount` when given.
-    static func noiseGate(_ threshold: Double, _ range: Double, amount: Int? = nil, rate: Int = 48_000) throws
+    static func noiseGate(_ threshold: Int, _ range: Int, amount: Int? = nil, rate: Int = 48_000) throws
         -> CompressorDetector.Parameters
     {
         let curve = try amount.map { try TrackCompressor.Amount($0).curve }
-        return try #require(
-            CompressorDetector.Parameters(curve: curve, noiseGate: (threshold, range), sampleRate: rate))
+        let gate = try #require(NoiseGate(threshold: threshold, range: range))
+        return try #require(CompressorDetector.Parameters(curve: curve, noiseGate: gate, sampleRate: rate))
     }
 
     /// C8 b: the push input starts at session frame 0, a grid frame, so the push and the stage have
@@ -45,7 +45,7 @@ extension ListenPushTests {
         let signal = DeviceSignal(channels: plain, layout: [1, 1])
         let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
         // The largest difference of the push at `range` dB to `reference`.
-        func error(_ reference: [[Float]], range: Double, full: Bool = false) throws -> Double {
+        func error(_ reference: [[Float]], range: Int, full: Bool = false) throws -> Double {
             var run = SignalRun(signal)
             defer { run.ring.deallocate() }
             let eqs: [TrackID: EQSections] = full ? ["t1": EQSections(voice, sampleRate: 48_000)] : [:]

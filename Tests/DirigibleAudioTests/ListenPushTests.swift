@@ -132,7 +132,9 @@ struct ListenPushTests {
     }
 
     static func compressor(_ amount: Int) throws -> CompressorDetector.Parameters {
-        CompressorDetector.Parameters(curve: try TrackCompressor.Amount(amount).curve, sampleRate: 48_000)
+        try #require(
+            CompressorDetector.Parameters(
+                curve: try TrackCompressor.Amount(amount).curve, noiseGate: nil, sampleRate: 48_000))
     }
 
     /// C7 b of run track-compressor (decision 0084 D5): the push input starts at session frame 0, a

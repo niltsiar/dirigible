@@ -131,7 +131,7 @@ final class TrackStage {
                 ? cached(track.eq, in: &eqDesigns[track.id, default: []]) { eqKernel(track.eq) } : nil
             let dynamics = CompressorDetector.Parameters(
                 curve: track.compressor.playedAmount?.curve,
-                noiseGate: track.noiseGate.played.map { (Double($0.threshold), Double($0.range)) },
+                noiseGate: track.noiseGate.played,
                 sampleRate: filter.sampleRate)
             let deess = track.deess.played.flatMap { played in
                 cached(played, in: &deessParameters[track.id, default: []]) {

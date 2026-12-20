@@ -28,7 +28,8 @@ extension ListenerTests {
         let scratch = CompressorDetector.Scratch.allocate(sampleRate: rate)
         defer { scratch.deallocate() }
         let curve = try TrackCompressor.Amount(amount).curve
-        var detector = CompressorDetector(parameters: .init(curve: curve, sampleRate: rate), scratch: scratch)
+        let parameters = try #require(CompressorDetector.Parameters(curve: curve, noiseGate: nil, sampleRate: rate))
+        var detector = CompressorDetector(parameters: parameters, scratch: scratch)
         let tail = Array(samples[start...])
         var gains = [Float](repeating: 0, count: tail.count)
         _ = tail.withUnsafeBufferPointer { tail in

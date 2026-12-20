@@ -172,6 +172,15 @@
 #   green)` hands the red and green runs to the lead: its 2 x terms count 0 s, V stays. A name that ends
 #   in `-locked.sh` anywhere else changes no cost. A run whose first decisions.tsv row is older than
 #   cost_cutoff is not checked.
+# - From fixers_cutoff, while decisions.tsv has no phase 7 row and CHECK_PLAN_AT_PHASE7 is unset, each
+#   review-diff-<n>.md file with a fix item has the line `Fixers: <name> = <IDs>[; <name> = <IDs>]...`. A fix item
+#   is a numbered item under `## Act on` (ID <n>.<k>) or a line `- Fold <r>.<k>` under `## Consider` (ID Fold <r>.<k>);
+#   a line under another section, `## Fix check` too, is none. A range of IDs is no form. Each fix item is in one
+#   group, each ID is a fix item, and each listed item has a `Check:` line with a `$'...'` path list, as the Check
+#   line of a slice. A group costs no more than an Agents group, by unit_cost: a line `Locked: <run>/<id>-locked.sh
+#   (red, green)` in an item zeroes its 2 x terms, and `Locked: lead` zeroes nothing. A file is not checked when a
+#   phase 6 row after the row `code gate round <n> verdict` starts `gate fix` or `code gate <m> fix`. A run with no
+#   decisions.tsv row, or whose first row is older than fixers_cutoff, is not checked.
 # - A review-diff-<n>.md file with the line `review: lead <commit>` needs the line `review: lead` in
 #   review-plan-1.md, and `scripts/check-changed.sh origin/main`, run at <commit> in a detached worktree of the
 #   run tree, must print `review: lead`. <commit> is the commit that the code gate reviewed, so a later commit
@@ -217,6 +226,8 @@ bench_stat_cutoff=2026-11-18T21:30
 graders_cutoff=2026-11-19T00:00
 # The same for the rule that an Agents group, one slice too, stays under half the commit hand-off by the cost of its red and green runs.
 cost_cutoff=2026-12-20T18:21
+# The same for the rule that each code gate verdict with a fix item has a Fixers line whose groups stay under half the commit hand-off.
+fixers_cutoff=2026-12-20T18:31
 # The same for the rule that runs the rg -c graders of analysis.md that state a head value.
 counts_cutoff=2026-12-04T17:00
 # The same for the rule that a Criteria: ID of a code gate Act on item is a criterion ID of analysis.md.
@@ -241,7 +252,7 @@ hold_p90() {
 # of one unit (a slice) take, and notes each part with no time. The unit text has a line `Locked: <file>-locked.sh
 # (red, green)`, with an optional `- ` before it, when the lead runs the red and green steps: the 2 x terms are 0.
 # The p90 of a hold kind is read once for the run, in this shell, so its note shows once.
-hold_s="" hold_v="" hold_s_read="" hold_v_read=""
+hold_s="" hold_v="" hold_s_read="" hold_v_read="" commit_min="" agents_abs="" agents_logs=()
 unit_cost() {
     local text="$1" paths="$2" label="$3" line path seen=" " hook_secs
     local locked=0 src=0 app=0 tests_secs=0 locked_re='^[[:space:]]*(- )?Locked: [^[:space:]]*-locked[.]sh \(red, green\)'
@@ -262,7 +273,7 @@ unit_cost() {
             hook_secs="$(awk -v p="test-hooks: $path passed in " 'index($0, p) == 1 { s = substr($0, length(p) + 1); if (s ~ /^[0-9]+ s$/) { sub(/ s$/, "", s); print s + 0; exit } }' "${agents_logs[@]}" </dev/null || true)"
         fi
         if [[ -z "$hook_secs" ]]; then
-            echo "check-plan: no hook time for $path (slice $label)" >&2
+            echo "check-plan: no hook time for $path ($label)" >&2
             hook_secs=0
         fi
         tests_secs=$((tests_secs + hook_secs))
@@ -282,6 +293,95 @@ unit_cost() {
         fi
         unit_secs=$((unit_secs + hold_v))
     fi
+}
+# sibling_logs: fills agents_logs once with the hooks pass logs of the sibling run folders, newest first.
+sibling_logs() {
+    [[ -z "$agents_abs" ]] || return 0
+    agents_abs="$(cd "$run" && pwd)"
+    while IFS= read -r agents_log; do
+        agents_logs+=("$agents_log")
+    done < <(ls -t "${agents_abs%/*}"/*/logs/hooks-pass.log 2>/dev/null | grep -vxF "$agents_abs/logs/hooks-pass.log")
+}
+# read_commit_min: sets commit_min once from the COMMIT_MIN line of agent-clock.sh of this script's tree, or leaves it empty.
+read_commit_min() {
+    [[ -n "$commit_min" ]] ||
+        commit_min="$(sed -n 's/^COMMIT_MIN = \([0-9][0-9]*\)$/\1/p' "$root/.claude/hooks/agent-clock.sh" 2>/dev/null | head -1 || true)"
+}
+# fixers_check <review-diff-<round>.md file> <round>: refuses a fix item with no group or in two groups, an ID that
+# is no fix item, a listed item with no Check path list, and a Fixers group over half the commit hand-off.
+# The awk prints "M<TAB>message" for a refusal, "G<TAB>name<TAB>IDs joined by |" for a group, "C<TAB>ID<TAB>paths"
+# (joined by |) for an item with a Check path list, and "L<TAB>ID<TAB>line" for each Locked line of an item.
+fixers_check() {
+    local name="${1##*/}" in kind a b id gids idlist detail total gpaths glocked
+    local -a gitems
+    in="$(awk -v round="$2" -v name="$name" '
+        function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+        function item(i) { id = i; if (!(id in isfix)) { isfix[id] = 1; order[++ni] = id } }
+        /^## / { sec = ($0 ~ /^## Act on/) ? "act" : ($0 ~ /^## Consider/) ? "consider" : ""; id = ""; next }
+        !fixers && /^(- )?Fixers:/ { fixers = 1; body = $0; sub(/^(- )?Fixers:[[:space:]]*/, "", body); next }
+        sec == "act" && /^[0-9]+\. / { k = $0; sub(/\..*/, "", k); item(round "." (k + 0)); next }
+        sec == "consider" && /^- Fold [0-9]+\.[0-9]+/ { match($0, /Fold [0-9]+\.[0-9]+/); item(substr($0, RSTART, RLENGTH)); next }
+        sec == "consider" && /^[-*] / { id = ""; next }
+        id == "" { next }
+        /^[[:space:]]*(- )?Locked:/ { print "L\t" id "\t" $0 }
+        /^[[:space:]]*(- )?Check:/ {
+            s = $0; p = ""
+            while (match(s, /\$\047[^\047]*\047/)) {
+                q = substr(s, RSTART + 2, RLENGTH - 3); gsub(/\\n/, "|", q)
+                if (q != "") p = p (p == "" ? "" : "|") q
+                s = substr(s, RSTART + RLENGTH)
+            }
+            if (p != "") { has[id] = 1; print "C\t" id "\t" p }
+        }
+        END {
+            if (!ni) exit
+            if (!fixers) {
+                print "M\t" name " has a fix item and no Fixers line; write one line: Fixers: <name> = <IDs>[; <name> = <IDs>] (an ID is <round>.<item> of ## Act on, or Fold <round>.<item> of ## Consider)"
+                exit
+            }
+            ng = split(body, seg, ";")
+            for (g = 1; g <= ng; g++) {
+                if (!match(seg[g], /^[[:space:]]*[A-Za-z0-9_-]+ = /)) continue
+                gname = seg[g]; sub(/ = .*$/, "", gname); gname = trim(gname)
+                rest = substr(seg[g], RSTART + RLENGTH); gids = ""
+                while (match(rest, /(Fold[[:space:]]+)?[0-9]+\.[0-9]+/)) {
+                    tok = substr(rest, RSTART, RLENGTH); gsub(/[[:space:]]+/, " ", tok)
+                    rest = substr(rest, RSTART + RLENGTH)
+                    if (!(tok in isfix)) { print "M\t" name ": the Fixers line names " tok ", which is no fix item (a numbered item of ## Act on, or a line - Fold <round>.<item> of ## Consider)"; continue }
+                    if ((tok in owner) && owner[tok] == gname) continue
+                    if (tok in owner) print "M\t" name ": fix item " tok " is in two Fixers groups (" owner[tok] ", " gname "); write it in one group"
+                    else owner[tok] = gname
+                    gids = gids (gids == "" ? "" : "|") tok
+                }
+                if (gids != "") print "G\t" gname "\t" gids
+            }
+            for (i = 1; i <= ni; i++) {
+                if (!(order[i] in owner)) print "M\t" name ": fix item " order[i] " is in no Fixers group; write it in a group of the Fixers line"
+                else if (!has[order[i]]) print "M\t" name ": fix item " order[i] " has no Check: line with a path list; write Check: `scripts/check-changed.sh --paths <<<$\047<path>\\n<path>\047`, as the Check line of a slice"
+            }
+        }' "$1")"
+    sibling_logs
+    root="$(cd "$(dirname "$0")/.." && pwd)"
+    while IFS=$'\t' read -r kind a b; do
+        if [[ "$kind" == M ]]; then say "$a"; fi
+        [[ "$kind" == G ]] || continue
+        total=0 detail="" idlist=""
+        IFS='|' read -ra gitems <<<"$b"
+        for id in "${gitems[@]}"; do
+            gpaths="$(awk -F'\t' -v id="$id" '$1 == "C" && $2 == id { print $3; exit }' <<<"$in")"
+            glocked="$(awk -F'\t' -v id="$id" '$1 == "L" && $2 == id { print $3 }' <<<"$in")"
+            unit_cost "$glocked" "$gpaths" "item $id"
+            total=$((total + unit_secs)) detail+="${detail:+, }$id $unit_secs s" idlist+="${idlist:+, }$id"
+        done
+        ((total > 0)) || continue
+        read_commit_min
+        if [[ -z "$commit_min" ]]; then
+            say "$name: a Fixers group has seconds, and $root/.claude/hooks/agent-clock.sh has no COMMIT_MIN = <n> line to compare them with"
+            break
+        fi
+        ((total <= commit_min * 30)) ||
+            say "$name: Fixers group $a ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked field"
+    done <<<"$in"
 }
 
 # The awk functions that read the criterion IDs of analysis.md: the undotted ID of a criterion line, the
@@ -1155,38 +1255,40 @@ else
                 if (!ng) { ids = ids_of(text); if (index(ids, " ")) print "U\t" ids }
                 for (k = 1; k <= ns; k++) if (paths[order[k]] != "") print "C\t" order[k] "\t" paths[order[k]]
             }' "$run/plan.md")"
-        commit_min="" agents_abs="" agents_logs=()
         while IFS=$'\t' read -r kind gname gids; do
             if [[ "$kind" == U ]]; then
                 say "plan.md: the Agents line names slice IDs ($gname) but no group: write each group as <name> = <slice IDs>"
                 continue
             fi
             [[ "$kind" == G ]] || continue
-            if [[ -z "$agents_abs" ]]; then
-                agents_abs="$(cd "$run" && pwd)"
-                while IFS= read -r agents_log; do
-                    agents_logs+=("$agents_log")
-                done < <(ls -t "${agents_abs%/*}"/*/logs/hooks-pass.log 2>/dev/null | grep -vxF "$agents_abs/logs/hooks-pass.log")
-            fi
+            sibling_logs
             total=0 detail="" idlist=""
             for gid in $gids; do
                 idlist+="${idlist:+, }$gid"
                 gpaths="$(awk -F'\t' -v id="$gid" '$1 == "C" && $2 == id { print $3; exit }' <<<"$agents_in")"
                 glocked="$(awk -F'\t' -v id="$gid" '$1 == "L" && $2 == id { print $3 }' <<<"$agents_in")"
-                unit_cost "$glocked" "$gpaths" "$gid"
+                unit_cost "$glocked" "$gpaths" "slice $gid"
                 total=$((total + unit_secs)) detail+="${detail:+, }$gid $unit_secs s"
             done
             ((total > 0)) || continue
+            read_commit_min
             if [[ -z "$commit_min" ]]; then
-                commit_min="$(sed -n 's/^COMMIT_MIN = \([0-9][0-9]*\)$/\1/p' "$root/.claude/hooks/agent-clock.sh" 2>/dev/null | head -1 || true)"
-                if [[ -z "$commit_min" ]]; then
-                    say "plan.md: an Agents group has seconds, and $root/.claude/hooks/agent-clock.sh has no COMMIT_MIN = <n> line to compare them with"
-                    break
-                fi
+                say "plan.md: an Agents group has seconds, and $root/.claude/hooks/agent-clock.sh has no COMMIT_MIN = <n> line to compare them with"
+                break
             fi
             ((total <= commit_min * 30)) ||
                 say "plan.md: Agents group $gname ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked line"
         done <<<"$agents_in"
+    fi
+    if [[ -n "$start" && ! "$start" < "$fixers_cutoff" && -z "${CHECK_PLAN_AT_PHASE7:-}" ]] &&
+        ! awk -F'\t' '$2 == "7" { f = 1 } END { exit !f }' "$run/decisions.tsv" 2>/dev/null; then
+        for file in "$run"/review-diff-*.md; do
+            [[ "${file##*/}" =~ ^review-diff-([0-9]+)\.md$ ]] || continue
+            n=$((10#${BASH_REMATCH[1]}))
+            # A gate-fix row after the verdict row of round n ends the check of that round.
+            ! awk -F'\t' -v v="code gate round $n verdict" 'index($3, v) == 1 { seen = 1; next } seen && $2 == "6" && ($3 ~ /^gate fix/ || $3 ~ /^code gate [0-9]+ fix/) { f = 1 } END { exit !f }' "$run/decisions.tsv" 2>/dev/null || continue
+            fixers_check "$file" "$n"
+        done
     fi
     # Cutoff 2026-10-28T23:50, the commit that added the Fix check line rule: a run that started earlier needs none.
     if [[ ( -n "${CHECK_PLAN_AT_PHASE7:-}" || -n "${CHECK_PLAN_FIX_CHECK:-}" ) && ( -z "$start" || ! "$start" < 2026-10-28T23:50 ) ]]; then

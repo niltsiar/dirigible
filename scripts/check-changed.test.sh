@@ -25,6 +25,8 @@
 # text in a signature, a body, a string, or a comment is no gate.
 # Check the READERS word of a doc or script that a Swift test reads (the suites, test, test-app, and
 # test-dmg), through make too, and that the check-docs scripts need the hook test of check-docs.sh.
+# Check the READERS word of a changed strings table: the suites of a test with a code line that names a
+# pattern word, a changed key, or its L10n case, and the near inputs (C5).
 # Check the hooks pass guard: a push check (BASE in the environment) with the target check or
 # check-fast exits 1 with the hooks pass command when no stamp matches (a stub test-hooks.sh), keeps
 # the date of its call in the word DIRIGIBLE_HOOKS_DATE when one does (today, else the day before; the
@@ -1851,6 +1853,71 @@ PATH="$tmp/bin:$PATH" make_case 'make check-changed with a FILTER and a doc that
 [[ "$output" == *"targets: check-docs test-filter READERS=ATests,BTests"* ]] || fail "make check-changed with FILTER and readers: no READERS word: $output"
 [[ "$(cat "$tmp/swift.log")" == "swift test --skip AppBundleTests --skip DiskImageTests --skip DirigibleCLITests --filter CTests --filter ATests --filter BTests" ]] ||
   fail "make check-changed with FILTER and readers: swift calls: $(cat "$tmp/swift.log")"
+
+# C5: a changed strings table adds the suites of each Tests file with a code line that names a pattern
+# word (the string-swap call or a loop over each key or language), a changed key as a string literal, or
+# the L10n case of a changed key. The keys come from the diff of the table against HEAD. The paths are
+# built from parts, as above. Fixture suites: WSTests, ACTests, LTests name a pattern word; KyTests names
+# "a.key"; CwTests names the case word aKey; CmTests names a pattern word in a comment only; TcTests
+# reads the table and names no key.
+new_repo
+sr="$tmp/r"
+info_file="Support/Resources/de.lproj/InfoPlist.str""ings"
+mkdir -p "$sr/Tests/DirigibleTests" "$sr/Sources/DirigibleApp" "$sr/Support/Resources/en.lproj" "$sr/Support/Resources/de.lproj"
+sr_swift() { printf 'struct %s {\n  @Test func t() { %s }\n}\n' "$1" "$2" > "$sr/Tests/DirigibleTests/$1.swift"; }
+sr_swift WSTests 'withStrings("de") {}'
+sr_swift ACTests 'for k in L10n.allCases { _ = k }'
+sr_swift LTests 'for l in AppLanguage.allCases { _ = l }'
+sr_swift KyTests '_ = try stringsTable("en")["a.key"]'
+sr_swift CwTests '_ = L10n.aKey'
+sr_swift TcTests '_ = try stringsTable("en")'
+printf 'struct CmTests {\n  // for k in L10n.allCases\n  @Test func t() {}\n}\n' > "$sr/Tests/DirigibleTests/CmTests.swift"
+printf 'enum L10n: String, CaseIterable {\n    case aKey = "a.key"\n    case bKey = "b.key"\n}\n' > "$sr/Sources/DirigibleApp/L10n.swift"
+note_file="Support/Resources/no""tice.txt"
+printf 'notice\n' > "$sr/$note_file"
+sr_table() { printf '"a.key" = "%s";\n"b.key" = "%s";\n' "$1" "$2" > "$sr/$strings_file"; }
+sr_table A B
+printf '"CFBundleName" = "X";\n' > "$sr/$info_file"
+g add -A
+g commit -q -m strings
+# sr_word <path>: the targets word READERS of a FILTER run on the path, as ",<a>,<b>,".
+sr_word() { sr_got="$(cd "$sr" && FILTER=Foo "$script" --paths <<<"$1" | sed -n 's/.*READERS=//p')"; sr_got=",${sr_got%% *},"; }
+# sr_holds <name> <path> <suite>...: each suite is in the word. sr_lacks: no suite is in it.
+sr_holds() { local n="$1" s; sr_word "$2"; shift 2; for s in "$@"; do [[ "$sr_got" == *",$s,"* ]] || fail "$n: no $s in the READERS word $sr_got"; done; }
+sr_lacks() { local n="$1" s; sr_word "$2"; shift 2; for s in "$@"; do [[ "$sr_got" != *",$s,"* ]] || fail "$n: $s in the READERS word $sr_got"; done; }
+sr_base="$(out bundle 'static test-filter test-app' no)"
+sr_words="$(out bundle 'static test-filter test-app READERS=ACTests,LTests,WSTests' no)"
+# (a) and (b): a table of a language and an InfoPlist table give the three pattern word suites. The
+# changed key "b.key" is named by no fixture file, so only the pattern words match.
+sr_table A B2
+got="$(cd "$sr" && FILTER=Foo "$script" --paths <<<"$strings_file" | norev)"
+[[ "$got" == "$sr_words" ]] || fail "C5 (a) a changed language table: got [$got]"
+sr_table A B
+printf '"CFBundleName" = "Y";\n' > "$sr/$info_file"
+got="$(cd "$sr" && FILTER=Foo "$script" --paths <<<"$info_file" | norev)"
+[[ "$got" == "$sr_words" ]] || fail "C5 (b) a changed InfoPlist table: got [$got]"
+printf '"CFBundleName" = "X";\n' > "$sr/$info_file"
+# (c): a text file of the same folder is no strings table.
+printf 'notice 2\n' > "$sr/$note_file"
+got="$(cd "$sr" && FILTER=Foo "$script" --paths <<<"$note_file" | norev)"
+[[ "$got" == "$sr_base" ]] || fail "C5 (c) a notice file: got [$got]"
+printf 'notice\n' > "$sr/$note_file"
+# (d): a pattern word in a comment, and a table read with no changed key, give no suite.
+sr_table A B2
+sr_lacks 'C5 (d) a comment and a table read with no changed key' "$strings_file" CmTests TcTests KyTests CwTests
+# (d2): a changed key adds the file that names it as a literal and the file that names its L10n case.
+sr_table A2 B
+sr_holds 'C5 (d2) a changed value of a key' "$strings_file" KyTests CwTests
+sr_lacks 'C5 (d2) a changed value of a key' "$strings_file" CmTests TcTests
+printf '"b.key" = "B";\n' > "$sr/$strings_file"
+sr_holds 'C5 (d2) a removed key' "$strings_file" KyTests CwTests
+printf '"a.key" = "A";\n"b.key" = "B";\n"c.key" = "C";\n' > "$sr/$strings_file"
+sr_holds 'C5 (d2) an added key' "$strings_file" ACTests
+sr_lacks 'C5 (d2) an added key that no file names' "$strings_file" KyTests CwTests
+sr_table A B2
+# (e): with no FILTER the targets keep check, and the word is not added.
+got="$(cd "$sr" && "$script" --paths <<<"$strings_file" | norev)"
+[[ "$got" == "$(out bundle check no)" ]] || fail "C5 (e) no FILTER: got [$got]"
 
 # The hooks pass guard. A push check (BASE in the environment) whose targets have check or check-fast
 # stops with exit 1 when scripts/test-hooks.sh --stamped finds no pass stamp, and carries the date of

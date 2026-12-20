@@ -1962,7 +1962,7 @@ agents_run() {
 agents_paths() {
   PATHS="$2" awk -v h="### $1 " 'index($0, h) == 1 { s = 1 } s && /^- Check:/ { print "- Check: `scripts/check-changed.sh --paths <<<$\047" ENVIRON["PATHS"] "\047`"; s = 0; next } { print }' "$run/plan.md" > "$run/plan.new" && mv "$run/plan.new" "$run/plan.md"
 }
-over='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked line'
+over='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with the line - Locked: <run>/<slice>-locked.sh (red, green)'
 agents_run 'Agents: A = S1, S2 (one agent).' 450 450 1
 pass 'an Agents group of two slices at exactly half the commit hand-off'
 agents_run 'Agents: A = S1, S2 (one agent).' 450 451 1
@@ -2163,7 +2163,7 @@ run="$saved_run"
 # ## Fix check section is no fix item. The rule runs from fixers_cutoff, with no phase 7 row, and stops at the
 # first gate-fix row after the verdict row of the round. The run folder is the one of agents_run: the seconds of
 # the test paths are the arguments of fx_run, and the holds are S 539 s and V 658 s in the replay.
-fover='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked field'
+fover='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with the field Locked: <run>/<id>-locked.sh (red, green)'
 fx_chk() { printf "   Check: \`scripts/check-changed.sh --paths <<<\$'%s'\`\n" "$1"; }
 # fx_act <k> <paths joined by \n, or -> [<extra field line>]: Act on item k of round 1. fx_fold <k> ...: Fold 1.k.
 fx_act() {

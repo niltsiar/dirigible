@@ -381,7 +381,7 @@ fixers_check() {
             break
         fi
         ((total <= commit_min * 30)) ||
-            say "$name: Fixers group $a ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked field"
+            say "$name: Fixers group $a ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with the field Locked: <run>/<id>-locked.sh (red, green)"
     done <<<"$in"
 }
 
@@ -1278,7 +1278,7 @@ else
                 break
             fi
             ((total <= commit_min * 30)) ||
-                say "plan.md: Agents group $gname ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked line"
+                say "plan.md: Agents group $gname ($idlist) runs $(((total + 59) / 60)) min ($detail), over $(((commit_min * 30 + 59) / 60)) min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with the line - Locked: <run>/<slice>-locked.sh (red, green)"
         done <<<"$agents_in"
     fi
     if [[ -n "$start" && ! "$start" < "$fixers_cutoff" && -z "${CHECK_PLAN_AT_PHASE7:-}" ]] &&

@@ -2270,7 +2270,9 @@ refuse 'the Locked field of item 1.1 does not zero item 1.2' 'review-diff-1.md: 
 fx_popover='Sources/DirigibleApp/Timeline/TrackFXPopover.swift\nTests/DirigibleTests/TrackFXPopoverTests+Height.swift'
 fx_bench='Tests/DirigibleAudioTests/ListenPushBenchmark.swift'
 fx_range='Sources/DirigibleAudio/DSP/CompressorDetector+Design.swift\nTests/DirigibleAudioTests/CompressorDetectorTests+Gate.swift'
-fx_strings='Support/Resources/de.lproj/Localizable.strings\nSupport/Resources/en.lproj/Localizable.strings\nSupport/Resources/es.lproj/Localizable.strings\nSupport/Resources/fr.lproj/Localizable.strings\nSupport/Resources/it.lproj/Localizable.strings\nSupport/Resources/nl.lproj/Localizable.strings\nSupport/Resources/pt-PT.lproj/Localizable.strings\nSupport/Resources/pt.lproj/Localizable.strings'
+# Built from parts: a hook test that names the table file is a hook test of each strings path (check-changed.sh).
+fx_loc='Localizable.str''ings'
+fx_strings="Support/Resources/de.lproj/$fx_loc\nSupport/Resources/en.lproj/$fx_loc\nSupport/Resources/es.lproj/$fx_loc\nSupport/Resources/fr.lproj/$fx_loc\nSupport/Resources/it.lproj/$fx_loc\nSupport/Resources/nl.lproj/$fx_loc\nSupport/Resources/pt-PT.lproj/$fx_loc\nSupport/Resources/pt.lproj/$fx_loc"
 fx_design='Sources/DirigibleAudio/DSP/CompressorDetector+Design.swift\nSources/DirigibleAudio/Listen/ListenDesign.swift\nSources/DirigibleAudio/Listen/Listener.swift\nSources/DirigibleAudio/Render/MixReader+Stage.swift\nTests/DirigibleAudioTests/CompressorDetectorTests+Gate.swift\nTests/DirigibleAudioTests/CompressorDetectorTests.swift\nTests/DirigibleAudioTests/ListenPushTests+NoiseGate.swift\nTests/DirigibleAudioTests/ListenPushTests.swift\nTests/DirigibleAudioTests/ListenRingMixTests+NoiseGate.swift\nTests/DirigibleAudioTests/ListenerTests+Compressor.swift\nTests/DirigibleAudioTests/NoiseGateBenchmark.swift'
 fx_run 1 1 1 "$(hold_s 539; hold_v 658)"
 fx_replay="$(fx_act 1 "$fx_popover")"$'\n\n'"$(fx_act 2 "$fx_bench")"

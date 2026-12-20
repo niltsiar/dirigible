@@ -2287,6 +2287,13 @@ fx_diff "$(fx_act 1 "$fx_strings_one")" '' 'Fixers: A = 1.1.'
 pass 'a group of one strings table item (2 x 539 = 1078 s)'
 fx_diff "$(fx_act 1 "$fx_strings_one")"$'\n\n'"$(fx_act 2 "$fx_strings_one")" '' 'Fixers: A = 1.1, 1.2.'
 refuse 'a group of two strings table items' "review-diff-1.md: Fixers group A (1.1, 1.2) runs 36 min (1.1 1078 s, 1.2 1078 s), $fover"
+# A column-0 "- Check:" or "- Locked:" line under a Fold item belongs to that item, as under an Act on item.
+fx_diff '' "$(fx_fold 1 -)"$'\n'"- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t1'\`" 'Fixers: A = Fold 1.1.'
+pass 'a Fold item with a Check line at column 0'
+fx_diff '' "$(fx_fold 1 -)"$'\n'"- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t1'\`"$'\n'"- Locked: <run>/Fold-1-1-locked.sh (red, green)" 'Fixers: A = Fold 1.1.'
+pass 'a Fold item with a Check line and a Locked line at column 0'
+fx_diff '' "$(fx_fold 1 -)"$'\n'"- A Consider line of no fix item."$'\n'"- Check: \`scripts/check-changed.sh --paths <<<\$'$agents_t1'\`" 'Fixers: A = Fold 1.1.'
+refuse 'a Check line at column 0 after a Consider line that is no fix item' 'review-diff-1.md: fix item Fold 1.1 has no Check: line with a path list'
 
 # C2: the check of round n stops at the first gate-fix row after the verdict row of round n. The Fixers line
 # of these files is wrong: there is none.

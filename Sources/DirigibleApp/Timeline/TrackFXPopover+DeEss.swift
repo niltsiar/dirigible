@@ -50,8 +50,8 @@ struct DeEssSection: View {
                 }
                 GridRow {
                     Text(L10n.trackCompressorReduction.key)
-                    DeEssMeterBar(model: model, track: track.id)
-                    DeEssMeterReadout(model: model, track: track.id)
+                    ReductionMeterBar(model: model, track: track.id, source: .deess)
+                    ReductionMeterReadout(model: model, track: track.id, source: .deess)
                 }
                 if (draft ?? track.deess).isInactive(sampleRate: sampleRate) {
                     // A Grid sizes the row of an unsized cell at a width of only the column spacing,

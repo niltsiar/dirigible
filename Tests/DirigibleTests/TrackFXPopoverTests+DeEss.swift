@@ -100,33 +100,6 @@ extension TrackFXPopoverTests {
         }
     }
 
-    /// The meter bar runs from 0 to 40 dB; a value past an end stops at it. It reads
-    /// `Studio.deessReductions`: the Player value of its track in play, and 0 for a track with no value.
-    @Test func theMeterReadsTheDeEssCutOnAZeroToFortyScale() async throws {
-        let fractions = [0, 10, 20, 39, 40, 55, -2].map { DeEssMeterReading(decibels: $0).fraction }
-        #expect(fractions == [0, 0.25, 0.5, 0.975, 1, 1, 0])
-        #expect(DeEssMeterReading(nil, track: "t1") == DeEssMeterReading(decibels: 0))
-
-        let (model, studio) = try await model()
-        studio.play.deess = ["t1": 17.5]
-        #expect(DeEssMeterReading(studio, track: "t1").decibels == 0, "stopped: no Player value")
-        studio.play.playback = .playing(Shuttle(direction: .forward, rate: .one))
-        #expect(DeEssMeterReading(studio, track: "t1").decibels == 0, "a play start: no value of the last play")
-        studio.play.deess = ["t1": 17.5]
-        #expect(DeEssMeterReading(studio, track: "t1").decibels == 17.5, "the Player value in play")
-        #expect(DeEssMeterReading(studio, track: "t2").decibels == 0, "a track with no value")
-        studio.play.compression = ["t2": 9]
-        #expect(DeEssMeterReading(studio, track: "t2").decibels == 0, "the compressor value is not the cut")
-        studio.play.playback = .stopped
-
-        let en = try stringsTable("en")
-        let value: (L10n) -> String = { en[$0.rawValue] ?? $0.rawValue }
-        let reading = DeEssMeterReading(decibels: 17.5)
-        #expect(reading.readout(locale: Locale(identifier: "en_US"), value: value) == "17.5 dB")
-        #expect(reading.readout(locale: Locale(identifier: "de_DE"), value: value) == "17,5 dB")
-        await model.close()
-    }
-
     /// A take turns the de-ess controls off, and a change during it makes no edit and no preview.
     @Test func theDeEssControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()

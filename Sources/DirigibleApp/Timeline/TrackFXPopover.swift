@@ -54,8 +54,12 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     }
 
     private func show() {
-        guard window != nil, !shown else { return }
+        guard let window, !shown else { return }
         shown = true
+        if let screen = window.screen {
+            host.rootView.maxHeight = Self.cap(
+                anchor: window.convertToScreen(convert(bounds, to: nil)), visible: screen.visibleFrame)
+        }
         popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let panel = host.view.window else { return event }
@@ -103,6 +107,14 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
         return view as? NSTextField
     }
 
+    /// The largest height of the popover sections for a button at `anchor` in a screen whose visible
+    /// frame is `visible`, both in screen points: the room on the side of the button with more room,
+    /// less the arrow and the frame of the popover. NSPopover moves a content that does not fit under
+    /// the button to another side of it.
+    static func cap(anchor: NSRect, visible: NSRect) -> CGFloat {
+        max(anchor.minY - visible.minY, visible.maxY - anchor.maxY) - 24
+    }
+
     func popoverShouldDetach(_ popover: NSPopover) -> Bool { true }
 
     /// The close button of the detached panel sits over the top of the content.
@@ -130,25 +142,32 @@ struct TrackFXPopover: View {
     let model: SessionWindow
     let track: TrackID
     var detached = false
+    /// The sections scroll in a height of at most this (`FXPopoverAnchorView.cap`).
+    var maxHeight: CGFloat = .infinity
 
     var body: some View {
         if let session = model.studio?.session, let current = session.track(track) {
-            VStack(alignment: .leading, spacing: 10) {
-                header(current, state: FXState(current, sampleRate: session.sampleRate))
-                Divider()
-                MatchSection(model: model, track: current)
-                Divider()
-                EQSection(model: model, session: session, track: current)
-                Divider()
-                DeEssSection(model: model, track: current, sampleRate: session.sampleRate)
-                Divider()
-                NoiseGateSection(model: model, track: current)
-                Divider()
-                CompressorSection(model: model, track: current)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    header(current, state: FXState(current, sampleRate: session.sampleRate))
+                    Divider()
+                    MatchSection(model: model, track: current)
+                    Divider()
+                    EQSection(model: model, session: session, track: current)
+                    Divider()
+                    DeEssSection(model: model, track: current, sampleRate: session.sampleRate)
+                    Divider()
+                    NoiseGateSection(model: model, track: current)
+                    Divider()
+                    CompressorSection(model: model, track: current)
+                }
+                .padding(12)
+                .padding(.top, detached ? 12 : 0)
             }
-            .padding(12)
-            .padding(.top, detached ? 12 : 0)
+            .scrollBounceBehavior(.basedOnSize)
             .frame(width: 320)
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

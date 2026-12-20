@@ -1,10 +1,11 @@
 # 0088. Track noise gate: a downward expander in the compressor detector, one gain with the compressor, in the track stage and the record monitor
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-20
+- Accepted: 2026-12-20, after the plan gate of run `2026-12-20-track-gate`.
 - Feature: F104 (Release 9 bullet 6), R8.
 - Uses: 0084 (the detector of D2).
-- Amends (when accepted): 0084 (D2: the noise gate part of the detector; D3: the chain order; D5: the push; D8: the gate meter), 0074 (D7: the live order), 0083 (D3), 0086 (D4: the order), 0085 (D3: the pan after the stage), 0044 (the monitor plays the noise gate and has a third meter word), 0024 (the version table: version 28 with a track noise gate), 0002 (Folders: `DSP/CompressorDetector+Gate.swift`), 0011 (CLI parity: `track gate`).
+- Amends: 0084 (D2: the noise gate part of the detector; D3: the chain order; D5: the push; D8: the gate meter), 0074 (D7: the live order), 0083 (D3), 0086 (D4: the order), 0085 (D3: the pan after the stage), 0044 (the monitor plays the noise gate and has a third meter word), 0024 (the version table: version 28 with a track noise gate), 0002 (Folders: `DSP/CompressorDetector+Gate.swift`), 0011 (CLI parity: `track gate`).
 
 ## Context
 
@@ -19,13 +20,13 @@ Six facts of the code, the probes, and the reference apps set the frame:
 - **Place (U3).** The track stage already makes the EQ output over the lead frames for both detectors. A detector before the EQ needs gate output over the EQ length before each piece, and the detector memory before that. That is more than the 6,071 free frames at 48 kHz (0084 D3). Each documented chain runs the gate before the compressor and the EQ (research, finding 32). A detector on the EQ output hears the track before the compressor gain, as a gate-first chain does.
 - **Memory (U4).** The compressor detector forgets its start after M + G frames (0084 D2), and the lead of a chain is that length. A noise gate with a hold of 50 ms, a release of tau 30 ms, and a range of at most 20 dB needs fewer frames at each rate from 8 to 192 kHz. So the gate adds no lead and no match block.
 - **Default and limit (U5).** At a threshold of -55 dBFS and a range of 20 dB, the pauses of two voices get a mean cut of 16.60 and 18.05 dB, and 0.33 % and 0.57 % of their active frames get a cut of 1 dB or more. A threshold of -50 dBFS bites 1.96 % and 3.60 % of them. On a third voice, the second track of an interview, the bite is 23.91 %, but most of it is the bleed of the first voice, which the gate cuts as it should: its own speech bites 0.93 %, and 66.51 % of its bleed frames get a cut. The fourth voice, a tester recording, has a noise floor of -56.0 dBFS and soft speech at -47.7 dBFS (the 10th percentile). That is 8.3 dB. At -55 dBFS the pause cut is 1.56 dB, and at -50 dBFS it is 4.44 dB with 2.99 % of the speech bitten. No threshold cuts this noise and keeps this speech.
-- **Cost (U7).** The gate part adds 0.08 to 0.15 ms p95 to a 1x chunk of 8 stereo tracks, and 0.011 to 0.017 ms p99 to a push of 512 frames. The margins of 0084 C6 and 0086 D6 are 0.34 ms and 0.057 ms. The real code gets its own bench in each slice.
+- **Cost (U7).** The gate part adds 0.08 to 0.15 ms p95 to a 1x chunk of 8 stereo tracks, and 0.011 to 0.017 ms p99 to a push of 512 frames. The margins of 0084 C6 and 0086 D6 are 0.34 ms and 0.057 ms. The bench of the real code (Intel Core i5-8259U, 8 stereo tracks with the full chain and a noise gate) gives a p95 of 8.34 ms for a 1x chunk (budget 10 ms), 11.83 ms at 2x, 16.32 ms at 4x, and 15.74 ms for a crossfade (budget 25 ms each), and 29.85 ms for a 4x crossfade (budget 35 ms). The push is in D7.
 
 ## Decision
 
 **D1. Stored value.** `Track.noiseGate: TrackNoiseGate`, in `DirigibleCore`. A new track has `TrackNoiseGate.off`.
 
-- The value is off, or a `NoiseGate` (a whole `threshold` from -80 to -20 dBFS and a whole `range` from 1 to 20 dB, with the checked init of `Treatment.swift`), and `isBypassed`. A bypassed noise gate keeps its values, and the mix plays the track with no noise gate. `off` is never bypassed.
+- The value is off, or a `NoiseGate` (a whole `threshold` from -80 to -20 dBFS and a whole `range` from 1 to 20 dB, with a checked init that returns nil for a value out of range), and `isBypassed`. A bypassed noise gate keeps its values, and the mix plays the track with no noise gate. `off` is never bypassed.
 - Turning on with no value gives `NoiseGate.standard`: -55 dBFS and 20 dB.
 - One public mutating method, `Session.setNoiseGate`, as `setCompressor`.
 
@@ -36,6 +37,7 @@ Six facts of the code, the probes, and the reference apps set the frame:
 - So the gate opens at once (the box is its attack), holds for 50 ms, and closes on the release. From 20 dB it closes in about 61 ms.
 - The min of the range is part of the step. The hold ring holds openings of the range that was in force when each value was stored. After a range drop from 20 to 6 dB during speech, the ring still holds 20, and a step with no min gives e_g = 6 - 20 = -14 dB, a 14 dB boost. With the min, e_g is in [0, range] at each grid frame for each sequence of parameters, so the noise gate never raises a gain over the gain of the same chain with no noise gate. At a fixed range, each held value and a o - d is at most the range, so the min changes no bit.
 - The parameters come from `CompressorDetector+Design.swift`, off the real-time thread. The step uses no libm function.
+- At a clip start, the box and the hold hear the silence before the clip, so the first frames of a clip can get a cut until the box fills. A tone at -20 dBFS plays within 0.1 dB of its input from 2 ms after its start. A chain whose threshold is under each box level that the detector hears gives the bits of the same chain with no noise gate from 0.3 s after the clip start.
 
 **D3. One gain.** The gain of a grid frame is 10^((makeup - e - e_g) / 20), with one `vvexpf` for both cuts, and the straight line of 0084 D2 between grid frames.
 
@@ -68,18 +70,18 @@ Six facts of the code, the probes, and the reference apps set the frame:
 - Range clamp. A range change keeps the state. The min of D2 keeps the cut in [0, range] at each grid frame, so the push has no range-change code and a slider drag gives no loud jump in the headphones. After a range drop in a pause, the gain follows the straight line of 0084 D2 from the last grid gain, so the gain is at least the gain at the new cut only from G - 1 frames after the first grid frame that the detector computes with the new range.
 - Meter. Each `ListenMix` entry gets a third meter word: the generation of the entry over the bits of the largest noise gate cut of the last push (the generation rule of 0084 D8). The compressor meter word is written only when the compressor part is present.
 - Rate. A design at a rate over `ListenMix.detectorRateLimit` (192 kHz) plays no noise gate. The design is made at the device rate, off the IO thread, and the push calls no design and no libm function.
-- Cost and fallback. The push takes 1 ms or less at p99 with 8 stereo tracks, each with a match, 4 EQ slots, a de-ess, a compressor, and a noise gate, and it allocates nothing. The base spread of the push cost (0.877 to 0.943 ms) is larger than the margin (0.057 ms), so load alone must not switch what the user hears. The bench times the chain with no noise gate and with the noise gate in turn in each run. A run whose no-gate case is over 1 ms p99 is a loaded run and does not count. If the noise gate case is over 1 ms p99 in 2 of 3 valid runs, the monitor plays no noise gate, and the Player still does.
+- Cost. The push takes 1 ms or less at p99 with 8 stereo tracks, each with a match, 4 EQ slots, a de-ess, a compressor, and a noise gate, and it allocates nothing. The base spread of the push cost (0.877 to 0.943 ms) is larger than the margin (0.057 ms), so the bench times the chain with no noise gate and with the noise gate in turn in each run, and a run whose no-gate case is over 1 ms p99 is a loaded run that does not count. In 3 valid runs on an Intel Core i5-8259U, the p99 with the noise gate was 0.903 to 0.968 ms, and with no noise gate 0.908 to 0.936 ms.
 
 **D8. Format.** `<noisegate threshold="-55" range="20"/>` in `<track>`, after `<deess>`, else after `<eq>`, else after `<match>`, else after `<route>`, and before `<compressor>`. `bypassed="true"` appears only on a bypassed noise gate.
 
 - A track with `off` writes no element, so `session.xml` is version 28 (`noiseGateSessionVersion`) only when a track has a noise gate (0024 P6, P7), also after the last noise gate goes off.
 - The reader refuses a `<noisegate>` in a file of version 27 or lower, two in one track, a `threshold` or a `range` that is not a whole number in range, and a `bypassed` other than `true` or `false`. Each refusal names the attribute. The reader reads the direct children of `<track>` only.
 
-**D9. Front ends.** `dirigible track gate <package> <track>... [--threshold <-80 to -20>|off] [--range <1-20>] [--bypass|--no-bypass]`: an option that is not given keeps its value. `--threshold off` removes the noise gate. `--range` on an `off` track turns it on at -55 dBFS. `--bypass` on an `off` track keeps `off`.
+**D9. Front ends.** `dirigible track gate <package> <track>... [--threshold <-80 to -20>|off] [--range <1-20>] [--bypass|--no-bypass]`: an option that is not given keeps its value. `--threshold off` removes the noise gate and takes no `--range`: the two together exit 64. `--threshold` on an `off` track turns it on at a range of 20 dB, and `--range` turns it on at -55 dBFS. `--bypass` on an `off` track keeps `off`.
 
 - The tool `track_gate` takes the same values and is a batch step (0063). `info` writes one noise gate line for each track whose noise gate is not off, and `info --json` has `noiseGate`. The agent manual names `track gate`.
 - Split Stereo to Mono gives each mono track the noise gate of its source, and Import Session copies it.
-- In the app, the `FX` popover gets a Noise Gate section between De-ess and Compressor. It has a power switch, a Threshold slider, a Reduction meter, and a Details disclosure with the Range slider. A drag previews through `Studio.previewNoiseGate` with no edit, and the release is one undo step. A move of Threshold turns on an off noise gate. The controls are off during a take. The `FX` button counts the noise gate, and an Option-click bypasses it with the other stages. The Compressor, De-ess, and Noise Gate meters share one meter view.
+- In the app, the `FX` popover gets a Noise Gate section between De-ess and Compressor. It has a power switch, a Threshold slider, a Reduction meter, and a Details disclosure with the Range slider. A drag previews through `Studio.previewNoiseGate` with no edit, and the release is one undo step. A move of Threshold or Range turns on an off or bypassed noise gate. The power switch turns an off noise gate on at -55 dBFS and 20 dB, plays a bypassed one again, and bypasses an active one. The controls are off during a take. The `FX` button counts the noise gate, and an Option-click bypasses it with the other stages. The Compressor, De-ess, and Noise Gate meters share one meter view.
 
 ## Consequences
 
@@ -91,7 +93,7 @@ Six facts of the code, the probes, and the reference apps set the frame:
 - The hold, the release, and the ratio are fixed, and the range stops at 20 dB. A user who needs a faster or a slower gate has no control for it. Controls for attack, hold, release, and hysteresis, and a range over 20 dB, are a later item. A range over 20 dB needs a longer lead (D4).
 - A slider drag previews the noise gate in the Player and in the monitor. The preview sends the value at each step, and the clamp of D2 keeps each step safe.
 - A session of version 28 does not open in an older build, as for each file feature (0024).
-- The monitor can lose its noise gate if the push bound is missed (D7). The Player noise gate does not depend on it.
+- The margin of the push bound is thin (D7). A change that adds work to the push must run the paired bench again.
 
 ## Alternatives considered
 

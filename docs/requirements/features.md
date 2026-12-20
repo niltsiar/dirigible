@@ -115,7 +115,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F101 | Fit a music bed to a duration | Adobe Audition; user 2026-10-14 | Later | R7 |
 | F102 | Agent tools on files outside the session folder (MCP roots) | soundcraft; user 2026-10-14 | Later | R16 |
 | F103 | Match the loudness of files outside a session | Adobe Audition | Later | R9 |
-| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | Release 9 | R8 |
+| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | done, Release 9 run 6 (a Noise Gate section in the FX popover with Threshold, Reduction, and Range, after the de-ess and with the compressor, in playback, export, and the record monitor; `dirigible track gate` and the tool `track_gate`) | R8 |
 | F105 | Click repair | Adobe Audition, Audacity | Later | R8 |
 | F106 | Health check of a session and its files | soundcraft | Later | R5 |
 | F107 | Markers during a take | Hindenburg PRO; user 2026-10-14 | done, Release 4 run 21 | R7 |

@@ -643,11 +643,9 @@ for c in $found; do
 done
 
 # strings_readers <paths>: the Tests files that read a changed strings table
-# (Support/Resources/<name>.lproj/<table>.strings), one for each line. A file with a code line (not a //
-# line) that names withStrings(, L10n.allCases, or AppLanguage.allCases reads each table. A file that
-# names a changed key as a string literal, or the L10n case of a changed key, reads that key. The
-# changed keys are the keys that the diff of the table adds or removes, between $from (HEAD when it is
-# empty) and the working tree.
+# (Support/Resources/<name>.lproj/<table>.strings), one for each line; the header has the match rule. A
+# comment line (//, /*, or *) never matches. The changed keys are the keys that the diff of the table adds
+# or removes, between $from (HEAD when it is empty) and the working tree.
 strings_readers() {
     local tables keys cases k args
     tables="$(grep -E '^Support/Resources/[^/]+\.lproj/[^/]+\.strings$' <<<"$1" || true)"

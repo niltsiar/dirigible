@@ -213,8 +213,9 @@ struct ListenPushBenchmark {
 
     /// C8 a of run track-gate (decision 0088): the C8 a case of run live-deess with no noise gate and
     /// with a noise gate at -20 dBFS and 20 dB on each track, timed in turn in one run for each input,
-    /// with the writes of the three meter words of each entry. A run whose case with no noise gate
-    /// is over the budget is a loaded run and does not count (plan gate 1 item 4 of the run).
+    /// with the writes of the three meter words of each entry. The `zone` input runs the log path of
+    /// the noise gate. The test fails each case over the budget, also in a loaded run; the lead
+    /// counts a run whose case with no noise gate is over the budget as void (C8 a rule of the run).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightGatedStereoTracksFitTheBudget() throws {
         let (match, voice, warmer) = try Self.fourSlots()
@@ -235,6 +236,60 @@ struct ListenPushBenchmark {
                 Self.matched(0.5, match, voice, dynamics, deess)
             }
         }
+        for (gate, dynamics) in cases {
+            try Self.measure("C8 a", "\(name)\(gate), signal in the gate zone", Self.zone) {
+                Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, voice, dynamics, deess)
+            }
+        }
+    }
+
+    /// The input of the zone case of C8 a of run track-gate: the sines of `sines` at the amplitude of
+    /// each track that puts its level at the detector, after the match and the Voice EQ, about 3 dB
+    /// under -20 dBFS. The chain gives each track its own level, so each track has its own amplitude.
+    static let zone: DeviceSignal = {
+        let amplitudes: [Float] = [0.061, 0.069, 0.161, 0.092, 0.074, 0.071, 0.073, 0.083]
+        let channels = sines.channels.enumerated().map { channel, samples in
+            samples.map { $0 / 0.5 * amplitudes[channel / 2] }
+        }
+        return DeviceSignal(channels: channels, layout: [16])
+    }()
+
+    /// The zone input puts each track in the zone of the noise gate at -20 dBFS and 20 dB, so each
+    /// grid frame of the gate takes the `vvlog10f` path, and over the knee of the compressor: the
+    /// gate cut of each track is from 3 to 15 dB (0 dB over the threshold, 20 dB under the floor),
+    /// and the compressor reduces each track. Near input: the sines of the other cases give 0 dB.
+    @Test func theZoneInputRunsTheGateLogPath() throws {
+        let (match, voice, _) = try Self.fourSlots()
+        let gate = try ListenPushTests.noiseGate(-20, 20, amount: 100)
+        let mix = Self.matched(0.5, match, voice, gate, try ListenPushTests.deess(2_000, 40))
+        let zone = Self.cuts(Self.zone, mix)
+        #expect(zone.gate.allSatisfy { (3...15).contains($0) }, "C8 a: the gate cut of each track: \(zone.gate)")
+        #expect(zone.compressor.allSatisfy { $0 > 0 }, "C8 a: the compressor reduction: \(zone.compressor)")
+        let loud = Self.cuts(Self.sines, mix)
+        #expect(loud.gate.allSatisfy { $0 == 0 }, "near input: the gate cut of the sines: \(loud.gate)")
+    }
+
+    /// The gate cut and the compressor reduction of each track of `mix` after 64 pushes of `signal`.
+    static func cuts(_ signal: DeviceSignal, _ mix: Mix) -> (gate: [Float], compressor: [Float]) {
+        let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
+        defer { ring.deallocate() }
+        ring.storeSpeakers(false, ticket: 1)
+        ring.setMix(
+            mix.tracks, cascades: mix.cascades, eqs: mix.eqs, compressors: mix.compressors, deesses: mix.deesses)
+        let left = UnsafeMutablePointer<Float>.allocate(capacity: 512)
+        let right = UnsafeMutablePointer<Float>.allocate(capacity: 512)
+        defer {
+            left.deallocate()
+            right.deallocate()
+        }
+        withPaddedList(signal, 0..<512) { list in
+            for _ in 0..<64 {
+                ring.push(list)
+                ring.pull(frames: 512, left: left, right: right)
+            }
+        }
+        let (gates, reductions) = (ring.gateReductions, ring.reductions)
+        return (mix.tracks.map { gates[$0.id] ?? -1 }, mix.tracks.map { reductions[$0.id] ?? -1 })
     }
 
     /// Times `blocks` pushes of the first 512 frames of `signal`, after 64 untimed pushes of the

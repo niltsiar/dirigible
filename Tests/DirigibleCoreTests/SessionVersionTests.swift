@@ -204,10 +204,26 @@ struct SessionVersionTests {
         }
     }
 
+    /// C9 and P3: a session with a track noise gate writes `noiseGateSessionVersion`, the version after
+    /// the debleed origin, and a build whose newest version is the debleed version refuses the file as newer.
+    @Test func aVersion27BuildRefusesANoiseGateFile() throws {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        let gate = try SessionNoiseGateFileTests.gate(-55, 20)
+        let data = try SessionNoiseGateFileTests.with(gate, session, tracks: ["t1"]).checkedData()
+        let text = String(decoding: data, as: UTF8.self)
+
+        #expect(noiseGateSessionVersion == debleedSessionVersion + 1)
+        #expect(text.contains(#"version="\#(noiseGateSessionVersion)""#), "\(text)")
+        #expect(throws: SessionFileError.unsupportedVersion(noiseGateSessionVersion)) {
+            try Session(xml: data, newest: debleedSessionVersion)
+        }
+    }
+
     /// From 12 on, `fileVersion` is the largest version of the present features. A
     /// repair origin (14), a pre-roll take, a follow track, a ride point, a voice match, a drift
-    /// link, a track EQ, a track compressor, a track pan, and a track de-ess, alone and together,
-    /// write the larger constant and read back equal.
+    /// link, a track EQ, a track compressor, a track pan, a track de-ess, and a track noise gate, alone
+    /// and together, write the larger constant and read back equal.
     @Test func fileVersionIsTheMaxOfThePresentFeatures() throws {
         let repaired = try files.renderedBeforeSource(try files.allRepairs())
         var ridden = repaired
@@ -234,6 +250,8 @@ struct SessionVersionTests {
         let compressed = SessionCompressorFileTests.with(bypassed, equalized, tracks: ["r"])
         let panned = try SessionPanFileTests.with(100, compressed, tracks: ["r"])
         let deess = try SessionDeEssFileTests.deess(16_000, 1, bypassed: true)
+        let debleeded = try SessionFormatTests.debleeded()
+        let gate = try SessionNoiseGateFileTests.gate(-20, 20, bypassed: true)
         let cases: [(Session, Int)] = [
             (repaired, 14), (ridden, rideSessionVersion), (followed, followSessionVersion),
             (riddenFollowed, rideSessionVersion), (matched, matchSessionVersion),
@@ -246,10 +264,10 @@ struct SessionVersionTests {
             (panned, panSessionVersion),
             (SessionDeEssFileTests.with(deess, followed, tracks: ["f"]), deessSessionVersion),
             (SessionDeEssFileTests.with(deess, panned, tracks: ["r"]), deessSessionVersion),
-            (
-                SessionDeEssFileTests.with(deess, try SessionFormatTests.debleeded(), tracks: ["t1"]),
-                debleedSessionVersion
-            ),
+            (SessionDeEssFileTests.with(deess, debleeded, tracks: ["t1"]), debleedSessionVersion),
+            (SessionNoiseGateFileTests.with(gate, followed, tracks: ["f"]), noiseGateSessionVersion),
+            (SessionNoiseGateFileTests.with(gate, panned, tracks: ["r"]), noiseGateSessionVersion),
+            (SessionNoiseGateFileTests.with(gate, debleeded, tracks: ["t1"]), noiseGateSessionVersion),
             (try withTake(repaired, preRoll: true), preRollSessionVersion),
             (try withTake(followed, preRoll: true), followSessionVersion),
             (try withTake(ridden, preRoll: true), rideSessionVersion),
@@ -264,6 +282,7 @@ struct SessionVersionTests {
         #expect(binSessionVersion > presetSessionVersion && archiveSessionVersion > binSessionVersion)
         #expect(eqSessionVersion > archiveSessionVersion && compressorSessionVersion > eqSessionVersion)
         #expect(panSessionVersion > compressorSessionVersion && deessSessionVersion > panSessionVersion)
-        #expect(debleedSessionVersion > deessSessionVersion && sessionVersion == debleedSessionVersion)
+        #expect(debleedSessionVersion > deessSessionVersion && noiseGateSessionVersion > debleedSessionVersion)
+        #expect(sessionVersion == noiseGateSessionVersion)
     }
 }

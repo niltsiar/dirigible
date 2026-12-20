@@ -3066,7 +3066,8 @@ if case_block agent-guard; then
 # not fit the run layout, and its creation can set the hooks path of the shared git config. It also
 # refuses a brief of Agent, SendMessage, or delegate_task with a wrong commit message path, and a
 # brief with a lock step while a long call holds the build lock, a brief that runs a hook test with
-# bare bash, and a delegate_task to a provider before its recorded rate-limit reset.
+# bare bash, a delegate_task to a provider before its recorded rate-limit reset, and a review
+# delegate_task (role review or a <run>/<gate>/<lens> title) with no worktree isolation.
 agent_hook="$(dirname "$0")/agent-guard.sh"
 # The push check runs this file as a release call, and a bench can hold the lock, so a case of the
 # real repo must name no lock step: the real --long-holder would see that holder.
@@ -3099,7 +3100,7 @@ sys.exit(0 if ok else 1)
 
 # A brief with a git commit -F or --file path other than .scratchpads/commit-msg.txt blocks, in the field of each tool. The correct path (also in
 # backticks or before a ; or .), - (stdin), and text with no path pass.
-# expect_brief <want> <tool name, or - for none> <field> <text> [isolation] [cwd]
+# expect_brief <want> <tool name, or - for none> <field> <text> [isolation] [cwd] [role] [title]
 expect_brief() {
   local want="$1" got
   no_lock_step "$4"
@@ -3109,6 +3110,8 @@ expect_brief() {
   plutil -insert "tool_input.$3" -string "$4" "$input"
   [[ -z "${5:-}" ]] || plutil -insert tool_input.isolation -string "$5" "$input"
   [[ -z "${6:-}" ]] || plutil -insert cwd -string "$6" "$input"
+  [[ -z "${7:-}" ]] || plutil -insert tool_input.role -string "$7" "$input"
+  [[ -z "${8:-}" ]] || plutil -insert tool_input.title -string "$8" "$input"
   plutil -convert json "$input"
   "$agent_hook" < "$input" 2>"$tmp/agent-err"
   [[ $? -eq 2 ]] && got=block || got=allow
@@ -3156,6 +3159,19 @@ for text in 'git commit -F .scratchpads/commit-msg.txt' 'git commit --file=.scra
 done
 expect_brief allow SendMessage message 'git commit -F .scratchpads/commit-msg.txt, then hand back.'
 expect_brief allow mcp__t3-code__delegate_task task 'Fix the tests and commit.' worktree
+# A delegate_task with role review or a <run>/<gate>/<lens> title (three parts split by /) needs
+# isolation worktree: absent and shared block. The track-gate code gate call is the replay form.
+expect_brief block mcp__t3-code__delegate_task task 'Review the diff.' '' '' review
+grep -qF 'isolation: "worktree"' "$tmp/agent-err" && grep -qF 'docs/workflow/model-routing.md' "$tmp/agent-err" ||
+  { echo "FAIL: the agent-guard review delegate_task message does not name isolation: \"worktree\" and model-routing.md: $(cat "$tmp/agent-err")"; failures=$((failures + 1)); }
+expect_brief block mcp__t3-code__delegate_task task 'Review the diff in the shared checkout.' shared '' review r/diff-1/deepseek
+expect_brief block mcp__t3-code__delegate_task task 'Review the plan.' '' '' '' r/plan-1/argon
+expect_agent block '{"tool_name":"mcp__t3-code__delegate_task","tool_input":{"role":"review","mode":"async","title":"2026-12-20-track-gate/diff-1/deepseek","task":"Review the track diff."}}'
+expect_brief block mcp__t3-code__delegate_task task 'Fix the tests of S5.' '' '' implementation 2026-12-20-x/S5/sonnet
+expect_brief allow mcp__t3-code__delegate_task task 'Review the diff in a worktree.' worktree '' review r/diff-1/deepseek
+expect_brief allow mcp__t3-code__delegate_task task 'Fix the tests.' '' '' implementation 'S1 slice'
+expect_brief allow mcp__t3-code__delegate_task task 'Read the log.' '' '' '' r/diff-1
+expect_agent allow '{"tool_name":"Agent","tool_input":{"description":"r/diff-1/deepseek","prompt":"Review the agent diff."}}'
 # A quote that holds git commit is data when a block report touches it (see reports() in
 # commit-files.awk). An instruction near a block word, a report that the quote does not touch, and a
 # commit with no quote stay blocked.

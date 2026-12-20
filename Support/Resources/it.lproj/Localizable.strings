@@ -157,7 +157,7 @@
 "track.fx.gate.details.label" = "Dettagli (noise gate)";
 "track.fx.help.gate.on" = "Noise gate attivo";
 "track.fx.help.gate.bypassed" = "Noise gate escluso";
-"track.fx.deess.over.limit" ="La frequenza è troppo alta per la frequenza di campionamento di questa sessione, quindi il de-esser è inattivo.";
+"track.fx.deess.over.limit" = "La frequenza è troppo alta per la frequenza di campionamento di questa sessione, quindi il de-esser è inattivo.";
 "match.result" = "%1$d tracce abbinate, da un taglio di %3$@ a un aumento di %2$@.";
 "match.result.one" = "1 traccia abbinata, da un taglio di %2$@ a un aumento di %1$@.";
 "error.silences.read" = "Non è stato possibile leggere un file audio (errore %lld). Controlla il disco e ripeti la ricerca.";

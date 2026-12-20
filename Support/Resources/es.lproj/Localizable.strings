@@ -157,7 +157,7 @@
 "track.fx.gate.details.label" = "Detalles (puerta de ruido)";
 "track.fx.help.gate.on" = "Puerta de ruido activada";
 "track.fx.help.gate.bypassed" = "Puerta de ruido omitida";
-"track.fx.deess.over.limit" ="La frecuencia es demasiado alta para la frecuencia de muestreo de esta sesión, así que el de-esser está inactivo.";
+"track.fx.deess.over.limit" = "La frecuencia es demasiado alta para la frecuencia de muestreo de esta sesión, así que el de-esser está inactivo.";
 "match.result" = "%1$d pistas igualadas, de un corte de %3$@ a un realce de %2$@.";
 "match.result.one" = "1 pista igualada, de un corte de %2$@ a un realce de %1$@.";
 "error.silences.read" = "No se pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a buscar.";

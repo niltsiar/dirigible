@@ -157,7 +157,7 @@
 "track.fx.gate.details.label" = "Détails (porte de bruit)";
 "track.fx.help.gate.on" = "Porte de bruit activée";
 "track.fx.help.gate.bypassed" = "Porte de bruit contournée";
-"track.fx.deess.over.limit" ="La fréquence est trop élevée pour la fréquence d’échantillonnage de cette session : le de-esser est donc inactif.";
+"track.fx.deess.over.limit" = "La fréquence est trop élevée pour la fréquence d’échantillonnage de cette session : le de-esser est donc inactif.";
 "match.result" = "%1$d pistes mises en correspondance, d\U2019une atténuation de %3$@ à une accentuation de %2$@.";
 "match.result.one" = "1 piste mise en correspondance, d\U2019une atténuation de %2$@ à une accentuation de %1$@.";
 "error.silences.read" = "Un fichier audio n\U2019a pas pu être lu (erreur %lld). Vérifiez le disque et recommencez la recherche.";

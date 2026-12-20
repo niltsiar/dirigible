@@ -157,7 +157,7 @@
 "track.fx.gate.details.label" = "Details (Noise Gate)";
 "track.fx.help.gate.on" = "Noise Gate ein";
 "track.fx.help.gate.bypassed" = "Noise Gate umgangen";
-"track.fx.deess.over.limit" ="Die Frequenz ist für die Abtastrate dieser Sitzung zu hoch, daher ist der De-Esser inaktiv.";
+"track.fx.deess.over.limit" = "Die Frequenz ist für die Abtastrate dieser Sitzung zu hoch, daher ist der De-Esser inaktiv.";
 "match.result" = "%1$d Spuren angeglichen, von einer Absenkung um %3$@ bis zu einer Anhebung um %2$@.";
 "match.result.one" = "1 Spur angeglichen, von einer Absenkung um %2$@ bis zu einer Anhebung um %1$@.";
 "error.silences.read" = "Eine Audiodatei konnte nicht gelesen werden (Fehler %lld). Prüfe die Festplatte und suche erneut.";

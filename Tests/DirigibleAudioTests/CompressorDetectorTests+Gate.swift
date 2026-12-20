@@ -11,11 +11,11 @@ import Testing
 extension CompressorDetectorTests {
     /// A noise gate at `threshold` dBFS and `range` dB, alone or with the compressor at amount 100.
     private static func gate(
-        rate: Int, compressed: Bool, threshold: Double = -55, range: Double = 20
+        rate: Int, compressed: Bool, threshold: Int = -55, range: Int = 20
     ) throws -> CompressorDetector.Parameters {
         let curve = compressed ? try TrackCompressor.Amount(100).curve : nil
-        return try #require(
-            CompressorDetector.Parameters(curve: curve, noiseGate: (threshold, range), sampleRate: rate))
+        let gate = try #require(NoiseGate(threshold: threshold, range: range))
+        return try #require(CompressorDetector.Parameters(curve: curve, noiseGate: gate, sampleRate: rate))
     }
 
     /// C2 a: at 44.1, 48, 96, 176.4, and 192 kHz, for the noise gate alone and with the compressor,
@@ -149,7 +149,9 @@ extension CompressorDetectorTests {
             signal.right.append(Float(0.8 * tone))
         }
         let range = 0..<signal.count
-        let compressor = CompressorDetector.Parameters(curve: try TrackCompressor.Amount(100).curve, sampleRate: rate)
+        let compressor = try #require(
+            CompressorDetector.Parameters(
+                curve: try TrackCompressor.Amount(100).curve, noiseGate: nil, sampleRate: rate))
         let alone = Runner(compressor, rate: rate).run(signal, range)
         let compresses = alone.contains { $0 < compressor.unity * 0.5 }
         #expect(compresses, "the compressor reduces the loud part by more than 6 dB")
@@ -168,7 +170,7 @@ extension CompressorDetectorTests {
     /// noise, a -20 dBFS tone gets a cut under 0.1 dB from 2 ms after its start.
     @Test func theGateCutsAPauseAndOpensAtOnce() throws {
         let rate = 48_000
-        func cuts(_ signal: Stereo, range: Double = 20, from first: Int) throws -> (cuts: [Float], largest: Float) {
+        func cuts(_ signal: Stereo, range: Int = 20, from first: Int) throws -> (cuts: [Float], largest: Float) {
             let runner = Runner(try Self.gate(rate: rate, compressed: false, range: range), rate: rate)
             _ = runner.run(signal, 0..<first, keep: false)
             let gains = runner.run(signal, first..<signal.count)

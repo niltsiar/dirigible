@@ -44,7 +44,7 @@ extension Listener {
                 ? nil
                 : CompressorDetector.Parameters(
                     curve: stages.compressor?.curve,
-                    noiseGate: stages.noiseGate.map { (Double($0.threshold), Double($0.range)) }, sampleRate: Int(rate))
+                    noiseGate: stages.noiseGate, sampleRate: Int(rate))
             deesser =
                 limited
                 ? nil

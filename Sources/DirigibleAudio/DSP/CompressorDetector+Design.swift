@@ -35,22 +35,9 @@ extension CompressorDetector {
         /// The gain at e = 0 and e_g = 0: the makeup gain, exactly 1 with no compressor.
         let unity: Float
 
-        /// A compressor with no noise gate.
-        init(curve: TrackCompressor.Curve, sampleRate: Int) {
-            self.init(compressor: curve, noiseGate: nil, sampleRate: sampleRate)
-        }
-
-        /// Nil when the track has no compressor and no noise gate. `noiseGate` is the threshold in
-        /// dBFS and the range in dB, at most `cap`.
-        init?(curve: TrackCompressor.Curve?, noiseGate: (threshold: Double, range: Double)?, sampleRate: Int) {
-            guard curve != nil || noiseGate != nil else { return nil }
-            self.init(compressor: curve, noiseGate: noiseGate, sampleRate: sampleRate)
-        }
-
-        private init(
-            compressor curve: TrackCompressor.Curve?, noiseGate gate: (threshold: Double, range: Double)?,
-            sampleRate: Int
-        ) {
+        /// Nil when the track has no compressor and no noise gate.
+        init?(curve: TrackCompressor.Curve?, noiseGate gate: NoiseGate?, sampleRate: Int) {
+            guard curve != nil || gate != nil else { return nil }
             let box = sampleRate / 100
             self.box = box
             holdCount = (box - 1) / grid + 1
@@ -64,7 +51,7 @@ extension CompressorDetector {
                     kneeSum: Int64((pow(10, kneeStart / 10) * Double(box) * CompressorDetector.fixedOne).rounded(.up)))
             }
             noiseGate = gate.map {
-                NoiseGateParameters(threshold: $0.threshold, range: $0.range, sampleRate: sampleRate)
+                NoiseGateParameters(threshold: Double($0.threshold), range: Double($0.range), sampleRate: sampleRate)
             }
             makeup = Float(curve?.makeup ?? 0)
             sumScale = 1 / (Double(box) * CompressorDetector.fixedOne)

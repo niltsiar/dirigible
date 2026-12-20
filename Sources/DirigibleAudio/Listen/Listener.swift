@@ -98,8 +98,8 @@ final class Listener: @unchecked Sendable {
     /// The next push of the current ring and each new ring uses `tracks`, with no restart, on any
     /// thread. The lock makes the calls of the ring one at a time. It designs no stage: changed
     /// stages play the earlier design of their track until the queue designs the new ones. A
-    /// track with no match, no EQ, no compressor, and no de-ess loses its design, so later stages
-    /// of it play dry until their design.
+    /// track with no match, no EQ, no noise gate, no compressor, and no de-ess loses its design, so
+    /// later stages of it play dry until their design.
     func setMix(_ tracks: [ListenTrack]) {
         let waits = shared.withLock { shared in
             shared.tracks = tracks

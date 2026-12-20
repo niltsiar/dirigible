@@ -12,7 +12,9 @@ struct CompressorDetectorTests {
     private static let rates = [44_100, 48_000, 96_000]
 
     private static func parameters(_ amount: Int, rate: Int) throws -> CompressorDetector.Parameters {
-        CompressorDetector.Parameters(curve: try TrackCompressor.Amount(amount).curve, sampleRate: rate)
+        try #require(
+            CompressorDetector.Parameters(
+                curve: try TrackCompressor.Amount(amount).curve, noiseGate: nil, sampleRate: rate))
     }
 
     /// C2 a: at 44.1, 48, and 96 kHz, for 200 seeks off the grid, a cold start at the first grid

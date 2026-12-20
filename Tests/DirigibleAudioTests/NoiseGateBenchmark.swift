@@ -107,8 +107,8 @@ struct NoiseGateBenchmark {
         ) -> Void
     ) throws -> (times: (compressor: [Duration], gate: [Duration]), mallocs: Int) {
         let curve = try TrackCompressor.Amount(100).curve
-        let compressor = CompressorDetector.Parameters(curve: curve, sampleRate: rate)
-        let gate = try #require(CompressorDetector.Parameters(curve: curve, noiseGate: (-55, 20), sampleRate: rate))
+        let compressor = try #require(CompressorDetector.Parameters(curve: curve, noiseGate: nil, sampleRate: rate))
+        let gate = try #require(CompressorDetector.Parameters(curve: curve, noiseGate: .standard, sampleRate: rate))
         let scratches = (0..<2 * tracks).map { _ in CompressorDetector.Scratch.allocate(sampleRate: rate) }
         var detectors = scratches.indices.map {
             CompressorDetector(parameters: $0 < tracks ? compressor : gate, scratch: scratches[$0])

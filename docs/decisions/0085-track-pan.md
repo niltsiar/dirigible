@@ -6,6 +6,7 @@
 - Feature: F150 (Release 9 bullet 3).
 - Amends: 0007 (Mix layout: a mono track feeds both channels at unity at the center pan; a mono export plays each track at the center pan), 0016 (Mix: the pan factor of each channel), 0044 (the monitor plays each side of a track at its own gain), 0084 (D3: the pan comes after the compressor, with the track gain), 0024 (the version table: version 25 with a pan, whose value the D2 law defines), 0002 (Folders: `DirigibleCore/TrackPan.swift`), 0011 (CLI parity: `track pan`), 0053 (Split Stereo to Mono gives each new mono track the center pan), 0075 (Import Session copies the pan), 0062 (the meter reads the session pan, and the level scans read the center pan), 0078 (a mono stem plays each track at the center pan).
 - Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md) D4). D3: a track with a de-ess stage plays its pan after the stage, with the track gain, as a track with a compressor. The de-ess detector reads the track before the pan.
+- Amended: 2026-12-20, run `2026-12-20-track-gate` (F104, see [0088](0088-track-gate.md) D5). D3: a track with a noise gate plays its pan after the stage, with the track gain. The detector reads the track before the pan.
 
 ## Context
 
@@ -29,8 +30,8 @@ Three facts of the code set the frame:
 
 **D3. Stage.** The pan is a constant factor for each channel of the track, with the track gain.
 
-- A track with no compressor: `MixReader.add` multiplies the gain of each channel by its pan factor, also in front of a match and an EQ. The match, the gate, and the EQ are linear and run each channel with the same kernel, so the place changes only rounding (0083 D3, 0074 D1).
-- A track with a compressor: the detector reads the track before the pan, and the pan factor multiplies each channel after the compressor, with the track gain, the envelope, and the ride (0084 D3). So a balance does not change the compression.
+- A track with no compressor, no noise gate, and no de-ess: `MixReader.add` multiplies the gain of each channel by its pan factor, also in front of a match and an EQ. The match, the gate, and the EQ are linear and run each channel with the same kernel, so the place changes only rounding (0083 D3, 0074 D1).
+- A track with a compressor, a noise gate, or a de-ess: the detector reads the track before the pan, and the pan factor multiplies each channel after the compressor and the noise gate, with the track gain, the envelope, and the ride (0084 D3, 0088 D5). So a balance does not change the compression or the cut of the noise gate.
 - At p = 0 no path multiplies by a pan factor: a session with no pan renders the bits of the base.
 - Each channel takes its factor from the unscaled factors of each frame (a `vDSP_vsmul` for each channel into existing scratch), never from a ratio of the two sides. So a hard pan, whose far factor is 0, gives 0 on that side and a finite sample on each side, also where a fade or a compressor gain is 0.
 

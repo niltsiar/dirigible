@@ -5,6 +5,7 @@
 - Accepted: 2026-12-17, after the plan gates (2 rounds) of run `2026-12-16-live-deess`.
 - Feature: F175 (Release 9 bullet 4). It replaces the render of F100.
 - Amends: 0064 (D2: the de-ess is live, after the EQ, and no new de-ess render is made; D5 stays the render stage of a stored level), 0074 (D7: the de-ess moves onto the live stage), 0083 (D3: the chain order), 0084 (D3: the de-ess comes before the compressor and both detectors read the EQ output; D8: the de-ess meter), 0085 (D3: the pan comes after a de-ess stage), 0057 (the one entry of a render request refuses a new de-ess), 0044 (the monitor plays the de-ess), 0024 (the version table: version 26 with a track de-ess), 0002 (Folders: `DSP/DeEssDetector.swift`), 0011 (CLI parity: `track deess`).
+- Amended: 2026-12-20, run `2026-12-20-track-gate` (F104, see [0088](0088-track-gate.md) D5). D4: the noise gate and the compressor are one gain after the de-ess, and a chain with a noise gate has the lead M + G.
 
 ## Context
 
@@ -34,9 +35,9 @@ Four facts of the code and of the reference apps set the frame:
 
 **D3. Memory.** From the cap of 40 dB, the release reaches 0 in about tau ln(43 / 3) = 2.66 tau (640 frames at 48 kHz in Float). The memory M_d is box + j + S + G: box is the 10 ms box, j is the release span from the cap, and the slack S is the split settle time of the rate, the smallest frame count with the impulse tail sum of the first high-pass at the 2,000 Hz corner (the longest ring) at 2^-53 or less. M_d is 1,222, 1,330, 2,650, 4,861, and 5,290 frames at 44.1, 48, 96, 176.4, and 192 kHz (S is 185, 202, 403, 740, and 805). Each is under the M + G of the compressor at that rate (5,444, 5,919, 11,767, 21,564, and 23,461). `DeEssDetector.memory(sampleRate:)` gives M_d. A cold start M_d frames before a seek gives the bits of a run from frame 0, for the same detector input.
 
-**D4. Stage.** The order is match, gate, EQ, de-ess, compressor, as 0084 D3 with the de-ess added.
+**D4. Stage.** The order is match, gate, EQ, de-ess, then the noise gate and the compressor as one gain (0088 D5), as 0084 D3 with the de-ess added.
 
-- The de-ess detector and the compressor detector both read the EQ output over the lead frames. The compressor gain multiplies the de-essed signal, so the compressor hears the track before the de-ess. The lead of a chain is max(M_d, M + G) on the session grid: M + G with a compressor, M_d without one.
+- The de-ess detector and the compressor detector both read the EQ output over the lead frames. The compressor gain multiplies the de-essed signal, so the compressor hears the track before the de-ess. The lead of a chain is max(M_d, M + G) on the session grid: M + G with a compressor or a noise gate, M_d with neither.
 - Each chain with a de-ess takes the post order of the compressed chain (0084 D3, 0085 D3). The clip gain and the fade factor go before the stage. The fade weights, the layer factors, the track gain, the envelope, the duck, and the pan go after it. So the detector input is the same with and without a compressor, and the same in the Player and in the monitor.
 - `off` or a bypassed de-ess makes no stage and keeps the bits and the gain order of the base.
 - A chain with no stage left (no match kernel, no EQ kernel, no compressor, and no de-ess) is no chain: `TrackStage.update` stores none, so the track plays its plain mix, not silence. This holds for a de-ess corner over the limit alone, and for an EQ whose bands are all at or over 0.45 x the rate.

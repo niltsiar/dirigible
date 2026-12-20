@@ -109,8 +109,7 @@ extension CompressorDetectorTests {
     }
 
     /// C2 c: M_g is 5,411, 5,884, 11,697, 21,434, and 23,324 frames at 44.1, 48, 96, 176.4, and
-    /// 192 kHz (`probes/gate-sound/synth.log` of run track-gate), and at most M + G at each rate
-    /// from 8 to 192 kHz. Near input: a largest range of 24 dB gives 6,114 frames at 48 kHz, over M + G.
+    /// 192 kHz (decision 0088 D4), and at most M + G at each rate from 8 to 192 kHz. Near input: a largest range of 24 dB gives 6,114 frames at 48 kHz, over M + G.
     @Test func theGateMemoryFitsTheCompressorLead() {
         let wanted = [44_100: 5_411, 48_000: 5_884, 96_000: 11_697, 176_400: 21_434, 192_000: 23_324]
         for (rate, frames) in wanted.sorted(by: { $0.key < $1.key }) {

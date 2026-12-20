@@ -39,6 +39,9 @@ struct PlayState {
     /// The de-ess of a slider drag: each session that the Player gets has it, until `endPreview`
     /// (decision 0086).
     var deessPreview: (track: TrackID, deess: TrackDeEss)?
+    /// The noise gate of a slider drag: each session that the Player gets has it, until
+    /// `endPreview` (decision 0088 D9).
+    var noiseGatePreview: (track: TrackID, gate: TrackNoiseGate)?
     /// The compressor of a dial drag: each session that the Player gets has it, until `endPreview`
     /// (decision 0084).
     var compressorPreview: (track: TrackID, compressor: TrackCompressor)?

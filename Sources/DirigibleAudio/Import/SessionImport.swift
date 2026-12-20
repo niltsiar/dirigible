@@ -41,10 +41,11 @@ let importRates = 8_000...384_000
 /// Checks `at`, reads `source`, cuts its head for a negative `at`, checks the named files and the
 /// marker list, pastes one excerpt of all its tracks into new last tracks at max(0, at), then runs
 /// only setters that cannot fail: the names, the track gain, role, mute, follow flag, voice
-/// match (decision 0075), EQ (decision 0083), de-ess (decision 0086), and compressor (decision 0084). A source track with
-/// an `.app` route imports muted. It refuses a source file that is not downloaded before any open of it: `session.xml`, a
-/// transcript file, and each named file of `Clips/`. It never writes `session.xml` and writes nothing in `source`. It
-/// blocks: never call it on the main actor.
+/// match (decision 0075), EQ (decision 0083), de-ess (decision 0086), noise gate (decision 0088), and
+/// compressor (decision 0084). A source track with an `.app` route imports muted. It refuses a source file
+/// that is not downloaded before any open of it: `session.xml`, a transcript file, and each named file of
+/// `Clips/`. It never writes `session.xml` and writes nothing in `source`. It blocks: never call it on the
+/// main actor.
 public func importSession(
     from source: URL, into session: Session, in package: URL, identity: PackageID?, at: Int, markers: Bool,
     freeBytes: () -> Int64, progress: @escaping (Double) -> Void = { _ in },
@@ -142,6 +143,7 @@ func importSession(
             if let match = track.match { try result.setMatch([id: match]) }
             try result.setEQ([id: track.eq])
             try result.setDeEss([id: track.deess])
+            try result.setNoiseGate([id: track.noiseGate])
             try result.setCompressor([id: track.compressor])
         }
     } catch {

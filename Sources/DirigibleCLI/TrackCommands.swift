@@ -9,7 +9,7 @@ struct TrackCommand: ParsableCommand {
         subcommands: [
             Add.self, AddCall.self, Remove.self, Rename.self, SetGain.self, SetPan.self, SetLayout.self, SetRoute.self,
             Mute.self, Solo.self, SetRole.self, Follow.self, MatchVoice.self, EQ.self, DeEssCommand.self,
-            Compressor.self,
+            NoiseGateCommand.self, Compressor.self,
         ])
 
     struct Add: ParsableCommand {

@@ -35,8 +35,8 @@ struct CompressorSection: View {
                 }
                 GridRow {
                     Text(L10n.trackCompressorReduction.key)
-                    CompressionMeterBar(model: model, track: track.id)
-                    CompressionMeterReadout(model: model, track: track.id)
+                    ReductionMeterBar(model: model, track: track.id, source: .compressor)
+                    ReductionMeterReadout(model: model, track: track.id, source: .compressor)
                 }
             }
         }

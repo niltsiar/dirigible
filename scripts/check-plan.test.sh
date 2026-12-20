@@ -2278,9 +2278,15 @@ fx_run 1 1 1 "$(hold_s 539; hold_v 658)"
 fx_replay="$(fx_act 1 "$fx_popover")"$'\n\n'"$(fx_act 2 "$fx_bench")"
 fx_folds="$(fx_fold 1 "$fx_range")"$'\n'"$(fx_fold 2 "$fx_design")"$'\n'"$(fx_fold 3 "$fx_bench")"$'\n'"$(fx_fold 4 "$fx_strings")"$'\n'"$(fx_fold 5 "$fx_design")"
 fx_diff "$fx_replay" "$fx_folds" 'Fixers: A = 1.1, 1.2, Fold 1.1, Fold 1.2, Fold 1.3, Fold 1.4, Fold 1.5.'
-refuse 'the replay of the track-gate fixer: one group of seven fix items' 'review-diff-1.md: Fixers group A (1.1, 1.2, Fold 1.1, Fold 1.2, Fold 1.3, Fold 1.4, Fold 1.5) runs 119 min (1.1 1736 s, 1.2 1078 s, Fold 1.1 1078 s, Fold 1.2 1078 s, Fold 1.3 1078 s, Fold 1.4 0 s, Fold 1.5 1078 s)'
-fx_diff "$fx_replay" "$fx_folds" 'Fixers: A = 1.1; B = 1.2; C = Fold 1.1; D = Fold 1.2; E = Fold 1.3, Fold 1.4; F = Fold 1.5.'
+refuse 'the replay of the track-gate fixer: one group of seven fix items' 'review-diff-1.md: Fixers group A (1.1, 1.2, Fold 1.1, Fold 1.2, Fold 1.3, Fold 1.4, Fold 1.5) runs 137 min (1.1 1736 s, 1.2 1078 s, Fold 1.1 1078 s, Fold 1.2 1078 s, Fold 1.3 1078 s, Fold 1.4 1078 s, Fold 1.5 1078 s)'
+fx_diff "$fx_replay" "$fx_folds" 'Fixers: A = 1.1; B = 1.2; C = Fold 1.1; D = Fold 1.2; E = Fold 1.3; F = Fold 1.4; G = Fold 1.5.'
 pass 'the replay of the track-gate fixer in groups of at most 1800 s'
+# A strings table path starts the reader suites through test-filter.sh, so it counts 2 x S as a Sources or Tests path.
+fx_strings_one="Support/Resources/en.lproj/$fx_loc"
+fx_diff "$(fx_act 1 "$fx_strings_one")" '' 'Fixers: A = 1.1.'
+pass 'a group of one strings table item (2 x 539 = 1078 s)'
+fx_diff "$(fx_act 1 "$fx_strings_one")"$'\n\n'"$(fx_act 2 "$fx_strings_one")" '' 'Fixers: A = 1.1, 1.2.'
+refuse 'a group of two strings table items' "review-diff-1.md: Fixers group A (1.1, 1.2) runs 36 min (1.1 1078 s, 1.2 1078 s), $fover"
 
 # C2: the check of round n stops at the first gate-fix row after the verdict row of round n. The Fixers line
 # of these files is wrong: there is none.

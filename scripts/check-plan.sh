@@ -161,7 +161,8 @@
 #   is refused, with a message that asks for the `<name> = <slice IDs>` form, whatever the seconds; a
 #   line with fewer than two IDs has no group. The cost of a slice (unit_cost) is the red and green runs:
 #   2 x the seconds of each `.test.sh` path of the `$'...'` of its `- Check:` line, plus 2 x S when a path
-#   is under Sources/ or Tests/, plus V when a path is under Sources/DirigibleApp/ (the app build and the
+#   is under Sources/ or Tests/ or is a Support/Resources/<name>.lproj/<table>.strings table (its check
+#   runs the reader suites of check-changed.sh), plus V when a path is under Sources/DirigibleApp/ (the app build and the
 #   verify copy of the on-screen check). The seconds of a test are the "test-hooks: <test> passed in <s> s"
 #   line of the newest (by mtime) logs/hooks-pass.log of a sibling run folder (the folder of the run itself
 #   is none). S is the p90 of the hold seconds of the `make test-filter` lines, and V of the `make app` and
@@ -263,7 +264,7 @@ unit_cost() {
     IFS='|' read -ra plist <<<"$paths"
     ((${#plist[@]})) || plist=("")
     for path in "${plist[@]}"; do
-        if [[ "$path" == Sources/* || "$path" == Tests/* ]]; then src=1; fi
+        if [[ "$path" == Sources/* || "$path" == Tests/* || "$path" == Support/Resources/*.lproj/*.strings ]]; then src=1; fi
         if [[ "$path" == Sources/DirigibleApp/* ]]; then app=1; fi
         [[ "$path" == *.test.sh && "$seen" != *" $path "* ]] || continue
         seen+="$path "

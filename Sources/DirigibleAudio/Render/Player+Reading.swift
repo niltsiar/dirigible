@@ -23,5 +23,7 @@ extension Player {
         var compression: [TrackID: Float]
         /// The de-ess cuts of the heard chunk (decision 0086): `MixReader.deessReductions`.
         var deess: [TrackID: Float]
+        /// The noise gate cuts of the heard chunk (decision 0088): `MixReader.gateReductions`.
+        var gate: [TrackID: Float]
     }
 }

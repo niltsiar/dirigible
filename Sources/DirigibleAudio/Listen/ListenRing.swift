@@ -145,6 +145,12 @@ struct ListenRing: @unchecked Sendable {
         storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.deessMeters)
     }
 
+    /// The largest noise gate cut in dB of each gated track of the mix over the last push (decision
+    /// 0088). The same rules as `reductions`.
+    var gateReductions: [TrackID: Float] {
+        storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.gateMeters)
+    }
+
     /// The 16 split state values of the de-ess of `track`, or none when the track does not play.
     /// For tests, while no push runs.
     func deessSplit(of track: TrackID) -> [Double] {

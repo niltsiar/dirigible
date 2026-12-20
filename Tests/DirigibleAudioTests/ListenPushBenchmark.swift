@@ -211,6 +211,32 @@ struct ListenPushBenchmark {
         }
     }
 
+    /// C8 a of run track-gate (decision 0088): the C8 a case of run live-deess with no noise gate and
+    /// with a noise gate at -20 dBFS and 20 dB on each track, timed in turn in one run for each input,
+    /// with the writes of the three meter words of each entry. A run whose case with no noise gate
+    /// is over the budget is a loaded run and does not count (plan gate 1 item 4 of the run).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func eightGatedStereoTracksFitTheBudget() throws {
+        let (match, voice, warmer) = try Self.fourSlots()
+        let deess = try ListenPushTests.deess(2_000, 40)
+        let cases = [
+            ("", try ListenPushTests.compressor(100)),
+            (", and a noise gate", try ListenPushTests.noiseGate(-20, 20, amount: 100)),
+        ]
+        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
+        let name = "8 matched stereo tracks with 4 EQ slots, a de-ess, and a compressor"
+        for (gate, dynamics) in cases {
+            try Self.measure("C8 a", "\(name)\(gate), steady signal", Self.sines) {
+                Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, $0 % 32 == 0 ? voice : warmer, dynamics, deess)
+            }
+        }
+        for (gate, dynamics) in cases {
+            try Self.measure("C8 a", "\(name)\(gate), zeros after a loud signal", zeros, prime: Self.sines) { _ in
+                Self.matched(0.5, match, voice, dynamics, deess)
+            }
+        }
+    }
+
     /// Times `blocks` pushes of the first 512 frames of `signal`, after 64 untimed pushes of the
     /// first 512 frames of `prime`. Before the push of each 16th block, the ring gets `mix(block)`
     /// with the hook off.

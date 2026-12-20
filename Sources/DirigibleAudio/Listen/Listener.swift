@@ -174,6 +174,10 @@ final class Listener: @unchecked Sendable {
     /// (decision 0086), on any thread. No ring: no value.
     func deessReductions() -> [TrackID: Float] { shared.withLock { $0.ring?.deessReductions ?? [:] } }
 
+    /// The largest noise gate cut in dB of each gated track over the last push of the current ring
+    /// (decision 0088), on any thread. No ring: no value.
+    func gateReductions() -> [TrackID: Float] { shared.withLock { $0.ring?.gateReductions ?? [:] } }
+
     /// A new appearance with a new ring: attach, then the output. At the keep limit, it reports
     /// quiet and tries no more until the next on.
     private func tryStart() {

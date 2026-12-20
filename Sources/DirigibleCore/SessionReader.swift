@@ -103,6 +103,7 @@ extension Session {
                 if let eq = track.eq { try setEQ([track.id: eq]) }
                 if let compressor = track.compressor { try setCompressor([track.id: compressor]) }
                 self.tracks[index].deess = track.deess
+                self.tracks[index].noiseGate = track.noiseGate
             }
             // setMarker replaces a marker with the same ID, so a file with two would lose one.
             var markerIDs: Set<MarkerID> = []
@@ -135,6 +136,7 @@ private struct ParsedTrack {
     let eq: TrackEQ?
     let compressor: TrackCompressor?
     let deess: TrackDeEss
+    let noiseGate: TrackNoiseGate
 
     init(_ node: XMLElement, version: Int, rides: inout RideLists) throws(SessionFileError) {
         id = TrackID(try node.string("id"))
@@ -174,6 +176,10 @@ private struct ParsedTrack {
         guard deesses.count <= 1 else { throw .invalidValue(element: "deess", attribute: "count") }
         deess =
             try deesses.first.map { deess throws(SessionFileError) in try TrackDeEss(deess, version: version) } ?? .off
+        let gates = node.sessionElements("noisegate")
+        guard gates.count <= 1 else { throw .invalidValue(element: "noisegate", attribute: "count") }
+        noiseGate =
+            try gates.first.map { gate throws(SessionFileError) in try TrackNoiseGate(gate, version: version) } ?? .off
         var clips: [Clip] = []
         for clip in node.sessionElements("clip") { clips.append(try Clip(clip, version: version, rides: &rides)) }
         self.clips = clips

@@ -279,7 +279,8 @@ public struct Session: Hashable, Sendable {
     }
 
     /// The `session.xml` version that holds this session (decision 0024 P6): from 12 on, the largest
-    /// version of the present features: `debleedSessionVersion` with a debleed origin (decision 0087
+    /// version of the present features: `noiseGateSessionVersion` with a track noise gate that is not
+    /// `off` (decision 0088 D8), `debleedSessionVersion` with a debleed origin (decision 0087
     /// D7), `deessSessionVersion` with a track de-ess that is not `off` (decision 0086),
     /// `panSessionVersion` with a track pan that is not the center (decision 0085 D7),
     /// `compressorSessionVersion` with a track compressor that is not `off` (decision 0084 D6),
@@ -298,6 +299,7 @@ public struct Session: Hashable, Sendable {
     /// else 1.
     public var fileVersion: Int {
         let features: [Int?] = [
+            tracks.contains { $0.noiseGate != .off } ? noiseGateSessionVersion : nil,
             tracks.contains { $0.deess != .off } ? deessSessionVersion : nil,
             tracks.contains { $0.pan != .center } ? panSessionVersion : nil,
             tracks.contains { $0.compressor != .off } ? compressorSessionVersion : nil,

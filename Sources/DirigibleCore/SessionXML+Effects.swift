@@ -31,6 +31,15 @@ func deessElement(_ deess: TrackDeEss) -> XMLElement? {
     return node
 }
 
+/// `<noisegate threshold range>` in `<track>` (decision 0088 D8), and `bypassed="true"` only on a
+/// bypassed noise gate. Nil for `off`, so a track with no noise gate keeps its old text (0024 P6).
+func noiseGateElement(_ gate: TrackNoiseGate) -> XMLElement? {
+    guard let value = gate.value else { return nil }
+    let node = element("noisegate", ("threshold", String(value.threshold)), ("range", String(value.range)))
+    if gate.isBypassed { add(("bypassed", "true"), to: node) }
+    return node
+}
+
 /// `<compressor amount>` (decision 0084 D6), and `bypassed="true"` only on a bypassed compressor. Nil
 /// for `off`, so a track with no compressor keeps its old text (0024 P6).
 func compressorElement(_ compressor: TrackCompressor) -> XMLElement? {

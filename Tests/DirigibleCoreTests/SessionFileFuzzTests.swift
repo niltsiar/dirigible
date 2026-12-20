@@ -63,6 +63,9 @@ import Testing
         session = SessionDeEssFileTests.with(try SessionDeEssFileTests.deess(6_000, 10), session, tracks: ["t1"])
         session = SessionDeEssFileTests.with(
             try SessionDeEssFileTests.deess(9_000, 40, bypassed: true), session, tracks: ["t2"])
+        session = SessionNoiseGateFileTests.with(try SessionNoiseGateFileTests.gate(-55, 20), session, tracks: ["t1"])
+        session = SessionNoiseGateFileTests.with(
+            try SessionNoiseGateFileTests.gate(-80, 1, bypassed: true), session, tracks: ["t3"])
         try session.setMarker(
             try MarkerFieldTests.chapter(url: "https://example.com/a?b=1&c=<2>", image: MarkerFieldTests.image))
         session.setEpisode(try EpisodeSessionTests.fullEpisode())

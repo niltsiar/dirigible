@@ -142,6 +142,7 @@ extension Session {
             if let match = track.match { node.addChild(matchElement(match)) }
             if track.eq != .flat { node.addChild(eqElement(track.eq)) }
             if let deess = deessElement(track.deess) { node.addChild(deess) }
+            if let gate = noiseGateElement(track.noiseGate) { node.addChild(gate) }
             if let compressor = compressorElement(track.compressor) { node.addChild(compressor) }
             for clip in track.clips { node.addChild(clipElement(clip, ride: rides.lists[clip.id])) }
             trackList.addChild(node)

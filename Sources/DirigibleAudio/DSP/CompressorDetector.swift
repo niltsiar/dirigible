@@ -1,11 +1,11 @@
 import Accelerate
 import Foundation
 
-/// The detector of a track compressor (decision 0084 D2): the gain of each frame from a 10 ms RMS
-/// box in Int64 fixed point, the soft knee, a 10 ms hold, and a release that reaches 0 dB in a
-/// finite count of frames. The gain computer runs on the grid frames only, and the gain between two
-/// grid frames is a straight line. So the gain of a frame is a function of the M + G frames before
-/// it and of the grid phase only.
+/// The detector of a track compressor and noise gate (decisions 0084 D2 and 0088 D2): the gain of
+/// each frame from a 10 ms RMS box in Int64 fixed point, the soft knee, a 10 ms hold, and a release
+/// that reaches 0 dB in a finite count of frames, and the noise gate cut on the same box sums. The
+/// gain computer runs on the grid frames only, and the gain between two grid frames is a straight
+/// line. So the gain of a frame is a function of the M + G frames before it and of the grid phase only.
 /// A run can go on the IO thread: the state is plain data, the owner gives the scratch, and a run
 /// allocates nothing, takes no lock, and calls only vForce, vDSP, and `memmove`.
 struct CompressorDetector {
@@ -28,6 +28,8 @@ struct CompressorDetector {
         /// The gains of the grid frame before the last one and of the last one.
         var previousGain: Float
         var gain: Float
+        /// The noise gate opening o of the last grid frame, in dB: the range when open, 0 when closed.
+        var opening: Float = 0
     }
 
     /// The memory of a detector: the history of the box and of the hold, and the work of one block.
@@ -35,12 +37,15 @@ struct CompressorDetector {
     struct Scratch {
         let boxLimit: Int
         let holdLimit: Int
+        let gateHoldLimit: Int
         /// The powers of the last box frames, then the powers of a block. The record monitor keeps
         /// only the last box frames, as a ring (decision 0084 D5).
         let powers: UnsafeMutablePointer<Int64>
         let sums: UnsafeMutablePointer<Int64>
         /// The reductions of the last hold - 1 grid frames, then the reductions of a block.
         let reductions: UnsafeMutablePointer<Float>
+        /// The noise gate openings of the last gate hold - 1 grid frames, then the openings of a block.
+        let openings: UnsafeMutablePointer<Float>
         let held: UnsafeMutablePointer<Float>
         /// The levels and the gains of the grid frames of a block, after the two grid frames of the state.
         let levels: UnsafeMutablePointer<Float>
@@ -54,10 +59,11 @@ struct CompressorDetector {
         /// The scratch of the parameters of `sampleRate` and of each lower rate.
         static func allocate(sampleRate: Int) -> Scratch {
             let box = sampleRate / 100
-            let hold = (box - 1) / grid + 1
+            let (hold, gateHold) = ((box - 1) / grid + 1, gateHoldCount(sampleRate: sampleRate))
             return Scratch(
-                boxLimit: box, holdLimit: hold, powers: zeros(box + blockLimit, Int64.self),
+                boxLimit: box, holdLimit: hold, gateHoldLimit: gateHold, powers: zeros(box + blockLimit, Int64.self),
                 sums: zeros(blockLimit, Int64.self), reductions: zeros(hold - 1 + gridLimit, Float.self),
+                openings: zeros(gateHold - 1 + gridLimit, Float.self),
                 held: zeros(gridLimit, Float.self), levels: zeros(gridLimit, Float.self),
                 gains: zeros(gridLimit, Float.self), picked: zeros(gridLimit, Int32.self),
                 work: zeros(gridLimit, Float.self), result: zeros(gridLimit, Float.self))
@@ -73,6 +79,7 @@ struct CompressorDetector {
             powers.deallocate()
             sums.deallocate()
             reductions.deallocate()
+            openings.deallocate()
             held.deallocate()
             levels.deallocate()
             gains.deallocate()
@@ -88,47 +95,54 @@ struct CompressorDetector {
 
     init(parameters: Parameters, scratch: Scratch, phase: Int = 0) {
         precondition(
-            parameters.box <= scratch.boxLimit && parameters.holdCount <= scratch.holdLimit,
-            "The scratch holds the box and the hold of the parameters")
+            parameters.box <= scratch.boxLimit && parameters.holdCount <= scratch.holdLimit
+                && (parameters.noiseGate?.holdCount ?? 0) <= scratch.gateHoldLimit,
+            "The scratch holds the box and the holds of the parameters")
         self.parameters = parameters
         self.scratch = scratch
         state = State(phase: 0, previousGain: parameters.unity, gain: parameters.unity)
         reset(phase: phase)
     }
 
-    /// The zero state: no power in the box, no reduction in the hold, and e = 0. `phase` is the
-    /// offset of the next frame after its grid frame.
+    /// The zero state: no power in the box, no reduction in the hold, e = 0, no opening in the
+    /// noise gate hold, and o = 0. `phase` is the offset of the next frame after its grid frame.
     mutating func reset(phase: Int) {
         precondition((0..<Self.grid).contains(phase), "A grid phase is from 0 to G - 1")
         state = Self.start(parameters, scratch, phase: phase)
     }
 
-    /// Sets the box and the hold history of `s` to zero, and gives the zero state.
+    /// Sets the box and the hold history of each part of `s` to zero, and gives the zero state.
     static func start(_ p: Parameters, _ s: Scratch, phase: Int = 0) -> State {
         s.powers.update(repeating: 0, count: p.box)
-        s.reductions.update(repeating: 0, count: p.holdCount - 1)
-        return State(phase: phase, previousGain: p.unity, gain: p.unity)
+        if p.compressor != nil { s.reductions.update(repeating: 0, count: p.holdCount - 1) }
+        if let gate = p.noiseGate { s.openings.update(repeating: 0, count: gate.holdCount - 1) }
+        return State(phase: phase, previousGain: p.unity, gain: p.unity, opening: 0)
     }
 
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each
     /// frame; with none (the frames before a piece), only carries the state. Returns the largest e
-    /// in dB of the grid frames of the run (decision 0084 D8).
+    /// and the largest noise gate cut e_g in dB of the grid frames of the run (decision 0084 D8).
     @discardableResult
     mutating func run(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
-    ) -> Float {
-        var (done, largest): (Int, Float) = (0, 0)
+    ) -> Largest {
+        var (done, largest) = (0, Largest(compression: 0, gate: 0))
         while done < count {
             let frames = min(Self.blockLimit, count - done)
-            largest = max(largest, block(left + done, right + done, count: frames, gains: gains.map { $0 + done }))
+            let block = block(left + done, right + done, count: frames, gains: gains.map { $0 + done })
+            largest = Largest(
+                compression: max(largest.compression, block.compression), gate: max(largest.gate, block.gate))
             done += frames
         }
         return largest
     }
 
+    /// The largest compressor reduction e and the largest noise gate cut e_g, in dB.
+    typealias Largest = (compression: Float, gate: Float)
+
     private mutating func block(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
-    ) -> Float {
+    ) -> Largest {
         let (p, s, grid) = (parameters, scratch, Self.grid)
         let fresh = s.powers + p.box
         DeEssDetector.powers(left, right, into: fresh, count: count)
@@ -163,12 +177,35 @@ struct CompressorDetector {
     }
 
     /// The gain computer on `frames` grid frames whose box sums are `sums[0]`, `sums[stride]`, and
-    /// on: the reduction, the hold, and the release of each, into `state.level`, and the gain of
-    /// each into `s.gains` from index 2, after the two gains of `state`. With `all` false, only the
-    /// last two gains, for the next block. Returns the largest e of the `frames` grid frames, 0 for none.
+    /// on: the reduction, the hold, and the release of each, into `state.level`, the noise gate cut
+    /// of each, and the gain of each into `s.gains` from index 2, after the two gains of `state`.
+    /// With `all` false, only the last two gains, for the next block. Returns the largest e and the
+    /// largest e_g of the `frames` grid frames, 0 for none.
     static func step(
         _ sums: UnsafePointer<Int64>, stride: Int, frames: Int, all: Bool, _ p: Parameters, _ s: Scratch,
         _ state: inout State
+    ) -> Largest {
+        var largest = Largest(compression: 0, gate: 0)
+        if let c = p.compressor {
+            largest.compression = compress(sums, stride: stride, frames: frames, c, p, s, &state)
+        } else {
+            s.levels.update(repeating: 0, count: frames)
+        }
+        if let gate = p.noiseGate {
+            largest.gate = gateStep(sums, stride: stride, frames: frames, gate, p, s, &state)
+        }
+        s.gains[0] = state.previousGain
+        s.gains[1] = state.gain
+        gridGains(from: all ? 0 : max(0, frames - 2), to: frames, p, s)
+        (state.previousGain, state.gain) = (s.gains[frames], s.gains[frames + 1])
+        return largest
+    }
+
+    /// The compressor part of `step`: the reduction e of each grid frame into `s.levels`. Returns
+    /// the largest e.
+    private static func compress(
+        _ sums: UnsafePointer<Int64>, stride: Int, frames: Int, _ c: Parameters.Compressor, _ p: Parameters,
+        _ s: Scratch, _ state: inout State
     ) -> Float {
         let keep = p.holdCount - 1
         let current = s.reductions + keep
@@ -176,7 +213,7 @@ struct CompressorDetector {
         for k in 0..<frames {
             current[k] = 0
             let boxSum = sums[k * stride]
-            guard boxSum >= p.kneeSum else { continue }
+            guard boxSum >= c.kneeSum else { continue }
             s.picked[logged] = Int32(k)
             s.work[logged] = Float(Double(boxSum) * p.sumScale)
             logged += 1
@@ -184,7 +221,7 @@ struct CompressorDetector {
         if logged > 0 {
             var length = Int32(logged)
             vvlog10f(s.result, s.work, &length)
-            for m in 0..<logged { current[Int(s.picked[m])] = reduction(10 * s.result[m] - p.threshold, p) }
+            for m in 0..<logged { current[Int(s.picked[m])] = reduction(10 * s.result[m] - c.threshold, c) }
         }
         if frames > 0 {
             vDSP_vswmax(s.reductions, 1, s.held, 1, vDSP_Length(frames), vDSP_Length(p.holdCount))
@@ -192,17 +229,13 @@ struct CompressorDetector {
         }
         var (level, largest) = (state.level, Float(0))
         for k in 0..<frames {
-            let released = level * p.release - p.step
+            let released = level * c.release - c.step
             let held = s.held[k]
             level = held >= released ? held : released
             s.levels[k] = level
             largest = max(largest, level)
         }
         state.level = level
-        s.gains[0] = state.previousGain
-        s.gains[1] = state.gain
-        gridGains(from: all ? 0 : max(0, frames - 2), to: frames, p, s)
-        (state.previousGain, state.gain) = (s.gains[frames], s.gains[frames + 1])
         return largest
     }
 
@@ -214,7 +247,7 @@ struct CompressorDetector {
     }
 
     /// The gains of the grid frames `lower..<upper` of the block into `s.gains` from index 2: the
-    /// makeup gain at e = 0, else `vvexpf` of (makeup - e) ln(10) / 20.
+    /// makeup gain at e + e_g = 0, else `vvexpf` of (makeup - e - e_g) ln(10) / 20.
     private static func gridGains(from lower: Int, to upper: Int, _ p: Parameters, _ s: Scratch) {
         var count = 0
         for k in lower..<upper {
@@ -241,13 +274,13 @@ struct CompressorDetector {
     }
 
     /// The reduction in dB of the soft knee at `over` dB over the threshold, at most the cap.
-    @inline(__always) private static func reduction(_ over: Float, _ p: Parameters) -> Float {
+    @inline(__always) private static func reduction(_ over: Float, _ c: Parameters.Compressor) -> Float {
         var reduction: Float = 0
-        if 2 * over > p.knee {
-            reduction = p.slope * over
-        } else if 2 * over >= -p.knee {
-            let k = over + p.knee / 2
-            reduction = p.slope * k * k / (2 * p.knee)
+        if 2 * over > c.knee {
+            reduction = c.slope * over
+        } else if 2 * over >= -c.knee {
+            let k = over + c.knee / 2
+            reduction = c.slope * k * k / (2 * c.knee)
         }
         return reduction > cap ? cap : reduction
     }

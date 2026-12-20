@@ -91,7 +91,7 @@ extension TrackStage {
         detector.run(left, right, count: lead, gains: nil)
         let largest = detector.run(left + lead, right + lead, count: count, gains: gains)
         vDSP_vmul(gains, 1, post, 1, gains, 1, vDSP_Length(count))
-        return largest
+        return largest.compression
     }
 
     /// Adds the `count` frames of `left` and `right` times their factor and the factor of its side

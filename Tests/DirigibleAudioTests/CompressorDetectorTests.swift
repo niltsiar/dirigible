@@ -45,9 +45,9 @@ struct CompressorDetectorTests {
                 if seek % grid == 0 { seek += 3 }
                 seeks += 1
                 let expected = Array(whole[seek..<(seek + chunk)])
-                differ += mismatches(coldStart(from: seek - memory, seek: seek), expected)
+                differ += Self.mismatches(coldStart(from: seek - memory, seek: seek), expected)
                 if seek >= burstEnd {
-                    nearDiffer += mismatches(coldStart(from: seek - 2 * parameters.box, seek: seek), expected)
+                    nearDiffer += Self.mismatches(coldStart(from: seek - 2 * parameters.box, seek: seek), expected)
                 }
             }
             #expect(differ == 0, "\(rate) Hz: \(differ) of \(seeks * chunk) gains differ after a cold start at M + G")
@@ -69,12 +69,12 @@ struct CompressorDetectorTests {
             let finite = expected.allSatisfy { $0.isFinite }
             #expect(finite, "phase \(phase): the oracle gives finite gains")
             let pushes = Runner(parameters, rate: rate, phase: phase).run(signal, range, pieces: [512, 37, 4_801])
-            #expect(mismatches(pushes, expected) == 0, "phase \(phase): pushes of 512, 37, and 4,801 frames")
+            #expect(Self.mismatches(pushes, expected) == 0, "phase \(phase): pushes of 512, 37, and 4,801 frames")
             var differing: [Int] = []
             let runner = Runner(parameters, rate: rate)
             for size in 1...CompressorDetector.blockLimit {
                 runner.detector.reset(phase: phase)
-                if mismatches(runner.run(signal, range, pieces: [size]), expected) > 0 { differing.append(size) }
+                if Self.mismatches(runner.run(signal, range, pieces: [size]), expected) > 0 { differing.append(size) }
             }
             let sizes = differing.count
             #expect(sizes == 0, "phase \(phase): block sizes differ, the first: \(differing.prefix(5))")
@@ -131,11 +131,11 @@ struct CompressorDetectorTests {
             let played = gains(value)
             let finite = played.allSatisfy { $0.isFinite }
             #expect(finite, "\(value): finite gains")
-            #expect(mismatches(played, silent) == 0, "\(value) counts as 0")
+            #expect(Self.mismatches(played, silent) == 0, "\(value) counts as 0")
         }
         let nine = gains(9)
-        #expect(mismatches(nine, gains(8)) == 0, "9.0 counts as 8.0")
-        #expect(mismatches(nine, silent) > 0, "9.0 does not count as 0")
+        #expect(Self.mismatches(nine, gains(8)) == 0, "9.0 counts as 8.0")
+        #expect(Self.mismatches(nine, silent) > 0, "9.0 does not count as 0")
     }
 
     /// C2 a: noise bursts from -40 to -3 dBFS RMS with gaps of 20 to 300 ms over 3 s, and a
@@ -164,6 +164,15 @@ struct CompressorDetectorTests {
         return (signal, burst.upperBound)
     }
 
+    /// The frames whose gains differ in bits.
+    static func mismatches(_ played: [Float], _ expected: [Float]) -> Int {
+        guard played.count == expected.count else { return max(played.count, expected.count) }
+        let same = played.withUnsafeBytes { a in
+            expected.withUnsafeBytes { b in memcmp(a.baseAddress, b.baseAddress, a.count) == 0 }
+        }
+        return same ? 0 : zip(played, expected).count { $0.bitPattern != $1.bitPattern }
+    }
+
     /// C2 b: 10 ms of noise at -20 dBFS RMS, 20 ms of full-scale noise (the cap), 5 ms of digital
     /// silence, and 65 ms of noise at -25 dBFS RMS with a NaN, a +inf, and a -inf sample.
     private static func shortSignal(rate: Int) -> Stereo {
@@ -184,115 +193,135 @@ struct CompressorDetectorTests {
     }
 }
 
-private struct Stereo {
-    var left: [Float]
-    var right: [Float]
-    var count: Int { left.count }
-}
-
-/// The frames whose gains differ in bits.
-private func mismatches(_ played: [Float], _ expected: [Float]) -> Int {
-    guard played.count == expected.count else { return max(played.count, expected.count) }
-    let same = played.withUnsafeBytes { a in
-        expected.withUnsafeBytes { b in memcmp(a.baseAddress, b.baseAddress, a.count) == 0 }
-    }
-    return same ? 0 : zip(played, expected).count { $0.bitPattern != $1.bitPattern }
-}
-
-/// A detector with its own scratch, over arrays.
-private final class Runner {
-    var detector: CompressorDetector
-    private let scratch: CompressorDetector.Scratch
-
-    init(_ parameters: CompressorDetector.Parameters, rate: Int, phase: Int = 0) {
-        scratch = .allocate(sampleRate: rate)
-        detector = CompressorDetector(parameters: parameters, scratch: scratch, phase: phase)
+extension CompressorDetectorTests {
+    struct Stereo {
+        var left: [Float]
+        var right: [Float]
+        var count: Int { left.count }
     }
 
-    deinit { scratch.deallocate() }
+    /// A detector with its own scratch, over arrays.
+    final class Runner {
+        var detector: CompressorDetector
+        private let scratch: CompressorDetector.Scratch
 
-    /// Runs the frames of `range` in pieces of the sizes of `pieces`, in turn. With `keep`, gives
-    /// the gain of each frame; else gives no gain (the frames before a piece).
-    func run(_ signal: Stereo, _ range: Range<Int>, pieces: [Int] = [.max], keep: Bool = true) -> [Float] {
-        var gains = [Float](repeating: .nan, count: keep ? range.count : 0)
-        signal.left.withUnsafeBufferPointer { left in
-            signal.right.withUnsafeBufferPointer { right in
-                gains.withUnsafeMutableBufferPointer { out in
-                    var (done, index) = (0, 0)
-                    while done < range.count {
-                        let count = min(pieces[index % pieces.count], range.count - done)
-                        let first = range.lowerBound + done
-                        detector.run(
-                            left.baseAddress! + first, right.baseAddress! + first, count: count,
-                            gains: keep ? out.baseAddress! + done : nil)
-                        (done, index) = (done + count, index + 1)
+        init(_ parameters: CompressorDetector.Parameters, rate: Int, phase: Int = 0) {
+            scratch = .allocate(sampleRate: rate)
+            detector = CompressorDetector(parameters: parameters, scratch: scratch, phase: phase)
+        }
+
+        deinit { scratch.deallocate() }
+
+        /// The largest e and e_g of the last `run`.
+        private(set) var largest: CompressorDetector.Largest = (0, 0)
+
+        /// Runs the frames of `range` in pieces of the sizes of `pieces`, in turn. With `keep`, gives
+        /// the gain of each frame; else gives no gain (the frames before a piece).
+        func run(_ signal: Stereo, _ range: Range<Int>, pieces: [Int] = [.max], keep: Bool = true) -> [Float] {
+            var gains = [Float](repeating: .nan, count: keep ? range.count : 0)
+            largest = (0, 0)
+            signal.left.withUnsafeBufferPointer { left in
+                signal.right.withUnsafeBufferPointer { right in
+                    gains.withUnsafeMutableBufferPointer { out in
+                        var (done, index) = (0, 0)
+                        while done < range.count {
+                            let count = min(pieces[index % pieces.count], range.count - done)
+                            let first = range.lowerBound + done
+                            let piece = detector.run(
+                                left.baseAddress! + first, right.baseAddress! + first, count: count,
+                                gains: keep ? out.baseAddress! + done : nil)
+                            largest = (max(largest.compression, piece.compression), max(largest.gate, piece.gate))
+                            (done, index) = (done + count, index + 1)
+                        }
                     }
                 }
             }
+            return gains
         }
-        return gains
-    }
-}
-
-/// The scalar grid form of record 0084 D2, one frame at a time, with vForce calls of count 1: the
-/// oracle of the block form.
-private struct ScalarGrid {
-    let parameters: CompressorDetector.Parameters
-    var powers: [Int64]
-    var reductions: [Float]
-    var (sum, slot, held, phase): (Int64, Int, Int, Int)
-    var level: Float = 0
-    var (previousGain, gain): (Float, Float)
-
-    init(_ parameters: CompressorDetector.Parameters, phase: Int) {
-        self.parameters = parameters
-        powers = [Int64](repeating: 0, count: parameters.box)
-        reductions = [Float](repeating: 0, count: parameters.holdCount)
-        (sum, slot, held, self.phase) = (0, 0, 0, phase)
-        (previousGain, gain) = (parameters.unity, parameters.unity)
     }
 
-    mutating func next(_ left: Float, _ right: Float) -> Float {
-        let p = parameters
-        func clamped(_ sample: Float) -> Double { Double(sample.isFinite ? min(abs(sample), 8) : 0) }
-        let (l, r) = (clamped(left), clamped(right))
-        let power = Int64((l * l + r * r) * 0.5 * 1_099_511_627_776.0)
-        sum += power - powers[slot]
-        powers[slot] = power
-        slot = (slot + 1) % p.box
-        if phase == 0 {
-            var reduction: Float = 0
-            if sum >= p.kneeSum {
-                var mean = Float(Double(sum) * p.sumScale)
-                var logged: Float = 0
-                var one: Int32 = 1
+    /// The scalar grid form of records 0084 D2 and 0088 D2, one frame at a time, with vForce calls
+    /// of count 1: the oracle of the block form.
+    struct ScalarGrid {
+        let parameters: CompressorDetector.Parameters
+        var powers: [Int64]
+        var reductions: [Float]
+        var openings: [Float]
+        var (sum, slot, held, gateSlot, phase): (Int64, Int, Int, Int, Int)
+        var (level, opening): (Float, Float) = (0, 0)
+        var (previousGain, gain): (Float, Float)
+
+        init(_ parameters: CompressorDetector.Parameters, phase: Int) {
+            self.parameters = parameters
+            powers = [Int64](repeating: 0, count: parameters.box)
+            reductions = [Float](repeating: 0, count: parameters.holdCount)
+            openings = [Float](repeating: 0, count: parameters.noiseGate?.holdCount ?? 1)
+            (sum, slot, held, gateSlot, self.phase) = (0, 0, 0, 0, phase)
+            (previousGain, gain) = (parameters.unity, parameters.unity)
+        }
+
+        mutating func next(_ left: Float, _ right: Float) -> Float {
+            let p = parameters
+            func clamped(_ sample: Float) -> Double { Double(sample.isFinite ? min(abs(sample), 8) : 0) }
+            func log10(_ sum: Int64) -> Float {
+                var (mean, logged, one) = (Float(Double(sum) * p.sumScale), Float(0), Int32(1))
                 vvlog10f(&logged, &mean, &one)
-                let over = 10 * logged - p.threshold
-                if 2 * over > p.knee {
-                    reduction = p.slope * over
-                } else if 2 * over >= -p.knee {
-                    let k = over + p.knee / 2
-                    reduction = p.slope * k * k / (2 * p.knee)
+                return logged
+            }
+            let (l, r) = (clamped(left), clamped(right))
+            let power = Int64((l * l + r * r) * 0.5 * 1_099_511_627_776.0)
+            sum += power - powers[slot]
+            powers[slot] = power
+            slot = (slot + 1) % p.box
+            if phase == 0 {
+                if let c = p.compressor {
+                    var reduction: Float = 0
+                    if sum >= c.kneeSum {
+                        let over = 10 * log10(sum) - c.threshold
+                        if 2 * over > c.knee {
+                            reduction = c.slope * over
+                        } else if 2 * over >= -c.knee {
+                            let k = over + c.knee / 2
+                            reduction = c.slope * k * k / (2 * c.knee)
+                        }
+                        reduction = min(reduction, 20)
+                    }
+                    reductions[held] = reduction
+                    held = (held + 1) % p.holdCount
+                    let hold = reductions.max() ?? 0
+                    let released = level * c.release - c.step
+                    level = hold >= released ? hold : released
                 }
-                reduction = min(reduction, 20)
+                var cut: Float = 0
+                if let g = p.noiseGate {
+                    var open: Float = 0
+                    if sum >= g.thresholdSum {
+                        open = g.range
+                    } else if sum >= g.floorSum {
+                        open =
+                            g.range - max(0, min(g.range, (g.threshold - 10 * log10(sum)) * NoiseGateParameters.slope))
+                    }
+                    openings[gateSlot] = open
+                    gateSlot = (gateSlot + 1) % g.holdCount
+                    let hold = openings.max() ?? 0
+                    let released = opening * g.release - g.step
+                    opening = min(hold >= released ? hold : released, g.range)
+                    cut = g.range - opening
+                }
+                previousGain = gain
+                let total = level + cut
+                if total == 0 {
+                    gain = p.unity
+                } else {
+                    var exponent = (p.makeup - total) * p.exponentScale
+                    var one: Int32 = 1
+                    vvexpf(&gain, &exponent, &one)
+                }
             }
-            reductions[held] = reduction
-            held = (held + 1) % p.holdCount
-            let hold = reductions.max() ?? 0
-            let released = level * p.release - p.step
-            level = hold >= released ? hold : released
-            previousGain = gain
-            if level == 0 {
-                gain = p.unity
-            } else {
-                var exponent = (p.makeup - level) * p.exponentScale
-                var one: Int32 = 1
-                vvexpf(&gain, &exponent, &one)
-            }
+            let grid = Float(CompressorDetector.grid)
+            let out = previousGain * ((grid - 1 - Float(phase)) / grid) + gain * ((Float(phase) + 1) / grid)
+            phase = (phase + 1) % CompressorDetector.grid
+            return out
         }
-        let grid = Float(CompressorDetector.grid)
-        let out = previousGain * ((grid - 1 - Float(phase)) / grid) + gain * ((Float(phase) + 1) / grid)
-        phase = (phase + 1) % CompressorDetector.grid
-        return out
     }
 }

@@ -94,7 +94,7 @@ Run no push check at the gate. Phase 7 runs the one push check, after the last g
 
 When a slice or a gate fix adds or changes an `evals.md` key or a `holdout-keys.md` key, the lead runs `scripts/eval/run.sh` for its IDs and at least one other ID in one call (a mixed packet), before the next row that enters phase 5, 6, or 7: `log-decision.sh` refuses that row until the key has a grade. The lead runs each `scripts/eval/run.sh` call in the background, with a Bash `timeout` of 7200000, because it takes no build lock. A run agent returns to the lead.
 
-- Fix each "Act on" item and each flake in its own commit, by the groups of the `Fixers:` line of the verdict, one gate-fix agent for each group (`docs/workflow/model-routing.md`; `references/lead-judgment.md` of interrogate, and `scripts/check-plan.sh`, size the groups): a behavior fix with its regression test, a rule fix with the Phase 2 grep. Check a visible fix as in Phase 4 step 5.
+- Fix each "Act on" item and each flake in its own commit, by the groups of the `Fixers:` line of the verdict, one gate-fix agent for each group (`docs/workflow/model-routing.md`; `.claude/skills/interrogate/references/lead-judgment.md`, and `scripts/check-plan.sh`, size the groups): a behavior fix with its regression test, a rule fix with the Phase 2 grep. Check a visible fix as in Phase 4 step 5.
 - Add each skipped "Consider" item with status later (`scripts/wiki.py add later --from <file>`), with the reason.
 - When a user decision reverts a fix, write its symptom in the manual checks and in `pr.md`.
 

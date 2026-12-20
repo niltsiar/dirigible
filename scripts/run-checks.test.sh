@@ -70,13 +70,13 @@ exit $red
 EOF
 chmod +x "$w/scripts/"*.sh
 # The fake make prints the names of $FAKE_FOOTPRINT, one per line, for the goal footprint-tests,
-# and logs nothing. Else it logs its arguments. For the goal static (the pre-pass of the static
+# exits with $FAKE_FOOTPRINT_CODE (0 if unset), and logs nothing. Else it logs its arguments. For the goal static (the pre-pass of the static
 # gates) it exits 0. Else it prints the lines of $tmp/lines in order: a line that starts with 2:
 # goes to stderr, else to stdout. It exits with $tmp/code. The stub Makefile gives the static gates.
 printf 'STATIC_GATES := lint check-sizes\n' > "$w/Makefile"
 cat > "$tmp/bin/make" <<'EOF'
 #!/bin/bash
-[[ " $* " != *" footprint-tests "* ]] || { printf '%s\n' ${FAKE_FOOTPRINT:-}; exit 0; }
+[[ " $* " != *" footprint-tests "* ]] || { printf '%s\n' ${FAKE_FOOTPRINT:-}; exit "${FAKE_FOOTPRINT_CODE:-0}"; }
 echo "make $*" >> "$FAKE_LOG"
 [[ " $* " == *" static "* ]] && exit 0
 echo "push-check=${DIRIGIBLE_PUSH_CHECK:-unset}" >> "$FAKE_LOG.env"
@@ -226,6 +226,10 @@ FAKE_FOOTPRINT="aFootprintBench bFootprintBench" run 1 2 "$(slow_lines aFootprin
 FAKE_FOOTPRINT=aFootprintBench run 1 2 "$(slow_lines aHeavyTest bHeavyTest)" check test-slow-push
 [[ $code -eq 0 && "$(filters)" == "$rerun_slow aHeavyTest bHeavyTest" ]] ||
   fail "no footprint name: exit $code, reruns [$(filters)]: $out"
+# A list that does not print stops the rerun: with no list, a footprint name could share a process.
+FAKE_FOOTPRINT_CODE=2 run 1 2 "$(slow_lines aHeavyTest aFootprintBench)" check test-slow-push
+[[ $code -eq 1 && -z "$(filters)" && "$out" == *'no rerun: the list of footprint tests did not print'* ]] ||
+  fail "a footprint list that does not print: exit $code, reruns [$(filters)]: $out"
 
 # Each rerun call gets WAIT_LIMIT=1500 on its command line, also when the caller exports another
 # WAIT_LIMIT or DIRIGIBLE_WAIT_LIMIT.

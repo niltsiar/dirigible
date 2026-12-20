@@ -25,6 +25,7 @@ struct LocalizationCopyTests {
 private let sameAsEnglish: [String: Set<String>] = [
     "de": [
         "track.eq.title", "track.eq.q", "track.eq.preset.warm",
+        "track.fx.gate.title", "track.fx.gate.threshold.value",
         "track.balance.label", "track.pan.short.left", "track.pan.short.right",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -54,6 +55,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "es": [
         "track.eq.title", "track.eq.q",
+        "track.fx.gate.threshold.value",
         "track.balance.label", "track.pan.short.center",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.summary.mono",
         "sheet.sync.row", "sync.duration.minutes", "sync.duration.seconds",
@@ -76,6 +78,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "fr": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.dial",
+        "track.fx.gate.threshold.value",
         "track.balance.label", "track.pan.short.center",
         "panel.export.rate.session", "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
@@ -103,6 +106,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "it": [
         "track.eq.title", "track.eq.q",
+        "track.fx.gate.title", "track.fx.gate.threshold.value",
         "track.pan.label", "track.pan.short.center",
         "sheet.unused.total.one",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
@@ -129,6 +133,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "nl": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title", "track.eq.preset.warm",
+        "track.fx.gate.title", "track.fx.gate.threshold.value",
         "track.pan.label", "track.pan.short.left", "track.pan.short.right",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono", "export.presets.summary.stereo",
@@ -160,6 +165,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "pt": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title",
+        "track.fx.gate.title", "track.fx.gate.threshold.value",
         "track.pan.label", "track.pan.short.center",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",
@@ -183,6 +189,7 @@ private let sameAsEnglish: [String: Set<String>] = [
     ],
     "pt-PT": [
         "track.eq.title", "track.eq.q", "track.fx.compressor.title",
+        "track.fx.gate.title", "track.fx.gate.threshold.value",
         "track.pan.label", "track.pan.short.center",
         "export.presets.podcast", "export.presets.summary.lufs", "export.presets.master",
         "export.presets.summary.mono",

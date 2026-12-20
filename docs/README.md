@@ -115,6 +115,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0085](decisions/0085-track-pan.md) | Track pan: a constant-power pan for a mono track, a balance for a stereo track, after the track stage | accepted | product |
 | [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | accepted | product |
 | [0087](decisions/0087-bleed-removal.md) | Bleed reduction: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | accepted | product |
+| [0088](decisions/0088-track-gate.md) | Track noise gate: a downward expander in the compressor detector, one gain with the compressor, in the track stage and the record monitor | proposed | product |
 
 ## Research
 
@@ -177,6 +178,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [How editors let the user change processed clips later](research/render-link.md)
 - [reference behavior of Reduce Rumble (F98), Repair Clipped Peaks (F99), and Soften Harsh S (F100)](research/repair-set.md)
 - [Track compressor: how one-dial and simple voice compressors are shaped (F36 landing 2)](research/track-compressor.md)
+- [Track noise gate and downward expander in reference apps (F104)](research/track-gate.md)
 - [Track EQ: reference EQ bands, ranges, presets, and the RBJ formulas (F36)](research/track-eq.md)
 - [Track pan: vendor facts for the pan law and the stereo-source rule (F150)](research/track-pan.md)
 - [Track volume fader in the track header (F94)](research/track-fader.md)

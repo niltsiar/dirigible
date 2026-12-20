@@ -1,6 +1,6 @@
 SWIFT_SOURCES := Package.swift Sources Tests
 
-.PHONY: setup build app icon-preview test test-filter test-asan test-tsan test-slow test-slow-push check-slow-gates check-warnings check-sizes bench test-app dmg test-dmg test-hooks check-docs run lint format static check check-fast check-changed clean
+.PHONY: setup build app icon-preview test test-filter test-asan test-tsan test-slow test-slow-push footprint-tests check-slow-gates check-warnings check-sizes bench test-app dmg test-dmg test-hooks check-docs run lint format static check check-fast check-changed clean
 
 setup:
 	git config --local core.hooksPath .githooks
@@ -67,8 +67,15 @@ FOOTPRINT_FILES = $(notdir $(shell grep -rlF 'peakFootprint()' Tests))
 quoted = $(if $(1),'$(1)')
 # The slow tests of all FOOTPRINT_FILES. With no file, grep would read all of Tests/ and skip every test.
 footprint_tests = $(if $(FOOTPRINT_FILES),$(call slow_tests,$(foreach f,$(FOOTPRINT_FILES),--include='$(f)') $(1)))
+# The names of footprint_tests, one per line. scripts/run-checks.sh reruns each red name of the list
+# in its own process.
+footprint-tests:
+	@echo '$(footprint_tests)' | tr '|' '\n' | awk NF
+
 # $(1): the grep options of slow_tests. The recipe runs all processes, then exits with the first
-# nonzero status, or with 75 or 124 when a call gave it: scripts/run-checks.sh reads those two.
+# nonzero status, or with 75 or 124 when a call gave it. A direct call outside the lock reads those
+# two: run the same command again. The push check holds the lock and sets no wait limit, so
+# scripts/run-checks.sh gets neither from these recipes.
 slow_run = code=0; \
 	DIRIGIBLE_SLOW_TESTS=1 scripts/swift-test.sh --no-parallel --skip AppBundleTests \
 		$(if $(call footprint_tests,$(1)),--skip $(call quoted,$(call footprint_tests,$(1)))) \

@@ -211,7 +211,7 @@ extension CompressorDetectorTests {
     /// C2 a: 3 s of speech-like bursts of a 200 Hz tone at -30 dBFS, 50 to 400 ms long, with pauses
     /// of noise at -70 dBFS, 20 to 600 ms long, and a full-scale burst of 200 ms from 1.5 s, which
     /// ends at `burstEnd`, before a pause of 300 ms.
-    private static func speech(rate: Int) -> (signal: Stereo, burstEnd: Int) {
+    static func speech(rate: Int) -> (signal: Stereo, burstEnd: Int) {
         var random = SeededGenerator(seed: UInt64(rate) + 88)
         let count = 3 * rate
         let amplitude = Float(2.0.squareRoot() * pow(10, -30.0 / 20))

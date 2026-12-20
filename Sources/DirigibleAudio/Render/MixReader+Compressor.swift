@@ -79,23 +79,23 @@ extension TrackStage {
         return factor
     }
 
-    /// The compressor pass: runs the detector over the `lead` + `count` frames of `left` and `right`
-    /// from a cold start, with no gain in the `lead` frames, and sets `gains` to the gain of each
-    /// piece frame times `post`. Returns the largest e of the piece frames, not of the `lead` frames
-    /// (0084 D8).
+    /// The pass of the compressor and the noise gate: runs the detector over the `lead` + `count`
+    /// frames of `left` and `right` from a cold start, with no gain in the `lead` frames, and sets
+    /// `gains` to the gain of each piece frame times `post`. Returns the largest e and the largest
+    /// e_g of the piece frames, not of the `lead` frames (0084 D8, 0088).
     func compress(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, with parameters: CompressorDetector.Parameters,
         lead: Int, count: Int
-    ) -> Float {
+    ) -> CompressorDetector.Largest {
         var detector = CompressorDetector(parameters: parameters, scratch: detectorScratch)
         detector.run(left, right, count: lead, gains: nil)
         let largest = detector.run(left + lead, right + lead, count: count, gains: gains)
         vDSP_vmul(gains, 1, post, 1, gains, 1, vDSP_Length(count))
-        return largest.compression
+        return largest
     }
 
     /// Adds the `count` frames of `left` and `right` times their factor and the factor of its side
-    /// of `pan` to `out[0]` and `out[1]` from `target`. The factor is `gains` (the compressor gain
+    /// of `pan` to `out[0]` and `out[1]` from `target`. The factor is `gains` (the detector gain
     /// times `post`) when `compressed`, else `post`.
     func addPost(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, compressed: Bool, count: Int,

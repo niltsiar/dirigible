@@ -3,12 +3,12 @@ import Foundation
 
 /// The playback state of a studio (decision 0016). `Studio` stores one value of it.
 struct PlayState {
-    /// A stop and a play start clear `compression` and `deess`, so a play shows no value of the play
-    /// before it.
+    /// A stop and a play start clear `compression`, `deess`, and `gate`, so a play shows no value of
+    /// the play before it.
     var playback: Playback = .stopped {
         didSet {
             guard (playback == .stopped) != (oldValue == .stopped) else { return }
-            (compression, deess) = ([:], [:])
+            (compression, deess, gate) = ([:], [:], [:])
         }
     }
     /// At open: the session end, so Record in a reopened session appends. Not saved.
@@ -54,6 +54,8 @@ struct PlayState {
     var compression: [TrackID: Float] = [:]
     /// The de-ess cuts of the last Player reading (decision 0086).
     var deess: [TrackID: Float] = [:]
+    /// The noise gate cuts of the last Player reading (decision 0088).
+    var gate: [TrackID: Float] = [:]
     /// Made at the first play from `environment.playerOutput`.
     var player: Player?
     /// Reads the Player every 33 ms while `playback` is `.playing`.
@@ -93,6 +95,9 @@ extension Studio {
         guard play.playback == .stopped else { return play.deess }
         return listeners.values.reduce(into: [:]) { $0.merge($1.listener.deessReductions()) { max($0, $1) } }
     }
+    /// The largest noise gate cut in dB of each gated track in the play (decision 0088): the Player
+    /// value in play, else none. A track with no value has no noise gate that plays.
+    public var gateReductions: [TrackID: Float] { play.playback == .stopped ? [:] : play.gate }
     /// The system has the speed unit; else the speed stays 1 (decision 0052). One lookup for each
     /// environment, with no instance, so the main actor loads no audio unit.
     public var canChangeSpeed: Bool {

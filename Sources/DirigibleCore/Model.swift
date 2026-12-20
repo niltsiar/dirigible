@@ -364,6 +364,8 @@ public struct Track: Identifiable, Hashable, Sendable {
     public internal(set) var deess = TrackDeEss.off
     /// The compressor after the EQ (decision 0084 D1).
     public internal(set) var compressor = TrackCompressor.off
+    /// The noise gate, one gain with the compressor (decision 0088).
+    public internal(set) var noiseGate = TrackNoiseGate.off
 
     /// The raw value is the word of `session.xml`, the CLI, and the tools.
     public enum Role: String, CaseIterable, Sendable {

@@ -14,19 +14,20 @@ final class TrackStage {
         let match: MatchFilter.Kernel?
         let eq: MatchFilter.Kernel?
         let deess: DeEssDetector.Parameters?
-        let compressor: CompressorDetector.Parameters?
+        /// The detector of the compressor part, nil with no compressor.
+        let dynamics: CompressorDetector.Parameters?
 
         init?(
             match: MatchFilter.Kernel?, eq: MatchFilter.Kernel?, deess: DeEssDetector.Parameters?,
-            compressor: CompressorDetector.Parameters?
+            dynamics: CompressorDetector.Parameters?
         ) {
-            guard match != nil || eq != nil || deess != nil || compressor != nil else { return nil }
-            (self.match, self.eq, self.deess, self.compressor) = (match, eq, deess, compressor)
+            guard match != nil || eq != nil || deess != nil || dynamics != nil else { return nil }
+            (self.match, self.eq, self.deess, self.dynamics) = (match, eq, deess, dynamics)
         }
 
         /// The clip gain and the fade factor go into the stage, and the other gains and the pan
         /// multiply its output (0084 D3, 0086): a chain with a detector.
-        var postOrder: Bool { deess != nil || compressor != nil }
+        var postOrder: Bool { deess != nil || dynamics != nil }
     }
 
     let filter: MatchFilter
@@ -128,7 +129,7 @@ final class TrackStage {
             let eq =
                 track.eq.plays
                 ? cached(track.eq, in: &eqDesigns[track.id, default: []]) { eqKernel(track.eq) } : nil
-            let compressor = track.compressor.playedAmount.map {
+            let dynamics = track.compressor.playedAmount.map {
                 CompressorDetector.Parameters(curve: $0.curve, sampleRate: filter.sampleRate)
             }
             let deess = track.deess.played.flatMap { played in
@@ -140,7 +141,7 @@ final class TrackStage {
                         hertz: played.hertz, decibels: played.decibels, sampleRate: filter.sampleRate)
                 }
             }
-            chains[track.id] = Chain(match: match, eq: eq, deess: deess, compressor: compressor)
+            chains[track.id] = Chain(match: match, eq: eq, deess: deess, dynamics: dynamics)
         }
     }
 
@@ -174,7 +175,7 @@ final class TrackStage {
         let detectorLeft = detectorInput(left, count: input, through: chain, frames: frames, into: equalizedLeft)
         let detectorRight = detectorInput(right, count: input, through: chain, frames: frames, into: equalizedRight)
         // Both detectors hear the EQ output: the compressor runs before the de-ess writes in place.
-        let compression = chain.compressor.map {
+        let compression = chain.dynamics.map {
             compress(detectorLeft, detectorRight, with: $0, lead: lead, count: count)
         }
         let deess = chain.deess.map { deEss(detectorLeft, detectorRight, with: $0, lead: lead, count: count) }
@@ -328,7 +329,7 @@ extension MixReader {
         let context = chain.match?.lead ?? 0
         let history = (chain.eq?.length ?? 1) - 1
         // With a compressor, M + G; with only a de-ess, M_d.
-        let memory = chain.compressor != nil ? stage.memory : chain.deess != nil ? stage.deessMemory : nil
+        let memory = chain.dynamics != nil ? stage.memory : chain.deess != nil ? stage.deessMemory : nil
         var (start, largest) = (range.lowerBound.count, (compression: Float(0), deess: Float(0)))
         while start < range.upperBound.count {
             let end = min(start + stage.span, range.upperBound.count)

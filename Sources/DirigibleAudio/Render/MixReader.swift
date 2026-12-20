@@ -91,7 +91,7 @@ final class MixReader {
         for track in session.heardTracks(in: tracks) {
             if let trackStage, let chain = trackStage.chains[track.id] {
                 let largest = renderStaged(track, through: chain, of: trackStage, range, into: out)
-                if chain.compressor != nil { reductions[track.id] = largest.compression }
+                if chain.dynamics?.compressor != nil { reductions[track.id] = largest.compression }
                 if chain.deess != nil { deessReductions[track.id] = largest.deess }
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])

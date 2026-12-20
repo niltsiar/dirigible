@@ -878,6 +878,7 @@ Each track has a one-dial compressor. It is off on a new track. The compressor p
 - During a take the Compressor section is off, the meter included. Stop the take to change the compressor.
 - The waveform shows the audio before the compressor. The duck, the silence scan, and the loudness of an export hear the compressor, and Auto Level does not.
 - In Terminal, `dirigible track compressor <package> <track>... --amount 50` gives each track the compressor at amount 50. `--amount` takes `off` or a whole number from 1 to 100, and `--amount off` removes the compressor. `--bypass` plays the tracks with no compressor and keeps the amount, and `--no-bypass` plays the compressor again. A bypass on a track with no compressor keeps it off. An option that is not given keeps its value. One line for each track: `t1: compressor 50`, with `, bypassed` after it for a bypassed compressor, or `t1: compressor off`. `dirigible info` shows the same text on a `compressor` line under the track, and `dirigible info --json` gives `compressor`. No option, or an amount that is not `off` or 1 to 100, exits 64. An unknown track exits 1 and changes nothing. The tool `track_compressor` takes the same values, and a call is one step of **Edit > Undo**.
+- The noise gate of a track lowers the room noise in the pauses between words. In Terminal, `dirigible track gate <package> <track>... --threshold -55` gives each track the noise gate at -55 dBFS. `--threshold` takes `off` or a whole number from -80 to -20, and `--threshold off` removes the noise gate. `--range` takes the largest cut, a whole number from 1 to 20 dB. On a track with no noise gate, `--threshold` turns it on at a range of 20 dB, and `--range` turns it on at -55 dBFS. `--bypass` and `--no-bypass` work as for the compressor. An option that is not given keeps its value. One line for each track: `t1: gate -55 dBFS, range 20 dB`, with `, bypassed` after it for a bypassed noise gate, or `t1: gate off`. `dirigible info` shows the same text on a `gate` line under the track, and `dirigible info --json` gives `noiseGate`. No option, a value out of its range, or `--threshold off` with `--range` exits 64. An unknown track exits 1 and changes nothing. The tool `track_gate` takes the same values, and a call is one step of **Edit > Undo**.
 
 ### Set the volume of a track
 
@@ -1462,10 +1463,10 @@ The sheet guards only the `record` tool. An agent that runs `dirigible record` i
 
 A rule is not a security boundary: a command such as `sh -c '...'` does not match it. To stop a shell agent from recording, do not give the microphone to its terminal app in System Settings > Privacy & Security > Microphone.
 
-The 102 tools, in groups:
+The 103 tools, in groups:
 
 - Session: `session_create`, `session_info`.
-- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_pan`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_deess`, `track_compressor`.
+- Track: `track_add`, `track_add_call`, `track_remove`, `track_rename`, `track_gain`, `track_pan`, `track_route`, `track_layout`, `track_mute`, `track_solo`, `track_role`, `track_follow`, `track_match_voice`, `track_eq`, `track_deess`, `track_gate`, `track_compressor`.
 - Marker: `marker_set`, `marker_remove`.
 - Episode: `episode_set`, `episode_get`. The keys of `episode_get` are the argument names of `episode_set`.
 - Pool: `capture_remove`, `file_remove`, `file_prune`, `file_archive`, `file_unarchive`. `file_prune` gives the lines of `dirigible file prune`. With `dry_run` set to true, it changes nothing. The tool cannot see the clipboard of an app window. `file_archive` and `file_unarchive` give the lines of the commands of the same name, and an edit tool on an archived package converts the files back first.

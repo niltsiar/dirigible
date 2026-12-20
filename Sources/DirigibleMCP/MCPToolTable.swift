@@ -8,8 +8,8 @@ import Foundation
 /// its arguments have the option names of the command.
 extension Tool {
     static let all =
-        sessionTools + trackTools + matchTools + eqTools + deessTools + compressorTools + presetTools + binTools
-        + markerTools + episodeTools + poolTools + clipTools + debleedTools + rideTools
+        sessionTools + trackTools + matchTools + eqTools + deessTools + noiseGateTools + compressorTools + presetTools
+        + binTools + markerTools + episodeTools + poolTools + clipTools + debleedTools + rideTools
         + syncTools
         + timelineEditTools
         + envelopeTools + rippleTools

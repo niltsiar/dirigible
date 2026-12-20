@@ -296,6 +296,8 @@ package enum AgentManual {
 
             \(deessLine)
 
+            \(noiseGateLine)
+
             \(compressorLine)
 
             \(panLine)

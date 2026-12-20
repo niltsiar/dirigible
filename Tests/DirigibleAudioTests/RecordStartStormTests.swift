@@ -254,7 +254,8 @@ extension RecordStartStormTests {
 }
 
 /// The largest physical footprint of the process so far, in bytes (`ri_lifetime_max_phys_footprint`,
-/// the ledger of `TASK_VM_INFO`). 0 when the read fails.
+/// the ledger of `TASK_VM_INFO`). 0 when the read fails. The slow recipes of the `Makefile` run each
+/// file that calls it in its own process.
 func peakFootprint() -> UInt64 {
     var info = rusage_info_v4()
     let status = withUnsafeMutablePointer(to: &info) { pointer in

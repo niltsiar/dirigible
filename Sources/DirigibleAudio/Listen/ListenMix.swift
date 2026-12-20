@@ -120,14 +120,15 @@ struct ListenMix {
         return reductions
     }
 
-    /// The detector scratch of each entry index: its own box ring and reduction history, for the
-    /// box and the hold of `detectorRateLimit`, and the grid work of one chunk, which all entries
-    /// share because the push runs one entry at a time. Each ring is its own allocation, so the
-    /// address sanitizer sees a write past it.
+    /// The detector scratch of each entry index: its own box ring and reduction and opening
+    /// histories, for the box and the holds of `detectorRateLimit`, and the grid work of one chunk,
+    /// which all entries share because the push runs one entry at a time. Each ring is its own
+    /// allocation, so the address sanitizer sees a write past it.
     private static func allocateDetectors() -> UnsafeMutablePointer<CompressorDetector.Scratch> {
         typealias Scratch = CompressorDetector.Scratch
         let box = detectorRateLimit / 100
         let hold = (box - 1) / CompressorDetector.grid + 1
+        let gateHold = CompressorDetector.gateHoldCount(sampleRate: detectorRateLimit)
         let grid = detectorGridLimit
         let (sums, picked) = (Scratch.zeros(grid, Int64.self), Scratch.zeros(grid, Int32.self))
         let (held, levels) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
@@ -137,8 +138,9 @@ struct ListenMix {
         for index in 0..<capacity {
             (detectors + index).initialize(
                 to: Scratch(
-                    boxLimit: box, holdLimit: hold, powers: Scratch.zeros(box, Int64.self), sums: sums,
-                    reductions: Scratch.zeros(hold - 1 + grid, Float.self), held: held, levels: levels, gains: gains,
+                    boxLimit: box, holdLimit: hold, gateHoldLimit: gateHold, powers: Scratch.zeros(box, Int64.self),
+                    sums: sums, reductions: Scratch.zeros(hold - 1 + grid, Float.self),
+                    openings: Scratch.zeros(gateHold - 1 + grid, Float.self), held: held, levels: levels, gains: gains,
                     picked: picked, work: work, result: result))
         }
         return detectors
@@ -201,6 +203,7 @@ struct ListenMix {
         for index in 0..<capacity {
             detectors[index].powers.deallocate()
             detectors[index].reductions.deallocate()
+            detectors[index].openings.deallocate()
         }
         let shared = detectors[0]
         for pointer in [shared.held, shared.levels, shared.gains, shared.work, shared.result] { pointer.deallocate() }

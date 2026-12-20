@@ -337,7 +337,8 @@ extension ListenRing {
         }
         (track.pointee.detector.sum, track.pointee.detector.phase, track.pointee.slot) = (sum, phase, slot)
         let largest = CompressorDetector.step(
-            scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector)
+            scratch.sums, stride: 1, frames: frames, all: true, parameters, scratch, &track.pointee.detector
+        ).compression
         var (index, k) = (0, 0)
         phase = start
         while index < count {

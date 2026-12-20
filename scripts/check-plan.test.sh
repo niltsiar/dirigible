@@ -25,6 +25,10 @@
 # agent-clock.sh is refused: the test files, the Sources/ and DirigibleApp/ hold terms of the holds log, the
 # Locked line, the newest sibling hooks pass log, a test with no time, the group forms of the Agents line, a
 # phase 4 row, and a run that started before cost_cutoff.
+# Check that a code gate round file with a fix item (an Act on item, or a - Fold line under Consider) has a Fixers line
+# whose groups name each fix item once, name no other ID, list a Check path list for each item, and cost no more than
+# an Agents group, and that a gate-fix row after the verdict row of the round, a phase 7 row, and a run that started
+# before fixers_cutoff get no check.
 # Check that a backticked rg grader with a count flag and a "head <value>" text right after it is run, and
 # that a count that misses the head value (head mode: the first phase 7 row and the land) or leaves the span from
 # base to head (span mode: a phase 4 row) is refused; that a grader with no such text, a run that started before
@@ -1603,9 +1607,10 @@ CHECK_PLAN_CRITERIA_ITEMS=all pass 'CRITERIA_ITEMS=all with a row for each ID'
 # (<round>.<item> words) when that is set, and the parts of those lines. The deferred control files stay
 # with CHECK_PLAN_AT_PHASE7=1.
 # fcrun <review-diff-1.md Fix check lines>: a run with two Act on items, and a plan gate Fix check line
-# that defers its control to logs/c1.log after S1.
+# that defers its control to logs/c1.log after S1. The run of fcrun, dgrun, dmrun, and fkrun starts after
+# proof_cutoff and before fixers_cutoff, because their review-diff-1.md has no Fixers line.
 fcrun() {
-  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  good; ROW_AT=2026-12-17T10:00 row 2 'plan written'
   printf '## Act on\n\n%s\n\n## Fix check\n\n%s\n' "${ACT2//Siblings: s./Siblings: s. Criteria: none.}" "$1" > "$run/review-diff-1.md"
   printf '## Act on\n\n%s\n\n## Fix check\n\n- 1.1 OK; %s control: logs/c1.log after S1\n' "$ACT" "$NF" > "$run/review-plan-1.md"
 }
@@ -1623,7 +1628,7 @@ CHECK_PLAN_AT_PHASE7=1 refuse 'PHASE7: the same deferred control' 'logs/c1.log'
 # The covers: part and the line form at the code gate. dgrun <Invariant of item 1> <Fix check lines>: a
 # review-diff-1.md with two Act on items, and no plan gate round file. dgcase <name> <mode>: both modes.
 dgrun() {
-  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  good; ROW_AT=2026-12-17T10:00 row 2 'plan written'
   printf '## Act on\n\n1. (warning, x) A fix.\n   Invariant: %s Siblings: s. Criteria: none.\n2. (warning, x) Another fix.\n   Invariant: i. Siblings: s. Criteria: none.\n\n## Fix check\n\n%s\n' "$1" "$2" > "$run/review-diff-1.md"
 }
 dgcase() { # <verdict: pass|refuse> <name> [<text>]
@@ -1655,7 +1660,7 @@ dgrun 'each rate has a source.' "- 1.1 OK; new failure: none: the writer recover
 dgcase pass 'FIX_CHECK: recovers: is text at the code gate'
 # The revert: part at the code gate. dmrun <Fix check lines> <log text, or - for no file>: item 1 is demonstrated.
 dmrun() {
-  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  good; ROW_AT=2026-12-17T10:00 row 2 'plan written'
   printf '## Act on\n\n1. (warning, x, demonstrated) A fix.\n   Invariant: i. Siblings: s. Criteria: none.\n2. (warning, x) Another fix.\n   Invariant: i. Siblings: s. Criteria: none.\n\n## Fix check\n\n%s\n' "$1" > "$run/review-diff-1.md"
   mkdir -p "$run/logs"; [[ "$2" == - ]] || printf '%s' "$2" > "$run/logs/r.log"
 }
@@ -1685,7 +1690,7 @@ dgcase refuse 'FIX_CHECK: the same real line with revert: exit 0 (mutant M1)' "n
 # Fold keys and Act on keys of plan.md are plan gate keys: the code gate reads review-diff-1.md only. fkrun <review-diff-1.md
 # Act on text>: plan.md has Act on 2 and Fold 1.1; review-plan-1.md has items 1 and 2, the lines 1.1 and 1.2, and Fold 1.1.
 fkrun() {
-  good; ROW_AT="$(date +%FT%R)" row 2 'plan written'
+  good; ROW_AT=2026-12-17T10:00 row 2 'plan written'
   printf '\n## Plan gate changes\n\n- Act on 2: x. Criteria: C2\n- Fold 1.1: y. Criteria: C2\n' >> "$run/plan.md"
   printf '## Act on\n\n%s\n\n## Fix check\n\n- 1.1 OK; %s\n- 1.2 OK; %s control: logs/c2.log exit 1\n- Fold 1.1 OK; %s control: logs/c2.log exit 1\n' "$ACT2" "$NF" "$NF" "$NF" > "$run/review-plan-1.md"
   printf '## Act on\n\n%s\n' "$1" > "$run/review-diff-1.md"
@@ -2151,6 +2156,173 @@ printf '2026-12-03T10:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisi
 pass 'an over-limit group in a run that started on 2026-12-03'
 printf '2026-12-20T00:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisions.tsv"
 pass 'an over-limit group in a run that started before cost_cutoff'
+run="$saved_run"
+
+# C2: a code gate round file with a fix item (a numbered Act on item, or a "- Fold <r>.<k>" line under Consider)
+# has a Fixers line, and each group of it costs no more than an Agents group (unit_cost). A line of the
+# ## Fix check section is no fix item. The rule runs from fixers_cutoff, with no phase 7 row, and stops at the
+# first gate-fix row after the verdict row of the round. The run folder is the one of agents_run: the seconds of
+# the test paths are the arguments of fx_run, and the holds are S 539 s and V 658 s in the replay.
+fover='over 30 min, half the commit hand-off of .claude/hooks/agent-clock.sh: split the group, or hand its red and green runs to the lead with a Locked field'
+fx_chk() { printf "   Check: \`scripts/check-changed.sh --paths <<<\$'%s'\`\n" "$1"; }
+# fx_act <k> <paths joined by \n, or -> [<extra field line>]: Act on item k of round 1. fx_fold <k> ...: Fold 1.k.
+fx_act() {
+  printf '%s. (warning, x) A finding.\n   Fix: x.\n   Invariant: each x holds.\n   Siblings: none, grepped x.\n   Criteria: none.\n' "$1"
+  [[ "$2" == - ]] || fx_chk "$2"
+  [[ -z "${3:-}" ]] || printf '   %s\n' "$3"
+}
+fx_fold() {
+  printf -- '- Fold 1.%s (nit, no behavior change) A fold.\n' "$1"
+  [[ "$2" == - ]] || fx_chk "$2"
+  [[ -z "${3:-}" ]] || printf '  %s\n' "$3"
+}
+# fx_run <seconds of t1> <of t2> <of t3> [<holds log lines>]: the run folder of agents_run, with no group in its Agents line.
+fx_run() { agents_run 'Agents: one.' "$@"; }
+# fx_diff <Act on items> <Consider lines> <Fixers line>: review-diff-1.md, with a Fix check that repeats two IDs.
+fx_diff() {
+  {
+    printf '# Code gate round 1: x\n\n'
+    [[ -z "$3" ]] || printf '%s\n\n' "$3"
+    printf '## Act on\n\n%s\n\n## Consider\n\n%s\n\n## Fix check\n\n- 1.1 holds.\n- Fold 1.1 holds.\n' "${1:-None.}" "${2:-- none}"
+  } > "$run/review-diff-1.md"
+}
+# fx_row <phase> <decision>: a row of decisions.tsv at ROW_AT, else at the start of the run.
+fx_row() { printf '%s\t%s\t%s\twhy\tevidence\tdone\n' "${ROW_AT:-$agents_now}" "$1" "$2" >> "$run/decisions.tsv"; }
+fx_acts() { printf '%s\n\n%s' "$(fx_act 1 "$agents_t1")" "$(fx_act 2 "$agents_t2")"; }
+
+# C2 (a): a fix item and no Fixers line.
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' 'Fixers: A = 1.1.'
+pass 'a Fixers line that names its one Act on item'
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+refuse 'a fix item and no Fixers line' 'review-diff-1.md has a fix item and no Fixers line'
+fx_diff "$(fx_act 1 "$agents_t1")" "$(fx_fold 1 "$agents_t2")" ''
+refuse 'an Act on item, a Fold item, and no Fixers line' 'review-diff-1.md has a fix item and no Fixers line'
+fx_diff '' '' ''
+pass 'a round file with no fix item and no Fixers line'
+fx_diff '' '- A nit that nobody takes.' ''
+pass 'a Consider line that starts no Fold ID is no fix item'
+
+# C2 (b), (c), (d): the IDs of the Fixers line and the fix items of the file.
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1.'
+refuse 'a fix item in no group' 'review-diff-1.md: fix item 1.2 is in no Fixers group'
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1; B = 1.2.'
+pass 'two groups that hold one fix item each'
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2; B = 1.1.'
+refuse 'a fix item in two groups' 'review-diff-1.md: fix item 1.1 is in two Fixers groups (A, B)'
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2, 1.1.'
+pass 'an ID twice in one group'
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2, 1.9.'
+refuse 'an ID that is no fix item' 'review-diff-1.md: the Fixers line names 1.9, which is no fix item'
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2, Fold 1.1.'
+refuse 'a Fold ID that only the Fix check section names' 'review-diff-1.md: the Fixers line names Fold 1.1, which is no fix item'
+fx_diff "$(fx_acts)" "$(fx_fold 1 "$agents_t3")" 'Fixers: A = 1.1, 1.2; B = Fold 1.1.'
+pass 'a Fold item in a group of its own'
+fx_diff "$(fx_acts)" "$(fx_fold 1 "$agents_t3")" 'Fixers: A = 1.1, 1.2.'
+refuse 'a Fold item in no group' 'review-diff-1.md: fix item Fold 1.1 is in no Fixers group'
+fx_diff "$(fx_acts)" '' 'Fixers: 1.1, 1.2.'
+refuse 'a Fixers line with no group name' 'review-diff-1.md: fix item 1.1 is in no Fixers group'
+fx_diff "$(fx_act 1 "$agents_t1")" '' 'Fixers: A = 1.1.'
+pass 'a ## Fix check section that repeats - 1.1 holds. and - Fold 1.1 holds. has no fix item of its own'
+
+# C2 (e): a listed item has a Check line with a $'...' path list.
+fx_diff "$(fx_act 1 -)" '' 'Fixers: A = 1.1.'
+refuse 'an Act on item with no Check line' 'review-diff-1.md: fix item 1.1 has no Check: line with a path list'
+fx_diff "$(fx_act 1 - 'Check: `targets: check-fast`')" '' 'Fixers: A = 1.1.'
+refuse 'an Act on item with a Check line with no path list' 'review-diff-1.md: fix item 1.1 has no Check: line with a path list'
+fx_diff '' "$(fx_fold 1 -)" 'Fixers: A = Fold 1.1.'
+refuse 'a Fold item with no Check line' 'review-diff-1.md: fix item Fold 1.1 has no Check: line with a path list'
+fx_diff "$(fx_act 1 "$agents_t1")" "$(fx_fold 1 "$agents_t2")" 'Fixers: A = 1.1, Fold 1.1.'
+pass 'an Act on item and a Fold item in one group'
+
+# C2 (f): the cost of a group is that of the Agents groups: 2 x the test seconds, 2 x S, and V.
+fx_run 450 450 450
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2.'
+pass 'a Fixers group at exactly half the commit hand-off'
+fx_run 450 451 450
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1, 1.2.'
+refuse 'a Fixers group 2 s over half the commit hand-off' "review-diff-1.md: Fixers group A (1.1, 1.2) runs 31 min (1.1 900 s, 1.2 902 s), $fover"
+fx_diff "$(fx_acts)" '' 'Fixers: A = 1.1; B = 1.2.'
+pass 'the same two items in two groups'
+fx_run 450 450 451
+fx_diff "$(fx_act 1 "$agents_t1")" "$(fx_fold 1 "$agents_t3")" 'Fixers: A = 1.1, Fold 1.1.'
+refuse 'an Act on item and a Fold item over half the commit hand-off' "review-diff-1.md: Fixers group A (1.1, Fold 1.1) runs 31 min (1.1 900 s, Fold 1.1 902 s), $fover"
+fx_run 1 1 1 "$(hold_s 539; hold_v 658)"
+fx_diff "$(fx_act 1 Sources/DirigibleApp/Nothing'.swift')" '' 'Fixers: A = 1.1.'
+pass 'a group of one Sources/DirigibleApp/ item (2 x 539 + 658 = 1736 s)'
+fx_diff "$(fx_act 1 Sources/DirigibleApp/Nothing'.swift')"$'\n\n'"$(fx_act 2 Sources/DirigibleApp/Other'.swift')" '' 'Fixers: A = 1.1, 1.2.'
+refuse 'a group of two Sources/DirigibleApp/ items' "review-diff-1.md: Fixers group A (1.1, 1.2) runs 58 min (1.1 1736 s, 1.2 1736 s), $fover"
+fx_run 3601 3601 1
+fx_diff "$(fx_act 1 "$agents_t1" 'Locked: <run>/1-1-locked.sh (red, green)')" '' 'Fixers: A = 1.1.'
+pass 'an Act on item with a Locked field and a test of 3601 s'
+fx_diff '' "$(fx_fold 1 "$agents_t1" 'Locked: <run>/Fold-1-1-locked.sh (red, green)')" 'Fixers: A = Fold 1.1.'
+pass 'a Fold item with a Locked field and a test of 3601 s'
+fx_diff "$(fx_act 1 "$agents_t1" 'Locked: lead')" '' 'Fixers: A = 1.1.'
+refuse 'a Locked field that names no -locked.sh file keeps the cost' "review-diff-1.md: Fixers group A (1.1) runs 121 min (1.1 7202 s), $fover"
+fx_diff "$(fx_act 1 "$agents_t1" 'Fix: the lead runs 1-1-locked.sh.')" '' 'Fixers: A = 1.1.'
+refuse 'a name of a -locked.sh file in prose keeps the cost' 'review-diff-1.md: Fixers group A (1.1) runs 121 min (1.1 7202 s)'
+fx_diff "$(fx_act 1 "$agents_t1" 'Locked: <run>/1-1-locked.sh (red, green)')"$'\n\n'"$(fx_act 2 "$agents_t2")" '' 'Fixers: A = 1.1, 1.2.'
+refuse 'the Locked field of item 1.1 does not zero item 1.2' 'review-diff-1.md: Fixers group A (1.1, 1.2) runs 121 min (1.1 0 s, 1.2 7202 s)'
+
+# C2 (g): replay of the code gate fixer of run 2026-12-20-track-gate: one group of its two Act on items and five
+# Fold items, each with the paths of its fix commit (45b4858c9, 3a6951985, 7a63b8a77, 2bcdc878c, f4ef12808), and
+# the 7-day holds p90 of the plan time (S 539 s, V 658 s).
+fx_popover='Sources/DirigibleApp/Timeline/TrackFXPopover.swift\nTests/DirigibleTests/TrackFXPopoverTests+Height.swift'
+fx_bench='Tests/DirigibleAudioTests/ListenPushBenchmark.swift'
+fx_range='Sources/DirigibleAudio/DSP/CompressorDetector+Design.swift\nTests/DirigibleAudioTests/CompressorDetectorTests+Gate.swift'
+fx_strings='Support/Resources/de.lproj/Localizable.strings\nSupport/Resources/en.lproj/Localizable.strings\nSupport/Resources/es.lproj/Localizable.strings\nSupport/Resources/fr.lproj/Localizable.strings\nSupport/Resources/it.lproj/Localizable.strings\nSupport/Resources/nl.lproj/Localizable.strings\nSupport/Resources/pt-PT.lproj/Localizable.strings\nSupport/Resources/pt.lproj/Localizable.strings'
+fx_design='Sources/DirigibleAudio/DSP/CompressorDetector+Design.swift\nSources/DirigibleAudio/Listen/ListenDesign.swift\nSources/DirigibleAudio/Listen/Listener.swift\nSources/DirigibleAudio/Render/MixReader+Stage.swift\nTests/DirigibleAudioTests/CompressorDetectorTests+Gate.swift\nTests/DirigibleAudioTests/CompressorDetectorTests.swift\nTests/DirigibleAudioTests/ListenPushTests+NoiseGate.swift\nTests/DirigibleAudioTests/ListenPushTests.swift\nTests/DirigibleAudioTests/ListenRingMixTests+NoiseGate.swift\nTests/DirigibleAudioTests/ListenerTests+Compressor.swift\nTests/DirigibleAudioTests/NoiseGateBenchmark.swift'
+fx_run 1 1 1 "$(hold_s 539; hold_v 658)"
+fx_replay="$(fx_act 1 "$fx_popover")"$'\n\n'"$(fx_act 2 "$fx_bench")"
+fx_folds="$(fx_fold 1 "$fx_range")"$'\n'"$(fx_fold 2 "$fx_design")"$'\n'"$(fx_fold 3 "$fx_bench")"$'\n'"$(fx_fold 4 "$fx_strings")"$'\n'"$(fx_fold 5 "$fx_design")"
+fx_diff "$fx_replay" "$fx_folds" 'Fixers: A = 1.1, 1.2, Fold 1.1, Fold 1.2, Fold 1.3, Fold 1.4, Fold 1.5.'
+refuse 'the replay of the track-gate fixer: one group of seven fix items' 'review-diff-1.md: Fixers group A (1.1, 1.2, Fold 1.1, Fold 1.2, Fold 1.3, Fold 1.4, Fold 1.5) runs 119 min (1.1 1736 s, 1.2 1078 s, Fold 1.1 1078 s, Fold 1.2 1078 s, Fold 1.3 1078 s, Fold 1.4 0 s, Fold 1.5 1078 s)'
+fx_diff "$fx_replay" "$fx_folds" 'Fixers: A = 1.1; B = 1.2; C = Fold 1.1; D = Fold 1.2; E = Fold 1.3, Fold 1.4; F = Fold 1.5.'
+pass 'the replay of the track-gate fixer in groups of at most 1800 s'
+
+# C2: the check of round n stops at the first gate-fix row after the verdict row of round n. The Fixers line
+# of these files is wrong: there is none.
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+fx_row 6 'code gate round 1 verdict: 1 Act on item'
+refuse 'a verdict row and no gate-fix row' 'review-diff-1.md has a fix item and no Fixers line'
+fx_row 6 'gate fix 1.1: x'
+pass 'a bad Fixers line after a gate fix row that follows the verdict row'
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+fx_row 6 'code gate round 1 verdict: 1 Act on item'
+fx_row 6 'code gate 1 fix 1.1: x'
+pass 'a bad Fixers line after a code gate <m> fix row'
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+fx_row 6 'gate fix 1.1: x'
+fx_row 6 'code gate round 1 verdict: 1 Act on item'
+refuse 'a gate fix row before the verdict row' 'review-diff-1.md has a fix item and no Fixers line'
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+fx_row 6 'code gate round 1 verdict: 1 Act on item'
+fx_row 5 'gate fix 1.1: x'
+refuse 'a gate fix row of phase 5 after the verdict row' 'review-diff-1.md has a fix item and no Fixers line'
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+fx_row 6 'code gate round 1 verdict: 1 Act on item'
+fx_row 6 'gate fix item 1: x'
+cp "$run/review-diff-1.md" "$run/review-diff-2.md"
+refuse 'a round 2 file with no gate-fix row after its own verdict row' 'review-diff-2.md has a fix item and no Fixers line'
+fx_row 6 'code gate round 2 verdict: 1 Act on item'
+out="$("$script" "$run" 2>&1)"
+[[ "$out" == *'review-diff-2.md has a fix item'* && "$out" != *'review-diff-1.md has a fix item'* ]] || fail "the gate fix row of round 1 ends the check of round 1 only: $out"
+
+# C2: no check with a phase 7 row, with CHECK_PLAN_AT_PHASE7, or in a run that started before fixers_cutoff.
+fx_run 1 1 1
+fx_diff "$(fx_act 1 "$agents_t1")" '' ''
+refuse 'the bad file of the phase cases' 'review-diff-1.md has a fix item and no Fixers line'
+out="$(CHECK_PLAN_AT_PHASE7=1 "$script" "$run" 2>&1)"
+[[ "$out" != *'no Fixers line'* ]] || fail "CHECK_PLAN_AT_PHASE7 set: the Fixers rule ran: $out"
+fx_row 7 'land'
+pass 'a bad Fixers line with a phase 7 row'
+printf '2026-12-20T00:00\t2\tplan written\twhy\tevidence\tdone\n' > "$run/decisions.tsv"
+pass 'a bad Fixers line in a run that started before fixers_cutoff'
 run="$saved_run"
 
 # plan step with a bare hook test: from bare_test_cutoff, a span of a plan.md step line that starts with

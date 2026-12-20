@@ -5,10 +5,11 @@
 # bare bench.sh takes the build lock of its repo, and that the benches of one bench-pairs.sh run
 # share one hold. Check that a second bench keeps each unchanged file of the copy (inode and mtime)
 # and that the copy follows an edit, a new file, and a deleted file of an @main source. Check that
-# a high load voids a run (exit 76) and ends a pairs set. Check that a cold copy (no release test
-# bundle) builds only in the lead form (WITH_LOCK_MAX_WAIT=0): another call exits 75, and make bench
-# exits 2 with Error 75, before any build. A fake swift, a fake sysctl, and a stub check-changed.sh
-# stand in for the build, the load, and the load wait.
+# a high load voids a run (exit 76) and ends a pairs set. Check that a cold copy builds only in the
+# lead form (WITH_LOCK_MAX_WAIT=0): another call exits 75, and make bench exits 2 with Error 75,
+# before any build. A copy is cold with no release test bundle, with no built stamp, or when it
+# differs from the source (a file to copy or delete, a changed Package.swift or @main file). A fake
+# swift, a fake sysctl, and a stub check-changed.sh stand in for the build, the load, and the load wait.
 # Run by scripts/bench-pairs.test.sh, which make test-hooks runs.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -48,11 +49,12 @@ chmod +x "$tmp/bin/sysctl"
 unset CHECK_LOAD_MAX
 # The fake swift logs its arguments in args.log, and the hold value that it gets and the pid file of
 # the lock of the repo in lock.log. With FAKE_NONE=1, its test run prints the two no-test strings
-# of test-filter.sh.
+# of test-filter.sh. With FAKE_BUILD_FAIL=1, its build call exits 1.
 export FAKE_PID_FILE="$root/.git/dirigible-build.lock/pid" FAKE_DIR="$tmp" FAKE_NONE=""
 cat > "$tmp/bin/swift" <<'EOF'
 #!/bin/bash
 echo "$*" >> "$FAKE_DIR/args.log"
+[[ "$1" != build || -z "${FAKE_BUILD_FAIL:-}" ]] || exit 1
 [[ "$1" != test || -z "${SWEEP_USER_TEMP:-}" ]] || ls "$SWEEP_USER_TEMP" > "$FAKE_DIR/seen-roots.log"
 [[ -z "${FAKE_MOVE:-}" ]] || git -C "$FAKE_MOVE" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m moved
 echo "${DIRIGIBLE_BUILD_LOCK:-none} $(cat "$FAKE_PID_FILE" 2>/dev/null || echo free)" >> "$FAKE_DIR/lock.log"
@@ -409,6 +411,68 @@ mkdir -p "$(dirname "$bundle")" && : > "$bundle"
 ordinary
 code=$?
 [[ $code -eq 0 ]] || fail "warm, ordinary: exit $code: $(cat "$tmp/out")"
+
+# A warm copy (a release test bundle) is cold in the agent form when it differs from the source: a
+# file to copy or delete, a changed Package.swift or @main file, or no built stamp (an earlier build
+# did not finish). Each cold case exits 75 with the cold line and no build. The lead form, a copy
+# that matches, and a file outside the copy inputs build and exit 0. A case edits one input, then
+# resync builds in the lead form so the next case starts from a warm copy.
+agent() { : > "$tmp/args.log"; ordinary; code=$?; }
+resync() { : > "$tmp/args.log"; bare || fail "$1: the lead build failed: $(cat "$tmp/out")"; }
+refused() {
+    [[ $code -eq 75 && "$(cat "$tmp/out")" == *'bench: cold build:'* ]] || fail "$1: exit $code: $(cat "$tmp/out")"
+    grep -q '^build ' "$tmp/args.log" && fail "$1: swift build ran"
+}
+built() {
+    [[ $code -eq 0 ]] || fail "$1: exit $code: $(cat "$tmp/out")"
+    grep -q '^build ' "$tmp/args.log" || fail "$1: no build ran"
+}
+lib="$root/Sources/App/lib.swift"
+printf 'let a = 1\n' > "$lib"
+printf 'y\n' > "$root/Tests/T/u.swift"
+resync "C7 setup"
+[[ -e "$copy/.bench-built" ]] || fail "C7 setup: a lead build wrote no built stamp"
+printf 'let a = 22\n' > "$lib"
+agent
+refused "C7 (a) an edited Sources file"
+resync "C7 (a)"
+rm "$root/Tests/T/u.swift"
+agent
+refused "C7 (b) a deleted Tests file"
+resync "C7 (b)"
+printf 'z\n' > "$root/Tests/T/v.swift"
+agent
+refused "C7 (c) a new Tests file"
+resync "C7 (c)"
+printf '@main\nstruct App { let v = 3 }\n' > "$root/Sources/App/main.swift"
+agent
+refused "C7 (d) an edited @main file"
+resync "C7 (d)"
+printf '.executableTarget(name: "App", path: "Sources/App")\n' > "$root/Package.swift"
+agent
+refused "C7 (e) an edited Package.swift"
+resync "C7 (e)"
+# A lead build that fails after its rsync leaves a synced copy with its old bundle and no stamp.
+printf 'let a = 333\n' > "$lib"
+FAKE_BUILD_FAIL=1 bare
+code=$?
+[[ $code -ne 0 && ! -e "$copy/.bench-built" ]] || fail "C7 (e2) a failed lead build: exit $code, the stamp stays"
+agent
+refused "C7 (e2) a synced copy with no stamp"
+resync "C7 (e2)"
+[[ -e "$copy/.bench-built" ]] || fail "C7 (e2) a lead build wrote no built stamp"
+agent
+built "C7 (f) an unchanged warm copy"
+printf 'let a = 4444\n' > "$lib"
+: > "$tmp/args.log"
+bare
+code=$?
+built "C7 (g) an edited Sources file in the lead form"
+mkdir -p "$root/docs" && echo x > "$root/docs/x.md"
+agent
+built "C7 (h) a changed file outside the copy inputs"
+rm -rf "$root/docs" "$lib" "$root/Tests/T/v.swift"
+git -C "$root" checkout -q -- Package.swift Sources Tests
 # A pair run is a lead step: it exports the lead form, so a bare call builds both cold copies.
 rm -rf "$copy/.build" "$tmp/main/.build/bench/.build"
 env -u WITH_LOCK_MAX_WAIT PATH="$tmp/bin:$PATH" "$root/scripts/bench-pairs.sh" "$tmp/main" X 1 "$root/.build/pairs-cold" > "$tmp/out" 2>&1

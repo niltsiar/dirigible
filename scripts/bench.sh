@@ -7,7 +7,11 @@
 # unchanged commit builds no module again.
 # The script holds the build lock (with-lock.sh) for the build and the timed run. Under the hold of
 # a caller (bench-pairs.sh, or an outer with-lock.sh call), it runs at once.
-# A copy with no release test bundle is cold, and a cold build is a lead step (AGENTS.md,
+# A copy is cold when it has no release test bundle, or no built stamp (.bench-built at the top of
+# the copy), or when it differs from the source. A dry run of the rsync that lists a file to copy
+# or delete, or a rewrite of Package.swift or of an @main file that differs from its copy file,
+# means a difference. Each run removes the stamp before its rsync and writes it after a build that
+# exits 0, so a copy that a failed build left is cold. A cold build is a lead step (AGENTS.md,
 # Commands): unless WITH_LOCK_MAX_WAIT is 0, the script exits 75, before its lock wait, its bench
 # line, and any build, with a line that hands the bench to the lead (make bench: exit 2, Error 75).
 # Usage: scripts/bench.sh [--trace <file> [--under <frame>]] <name> [<name>...], for example
@@ -39,9 +43,29 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 copy="$root/.build/bench"
 bundle="$copy/.build/$(uname -m)-apple-macosx/release/DirigiblePackageTests.xctest/Contents/MacOS/DirigiblePackageTests"
-if [[ ! -e "$bundle" && "${WITH_LOCK_MAX_WAIT:-}" != 0 ]]; then
-    echo "bench: cold build: $copy has no release build, and a cold build is a lead step: an agent hands this bench back as one bash file, and the lead runs it detached (AGENTS.md, Commands); do not run it again: hand it to the lead" >&2
+built="$copy/.bench-built"
+cold() {
+    echo "bench: cold build: $copy $1, and a cold build is a lead step: an agent hands this bench back as one bash file, and the lead runs it detached (AGENTS.md, Commands); do not run it again: hand it to the lead" >&2
     exit 75
+}
+# rsync leaves Package.swift and each @main file to put below: a new mtime or inode of a copy file
+# makes the build compile its module again.
+mains=()
+while IFS= read -r file; do mains+=("$file"); done < <(cd "$root" && grep -rl '^@main$' Sources || true)
+excludes=(--exclude .build)
+for file in ${mains[@]+"${mains[@]}"}; do excludes+=(--exclude "/$file"); done
+package_sed=(-e 's/\.executableTarget(/.target(/' -e '/\.executable(name:/d')
+main_sed=(-e 's/^@main$//')
+if [[ "${WITH_LOCK_MAX_WAIT:-}" != 0 ]]; then
+    [[ -e "$bundle" ]] || cold "has no release build"
+    [[ -e "$built" ]] || cold "has no built stamp (a build that did not finish)"
+    plan="$(rsync -a --delete --dry-run --itemize-changes "${excludes[@]}" "$root/Package.resolved" "$root/Sources" "$root/Tests" "$copy/")"
+    change="$(grep -m1 -E '^(>f|\*deleting)' <<<"$plan" || true)"
+    [[ -z "$change" ]] || cold "differs from the source (rsync: $change)"
+    sed "${package_sed[@]}" "$root/Package.swift" | cmp -s - "$copy/Package.swift" || cold "differs from the source (Package.swift)"
+    for file in ${mains[@]+"${mains[@]}"}; do
+        sed "${main_sed[@]}" "$root/$file" | cmp -s - "$copy/$file" || cold "differs from the source ($file)"
+    done
 fi
 # with-lock.sh runs this script again with the marker, and the marker stops a second wrap.
 [[ "${DIRIGIBLE_LOCKED_SCRIPT:-}" == "$0" ]] || DIRIGIBLE_LOCKED_SCRIPT="$0" exec "$(dirname "$0")/with-lock.sh" "$0" "$@"
@@ -78,12 +102,7 @@ if [[ "$(cat "$stamp" 2>/dev/null)" != "$copy" ]]; then
     find "$copy/.build" -type d -name ModuleCache -prune -exec rm -rf {} +
     echo "$copy" > "$stamp"
 fi
-# rsync leaves Package.swift and each @main file to put below: a new mtime or inode of a copy file
-# makes the build compile its module again.
-mains=()
-while IFS= read -r file; do mains+=("$file"); done < <(cd "$root" && grep -rl '^@main$' Sources || true)
-excludes=(--exclude .build)
-for file in ${mains[@]+"${mains[@]}"}; do excludes+=(--exclude "/$file"); done
+rm -f "$built"
 rsync -a --delete "${excludes[@]}" "$root/Package.resolved" "$root/Sources" "$root/Tests" "$copy/"
 # put <file> <sed argument>...: the copy file gets the rewrite of the source file only when it differs.
 put() {
@@ -93,13 +112,14 @@ put() {
     sed "$@" "$root/$file" > "$copy/$file.bench-new"
     if cmp -s "$copy/$file.bench-new" "$copy/$file"; then rm "$copy/$file.bench-new"; else mv "$copy/$file.bench-new" "$copy/$file"; fi
 }
-put Package.swift -e 's/\.executableTarget(/.target(/' -e '/\.executable(name:/d'
-for file in ${mains[@]+"${mains[@]}"}; do put "$file" -e 's/^@main$//'; done
+put Package.swift "${package_sed[@]}"
+for file in ${mains[@]+"${mains[@]}"}; do put "$file" "${main_sed[@]}"; done
 cd "$copy"
 # A kill leaves the temp folder of the test process that it ended. The sweep runs before the load
 # wait, so its removals are in neither the wait nor the timed run.
 "$root/scripts/sweep-test-temp.sh"
 swift build -c release -Xswiftc -enable-testing --build-tests
+: > "$built"
 # Another tree that builds or tests slows the timed run (DLV-157): wait for no build or test of
 # another tree and a load under the core count (the build above just raised the load, so a lower
 # maximum waits the full cap). A wait that ends at its cap, or an end load not under that maximum,

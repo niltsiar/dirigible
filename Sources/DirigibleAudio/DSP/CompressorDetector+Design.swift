@@ -101,7 +101,7 @@ extension CompressorDetector {
     /// of the release map of one frame from the largest range to 0 dB, 64 frames of slack, and the grid.
     static func gateMemory(sampleRate: Int) -> Int {
         sampleRate / 100 + Int((gateHold * Double(sampleRate)).rounded()) - 2
-            + releaseFrames(from: cap, tau: gateTau, sampleRate: sampleRate) + 64 + grid
+            + releaseFrames(from: Float(NoiseGate.ranges.upperBound), tau: gateTau, sampleRate: sampleRate) + 64 + grid
     }
 
     /// The grid values in the noise gate hold of 50 ms.

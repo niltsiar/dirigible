@@ -85,6 +85,34 @@ extension HeaderRowTests {
         #expect(!none.contains("Compressor"), "no compressor, no line")
     }
 
+    /// The tooltip has a line for the noise gate between the de-ess and the compressor lines (the
+    /// signal order), on and bypassed, in English and Spanish. A track with no noise gate has no such
+    /// line.
+    @Test func theHelpNamesTheNoiseGate() throws {
+        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
+        func help(_ track: Track, _ table: [String: String]) -> String {
+            FXState.help(track, sampleRate: 48_000) { table[$0.rawValue] ?? $0.rawValue }
+        }
+        func track(bypassed: Bool, deess: Bool = false, compressor: Bool = false) throws -> Track {
+            var session = Session(sampleRate: 48_000)
+            try session.addTrack("t1", name: "Host", layout: .mono)
+            try session.setNoiseGate(["t1": TrackNoiseGate(.standard, isBypassed: bypassed)])
+            if deess { try session.setDeEss(["t1": TrackDeEss(.standard)]) }
+            if compressor { try session.setCompressor(["t1": TrackCompressor(amount: try .init(50))]) }
+            return try #require(session.track("t1"))
+        }
+        let option = "Option-click to bypass or restore all effects."
+        #expect(help(try track(bypassed: false), en) == "EQ off\nNoise gate on\n" + option)
+        #expect(help(try track(bypassed: true), en) == "EQ off\nNoise gate bypassed\n" + option)
+        #expect(
+            help(try track(bypassed: false, deess: true, compressor: true), en)
+                == "EQ off\nDe-ess on\nNoise gate on\nCompressor on\n" + option)
+        #expect(
+            help(try track(bypassed: false), es)
+                == "EQ desactivado\nPuerta de ruido activada\nOpción-clic para omitir o restaurar todos los efectos.")
+        #expect(!help(try self.track(match: nil, eq: false), en).contains("Noise gate"), "no noise gate, no line")
+    }
+
     /// VoiceOver reads the state, and the tooltip names the state of each stage, in English and
     /// Spanish.
     @Test func theValueAndTheHelpNameEachStage() throws {

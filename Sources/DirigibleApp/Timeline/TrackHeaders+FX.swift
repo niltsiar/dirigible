@@ -21,9 +21,9 @@ extension TrackHeaders {
 }
 
 /// What the `FX` button of a header row shows (decisions 0083 D7, 0084 D7, and 0086). A stage is the
-/// match, the EQ when it is not flat, the de-ess and the compressor when they are not off: off with
-/// no stage, on with a stage that plays, bypassed when no stage plays. A de-ess over the limit of the
-/// session rate plays nothing, so it counts as bypassed.
+/// match, the EQ when it is not flat, the de-ess, the noise gate, and the compressor when they are not
+/// off: off with no stage, on with a stage that plays, bypassed when no stage plays. A de-ess over
+/// the limit of the session rate plays nothing, so it counts as bypassed.
 enum FXState: Equatable {
     case off, on, bypassed
 
@@ -32,6 +32,7 @@ enum FXState: Equatable {
         if let match = track.match { bypassed.append(match.isBypassed) }
         if track.eq != .flat { bypassed.append(track.eq.isBypassed) }
         if track.deess != .off { bypassed.append(!track.deess.plays(sampleRate: sampleRate)) }
+        if track.noiseGate != .off { bypassed.append(track.noiseGate.isBypassed) }
         if track.compressor != .off { bypassed.append(track.compressor.isBypassed) }
         if bypassed.isEmpty {
             self = .off
@@ -49,7 +50,7 @@ enum FXState: Equatable {
         }
     }
 
-    /// The tooltip: a line for the match, a line for the EQ, a line for a de-ess and one for a
+    /// The tooltip: a line for the match, a line for the EQ, a line for a de-ess, a noise gate, and a
     /// compressor that is not off, and the Option-click line. With no stage, one line.
     static func help(_ track: Track, sampleRate: Int, text: (L10n) -> String = { $0.text }) -> String {
         guard FXState(track, sampleRate: sampleRate) != .off else { return text(.trackFXHelpNone) }
@@ -72,6 +73,9 @@ enum FXState: Equatable {
                 deess = track.deess.isInactive(sampleRate: sampleRate) ? .trackFXHelpDeEssInactive : .trackFXHelpDeEssOn
             }
             lines.append(text(deess))
+        }
+        if track.noiseGate != .off {
+            lines.append(text(track.noiseGate.isBypassed ? .trackFXHelpGateBypassed : .trackFXHelpGateOn))
         }
         if track.compressor != .off {
             lines.append(text(track.compressor.isBypassed ? .trackFXHelpCompressorBypassed : .trackFXHelpCompressorOn))

@@ -6,6 +6,10 @@
 #   git layout of a deliver run, and its creation set the absolute hooks path of the main checkout
 #   in the shared git config, so each commit in each worktree was refused until `make setup` ran
 #   again. The isolation field of delegate_task is a T3 worktree, so it passes.
+# - A delegate_task with role review, or with a title of three parts split by / (<run>/<gate>/<lens>),
+#   is refused when its isolation is not worktree (absent or shared): the session would run in the
+#   main checkout, where it can read the ledger and earlier reviews, and free-lens-reads.sh voids its
+#   result (docs/workflow/model-routing.md, Free jobs).
 # - The hook refuses a SendMessage resume of an agent of the session (meta file finished true) at 60
 #   active minutes or more (agent-clock.sh --minutes) or over 150000 tokens of last context, because
 #   such a resume costs more than a new agent (docs/workflow/model-routing.md). The files are
@@ -90,6 +94,14 @@ isolation="$(plutil -extract tool_input.isolation raw -o - "$input" 2>/dev/null)
 if [[ "$tool" != mcp__t3-code__delegate_task && "$isolation" == worktree ]]; then
   echo "BLOCKED by .claude/hooks/agent-guard.sh: an Agent call with isolation \"worktree\". Make the worktree yourself with git worktree add -b <branch> ../<folder> <base>, give the agent that folder in its brief, and call the agent with no isolation." >&2
   exit 2
+fi
+if [[ "$tool" == mcp__t3-code__delegate_task && "$isolation" != worktree ]]; then
+  role="$(plutil -extract tool_input.role raw -o - "$input" 2>/dev/null)"
+  title="$(plutil -extract tool_input.title raw -o - "$input" 2>/dev/null)"
+  if [[ "$role" == review || "$title" =~ ^[^/]+/[^/]+/[^/]+$ ]]; then
+    echo "BLOCKED by .claude/hooks/agent-guard.sh: a delegate_task with role \"review\" or a <run>/<gate>/<lens> title (here: role \"$role\", title \"$title\") needs isolation: \"worktree\". With no worktree the session runs in the main checkout, and free-lens-reads.sh voids its result. Call it again with isolation: \"worktree\" (docs/workflow/model-routing.md, Free jobs). A job that is no review takes a title that does not have three parts split by /." >&2
+    exit 2
+  fi
 fi
 if [[ "$tool" == SendMessage ]]; then
   to="$(plutil -extract tool_input.to raw -o - "$input" 2>/dev/null)"

@@ -63,6 +63,7 @@ struct ReduceBleedSheet: View {
         .onChange(of: studio.effectPreviewState) { old, new in
             if old == .updating, new == .playing { model.chrome?.announce(L10n.sheetDenoisePlaying.text, .medium) }
         }
+        .onDisappear { studio.stopEffectPreview() }
     }
 
     /// The tracks that can be the reference, app tracks first. With no track chosen, the popup shows one

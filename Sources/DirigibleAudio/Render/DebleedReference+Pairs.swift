@@ -153,6 +153,24 @@ extension DebleedReference {
         return runs
     }
 
+    /// Refuses the first file that a debleed level of `debleed` on `clips` reads and that is not on this
+    /// Mac (decision 0087 D12): the file of each clip, its take file, and each reference take file that
+    /// `others` keeps, as `align` opens them. A read of such a file waits for its download, and no
+    /// cancel ends that wait, so the caller checks before the first read.
+    static func checkDownloaded(
+        _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, isDownloaded: (URL) -> Bool
+    ) throws(ClipRenderError) {
+        let map = TakeMap.of(session, anchors: TakeAnchors.result(package)).map
+        let placed = clips.compactMap { session.clip($0)?.clip.file }
+        let roots = placed.map { session.root(of: $0).file }
+        let mics = roots.compactMap { root in map.origins[root].map { (id: root, take: $0.take) } }
+        let references = others(stored(debleed, session, map: map).files, than: mics).map(\.id)
+        for file in (placed + roots + references).compactMap({ session.files[$0] }) {
+            let url = package.appending(path: poolFileName(file, in: package).name)
+            guard isDownloaded(url) else { throw .notDownloaded(file: file.path) }
+        }
+    }
+
     /// The take file of each ID, refused with its fault when it is not whole. With `channel`, each
     /// read gives that channel, else the mean of the channels.
     static func open(

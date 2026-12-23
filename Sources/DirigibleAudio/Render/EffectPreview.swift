@@ -30,6 +30,8 @@ actor EffectPreview {
     private let readFault: ReadFault?
     /// The free bytes of the volume of the package, for the space check of a debleed analysis.
     let freeBytes: @Sendable () -> Int64
+    /// The download check of each file that an analysis or a window reads.
+    let isDownloaded: @Sendable (URL) -> Bool
     /// Makes the stage that runs after the last level (tests only).
     private let addedStage: (@Sendable () -> any RenderStage)?
     /// Gets the number of a call after its window render, before the preview keeps its run outputs
@@ -60,7 +62,9 @@ actor EffectPreview {
     init(
         package: @escaping @Sendable () throws(SessionFileError) -> URL, output: Player.Output, rate: Int,
         start: @escaping @Sendable (AVAudioEngine) throws -> Void = { try $0.start() }, readFault: ReadFault? = nil,
-        freeBytes: @escaping @Sendable () -> Int64 = { .max }, addedStage: (@Sendable () -> any RenderStage)? = nil,
+        freeBytes: @escaping @Sendable () -> Int64 = { .max },
+        isDownloaded: @escaping @Sendable (URL) -> Bool = sourceIsDownloaded,
+        addedStage: (@Sendable () -> any RenderStage)? = nil,
         rendered: @escaping @Sendable (Int) async -> Void = { _ in },
         progress: @escaping @Sendable (DebleedProgress) -> Void = { _ in }, ended: @escaping @Sendable (Int) -> Void
     ) {
@@ -68,6 +72,7 @@ actor EffectPreview {
         self.rendered = rendered
         self.progress = progress
         self.freeBytes = freeBytes
+        self.isDownloaded = isDownloaded
         self.package = package
         self.output = output
         self.rate = rate
@@ -141,10 +146,12 @@ actor EffectPreview {
             }
             let known = kept.flatMap { $0.key == played.window.measure ? $0.measure : nil }
             let (readFault, addedStage, latest, progress) = (readFault, addedStage, latest, progress)
+            let isDownloaded = isDownloaded
             let render = Task { @concurrent [debleeded, played] in
                 await renderOffActor(
-                    played.window, of: played.session, in: played.package, readFault: readFault, kept: known,
-                    debleeded: debleeded, addedStage: addedStage, latest: latest, number: number, progress: progress)
+                    played.window, of: played.session, in: played.package, readFault: readFault,
+                    isDownloaded: isDownloaded, kept: known, debleeded: debleeded, addedStage: addedStage,
+                    latest: latest, number: number, progress: progress)
             }
             rendering = render
             let made = await render.value
@@ -285,9 +292,10 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
 /// the step `reduce` to `progress`. It ends at the next block when `latest` is no longer `number`.
 /// A throw unlinks the run outputs that it made.
 @concurrent nonisolated private func renderOffActor(
-    _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?, kept: RepairMeasure?,
-    debleeded: DebleedWindow, addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>,
-    number: Int, progress: @escaping @Sendable (DebleedProgress) -> Void
+    _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?,
+    isDownloaded: @escaping @Sendable (URL) -> Bool, kept: RepairMeasure?, debleeded: DebleedWindow,
+    addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>, number: Int,
+    progress: @escaping @Sendable (DebleedProgress) -> Void
 ) async -> WindowRender {
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
@@ -304,8 +312,8 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
             }
             do throws(ClipRenderError) {
                 let audio = try renderPreview(
-                    window, of: session, in: package, readFault: readFault, kept: kept, debleeded: outputs,
-                    addedStage: addedStage?(), isCancelled: isCancelled)
+                    window, of: session, in: package, readFault: readFault, isDownloaded: isDownloaded, kept: kept,
+                    debleeded: outputs, addedStage: addedStage?(), isCancelled: isCancelled)
                 return (audio, outputs)
             } catch {
                 if case .make = debleeded { for url in Set(outputs.values.map(\.url)) { unlink(url.path) } }

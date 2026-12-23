@@ -7,21 +7,23 @@ import os
 /// requests in one run of one file cannot share a call (`.mixedTreatments`). One space check
 /// before the first call, for the bytes of the first level times the number of levels, and before
 /// that, with a debleed level, one for those bytes and `debleedScratchBytes` with the key of
-/// `analysis`; each later call checks no space. Each call gets the band of its run frames in the
-/// frames of that bound. The progress reports a value only when it rises by 0.1 % or more, and 1
-/// comes once, after the last call. A throw removes the files of each earlier call. A plan with no
-/// level gives `plan.lowered`, `plan.skipped`, and no file. The outcome holds the de-clip results of
-/// all calls. Each clip stores the treatment of `leavingOut`, so no debleed level that this render
-/// writes names a recording of the microphone of its clip. An entry of a debleed level first runs
+/// `analysis`; each later call checks no space. Before the space check, `checkDownloaded` refuses a
+/// file of a debleed entry that is not on this Mac, but not for the first-level entry of `analysis`,
+/// whose files the analysis read. Each call gets the band of its run frames in the frames of that
+/// bound. The progress reports a value only when it rises by 0.1 % or more, and 1 comes once, after
+/// the last call. A throw removes the files of each earlier call. A plan with no level gives
+/// `plan.lowered`, `plan.skipped`, and no file. The outcome holds the de-clip results of all calls.
+/// Each clip stores the treatment of `leavingOut`, so no debleed level that this render writes names
+/// a recording of the microphone of its clip. An entry of a debleed level first runs
 /// `debleedAnalysis` in a scratch folder `<package>/.debleed-<UUID>.tmp` of its own, which goes at
 /// each end, or takes `analysis` when its key is the key of a first-level entry; then
 /// `DebleedAnalysis.outputs` at the Strength of the entry. Its call renders only the clips that the
 /// analysis does not skip. In a plan that asks for no debleed, an analysis with no pair that renders
-/// skips each clip of its entry. A skipped clip gets back its clip of `plan.session`, so it keeps its
-/// file and its stored levels, no later level renders it, and the outcome holds it only in `skipped`.
-/// The render owns the folder of `analysis` and removes it at each end, and before the space check
-/// when no first-level entry has its key. In the directions of an analysis, a value of `progress` can
-/// come after a larger one (`debleedAnalysis`).
+/// skips each clip of its entry. A skipped clip gets back its clip of `plan.session`, so it keeps
+/// its file and its stored levels, no later level renders it, and the outcome holds it only in
+/// `skipped`. The render owns the folder of `analysis` and removes it at each end, and before the
+/// space check when no first-level entry has its key. In the directions of an analysis, a value of
+/// `progress` can come after a larger one (`debleedAnalysis`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
@@ -42,6 +44,15 @@ func renderLevels(
     for entry in first {
         let size = try runSize(entry.clips, in: plan.lowered)
         bound = (bound.frames + size.frames, bound.bytes + size.bytes)
+    }
+    for (index, level) in plan.levels.enumerated() {
+        for entry in level {
+            guard let debleed = entry.request.treatment.debleed,
+                index > 0 || given?.key != DebleedKey(entry.clips, debleed, in: plan.lowered)
+            else { continue }
+            try DebleedReference.checkDownloaded(
+                entry.clips, debleed, of: plan.lowered, in: package, isDownloaded: isDownloaded)
+        }
     }
     let total = Double(bound.frames) * Double(plan.levels.count)
     var bytes = bound.bytes * Int64(plan.levels.count)

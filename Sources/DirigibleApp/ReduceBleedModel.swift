@@ -113,7 +113,9 @@ extension DebleedRefusal {
     var isFinding: Bool {
         switch self {
         case .noBleed, .noDriftFit, .deviceLead, .skipped: true
-        case .ownTrack, .noAppTrack, .appTracks, .noTakeTime, .noReferenceTake, .media, .severalTracks: false
+        case .ownTrack, .noAppTrack, .appTracks, .noTakeTime, .noReferenceTake, .ownRecording, .media,
+            .severalTracks:
+            false
         }
     }
 }
@@ -126,6 +128,7 @@ extension L10n {
         case .noAppTrack: .sheetDebleedNoReference
         case .noTakeTime: .sheetDebleedNoTake
         case .noReferenceTake: .sheetDebleedNoReferenceTake
+        case .ownRecording: .sheetDebleedOwnRecording
         case .deviceLead: .sheetDebleedHost
         case .noBleed: .sheetDebleedNoBleed
         case .noDriftFit: .sheetDebleedDrift
@@ -137,10 +140,11 @@ extension L10n {
     }
 
     /// The counts of a Reduce Bleed run: "Reduced bleed in 2 clips. 1 clip had no guest speech." The
-    /// reduced count shows also at 0; a skipped count of 0 has no sentence. `text` gives the value of a
-    /// key, so a test can read a table.
+    /// reduced count shows also at 0; a skipped count of 0 has no sentence. With a nil `reduced`, for a
+    /// Repair Sound, only the skipped counts show. `text` gives the value of a key, so a test can read a
+    /// table.
     static func debleedResult(
-        reduced: Int, noGuest: Int, overlap: Int, text: (L10n) -> String = { $0.text }
+        reduced: Int?, noGuest: Int, overlap: Int, text: (L10n) -> String = { $0.text }
     ) -> String {
         func sentence(_ count: Int, one: L10n, many: L10n) -> String {
             count == 1 ? text(one) : String(format: text(many), locale: .current, count)
@@ -148,8 +152,9 @@ extension L10n {
         let skips: [(count: Int, one: L10n, many: L10n)] = [
             (noGuest, .debleedNoGuestOne, .debleedNoGuestMany), (overlap, .debleedOverlapOne, .debleedOverlapMany),
         ]
-        let reducedLine = sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany)
-        let skipLines = skips.filter { $0.count > 0 }.map { sentence($0.count, one: $0.one, many: $0.many) }
-        return ([reducedLine] + skipLines).joined(separator: " ")
+        var lines: [String] = []
+        if let reduced { lines.append(sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany)) }
+        lines += skips.filter { $0.count > 0 }.map { sentence($0.count, one: $0.one, many: $0.many) }
+        return lines.joined(separator: " ")
     }
 }

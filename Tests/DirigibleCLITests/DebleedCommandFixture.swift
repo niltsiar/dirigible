@@ -104,9 +104,12 @@ extension DebleedCommandTests {
     /// A session package with the take 1 mic file on `mic` (a device track) and the reference file
     /// on `reference`: an app track named `call`, or a device track. With `second`, a clip of the mic
     /// file on another track `mic2`; with `split`, the mic clip cut at 12 s into two clips of one track.
+    /// With `ownClip`, a clip of the mic file on the reference track; with no `callClip`, no clip of the
+    /// reference file; with `ownLevel`, the mic clip on a stored debleed level of its own recording.
     static func package(
         _ conversation: DebleedConversation = .standard, reference: [Float]? = nil,
-        track: TrackID = "call", device: Bool = false, second: Bool = false, split: Bool = false
+        track: TrackID = "call", device: Bool = false, second: Bool = false, split: Bool = false,
+        ownClip: Bool = false, callClip: Bool = true, ownLevel: Bool = false
     ) throws -> TemporaryPackage {
         let start: UInt64 = 1_000_000_000_000
         var session = Session(sampleRate: DebleedConversation.rate)
@@ -141,6 +144,19 @@ extension DebleedCommandTests {
                 on: "mic2")
         }
         if split { try session.split("take1-1-1", at: Frames(DebleedConversation.frames / 2), rightID: "right") }
+        if ownClip {
+            try session.place(Clip(id: "own", file: "take1-1-1", start: length, offset: 0, length: length), on: track)
+        }
+        if !callClip { try session.removeClips(["take1-2-1"]) }
+        if ownLevel {
+            let debleed = try #require(Debleed(reference: track, decibels: 10, files: ["take1-1-1"]))
+            let origin = RenderOrigin(
+                source: "take1-1-1", offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
+            try session.addFile(
+                AudioFile(id: "mic RB", path: "mic RB.wav", layout: .mono, length: length, origin: origin))
+            try session.removeClips(["take1-1-1"])
+            try session.place(Clip(id: "take1-1-1", file: "mic RB", start: 0, offset: 0, length: length), on: "mic")
+        }
         let package = try TemporaryPackage(session)
         let anchors = package.url.appending(path: captureFolderName)
         try FileManager.default.createDirectory(at: anchors, withIntermediateDirectories: true)
@@ -149,6 +165,7 @@ extension DebleedCommandTests {
         let clips = package.url.appending(path: clipsFolderName)
         try write(conversation.mic, to: clips.appending(path: "take1-1-1.wav"))
         try write(reference ?? conversation.guest, to: clips.appending(path: "take1-2-1.wav"))
+        if ownLevel { try write(conversation.mic, to: clips.appending(path: "mic RB.wav")) }
         return package
     }
 

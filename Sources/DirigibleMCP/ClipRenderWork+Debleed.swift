@@ -33,18 +33,19 @@ extension ClipRenderWork {
 
     /// The reply lines of a render that the app ran: `session` is the session after it.
     package static func lines(of report: ClipRenderReport, in session: Session) -> [String] {
-        let debleed = report.treatment.debleed.map {
-            DebleedResult(skipped: report.skipped, device: $0.hasDeviceReference(in: session))
-        }
+        let debleed = DebleedResult(report.treatment, skipped: report.skipped, in: session)
         return lines(report.clips, repairs: report.repairs, debleed: debleed) + (debleed?.caption.map { [$0] } ?? [])
     }
 }
 
 /// What a debleed render tells besides its clip lines (decision 0087 D8): the clips that kept their
-/// file, and whether the reference is a device track.
+/// file, and whether the reference is a device track. A repair that skips a clip with a stored debleed
+/// level has one too.
 package struct DebleedResult: Sendable {
     let skipped: [ClipID: DebleedSkip]
     let device: Bool
+    /// False for a repair: the counts then have no clip with reduced bleed.
+    var reduces = true
 
     /// The caption of a device reference, or nil for an app reference.
     package var caption: String? { device ? ClipRenderWork.deviceCaption : nil }
@@ -54,7 +55,7 @@ package struct DebleedResult: Sendable {
     func summary(reduced: Int) -> String {
         let noGuest = skipped.values.filter { $0 == .noPair }.count
         let overlap = skipped.values.filter { $0 == .overlap }.count
-        var parts = ["Reduced bleed in \(Self.clips(reduced))."]
+        var parts = reduces ? ["Reduced bleed in \(Self.clips(reduced))."] : []
         if noGuest > 0 { parts.append("\(Self.clips(noGuest)) had no guest speech.") }
         if overlap > 0 {
             let verb = overlap == 1 ? "overlaps" : "overlap"
@@ -64,4 +65,15 @@ package struct DebleedResult: Sendable {
     }
 
     private static func clips(_ count: Int) -> String { count == 1 ? "1 clip" : "\(count) clips" }
+}
+
+extension DebleedResult {
+    /// The result of a render of `treatment` that gave `session`, or nil when the render asked for no
+    /// debleed and skipped no clip.
+    init?(_ treatment: Treatment?, skipped: [ClipID: DebleedSkip], in session: Session) {
+        let debleed = treatment?.debleed
+        guard debleed != nil || !skipped.isEmpty else { return nil }
+        self.init(
+            skipped: skipped, device: debleed?.hasDeviceReference(in: session) ?? false, reduces: debleed != nil)
+    }
 }

@@ -46,6 +46,9 @@ extension ClipRenderError {
             "the bleed reduction refuses clip \"\(clip)\": its file has no take time."
         case .debleed(.noReferenceTake(let take)):
             "the bleed reduction refuses: the reference track has no recording of take \(take)."
+        case .debleed(.ownRecording(let clip)):
+            "the bleed reduction refuses clip \"\(clip)\": the reference track holds only the recording of its "
+                + "own microphone."
         case .debleed(.deviceLead(let track)):
             "the bleed reduction refuses the reference \"\(track)\": its sound comes before the mic, "
                 + "so it holds the host voice."

@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Wähle die Spur mit dem Anruf.";
 "sheet.debleed.no.take" = "Übersprechen reduzieren funktioniert mit Clips eines aufgenommenen Takes.";
 "sheet.debleed.no.reference.take" = "Die Referenzspur hat keine Aufnahme dieses Takes.";
+"sheet.debleed.own.recording" = "Die Referenzspur enthält nur die Aufnahme dieses Mikrofons. Wähle die Anrufspur.";
 "sheet.debleed.media" = "Eine Datei des Clips oder der Referenz fehlt oder ist beschädigt.";
 "sheet.debleed.no.bleed" = "Kein Übersprechen gefunden. Der Gast ist nicht in dieser Mikrofonspur. Nichts wurde geändert.";
 "sheet.debleed.drift" = "Die beiden Spuren laufen zu weit auseinander, um sie abzugleichen. Nichts wurde geändert.";

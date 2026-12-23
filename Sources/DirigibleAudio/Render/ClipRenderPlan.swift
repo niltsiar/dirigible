@@ -16,6 +16,12 @@ struct ClipRenderPlan {
     let levels: [[(clips: [ClipID], request: ClipRenderRequest)]]
     /// The clips that need no render.
     let unchanged: [ClipID]
+    /// The clips with a debleed level that has no reference file but recordings of their microphone.
+    /// They keep their clip and are in no level.
+    var skipped: [ClipID: DebleedSkip] = [:]
+    /// True when the request holds a debleed: then a level with no pair that renders refuses the
+    /// render. A stored level with no such pair is a skip of its clips (decision 0087 D4).
+    var asksBleed = false
 }
 
 /// The plan of `request` on `clips`. A clip is unchanged when each level that `levelRequests`
@@ -23,24 +29,38 @@ struct ClipRenderPlan {
 /// gives for it on the source of the lowest rebuilt level. A stored level enters as `.effect`
 /// requests, so a request that the render measures is never unchanged. So a trim in, a split half,
 /// or a deleted middle needs no render, and a trim out to the edge of the rendered file renders
-/// again. It throws the refusals of `Session.lower`.
+/// again. The compare reads the requests of the clip with `leavingOut`, so a stored level that names
+/// a recording of the microphone of its clip renders again, and a clip with a debleed that has no
+/// file left is in `skipped`. The entries hold the requests with the shared reference files, so the
+/// clips of one request keep one analysis. It throws the refusals of `Session.lower`.
 func clipRenderPlan(
     _ clips: [ClipID], request: ClipRenderRequest, in session: Session
 ) throws(SessionError) -> ClipRenderPlan {
     var lowered = session
     var renders: [(clip: ClipID, requests: [ClipRenderRequest])] = []
     var unchanged: [ClipID] = []
+    var skipped: [ClipID: DebleedSkip] = [:]
     var seen: Set<ClipID> = []
     for clip in clips where seen.insert(clip).inserted {
         let chain = session.origins(of: clip)
-        guard let rebuilt = levelRequests(request, on: chain.map(\.treatment)) else {
-            renders.append((clip, [ClipRenderRequest(request.treatment)]))
+        let rebuilt = levelRequests(request, on: chain.map(\.treatment))
+        let requests = rebuilt?.requests ?? [ClipRenderRequest(request.treatment)]
+        var own = requests
+        if let file = session.clip(clip)?.clip.file {
+            let root = session.root(of: file).file
+            own = requests.compactMap { $0.leavingOut(root) }
+        }
+        guard own.count == requests.count else {
+            skipped[clip] = .noPair
             continue
         }
-        let (lowest, requests) = rebuilt
+        guard let lowest = rebuilt?.lowest else {
+            renders.append((clip, requests))
+            continue
+        }
         var below = lowered
         try below.lower([clip], levels: lowest + 1)
-        if requests == chain[...lowest].reversed().map({ ClipRenderRequest($0.treatment) }),
+        if own == chain[...lowest].reversed().map({ ClipRenderRequest($0.treatment) }),
             let file = session.clip(clip)?.clip.file, let length = session.files[file]?.length
         {
             // The frames of the file of the clip, in the frames of the source of the level.
@@ -67,7 +87,9 @@ func clipRenderPlan(
         }
         return entries
     }
-    return ClipRenderPlan(session: session, lowered: lowered, levels: levels, unchanged: unchanged)
+    return ClipRenderPlan(
+        session: session, lowered: lowered, levels: levels, unchanged: unchanged, skipped: skipped,
+        asksBleed: request.kinds.contains(.debleed))
 }
 
 /// The levels that a render of `request` builds again on a clip with the origin chain `chain`, top
@@ -160,20 +182,21 @@ func renderKeys(_ clips: [ClipID], request: ClipRenderRequest, of session: Sessi
 /// requests in one run of one file cannot share a call (`.mixedTreatments`). One space check
 /// before the first call, for the bytes of the first level times the number of levels, and before
 /// that, with a debleed level, one for those bytes and `debleedScratchBytes` with the key of
-/// `analysis`; each later call
-/// checks no space. Each call gets the band of its run frames in the frames of that bound. The
-/// progress reports a value only when it rises by 0.1 % or more, and 1 comes once, after the last
-/// call. A throw removes the files of
-/// each earlier call. A plan with no level gives `plan.lowered` and no file. The outcome holds the
-/// de-clip results of all calls. An entry of a debleed level first runs `debleedAnalysis` in a
-/// scratch folder `<package>/.debleed-<UUID>.tmp` of its own, which goes at each end, or takes `analysis`
-/// when its key is the key of a first-level entry; then `DebleedAnalysis.outputs` at the Strength
-/// of the entry. Its call renders only the clips that the analysis does not skip. A skipped clip
-/// gets back its clip of `plan.session`, so it keeps its file and its stored levels, no later level
-/// renders it, and the outcome holds it only in `skipped`. The render owns
-/// the folder of `analysis` and removes it at each end, and before the space check when no
-/// first-level entry has its key. In the directions of an analysis, a value of `progress` can come
-/// after a larger one (`debleedAnalysis`).
+/// `analysis`; each later call checks no space. Each call gets the band of its run frames in the
+/// frames of that bound. The progress reports a value only when it rises by 0.1 % or more, and 1
+/// comes once, after the last call. A throw removes the files of each earlier call. A plan with no
+/// level gives `plan.lowered`, `plan.skipped`, and no file. The outcome holds the de-clip results of
+/// all calls. Each clip stores the treatment of `leavingOut`, so no debleed level that this render
+/// writes names a recording of the microphone of its clip. An entry of a debleed level first runs
+/// `debleedAnalysis` in a scratch folder `<package>/.debleed-<UUID>.tmp` of its own, which goes at
+/// each end, or takes `analysis` when its key is the key of a first-level entry; then
+/// `DebleedAnalysis.outputs` at the Strength of the entry. Its call renders only the clips that the
+/// analysis does not skip. In a plan that asks for no debleed, an analysis with no pair that renders
+/// skips each clip of its entry. A skipped clip gets back its clip of `plan.session`, so it keeps its
+/// file and its stored levels, no later level renders it, and the outcome holds it only in `skipped`.
+/// The render owns the folder of `analysis` and removes it at each end, and before the space check
+/// when no first-level entry has its key. In the directions of an analysis, a value of `progress` can
+/// come after a larger one (`debleedAnalysis`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
@@ -183,7 +206,8 @@ func renderLevels(
     var given = offered
     defer { given?.remove() }
     guard let first = plan.levels.first else {
-        return ClipRenderOutcome(session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged)
+        return ClipRenderOutcome(
+            session: plan.lowered, made: [], clips: [], unchanged: plan.unchanged, skipped: plan.skipped)
     }
     if let analysis = given, !firstLevelKeys(plan).contains(analysis.key) {
         analysis.remove()
@@ -218,7 +242,7 @@ func renderLevels(
         }
         if passes { progress(value) }
     }
-    var skipped: [ClipID: DebleedSkip] = [:]
+    var skipped = plan.skipped
     // Each analysis has its own folder: the analyses of one render name their files alike.
     var scratches: [URL] = []
     defer { for scratch in scratches { try? FileManager.default.removeItem(at: scratch) } }
@@ -233,24 +257,33 @@ func renderLevels(
                     // The analysis takes 40 % of the band of the entry, the outputs 10 %, and the write
                     // the rest. With a reused analysis, the outputs take the first half.
                     let reused = given.flatMap { $0.key == DebleedKey(clips, debleed, in: session) ? $0 : nil }
-                    let analysis: DebleedAnalysis
-                    if let reused {
-                        analysis = reused
-                    } else {
+                    var analysis = reused
+                    if reused == nil {
                         let scratch = try makeDebleedScratch(in: package)
                         scratches.append(scratch)
-                        analysis = try debleedAnalysis(
-                            clips, debleed, of: session, in: package, scratch: scratch,
-                            progress: { [base, frames, total] in rise((base + $0 * frames * 0.4) / total) },
-                            stepped: { debleedHold($0, isCancelled: isCancelled) }, isCancelled: isCancelled)
+                        do throws(ClipRenderError) {
+                            analysis = try debleedAnalysis(
+                                clips, debleed, of: session, in: package, scratch: scratch,
+                                progress: { [base, frames, total] in rise((base + $0 * frames * 0.4) / total) },
+                                stepped: { debleedHold($0, isCancelled: isCancelled) }, isCancelled: isCancelled)
+                        } catch {
+                            // No pair of a stored level renders again: its clips are the skips below.
+                            let noPair = error == .debleed(.noBleed) || error == .debleed(.noDriftFit)
+                            guard noPair, !plan.asksBleed else { throw error }
+                        }
                     }
-                    let start = reused == nil ? 0.4 : 0
-                    debleeded = try analysis.outputs(
-                        decibels: debleed.decibels,
-                        progress: { rise((base + (start + $0 * (0.5 - start)) * frames) / total) },
-                        isCancelled: isCancelled)
+                    if let analysis {
+                        let start = reused == nil ? 0.4 : 0
+                        debleeded = try analysis.outputs(
+                            decibels: debleed.decibels,
+                            progress: { rise((base + (start + $0 * (0.5 - start)) * frames) / total) },
+                            isCancelled: isCancelled)
+                    }
+                    let reasons =
+                        analysis?.skipped
+                        ?? Dictionary(uniqueKeysWithValues: clips.map { ($0, DebleedSkip.noPair) })
                     // The plan lowered a skipped clip, and a lower declip level can have rendered it.
-                    let skips = clips.filter { analysis.skipped[$0] != nil }
+                    let skips = clips.filter { reasons[$0] != nil }
                     do throws(SessionError) { try session.putBack(skips, from: plan.session) } catch {
                         throw .session(error)
                     }
@@ -258,7 +291,7 @@ func renderLevels(
                         repairs.removeValue(forKey: clip)
                         if files.removeValue(forKey: clip) != nil { order.removeAll { $0 == clip } }
                     }
-                    skipped.merge(analysis.skipped) { $1 }
+                    skipped.merge(reasons) { $1 }
                     clips.removeAll { skips.contains($0) }
                 }
                 guard !clips.isEmpty else {
@@ -266,9 +299,15 @@ func renderLevels(
                     continue
                 }
                 let half = debleeded.isEmpty ? 0 : frames / 2
+                // The clips of one run have one file, so one treatment.
+                let groups = clips.map { clip in
+                    // `runSize` refused an unknown clip, and the plan skips a clip with no file left.
+                    let root = session.root(of: session.clip(clip)!.clip.file).file
+                    return (clips: [clip], treatment: entry.request.leavingOut(root)!.treatment)
+                }
                 let outcome = try renderClips(
-                    [(clips, entry.request.treatment)], of: session, in: package, bytes: bytes, debleeded: debleeded,
-                    freeBytes: freeBytes, component: component, readFault: readFault, isDownloaded: isDownloaded,
+                    groups, of: session, in: package, bytes: bytes, debleeded: debleeded, freeBytes: freeBytes,
+                    component: component, readFault: readFault, isDownloaded: isDownloaded,
                     progress: { rise((base + half + $0 * (frames - half)) / total) }, isCancelled: isCancelled)
                 bytes = 0
                 done += frames

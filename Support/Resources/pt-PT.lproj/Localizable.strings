@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Escolha a faixa que contém a chamada.";
 "sheet.debleed.no.take" = "Reduzir diafonia funciona com clipes de um excerto gravado.";
 "sheet.debleed.no.reference.take" = "A faixa de referência não tem gravação deste excerto.";
+"sheet.debleed.own.recording" = "A faixa de referência contém apenas a gravação deste microfone. Escolha a faixa da chamada.";
 "sheet.debleed.media" = "Falta um ficheiro do clipe ou da referência, ou está danificado.";
 "sheet.debleed.no.bleed" = "Nenhuma diafonia encontrada. O convidado não está nesta faixa de microfone. Nada mudou.";
 "sheet.debleed.drift" = "As duas faixas afastam-se demasiado para alinhar. Nada mudou.";

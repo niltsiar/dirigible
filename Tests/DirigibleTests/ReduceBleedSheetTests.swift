@@ -114,9 +114,9 @@ struct ReduceBleedSheetTests {
     }
 
     /// C19: a static fault turns Preview and Reduce Bleed off and gives one grey line: clips on two
-    /// tracks, a reference with no recording of the take, a clip with no take time, and a file fault.
-    /// A request with no fault turns both on and gives no line (near input). Fail: buttons that stay
-    /// on with a fault.
+    /// tracks, a reference with no recording of the take or with only the recording of the clip, a clip
+    /// with no take time, and a file fault. A request with no fault turns both on and gives no line (near
+    /// input), and so does a new choice of the reference. Fail: buttons that stay on with a fault.
     @Test func staticFaultDisablesButtons() throws {
         let clean = try draft()
         #expect(clean.staticFault == nil && clean.canPreview && clean.canApply)
@@ -127,13 +127,15 @@ struct ReduceBleedSheetTests {
         let faults: [(DebleedRefusal, L10n)] = [
             (.noReferenceTake(take: 2), .sheetDebleedNoReferenceTake), (.noTakeTime(clip: "c1"), .sheetDebleedNoTake),
             (.media(file: "f1", fault: .missing), .sheetDebleedMedia), (.ownTrack(clip: "c1"), .sheetDebleedPick),
-            (.severalTracks, .sheetDebleedOneTrack),
+            (.severalTracks, .sheetDebleedOneTrack), (.ownRecording(clip: "c1"), .sheetDebleedOwnRecording),
         ]
         for (refusal, line) in faults {
             var draft = try self.draft()
             draft.refusal = refusal
             #expect(draft.staticFault == line && draft.finding == nil, "\(refusal)")
             #expect(!draft.canPreview && !draft.canApply, "\(refusal)")
+            draft.select("room")
+            #expect(draft.staticFault == nil && draft.canPreview && draft.canApply, "\(refusal): a new reference")
         }
     }
 

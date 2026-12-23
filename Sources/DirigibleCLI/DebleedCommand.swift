@@ -29,8 +29,8 @@ extension ClipCommand {
 
                 Exit 64 when --strength is outside its range. Exit 1 when a clip is unknown or has no take \
                 time, the clips are on two or more tracks, the reference is missing, is the track of a clip, \
-                has no recording of the take, or leads the mic, the mic holds no bleed of the reference, or \
-                the clocks of the two drift apart too much. Exit 2 when the package cannot be read or \
+                has no recording of the take, holds only the recording of the microphone of a clip, or leads \
+                the mic, the mic holds no bleed of the reference, or the clocks of the two drift apart too much. Exit 2 when the package cannot be read or \
                 written, is locked, has a take that is not finalized, has a source WAV that is missing, \
                 unreadable, or too short, has too little free disk space, or the render fails. Control-C leaves the package as it was and exits 130.
                 """)

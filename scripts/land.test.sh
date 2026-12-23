@@ -1101,6 +1101,12 @@ stub_land() {
   mkdir -p "$c/stub" "$c/.claude/skills/deliver/scripts"
   cp "$here"/*.sh "$here/wiki.py" "$c/stub/"
   cp "$here/../Makefile" "$c/Makefile"
+  # check-changed.sh exits 3 when its tree lacks a risk floor path.
+  local p
+  for p in $("$here/check-changed.sh" --floor); do
+    [[ $p == */ ]] && p="${p}A.swift"
+    mkdir -p "$c/$(dirname "$p")" && : > "$c/$p"
+  done
   printf '#!/bin/bash\n%s\n' "$1" > "$c/.claude/skills/deliver/scripts/log-decision.sh"
   chmod +x "$c/.claude/skills/deliver/scripts/log-decision.sh"
   printf 'ts\tphase\tdecision\twhy\tevidence\tresult\n' > "$c/decisions.tsv"

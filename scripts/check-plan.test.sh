@@ -1711,6 +1711,11 @@ mkdir -p "$lrepo/scripts" "$lrepo/Sources/A" "$lrepo/.scratchpads/runs"
 cp "$sdir/check-plan.sh" "$sdir/check-changed.sh" "$sdir/swift-suites.sh" "$sdir/check-stamp.sh" "$lrepo/scripts/"
 cp "$sdir/../Makefile" "$lrepo/"
 seq 1 3 > "$lrepo/Sources/A/Base.swift"
+# check-changed.sh exits 3 when its tree lacks a risk floor path.
+for p in $("$sdir/check-changed.sh" --floor); do
+  [[ $p == */ ]] && p="${p}A.swift"
+  mkdir -p "$lrepo/$(dirname "$p")" && : > "$lrepo/$p"
+done
 git -C "$lrepo" init -q -b main && git -C "$lrepo" add . \
   && git -C "$lrepo" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m one \
   && git -C "$lrepo" update-ref refs/remotes/origin/main HEAD \

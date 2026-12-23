@@ -1,8 +1,9 @@
 #!/bin/bash
 # Check that check-changed.sh prints the right three lines for each kind of change, fails closed
-# on a bad or empty base, still sees a moved floor file, that each risk floor path exists, and that each split
-# file of a floor file is on the floor. Check that a path of the shared guard list gives risk: yes and
-# keeps its class, and that each path of the list exists.
+# on a bad or empty base, still sees a moved floor file, that each risk floor path of this tree exists,
+# that a split file of a floor file is on the floor with no list edit, and that a run exits 3 and names
+# a floor path that the tree of the script lacks. Check that a path of the shared guard list gives
+# risk: yes and keeps its class, and that each path of the list exists.
 # Check that `make check-changed` of the real Makefile exits nonzero when the script does, and
 # runs no target (not the default goal `setup`) for an empty target list. Check that FILTER
 # gives test-filter in place of test (and check-fast test-filter test-app, or static test-filter
@@ -325,6 +326,15 @@ has_test scripts/run-checks.sh scripts/check-changed.test.sh
 has_test .claude/hooks/agent-guard.sh .claude/hooks/git-guardrails.test.sh
 has_test .claude/settings.json .claude/hooks/git-guardrails.test.sh
 has_test "$docs_test" "$docs_test"
+# floor_files <dir>: each risk floor path in <dir>, so a copy of the script there finds no missing path.
+floor_files() {
+  local p
+  for p in $("$script" --floor); do
+    [[ $p == */ ]] && p="${p}A.swift"
+    mkdir -p "$1/$(dirname "$p")"
+    echo x > "$1/$p"
+  done
+}
 # Nested runners: a listed test runs an unlisted test with bash "<path>/<file>.test.sh", and the
 # unlisted test names the changed path, so the listed test is the one that make can run. Three path
 # forms of the repo: the dirname of $0, a here variable, and the dirname of a script variable. The
@@ -336,6 +346,7 @@ rm -rf "$tmp/n"
 mkdir -p "$tmp/n/scripts"
 git -C "$tmp/n" init -q
 cp "$script" "$repo/scripts/swift-suites.sh" "$tmp/n/scripts/"
+floor_files "$tmp/n"
 printf 'HOOK_TESTS = \\\n\tscripts/r.test.sh \\\n\tscripts/s.test.sh \\\n\tscripts/t.test.sh\n' > "$tmp/n/Makefile"
 printf '#!/bin/bash\nbash "$(dirname "$0")/u.test.sh"\n' > "$tmp/n/scripts/r.test.sh"
 printf '#!/bin/bash\nhere="$(cd "$(dirname "$0")" && pwd)"\nbash "$here/v.test.sh"\n' > "$tmp/n/scripts/s.test.sh"
@@ -364,6 +375,7 @@ rm -rf "$tmp/k"
 mkdir -p "$tmp/k/scripts"
 git -C "$tmp/k" init -q
 cp "$script" "$repo/scripts/swift-suites.sh" "$tmp/k/scripts/"
+floor_files "$tmp/k"
 printf 'HOOK_TESTS = \\\n\tscripts/t1.test.sh \\\n\tscripts/t2.test.sh \\\n\tscripts/t3.test.sh\n' > "$tmp/k/Makefile"
 printf '#!/bin/bash\n# Runs: scripts/a.sh\n# Runs: scripts/c.py\nset -u\n# Runs: scripts/d.sh\necho "b.sh"\n' > "$tmp/k/scripts/t1.test.sh"
 printf '#!/bin/bash\necho "b.sh"\n' > "$tmp/k/scripts/t2.test.sh"
@@ -532,18 +544,18 @@ for p in $safety; do
   [[ -n "$(git -C "$repo" ls-files -- "$p")" ]] || fail "safety path $p is not tracked; change safety_paths in check-changed.sh"
 done
 
-# Floor split files: a file <floor stem>+*.swift of a floor file is on the floor, so a split cannot leave it.
-# The list comes from git, not the work tree: make test-hooks checks out only the floor paths of Sources/.
+# Floor split files (C1): a file <floor stem>+<part>.swift under Sources/ is on the floor with no list
+# edit, also a file that does not exist.
+split_risk="$(out sources-risk test yes)"
 for p in $floor; do
   [[ $p == */ ]] && continue
-  stem="${p##*/}"
-  stem="${stem%.swift}"
-  while IFS= read -r rel; do
-    [[ "${rel##*/}" == "$stem"+*.swift ]] || continue
-    [[ "$(cd "$e" && "$script" --paths <<<"$rel")" == *'classes: sources-risk'* ]] \
-      || fail "floor split files: $rel splits the floor file $p and is not on the floor; add it in check-changed.sh"
-  done < <(git -C "$repo" ls-files -- Sources/)
+  expect "C1 (a) a split file of $p" "$split_risk" <<<"${p%.swift}+New.swift"
 done
+expect 'C1 (b) a split file in another folder' "$split_risk" <<<'Sources/DirigibleApp/Backup+New.swift'
+for p in SessionReaderCache.swift SessionReaderCache+New.swift OldSessionReader+New.swift Session+New.swift; do
+  expect "C1 near: $p" "$(out sources test no)" <<<"Sources/DirigibleCore/$p"
+done
+expect 'C1 near: a test file' "$(out tests test no)" <<<'Tests/DirigibleCoreTests/SessionReader+New.swift'
 
 # A temporary repo with one commit on main.
 g() { git -C "$tmp/r" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
@@ -633,6 +645,17 @@ got="$(run_in main)" || fail "a Sources branch: exit $?"
 echo "$today" > "$tmp/r/.git/dirigible-slow-date"
 got="$(run_in main)" || fail "a Sources branch: exit $?"
 [[ "$got" == "$(out sources check no)" ]] || fail "a Sources branch with a slow run today: got [$got]"
+
+# C1 (c): a deleted split file in a base run keeps risk: yes.
+new_repo
+printf 'p\n' > "$tmp/r/Sources/DirigibleCore/SessionWriter+New.swift"
+g add -A
+g commit -q -m split
+g switch -q -c feat/drop
+g rm -q Sources/DirigibleCore/SessionWriter+New.swift
+g commit -q -m drop
+got="$(run_in main)" || fail "C1 (c) a deleted split file: exit $?"
+[[ "$got" == 'classes: sources-risk'*$'\nrisk: yes' ]] || fail "C1 (c) a deleted split file: got [$got]"
 
 # A move of a floor file: --no-renames lists the old path, so risk stays yes.
 new_repo
@@ -960,6 +983,7 @@ make_repo() {
   # run-checks.sh runs check-commits.sh when BASE is set; land.test.sh has the cases of the real one.
   printf '#!/bin/bash\nexit 0\n' > "$tmp/r/scripts/check-commits.sh"
   chmod +x "$tmp/r/scripts/check-commits.sh"
+  floor_files "$tmp/r"
   g add -A
   g commit -q -m make
 }
@@ -969,6 +993,94 @@ make_repo; make_case 'make check-changed with no changed path' ''
 # The first line names the commit, the tree state, the base, and the targets (cost.sh reads it).
 [[ "$output" == "check-changed: commit $(g rev-parse HEAD) tree clean base none targets none"$'\n'* ]] ||
   fail "make check-changed: no check-changed line first: $output"
+
+# C2: a floor path that the tree of the script lacks stops a run that would exit 0, with exit 3.
+stale_line='the risk floor names a path that does not exist'
+writer=Sources/DirigibleCore/SessionWriter.swift
+moved=Sources/DirigibleCore/Session/SessionWriter.swift
+# floor_case <name> <exit> <risk> [<argument>...]: the copy of the script in $tmp/r.
+floor_case() {
+  local name="$1" want="$2" risk="$3" got code
+  shift 3
+  got="$(cd "$tmp/r" && scripts/check-changed.sh "$@" 2> "$tmp/floor.err")"
+  code=$?
+  [[ $code -eq $want && "$got" == *$'\nrisk: '"$risk"* ]] || fail "$name: exit $code, want $want, got [$got]: $(cat "$tmp/floor.err")"
+}
+# names <name> <path>...: one stderr line with the stale text names each path.
+names() {
+  local name="$1" line p
+  shift
+  line="$(grep -F "$stale_line" "$tmp/floor.err")"
+  [[ "$(grep -cF "$stale_line" "$tmp/floor.err")" == 1 ]] || fail "$name: no one stale line: $(cat "$tmp/floor.err")"
+  for p in "$@"; do
+    [[ "$line" == *"$p"* ]] || fail "$name: the line does not name $p: [$line]"
+  done
+}
+no_stale() { ! grep -qF "$stale_line" "$tmp/floor.err" || fail "$1: a stale line: $(cat "$tmp/floor.err")"; }
+move_writer() { mkdir -p "$tmp/r/$(dirname "$moved")" && g mv "$writer" "$moved"; }
+
+make_repo
+g switch -q -c feat/m
+move_writer
+floor_case 'C2 (a) a floor file moved in the work tree' 3 yes main
+names 'C2 (a)' "$writer"
+
+make_repo
+move_writer
+g commit -q -m move
+printf 'a2\n' >> "$tmp/r/docs/a.md"
+floor_case 'C2 (b) a docs change after a committed move' 3 no
+names 'C2 (b)' "$writer"
+# A missing file with no split file left names no split file.
+! grep -q '+' "$tmp/floor.err" || fail "C2 (b): a split file in the line: $(cat "$tmp/floor.err")"
+floor_case 'C2 (d) --paths of a doc' 3 no --paths <<<'docs/a.md'
+names 'C2 (d)' "$writer"
+[[ "$(cd "$tmp/r" && scripts/check-changed.sh --floor)" == "$("$script" --floor)" ]] || fail 'C2 (i) --floor with a missing path: another list or exit'
+make_case 'C2 (e) make check-changed with a missing floor path' "$stale_line"
+[[ "$output" == *"$writer"* && "$output" != *'check-changed: commit'* ]] || fail "C2 (e): no path, or the recipe went on: $output"
+
+make_repo
+g rm -rq Sources/DirigibleAudio
+g commit -q -m drop
+printf 'a2\n' >> "$tmp/r/docs/a.md"
+floor_case 'C2 (c) the floor folder is gone' 3 no
+names 'C2 (c)' ' Sources/DirigibleAudio/ '
+
+make_repo
+printf 'p\n' > "$tmp/r/Sources/DirigibleCore/SessionReader+Origin.swift"
+g add -A
+g commit -q -m split
+g mv Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/SessionFile.swift
+g commit -q -m rename
+printf 'a2\n' >> "$tmp/r/docs/a.md"
+floor_case 'C2 (k) a renamed floor file with a split file that stays' 3 no
+names 'C2 (k)' Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/SessionReader+Origin.swift
+
+make_repo
+printf 'a2\n' >> "$tmp/r/docs/a.md"
+floor_case 'C2 (f) each floor path exists' 0 no
+no_stale 'C2 (f)'
+got="$(cd "$tmp/r/docs" && ../scripts/check-changed.sh 2> "$tmp/floor.err")" || fail "C2 (j) a relative call from docs/: exit $?: $(cat "$tmp/floor.err")"
+no_stale 'C2 (j)'
+
+make_repo
+printf 'p\n' > "$tmp/r/Sources/DirigibleCore/SessionReader+Origin.swift"
+g add -A
+g commit -q -m split
+g switch -q -c feat/drop
+g rm -q Sources/DirigibleCore/SessionReader+Origin.swift
+g commit -q -m drop
+floor_case 'C2 (g) a deleted split file' 0 '' main
+no_stale 'C2 (g)'
+
+make_repo
+g switch -q -c feat/follow
+move_writer
+sed -i '' "s| $writer | $moved |" "$tmp/r/scripts/check-changed.sh"
+grep -qF " $moved " "$tmp/r/scripts/check-changed.sh" || fail 'C2 (h): the list was not changed'
+g commit -q -am follow
+floor_case 'C2 (h) the list follows the move' 0 yes main
+no_stale 'C2 (h)'
 
 # FILTER reaches the swift calls through the recipe and the sub-make: one --filter for each word.
 make_repo

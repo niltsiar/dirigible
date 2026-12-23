@@ -892,7 +892,9 @@ for f in $floor; do
     [[ -e "$own_root/$f" ]] && continue
     stale+=" $f"
     stem="${f##*/}"
-    [[ -z $stem ]] || while IFS= read -r p; do [[ -z $p ]] || split+=" $p"; done <<<"$(split_files "$f")"
+    # A file of the same name keeps the stem, so its split files stay on the floor.
+    [[ -n $stem && -z "$(cd "$own_root" && { find Sources -name "$stem" 2>/dev/null || true; })" ]] || continue
+    while IFS= read -r p; do [[ -z $p ]] || split+=" $p"; done <<<"$(split_files "$f")"
 done
 if [[ -n $stale ]]; then
     [[ -z $split ]] || split=" These split files are not on the floor now:$split. Add each to floor=, or rename it, in the same commit."

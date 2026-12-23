@@ -1056,6 +1056,19 @@ printf 'a2\n' >> "$tmp/r/docs/a.md"
 floor_case 'C2 (k) a renamed floor file with a split file that stays' 3 no
 names 'C2 (k)' Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/SessionReader+Origin.swift
 
+# A moved floor file keeps its name, so its split files stay on the floor: the line names only the path.
+make_repo
+printf 'p\n' > "$tmp/r/Sources/DirigibleCore/SessionReader+Origin.swift"
+g add -A
+g commit -q -m split
+mkdir -p "$tmp/r/Sources/DirigibleCore/Session"
+g mv Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/Session/SessionReader.swift
+g commit -q -m move
+printf 'a2\n' >> "$tmp/r/docs/a.md"
+floor_case 'C2 (m) a moved floor file with a split file' 3 no
+names 'C2 (m)' Sources/DirigibleCore/SessionReader.swift
+! grep -qF 'SessionReader+Origin' "$tmp/floor.err" || fail "C2 (m): a split file that stays on the floor is in the line: $(cat "$tmp/floor.err")"
+
 make_repo
 printf 'a2\n' >> "$tmp/r/docs/a.md"
 floor_case 'C2 (f) each floor path exists' 0 no

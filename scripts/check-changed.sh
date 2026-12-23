@@ -28,6 +28,8 @@
 #          With a changed path and commits past origin/main, a bare run prints the targets of the
 #          path and one stderr note: `check-changed: <n> commits past origin/main are not checked:
 #          give SINCE=<merge base>`.
+#        In the git modes, a file entry that left the floor= line since the fork point also exits 3 when a
+#          split file of its name is not on the floor; the line names each such file.
 #        scripts/check-changed.sh --paths [--push] <<<$'<path>\n<path>'   the paths from stdin only
 #          With no path on stdin (also a closed stdin: detach.sh sets /dev/null) it exits 1 with one stderr line.
 #        scripts/check-changed.sh --floor       print the risk floor paths only (no split file, not the
@@ -414,7 +416,7 @@ overlap() {
     printf '%s' "${lines:-overlap: none$'\n'}" "$notes"
 }
 
-push=0 mode=git base="" from=""
+push=0 mode=git base="" from="" fork=""
 case "${1:-}" in
     --floor) printf '%s\n' $floor; exit 0 ;;
     --wait-load) shift; wait_load "$@"; exit 0 ;;
@@ -458,6 +460,8 @@ else
     from=HEAD
     [[ -n "$base" ]] && from="$(git merge-base "$base" HEAD)"
     [[ -n "$since_ref" ]] && from="$(git merge-base "$since_ref" HEAD)"
+    # A stamp changes $from below; the last step reads the old floor list here.
+    fork="$from"
 fi
 paths="$(grep -v '^$' <<<"$paths" | sort -u || true)"
 if [[ -z "$paths" && ( $mode == stdin || $push == 1 || -n "$since_ref" ) ]]; then
@@ -877,16 +881,42 @@ if [[ -n $default && -n "${FILTER:-}" && " $targets " == *" test-filter "* ]]; t
     fi
 fi
 # The last step, so the lines above give the risk of a change that moves or deletes a floor file.
-# Exit 3: scripts/with-lock.sh passes it on before the build lock.
+# Exit 3: for a local call (no BASE), scripts/with-lock.sh passes it on before the build lock.
+# split_files <floor file>: the files of Sources/ with the name <stem>+<part>.swift, one for each line.
+split_files() {
+    local stem="${1##*/}"
+    (cd "$own_root" && { find Sources -name "${stem%.swift}+*.swift" 2>/dev/null || true; } | sort)
+}
 stale="" split=""
 for f in $floor; do
     [[ -e "$own_root/$f" ]] && continue
     stale+=" $f"
     stem="${f##*/}"
-    [[ -z $stem ]] || split+="$(cd "$own_root" && { find Sources -name "${stem%.swift}+*.swift" 2>/dev/null || true; } | sort | sed 's/^/ /' | tr -d '\n')"
+    [[ -z $stem ]] || while IFS= read -r p; do [[ -z $p ]] || split+=" $p"; done <<<"$(split_files "$f")"
 done
 if [[ -n $stale ]]; then
     [[ -z $split ]] || split=" These split files are not on the floor now:$split. Add each to floor=, or rename it, in the same commit."
     echo "check-changed: the risk floor names a path that does not exist:$stale. Change floor= in scripts/check-changed.sh in the same commit as the move or the delete.$split" >&2
+    exit 3
+fi
+# A list edit must not take split files off the floor with no line: compare with the list at $fork.
+old_floor=""
+if [[ -n $fork ]]; then
+    while IFS= read -r line; do
+        [[ $line == 'floor="'* ]] || continue
+        old_floor="${line#floor=\"}"
+        old_floor="${old_floor%\"}"
+        break
+    done < <(git show "$fork:scripts/check-changed.sh" 2>/dev/null || true)
+fi
+dropped=""
+for f in $old_floor; do
+    [[ $f != */ && " $floor " != *" $f "* ]] || continue
+    while IFS= read -r p; do
+        [[ -z $p || "$(class_of "$p")" == sources-risk ]] || dropped+=" $p"
+    done <<<"$(split_files "$f")"
+done
+if [[ -n $dropped ]]; then
+    echo "check-changed: an entry left floor= in scripts/check-changed.sh, and these split files are not on the floor now:$dropped. Add each to floor=, or rename it, in the same commit." >&2
     exit 3
 fi

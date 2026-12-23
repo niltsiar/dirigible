@@ -59,18 +59,25 @@ enum BleedDrift {
     /// the median lag slope from each counted snapshot to the first one `span` or more after it;
     /// when the counted snapshots cover less than `span`, the span is from the first to the last.
     /// The counted snapshots go to a file in `scratch`, and the lags read them back one at a time.
-    /// `step` gets the frames of the pass done before each block; a false stops the pass, and the
-    /// measure of a stopped pass has no use.
+    /// `step` gets the frames of the pass done before each block: 0 in the speech scan of the
+    /// reference, so the progress moves only with the canceller pass, and all frames before each
+    /// snapshot of the lags. A false stops the pass, and the measure of a stopped pass has no use.
     static func measure(
         mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: BleedCanceller.Parameters,
         scratch: URL, step: (_ frames: Int) -> Bool = { _ in true }
     ) throws(BleedScratchFault) -> Measure {
         let size = parameters.blockSize
         let every = Int((2 * Double(parameters.sampleRate) / Double(size)).rounded())
-        let speech = BleedCanceller.speechBlocks(reference, parameters)
+        var (energy, steps, fault, stopped) = (0.0, [Int](), BleedScratchFault?.none, false)
+        let speech = BleedCanceller.speechBlocks(
+            reference, parameters,
+            isCancelled: {
+                stopped = !step(0)
+                return stopped
+            })
+        guard !stopped else { return Measure(drift: 0, errorEnergy: 0) }
         let transforms = Transforms(parameters: parameters)
         let file = try BleedScratchFile(in: scratch)
-        var (energy, steps, fault, stopped) = (0.0, [Int](), BleedScratchFault?.none, false)
         _ = BleedCanceller.pass(
             mic: mic, reference: reference, parameters: parameters, snapshotEvery: every,
             output: { error, _ in energy += Double(vDSP.sumOfSquares(error)) },
@@ -98,7 +105,11 @@ enum BleedDrift {
             return transforms.spectrum(response)
         }
         let middle = spectrum(steps.count / 2)
-        let lags = steps.indices.map { transforms.lag(spectrum($0), against: middle) }
+        var lags: [Double] = []
+        for index in steps.indices {
+            guard step(mic.frames) else { return Measure(drift: 0, errorEnergy: energy) }
+            lags.append(transforms.lag(spectrum(index), against: middle))
+        }
         if let code = file.readFault { throw .readFailed(errno: code) }
         let slope = medianSlope(lags: lags, steps: steps, apart: min(span, last - first))
         return Measure(drift: slope / Double(every * size), errorEnergy: energy)

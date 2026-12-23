@@ -28,10 +28,11 @@ extension DebleedReference {
     /// of `runs` comes from the file of its run, because the handles of a run can cover a clip of
     /// another file. The input is a scratch file at `path` that the value does not remove. Nil when
     /// no run is on a rendered file of `mic`: then the run reads the take file. With `output`, the
-    /// rendered files are in `Clips/` of that folder (`renderClips(output:)`).
+    /// rendered files are in `Clips/` of that folder (`renderClips(output:)`). `isCancelled` is read
+    /// before each block, and a true throws `.cancelled`.
     static func stitchedMic(
         _ mic: FileID, runs: [ClipRun], channel: Int, of session: Session, in package: URL, output: URL? = nil,
-        path: String
+        path: String, isCancelled: () -> Bool = { false }
     ) throws(ClipRenderError) -> BleedScratchFile? {
         let rendered = runs.filter { $0.file != mic && session.root(of: $0.file).file == mic }
         guard !rendered.isEmpty else { return nil }
@@ -41,10 +42,13 @@ extension DebleedReference {
         let folder = URL(filePath: path).deletingLastPathComponent()
         let file: BleedScratchFile
         var buffer = [Float](repeating: 0, count: 65_536)
+        var stopped = false
         do throws(BleedScratchFault) {
             file = try BleedScratchFile(path: path, creating: true)
             func copy(_ source: BleedTakeFile, _ frames: Range<Int>, to frame: Int) throws(BleedScratchFault) {
                 for first in stride(from: frames.lowerBound, to: frames.upperBound, by: buffer.count) {
+                    stopped = stopped || isCancelled()
+                    guard !stopped else { return }
                     let count = min(buffer.count, frames.upperBound - first)
                     try buffer.withUnsafeMutableBufferPointer { buffer throws(BleedScratchFault) in
                         source.read(first..<first + count, into: buffer)
@@ -68,6 +72,7 @@ extension DebleedReference {
         } catch {
             throw scratchError(error, folder)
         }
+        guard !stopped else { throw .cancelled }
         if let read = reads.values.first(where: \.readFault) { throw .sourceUnreadable(file: read.path, errno: EIO) }
         return file
     }
@@ -206,7 +211,14 @@ func debleedAnalysis(
             throw .write(file: scratch.lastPathComponent, errno: errno)
         }
         let frames = session.files[run.mic]!.length.count
-        let speech = BleedCanceller.speechBlocks(run.reference!, parameters)
+        var stopped = false
+        let speech = BleedCanceller.speechBlocks(
+            run.reference!, parameters,
+            isCancelled: {
+                stopped = isCancelled()
+                return stopped
+            })
+        guard !stopped else { throw .cancelled }
         if let code = run.reference!.readFault { throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code) }
         let both = Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(session.sampleRate)
         var results: [[DebleedDirectionResult]] = []
@@ -214,7 +226,7 @@ func debleedAnalysis(
             let name = "run-\(index)-channel-\(channel)"
             let stitched = try DebleedReference.stitchedMic(
                 run.mic, runs: inputs[run.mic]!, channel: channel, of: session, in: package, output: output,
-                path: scratch.appending(path: "\(name)-mic.f32").path)
+                path: scratch.appending(path: "\(name)-mic.f32").path, isCancelled: isCancelled)
             let start = base
             results.append(
                 try directions(

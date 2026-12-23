@@ -99,17 +99,24 @@ enum BleedCanceller {
         return first.marks
     }
 
-    /// The blocks whose reference mean square is over -40 dBFS.
-    static func speechBlocks(_ reference: some BleedBlockSource, _ parameters: Parameters) -> [Bool] {
+    /// The blocks whose reference mean square is over -40 dBFS. `isCancelled` is read before each block:
+    /// true stops the scan with the blocks up to there. A `step` closure has the other direction: true
+    /// goes on.
+    static func speechBlocks(
+        _ reference: some BleedBlockSource, _ parameters: Parameters, isCancelled: () -> Bool = { false }
+    ) -> [Bool] {
         let size = parameters.blockSize
         var block = [Float](repeating: 0, count: size)
-        return stride(from: 0, to: reference.frames, by: size).map { start in
+        var speech: [Bool] = []
+        for start in stride(from: 0, to: reference.frames, by: size) {
+            guard !isCancelled() else { break }
             block.withUnsafeMutableBufferPointer { block in
                 block.update(repeating: 0)
                 reference.read(start..<min(start + size, reference.frames), into: block)
-                return isSpeech(UnsafeBufferPointer(block))
+                speech.append(isSpeech(UnsafeBufferPointer(block)))
             }
         }
+        return speech
     }
 
     /// One pass. With no `start`, the filter starts at 0 with the start step of `mdf.c`; with no

@@ -45,7 +45,8 @@ extension DebleedReference {
     /// check and the lag of every pair, the device rule over all lags, then the drift passes of each
     /// pair with a lag. The scratch files go to `scratch`. `progress` gets the part done, which
     /// counts a lag read and three drift passes for each pair frame; `isCancelled` is read before
-    /// each lag cell and each block of a drift pass. `stepped` gets `.drift` before the first drift pass.
+    /// each lag cell, each block of a drift pass, and each block of `stitch`. `stepped` gets `.drift`
+    /// before the first drift pass.
     func align(
         _ session: Session, map: TakeMap, clips: [ClipID], package: URL, scratch: URL,
         progress: (Double) -> Void = { _ in }, stepped: (DebleedStep) -> Void = { _ in },
@@ -140,7 +141,8 @@ extension DebleedReference {
             let reference =
                 sources.isEmpty
                 ? nil
-                : try Self.stitch(pairs, sources: sources, frames: reads[mic.id]!.length, scratch: scratch)
+                : try Self.stitch(
+                    pairs, sources: sources, frames: reads[mic.id]!.length, scratch: scratch, isCancelled: isCancelled)
             if let code = resampled.lazy.compactMap(\.readFault).first {
                 throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code)
             }
@@ -256,16 +258,22 @@ extension DebleedReference {
 
     /// The stitched reference of a mic take file of `frames`: the source of each pair that renders
     /// over its span, and silence elsewhere. Of two pairs that cover one frame, the first one gives it.
-    private static func stitch(
-        _ pairs: [Pair], sources: [Int: any BleedBlockSource], frames: Int, scratch: URL
+    /// `isCancelled` is read before each block, and a true throws `.cancelled`.
+    static func stitch(
+        _ pairs: [Pair], sources: [Int: any BleedBlockSource], frames: Int, scratch: URL, isCancelled: () -> Bool
     ) throws(ClipRenderError) -> BleedScratchFile {
         let block = 65_536
         var buffer = [Float](repeating: 0, count: block)
+        var stopped = false
+        func goesOn() -> Bool {
+            stopped = stopped || isCancelled()
+            return !stopped
+        }
         do throws(BleedScratchFault) {
             let file = try BleedScratchFile(in: scratch)
             let silence = [Float](repeating: 0, count: block)
             func silent(to end: Int) throws(BleedScratchFault) {
-                while file.frames < end {
+                while file.frames < end && goesOn() {
                     let count = min(block, end - file.frames)
                     try silence.withUnsafeBufferPointer { silence throws(BleedScratchFault) in
                         try file.append(UnsafeBufferPointer(rebasing: silence[0..<count]))
@@ -277,7 +285,7 @@ extension DebleedReference {
             }) {
                 guard let source = sources[index], pair.span.upperBound > file.frames else { continue }
                 try silent(to: pair.span.lowerBound)
-                while file.frames < pair.span.upperBound {
+                while file.frames < pair.span.upperBound && goesOn() {
                     let first = file.frames - pair.span.lowerBound
                     let count = min(block, pair.span.upperBound - file.frames)
                     try buffer.withUnsafeMutableBufferPointer { buffer throws(BleedScratchFault) in
@@ -287,10 +295,11 @@ extension DebleedReference {
                 }
             }
             try silent(to: frames)
-            return file
+            if !stopped { return file }
         } catch {
             throw scratchError(error, scratch)
         }
+        throw .cancelled
     }
 
     static func scratchError(_ fault: BleedScratchFault, _ scratch: URL) -> ClipRenderError {

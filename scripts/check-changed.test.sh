@@ -1082,6 +1082,26 @@ g commit -q -am follow
 floor_case 'C2 (h) the list follows the move' 0 yes main
 no_stale 'C2 (h)'
 
+# A renamed floor file and its list entry in one commit: each split file of the old name that stays
+# is named, until the list holds it.
+make_repo
+reader=Sources/DirigibleCore/SessionReader.swift
+renamed=Sources/DirigibleCore/SessionFile.swift
+part=Sources/DirigibleCore/SessionReader+Origin.swift
+printf 'p\n' > "$tmp/r/$part"
+g add -A
+g commit -q -m split
+g switch -q -c feat/rename
+g mv "$reader" "$renamed"
+sed -i '' "s| $reader | $renamed |" "$tmp/r/scripts/check-changed.sh"
+g commit -q -am rename
+floor_case 'C2 (l) a renamed floor file and its list entry' 3 yes main
+grep -qF "not on the floor now: $part." "$tmp/floor.err" || fail "C2 (l): no line names $part: $(cat "$tmp/floor.err")"
+sed -i '' "s| $renamed | $renamed $part |" "$tmp/r/scripts/check-changed.sh"
+g commit -q -am list
+floor_case 'C2 (l) the list holds the split file' 0 yes main
+! grep -qF "$part" "$tmp/floor.err" || fail "C2 (l) the list holds the split file: $(cat "$tmp/floor.err")"
+
 # FILTER reaches the swift calls through the recipe and the sub-make: one --filter for each word.
 make_repo
 mkdir -p "$tmp/bin" "$tmp/r/Tests/DirigibleCoreTests"

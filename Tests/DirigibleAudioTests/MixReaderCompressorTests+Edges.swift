@@ -7,8 +7,8 @@ import Testing
 extension MixReaderCompressorTests {
     /// C5: the sound of a clip outside its extent plays under the envelope of the clip. The EQ ring
     /// after a hard clip end inside an envelope at -40 dB, and the match ramps before and after a
-    /// clip at -40 dB, render the envelope factor of the nearest clip frame times the render with no
-    /// envelope, within 1e-6 at each frame.
+    /// clip at -40 dB, render the envelope factor of the nearest frame of the clip times the render
+    /// with no envelope, within 1e-6 at each frame.
     @Test func aClipEdgePlaysUnderTheEnvelopeOfTheClip() throws {
         let package = try MixReaderMatchTests.package(clip: 20_000..<60_000)
         try package.addFile(

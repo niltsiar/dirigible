@@ -284,7 +284,16 @@ final class TrackStage {
         return open
     }
 
-    private func ramp(_ fade: Frames) -> Int { min(max(hardRamp, fade.count), filter.contextFrames) }
+    /// The ramp length R of the gate at an edge with `fade`.
+    func ramp(_ fade: Frames) -> Int { min(max(hardRamp, fade.count), filter.contextFrames) }
+
+    /// The value of a gate ramp of `length` frames at `distance` frames outside its edge: 1 at the
+    /// edge, and 0 at the length or past it.
+    static func rampValue(distance: Int, length: Int) -> Float {
+        guard distance > 0 else { return 1 }
+        guard distance < length else { return 0 }
+        return Float(0.5 * (1 + cos(Double.pi * Double(distance) / Double(length))))
+    }
 
     private func add(_ extent: (start: Int, end: Int, rampIn: Int, rampOut: Int), from start: Int, count: Int)
         -> Bool
@@ -297,8 +306,7 @@ final class TrackStage {
                 frame < extent.start
                 ? (extent.start - frame, extent.rampIn)
                 : frame >= extent.end ? (frame - extent.end + 1, extent.rampOut) : (0, 1)
-            let value = distance == 0 ? 1 : Float(0.5 * (1 + cos(Double.pi * Double(distance) / Double(length))))
-            gate[frame - start] = max(gate[frame - start], value)
+            gate[frame - start] = max(gate[frame - start], Self.rampValue(distance: distance, length: length))
         }
         return true
     }
@@ -354,7 +362,7 @@ extension MixReader {
                 } else {
                     let post = stage.postFactors(Frames(start)..<Frames(end))
                     add(track, clips, read, into: stage.left + skip, stage.right + skip, after: post)
-                    stage.finishPost(post, clips: clips, trackGain: track.gain)
+                    stage.finishPost(post, clips: clips, trackGain: track.gain, matched: chain.match != nil)
                 }
                 let piece = stage.play(
                     input: input, through: chain, lead: lead, count: count, pan: track.panFactors, into: out,

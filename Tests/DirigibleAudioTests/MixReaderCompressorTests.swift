@@ -235,7 +235,7 @@ struct MixReaderCompressorTests {
     /// at each frame, the envelope factor times the render with no envelope within 1e-6, so its depth
     /// is -12 dB. In a crossfade, each frame plays the fade-weighted mean of the two envelope factors;
     /// at the start of a fade-in after a clip end, both fade weights are 0 and the factor is that of
-    /// the nearest clip frame.
+    /// the clip that holds the frame.
     @Test func theDuckComesAfterTheCompressor() throws {
         let package = try MixPackage()
         try package.addFile(

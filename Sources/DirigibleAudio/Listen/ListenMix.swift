@@ -133,9 +133,10 @@ struct ListenMix {
         let gateHold = CompressorDetector.gateHoldCount(sampleRate: detectorRateLimit)
         let grid = detectorGridLimit
         let (sums, picked) = (Scratch.zeros(grid, Int64.self), Scratch.zeros(grid, Int32.self))
-        let (held, levels) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
-        let (gains, work) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
-        let result = Scratch.zeros(grid, Float.self)
+        let heldCount = Scratch.heldCount(hold: hold, gateHold: gateHold, grid: grid)
+        let held = UnsafeMutableBufferPointer(start: Scratch.zeros(heldCount, Float.self), count: heldCount)
+        let (levels, gains) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
+        let (work, result) = (Scratch.zeros(grid, Float.self), Scratch.zeros(grid, Float.self))
         let detectors = UnsafeMutablePointer<Scratch>.allocate(capacity: capacity)
         for index in 0..<capacity {
             (detectors + index).initialize(
@@ -208,7 +209,8 @@ struct ListenMix {
             detectors[index].openings.deallocate()
         }
         let shared = detectors[0]
-        for pointer in [shared.held, shared.levels, shared.gains, shared.work, shared.result] { pointer.deallocate() }
+        for pointer in [shared.levels, shared.gains, shared.work, shared.result] { pointer.deallocate() }
+        shared.held.deallocate()
         shared.sums.deallocate()
         shared.picked.deallocate()
         detectors.deinitialize(count: capacity)

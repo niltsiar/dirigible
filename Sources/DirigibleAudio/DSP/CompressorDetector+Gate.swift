@@ -52,7 +52,7 @@ extension CompressorDetector {
             }
         }
         guard frames > 0 else { return 0 }
-        vDSP_vswmax(s.openings, 1, s.held, 1, vDSP_Length(frames), vDSP_Length(g.holdCount))
+        slidingMax(s.openings, into: s.held, frames: frames, window: g.holdCount)
         memmove(s.openings, s.openings + frames, keep * MemoryLayout<Float>.stride)
         var (opening, largest) = (state.opening, Float(0))
         for k in 0..<frames {

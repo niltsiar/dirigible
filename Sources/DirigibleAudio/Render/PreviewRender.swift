@@ -18,20 +18,24 @@ struct PreviewAudio: Sendable {
 /// level, bottom first, the lowest on the window of the file and each other one on the output of
 /// the level below. The Result drops the lead-in. The Removed Sound is the aligned input (with a
 /// de-ess, its `allpassSum`) minus the Result over its scale s1: what the effects changed, at the
-/// input scale. It writes no file, and it blocks: never call it on the main actor. `readFault` runs
-/// at the block reads of the window file, by its stem (tests only). A window with a `measure` runs
-/// step 2 of `RepairSetup` on its clip run, for the de-clip alone, unless `kept` holds the measure:
-/// its s1 leaves out the overshoot of a high-pass after the de-clip (a gap of the render scale only,
+/// input scale. It writes no file, and it blocks: never call it on the main actor. A window file
+/// that is not on this Mac refuses with `notDownloaded` before any read. `readFault` runs at the
+/// block reads of the window file, by its stem (tests only). A window with a `measure` runs step 2
+/// of `RepairSetup` on its clip run, for the de-clip alone, unless `kept` holds the measure: its s1
+/// leaves out the overshoot of a high-pass after the de-clip (a gap of the render scale only,
 /// decision 0064 D9), and a rumble step reads only the window. Every block of every level is checked
-/// for a non-finite sample before the audio is given. `addedStage` runs after the post-stages of
-/// the last level (tests only). A lowest debleed level reads the window from the run output of the
+/// for a non-finite sample before the audio is given. `addedStage` runs after the post-stages of the
+/// last level (tests only). A lowest debleed level reads the window from the run output of the
 /// window file in `debleeded`, as the render reads its run.
 func renderPreview(
     _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?,
-    kept: RepairMeasure? = nil, debleeded: [FileID: DebleedOutput] = [:], addedStage: (any RenderStage)? = nil,
-    isCancelled: () -> Bool
+    isDownloaded: (URL) -> Bool = sourceIsDownloaded, kept: RepairMeasure? = nil,
+    debleeded: [FileID: DebleedOutput] = [:], addedStage: (any RenderStage)? = nil, isCancelled: () -> Bool
 ) throws(ClipRenderError) -> PreviewAudio {
     guard let file = session.files[window.file] else { throw .session(.unknownFile(window.file)) }
+    guard isDownloaded(package.appending(path: poolFileName(file, in: package).name)) else {
+        throw .notDownloaded(file: file.path)
+    }
     let channels = file.layout.channelCount
     let rate = Double(session.sampleRate)
     let opened: (descriptor: Int32, file: AVAudioFile, url: URL)

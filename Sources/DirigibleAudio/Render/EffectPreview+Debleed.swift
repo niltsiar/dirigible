@@ -27,7 +27,8 @@ extension EffectPreview {
     /// another Strength, does not stop the job. A call of another key stops the job of the old key,
     /// and the new job starts when the window render has ended and the old folder is gone. A job
     /// that fails empties the slot, so the next call of the key runs a new job. The job first checks
-    /// the space for the scratch of the render (`debleedScratchBytes`) and refuses with `space`.
+    /// that its files are on this Mac, and refuses with `notDownloaded`. Then it checks the space for
+    /// the scratch of the render (`debleedScratchBytes`), and refuses with `space`.
     func analysis(_ source: DebleedSource, in package: URL) async -> Result<DebleedAnalysis, ClipRenderError> {
         if let slot = debleed, slot.key == source.key {
             if let ready = slot.ready { return .success(ready) }
@@ -35,12 +36,13 @@ extension EffectPreview {
         }
         let stop = OSAllocatedUnfairLock(initialState: false)
         let (old, rendering) = (debleed, rendering)
-        let job = Task { [freeBytes, progress] in
+        let job = Task { [freeBytes, isDownloaded, progress] in
             if let old {
                 _ = await rendering?.value
                 await Self.discard(old)
             }
-            return await analyzeOffActor(source, in: package, freeBytes: freeBytes, stop: stop, progress: progress)
+            return await analyzeOffActor(
+                source, in: package, freeBytes: freeBytes, isDownloaded: isDownloaded, stop: stop, progress: progress)
         }
         debleed = DebleedSlot(key: source.key, job: job, stop: stop)
         analyses += 1
@@ -156,17 +158,20 @@ func debleedReporter(
 /// `debleedAnalysis` of `source` on a user-initiated GCD thread, in a new scratch folder of
 /// `package`, which goes when the analysis throws. The entries of `source.key.below` render first,
 /// as `renderLevels` renders them, into `Clips/` of the scratch folder, and the analysis reads
-/// their files; their WAVs count in the space check. It ends at the next block when `stop` is set.
-/// `progress` gets the values of `debleedReporter` until `stop` is set. The directions report
-/// from two threads, so a value can come after a larger one.
+/// their files; their WAVs count in the space check. `checkDownloaded` runs before that check. It
+/// ends at the next block when `stop` is set. `progress` gets the values of `debleedReporter` until
+/// `stop` is set. The directions report from two threads, so a value can come after a larger one.
 @concurrent nonisolated private func analyzeOffActor(
     _ source: DebleedSource, in package: URL, freeBytes: @escaping @Sendable () -> Int64,
-    stop: OSAllocatedUnfairLock<Bool>, progress: @escaping @Sendable (DebleedProgress) -> Void
+    isDownloaded: @escaping @Sendable (URL) -> Bool, stop: OSAllocatedUnfairLock<Bool>,
+    progress: @escaping @Sendable (DebleedProgress) -> Void
 ) async -> Result<DebleedAnalysis, ClipRenderError> {
     let report = debleedReporter(isStopped: { stop.withLock { $0 } }, progress: progress)
     return await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
             let (clips, below) = (source.key.clips.map(\.id), source.key.below)
+            try DebleedReference.checkDownloaded(
+                clips, source.debleed, of: source.session, in: package, isDownloaded: isDownloaded)
             var bytes = debleedScratchBytes(clips, in: source.session, below: Set(below.flatMap(\.clips)))
             for entry in below { bytes += try runSize(entry.clips, in: source.session).bytes }
             if let short = spaceShortfall(bytes: bytes, freeBytes: freeBytes) {
@@ -178,7 +183,7 @@ func debleedReporter(
                 for entry in below {
                     session = try renderClips(
                         [(entry.clips, entry.request.treatment)], of: session, in: package, output: folder, bytes: 0,
-                        freeBytes: freeBytes, isCancelled: { stop.withLock { $0 } }
+                        freeBytes: freeBytes, isDownloaded: isDownloaded, isCancelled: { stop.withLock { $0 } }
                     ).session
                 }
                 var analysis = try debleedAnalysis(

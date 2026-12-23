@@ -46,7 +46,8 @@ struct CompressorDetector {
         let reductions: UnsafeMutablePointer<Float>
         /// The noise gate openings of the last gate hold - 1 grid frames, then the openings of a block.
         let openings: UnsafeMutablePointer<Float>
-        let held: UnsafeMutablePointer<Float>
+        /// The output of `slidingMax`: `heldCount` values.
+        let held: UnsafeMutableBufferPointer<Float>
         /// The levels and the gains of the grid frames of a block, after the two grid frames of the state.
         let levels: UnsafeMutablePointer<Float>
         let gains: UnsafeMutablePointer<Float>
@@ -56,15 +57,20 @@ struct CompressorDetector {
 
         static let gridLimit = blockLimit / grid + 2
 
+        /// The values of `held` for the longer of the two holds and a block of `grid` grid frames.
+        static func heldCount(hold: Int, gateHold: Int, grid: Int) -> Int { max(hold, gateHold) - 1 + grid }
+
         /// The scratch of the parameters of `sampleRate` and of each lower rate.
         static func allocate(sampleRate: Int) -> Scratch {
             let box = sampleRate / 100
             let (hold, gateHold) = ((box - 1) / grid + 1, gateHoldCount(sampleRate: sampleRate))
+            let heldCount = heldCount(hold: hold, gateHold: gateHold, grid: gridLimit)
             return Scratch(
                 boxLimit: box, holdLimit: hold, gateHoldLimit: gateHold, powers: zeros(box + blockLimit, Int64.self),
                 sums: zeros(blockLimit, Int64.self), reductions: zeros(hold - 1 + gridLimit, Float.self),
                 openings: zeros(gateHold - 1 + gridLimit, Float.self),
-                held: zeros(gridLimit, Float.self), levels: zeros(gridLimit, Float.self),
+                held: UnsafeMutableBufferPointer(start: zeros(heldCount, Float.self), count: heldCount),
+                levels: zeros(gridLimit, Float.self),
                 gains: zeros(gridLimit, Float.self), picked: zeros(gridLimit, Int32.self),
                 work: zeros(gridLimit, Float.self), result: zeros(gridLimit, Float.self))
         }
@@ -224,7 +230,7 @@ struct CompressorDetector {
             for m in 0..<logged { current[Int(s.picked[m])] = reduction(10 * s.result[m] - c.threshold, c) }
         }
         if frames > 0 {
-            vDSP_vswmax(s.reductions, 1, s.held, 1, vDSP_Length(frames), vDSP_Length(p.holdCount))
+            slidingMax(s.reductions, into: s.held, frames: frames, window: p.holdCount)
             memmove(s.reductions, s.reductions + frames, keep * MemoryLayout<Float>.stride)
         }
         var (level, largest) = (state.level, Float(0))
@@ -237,6 +243,16 @@ struct CompressorDetector {
         }
         state.level = level
         return largest
+    }
+
+    /// The hold: the largest value of each `window` values of `history`, into the first `frames`
+    /// values of `held`. vDSP can use the next `window` - 1 values of `held` for its work, so vDSP.h
+    /// requires `frames` + `window` - 1 values in both buffers.
+    static func slidingMax(
+        _ history: UnsafePointer<Float>, into held: UnsafeMutableBufferPointer<Float>, frames: Int, window: Int
+    ) {
+        assert(held.count >= frames + window - 1, "The hold buffer has the values that vDSP requires")
+        vDSP_vswmax(history, 1, held.baseAddress!, 1, vDSP_Length(frames), vDSP_Length(window))
     }
 
     /// The gain at `offset` frames after a grid frame: the straight line from `before`, the gain of

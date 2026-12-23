@@ -39,8 +39,8 @@ extension Studio {
     /// de-ess plays live (decision 0086). A debleed request resolves off the main actor first, and its
     /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes. A debleed
     /// window holds an activity that keeps idle sleep away until its render ends. A debleed
-    /// call takes its number before the resolve: a close or a newer call during the resolve wins with
-    /// no throw of this call, and a refusal of the resolve stops the preview.
+    /// call takes its number before the resolve: a close, a stop, or a newer call during the resolve
+    /// wins with no throw of this call, and a refusal of the resolve stops the preview.
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
         async throws(StudioError)
     {
@@ -105,9 +105,14 @@ extension Studio {
         if effectPreview.number == number { effectPreview.state = .playing }
     }
 
-    /// Stops the effect preview with no wait.
+    /// Stops the effect preview with no wait. A debleed call that still resolves ends too: the state is
+    /// `.stopped` then, and the first call of a studio has no engine yet. That stop gives the engine
+    /// no number, because a close that runs removes its folder only while its number is the newest.
     public func stopEffectPreview() {
-        guard effectPreview.state != .stopped, let engine = effectPreview.engine else { return }
+        guard effectPreview.state != .stopped, let engine = effectPreview.engine else {
+            effectPreview.number += 1
+            return
+        }
         let number = takeEffectPreviewStop()
         Task { @concurrent in await engine.stop(number) }
     }

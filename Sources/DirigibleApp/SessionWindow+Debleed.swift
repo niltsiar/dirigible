@@ -15,8 +15,10 @@ extension SessionWindow {
         debleedDraft = draft
     }
 
-    /// Closes the sheet and removes the analysis of its preview, unless a render took it. No clip changes.
+    /// Cancel of the sheet: stops the preview, closes the sheet, and removes the analysis of the preview,
+    /// unless a render took it. No clip changes.
     func cancelDebleed() {
+        studio?.stopEffectPreview()
         debleedDraft = nil
         cancelDebleedAnalysis()
     }
@@ -29,15 +31,18 @@ extension SessionWindow {
     }
 
     /// Preview of the sheet: loops the first clip. A refusal of the alignment shows as a line in the
-    /// sheet, and so does a static fault; another fault shows in one line, and VoiceOver reads it.
+    /// sheet, and so does a static fault; another fault shows in one line, and VoiceOver reads it. With
+    /// the sheet closed, it does nothing. A refusal or a fault of a reference that the popup no longer
+    /// shows gives no line.
     func previewDebleed(_ draft: ReduceBleedDraft, listen: Listen) async {
-        guard let studio = idleStudio else { return }
+        guard debleedDraft != nil, let studio = idleStudio else { return }
         debleedDraft?.refusal = nil
         debleedDraft?.previewFault = nil
         guard let request = draft.request, let clip = draft.previewClip else { return studio.stopEffectPreview() }
         do throws(StudioError) {
             try await studio.startEffectPreview(request, of: clip, among: draft.clips, listen: listen)
         } catch {
+            guard debleedDraft?.reference == draft.reference else { return }
             if case .clipRender(.debleed(let refusal)) = error {
                 debleedDraft?.refusal = refusal
                 chrome?.announce(L10n.debleedLine(refusal).text, .medium)

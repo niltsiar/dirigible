@@ -218,15 +218,23 @@ extension SessionWindow {
 
     /// Record, Close, Quit, Auto Level, Place, Retry, an import (the menu or a drop), a paste from
     /// another package, a revert to a backup, a long agent job, and a mouse-down on the lanes save each
-    /// typed name and the typed inspector values first, also with the focus still in its field. So does
-    /// the open name field of an index row and of the Bins list. The generic menu entry run(_:) and the
-    /// Transport menu commit only the inspector values; Remove Track drops the name drafts of its tracks. A refused episode
-    /// draft stays: Close and Quit stop on it (`holdsRefusedEpisode`), and the other actions go on
-    /// without it.
+    /// typed name and the typed values of the Inspector and the EQ Details first, also with the focus
+    /// still in its field. So does the open name field of an index row and of the Bins list. The
+    /// generic menu entry run(_:) and the Transport menu commit only those values; Remove Track drops
+    /// the name drafts of its tracks. A refused episode draft stays: Close and Quit stop on it
+    /// (`holdsRefusedEpisode`), and the other actions go on without it.
     func commitDrafts() {
         finishRowEdit(save: true)
         finishBinRename(save: true)
         for track in drafts.keys { commitName(track) }
+        commitValues()
+    }
+
+    /// Ends each open EQ Details edit, then saves the typed values of the Inspector. An Inspector
+    /// field that loses the focus calls `commitInspector()` alone: the focus can go to an EQ field,
+    /// whose edit starts at that moment.
+    func commitValues() {
+        for track in detailsDrafts.keys { endDetailsEdit(track) }
         commitInspector()
     }
 

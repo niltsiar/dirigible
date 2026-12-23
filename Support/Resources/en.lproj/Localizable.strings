@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Choose the track that holds the call.";
 "sheet.debleed.no.take" = "Reduce Bleed works on clips of a recorded take.";
 "sheet.debleed.no.reference.take" = "The reference track has no recording of this take.";
+"sheet.debleed.own.recording" = "The reference track holds only the recording of this microphone. Choose the call track.";
 "sheet.debleed.media" = "A file of the clip or of the reference is missing or damaged.";
 "sheet.debleed.no.bleed" = "No bleed found. The guest isn't in this microphone track. Nothing changed.";
 "sheet.debleed.drift" = "The two tracks drift apart too much to align. Nothing changed.";

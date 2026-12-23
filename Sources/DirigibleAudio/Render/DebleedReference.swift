@@ -13,6 +13,9 @@ public enum DebleedRefusal: Hashable, Sendable {
     case noTakeTime(clip: ClipID)
     /// The reference track has no take file with take time in `take`, the take of a mic clip.
     case noReferenceTake(take: Int)
+    /// In the take of the mic clip `clip`, the reference track holds only recordings of the microphone
+    /// of the clip.
+    case ownRecording(clip: ClipID)
     /// A pair of the device reference `track` has a lag under 0: its path leads the mic, so it holds
     /// the host voice.
     case deviceLead(track: TrackID)
@@ -45,21 +48,22 @@ struct DebleedReference: Hashable, Sendable {
 
     /// The reference of the mic clips `clips`: the track `named`, or with none the one track other
     /// than the mic tracks whose route is an app. Its take files are the root files of its clips in
-    /// the takes of the mic clips, so a segment placed on another track is not in it. The kind of
-    /// each file comes from its capture, not from the route of the track now.
+    /// the takes of the mic clips, so a segment placed on another track is not in it, less the files
+    /// that `others` takes out. The kind of each file comes from its capture, not from the route of
+    /// the track now.
     static func resolve(
         _ session: Session, map: TakeMap, clips: [ClipID], track named: TrackID?
     ) throws(ClipRenderError) -> DebleedReference {
         var mics: [(clip: ClipID, track: TrackID)] = []
-        var takes = Set<Int>()
+        var recordings: [(id: FileID, take: Int)] = []
         for id in clips {
             guard let (clip, track) = session.clip(id) else { throw .session(.unknownClip(id)) }
-            guard let origin = map.origins[session.root(of: clip.file).file] else {
-                throw .debleed(.noTakeTime(clip: id))
-            }
+            let root = session.root(of: clip.file).file
+            guard let origin = map.origins[root] else { throw .debleed(.noTakeTime(clip: id)) }
             mics.append((id, track))
-            takes.insert(origin.take)
+            recordings.append((root, origin.take))
         }
+        let takes = Set(recordings.map(\.take))
         guard Set(mics.map(\.track)).count <= 1 else { throw .debleed(.severalTracks) }
         let track = try choice(session, named: named, mics: mics)
         var files: [FileID: TakeFile] = [:]
@@ -74,7 +78,29 @@ struct DebleedReference: Hashable, Sendable {
         let sorted = files.values.sorted {
             ($0.origin.take, $0.origin.frame, $0.id.rawValue) < ($1.origin.take, $1.origin.frame, $1.id.rawValue)
         }
-        return DebleedReference(track: track.id, files: sorted)
+        let kept = others(sorted, than: recordings)
+        for take in takes.sorted() where !kept.contains(where: { $0.origin.take == take }) {
+            // Each take comes from a clip, and `recordings` has the order of `clips`.
+            let first = recordings.firstIndex { $0.take == take }!
+            throw .debleed(.ownRecording(clip: mics[first].clip))
+        }
+        return DebleedReference(track: track.id, files: kept)
+    }
+
+    /// True for two take files of one microphone in one take: one arm (`SegmentName`). Its segments
+    /// follow each other in time (decision 0012), so none is bleed of another. An ID that is no
+    /// segment name equals only itself.
+    static func sameRecording(_ a: FileID, _ b: FileID) -> Bool {
+        guard a != b else { return true }
+        guard let a = SegmentName(stem: a.rawValue), let b = SegmentName(stem: b.rawValue) else { return false }
+        return (a.take, a.arm) == (b.take, b.arm)
+    }
+
+    /// The files of `files` that are a reference for a take file of `mics`: a file of its take that is
+    /// not the same recording. With the recording of the mic as its reference, the canceller removes
+    /// the voice of the host.
+    static func others(_ files: [TakeFile], than mics: [(id: FileID, take: Int)]) -> [TakeFile] {
+        files.filter { file in mics.contains { $0.take == file.origin.take && !sameRecording($0.id, file.id) } }
     }
 
     /// The kind of the reference take file `file` from its capture: the capture of an app source has

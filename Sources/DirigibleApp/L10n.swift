@@ -867,6 +867,7 @@ enum L10n: String, CaseIterable {
     case sheetDebleedPick = "sheet.debleed.pick"
     case sheetDebleedNoTake = "sheet.debleed.no.take"
     case sheetDebleedNoReferenceTake = "sheet.debleed.no.reference.take"
+    case sheetDebleedOwnRecording = "sheet.debleed.own.recording"
     case sheetDebleedMedia = "sheet.debleed.media"
     case sheetDebleedNoBleed = "sheet.debleed.no.bleed"
     case sheetDebleedDrift = "sheet.debleed.drift"

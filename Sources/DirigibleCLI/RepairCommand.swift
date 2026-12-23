@@ -14,6 +14,8 @@ extension ClipCommand {
                 The source file stays. A line has the clip and its new file, with a tab between them. \
                 With --clipping, one more line for each clip names the clipped runs that the render \
                 repaired and the level drop in dB, as the banner of the app does. \
+                A clip whose stored bleed reduction finds no guest speech in its reference keeps its file, \
+                and the last line counts such clips, for example "1 clip had no guest speech." \
                 A clip that this version rendered renders again from its source; the same values print \
                 "Nothing to change." and write nothing.
 

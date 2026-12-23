@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Elige la pista que contiene la llamada.";
 "sheet.debleed.no.take" = "Reducir diafonía funciona con clips de una toma grabada.";
 "sheet.debleed.no.reference.take" = "La pista de referencia no tiene grabación de esta toma.";
+"sheet.debleed.own.recording" = "La pista de referencia solo contiene la grabación de este micrófono. Elige la pista de la llamada.";
 "sheet.debleed.media" = "Falta un archivo del clip o de la referencia, o está dañado.";
 "sheet.debleed.no.bleed" = "No se encontró diafonía. El invitado no está en esta pista de micrófono. No cambió nada.";
 "sheet.debleed.drift" = "Las dos pistas se desfasan demasiado para alinearlas. No cambió nada.";

@@ -40,8 +40,8 @@ extension DebleedReference {
         return outcomes.contains(.noDriftFit) ? .noDriftFit : .noBleed
     }
 
-    /// The segment pairs of the mic take files of `clips` against the reference take files, aligned
-    /// before any canceller pass: the media check of each file, the speech
+    /// The segment pairs of the mic take files of `clips` against the reference take files that
+    /// `others` keeps, aligned before any canceller pass: the media check of each file, the speech
     /// check and the lag of every pair, the device rule over all lags, then the drift passes of each
     /// pair with a lag. The scratch files go to `scratch`. `progress` gets the part done, which
     /// counts a lag read and three drift passes for each pair frame; `isCancelled` is read before
@@ -59,10 +59,13 @@ extension DebleedReference {
             if !mics.contains(where: { $0.id == root }) { mics.append((root, origin)) }
         }
         mics.sort { ($0.origin.take, $0.origin.frame) < ($1.origin.take, $1.origin.frame) }
+        // A stored level can name a take file of its own microphone.
+        let files = Self.others(self.files, than: mics.map { ($0.id, $0.origin.take) })
         let reads = try Self.open(mics.map(\.id) + files.map(\.id), session, package: package)
         var found: [(mic: FileID, reference: TakeFile, span: Range<Int>, start: Int, lag: BleedLag.Outcome?)] = []
         for mic in mics {
-            for reference in files where reference.origin.take == mic.origin.take {
+            for reference in files
+            where reference.origin.take == mic.origin.take && !Self.sameRecording(mic.id, reference.id) {
                 let first = max(mic.origin.frame, reference.origin.frame)
                 let end = min(
                     mic.origin.frame + reads[mic.id]!.length, reference.origin.frame + reads[reference.id]!.length)

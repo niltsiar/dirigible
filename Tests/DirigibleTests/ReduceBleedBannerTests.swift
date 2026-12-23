@@ -64,6 +64,24 @@ import Testing
         await model.close()
     }
 
+    /// C1 n of run 2026-12-23-release-9-hardening: a Repair Sound that keeps a clip whose stored bleed
+    /// level has no reference left shows a warning with the skip, and no count of a bleed reduction. The
+    /// near input: a repair that skips no clip shows no such banner. Fail: no word on the kept clip.
+    @Test func aRepairThatSkipsAClipShowsTheSkip() async throws {
+        let (model, studio) = try await open()
+        model.showRepairReport(report(rendered: ["c2"]), revision: studio.sessionRevision)
+        #expect(banner(model, studio) == nil)
+
+        for rendered in [["c2"], []] as [[ClipID]] {
+            model.debleedReport = nil
+            model.showRepairReport(
+                report(rendered: rendered, skipped: ["c1": .noPair]), revision: studio.sessionRevision)
+            let shown = try #require(banner(model, studio), "\(rendered)")
+            #expect(shown.text == L10n.debleedNoGuestOne.text && shown.kind == .warning, "\(rendered): \(shown.text)")
+        }
+        await model.close()
+    }
+
     /// C19: a run that needed no change says so, and a banner shows only at the session revision of its
     /// run. Fail: a banner after a later edit.
     @Test func theBannerSaysNothingToChangeAndLeavesWithTheNextEdit() async throws {

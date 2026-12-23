@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Escolha a pista que contém a chamada.";
 "sheet.debleed.no.take" = "Reduzir Vazamento funciona com clipes de uma tomada gravada.";
 "sheet.debleed.no.reference.take" = "A pista de referência não tem gravação desta tomada.";
+"sheet.debleed.own.recording" = "A pista de referência contém apenas a gravação deste microfone. Escolha a pista da chamada.";
 "sheet.debleed.media" = "Falta um arquivo do clipe ou da referência, ou ele está danificado.";
 "sheet.debleed.no.bleed" = "Nenhum vazamento encontrado. O convidado não está nesta pista de microfone. Nada mudou.";
 "sheet.debleed.drift" = "As duas pistas se afastam demais para alinhar. Nada mudou.";

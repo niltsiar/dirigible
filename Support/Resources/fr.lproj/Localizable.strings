@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Choisissez la piste qui contient l’appel.";
 "sheet.debleed.no.take" = "Réduire la diaphonie fonctionne avec les clips d’une prise enregistrée.";
 "sheet.debleed.no.reference.take" = "La piste de référence n’a pas d’enregistrement de cette prise.";
+"sheet.debleed.own.recording" = "La piste de référence ne contient que l’enregistrement de ce micro. Choisissez la piste de l’appel.";
 "sheet.debleed.media" = "Un fichier du clip ou de la référence est manquant ou endommagé.";
 "sheet.debleed.no.bleed" = "Aucune diaphonie trouvée. L’invité n’est pas dans cette piste de micro. Rien n’a changé.";
 "sheet.debleed.drift" = "Les deux pistes dérivent trop pour être alignées. Rien n’a changé.";

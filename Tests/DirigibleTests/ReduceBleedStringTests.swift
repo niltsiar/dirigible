@@ -12,10 +12,10 @@ struct ReduceBleedStringTests {
         .ownTrack(clip: "c1"), .noAppTrack, .appTracks(["a", "b"]), .noTakeTime(clip: "c1"), .noReferenceTake(take: 1),
         .deviceLead(track: "room"), .noBleed, .noDriftFit, .media(file: "f1", fault: .missing),
         .media(file: "f1", fault: .short(10)), .media(file: "f1", fault: .unreadable), .severalTracks,
-        .skipped(clip: "c1", reason: .noPair), .skipped(clip: "c1", reason: .overlap),
+        .skipped(clip: "c1", reason: .noPair), .skipped(clip: "c1", reason: .overlap), .ownRecording(clip: "c1"),
     ]
 
-    /// C19: the three texts of D8 read as they are in the record, and no refusal text, in any case of
+    /// C19: the texts of D8 read as they are in the record, and no refusal text, in any case of
     /// `DebleedRefusal`, says "failed" or "error": a refusal is a finding, not a fault of the app. Fail:
     /// a refusal that maps to no text, and a text with one of the two words.
     @Test func noRefusalSaysFailedOrError() throws {
@@ -29,12 +29,15 @@ struct ReduceBleedStringTests {
             table[L10n.sheetDebleedHost.rawValue]
                 == "This track holds your voice, so Reduce Bleed would cut it. Choose the call track.")
         #expect(table[L10n.sheetDebleedOneTrack.rawValue] == "Select clips on one track.")
+        #expect(
+            table[L10n.sheetDebleedOwnRecording.rawValue]
+                == "The reference track holds only the recording of this microphone. Choose the call track.")
         for refusal in refusals {
             let text = try #require(table[L10n.debleedLine(refusal).rawValue], "\(refusal)")
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(refusal): \(text)")
         }
         let all = L10n.allCases.filter { $0.rawValue.hasPrefix("sheet.debleed.") || $0.rawValue.hasPrefix("debleed.") }
-        #expect(all.count == 28, "\(all.count) keys")
+        #expect(all.count == 29, "\(all.count) keys")
         for key in all {
             let text = try #require(table[key.rawValue], "\(key)")
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(key): \(text)")

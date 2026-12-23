@@ -362,6 +362,7 @@
 "sheet.debleed.pick" = "Scegli la traccia che contiene la chiamata.";
 "sheet.debleed.no.take" = "Riduci rientro funziona con le clip di un take registrato.";
 "sheet.debleed.no.reference.take" = "La traccia di riferimento non ha registrazioni di questo take.";
+"sheet.debleed.own.recording" = "La traccia di riferimento contiene solo la registrazione di questo microfono. Scegli la traccia della chiamata.";
 "sheet.debleed.media" = "Manca un file della clip o del riferimento, oppure è danneggiato.";
 "sheet.debleed.no.bleed" = "Nessun rientro trovato. L’ospite non è in questa traccia del microfono. Non è cambiato nulla.";
 "sheet.debleed.drift" = "Le due tracce si sfasano troppo per allinearle. Non è cambiato nulla.";

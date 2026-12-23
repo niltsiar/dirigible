@@ -237,6 +237,10 @@ struct DebleedCommandTests {
             (.noTakeTime(clip: "a"), "the bleed reduction refuses clip \"a\": its file has no take time."),
             (.noReferenceTake(take: 2), "the bleed reduction refuses: the reference track has no recording of take 2."),
             (
+                .ownRecording(clip: "a"),
+                "the bleed reduction refuses clip \"a\": the reference track holds only the recording of its own microphone."
+            ),
+            (
                 .deviceLead(track: "t"),
                 "the bleed reduction refuses the reference \"t\": its sound comes before the mic, so it holds the host voice."
             ),

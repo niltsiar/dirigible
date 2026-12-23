@@ -92,7 +92,8 @@ package struct ClipRenderWork: Sendable {
     /// skipped a clip: then the one line is its counts, with 0 reduced clips. Then, for each
     /// moved clip in `repairs` (a clip of a run with a de-clip), the clipped runs that the render
     /// repaired and the level drop in dB: the values that the app banner names (decision 0064 D4). A
-    /// debleed gives one last line with the counts of its clips (decision 0087 D8).
+    /// debleed gives one last line with the counts of its clips, and so does a repair that skipped a
+    /// clip with a stored debleed level (decision 0087 D8).
     package static func lines(
         _ clips: [RenderedClip], repairs: [ClipID: ClipRepair] = [:], debleed: DebleedResult? = nil
     ) -> [String] {
@@ -112,7 +113,7 @@ package struct ClipRenderWork: Sendable {
     /// renames removes the new WAVs and changes nothing (decision 0049). `session` changes only on
     /// success, and not for a request that needs no render, so the caller saves nothing then. It
     /// gives the moved clips, the de-clip result of each clip of a run with a de-clip, and the result of
-    /// a debleed.
+    /// a debleed or of a render that skipped a clip with a stored debleed level.
     package func render(
         _ session: inout Session, in package: URL, lock: PackageLock, progress: @escaping @Sendable (Double) -> Void,
         isCancelled: @escaping @Sendable () -> Bool
@@ -132,9 +133,7 @@ package struct ClipRenderWork: Sendable {
             throw .cancelled
         }
         session = outcome.session
-        let debleed = outcome.treatment?.debleed.map {
-            DebleedResult(skipped: outcome.skipped, device: $0.hasDeviceReference(in: outcome.session))
-        }
+        let debleed = DebleedResult(outcome.treatment, skipped: outcome.skipped, in: outcome.session)
         return (outcome.clips, outcome.repairs, debleed)
     }
 

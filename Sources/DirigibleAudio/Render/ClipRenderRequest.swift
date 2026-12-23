@@ -74,6 +74,24 @@ public struct ClipRenderRequest: Hashable, Sendable {
         return kept.isEmpty ? nil : ClipRenderRequest(sorted: kept)
     }
 
+    /// This request for a clip whose root file is `root`: its resolved debleed names no recording of the
+    /// microphone of `root` (`DebleedReference.sameRecording`). Nil when the debleed has no file left.
+    func leavingOut(_ root: FileID) -> ClipRenderRequest? {
+        var left: [EffectRequest] = []
+        for request in effects {
+            guard case .effect(.debleed(let debleed)) = request else {
+                left.append(request)
+                continue
+            }
+            let files = debleed.files.filter { !DebleedReference.sameRecording($0, root) }
+            guard let kept = Debleed(reference: debleed.reference, decibels: debleed.decibels, files: files) else {
+                return nil
+            }
+            left.append(.effect(.debleed(kept)))
+        }
+        return ClipRenderRequest(sorted: left, removed: removed)
+    }
+
     /// This request with its debleed resolved on `session` (decision 0087 D3): the reference track
     /// and the reference take files that `DebleedReference.resolve` gives for `clips`, with the take
     /// map from the anchors of `package`. Call it under the package lock, so the session, the

@@ -322,7 +322,8 @@ let clipTools = [
             + "at or over 0.45 times the session rate is refused, and the text names the limit. To soften "
             + "harsh \"s\" sounds, use track_deess: the de-ess plays live on the track. Give one line for each "
             + "clip: the clip and its new file, with a tab between them. With clipping, one more line for each clip: "
-            + "the clip, its repaired clipped runs, and its level drop in dB."
+            + "the clip, its repaired clipped runs, and its level drop in dB. A clip whose stored bleed reduction finds "
+            + "no guest speech in its reference keeps its file, and the last line counts such clips."
             + editCancelNote("no clip changes"),
         [clips, rumble, clipping], batch: .alone
     ) { a throws(ToolError) in

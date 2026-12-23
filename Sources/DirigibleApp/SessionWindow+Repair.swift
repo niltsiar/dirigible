@@ -63,9 +63,10 @@ extension SessionWindow {
 
     /// Repair of the sheet: closes it and renders the clips with the checked repairs, with the values
     /// kept for the next open. At the end, VoiceOver hears the count, and a banner names the level drop
-    /// of a de-clip or says that no clipped peak was found. Another error shows the alert, also the
-    /// busy refusal of a studio that started another job while the sheet was open. The render removes
-    /// the bleed analysis of a Preview before its space check, so the sheet closes with no close of it.
+    /// of a de-clip or says that no clipped peak was found (`showRepairReport`). Another error shows the
+    /// alert, also the busy refusal of a studio that started another job while the sheet was open. The
+    /// render removes the bleed analysis of a Preview before its space check, so the sheet closes with
+    /// no close of it.
     func applyRepair(_ draft: RepairDraft) {
         guard importJob == nil, case .open(let studio) = phase, let request = draft.request,
             !draft.clips.isEmpty
@@ -73,16 +74,29 @@ extension SessionWindow {
         repairDraft = nil
         draft.remember(in: app?.defaults)
         render(draft.clips, request: request, studio: studio, canceled: .repairCanceled) {
-            [weak self] report, revision in
-            guard let self, !report.clips.isEmpty || !report.unchanged.isEmpty else { return }
-            denoisePresses += 1
-            let result = RepairResult(report)
-            let done = L10n.repairDone(result)
-            if !done.isEmpty { chrome?.announce(done, .medium) }
-            if !L10n.repairResult(result).isEmpty {
-                repairReport = RepairReportShown(result: result, revision: revision, press: denoisePresses)
-            }
+            [weak self] report, revision in self?.showRepairReport(report, revision: revision)
         }
         studio.stopEffectPreview()
+    }
+
+    /// The announcement and the banners of a run at the session revision `revision`. A clip that the
+    /// render skipped has a stored bleed level that cannot render again (decision 0087 D4): a warning
+    /// banner names the count of such clips, as after Reduce Bleed.
+    func showRepairReport(_ report: ClipRenderReport, revision: Int) {
+        denoisePresses += 1
+        if !report.skipped.isEmpty {
+            let skipped = report.skipped.values
+            debleedReport = DebleedReportShown(
+                text: L10n.debleedResult(
+                    reduced: nil, noGuest: skipped.count { $0 == .noPair }, overlap: skipped.count { $0 == .overlap }),
+                warns: true, revision: revision, press: denoisePresses)
+        }
+        guard !report.clips.isEmpty || !report.unchanged.isEmpty else { return }
+        let result = RepairResult(report)
+        let done = L10n.repairDone(result)
+        if !done.isEmpty { chrome?.announce(done, .medium) }
+        if !L10n.repairResult(result).isEmpty {
+            repairReport = RepairReportShown(result: result, revision: revision, press: denoisePresses)
+        }
     }
 }

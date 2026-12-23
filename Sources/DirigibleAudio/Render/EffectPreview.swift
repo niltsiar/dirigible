@@ -109,6 +109,12 @@ actor EffectPreview {
             var debleeded = DebleedWindow.none
             var played = (window: window, session: session, package: url)
             if let source = window.debleed {
+                // The render plan skips such a clip (`ClipRenderPlan.skipped`), so no job starts.
+                if let clip = source.key.clips.first(where: { $0.id == source.clip }),
+                    source.debleed.files.allSatisfy({ DebleedReference.sameRecording($0, clip.root) })
+                {
+                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: .noPair)))
+                }
                 let made: DebleedAnalysis
                 switch await analysis(source, in: url) {
                 case .success(let analysis): made = analysis

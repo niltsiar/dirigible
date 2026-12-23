@@ -30,7 +30,8 @@
 #          give SINCE=<merge base>`.
 #        scripts/check-changed.sh --paths [--push] <<<$'<path>\n<path>'   the paths from stdin only
 #          With no path on stdin (also a closed stdin: detach.sh sets /dev/null) it exits 1 with one stderr line.
-#        scripts/check-changed.sh --floor       print the risk floor paths only (not the shared guard list)
+#        scripts/check-changed.sh --floor       print the risk floor paths only (no split file, not the
+#          shared guard list)
 #        scripts/check-changed.sh --wait-load <targets>   wait for a normal load and no test of another tree
 #          (for a bench and a push check: no build or test of another tree); a bench at the cap exits 76
 #        scripts/check-changed.sh --overlap <base>   information only, exit 0: name other work that changes a
@@ -64,6 +65,9 @@
 # name exits 3 with the full FILTER in the reason, so with-lock.sh exits before the build lock.
 # With no changed path, FILTER gives the target test-filter and one stderr note. The mode --paths
 # keeps the targets (a probe of the table).
+# A git or --paths run that would exit 0 exits 3 when the tree of this script lacks a floor path. A
+# direct call prints the class and risk lines first; a caller that captures the output (make, the
+# land, the governance check) shows only the reason on stderr.
 # A docs path gets check-docs.
 # A changed path outside Sources/ and Tests/ that a code line of Tests/ names as a whole
 # string-literal path (reader_scan) adds the suites of that test file in the word
@@ -97,8 +101,12 @@ set -euo pipefail
 source "$(dirname "$0")/swift-suites.sh"
 
 # The risk floor. A change to one of these paths prints `risk: yes`, unless the change is
-# comment-only. A path that ends in / is a folder. check-changed.test.sh fails when a floor path does not exist.
-floor="Sources/DirigibleAudio/ Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/SessionWriter.swift Sources/DirigibleCore/SessionXML.swift Sources/DirigibleCore/PackageLock.swift Sources/DirigibleCore/TranscriptStore.swift Sources/DirigibleCore/UnusedFiles.swift Sources/DirigibleCore/Backup.swift Sources/DirigibleCore/Session+Origin.swift Sources/DirigibleCore/SessionReader+Origin.swift Sources/DirigibleCore/SessionReader+Ride.swift Sources/DirigibleCore/SessionReader+Match.swift Sources/DirigibleCore/SessionReader+EQ.swift Sources/DirigibleCore/SessionReader+Compressor.swift Sources/DirigibleCore/SessionReader+Pan.swift Sources/DirigibleCore/SessionReader+Presets.swift Sources/DirigibleCore/SessionReader+Bins.swift Sources/DirigibleCore/SessionReader+Attributes.swift Sources/DirigibleCore/SessionReader+DeEss.swift Sources/DirigibleCore/SessionReader+NoiseGate.swift Sources/DirigibleCore/SessionXML+Bins.swift Sources/DirigibleCore/SessionXML+Effects.swift Sources/DirigibleCore/UnusedFiles+Transcripts.swift Sources/DirigibleCore/UnusedFiles+Captures.swift Sources/DirigibleAudio/Import/PackageEditCore.swift Sources/DirigibleMCP/PruneWork.swift"
+# comment-only. A path that ends in / is a folder. A file <name>.swift also covers each split file
+# <name>+<part>.swift in any folder of Sources/, so the list names no split file of a file that it
+# holds. The last step of the script tests that each path exists in the tree of this script.
+floor="Sources/DirigibleAudio/ Sources/DirigibleCore/SessionReader.swift Sources/DirigibleCore/SessionWriter.swift Sources/DirigibleCore/SessionXML.swift Sources/DirigibleCore/PackageLock.swift Sources/DirigibleCore/TranscriptStore.swift Sources/DirigibleCore/UnusedFiles.swift Sources/DirigibleCore/Backup.swift Sources/DirigibleCore/Session+Origin.swift Sources/DirigibleAudio/Import/PackageEditCore.swift Sources/DirigibleMCP/PruneWork.swift"
+# Read before a cd: a relative $0 does not hold after it.
+own_root="$(cd "$(dirname "$0")/.." && pwd)"
 # The shared guard list: the guards that each session shares (the build lock script, its word
 # lists, the hooks). A change to one gives `risk: yes`. A path that ends in / is a folder.
 shared_guards="scripts/with-lock.sh scripts/lock-words.sh .claude/hooks/"
@@ -107,9 +115,11 @@ shared_guards="scripts/with-lock.sh scripts/lock-words.sh .claude/hooks/"
 safety_paths="Sources/DirigibleApp/SessionWindow+Close.swift Sources/DirigibleApp/SessionWindow+Delegate.swift Sources/DirigibleApp/AppDelegate+Quit.swift Sources/DirigibleApp/AppDelegate.swift"
 
 class_of() {
-    local f
+    local f stem
     for f in $floor; do
         case "$1" in "$f"*) [[ "$f" == */ || "$1" == "$f" ]] && { echo sources-risk; return; } ;; esac
+        stem="${f##*/}"
+        [[ -n "$stem" && "$1" == Sources/*/"${stem%.swift}"+*.swift ]] && { echo sources-risk; return; }
     done
     case "$1" in
         Makefile | Support/* | scripts/bundle.sh | scripts/sign-app.sh | scripts/guide-html.swift | scripts/dmg.sh | scripts/test-dmg.sh | scripts/icon.sh | \
@@ -865,4 +875,18 @@ if [[ -n $default && -n "${FILTER:-}" && " $targets " == *" test-filter "* ]]; t
         echo "check-changed: FILTER='$FILTER' runs no test of the default suites$missing (the filter: line: the suites of the changed sources). Run make check-changed${since_ref:+ SINCE=$since_ref} FILTER='${full# }'." >&2
         exit 3
     fi
+fi
+# The last step, so the lines above give the risk of a change that moves or deletes a floor file.
+# Exit 3: scripts/with-lock.sh passes it on before the build lock.
+stale="" split=""
+for f in $floor; do
+    [[ -e "$own_root/$f" ]] && continue
+    stale+=" $f"
+    stem="${f##*/}"
+    [[ -z $stem ]] || split+="$(cd "$own_root" && { find Sources -name "${stem%.swift}+*.swift" 2>/dev/null || true; } | sort | sed 's/^/ /' | tr -d '\n')"
+done
+if [[ -n $stale ]]; then
+    [[ -z $split ]] || split=" These split files are not on the floor now:$split. Add each to floor=, or rename it, in the same commit."
+    echo "check-changed: the risk floor names a path that does not exist:$stale. Change floor= in scripts/check-changed.sh in the same commit as the move or the delete.$split" >&2
+    exit 3
 fi

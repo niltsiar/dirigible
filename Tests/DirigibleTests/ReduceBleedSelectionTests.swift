@@ -88,4 +88,28 @@ struct ReduceBleedSelectionTests {
         #expect(sheet(.none) == nil)
         #expect(sheet(.range(Marks(inPoint: 20_000, outPoint: 20_010, tracks: ["mic"]))) == nil)
     }
+
+    /// C9 b of the release-9-hardening run: the menu item, which makes no draft, takes a clip exactly when
+    /// the sheet opens, and it takes the clips of the sheet. Fail: an item that is on with no sheet.
+    @Test func theItemTestAgreesWithTheDraft() throws {
+        var music = session
+        try music.setRole(.music, tracks: ["room"])
+        let selections: [(String, Selection, opens: Bool)] = [
+            ("no selection", .none, false), ("one clip", set("c1"), true), ("two clips", set("c2", "c1"), true),
+            ("a music clip", set("c3"), false), ("an app clip", set("c4"), false),
+            ("a music clip and an app clip", set("c3", "c4"), false),
+            ("a mic clip and an app clip", set("c1", "c4"), true),
+            ("a range inside a clip", .range(Marks(inPoint: 200, outPoint: 400, tracks: ["mic"])), true),
+            ("a range past the clips", .range(Marks(inPoint: 20_000, outPoint: 20_010, tracks: ["mic"])), false),
+            ("a range over all tracks", .range(Marks(inPoint: 0, outPoint: 3_000)), true),
+            ("the mic track", .range(Marks(tracks: ["mic"])), true),
+            ("the app track", .range(Marks(tracks: ["call"])), false),
+        ]
+        for (name, selection, opens) in selections {
+            let taken = ReduceBleedDraft.takes(selection, in: music)
+            let draft = sheet(selection, in: music)
+            #expect(!taken.isEmpty == opens && (draft != nil) == opens, "\(name)")
+            #expect(taken == (draft?.clips ?? []), "\(name): \(taken)")
+        }
+    }
 }

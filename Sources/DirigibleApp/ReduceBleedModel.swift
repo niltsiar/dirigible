@@ -48,14 +48,19 @@ struct ReduceBleedDraft: Equatable {
             others.map(\.track).filter { Debleed.hasDeviceReference($0, of: clips, in: session, map: map) })
     }
 
-    /// The draft of the clips of `selection` by the rule of Auto Level (decision 0031): a range takes each
-    /// whole clip that it touches. A clip on an app track, or on a track whose role the render refuses, is
-    /// left out. Nil with no clip.
+    /// The draft of the clips that the sheet takes from `selection`. Nil with no clip.
     init?(selection: Selection, in session: Session, map: TakeMap) {
-        guard let selected = selection.clipsToLevel(in: session) else { return nil }
-        let clips = session.tracks.filter(Self.takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
+        let clips = Self.takes(selection, in: session)
         guard !clips.isEmpty else { return nil }
         self.init(clips: clips, in: session, map: map)
+    }
+
+    /// The clips of `selection` that the sheet takes, by the rule of Auto Level (decision 0031): a range
+    /// takes each whole clip that it touches. A clip on an app track, or on a track whose role the render
+    /// refuses, is left out.
+    static func takes(_ selection: Selection, in session: Session) -> [ClipID] {
+        guard let selected = selection.clipsToLevel(in: session) else { return [] }
+        return session.tracks.filter(takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
     }
 
     /// True for a track that can hold a room recording: not an app track, which records no room, and

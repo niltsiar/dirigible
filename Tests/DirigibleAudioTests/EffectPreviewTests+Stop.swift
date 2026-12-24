@@ -29,6 +29,20 @@ extension EffectPreviewTests {
         await studio.settle()
     }
 
+    /// C8 e: a debleed call whose window throws after the resolve ends the Preview. Fail: `.updating` with no
+    /// call that runs.
+    @MainActor @Test func aWindowThatThrowsAfterTheResolveStopsThePreview() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(fixture.session, package)
+
+        await #expect(throws: StudioError.clipRender(.session(.unknownClip("gone")))) {
+            try await studio.startEffectPreview(Level.request(), of: "gone", among: ["take1-1-1"], listen: .result)
+        }
+
+        #expect(studio.effectPreviewState == .stopped)
+        await studio.settle()
+    }
+
     /// C8 e: the window of an older call that ends while a newer call resolves starts no loop, and the
     /// newer call plays. The newer call starts at the first progress of the analysis, and its resolve
     /// waits for the end of the older call. Fail: the older window loops.

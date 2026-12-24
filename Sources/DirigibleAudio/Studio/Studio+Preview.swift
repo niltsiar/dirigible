@@ -91,6 +91,8 @@ extension Studio {
             window = try previewWindow(
                 of: clip, among: clips, request: request, playhead: play.playhead, in: session)
         } catch {
+            // A debleed call still counts as resolving here, and no later step ends it.
+            if effectPreview.resolving == effectPreview.number { stopEffectPreview() }
             throw .clipRender(.session(error))
         }
         effectPreview.number += 1

@@ -378,6 +378,8 @@
 "debleed.no.guest.many" = "%lld clips bevatten geen stem van de gast.";
 "debleed.overlap.one" = "1 clip overlapt een andere clip met een andere herstelactie.";
 "debleed.overlap.many" = "%lld clips overlappen een andere clip met een andere herstelactie.";
+"debleed.drift.one" = "1 clip loopt te ver uit de pas met het referentiespoor om uit te lijnen.";
+"debleed.drift.many" = "%lld clips lopen te ver uit de pas met het referentiespoor om uit te lijnen.";
 "debleed.canceled" = "Overspraak verminderen geannuleerd. Geen clip is gewijzigd.";
 "ride.done.one" = "Niveau van 1 clip in de tijd aangepast, tot %+lld dB.";
 "ride.done.many" = "Niveau van %1$lld clips in de tijd aangepast, tot %2$+lld dB.";

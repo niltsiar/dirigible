@@ -74,4 +74,26 @@ extension DebleedLevelTests {
         #expect(await preview.analyses == 0)
         await preview.removeAnalysis(1)
     }
+
+    /// C1 p: the Preview of a repair on a clip whose stored level has no pair left gives the skip that the
+    /// render gives. The near input: the Preview of a new Reduce Bleed keeps the no-bleed finding. Fail:
+    /// "No bleed found" for a repair.
+    @Test func thePreviewOfALevelWithNoPairLeftGivesTheSkip() async throws {
+        let (session, package) = try Self.damaged(["take1-1-1", "take1-2-1"], first: Self.bleed.host)
+        let bleed = try Self.request().resolved(["take1-1-1"], in: session, package: package)
+        let cases: [(ClipRenderRequest, DebleedRefusal)] = [
+            (Self.declip, .skipped(clip: "take1-1-1", reason: .noPair)), (bleed, .noBleed),
+        ]
+        let preview = EffectPreviewTests.preview(package)
+
+        for (index, (request, refusal)) in cases.enumerated() {
+            let window = try previewWindow(
+                of: "take1-1-1", among: ["take1-1-1"], request: request, playhead: .zero, in: session)
+            preview.supersede(index + 1)
+            await #expect(throws: StudioError.clipRender(.debleed(refusal)), "request \(index)") {
+                try await preview.play(window, of: session, listen: .result, number: index + 1)
+            }
+        }
+        await preview.removeAnalysis(2)
+    }
 }

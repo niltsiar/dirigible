@@ -378,6 +378,8 @@
 "debleed.no.guest.many" = "%lld clips ne contenaient pas de voix de l’invité.";
 "debleed.overlap.one" = "1 clip chevauche un autre clip avec une réparation différente.";
 "debleed.overlap.many" = "%lld clips chevauchent un autre clip avec une réparation différente.";
+"debleed.drift.one" = "1 clip dérive trop par rapport à la piste de référence pour être aligné.";
+"debleed.drift.many" = "%lld clips dérivent trop par rapport à la piste de référence pour être alignés.";
 "debleed.canceled" = "Réduction de la diaphonie annulée. Aucun clip modifié.";
 "ride.done.one" = "1 clip nivelé dans le temps, jusqu'à %+lld dB.";
 "ride.done.many" = "%1$lld clips nivelés dans le temps, jusqu'à %2$+lld dB.";

@@ -883,6 +883,8 @@ enum L10n: String, CaseIterable {
     case debleedNoGuestMany = "debleed.no.guest.many"
     case debleedOverlapOne = "debleed.overlap.one"
     case debleedOverlapMany = "debleed.overlap.many"
+    case debleedDriftOne = "debleed.drift.one"
+    case debleedDriftMany = "debleed.drift.many"
     case debleedCanceled = "debleed.canceled"
     case rideDoneOne = "ride.done.one"
     case rideDoneMany = "ride.done.many"

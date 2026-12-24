@@ -40,6 +40,11 @@ extension DebleedReference {
         return outcomes.contains(.noDriftFit) ? .noDriftFit : .noBleed
     }
 
+    /// Why a clip that meets the pairs of `outcomes` keeps its file. Nil when a pair renders.
+    static func skip(_ outcomes: [Pair.Outcome]) -> DebleedSkip? {
+        refusal(outcomes).flatMap { DebleedSkip(.debleed($0)) }
+    }
+
     /// The segment pairs of the mic take files of `clips` against the reference take files that
     /// `others` keeps, aligned before any canceller pass: the media check of each file, the speech
     /// check and the lag of every pair, the device rule over all lags, then the drift passes of each

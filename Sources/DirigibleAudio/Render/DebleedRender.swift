@@ -184,16 +184,12 @@ func debleedAnalysis(
         let root = session.root(of: clipRun.file)
         let run = runs.first { $0.mic == root.file }
         // A run can join a clip that meets a pair that renders and a clip that keeps its file.
-        let kept = clipRun.clips.filter { id in
-            guard let run, let clip = session.clip(id)?.clip else { return false }
+        for clip in clipRun.clips.compactMap({ session.clip($0)?.clip }) {
             let span = (clip.offset + root.offset).count..<(clip.offset + clip.length + root.offset).count
-            return run.pairs.contains { pair in
-                guard case .renders = pair.outcome else { return false }
-                return pair.span.overlaps(span)
-            }
+            let met = (run?.pairs ?? []).filter { $0.span.overlaps(span) }.map(\.outcome)
+            skipped[clip.id] = DebleedReference.skip(met)
         }
-        for clip in clipRun.clips where !kept.contains(clip) { skipped[clip] = .noPair }
-        guard let run, !kept.isEmpty else { continue }
+        guard let run, clipRun.clips.contains(where: { skipped[$0] == nil }) else { continue }
         if inputs[run.mic] == nil { rendering.append(run) }
         inputs[run.mic, default: []].append(clipRun)
     }

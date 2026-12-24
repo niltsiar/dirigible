@@ -124,6 +124,17 @@ extension DebleedRequestTests {
         #expect(DebleedReference.refusal(outcomes) == refusal)
     }
 
+    /// A clip that no pair renders is a skip with the cause of its pairs, and a stored level whose analysis
+    /// refuses gives its clips the cause of the refusal. No other error is a skip.
+    @Test func aSkipKeepsTheCauseOfTheAnalysis() {
+        #expect(DebleedReference.skip([.noLag, .noDriftFit]) == .noDriftFit)
+        #expect(DebleedReference.skip([.noSpeech, .noLag]) == .noPair)
+        #expect(DebleedReference.skip([.noDriftFit, .renders(lag: 1_440, drift: 0)]) == nil)
+        #expect(DebleedReference.skip([]) == .noPair, "a clip that meets no pair")
+        #expect(DebleedSkip(.debleed(.noDriftFit)) == .noDriftFit && DebleedSkip(.debleed(.noBleed)) == .noPair)
+        #expect(DebleedSkip(.debleed(.deviceLead(track: "call"))) == nil && DebleedSkip(.cancelled) == nil)
+    }
+
     /// The stitched reference of a 60 s mic take file and a 60 s reference take file, after `edit`.
     static func stitched(
         _ mic: [Float], _ reference: [Float], edit: (inout Fixture) throws -> Void = { _ in }

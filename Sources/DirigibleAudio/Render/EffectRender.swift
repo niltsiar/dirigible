@@ -77,11 +77,23 @@ package struct ClipRenderOutcome: Sendable {
 
 /// Why a clip of a debleed level keeps its file (decision 0087 D4).
 public enum DebleedSkip: Hashable, Sendable {
-    /// The clip meets no segment pair that renders.
+    /// The clip meets no segment pair that renders, and none of its pairs has a lag with no drift fit.
     case noPair
+    /// The clip meets no segment pair that renders, and one of its pairs has a lag but no drift fit.
+    case noDriftFit
     /// The clip covers take file samples of an earlier clip in timeline order with another level
     /// under debleed, so one stitched mic cannot hold both.
     case overlap
+
+    /// The skip of each clip of a stored debleed level whose analysis throws `error`, or nil when the
+    /// error is not that no pair renders.
+    init?(_ error: ClipRenderError) {
+        switch error {
+        case .debleed(.noBleed): self = .noPair
+        case .debleed(.noDriftFit): self = .noDriftFit
+        default: return nil
+        }
+    }
 }
 
 /// Renders the clips of each group through the effects of its treatment into new WAVs in

@@ -197,4 +197,49 @@ struct DebleedCancelScanTests {
         let directions = Self.names(scratch).filter { $0.contains("-direction-") }
         #expect(cancelled.withLock { $0 } && directions.isEmpty, "\(directions)")
     }
+
+    /// C6 b, the alignment: `align` reads the cancel once after each progress value, and `stitch` reads it
+    /// with no new value. So a read past the count of the values is a read of `stitch`.
+    @Test func theAlignmentGivesTheStitchItsCancel() throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let scratch = try Self.scratch()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        var (values, calls) = (0, 0)
+
+        #expect(throws: ClipRenderError.cancelled) {
+            _ = try fixture.resolve().align(
+                fixture.session, map: fixture.map, clips: ["take1-1-1"], package: package, scratch: scratch,
+                progress: { _ in values += 1 },
+                isCancelled: {
+                    calls += 1
+                    return calls > values
+                })
+        }
+
+        #expect(calls == values + 1, "the stitch read the cancel \(calls - values) times")
+    }
+
+    /// C6 b, the analysis: a cancel from the start of the stitched mic of a clip on a de-clip level, so no
+    /// direction starts.
+    @Test func aCancelInTheStitchedMicStartsNoDirection() throws {
+        let made = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        var session = made.fixture.session
+        try Level.addDeclip("mic DC", offset: 0, Level.bleed.mic, to: &session, in: made.package)
+        try session.removeClips(["take1-1-1"])
+        let length = Frames(Level.bleed.mic.count)
+        try session.place(Clip(id: "take1-1-1", file: "mic DC", start: 0, offset: 0, length: length), on: "mic")
+        let resolved = try Level.request().resolved(["take1-1-1"], in: session, package: made.package)
+        let debleed = try #require(resolved.treatment.debleed)
+        let scratch = try makeDebleedScratch(in: made.package)
+        let mic = scratch.appending(path: "run-0-channel-0-mic.f32").path
+
+        #expect(throws: ClipRenderError.cancelled) {
+            _ = try debleedAnalysis(
+                ["take1-1-1"], debleed, of: session, in: made.package, scratch: scratch, progress: { _ in },
+                isCancelled: { FileManager.default.fileExists(atPath: mic) })
+        }
+
+        let directions = Self.names(scratch).filter { $0.contains("-direction-") }
+        #expect(directions.isEmpty, "the directions made \(directions)")
+    }
 }

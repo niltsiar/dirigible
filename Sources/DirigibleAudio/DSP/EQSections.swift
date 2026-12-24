@@ -3,9 +3,9 @@ import Foundation
 
 /// The sections of a track EQ (decision 0083 D2): the RBJ cookbook high-pass, peaking, and shelf
 /// sections in Double at the session rate, in fixed slots. A band at 0 dB, an off high-pass, a band
-/// at or over 0.45 x the rate, and each band of a bypassed EQ make no section. The track stage plays
-/// the impulse response cut at L, the record monitor runs the sections, and the curve of the app
-/// reads their magnitude, so the three come from this one design.
+/// at or over 0.45 x the rate, each band of a bypassed EQ, and each band at a rate under `lowestRate`
+/// make no section. The track stage plays the impulse response cut at L, the record monitor runs the
+/// sections, and the curve of the app reads their magnitude, so the three come from this one design.
 struct EQSections: Sendable {
     /// One biquad, normalized by a0: y(n) = b0 x(n) + b1 x(n-1) + b2 x(n-2) - a1 y(n-1) - a2 y(n-2).
     struct Section: Hashable, Sendable {
@@ -19,6 +19,8 @@ struct EQSections: Sendable {
 
     /// The largest sum of the absolute taps that the cut leaves out.
     static let tailLimit = 1e-5
+    /// The lowest session rate with a section, in Hz. At 1,000 Hz two bands ring past the match context.
+    static let lowestRate = 2_000
 
     let sampleRate: Int
     /// The section of each slot, in the order high-pass, low, mid, high; nil for a slot with no section.
@@ -26,7 +28,7 @@ struct EQSections: Sendable {
 
     init(_ eq: TrackEQ, sampleRate: Int) {
         self.sampleRate = sampleRate
-        guard !eq.isBypassed else {
+        guard !eq.isBypassed, sampleRate >= Self.lowestRate else {
             slots = [nil, nil, nil, nil]
             return
         }
@@ -69,8 +71,8 @@ struct EQSections: Sendable {
 
     /// The impulse response h of the sections, cut at L: the smallest L with the sum of |h(k)| for
     /// k >= L at `tailLimit` or less, over the first 2 x `context` frames of h. `context` is the
-    /// match context C of the rate. The D1 ranges keep L at or under it, so a longer L stops the
-    /// program before the stage writes past its scratch.
+    /// match context C of the rate. The D1 ranges keep L at or under it from `lowestRate` on, so a
+    /// longer L stops the program before the stage writes past its scratch.
     func impulseResponse(context: Int) -> [Double] {
         var response = [Double](repeating: 0, count: 2 * context)
         response[0] = 1

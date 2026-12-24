@@ -57,6 +57,33 @@ extension MixReaderCompressorTests {
         return with(try compressor(1), eq: gap.eq, session, tracks: ["t1"])
     }
 
+    /// A clip of the noise from its first frame, with a constant envelope at `decibels`.
+    private struct Placed {
+        let id: ClipID
+        let start: Int
+        let length: Int
+        var fadeIn: Frames = 0
+        var fadeOut: Frames = 0
+        var decibels = 0.0
+    }
+
+    /// Track t1 with `clips`, and the match, the compressor, and the clip gain of the session of a `Gap`.
+    private static func session(_ package: MixPackage, _ clips: [Placed]) throws -> Session {
+        var session = package.session
+        try session.addTrack("t1", name: "t1", layout: .stereo)
+        for clip in clips {
+            let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: clip.decibels)))]
+            let fades = try #require(Fades(fadeIn: clip.fadeIn, fadeOut: clip.fadeOut))
+            try session.place(
+                Clip(
+                    id: clip.id, file: "n", start: Frames(clip.start), offset: 0, length: Frames(clip.length),
+                    gain: #require(Gain(dB: -30)), fades: fades, envelope: #require(GainEnvelope(points))),
+                on: "t1")
+        }
+        try session.setMatch(["t1": MixReaderMatchTests.match()])
+        return with(try compressor(1), session, tracks: ["t1"])
+    }
+
     /// The level in dBFS RMS of each 96 frames of `samples`, every 48 frames.
     private static func levels(_ samples: [Double]) -> [Double] {
         stride(from: 0, through: samples.count - 96, by: 48).map { start in
@@ -176,29 +203,21 @@ extension MixReaderCompressorTests {
 
     /// C10 c and f with a third clip: clip B has 480 frames, and the gate ramp of clip C opens before the
     /// one of clip B, so the match ring of clip A still sounds there. The envelope has no break, and a chunk
-    /// whose read holds no clip A renders the samples of one whole render. Limits: the chain model gives
-    /// -106 dBFS and 8e-6 when the ramp of clip C does not count, and -133 dBFS and 0 when it does.
+    /// whose read holds no clip A renders the samples of one whole render. Limits: when the ramp of clip C
+    /// does not count, the test reads -85 and -89 dBFS, and 3.6e-5 at the long gap. The chain model gives
+    /// -133 dBFS and 0 when it does.
     @Test func theRampOfALaterClipSharesTheGapToo() throws {
         let package = try Self.package()
         for gap in [1_536, 16_000] {
             let second = 60_000 + gap
             func made(_ dB: Double) throws -> Session {
-                var session = package.session
-                try session.addTrack("t1", name: "t1", layout: .stereo)
-                let clips: [(ClipID, Int, Int, Frames, Double)] = [
-                    ("A", 10_000, 50_000, 0, 0), ("B", second, 480, 0, dB), ("C", second + 960, 50_000, 8_192, 0),
-                ]
-                for (id, start, length, fadeIn, dB) in clips {
-                    let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
-                    try session.place(
-                        Clip(
-                            id: id, file: "n", start: Frames(start), offset: 0, length: Frames(length),
-                            gain: #require(Gain(dB: -30)), fades: #require(Fades(fadeIn: fadeIn, fadeOut: 0)),
-                            envelope: #require(GainEnvelope(points))),
-                        on: "t1")
-                }
-                try session.setMatch(["t1": MixReaderMatchTests.match()])
-                return Self.with(try Self.compressor(1), session, tracks: ["t1"])
+                try Self.session(
+                    package,
+                    [
+                        Placed(id: "A", start: 10_000, length: 50_000),
+                        Placed(id: "B", start: second, length: 480, decibels: dB),
+                        Placed(id: "C", start: second + 960, length: 50_000, fadeIn: 8_192),
+                    ])
             }
             let range = Frames(60_000)..<Frames(second)
             let (plain, session) = (try package.mix(range, session: made(0)), try made(-40))
@@ -214,5 +233,27 @@ extension MixReaderCompressorTests {
                 from: 74_400, to: 79_200)
             #expect(error <= 3e-6, "a gap of \(gap): the chunk is \(error) from one render")
         }
+    }
+
+    /// C10 c, the mirror with clip C first: clip A has 480 frames, and the gate ramp of clip C closes after
+    /// the one of clip A, so the match ring of clip A still sounds where the factor of clip B begins. The
+    /// chain model gives -82 dBFS when the ramp of clip C does not count, and -130 dBFS when it does.
+    @Test func theRampOfAnEarlierClipSharesTheGapToo() throws {
+        let package = try Self.package()
+        func made(_ dB: Double) throws -> Session {
+            try Self.session(
+                package,
+                [
+                    Placed(id: "C", start: 10_000, length: 50_000, fadeOut: 8_192),
+                    Placed(id: "A", start: 60_480, length: 480),
+                    Placed(id: "B", start: 62_496, length: 50_000, decibels: dB),
+                ])
+        }
+        let range = Frames(60_960)..<Frames(62_496)
+        let (plain, played) = (try package.mix(range, session: made(0)), try package.mix(range, session: made(-40)))
+
+        let largest = Self.largestBreak(played, plain: plain, ring: plain, factors: (1, 0.01))
+
+        #expect(largest <= Self.breakLimit, "a break of the factor at \(largest) dBFS")
     }
 }

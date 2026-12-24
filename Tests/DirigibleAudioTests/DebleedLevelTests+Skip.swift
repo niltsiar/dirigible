@@ -102,4 +102,19 @@ extension DebleedLevelTests {
         let path = made.package.appending(path: clipsFolderName).appending(path: name).path
         #expect(FileManager.default.fileExists(atPath: path), "\(name) is gone")
     }
+
+    /// C11 b, the near input: a render that skips a clip takes only its own new files out of the pool. An
+    /// import that no clip plays stays.
+    @Test func aRenderWithASkipKeepsAnUnusedImport() throws {
+        var fixture = try Fixture.call()
+        try fixture.putClip("b", of: "take1-1-1", on: "mic")
+        try Self.store(["take1-1-1"], on: "take1-1-1", in: &fixture.session)
+        try fixture.session.addFile(AudioFile(id: "import", path: "import.wav", layout: .mono, length: 48_000))
+        let package = try fixture.package(["take1-1-1": Array(Self.bleed.mic[0..<Fixture.length])])
+
+        let outcome = try Self.declipRender(["take1-1-1", "b"], of: fixture.session, in: package)
+
+        #expect(outcome.skipped == ["take1-1-1": .noPair] && outcome.clips.map(\.clip) == ["b"])
+        #expect(outcome.session.files["import"] != nil, "the import left the pool")
+    }
 }

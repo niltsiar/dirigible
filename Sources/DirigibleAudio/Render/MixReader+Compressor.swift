@@ -32,33 +32,47 @@ extension TrackStage {
     /// Sets `post` to the factor after the compressor over the piece of `factors`, times `trackGain`:
     /// the fade-weighted mean of the layer factors of the clips at a frame. Where the fade weights
     /// sum to 0 (an EQ ring, a match ramp, the first frame of a fade-in), the factor is the layer
-    /// factor at `layerFrame(in:at:matched:)`, so that sound plays under the envelope and the ride
-    /// of its clip (0084 D3). `clips` holds each clip within the ring and the ramps of the piece, in
-    /// start order. `matched` is true for a chain with a match.
-    func finishPost(_ factors: PostFactors, clips: [SoundingClip], trackGain: Gain, matched: Bool) {
+    /// factor at `layerFrame(in:at:through:)`, so that sound plays under the envelope and the ride
+    /// of its clip (0084 D3). Where the sounds of two clips overlap in a gap, it is the mean of the
+    /// two layer factors with the weight of `layerFrame`. `clips` holds each clip within the ring and
+    /// the ramps of the piece, in start order.
+    func finishPost(_ factors: PostFactors, clips: [SoundingClip], trackGain: Gain, chain: Chain) {
         let gain = Float(pow(10, trackGain.dB / 20))
         let start = factors.piece.lowerBound.count
         var layer: (clip: Int, frame: Int, factor: Float)?
+        var next: (clip: Int, factor: Float)?
         for frame in 0..<(factors.piece.upperBound.count - start) {
             let weight = gains[frame]
             if weight > 0 {
                 post[frame] = post[frame] / weight * gain
                 continue
             }
-            let (clip, at) = layerFrame(in: clips, at: start + frame, matched: matched)
+            let (clip, at, toward) = layerFrame(in: clips, at: start + frame, through: chain)
             if layer?.clip != clip || layer?.frame != at {
                 layer = (clip, at, layerFactor(of: clips[clip].clip, at: at))
             }
-            post[frame] = layer!.factor * gain
+            var factor = layer!.factor
+            if let toward {
+                if next?.clip != toward.clip {
+                    next = (toward.clip, layerFactor(of: clips[toward.clip].clip, at: 0))
+                }
+                factor += toward.weight * (next!.factor - factor)
+            }
+            post[frame] = factor * gain
         }
     }
 
     /// The index in `clips` of the clip whose sound plays at the session frame `frame`, and the
     /// nearest frame of that clip: the clip that holds the frame, else the last clip that ended, whose
-    /// ring sounds there, else the next clip. With a match, the next clip comes before the last one
-    /// where its gate ramp has the larger value, as in `fillGate`. A clip outside the read window is
-    /// silent at the frame, so each read of a frame that sounds gives the same clip.
-    private func layerFrame(in clips: [SoundingClip], at frame: Int, matched: Bool) -> (index: Int, frame: Int) {
+    /// ring sounds there, else the next clip. With a match, the next clip sounds before its start. When
+    /// its gate ramp opens after the ramp and the EQ ring of the last clip, it is the clip from there
+    /// on. Else both clips sound at one frame, and `toward` is the next clip with its weight: one gate
+    /// ramp from 0 to 1, over the longer ramp of the two edges in the gap, so no frame has a step. The
+    /// match ring of the last clip ends at the context, so the weight is 1 there. A clip outside the
+    /// read window is silent at the frame, so each read of a frame that sounds gives the same factor.
+    private func layerFrame(
+        in clips: [SoundingClip], at frame: Int, through chain: Chain
+    ) -> (index: Int, frame: Int, toward: (clip: Int, weight: Float)?) {
         var (ended, coming): (Int?, Int?) = (nil, nil)
         for (index, sounding) in clips.enumerated() {
             let (first, end) = (sounding.clip.start.count, sounding.clip.end.count)
@@ -66,19 +80,25 @@ extension TrackStage {
                 coming = index
                 break
             }
-            if end > frame { return (index, frame - first) }
+            if end > frame { return (index, frame - first, nil) }
             if ended.map({ clips[$0].clip.end.count <= end }) ?? true { ended = index }
         }
-        guard let last = ended else { return (coming ?? 0, 0) }
+        guard let last = ended else { return (coming ?? 0, 0, nil) }
         let clip = clips[last].clip
-        if matched, let next = coming {
-            let (toNext, fadeIn) = (clips[next].clip.start.count - frame, clips[next].clip.fades.fadeIn)
-            let toLast = frame - clip.end.count + 1
-            let rampIn = Self.rampValue(distance: toNext, length: ramp(fadeIn))
-            let rampOut = Self.rampValue(distance: toLast, length: ramp(clip.fades.fadeOut))
-            if rampIn > rampOut { return (next, 0) }
+        if chain.match != nil, let next = coming {
+            let (end, start) = (clip.end.count, clips[next].clip.start.count)
+            let (rampOut, rampIn) = (ramp(clip.fades.fadeOut), ramp(clips[next].clip.fades.fadeIn))
+            var (low, high) = (start - rampIn, start - rampIn)
+            if low < end + rampOut + (chain.eq?.length ?? 1) - 1 {
+                (low, high) = (max(end, start - max(rampIn, rampOut)), min(start, end + filter.contextFrames))
+            }
+            if frame >= max(low, high) { return (next, 0, nil) }
+            if frame >= low {
+                let weight = Self.rampValue(distance: high - frame, length: high - low)
+                return (last, clip.length.count - 1, (clip: next, weight: weight))
+            }
         }
-        return (last, clip.length.count - 1)
+        return (last, clip.length.count - 1, nil)
     }
 
     /// The factor of the envelope and the ride of `clip` at the clip frame `frame`.

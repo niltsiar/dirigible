@@ -21,9 +21,9 @@ extension MixReaderCompressorTests {
         return package
     }
 
-    /// `session` with an envelope at 0 dB on clip A and one at -40 dB on clip B.
-    private static func enveloped(_ session: Session) throws -> Session {
-        let decibels: [ClipID: Double] = ["A": 0, "B": -40]
+    /// `session` with a constant envelope at `first` dB on clip A and at `second` dB on clip B.
+    private static func enveloped(_ session: Session, _ first: Double = 0, _ second: Double = -40) throws -> Session {
+        let decibels: [ClipID: Double] = ["A": first, "B": second]
         var envelopes: [ClipID: GainEnvelope] = [:]
         for (clip, dB) in decibels {
             let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
@@ -83,32 +83,15 @@ extension MixReaderCompressorTests {
         }
     }
 
-    /// C10 b: the ring of clip A plays under the envelope of clip A up to the start of clip B, also
-    /// where clip B is nearer.
+    /// C10 b: with no match, the ring of clip A plays under the envelope of clip A up to the start of
+    /// clip B, also where clip B is nearer: in a gap shorter and longer than the ring of 5,512 frames,
+    /// and before a long fade-in.
     @Test func theRingInAShortGapKeepsTheEnvelopeOfItsClip() throws {
-        let package = try Self.package(gapTo: 63_000)
-        let flat = Self.with(
-            try Self.compressor(100), eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t1"])
-        try Self.expectTurn(63_000, in: package, flat, sounding: 61_500..<62_400, "the ring")
-    }
-
-    /// C10 c: with a match and two hard edges 1,000 frames apart, the two ramps of 768 frames have
-    /// one length, so the envelope turns to the one of clip B at the middle of the gap.
-    @Test func twoEqualMatchRampsTurnInTheMiddleOfTheGap() throws {
-        let package = try Self.package(gapTo: 61_000)
-        try package.session.setMatch(["t1": MixReaderMatchTests.match()])
-        let flat = Self.with(try Self.compressor(100), package.session, tracks: ["t1"])
-        try Self.expectTurn(60_500, in: package, flat, sounding: 60_400..<60_600, "two hard edges")
-    }
-
-    /// C10 e: with a match, no fade-out on clip A (a ramp of 768 frames), and a fade-in of 8,192
-    /// frames on clip B after a gap of 5,000 frames, the envelope turns where the ramp of clip B
-    /// gets larger: d / 768 = (5,001 - d) / 8,192 gives d = 428.7 frames after the end of clip A,
-    /// long before the middle of the gap.
-    @Test func theLargerMatchRampGivesTheEnvelope() throws {
-        let package = try Self.package(gapTo: 65_000, fadeIn: 8_192)
-        try package.session.setMatch(["t1": MixReaderMatchTests.match()])
-        let flat = Self.with(try Self.compressor(100), package.session, tracks: ["t1"])
-        try Self.expectTurn(60_428, in: package, flat, sounding: 61_950..<62_050, "a long fade-in after a hard end")
+        for (start, fadeIn) in [(63_000, 0), (66_000, 0), (65_000, 8_192)] as [(Int, Frames)] {
+            let package = try Self.package(gapTo: start, fadeIn: fadeIn)
+            let flat = Self.with(
+                try Self.compressor(100), eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t1"])
+            try Self.expectTurn(start, in: package, flat, sounding: 61_500..<62_400, "the ring before \(start)")
+        }
     }
 }

@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Option-klik om alle effecten te omzeilen of te herstellen.";
 "track.fx.chain" = "Alle effecten";
 "track.fx.match.none" = "Geen stemafstemming";
+"track.fx.reset" = "Herstel";
+"track.fx.slider.help" = "Dubbelklik of Option-klik om te herstellen.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Voorinstelling";
 "track.eq.preset.flat" = "Vlak";

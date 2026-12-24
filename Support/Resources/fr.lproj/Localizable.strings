@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Option+clic pour contourner ou rétablir tous les effets.";
 "track.fx.chain" = "Tous les effets";
 "track.fx.match.none" = "Aucune correspondance de voix";
+"track.fx.reset" = "Réinitialiser";
+"track.fx.slider.help" = "Double-clic ou Option+clic pour réinitialiser.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Préréglage";
 "track.eq.preset.flat" = "Neutre";

@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Option-click to bypass or restore all effects.";
 "track.fx.chain" = "All Effects";
 "track.fx.match.none" = "No voice match";
+"track.fx.reset" = "Reset";
+"track.fx.slider.help" = "Double-click or Option-click to reset.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Preset";
 "track.eq.preset.flat" = "Flat";

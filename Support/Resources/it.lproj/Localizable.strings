@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Opzione-clic per escludere o ripristinare tutti gli effetti.";
 "track.fx.chain" = "Tutti gli effetti";
 "track.fx.match.none" = "Nessun abbinamento voce";
+"track.fx.reset" = "Ripristina";
+"track.fx.slider.help" = "Doppio clic o Opzione-clic per ripristinare.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Preimpostazione";
 "track.eq.preset.flat" = "Piatto";

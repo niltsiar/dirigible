@@ -79,11 +79,11 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let (panel, midHertz) = try await details(model, field: "3000")
         let bypasses: [(control: String, hertz: Int, bypass: () -> Void)] = [
-            ("the power switch", 1500, { model.setEQBypassed(true, track: "t1") }),
+            ("the power switch", 1500, { model.setEQPower(false, track: "t1") }),
             ("the Option-click", 2500, { model.toggleFXBypass("t1") }),
         ]
         for (control, hertz, bypass) in bypasses {
-            model.setEQBypassed(false, track: "t1")
+            model.setEQPower(true, track: "t1")
             let revision = studio.sessionRevision
             try await type(String(hertz), in: midHertz, panel, model)
 
@@ -110,7 +110,7 @@ extension TrackFXPopoverTests {
         panel.contentView = NSView()
         await settle(panel)
         #expect(try eq(studio).highPass?.hertz == 150 && studio.sessionRevision == revision + 1, "one edit")
-        model.setEQBypassed(true, track: "t1")
+        model.setEQPower(false, track: "t1")
         let set = try eq(studio)
         #expect(set.isBypassed && set.highPass?.hertz == 150 && studio.sessionRevision == revision + 2)
         await model.close()

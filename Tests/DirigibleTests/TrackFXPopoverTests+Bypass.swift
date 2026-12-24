@@ -21,7 +21,7 @@ extension TrackFXPopoverTests {
         ]
         for (control, expected, edit) in edits {
             model.applyEQPreset(.voice, track: "t1")
-            model.setEQBypassed(true, track: "t1")
+            model.setEQPower(false, track: "t1")
             let bypassed = try eq(studio)
             try #require(bypassed.isBypassed && !expected.isBypassed)
             let revision = studio.sessionRevision
@@ -31,7 +31,7 @@ extension TrackFXPopoverTests {
         }
 
         model.applyEQPreset(.voice, track: "t1")
-        model.setEQBypassed(true, track: "t1")
+        model.setEQPower(false, track: "t1")
         model.previewEQ(try eq(studio).setting(gain, of: .high), track: "t1")
         let preview = studio.play.eqPreview?.eq
         #expect(preview == voice.setting(gain, of: .high), "a drag on a bypassed EQ plays the drag value")

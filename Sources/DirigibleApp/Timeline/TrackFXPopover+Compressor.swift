@@ -19,12 +19,7 @@ struct CompressorSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Toggle(isOn: playing) { Text(L10n.trackCompressorTitle.key) }
-                    .toggleStyle(PowerToggleStyle())
-                Text(L10n.trackCompressorTitle.key).font(.headline)
-                Spacer(minLength: 0)
-            }
+            EffectHead(name: .trackCompressorTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackCompressorDial.text, slider: dial)
                 ReductionRow(model: model, track: track.id, source: .compressor)

@@ -162,7 +162,7 @@ extension HeaderRowTests {
         #expect(FXState(undone, sampleRate: 48_000) == .bypassed, "one undo step")
 
         try studio.undo()
-        model.setEQBypassed(true, track: "t1")
+        model.setEQPower(false, track: "t1")
         model.toggleFXBypass("t1")
         let joined = try #require(studio.session.track("t1"))
         #expect(
@@ -247,7 +247,7 @@ extension HeaderRowTests {
         let eq = try midBoost()
         try studio.edit(ripple: false) { session throws(SessionError) in try session.setEQ(["t2": eq]) }
         let on = try await rowPixels(model, studio)
-        model.setEQBypassed(true, track: "t2")
+        model.setEQPower(false, track: "t2")
         let bypassed = try await rowPixels(model, studio)
 
         func changed(_ a: [[UInt32]], _ b: [[UInt32]], _ row: Int) -> Int {

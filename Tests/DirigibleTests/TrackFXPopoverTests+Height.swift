@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 
 @testable import DirigibleApp
+@testable import DirigibleAudio
 
 /// Each control of the effects popover is reachable on each screen (criterion C13 of run track-gate):
 /// the sections scroll in a height capped at the room on the screen of the `FX` button.
@@ -34,6 +35,60 @@ extension TrackFXPopoverTests {
         #expect(full.height > 400, "the closed popover is \(full.height) pt")
         #expect(capped.height == 300 && capped.scrolls, "over the cap: \(capped)")
         #expect(under.height == full.height && !under.scrolls, "under the cap: \(under), content \(full.height) pt")
+        await model.close()
+    }
+
+    /// The track name and the main switch stay above the sections (criterion C9 of run
+    /// ui-polish-release-9): the sections scroll under them, and the popover keeps the cap.
+    @Test func theHeaderStaysAtTheEndOfTheSections() async throws {
+        let (model, studio) = try await model()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            for value in EffectValue.allCases {
+                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
+            }
+        }
+        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1", maxHeight: 300))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 2_000), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        await settle(window)
+        host.setFrameSize(host.fittingSize)
+        await settle(window)
+        let scroll = try #require(Self.views(host).compactMap { $0 as? NSScrollView }.first, "the sections scroll view")
+        let document = try #require(scroll.documentView)
+        let top = Double(scroll.convert(scroll.bounds, to: host).minY)
+        let height = Double(host.fittingSize.height)
+        #expect(height == 300 && top >= 30, "a popover of \(height) pt, the sections from \(top) pt")
+
+        // The drawn pixels above the sections, less the divider: the name on the left, the switch at
+        // the right edge.
+        func drawn() throws -> [Int] {
+            drawNow(window)
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = Double(bitmap.pixelsWide) / Double(host.bounds.width)
+            let rows = 0..<Int(max(0, top - 6) * scale)
+            return [0..<Int(160 * scale), Int(280 * scale)..<bitmap.pixelsWide].map { columns in
+                var count = 0
+                for y in rows {
+                    for x in columns where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 { count += 1 }
+                }
+                return count
+            }
+        }
+        let before = try drawn()
+        let end = document.frame.height - scroll.contentView.bounds.height
+        try #require(end > 0, "the sections scroll")
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? end : 0))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await settle(window)
+        let after = try drawn()
+        #expect(before.allSatisfy { $0 > 0 }, "the header draws: \(before) pixels")
+        #expect(after == before, "the header at the end of the sections: \(after), at the start: \(before)")
+        window.close()
         await model.close()
     }
 

@@ -140,7 +140,8 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 }
 
 /// The effects popover of a track (UI panel 5): the track name and the switch of the whole chain,
-/// then the Match, EQ, De-ess, Noise Gate, and Compressor sections, in signal order.
+/// then the Match, EQ, De-ess, Noise Gate, and Compressor sections, in signal order. The sections
+/// scroll, and the name and the switch stay above them.
 struct TrackFXPopover: View {
     let model: SessionWindow
     let track: TrackID
@@ -150,24 +151,26 @@ struct TrackFXPopover: View {
 
     var body: some View {
         if let session = model.studio?.session, let current = session.track(track) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    header(current, state: FXState(current, sampleRate: session.sampleRate))
-                    Divider()
-                    MatchSection(model: model, track: current)
-                    Divider()
-                    EQSection(model: model, session: session, track: current)
-                    Divider()
-                    DeEssSection(model: model, track: current, sampleRate: session.sampleRate)
-                    Divider()
-                    NoiseGateSection(model: model, track: current)
-                    Divider()
-                    CompressorSection(model: model, track: current)
+            VStack(spacing: 0) {
+                header(current, state: FXState(current, sampleRate: session.sampleRate))
+                    .padding(EdgeInsets(top: detached ? 24 : 12, leading: 12, bottom: 10, trailing: 12))
+                Divider().padding(.horizontal, 12)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        MatchSection(model: model, track: current)
+                        Divider()
+                        EQSection(model: model, session: session, track: current)
+                        Divider()
+                        DeEssSection(model: model, track: current, sampleRate: session.sampleRate)
+                        Divider()
+                        NoiseGateSection(model: model, track: current)
+                        Divider()
+                        CompressorSection(model: model, track: current)
+                    }
+                    .padding(EdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12))
                 }
-                .padding(12)
-                .padding(.top, detached ? 12 : 0)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .frame(width: 320)
             .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
@@ -181,26 +184,11 @@ struct TrackFXPopover: View {
             Toggle(isOn: chain(current, state: state)) { Text(L10n.trackFXChain.key) }
                 .toggleStyle(PowerToggleStyle())
                 .help(Text(L10n.trackFXHelpOption.key))
-                .disabled(state == .off || !model.canChangeEQ(current.id))
+                .disabled(!model.canBypassFX(current.id))
         }
     }
 
     private func chain(_ current: Track, state: FXState) -> Binding<Bool> {
         Binding(get: { state == .on }, set: { _ in model.toggleFXBypass(current.id) })
-    }
-}
-
-/// The power switch of a stage or of the chain: the power symbol, in the accent color when on.
-/// VoiceOver reads it as a switch with its label.
-struct PowerToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            Image(systemName: "power").font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(configuration.isOn ? Color.accentColor : Color.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }

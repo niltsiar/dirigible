@@ -68,7 +68,8 @@ extension TrackStage {
     /// its gate ramp opens after the ramp and the EQ ring of the last clip, it is the clip from there
     /// on. Else both clips sound at one frame, and `toward` is the next clip with its weight: one gate
     /// ramp from 0 to 1, over the longer ramp of the two edges in the gap, so no frame has a step. The
-    /// match ring of the last clip ends at the context, so the weight is 1 there. A clip outside the
+    /// match ring of the last clip ends at the context, so the weight is 1 there. A gate ramp of a clip
+    /// before or after the two can keep the gate open, so such a frame shares too. A clip outside the
     /// read window is silent at the frame, so each read of a frame that sounds gives the same factor.
     private func layerFrame(
         in clips: [SoundingClip], at frame: Int, through chain: Chain
@@ -88,9 +89,18 @@ extension TrackStage {
         if chain.match != nil, let next = coming {
             let (end, start) = (clip.end.count, clips[next].clip.start.count)
             let (rampOut, rampIn) = (ramp(clip.fades.fadeOut), ramp(clips[next].clip.fades.fadeIn))
+            let (ring, shared) = ((chain.eq?.length ?? 1) - 1, min(start, end + filter.contextFrames))
             var (low, high) = (start - rampIn, start - rampIn)
-            if low < end + rampOut + (chain.eq?.length ?? 1) - 1 {
-                (low, high) = (max(end, start - max(rampIn, rampOut)), min(start, end + filter.contextFrames))
+            if low < end + rampOut + ring {
+                (low, high) = (max(end, start - max(rampIn, rampOut)), shared)
+            } else {
+                let opening = clips[next...].reduce(low) { min($0, $1.clip.start.count - ramp($1.clip.fades.fadeIn)) }
+                let closing = clips[..<next].reduce(0) { max($0, $1.clip.end.count + ramp($1.clip.fades.fadeOut)) }
+                if opening < low {
+                    (low, high) = (max(end, opening), shared)
+                } else if low < closing + ring {
+                    high = min(shared, closing + ring)
+                }
             }
             if frame >= max(low, high) { return (next, 0, nil) }
             if frame >= low {

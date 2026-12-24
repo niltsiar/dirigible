@@ -173,4 +173,46 @@ extension MixReaderCompressorTests {
             }
         }
     }
+
+    /// C10 c and f with a third clip: clip B has 480 frames, and the gate ramp of clip C opens before the
+    /// one of clip B, so the match ring of clip A still sounds there. The envelope has no break, and a chunk
+    /// whose read holds no clip A renders the samples of one whole render. Limits: the chain model gives
+    /// -106 dBFS and 8e-6 when the ramp of clip C does not count, and -133 dBFS and 0 when it does.
+    @Test func theRampOfALaterClipSharesTheGapToo() throws {
+        let package = try Self.package()
+        for gap in [1_536, 16_000] {
+            let second = 60_000 + gap
+            func made(_ dB: Double) throws -> Session {
+                var session = package.session
+                try session.addTrack("t1", name: "t1", layout: .stereo)
+                let clips: [(ClipID, Int, Int, Frames, Double)] = [
+                    ("A", 10_000, 50_000, 0, 0), ("B", second, 480, 0, dB), ("C", second + 960, 50_000, 8_192, 0),
+                ]
+                for (id, start, length, fadeIn, dB) in clips {
+                    let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
+                    try session.place(
+                        Clip(
+                            id: id, file: "n", start: Frames(start), offset: 0, length: Frames(length),
+                            gain: #require(Gain(dB: -30)), fades: #require(Fades(fadeIn: fadeIn, fadeOut: 0)),
+                            envelope: #require(GainEnvelope(points))),
+                        on: "t1")
+                }
+                try session.setMatch(["t1": MixReaderMatchTests.match()])
+                return Self.with(try Self.compressor(1), session, tracks: ["t1"])
+            }
+            let range = Frames(60_000)..<Frames(second)
+            let (plain, session) = (try package.mix(range, session: made(0)), try made(-40))
+            let played = try package.mix(range, session: session)
+            let largest = Self.largestBreak(played, plain: plain, ring: plain, factors: (1, 0.01))
+            #expect(largest <= -115, "a gap of \(gap): a break of the factor at \(largest) dBFS")
+
+            // This chunk starts past the read of clip A only in the longer gap.
+            let whole = try package.render(
+                MixReader(package: package.url, session: session, span: 86_400), 0..<Frames(86_400))
+            let error = try Self.chunkError(
+                package, MixReader(package: package.url, session: session), whole, size: 4_800, step: 4_800,
+                from: 74_400, to: 79_200)
+            #expect(error <= 3e-6, "a gap of \(gap): the chunk is \(error) from one render")
+        }
+    }
 }

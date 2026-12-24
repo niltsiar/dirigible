@@ -120,7 +120,7 @@ The app item is Tools > Reduce Bleed..., after Repair Sound and before Restore O
 - A Strength slider from 0 to 20 dB in 1 dB steps, with the default 10 and the help line "A high value can cut your voice when both people talk."
 - Preview with Result and Removed Sound (0054).
 
-A static fault (the reference is the track of the clip, the reference has no take file or only recordings of the microphone of a clip, a file fault, clips on two or more tracks) disables Preview and Reduce Bleed with one grey line. An alignment finding (no speech, no lag, no drift fit, a device reference that holds the host) shows in the sheet after a Preview, or in a banner after a render with no Preview. The texts are:
+A static fault (the reference is the track of the clip, the reference has no take file or only recordings of the microphone of a clip, a file fault, clips on two or more tracks) disables Preview and Reduce Bleed with one grey line. The faults of the clips and of the popup show at once. The resolve finds the faults of the take files, so their line shows after a press of Preview. With no Preview, Reduce Bleed closes the sheet and shows an alert with the same text. An alignment finding (no speech, no lag, no drift fit, a device reference that holds the host) shows in the sheet after a Preview, or in a banner after a render with no Preview. The texts are:
 
 - No bleed: "No bleed found. The guest isn't in this microphone track. Nothing changed."
 - Drift: "The two tracks drift apart too much to align. Nothing changed."

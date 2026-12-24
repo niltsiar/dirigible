@@ -179,6 +179,7 @@ struct M4AChapterTests {
         #expect(groups.last?.end == duration, "the last group ends at \(String(describing: groups.last?.end))")
         let frames = (try await Self.decodedFrames(target), try await Self.decodedFrames(plain))
         #expect(frames.0 == frames.1, "decoded \(frames.0), with no chapter \(frames.1)")
+        withExtendedLifetime(package48) {}
     }
 
     /// C5, G12. Offsets 215 and 216 are both frame 198 at 44.1 kHz: the second leaves the file.
@@ -192,6 +193,7 @@ struct M4AChapterTests {
             options: options, to: target)
         #expect(try await Self.groups(target).map(\.title) == ["A", "B"], "two groups")
         #expect(result.droppedChapters.map(\.id) == ["c"], "dropped \(result.droppedChapters.map(\.id))")
+        withExtendedLifetime(package48) {}
     }
 
     /// Code gate item E7. The M4A reads only the images of the chapters that it keeps. "C" is at the
@@ -207,6 +209,7 @@ struct M4AChapterTests {
             options: options, images: ["c": missing], to: target)
         #expect(try await Self.groups(target).map(\.title) == ["A", "B"], "two groups")
         #expect(result.droppedChapters.map(\.id) == ["c"], "dropped \(result.droppedChapters.map(\.id))")
+        withExtendedLifetime(package48) {}
     }
 
     /// C5f. Two chapters at one time stop the writer; the list keeps the first.

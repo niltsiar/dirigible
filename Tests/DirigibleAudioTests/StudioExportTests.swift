@@ -148,6 +148,7 @@ struct StudioExportTests {
         #expect(faults == [:])
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
         #expect(studio.exportProgress == nil)
+        withExtendedLifetime(fixture) {}
     }
 
     /// The take start cancels the export and waits for its end before its disk check and the
@@ -240,6 +241,7 @@ struct StudioExportTests {
         gate.open()
         _ = try await export.value
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
+        withExtendedLifetime(fixture) {}
     }
 
     @Test func anExportDuringATakeIsBusy() async throws {
@@ -294,6 +296,7 @@ struct StudioExportTests {
         _ = try await first.value
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
         #expect(!FileManager.default.fileExists(atPath: second.path))
+        withExtendedLifetime(fixture) {}
     }
 }
 

@@ -113,7 +113,9 @@ struct ExportLoudnessTests {
 
     /// 300 ms to 500 ms after each burst, the carrier has the level it had before the burst.
     @Test func theLimiterReleases() throws {
-        let back = try ExportTests.read(Self.export(Self.bursts(), Self.options(.podcast)).url).channels[0]
+        let export = try Self.export(Self.bursts(), Self.options(.podcast))
+        let back = try ExportTests.read(export.url).channels[0]
+        withExtendedLifetime(export.package) {}
 
         for second in [5, 10, 15] {
             let before = Array(back[(second * 48_000 - 24_000)..<(second * 48_000 - 14_400)])
@@ -213,7 +215,9 @@ struct ExportLoudnessTests {
     /// TPDF dither keeps a level under 1 LSB: the mean of the integers is 0.25 LSB. With no
     /// dither the converter rounds each sample to 0 (probe D1).
     @Test func aWAV16HasTPDFDither() throws {
-        let back = try ExportTests.read(Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16)).url)
+        let export = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16))
+        let back = try ExportTests.read(export.url)
+        withExtendedLifetime(export.package) {}
 
         for channel in back.channels {
             let integers = channel.map { Int(($0 * 32_768).rounded()) }
@@ -228,7 +232,9 @@ struct ExportLoudnessTests {
         // Each export keeps its package, so its folder stays until the end.
         let first = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "a.wav")
         let second = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "b.wav")
-        let deep = try ExportTests.read(Self.export(Self.quarterLSB, Self.options(nil), to: "c.wav").url)
+        let third = try Self.export(Self.quarterLSB, Self.options(nil), to: "c.wav")
+        let deep = try ExportTests.read(third.url)
+        withExtendedLifetime(third.package) {}
 
         let same = try Data(contentsOf: first.url) == Data(contentsOf: second.url)
         #expect(same, "two 16-bit exports differ")

@@ -21,6 +21,7 @@ struct ExportPartsWriterTests {
         return package
     }
 
+    /// The result names files in the folder of `package`: hold `package` until the last read of them.
     static func export(
         _ package: MixPackage, range: Range<Frames> = 0..<480_000, tracks: Set<TrackID>? = nil,
         by kind: SplitKind = .chapters, options: ExportOptions = wav, prefix: String = "Ep",
@@ -56,30 +57,38 @@ struct ExportPartsWriterTests {
 
     /// C7. Control: the session of the set for each part gives "Episode 12" in every file.
     @Test func anMP3PartHasThePartTitle() async throws {
-        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.mp3)
+        let package = try Self.titled()
+        let result = try await Self.export(package, range: 0..<288_000, options: Self.mp3)
         let frames = try await ID3TagTests.frames(result.files[1].url)
         #expect(frames["id3/TIT2"] == "Interview")
         #expect(frames["id3/TALB"] == "The Show")
+        withExtendedLifetime(package) {}
     }
 
     /// C7.
     @Test func anM4APartHasThePartTitle() async throws {
-        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
+        let package = try Self.titled()
+        let result = try await Self.export(package, range: 0..<288_000, options: Self.m4a)
         #expect(try await M4ATagTests.atoms(result.files[1].url)["itsk/%A9nam"] == "Interview")
+        withExtendedLifetime(package) {}
     }
 
     /// C7: a part title of only whitespace keeps the episode title.
     @Test func aPartWithNoTitleKeepsTheEpisodeTitle() async throws {
-        let result = try await Self.export(try Self.titled("   "), range: 0..<288_000, options: Self.mp3)
+        let package = try Self.titled("   ")
+        let result = try await Self.export(package, range: 0..<288_000, options: Self.mp3)
         #expect(try await ID3TagTests.frames(result.files[0].url)["id3/TIT2"] == "Episode 12")
+        withExtendedLifetime(package) {}
     }
 
     /// C8: the part of chapter "Interview" has one chapter at 0 with its title.
     @Test func anM4APartHasItsOneChapterAtZero() async throws {
-        let result = try await Self.export(try Self.titled(), range: 0..<288_000, options: Self.m4a)
+        let package = try Self.titled()
+        let result = try await Self.export(package, range: 0..<288_000, options: Self.m4a)
         let groups = try await M4AChapterTests.groups(result.files[1].url)
         #expect(groups.map(\.title) == ["Interview"])
         #expect(groups.first?.start.hasPrefix("0/") == true)
+        withExtendedLifetime(package) {}
     }
 
     /// C8: a markers split at a plain marker gives a part with no chapter.
@@ -89,6 +98,7 @@ struct ExportPartsWriterTests {
         let result = try await Self.export(package, range: 0..<288_000, by: .markers, options: Self.m4a)
         #expect(result.files.count == 3)
         #expect(try await M4AChapterTests.groups(result.files[2].url).isEmpty)
+        withExtendedLifetime(package) {}
     }
 
     /// C6: chapters 6 LU apart each read the target. Control: one gain for the set leaves them 6 LU apart.
@@ -136,6 +146,7 @@ struct ExportPartsWriterTests {
         #expect(result.files.count == 1)
         let chapters = ChapterTagTests.chapters(try ChapterTagTests.tag(result.files[0].url))
         #expect(chapters.map(\.start) == [0, 10_000])
+        withExtendedLifetime(package) {}
     }
 
     static func listing(_ package: MixPackage) throws -> [String] {
@@ -159,6 +170,7 @@ struct ExportPartsWriterTests {
         for channel in 0..<2 {
             #expect(parts.flatMap { $0.channels[channel] } == expected.channels[channel])
         }
+        withExtendedLifetime(package) {}
     }
 
     /// Code gate 1 item 5: each part source keeps the range and the tracks of the set source, so the
@@ -180,6 +192,7 @@ struct ExportPartsWriterTests {
             let same = parts.flatMap { $0.channels[channel] } == expected.channels[channel]
             #expect(same, "channel \(channel)")
         }
+        withExtendedLifetime(package) {}
     }
 
     /// C9. Control: a check of each target inside the loop leaves part 1 on disk.
@@ -193,6 +206,7 @@ struct ExportPartsWriterTests {
 
         #expect(try Self.listing(package) == before)
         #expect(try Data(contentsOf: targets[1]) == Data("old".utf8))
+        withExtendedLifetime(package) {}
     }
 
     /// C9, fix check: a confirmed item that another item took the place of refuses the set first.
@@ -211,6 +225,7 @@ struct ExportPartsWriterTests {
 
         #expect(try Self.listing(package) == before)
         #expect(try Data(contentsOf: targets[2]) == Data("new".utf8))
+        withExtendedLifetime(package) {}
     }
 
     /// C9: `--replace` replaces each confirmed item.
@@ -224,6 +239,7 @@ struct ExportPartsWriterTests {
 
         #expect(result.files.count == 2)
         #expect(try ExportTests.read(targets[0]).length == 144_000)
+        withExtendedLifetime(package) {}
     }
 
     /// C4, H3. Control: `exportNameLimit` 1 byte higher fails at the `.tag.tmp` file.
@@ -241,6 +257,7 @@ struct ExportPartsWriterTests {
         #expect(exportNameLimit == 209)
         #expect(url.lastPathComponent.utf8.count == exportNameLimit)
         #expect(FileManager.default.fileExists(atPath: url.path))
+        withExtendedLifetime(package) {}
     }
 
     /// C11. Control: equal bands for each part give 0.67 at the end of part 2.

@@ -47,7 +47,7 @@ extension EQSectionsTests {
     /// response over twice the context has no precondition here, so a miss is a value and not a stop.
     /// The probe of the run gives 495 to 653 frames, so 490 shows that the sweep has the slow corners.
     @Test func theRingOfALowRateFitsTheContext() throws {
-        for rate in [2_000, 2_222, 2_999, 3_000, 3_001, 4_444, 4_445, 4_500] {
+        for rate in [2_000, 2_222, 2_998, 2_999, 3_000, 3_001, 4_444, 4_445, 4_500] {
             let context = MatchFilter(sampleRate: rate).contextFrames
             var largest = (length: 0, spec: Spec())
             for spec in Self.slowCorners(under: (45 * rate - 1) / 100) {
@@ -63,7 +63,9 @@ extension EQSectionsTests {
     /// Each combination of the slow corners of the four bands, with the mid and the high band also at
     /// `top` Hz, the highest frequency that makes a section. A high band under its 2,000 Hz stays there.
     private static func slowCorners(under top: Int) -> [Spec] {
-        let lows: [(Int, Int, Int?)] = [(100, 0, nil), (60, 120, 80), (60, -120, 50), (500, 120, 80)]
+        let lows: [(Int, Int, Int?)] = [
+            (100, 0, nil), (60, 120, 80), (60, -120, 50), (500, 120, 80), (500, 120, 50),
+        ]
         let mids = [(1_000, 0, 100), (250, 120, 300), (250, 120, 50), (top, 120, 300)]
         let highs: [(Int, Int, Int?)] = [(8_000, 0, nil), (max(2_000, top), 120, 300)]
         var specs: [Spec] = []

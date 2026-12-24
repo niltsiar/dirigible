@@ -69,8 +69,8 @@ struct DebleedCancelScanTests {
                 return steps < 3
             })
 
-        #expect(calls == 3 && alone.reads <= 3 && speech.count <= 3, "\(alone.reads) reads after \(calls) calls")
-        #expect(steps == 3 && reference.reads <= 3 && mic.reads == 0, "\(reference.reads) reads after \(steps) steps")
+        #expect(calls == 3 && alone.reads == 2 && speech.count == 2, "\(alone.reads) reads after \(calls) calls")
+        #expect(steps == 3 && reference.reads == 2 && mic.reads == 0, "\(reference.reads) reads after \(steps) steps")
     }
 
     /// C6 b: the stitched reference, in the blocks of a pair and in the silence before a pair.
@@ -96,8 +96,8 @@ struct DebleedCancelScanTests {
                     })
             }
 
-            #expect(calls == 3 && source.reads <= (first == 0 ? 3 : 0), "\(source.reads) reads after \(calls) calls")
-            #expect(largest <= 3 * Self.block * 4, "\(largest) bytes")
+            #expect(calls == 3 && source.reads == (first == 0 ? 2 : 0), "\(source.reads) reads after \(calls) calls")
+            #expect(largest <= 2 * Self.block * 4, "\(largest) bytes")
         }
     }
 
@@ -124,7 +124,7 @@ struct DebleedCancelScanTests {
                 })
         }
 
-        #expect(calls == 3 && Self.bytes(path) <= 3 * Self.block * 4, "\(Self.bytes(path)) bytes after \(calls) calls")
+        #expect(calls == 3 && Self.bytes(path) <= 2 * Self.block * 4, "\(Self.bytes(path)) bytes after \(calls) calls")
     }
 
     /// C6 d: the speech scan of a drift pass gives `step` 0 for each block, so the progress moves only

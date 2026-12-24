@@ -58,7 +58,7 @@ struct EQDetails: View {
     private var drafts: [Field: EQDetail]? { model.detailsDrafts[track.id] }
 
     private func unit(_ text: L10n) -> some View {
-        Text(text.key).fixedSize().foregroundStyle(.secondary).accessibilityHidden(true)
+        Text(text.key).fixedSize().foregroundStyle(Color(nsColor: .popoverQuietText)).accessibilityHidden(true)
     }
 
     private func row(_ band: EQBand) -> some View {
@@ -82,7 +82,7 @@ struct EQDetails: View {
             .labelsHidden()
             .fixedSize()
         } else {
-            Text(L10n.trackEQShapePeak.key).fixedSize().foregroundStyle(.secondary)
+            Text(L10n.trackEQShapePeak.key).fixedSize().foregroundStyle(Color(nsColor: .popoverQuietText))
         }
     }
 

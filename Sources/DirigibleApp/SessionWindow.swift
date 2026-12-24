@@ -225,6 +225,8 @@ import SwiftUI
     /// The body runs of the track headers and of their rows, for the tests: a header width change
     /// that keeps the layout and a range drag over the same tracks run none (code gate 3, C16).
     @ObservationIgnored var headerRuns = (headers: 0, rows: 0)
+    /// The body runs of each Reduction row of the effects popover and of its timer, for the tests.
+    @ObservationIgnored var meterRuns: [MeterID: Int] = [:]
     /// The body runs of the record-over chip that show the warning, for the tests.
     @ObservationIgnored var overlayShows = 0
     /// The period of the take banner content in seconds, and its runs. Tests shorten the period.

@@ -61,34 +61,63 @@ struct ReductionMeterReading: Equatable {
     }
 }
 
-/// The Reduction row of a section, in the columns of `EffectRow`.
-struct ReductionRow: View {
-    let model: SessionWindow
+/// The Reduction row of one section of one track.
+struct MeterID: Hashable {
     let track: TrackID
     let source: ReductionSource
+}
 
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(L10n.trackCompressorReduction.key).lineLimit(1)
-                .frame(width: EffectLabelColumn.width, alignment: .leading)
-            ReductionMeterBar(model: model, track: track, source: source)
-            ReductionMeterReadout(model: model, track: track, source: source)
-        }
+extension SessionWindow {
+    /// Counts a body run of a Reduction row or of its `TimelineView`, for the tests.
+    func countMeterRun(_ track: TrackID, _ source: ReductionSource) {
+        meterRuns[MeterID(track: track, source: source), default: 0] += 1
     }
 }
 
-/// The meter bar of a Reduction row. It reads the reduction 15 times a second while it shows, so a
-/// closed popover costs no work.
-struct ReductionMeterBar: View {
+/// The Reduction row of a section, in the columns of `EffectRow`. While its effect does not play, it
+/// is blank and keeps its room, so the power switch moves no control. It reads the reduction 15
+/// times a second only while sound runs through the effect (`runs`), so a popover at rest costs no
+/// work. Else it shows 0.0 dB.
+struct ReductionRow: View {
     static let interval = 1.0 / 15
 
     let model: SessionWindow
     let track: TrackID
     let source: ReductionSource
+    /// The effect of the row plays.
+    let plays: Bool
+
+    /// Sound runs through an effect that plays: the monitor plays the input of the track, or a play
+    /// runs that is no take (decision 0084 D8). `playing` is true in a take too.
+    static func runs(plays: Bool, playing: Bool, monitored: Bool, taking: Bool) -> Bool {
+        plays && (monitored || (playing && !taking))
+    }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.interval)) { _ in
-            let reading = ReductionMeterReading(model.studio, track: track, source: source)
+        let _ = model.countMeterRun(track, source)
+        // No read of `Studio.playback` here (decision 0023).
+        let live = Self.runs(
+            plays: plays, playing: model.shown.isRunning, monitored: model.listened.contains(track),
+            taking: model.canStop)
+        Group {
+            if live {
+                TimelineView(.periodic(from: .now, by: Self.interval)) { _ in
+                    let _ = model.countMeterRun(track, source)
+                    meter(ReductionMeterReading(model.studio, track: track, source: source))
+                }
+            } else {
+                meter(ReductionMeterReading(decibels: 0, source: source))
+            }
+        }
+        .opacity(plays ? 1 : 0)
+        .accessibilityHidden(!plays)
+    }
+
+    private func meter(_ reading: ReductionMeterReading) -> some View {
+        let value = reading.readout(locale: .current, value: { $0.text })
+        return HStack(spacing: 8) {
+            Text(L10n.trackCompressorReduction.key).lineLimit(1)
+                .frame(width: EffectLabelColumn.width, alignment: .leading)
             GeometryReader { box in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.quaternary)
@@ -98,23 +127,10 @@ struct ReductionMeterBar: View {
             .frame(height: 4)
             .accessibilityElement()
             .accessibilityLabel(Text(source.label.key))
-            .accessibilityValue(Text(verbatim: reading.readout(locale: .current, value: { $0.text })))
-        }
-    }
-}
-
-/// The dB value of the meter, in the readout column of the section.
-struct ReductionMeterReadout: View {
-    let model: SessionWindow
-    let track: TrackID
-    let source: ReductionSource
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: ReductionMeterBar.interval)) { _ in
-            let reading = ReductionMeterReading(model.studio, track: track, source: source)
-            Text(verbatim: reading.readout(locale: .current, value: { $0.text }))
+            .accessibilityValue(Text(verbatim: value))
+            Text(verbatim: value)
                 .font(.system(size: 11)).monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(nsColor: .popoverQuietText))
                 .frame(width: EffectRow.readoutWidth, alignment: .trailing)
                 .accessibilityHidden(true)
         }

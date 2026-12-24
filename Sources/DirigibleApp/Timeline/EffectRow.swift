@@ -21,6 +21,13 @@ struct EffectRow: View {
     }
 }
 
+extension View {
+    /// The text color of the body of a section: the quiet color while its effect does not play.
+    func effectText(plays: Bool) -> some View {
+        foregroundStyle(Color(nsColor: plays ? .labelColor : .popoverQuietText))
+    }
+}
+
 /// The label column of the popover: as wide as the widest label in the language of the app.
 enum EffectLabelColumn {
     /// The labels of the sliders and of the meters.

@@ -1,6 +1,7 @@
 import AppKit
 import DirigibleCore
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -89,5 +90,105 @@ import Testing
         let (es, label) = (try stringsTable("es"), ReductionSource.compressor.label)
         #expect(en[label.rawValue] == "Reduction" && es[label.rawValue] == "Reducción")
         #expect(en[ReductionSource.gate.label.rawValue] == "Noise gate reduction", "the VoiceOver label of the gate")
+    }
+
+    /// A meter runs only while its effect plays and sound runs (criterion C12 of run
+    /// ui-polish-release-9): the monitor in each state, or a play that is no take. An effect that is
+    /// unused or bypassed does not play.
+    @Test func aMeterRunsOnlyWhileItsEffectSounds() {
+        let states: [(playing: Bool, monitored: Bool, taking: Bool, runs: Bool)] = [
+            (false, false, false, false), (true, false, false, true), (false, true, false, true),
+            (true, true, false, true), (false, false, true, false), (true, false, true, false),
+            (false, true, true, true), (true, true, true, true),
+        ]
+        for state in states {
+            let (playing, monitored, taking) = (state.playing, state.monitored, state.taking)
+            let on = ReductionRow.runs(plays: true, playing: playing, monitored: monitored, taking: taking)
+            let off = ReductionRow.runs(plays: false, playing: playing, monitored: monitored, taking: taking)
+            #expect(on == state.runs && !off, "playing \(playing), monitored \(monitored), take \(taking)")
+        }
+    }
+
+    /// The compressor of each track plays, the de-ess of track t1 is bypassed, and its noise gate is
+    /// unused. The device of the tracks is there, so a monitored track is not quiet.
+    private func effects() async throws -> (SessionWindow, Studio) {
+        let package = try await timelinePackage(in: folder.url, tracks: 2, seconds: 1, device: "duo")
+        let (model, studio) = try await timelineModel(package, app: app)
+        studio.environment = CountingHAL().environment
+        let compressor = TrackCompressor(amount: try .init(50))
+        let deess = TrackDeEss(DeEss(hertz: 6_000, decibels: 10), isBypassed: true)
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setCompressor(["t1": compressor, "t2": compressor])
+            try session.setDeEss(["t1": deess])
+        }
+        return (model, studio)
+    }
+
+    /// The effects popover of `track` in a window on screen.
+    private func popover(_ model: SessionWindow, _ track: TrackID) async -> (NSWindow, NSView) {
+        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: track))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        await passes(window)
+        return (window, host)
+    }
+
+    private func passes(_ window: NSWindow) async {
+        for _ in 0..<20 {
+            await runLoopPass()
+            window.contentView?.layoutSubtreeIfNeeded()
+            drawNow(window)
+        }
+    }
+
+    /// At rest no Reduction row runs a body. The monitored meter of track t2 is the clock: 15 of its
+    /// runs take one second. Input Levels, an armed track, and a take with no monitor play no sound.
+    @Test func noMeterBodyRunsAtRest() async throws {
+        let (model, studio) = try await effects()
+        model.listened = ["t2"]
+        let (window, _) = await popover(model, "t1")
+        let (other, _) = await popover(model, "t2")
+        let clock = MeterID(track: "t2", source: .compressor)
+        for take in [false, true] {
+            (model.monitoring, model.armed) = (true, ["t1"])
+            studio.transport = take ? .recording(take: 1) : .idle
+            model.shown.isRunning = take
+            await passes(window)
+            model.meterRuns = [:]
+            await until("one second of the monitored meter") { model.meterRuns[clock, default: 0] >= 15 }
+            let rest = model.meterRuns.filter { $0.key.track == "t1" }
+            #expect(rest.isEmpty, "take \(take): \(rest)")
+        }
+        studio.transport = .idle
+        window.close()
+        other.close()
+        await model.close()
+    }
+
+    /// In a play, the playhead writes run no body of a bypassed or an unused row. The meter of the
+    /// effect that is on runs.
+    @Test func noBodyOfABypassedRowRunsInPlay() async throws {
+        let (model, studio) = try await effects()
+        model.shown.isRunning = true
+        studio.play.playback = .playing(Shuttle(direction: .forward, rate: .one))
+        let (window, host) = await popover(model, "t1")
+        model.meterRuns = [:]
+        for tick in 1...30 {
+            studio.play.playhead = Frames(tick)
+            await runLoopPass()
+            host.layoutSubtreeIfNeeded()
+            drawNow(window)
+        }
+        let on = MeterID(track: "t1", source: .compressor)
+        await until("the meter of the effect that is on runs") { model.meterRuns[on, default: 0] > 0 }
+        let others = model.meterRuns.filter { $0.key != on }
+        #expect(others.isEmpty, "rows of effects that do not play: \(others)")
+        studio.play.playback = .stopped
+        window.close()
+        await model.close()
     }
 }

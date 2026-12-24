@@ -3,8 +3,8 @@ import DirigibleCore
 import SwiftUI
 
 /// The De-ess section (decision 0086): the power switch, the Amount slider (the largest cut, 1 to
-/// 40 dB), and the Reduction meter under it. The Details hold the Frequency slider. A take turns the
-/// controls off, and so does a session rate that takes no de-ess frequency.
+/// 40 dB), the Frequency slider, and the Reduction meter. A take turns the controls off, and so does
+/// a session rate that takes no de-ess frequency.
 struct DeEssSection: View {
     let model: SessionWindow
     let track: Track
@@ -14,12 +14,13 @@ struct DeEssSection: View {
     @State private var frequencyDrag: Int?
     /// The session de-ess just before the last slider edit, for the reset of a double-click.
     @State private var before: TrackDeEss?
-    @State var details = false
 
     private var top: Int? { DeEss.hertzTop(sampleRate: sampleRate) }
 
+    private var plays: Bool { track.deess.plays(sampleRate: sampleRate) }
+
     /// The top of the Frequency slider: the top of the stage when it is over the lowest frequency,
-    /// else none. A slider of one value has nothing to move, so the Details are not shown.
+    /// else none. A slider of one value has nothing to move, so its row is not shown.
     static func frequencyTop(sampleRate: Int) -> Int? {
         DeEss.hertzTop(sampleRate: sampleRate).flatMap { $0 > DeEss.hertzRange.lowerBound ? $0 : nil }
     }
@@ -32,22 +33,17 @@ struct DeEssSection: View {
             EffectHead(name: .trackDeEssTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackDeEssAmount.text, slider: amount)
-                ReductionRow(model: model, track: track.id, source: .deess)
+                if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
+                    EffectRow(title: L10n.trackDeEssFrequency.text, slider: frequency(.frequency(top: sliderTop)))
+                }
                 if track.deess.isInactive(sampleRate: sampleRate) {
-                    Text(L10n.trackDeEssOverLimit.key).font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.trackDeEssOverLimit.key).font(.caption)
+                        .foregroundStyle(Color(nsColor: .popoverQuietText))
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
-                    DisclosureGroup(isExpanded: $details) {
-                    } label: {
-                        Text(L10n.episodeDetails.key)
-                    }
-                    .accessibilityLabel(Text(L10n.trackDeEssDetailsLabel.key))
-                    if details {
-                        EffectRow(title: L10n.trackDeEssFrequency.text, slider: frequency(.frequency(top: sliderTop)))
-                    }
-                }
+                ReductionRow(model: model, track: track.id, source: .deess, plays: plays)
             }
+            .effectText(plays: plays)
         }
         .disabled(!model.canChangeDeEss(track.id) || top == nil)
     }

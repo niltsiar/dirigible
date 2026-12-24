@@ -17,13 +17,16 @@ struct CompressorSection: View {
         model.studio?.session.track(track.id)?.compressor ?? track.compressor
     }
 
+    private var plays: Bool { track.compressor.playedAmount != nil }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             EffectHead(name: .trackCompressorTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackCompressorDial.text, slider: dial)
-                ReductionRow(model: model, track: track.id, source: .compressor)
+                ReductionRow(model: model, track: track.id, source: .compressor, plays: plays)
             }
+            .effectText(plays: plays)
         }
         .disabled(!model.canChangeCompressor(track.id))
     }

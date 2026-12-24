@@ -21,16 +21,19 @@ struct EQSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            EQCurveView(curve: EQCurve(track: drawn, sampleRate: session.sampleRate))
-            Toggle(isOn: highPass) { Text(L10n.trackEQHighPass.key) }.toggleStyle(.checkbox)
-            VStack(spacing: 4) {
-                ForEach(EQBand.allCases, id: \.self) { band in gainRow(band) }
+            VStack(alignment: .leading, spacing: 8) {
+                EQCurveView(curve: EQCurve(track: drawn, sampleRate: session.sampleRate))
+                Toggle(isOn: highPass) { Text(L10n.trackEQHighPass.key) }.toggleStyle(.checkbox)
+                VStack(spacing: 4) {
+                    ForEach(EQBand.allCases, id: \.self) { band in gainRow(band) }
+                }
+                DisclosureGroup(isExpanded: $details) {
+                    EQDetails(model: model, track: track)
+                } label: {
+                    Text(L10n.episodeDetails.key)
+                }
             }
-            DisclosureGroup(isExpanded: $details) {
-                EQDetails(model: model, track: track)
-            } label: {
-                Text(L10n.episodeDetails.key)
-            }
+            .effectText(plays: track.eq.plays)
         }
         .disabled(!model.canChangeEQ(track.id))
     }

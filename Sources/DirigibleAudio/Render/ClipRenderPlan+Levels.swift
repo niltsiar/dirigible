@@ -80,6 +80,7 @@ func renderLevels(
         if passes { progress(value) }
     }
     var skipped = plan.skipped
+    var ownRequests = OwnRequests()
     // Each analysis has its own folder: the analyses of one render name their files alike.
     var scratches: [URL] = []
     defer { for scratch in scratches { try? FileManager.default.removeItem(at: scratch) } }
@@ -140,7 +141,7 @@ func renderLevels(
                 let groups = clips.map { clip in
                     // `runSize` refused an unknown clip, and the plan skips a clip with no file left.
                     let root = session.root(of: session.clip(clip)!.clip.file).file
-                    return (clips: [clip], treatment: entry.request.leavingOut(root)!.treatment)
+                    return (clips: [clip], treatment: ownRequests.request(entry.request, of: root)!.treatment)
                 }
                 let outcome = try renderClips(
                     groups, of: session, in: package, bytes: bytes, debleeded: debleeded, freeBytes: freeBytes,

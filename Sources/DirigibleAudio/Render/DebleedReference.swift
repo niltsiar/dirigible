@@ -98,9 +98,13 @@ struct DebleedReference: Hashable, Sendable {
 
     /// The files of `files` that are a reference for a take file of `mics`: a file of its take that is
     /// not the same recording. With the recording of the mic as its reference, the canceller removes
-    /// the voice of the host.
+    /// the voice of the host. `mics` can name one take file for each of its clips: it counts once, because
+    /// each compare parses the names.
     static func others(_ files: [TakeFile], than mics: [(id: FileID, take: Int)]) -> [TakeFile] {
-        files.filter { file in mics.contains { $0.take == file.origin.take && !sameRecording($0.id, file.id) } }
+        let takes = Dictionary(mics.map { ($0.id, $0.take) }) { first, _ in first }
+        return files.filter { file in
+            takes.contains { $0.value == file.origin.take && !sameRecording($0.key, file.id) }
+        }
     }
 
     /// The kind of the reference take file `file` from its capture: the capture of an app source has

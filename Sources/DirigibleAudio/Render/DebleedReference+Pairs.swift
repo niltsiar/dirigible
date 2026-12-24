@@ -163,7 +163,8 @@ extension DebleedReference {
     /// Refuses the first file that a debleed level of `debleed` on `clips` reads and that is not on this
     /// Mac (decision 0087 D12): the file of each clip, its take file, and each reference take file that
     /// `others` keeps, as `align` opens them. A read of such a file waits for its download, and no
-    /// cancel ends that wait, so the caller checks before the first read.
+    /// cancel ends that wait, so the caller checks before the first read of audio. The check itself
+    /// reads the take anchors, small files that the app reads at each open.
     static func checkDownloaded(
         _ clips: [ClipID], _ debleed: Debleed, of session: Session, in package: URL, isDownloaded: (URL) -> Bool
     ) throws(ClipRenderError) {

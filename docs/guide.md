@@ -784,7 +784,7 @@ Bleed is the voice of your guest in your own microphone track: the microphone he
 - **Reduce Bleed** closes the sheet and renders the clips. A banner shows the progress and **Cancel** while the run goes.
 - At the end, a banner says what happened, for example "Reduced bleed in 1 clip." A run that keeps each clip as it was names the counts too, for example "Reduced bleed in 0 clips. 1 clip had no guest speech."
 - A reduced clip gets a new file, and the clip name ends in "RB". The **Effects** row of the inspector shows "Reduce Bleed 10 dB". **Tools > Restore Original Audio** (**Restaurar audio original**) gives back the old file and removes the row.
-- An earlier version could use the recording of a clip as its own reference, when a clip of your microphone was also on the reference track. Then parts of your voice are gone from the reduced clip. Select the clip, choose **Tools > Restore Original Audio**, then use **Reduce Bleed** again with the call track.
+- If parts of your voice are gone from a clip that Reduce Bleed changed, select the clip, choose **Tools > Restore Original Audio**, then use **Reduce Bleed** again with the call track.
 
 ### Mute and solo tracks
 

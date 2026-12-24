@@ -29,7 +29,8 @@ extension Studio {
 
     /// Plays `compressor` on `track` during play and in the record monitor, with no edit and no
     /// autosave: the drag of the compressor dial (decision 0084 D7). The mouse-up makes the one edit,
-    /// then `endPreview` ends the preview. Stopped, it reaches the monitor only. A take throws `busy`.
+    /// then `endPreview` ends the preview. Stopped, it reaches the monitor only, and a play that starts
+    /// before `endPreview` has it. A take throws `busy`.
     public func previewCompressor(_ compressor: TrackCompressor, track: TrackID) throws(StudioError) {
         try checkNotBusy()
         try checkReadable()
@@ -41,7 +42,8 @@ extension Studio {
 
     /// Plays `deess` on `track` during play and in the record monitor, with no edit and no autosave:
     /// the drag of a de-ess slider (decision 0086). The mouse-up makes the one edit, then
-    /// `endPreview` ends the preview. Stopped, it reaches the monitor only. A take throws `busy`.
+    /// `endPreview` ends the preview. Stopped, it reaches the monitor only, and a play that starts before
+    /// `endPreview` has it. A take throws `busy`.
     public func previewDeEss(_ deess: TrackDeEss, track: TrackID) throws(StudioError) {
         try checkNotBusy()
         try checkReadable()
@@ -53,7 +55,8 @@ extension Studio {
 
     /// Plays `gate` on `track` during play and in the record monitor, with no edit and no autosave:
     /// the drag of a noise gate slider (decision 0088 D9). The mouse-up makes the one edit, then
-    /// `endPreview` ends the preview. Stopped, it reaches the monitor only. A take throws `busy`.
+    /// `endPreview` ends the preview. Stopped, it reaches the monitor only, and a play that starts before
+    /// `endPreview` has it. A take throws `busy`.
     public func previewNoiseGate(_ gate: TrackNoiseGate, track: TrackID) throws(StudioError) {
         try checkNotBusy()
         try checkReadable()
@@ -65,8 +68,9 @@ extension Studio {
 
     /// Plays `pan` on `track` during play and in the record monitor, with no edit and no autosave: the
     /// drag of the pan dial (decision 0085 D8). The mouse-up makes the one edit, then `endPreview` ends
-    /// the preview. Stopped, it reaches the monitor only. It acts when `canChangeMix` is true, so a
-    /// drag works during a take, as the fader drag of `previewGain` does.
+    /// the preview. Stopped, it reaches the monitor only, and a play that starts before `endPreview` has
+    /// it. It acts when `canChangeMix` is true, so a drag works during a take, as the fader drag of
+    /// `previewGain` does.
     public func previewPan(_ pan: TrackPan, track: TrackID) throws(StudioError) {
         try checkMixChange()
         var checked = session

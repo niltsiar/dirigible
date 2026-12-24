@@ -104,6 +104,9 @@ struct CompressorDetector {
             parameters.box <= scratch.boxLimit && parameters.holdCount <= scratch.holdLimit
                 && (parameters.noiseGate?.holdCount ?? 0) <= scratch.gateHoldLimit,
             "The scratch holds the box and the holds of the parameters")
+        let held = Scratch.heldCount(
+            hold: parameters.holdCount, gateHold: parameters.noiseGate?.holdCount ?? 0, grid: Scratch.gridLimit)
+        precondition(scratch.held.count >= held, "The hold buffer has the size that vDSP_vswmax needs")
         self.parameters = parameters
         self.scratch = scratch
         state = State(phase: 0, previousGain: parameters.unity, gain: parameters.unity)

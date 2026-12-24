@@ -75,4 +75,31 @@ extension DebleedLevelTests {
         let clip = try #require(restored.clip("take1-1-1")?.clip)
         #expect(clip.file == "take1-1-1" && clip.offset == 0)
     }
+
+    /// C11 d: two clips of one take file are 6 s apart, so their written spans overlap and the declip level
+    /// makes one file for both. The debleed level skips the second clip, which meets no pair, and the file
+    /// stays under the level of the first clip.
+    @Test func aFileThatARenderedClipSharesStays() throws {
+        let made = try Self.package([(Self.bleed.mic, Array(Self.bleed.reference[0..<95 * Self.rate]))])
+        var session = made.fixture.session
+        try Self.storeRepair(on: "take1-1-1", in: &session)
+        let whole = try #require(session.clip("take1-1-1")?.clip)
+        let (end, next) = (Frames(90 * Self.rate), Frames(96 * Self.rate))
+        try session.removeClips(["take1-1-1"])
+        try session.place(Clip(id: "take1-1-1", file: whole.file, start: 0, offset: 0, length: end), on: "mic")
+        try session.place(
+            Clip(id: "b", file: whole.file, start: next, offset: next, length: whole.length - next), on: "mic")
+
+        let outcome = try Self.render(["take1-1-1", "b"], of: session, in: made.package)
+
+        #expect(outcome.skipped == ["b": .noPair] && outcome.clips.map(\.clip) == ["take1-1-1"])
+        #expect(outcome.session.clip("b")?.clip == session.clip("b")?.clip)
+        let origins = outcome.session.origins(of: "take1-1-1")
+        try #require(origins.compactMap(\.treatment.effects.first?.kind) == [.rumble, .debleed, .declip])
+        let shared = origins[1].source
+        let name = "\(shared.rawValue).wav"
+        #expect(outcome.session.files[shared] != nil && outcome.made.map(\.lastPathComponent).contains(name))
+        let path = made.package.appending(path: clipsFolderName).appending(path: name).path
+        #expect(FileManager.default.fileExists(atPath: path), "\(name) is gone")
+    }
 }

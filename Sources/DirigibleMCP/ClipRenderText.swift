@@ -63,6 +63,9 @@ extension ClipRenderError {
             "the bleed reduction refuses these clips: they are on more than one track. Select clips on one track."
         case .debleed(.skipped(let clip, .noPair)):
             "the bleed reduction keeps clip \"\(clip)\" as it is: the clip has no guest speech."
+        case .debleed(.skipped(let clip, .noDriftFit)):
+            "the bleed reduction keeps clip \"\(clip)\" as it is: the clip drifts too far from the reference track "
+                + "to align."
         case .debleed(.skipped(let clip, .overlap)):
             "the bleed reduction keeps clip \"\(clip)\" as it is: the clip overlaps another clip "
                 + "with a different repair."

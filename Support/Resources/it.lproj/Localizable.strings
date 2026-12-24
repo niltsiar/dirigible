@@ -378,6 +378,8 @@
 "debleed.no.guest.many" = "%lld clip non avevano la voce dell’ospite.";
 "debleed.overlap.one" = "1 clip si sovrappone a un’altra clip con una riparazione diversa.";
 "debleed.overlap.many" = "%lld clip si sovrappongono a un’altra clip con una riparazione diversa.";
+"debleed.drift.one" = "1 clip si sfasa troppo dalla traccia di riferimento per allinearla.";
+"debleed.drift.many" = "%lld clip si sfasano troppo dalla traccia di riferimento per allinearle.";
 "debleed.canceled" = "Riduzione del rientro annullata. Nessuna clip è cambiata.";
 "ride.done.one" = "1 clip livellato nel tempo, fino a %+lld dB.";
 "ride.done.many" = "%1$lld clip livellati nel tempo, fino a %2$+lld dB.";

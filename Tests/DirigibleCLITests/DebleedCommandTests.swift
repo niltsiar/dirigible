@@ -284,6 +284,23 @@ struct DebleedCommandTests {
         #expect(DebleedResult(skipped: skipped, device: false).summary(reduced: reduced) == text)
     }
 
+    /// A clip that a run skips for its drift has a sentence of its own, for a bleed reduction, a repair,
+    /// and a refusal. Fail: "1 clip had no guest speech.", a false reason.
+    @Test func aDriftSkipHasItsOwnSentence() {
+        let one = DebleedResult(skipped: ["a": .noDriftFit], device: false, reduces: false)
+        let mixed = DebleedResult(skipped: ["a": .noDriftFit, "b": .noDriftFit, "c": .noPair], device: false)
+
+        #expect(one.summary(reduced: 0) == "1 clip drifts too far from the reference track to align.")
+        #expect(
+            mixed.summary(reduced: 1)
+                == "Reduced bleed in 1 clip. 1 clip had no guest speech. "
+                + "2 clips drift too far from the reference track to align.")
+        #expect(
+            ClipRenderError.debleed(.skipped(clip: "a", reason: .noDriftFit)).message
+                == "the bleed reduction keeps clip \"a\" as it is: the clip drifts too far from the reference track "
+                + "to align.")
+    }
+
     /// C19, code gate 1 item 6: a render that kept each clip as it was gives the counts line with 0
     /// reduced clips, for the command and the tool (one `lines`). Near input: a render that moved and
     /// skipped no clip gives "Nothing to change.".

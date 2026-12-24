@@ -378,6 +378,8 @@
 "debleed.no.guest.many" = "%lld clips had no guest speech.";
 "debleed.overlap.one" = "1 clip overlaps another clip with a different repair.";
 "debleed.overlap.many" = "%lld clips overlap another clip with a different repair.";
+"debleed.drift.one" = "1 clip drifts too far from the reference track to align.";
+"debleed.drift.many" = "%lld clips drift too far from the reference track to align.";
 "debleed.canceled" = "Reduce Bleed canceled. No clip changed.";
 "ride.done.one" = "Leveled 1 clip over time, up to %+lld dB.";
 "ride.done.many" = "Leveled %1$lld clips over time, up to %2$+lld dB.";

@@ -87,13 +87,14 @@ extension SessionWindow {
     func showDebleedReport(_ report: ClipRenderReport, revision: Int) {
         guard !report.clips.isEmpty || !report.unchanged.isEmpty || !report.skipped.isEmpty else { return }
         let skipped = report.skipped.values
-        let (noGuest, overlap) = (skipped.count { $0 == .noPair }, skipped.count { $0 == .overlap })
         denoisePresses += 1
         debleedReport = DebleedReportShown(
             text: report.clips.isEmpty && skipped.isEmpty
                 ? L10n.denoiseUnchanged.text
-                : L10n.debleedResult(reduced: report.clips.count, noGuest: noGuest, overlap: overlap),
-            warns: noGuest + overlap > 0, revision: revision, press: denoisePresses)
+                : L10n.debleedResult(
+                    reduced: report.clips.count, noGuest: skipped.count { $0 == .noPair },
+                    overlap: skipped.count { $0 == .overlap }, drift: skipped.count { $0 == .noDriftFit }),
+            warns: !skipped.isEmpty, revision: revision, press: denoisePresses)
     }
 }
 

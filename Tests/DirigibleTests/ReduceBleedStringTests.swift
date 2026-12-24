@@ -12,7 +12,8 @@ struct ReduceBleedStringTests {
         .ownTrack(clip: "c1"), .noAppTrack, .appTracks(["a", "b"]), .noTakeTime(clip: "c1"), .noReferenceTake(take: 1),
         .deviceLead(track: "room"), .noBleed, .noDriftFit, .media(file: "f1", fault: .missing),
         .media(file: "f1", fault: .short(10)), .media(file: "f1", fault: .unreadable), .severalTracks,
-        .skipped(clip: "c1", reason: .noPair), .skipped(clip: "c1", reason: .overlap), .ownRecording(clip: "c1"),
+        .skipped(clip: "c1", reason: .noPair), .skipped(clip: "c1", reason: .overlap),
+        .skipped(clip: "c1", reason: .noDriftFit), .ownRecording(clip: "c1"),
     ]
 
     /// C19: the texts of D8 read as they are in the record, and no refusal text, in any case of
@@ -37,7 +38,7 @@ struct ReduceBleedStringTests {
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(refusal): \(text)")
         }
         let all = L10n.allCases.filter { $0.rawValue.hasPrefix("sheet.debleed.") || $0.rawValue.hasPrefix("debleed.") }
-        #expect(all.count == 29, "\(all.count) keys")
+        #expect(all.count == 31, "\(all.count) keys")
         for key in all {
             let text = try #require(table[key.rawValue], "\(key)")
             #expect(text.firstMatch(of: /(?i)\b(failed|error)\b/) == nil, "\(key): \(text)")
@@ -64,5 +65,22 @@ struct ReduceBleedStringTests {
             result(1, 1, 2)
                 == "Reduced bleed in 1 clip. 1 clip had no guest speech. 2 clips overlap another clip with a different repair."
         )
+    }
+
+    /// A clip that a run skips for its drift has a text of its own, in the sheet and in the counts, for one
+    /// clip and for more. Fail: "1 clip had no guest speech.", a false reason.
+    @Test func aDriftSkipNamesTheDrift() throws {
+        let table = try stringsTable("en")
+        func result(_ reduced: Int?, noGuest: Int = 0, drift: Int) -> String {
+            L10n.debleedResult(reduced: reduced, noGuest: noGuest, overlap: 0, drift: drift) {
+                table[$0.rawValue] ?? ""
+            }
+        }
+        let one = "1 clip drifts too far from the reference track to align."
+        let line = L10n.debleedLine(.skipped(clip: "c1", reason: .noDriftFit))
+        #expect(table[line.rawValue] == one)
+        #expect(result(nil, drift: 1) == one)
+        #expect(result(nil, drift: 2) == "2 clips drift too far from the reference track to align.")
+        #expect(result(2, noGuest: 1, drift: 1) == "Reduced bleed in 2 clips. 1 clip had no guest speech. \(one)")
     }
 }

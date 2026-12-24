@@ -43,12 +43,15 @@ struct PreviewWindow: Hashable, Sendable {
 /// What a debleed analysis of a preview reads: the clips of the render entry of the window clip on
 /// `session`, each lowered to the source of the lowest level that the window renders again, as the
 /// render plan lowers them, and in `key.below` the entries under the debleed level. `clip` is the
-/// clip of the window.
+/// clip of the window. `skipped` is the skip that the plan gives it, and `asksBleed` is the value of the
+/// plan.
 struct DebleedSource: Hashable, Sendable {
     let key: DebleedKey
     let debleed: Debleed
     let session: Session
     let clip: ClipID
+    let skipped: DebleedSkip?
+    let asksBleed: Bool
 }
 
 /// The window of a preview of `request` on `clip`, one of the clips `clips` of the request
@@ -105,8 +108,8 @@ func previewWindow(
 /// The source of a window whose debleed level is `levels[index]`, as `renderLevels` renders it: the
 /// entry of the render plan with `clip` at that level on the lowered session of the plan, and each
 /// entry under it that holds one of its clips, so the declip runs, the analysis, and the key equal
-/// those of the render. So the key holds no clip that the plan leaves unchanged. Such a clip takes
-/// its own levels alone on `lowered`, the session of the window.
+/// those of the render. So the key holds no clip that the plan leaves unchanged or skips. Such a clip
+/// takes its own levels alone on `lowered`, the session of the window.
 private func debleedSource(
     _ debleed: Debleed, at index: Int, of clip: ClipID, among clips: [ClipID], request: ClipRenderRequest,
     levels: [ClipRenderRequest], lowered: Session, in session: Session
@@ -115,7 +118,8 @@ private func debleedSource(
     guard index < plan.levels.count, let entry = plan.levels[index].first(where: { $0.clips.contains(clip) }) else {
         let below = levels[..<index].map { DebleedKey.Below(clips: [clip], request: $0) }
         return DebleedSource(
-            key: DebleedKey([clip], debleed, in: lowered, below: below), debleed: debleed, session: lowered, clip: clip)
+            key: DebleedKey([clip], debleed, in: lowered, below: below), debleed: debleed, session: lowered, clip: clip,
+            skipped: plan.skipped[clip], asksBleed: plan.asksBleed)
     }
     let below = plan.levels[..<index].flatMap { level in
         level.filter { $0.clips.contains { entry.clips.contains($0) } }.map {
@@ -124,5 +128,5 @@ private func debleedSource(
     }
     return DebleedSource(
         key: DebleedKey(entry.clips, debleed, in: plan.lowered, below: below), debleed: debleed,
-        session: plan.lowered, clip: clip)
+        session: plan.lowered, clip: clip, skipped: nil, asksBleed: plan.asksBleed)
 }

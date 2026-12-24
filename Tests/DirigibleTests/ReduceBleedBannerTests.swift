@@ -82,6 +82,22 @@ import Testing
         await model.close()
     }
 
+    /// The skip banner of a Repair Sound goes when the next Repair Sound starts, so a repair that skips
+    /// nothing shows no skip of an earlier run.
+    @Test func theNextRepairTakesTheSkipBannerAway() async throws {
+        let (model, studio) = try await open()
+        model.showRepairReport(report(rendered: [], skipped: ["c1": .noPair]), revision: studio.sessionRevision)
+        try #require(banner(model, studio) != nil)
+        var draft = RepairDraft(clips: ["c1"], sampleRate: studio.session.sampleRate, defaults: nil)
+        draft.rumble = true
+
+        model.applyRepair(draft)
+
+        #expect(model.importJob != nil && model.debleedReport == nil, "the skip of the earlier repair stays")
+        await until("the render ends") { model.importJob == nil }
+        await model.close()
+    }
+
     /// C19: a run that needed no change says so, and a banner shows only at the session revision of its
     /// run. Fail: a banner after a later edit.
     @Test func theBannerSaysNothingToChangeAndLeavesWithTheNextEdit() async throws {

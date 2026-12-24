@@ -19,10 +19,10 @@ import os
 /// each end, or takes `analysis` when its key is the key of a first-level entry; then
 /// `DebleedAnalysis.outputs` at the Strength of the entry. Its call renders only the clips that the
 /// analysis does not skip. In a plan that asks for no debleed, an analysis with no pair that renders
-/// skips each clip of its entry. A skipped clip gets back its clip of `plan.session`, so it keeps
-/// its file and its stored levels, no later level renders it, and the outcome holds it only in
-/// `skipped`. A new file that only a skipped clip played leaves the pool, `made`, and the disk, and
-/// when no clip moved, the outcome holds `plan.session`. The render owns the folder of `analysis` and
+/// skips each clip of its entry, with the cause that it gives. A skipped clip gets back its clip of
+/// `plan.session`, so it keeps its file and its stored levels, no later level renders it, and the
+/// outcome holds it only in `skipped`. A new file that only a skipped clip played leaves the pool,
+/// `made`, and the disk, and when no clip moved, the outcome holds `plan.session`. The render owns the folder of `analysis` and
 /// removes it at each end, and before the space check when no first-level entry has its key. In the
 /// directions of an analysis, a value of `progress` can come after a larger one (`debleedAnalysis`).
 func renderLevels(
@@ -96,18 +96,20 @@ func renderLevels(
                     // the rest. With a reused analysis, the outputs take the first half.
                     let reused = given.flatMap { $0.key == DebleedKey(clips, debleed, in: session) ? $0 : nil }
                     var analysis = reused
+                    var reasons = reused?.skipped ?? [:]
                     if reused == nil {
                         let scratch = try makeDebleedScratch(in: package)
                         scratches.append(scratch)
                         do throws(ClipRenderError) {
-                            analysis = try debleedAnalysis(
+                            let made = try debleedAnalysis(
                                 clips, debleed, of: session, in: package, scratch: scratch,
                                 progress: { [base, frames, total] in rise((base + $0 * frames * 0.4) / total) },
                                 stepped: { debleedHold($0, isCancelled: isCancelled) }, isCancelled: isCancelled)
+                            (analysis, reasons) = (made, made.skipped)
                         } catch {
-                            // No pair of a stored level renders again: its clips are the skips below.
-                            let noPair = error == .debleed(.noBleed) || error == .debleed(.noDriftFit)
-                            guard noPair, !plan.asksBleed else { throw error }
+                            // No pair of a stored level renders again: each of its clips is a skip.
+                            guard !plan.asksBleed, let reason = DebleedSkip(error) else { throw error }
+                            for clip in clips { reasons[clip] = reason }
                         }
                     }
                     if let analysis {
@@ -117,9 +119,6 @@ func renderLevels(
                             progress: { rise((base + (start + $0 * (0.5 - start)) * frames) / total) },
                             isCancelled: isCancelled)
                     }
-                    let reasons =
-                        analysis?.skipped
-                        ?? Dictionary(uniqueKeysWithValues: clips.map { ($0, DebleedSkip.noPair) })
                     // The plan lowered a skipped clip, and a lower declip level can have rendered it.
                     let skips = clips.filter { reasons[$0] != nil }
                     do throws(SessionError) { try session.putBack(skips, from: plan.session) } catch {

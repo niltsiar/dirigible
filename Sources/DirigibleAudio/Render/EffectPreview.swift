@@ -114,17 +114,18 @@ actor EffectPreview {
             var debleeded = DebleedWindow.none
             var played = (window: window, session: session, package: url)
             if let source = window.debleed {
-                // The render plan skips such a clip (`ClipRenderPlan.skipped`), so no job starts.
-                if let clip = source.key.clips.first(where: { $0.id == source.clip }),
-                    source.debleed.files.allSatisfy({ DebleedReference.sameRecording($0, clip.root) })
-                {
-                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: .noPair)))
+                // The render plan skips the clip, so no job starts.
+                if let reason = source.skipped {
+                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
                 }
                 let made: DebleedAnalysis
                 switch await analysis(source, in: url) {
                 case .success(let analysis): made = analysis
                 case .failure(.cancelled): return false
-                case .failure(let error): throw .clipRender(error)
+                case .failure(let error):
+                    // As in `renderLevels`, a stored level with no pair that renders is a skip.
+                    guard !source.asksBleed, let reason = DebleedSkip(error) else { throw .clipRender(error) }
+                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
                 }
                 // The render keeps the file of a skipped clip, so the window has no debleed output.
                 if let reason = made.skipped[source.clip] {

@@ -140,6 +140,7 @@ extension L10n {
         case .media: .sheetDebleedMedia
         case .severalTracks: .sheetDebleedOneTrack
         case .skipped(_, .noPair): .debleedNoGuestOne
+        case .skipped(_, .noDriftFit): .debleedDriftOne
         case .skipped(_, .overlap): .debleedOverlapOne
         }
     }
@@ -149,13 +150,14 @@ extension L10n {
     /// Repair Sound, only the skipped counts show. `text` gives the value of a key, so a test can read a
     /// table.
     static func debleedResult(
-        reduced: Int?, noGuest: Int, overlap: Int, text: (L10n) -> String = { $0.text }
+        reduced: Int?, noGuest: Int, overlap: Int, drift: Int = 0, text: (L10n) -> String = { $0.text }
     ) -> String {
         func sentence(_ count: Int, one: L10n, many: L10n) -> String {
             count == 1 ? text(one) : String(format: text(many), locale: .current, count)
         }
         let skips: [(count: Int, one: L10n, many: L10n)] = [
             (noGuest, .debleedNoGuestOne, .debleedNoGuestMany), (overlap, .debleedOverlapOne, .debleedOverlapMany),
+            (drift, .debleedDriftOne, .debleedDriftMany),
         ]
         var lines: [String] = []
         if let reduced { lines.append(sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany)) }

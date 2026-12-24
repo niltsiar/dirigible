@@ -73,6 +73,7 @@ extension SessionWindow {
             !draft.clips.isEmpty
         else { return }
         repairDraft = nil
+        debleedReport = nil
         draft.remember(in: app?.defaults)
         render(draft.clips, request: request, studio: studio, canceled: .repairCanceled) {
             [weak self] report, revision in self?.showRepairReport(report, revision: revision)
@@ -89,7 +90,8 @@ extension SessionWindow {
             let skipped = report.skipped.values
             debleedReport = DebleedReportShown(
                 text: L10n.debleedResult(
-                    reduced: nil, noGuest: skipped.count { $0 == .noPair }, overlap: skipped.count { $0 == .overlap }),
+                    reduced: nil, noGuest: skipped.count { $0 == .noPair }, overlap: skipped.count { $0 == .overlap },
+                    drift: skipped.count { $0 == .noDriftFit }),
                 warns: true, revision: revision, press: denoisePresses)
         }
         guard !report.clips.isEmpty || !report.unchanged.isEmpty else { return }

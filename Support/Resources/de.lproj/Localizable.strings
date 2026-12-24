@@ -378,6 +378,8 @@
 "debleed.no.guest.many" = "%lld Clips enthielten keine Sprache des Gasts.";
 "debleed.overlap.one" = "1 Clip überlappt einen anderen Clip mit einer anderen Reparatur.";
 "debleed.overlap.many" = "%lld Clips überlappen einen anderen Clip mit einer anderen Reparatur.";
+"debleed.drift.one" = "1 Clip weicht zeitlich zu stark von der Referenzspur ab, um ihn abzugleichen.";
+"debleed.drift.many" = "%lld Clips weichen zeitlich zu stark von der Referenzspur ab, um sie abzugleichen.";
 "debleed.canceled" = "Reduzierung abgebrochen. Kein Clip wurde geändert.";
 "ride.done.one" = "1 Clip über die Zeit angepasst, bis zu %+lld dB.";
 "ride.done.many" = "%1$lld Clips über die Zeit angepasst, bis zu %2$+lld dB.";

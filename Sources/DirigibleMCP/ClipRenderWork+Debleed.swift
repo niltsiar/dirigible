@@ -55,11 +55,16 @@ package struct DebleedResult: Sendable {
     func summary(reduced: Int) -> String {
         let noGuest = skipped.values.filter { $0 == .noPair }.count
         let overlap = skipped.values.filter { $0 == .overlap }.count
+        let drift = skipped.values.filter { $0 == .noDriftFit }.count
         var parts = reduces ? ["Reduced bleed in \(Self.clips(reduced))."] : []
         if noGuest > 0 { parts.append("\(Self.clips(noGuest)) had no guest speech.") }
         if overlap > 0 {
             let verb = overlap == 1 ? "overlaps" : "overlap"
             parts.append("\(Self.clips(overlap)) \(verb) another clip with a different repair.")
+        }
+        if drift > 0 {
+            let verb = drift == 1 ? "drifts" : "drift"
+            parts.append("\(Self.clips(drift)) \(verb) too far from the reference track to align.")
         }
         return parts.joined(separator: " ")
     }

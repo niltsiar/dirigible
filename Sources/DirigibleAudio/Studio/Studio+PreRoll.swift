@@ -3,9 +3,10 @@ import DirigibleCore
 /// The pre-roll take of decision 0070: the take play of the Player between the checks and the
 /// save of a take start, and its end.
 extension Studio {
-    /// The session that the Player plays: during a pre-roll take, the take mix of the session, so
-    /// an edit in the take keeps the armed tracks silent from T (**One Player session**).
-    var playerSession: Session { playerSession(of: session) }
+    /// The session that the Player plays: the session with each drag preview, and during a pre-roll
+    /// take, its take mix, so an edit in the take keeps the armed tracks silent from T (**One Player
+    /// session**).
+    var playerSession: Session { playerSession(of: previewedSession()) }
 
     /// `session` as the Player plays it: the take mix of `session` during a pre-roll take.
     func playerSession(of session: Session) -> Session {

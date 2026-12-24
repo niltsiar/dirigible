@@ -6,6 +6,7 @@
 - Feature: F104 (Release 9 bullet 6), R8.
 - Uses: 0084 (the detector of D2).
 - Amends: 0084 (D2: the noise gate part of the detector; D3: the chain order; D5: the push; D8: the gate meter), 0074 (D7: the live order), 0083 (D3), 0086 (D4: the order), 0085 (D3: the pan after the stage), 0044 (the monitor plays the noise gate and has a third meter word), 0024 (the version table: version 28 with a track noise gate), 0002 (Folders: `DSP/CompressorDetector+Gate.swift`), 0011 (CLI parity: `track gate`).
+- Amended: 2026-12-24, run `2026-12-23-ui-polish-release-9` (R7). The Range slider shows in the section, with no Details.
 
 ## Context
 
@@ -81,7 +82,7 @@ Six facts of the code, the probes, and the reference apps set the frame:
 
 - The tool `track_gate` takes the same values and is a batch step (0063). `info` writes one noise gate line for each track whose noise gate is not off, and `info --json` has `noiseGate`. The agent manual names `track gate`.
 - Split Stereo to Mono gives each mono track the noise gate of its source, and Import Session copies it.
-- In the app, the `FX` popover gets a Noise Gate section between De-ess and Compressor. It has a power switch, a Threshold slider, a Reduction meter, and a Details disclosure with the Range slider. A drag previews through `Studio.previewNoiseGate` with no edit, and the release is one undo step. A move of Threshold or Range turns on an off or bypassed noise gate. The two sliders follow the slider rule of 0083 D7: an arrow key steps by 1 dB, a Shift-arrow by 5 dB, and a reset sets -55 dBFS or 20 dB. The power switch turns an off noise gate on at -55 dBFS and 20 dB, plays a bypassed one again, and bypasses an active one. The controls are off during a take. The `FX` button counts the noise gate, and an Option-click bypasses it with the other stages. The Compressor, De-ess, and Noise Gate meters share one meter view.
+- In the app, the `FX` popover gets a Noise Gate section between De-ess and Compressor. It has a power switch, a Threshold slider, the Range slider, and a Reduction meter (0084 D8). A drag previews through `Studio.previewNoiseGate` with no edit, and the release is one undo step. A move of Threshold or Range turns on an off or bypassed noise gate. The two sliders follow the slider rule of 0083 D7: an arrow key steps by 1 dB, a Shift-arrow by 5 dB, and a reset sets -55 dBFS or 20 dB. The power switch turns an off noise gate on at -55 dBFS and 20 dB, plays a bypassed one again, and bypasses an active one. The controls are off during a take. The `FX` button counts the noise gate, and an Option-click bypasses it with the other stages. The Compressor, De-ess, and Noise Gate meters share one meter view.
 
 ## Consequences
 

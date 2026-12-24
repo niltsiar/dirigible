@@ -18,6 +18,7 @@ extension TrackFXPopoverTests {
                 try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
             }
         }
+        model.shown.isRunning = true
         studio.play.playback = .playing(Shuttle(direction: .forward, rate: .one))
         studio.play.compression = ["t1": 20]
         studio.play.deess = ["t1": 40]
@@ -33,7 +34,7 @@ extension TrackFXPopoverTests {
         drawNow(window)
 
         let sliders = Self.views(host).compactMap { $0 as? EffectSliderView }
-        try #require(sliders.count == 7, "\(sliders.count) sliders: Match, EQ, De-ess, Noise Gate, and Compressor")
+        try #require(sliders.count == 9, "\(sliders.count) sliders: Match, EQ, De-ess, Noise Gate, and Compressor")
         // From the padding of 12 pt, the label column, and the space of 8 pt, to 320 pt less the padding,
         // the readout of 58 pt, and the space.
         let (left, right) = (12 + EffectLabelColumn.width + 8, 242.0)
@@ -75,6 +76,59 @@ extension TrackFXPopoverTests {
             #expect(abs(bar.right - right) <= 1.5, "a meter ends at \(bar.right), not at \(right)")
         }
         studio.play.playback = .stopped
+        window.close()
+        await model.close()
+    }
+
+    /// Frequency and Range show in their sections with no Details (criterion C11).
+    @Test func frequencyAndRangeShowInTheirSections() async throws {
+        let (model, _) = try await model()
+        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        await settle(window)
+
+        let labels = Self.views(host).compactMap { ($0 as? EffectSliderView)?.accessibilityLabel() }
+
+        let wanted = [L10n.trackDeEssFrequencyLabel.text, L10n.trackGateRangeLabel.text]
+        let shown = wanted.filter { labels.contains($0) }
+        #expect(shown == wanted, "\(labels)")
+        window.close()
+        await model.close()
+    }
+
+    /// A section that is off keeps the room of its Reduction row, so its switch moves nothing: the
+    /// popover has one height on, bypassed, on again, and with the meters in play.
+    @Test func theSwitchOfAnOpenSectionMovesNothing() async throws {
+        let (model, studio) = try await model()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            for value in EffectValue.allCases {
+                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
+            }
+        }
+        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        func height() async -> Double {
+            await settle(window)
+            return host.fittingSize.height
+        }
+
+        let on = await height()
+        model.toggleFXBypass("t1")
+        let bypassed = await height()
+        model.toggleFXBypass("t1")
+        let again = await height()
+        model.shown.isRunning = true
+        let running = await height()
+
+        #expect(bypassed == on && again == on && running == on, "\(on), \(bypassed), \(again), \(running) pt")
         window.close()
         await model.close()
     }

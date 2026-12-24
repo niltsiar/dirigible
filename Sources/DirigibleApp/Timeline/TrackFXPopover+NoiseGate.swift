@@ -3,8 +3,8 @@ import DirigibleCore
 import SwiftUI
 
 /// The Noise Gate section (decision 0088): the power switch, the Threshold slider (-80 to -20 dBFS),
-/// and the Reduction meter under it. The Details hold the Range slider (1 to 20 dB). A move of a
-/// slider turns on an off noise gate. A take turns the controls off.
+/// the Range slider (1 to 20 dB), and the Reduction meter. A move of a slider turns on an off noise
+/// gate. A take turns the controls off.
 struct NoiseGateSection: View {
     let model: SessionWindow
     let track: Track
@@ -13,7 +13,8 @@ struct NoiseGateSection: View {
     @State private var rangeDrag: Int?
     /// The session noise gate just before the last slider edit, for the reset of a double-click.
     @State private var before: TrackNoiseGate?
-    @State var details = false
+
+    private var plays: Bool { track.noiseGate.played != nil }
 
     /// The value that the sliders show: the stored value, else the start value of the power switch.
     private var shown: NoiseGate { track.noiseGate.value ?? .standard }
@@ -27,14 +28,10 @@ struct NoiseGateSection: View {
             EffectHead(name: .trackGateTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackGateThreshold.text, slider: threshold)
-                ReductionRow(model: model, track: track.id, source: .gate)
-                DisclosureGroup(isExpanded: $details) {
-                } label: {
-                    Text(L10n.episodeDetails.key)
-                }
-                .accessibilityLabel(Text(L10n.trackGateDetailsLabel.key))
-                if details { EffectRow(title: L10n.trackGateRange.text, slider: range) }
+                EffectRow(title: L10n.trackGateRange.text, slider: range)
+                ReductionRow(model: model, track: track.id, source: .gate, plays: plays)
             }
+            .effectText(plays: plays)
         }
         .disabled(!model.canChangeNoiseGate(track.id))
     }

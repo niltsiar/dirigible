@@ -67,16 +67,19 @@ struct MatchSection: View {
         if let match = track.match {
             matched(match).disabled(!model.canEdit)
         } else {
-            Text(L10n.trackFXMatchNone.key).foregroundStyle(.secondary)
+            Text(L10n.trackFXMatchNone.key).foregroundStyle(Color(nsColor: .popoverQuietText))
         }
     }
 
     private func matched(_ match: VoiceMatch) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             EffectHead(name: .menuTrackMatch, isOn: playing(match))
-            Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
-                .fixedSize(horizontal: false, vertical: true)
-            EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+                EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
+            }
+            .effectText(plays: !match.isBypassed)
             HStack {
                 Spacer()
                 Button(L10n.trackMatchRemove.key) { model.removeMatch(tracks: [track.id]) }

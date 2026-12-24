@@ -371,8 +371,8 @@ private struct LiveSection: View {
             switch value {
             case .eqGain: EQSection(model: model, session: session, track: track)
             case .deessAmount, .frequency:
-                DeEssSection(model: model, track: track, sampleRate: session.sampleRate, details: true)
-            case .threshold, .gateRange: NoiseGateSection(model: model, track: track, details: true)
+                DeEssSection(model: model, track: track, sampleRate: session.sampleRate)
+            case .threshold, .gateRange: NoiseGateSection(model: model, track: track)
             case .compression: CompressorSection(model: model, track: track)
             case .matchAmount: MatchSection(model: model, track: track)
             }

@@ -279,6 +279,19 @@ extension DenoiseDraft {
         await model.close()
     }
 
+    /// C8 f of the release-9-hardening run: a Preview whose task runs when the sheet is closed, after a
+    /// click right before Cancel, plays nothing. Near input: `previewStops` plays with the sheet open.
+    @Test func aNoisePreviewWithNoSheetPlaysNothing() async throws {
+        let (model, studio) = try await open()
+        let draft = DenoiseDraft(clips: ["c1"], in: studio.session, defaults: nil, region: nil)
+        try #require(model.denoiseDraft == nil && draft.previewClip(in: studio.session) == "c1")
+
+        await model.previewDenoise(draft, listen: .result)
+
+        #expect(studio.effectPreviewState == .stopped, "a Preview plays with no sheet")
+        await model.close()
+    }
+
     /// Code gate 2 item 2: a preview fault keeps the sheet open with the fault line, shows no
     /// alert, and stops the preview (fail: the sheet closes and the alert shows).
     @Test func previewFaultKeepsTheSheet() async throws {

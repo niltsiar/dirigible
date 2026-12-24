@@ -124,6 +124,23 @@ import Testing
         await model.close()
     }
 
+    /// C8 f of the release-9-hardening run: a Preview whose task runs when the sheet is closed, after a
+    /// click right before Cancel, plays nothing. Near input: with the sheet open, it plays.
+    @Test func aRepairPreviewWithNoSheetPlaysNothing() async throws {
+        let (model, studio) = try await open()
+        var draft = RepairDraft(clips: ["c1"], sampleRate: studio.session.sampleRate, defaults: nil)
+        draft.rumble = true
+        try #require(model.repairDraft == nil)
+        await model.previewRepair(draft, listen: .result)
+        #expect(studio.effectPreviewState == .stopped, "a Preview plays with no sheet")
+
+        model.repairDraft = draft
+        await model.previewRepair(draft, listen: .result)
+        #expect(studio.effectPreviewState == .playing, "\(studio.effectPreviewState)")
+        model.cancelRepair()
+        await model.close()
+    }
+
     /// ui-audit G8: a slider with a step of 1 over a wide range draws one tick mark for each value,
     /// and the marks merge into one black bar. No slider of the sheet draws a tick mark. The sheet has
     /// the rumble cutoff only (record 0086).

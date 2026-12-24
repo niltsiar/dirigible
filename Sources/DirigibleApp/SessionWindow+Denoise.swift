@@ -34,9 +34,9 @@ extension SessionWindow {
     /// Preview of the sheet: loops the first clip that the treatment of `draft` accepts. With no
     /// such clip, or with both check boxes off, it stops the preview. A fault stops the preview
     /// and keeps the sheet and its values: the sheet shows the fault in one line, and VoiceOver
-    /// reads it. The next preview removes the line.
+    /// reads it. The next preview removes the line. With the sheet closed, it does nothing.
     func previewDenoise(_ draft: DenoiseDraft, listen: Listen) async {
-        guard let studio = idleStudio else { return }
+        guard denoiseDraft != nil, let studio = idleStudio else { return }
         let clips = draft.accepted(in: studio.session)
         await preview(draft.request, of: clips.first, among: clips, listen: listen) {
             if self.denoiseDraft?.previewFault != $0 { self.denoiseDraft?.previewFault = $0 }

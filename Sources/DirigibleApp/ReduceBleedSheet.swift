@@ -147,9 +147,9 @@ struct ReduceBleedSheet: View {
     }
 
     /// A change of the reference, the Strength, or the listen mode swaps the window of a running preview.
+    /// The task reads the values when it runs, so it previews what the sheet shows then.
     private func restartPreview(force: Bool = false) {
         guard force || previewing else { return }
-        let (draft, listen) = (draft, listen)
         Task { await model.previewDebleed(draft, listen: listen) }
     }
 }

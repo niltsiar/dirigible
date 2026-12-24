@@ -248,10 +248,10 @@ struct ReduceNoiseSheet: View {
     }
 
     /// A change of the dial, a check box, the frequency, or the listen mode swaps the window of
-    /// a running preview. The old loop plays until the new window is ready.
+    /// a running preview. The old loop plays until the new window is ready. The task reads the values
+    /// when it runs, so it previews what the sheet shows then.
     private func restartPreview(force: Bool = false) {
         guard force || previewing else { return }
-        let (draft, listen) = (draft, listen)
         Task { await model.previewDenoise(draft, listen: listen) }
     }
 }

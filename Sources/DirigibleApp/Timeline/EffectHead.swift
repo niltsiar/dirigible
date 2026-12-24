@@ -1,25 +1,88 @@
 import SwiftUI
 
-/// The first row of a section of the effects popover: the power switch, the name as a heading, and
-/// a control at the trailing edge.
+/// The first rows of a section of the effects popover: the power switch, the name as a heading, a
+/// control, and the disclosure. A folded section shows the purpose of the effect under them.
 struct EffectHead<Trailing: View>: View {
-    let name: L10n
-    @Binding var isOn: Bool
+    let effect: TrackEffect
+    /// Nil for a match row with no match, which has nothing to switch and nothing to unfold.
+    let power: Binding<Bool>?
+    /// Nil for a section that does not fold.
+    var folds: Binding<EffectFolds>?
+    /// False turns the switch and the control off. The disclosure makes no edit, so it stays on.
+    var enabled = true
+    /// The text under the name in place of the purpose of the effect.
+    var line: String?
     @ViewBuilder let trailing: Trailing
 
+    private var isFolded: Bool { folds?.wrappedValue.isFolded(effect) == true }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: $isOn) { Text(name.key) }.toggleStyle(PowerToggleStyle())
-            Text(name.key).font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            trailing
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                if let power {
+                    Toggle(isOn: folds?.unfolding(power, of: effect) ?? power) { Text(effect.title.key) }
+                        .toggleStyle(PowerToggleStyle())
+                        .disabled(!enabled)
+                } else {
+                    Color.clear.frame(width: 18, height: 16)
+                }
+                Text(effect.title.key).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    .help(Text(effect.purpose.key))
+                    .onTapGesture { if power != nil, let folds { folds.wrappedValue.toggle(effect) } }
+                Spacer(minLength: 0)
+                trailing.disabled(!enabled)
+                if power != nil, let folds { FoldButton(effect: effect, folds: folds) }
+            }
+            if power == nil || isFolded {
+                Text(verbatim: line ?? effect.purpose.text).font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .popoverQuietText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 26)
+            }
+        }
+    }
+
+}
+
+/// The disclosure of a section. VoiceOver reads it as a switch that shows the controls of the effect.
+private struct FoldButton: View {
+    let effect: TrackEffect
+    @Binding var folds: EffectFolds
+
+    var body: some View {
+        Button {
+            folds.toggle(effect)
+        } label: {
+            Image(systemName: folds.isFolded(effect) ? "chevron.right" : "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color(nsColor: .popoverQuietText))
+                .frame(width: 12, height: 16)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: Binding(get: { !folds.isFolded(effect) }, set: { _ in folds.toggle(effect) })) {
+                Text(verbatim: L10n.trackFXControlsLabel.format(effect.title.text))
+            }
         }
     }
 }
 
+extension Binding where Value == EffectFolds {
+    /// `power`, which also unfolds the section of `effect` at power on.
+    @MainActor fileprivate func unfolding(_ power: Binding<Bool>, of effect: TrackEffect) -> Binding<Bool> {
+        Binding<Bool>(
+            get: { power.wrappedValue },
+            set: { on in
+                power.wrappedValue = on
+                wrappedValue.powered(effect, on: on)
+            })
+    }
+}
+
 extension EffectHead where Trailing == EmptyView {
-    init(name: L10n, isOn: Binding<Bool>) {
-        self.init(name: name, isOn: isOn) { EmptyView() }
+    init(effect: TrackEffect, power: Binding<Bool>, folds: Binding<EffectFolds>?, enabled: Bool) {
+        self.init(effect: effect, power: power, folds: folds, enabled: enabled) { EmptyView() }
     }
 }
 

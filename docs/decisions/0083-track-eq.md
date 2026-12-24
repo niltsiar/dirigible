@@ -8,7 +8,7 @@
 - Amended: 2026-12-17, run `2026-12-16-live-deess` (F175, see [0086](0086-live-deess.md) D4). D3: the chain order is match, gate, EQ, de-ess, compressor. A track with a de-ess takes the post order of the compressed chain: the clip gain and the fades before the stage, and the fade weights, the layer factors, the track gain, the envelope, the duck, and the pan after it.
 - Amended: 2026-12-20, run `2026-12-20-track-gate` (F104, see [0088](0088-track-gate.md) D5). D3: the chain order is match, gate, EQ, de-ess, then the noise gate and the compressor as one gain. A track with a noise gate takes the post order, as a track with a compressor.
 - Amended: 2026-12-23, run `2026-12-23-release-9-hardening`. D2: in a session under 2,000 Hz, an EQ makes no section.
-- Amended: 2026-12-23, run `2026-12-23-ui-polish-release-9` (F36). D7 has the slider rule of the effects popover, the windows whose keys count, the fixed header, and the power switches.
+- Amended: 2026-12-23, run `2026-12-23-ui-polish-release-9` (F36). D7 has the slider rule of the effects popover, the windows whose keys count, the fixed header, the power switches, and the fold rule.
 - Amends: 0074 (D1 and D2: the match stage becomes the track stage, which runs the match and then the EQ; D7 and D8: chain order and the `FX` button), 0044 (the monitor plays the EQ sections; the flush proof; a change of the stages that play dips through the dry input), 0024 (the version table: version 23 with a track EQ), 0072 (State: an archived session writes the larger of 22 and the version of its features), 0064 D2 (the chain order), 0002 (Folders: the EQ design in `DSP/`), 0011 (CLI parity: `track eq`).
 
 ## Context
@@ -64,6 +64,12 @@ Constraints of this repo:
 **D7. Front ends.** `dirigible track eq <package> <track>... [--preset flat|voice|phone|warm] [--high-pass <hz>|off] [--low shelf:<hz>:<dB>|peak:<hz>:<dB>:<q>] [--mid <hz>:<dB>:<q>] [--high shelf:<hz>:<dB>|peak:<hz>:<dB>:<q>] [--bypass|--no-bypass]`: an option that is not given keeps its value, and `--preset` applies before the other options. The tool `track_eq` takes the same values and is a batch step (0063). `info` and `info --json` show each EQ that is not flat. The app: one `FX` button in row 1 of the track header (off, on, bypassed; Option-click bypasses or restores each stage), which opens one detachable popover with the Match section, then the EQ section: a power toggle, the preset pop-up, a read-only curve of match plus EQ, the high-pass toggle, and 3 gain sliders, with the shape, the frequency, and the Q behind Details. The `FX` button replaces the match mark of 0074 D8. An EQ edit is a studio edit, as a match edit (`Studio.edit`), so it is refused during a take, and the popover turns off its EQ controls then, as it does for the match (`canEdit`). A slider drag previews through `Studio.previewEQ`, with no edit and no autosave, in the Player and the monitor, as the match Amount drag; the mouse-up makes the one edit and `endPreview` ends the preview.
 
 The header of the popover has the track name and the switch of the whole chain. It stays above the sections, which scroll. An on power switch is a white symbol on an accent fill, and an off one is the symbol in a box with no fill. The EQ switch of a flat EQ starts the Voice preset, as one edit. The EQ switch of a bypassed EQ plays its values again.
+
+The fold rule of the popover (`EffectFolds`). A used effect is one that the track holds, on or bypassed (`TrackEffect`).
+
+- The popover opens with each used effect unfolded and each unused one folded. A folded section shows its switch, its name, and one line that says what the effect does. The EQ row keeps its preset pop-up.
+- An effect that becomes used unfolds. Power on and a preset unfold. No change folds a section: a bypass and an Undo keep the folds. The disclosure and a click on the name fold and unfold, with no edit, also during a take.
+- A track with no match has one Match Voice row with no switch and no disclosure (0074 D8).
 
 The slider rule of the popover (`EffectSlider`, with the steps of each value in `EffectScale`). It names the EQ, and it holds for each effect value: the two of the de-ess (0086 D9), the two of the noise gate (0088 D9), the Compression (0084 D7), and the match Amount (0074 D8, with one exception).
 

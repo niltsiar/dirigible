@@ -111,7 +111,13 @@
 "track.fx.help.eq.off" = "EQ disattivato";
 "track.fx.help.option" = "Opzione-clic per escludere o ripristinare tutti gli effetti.";
 "track.fx.chain" = "Tutti gli effetti";
-"track.fx.match.none" = "Nessun abbinamento voce";
+"track.fx.match.menu.none" = "Nessuna";
+"track.fx.match.line" = "Fa suonare questa voce come un\U2019altra";
+"track.eq.line" = "Cambia il timbro della voce";
+"track.fx.deess.line" = "Ammorbidisce le \U201Cs\U201D aspre";
+"track.fx.gate.line" = "Riduce il rumore della stanza tra le parole";
+"track.fx.compressor.line" = "Bilancia le parole forti e deboli";
+"track.fx.controls.label" = "Controlli (%@)";
 "track.fx.reset" = "Ripristina";
 "track.fx.slider.help" = "Doppio clic o Opzione-clic per ripristinare.";
 "track.eq.title" = "EQ";

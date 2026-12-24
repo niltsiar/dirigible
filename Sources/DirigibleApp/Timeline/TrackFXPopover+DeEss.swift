@@ -9,6 +9,7 @@ struct DeEssSection: View {
     let model: SessionWindow
     let track: Track
     let sampleRate: Int
+    var folds: Binding<EffectFolds>?
     /// The value of a slider drag: the readout follows it before the release edit.
     @State private var amountDrag: Int?
     @State private var frequencyDrag: Int?
@@ -29,23 +30,26 @@ struct DeEssSection: View {
     private var sessionDeEss: TrackDeEss { model.studio?.session.track(track.id)?.deess ?? track.deess }
 
     var body: some View {
+        let enabled = model.canChangeDeEss(track.id) && top != nil
         VStack(alignment: .leading, spacing: 8) {
-            EffectHead(name: .trackDeEssTitle, isOn: playing)
-            VStack(alignment: .leading, spacing: 4) {
-                EffectRow(title: L10n.trackDeEssAmount.text, slider: amount)
-                if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
-                    EffectRow(title: L10n.trackDeEssFrequency.text, slider: frequency(.frequency(top: sliderTop)))
+            EffectHead(effect: .deess, power: playing, folds: folds, enabled: enabled)
+            if folds?.wrappedValue.isFolded(.deess) != true {
+                VStack(alignment: .leading, spacing: 4) {
+                    EffectRow(title: L10n.trackDeEssAmount.text, slider: amount)
+                    if let sliderTop = Self.frequencyTop(sampleRate: sampleRate) {
+                        EffectRow(title: L10n.trackDeEssFrequency.text, slider: frequency(.frequency(top: sliderTop)))
+                    }
+                    if track.deess.isInactive(sampleRate: sampleRate) {
+                        Text(L10n.trackDeEssOverLimit.key).font(.caption)
+                            .foregroundStyle(Color(nsColor: .popoverQuietText))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ReductionRow(model: model, track: track.id, source: .deess, plays: plays)
                 }
-                if track.deess.isInactive(sampleRate: sampleRate) {
-                    Text(L10n.trackDeEssOverLimit.key).font(.caption)
-                        .foregroundStyle(Color(nsColor: .popoverQuietText))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ReductionRow(model: model, track: track.id, source: .deess, plays: plays)
+                .effectText(plays: plays)
+                .disabled(!enabled)
             }
-            .effectText(plays: plays)
         }
-        .disabled(!model.canChangeDeEss(track.id) || top == nil)
     }
 
     private var amount: EffectSlider {

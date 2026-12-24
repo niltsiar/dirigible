@@ -55,37 +55,73 @@ extension VoiceMatch {
 }
 
 /// The Match section of the effects popover (decisions 0074 D8 and 0083 D7): the power
-/// switch, what the stored curve does at the amount, the Amount slider, and Remove. With no match,
-/// one line says so. A take turns the controls off.
+/// switch, the menu of Track > Match Voice for this track, what the stored curve does at the
+/// amount, and the Amount slider. With no match, the section is one row with the menu. A take turns
+/// the controls off.
 struct MatchSection: View {
     let model: SessionWindow
     let track: Track
+    var folds: Binding<EffectFolds>?
     /// The value of a drag of the Amount: the readout follows it before the release edit.
     @State private var drag: Int?
 
     var body: some View {
         if let match = track.match {
-            matched(match).disabled(!model.canEdit)
+            matched(match)
         } else {
-            Text(L10n.trackFXMatchNone.key).foregroundStyle(Color(nsColor: .popoverQuietText))
+            unmatched
+        }
+    }
+
+    /// The text under the name of a track with no match: what the effect does and, with no voice
+    /// reference, the next step. During a voice read it says so.
+    static func line(hasReference: Bool, learning: Bool, text: (L10n) -> String = { $0.text }) -> String {
+        if learning { return text(.trackMatchValueLearning) }
+        let purpose = text(TrackEffect.match.purpose)
+        return hasReference ? purpose : purpose + ". " + text(.trackMatchReferenceHelp)
+    }
+
+    private var unmatched: some View {
+        let line = Self.line(
+            hasReference: model.activeVoiceReference != nil, learning: model.matchingTracks.contains(track.id))
+        return EffectHead(effect: .match, power: nil, line: line) {
+            Menu {
+                items
+            } label: {
+                Text(L10n.trackFXMatchMenuNone.key)
+            }
+            .fixedSize()
+            .accessibilityLabel(Text(TrackEffect.match.title.key))
         }
     }
 
     private func matched(_ match: VoiceMatch) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EffectHead(name: .menuTrackMatch, isOn: playing(match))
-            VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
-                    .fixedSize(horizontal: false, vertical: true)
-                EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
+        let enabled = model.canEdit
+        return VStack(alignment: .leading, spacing: 8) {
+            EffectHead(effect: .match, power: playing(match), folds: folds, enabled: enabled) {
+                Menu {
+                    items
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(Text(TrackEffect.match.title.key))
             }
-            .effectText(plays: !match.isBypassed)
-            HStack {
-                Spacer()
-                Button(L10n.trackMatchRemove.key) { model.removeMatch(tracks: [track.id]) }
+            if folds?.wrappedValue.isFolded(.match) != true {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                    EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
+                }
+                .effectText(plays: !match.isBypassed)
+                .disabled(!enabled)
             }
         }
     }
+
+    private var items: MatchItems { MatchItems(model: model, tracks: { [track.id] }) }
 
     /// A move of the Amount keeps the bypass, in the preview and in the edit. An edit ends the Details
     /// edit of the EQ first (`endDetailsEdit`).
@@ -109,15 +145,15 @@ struct MatchSection: View {
     }
 }
 
-/// Track > Match Voice and the same submenu of the header menu: the reference, the match, the
-/// bypass, and Remove. Each item is off when it cannot act.
+/// Track > Match Voice, the same submenu of the header menu, and the menu of the Match section:
+/// the reference, the match, the bypass, and Remove. Each item is off when it cannot act.
 struct MatchItems: View {
     let model: SessionWindow
-    /// The row of the header menu; nil for Track > Match Voice.
-    let headerRow: TrackID?
+    /// The tracks that the items act on. This body calls it, so a range drag runs no row body.
+    let tracks: @MainActor () -> [TrackID]
 
     var body: some View {
-        let tracks = headerRow.map(model.headerMenuTracks) ?? model.roleMenuTracks
+        let tracks = self.tracks()
         Button(L10n.menuTrackMatchReference.key) { model.run(.useAsVoiceReference) }
             .disabled(!model.isOn(.useAsVoiceReference))
         if let reference = model.activeVoiceReference {

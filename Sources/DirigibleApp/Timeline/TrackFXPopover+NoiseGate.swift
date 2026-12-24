@@ -8,6 +8,7 @@ import SwiftUI
 struct NoiseGateSection: View {
     let model: SessionWindow
     let track: Track
+    var folds: Binding<EffectFolds>?
     /// The value of a slider drag: the readout follows it before the release edit.
     @State private var thresholdDrag: Int?
     @State private var rangeDrag: Int?
@@ -24,16 +25,19 @@ struct NoiseGateSection: View {
     private var sessionGate: TrackNoiseGate { model.studio?.session.track(track.id)?.noiseGate ?? track.noiseGate }
 
     var body: some View {
+        let enabled = model.canChangeNoiseGate(track.id)
         VStack(alignment: .leading, spacing: 8) {
-            EffectHead(name: .trackGateTitle, isOn: playing)
-            VStack(alignment: .leading, spacing: 4) {
-                EffectRow(title: L10n.trackGateThreshold.text, slider: threshold)
-                EffectRow(title: L10n.trackGateRange.text, slider: range)
-                ReductionRow(model: model, track: track.id, source: .gate, plays: plays)
+            EffectHead(effect: .noiseGate, power: playing, folds: folds, enabled: enabled)
+            if folds?.wrappedValue.isFolded(.noiseGate) != true {
+                VStack(alignment: .leading, spacing: 4) {
+                    EffectRow(title: L10n.trackGateThreshold.text, slider: threshold)
+                    EffectRow(title: L10n.trackGateRange.text, slider: range)
+                    ReductionRow(model: model, track: track.id, source: .gate, plays: plays)
+                }
+                .effectText(plays: plays)
+                .disabled(!enabled)
             }
-            .effectText(plays: plays)
         }
-        .disabled(!model.canChangeNoiseGate(track.id))
     }
 
     private var threshold: EffectSlider {

@@ -8,6 +8,7 @@ struct EQSection: View {
     let model: SessionWindow
     let session: Session
     let track: Track
+    var folds: Binding<EffectFolds>?
     /// The gain of a slider drag, in tenths of a dB: the readout and the curve follow it.
     @State private var drag: [EQBand: Int] = [:]
     /// The session EQ just before the last slider edit, for the reset of a double-click.
@@ -19,23 +20,26 @@ struct EQSection: View {
     private var sessionEQ: TrackEQ { model.studio?.session.track(track.id)?.eq ?? track.eq }
 
     var body: some View {
+        let enabled = model.canChangeEQ(track.id)
         VStack(alignment: .leading, spacing: 8) {
-            header
-            VStack(alignment: .leading, spacing: 8) {
-                EQCurveView(curve: EQCurve(track: drawn, sampleRate: session.sampleRate))
-                Toggle(isOn: highPass) { Text(L10n.trackEQHighPass.key) }.toggleStyle(.checkbox)
-                VStack(spacing: 4) {
-                    ForEach(EQBand.allCases, id: \.self) { band in gainRow(band) }
+            header(enabled: enabled)
+            if folds?.wrappedValue.isFolded(.eq) != true {
+                VStack(alignment: .leading, spacing: 8) {
+                    EQCurveView(curve: EQCurve(track: drawn, sampleRate: session.sampleRate))
+                    Toggle(isOn: highPass) { Text(L10n.trackEQHighPass.key) }.toggleStyle(.checkbox)
+                    VStack(spacing: 4) {
+                        ForEach(EQBand.allCases, id: \.self) { band in gainRow(band) }
+                    }
+                    DisclosureGroup(isExpanded: $details) {
+                        EQDetails(model: model, track: track)
+                    } label: {
+                        Text(L10n.episodeDetails.key)
+                    }
                 }
-                DisclosureGroup(isExpanded: $details) {
-                    EQDetails(model: model, track: track)
-                } label: {
-                    Text(L10n.episodeDetails.key)
-                }
+                .effectText(plays: track.eq.plays)
+                .disabled(!enabled)
             }
-            .effectText(plays: track.eq.plays)
         }
-        .disabled(!model.canChangeEQ(track.id))
     }
 
     /// The track with the drag value, for the curve.
@@ -47,8 +51,8 @@ struct EQSection: View {
         return copy.track(track.id) ?? track
     }
 
-    private var header: some View {
-        EffectHead(name: .trackEQTitle, isOn: playing) {
+    private func header(enabled: Bool) -> some View {
+        EffectHead(effect: .eq, power: playing, folds: folds, enabled: enabled) {
             Picker(selection: preset) {
                 ForEach(TrackEQ.Preset.allCases, id: \.self) { item in
                     Text(verbatim: L10n.eqPreset(item)).tag(TrackEQ.Preset?.some(item))
@@ -102,6 +106,10 @@ struct EQSection: View {
     private var preset: Binding<TrackEQ.Preset?> {
         Binding(
             get: { track.eq.preset },
-            set: { choice in if let choice { model.applyEQPreset(choice, track: track.id) } })
+            set: { choice in
+                guard let choice else { return }
+                model.applyEQPreset(choice, track: track.id)
+                if let folds { folds.wrappedValue.powered(.eq, on: true) }
+            })
     }
 }

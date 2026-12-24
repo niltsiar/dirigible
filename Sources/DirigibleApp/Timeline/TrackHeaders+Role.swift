@@ -94,7 +94,7 @@ struct HeaderMenu: View {
         Menu(L10n.menuTrackRole.key) { RoleItems(model: model, headerRow: track) }
             .help(Text(L10n.trackRoleHelp.key))
         FollowItem(model: model, headerRow: track)
-        Menu(L10n.menuTrackMatch.key) { MatchItems(model: model, headerRow: track) }
+        Menu(L10n.menuTrackMatch.key) { MatchItems(model: model, tracks: { model.headerMenuTracks(track) }) }
         let offCenter = model.centerPanTracks(track)
         if !offCenter.isEmpty {
             Button(model.centerPanTitle(track).key) { model.setPan(.center, tracks: offCenter) }

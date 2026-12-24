@@ -141,13 +141,20 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 
 /// The effects popover of a track (UI panel 5): the track name and the switch of the whole chain,
 /// then the Match, EQ, De-ess, Noise Gate, and Compressor sections, in signal order. The sections
-/// scroll, and the name and the switch stay above them.
+/// scroll, and the name and the switch stay above them. An unused effect opens folded.
 struct TrackFXPopover: View {
     let model: SessionWindow
     let track: TrackID
-    var detached = false
+    var detached: Bool
     /// The sections scroll in a height of at most this (`FXPopoverAnchorView.cap`).
-    var maxHeight: CGFloat = .infinity
+    var maxHeight: CGFloat
+    @State private var folds: EffectFolds
+
+    init(model: SessionWindow, track: TrackID, detached: Bool = false, maxHeight: CGFloat = .infinity) {
+        (self.model, self.track, self.detached, self.maxHeight) = (model, track, detached, maxHeight)
+        let used = model.studio?.session.track(track).map(TrackEffect.used(on:)) ?? []
+        _folds = State(initialValue: EffectFolds(used: used))
+    }
 
     var body: some View {
         if let session = model.studio?.session, let current = session.track(track) {
@@ -157,15 +164,15 @@ struct TrackFXPopover: View {
                 Divider().padding(.horizontal, 12)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        MatchSection(model: model, track: current)
+                        MatchSection(model: model, track: current, folds: $folds)
                         Divider()
-                        EQSection(model: model, session: session, track: current)
+                        EQSection(model: model, session: session, track: current, folds: $folds)
                         Divider()
-                        DeEssSection(model: model, track: current, sampleRate: session.sampleRate)
+                        DeEssSection(model: model, track: current, sampleRate: session.sampleRate, folds: $folds)
                         Divider()
-                        NoiseGateSection(model: model, track: current)
+                        NoiseGateSection(model: model, track: current, folds: $folds)
                         Divider()
-                        CompressorSection(model: model, track: current)
+                        CompressorSection(model: model, track: current, folds: $folds)
                     }
                     .padding(EdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12))
                 }
@@ -174,6 +181,7 @@ struct TrackFXPopover: View {
             .frame(width: 320)
             .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: TrackEffect.used(on: current)) { old, new in folds.sessionChanged(from: old, to: new) }
         }
     }
 

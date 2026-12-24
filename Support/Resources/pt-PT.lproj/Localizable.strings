@@ -111,7 +111,13 @@
 "track.fx.help.eq.off" = "EQ desativado";
 "track.fx.help.option" = "Clique com a tecla Opção premida para ignorar ou restaurar todos os efeitos.";
 "track.fx.chain" = "Todos os efeitos";
-"track.fx.match.none" = "Sem correspondência de voz";
+"track.fx.match.menu.none" = "Nenhuma";
+"track.fx.match.line" = "Faz esta voz soar como outra";
+"track.eq.line" = "Muda o timbre da voz";
+"track.fx.deess.line" = "Suaviza os \U201Cs\U201D fortes";
+"track.fx.gate.line" = "Reduz o ruído da sala entre as palavras";
+"track.fx.compressor.line" = "Equilibra as palavras altas e baixas";
+"track.fx.controls.label" = "Controlos (%@)";
 "track.fx.reset" = "Repor";
 "track.fx.slider.help" = "Duplo clique ou Opção-clique para repor.";
 "track.eq.title" = "EQ";

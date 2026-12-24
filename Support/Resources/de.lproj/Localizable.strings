@@ -111,7 +111,13 @@
 "track.fx.help.eq.off" = "EQ aus";
 "track.fx.help.option" = "Mit Wahltaste-Klick werden alle Effekte umgangen oder wiederhergestellt.";
 "track.fx.chain" = "Alle Effekte";
-"track.fx.match.none" = "Keine Stimmangleichung";
+"track.fx.match.menu.none" = "Keine";
+"track.fx.match.line" = "Lässt diese Stimme wie eine andere klingen";
+"track.eq.line" = "Ändert den Klang der Stimme";
+"track.fx.deess.line" = "Mildert scharfe S-Laute";
+"track.fx.gate.line" = "Senkt Raumgeräusche zwischen Wörtern";
+"track.fx.compressor.line" = "Gleicht laute und leise Wörter an";
+"track.fx.controls.label" = "Regler (%@)";
 "track.fx.reset" = "Zurücksetzen";
 "track.fx.slider.help" = "Doppelklick oder Wahltaste-Klick setzt den Wert zurück.";
 "track.eq.title" = "EQ";

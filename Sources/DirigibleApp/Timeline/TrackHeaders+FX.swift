@@ -28,16 +28,11 @@ enum FXState: Equatable {
     case off, on, bypassed
 
     init(_ track: Track, sampleRate: Int) {
-        var bypassed: [Bool] = []
-        if let match = track.match { bypassed.append(match.isBypassed) }
-        if track.eq != .flat { bypassed.append(track.eq.isBypassed) }
-        if track.deess != .off { bypassed.append(!track.deess.plays(sampleRate: sampleRate)) }
-        if track.noiseGate != .off { bypassed.append(track.noiseGate.isBypassed) }
-        if track.compressor != .off { bypassed.append(track.compressor.isBypassed) }
-        if bypassed.isEmpty {
+        let used = TrackEffect.used(on: track)
+        if used.isEmpty {
             self = .off
         } else {
-            self = bypassed.allSatisfy { $0 } ? .bypassed : .on
+            self = used.contains { $0.plays(on: track, sampleRate: sampleRate) } ? .on : .bypassed
         }
     }
 

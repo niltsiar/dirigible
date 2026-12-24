@@ -27,14 +27,27 @@ extension TrackFXPopoverTests {
     /// A content over the cap gets the cap and scrolls. Near input: a cap 100 pt over the content
     /// keeps the content height, with no scroll.
     @Test func aPopoverOverTheCapScrollsAtTheCap() async throws {
-        let (model, _) = try await model()
+        let (model, studio) = try await model()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            for value in EffectValue.allCases {
+                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
+            }
+        }
         let full = try await shown(model, cap: .infinity)
         let capped = try await shown(model, cap: 300)
         let under = try await shown(model, cap: full.height + 100)
 
-        #expect(full.height > 400, "the closed popover is \(full.height) pt")
+        #expect(full.height > 400, "the popover of each effect is \(full.height) pt")
         #expect(capped.height == 300 && capped.scrolls, "over the cap: \(capped)")
         #expect(under.height == full.height && !under.scrolls, "under the cap: \(under), content \(full.height) pt")
+        await model.close()
+    }
+
+    /// A new track opens with each section folded (criterion C15 of run ui-polish-release-9).
+    @Test func aNewTrackHasAShortPopover() async throws {
+        let (model, _) = try await model()
+        let new = try await shown(model, cap: .infinity)
+        #expect(new.height <= 340 && !new.scrolls, "a new track: \(new.height) pt")
         await model.close()
     }
 

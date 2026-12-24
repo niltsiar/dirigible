@@ -25,4 +25,21 @@ import Testing
         let slider = 320 - 24 - 58 - 16 - column
         #expect(slider >= 130, "\(slider) pt for the slider")
     }
+
+    /// Each purpose line of a folded section is one line in each language: the content of 296 pt less
+    /// the switch of 18 pt and the space of 8 pt.
+    @Test(arguments: ["de", "en", "es", "fr", "it", "nl", "pt", "pt-PT"])
+    func eachPurposeLineFitsItsRow(language: String) throws {
+        let table = try stringsTable(language)
+        let keys = [
+            "track.fx.match.line", "track.eq.line", "track.fx.deess.line", "track.fx.gate.line",
+            "track.fx.compressor.line",
+        ]
+        for key in keys {
+            let line = try #require(table[key])
+            let font = NSFont.systemFont(ofSize: 11)
+            let width = (line as NSString).size(withAttributes: [.font: font]).width
+            #expect(width <= 270, "\(line): \(width) pt")
+        }
+    }
 }

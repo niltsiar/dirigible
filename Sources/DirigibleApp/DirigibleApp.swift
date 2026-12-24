@@ -158,7 +158,7 @@ struct DirigibleApp: App {
                         Button(L10n.menuTrackFollowRipples.key) {}.disabled(true)
                     }
                     if let key = app.key, key.canEdit {
-                        Menu(L10n.menuTrackMatch.key) { MatchItems(model: key, headerRow: nil) }
+                        Menu(L10n.menuTrackMatch.key) { MatchItems(model: key, tracks: { key.roleMenuTracks }) }
                     } else {
                         Button(L10n.menuTrackMatch.key) {}.disabled(true)
                     }

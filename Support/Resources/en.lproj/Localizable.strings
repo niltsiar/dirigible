@@ -111,7 +111,13 @@
 "track.fx.help.eq.off" = "EQ off";
 "track.fx.help.option" = "Option-click to bypass or restore all effects.";
 "track.fx.chain" = "All Effects";
-"track.fx.match.none" = "No voice match";
+"track.fx.match.menu.none" = "None";
+"track.fx.match.line" = "Makes this voice sound like another one";
+"track.eq.line" = "Changes the tone of the voice";
+"track.fx.deess.line" = "Softens harsh \U201Cs\U201D sounds";
+"track.fx.gate.line" = "Lowers room noise between words";
+"track.fx.compressor.line" = "Evens out loud and quiet words";
+"track.fx.controls.label" = "%@ controls";
 "track.fx.reset" = "Reset";
 "track.fx.slider.help" = "Double-click or Option-click to reset.";
 "track.eq.title" = "EQ";

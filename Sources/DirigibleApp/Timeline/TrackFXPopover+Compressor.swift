@@ -7,6 +7,7 @@ import SwiftUI
 struct CompressorSection: View {
     let model: SessionWindow
     let track: Track
+    var folds: Binding<EffectFolds>?
     /// The value of a dial drag: the readout follows it before the release edit.
     @State private var drag: Int?
     /// The session compressor just before the last dial edit, for the reset of a double-click.
@@ -20,15 +21,18 @@ struct CompressorSection: View {
     private var plays: Bool { track.compressor.playedAmount != nil }
 
     var body: some View {
+        let enabled = model.canChangeCompressor(track.id)
         VStack(alignment: .leading, spacing: 8) {
-            EffectHead(name: .trackCompressorTitle, isOn: playing)
-            VStack(alignment: .leading, spacing: 4) {
-                EffectRow(title: L10n.trackCompressorDial.text, slider: dial)
-                ReductionRow(model: model, track: track.id, source: .compressor, plays: plays)
+            EffectHead(effect: .compressor, power: playing, folds: folds, enabled: enabled)
+            if folds?.wrappedValue.isFolded(.compressor) != true {
+                VStack(alignment: .leading, spacing: 4) {
+                    EffectRow(title: L10n.trackCompressorDial.text, slider: dial)
+                    ReductionRow(model: model, track: track.id, source: .compressor, plays: plays)
+                }
+                .effectText(plays: plays)
+                .disabled(!enabled)
             }
-            .effectText(plays: plays)
         }
-        .disabled(!model.canChangeCompressor(track.id))
     }
 
     private var dial: EffectSlider {

@@ -82,7 +82,12 @@ extension TrackFXPopoverTests {
 
     /// Frequency and Range show in their sections with no Details (criterion C11).
     @Test func frequencyAndRangeShowInTheirSections() async throws {
-        let (model, _) = try await model()
+        let (model, studio) = try await model()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            for value in EffectValue.allCases {
+                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
+            }
+        }
         let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,

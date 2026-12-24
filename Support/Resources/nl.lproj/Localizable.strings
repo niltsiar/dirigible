@@ -111,7 +111,13 @@
 "track.fx.help.eq.off" = "EQ uit";
 "track.fx.help.option" = "Option-klik om alle effecten te omzeilen of te herstellen.";
 "track.fx.chain" = "Alle effecten";
-"track.fx.match.none" = "Geen stemafstemming";
+"track.fx.match.menu.none" = "Geen";
+"track.fx.match.line" = "Laat deze stem klinken als een andere";
+"track.eq.line" = "Verandert de klank van de stem";
+"track.fx.deess.line" = "Verzacht scherpe s-klanken";
+"track.fx.gate.line" = "Verlaagt kamergeluid tussen woorden";
+"track.fx.compressor.line" = "Maakt harde en zachte woorden gelijker";
+"track.fx.controls.label" = "Regelaars (%@)";
 "track.fx.reset" = "Herstel";
 "track.fx.slider.help" = "Dubbelklik of Option-klik om te herstellen.";
 "track.eq.title" = "EQ";

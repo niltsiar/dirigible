@@ -21,9 +21,10 @@ import os
 /// analysis does not skip. In a plan that asks for no debleed, an analysis with no pair that renders
 /// skips each clip of its entry. A skipped clip gets back its clip of `plan.session`, so it keeps
 /// its file and its stored levels, no later level renders it, and the outcome holds it only in
-/// `skipped`. The render owns the folder of `analysis` and removes it at each end, and before the
-/// space check when no first-level entry has its key. In the directions of an analysis, a value of
-/// `progress` can come after a larger one (`debleedAnalysis`).
+/// `skipped`. A new file that only a skipped clip played leaves the pool, `made`, and the disk, and
+/// when no clip moved, the outcome holds `plan.session`. The render owns the folder of `analysis` and
+/// removes it at each end, and before the space check when no first-level entry has its key. In the
+/// directions of an analysis, a value of `progress` can come after a larger one (`debleedAnalysis`).
 func renderLevels(
     _ plan: ClipRenderPlan, in package: URL, freeBytes: () -> Int64,
     component: (Int) -> AudioComponentDescription = { _ in .soundIsolation }, readFault: ReadFault? = nil,
@@ -154,6 +155,15 @@ func renderLevels(
                     order.append(clip.clip)
                 }
             }
+        }
+        if !skipped.isEmpty {
+            let used = session.filesInUse
+            let unused = session.files.filter { plan.session.files[$0.key] == nil && !used.contains($0.key) }
+            do throws(SessionError) { try session.removeFiles(Set(unused.keys)) } catch { throw .session(error) }
+            let names = Set(unused.values.map(\.path))
+            removeMadeFiles(made.filter { names.contains($0.lastPathComponent) })
+            made.removeAll { names.contains($0.lastPathComponent) }
+            if session.tracks == plan.session.tracks { session = plan.session }
         }
     } catch {
         removeMadeFiles(made)

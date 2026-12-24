@@ -22,7 +22,7 @@ extension Session {
     /// and again (`AudioFile.namedFiles`). Remove Unused Files keeps these files, so Restore Original, a
     /// second drift fix, and a new render of a debleed level can read each of them (decisions 0057 D7,
     /// 0077 D2, and 0087 D7).
-    var filesInUse: Set<FileID> {
+    package var filesInUse: Set<FileID> {
         var used = clipFiles
         var next = Array(used)
         while let file = next.popLast() {
@@ -34,7 +34,7 @@ extension Session {
     /// Removes each file of `ids` as `removeFile` does, each file before the files that it names, so
     /// the order of the set does not matter. It throws `.fileIsSource` when a file outside `ids`
     /// names a file of `ids`. A throw changes nothing.
-    mutating func removeFiles(_ ids: Set<FileID>) throws(SessionError) {
+    package mutating func removeFiles(_ ids: Set<FileID>) throws(SessionError) {
         let ordered = ids.map { (id: $0, depth: linkDepth(of: $0)) }
             .sorted { $0.depth != $1.depth ? $0.depth > $1.depth : $0.id < $1.id }
         var copy = self

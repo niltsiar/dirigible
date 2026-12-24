@@ -95,6 +95,13 @@ extension TrackEQ {
         }
     }
 
+    /// The EQ of a gain slider at `tenths` of a dB. The gain that `band` has keeps the EQ as it is, with
+    /// its bypass.
+    func sliding(to tenths: Int, of band: EQBand) -> TrackEQ {
+        let gain = Gain.slider(Double(tenths) / 10)
+        return gain == self.gain(of: band) ? self : setting(gain, of: band)
+    }
+
     /// The same values with the low cut `pass`; nil turns it off.
     func withHighPass(_ pass: HighPass?) -> TrackEQ {
         try! TrackEQ(highPass: pass, low: low, mid: mid, high: high)
@@ -205,6 +212,24 @@ extension SessionWindow {
     @discardableResult func commitEQ(_ eq: TrackEQ, track: TrackID) -> Bool {
         defer { studio?.endPreview() }
         return setEQ(eq, track: track)
+    }
+
+    /// Sets the gain of `band` to 0 dB and keeps the bypass. With the `revision` of the edit that the
+    /// first click of a double-click made, the reset joins that edit and starts from `before`, the EQ of
+    /// before that click. After another edit, it is an edit of its own on the session EQ.
+    func resetEQGain(of band: EQBand, track: TrackID, joining revision: Int?, before: TrackEQ?) {
+        endDetailsEdit(track)
+        guard let studio = idleStudio, let current = studio.session.track(track)?.eq else { return }
+        func reset(_ eq: TrackEQ) -> TrackEQ { eq.setting(.zero, of: band).bypassed(eq.isBypassed) }
+        guard let before, studio.sessionRevision == revision else {
+            setEQ(reset(current), track: track)
+            return
+        }
+        do throws(StudioError) {
+            try studio.amend { session throws(SessionError) in try session.setEQ([track: reset(before)]) }
+        } catch {
+            alert = .error(error)
+        }
     }
 
     /// A preset sets its values, so a bypassed EQ plays again. Flat removes the EQ.

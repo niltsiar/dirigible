@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Clique com a tecla Opção premida para ignorar ou restaurar todos os efeitos.";
 "track.fx.chain" = "Todos os efeitos";
 "track.fx.match.none" = "Sem correspondência de voz";
+"track.fx.reset" = "Repor";
+"track.fx.slider.help" = "Duplo clique ou Opção-clique para repor.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Predefinição";
 "track.eq.preset.flat" = "Plano";

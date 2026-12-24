@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Mit Wahltaste-Klick werden alle Effekte umgangen oder wiederhergestellt.";
 "track.fx.chain" = "Alle Effekte";
 "track.fx.match.none" = "Keine Stimmangleichung";
+"track.fx.reset" = "Zurücksetzen";
+"track.fx.slider.help" = "Doppelklick oder Wahltaste-Klick setzt den Wert zurück.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Voreinstellung";
 "track.eq.preset.flat" = "Neutral";

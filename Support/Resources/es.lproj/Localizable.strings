@@ -112,6 +112,8 @@
 "track.fx.help.option" = "Opción-clic para omitir o restaurar todos los efectos.";
 "track.fx.chain" = "Todos los efectos";
 "track.fx.match.none" = "Sin igualación de voz";
+"track.fx.reset" = "Restablecer";
+"track.fx.slider.help" = "Doble clic u Opción-clic para restablecer.";
 "track.eq.title" = "EQ";
 "track.eq.preset" = "Preajuste";
 "track.eq.preset.flat" = "Plano";

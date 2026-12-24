@@ -593,6 +593,8 @@ enum L10n: String, CaseIterable {
     case trackFXHelpOption = "track.fx.help.option"
     case trackFXChain = "track.fx.chain"
     case trackFXMatchNone = "track.fx.match.none"
+    case trackFXReset = "track.fx.reset"
+    case trackFXSliderHelp = "track.fx.slider.help"
     case trackEQTitle = "track.eq.title"
     case trackEQPreset = "track.eq.preset"
     case trackEQPresetFlat = "track.eq.preset.flat"

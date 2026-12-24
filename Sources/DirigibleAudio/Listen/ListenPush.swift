@@ -14,6 +14,8 @@ struct ListenRamp {
     var length = 0
 
     var remaining: Int { length - elapsed }
+    /// The value is 0 and stays 0.
+    var isZero: Bool { applied == 0 && target == 0 }
 
     /// Starts a ramp of `frames` frames from the applied value when `target` is new.
     mutating func aim(at target: Float, frames: Int) {
@@ -129,6 +131,7 @@ extension ListenRing {
             }
             track.pointee.leftGain.aim(at: entry.leftGain, frames: ramp)
             track.pointee.rightGain.aim(at: entry.rightGain, frames: ramp)
+            let silent = track.pointee.leftGain.isZero && track.pointee.rightGain.isZero
             let played = reader.pointee.played + index * ListenMix.cascadeValues
             let detector = reader.pointee.detectors[index]
             let stageChange =
@@ -169,6 +172,7 @@ extension ListenRing {
                     stereo: entry.left != entry.right, detector: detector, samples: reader.pointee.deessSamples,
                     gains: reader.pointee.deessGains)
                 largest = addMatched(track, sides, cascade, frames: frames)
+                if silent { largest = (nil, nil, nil) }
             }
             store(largest.compression, entry.generation, at: reader.pointee.meters + index)
             store(largest.deess, entry.generation, at: reader.pointee.deessMeters + index)
@@ -267,7 +271,7 @@ extension ListenRing {
     }
 
     /// The largest compressor reduction, de-ess cut, and noise gate cut of one push, in dB: nil for
-    /// a part that the push did not play.
+    /// a part that the push did not play, and for a track at a gain of 0 on both sides.
     private typealias Largest = (compression: Float?, deess: Float?, gate: Float?)
 
     /// Stores the meter word of `value`: `generation` over the bits of the value, or 0 for none.

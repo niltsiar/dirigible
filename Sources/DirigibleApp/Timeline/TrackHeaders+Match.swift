@@ -73,11 +73,9 @@ struct MatchSection: View {
 
     private func matched(_ match: VoiceMatch) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Toggle(isOn: playing(match)) { Text(L10n.menuTrackMatch.key) }.toggleStyle(PowerToggleStyle())
-                Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            EffectHead(name: .menuTrackMatch, isOn: playing(match))
+            Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
             EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
             HStack {
                 Spacer()

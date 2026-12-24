@@ -36,7 +36,7 @@ import Testing
         let voice = try eq(studio)
         #expect(voice == TrackEQ.Preset.voice.eq && studio.sessionRevision == revision + 1, "one edit")
         #expect(voice.preset == .voice && TrackEQ.flat.preset == .flat)
-        model.setEQBypassed(true, track: "t1")
+        model.setEQPower(false, track: "t1")
         #expect(try eq(studio).preset == .voice, "the bypass is not a value")
         model.applyEQPreset(.voice, track: "t1")
         #expect(try eq(studio) == TrackEQ.Preset.voice.eq, "a preset plays again")

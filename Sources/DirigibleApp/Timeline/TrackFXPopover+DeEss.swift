@@ -29,12 +29,7 @@ struct DeEssSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Toggle(isOn: playing) { Text(L10n.trackDeEssTitle.key) }
-                    .toggleStyle(PowerToggleStyle())
-                Text(L10n.trackDeEssTitle.key).font(.headline)
-                Spacer(minLength: 0)
-            }
+            EffectHead(name: .trackDeEssTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackDeEssAmount.text, slider: amount)
                 ReductionRow(model: model, track: track.id, source: .deess)

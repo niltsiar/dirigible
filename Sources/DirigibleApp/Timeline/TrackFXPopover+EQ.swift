@@ -45,12 +45,7 @@ struct EQSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Toggle(isOn: playing) { Text(L10n.trackEQTitle.key) }
-                .toggleStyle(PowerToggleStyle())
-                .disabled(track.eq == .flat)
-            Text(L10n.trackEQTitle.key).font(.headline)
-            Spacer(minLength: 0)
+        EffectHead(name: .trackEQTitle, isOn: playing) {
             Picker(selection: preset) {
                 ForEach(TrackEQ.Preset.allCases, id: \.self) { item in
                     Text(verbatim: L10n.eqPreset(item)).tag(TrackEQ.Preset?.some(item))
@@ -94,7 +89,7 @@ struct EQSection: View {
     private var playing: Binding<Bool> {
         Binding(
             get: { track.eq.plays },
-            set: { model.setEQBypassed(!$0, track: track.id) })
+            set: { model.setEQPower($0, track: track.id) })
     }
 
     private var highPass: Binding<Bool> {

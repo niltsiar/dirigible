@@ -246,10 +246,12 @@ extension SessionWindow {
         setEQ(eq.withHighPass(on ? eq.highPass ?? TrackEQ.Preset.voice.eq.highPass : nil), track: track)
     }
 
-    func setEQBypassed(_ on: Bool, track: TrackID) {
+    /// The EQ power switch. On starts a flat EQ with the Voice preset, and plays a bypassed EQ with
+    /// its values. Off bypasses the EQ.
+    func setEQPower(_ on: Bool, track: TrackID) {
         endDetailsEdit(track)
         guard let eq = studio?.session.track(track)?.eq else { return }
-        setEQ(eq.bypassed(on), track: track)
+        setEQ(on && eq == .flat ? TrackEQ.Preset.voice.eq : eq.bypassed(!on), track: track)
     }
 
     /// A Details value. A value outside its range beeps, changes nothing, and gives the refused part.
@@ -263,6 +265,12 @@ extension SessionWindow {
             beep()
             return error
         }
+    }
+
+    /// The chain switch of the popover needs a stage, and no take.
+    func canBypassFX(_ track: TrackID) -> Bool {
+        guard let session = idleStudio?.session, let current = session.track(track) else { return false }
+        return FXState(current, sampleRate: session.sampleRate) != .off
     }
 
     /// The Option-click of `FX` and the chain switch of the popover, as one edit. With a stage that

@@ -24,12 +24,7 @@ struct NoiseGateSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Toggle(isOn: playing) { Text(L10n.trackGateTitle.key) }
-                    .toggleStyle(PowerToggleStyle())
-                Text(L10n.trackGateTitle.key).font(.headline)
-                Spacer(minLength: 0)
-            }
+            EffectHead(name: .trackGateTitle, isOn: playing)
             VStack(alignment: .leading, spacing: 4) {
                 EffectRow(title: L10n.trackGateThreshold.text, slider: threshold)
                 ReductionRow(model: model, track: track.id, source: .gate)

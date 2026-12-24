@@ -16,6 +16,7 @@ extension ChromeTests {
     /// main job stays at its design rate. Slow: the take runs in real time.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func theMainThreadStaysFreeDuringATakeWithSmallBuffers() async throws {
+        try #require(DisplayState.isOn, "\(DisplayState.off)")
         let (model, studio, chrome) = try await open(tracks: 2)
         studio.environment.diskCheckInterval = .seconds(60)
         chrome.startTicker(every: .seconds(600))

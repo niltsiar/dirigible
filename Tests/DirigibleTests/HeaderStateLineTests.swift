@@ -203,6 +203,7 @@ import os
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func theStateTakesOneLine() async throws {
+        try #require(DisplayState.isOn, "\(DisplayState.off)")
         let (model, studio) = try await timelineModel(
             try await timelinePackage(in: folder.url, tracks: 2, seconds: 1), app: app)
         model.appNames["com.microsoft.teams2"] = "Microsoft Teams"

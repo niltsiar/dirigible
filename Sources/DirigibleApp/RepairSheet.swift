@@ -201,10 +201,10 @@ struct RepairSheet: View {
         if previewing { studio.stopEffectPreview() } else { restartPreview(force: true) }
     }
 
-    /// A change of a box, a slider, or the listen mode swaps the window of a running preview.
+    /// A change of a box, a slider, or the listen mode swaps the window of a running preview. The task
+    /// reads the values when it runs, so it previews what the sheet shows then.
     private func restartPreview(force: Bool = false) {
         guard force || previewing else { return }
-        let (draft, listen) = (draft, listen)
         Task { await model.previewRepair(draft, listen: listen) }
     }
 }

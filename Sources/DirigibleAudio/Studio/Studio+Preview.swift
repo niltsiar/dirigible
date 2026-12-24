@@ -1,17 +1,19 @@
 import DirigibleCore
 import Foundation
 
-/// What the effect preview of a studio does (decision 0054). `updating`: a window renders, and
-/// the old loop, if any, plays on.
+/// What the effect preview of a studio does (decision 0054). `updating`: a call resolves its request
+/// or renders its window, and the old loop, if any, plays on.
 public enum EffectPreviewState: Hashable, Sendable { case stopped, updating, playing }
 
 /// The effect preview of a studio: the engine, made at the first preview, the number of the last
-/// call, and the state. `analysis` is the progress of the debleed analysis or of the run outputs
-/// pass that the window waits for; each set of the state clears it. `taking` is the last take of
-/// an analysis by a render, which a close waits for.
+/// call, and the state of the engine. `resolving` is the number of the last call that started a
+/// resolve: that call resolves while its number is the newest. `analysis` is the progress of the
+/// debleed analysis or of the run outputs pass that the window waits for; each set of the state
+/// clears it. `taking` is the last take of an analysis by a render, which a close waits for.
 struct EffectPreviewSlot {
     var engine: EffectPreview?
     var number = 0
+    var resolving: Int?
     var state = EffectPreviewState.stopped {
         didSet { analysis = nil }
     }
@@ -22,7 +24,9 @@ struct EffectPreviewSlot {
 }
 
 extension Studio {
-    public var effectPreviewState: EffectPreviewState { effectPreview.state }
+    public var effectPreviewState: EffectPreviewState {
+        effectPreview.resolving == effectPreview.number ? .updating : effectPreview.state
+    }
 
     /// The step and the fraction of the debleed analysis or of the run outputs pass that an updating
     /// Preview waits for. Nil when neither reported progress since the last call, and when the
@@ -39,8 +43,9 @@ extension Studio {
     /// de-ess plays live (decision 0086). A debleed request resolves off the main actor first, and its
     /// windows share one analysis (decision 0087 D12), which `closeEffectPreview` removes. A debleed
     /// window holds an activity that keeps idle sleep away until its render ends. A debleed
-    /// call takes its number before the resolve: a close, a stop, or a newer call during the resolve
-    /// wins with no throw of this call, and a refusal of the resolve stops the preview.
+    /// call takes its number before the resolve, and the state is `.updating` from there: a close, a
+    /// stop, or a newer call during the resolve wins with no throw of this call, and a refusal of the
+    /// resolve stops the preview.
     public func startEffectPreview(_ request: ClipRenderRequest, of clip: ClipID, among clips: [ClipID], listen: Listen)
         async throws(StudioError)
     {
@@ -52,6 +57,10 @@ extension Studio {
         if request.kinds.contains(.debleed) {
             effectPreview.number += 1
             let number = effectPreview.number
+            effectPreview.resolving = number
+            // An older window that renders must not start its loop in this resolve. With no such window,
+            // the engine keeps its number: a close removes its folder only while its number is the newest.
+            if effectPreview.state != .stopped { effectPreview.engine?.supersede(number) }
             // The resolve reads the take anchors in the package, so it runs off the main actor.
             let (lock, unresolved) = (lock, request)
             let resolved = await onJobThread(qos: .userInitiated) { () -> Result<ClipRenderRequest, StudioError> in
@@ -105,9 +114,9 @@ extension Studio {
         if effectPreview.number == number { effectPreview.state = .playing }
     }
 
-    /// Stops the effect preview with no wait. A debleed call that still resolves ends too: the state is
-    /// `.stopped` then, and the first call of a studio has no engine yet. That stop gives the engine
-    /// no number, because a close that runs removes its folder only while its number is the newest.
+    /// Stops the effect preview with no wait. A debleed call that still resolves ends too. When the engine
+    /// is stopped, or when the first call of a studio has none yet, that stop gives the engine no number,
+    /// because a close that runs removes its folder only while its number is the newest.
     public func stopEffectPreview() {
         guard effectPreview.state != .stopped, let engine = effectPreview.engine else {
             effectPreview.number += 1

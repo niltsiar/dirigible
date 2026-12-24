@@ -40,6 +40,7 @@ func clipRenderPlan(
     var unchanged: [ClipID] = []
     var skipped: [ClipID: DebleedSkip] = [:]
     var seen: Set<ClipID> = []
+    var ownRequests = OwnRequests()
     for clip in clips where seen.insert(clip).inserted {
         let chain = session.origins(of: clip)
         let rebuilt = levelRequests(request, on: chain.map(\.treatment))
@@ -47,7 +48,7 @@ func clipRenderPlan(
         var own = requests
         if let file = session.clip(clip)?.clip.file {
             let root = session.root(of: file).file
-            own = requests.compactMap { $0.leavingOut(root) }
+            own = requests.compactMap { ownRequests.request($0, of: root) }
         }
         guard own.count == requests.count else {
             skipped[clip] = .noPair

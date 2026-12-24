@@ -124,3 +124,22 @@ public struct ClipRenderRequest: Hashable, Sendable {
             })!
     }
 }
+
+/// The results of `ClipRenderRequest.leavingOut` for the clips of one plan or render: one run for each
+/// request and take file. Each run parses the file names, and thousands of clips can share one take file.
+struct OwnRequests {
+    private struct Key: Hashable {
+        let request: ClipRenderRequest
+        let root: FileID
+    }
+
+    private var made: [Key: ClipRenderRequest?] = [:]
+
+    mutating func request(_ request: ClipRenderRequest, of root: FileID) -> ClipRenderRequest? {
+        let key = Key(request: request, root: root)
+        if let known = made[key] { return known }
+        let own = request.leavingOut(root)
+        made.updateValue(own, forKey: key)
+        return own
+    }
+}

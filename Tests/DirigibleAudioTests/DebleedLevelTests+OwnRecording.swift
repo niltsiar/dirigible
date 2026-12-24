@@ -143,4 +143,22 @@ extension DebleedLevelTests {
         #expect(outcome.clips.map(\.clip) == ["take1-1-1"] && outcome.skipped.isEmpty)
         #expect(Self.storedFiles("take1-1-1", outcome.session) == ["take1-2-1"])
     }
+
+    /// The plan runs the own-recording rule once for each take file and level, and each pair has its own
+    /// answer: two clips of one take file on two levels, and a clip of another take file on one of them.
+    @Test func eachLevelOfEachTakeFileHasItsOwnAnswer() throws {
+        var fixture = try Fixture.call()
+        try fixture.putClip("b", of: "take1-1-1", on: "mic", start: 10_000_000)
+        try fixture.putClip("line", of: "take1-2-1", on: "mic", start: 20_000_000)
+        for (clip, file) in [("take1-1-1", "take1-1-1"), ("b", "take1-2-1"), ("line", "take1-1-1")]
+            as [(ClipID, FileID)]
+        {
+            try Self.store([file], on: clip, in: &fixture.session)
+        }
+
+        let plan = try clipRenderPlan(["take1-1-1", "b", "line"], request: Self.declip, in: fixture.session)
+
+        #expect(plan.skipped == ["take1-1-1": .noPair])
+        #expect(plan.levels.map { $0.flatMap(\.clips) } == [["b", "line"], ["b", "line"]])
+    }
 }

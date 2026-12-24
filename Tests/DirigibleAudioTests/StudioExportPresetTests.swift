@@ -136,5 +136,6 @@ struct StudioExportPresetTests {
             for item in group.items { titles.append(try await item.load(.stringValue) ?? "") }
         }
         #expect(titles == ["Inicio", "Talk"])
+        withExtendedLifetime(fixture) {}
     }
 }

@@ -133,6 +133,7 @@ struct StudioSplitTests {
         _ = try await studio.splitStereo(["s"], names: ("L", "R")) { _ in }
 
         let (stereoAfter, monoAfter) = (try await export("s2.wav", .stereo), try await export("m2.wav", .mono))
+        withExtendedLifetime(fixture) {}
         #expect(maxError(stereoBefore[0], stereoAfter[0]) <= 1e-6, "the left channel is the same")
         let rise = ExportTests.rmsDB(monoAfter[0]) - ExportTests.rmsDB(monoBefore[0])
         #expect(abs(rise - 6.02) <= 0.01, "the mono export rises \(rise) dB")

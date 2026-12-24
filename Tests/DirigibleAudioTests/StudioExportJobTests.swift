@@ -39,6 +39,7 @@ struct StudioExportJobTests {
 
         _ = try await export.value
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
+        withExtendedLifetime(fixture) {}
     }
 
     /// The export holds its second chunk in `gate` until the settle ends it, so a slow settle

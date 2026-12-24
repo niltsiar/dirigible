@@ -234,6 +234,7 @@ struct StudioExportPartsTests {
 
         #expect(result.files.map(\.part.range) == [0..<192_000, 192_000..<480_000])
         #expect(try ExportTests.read(result.files[1].url).length == 288_000)
+        withExtendedLifetime(fixture) {}
     }
 
     /// C10, H2: a rename after the caller listed the targets meets an item that nobody confirmed.

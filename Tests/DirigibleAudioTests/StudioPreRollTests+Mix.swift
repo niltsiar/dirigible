@@ -31,4 +31,26 @@ extension StudioPreRollTests {
         #expect(studio.transport == .recording(take: 1), "C11: the take goes on: \(studio.transport)")
         try await studio.stopRecording()
     }
+
+    /// C12 c of run release-9-hardening: a fader drag on `t2` (not armed) before a take with a pre-roll.
+    /// The take mix plays `t2` at the preview gain. The near input: the armed `t1` is silent from T.
+    @Test func aPreviewBeforeAPreRollTakeReachesTheTakeMix() async throws {
+        let studio = try await studio()
+        let gain = try #require(Gain(dB: -6))
+        try studio.previewGain(gain, track: "t2")
+
+        try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
+
+        let played = try #require(await studio.play.player?.session)
+        #expect(played.track("t2")?.gain == gain, "C12 c: the Player has the preview gain")
+        #expect(studio.session.track("t2")?.gain == .zero, "control: the session keeps its gain")
+        let out = await studio.renderOffline(frames: 96_000)
+        var fromT = package.session
+        try fromT.clear(0..<192_000, on: ["t1"])
+        try fromT.setGain(gain, track: "t2")
+        expectMix(
+            out.map { Array($0[48_000...]) }, try package.mix(96_000..<144_000, session: fromT), "C12 c: from T")
+        studio.endPreview()
+        try await studio.stopRecording()
+    }
 }

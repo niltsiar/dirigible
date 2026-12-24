@@ -4,7 +4,7 @@ import Foundation
 extension Studio {
     /// Plays `gain` on `track` during play, with no edit and no autosave: the drag of the track
     /// fader (F94). The mouse-up makes the one edit, then `endPreview` ends the preview. Stopped,
-    /// it reaches the monitor only, so the next play starts from the session. It acts when
+    /// it reaches the monitor only, and a play that starts before `endPreview` has it. It acts when
     /// `canChangeMix` is true.
     public func previewGain(_ gain: Gain, track: TrackID) throws(StudioError) {
         try checkMixChange()
@@ -16,8 +16,8 @@ extension Studio {
 
     /// Plays `eq` on `track` during play and in the record monitor, with no edit and no autosave: the
     /// drag of an EQ control (decision 0083). The mouse-up makes the one edit, then `endPreview` ends
-    /// the preview. Stopped, it reaches the monitor only, so the next play starts from the session.
-    /// A take throws `busy`.
+    /// the preview. Stopped, it reaches the monitor only, and a play that starts before `endPreview`
+    /// has it. A take throws `busy`.
     public func previewEQ(_ eq: TrackEQ, track: TrackID) throws(StudioError) {
         try checkNotBusy()
         try checkReadable()

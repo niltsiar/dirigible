@@ -275,7 +275,7 @@ extension Studio {
         play.player = player
         // Awaited, so a play after a take hears the take (plan gate 2 item 5).
         play.revision += 1
-        await player.update(session, revision: play.revision)
+        await player.update(playerSession, revision: play.revision)
         await player.apply(.play(from: from, shuttle: shuttle, speed: play.speed, end: end), number: number)
         let reading = await player.reading()
         if reading.played == number, case .failure(let fault) = reading.term {

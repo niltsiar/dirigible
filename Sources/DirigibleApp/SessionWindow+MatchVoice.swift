@@ -174,9 +174,10 @@ extension SessionWindow {
         } != nil
     }
 
-    /// The reset of a double-click on the slider whose first click made the edit of session
-    /// revision `revision`: the reset joins that edit. After another edit, it is an edit of its own.
-    func resetMatchAmount(_ track: TrackID, joining revision: Int) {
+    /// Sets the default amount and keeps the bypass. With the `revision` of the edit that the first
+    /// click of a double-click made, the reset joins that edit. After another edit, it is an edit of
+    /// its own.
+    func resetMatchAmount(_ track: TrackID, joining revision: Int?) {
         let amount = VoiceMatch.defaultAmount
         guard let studio = idleStudio, studio.sessionRevision == revision else {
             edit(ripple: false) { session throws(SessionError) in try session.setMatchAmount(amount, tracks: [track]) }

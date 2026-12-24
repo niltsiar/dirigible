@@ -9,6 +9,16 @@ extension TrackNoiseGate {
     func moved(threshold: Int? = nil, range: Int? = nil) -> TrackNoiseGate? {
         changed(threshold: threshold, range: range).map { TrackNoiseGate($0.value) }
     }
+
+    /// The noise gate of a slider at `threshold` or `range`. The values that the sliders show keep the
+    /// noise gate as it is, with its bypass. Another value plays it.
+    func sliding(threshold: Int? = nil, range: Int? = nil) -> TrackNoiseGate {
+        let shown = value ?? .standard
+        guard (threshold ?? shown.threshold, range ?? shown.range) != (shown.threshold, shown.range) else {
+            return self
+        }
+        return moved(threshold: threshold, range: range) ?? self
+    }
 }
 
 /// The Noise Gate controls of the effects popover (decision 0088). Each change is one studio edit, as
@@ -36,6 +46,27 @@ extension SessionWindow {
     @discardableResult func commitNoiseGate(_ gate: TrackNoiseGate, track: TrackID) -> Bool {
         defer { studio?.endPreview() }
         return setNoiseGate(gate, track: track)
+    }
+
+    /// Sets the given value and keeps the other one and the power state: an off noise gate stays off. A
+    /// reset joins the edit of `revision` as `resetEQGain` does.
+    func resetNoiseGate(
+        threshold: Int? = nil, range: Int? = nil, track: TrackID, joining revision: Int?, before: TrackNoiseGate?
+    ) {
+        endDetailsEdit(track)
+        guard let studio = idleStudio, let current = studio.session.track(track)?.noiseGate else { return }
+        func reset(_ old: TrackNoiseGate) -> TrackNoiseGate {
+            old == .off ? .off : old.changed(threshold: threshold, range: range) ?? old
+        }
+        guard let before, studio.sessionRevision == revision else {
+            setNoiseGate(reset(current), track: track)
+            return
+        }
+        do throws(StudioError) {
+            try studio.amend { session throws(SessionError) in try session.setNoiseGate([track: reset(before)]) }
+        } catch {
+            alert = .error(error)
+        }
     }
 
     /// The power switch. On starts an off noise gate at `NoiseGate.standard` and plays a bypassed one

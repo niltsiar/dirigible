@@ -2,6 +2,20 @@ import DirigibleAudio
 import DirigibleCore
 import Foundation
 
+extension TrackDeEss {
+    /// The values that the sliders show: the stored values, also a frequency over `top`, else the start
+    /// values of the power switch. `top` is nil at a session rate that takes no de-ess.
+    func shown(top: Int?) -> DeEss { value ?? top.flatMap { TrackDeEss.off.moved(top: $0)?.value } ?? .standard }
+
+    /// The de-ess of a slider at `hertz` or `decibels`. The values that the sliders show keep the
+    /// de-ess as it is, with its bypass. Another value plays it (`moved`).
+    func sliding(hertz: Int? = nil, decibels: Int? = nil, top: Int?) -> TrackDeEss {
+        let old = shown(top: top)
+        guard let top, (hertz ?? old.hertz, decibels ?? old.decibels) != (old.hertz, old.decibels) else { return self }
+        return moved(hertz: hertz, decibels: decibels, top: top) ?? self
+    }
+}
+
 /// The De-ess controls of the effects popover (decision 0086). Each change is one studio edit, as an
 /// EQ edit, so a take refuses it.
 extension SessionWindow {
@@ -27,6 +41,28 @@ extension SessionWindow {
     @discardableResult func commitDeEss(_ deess: TrackDeEss, track: TrackID) -> Bool {
         defer { studio?.endPreview() }
         return setDeEss(deess, track: track)
+    }
+
+    /// Sets the given value and keeps the other one and the power state: an off de-ess stays off, and a
+    /// reset of the Amount keeps an inactive one inactive. A reset joins the edit of `revision` as
+    /// `resetEQGain` does.
+    func resetDeEss(
+        hertz: Int? = nil, decibels: Int? = nil, track: TrackID, joining revision: Int?, before: TrackDeEss?
+    ) {
+        endDetailsEdit(track)
+        guard let studio = idleStudio, let current = studio.session.track(track)?.deess else { return }
+        func reset(_ old: TrackDeEss) -> TrackDeEss {
+            old == .off ? .off : old.changed(hertz: hertz, decibels: decibels) ?? old
+        }
+        guard let before, studio.sessionRevision == revision else {
+            setDeEss(reset(current), track: track)
+            return
+        }
+        do throws(StudioError) {
+            try studio.amend { session throws(SessionError) in try session.setDeEss([track: reset(before)]) }
+        } catch {
+            alert = .error(error)
+        }
     }
 
     /// The power switch. On plays the de-ess with its frequency under the top of the slider, as a

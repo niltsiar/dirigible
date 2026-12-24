@@ -61,6 +61,22 @@ struct ReductionMeterReading: Equatable {
     }
 }
 
+/// The Reduction row of a section, in the columns of `EffectRow`.
+struct ReductionRow: View {
+    let model: SessionWindow
+    let track: TrackID
+    let source: ReductionSource
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(L10n.trackCompressorReduction.key).lineLimit(1)
+                .frame(width: EffectLabelColumn.width, alignment: .leading)
+            ReductionMeterBar(model: model, track: track, source: source)
+            ReductionMeterReadout(model: model, track: track, source: source)
+        }
+    }
+}
+
 /// The meter bar of a Reduction row. It reads the reduction 15 times a second while it shows, so a
 /// closed popover costs no work.
 struct ReductionMeterBar: View {
@@ -99,7 +115,7 @@ struct ReductionMeterReadout: View {
             Text(verbatim: reading.readout(locale: .current, value: { $0.text }))
                 .font(.system(size: 11)).monospacedDigit()
                 .foregroundStyle(.secondary)
-                .frame(width: CompressorSection.readoutWidth, alignment: .trailing)
+                .frame(width: EffectRow.readoutWidth, alignment: .trailing)
                 .accessibilityHidden(true)
         }
     }

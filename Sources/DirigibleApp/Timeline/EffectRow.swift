@@ -4,6 +4,8 @@ import SwiftUI
 /// One value of an effect of the popover: the label, the slider, and the readout. The labels of all
 /// sections make one column, so each slider starts at the same x.
 struct EffectRow: View {
+    /// The width of the readout column, for the sliders and the meters.
+    static let readoutWidth = 58.0
     let title: String
     let slider: EffectSlider
 
@@ -13,7 +15,7 @@ struct EffectRow: View {
             slider
             Text(verbatim: slider.text(slider.drag ?? slider.value)).font(.system(size: 11)).monospacedDigit()
                 .foregroundStyle(Color(nsColor: .popoverQuietText))
-                .frame(width: CompressorSection.readoutWidth, alignment: .trailing)
+                .frame(width: Self.readoutWidth, alignment: .trailing)
                 .accessibilityHidden(true)
         }
     }

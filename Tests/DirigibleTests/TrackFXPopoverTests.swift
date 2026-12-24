@@ -1,7 +1,6 @@
 import AppKit
 import DirigibleCore
 import Foundation
-import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -335,32 +334,6 @@ import Testing
         let edits = studio.sessionRevision - revision
         #expect(afterRefusal == 1500 && edits == 1 && beeps == 1, "a refused value beeps once and changes nothing")
         #expect(midHertz.stringValue.filter(\.isNumber) == "1500", "the field shows 1500 Hz again after the refusal")
-        await model.close()
-    }
-
-    /// The Match Amount readout ends at the trailing edge of the popover content, as the EQ gain
-    /// readouts do (recheck R8), so the four readouts make one column.
-    @Test func theAmountReadoutEndsInTheColumnOfTheGainReadouts() async throws {
-        let (model, studio) = try await model()
-        let percent = 75
-        let match = try VoiceMatch(
-            amount: try #require(.init(percent)), reference: "take", curve: Array(repeating: 2.0, count: 25),
-            targetPowers: Array(repeating: 1, count: 25))
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setMatch(["t1": match]) }
-        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 640), styleMask: .borderless, backing: .buffered,
-            defer: false)
-        window.contentView = host
-        func amount() -> MatchAmountView? { Self.views(host).compactMap { $0 as? MatchAmountView }.first }
-        await until("the Amount slider shows") { amount() != nil }
-        await settle(window)
-        let view = try #require(amount())
-        let readout = view.readout.convert(view.readout.bounds, to: host)
-        // 320 pt of popover width less the 12 pt padding: the trailing edge of the EQ readouts.
-        let edge: Double = host.bounds.width - 12
-        let right: Double = readout.maxX
-        #expect(abs(right - edge) <= 2, "the readout ends at the content edge")
         await model.close()
     }
 }

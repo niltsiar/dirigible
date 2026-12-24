@@ -44,33 +44,26 @@ extension EffectPreviewTests {
     }
 
     /// C8 e: the window of an older call that ends while a newer call resolves starts no loop, and the
-    /// newer call plays. The newer call starts at the first progress of the analysis, and its resolve
-    /// waits for the end of the older call. Fail: the older window loops.
+    /// newer call plays. The gate holds the render of the older window until the newer call has its
+    /// number, and the resolve of the newer call waits for the end of the older call. Fail: the older
+    /// window loops.
     @MainActor @Test func anOlderWindowStartsNoLoopInALaterResolve() async throws {
         let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
         let studio = try await Self.studio(fixture.session, package)
-        let (older, newer) = (LockedBox<Task<Void, any Error>>(), LockedBox<Task<Void, any Error>>())
+        let gate = Gate()
+        defer { gate.open() }
         let looped = LockedBox<Bool>()
-        let resolves = OSAllocatedUnfairLock(initialState: 0)
-        studio.environment.effectPreviewAnalyzed = { [weak studio] _ in
-            guard let studio, newer.value == nil else { return }
-            newer.value = Self.startPreview(studio)
-        }
+        studio.environment.clipRenderRead = ReadFault(stem: "take1-1-1", block: 0) { gate.waitOnce() }
+
+        let older = Self.startPreview(studio)
+        await gate.entered()
         studio.environment.effectPreviewResolved = { [weak studio] in
-            let call = resolves.withLock { count in
-                count += 1
-                return count
-            }
-            guard call == 2 else { return }
-            _ = await older.value?.result
+            gate.open()
+            _ = await older.result
             looped.value = await studio?.effectPreview.engine?.rendersManually
         }
-
-        let first = Self.startPreview(studio)
-        older.value = first
-        try await first.value
-        let second = try #require(newer.value, "the analysis reported no progress")
-        try await second.value
+        try await Self.startPreview(studio).value
+        try await older.value
 
         #expect(looped.value == false, "the older window loops in the resolve of the newer call")
         #expect(studio.effectPreviewState == .playing)

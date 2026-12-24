@@ -9,23 +9,30 @@ import Testing
 /// The edits of the EQ gain sliders of the real section (criteria C2, C3, and C4 of run
 /// ui-polish-release-9): one edit for a drag, one edit for a key, and a reset that keeps the power state.
 extension EffectSliderTests {
-    /// The gain sliders of the EQ section of track `t1`, in a window. The section is wide, because its
-    /// labels are the long string keys here.
+    /// The gain sliders of the EQ section of track `t1`. The section is wide, because its labels are the
+    /// long string keys here.
     func gains(_ model: SessionWindow) async throws -> (NSWindow, [EQBand: EffectSliderView]) {
-        let host = NSHostingView(rootView: LiveEQSection(model: model, track: "t1").frame(width: 600))
+        let (window, views) = try await sliders(LiveEQSection(model: model, track: "t1"))
+        try #require(views.count == 3, "one slider for each band")
+        return (window, Dictionary(uniqueKeysWithValues: zip(EQBand.allCases, views)))
+    }
+
+    /// The sliders of `section` from the top to the bottom, in a window.
+    func sliders(_ section: some View) async throws -> (NSWindow, [EffectSliderView]) {
+        let host = NSHostingView(rootView: section.frame(width: 600))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: .borderless, backing: .buffered,
             defer: false)
+        window.isReleasedWhenClosed = false
         window.contentView = host
         await popover.settle(window)
         // A hosting view is flipped, so the first slider has the lowest y.
         let views = TrackFXPopoverTests.views(host).compactMap { $0 as? EffectSliderView }
             .sorted { $0.convert($0.bounds, to: host).minY < $1.convert($1.bounds, to: host).minY }
-        try #require(views.count == 3, "one slider for each band")
-        return (window, Dictionary(uniqueKeysWithValues: zip(EQBand.allCases, views)))
+        return (window, views)
     }
 
-    private func click(_ view: EffectSliderView, count: Int, flags: NSEvent.ModifierFlags = []) throws {
+    func click(_ view: EffectSliderView, count: Int, flags: NSEvent.ModifierFlags = []) throws {
         let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
         let event = try #require(
             NSEvent.mouseEvent(

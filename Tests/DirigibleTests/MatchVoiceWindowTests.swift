@@ -1,4 +1,3 @@
-import AppKit
 import DirigibleTimeline
 import Foundation
 import Testing
@@ -289,61 +288,6 @@ import Testing
         try studio.undo()
         #expect(amount("t2", studio) == 50)
         await model.close()
-    }
-
-    /// C11 and C24: `MatchSlider.mouseDown` with a click count of 2 sets 75 as one undo step. The
-    /// Option-click does the same with a click count of 1. A mouse-down with a click count of 2 or
-    /// with Option returns before the modal drag loop, so the test sends real events.
-    @Test func aDoubleClickOnTheSliderResetsTheAmount() async throws {
-        let (model, studio) = try await open()
-        try give(try match(40), to: "t2", studio)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40), styleMask: [.borderless], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        let view = MatchAmountView()
-        window.contentView?.addSubview(view)
-        func click(count: Int, flags: NSEvent.ModifierFlags = []) throws {
-            view.update(model: model, track: "t2", percent: amount("t2", studio) ?? 0, enabled: true)
-            let point = view.slider.convert(NSPoint(x: 10, y: view.slider.bounds.midY), to: nil)
-            view.slider.mouseDown(
-                with: try #require(
-                    NSEvent.mouseEvent(
-                        with: .leftMouseDown, location: point, modifierFlags: flags,
-                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                        context: nil, eventNumber: 0, clickCount: count, pressure: 1)))
-        }
-        let before = studio.session
-        let revision = studio.sessionRevision
-
-        try click(count: 2)
-        #expect(amount("t2", studio) == 75 && studio.sessionRevision == revision + 1, "one edit")
-        try studio.undo()
-        #expect(studio.session == before, "one undo gives 40")
-
-        try click(count: 1, flags: .option)
-        #expect(amount("t2", studio) == 75, "an Option-click sets 75")
-        try studio.undo()
-        #expect(studio.session == before, "one undo gives 40")
-        window.close()
-        await model.close()
-    }
-
-    /// A press off the thumb places the knob under the click with no `NSSliderCell` animation, which
-    /// wrote the click value about 0.5 s after a double-click reset. The amount at a point is the
-    /// inverse of the knob placement, at each value, so the knob lands under the click. The tracking
-    /// loop needs real events (a posted mouse-up ends the test process), so the double-click is
-    /// checked on screen.
-    @Test func aClickOffTheThumbPlacesTheKnobUnderTheClick() throws {
-        let slider = MatchAmountView().slider
-        let cell = try #require(slider.cell as? NSSliderCell)
-        for percent in [1.0, 2.0, 25.0, 50.0, 75.0, 99.0, 100.0] {
-            slider.doubleValue = percent
-            let center = cell.knobRect(flipped: slider.isFlipped).midX
-            #expect(abs(slider.amount(atX: center) - percent) < 0.6, "the knob of \(percent) % is at \(center)")
-        }
-        #expect(
-            slider.amount(atX: -30) == 1 && slider.amount(atX: 500) == 100, "a drag outside the slider stops at an end")
     }
 
     /// C11 and C17: Bypass on, Bypass off, and Remove are one undo entry each, over the tracks that

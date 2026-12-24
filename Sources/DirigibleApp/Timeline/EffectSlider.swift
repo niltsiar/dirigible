@@ -26,8 +26,12 @@ struct EffectSlider: NSViewRepresentable {
     /// A move turns the effect on.
     var moveTurnsOn = true
     let label: String
+    /// The first line of the tooltip, before the line about the reset.
+    var hint: String?
     /// The readout and the VoiceOver value.
     let text: (Int) -> String
+    /// The VoiceOver value when it says more than the readout.
+    var spokenText: ((Int) -> String)?
     let edits: EffectSliderEdits
     /// The value of a drag, for the readout and the curve; nil outside a drag.
     @Binding var drag: Int?
@@ -68,7 +72,6 @@ final class EffectSliderView: NSSlider {
         isContinuous = true
         target = self
         action = #selector(moved)
-        toolTip = L10n.trackFXSliderHelp.text
     }
 
     @available(*, unavailable)
@@ -81,6 +84,8 @@ final class EffectSliderView: NSSlider {
         let (low, high) = (Double(slider.scale.range.lowerBound), Double(slider.scale.range.upperBound))
         if minValue != low { minValue = low }
         if maxValue != high { maxValue = high }
+        let help = [slider.hint, L10n.trackFXSliderHelp.text].compactMap { $0 }.joined(separator: "\n")
+        if toolTip != help { toolTip = help }
         if isEnabled != enabled {
             isEnabled = enabled
             // The cell draws the slider, so the system does not dim it during a take.
@@ -259,7 +264,9 @@ final class EffectSliderView: NSSlider {
 
     override func accessibilityLabel() -> String? { slider?.label }
 
-    override func accessibilityValueDescription() -> String? { slider?.text(shown) }
+    override func accessibilityValueDescription() -> String? {
+        slider.map { ($0.spokenText ?? $0.text)(shown) }
+    }
 
     override func accessibilityPerformIncrement() -> Bool { spokenStep(1) }
 
@@ -298,7 +305,7 @@ final class EffectSliderCell: NSSliderCell {
     var accent = false
     var neutral: Int?
     /// The track of the last draw.
-    private var bar = NSRect.zero
+    private(set) var bar = NSRect.zero
 
     private var knob: NSRect { knobRect(flipped: controlView?.isFlipped ?? true) }
 

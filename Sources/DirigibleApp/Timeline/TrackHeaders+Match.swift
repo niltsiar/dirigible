@@ -60,6 +60,8 @@ extension VoiceMatch {
 struct MatchSection: View {
     let model: SessionWindow
     let track: Track
+    /// The value of a drag of the Amount: the readout follows it before the release edit.
+    @State private var drag: Int?
 
     var body: some View {
         if let match = track.match {
@@ -76,18 +78,29 @@ struct MatchSection: View {
                 Text(verbatim: match.title()).lineLimit(2).truncationMode(.middle)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
-                Text(L10n.trackMatchAmount.key)
-                // The readout ends at the trailing edge, in the column of the EQ gain readouts.
-                Spacer(minLength: 0)
-                MatchAmountSlider(model: model, track: track.id, percent: match.amount.percent)
-                    .frame(width: MatchAmountView.size.width)
-            }
+            EffectRow(title: L10n.trackMatchAmount.text, slider: amount(match))
             HStack {
                 Spacer()
                 Button(L10n.trackMatchRemove.key) { model.removeMatch(tracks: [track.id]) }
             }
         }
+    }
+
+    /// A move of the Amount keeps the bypass, in the preview and in the edit. An edit ends the Details
+    /// edit of the EQ first (`endDetailsEdit`).
+    private func amount(_ match: VoiceMatch) -> EffectSlider {
+        EffectSlider(
+            scale: .matchAmount, value: match.amount.percent, used: true, plays: !match.isBypassed, moveTurnsOn: false,
+            label: L10n.trackMatchAmount.text, text: { VoiceMatch.Amount.text($0) },
+            edits: EffectSliderEdits(
+                preview: { model.previewMatchAmount($0, track: track.id) },
+                commit: { percent in
+                    model.endDetailsEdit(track.id)
+                    guard model.commitMatchAmount(percent, track: track.id) else { return nil }
+                    return model.studio?.sessionRevision
+                },
+                reset: { model.resetMatchAmount(track.id, joining: $0) }),
+            drag: $drag)
     }
 
     private func playing(_ match: VoiceMatch) -> Binding<Bool> {

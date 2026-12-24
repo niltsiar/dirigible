@@ -5,15 +5,17 @@ import SwiftUI
 /// The Compressor section (decision 0084 D7): the power switch, one "Compression" dial with no
 /// unit, and the gain-reduction meter under it. A take turns the controls off.
 struct CompressorSection: View {
-    /// The width of the readout column, for the dial and the meter.
-    static let readoutWidth = 58.0
     let model: SessionWindow
     let track: Track
     /// The value of a dial drag: the readout follows it before the release edit.
-    @State private var draft: TrackCompressor.Amount?
-    @State private var dragging = false
+    @State private var drag: Int?
+    /// The session compressor just before the last dial edit, for the reset of a double-click.
+    @State private var before: TrackCompressor?
 
-    private var shown: TrackCompressor.Amount { draft ?? track.compressor.amount ?? .speech }
+    /// The compressor at the time of a dial edit. An agent edit is in the session before `track` has it.
+    private var sessionCompressor: TrackCompressor {
+        model.studio?.session.track(track.id)?.compressor ?? track.compressor
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -23,60 +25,36 @@ struct CompressorSection: View {
                 Text(L10n.trackCompressorTitle.key).font(.headline)
                 Spacer(minLength: 0)
             }
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-                GridRow {
-                    Text(L10n.trackCompressorDial.key)
-                    dial
-                    // The font of the EQ gain readout, so the readouts make one column.
-                    Text(verbatim: String(shown.value)).font(.system(size: 11)).monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: Self.readoutWidth, alignment: .trailing)
-                        .accessibilityHidden(true)
-                }
-                GridRow {
-                    Text(L10n.trackCompressorReduction.key)
-                    ReductionMeterBar(model: model, track: track.id, source: .compressor)
-                    ReductionMeterReadout(model: model, track: track.id, source: .compressor)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                EffectRow(title: L10n.trackCompressorDial.text, slider: dial)
+                ReductionRow(model: model, track: track.id, source: .compressor)
             }
         }
         .disabled(!model.canChangeCompressor(track.id))
     }
 
-    private var dial: some View {
-        Slider(
-            value: position,
-            in: Double(TrackCompressor.Amount.range.lowerBound)...Double(TrackCompressor.Amount.range.upperBound)
-        ) {
-            editing in
-            dragging = editing
-            if editing { model.endDetailsEdit(track.id) }
-            guard !editing, let draft else { return }
-            self.draft = nil
-            model.commitCompressor(TrackCompressor(amount: draft), track: track.id)
-        }
-        .controlSize(.small)
-        .accessibilityLabel(Text(L10n.trackCompressorDial.key))
-        .accessibilityValue(Text(verbatim: L10n.compressorValue(shown)))
+    private var dial: EffectSlider {
+        EffectSlider(
+            scale: .compression, value: track.compressor.shown.value, used: track.compressor != .off,
+            plays: track.compressor.playedAmount != nil, label: L10n.trackCompressorDial.text,
+            text: { String($0) }, spokenText: { L10n.compressorValue(.dial(Double($0))) }, edits: edits, drag: $drag)
     }
 
-    /// A drag plays each step with no edit; a key or VoiceOver step is one edit. The slider has no
-    /// `step`, which draws a tick for each value, so `Amount.dial` rounds the position.
-    private var position: Binding<Double> {
-        Binding(
-            get: { Double(shown.value) },
-            set: { position in
-                if !dragging { model.endDetailsEdit(track.id) }
-                let new = TrackCompressor(amount: .dial(position))
-                let old = draft.map { TrackCompressor(amount: $0) } ?? model.studio?.session.track(track.id)?.compressor
-                guard new != old else { return }
-                if dragging {
-                    draft = new.amount
-                    model.previewCompressor(new, track: track.id)
-                } else {
-                    model.setCompressor(new, track: track.id)
-                }
-            })
+    /// Each edit ends the Details edit of the EQ first (`endDetailsEdit`).
+    private var edits: EffectSliderEdits {
+        EffectSliderEdits(
+            preview: { value in
+                model.endDetailsEdit(track.id)
+                model.previewCompressor(sessionCompressor.sliding(to: value), track: track.id)
+            },
+            commit: { value in
+                model.endDetailsEdit(track.id)
+                let old = sessionCompressor
+                before = old
+                guard model.commitCompressor(old.sliding(to: value), track: track.id) else { return nil }
+                return model.studio?.sessionRevision
+            },
+            reset: { model.resetCompressor(track.id, joining: $0, before: before) })
     }
 
     private var playing: Binding<Bool> {

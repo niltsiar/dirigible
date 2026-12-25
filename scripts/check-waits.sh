@@ -1,7 +1,7 @@
 #!/bin/bash
 # Check that no Swift file under Tests/ calls `.wait(timeout:` (a raw DispatchSemaphore or
 # DispatchGroup wait), unless scripts/check-waits.allow names the file with a reason. A hold of
-# product work goes through `Gate` (Tests/DirigibleAudioTests/Gates.swift), which has no limit: a
+# product work goes through `Gate` (Tests/TestSupport/Gates.swift), which has no limit: a
 # raw wait has a wall limit that expires when a loaded test runs slow. An allow line is
 # <path><TAB><reason>, and a line that starts with # is a comment. An entry with no reason, or for a
 # file with no raw wait, also fails, so the list stays true. A line under Tests/ with `"quarantine:` and no FLAKE word also fails: each quarantine of a

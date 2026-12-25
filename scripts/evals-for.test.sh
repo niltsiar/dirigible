@@ -1,7 +1,8 @@
 #!/bin/bash
 # Check that evals-for.sh prints the IDs of the Scenarios rows whose Files cell names a changed
 # file (a commit since the base, a working tree change, or an untracked file), ignores a row of
-# another section, prints nothing for no change, and fails closed on a bad base.
+# another section, prints nothing for no change, and fails closed on a bad base. A step that fails
+# never gives the exit 1 of a cut.
 # Run by `make test-hooks`.
 set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -210,7 +211,14 @@ row() { printf '| %s | %s | s | q | (a) Keep `keep-term-1` here%s. | `a.md` | - 
 { printf '## Scenarios\n\n'; row E1 policy ''; row H1 retention ' (holdout)'; row E38 agent ''; } > "$tmp/r/docs/workflow/evals.md"
 printf 'Keep `keep-term-1` here.\n' > "$tmp/r/a.md"
 g add -A
+for base in HEAD "$(git hash-object -t tree /dev/null)"; do
+  got="$(run --staged "$base" 2>&1)" || fail "--staged $base before the first commit: exit $?"
+  [[ -z "$got" ]] || fail "--staged $base before the first commit: got [$got]"
+done
 g commit -q -m base
+got="$(run --staged does-not-exist 2>&1)"
+code=$?
+[[ $code -eq 2 && "$got" == *'no commit does-not-exist'* ]] || fail "--staged with a bad base: exit $code, got [$got]"
 got="$(run --staged)" || fail "--staged, nothing staged: exit $?"
 [[ -z "$got" ]] || fail "--staged, nothing staged: got [$got]"
 printf 'Gone.\n' > "$tmp/r/a.md"
@@ -219,6 +227,16 @@ g add -A
 got="$(run --staged)"
 code=$?
 [[ $code -eq 1 && "$got" == 'E1 a.md: `keep-term-1`' ]] || fail "--staged cut: exit $code, got [$got], want [E1 a.md: \`keep-term-1\`]"
+# The same cut with a tool that fails: exit 2, because the commit-msg hook reads 1 as an answer.
+mkdir -p "$tmp/broken"
+for tool in mktemp python3; do
+  printf '#!/bin/bash\necho "fake %s failure" >&2\nexit 1\n' "$tool" > "$tmp/broken/$tool"
+  chmod +x "$tmp/broken/$tool"
+  got="$(PATH="$tmp/broken:$PATH" run --staged 2>&1)"
+  code=$?
+  [[ $code -eq 2 && "$got" == *"fake $tool failure"* ]] || fail "--staged with a failed $tool: exit $code, got [$got]"
+  rm "$tmp/broken/$tool"
+done
 got="$(run --staged HEAD main 2>&1)"
 code=$?
 [[ $code -eq 2 && "$got" == *'--staged [<base>]'* ]] || fail "--staged with two bases: exit $code, got [$got]"

@@ -9,7 +9,8 @@
 # a changed file of its Files cell: a backticked term of 8 or more characters (a whole term, not
 # in the stop list) whose count differs between the deleted and the added lines, or a run of 5
 # words (case and punctuation ignored) that touches a changed word span of the hunk.
-# A bad base exits nonzero with nothing on stdout. scripts/evals-for.test.sh tests it.
+# A bad base exits 2 with nothing on stdout. A failed step also exits 2. scripts/evals-for.test.sh
+# tests it.
 # --staged [<base>] (the commit-msg hook) prints '<ID> <file>: <cut text>' and exits 1 for each
 # real cut of a file of the Files cell by the index: a key term (as above) that the staged file
 # holds fewer times than the file at <base> (default HEAD), or a 5-word run of one key point that
@@ -17,20 +18,31 @@
 # text is no cut. It reads the key points from the staged evals.md, so a rule and its key that
 # change in one commit pass, and it skips a holdout, a row of type agent, and a row new since <base>.
 set -euo pipefail
+# The commit-msg hook reads exit 1 as an answer, so a failed step never gives it.
+trap 'exit 2' ERR
 quoted="" staged=""
 case "${1:-}" in
     --quoted) quoted=1; shift ;;
     --staged) staged=1; shift ;;
 esac
 [[ $# -eq 1 || ($staged && $# -eq 0) ]] || { echo "usage: scripts/evals-for.sh [--quoted] <base> | --staged [<base>]" >&2; exit 2; }
-cd "$(git rev-parse --show-toplevel)"
-tmp="$(mktemp -d)"
+top="$(git rev-parse --show-toplevel)"
+cd "$top"
+# With no template, mktemp ignores TMPDIR and fails in a sandbox that allows only TMPDIR.
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/evals-for.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 if [[ -n $staged ]]; then
     base="${1:-HEAD}"
-    # No commit at the base (a first commit) or no staged evals.md: nothing to cut.
-    git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1 || exit 0
-    git show ":docs/workflow/evals.md" > "$tmp/staged.md" 2>/dev/null || exit 0
+    if ! git rev-parse -q --verify "$base^{commit}" >/dev/null 2>&1; then
+        # Nothing to cut: the base is the empty tree, or HEAD has no commit yet.
+        [[ "$base" != "$(git hash-object -t tree /dev/null)" ]] || exit 0
+        [[ "$base" != HEAD ]] || git rev-parse -q --verify HEAD >/dev/null || exit 0
+        echo "evals-for: no commit $base" >&2
+        exit 2
+    fi
+    # No staged evals.md: nothing to cut.
+    git rev-parse -q --verify ":docs/workflow/evals.md" >/dev/null 2>&1 || exit 0
+    git show ":docs/workflow/evals.md" > "$tmp/staged.md"
     git show "$base:docs/workflow/evals.md" > "$tmp/base.md" 2>/dev/null || : > "$tmp/base.md"
     git diff --cached --name-only --no-renames "$base" > "$tmp/files"
     args=(staged "$base" "$tmp/files" "$tmp/base.md" "$tmp/staged.md")
@@ -69,7 +81,8 @@ else
     printf '%s\n' "$changed" > "$tmp/files"
     args=(quoted "$tmp/diff" "$tmp/base.md" "$tmp/files" docs/workflow/evals.md)
 fi
-python3 - "${args[@]}" <<'PY'
+status=0
+python3 - "${args[@]}" <<'PY' || status=$?
 import difflib
 import re
 import subprocess
@@ -136,7 +149,7 @@ if mode == "staged":
             runs = sorted(point_runs & grams(words(old)) - grams(words(new)))
             if lost or runs:
                 print(f"{sid} {f}: {'`' + lost[0] + '`' if lost else runs[0]}")
-                cut = 1
+                cut = 3  # Python gives 1 for an uncaught error.
     sys.exit(cut)
 
 diff, base, files, evals = sys.argv[2:6]
@@ -176,3 +189,4 @@ for sid, kind, keys, cell in rows(evals):
             print(sid)
             break
 PY
+case $status in 0) ;; 3) exit 1 ;; *) exit 2 ;; esac

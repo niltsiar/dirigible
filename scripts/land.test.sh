@@ -1446,6 +1446,14 @@ mk "$run/trace.bin"
 echo y > "$t/wt/y.txt" && git -C "$t/wt" add y.txt && git -C "$t/wt" commit -q -m y
 td "$run"
 td_refused 'a commit that origin/main lacks' 1 'origin/main'
+td_setup cherry
+mk "$run/trace.bin"
+echo y > "$t/wt/y.txt" && git -C "$t/wt" add y.txt && git -C "$t/wt" commit -q -m y
+mkdir "$t/bin"
+printf '#!/bin/bash\n[[ " $* " != *" cherry "* ]] || exit 128\nexec "%s" "$@"\n' "$(command -v git)" > "$t/bin/git"
+chmod +x "$t/bin/git"
+PATH="$t/bin:$PATH" td "$run"
+td_refused 'a git cherry that fails' 2 'git cherry origin/main chore/x failed'
 td_setup cwd
 mk "$run/trace.bin"
 td_dir="$t/wt" td "$run"

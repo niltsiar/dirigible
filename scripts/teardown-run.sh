@@ -4,7 +4,7 @@
 #        scripts/teardown-run.sh --sweep-trash
 # Exit 2: the run folder is not a direct child of .scratchpads/runs/ of the main checkout, its
 # run.md has no `- Status: done` line, the working directory is in the run worktree, the fetch of
-# origin/main fails, the branch of the last `- Branch:` line has neither a worktree nor a ref, or
+# origin/main or git cherry fails, the branch of the last `- Branch:` line has neither a worktree nor a ref, or
 # run.md names two detached worktrees that are at a landed commit.
 # The run worktree is the one on that branch. With none, it is the detached worktree whose path
 # run.md holds as a whole token and whose HEAD is the end of a `range <a>..<b>` or the commit of a
@@ -126,8 +126,8 @@ if [[ -n "$wt" ]]; then
 fi
 git -C "$main" fetch -q origin main || die 2 "git fetch origin main failed"
 git -C "$main" rev-parse --verify -q "refs/heads/$branch" > /dev/null || die 2 "no branch $branch; the worktree is gone and the ref is gone"
-plus="$(git -C "$main" cherry origin/main "$branch" | grep '^+' || true)"
-[[ -z "$plus" ]] || die 1 "the branch $branch has commits that origin/main lacks: $(wc -l <<<"$plus" | tr -d ' ') line(s) with +; land them first"
+cherry="$(git -C "$main" cherry origin/main "$branch")" || die 2 "git cherry origin/main $branch failed"
+[[ $'\n'"$cherry" != *$'\n+'* ]] || die 1 "the branch $branch has commits that origin/main lacks: $(grep -c '^+' <<<"$cherry") line(s) with +; land them first"
 kept=()
 if [[ -z "$wt" ]]; then
     landed=" "

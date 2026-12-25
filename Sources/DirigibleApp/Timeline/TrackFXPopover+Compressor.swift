@@ -33,7 +33,7 @@ struct CompressorSection: View {
     private var dial: EffectSlider {
         EffectSlider(
             scale: .compression, value: track.compressor.shown.value, used: track.compressor != .off,
-            plays: track.compressor.playedAmount != nil, label: L10n.trackCompressorDial.text,
+            plays: plays, label: L10n.trackCompressorDial.text,
             text: { String($0) }, spokenText: { L10n.compressorValue(.dial(Double($0))) }, edits: edits, drag: $drag)
     }
 
@@ -45,8 +45,6 @@ struct CompressorSection: View {
     }
 
     private var playing: Binding<Bool> {
-        Binding(
-            get: { track.compressor.playedAmount != nil },
-            set: { model.setCompressorPower($0, track: track.id) })
+        Binding(get: { plays }, set: { model.setCompressorPower($0, track: track.id) })
     }
 }

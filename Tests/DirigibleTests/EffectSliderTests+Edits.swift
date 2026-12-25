@@ -12,7 +12,7 @@ extension EffectSliderTests {
     /// The gain sliders of the EQ section of track `t1`. The section is wide, because its labels are the
     /// long string keys here.
     func gains(_ model: SessionWindow) async throws -> (NSWindow, [EQBand: EffectSliderView]) {
-        let (window, views) = try await sliders(LiveEQSection(model: model, track: "t1"))
+        let (window, views) = try await sliders(LiveSection(model: model, value: .eqGain))
         try #require(views.count == 3, "one slider for each band")
         return (window, Dictionary(uniqueKeysWithValues: zip(EQBand.allCases, views)))
     }
@@ -214,17 +214,5 @@ extension EffectSliderTests {
         #expect(try popover.eq(studio) == TrackEQ.flat.setting(try gain(35), of: .high))
         #expect(studio.sessionRevision == revision + 2 && studio.play.eqPreview == nil)
         await model.close()
-    }
-}
-
-/// The EQ section as the popover shows it: each change of the session draws it again.
-private struct LiveEQSection: View {
-    let model: SessionWindow
-    let track: TrackID
-
-    var body: some View {
-        if let session = model.studio?.session, let current = session.track(track) {
-            EQSection(model: model, session: session, track: current)
-        }
     }
 }

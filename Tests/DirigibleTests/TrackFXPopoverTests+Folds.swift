@@ -7,14 +7,15 @@ import Testing
 
 /// The folded sections of the effects popover (criteria C13 and C14 of run ui-polish-release-9).
 extension TrackFXPopoverTests {
-    /// The popover of `track` in a window.
-    func hosted(_ model: SessionWindow, _ track: TrackID = "t1") async -> (NSWindow, NSView) {
-        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: track))
+    /// The popover of track `t1` in a window.
+    func hosted(_ model: SessionWindow, onScreen: Bool = false) async -> (NSWindow, NSView) {
+        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
             defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
+        if onScreen { window.orderFront(nil) }
         await settle(window)
         return (window, host)
     }

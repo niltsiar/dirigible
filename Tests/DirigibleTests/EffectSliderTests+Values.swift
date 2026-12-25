@@ -381,7 +381,7 @@ extension EffectSliderTests {
 }
 
 /// The section of an effect value as the popover shows it: each change of the session draws it again.
-private struct LiveSection: View {
+struct LiveSection: View {
     let model: SessionWindow
     let value: EffectValue
 

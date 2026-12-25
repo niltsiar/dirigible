@@ -18,7 +18,6 @@ extension SilencesInspectorTests {
     /// moves left by their length, and a playhead in a cut goes to the cut start. One Undo restores
     /// the session.
     @Test func applyInEachStartState() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio) = try await open(try await package())
         let before = studio.session
         await model.scanSilences()
@@ -58,7 +57,6 @@ extension SilencesInspectorTests {
     /// the selected rows to Skip, and the summary counts each action, the time that the cuts remove,
     /// and the new length. A cut removes the silence less its keep, not the whole silence.
     @Test func theActionPopUpSetsOnlyTheSelectedRows() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _) = try await open(try await package(tracks: [Self.three]))
         await model.scanSilences()
         #expect(rows(model).count == 3 && rows(model).allSatisfy { $0.action == .shorten }, "\(rows(model))")
@@ -83,7 +81,6 @@ extension SilencesInspectorTests {
     /// C38: an empty list gives its first sentence, and the quietest level when the scan has one,
     /// rounded up to one decimal toward 0 dBFS, so a threshold set to it gives a row.
     @Test func anEmptyListNamesTheQuietestLevel() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let english = try stringsTable("en")
         let table = { (key: L10n) in english[key.rawValue]! }
         let floor: [Part] = [
@@ -114,7 +111,6 @@ extension SilencesInspectorTests {
     /// sentence, with the `.one` key for one shortened silence, and VoiceOver announces it. It stays
     /// until the next scan or a settings change.
     @Test func theNoteGivesTheTimeRemoved() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let english = try stringsTable("en")
         let spanish = try stringsTable("es")
         let (model, studio) = try await open(try await package())
@@ -166,7 +162,6 @@ extension SilencesInspectorTests {
     /// an ID that the session does not have is ignored; a settings change after a scan turns Apply
     /// off until Scan Again.
     @Test func theSettingsStayForTheNextScan() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let music: [Part] = [.quiet(10)]
         let (first, firstStudio) = try await open(try await package(tracks: [Self.voice, music]))
         first.silences.settings.unchecked = ["t2"]

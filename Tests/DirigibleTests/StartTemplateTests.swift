@@ -14,13 +14,11 @@ import Testing
 extension StartWindowTests {
     var templates: URL { sessions.appending(path: "Templates") }
 
-    /// An app with its own preferences, so a stored template does not leak into another test.
-    func appWithDefaults() -> (AppDelegate, UserDefaults, String) {
-        let suite = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        let app = AppDelegate(recordings: nil, defaults: defaults, defaultFolder: sessions)
+    /// An app with the preferences of the test, so a stored template does not leak into another test.
+    func appWithDefaults() -> AppDelegate {
+        let app = AppDelegate(recordings: nil, defaults: preferences.defaults, defaultFolder: sessions)
         app.nameFormat = { "Episode \($0)" }
-        return (app, defaults, suite)
+        return app
     }
 
     /// A template package `name` in `Templates/` with `tracks` tracks.
@@ -71,7 +69,7 @@ extension StartWindowTests {
     /// T9: None, then each template by name, in that order; the pop-up reads the folder at each show, so a
     /// template that the user saved later is in it.
     @Test func thePopUpListsNoneAndTheTemplates() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let (b, a) = (try await makeTemplate("Bravo"), try await makeTemplate("Alpha"))
         let model = try await startModel(app)
 
@@ -88,7 +86,7 @@ extension StartWindowTests {
 
     /// T15: with no template, the form has no Template row at all.
     @Test func thePopUpIsHiddenWithNoTemplate() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let model = try await startModel(app)
 
         #expect(!model.showsTemplates && model.templateChoices.isEmpty)
@@ -100,7 +98,7 @@ extension StartWindowTests {
 
     /// T15: the last item opens the Templates folder and keeps the choice.
     @Test func theLastItemShowsTemplatesInFinder() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let a = try await makeTemplate("Alpha")
         var opened: [URL] = []
         app.openURL = { opened.append($0) }
@@ -118,7 +116,7 @@ extension StartWindowTests {
     /// takes one more line, so the check adds that line for each of the eight tables.
     @Test(arguments: ["de", "en", "es", "fr", "it", "nl", "pt", "pt-PT"])
     func theFormWithThePopUpFitsTheStartWindow(language: String) async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         try await makeTemplate("Alpha")
         let model = try await startModel(app)
         let window = hosted(model)
@@ -148,7 +146,7 @@ extension StartWindowTests {
 
     /// T9: Create with a template opens a session with its tracks.
     @Test func createWithATemplateOpensItsTracks() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let a = try await makeTemplate("Alpha", tracks: 2)
         let model = try await startModel(app)
         model.choose(.template(a))
@@ -167,8 +165,7 @@ extension StartWindowTests {
 
     /// T9: the choice is in `session.template` and comes back at the next show.
     @Test func theLastTemplateComesBack() async throws {
-        let (app, defaults, suite) = appWithDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (app, defaults) = (appWithDefaults(), preferences.defaults)
         try await makeTemplate("Alpha")
         let b = try await makeTemplate("Bravo")
         var model = try await startModel(app)
@@ -186,8 +183,7 @@ extension StartWindowTests {
 
     /// T9: a stored template that is gone shows None.
     @Test func aGoneTemplateShowsNone() async throws {
-        let (app, defaults, suite) = appWithDefaults()
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let (app, defaults) = (appWithDefaults(), preferences.defaults)
         let a = try await makeTemplate("Alpha")
         defaults.set(templates.appending(path: "Gone.dirigible").path, forKey: "session.template")
         var model = try await startModel(app)
@@ -203,7 +199,7 @@ extension StartWindowTests {
     /// T9: with a template, a name of 193 bytes keeps Create on and 194 turns it off. The bytes are
     /// those of the URL component, which is decomposed: "é" is 3 bytes there, 2 typed.
     @Test func aLongNameWithATemplateTurnsCreateOff() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let a = try await makeTemplate("Alpha")
         let model = try await startModel(app)
 
@@ -230,7 +226,7 @@ extension StartWindowTests {
     /// T18: the start window has no control to rename or delete a template: its push buttons are Change, Create, and
     /// Open Other, and the pop-up is the one control of the templates.
     @Test func theStartWindowHasNoRenameOrDelete() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         try await makeTemplate("Alpha")
         let model = try await startModel(app)
         let window = hosted(model)
@@ -260,7 +256,7 @@ extension StartWindowTests {
 
     /// T19: while the copy runs, the form has a bar and an enabled Cancel.
     @Test func aTemplateCreateShowsProgressAndCancel() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let a = try await makeTemplate("Alpha", files: 2)
         let hold = Gate()
         defer { hold.open() }
@@ -290,7 +286,7 @@ extension StartWindowTests {
 
     /// T19: Cancel ends the copy; no package, no window, no alert, and the form shows again.
     @Test func cancelOfATemplateCreateMakesNothing() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
         let (model, hold) = try await heldCreate(app)
@@ -310,7 +306,7 @@ extension StartWindowTests {
 
     /// A take ends the copy as `exportEnd` and the take disk check do: the start window shows the alert.
     @Test func aTakeStopOfATemplateCreateShowsAnAlert() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
         let (model, hold) = try await heldCreate(app)
@@ -330,7 +326,7 @@ extension StartWindowTests {
 
     /// Code gate 1, item 8: a pick that comes while the rescan runs is the choice that stays, also None.
     @Test func aPickDuringARescanWins() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let a = try await makeTemplate("Alpha")
         let b = try await makeTemplate("Bravo")
         let model = try await startModel(app)
@@ -351,7 +347,7 @@ extension StartWindowTests {
     /// Code gate 1, item 5: a progress hop that comes after its create ended changes nothing, also while the
     /// next create runs. A bar left on screen would keep the form on the bar with Cancel off.
     @Test func aLateProgressHopOfAnEndedCreateChangesNothing() async throws {
-        let (app, _, _) = appWithDefaults()
+        let app = appWithDefaults()
         let (model, first) = try await heldCreate(app)
         defer { first.open() }
         let ended = model.createNumber

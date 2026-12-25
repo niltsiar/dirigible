@@ -8,11 +8,8 @@ import Testing
 /// Criterion P10 (run 2026-10-28-pre-roll): the pre-roll length is an app preference of 1 to 10 whole
 /// seconds, default 3, and Settings shows it as "3 s" next to the label "Pre-roll".
 @MainActor struct PreRollPreferenceTests {
-    let defaults: UserDefaults
-
-    init() throws {
-        defaults = try #require(UserDefaults(suiteName: "preroll-\(UUID().uuidString)"))
-    }
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
 
     private func app() -> AppDelegate { AppDelegate(recordings: nil, defaults: defaults) }
 

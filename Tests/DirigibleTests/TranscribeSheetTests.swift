@@ -105,9 +105,8 @@ struct TranscribeSheetTests {
     /// Later uses keep the last choice, Automatic too.
     @Test(arguments: [WhisperLanguage.automatic, .code("de")])
     func theChoiceRoundTripsThroughTheDefaults(language: WhisperLanguage) throws {
-        let suite = "TranscribeSheetTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         var draft = try Self.draft()
         draft.language = language
         draft.remember(in: defaults)

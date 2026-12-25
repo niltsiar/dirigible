@@ -17,7 +17,6 @@ extension SessionIndexKeyRouteTests {
     }
 
     @Test func aDragMovesTheGuideAtTheLeftEdge() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1180)
         let view = try indexHandle(window)
@@ -38,7 +37,6 @@ extension SessionIndexKeyRouteTests {
     }
 
     @Test func aDoubleClickGivesTheStandardWidthAndSaves() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1180)
         try dragIndexHandle(window, by: 60)
@@ -52,7 +50,6 @@ extension SessionIndexKeyRouteTests {
     }
 
     @Test func anAXStepDuringADragEndsTheDrag() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1180)
         try dragIndexHandle(window, by: 100, up: false)
@@ -67,7 +64,6 @@ extension SessionIndexKeyRouteTests {
     }
 
     @Test func aLostMouseUpLeavesNoDrag() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1180)
         try dragIndexHandle(window, by: 100, up: false)
@@ -87,7 +83,6 @@ extension SessionIndexKeyRouteTests {
     }
 
     @Test func aDoubleClickInANarrowWindowSavesTheStandardWidth() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         model.toggleInspector()
         model.inspectorWidth = InspectorWidth(270)
@@ -105,7 +100,6 @@ extension SessionIndexKeyRouteTests {
     /// The inspector shows 320 pt on the Transcript tab, not its saved 270 pt: the index drag fits
     /// beside the shown width, so the window keeps its width.
     @Test func anIndexDragFitsBesideTheTranscriptMinimum() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1300)
         model.toggleInspector()

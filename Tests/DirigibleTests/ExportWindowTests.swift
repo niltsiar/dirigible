@@ -347,9 +347,8 @@ import os
     /// Architecture-refactor criteria C1 and C2: the save panel gets the export settings of the
     /// injected app defaults, and a change goes to the store that the loudness strip reads.
     @Test func thePanelUsesTheAppDefaults() async throws {
-        let suite = "ExportWindowTests.\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         defaults.set("flac", forKey: "export.format")
         let app = AppDelegate(recordings: nil, defaults: defaults)
         var settings: ExportSettings?

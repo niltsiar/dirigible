@@ -19,7 +19,6 @@ import Testing
     }
 
     @Test func returnAndDeleteInTheIndexLeaveTheSilences() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, studio, window, silenceTable) = try await base.focusedList("index-keys")
         let app = base.app
         let actions = { base.rows(model).map(\.action) }
@@ -59,7 +58,6 @@ import Testing
     }
 
     @Test func returnOnAClipRowShowsTheClipTab() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         try windows.click(row: 0, table, in: window)
         windows.app.timeline(.renameTrack, event: pressReturn(in: window), in: window)
@@ -75,7 +73,6 @@ import Testing
     }
 
     @Test func shiftReturnOnAMarkerRowShowsMarkerInfo() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         try windows.click(row: 5, table, in: window)
         try windows.click(row: 2, table, in: window)
@@ -86,7 +83,6 @@ import Testing
     }
 
     @Test func returnShiftReturnAndShowInfoDuringPlayShowTheTabAndDoNotSeek() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 4, table, in: window)
         model.transport(.playStop)
@@ -112,7 +108,6 @@ import Testing
     }
 
     @Test func shiftReturnOnAClipRowBeeps() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         try windows.click(row: 5, table, in: window)
         try windows.click(row: 4, table, in: window)
@@ -123,7 +118,6 @@ import Testing
     }
 
     @Test func aClickOnRenameTrackRenamesTheTrack() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         model.clickHeader("t1", flags: [])
         try windows.click(row: 2, table, in: window)
@@ -134,7 +128,6 @@ import Testing
     }
 
     @Test func deselectAllInTheListEmptiesTheRowsOnly() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         let marks = Marks(inPoint: 48_000, outPoint: 144_000)
         model.timeline.selection = .range(marks)
@@ -150,7 +143,6 @@ import Testing
     }
 
     @Test func shiftDeleteAndCutBeepInTheList() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         let marks = Marks(inPoint: 48_000, outPoint: 144_000)
         model.timeline.selection = .range(marks)
@@ -165,7 +157,6 @@ import Testing
     }
 
     @Test func aHeldDeleteKeyInTheListRemovesOneSelection() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         let before = studio.session
         try windows.click(row: 3, table, in: window)
@@ -185,7 +176,6 @@ import Testing
     }
 
     @Test func aHeldCommandDeleteKeyInTheListRemovesOneMarker() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         try windows.click(row: 2, table, in: window)
         try #require(model.timeline.marker == "m1")
@@ -204,7 +194,6 @@ import Testing
     }
 
     @Test func escapeDuringAnIndexDragRestoresTheStartWidthAndKeepsTheSelection() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, _) = try await windows.list()
         let marks = Marks(inPoint: 48_000, outPoint: 144_000)
         model.timeline.selection = .range(marks)
@@ -227,7 +216,6 @@ import Testing
 
     /// The handle is 6 pt wide over the divider and takes the hit 2 pt on each side, as the inspector handle.
     @Test func theIndexHandleTakesTheHitOnBothSides() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, _, _) = try await windows.list()
         let handle = try #require(
             windows.views(PaneHandleView.self, in: window.contentView).first { $0.edge == .leading })
@@ -262,7 +250,6 @@ import Testing
     /// A key press reaches the first responder first. With the list focused, the plain-key items of
     /// Space, J, K, L, N, and H still run, as with the lanes focused.
     @Test func plainKeysInTheListRunTheirMenuItems() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, _) = try await windows.list()
         let spy = PlainKeyMenu()
         let previous = NSApp.mainMenu

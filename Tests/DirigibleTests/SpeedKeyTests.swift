@@ -11,14 +11,14 @@ import Testing
 /// at a speed is `StudioSpeedTests` (the same `Studio.changeSpeed` path).
 @Suite(.serialized) @MainActor struct SpeedKeyTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
 
     init() throws {
         NSWindow.allowsAutomaticWindowTabbing = false
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: "speed-\(UUID().uuidString)"))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
     }
 
     /// A Period, ">", or "<" key-down: the characters and the key code of the layout.

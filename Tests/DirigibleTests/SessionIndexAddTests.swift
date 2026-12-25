@@ -73,7 +73,6 @@ import Testing
     }
 
     @Test func thePlusMenuAddsAndRenames() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         let button = try #require(footer(below: table, in: window), "the pane footer has a pull-down")
         let titles = (button.menu?.items ?? []).map(\.title)
@@ -102,7 +101,6 @@ import Testing
     }
 
     @Test func theAddKeyInTheListOpensTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         await studio.perform(.seek(.frame(96_000)))
         pressAdd(in: window)
@@ -121,7 +119,6 @@ import Testing
     }
 
     @Test func aMenuClickAddsWithNoField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         windows.app.timeline(.addMarker, event: nil, in: window)
         let marker = try #require(added(in: studio), "the click adds m3")
@@ -132,7 +129,6 @@ import Testing
     }
 
     @Test func theAddKeyInTheLanesOpensNoField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         model.focusLanes()
         pressAdd(in: window)
@@ -144,7 +140,6 @@ import Testing
     }
 
     @Test func aNewRowShowsUnderAFilterWhileItEdits() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         model.leadingPane.search = "Breath"
         await until("the search shows m1 only") { table.numberOfRows == 1 }
@@ -158,7 +153,6 @@ import Testing
     }
 
     @Test func tabRunsFromTheNameToTheTimeToTheNextName() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try rename.start(row: 2, table, in: window)
         rename.type("Breath 2", in: window)
@@ -182,7 +176,6 @@ import Testing
     }
 
     @Test func theTimeFieldMovesTheMarker() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         let field = try openTime(of: "m1", table, in: window)
         #expect(field.accessibilityLabel() == L10n.indexColumnStart.text, "the field is labelled Start")
@@ -199,7 +192,6 @@ import Testing
     }
 
     @Test func aBadTimeBeeps() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         _ = try openTime(of: "m1", table, in: window)
         var expected = 0
@@ -218,7 +210,6 @@ import Testing
     }
 
     @Test func tabThroughTheTimeFieldWritesNothing() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         func move(_ id: MarkerID, to frame: Frames) throws {
             var marker = try #require(studio.session.markers[id])
@@ -268,7 +259,6 @@ import Testing
     }
 
     @Test func tabMovesBackThroughTheFields() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, _) = try await windows.list()
         let field = try openTime(of: "m1", table, in: window)
         rename.pressTab(shift: true, in: window)
@@ -281,7 +271,6 @@ import Testing
     }
 
     @Test func aTakeStartCommitsTheTimeField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try openTime(of: "m1", table, in: window)
@@ -304,7 +293,6 @@ import Testing
     }
 
     @Test func aCloseCommitsTheTimeField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try openTime(of: "m1", table, in: window)
         retype("0:00:02.500", in: window)
@@ -313,7 +301,6 @@ import Testing
     }
 
     @Test func oneTimeEditGivesOneUndoEntry() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try openTime(of: "m1", table, in: window)
         retype("0:00:02.500", in: window)

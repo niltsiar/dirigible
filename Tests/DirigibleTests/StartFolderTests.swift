@@ -12,9 +12,7 @@ extension StartWindowTests {
     /// Change… writes the chosen folder to the preference, and the form takes the folder, its
     /// text, and its free name.
     @Test func changeWritesTheFolderPreference() async throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let chosen = folder.url.appending(path: "Chosen", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
         try Session.create(at: chosen.appending(path: "Episode 1.dirigible"), sampleRate: 48_000)
@@ -37,9 +35,7 @@ extension StartWindowTests {
 
     /// A cancelled Change… writes nothing and keeps the folder.
     @Test func aCancelledChangeKeepsTheFolder() async throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults, defaultFolder: sessions)
         app.chooseFolder = { _, done in done(nil) }
         app.showStart()

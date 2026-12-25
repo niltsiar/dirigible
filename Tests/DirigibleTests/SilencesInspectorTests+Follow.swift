@@ -11,7 +11,6 @@ extension SilencesInspectorTests {
     /// changes nothing. Clip p of `t2` is 60 000 ..< 110 000 and clip q 150 000 ..< 250 000; the cut
     /// 108 000 ..< 204 000 puts q at 108 000.
     @Test func applyShowsTheFollowAlert() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let url = try await package(tracks: [Self.voice, [.quiet(10)]])
         try await Task.detached {
             var session = try Session(contentsOf: url)

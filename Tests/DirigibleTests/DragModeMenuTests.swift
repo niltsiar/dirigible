@@ -13,9 +13,9 @@ import Testing
 
     init() throws { folder = try TemporaryFolder() }
 
-    @Test func theModeStaysAfterARestart() throws {
-        let (defaults, suite) = try temporaryDefaults("DragModeMenuTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func theModeStaysAfterARestart() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .overwrite, "no value")
         AppDelegate(recordings: nil, defaults: defaults).dragMode = .shuffle
         #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .shuffle)

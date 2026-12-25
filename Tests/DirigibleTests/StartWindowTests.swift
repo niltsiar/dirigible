@@ -11,6 +11,8 @@ import Testing
 /// serialized, because a start window takes the key window, which is a shared resource.
 @Suite(.serialized) @MainActor struct StartWindowTests {
     let folder: TemporaryFolder
+    /// The preferences of a test that makes its own app. `app` has none.
+    let preferences = TemporaryDefaults()
     let app: AppDelegate
 
     init() throws {

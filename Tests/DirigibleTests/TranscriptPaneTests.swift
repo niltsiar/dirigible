@@ -12,14 +12,15 @@ import Testing
 /// "Second part" at 6 s, and "Third" at 11 s of a 20 s clip.
 @Suite(.serialized) @MainActor struct TranscriptPaneTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "TranscriptPaneTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
+    /// The board for the text of Copy and Cut in a pane (P16).
+    let paneBoard = TemporaryPasteboard()
     let app: AppDelegate
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 

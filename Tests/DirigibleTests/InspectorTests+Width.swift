@@ -22,7 +22,6 @@ extension InspectorTests {
     /// C10: a drag sets the width, clamped to 240...400 pt and to the content width - 720 pt; the
     /// lanes and the pane give the content width.
     @Test func theInspectorWidthStaysIn240To400() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         for (request, expected) in [(239.0, 240.0), (240, 240), (300, 300), (400, 400), (401, 400), (100, 240)] {
@@ -46,7 +45,6 @@ extension InspectorTests {
     /// C11: a new window takes the stored width, clamped; a drag event saves nothing and the
     /// mouse-up saves a changed width.
     @Test func aNewWindowTakesTheStoredWidth() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         for (index, (stored, expected))
             in ([(nil, 270.0), (320.0, 320), (1000.0, 400), (-5.0, 240), ("320", 270)]
             as [(Any?, Double)]).enumerated()
@@ -72,7 +70,6 @@ extension InspectorTests {
 
     /// C12: the window minimum is 720 pt plus the width; a show widens a narrow window to it.
     @Test func showingAWidePaneWidensANarrowWindow() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         defaults.set(400.0, forKey: InspectorWidth.defaultsKey)
         let (model, _, window, _) = try await open(try await package(), shown: false)
         window.setContentSize(NSSize(width: 500, height: 600))
@@ -87,7 +84,6 @@ extension InspectorTests {
     /// The header drag of 0023 for the inspector: Esc gives the start width and saves nothing; a
     /// double-click gives 270 pt and saves it.
     @Test func aDoubleClickAndEscGiveTheStandardAndTheStartWidth() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, view) = try await open(try await package())
         await paneSize(window, to: 1180)
         try drag(window, by: -100, up: false)
@@ -116,7 +112,6 @@ extension InspectorTests {
     /// C14: the handle is 6 pt wide over the divider and takes the hit 2 pt on each side; it is an
     /// AX splitter with 20 pt steps.
     @Test func theHandleTakesTheDragAndIsASplitter() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         let handle = try handle(window)
@@ -148,7 +143,6 @@ extension InspectorTests {
     /// C13: at fit zoom, after a first and a second drag, the lanes draw the whole new width, and
     /// the ruler clips.
     @Test func theLanesDrawTheNewWidthAfterADrag() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, view) = try await open(try await package())
         await paneSize(window, to: 1180)
         for (step, dx) in [("wider", -130.0), ("narrower", 160)] {
@@ -167,7 +161,6 @@ extension InspectorTests {
     /// and removes the line. Control: a live width runs one content body and one inspector body for
     /// each drag event (release bench 13:36).
     @Test func aDragMovesTheGuideAndTheUpSetsTheWidth() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         await until("the lanes give the pane its width") { layout(window) == 910 }
@@ -202,7 +195,6 @@ extension InspectorTests {
     /// Code gate 1 item 1: a mouse-down on the handle commits a typed gain and ends the text focus,
     /// as the header handle does, so Esc reaches the drag. Control: the field kept Esc.
     @Test func aHandleDownCommitsTheDraftAndEscEndsTheDrag() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, studio, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         await until("the lanes give the pane its width") { layout(window) == 910 }
@@ -224,7 +216,6 @@ extension InspectorTests {
     /// Code gate 1 item 2: a drag with no mouse-up (a hide, an alert) leaves no drag. A hide ends
     /// it; the next mouse-down starts from the shown width, not from the old target.
     @Test func aLostMouseUpLeavesNoDrag() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         await until("the lanes give the pane its width") { layout(window) == 910 }
@@ -243,7 +234,6 @@ extension InspectorTests {
     /// Code gate 1 item 3: an AX step during a pointer drag ends the drag, so the mouse-up keeps the
     /// step.
     @Test func anAXStepDuringADragEndsTheDrag() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         await paneSize(window, to: 1180)
         await until("the lanes give the pane its width") { layout(window) == 910 }
@@ -260,7 +250,6 @@ extension InspectorTests {
     /// Code gate 1 item 4 (lead decision): a double-click in a narrow window shows the width that
     /// fits and saves the standard 270 pt, the choice of the user.
     @Test func aDoubleClickInANarrowWindowSavesTheStandardWidth() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let (model, _, window, _) = try await open(try await package())
         model.inspectorWidth = InspectorWidth(240)
         await paneSize(window, to: 960)

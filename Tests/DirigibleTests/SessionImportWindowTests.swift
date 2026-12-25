@@ -71,10 +71,9 @@ import Testing
     }
 
     /// C14: the markers box is off at the first use and keeps the choice of the last import.
-    @Test func theMarkersBoxStartsOffAndRemembersItsChoice() throws {
-        let name = "SessionImportWindowTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func theMarkersBoxStartsOffAndRemembersItsChoice() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
 
         let first = SessionImportPanel.make(defaults: defaults).choice
         #expect(!first.markers, "the box is on at the first use")

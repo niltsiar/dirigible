@@ -274,9 +274,7 @@ extension StartWindowTests {
     /// Criterion C21 (plan gate, item 5): the folder preference counts only as an absolute path.
     @Test(arguments: [("", false), ("relative", false), ("<temp>/Podcasts", true)])
     func aBadFolderPreferenceGivesTheDefaultFolder(value: String, absolute: Bool) async throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let stored = value.replacingOccurrences(of: "<temp>", with: folder.url.path)
         defaults.set(stored, forKey: "session.folder")
         let app = AppDelegate(recordings: nil, defaults: defaults, defaultFolder: sessions)

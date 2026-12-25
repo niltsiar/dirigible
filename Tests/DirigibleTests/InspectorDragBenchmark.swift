@@ -26,10 +26,8 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aDividerDragEventFitsOneFrameAtTwoHours() async throws {
         let folder = try TemporaryFolder()
-        let suite = "InspectorDragBenchmark.\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        let app = AppDelegate(recordings: nil, defaults: defaults)
+        let preferences = TemporaryDefaults()
+        let app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         app.snaps = false
         NSWindow.allowsAutomaticWindowTabbing = false
         let (session, peaks) = try MouseEventBenchmark.fixture()
@@ -96,7 +94,7 @@ import Testing
             expectWithinBudget(up, MouseEventBenchmark.budget * 2, "inspector up \(zoom): \(up)")
             #expect(inspector == 0 && content == 0, "\(zoom): \(inspector) inspector and \(content) content bodies")
             // The up saved 400 pt: the window of the next zoom starts at 270 pt.
-            defaults.removeObject(forKey: InspectorWidth.defaultsKey)
+            preferences.defaults.removeObject(forKey: InspectorWidth.defaultsKey)
             window.close()
             await model.close()
         }

@@ -19,7 +19,6 @@ extension SessionIndexWindowTests {
     /// Stopped, a double click on c plays from its start. During play, the play goes on from
     /// the row start. On a marker row it opens no rename field and no Marker Info.
     @Test func aDoubleClickPlaysFromTheRow() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         let inspector = model.showsInspector
         await studio.perform(.seek(.frame(60_000)))
@@ -50,7 +49,6 @@ extension SessionIndexWindowTests {
     /// During a take, and the pre-roll of a pre-roll take, a double click only selects.
     @Test(arguments: [false, true])
     func aDoubleClickDuringATakeOnlySelects(preRoll: Bool) async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows(routed: true)
         studio.environment = hal.environment
         if preRoll { await model.recordPreRoll() } else { await model.record() }
@@ -70,7 +68,6 @@ extension SessionIndexWindowTests {
 
     /// The action Play from Here and the row menu item do what a double click does.
     @Test func playFromHereActsAsADoubleClick() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, table) = try await openRows()
         func action(row n: Int) throws -> NSAccessibilityCustomAction {
             try #require(table.clientAction(row: n, .indexActionPlayFromHere))

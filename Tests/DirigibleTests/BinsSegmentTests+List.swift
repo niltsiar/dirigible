@@ -84,7 +84,6 @@ extension BinsSegmentTests {
     }
 
     @Test func listKeysPasteInsertRename() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, beeps) = try await focusedList()
         route.press(chord("\r", code: 36, .command, in: window), in: window)
         #expect(starts(studio, "t1") == [0, 192_000, 300_000], "Command-Return did not paste at the playhead")
@@ -98,7 +97,6 @@ extension BinsSegmentTests {
     }
 
     @Test func listKeysAddNoMarker() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, .command, in: window), in: window)
         #expect(studio.session.markers.isEmpty, "Command-Return in the list added a marker")
@@ -111,7 +109,6 @@ extension BinsSegmentTests {
     }
 
     @Test func listEditKeysLeaveTheTracks() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, _, beeps) = try await focusedList()
         model.timeline.selection = .range(Marks(inPoint: 24_000, outPoint: 72_000, tracks: ["t1"]))
         model.copy(try studio.session.excerpt(of: 0..<48_000, on: ["t2"]), of: studio)
@@ -129,7 +126,6 @@ extension BinsSegmentTests {
     }
 
     @Test func returnInTheRenameFieldCommits() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, [], in: window), in: window)
         let editor = try await renameEditor(window)
@@ -141,7 +137,6 @@ extension BinsSegmentTests {
     }
 
     @Test func contextMenuPastesAndInserts() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _, _) = try await focusedList()
         let source = try #require(model.leadingPane.binsTable?.dataSource as? BinsTableSource)
         let menu = try #require(source.contextMenu(row: 1))
@@ -154,7 +149,6 @@ extension BinsSegmentTests {
     }
 
     @Test func rowShowsNameAndLength() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.bins)
         let cell = try itemCell(model)
         #expect(cell.textField?.stringValue == "Jingle" && cell.length.stringValue == "0:02")
@@ -164,7 +158,6 @@ extension BinsSegmentTests {
     }
 
     @Test func newItemOpensPrefilledRename() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window) = try await open(nil)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
         model.addToBin("bin1")
@@ -178,7 +171,6 @@ extension BinsSegmentTests {
     }
 
     @Test func escapeKeepsThePrefilledName() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window) = try await open(nil)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
         model.addToBin("bin1")
@@ -198,7 +190,6 @@ extension BinsSegmentTests {
     }
 
     @Test func deleteBinItemUndoes() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, _, _) = try await focusedList()
         let tracks = studio.session.tracks
         let item = try #require(studio.session.bins.first?.items.first)
@@ -212,7 +203,6 @@ extension BinsSegmentTests {
     }
 
     @Test func plainKeysReachTheMenu() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(.bins)
         let spy = SessionIndexKeyRouteTests.PlainKeyMenu()
         let previous = NSApp.mainMenu
@@ -228,7 +218,6 @@ extension BinsSegmentTests {
     }
 
     @Test func rowIsOneAccessibilityElement() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _, _) = try await focusedList()
         let cell = try itemCell(model)
         #expect(cell.isAccessibilityElement() && cell.accessibilityLabel() == "Jingle, 0:02")
@@ -243,7 +232,6 @@ extension BinsSegmentTests {
     }
 
     @Test func emptyBinsShowsNewBin() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _) = try await open(.bins, bins: false)
         let rows = { model.leadingPane.binsTable?.source?.rows ?? [] }
         await until("the list shows the Favorites section") { model.leadingPane.binsTable != nil }
@@ -256,7 +244,6 @@ extension BinsSegmentTests {
 
     /// C32: the help tag of the row mark and the paste alert name the fault of the file.
     @Test func faultyFileItemRefusesPaste() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         let tracks = studio.session.tracks
         let faults: [(MediaFault, help: L10n, text: L10n)] = [

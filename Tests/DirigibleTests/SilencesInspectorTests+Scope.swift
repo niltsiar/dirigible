@@ -13,7 +13,6 @@ extension SilencesInspectorTests {
     /// whole, and a scan of a range keeps its range. A range that the user sets after the click is
     /// the new scope.
     @Test func scanAgainAfterARowClickKeepsTheScope() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _) = try await open(try await package())
         await model.scanSilences()
         try #require(rows(model).map(\.silence) == [Self.silenceA, Self.silenceB])

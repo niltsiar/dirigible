@@ -11,12 +11,10 @@ import os
 /// open window gets it at once, and a window opened later reads it.
 @MainActor struct SecondCopySettingTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
 
-    init() throws {
-        folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: "second-copy-\(UUID().uuidString)"))
-    }
+    init() throws { folder = try TemporaryFolder() }
 
     func app() -> AppDelegate { AppDelegate(recordings: nil, defaults: defaults) }
 

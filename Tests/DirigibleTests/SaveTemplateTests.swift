@@ -27,8 +27,8 @@ import os
     let panels = Panels()
     /// The Trash call runs off the main actor.
     let trashFails = OSAllocatedUnfairLock(initialState: false)
-    let defaults: UserDefaults
-    let suite = "DirigibleTests-\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     var sessions: URL { folder.url.appending(path: "Music/Dirigible") }
     var templates: URL { sessions.appending(path: "Templates") }
     var trash: URL { folder.url.appending(path: "Trash") }
@@ -36,9 +36,9 @@ import os
     init() throws {
         NSWindow.allowsAutomaticWindowTabbing = false
         folder = try TemporaryFolder()
-        defaults = UserDefaults(suiteName: suite)!
         app = AppDelegate(
-            recordings: nil, defaults: defaults, defaultFolder: folder.url.appending(path: "Music/Dirigible"))
+            recordings: nil, defaults: preferences.defaults,
+            defaultFolder: folder.url.appending(path: "Music/Dirigible"))
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         let (panels, trash, trashFails) = (panels, trash, trashFails)
         app.templatePanels.chooseName = { _, line, done in
@@ -67,13 +67,10 @@ import os
         try Session(contentsOf: templates.appending(path: "\(name).dirigible")).tracks.map(\.id.rawValue)
     }
 
-    func clean() { defaults.removePersistentDomain(forName: suite) }
-
     // MARK: T10
 
     /// T10: Save writes `Templates/<name>.dirigible` and makes `Templates/` in the default folder.
     @Test func saveAsTemplateWritesTheTemplateInTheDefaultFolder() async throws {
-        defer { clean() }
         let (model, _) = try await window()
         panels.name = "Show"
         #expect(!FileManager.default.fileExists(atPath: templates.path))
@@ -90,7 +87,6 @@ import os
 
     /// T10: the folder that the user chose for new sessions gets no `Templates/`.
     @Test func aChosenSessionFolderGetsNoTemplatesFolder() async throws {
-        defer { clean() }
         let chosen = folder.url.appending(path: "Chosen")
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
         defaults.set(chosen.path, forKey: AppDelegate.folderKey)
@@ -123,7 +119,6 @@ import os
 
     /// T10: Show Templates in Finder opens the folder; with no `Templates/` yet it opens the default folder.
     @Test func showTemplatesInFinderOpensTheFolder() async throws {
-        defer { clean() }
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
         await app.showTemplatesInFinder()
         #expect(panels.opened == [sessions], "no Templates folder: the default folder")
@@ -216,7 +211,6 @@ import os
 
     /// T17: the alert names the template, with Replace and Cancel; the save asks it for an existing name.
     @Test func anExistingNameShowsReplaceAndCancel() async throws {
-        defer { clean() }
         _ = try await existing("Show", tracks: 1)
         let (model, _) = try await window()
         panels.name = "Show"
@@ -240,7 +234,6 @@ import os
 
     /// T17: Cancel keeps the old template as it is.
     @Test func cancelKeepsTheOldTemplate() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let before = try Data(contentsOf: old.appending(path: "session.xml"))
         let (model, _) = try await window()
@@ -258,7 +251,6 @@ import os
 
     /// T17: Replace moves the old package to the Trash, and the name holds the new one.
     @Test func replaceMovesTheOldTemplateToTheTrashAndSaves() async throws {
-        defer { clean() }
         _ = try await existing("Show", tracks: 1)
         let (model, _) = try await window()
         panels.name = "Show"
@@ -277,7 +269,6 @@ import os
 
     /// T17: a failed move saves nothing, and the old template stays.
     @Test func aFailedTrashMoveSavesNothing() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let before = try Data(contentsOf: old.appending(path: "session.xml"))
         let (model, _) = try await window()
@@ -319,7 +310,6 @@ import os
 
     /// T7: while the window saves a template, the progress sheet says so, and it says "Exporting" when it exports.
     @Test func theProgressSheetSaysItSavesATemplate() async throws {
-        defer { clean() }
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
         let gate = Gate()
@@ -342,7 +332,6 @@ import os
 
     /// A take in another window ends the save as `exportEnd` does: the window shows the alert.
     @Test func aTakeInAnotherWindowStopsTheSaveWithAnAlert() async throws {
-        defer { clean() }
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
         let gate = Gate()

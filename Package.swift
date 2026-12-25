@@ -39,7 +39,7 @@ let package = Package(
         // (decision 0065). The arch wrapper files build the arch folder; README.dirigible lists the patch.
         .target(
             name: "CWhisper",
-            exclude: ["LICENSE", "README.dirigible", "ggml/src/ggml-cpu/arch", "src/aneforge/whisper-aneforge.cpp"],
+            exclude: ["LICENSE", "README.dirigible", "ggml/src/ggml-cpu/arch"],
             cSettings: whisperC, cxxSettings: whisperCXX, linkerSettings: [.linkedFramework("Accelerate")]),
         .target(
             name: "DirigibleAudio",

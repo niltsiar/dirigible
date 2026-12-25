@@ -20,7 +20,8 @@
 # failed test (once, also when the check and a RERUN word name it) and each wiki page that holds its
 # name as a whole word (scripts/wiki.py path; pages under .obsidian do not count), so the earlier triage of the test is one read away. With no wiki folder it prints
 # one warning line. A blocked rerun and a no-rerun exit print none.
-# No rerun, and exit 1: another red target, a not-remade target other than check, a crash, an
+# No rerun, and exit 1: another red target, a not-remade target other than check, a crash, a line of
+# test-shards.sh on a late test end or on a default file that a test wrote (a rerun shows neither), an
 # issue of no test, a test process that ended before its report (scripts/swift-test.sh: the tests
 # after the end did not run), or a red target with no failed test line.
 # The partial stamp: with BASE, a tree that is clean at the start and at the end, and the same
@@ -96,6 +97,8 @@ blocked() {
     if grep -qF 'Exited with unexpected signal' "$1"; then echo 'a test process crashed'
     elif grep -qF '✘ Test «unknown»' "$1"; then echo 'an issue of no test'
     elif grep -qF 'the test process ended before its report' "$1"; then echo 'a test process ended before its report'
+    elif grep -qE '^test-shards: .* over the end bound of ' "$1"; then echo 'the test ends of a batch came too late'
+    elif grep -qE '^test-shards: a test wrote ' "$1"; then echo 'a test wrote a default file'
     fi
 }
 # once: the words of stdin on one line, each once.

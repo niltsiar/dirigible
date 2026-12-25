@@ -12,8 +12,8 @@
 #   mtime        the mtime of the log, as YYYY-MM-DDTHH:MM.
 #   tests        <n> of the last line "test-shards: <n> of <m> tests in <s> s".
 #   suite_s      <s> of that line.
-#   slowest_s    the highest "Test run with ... after <x> seconds" value in a "test-shards: shard
-#                <name> (" section, rounded.
+#   slowest_s    the highest sum of the "Test run with ... after <x> seconds" values of a "test-shards:
+#                shard <name> (" section (one value for each batch of the shard), rounded.
 #   start_load   the first "check-changed: load <l>, under <m>: run the tests" value.
 #   end_load     the first "check-changed: load <l>" value after the summary line, else "-".
 #   class        idle when start_load and end_load are each under the count of shards (the names in
@@ -63,7 +63,7 @@ rows="$(for log in ${logs[@]+"${logs[@]}"}; do
         /^check-changed: load [0-9.]+, under [0-9.]+: run the tests/ && sl == "-" { sl = $3; sub(/,/, "", sl) }
         /^test-shards: shard [^ ]+ \(/ { cur = $3; if (!(cur in seen)) { seen[cur] = 1; shards++ } }
         cur != "" && /Test run with [0-9]+ tests?.* (passed|failed) after [0-9.]+ seconds/ {
-            x = $0; sub(/.* after /, "", x); sub(/ seconds.*/, "", x); if (x + 0 > slowest) slowest = x + 0 }
+            x = $0; sub(/.* after /, "", x); sub(/ seconds.*/, "", x); time[cur] += x; if (time[cur] > slowest) slowest = time[cur] }
         /^test-shards: [0-9]+ of [0-9]+ tests in [0-9]+ s$/ { tests = $2; suite = $(NF - 1); done = 1; cur = "" }
         done && el == "-" && /^check-changed: load / { el = $3; sub(/,/, "", el) }
         /^run-checks: rerun [0-9]+ of [0-9]+:/ { reruns++ }

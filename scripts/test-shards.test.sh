@@ -17,13 +17,16 @@
 # and a bad value or a value under the hang bound plus the margin (exit 2, no build). Check that each shard gets the hang bound
 # DIRIGIBLE_WAIT_LIMIT=1500, and that the summary names the WAIT lines of a shard past its limit.
 # Check that the suites of scripts/string-swap.suites run in one shard with --no-parallel.
+# Check the batches of a big shard: one process after the other under TEST_BATCH_LIMIT, one log and one
+# section, a lost test or a journal of an early batch, the shard limit over all batches, a TERM, and
+# the end bound of 750 s for the first 10 test ends. Check that a shard closes while another still has batches.
 # A fake swift and a stub test-helper.sh stand in for the toolchain. make test-hooks runs it.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)"
 trap 'pkill -f "$tmp/root/scripts/test-helper.sh" 2>/dev/null; rm -rf "$tmp"' EXIT
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE TEST_SHARDS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT DIRIGIBLE_FULL_SUITE DIRIGIBLE_PUSH_CHECK TEST_SHARD_LIMIT
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE TEST_SHARDS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT DIRIGIBLE_FULL_SUITE DIRIGIBLE_PUSH_CHECK TEST_SHARD_LIMIT TEST_BATCH_LIMIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root"
@@ -43,6 +46,8 @@ EOF
 # FAKE_JOURNAL, or FAKE_FAVORITES changes the run of the shard that has it: exit 132 with no report, a failed test,
 # one test fewer in the report, exit 0 with no report, a wait of 60 s, a wait of 1 s before the
 # tests, a journal in DIRIGIBLE_LOG_FOLDER, or a store at DIRIGIBLE_FAVORITES. FAKE_LIST_HANG makes the --list-tests call wait 60 s.
+# FAKE_SLOW_S sets other seconds for the wait of FAKE_SLOW. FAKE_ENDS gives the seconds of each test end in order, and its last value holds for the later ends.
+# Each run writes begin and end to spans.log.
 # Each shard logs its DIRIGIBLE_WAIT_LIMIT and writes the lines of FAKE_WAIT_LINES to stderr first.
 cat > "$root/scripts/test-helper.sh" <<'EOF'
 #!/bin/bash
@@ -50,7 +55,7 @@ echo "runner $*" >> "$FAKE_DIR/args.log"
 echo "logs ${DIRIGIBLE_LOG_FOLDER:-none}" >> "$FAKE_DIR/args.log"
 echo "favorites ${DIRIGIBLE_FAVORITES:-none}" >> "$FAKE_DIR/args.log"
 echo "${DIRIGIBLE_BUILD_LOCK:-none} $(cat "$FAKE_PID_FILE" 2>/dev/null || echo free)" >> "$FAKE_DIR/lock.log"
-filter="" skips=()
+filter="" skips=() ends=(${FAKE_ENDS:-0.1})
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --list-tests)
@@ -62,6 +67,8 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 echo "wait ${DIRIGIBLE_WAIT_LIMIT:-none}" >> "$FAKE_DIR/args.log"
+echo begin >> "$FAKE_DIR/spans.log"
+trap 'echo end >> "$FAKE_DIR/spans.log"' EXIT
 [[ -z "${FAKE_WAIT_LINES:-}" ]] || printf '%s\n' "$FAKE_WAIT_LINES" >&2
 ids="$(grep -E -- "$filter" "$FAKE_DIR/list.txt")"
 for s in ${skips[@]+"${skips[@]}"}; do ids="$(grep -vE -- "$s" <<<"$ids")"; done
@@ -72,7 +79,7 @@ if has "${FAKE_HANG:-}"; then
     # The child of a test: a CLI child that the test process starts and does not wait for.
     sleep 60 & echo $! >> "$FAKE_DIR/hang-child.pid"; wait $!
 fi
-has "${FAKE_SLOW:-}" && sleep 1
+has "${FAKE_SLOW:-}" && sleep "${FAKE_SLOW_S:-1}"
 has "${FAKE_CRASH:-}" && { echo "◇ Test crash() started."; exit 132; }
 has "${FAKE_JOURNAL:-}" && : > "${DIRIGIBLE_LOG_FOLDER:-/nonexistent}/2026-10-16-192000-app-1.tsv"
 has "${FAKE_FAVORITES:-}" && { mkdir -p "$(dirname "$DIRIGIBLE_FAVORITES")" && : > "$DIRIGIBLE_FAVORITES"; }
@@ -80,12 +87,12 @@ n=0 code=0
 while IFS= read -r id; do
     name="${id##*[./]}"
     [[ "$name" == "${FAKE_SHORT:-none}()" ]] && continue
-    n=$((n + 1))
+    n=$((n + 1)) after="${ends[n - 1]:-${ends[${#ends[@]} - 1]}}"
     if [[ "$name" == "${FAKE_FAIL:-none}()" ]]; then
-        echo "✘ Test $name failed after 0.1 seconds with 1 issue."
+        echo "✘ Test $name failed after $after seconds with 1 issue."
         code=1
     else
-        echo "✔ Test $name passed after 0.1 seconds."
+        echo "✔ Test $name passed after $after seconds."
     fi
 done <<<"$ids"
 has "${FAKE_NOREPORT:-}" && exit 0
@@ -430,6 +437,90 @@ sleep 0.5
 pgrep -f "$root/scripts/test-helper.sh" > /dev/null && fail "term: a runner is alive"
 grep -q '◇ Test hang() started.' "$tmp/out" || fail "term: no tail of the unfinished shard: $(cat "$tmp/out")"
 [[ -f "$root/.build/test-shards/shard-cli.log" ]] || fail "term: no shard logs"
+
+# The batches: four suites of 100 s and a batch limit of 150 s give one big shard four processes, one
+# after the other, in one log and one section. The list has no CLI test, so no other shard runs.
+printf 'DirigibleTests.W%sTests/w%s()\n' 1 1 2 2 3 3 4 4 > "$tmp/list.txt"
+printf 'DirigibleTests.W%sTests\t100\n' 1 2 3 4 > "$root/scripts/test-shards.weights"
+# batches <count>: the last run had this count of processes, no two at the same time.
+batches() {
+    [[ "$(paste -sd' ' "$tmp/spans.log")" == "$(for ((i = 0; i < $1; i++)); do echo begin end; done | paste -sd' ' -)" ]]
+}
+: > "$tmp/spans.log"
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=150 FAKE_SLOW=Tests
+[[ $code -eq 0 ]] || fail "batches: exit $code: $(tail -5 "$tmp/out")"
+batches 4 || fail "batches: not four processes in a row: $(paste -sd' ' "$tmp/spans.log")"
+for t in 1 2 3 4; do [[ "$(ran "w$t\(\)")" -eq 1 ]] || fail "batches: w$t did not run once: $(cat "$tmp/out")"; done
+[[ "$(grep -c '^test-shards: shard 1 (' "$tmp/out")" -eq 1 && "$(ls "$root/.build/test-shards"/shard-*.log | wc -l)" -eq 1 ]] ||
+    fail "batches: not one section and one log: $(grep '^test-shards' "$tmp/out")"
+[[ "$(tail -n 1 "$tmp/out")" =~ ^test-shards:\ 4\ of\ 4\ tests\ in\ [0-9]+\ s$ ]] || fail "batches: the count line: $(tail -n 1 "$tmp/out")"
+grep -qxF 'test-shards: shard 1 batch 4 of 4: first end 0.1 s, highest of the first 10 ends 0.1 s, 1 tests' "$tmp/out" ||
+    fail "batches: no line of the last batch: $(grep '^test-shards' "$tmp/out")"
+# A limit that holds all four gives one process.
+: > "$tmp/spans.log"
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=400
+[[ $code -eq 0 ]] && batches 1 || fail "batches, limit 400: exit $code, not one process: $(paste -sd' ' "$tmp/spans.log")"
+# A suite over the limit is alone in its batch.
+printf 'DirigibleTests.W1Tests\t500\nDirigibleTests.W2Tests\t10\nDirigibleTests.W3Tests\t10\nDirigibleTests.W4Tests\t10\n' > "$root/scripts/test-shards.weights"
+: > "$tmp/spans.log"
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=150
+[[ $code -eq 0 ]] && grep -qF -- '--filter ^(DirigibleTests\.W1Tests)(/|$)' "$tmp/args.log" ||
+    fail "batches, a heavy suite: exit $code, W1Tests is not alone: $(grep '^runner' "$tmp/args.log")"
+printf 'DirigibleTests.W%sTests\t100\n' 1 2 3 4 > "$root/scripts/test-shards.weights"
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=0
+[[ $code -eq 2 && ! -s "$tmp/args.log" ]] && grep -qF TEST_BATCH_LIMIT "$tmp/out" || fail "batches, limit 0: exit $code: $(cat "$tmp/out")"
+
+# A lost test stays lost when each other batch is green, before it or after it, and the later batches run.
+for c in FAKE_CRASH=w1 FAKE_NOREPORT=w1 FAKE_SHORT=w1 FAKE_NOREPORT=w2; do
+    run TEST_SHARDS=2 TEST_BATCH_LIMIT=150 "$c"
+    [[ $code -eq 1 && "$(ran 'w4\(\)')" -eq 1 ]] || fail "batches, $c: exit $code: $(tail -5 "$tmp/out")"
+    grep -qE '^test-shards: shard 1: the test process ended before its report \(.*, batch '"${c#*=w}"' of 4\)$' "$tmp/out" ||
+        fail "batches, $c: no report-end line: $(grep '^test-shards' "$tmp/out")"
+done
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=150 FAKE_JOURNAL=w1
+[[ $code -eq 1 ]] && grep -q '^test-shards: a test wrote a journal' "$tmp/out" || fail "batches, journal: exit $code: $(tail -3 "$tmp/out")"
+
+# The end bound of 750 s: the highest of the first 10 ends counts, because one early end can hide a
+# late burst, and the ends of a burst come in any order.
+printf 'DirigibleTests.W1Tests/t%s()\n' 1 2 3 4 5 6 7 8 9 10 11 12 > "$tmp/list.txt"
+for c in '0 750' '1 751' '1 0.3 920' '1 920 0.3' '0 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 0.3 920'; do
+    run TEST_SHARDS=2 FAKE_ENDS="${c#* }"
+    [[ $code -eq ${c%% *} && "$(grep -c 'over the end bound of 750 s' "$tmp/out")" -eq ${c%% *} ]] ||
+        fail "end bound, ends [${c#* }]: exit $code, want ${c%% *}: $(grep '^test-shards' "$tmp/out")"
+done
+printf 'DirigibleTests.W%sTests/w%s()\n' 1 1 2 2 3 3 4 4 > "$tmp/list.txt"
+
+# The limit L is a limit of the shard: two batches of 4 s pass 6 s together, and neither does alone.
+# On a slow machine, the first batch can reach the limit.
+: > "$tmp/spans.log"
+script="$short" run TEST_SHARDS=2 TEST_BATCH_LIMIT=150 FAKE_SLOW='w[12]' FAKE_SLOW_S=4 TEST_SHARD_LIMIT=6
+[[ $code -eq 1 && "$(grep -c begin "$tmp/spans.log")" -le 2 ]] || fail "batches, limit: exit $code, or a batch started after the limit: $(paste -sd' ' "$tmp/spans.log")"
+grep -qE '^test-shards: shard 1: the test process ended before its report \(over its limit of 6 s, batch [12] of 4\)$' "$tmp/out" ||
+    fail "batches, limit: no limit line: $(grep '^test-shards' "$tmp/out")"
+grep -qE '^test-shards: shard 1: [23] tests of the later batches did not start$' "$tmp/out" || fail "batches, limit: no line for the later batches"
+grep -qE '^test-shards: [01] of 4 tests in' "$tmp/out" || fail "batches, limit: the count line: $(tail -n 1 "$tmp/out")"
+
+# A shard closes when its process ends, not when the other shards end: a later process can reuse the
+# pid, and the exit status is then lost. The CLI shard has a failed test and ends before batch 4 starts.
+echo 'DirigibleCLITests.DTests/d1()' >> "$tmp/list.txt"
+run TEST_SHARDS=2 TEST_BATCH_LIMIT=150 FAKE_SLOW=W FAKE_FAIL=d1
+[[ $code -eq 1 ]] && grep -q '^✘ Test d1() failed after' "$tmp/out" || fail "early close: exit $code for a failed CLI test"
+awk '/ shard cli end$/ { cli = NR } / shard 1 batch 4 start$/ { last = NR } END { exit !(cli && last && cli < last) }' "$steps" ||
+    fail "early close: the CLI shard did not close before batch 4: $(cut -d' ' -f2- "$steps" | paste -sd, -)"
+sed -i '' '$d' "$tmp/list.txt"
+
+# A TERM in the first batch starts no later batch.
+: > "$tmp/hang.pid" && : > "$tmp/spans.log"
+(cd / && exec env PATH="$tmp/bin:$PATH" TEST_SHARDS=2 TEST_BATCH_LIMIT=150 FAKE_HANG=w1 DIRIGIBLE_FULL_SUITE=1 DIRIGIBLE_LOCKED_SCRIPT="$root/scripts/test-shards.sh" \
+    "$root/scripts/test-shards.sh") > "$tmp/out" 2>&1 &
+pid=$!
+for _ in $(seq 600); do [[ -s "$tmp/hang.pid" ]] && break; sleep 0.1; done
+kill -TERM "$pid"
+wait "$pid"
+code=$?
+sleep 1.5
+[[ $code -eq 143 && "$(grep -c begin "$tmp/spans.log")" -eq 1 ]] || fail "batches, term: exit $code: $(paste -sd' ' "$tmp/spans.log")"
+! kill -0 "$(cat "$tmp/hang.pid")" 2>/dev/null || fail "batches, term: the test process is alive"
 
 [[ $failures -eq 0 ]] || { echo "test-shards.test.sh: $failures failures"; exit 1; }
 echo "test-shards.test.sh: all passed"

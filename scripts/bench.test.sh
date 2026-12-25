@@ -22,6 +22,8 @@ mkdir -p "$SWEEP_USER_TEMP" "$SWEEP_SHORT_TEMP"
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 # The fixture copy is cold (the fake swift builds no test bundle): the lead form lets bench.sh build it.
 export WITH_LOCK_MAX_WAIT=0
+# On a loaded machine, the short holds of this test add up to two building trees of the cap.
+export WITH_LOCK_NO_CAP=1
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 root="$tmp/root" cache="$tmp/root/.build/bench/.build"

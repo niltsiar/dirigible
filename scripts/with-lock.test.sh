@@ -2043,6 +2043,29 @@ started="" seconds=0 command="" htree="" word=""
 IFS=$'\t' read -r started seconds command htree word < "$holds"
 [[ "$word" == limit && "$command" == "$fake/stubborn" && "$seconds" -ge 2 ]] || fail "hold limit: the hold line is [$started] [$seconds] [$command] [$htree] [$word]"
 inner=""
+# A child that ignores TERM outlives the group leader. The lock stays until the KILL ends that child.
+# The fake clock passes the limit only after the child runs: from then on, each read adds 2000 s.
+reset_builders
+rm -f "$tmp/inner"
+printf '#!/bin/bash\n(trap "" TERM; exec "%s") &\nwait\n' "$fake/stubborn" > "$fake/survivor"
+mkdir "$tmp/jumpbin"
+cat > "$tmp/jumpbin/date" << EOF
+#!/bin/bash
+[[ "\$1" == +%s && -s "$tmp/inner" ]] || exec /bin/date "\$@"
+echo >> "$tmp/jumps"
+echo \$((\$(/bin/date +%s) + 2000 * \$(wc -l < "$tmp/jumps")))
+EOF
+chmod +x "$fake/survivor" "$tmp/jumpbin/date"
+PATH="$tmp/jumpbin:$PATH" WITH_LOCK_MAX_HOLD=1000 WITH_LOCK_HOLD_GRACE=1 "$repo/scripts/with-lock.sh" "$fake/survivor" > "$tmp/wait.out" 2>&1
+code=$?
+[[ $code -eq 124 && ! -e "$lock" ]] || fail "hold limit, a child that ignores TERM: exit $code (want 124, no lock): $(cat "$tmp/wait.out")"
+inner="$(cat "$tmp/inner" 2>/dev/null)"
+if [[ -z "$inner" ]] || ! until_true 10 dead "$inner"; then
+  fail "hold limit: a child that ignores TERM (pid [$inner]) did not start, or runs after the lock went"
+  # The child has no parent left, so the kill function of this file refuses it.
+  builtin kill -KILL "$inner" 2>/dev/null
+fi
+inner=""
 # A command that ends in time keeps its status and its four-column hold line; 0 turns the limit off.
 reset_builders
 WITH_LOCK_MAX_HOLD=5 "$repo/scripts/with-lock.sh" bash -c 'exit 3' > /dev/null 2>&1

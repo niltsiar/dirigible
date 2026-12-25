@@ -25,7 +25,7 @@ set -uo pipefail
 export WITH_LOCK_MAX_WAIT=0 DIRIGIBLE_FULL_SUITE=1
 
 # The summary line: tag, run, exit code, wall seconds, the load average at the start, the start
-# of the monitor after the start of `make test`, the durations of the two longest timed tests,
+# of the monitor after the start of `make test`, the duration of settleEndsATakeWhileAPassWaits,
 # the worst WAIT of each helper, the highest CLI-CHILDREN peak, the FLAKE-MONITOR numbers, and
 # each failed test.
 summary() {
@@ -38,7 +38,7 @@ summary() {
     # A test that records a known issue prints ✘ too, but it passes.
     failed=$(grep '✘ Test' "$log" | grep -v 'known issue' | grep -oE '✘ Test [A-Za-z0-9_]+\(' | sed -E 's/.*Test ([A-Za-z0-9_]+).*/\1/' | sort -u | paste -sd' ' -)
     echo "$1 $2 exit=$3 wall=${4}s load=$5 monitor-start=+${start}s" \
-        "banner=$(duration theWindowSubtitleFollowsTheTracks)s settle=$(duration settleEndsATakeWhileAPassWaits)s" \
+        "settle=$(duration settleEndsATakeWhileAPassWaits)s" \
         "waits=[$waits] children=$children monitor=[$(sed -E 's/^FLAKE-MONITOR //; s/, start [0-9]+//' <<< "$monitor")] failed=[$failed]"
 }
 

@@ -30,7 +30,6 @@ struct PaneDragTests {
 
     @Test mutating func aDragIsLiveAndSavesAtTheUp() {
         #expect(drag.handle(.down(x: 338, clicks: 1), width: w340) == PaneDragStep(width: w340, save: false))
-        #expect(drag.grab == -2, "grab")
         #expect(
             drag.handle(.drag(x: 400), width: w340) == PaneDragStep(width: HeaderWidth(402), save: false),
             "live width")

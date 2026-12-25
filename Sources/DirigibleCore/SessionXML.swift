@@ -42,7 +42,7 @@ func packageXML(_ data: Data) -> XMLDocument? {
     return document
 }
 
-/// The deepest element nesting of a package XML file, the root counted as 1. The writer nests 6 deep.
+/// The deepest element nesting of a package XML file, the root counted as 1. The writer nests 8 deep.
 private let packageXMLDepthLimit = 64
 
 /// False on an element depth over `packageXMLDepthLimit`, or on any other stop of the parser, for example
@@ -224,26 +224,21 @@ extension Session {
     /// space between numbers, each gain in `text(_:)`.
     fileprivate func rideLists() -> (lists: [ClipID: Int], byValue: [GainEnvelope: Int], element: XMLElement) {
         var distinct: [GainEnvelope] = []
+        /// The number of `ride`, after an append when `distinct` does not hold it. The search starts at the
+        /// end, where the list of a neighbor clip is.
+        func number(of ride: GainEnvelope) -> Int {
+            if let index = distinct.lastIndex(of: ride) { return index + 1 }
+            distinct.append(ride)
+            return distinct.count
+        }
         var lists: [ClipID: Int] = [:]
         for track in tracks {
-            for clip in track.clips where !clip.ride.isEmpty {
-                if let index = distinct.lastIndex(of: clip.ride) {
-                    lists[clip.id] = index + 1
-                } else {
-                    distinct.append(clip.ride)
-                    lists[clip.id] = distinct.count
-                }
-            }
+            for clip in track.clips where !clip.ride.isEmpty { lists[clip.id] = number(of: clip.ride) }
         }
         var byValue: [GainEnvelope: Int] = [:]
         for lane in bins.lazy.flatMap(\.items).flatMap(\.lanes) {
             for clip in lane.clips where !clip.ride.isEmpty && byValue[clip.ride] == nil {
-                if let index = distinct.firstIndex(of: clip.ride) {
-                    byValue[clip.ride] = index + 1
-                } else {
-                    distinct.append(clip.ride)
-                    byValue[clip.ride] = distinct.count
-                }
+                byValue[clip.ride] = number(of: clip.ride)
             }
         }
         let node = element("rides")

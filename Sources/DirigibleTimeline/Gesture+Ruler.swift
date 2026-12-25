@@ -5,24 +5,6 @@ import Foundation
 /// one undo entry, a triangle drag moves the in or the out point, and the time area seeks at the
 /// down and makes a range with a drag.
 extension TimelineGesture {
-    /// What a ruler mouse-down does.
-    enum RulerDown {
-        case none
-        case seek(Frames)
-        case press(Target)
-    }
-
-    /// A triangle, then a flag, then the time area (a seek at the down, as before the mouse-edits
-    /// run). Left of the lanes: nothing.
-    func rulerTarget(_ x: Double, _ y: Double, _ context: GestureContext) -> RulerDown {
-        switch context.rulerHit(x, y) {
-        case .none: .none
-        case .time(let frame): .seek(frame)
-        case .triangle(let point): .press(.point(point))
-        case .flag(let id): context.session.markers[id].map { .press(.flag($0)) } ?? .none
-        }
-    }
-
     /// A flag drag event: the marker at its position at the down plus the movement, snapped to a
     /// target, from 0 to `Frames.limit`. A take ends the drag.
     mutating func markerDrag(
@@ -37,8 +19,7 @@ extension TimelineGesture {
             snap, press.delta(to: x, context.geometry), [original.position], context)
         moved.position = min(max(.zero, original.position + delta), .limit)
         var preview = press.base
-        // The clamp keeps the position in range, and the name is the saved one, so no input reaches
-        // a throw. A throw keeps the last preview (decision 0020).
+        // The clamp keeps the position in range, and the name is the saved one, so no input reaches a throw.
         guard (try? preview.setMarker(moved)) != nil else { return [] }
         state = .markerDrag(press, original, snap, preview: preview, guide: Snap.guide(target, on: [moved.position]))
         return []

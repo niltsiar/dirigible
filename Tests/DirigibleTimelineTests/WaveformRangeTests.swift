@@ -33,9 +33,8 @@ struct WaveformRangeTests {
         let session = try session(gain: -6)
         let clip = session.tracks[0].clips[0]
 
-        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 0) - y) < 1e-9, "\(range.dB) dB")
-        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 1) - 100 - y) < 1e-9, "lane 1")
-        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 0, atX: 150) - y) < 1e-9, "at x")
+        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 0, atX: 150) - y) < 1e-9, "\(range.dB) dB")
+        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 1, atX: 150) - 100 - y) < 1e-9, "lane 1")
         #expect(abs(range.fraction(dB: -6) - (1 - y / 100)) < 1e-9)
         if case .gain = geometry.hit(150, y, in: session) {} else { Issue.record("a press on the line must hit it") }
     }

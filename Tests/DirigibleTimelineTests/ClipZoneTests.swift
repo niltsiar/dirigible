@@ -25,7 +25,7 @@ struct ClipZoneTests {
         func y(_ clip: Double, track: Double = 0) -> Double {
             var a = Fixture.a
             a.gain = Gain(dB: clip)!
-            return geometry.gainLineY(a, trackGain: Gain(dB: track)!, lane: 0)
+            return geometry.gainLineY(a, trackGain: Gain(dB: track)!, lane: 0, atX: 150)
         }
 
         #expect(abs(y(0)) < 1e-9)
@@ -36,7 +36,7 @@ struct ClipZoneTests {
         #expect(abs(y(-70) - 60) < 1e-9)
         var c = Fixture.c
         c.gain = Gain(dB: -6)!
-        #expect(abs(geometry.gainLineY(c, trackGain: .zero, lane: 1) - 66) < 1e-9, "lane 1")
+        #expect(abs(geometry.gainLineY(c, trackGain: .zero, lane: 1, atX: 150) - 66) < 1e-9, "lane 1")
         #expect(WaveformRange.standard.fraction(dB: -6) == 0.9)
     }
 
@@ -45,7 +45,7 @@ struct ClipZoneTests {
         for dB in [-70, -60, -45.5, -20, -6, -0.1, 0, 4] {
             var a = Fixture.a
             a.gain = Gain(dB: dB)!
-            let y = geometry.gainLineY(a, trackGain: .zero, lane: 0)
+            let y = geometry.gainLineY(a, trackGain: .zero, lane: 0, atX: 150)
             #expect(abs(y - 60 * (1 - WaveformRange.standard.fraction(dB: dB))) < 1e-9, "\(dB) dB")
         }
     }

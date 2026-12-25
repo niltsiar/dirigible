@@ -165,7 +165,7 @@ public struct UnusedFiles: Hashable, Sendable {
     {
         let live = unused(in: session)
         guard let pruned = try live.removingEntries(from: session) else {
-            return PruneReport(moved: [], failed: [], dropped: [])
+            return PruneReport(moved: [], failed: [])
         }
         let package: URL
         do throws(SessionFileError) {
@@ -183,7 +183,7 @@ public struct UnusedFiles: Hashable, Sendable {
     ) throws(UnusedFilesError) -> PruneReport {
         let live = unused(in: session)
         guard let pruned = try live.removingEntries(from: session) else {
-            return PruneReport(moved: [], failed: [], dropped: [])
+            return PruneReport(moved: [], failed: [])
         }
         let package: URL
         do throws(SessionFileError) {
@@ -256,16 +256,12 @@ public struct UnusedFiles: Hashable, Sendable {
     private func moved(under package: URL, trash: (URL) throws -> URL) -> PruneReport {
         var moved: [PruneReport.Moved] = []
         var failed: [PruneReport.Failed] = []
-        var dropped: [FileID] = []
         var movedPool: Set<FileID> = []
         /// False when the item is still at its path.
         @discardableResult func move(_ item: Item) -> Bool {
             let url = package.appending(path: item.name)
             let now = FileIdentity(lstat: url.path)
-            guard now != nil || errno != ENOENT else {
-                if case .pool(let id) = item.kind { dropped.append(id) }
-                return true
-            }
+            guard now != nil || errno != ENOENT else { return true }
             // With another lstat errno, the move runs, and its error gives the true cause.
             if let now, now != item.identity {
                 failed.append(PruneReport.Failed(item: item, fault: .replaced))
@@ -291,7 +287,7 @@ public struct UnusedFiles: Hashable, Sendable {
             else { continue }
             if !move(item) { stuck.insert(capture) }
         }
-        return PruneReport(moved: moved, failed: failed, dropped: dropped)
+        return PruneReport(moved: moved, failed: failed)
     }
 
     /// The items that are in both scans, with the kept files, damaged backups, and not-files of `other`. The

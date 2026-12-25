@@ -35,7 +35,7 @@ struct MarksCrossfadeTests {
         let session = try Self.session()
         let marks = marks(95_000..<97_500)
 
-        #expect(marks.crossfades(in: session) == ["A": 2_000])
+        #expect(byClipID(marks.crossfadeJoins(in: session), session) { ($0.index, $0.length) } == ["A": 2_000])
         let result = try marks.faded(session)
         #expect(crossfades("A", result) == Crossfades(start: 0, end: 2_000))
         #expect(crossfades("B", result) == Crossfades(start: 2_000, end: 0))
@@ -58,36 +58,11 @@ struct MarksCrossfadeTests {
         #expect(fades("A", short) == Fades(fadeIn: 420, fadeOut: 0))
     }
 
-    /// The lane-indexed edits of Command-F give the same session as the edits by clip ID, for
-    /// ranges across, inside, and around the joins and the gap of two tracks. Both paths use the
-    /// same lane results, so the test covers only the map from a clip ID to its lane index.
-    @Test func theLaneEditsMatchTheEditsByID() throws {
-        var session = try Self.session(a: 900, aFades: Fades(fadeIn: 300, fadeOut: 300)!)
-        try session.place(Clip(id: "D", file: "fb", start: 144_000, offset: 100_000, length: 24_000), on: "t1")
-        try session.place(Clip(id: "E", file: "fa", start: 200_000, offset: 0, length: 48_000), on: "t1")
-        try session.place(Clip(id: "F", file: "fb", start: 96_000, offset: 0, length: 48_000), on: "t2")
-        var changed = 0
-        for range in [0..<300_000, 95_000..<97_500, 50_000..<150_000, 143_000..<210_000] as [Range<Frames>] {
-            for tracks in [["t1"], ["t1", "t2"]] as [Set<TrackID>] {
-                let marks = marks(range, tracks: tracks)
-                var byID = session
-                if let lengths = marks.crossfades(in: session) { try byID.setCrossfades(lengths) }
-                if let fades = marks.fades(in: byID) { try byID.setFades(fades) }
-                var byLane = session
-                if let joins = marks.crossfadeJoins(in: session) { try byLane.setCrossfades(lanes: joins) }
-                if let fades = marks.fadeEdits(in: byLane) { try byLane.setFades(lanes: fades) }
-                #expect(byLane == byID, "\(range) \(tracks)")
-                if byID != session { changed += 1 }
-            }
-        }
-        #expect(changed == 8, "each case changes the session")
-    }
-
     /// C3: a range that ends or starts at J makes no crossfade, and the join edge gets no fade.
     @Test func aRangeThatTouchesTheJoinMakesNoCrossfade() throws {
         let session = try Self.session()
         for range in [90_000..<96_000, 96_000..<100_000] as [Range<Frames>] {
-            #expect(marks(range).crossfades(in: session) == nil, "\(range)")
+            #expect(marks(range).crossfadeJoins(in: session) == nil, "\(range)")
             #expect(try marks(range).faded(session) == nil, "\(range)")
         }
     }
@@ -164,8 +139,21 @@ struct MarksCrossfadeTests {
         try session.trim("B", to: 96_000..<96_600)
         try session.place(Clip(id: "D", file: "fa", start: 96_600, offset: 50_000, length: 40_000), on: "t1")
 
-        #expect(marks(50_000..<130_000).crossfades(in: session) == ["A": 1_200])
-        let result = try marks(50_000..<130_000).faded(session)
+        let marks = marks(50_000..<130_000)
+        #expect(byClipID(marks.crossfadeJoins(in: session), session) { ($0.index, $0.length) } == ["A": 1_200])
+        let result = try marks.faded(session)
         #expect(crossfades("B", result) == Crossfades(start: 1_200, end: 0))
+    }
+}
+
+/// The lane edits of Command-F by clip ID. `read` gives the index in the lane and the value of one edit.
+func byClipID<Edit, Value>(
+    _ edits: [Int: [Edit]]?, _ session: Session, _ read: (Edit) -> (index: Int, value: Value)
+) -> [ClipID: Value]? {
+    edits.map { edits in
+        Dictionary(
+            uniqueKeysWithValues: edits.flatMap { track, list in
+                list.map(read).map { (session.tracks[track].clips[$0.index].id, $0.value) }
+            })
     }
 }

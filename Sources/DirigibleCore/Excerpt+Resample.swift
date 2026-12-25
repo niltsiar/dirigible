@@ -65,11 +65,9 @@ extension Excerpt {
                 clips[index + 1].crossfades = Crossfades(valid: length, end: .zero)
             }
             for index in clips.indices {
-                let clip = clips[index]
-                let room = clip.length - clip.crossfades.start.half - clip.crossfades.end.half
-                clips[index].fades = Fades(
-                    fadeIn: scale(source[index].fades.fadeIn), fadeOut: scale(source[index].fades.fadeOut))!
-                    .fitted(to: max(.zero, room), keeping: .start)
+                let fades = source[index].fades
+                clips[index].fades = clips[index].fitting(
+                    Fades(fadeIn: scale(fades.fadeIn), fadeOut: scale(fades.fadeOut))!, keeping: .start)
             }
             scaled.lanes[lane].clips = clips
         }

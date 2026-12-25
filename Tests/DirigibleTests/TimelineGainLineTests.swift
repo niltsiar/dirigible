@@ -1,11 +1,11 @@
 import AppKit
 import DirigibleCore
-import DirigibleTimeline
 import Foundation
 import Testing
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
+@testable import DirigibleTimeline
 
 /// Criteria L4 to L7 of run 11b-1 in a real session window, as `TimelineMouseTests` sends the
 /// events. c1 is trimmed to 102,400 ..< 153,600: x 200 to 300 pt on lane 0 at 512 frames per point
@@ -252,7 +252,7 @@ import Testing
         let geometry = try #require(
             LaneGeometry(scale: TimelineScale(framesPerPoint: 512), laneHeight: 100, range: .standard))
         let clip = try #require(view.lanes.inputs?.session.clip("c1")?.clip)
-        #expect(geometry.gainLineY(clip, trackGain: .zero, lane: 0) == 0, "the line stays on the lane top")
+        #expect(geometry.gainLineY(clip, trackGain: .zero, lane: 0, atX: 250) == 0, "the line stays on the lane top")
         try send(.leftMouseUp, view, 250, 3 + 4 / 0.6)
         window.close()
         await model.close()

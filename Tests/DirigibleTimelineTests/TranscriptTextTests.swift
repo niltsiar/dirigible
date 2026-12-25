@@ -70,7 +70,6 @@ struct TranscriptTextTests {
 
         #expect(text.string == "Host · 0:00:00\nHello there\nGuest · 0:00:04\nHi Tom\nHost · 0:00:08\nBye\n")
         #expect(text.headers.map(\.range) == [0..<14, 27..<42, 50..<64])
-        #expect(text.headers.map(\.track) == ["host", "guest", "host"])
         #expect(text.backchannels.isEmpty)
         #expect(text.units.map(\.text) == [15..<20, 21..<26, 43..<45, 46..<49, 65..<68])
         #expect(
@@ -144,7 +143,7 @@ struct TranscriptTextTests {
 
         #expect(text.string == "Host · 0:00:00\nso right\nGuest: Mm-hm.\n")
         #expect(text.headers.map(\.range) == [0..<14])
-        #expect(text.backchannels == [TranscriptText.Backchannel(line: 24..<37, name: 24..<29, track: "guest")])
+        #expect(text.backchannels.map(\.name) == [24..<29])
         #expect(text.units.map(\.text) == [15..<17, 18..<23, 31..<37])
         #expect(text.units.map(\.track) == ["host", "host", "guest"])
     }
@@ -162,7 +161,9 @@ struct TranscriptTextTests {
 
         #expect(text.headers.count == paragraphs)
         #expect(text.backchannels.count == lines)
-        if paragraphs == 3 { #expect(text.headers.map(\.track) == ["host", "guest", "host"]) }
+        if paragraphs == 3 {
+            #expect(text.string == "Host · 0:00:00\na\nGuest · 0:00:00\nMm\nHost · 0:00:01\nb\n")
+        }
     }
 
     /// P3. The line names its track, and the name range holds only the name (UTF-16 units).
@@ -178,7 +179,6 @@ struct TranscriptTextTests {
         let line = try #require(text.backchannels.first)
         #expect(line.name == 24..<30)
         #expect(Self.slice(text, line.name) == "Ana 🎙")
-        #expect(line.line == 24..<34)
         #expect(text.units.last?.text == 32..<34)
     }
 
@@ -193,11 +193,7 @@ struct TranscriptTextTests {
         let text = TranscriptText(session: session)
 
         #expect(text.string == "Host · 0:00:00\nso right\nGuest: Mm\nThird: Yes\n")
-        #expect(
-            text.backchannels == [
-                TranscriptText.Backchannel(line: 24..<33, name: 24..<29, track: "guest"),
-                TranscriptText.Backchannel(line: 34..<44, name: 34..<39, track: "third"),
-            ])
+        #expect(text.backchannels.map(\.name) == [24..<29, 34..<39])
     }
 
     /// P3. When one run between two units is 1 s or more, the track rule applies to all the runs.

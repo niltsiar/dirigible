@@ -129,7 +129,10 @@ struct MatchSection: View {
             scale: .matchAmount, value: match.amount.percent, used: true, plays: !match.isBypassed, moveTurnsOn: false,
             label: L10n.trackMatchAmount.text, text: { VoiceMatch.Amount.text($0) },
             edits: EffectSliderEdits(
-                preview: { model.previewMatchAmount($0, track: track.id) },
+                preview: { percent in
+                    model.endDetailsEdit(track.id)
+                    model.previewMatchAmount(percent, track: track.id)
+                },
                 commit: { percent in
                     model.endDetailsEdit(track.id)
                     guard model.commitMatchAmount(percent, track: track.id) else { return nil }

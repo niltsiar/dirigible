@@ -201,6 +201,26 @@ extension EffectSliderTests {
         await model.close()
     }
 
+    /// The first step of a drag ends a typed Details value, so the drag plays it.
+    @Test func aDragOfEachValuePlaysATypedValue() async throws {
+        let (model, studio) = try await popover.model()
+        for (value, hertz) in zip(EffectValue.allCases, stride(from: 100, to: 170, by: 10)) {
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
+            }
+            let (window, views) = try await sliders(LiveSection(model: model, value: value))
+            let slider = try #require(views.dropFirst(value.place).first, "\(value) has a slider")
+            model.detailsDrafts["t1"] = [.highPass: .highPass(hertz: hertz)]
+            slider.beginDrag()
+            slider.follow(Double(value.numbers.steps[0]))
+            let played = try #require(studio.previewedSession().track("t1"))
+            #expect(played.eq.highPass?.hertz == hertz, "\(value): the typed value plays")
+            slider.endDrag()
+            window.close()
+        }
+        await model.close()
+    }
+
     /// C3: Right gives +0.5 dB and Shift-Right +3 dB, one edit each, on the band of the slider only.
     @Test func anArrowOnAGainIsOneEdit() async throws {
         let (model, studio) = try await popover.model()

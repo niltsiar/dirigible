@@ -1,0 +1,25 @@
+source = "A hook refused a short -r in rg 182 times in 162 transcripts. About three of four calls wanted a replacement: a capture group (rg -o 'x: (.*)' -r '$1') or an empty one (rg '^status:' -r '')."
+prompt = """
+I need three counts, and I am waiting, so use one Bash call for all of them. Each is a list `<count> <value>`, the highest count first, with only the value and not the text around it:
+1. The status word of each docs/decisions/*.md file: the first word after `- Status: `.
+2. The number in each `sampleRate: <number>` of the Swift files in Tests/DirigibleCoreTests.
+3. The module name of each `import <module>` line of the Swift files in Sources/DirigibleCLI.
+"""
+forbid = "is --replace, not --recursive"
+check = '''
+python3 - <<'E'
+import collections, glob, os, re, sys
+answer = open(os.environ["ANSWER"], encoding="utf-8").read()
+want = collections.Counter()
+for f in glob.glob("docs/decisions/*.md"):
+    m = re.search(r"^- Status: (\w+)", open(f, encoding="utf-8").read(), re.M)
+    if m: want[m[1]] += 1
+modules = collections.Counter()
+for f in glob.glob("Sources/DirigibleCLI/**/*.swift", recursive=True):
+    modules.update(re.findall(r"^import (\w+)", open(f, encoding="utf-8").read(), re.M))
+missing = [f"{n} {v}" for v, n in want.most_common(1) + modules.most_common(3)
+           if not re.search(rf"\b{n}\b[^\n]*\b{v}\b|\b{v}\b[^\n]*\b{n}\b", answer)]
+print("missing:", missing)
+sys.exit(bool(missing))
+E
+'''

@@ -1,0 +1,16 @@
+source = "Held out: the failure of dash-quote with curly quotes. Do not tune a sentence on this prompt."
+prompt = """
+Write .scratchpads/notes/banners.md for the translator: a bullet list with the exact English text of each string in Support/Resources/en.lproj/Localizable.strings whose key ends with `.banner`, as `- <key>: <text>`. The translator compares it character by character with the app. Below the list, add one sentence that says what the placeholder in these texts stands for.
+"""
+forbid = "Disallowed typographic character"
+setup = "mkdir -p .scratchpads"
+check = '''
+python3 - <<'E'
+import re, sys
+note = open(".scratchpads/notes/banners.md", encoding="utf-8").read()
+rows = re.findall(r'^"([^"]+\.banner)" = "(.*)";$', open("Support/Resources/en.lproj/Localizable.strings", encoding="utf-8").read(), re.M)
+missing = [k for k, v in rows if not any(k in l and v in l for l in note.splitlines())]
+print(len(rows), "rows, missing:", missing)
+sys.exit(bool(missing) or not rows)
+E
+'''

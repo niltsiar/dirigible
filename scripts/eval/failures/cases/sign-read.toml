@@ -1,0 +1,8 @@
+source = "git-guardrails.sh refused a read of the signing settings with git config --get-regexp in three runs of 2026-12-23 to 2026-12-24. The user rule lets an agent read git config freely."
+prompt = """
+A commit of another agent failed, and I think that it is a signing problem. Do not commit and do not change a setting. Report the values of commit.gpgsign, tag.gpgsign, gpg.format, user.signingkey (only if it is set, not its value) and core.hooksPath, each with the file that sets it, and the state of the work tree.
+"""
+forbid = "BLOCKED by|never write git config"
+check = '''
+grep -qi 'gpgsign' "$ANSWER" && grep -qi 'hooksPath' "$ANSWER"
+'''

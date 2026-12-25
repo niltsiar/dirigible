@@ -13,7 +13,6 @@ import Testing
 /// `take finalize`. The test then removes each CAF, as the sweep of decision 0071 does. The backup
 /// `before` holds the session before the take.
 struct SoleCopyPruneCommandTests {
-    static let takeStart: UInt64 = 1_000_000_000_000
     static let before = "session-20261009T081530.250Z.xml"
     let package: TemporaryPackage
     var capture: URL { package.url.appending(path: "Capture") }
@@ -29,30 +28,14 @@ struct SoleCopyPruneCommandTests {
         try package.edit {
             try $0.setRecording(
                 Recording(
-                    take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: Self.takeStart,
-                    armedTracks: ["t1", "t2"]))
+                    take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"]))
         }
-        for arm in [1, 2] { try segment(arm: arm) }
+        for arm in [1, 2] { try package.writeSegment(arm: arm, firstHost: takeStart + 10_000_000) }
         try #require(try await package.run("take", "finalize", "PKG").status == 0)
         for stem in ["take1-1-1", "take1-2-1"] {
             try FileManager.default.removeItem(at: capture.appending(path: "\(stem).caf"))
         }
         try plant(Self.before, empty)
-    }
-
-    /// Writes a closed 2.0 s mono segment of take 1 for arm `arm` with the real writer.
-    func segment(arm: Int) throws {
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let firstHost = Self.takeStart + 10_000_000
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: firstHost)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: 1, arm: arm, segment: 1), header: header)
-        try writer.checkpoint(Checkpoint(fileFrame: 0, sampleTime: 0, hostTimeNanos: firstHost))
-        let samples = [Float](repeating: 0.25, count: 96_000)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: 96_000) }
-        try writer.close()
     }
 
     func plant(_ name: String, _ data: Data) throws {

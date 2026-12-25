@@ -26,14 +26,9 @@ import Testing
         let package = try await timelinePackage(in: folder.url, tracks: 2, seconds: 2, audio: true)
         let (model, studio, window, _) = try await openLanes(app, package)
         let hold = Gate()
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         model.run(TimelineCommand.importAudio)
-        await until("the import holds") { entered.value }
+        await until("the import holds") { hold.isHeld }
         return (model, studio, window, hold)
     }
 

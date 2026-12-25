@@ -222,20 +222,20 @@ struct FileUnarchiveCommandTests {
     /// C6 near inputs: an archive of an archived package, and an unarchive of a working package,
     /// change no file.
     @Test func aJobWithNothingToConvertChangesNoFile() async throws {
-        let before = try fixture.snapshot()
+        let before = try snapshot(of: fixture.package)
 
         let archived = try await package.run("file", "archive", "PKG")
 
         #expect(archived.status == 0, "\(archived)")
-        #expect(try fixture.changes(since: before) == [])
+        #expect(try changes(of: fixture.package, since: before) == [])
         let unarchived = try await package.run("file", "unarchive", "PKG")
         #expect(unarchived.status == 0, "\(unarchived)")
-        let working = try fixture.snapshot()
+        let working = try snapshot(of: fixture.package)
 
         let again = try await package.run("file", "unarchive", "PKG")
 
         #expect(again.status == 0 && again.stderr == "", "\(again)")
-        #expect(try fixture.changes(since: working) == [])
+        #expect(try changes(of: fixture.package, since: working) == [])
     }
 
     /// C6 repair: no attribute and every pool file a FLAC; then the attribute and every pool file a WAV.
@@ -328,7 +328,7 @@ struct FileUnarchiveCommandTests {
 }
 
 /// Each regular file of `package` by its relative path, with its bytes and its modification time.
-private func snapshot(of package: TemporaryPackage) throws -> [String: Data] {
+func snapshot(of package: TemporaryPackage) throws -> [String: Data] {
     var files: [String: Data] = [:]
     let enumerator = FileManager.default.enumerator(atPath: package.url.path)
     while let path = enumerator?.nextObject() as? String {
@@ -341,7 +341,8 @@ private func snapshot(of package: TemporaryPackage) throws -> [String: Data] {
     return files
 }
 
-private func changes(of package: TemporaryPackage, since before: [String: Data]) throws -> [String] {
+/// The relative paths that `package` adds, removes, or changes since the snapshot `before`, sorted.
+func changes(of package: TemporaryPackage, since before: [String: Data]) throws -> [String] {
     let now = try snapshot(of: package)
     return Set(before.keys).union(now.keys).filter { before[$0] != now[$0] }.sorted()
 }

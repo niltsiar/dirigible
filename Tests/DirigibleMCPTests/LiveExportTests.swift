@@ -25,19 +25,19 @@ struct LiveExportTests {
     }
 
     /// Opens the studio with its export held at chunk 2, and starts a server for it.
-    func open(_ hold: ChunkHold, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }) async throws -> (
+    func open(_ hold: Gate, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }) async throws -> (
         Studio, AgentServer, SocketFolder
     ) {
         let studio = try await package.open()
-        studio.environment.exportChunk = { hold.step() }
+        studio.environment.exportChunk = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio, sheetCause: sheetCause)
         return (studio, server, folder)
     }
 
     /// The bridge gets progress values that grow, before the reply, and the reply is the CLI text.
     @Test func liveExportReportsProgress() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (sent, socket, arguments) = (Sent(), folder.socket, arguments)
@@ -49,7 +49,7 @@ struct LiveExportTests {
             }
         }
         await until("no progress line before the last chunk") { !sent.progress(token: 1).isEmpty }
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         #expect(outcome == .reply(.result(text: "OK", isError: false)))
@@ -62,8 +62,8 @@ struct LiveExportTests {
     /// A cancel line on stdin closes the bridge, the listener cancels the call task, and the
     /// export ends with no file and no answer.
     @Test func aCancelOfTheCallEndsTheExport() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let stdin = try StdinPipe()
@@ -73,7 +73,7 @@ struct LiveExportTests {
         stdin.put(cancelLine(7))
         // The listener cancels the call task before it counts the closed connection.
         await until("the bridge did not close") { server.connected == 0 }
-        hold.release()
+        hold.open()
         await until("the export did not end") { studio.exportProgress == nil }
         stdin.closeWrite()
         let all = await task.value
@@ -88,10 +88,10 @@ struct LiveExportTests {
     /// E11: `preset` is one job of the window, as `split`: the window has the file in hand and the
     /// preset list, and the reply is the text of the command.
     @Test func aLivePresetSetRunsInTheWindowJob() async throws {
-        let hold = PartHold(folder: package.folder, prefix: ".Ep.mp3")
-        defer { hold.release() }
+        let (hold, parts) = (Gate(), package.folder)
+        defer { hold.open() }
         let studio = try await package.open()
-        studio.environment.exportChunk = { hold.step() }
+        studio.environment.exportChunk = { hold.waitOnce(when: hasItem(in: parts, prefix: ".Ep.mp3")) }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let set = package.folder.appending(path: "Ep").path
@@ -104,7 +104,7 @@ struct LiveExportTests {
         #expect(studio.exportFile?.count == 2 && studio.exportFile?.name == "Ep.mp3")
         #expect(studio.exportPresetRefs == [.builtIn(.master), .builtIn(.podcast)])
         #expect(studio.exportProgress != nil, "the set is the one export job of the window")
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         guard case .reply(.result(let text, let isError)) = outcome else {
@@ -123,8 +123,8 @@ struct LiveExportTests {
         (.take, "A take started in Dirigible, so the export stopped. No file was written."),
     ])
     func aStopInTheAppGivesItsText(stop: ExportStop, text: String) async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments)
@@ -136,7 +136,7 @@ struct LiveExportTests {
         }
         // The stop sets its cause and cancels before the held chunk goes on.
         await until("the stop did not start") { studio.exportStop == stop }
-        hold.release()
+        hold.open()
         await end.value
         let outcome = await call.value
 
@@ -150,15 +150,15 @@ extension LiveExportTests {
     /// Code gate 1 item 3: a stop of the agent server ends the export with its own text, not the
     /// text of a cancel that the agent did not send.
     @Test func aServerStopGivesItsText() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         let (socket, arguments) = (folder.socket, arguments)
         let call = Task { await send(socket, "export", arguments) }
         await until("the export does not hold") { hold.isHeld }
 
         server.stop()
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "Dirigible stopped its agent server, so the export stopped. No file was written."
@@ -169,8 +169,8 @@ extension LiveExportTests {
 
     /// Code gate 1 item 4: a take in another window stops a render, and the text names the render.
     @Test func aTakeInAnotherWindowGivesTheRenderText() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let arguments = ["package": package.path, "out": package.folder.appending(path: "mix.caf").path]
@@ -180,7 +180,7 @@ extension LiveExportTests {
 
         let end = Task { await studio.endExport(.take, yielding: true) }
         await until("the stop did not start") { studio.exportStop == .take }
-        hold.release()
+        hold.open()
         await end.value
         let outcome = await call.value
 
@@ -192,8 +192,8 @@ extension LiveExportTests {
     /// Code gate 1 item 4: an export of the window makes an agent export busy, with that cause.
     /// Code gate 2 item 3: the export sheet of the window is a dialog too, as in the app.
     @Test func aWindowExportGivesItsBusyCause() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold) { .dialog }
         defer { server.stop() }
         let own = package.folder.appending(path: "own.caf")
@@ -206,7 +206,7 @@ extension LiveExportTests {
 
         let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."
         #expect(outcome == .reply(.result(text: text, isError: true)))
-        hold.release()
+        hold.open()
         _ = try await window.value
         await studio.settle()
     }
@@ -307,29 +307,4 @@ extension LiveExportTests {
         await held.value
         await studio.settle()
     }
-}
-
-/// Holds the export of a studio once, at chunk `at`, until `release`.
-final class ChunkHold: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private let at: Int
-    private var calls = 0
-    private var held = false
-
-    init(at: Int) { self.at = at }
-
-    var isHeld: Bool { lock.withLock { held } }
-
-    func step() {
-        let hold = lock.withLock {
-            calls += 1
-            held = held || calls == at
-            return calls == at
-        }
-        if hold { semaphore.wait() }
-    }
-
-    /// A second release leaves the semaphore at 1, which no later step reads.
-    func release() { semaphore.signal() }
 }

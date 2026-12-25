@@ -50,9 +50,7 @@ final class ChunkSeam: @unchecked Sendable {
 /// 1 kHz sine at -20 dBFS RMS, 10 s long (10 chunks of 48 000 frames).
 struct ExportStudioFixture {
     let package: MixPackage
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
     let source = ExportSource(range: 0..<480_000)!
     let options = ExportOptions(format: .wav(.bits24), layout: .stereo, rate: .session)
     var out: URL { package.folder.url.appending(path: "mix.wav") }
@@ -75,11 +73,6 @@ struct ExportStudioFixture {
         studio.environment = .test(hal ?? TestHAL([mic]))
         studio.environment.exportChunk = { seam.step() }
         return studio
-    }
-
-    /// The `.tmp` files next to the export target.
-    func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path).filter { $0.hasSuffix(".tmp") }
     }
 
     /// Checks that `url` holds the 10 s export of the tone. It reads off the main actor, so the
@@ -155,7 +148,7 @@ struct StudioExportTests {
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         await gate.entered()
-        await until("no temporary file") { (try? fixture.temporaryFiles())?.isEmpty == false }
+        await until("no temporary file") { (try? fixture.package.temporaryFiles())?.isEmpty == false }
         var progressAtRecording: Double?? = .none
         withObservationTracking {
             _ = studio.transport
@@ -174,7 +167,7 @@ struct StudioExportTests {
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
         #expect(studio.exportStop == .take, "an agent gets the take text")
         #expect(!FileManager.default.fileExists(atPath: out.path))
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
         try await recordAndStop(studio, hal, from: host)
     }
 
@@ -194,7 +187,7 @@ struct StudioExportTests {
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
         #expect(studio.exportStop == nil, "a cancel of the caller is not a stop in the window")
         #expect(!FileManager.default.fileExists(atPath: out.path))
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
     }
 
     /// A start that its access check or its route check refuses keeps the export.
@@ -294,7 +287,7 @@ struct StudioExportYieldTests {
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         await gate.entered()
         await until("B made no temporary file") {
-            (try? fixture.temporaryFiles())?.isEmpty == false
+            (try? fixture.package.temporaryFiles())?.isEmpty == false
         }
         return (studio, fixture, export)
     }
@@ -317,7 +310,7 @@ struct StudioExportYieldTests {
         await #expect(throws: StudioError.exportYielded) { try await export.value }
         #expect(studioB.exportProgress == nil)
         #expect(!FileManager.default.fileExists(atPath: b.out.path))
-        #expect(try b.temporaryFiles() == [])
+        #expect(try b.package.temporaryFiles() == [])
         try await StudioExportTests().recordAndStop(studioA, hal, from: host)
     }
 
@@ -351,7 +344,7 @@ struct StudioExportYieldTests {
             await #expect(throws: StudioError.exportYielded) { try await export.value }
             try? await Task.sleep(for: .milliseconds(300))
             #expect(studioA.transport == .recording(take: 1))
-            #expect(try b.temporaryFiles() == [])
+            #expect(try b.package.temporaryFiles() == [])
             try await studioA.stopRecording()
         } else {
             await until("the take did not stop") { studioA.transport == .idle }

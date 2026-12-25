@@ -35,10 +35,6 @@ struct PasteStudioFixture {
             .sorted()
     }
 
-    func xml(_ package: MixPackage) -> Data? {
-        FileManager.default.contents(atPath: package.url.appending(path: "session.xml").path)
-    }
-
     /// A package with clip A (1 s of tone) on t1 and a pending take 2, open in a studio.
     @MainActor func pendingTake() async throws -> (studio: Studio, package: MixPackage) {
         let package = try MixPackage()
@@ -89,7 +85,7 @@ struct StudioPasteTests {
         let p = try await fixture.open(fixture.p)
         let q = try await fixture.open(fixture.q, step: ChunkSeam(at: [1: { gate.waitOnce() }]))
         let clipboard = p.clipboard(of: try p.session.excerpt(of: 0..<48_000, on: ["t1"]))
-        let before = (fixture.xml(fixture.q), q.session)
+        let before = (try fixture.q.sessionBytes(), q.session)
 
         let pasting = Task {
             try await q.pasteAcross(clipboard, from: p, mode: .over(at: 0), on: .tracks(["u1"])) { _ in }
@@ -100,7 +96,7 @@ struct StudioPasteTests {
         gate.open()
 
         await #expect(throws: StudioError.paste(.cancelled, source: "Mix")) { try await pasting.value }
-        #expect(fixture.xml(fixture.q) == before.0 && q.session == before.1 && !q.canUndo)
+        #expect(try fixture.q.sessionBytes() == before.0 && q.session == before.1 && !q.canUndo)
         #expect(fixture.names(fixture.q) == ["take1-mic.wav"] && q.transport == .idle)
 
         let a = try await ExportStudioFixture.make()
@@ -178,13 +174,13 @@ struct StudioPasteTests {
         #expect(q.session.track("u2")?.clips.map(\.start) == [48_000], "the tail of Z moves by 48 000 - 24 000")
         let (studio, package) = try await fixture.pendingTake()
         let own = studio.clipboard(of: try studio.session.excerpt(of: 0..<48_000, on: ["t1"]))
-        let before = (studio.session, fixture.xml(package))
+        let before = (studio.session, try package.sessionBytes())
 
         #expect(throws: StudioError.rippleBlocked) {
             try studio.pasteInPlace(own, mode: .replace(0..<24_000), on: .tracks(["t1"]))
         }
 
-        #expect(studio.session == before.0 && fixture.xml(package) == before.1 && !studio.canUndo)
+        #expect(try studio.session == before.0 && package.sessionBytes() == before.1 && !studio.canUndo)
         #expect(studio.pendingTake != nil, "the take stays pending")
     }
 
@@ -199,13 +195,13 @@ struct StudioPasteTests {
         }
         #expect(clips == ["A@0"] && q.session.track("u2")?.clips.map(\.start) == [48_000])
         let (studio, package) = try await fixture.pendingTake()
-        let before = (studio.session, fixture.xml(package), fixture.names(package))
+        let before = (studio.session, try package.sessionBytes(), fixture.names(package))
 
         await #expect(throws: StudioError.rippleBlocked) {
             try await studio.pasteAcross(clipboard, from: p, mode: .replace(0..<24_000), on: .tracks(["t1"])) { _ in }
         }
 
-        #expect(studio.session == before.0 && fixture.xml(package) == before.1 && !studio.canUndo)
+        #expect(try studio.session == before.0 && package.sessionBytes() == before.1 && !studio.canUndo)
         #expect(fixture.names(package) == before.2 && before.2 == ["take1-mic.wav"], "no file copied")
         #expect(studio.pendingTake != nil, "the take stays pending")
     }

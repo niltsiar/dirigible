@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import CoreAudio
 import DirigibleCore
@@ -147,6 +146,26 @@ func cgKey(_ code: UInt16, _ flags: CGEventFlags = []) throws -> NSEvent {
     return found
 }
 
+/// Noise whose level changes every 0.5 s, the same on each run for one `seed`: a linear
+/// congruential generator.
+func steppedNoise(seed: UInt64 = 1, frames: Int, rate: Int = 48_000) -> [Float] {
+    var state = seed
+    return (0..<frames).map { frame in
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        let level = [0.1, 0.5, 0.9, 0.3][(frame / (rate / 2)) % 4]
+        return Float(level * (Double(state >> 11) / Double(1 << 53) * 2 - 1))
+    }
+}
+
+/// Writes `samples` as the mono clip file `file` of `package` with the writer of the app.
+func writeClip(_ file: String, _ samples: [Float], in package: URL, rate: Double = 48_000) throws {
+    let buffer = try pcmBuffer([samples], rate: rate)
+    let writer = try ClipWriter(
+        url: package.appending(path: "\(clipsFolderName)/\(file)"), file: file, format: buffer.format)
+    try writer.write(buffer)
+    try writer.close()
+}
+
 /// A package with the mono tracks `t1` to `t<tracks>`, each routed to channel 1 of `device` and
 /// each with a clip of file `f1` from 0 for `seconds`. With `audio`, `f1` is a WAV of silence on
 /// disk; with `noise`, a WAV of noise whose level changes every 0.5 s (a waveform to draw); else
@@ -162,23 +181,8 @@ func timelinePackage(
         var session = Session(sampleRate: sampleRate)
         let frames = sampleRate * seconds
         if audio || noise {
-            let format = try #require(
-                AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1))
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-            buffer.frameLength = AVAudioFrameCount(frames)
-            if noise, let samples = buffer.floatChannelData?[0] {
-                // The same noise on each run: a linear congruential generator.
-                var state: UInt64 = 1
-                for n in 0..<frames {
-                    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-                    let level = [0.1, 0.5, 0.9, 0.3][(n / (sampleRate / 2)) % 4]
-                    samples[n] = Float(level * (Double(state >> 11) / Double(1 << 53) * 2 - 1))
-                }
-            }
-            let writer = try ClipWriter(
-                url: url.appending(path: "\(clipsFolderName)/f1.wav"), file: "f1.wav", format: format)
-            try writer.write(buffer)
-            try writer.close()
+            let samples = noise ? steppedNoise(frames: frames, rate: sampleRate) : Array(repeating: 0, count: frames)
+            try writeClip("f1.wav", samples, in: url, rate: Double(sampleRate))
         }
         try session.addFile(AudioFile(id: "f1", path: "f1.wav", layout: .mono, length: Frames(frames)))
         for n in 1...tracks {

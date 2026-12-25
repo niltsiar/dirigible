@@ -15,18 +15,18 @@ import Testing
     init() throws { folder = try TemporaryFolder() }
 
     /// Opens the window, and holds a level of its studio before its second block.
-    func open() async throws -> (SessionWindow, Studio, BlockHold) {
+    func open() async throws -> (SessionWindow, Studio, Gate) {
         let (model, studio, _, _) = try await openLanes(
             app, try await timelinePackage(in: folder.url, tracks: 1, seconds: 10, noise: true))
-        let hold = BlockHold()
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate.afterFirstBlock()
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         return (model, studio, hold)
     }
 
     /// C16: the Cancel of the level banner ends a level of an agent: no gain change, no undo entry.
     @Test func aWindowCancelEndsAnAgentLevel() async throws {
         let (model, studio, hold) = try await open()
-        defer { hold.release() }
+        defer { hold.open() }
         let agent = AgentName(title: "Test Agent", clientName: nil)
         let level = Task { () async -> StudioError? in
             do throws(StudioError) {
@@ -36,11 +36,11 @@ import Testing
                 return error
             }
         }
-        await until("the level holds") { hold.held }
+        await until("the level holds") { hold.isHeld }
         #expect(studio.transport == .leveling, "\(studio.transport)")
 
         model.cancelReadJob()
-        hold.release()
+        hold.open()
 
         let error = await level.value
         #expect(error == .levelCancelled, "\(String(describing: error))")
@@ -52,12 +52,12 @@ import Testing
     /// A level of the window that its banner Cancel ends shows no alert and changes no gain.
     @Test func aCancelledWindowLevelShowsNoAlert() async throws {
         let (model, studio, hold) = try await open()
-        defer { hold.release() }
+        defer { hold.open() }
         let level = Task { await model.level(.eachClip) }
-        await until("the level holds") { hold.held }
+        await until("the level holds") { hold.isHeld }
 
         model.cancelReadJob()
-        hold.release()
+        hold.open()
         await level.value
 
         #expect(model.alert == nil, "a cancelled level shows \(String(describing: model.alert))")
@@ -76,9 +76,9 @@ extension SessionWindowAgentJobTests {
     /// the studio, and the banner Cancel ends the import: no clip, no undo entry, no new file.
     @Test func aWindowCancelEndsAnAgentImport() async throws {
         let (model, studio, _) = try await open()
-        let hold = BlockHold()
-        defer { hold.release() }
-        studio.environment.importStep = { hold.step() }
+        let hold = Gate.afterFirstBlock()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
         let (url, clips) = (try source(), studio.url.appending(path: "Clips"))
         let names = try FileManager.default.contentsOfDirectory(atPath: clips.path)
         let agent = AgentName(title: "Test Agent", clientName: nil)
@@ -90,12 +90,12 @@ extension SessionWindowAgentJobTests {
                 return error
             }
         }
-        await until("the import holds") { hold.held }
+        await until("the import holds") { hold.isHeld }
         await until("the bar shows no progress") { model.importBarProgress > 0 }
         #expect(model.importJob == nil, "an agent import has no job of the window")
 
         model.cancelImport()
-        hold.release()
+        hold.open()
 
         let error = await imported.value
         #expect(error == .audioImport(.cancelled), "\(String(describing: error))")
@@ -116,22 +116,7 @@ extension SessionWindowAgentJobTests {
     }
 }
 
-/// Holds a job once, at its third block step: after the first block and its progress.
-final class BlockHold: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private var steps = 0
-
-    var held: Bool { lock.withLock { steps >= 3 } }
-
-    func step() {
-        let hold = lock.withLock {
-            steps += 1
-            return steps == 3
-        }
-        if hold { semaphore.wait() }
-    }
-
-    /// A second release leaves the semaphore at 1, which no later step reads.
-    func release() { semaphore.signal() }
+extension Gate {
+    /// Holds a job at its third block step: after the first block and its progress.
+    static func afterFirstBlock() -> Gate { Gate(at: 3) }
 }

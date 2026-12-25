@@ -1,6 +1,7 @@
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 @testable import DirigibleMCP
@@ -50,15 +51,15 @@ struct ReadLiveTests {
     /// A cancel of the caller stops the read at its next block.
     @Test func aCancelStopsTheRead() async throws {
         let studio = try await package.open()
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let work = try ReadWork.meter(from: 0, to: nil, tracks: [], step: nil).get()
         let read = Task { try await Self.read(work, studio) }
         await until("the read does not hold") { hold.isHeld }
 
         read.cancel()
-        hold.release()
+        hold.open()
 
         #expect(try await read.value == .failure(.cancelled))
         await studio.settle()
@@ -85,8 +86,8 @@ struct ReadLiveTests {
     /// A read during a take start gets the busy text, and no scan runs.
     @Test func aReadDuringATakeIsRefused() async throws {
         let studio = try await package.open()
-        let blocks = StepCount()
-        studio.environment.loudnessBlock = { blocks.step() }
+        let blocks = OSAllocatedUnfairLock(initialState: 0)
+        studio.environment.loudnessBlock = { blocks.withLock { $0 += 1 } }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         studio.isStarting = true
@@ -95,16 +96,17 @@ struct ReadLiveTests {
 
         studio.isStarting = false
         #expect(outcome == .reply(.result(text: AgentBusy.task.message(package: package.path), isError: true)))
-        #expect(blocks.count == 0, "the read scanned \(blocks.count) blocks")
+        let count = blocks.withLock { $0 }
+        #expect(count == 0, "the read scanned \(count) blocks")
         await studio.settle()
     }
 
     /// The end that a take start runs ends a held read, and the read gives the take text.
     @Test func aTakeStartStopsAHeldRead() async throws {
         let studio = try await package.open()
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, ["package": package.path] as [String: any Sendable])
@@ -113,7 +115,7 @@ struct ReadLiveTests {
 
         let end = try #require(studio.exportEnd(), "a take start does not wait for the read")
         await end()
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "Dirigible started a take, so the read stopped."
@@ -140,9 +142,9 @@ struct ReadLiveTests {
     /// returns after the end of the read.
     @Test func theCloseOfTheWindowStopsAHeldRead() async throws {
         let studio = try await package.open()
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, ["package": package.path] as [String: any Sendable])
@@ -151,7 +153,7 @@ struct ReadLiveTests {
 
         let settle = Task { await studio.settle() }
         await until("settle() does not start") { studio.settling }
-        hold.release()
+        hold.open()
         await settle.value
 
         #expect(studio.readRuns.isEmpty, "a read runs after settle()")
@@ -193,12 +195,4 @@ struct ReadLiveTests {
             }
         }
     }
-}
-
-/// The count of the blocks that a read scanned.
-private final class StepCount: @unchecked Sendable {
-    private let lock = NSLock()
-    private var steps = 0
-    var count: Int { lock.withLock { steps } }
-    func step() { lock.withLock { steps += 1 } }
 }

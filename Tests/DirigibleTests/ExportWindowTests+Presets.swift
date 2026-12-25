@@ -264,9 +264,9 @@ extension ExportWindowTests {
 
     @Test func theProgressNamesThePresetInHand() async throws {
         let (model, studio, _, sheet) = try await presetSheet()
-        let hold = PartHold(folder: folder.url, prefix: ".show.mp3")
-        studio.environment.exportChunk = { hold.step() }
-        defer { hold.release() }
+        let (hold, parts) = (Gate(), folder.url)
+        studio.environment.exportChunk = { hold.waitOnce(when: hasItem(in: parts, prefix: ".show.mp3")) }
+        defer { hold.open() }
         sheet.target = PresetFolder(folder: folder.url, prefix: "show")
         sheet.checked = [Self.masterRef, Self.podcastRef]
         model.runPresets()
@@ -274,7 +274,7 @@ extension ExportWindowTests {
         #expect(studio.exportPresetRefs == [Self.masterRef, Self.podcastRef])
         try await english { #expect(model.sheetTitle == "Exporting Podcast (MP3)") }
         model.cancelExport()
-        hold.release()
+        hold.open()
         await until("the set ends") {
             model.exportStep == nil && studio.exportProgress == nil && model.exportSet != nil
         }

@@ -11,9 +11,7 @@ import os
 struct StopLevelTests {
     let package: MixPackage
     var url: URL { package.url }
-    static let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    static let mic = usbMic
 
     init() throws {
         package = try MixPackage()

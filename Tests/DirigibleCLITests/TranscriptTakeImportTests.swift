@@ -7,8 +7,6 @@ import Testing
 /// `dirigible transcript import --take` (decision 0061, criterion C10 of run 2026-10-22-take-sync).
 /// The fixtures have no audio: the import reads only the clips and the take anchors.
 struct TranscriptTakeImportTests {
-    static let takeStart: UInt64 = 1_000_000_000_000
-
     /// One word row of `transcript words`: start, end, track, text.
     struct Row: Equatable, CustomStringConvertible {
         let start: Int
@@ -129,7 +127,7 @@ struct TranscriptTakeImportTests {
         try session.addCapture(
             Capture(
                 id: "take1-1-1", deviceUID: "usb-1", deviceName: "USB Mic",
-                hostTimeNanos: Self.takeStart - 3_000_000_000,
+                hostTimeNanos: takeStart - 3_000_000_000,
                 sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0,
                 resampledFromRate: nil,
                 driftCorrected: true))
@@ -141,7 +139,7 @@ struct TranscriptTakeImportTests {
         try FileManager.default.createDirectory(
             at: package.url.appending(path: "Capture"), withIntermediateDirectories: true)
         try TakeAnchor.write(
-            Recording(take: 1, playheadFrame: 480_000, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1"]),
+            Recording(take: 1, playheadFrame: 480_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]),
             in: package.url)
 
         let result = try await package.run(
@@ -208,7 +206,7 @@ struct TranscriptTakeImportTests {
     @Test func theTakeNumberPicksTheAudio() async throws {
         let words = #"{"words":[{"word":"early","start":1,"end":2},{"word":"late","start":7,"end":8}]}"#
         let two: [(take: Int, host: UInt64, playhead: Frames, length: Int)] = [
-            (1, Self.takeStart, 0, 240_000), (2, Self.takeStart + 60_000_000_000, 480_000, 480_000),
+            (1, takeStart, 0, 240_000), (2, takeStart + 60_000_000_000, 480_000, 480_000),
         ]
         let second = try Self.takes(two)
         let result = try await second.run(

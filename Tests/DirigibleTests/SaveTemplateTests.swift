@@ -322,22 +322,17 @@ import os
         defer { clean() }
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
-        let held = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
-        studio.environment.templateWritten = { _, _ in
-            held.withLock { $0 = true }
-            gate.wait()
-            gate.signal()
-        }
+        let gate = Gate()
+        studio.environment.templateWritten = { _, _ in gate.waitOnce() }
         panels.name = "Show"
         #expect(model.sheetTitle == exportSheetTitle(nil), "before a save, the sheet title is the export title")
 
         let save = Task { await model.saveAsTemplate() }
-        await until("the copy holds in a write") { held.withLock { $0 } }
+        await until("the copy holds in a write") { gate.isHeld }
 
         #expect(model.sheetTitle == L10n.sheetTemplateTitle.text, "the sheet says that it saves a template")
         #expect(model.sheetTitle != exportSheetTitle(studio.exportFile))
-        gate.signal()
+        gate.open()
         await save.value
         #expect(model.sheetTitle == exportSheetTitle(nil), "after the save, the title is the export title again")
         #expect(try templateTracks("Show") == ["t1"])
@@ -349,20 +344,15 @@ import os
         defer { clean() }
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
-        let held = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
-        studio.environment.templateWritten = { _, _ in
-            held.withLock { $0 = true }
-            gate.wait()
-            gate.signal()
-        }
+        let gate = Gate()
+        studio.environment.templateWritten = { _, _ in gate.waitOnce() }
         panels.name = "Show"
 
         let save = Task { await model.saveAsTemplate() }
-        await until("the copy holds in a write") { held.withLock { $0 } }
+        await until("the copy holds in a write") { gate.isHeld }
         let end = Task { await studio.endExport(.take, yielding: true) }
         await until("the take end sets the cancel flag") { studio.exportStop == .take }
-        gate.signal()
+        gate.open()
         await end.value
         await save.value
 

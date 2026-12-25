@@ -21,12 +21,6 @@ struct SplitStereoCommandTests {
         return package
     }
 
-    /// The names in `Clips/`.
-    static func clips(_ package: TemporaryPackage) -> [String] {
-        let names = try? FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: "Clips").path)
-        return (names ?? []).sorted()
-    }
-
     /// The line of a split of `clip` in the session after it: the two clip IDs, then the IDs of
     /// the tracks `<track> L` and `<track> R`.
     static func line(of clip: String, track: String, in session: Session) throws -> String {
@@ -54,7 +48,8 @@ struct SplitStereoCommandTests {
         #expect(left.clips.map(\.id) == ["c1 L", "c2 L"] && right.clips.map(\.id) == ["c1 R", "c2 R"])
         #expect(session.clip("c1") == nil && session.clip("c2") == nil && session.clip("m1") != nil)
         // The two clips are near, so they share one pair of mono files.
-        #expect(Self.clips(package) == ["f1 L.wav", "f1 R.wav", "f1.wav", "m1.wav"], "\(Self.clips(package))")
+        let clips = DenoiseCommandTests.clips(package)
+        #expect(clips == ["f1 L.wav", "f1 R.wav", "f1.wav", "m1.wav"], "\(clips)")
         #expect(session.files["f1 L"]?.layout == .mono && session.files["f1 L"]?.length == 192_000)
     }
 
@@ -62,13 +57,15 @@ struct SplitStereoCommandTests {
     /// comes before the source check, so a mono clip with no WAV exits 1 too.
     @Test func monoClipExits1() async throws {
         let package = try Self.package()
-        let before = (try package.xml(), Self.clips(package))
+        let before = (try package.xml(), DenoiseCommandTests.clips(package))
 
         let result = try await package.run("clip", "split-stereo", "PKG", "c1", "m1")
 
         let text = "clip \"m1\" is on a mono track, so it has no two sides to split."
         #expect(result == CLIResult(status: 1, stdout: "", stderr: "Error: \(text)\n"), "mono clip: \(result)")
-        #expect(try package.xml() == before.0 && Self.clips(package) == before.1, "a refused split changed the package")
+        #expect(
+            try package.xml() == before.0 && DenoiseCommandTests.clips(package) == before.1,
+            "a refused split changed the package")
 
         try FileManager.default.removeItem(at: package.url.appending(path: "Clips/m1.wav"))
         let missing = try await package.run("clip", "split-stereo", "PKG", "c1", "m1")

@@ -30,18 +30,6 @@ import Testing
         return (model, studio)
     }
 
-    /// Holds the add at its first cancel read with no limit; `entered` is true while it waits. The test
-    /// releases it in a `defer` too.
-    func hold(_ studio: Studio) -> (entered: LockedFlag, release: DispatchSemaphore) {
-        let (entered, release) = (LockedFlag(), DispatchSemaphore(value: 0))
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            release.wait()
-        }
-        return (entered, release)
-    }
-
     /// A bin that the store gets with no write of the app, so the model has not read it.
     func addBinOutsideTheApp(_ app: AppDelegate) throws {
         let addBin = { (session: inout Session) throws(SessionError) in try session.addBin(named: "Jingles") }
@@ -76,14 +64,15 @@ import Testing
         await app.favorites.reload()
         let (model, studio) = try await open(app)
         try addBinOutsideTheApp(app)
-        let (entered, release) = hold(studio)
-        defer { release.signal() }
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
 
         model.addToFavorites()
-        await until("the add holds") { entered.value }
+        await until("the add holds") { hold.isHeld }
         #expect(model.importJob != nil && studio.importRun?.kind == .favorite, "the add runs in the banner")
         model.cancelImport()
-        release.signal()
+        hold.open()
         await until("the add ends") { model.importJob == nil }
 
         #expect(model.alert == nil, "a Cancel shows no alert")
@@ -98,13 +87,14 @@ import Testing
         await app.favorites.reload()
         let (model, studio) = try await open(app)
         try addBinOutsideTheApp(app)
-        let (entered, release) = hold(studio)
-        defer { release.signal() }
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
 
         model.addToFavorites()
-        await until("the add holds") { entered.value }
+        await until("the add holds") { hold.isHeld }
         #expect(studio.endImport(.take), "the take start stops the add")
-        release.signal()
+        hold.open()
         await until("the add ends") { model.importJob == nil }
 
         #expect(model.alert == nil, "a yield shows no alert")

@@ -28,7 +28,7 @@ import Testing
             let gate = Gate()
             defer { gate.open() }
             let studio = try await T.open(fixture.package, engine: T.engine(gate: gate))
-            let before = (studio.session, T.xml(fixture.package))
+            let before = (studio.session, try fixture.package.sessionBytes())
             let job = T.job(studio)
             await gate.entered()
 
@@ -45,7 +45,7 @@ import Testing
 
             #expect(await job.value.failure == .transcriptionCancelled)
             await closing?.value
-            #expect(studio.session == before.0 && T.xml(fixture.package) == before.1)
+            #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1)
             await studio.settle()
         }
 
@@ -61,7 +61,7 @@ import Testing
             await Self.downloading(studio)
             // Other suites hold the main actor that settle needs. So the limit runs off the main actor for
             // the hang bound, and the test ends the stream only when settle waits for that end.
-            let endedByTest = StopSwitch()
+            let endedByTest = Flag()
             let bound = waitBound
             let limit = Task { @concurrent in
                 try await Task.sleep(for: bound)
@@ -74,7 +74,7 @@ import Testing
             await studio.settle()
             let took = ContinuousClock.now - start
 
-            #expect(!endedByTest.isSet, "settle returned before the test ended the stream (\(took))")
+            #expect(!endedByTest.value, "settle returned before the test ended the stream (\(took))")
             #expect(await job.value.failure == .transcriptionCancelled)
             #expect(record.calls == 0)
             #expect(try fileNames(studio.environment.modelStore.folder) == [])
@@ -85,11 +85,11 @@ import Testing
         @Test(arguments: [Stop.banner, .close])
         func aBannerCancelAndAWindowCloseEndAStubThatReadsTheCallback(stop: Stop) async throws {
             let fixture = try await ExportStudioFixture.make()
-            let (record, endedByCallback, endedByTest) = (EngineRecord(), StopSwitch(), StopSwitch())
+            let (record, endedByCallback, endedByTest) = (EngineRecord(), Flag(), Flag())
             let stub: TranscribeEngine = { _, _, _, _, _, flag, _ throws(TranscribeError) in
                 record.add(qos: qos_class_self(), samples: 0)
                 while !flag.abortCallback(flag.userData) {
-                    guard !endedByTest.isSet else { return Transcription(pieces: [], language: "es") }
+                    guard !endedByTest.value else { return Transcription(pieces: [], language: "es") }
                     usleep(1_000)
                 }
                 endedByCallback.set()
@@ -113,7 +113,7 @@ import Testing
             }
 
             #expect(await job.value.failure == .transcriptionCancelled)
-            #expect(endedByCallback.isSet, "the abort callback ended the stub, not its limit")
+            #expect(endedByCallback.value, "the abort callback ended the stub, not its limit")
             await studio.settle()
         }
 
@@ -129,7 +129,7 @@ import Testing
                 second ? other.package : taking.package, hal: hal, engine: T.engine(gate: gate))
             let takeStudio = second ? try await taking.open(hal) : jobStudio
             if second { takeStudio.otherStudios = { [jobStudio] } }
-            let xml = T.xml(other.package)
+            let xml = try other.package.sessionBytes()
             let job = T.job(jobStudio)
             await gate.entered()
 
@@ -138,7 +138,7 @@ import Testing
 
             #expect(await job.value.failure == .transcriptionYielded)
             #expect(jobStudio.session.transcripts.isEmpty)
-            if second { #expect(T.xml(other.package) == xml) }
+            if second { #expect(try other.package.sessionBytes() == xml) }
             try await StudioExportTests().recordAndStop(takeStudio, hal, from: host)
             await jobStudio.settle()
             await takeStudio.settle()
@@ -273,7 +273,7 @@ import Testing
             let done = AsyncGate()
             defer { done.open() }
             studio.environment.transcribeWorkDone = { await done.wait() }
-            let before = (studio.session, T.xml(fixture.package))
+            let before = (studio.session, try fixture.package.sessionBytes())
             let job = T.job(studio)
             await done.entered()
 
@@ -281,7 +281,7 @@ import Testing
             done.open()
 
             #expect(await job.value.failure == .transcriptionCancelled)
-            #expect(studio.session == before.0 && T.xml(fixture.package) == before.1)
+            #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1)
             await studio.settle()
         }
 

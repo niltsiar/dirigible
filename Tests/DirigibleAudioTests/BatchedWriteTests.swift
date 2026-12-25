@@ -13,9 +13,7 @@ import os
     struct BatchedWriteTests {
         let folder: TemporaryFolder
         let log = ReportLog()
-        let duo = InputDevice(
-            uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
-            latency: 0)!
+        let duo = duoInput
 
         init() throws { folder = try TemporaryFolder() }
 

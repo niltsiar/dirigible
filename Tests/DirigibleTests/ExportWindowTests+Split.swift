@@ -167,19 +167,14 @@ extension ExportWindowTests {
     }
 
     @Test func aLargeGainWarningNamesItsFile() throws {
-        func report(gain: Double) throws -> LoudnessReport {
-            LoudnessReport(
-                target: LUFS(value: -16), measured: LUFS(value: -16 - gain), gain: try #require(Gain(dB: gain)),
-                output: LUFS(value: -16), truePeak: -1)
-        }
         let (first, second) = (file("Ep-01-A.wav"), file("Ep-02-B.wav"))
+        let (large, small) = (try loudnessReport(gain: 24), try loudnessReport(gain: 4))
         let shown = ExportSetShown(
-            files: [first, second], count: 2, loudness: [try report(gain: 24), try report(gain: 4)], old: [],
-            revision: 1)
+            files: [first, second], count: 2, loudness: [large, small], old: [], revision: 1)
 
         let warnings = shown.banners.filter { $0.kind == .warning }
 
-        #expect(warnings == [.exportReport(try report(gain: 24), file: "Ep-01-A.wav", url: file("Ep-01-A.wav"))])
+        #expect(warnings == [.exportReport(large, file: "Ep-01-A.wav", url: file("Ep-01-A.wav"))])
         #expect(shown.banners.count == 2 && shown.banners.first?.kind == .info, "the done banner, then the warning")
     }
 

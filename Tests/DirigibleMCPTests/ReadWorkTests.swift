@@ -263,11 +263,10 @@ struct ReadWorkTests {
 }
 
 /// The progress values of a read, from any thread.
-private final class Progress: @unchecked Sendable {
-    private let lock = NSLock()
-    private var list: [Double] = []
-    var values: [Double] { lock.withLock { list } }
-    func add(_ value: Double) { lock.withLock { list.append(value) } }
+private struct Progress {
+    private let list = OSAllocatedUnfairLock(initialState: [Double]())
+    var values: [Double] { list.withLock { $0 } }
+    func add(_ value: Double) { list.withLock { $0.append(value) } }
 }
 
 extension Result where Failure == ToolError {

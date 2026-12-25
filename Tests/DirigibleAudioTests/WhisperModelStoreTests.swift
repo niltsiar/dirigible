@@ -65,13 +65,6 @@ final class HeldLoader: Sendable {
     func end() { state.withLock { $0.0 }?.finish() }
 }
 
-/// A stop check that the test sets.
-final class StopSwitch: Sendable {
-    private let value = OSAllocatedUnfairLock(initialState: false)
-    var isSet: Bool { value.withLock { $0 } }
-    func set() { value.withLock { $0 = true } }
-}
-
 func fileNames(_ folder: URL) throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
 }
@@ -245,16 +238,16 @@ struct WhisperModelStoreTests {
         let loader = HeldLoader(Data(count: 2 << 20))
         let store = WhisperModelStore(folder: folder.url, load: loader.load)
         let temporary = folder.url.appending(path: "ggml-tiny-q5_1.bin.download")
-        let stop = StopSwitch()
+        let stop = Flag()
 
-        let download = Task { try await store.download(.tinyQ51, stop: { stop.isSet }) }
+        let download = Task { try await store.download(.tinyQ51, stop: { stop.value }) }
         await until("chunk 1 is on disk") { fileSize(temporary) == 1 << 20 }
         stop.set()
         let start = ContinuousClock.now
         // A store that ignores the stop while it waits for a chunk throws only when the stream ends.
         // The test ends the stream only at the hang bound, because the stop takes several pool turns.
         let bound = waitBound
-        let endedByTest = StopSwitch()
+        let endedByTest = Flag()
         let limit = Task {
             try await Task.sleep(for: bound)
             endedByTest.set()
@@ -265,7 +258,7 @@ struct WhisperModelStoreTests {
         let elapsed = ContinuousClock.now - start
 
         #expect(
-            !endedByTest.isSet, "the store threw before the test ended the stream (\(elapsed), hang bound \(bound))")
+            !endedByTest.value, "the store threw before the test ended the stream (\(elapsed), hang bound \(bound))")
         #expect(throws: WhisperModelStoreError.stopped) { try result.get() }
         #expect(loader.ended, "the store ended the stream")
         #expect(try fileNames(folder.url) == [])

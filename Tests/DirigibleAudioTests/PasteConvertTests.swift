@@ -34,10 +34,6 @@ struct PasteConvertTests {
         }
     }
 
-    func names() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: q.url.appending(path: clipsFolderName).path).sorted()
-    }
-
     func paste(
         free: Int64 = .max, progress: @escaping (Double) -> Void = { _ in },
         isCancelled: @escaping () -> Bool = { false }
@@ -66,7 +62,7 @@ struct PasteConvertTests {
     @Test func anotherSampleRateConvertsTheFileAndScalesTheClips() throws {
         let (session, clips, _) = try paste()
 
-        #expect(try names() == ["take1-mic.wav"], "one new file, no .tmp")
+        #expect(try clipNames(q.url) == ["take1-mic.wav"], "one new file, no .tmp")
         let wav = try ImportedWAV(q.url.appending(path: "\(clipsFolderName)/take1-mic.wav"))
         #expect(wav.rate == 48_000 && wav.bits == 24 && wav.channels.count == 1)
         #expect(abs(wav.frames - 192_000) <= 1 && abs(wav.peakFrame - 24_000) <= 1)
@@ -96,8 +92,7 @@ struct PasteConvertTests {
                 freeBytes: { .max }, progress: { _ in called.withLock { $0 = true } },
                 isCancelled: { called.withLock { $0 } })
         }
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: r.url.appending(path: clipsFolderName).path).isEmpty)
+        #expect(try clipNames(r.url).isEmpty)
     }
 
     /// C10c: a cancel after the conversion and before the renames leaves no WAV.
@@ -108,7 +103,7 @@ struct PasteConvertTests {
                 progress: { value in if value >= 1 { done.withLock { $0 = true } } },
                 isCancelled: { done.withLock { $0 } })
         }
-        #expect(try names().isEmpty, "no WAV and no .tmp")
+        #expect(try clipNames(q.url).isEmpty, "no WAV and no .tmp")
     }
 
     /// C10d: the converted bytes and the margin, with no clone exception.
@@ -116,9 +111,9 @@ struct PasteConvertTests {
         let needed = Int64(192_000 * 3) + diskMargin
 
         #expect(throws: PasteError.space(needed: needed, free: needed - 1)) { try paste(free: needed - 1) }
-        #expect(try names().isEmpty)
+        #expect(try clipNames(q.url).isEmpty)
         _ = try paste(free: needed)
-        #expect(try names() == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C3 (decision 0056): the second target name is taken during the conversions. The first WAV
@@ -138,7 +133,7 @@ struct PasteConvertTests {
                 })
         }
         #expect(FileManager.default.contents(atPath: taken.path) == other, "the other file keeps its bytes")
-        #expect(try names() == ["take1-mic.wav", "take2-mic.wav"], "the first WAV stays, no temp is left")
+        #expect(try clipNames(q.url) == ["take1-mic.wav", "take2-mic.wav"], "the first WAV stays, no temp is left")
     }
 }
 
@@ -208,7 +203,6 @@ struct PasteConvertSpaceTests {
                 on: .tracks(["u1"]),
                 freeBytes: { byRecord })
         }
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: q.url.appending(path: clipsFolderName).path).isEmpty)
+        #expect(try clipNames(q.url).isEmpty)
     }
 }

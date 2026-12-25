@@ -55,10 +55,6 @@ struct StudioSilencesTests {
         try await studio.scanSilences(tracks: tracks, range: nil, threshold: threshold, minLength: minLength)
     }
 
-    static func sessionBytes(_ package: MixPackage) throws -> Data {
-        try Data(contentsOf: package.url.appending(path: "session.xml"))
-    }
-
     /// C1: the rows are the silences of the 0062 rule on the mix of the tracks, with no cut and
     /// no change of the session.
     @Test func theScanGivesTheSilencesOfTheRead() async throws {
@@ -131,7 +127,7 @@ struct StudioSilencesTests {
         let studio = try await Studio.open(package.url)
         defer { withExtendedLifetime(package) {} }
         studio.environment = .test(TestHAL([StopLevelTests.mic]))
-        let (before, bytes) = (studio.session, try Self.sessionBytes(package))
+        let (before, bytes) = (studio.session, try package.sessionBytes())
         let gate = AsyncGate()
         defer { gate.open() }
         studio.environment.beforeFinalize = { await gate.wait() }
@@ -155,7 +151,7 @@ struct StudioSilencesTests {
         #expect(studio.transport == .idle && studio.session.recording == nil, "after the cancel: \(studio.transport)")
         let unchanged = studio.session == before
         #expect(unchanged && !studio.canUndo, "a cancelled scan changed the session")
-        #expect(try Self.sessionBytes(package) == bytes, "a cancelled scan saved")
+        #expect(try package.sessionBytes() == bytes, "a cancelled scan saved")
     }
 
     /// C7: a missing file on a scanned track, or on a track outside the scan, refuses the scan

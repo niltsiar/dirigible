@@ -10,9 +10,7 @@ import Testing
 @MainActor
 struct StudioPreviewTests {
     let package: MixPackage
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on `mic` channel 1, with clip `c1` of 2 s of noise at timeline 0.
     init() throws {

@@ -33,10 +33,6 @@ struct PasteAcrossVolumeTests {
         return (url, session)
     }
 
-    static func names(_ package: URL) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.appending(path: clipsFolderName).path).sorted()
-    }
-
     /// C6: the bytes go across, the progress never goes down and ends at 1, and a cancel at the
     /// first progress call leaves no new name. Control: a callback that ignores the flag.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
@@ -69,7 +65,7 @@ struct PasteAcrossVolumeTests {
                 freeBytes: { .max }, progress: { value in last.withLock { $0 = value } },
                 isCancelled: { last.withLock { $0 != nil } })
         }
-        #expect(try Self.names(other).isEmpty, "no WAV and no .tmp")
+        #expect(try clipNames(other).isEmpty, "no WAV and no .tmp")
         let stopped = last.withLock { $0 } ?? 1
         #expect(stopped < 0.5, "the copy stops at the next callback, not at its end: \(stopped)")
     }
@@ -92,7 +88,7 @@ struct PasteAcrossVolumeTests {
                 on: .tracks(["u1"]),
                 freeBytes: { .max })
         }
-        #expect(try Self.names(target).isEmpty, "no WAV and no .tmp")
+        #expect(try clipNames(target).isEmpty, "no WAV and no .tmp")
     }
 
     /// Code gate 2 item 3: a file that the space check counts as a clone must clone. A source on
@@ -113,6 +109,6 @@ struct PasteAcrossVolumeTests {
                 on: .tracks(["u1"]),
                 freeBytes: { 0 }, canClone: { _, _ in true })
         }
-        #expect(try Self.names(target).isEmpty, "no WAV and no .tmp")
+        #expect(try clipNames(target).isEmpty, "no WAV and no .tmp")
     }
 }

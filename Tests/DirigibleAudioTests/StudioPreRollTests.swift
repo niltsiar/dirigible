@@ -13,9 +13,7 @@ import Testing
 struct StudioPreRollTests {
     let package: MixPackage
     let hal: TestHAL
-    static let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    static let mic = usbMic
     nonisolated static let hostNow: UInt64 = 9_900_000_000
 
     init() async throws {

@@ -23,9 +23,9 @@ struct LiveDuckTests {
     }
 
     /// Opens the studio with its read held before second 3, and starts a server for it.
-    func open(_ hold: ChunkHold) async throws -> (Studio, AgentServer, SocketFolder) {
+    func open(_ hold: Gate) async throws -> (Studio, AgentServer, SocketFolder) {
         let studio = try await package.open()
-        studio.environment.loudnessBlock = { hold.step() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         return (studio, server, folder)
     }
@@ -35,8 +35,8 @@ struct LiveDuckTests {
     /// The bridge gets progress values that grow, the reply is the text of the command, and the
     /// duck is one undo step with the agent name.
     @Test func liveDuckReportsProgressAndIsOneUndoStepOfTheAgent() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (sent, socket, path) = (Sent(), folder.socket, package.path)
@@ -48,7 +48,7 @@ struct LiveDuckTests {
             }
         }
         await until("no progress line before the last second") { !sent.progress(token: 1).isEmpty }
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "speech\t0\t144000\nducked\tc2\nSpeech runs: 1. Clips ducked: 1, with 2 points."
@@ -66,8 +66,8 @@ struct LiveDuckTests {
     /// A cancel line on stdin closes the bridge, the listener cancels the call task, and the duck
     /// ends with no envelope change, no undo entry, and no answer.
     @Test func aCancelOfTheCallDucksNothing() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let stdin = try StdinPipe()
@@ -76,7 +76,7 @@ struct LiveDuckTests {
         await until("the duck does not hold") { hold.isHeld && server.connected == 1 }
         stdin.put(cancelLine(7))
         await until("the bridge did not close") { server.connected == 0 }
-        hold.release()
+        hold.open()
         await until("the duck did not end") { studio.transport == .idle }
         stdin.closeWrite()
         let all = await task.value
@@ -90,8 +90,8 @@ struct LiveDuckTests {
 
     /// The Cancel of the banner ends an agent duck, and the agent gets the text of the user cancel.
     @Test func aWindowCancelGivesTheAgentTheCancelText() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (socket, path) = (folder.socket, package.path)
@@ -99,7 +99,7 @@ struct LiveDuckTests {
         await until("the duck does not hold") { hold.isHeld }
 
         studio.cancelReadJob()
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "The user cancelled the duck in Dirigible. No envelope changed."

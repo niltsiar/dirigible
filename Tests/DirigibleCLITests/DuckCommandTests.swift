@@ -40,10 +40,7 @@ struct DuckCommandTests {
 
     /// The RMS level in dB of the export `wav` in the seconds of `window`.
     static func rms(_ wav: URL, _ window: Range<Double>) throws -> Double {
-        let file = try AVAudioFile(forReading: wav)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
+        let buffer = try readBuffer(wav)
         let samples = buffer.floatChannelData![0]
         let range = Int(window.lowerBound * 48_000)..<Int(window.upperBound * 48_000)
         let square = range.reduce(0.0) { $0 + Double(samples[$1]) * Double(samples[$1]) } / Double(range.count)

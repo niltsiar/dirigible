@@ -16,9 +16,7 @@ struct MonitorAppTests {
     static let zoomUID = "app:us.zoom.xos"
     let folder: TemporaryFolder
     let url: URL
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// `host` on channel 1 of `mic`, and `guest` (mono) on Zoom.
     init() throws {

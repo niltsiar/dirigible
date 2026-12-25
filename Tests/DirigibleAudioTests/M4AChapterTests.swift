@@ -125,10 +125,6 @@ struct M4AChapterTests {
 
     func bytes(_ name: ArtworkName) throws -> Data { try Data(contentsOf: package.url.appending(path: name.path)) }
 
-    func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path).filter { $0.hasSuffix(".tmp") }
-    }
-
     /// C5, C5h. The chapter after the range is not in the file.
     @Test func anM4AWithChaptersReadsBackEachTitleAndStart() async throws {
         let plain = package.folder.url.appending(path: "plain.m4a")
@@ -148,7 +144,7 @@ struct M4AChapterTests {
         #expect(atoms[gapless] != nil && atoms[gapless] == plainAtoms[gapless], "iTunSMPB changed")
         #expect(try await Self.videoTracks(url) == 0, "no chapter image: no video track")
         #expect(!result.chapterImagesOmitted && result.droppedChapters.isEmpty)
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// G16. Chapters with an empty episode get the atoms of the export with no chapter: only the

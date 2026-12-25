@@ -13,12 +13,9 @@ struct RecordJournalTests {
 
         #expect(result.status == 1)
         #expect(result.stderr.contains("no track \"t9\""), "stderr: \(result.stderr)")
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: logs.path)) ?? []).filter {
-            $0.hasSuffix(".tsv")
-        }
-        try #require(names.count == 1 && names[0].contains("-cli-"), "files: \(names)")
-        let text = String(decoding: try Data(contentsOf: logs.appending(path: names[0])), as: UTF8.self)
-        let lines = text.split(separator: "\n")
+        let journals = try TakeCommandTests.journals(in: logs)
+        let (name, lines) = try #require(journals.first, "no journal file")
+        try #require(journals.count == 1 && name.contains("-cli-"), "files: \(journals.keys)")
         #expect(lines.contains { $0.contains("\ttake\tstart-request\t") }, "lines: \(lines)")
         #expect(lines.last?.split(separator: "\t").dropFirst(4).prefix(2) == ["app", "quit"], "lines: \(lines)")
     }

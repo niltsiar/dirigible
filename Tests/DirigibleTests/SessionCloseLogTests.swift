@@ -28,11 +28,9 @@ import Testing
 
     /// The `session` lines of the journal, in order.
     func sessionLines() throws -> [Line] {
-        app.log.drain()
-        let names = try FileManager.default.contentsOfDirectory(atPath: logs.path).filter { $0.hasSuffix(".tsv") }
-        let file = logs.appending(path: try #require(names.first, "the journal file"))
-        let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
-        return text.split(separator: "\n").compactMap { line in
+        let lines = MicrophoneRequestLogTests.lines(app.log, in: logs)
+        try #require(!lines.isEmpty, "the journal file")
+        return lines.compactMap { line in
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard columns.count >= 6, columns[4] == "session" else { return nil }
             let fields = columns.dropFirst(6).map { column -> (key: String, value: String) in

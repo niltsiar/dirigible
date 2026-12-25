@@ -7,7 +7,7 @@ import Testing
 struct MCPTakeSyncNoteTests {
     /// Take 1 on `t1` from 0 to 48 000, in sync at offset 0.
     static func oneTake() throws -> TemporaryPackage {
-        try TakeMapCommandTests.takes([(1, TakeMapCommandTests.takeStart, 0)])
+        try TakeMapCommandTests.takes([(1, takeStart, 0)])
     }
 
     static func insert(_ id: Int, _ path: String, at: Int, track: [String] = ["t1"]) -> String {
@@ -43,7 +43,7 @@ struct MCPTakeSyncNoteTests {
     /// A move under 1 ms keeps its sign and its size in frames: a 1-frame nudge, then a -10-frame
     /// nudge of the one take clip.
     @Test func aSubMillisecondNudgeShowsItsSignAndFrames() async throws {
-        let package = try TakeMapCommandTests.takes([(1, TakeMapCommandTests.takeStart, 48_000)])
+        let package = try TakeMapCommandTests.takes([(1, takeStart, 48_000)])
         let nudge = { (id: Int, by: Int) in
             toolCall(id, "clip_nudge", ["package": package.path, "clips": ["take1-1-1"], "by": by])
         }

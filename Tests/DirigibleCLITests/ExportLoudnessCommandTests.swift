@@ -19,11 +19,8 @@ struct ExportLoudnessCommandTests {
 
     /// The integrated loudness of an audio file.
     static func loudness(_ url: URL) throws -> LUFS? {
-        let file = try AVAudioFile(forReading: url)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
-        var meter = try #require(LoudnessMeter(sampleRate: Int(file.processingFormat.sampleRate), layout: .stereo))
+        let buffer = try readBuffer(url)
+        var meter = try #require(LoudnessMeter(sampleRate: Int(buffer.format.sampleRate), layout: .stereo))
         meter.feed(buffer)
         return meter.result().integrated
     }

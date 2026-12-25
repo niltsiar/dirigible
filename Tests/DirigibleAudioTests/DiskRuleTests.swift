@@ -12,9 +12,7 @@ struct DiskRuleTests {
     let folder: TemporaryFolder
     let url: URL
     var sessionXML: URL { url.appending(path: "session.xml") }
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Mono tracks `t1` and `t2` at 48 kHz; `t1` on channel 1 of `mic`.
     init() throws {

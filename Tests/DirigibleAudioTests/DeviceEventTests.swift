@@ -35,9 +35,7 @@ struct DeviceEventTests {
     let mic = InputDevice(
         uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [44_100...44_100, 48_000...48_000],
         channelsPerBuffer: [1], latency: 0)!
-    let duo = InputDevice(
-        uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
-        latency: 0)!
+    let duo = duoInput
 
     init() throws { folder = try TemporaryFolder() }
 

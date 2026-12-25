@@ -69,10 +69,10 @@ struct LiveImportTests {
     /// A cancel line on stdin closes the bridge, the listener cancels the call task, and the
     /// import ends with no clip, no new WAV, no undo entry, and no answer.
     @Test func aCancelOfTheCallImportsNothing() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
+        studio.environment.importStep = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let stdin = try StdinPipe()
@@ -81,7 +81,7 @@ struct LiveImportTests {
         await until("the import does not hold") { hold.isHeld && server.connected == 1 }
         stdin.put(cancelLine(7))
         await until("the bridge did not close") { server.connected == 0 }
-        hold.release()
+        hold.open()
         await until("the import did not end") { studio.transport == .idle }
         stdin.closeWrite()
         let all = await task.value
@@ -98,10 +98,10 @@ struct LiveImportTests {
     /// Cancel does not change the text (code gate 3 round 2 item 4).
     @Test(arguments: [false, true])
     func aWindowCancelGivesTheAgentTheCancelText(aTakeFollows: Bool) async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
+        studio.environment.importStep = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments())
@@ -110,7 +110,7 @@ struct LiveImportTests {
 
         studio.cancelImport()
         if aTakeFollows { studio.endImport(.take) }
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "The user cancelled the import in Dirigible. No clip was added."
@@ -123,10 +123,10 @@ struct LiveImportTests {
     /// A window close during an agent import gives the agent the close text, as for an export
     /// (code gate 3 item 2).
     @Test func aWindowCloseGivesTheAgentTheCloseText() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
+        studio.environment.importStep = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments())
@@ -135,7 +135,7 @@ struct LiveImportTests {
 
         let settled = Task { await studio.settle() }
         await until("the close did not cancel the import") { studio.importRun?.flags.isCancelled == true }
-        hold.release()
+        hold.open()
         let outcome = await call.value
         await settled.value
 

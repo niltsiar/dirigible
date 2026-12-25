@@ -43,7 +43,7 @@ extension SessionImportTests {
         let fifo = try plainSource()
         let a = fifo.url.appending(path: "Clips/a.wav")
         try makeFIFO(at: a)
-        let before = try names(target)
+        let before = try clipNames(target.url)
         #expect(await importWithNoWriter(fifo.url, fifo: a) == .failure(.source(.unsafeItem("Clips/a.wav"))))
 
         let linked = try plainSource()
@@ -53,7 +53,7 @@ extension SessionImportTests {
         try FileManager.default.removeItem(at: b)
         try FileManager.default.createSymbolicLink(at: b, withDestinationURL: outside)
         #expect(await importWithNoWriter(linked.url, fifo: outside) == .failure(.source(.unsafeItem("Clips/a.wav"))))
-        #expect(try names(target) == before)
+        #expect(try clipNames(target.url) == before)
 
         let escape = try plainSource()
         let xml = escape.url.appending(path: "session.xml")

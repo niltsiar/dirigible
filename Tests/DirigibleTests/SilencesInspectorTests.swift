@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
@@ -68,20 +67,9 @@ import Testing
         try await Task.detached {
             try Session.create(at: url, sampleRate: 48_000)
             var session = Session(sampleRate: 48_000)
-            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
             for (index, samples) in data.enumerated() {
                 let (file, track) = (FileID("f\(index + 1)"), TrackID("t\(index + 1)"))
-                let buffer = try #require(
-                    AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-                buffer.frameLength = AVAudioFrameCount(samples.count)
-                samples.withUnsafeBufferPointer {
-                    buffer.floatChannelData?[0].update(from: $0.baseAddress!, count: samples.count)
-                }
-                let writer = try ClipWriter(
-                    url: url.appending(path: "\(clipsFolderName)/f\(index + 1).wav"), file: "f\(index + 1).wav",
-                    format: format)
-                try writer.write(buffer)
-                try writer.close()
+                try writeClip("f\(index + 1).wav", samples, in: url)
                 let length = Frames(samples.count)
                 try session.addFile(AudioFile(id: file, path: "f\(index + 1).wav", layout: .mono, length: length))
                 try session.addTrack(track, name: "T\(index + 1)", layout: .mono)

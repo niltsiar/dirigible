@@ -31,7 +31,7 @@ struct MCPSplitTests {
         let cliSession = try cli.read()
         #expect(run.status == 0 && shape(cliSession) == shape(session), "the tool and the command differ")
         #expect(session.tracks.map(\.name) == ["Host", "Host L", "Host R", "Guest"])
-        #expect(SplitStereoCommandTests.clips(tool) == SplitStereoCommandTests.clips(cli))
+        #expect(DenoiseCommandTests.clips(tool) == DenoiseCommandTests.clips(cli))
 
         let (mono, monoTool) = (try SplitStereoCommandTests.package(), try SplitStereoCommandTests.package())
         let refused = try await mono.run("clip", "split-stereo", "PKG", "m1")
@@ -44,7 +44,7 @@ struct MCPSplitTests {
     /// (`reads` is 1), or at the read of the work after the return (2).
     @Test(arguments: [1, 2]) func cancelLeavesNoFile(readsAfterTheRename: Int) throws {
         let package = try SplitStereoCommandTests.package()
-        let before = (try package.xml(), SplitStereoCommandTests.clips(package))
+        let before = (try package.xml(), DenoiseCommandTests.clips(package))
         let renamed = package.url.appending(path: "Clips/f1 L.wav").path
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let control = CallControl(
@@ -64,8 +64,8 @@ struct MCPSplitTests {
         #expect(thrown?.message == "the split was cancelled.", "\(String(describing: thrown))")
         #expect(reads.withLock { $0 } == readsAfterTheRename)
         #expect(
-            SplitStereoCommandTests.clips(package) == before.1,
-            "the cancel left \(SplitStereoCommandTests.clips(package))")
+            DenoiseCommandTests.clips(package) == before.1,
+            "the cancel left \(DenoiseCommandTests.clips(package))")
         #expect(try package.xml() == before.0, "a cancelled split changed session.xml")
     }
 

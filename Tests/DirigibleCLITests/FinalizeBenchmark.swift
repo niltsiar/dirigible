@@ -6,7 +6,6 @@ import Testing
 
 /// The finalize of a 2 h take (criterion 23). Slow: the take is a 1.4 GB CAF and a 1 GB WAV.
 struct FinalizeBenchmark {
-    static let takeStart: UInt64 = 1_000_000_000_000
     /// 20 ppm over 48000 Hz: 144 ms of drift in 2 h, so finalize converts from the fitted rate.
     static let realRate = 48_000.96
 
@@ -15,7 +14,7 @@ struct FinalizeBenchmark {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1"]))
+            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         let package = try TemporaryPackage(session)
         let frames = try writeSegment(seconds: 7200, in: package.url)
 
@@ -42,7 +41,7 @@ struct FinalizeBenchmark {
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
         let header = CaptureHeader(
             deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: Self.takeStart)
+            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: takeStart)
         let writer = try SegmentWriter(
             folder: capture, name: SegmentName(take: 1, arm: 1, segment: 1), header: header)
         let block = (0..<48_000).map { Float(0.5 * sin(2 * Double.pi * 1000 * Double($0) / 48_000)) }
@@ -52,7 +51,7 @@ struct FinalizeBenchmark {
             try writer.checkpoint(
                 Checkpoint(
                     fileFrame: Int64(frame), sampleTime: Double(frame),
-                    hostTimeNanos: Self.takeStart + UInt64((Double(frame) / Self.realRate * 1e9).rounded())))
+                    hostTimeNanos: takeStart + UInt64((Double(frame) / Self.realRate * 1e9).rounded())))
         }
         while written < frames {
             try checkpoint(written)

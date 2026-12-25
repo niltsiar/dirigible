@@ -19,7 +19,7 @@ struct MCPImportToolTests {
 
     /// The names in `Clips/`.
     func clips(_ package: TemporaryPackage) -> [String] {
-        (try? FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: "Clips").path)) ?? []
+        DenoiseCommandTests.clips(package)
     }
 
     /// C13: the tool gives the clip ID of `dirigible import`, and the error text of its refusals.

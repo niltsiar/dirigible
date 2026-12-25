@@ -89,10 +89,6 @@ import os
             try studio.edit(agent: nil, refused: { $0 }, delete)
         }
 
-        static func xml(_ package: MixPackage) -> Data? {
-            FileManager.default.contents(atPath: package.url.appending(path: "session.xml").path)
-        }
-
         /// C8 a: a ripple delete during the job stays, and after the job "dos" shows at its file place
         /// in the moved clip: 1 s earlier. An import in timeline time gives the old start.
         @Test func anEditDuringTheJobKeepsItsPlace() async throws {
@@ -299,14 +295,14 @@ import os
             let fixture = try await ExportStudioFixture.make()
             let studio = try await Self.open(fixture.package)
             _ = try await Self.job(studio).value.get()
-            let before = (studio.session, studio.sessionRevision, Self.xml(fixture.package))
+            let before = (studio.session, studio.sessionRevision, try fixture.package.sessionBytes())
             studio.environment.transcribe = Self.engine([])
 
             let report = try await Self.job(studio).value.get()
 
             #expect(report.id == nil && report.kept == 0)
             #expect(studio.session == before.0 && studio.sessionRevision == before.1)
-            #expect(Self.xml(fixture.package) == before.2)
+            #expect(try fixture.package.sessionBytes() == before.2)
             #expect(studio.session.words(on: ["t1"]).count == 3, "the old words stay")
             await studio.settle()
         }

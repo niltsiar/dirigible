@@ -213,9 +213,9 @@ struct SyncToolTests {
     @Test func anOpenSessionSyncsAsALongJob() async throws {
         let package = try Self.package(clip: 20, start: 20, reference: 60, copy: 0..<20, at: 10)
         let studio = try await package.open()
-        let hold = ChunkHold(at: 5)
-        defer { hold.release() }
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate(at: 5)
+        defer { hold.open() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (sent, socket, path) = (Sent(), folder.socket, package.path)
@@ -229,7 +229,7 @@ struct SyncToolTests {
         }
         await until("the sync does not hold") { hold.isHeld }
         #expect(studio.transport == .syncing, "\(studio.transport)")
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         guard case .reply(.result(let text, false)) = outcome else {

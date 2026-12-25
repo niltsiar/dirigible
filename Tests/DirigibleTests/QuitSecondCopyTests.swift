@@ -6,25 +6,13 @@ import Testing
 @testable import DirigibleAudio
 
 /// Holds the first copy job after `hold()` on its own queue until `release()`.
-private final class CopyBlock: @unchecked Sendable {
-    private let held = NSLock()
-    private var isHeld = false
-    private var used = false
-    private let semaphore = DispatchSemaphore(value: 0)
+private final class CopyBlock: Sendable {
+    private let (gate, armed) = (Gate(), LockedFlag())
 
-    var closure: @Sendable () -> Void {
-        { [self] in
-            let block = held.withLock { () -> Bool in
-                guard isHeld, !used else { return false }
-                used = true
-                return true
-            }
-            if block { semaphore.wait() }
-        }
-    }
+    var closure: @Sendable () -> Void { { [gate, armed] in gate.waitOnce(when: armed.value) } }
 
-    func hold() { held.withLock { isHeld = true } }
-    func release() { semaphore.signal() }
+    func hold() { armed.value = true }
+    func release() { gate.open() }
 }
 
 /// A Record that a test runs during a Quit: whether Record was on, and what the start gave.

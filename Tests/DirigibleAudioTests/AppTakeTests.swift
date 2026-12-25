@@ -15,9 +15,7 @@ struct AppTakeTests {
     let folder: TemporaryFolder
     let url: URL
     let log = ReportLog()
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// `t1` Host on channel 1 of `mic`, `t2` Guest (mono) on Zoom, and `t3` (mono) with no route.
     init() throws {

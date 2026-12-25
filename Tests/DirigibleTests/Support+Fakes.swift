@@ -6,6 +6,7 @@ import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
+@testable import DirigibleMCP
 
 /// A closure `DeviceHAL` with one device `duo` (2 channels, 48 kHz, object 7). It counts the
 /// attaches and the clean detaches; "the device is free" is `attaches == cleanDetaches`. The app
@@ -131,6 +132,21 @@ final class CountingHAL: Sendable {
                 }
                 done.resume(returning: count)
             }
+        }
+    }
+}
+
+/// A call to the app server at `socket` from an agent named "Test Agent", off the main actor, so
+/// the server can answer.
+func agentCall(
+    _ tool: String, _ arguments: [String: any Sendable], on socket: URL
+) async -> AgentBridge.Outcome {
+    await withCheckedContinuation { done in
+        Thread.detachNewThread {
+            let bridge = AgentBridge(socket: socket, timeout: waitBound)
+            done.resume(
+                returning: bridge.call(
+                    tool: tool, arguments: arguments, client: ClientInfo(title: "Test Agent", name: "test")))
         }
     }
 }

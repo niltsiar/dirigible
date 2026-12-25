@@ -72,7 +72,7 @@ extension ExportCommandTests {
         #expect(result.status == 0 && result.stdout.split(separator: "\n").count == 3, "\(result)")
         for file in old { #expect(try AVAudioFile(forReading: file).length > 0, "\(file.lastPathComponent)") }
         #expect(try Data(contentsOf: out("Ep.mp3")) == Data("prefix".utf8), "the prefix file is never written")
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// C12: file `gone` is missing in part 3 only. The set stops before part 1 is on disk.

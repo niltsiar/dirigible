@@ -103,10 +103,10 @@ struct LiveDenoiseTests {
         (.take, "A take started in Dirigible, so the noise reduction stopped. No clip changed."),
     ])
     func aStopEndsTheRender(stop: ExportStop, text: String) async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
+        studio.environment.importStep = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments)
@@ -114,7 +114,7 @@ struct LiveDenoiseTests {
         await until("the render does not hold") { hold.isHeld }
 
         if stop == .user { studio.cancelImport() } else { studio.endImport(.take) }
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")

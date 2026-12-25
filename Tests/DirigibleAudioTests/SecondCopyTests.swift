@@ -25,9 +25,7 @@ struct SecondCopyTests {
     let folder: TemporaryFolder
     let url: URL
     let copies: URL
-    let duo = InputDevice(
-        uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
-        latency: 0)!
+    let duo = duoInput
 
     init() throws {
         folder = try TemporaryFolder()

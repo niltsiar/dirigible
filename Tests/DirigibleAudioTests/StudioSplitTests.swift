@@ -25,10 +25,6 @@ struct StudioSplitTests {
         return studio
     }
 
-    func xml(_ package: MixPackage) -> Data? {
-        FileManager.default.contents(atPath: package.url.appending(path: "session.xml").path)
-    }
-
     /// C7: one undo entry. Undo restores the source clip and removes the new tracks, the WAVs stay,
     /// and Redo writes nothing.
     @Test func undoKeepsFiles() async throws {
@@ -76,13 +72,13 @@ struct StudioSplitTests {
         let fixture = try await Self.make()
         try FileManager.default.removeItem(at: fixture.package.url.appending(path: "\(clipsFolderName)/f1.wav"))
         let studio = try await open(fixture.package)
-        let before = (studio.session, xml(fixture.package))
+        let before = (studio.session, try fixture.package.sessionBytes())
 
         await #expect(throws: StudioError.split(.sourceMissing(file: "f1.wav"))) {
             try await studio.splitStereo(["c1"], names: ("L", "R")) { _ in }
         }
 
-        #expect(studio.session == before.0 && xml(fixture.package) == before.1 && !studio.canUndo)
+        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
         #expect(try fixture.listing() == [] && studio.transport == .idle)
         await studio.settle()
     }
@@ -97,13 +93,13 @@ struct StudioSplitTests {
         try FileManager.default.removeItem(at: fixture.package.url.appending(path: transcriptsFolderName))
         let studio = try await open(fixture.package)
         try #require(studio.session.transcriptsNotLoaded.map(\.id) == [TranscriptID(1)])
-        let before = (studio.session, xml(fixture.package), try fixture.hashes())
+        let before = (studio.session, try fixture.package.sessionBytes(), try fixture.hashes())
 
         await #expect(throws: StudioError.split(.session(.transcriptNotLoaded([TranscriptID(1)])))) {
             try await studio.splitStereo(["c1"], names: ("L", "R")) { _ in }
         }
 
-        #expect(studio.session == before.0 && xml(fixture.package) == before.1 && !studio.canUndo)
+        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
         #expect(try fixture.hashes() == before.2, "no new file and no temp file")
         await studio.settle()
     }

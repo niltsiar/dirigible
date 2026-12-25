@@ -19,7 +19,7 @@ extension SessionImportTests {
     /// The target `session.xml` bytes and the `Clips/` listing.
     func targetState() throws -> [String] {
         let xml = FileManager.default.contents(atPath: target.url.appending(path: "session.xml").path)
-        return try names(target) + [xml?.base64EncodedString() ?? "none"]
+        return try clipNames(target.url) + [xml?.base64EncodedString() ?? "none"]
     }
 
     /// Expects `error` from `call` and the target state of before.
@@ -113,9 +113,9 @@ extension SessionImportTests {
         let source = try plainSource()
         for rate in [7_999, 384_001] {
             let target = try Self.package("Target", rate: rate)
-            let before = try names(target)
+            let before = try clipNames(target.url)
             #expect(throws: SessionImportError.targetSampleRateOutOfRange(rate)) { try run(source.url, into: target) }
-            #expect(try names(target) == before)
+            #expect(try clipNames(target.url) == before)
         }
         for rate in [8_000, 384_000] {
             let target = try Self.package("Target", rate: rate)

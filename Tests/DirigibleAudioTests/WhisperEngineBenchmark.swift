@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleAudio
 
@@ -237,23 +236,16 @@ struct WhisperEngineBenchmark {
         // The engine has no progress hook, so the 30 % case stops by a timer at 9.5 s of the 180 s
         // run, an encoder point of the stop probe sweep (0.116 s there).
         let delay = fraction > 0 ? 9.5 : 0
-        let setAt = StopTime()
+        let setAt = LockedBox<ContinuousClock.Instant>()
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
-            setAt.set(.now)
+            setAt.value = .now
             stop.set()
         }
         let outcome = try engine.transcribe(piece: piece, language: .code("es"), stop: stop)
         let returned = ContinuousClock.now
-        let latency = try returned - #require(setAt.get())
+        let latency = try returned - #require(setAt.value)
         print("WhisperEngineBenchmark C10 \(seconds) s vad \(vad) at \(fraction): stop to return \(latency)")
         #expect(outcome == .stopped)
         #expect(latency <= .seconds(2))
     }
-}
-
-/// The time of a stop, set on one thread and read on another.
-final class StopTime: Sendable {
-    private let value = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
-    func set(_ instant: ContinuousClock.Instant) { value.withLock { $0 = instant } }
-    func get() -> ContinuousClock.Instant? { value.withLock { $0 } }
 }

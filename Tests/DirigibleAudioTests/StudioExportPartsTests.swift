@@ -91,7 +91,7 @@ struct StudioExportPartsTests {
         #expect(studioB.exportStop == .take)
         #expect(studioB.exportProgress == nil)
         #expect(try Self.partFiles(b) == targets[0..<2].map(\.lastPathComponent))
-        #expect(try b.temporaryFiles() == [])
+        #expect(try b.package.temporaryFiles() == [])
         try await StudioExportTests().recordAndStop(studioA, hal, from: host)
     }
 
@@ -116,7 +116,7 @@ struct StudioExportPartsTests {
         let targets = Self.targets(studioB, b)
         let export = Self.startSet(studioB, b)
         await gate.entered()
-        await until("B made no temporary file") { (try? b.temporaryFiles())?.isEmpty == false }
+        await until("B made no temporary file") { (try? b.package.temporaryFiles())?.isEmpty == false }
         studioA.otherStudios = { [studioB] }
         folderB.value = b.package.folder.url
 
@@ -132,7 +132,7 @@ struct StudioExportPartsTests {
         try? await Task.sleep(for: .milliseconds(300))
         #expect(studioA.transport == .recording(take: 1))
         #expect(try Self.partFiles(b) == stop.written.map(\.url.lastPathComponent))
-        #expect(try b.temporaryFiles() == [])
+        #expect(try b.package.temporaryFiles() == [])
         try await studioA.stopRecording()
     }
 
@@ -155,7 +155,7 @@ struct StudioExportPartsTests {
         #expect(stop.remaining == Array(targets[1...]))
         #expect(studio.exportStop == .user)
         #expect(try Self.partFiles(fixture) == [targets[0].lastPathComponent])
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
     }
 
     /// C10: the close of the window ends the set.
@@ -178,7 +178,7 @@ struct StudioExportPartsTests {
         #expect(stop.remaining.count == 9)
         #expect(studio.exportStop == .close)
         #expect(studio.exportProgress == nil)
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
     }
 
     /// C10: a set is one export job.

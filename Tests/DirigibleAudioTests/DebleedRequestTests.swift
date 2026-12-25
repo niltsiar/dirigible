@@ -10,7 +10,6 @@ struct DebleedRequestTests {
     /// A 48 kHz session with the mic track `mic` on a USB device and each track of `apps` routed to
     /// an app, with the anchors of take 1 and take 2.
     struct Fixture {
-        static let takeStart: UInt64 = 1_000_000_000_000
         /// The device UID that the capture of an app source gets in a take (`appUID`).
         static let tap = appUID("us.zoom.xos")
         static let length = 480_000
@@ -30,7 +29,7 @@ struct DebleedRequestTests {
             for take in 1...2 {
                 anchors[take] = .success(
                     Recording(
-                        take: take, playheadFrame: 0, takeStartHostTimeNanos: Self.takeStart,
+                        take: take, playheadFrame: 0, takeStartHostTimeNanos: takeStart,
                         armedTracks: session.tracks.map(\.id)))
             }
         }
@@ -48,7 +47,7 @@ struct DebleedRequestTests {
             let nanos = UInt64(first) * 1_000_000_000 / 48_000
             try session.addCapture(
                 Capture(
-                    id: CaptureID(id), deviceUID: uid, deviceName: uid, hostTimeNanos: Self.takeStart + nanos,
+                    id: CaptureID(id), deviceUID: uid, deviceName: uid, hostTimeNanos: takeStart + nanos,
                     sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
             try session.addFile(
                 AudioFile(

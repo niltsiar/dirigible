@@ -2,7 +2,6 @@ import AppKit
 import DirigibleCore
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -24,17 +23,8 @@ import os
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
-    /// A call from an agent named "Test Agent", off the main actor, so the server can answer.
     func call(_ tool: String, _ arguments: [String: any Sendable]) async -> AgentBridge.Outcome {
-        let socket = socket
-        return await withCheckedContinuation { done in
-            Thread.detachNewThread {
-                let bridge = AgentBridge(socket: socket, timeout: waitBound)
-                done.resume(
-                    returning: bridge.call(
-                        tool: tool, arguments: arguments, client: ClientInfo(title: "Test Agent", name: "test")))
-            }
-        }
+        await agentCall(tool, arguments, on: socket)
     }
 
     /// C1: Quit stops the server after its cancel gates; a cancelled Quit starts it again when the
@@ -273,17 +263,16 @@ import os
         await model.close()
     }
 
-    /// The window runs an export that holds its first chunk until `release`.
-    private func startWindowExport(_ model: SessionWindow, _ studio: Studio, _ window: NSWindow) async throws -> (
-        FirstChunkHold, Task<Void, Never>
-    ) {
-        let release = FirstChunkHold()
-        studio.environment.exportChunk = { release.step() }
+    /// The window runs an export that holds its first chunk until the test opens `hold`.
+    private func startWindowExport(
+        _ model: SessionWindow, _ studio: Studio, _ window: NSWindow, _ hold: Gate
+    ) async throws -> Task<Void, Never> {
+        studio.environment.exportChunk = { hold.waitOnce() }
         let source = try #require(model.source(of: .session, in: studio))
         let target = ExportTarget(url: folder.url.appending(path: "window.caf"), options: .render, confirmed: nil)
         let export = Task { await model.run(source, target, studio) }
         await until("the progress sheet shows") { window.attachedSheet != nil && studio.exportProgress != nil }
-        return (release, export)
+        return export
     }
 
     /// The progress sheet of a running export is not a dialog that the user closes: Cancel is
@@ -291,13 +280,15 @@ import os
     @Test func aRunningExportGivesRecordItsBusyCause() async throws {
         let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
         let (model, studio, window, _) = try await openLanes(app, package)
-        let (release, export) = try await startWindowExport(model, studio, window)
+        let hold = Gate()
+        defer { hold.open() }
+        let export = try await startWindowExport(model, studio, window, hold)
 
         let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: nil)
         let answer = await model.askRecord(request, agent: AgentName(title: "Test Agent", clientName: "test"))
 
         #expect(answer == .busy(.export))
-        release.release()
+        hold.open()
         await export.value
         await model.close()
     }
@@ -314,7 +305,9 @@ import os
         let out = folder.url.appending(path: "mix.wav")
         let agent = Task { await call("export", ["package": package.path, "out": out.path]) }
         await check.entered()
-        let (release, export) = try await startWindowExport(model, studio, window)
+        let hold = Gate()
+        defer { hold.open() }
+        let export = try await startWindowExport(model, studio, window, hold)
         check.open()
 
         let refused = await agent.value
@@ -322,7 +315,7 @@ import os
         let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."
         #expect(refused == .reply(.result(text: text, isError: true)))
         #expect(!FileManager.default.fileExists(atPath: out.path), "the agent export ran")
-        release.release()
+        hold.open()
         await export.value
         await model.close()
     }
@@ -347,28 +340,5 @@ import os
         #expect(!FileManager.default.fileExists(atPath: out.path), "the export ran")
         model.exportStep = nil
         await model.close()
-    }
-}
-
-/// Holds the first chunk of an export until `release`, or until the hang bound.
-final class FirstChunkHold: Sendable {
-    private let state = OSAllocatedUnfairLock(initialState: (chunks: 0, released: false))
-
-    func release() { state.withLock { $0.released = true } }
-
-    func step() {
-        guard
-            state.withLock({ state in
-                state.chunks += 1
-                return state.chunks == 1
-            })
-        else { return }
-        var wait = BoundedWait("FirstChunkHold", "the test releases the first chunk")
-        defer { wait.end() }
-        while !state.withLock({ $0.released }) {
-            guard !wait.isPastBound else { return wait.fail() }
-            wait.report()
-            Thread.sleep(forTimeInterval: 0.005)
-        }
     }
 }

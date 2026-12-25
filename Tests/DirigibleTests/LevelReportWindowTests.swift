@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleTimeline
 import Foundation
@@ -87,16 +86,7 @@ extension AutoLevelWindowTests {
         let url = try await timelinePackage(in: folder, tracks: tracks, seconds: 3, noise: true)
         var session = try Session(contentsOf: url)
         let frames = 48_000 * 3
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
-        if let samples = buffer.floatChannelData?[0] {
-            for n in 0..<frames { samples[n] = peak * Float(sin(Double(n) * 0.1)) }
-        }
-        let writer = try ClipWriter(
-            url: url.appending(path: "\(clipsFolderName)/f2.wav"), file: "f2.wav", format: format)
-        try writer.write(buffer)
-        try writer.close()
+        try writeClip("f2.wav", (0..<frames).map { peak * Float(sin(Double($0) * 0.1)) }, in: url)
         try session.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: Frames(frames)))
         let track = TrackID("t\(tracks + 1)")
         try session.addTrack(track, name: "T\(tracks + 1)", layout: .mono)
@@ -163,14 +153,9 @@ extension AutoLevelWindowTests {
         app.chooseImport = { _, done in done(source) }
         let hold = Gate()
         defer { hold.open() }
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         model.run(TimelineCommand.importAudio)
-        await until("the import holds") { entered.value }
+        await until("the import holds") { hold.isHeld }
         let before = studio.session
 
         await model.level(.eachClip)

@@ -29,6 +29,13 @@ public enum FolderRemovals {
     }
 }
 
+/// True when the name of an item in `folder` starts with `prefix`. An export writes each part to a
+/// temporary file, so with `Gate.waitOnce(when:)` it holds the chunk loop of one part.
+public func hasItem(in folder: URL, prefix: String) -> Bool {
+    let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    return items.contains { $0.hasPrefix(prefix) }
+}
+
 /// The silence and first-record limit of a test writer that no test reaches: one day. A loaded
 /// full suite holds a test for more than 60 s, and a watchdog that fires in a test gives a second
 /// attach that the test did not ask for. A watchdog test sets its own limit.

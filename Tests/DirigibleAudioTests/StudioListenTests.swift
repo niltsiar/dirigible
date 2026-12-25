@@ -10,9 +10,7 @@ import Testing
 @MainActor
 struct StudioListenTests {
     let busy = Duration.seconds(20)
-    let duo = InputDevice(
-        uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
-        latency: 0)!
+    let duo = duoInput
     let usb = InputDevice(
         uid: "usb", name: "USB", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
         latency: 0)!

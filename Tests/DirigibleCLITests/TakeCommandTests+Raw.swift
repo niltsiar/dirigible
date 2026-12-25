@@ -14,7 +14,7 @@ extension TakeCommandTests {
     /// saves it with no sweep. With `record` false, the sidecar has no finalize record, as a take of
     /// a build before 0071. Take 1 is the pending take of `init`.
     func finalizedTake(_ take: Int, record: Bool) async throws {
-        let start = Self.takeStart + UInt64(take - 1) * 10_000_000_000
+        let start = takeStart + UInt64(take - 1) * 10_000_000_000
         if take > 1 {
             try package.edit { session in
                 try session.setRecording(
@@ -24,20 +24,7 @@ extension TakeCommandTests {
             }
         }
         let name = SegmentName(take: take, arm: 1, segment: 1)
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: start)
-        let writer = try SegmentWriter(folder: capture, name: name, header: header)
-        for frame in [0, 48_000, 95_999] {
-            try writer.checkpoint(
-                Checkpoint(
-                    fileFrame: Int64(frame), sampleTime: Double(frame),
-                    hostTimeNanos: start + UInt64(frame) * 62_500 / 3))
-        }
-        let samples = [Float](repeating: 0.25, count: 96_000)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
-        try writer.close()
+        try package.writeSegment(take: take, arm: 1, firstHost: start, checkpoints: [(0, 0), (48_000, 0), (95_999, 0)])
         let outcome = await completeTake(of: try package.read(), lock: try PackageLock(package.url))
         try #require(outcome.error == nil, "finalize: \(String(describing: outcome.error))")
         let written = try #require(finalizeRecord(name), "the finalize writes a record")

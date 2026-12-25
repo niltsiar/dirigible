@@ -160,8 +160,9 @@ import Testing
 
     @Test func theRunShowsTheExportSheet() async throws {
         let (model, studio, window) = try await window()
-        let hold = FirstChunkHold()
-        studio.environment.exportChunk = { hold.step() }
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.exportChunk = { hold.waitOnce() }
         await model.exportStems()
         try #require(panels.stems.count == 1)
         panels.stems[0].done(target("stems"))
@@ -169,7 +170,7 @@ import Testing
         await until("the export sheet shows") { studio.exportProgress != nil && window.attachedSheet != nil }
         #expect(studio.exportProgress != nil)
         model.cancelExport()
-        hold.release()
+        hold.open()
         await until("the run ends") { studio.exportProgress == nil && model.stemsShown != nil }
 
         #expect(!FileManager.default.fileExists(atPath: folder.url.appending(path: "stems").path), "no folder")

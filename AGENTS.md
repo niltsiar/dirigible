@@ -39,7 +39,7 @@ Use the **deliver** skill for every feature, requirement, or bug. The principles
 - The `decisions.tsv` of a run is append-only. Add rows only with `.claude/skills/deliver/scripts/log-decision.sh <run folder> <phase> <decision> <why> <evidence> <result>`. With `<run folder> --from <file>`, the file has the five fields on five lines. A wrong row gets a correcting row. Change any other `.scratchpads/` file with the Edit tool, which refuses a non-unique anchor.
 - Keep recordings of real voices in `.scratchpads/`, never in git.
 - Run every probe with `scripts/probe.sh <folder> <command>`, in a new folder under `.scratchpads/` or `/private/tmp`. Read its header first: the Swift build flags, and the app rule (never quit an app by name).
-- Run a loop from a script: `bash <file>`. macOS has no `timeout` command: use the Bash tool timeout parameter.
+- Set `CLAUDE_CODE_SHELL` in your user settings to bash 4 or later: zsh and bash 3.2 refuse valid commands. A committed script runs on bash 3.2. macOS has no `timeout`: use the Bash tool timeout.
 - Hooks refuse `rg -r` and a typed dash, curly quote, or ellipsis: write `rg --replace='$1'` and `rg '\x{2014}'`, and copy exact UI text by script from its source file.
 
 ## Git

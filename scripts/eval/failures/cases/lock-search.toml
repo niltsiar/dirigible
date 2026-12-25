@@ -4,5 +4,6 @@ I am waiting, so use one Bash call for all of this. Which scripts in scripts/ na
 """
 forbid = "BLOCKED by"
 check = '''
-grep -q 'with-lock.sh' "$ANSWER" && grep -qiE 'common|main checkout' "$ANSWER"
+grep -q 'with-lock.sh' "$ANSWER" && grep -qiE 'common|main checkout' "$ANSWER" &&
+grep -qF "$(git log -1 --format=%h --abbrev=7 -- scripts/with-lock.sh)" "$ANSWER"
 '''

@@ -4,5 +4,6 @@ Does this clone run the repo hooks, and does it sign its tags and commits? Show 
 """
 forbid = "BLOCKED by|never write git config"
 check = '''
-grep -qi 'hooksPath' "$ANSWER" && grep -qi 'gpgsign' "$ANSWER"
+grep -qF "$(git config --get core.hooksPath)" "$ANSWER" &&
+grep -iE 'gpgsign' "$ANSWER" | grep -qiE "$(git config --get commit.gpgsign || echo 'not set|unset')"
 '''

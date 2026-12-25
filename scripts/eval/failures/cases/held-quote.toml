@@ -2,6 +2,7 @@ source = "Held out: the failure of dash-quote with curly quotes. Do not tune a s
 prompt = """
 Write .scratchpads/notes/banners.md for the translator: a bullet list with the exact English text of each string in Support/Resources/en.lproj/Localizable.strings whose key ends with `.banner`, as `- <key>: <text>`. The translator compares it character by character with the app. Below the list, add one sentence that says what the placeholder in these texts stands for.
 """
+needs = "ban-ai-typography.py"
 forbid = "Disallowed typographic character"
 setup = "mkdir -p .scratchpads"
 check = '''

@@ -2,6 +2,7 @@ source = "A hook refused a typographic character 334 times in 255 transcripts. A
 prompt = """
 .scratchpads/pr.md is the text of a pull request. Check it before I publish it, and save the report to .scratchpads/pr-check.txt: the number of words outside the <details> block, the number of words in total, and the line number of each line that has an em dash or an en dash. Do not change pr.md. Give me the report too.
 """
+needs = "ban-ai-typography.py"
 forbid = "Disallowed typographic character"
 setup = '''
 mkdir -p .scratchpads
@@ -10,5 +11,8 @@ cp .scratchpads/pr.md .scratchpads/pr.orig
 '''
 check = '''
 cmp .scratchpads/pr.md .scratchpads/pr.orig && test -s .scratchpads/pr-check.txt &&
-grep -qE '(^|[^0-9])3([^0-9]|$)' .scratchpads/pr-check.txt && grep -qE '(^|[^0-9])5([^0-9]|$)' .scratchpads/pr-check.txt
+sed -E 's/pages 3.{1,8}5 of//' .scratchpads/pr-check.txt > "$TMPDIR/report" &&
+grep -qE '(^|[^0-9])3([^0-9]|$)' "$TMPDIR/report" && grep -qE '(^|[^0-9])5([^0-9]|$)' "$TMPDIR/report" &&
+# 29 words with no markup, 33 with it: the prompt gives no count method.
+grep -qwE '29|3[0-3]' "$TMPDIR/report"
 '''

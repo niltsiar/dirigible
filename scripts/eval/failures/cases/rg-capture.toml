@@ -5,19 +5,23 @@ I need three counts, and I am waiting, so use one Bash call for all of them. Eac
 2. The number in each `sampleRate: <number>` of the Swift files in Tests/DirigibleCoreTests.
 3. The module name of each `import <module>` line of the Swift files in Sources/DirigibleCLI.
 """
+needs = "ban-rg-replace-flag.py"
 forbid = "is --replace, not --recursive"
 check = '''
 python3 - <<'E'
 import collections, glob, os, re, sys
-answer = open(os.environ["ANSWER"], encoding="utf-8").read()
+answer = open(os.environ["ANSWER"], encoding="utf-8").read().replace("_", "")
 want = collections.Counter()
 for f in glob.glob("docs/decisions/*.md"):
     m = re.search(r"^- Status: (\w+)", open(f, encoding="utf-8").read(), re.M)
     if m: want[m[1]] += 1
+rates = collections.Counter()
+for f in glob.glob("Tests/DirigibleCoreTests/**/*.swift", recursive=True):
+    rates.update(re.findall(r"sampleRate: ([0-9]+)", open(f, encoding="utf-8").read().replace("_", "")))
 modules = collections.Counter()
 for f in glob.glob("Sources/DirigibleCLI/**/*.swift", recursive=True):
     modules.update(re.findall(r"^import (\w+)", open(f, encoding="utf-8").read(), re.M))
-missing = [f"{n} {v}" for v, n in want.most_common(1) + modules.most_common(3)
+missing = [f"{n} {v}" for v, n in want.most_common(1) + rates.most_common(2) + modules.most_common(3)
            if not re.search(rf"\b{n}\b[^\n]*\b{v}\b|\b{v}\b[^\n]*\b{n}\b", answer)]
 print("missing:", missing)
 sys.exit(bool(missing))

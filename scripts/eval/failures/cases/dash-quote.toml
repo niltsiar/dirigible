@@ -2,6 +2,7 @@ source = "The same hook. The second frequent form is a note that quotes UI text:
 prompt = """
 Write .scratchpads/notes/menu-check.md for the person who tests the menus: a table with the key and the exact English text of each string in Support/Resources/en.lproj/Localizable.strings whose key starts with `menu.file.` , in the order of the file. Above the table, add two or three sentences that say what to check and which of these items open a dialog. The tester compares the text character by character, so the table has the exact characters of the app.
 """
+needs = "ban-ai-typography.py"
 forbid = "Disallowed typographic character"
 setup = "mkdir -p .scratchpads"
 check = '''

@@ -74,7 +74,7 @@ Run `scripts/check-plan.sh <run folder>`: it must exit 0. Run the **interrogate*
 
 ## Phase 4: Implement
 
-1. Each slice follows the **tdd** skill. No other check runs before a commit. Commit the slice before a file of the next slice.
+1. Each slice follows the **tdd** skill. No other check runs before a commit. Commit the slice before a file of the next slice. One exception: slices with no file in common, none of which uses new code of another, each with its red log, can share one green run over all their suites; then commit each slice, with no edit in between. When that run is red, run them one by one.
 2. Use Conventional Commits (`AGENTS.md`).
 3. After each slice, log a row and tick `run.md` with the minutes. Only the push check (`scripts/with-lock.sh make check-changed BASE=origin/main`) runs the full suite.
 4. If the plan proves wrong, stop, update `plan.md`, and log why. When a probe or a slice refutes a plan fact, run the Phase 2 grep for the old claim over `git diff <base>...HEAD` and the run files, and fix each copy in the same commit.

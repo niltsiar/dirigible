@@ -3,7 +3,7 @@
 ## A performance criterion
 
 - A performance criterion names its build configuration (debug or optimized), its size (for example the window size in pixels), its make target (`make bench FILTER='<name> <name>'`), and its statistic, for example p95: a word that `scripts/check-plan.sh` accepts. Its test asserts the real budget under those conditions.
-- A timing at other conditions is a proxy: it cannot close the criterion, and a debug miss only prints (`expectWithinBudget`). A criterion that no committed command runs is a manual check.
+- A timing at other conditions is a proxy: it cannot close the criterion, and a debug miss only prints (`expectWithinBudget`). A criterion that no committed command runs is a manual check. A measure that closes no criterion and only decides "fix or not" runs first in the warm debug build: a value of 100 times the limit or more says fix (a sample loop can run 50 times slower in debug), and a value under the limit says no fix. Run `make bench` only for a value between them.
 - The criterion names each input path that reaches the costly code (each gesture that redraws), the worst-case fixtures (many items per lane, one item wider than the view, a change at the end), and the real input rate. A path that it does not name is outside its budget.
 - The benchmark sends one event per display frame, as a pointer does: events back to back measure the frame throttle.
 - A budget misses a regression under it. For a known slow cause (a view body that runs again), also assert a time-free count, with a control that puts the cause back.

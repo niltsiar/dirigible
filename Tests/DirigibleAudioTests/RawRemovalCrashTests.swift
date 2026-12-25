@@ -12,9 +12,6 @@ import Testing
 struct RawRemovalCrashTests {
     static let segments = [SegmentName(stem: "take1-1-1")!, SegmentName(stem: "take1-2-1")!]
 
-    /// A pending take 1 with a 2 s segment on each of `t1` and `t2`, on a clock that passes the gate.
-    static func take() throws -> TakePackage { try .twoTracks() }
-
     /// True when a clip of `session` uses the WAV of `name` and the WAV is in `Clips/`, or when
     /// the CAF of `name` has frames.
     static func hasAudio(_ name: SegmentName, session: Session, in package: URL) -> Bool {
@@ -106,7 +103,7 @@ struct RawRemovalCrashTests {
     /// C4 (a): a crash after the finalize appended its records and before the save. The open
     /// finalizes the take again, and each sidecar decodes with a finalize record.
     @Test func aCrashBeforeTheStopSaveFinalizesAgainAtOpen() async throws {
-        let package = try Self.take()
+        let package = try TakePackage.twoTracks()
         let (url, copy) = (package.url, package.folder.url.appending(path: "Copy.dirigible"))
         try await offMainActor {
             let lock = try PackageLock(url)
@@ -137,7 +134,7 @@ struct RawRemovalCrashTests {
     /// placed and keeps its CAF; the open keeps each segment placed, and its sweep appends the
     /// record and removes the CAF.
     @Test func aCrashThatDropsTheRecordBytesKeepsTheTakePlaced() async throws {
-        let package = try Self.take()
+        let package = try TakePackage.twoTracks()
         let url = package.url
         _ = try await Self.savedWithNoRecord(package)
         let copy = package.folder.url.appending(path: "Copy.dirigible")
@@ -158,7 +155,7 @@ struct RawRemovalCrashTests {
     /// C4 (b1): a crash in the middle of the record append of a sweep leaves half the record
     /// bytes. The open sweep drops the torn bytes, appends the record, and removes the CAF.
     @Test func aCrashInTheSweepAppendLeavesATornRecordThatTheOpenReplaces() async throws {
-        let package = try Self.take()
+        let package = try TakePackage.twoTracks()
         let url = package.url
         let records = try await Self.savedWithNoRecord(package)
         for (name, record) in zip(Self.segments, records) {
@@ -190,7 +187,7 @@ struct RawRemovalCrashTests {
     /// flush of `Capture/`. Each open keeps each segment placed, with its sidecar record, and its
     /// sweep removes each CAF that stays.
     @Test func aCrashBeforeOrAfterTheUnlinkKeepsTheTakePlaced() async throws {
-        let package = try Self.take()
+        let package = try TakePackage.twoTracks()
         let url = package.url
         let names = Self.segments
         let (beforeUnlink, afterUnlink) = (

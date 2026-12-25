@@ -36,7 +36,7 @@ struct StemsLiveTests {
         return out.appending(path: String(line.split(separator: "\t")[0]))
     }
 
-    /// Opens the studio with its export held at chunk `hold`, and starts a server for it.
+    /// Opens the studio with its export held by `hold`, and starts a server for it.
     func open(_ hold: Gate) async throws -> (Studio, AgentServer, SocketFolder) {
         let studio = try await package.open()
         studio.environment.exportChunk = { hold.waitOnce() }

@@ -46,12 +46,16 @@ extension InfoCommandTests {
                 NSDictionary(dictionary: eq[key] as? [String: Any] ?? [:])
             }
             #expect(one["highPass"] as? Int == 80 && one["bypassed"] == nil, "\(view)")
-            #expect(band(one, "low") == ["shape": "shelf", "hertz": 200, "gain": -2.0] as NSDictionary)
-            #expect(band(one, "mid") == ["shape": "peak", "hertz": 3_000, "gain": 2.0, "q": 1.0] as NSDictionary)
-            #expect(band(one, "high") == ["shape": "shelf", "hertz": 10_000, "gain": 2.0] as NSDictionary)
+            #expect(band(one, "low") == ["shape": "shelf", "hertz": 200, "gain": -2.0] as NSDictionary, "\(view)")
+            #expect(
+                band(one, "mid") == ["shape": "peak", "hertz": 3_000, "gain": 2.0, "q": 1.0] as NSDictionary, "\(view)")
+            #expect(band(one, "high") == ["shape": "shelf", "hertz": 10_000, "gain": 2.0] as NSDictionary, "\(view)")
             #expect(two["highPass"] == nil && two["bypassed"] as? Bool == true, "\(view)")
-            #expect(band(two, "low") == ["shape": "peak", "hertz": 60, "gain": 12.0, "q": 0.5] as NSDictionary)
-            #expect(band(two, "high") == ["shape": "peak", "hertz": 16_000, "gain": 0.5, "q": 0.75] as NSDictionary)
+            #expect(
+                band(two, "low") == ["shape": "peak", "hertz": 60, "gain": 12.0, "q": 0.5] as NSDictionary, "\(view)")
+            #expect(
+                band(two, "high") == ["shape": "peak", "hertz": 16_000, "gain": 0.5, "q": 0.75] as NSDictionary,
+                "\(view)")
             #expect(tracks[2]["eq"] == nil, "\(view)")
         }
     }

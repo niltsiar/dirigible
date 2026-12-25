@@ -41,11 +41,14 @@ extension InfoCommandTests {
 
         for (view, tracks) in try await Self.jsonViews(of: package) {
             let (first, second, third) = (tracks[0]["match"], tracks[1]["match"], tracks[2]["match"])
-            let one = try #require(first as? [String: Any])
-            let gains = try #require(one["gains"] as? [Double])
-            #expect(one["amount"] as? Int == 50 && one["reference"] as? String == "Host 01" && one["bypassed"] == nil)
+            let one = try #require(first as? [String: Any], "\(view)")
+            let gains = try #require(one["gains"] as? [Double], "\(view)")
             #expect(
-                gains.count == 25 && abs(gains[3] - gains[0] - 4.2) < 1e-9 && abs(gains[10] - gains[0] + 3.1) < 1e-9)
+                one["amount"] as? Int == 50 && one["reference"] as? String == "Host 01" && one["bypassed"] == nil,
+                "\(view)")
+            #expect(
+                gains.count == 25 && abs(gains[3] - gains[0] - 4.2) < 1e-9 && abs(gains[10] - gains[0] + 3.1) < 1e-9,
+                "\(view)")
             #expect((second as? [String: Any])?["bypassed"] as? Bool == true && third == nil, "\(view)")
         }
     }

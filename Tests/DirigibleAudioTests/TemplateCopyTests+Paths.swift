@@ -31,7 +31,7 @@ extension TemplateCopyTests {
             seams: TemplateCopySeams())
 
         #expect(
-            fixture.files(under: fixture.target).map { $0.lowercased() }
+            filePaths(under: fixture.target).map { $0.lowercased() }
                 == (TemplateFixture.copied + ["session.xml"]).map { $0.lowercased() }.sorted())
         #expect(try Session(contentsOf: fixture.target).files.count == 3 + paths.count, "the pool keeps each entry")
     }

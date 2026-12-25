@@ -133,7 +133,7 @@ struct PoolItemKindTests {
     /// With a FIFO at that WAV in a `Clips/` folder that does not list, the read of the package cannot
     /// see it, so the placement refuses it as no audio, with no wait.
     @Test func aFIFOStemWAVInAFolderThatDoesNotListIsNoAudio() async throws {
-        let package = try RawRemovalCrashTests.take()
+        let package = try TakePackage.twoTracks()
         let (source, url) = (package.url, package.folder.url.appending(path: "Copy.dirigible"))
         try await offMainActor {
             let outcome = completeTake(of: try Session(contentsOf: source), lock: try PackageLock(source), level: false)

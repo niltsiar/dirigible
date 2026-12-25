@@ -194,7 +194,8 @@
 #   `head <value>` (and maybe `base <value>`) is run. A value is `no match`, a count, or `<n> or more`.
 #   The count is the sum of the last :-field of each output line of rg --no-config, run with the words of the
 #   grader as arguments (no shell) in the run tree. A path word that the run tree lacks counts as no match, so
-#   the other paths keep their counts; the run folder is read when no path word is in the run tree. A pattern
+#   the other paths keep their counts; the run folder is read when no path word is in the run tree. With no
+#   worktree of the branch, a grader fails when no path word is in the run folder. A pattern
 #   that is no regex (rg exit 2) gives a note and no failure. Only an allow-list of option words runs (-c, --count, -U, --multiline, -i, -F, -w, -P,
 #   --, -e with its pattern, and bundles of c, U, i, F, w, P), and a path word has no leading / and no .. part:
 #   rg runs a program through --pre and --hostname-bin. Another grader gets a note and is not run, and so does
@@ -1528,6 +1529,7 @@ else
                 break
             done
             if [[ -z "$gv_count" ]] && ((!gv_err && gv_npath > 0)); then
+                [[ -n "$gv_tree" ]] || { say "analysis.md: criterion $gv_id has the grader \`$gv_cmd\`, and no worktree holds the branch '$gv_branch' of the last - Branch: line of run.md; the rule needs the run tree"; continue; }
                 # No directory holds a path word: the count is 0, when the pattern is a valid regex.
                 gv_run=()
                 for ((gv_i = 0; gv_i < ${#gv_argv[@]}; gv_i++)); do [[ "${gv_mask:gv_i:1}" == p ]] || gv_run+=("${gv_argv[gv_i]}"); done

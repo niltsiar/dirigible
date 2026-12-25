@@ -12,6 +12,8 @@
 #          After a newer partial stamp P (run-checks.sh), it prints `stamp: partial <P>`, the targets
 #          of the paths since P, and the word RERUN=<P>:fast:<names>+slow:<names> of the failed tests.
 #          A partial line still needs the exact commit of <base>.
+#          When each path since P is in Tests/ and short_check accepts them, check-fast, the suites of
+#          those files (READERS), and their slow tests (PUSH_ONLY) replace check.
 #          With class sources-risk (risk: yes) and no Sources/ or Tests/ path since P, it exits 1 with no targets line.
 #          CHECK_PARTIAL=ignore: the targets with no partial stamp, and the word with each name.
 #          CHECK_STAMP=ignore: no `stamp:` line, and the targets of each path since <base>. It still reads S, only to
@@ -613,7 +615,7 @@ if [[ $mode == stdin || -n "$base" ]]; then review="$(review_line)"; fi
 # after a check whose only red targets were tests: '<P> <base commit> failed fast:<names>
 # slow:<names>'. This script is its only reader. It takes the last line of this base whose P is
 # HEAD or an ancestor of HEAD, and descends from S and is not S (or with no S).
-pass="" partial=""
+pass="" partial="" delta=""
 if [[ -n "$base" ]]; then
     stamp="$("$(dirname "$0")/check-stamp.sh" read "$base")" && pass="${stamp%% *}"
     base_commit="$(git rev-parse --verify "$base^{commit}")"
@@ -641,7 +643,7 @@ fi
 # changed since the pass stamp S; with CHECK_STAMP=ignore, each path since the base and no stamp line.
 scan_paths="$paths"
 if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore && "${CHECK_STAMP:-}" != ignore ]]; then
-    from="$partial"
+    from="$partial" delta=partial
     echo "stamp: partial $from"
     scan_paths="$since"
     classify "$scan_paths"
@@ -686,6 +688,24 @@ strings_readers() {
     } | awk '{ i = index($0, ":"); if (substr($0, i + 1) !~ /^[ \t]*(\/\/|\/\*|\*)/) print substr($0, 1, i - 1) }' | sort -u
 }
 
+# add_suites <suites>: adds each suite to reader_names, or sets reader_app or reader_dmg for a suite
+# that test-filter skips.
+add_suites() {
+    local s d
+    while IFS= read -r s; do
+        d=""
+        for d in $skip_suites; do
+            [[ "$s" != *"$d"* ]] || break
+            d=""
+        done
+        case "$d" in
+            AppBundleTests) reader_app=yes ;;
+            DiskImageTests) reader_dmg=yes ;;
+            *) reader_names+=",$s" ;;
+        esac
+    done <<<"$1"
+}
+
 # reader_scan <paths>: the Swift tests that read a changed file of another class (docs/guide.md,
 # scripts/version.sh); the header has the match rule. One pass over Tests/ (grep, then awk) finds
 # the files. The suites of a file come from swift-suites.sh (the types with a @Test in it, gated
@@ -693,7 +713,7 @@ strings_readers() {
 # It sets reader_names (the suites, joined with commas) and reader_test, reader_app, reader_dmg
 # (yes or no), as the header says.
 reader_scan() {
-    local list bare strings p files f s d
+    local list bare strings files f s
     reader_names="" reader_test=no reader_app=no reader_dmg=no
     [[ -d Tests ]] || return 0
     list="$(grep -vE '^(Sources/|Tests/|$)' <<<"$1" || true)"
@@ -721,22 +741,40 @@ reader_scan() {
         [[ -n $f ]] || continue
         s="$(awk -v gated=skip "$decl_awk $suite_awk" "$f" | sort -u)"
         if [[ -z $s ]]; then reader_test=yes; continue; fi
-        while IFS= read -r p; do
-            d=""
-            for d in $skip_suites; do
-                [[ "$p" != *"$d"* ]] || break
-                d=""
-            done
-            case "$d" in
-                AppBundleTests) reader_app=yes ;;
-                DiskImageTests) reader_dmg=yes ;;
-                *) reader_names+=",$p" ;;
-            esac
-        done <<<"$s"
+        add_suites "$s"
     done <<<"$files"
-    reader_names="$(tr ',' '\n' <<<"${reader_names#,}" | sort -u | paste -sd, -)"
 }
 reader_scan "$scan_paths"
+
+# short_check: true when the paths since P need only the tests of the changed files: each path is in
+# Tests/, none has class bundle, and at least one changed file has a test to run. It calls add_suites
+# for the suites of those files, and sets suite_files (the files with a suite) and slow_files (the files
+# with the slow gate). The full check stays for a deleted file, a changed file that P has and that has no
+# test (other test files can use it), a test that no suite name runs (loose_awk), and a file whose
+# tests all have a gate that is not the slow one. Risk that the user accepted (decision 0028): a
+# changed test can disturb a test of another file.
+short_check() {
+    local p s suites=""
+    suite_files="" slow_files=""
+    [[ $delta == partial && "$found" != *" bundle "* ]] || return 1
+    ! grep -qvE '^(Tests/|$)' <<<"$scan_paths" || return 1
+    while IFS= read -r p; do
+        [[ -n $p ]] || continue
+        [[ -f $p && -z "$(awk "$decl_awk $loose_awk" "$p")" ]] || return 1
+        s="$(awk -v gated=skip "$decl_awk $suite_awk" "$p")"
+        if grep -qF 'environment["DIRIGIBLE_SLOW_TESTS"]' "$p"; then
+            slow_files+="$p"$'\n'
+        elif [[ -z $s ]]; then
+            [[ -z "$(awk "$decl_awk $suite_awk" "$p")" ]] || return 1
+            ! git cat-file -e "$from:$p" 2>/dev/null || return 1
+        fi
+        [[ -z $s ]] || suites+="$s"$'\n' suite_files+="$p"$'\n'
+    done <<<"$kept"
+    [[ -n "$suites$slow_files" ]] || return 1
+    [[ -z $suites ]] || add_suites "${suites%$'\n'}"
+}
+short=no
+if short_check; then short=yes wanted="${wanted/ check / check-fast }"; else suite_files="" slow_files=""; fi
 [[ $reader_test == no ]] || wanted+="test "
 [[ $reader_dmg == no ]] || wanted+="test-dmg "
 [[ $reader_app == no ]] || wanted+="test-app "
@@ -747,7 +785,9 @@ reader_scan "$scan_paths"
 # of PUSH_SKIP (the Makefile line) adds test-slow-push and the word PUSH_RUN=<names> (sorted, joined
 # with commas) after the targets: the recipe then also runs the slow tests of those files.
 run=""
-if [[ $push == 1 ]]; then
+if [[ $short == yes ]]; then
+    [[ -z $slow_files ]] || wanted+="test-slow-push "
+elif [[ $push == 1 ]]; then
     slow=no
     skip="$(sed -n 's/^PUSH_SKIP = //p' "$(dirname "$0")/../Makefile")"
     [[ "$found" == *" sources-risk "* ]] && slow=yes
@@ -774,21 +814,25 @@ for t in check-docs check-fast test check test-slow-push test-dmg test-app; do
 done
 
 [[ -n "$run" ]] && targets+=" PUSH_RUN=$(sort -u <<<"${run%$'\n'}" | paste -sd, -)"
+[[ -z $slow_files ]] || targets+=" PUSH_ONLY=$(sed -e '/^$/d' -e 's|.*/||' -e 's|\.swift$||' <<<"$slow_files" | sort -u | paste -sd, -)"
 
 # The word RERUN=<P>:fast:<names>+slow:<names> gives run-checks.sh the failed tests of P. The fast
 # part drops beside check or test, which run each fast test. test-slow-push skips a PUSH_SKIP file
 # that PUSH_RUN does not name, so the slow part stays. A name with no `func <name>(` under Tests/
-# drops. CHECK_PARTIAL=ignore and CHECK_STAMP=ignore keep each name.
+# drops, and so does a name of a short check whose each such file runs in this check: a pass there is
+# the fix of the test, and a pass of the word is a flake. CHECK_PARTIAL=ignore and CHECK_STAMP=ignore
+# keep each name.
+# tested <names> <files>: the names with a func in a file under Tests/ that is not in <files>.
 tested() {
     local n left=""
     for n in ${1//,/ }; do
-        grep -rqF --include='*.swift' "func $n(" Tests 2>/dev/null && left+=",$n"
+        [[ -z "$(grep -rlF --include='*.swift' "func $n(" Tests 2>/dev/null | grep -vxF -e "$2")" ]] || left+=",$n"
     done
     echo "${left#,}"
 }
 if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore && "${CHECK_STAMP:-}" != ignore ]]; then
     [[ " $targets " != *" check "* && " $targets " != *" test "* ]] || rerun_fast=""
-    rerun_fast="$(tested "$rerun_fast")" rerun_slow="$(tested "$rerun_slow")"
+    rerun_fast="$(tested "$rerun_fast" "$suite_files")" rerun_slow="$(tested "$rerun_slow" "$slow_files")"
 fi
 [[ -z $partial || -z "$rerun_fast$rerun_slow" ]] || targets+=" RERUN=$partial:fast:$rerun_fast+slow:$rerun_slow"
 classes="${classes# }" targets="${targets# }"
@@ -801,7 +845,7 @@ fi
 # after the FILTER rewrite, so a local FILTER run keeps the reader suites.
 if [[ -n $reader_names && " $targets " != *" test "* && " $targets " != *" check "* ]]; then
     [[ " $targets " == *" test-filter "* ]] || targets+=" test-filter"
-    targets+=" READERS=$reader_names"
+    targets+=" READERS=$(tr ',' '\n' <<<"${reader_names#,}" | sort -u | paste -sd, -)"
 fi
 # A local check-fast runs only the hook tests that the changed paths need. The FILTER rewrite makes
 # check-fast of check, so this comes after it. The whole list runs only with a switch, which

@@ -17,8 +17,8 @@
 # date, and that check-slow-gates fails on a PUSH_SKIP name with no file or with no Benchmark.
 # Check that the recipe waits for a load under the core count before Swift tests, stops the wait
 # at CHECK_LOAD_WAIT, and reads no load for docs targets. Check the delta after a pass stamp, and
-# the partial stamp: its selection, the RERUN word and its drops, the risk refusal, and the
-# ignore mode. Check the word DIRIGIBLE_HOOKS_ALL=1 of a local check-fast with no HOOK_TESTS word
+# the partial stamp: its selection, the RERUN word and its drops, the risk refusal, the
+# ignore mode, and the short check (only changed test files since the stamp). Check the word DIRIGIBLE_HOOKS_ALL=1 of a local check-fast with no HOOK_TESTS word
 # (a tooling or build path that no hook test names), and the target static, in place of check-fast,
 # when the paths need no hook test. Check the line `filter: <names>` of a local git run, its near
 # cases, and exit 3 for a FILTER that leaves out one of the names. Check that a suite whose tests
@@ -51,7 +51,7 @@ trap 'rm -rf "$tmp"' EXIT
 # The staged scripts run sweep-test-temp.sh: each case sweeps folders of this test, not the real ones.
 export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 # A git or make value of an outer run must not reach the temporary repos of this test.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE CHECK_STAMP CHECK_PARTIAL
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE CHECK_STAMP CHECK_PARTIAL PUSH_RUN PUSH_ONLY
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 today="$(date +%F)"
@@ -957,6 +957,95 @@ put docs/c.md three
 partial_is 'C6 (h) CHECK_STAMP=ignore drops a superseded partial line' '' 'docs tests' check no CHECK_STAMP=ignore
 partial_is 'C6 (h) CHECK_PARTIAL=ignore keeps the delta of S' "stamp: delta $S" 'docs tests' check-docs no CHECK_PARTIAL=ignore
 
+# The short check: with only Tests/ paths since P and a changed file with a suite, check-fast and the
+# suites of the changed files (READERS) replace check. short_case <fast> <slow>: P holds the suite files
+# STests (sFast) and UTests (uFast) and a support file, and a partial line with these names.
+core=Tests/DirigibleCoreTests
+slow_trait='.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1")'
+suite() { printf '%s %s {\n    @Test%s\n    func %s() {}\n}' "${4:-struct}" "$1" "${3:-}" "$2"; }
+short_case() {
+  partial_case
+  put "$core/STests.swift" "$(suite STests sFast)"
+  put "$core/UTests.swift" "$(suite UTests uFast)"
+  put "$core/Support.swift" 'let support = 1'
+  P="$(g rev-parse HEAD)"
+  partial_line "$P" main "$1" "$2"
+}
+# short_is <name> <targets> [classes] [env]
+short_is() { partial_is "short check: $1" "stamp: partial $P" "${3:-tests}" "$2" no "${4:-}"; }
+short_case aFast,sFast aSlow
+put "$core/STests.swift" 'let more = 1'
+echo 2000-01-01 > "$tmp/r/.git/dirigible-slow-date"
+short_is 'one changed suite, also with an old slow date' "check-fast RERUN=$P:fast:aFast+slow:aSlow test-filter READERS=STests"
+partial_is 'short check: ignore mode keeps check' '' tests "check test-slow-push RERUN=$P:fast:aFast,sFast+slow:aSlow" no CHECK_PARTIAL=ignore
+echo "$today" > "$tmp/r/.git/dirigible-slow-date"
+put docs/b.md two
+short_is 'a docs path too' "check RERUN=$P:fast:+slow:aSlow" 'docs tests'
+short_case aFast ''
+put "$core/STests.swift" 'let more = 1'
+put Sources/DirigibleCore/B.swift two
+short_is 'a Sources path too' check 'tests sources'
+# A comment change runs no suite, so the red name of that file stays in the word.
+short_case sFast,uFast ''
+put "$core/STests.swift" '// a comment'
+put "$core/UTests.swift" 'let more = 1'
+short_is 'a red name in a file with only a comment change' "check-fast RERUN=$P:fast:sFast+slow: test-filter READERS=UTests"
+# A name that another file declares too stays in the word.
+short_case sFast ''
+put "$core/STests.swift" 'let more = 1'
+put "$core/VTests.swift" "$(suite VTests vFast)"
+short_is 'two changed suites, one new' "check-fast test-filter READERS=STests,VTests"
+short_case bFast ''
+put "$core/STests.swift" "$(suite S2Tests bFast)"
+short_is 'a red name in a changed file and in another' "check-fast RERUN=$P:fast:bFast+slow: test-filter READERS=S2Tests,STests"
+# A support file that P has, a deleted file, and a new support file alone keep check. A new support file
+# beside a changed suite does not.
+short_case aFast ''
+put "$core/STests.swift" 'let more = 1'
+put "$core/New.swift" 'let new = 1'
+short_is 'a new support file beside a changed suite' "check-fast RERUN=$P:fast:aFast+slow: test-filter READERS=STests"
+put "$core/Support.swift" 'let more = 2'
+short_is 'a changed support file' check
+short_case aFast ''
+put "$core/New.swift" 'let new = 1'
+short_is 'a new support file alone' check
+for f in Support UTests; do
+  short_case aFast ''
+  put "$core/STests.swift" 'let more = 1'
+  g rm -q "$core/$f.swift"
+  g commit -q -m delete
+  short_is "a deleted $f.swift" check
+done
+# A test that the suite parser gives to no suite keeps check: a suite inside #if (its lines are
+# indented), a test at the top level, and such a file with the slow gate. So does a suite whose tests
+# all have a gate that is not the slow one.
+indented() { sed 's/^/    /' <<<"$1"; }
+for text in "#if DEBUG
+$(indented "$(suite WTests wFast)")
+#endif" '@Test func wFast() {}' "#if DEBUG
+$(indented "$(suite WTests wSlow "($slow_trait)")")
+#endif" "$(suite WTests wFast '(.enabled(if: hasDevice))')"; do
+  short_case aFast ''
+  put "$core/STests.swift" 'let more = 1'
+  put "$core/WTests.swift" "$text"
+  short_is "a test with no suite to run [$text]" "check$([[ "$text" != *SLOW_TESTS* ]] || echo ' test-slow-push')"
+done
+# A changed file with the slow gate runs its slow tests with PUSH_ONLY, and its fast tests with READERS.
+short_case aFast lSlow,aSlow
+put "$core/LTests+More.swift" "$(suite LTests lSlow "($slow_trait)")"
+short_is 'a changed slow test' "check-fast test-slow-push PUSH_ONLY=LTests+More RERUN=$P:fast:aFast+slow:aSlow"
+put "$core/LTests+More.swift" "$(suite LTests lFast '' extension)"
+put "$core/LTests+Other.swift" "$(suite LTests oSlow "($slow_trait)" extension)"
+short_is 'two changed files with slow tests, one with a fast test' "check-fast test-slow-push PUSH_ONLY=LTests+More,LTests+Other RERUN=$P:fast:aFast+slow:aSlow test-filter READERS=LTests"
+# test-filter skips the suites of AppBundleTests and DiskImageTests: a changed split file adds their target.
+short_case aFast ''
+put Tests/DirigibleTests/AppBundleTests+Icon.swift "$(suite AppBundleTests iFast '' extension)"
+short_is 'a split file of AppBundleTests' "check-fast test-app RERUN=$P:fast:aFast+slow:"
+put Tests/DirigibleTests/DiskImageTests+Icon.swift "$(suite DiskImageTests dFast '' extension)"
+short_is 'a split file of DiskImageTests too' "check-fast test-dmg test-app RERUN=$P:fast:aFast+slow:"
+put Tests/DirigibleTests/AppBundleTests.swift "$(suite AppBundleTests bundleFast)"
+short_is 'AppBundleTests.swift' 'check test-dmg' 'tests bundle'
+
 # make check-changed with the real Makefile and script. A wrong recipe runs the default goal
 # `setup`, which sets core.hooksPath, so each case also checks that the value stays unset.
 # make exits 2 when a recipe fails, so a refused case asserts a nonzero exit and its reason.
@@ -1352,6 +1441,23 @@ printf '%s\nfunc aSecondBench() {}\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTest
 : > "$tmp/swift.log"
 PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP='LoudnessBenchmark EditBenchmark' PUSH_RUN=EditBenchmark,LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push with two PUSH_RUN names exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aSecondBench* ]] || fail "make test-slow-push with two PUSH_RUN names: swift calls [$(cat "$tmp/swift.log")]"
+# PUSH_ONLY names the only files whose slow tests run, also a file of PUSH_SKIP. That run writes no
+# date, because the other slow tests did not run.
+printf '%s\nfunc aSplitSlowTest() {}\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTests/KeptTests+Split.swift"
+only_make() {
+  : > "$tmp/swift.log"
+  rm -f "$tmp/r/.git/dirigible-slow-date"
+  only_code=0
+  only_out="$(PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP=LoudnessBenchmark PUSH_ONLY="$1" 2>&1)" || only_code=$?
+}
+only_make KeptTests+Split,LoudnessBenchmark
+[[ $only_code == 0 && "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aSplitSlowTest* && "$(cat "$tmp/swift.log")" != *aKeptSlowTest* ]] ||
+  fail "make test-slow-push with PUSH_ONLY ($only_code): swift calls [$(cat "$tmp/swift.log")]"
+[[ ! -e "$tmp/r/.git/dirigible-slow-date" ]] || fail 'make test-slow-push with PUSH_ONLY wrote the date'
+only_make NoSuchTests
+[[ $only_code != 0 && ! -s "$tmp/swift.log" && "$only_out" == *'PUSH_ONLY=NoSuchTests names no file with a slow test'* ]] ||
+  fail "make test-slow-push with a PUSH_ONLY of no slow test ($only_code): [$only_out] [$(cat "$tmp/swift.log")]"
+rm "$tmp/r/Tests/DirigibleAudioTests/KeptTests+Split.swift"
 : > "$tmp/swift.log"
 PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aKeptSlowTest* ]] || fail "make test-slow: swift calls [$(cat "$tmp/swift.log")]"
@@ -1406,6 +1512,10 @@ done
 footprint_make test-slow-push 0 0 PUSH_SKIP=FootprintBenchmark
 [[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 1 && "$fp_log" != *aFootprintBench* && "$fp_log" == *"--skip AppBundleTests --filter "* ]] ||
   fail "make test-slow-push with PUSH_SKIP=FootprintBenchmark: not one call with no footprint test ($fp_code) [$fp_log]"
+# PUSH_ONLY keeps the process of its own for a footprint file.
+footprint_make test-slow-push 0 0 PUSH_SKIP=LoudnessBenchmark PUSH_ONLY=FootprintBenchmark,KeptTests
+[[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 && "$(sed -n 2p "$tmp/swift.log")" == *"--filter aFootprintBench" && "$fp_log" != *aSecondBench* ]] ||
+  fail "make test-slow-push with a footprint file in PUSH_ONLY: not two calls ($fp_code) [$fp_log]"
 rm "$tmp/r/Tests/DirigibleAudioTests/FootprintBenchmark.swift"
 # check-slow-gates fails on a PUSH_SKIP name with no file under Tests/, with the reason.
 got="$(make -s -C "$tmp/r" check-slow-gates PUSH_SKIP='LoudnessBenchmark NoSuchBench' 2>&1)" && fail 'a PUSH_SKIP name with no file: exit 0'

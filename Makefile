@@ -57,8 +57,13 @@ SLOW_TESTS = $(call slow_tests)
 # test-slow-push also runs the slow tests of those files.
 PUSH_SKIP = LoudnessExportBenchmark PeakyLoudnessExportBenchmark AutoLevelBenchmark LiveLoudnessBenchmark ExportBenchmark PeakComputeBenchmark LoudnessBenchmark InspectionBenchmark EditBenchmark NavigationKeyBenchmark LaneRenderBenchmark MouseEventBenchmark+CommandF FinalizeBenchmark MouseEventBenchmark MouseEventGainBenchmark MouseEventGroupBenchmark MouseEventCrossfadeBenchmark MouseEventRippleBenchmark MouseEventRollSlipBenchmark MouseEventRedrawBenchmark AutoscrollBenchmark FollowScrollBenchmark OverviewBenchmark HeaderDragBenchmark InspectorDragBenchmark LiveTakeBenchmark PlayTickBenchmark DropHighlightBenchmark SnapSearchBenchmark MouseEventSnapBenchmark ReadBenchmark WhisperEngineBenchmark TranscribeBenchmark
 PUSH_RUN ?=
+# PUSH_ONLY=<names>, joined with commas: test-slow-push runs the slow tests of these files only.
+# scripts/check-changed.sh gives it for the changed files after a red check.
+PUSH_ONLY ?=
 comma := ,
-PUSH_EXCLUDE = $(foreach n,$(filter-out $(subst $(comma), ,$(PUSH_RUN)),$(PUSH_SKIP)),--exclude='$(n).swift')
+SLOW_FILES = $(basename $(notdir $(shell grep -rlF '$(SLOW_GATE)' Tests)))
+PUSH_LEFT = $(if $(PUSH_ONLY),$(filter-out $(subst $(comma), ,$(PUSH_ONLY)),$(SLOW_FILES)),$(filter-out $(subst $(comma), ,$(PUSH_RUN)),$(PUSH_SKIP)))
+PUSH_EXCLUDE = $(foreach n,$(PUSH_LEFT),--exclude='$(n).swift')
 # peakFootprint() reads the peak footprint of the whole process, so an earlier slow test in the same
 # process raises the value that a footprint assert reads. Each file that uses it runs its slow tests
 # in a process of its own, after one process for the other slow tests. The selector reads the text
@@ -94,10 +99,13 @@ test-slow: check-slow-gates
 	$(call slow_run)
 	date +%F > "$$(git rev-parse --git-common-dir)/dirigible-slow-date"
 
-# The slow tests of the push: test-slow with no test of a PUSH_SKIP file outside PUSH_RUN.
+# The slow tests of the push: test-slow with no test of a PUSH_SKIP file outside PUSH_RUN. With
+# PUSH_ONLY, the other slow tests do not run, so a pass writes no date. An empty list of tests would
+# give swift test a filter that matches each test.
 test-slow-push: check-slow-gates
+	$(if $(PUSH_ONLY),$(if $(call slow_tests,$(PUSH_EXCLUDE)),,@echo "test-slow-push: PUSH_ONLY=$(PUSH_ONLY) names no file with a slow test" >&2; exit 1))
 	$(call slow_run,$(PUSH_EXCLUDE))
-	date +%F > "$$(git rev-parse --git-common-dir)/dirigible-slow-date"
+	$(if $(PUSH_ONLY),,date +%F > "$$(git rev-parse --git-common-dir)/dirigible-slow-date")
 
 # The slow tests that match FILTER in an optimized build, for a budget that holds only with -O.
 # `swift test -c release` runs the @main of the app, not the tests: scripts/bench.sh removes it.
@@ -241,7 +249,7 @@ check-fast: $(STATIC_GATES) test-hooks
 # Before Swift tests, scripts/run-checks.sh waits for a normal load (check-changed.sh --wait-load).
 # scripts/run-checks.sh runs the targets with -k and reruns only the failed Swift tests of a red
 # test or test-slow-push target, 1 time at most with risk: yes. A pass on a rerun writes the stamp.
-# A PUSH_RUN=<names> word of the targets line goes to make as a variable of test-slow-push. A
+# A PUSH_RUN=<names> or PUSH_ONLY=<names> word of the targets line goes to make as a variable of test-slow-push. A
 # READERS=<names> word goes to make as a variable of test-filter; this recipe appends only FILTER.
 # The recipe keeps the status of run-checks.sh: its 75 (a lock wait over its limit) gives the make
 # line "Error 75", which scripts/with-lock.sh turns into its own exit 75.

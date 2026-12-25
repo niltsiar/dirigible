@@ -12,6 +12,8 @@
 # in a test body, a signature parameter (`log: Log = .disabled`), or a @Suite trait does not count.
 # Quoted strings and the text of a // comment count neither as a gate nor in the parenthesis count
 # (`@Test("a (b")`).
+# loose_awk prints the first @Test line that is in no top-level block: a test at the top level, or a
+# suite whose lines are indented, inside #if. suite_awk gives no name for it.
 # file_awk prints "D <type>" or "E <type>" for each declaration or extension line.
 # skip_suites: the suites that test-filter.sh always skips (swift test --skip); make test-app and
 # make test-dmg run them.
@@ -57,4 +59,7 @@ FNR == 1 { cur = ""; held = "" }
     else if ($0 ~ /^\}/) cur = ""
 }
 END { for (s in suite) print s }'
+loose_awk='{ d = decl($0); if (d != "") cur = d }
+cur == "" && $0 !~ /^[ \t]*\/\// && $0 ~ /@Test([^A-Za-z0-9_]|$)/ { print; exit }
+(d != "" && $0 ~ /\{.*\}[ \t]*$/) || $0 ~ /^\}/ { cur = "" }'
 file_awk='{ d = decl($0); if (d != "") print (kind == "extension" ? "E " : "D ") d }'

@@ -35,7 +35,7 @@ private let blockPeak = 0.2
 /// point.
 func driftMeasure(
     of clip: ClipID, to track: TrackID, in session: Session, package: URL, span: Range<Frames>,
-    progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }, open: @escaping MediaOpen = openMedia,
+    progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false },
     makeSetup: DFTSetupMake = vDSP_DFT_zrop_CreateSetup
 ) throws(SyncFailure) -> DriftMeasure {
     guard let (target, _) = session.clip(clip) else { preconditionFailure("syncSpan checks the clip") }
@@ -48,7 +48,7 @@ func driftMeasure(
     let readShare = readWork / (readWork + Double(cells.count * 2 * windowSeconds * rate))
     let read = try syncRead(
         of: clip, to: track, in: session, package: package, span: span, progress: { progress($0 * readShare) },
-        isCancelled: isCancelled, open: open)
+        isCancelled: isCancelled, open: openMedia)
     let sync = try read.result(isCancelled: isCancelled, makeSetup: makeSetup)
     let squares = read.windowMeanSquares
     let levelWindow = read.levelWindow
@@ -167,11 +167,12 @@ private let cutBlockSteps = 3000
 /// read before each block.
 func driftCuts(
     of clip: ClipID, to track: TrackID, in session: Session, package: URL, fit: DriftFit,
-    isCancelled: () -> Bool = { false }, open: @escaping MediaOpen = openMedia
+    isCancelled: () -> Bool = { false }
 ) throws(SyncFailure) -> [Int] {
     guard let (target, _) = session.clip(clip) else { preconditionFailure("syncSpan checks the clip") }
     let rate = session.sampleRate
-    let (clipReader, referenceReader) = syncReaders(of: clip, to: track, in: session, package: package, open: open)
+    let (clipReader, referenceReader) = syncReaders(
+        of: clip, to: track, in: session, package: package, open: openMedia)
     let length = Int(cutWindowSeconds * Double(rate))
     let step = Int(cutStepSeconds * Double(rate))
     return try zip(fit.segments, fit.segments.dropFirst()).map { pair throws(SyncFailure) -> Int in

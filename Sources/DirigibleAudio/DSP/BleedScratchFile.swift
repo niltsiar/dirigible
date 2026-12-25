@@ -88,10 +88,6 @@ struct BleedFileScratch: BleedScratch {
     /// The first write that failed. The owner checks it after the canceller.
     private(set) var writeFault: BleedScratchFault?
 
-    init(in folder: URL) throws(BleedScratchFault) {
-        (error, estimate) = (try BleedScratchFile(in: folder), try BleedScratchFile(in: folder))
-    }
-
     init(error: BleedScratchFile, estimate: BleedScratchFile) { (self.error, self.estimate) = (error, estimate) }
 
     var frames: Int { error.frames }

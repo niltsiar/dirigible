@@ -78,15 +78,13 @@ struct DebleedAlignmentTests {
         var (lags, zeroLags) = ([Double](), 0)
         for pair in 0..<20 {
             let seconds = pair * 30..<pair * 30 + 30
-            let reference = BleedArraySource(Conversation.cut(Conversation.guest, seconds))
-            let found = try BleedLag.find(
-                mic: BleedArraySource(Conversation.cut(mics.bleed, seconds)), reference: reference,
-                sampleRate: Self.rate, kind: .app)
-            if case .lag(let lag) = found { lags.append(Self.milliseconds(lag) - Conversation.directPath) }
-            let zero = try BleedLag.find(
-                mic: BleedArraySource(Conversation.cut(mics.zero, seconds)), reference: reference,
-                sampleRate: Self.rate, kind: .app)
-            if zero != .noLag { zeroLags += 1 }
+            let reference = Conversation.cut(Conversation.guest, seconds)
+            let found = try Self.cells(mic: Conversation.cut(mics.bleed, seconds), reference: reference)
+            if case .lag(let lag) = BleedLag.pairLag(found, sampleRate: Self.rate, kind: .app) {
+                lags.append(Self.milliseconds(lag) - Conversation.directPath)
+            }
+            let zero = try Self.cells(mic: Conversation.cut(mics.zero, seconds), reference: reference)
+            if BleedLag.pairLag(zero, sampleRate: Self.rate, kind: .app) != .noLag { zeroLags += 1 }
         }
         #expect(lags.count >= 10, "\(lags.count) of 20 pairs")
         #expect(lags.allSatisfy { $0 >= -2 && $0 <= 25 }, "lag errors \(lags) ms")

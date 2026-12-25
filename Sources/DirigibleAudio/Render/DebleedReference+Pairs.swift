@@ -93,12 +93,15 @@ extension DebleedReference {
         var anchors = [Int](repeating: 0, count: found.count)
         for index in found.indices {
             let (micFile, pair) = (reads[found[index].mic]!, found[index])
-            let cells = try Self.mapped(of: micFile) { () throws(POSIXError) in
-                try BleedLag.cells(
+            let cells: [BleedLag.Cell]
+            do throws(POSIXError) {
+                cells = try BleedLag.cells(
                     mic: BleedTakeSpan(file: micFile, start: pair.span.lowerBound, frames: pair.span.count),
                     reference: BleedTakeSpan(
                         file: reads[pair.reference.id]!, start: pair.start, frames: pair.span.count),
                     sampleRate: session.sampleRate, kind: pair.reference.kind, step: step)
+            } catch {
+                throw .sourceUnreadable(file: micFile.path, errno: error.code.rawValue)
             }
             guard !stopped else { throw .cancelled }
             found[index].lag =
@@ -199,15 +202,6 @@ extension DebleedReference {
             reads[id] = BleedTakeFile(audio, path: file.path, length: file.length.count, channel: channel)
         }
         return reads
-    }
-
-    /// `body`, with a thrown POSIX error as a read fault of `file`.
-    private static func mapped<T>(of file: BleedTakeFile, _ body: () throws(POSIXError) -> T) throws(ClipRenderError)
-        -> T
-    {
-        do throws(POSIXError) { return try body() } catch {
-            throw .sourceUnreadable(file: file.path, errno: error.code.rawValue)
-        }
     }
 
     /// The drift loop of a pair (R4) on its aligned reference: the fit, and the reference resampled

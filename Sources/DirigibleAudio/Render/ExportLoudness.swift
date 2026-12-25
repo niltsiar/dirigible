@@ -61,9 +61,7 @@ struct LoudnessSearch {
     private let readsBack: Bool
     private(set) var effectiveTarget: LUFS
     private(set) var ceiling: Double
-    private(set) var trials = 0
     private(set) var writes = 0
-    private(set) var readBacks = 0
     private var measured: LUFS?
     private var mixTruePeak: Double?
     private var gain = Gain.zero
@@ -108,7 +106,6 @@ struct LoudnessSearch {
             writtenPeak = truePeak
             return readsBack ? .readBack : .done
         case .readBack(let loudness, let truePeak):
-            readBacks += 1
             if measured != nil, let loudness, let limited {
                 effectiveTarget = LUFS(value: target.value + limited.value - loudness.value)
             }
@@ -140,7 +137,6 @@ struct LoudnessSearch {
 
     private mutating func trial(_ gain: Gain) -> Step {
         self.gain = gain
-        trials += 1
         return .trial(gain: gain, ceiling: ceiling)
     }
 

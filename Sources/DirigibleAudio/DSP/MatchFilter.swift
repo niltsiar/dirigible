@@ -71,17 +71,17 @@ final class MatchFilter {
         block.deallocate()
     }
 
-    /// Designs the kernel of `gains`: the zero-phase response of `gain(at:of:)` on a grid of
-    /// `points`, shifted to the center tap and windowed.
+    /// Designs the kernel of `gains`: the zero-phase response of `gain(at:of:sampleRate:)` on a grid
+    /// of `points`, shifted to the center tap and windowed.
     func kernel(_ gains: ThirdOctave.Gains) -> Kernel {
         let half = points / 2
         let binWidth = Double(sampleRate) / Double(points)
         for bin in 0..<half {
-            real[bin] = Float(pow(10, gain(at: Double(bin) * binWidth, of: gains) / 20))
+            real[bin] = Float(pow(10, Self.gain(at: Double(bin) * binWidth, of: gains, sampleRate: sampleRate) / 20))
             imaginary[bin] = 0
         }
         // The packed form of vDSP keeps the Nyquist bin in the imaginary part of bin 0.
-        imaginary[0] = Float(pow(10, gain(at: Double(sampleRate) / 2, of: gains) / 20))
+        imaginary[0] = Float(pow(10, Self.gain(at: Double(sampleRate) / 2, of: gains, sampleRate: sampleRate) / 20))
         inverse()
         // The DC gain is 0 dB, so the sum of the circular response is the scale of the inverse.
         var scale: Float = 0
@@ -156,12 +156,6 @@ final class MatchFilter {
             (target + done).update(from: block + offset, count: count)
             done += count
         }
-    }
-
-    /// The gain in dB of the kernel at `frequency`, as `gain(at:of:sampleRate:)` gives it at the rate
-    /// of the filter.
-    func gain(at frequency: Double, of gains: ThirdOctave.Gains) -> Double {
-        Self.gain(at: frequency, of: gains, sampleRate: sampleRate)
     }
 
     /// The gain in dB of a kernel at `frequency`: each band gain over the middle three quarters

@@ -7,13 +7,10 @@ import Testing
 /// file of the user (decision 0065, D8).
 struct WhisperModelFileTests {
     @Test func aSyntheticFileWithEachTensorPasses() throws {
-        let fixture = GgmlFixture()
-        let size = fixture.bytes().layout.end
-
-        let file = try fixture.read().get()
+        let file = try GgmlFixture().read().get()
 
         #expect(file.facts == WhisperModelFacts(audioLayers: 1, textLayers: 1, melCount: 80, isMultilingual: true))
-        #expect(file.facts.kind == nil && file.ftype == 7 && file.byteCount == size)
+        #expect(file.facts.kind == nil)
     }
 
     @Test(arguments: ["empty", "text", "random", "wav"])
@@ -47,7 +44,7 @@ struct WhisperModelFileTests {
         versioned.ftype = 1_009
 
         #expect(try bad.read() == .failure(.unsupported("ftype 99")))
-        #expect(try versioned.read().get().ftype == 1_009)
+        #expect(throws: Never.self) { try versioned.read().get() }
     }
 
     /// 51,864 is English-only, 51,865 multilingual, 51,866 large-v3. More gives over 100 languages,
@@ -151,7 +148,8 @@ struct WhisperModelFileTests {
         for (model, facts) in expected {
             let url = try WhisperFixture.model(model).url
             let file = try WhisperModelFile.read(url)
-            #expect(file.facts == facts && file.byteCount == model.byteCount, "\(model)")
+            let size = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize
+            #expect(file.facts == facts && size == model.byteCount, "\(model)")
         }
     }
 

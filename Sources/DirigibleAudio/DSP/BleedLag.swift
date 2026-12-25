@@ -42,15 +42,6 @@ enum BleedLag {
     /// a room copy 20 dB or more under the host, so the sync rule of `MatchScore.isMatch` misses it.
     static func isMatch(_ score: MatchScore) -> Bool { abs(score.peak) >= 0.08 && score.ratio >= 1.5 }
 
-    /// The lag of the pair of `mic` and `reference`, which have one frame count.
-    static func find(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, sampleRate: Int, kind: ReferenceKind
-    ) throws(POSIXError) -> Outcome {
-        pairLag(
-            try cells(mic: mic, reference: reference, sampleRate: sampleRate, kind: kind), sampleRate: sampleRate,
-            kind: kind)
-    }
-
     /// The lag of a pair from its cells. With 10 or more cells with reference speech, the lag is the
     /// lower median of the matched cells with another matched cell 20 ms or less away, and needs two
     /// such cells; with fewer, it is the lower median of the matched cells.

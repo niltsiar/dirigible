@@ -9,21 +9,34 @@ extension DebleedQualityTests {
     static let linearRun = directions(mic: linear.mic, reference: linear.reference)
     static let linearBoth = linearRun.output
 
-    /// The output and the estimate of `cancel`, and the scratch of each direction. Each scratch
-    /// starts with the mic as its output and 0 as its estimate, so a direction that writes nothing
-    /// reads as no cut.
+    /// The output and the estimate of a run, composed as `debleedAnalysis` and `suppress` do, and the
+    /// scratch of each direction. Each scratch starts with the mic as its output and 0 as its
+    /// estimate, so a direction that writes nothing reads as no cut. With no `both`,
+    /// `takesBothDirections` decides.
     static func directions(
-        mic: [Float], reference: [Float]
+        mic: [Float], reference: [Float], both: Bool? = nil
     ) -> (output: [Float], estimate: [Float], forward: BleedArrayScratch, backward: BleedArrayScratch) {
         let empty = BleedArrayScratch(error: mic, estimate: [Float](repeating: 0, count: mic.count))
         var (forward, backward, output, estimate) = (empty, empty, [Float](), [Float]())
-        BleedCanceller.cancel(
-            mic: BleedArraySource(mic), reference: BleedArraySource(reference),
-            parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate), forward: &forward,
-            backward: &backward
+        let (micSource, referenceSource) = (BleedArraySource(mic), BleedArraySource(reference))
+        let parameters = BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
+        let speech = BleedCanceller.speechBlocks(referenceSource, parameters)
+        let ahead = BleedCanceller.direction(
+            backward: false, mic: micSource, reference: referenceSource, parameters: parameters, speech: speech,
+            scratch: &forward)
+        var takesBackward = [Bool](repeating: false, count: speech.count)
+        if both ?? BleedCanceller.takesBothDirections(speech, parameters) {
+            let behind = BleedCanceller.direction(
+                backward: true, mic: micSource, reference: referenceSource, parameters: parameters, speech: speech,
+                scratch: &backward)
+            takesBackward = BleedCanceller.takesBackward(forward: ahead, backward: behind, parameters: parameters)
+        }
+        BleedCanceller.choose(
+            takesBackward, forward: forward, backward: backward, frames: mic.count, parameters: parameters
         ) { error, filterEstimate in
             output.append(contentsOf: error)
             estimate.append(contentsOf: filterEstimate)
+            return true
         }
         return (output, estimate, forward, backward)
     }
@@ -135,14 +148,7 @@ extension DebleedQualityTests {
     /// In reversed time the double talk of the short pair comes first, and backward pass 1 adapts in it.
     @Test func shortPairBothDirectionsMissShortBar() {
         let pair = Self.shortPair
-        let parameters = BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
-        let empty = BleedArrayScratch(error: pair.mic, estimate: [Float](repeating: 0, count: pair.mic.count))
-        var (forward, backward, output) = (empty, empty, [Float]())
-        let reference = BleedArraySource(pair.reference)
-        BleedCanceller.bothDirections(
-            mic: BleedArraySource(pair.mic), reference: reference, parameters: parameters,
-            speech: BleedCanceller.speechBlocks(reference, parameters), forward: &forward, backward: &backward
-        ) { error, _ in output.append(contentsOf: error) }
+        let output = Self.directions(mic: pair.mic, reference: pair.reference, both: true).output
         let doubleTalk = pair.hostSISDR(output, in: [18..<28])
         #expect(doubleTalk < 45, "double-talk SI-SDR \(doubleTalk) dB")
     }

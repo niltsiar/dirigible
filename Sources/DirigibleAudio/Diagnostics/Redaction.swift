@@ -27,10 +27,6 @@ struct Redaction: Sendable {
         rules += words.map { rule($0, "USER", wholeWord: true) }
         rules += [computer].compactMap { $0 }.map { rule($0, "MAC-NAME") }
         rules += hosts.filter { $0.lowercased() != "localhost" }.map { rule($0, "HOST-NAME") }
-        self.init(rules: rules)
-    }
-
-    init(rules: [Rule]) {
         var seen: Set<String> = []
         self.rules = rules.filter { !$0.value.isEmpty && seen.insert($0.value.lowercased()).inserted }
     }

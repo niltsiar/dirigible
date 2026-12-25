@@ -36,19 +36,10 @@ public func measureMix(
 /// there, and `faults` gives its fault. `progress` gets the fraction of the most frames that the
 /// scan can read. `isCancelled` is read before each second of audio; a cancel throws
 /// `ECANCELED`. No free descriptor throws its errno. It blocks, so never call it on the main actor.
-public func mixLevels(
-    of tracks: Set<TrackID>?, in session: Session, package: URL, range: Range<Frames>, silence: Gain?,
-    progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }
-) throws(POSIXError) -> (series: LevelSeries, faults: [FileID: MediaFault]) {
-    try mixLevels(
-        of: tracks, in: session, package: package, range: range, silence: silence, progress: progress,
-        isCancelled: isCancelled, open: openMedia)
-}
-
-/// `mixLevels` with the open of each file, so that `checkedMixLevels` and a test give theirs.
+/// `open` opens each file: `checkedMixLevels` gives its own.
 func mixLevels(
     of tracks: Set<TrackID>?, in session: Session, package: URL, range: Range<Frames>, silence: Gain?,
-    progress: (Double) -> Void, isCancelled: () -> Bool, open: @escaping MediaOpen
+    progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }, open: @escaping MediaOpen = openMedia
 ) throws(POSIXError) -> (series: LevelSeries, faults: [FileID: MediaFault]) {
     let reader = MixReader(
         package: package, session: session.ignoringMuteAndSolo.centeringPans, tracks: tracks, open: open,

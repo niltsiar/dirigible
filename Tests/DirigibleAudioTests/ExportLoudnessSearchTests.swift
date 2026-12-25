@@ -80,7 +80,7 @@ struct LoudnessSearchTests {
         #expect(trials.count == 12, "\(trials.count) trial steps, not 12")
         #expect(writes.count == 3, "\(writes.count) writes, not 3")
         #expect(steps.last == .done)
-        #expect((search.trials, search.writes, search.readBacks) == (12, 3, 3))
+        #expect(search.writes == 3 && steps.filter { $0 == .readBack }.count == 3)
         var round: [Step] = []
         for step in steps {
             switch step {
@@ -214,12 +214,12 @@ struct LoudnessSearchTests {
         #expect(search.next(after: .readBack(loudness: nil, truePeak: nil)) == .done)
 
         var retry = LoudnessSearch(target: lufs(-16), start: Self.plain)
-        _ = retry.next(after: .mix(loudness: nil, truePeak: -3))
+        #expect(retry.next(after: .mix(loudness: nil, truePeak: -3)) == .write(gain: dB(0), ceiling: -1))
         _ = retry.next(after: .written(output: nil, truePeak: -3))
         let step = retry.next(after: .readBack(loudness: lufs(-40), truePeak: -0.5))
         #expect(abs(retry.ceiling - -3.6) <= 1e-9, "the ceiling: \(retry.ceiling)")
         #expect(step == .write(gain: dB(0), ceiling: retry.ceiling))
-        #expect(retry.trials == 0 && retry.writes == 2, "\(retry.trials) trials, \(retry.writes) writes")
+        #expect(retry.writes == 2, "\(retry.writes) writes")
     }
 
     /// The "train" points of probe P5 (gain, limited loudness): the first trial at

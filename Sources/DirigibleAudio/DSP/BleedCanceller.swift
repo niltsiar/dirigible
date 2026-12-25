@@ -52,16 +52,7 @@ enum BleedCanceller {
     /// from the pass 1 weights after 30 s of reference speech, or after half the reference speech
     /// of the run when it has under 60 s, adapts only in reference speech outside the marks and
     /// their hold, and gives `output` the output and the filter estimate of each block in order.
-    static func run(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
-        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
-    ) {
-        run(
-            mic: mic, reference: reference, parameters: parameters, speech: speechBlocks(reference, parameters),
-            output: output)
-    }
-
-    /// `run` with the reference speech of each block given. Returns the pass 1 marks of each block.
+    /// `speech` is the `speechBlocks` of the reference. Returns the pass 1 marks of each block.
     /// `step` gets the frames that both passes did before each block, and a false stops the run.
     @discardableResult
     static func run(
@@ -117,6 +108,13 @@ enum BleedCanceller {
             }
         }
         return speech
+    }
+
+    /// True for a run with 60 s or more of reference speech: it takes both directions and the block
+    /// choice. A shorter run takes the forward direction only, because in reversed time its double
+    /// talk can come before pass 2 starts.
+    static func takesBothDirections(_ speech: [Bool], _ parameters: Parameters) -> Bool {
+        Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(parameters.sampleRate)
     }
 
     /// One pass. With no `start`, the filter starts at 0 with the start step of `mdf.c`; with no

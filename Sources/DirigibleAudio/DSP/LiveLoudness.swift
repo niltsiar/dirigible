@@ -16,14 +16,6 @@ public struct LoudnessValues: Hashable, Sendable {
     public var seconds: Double
 
     public static let none = LoudnessValues(momentary: nil, shortTerm: nil, integrated: nil, truePeak: nil, seconds: 0)
-
-    public init(momentary: LUFS?, shortTerm: LUFS?, integrated: LUFS?, truePeak: Double?, seconds: Double) {
-        self.momentary = momentary
-        self.shortTerm = shortTerm
-        self.integrated = integrated
-        self.truePeak = truePeak
-        self.seconds = seconds
-    }
 }
 
 /// The loudness meter of a play: momentary, short-term, integrated, and true peak of one signal.

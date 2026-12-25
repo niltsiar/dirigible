@@ -81,7 +81,7 @@ struct BundleFixture {
         if let walk { facts.walk = walk }
         let zip = folder.appending(path: name)
         _ = try DiagnosticBundle.write(
-            to: zip, days: 7, logs: logs, reports: reports ?? [self.reports], facts: facts, now: .now)
+            to: zip, days: 7, logs: logs, reports: reports ?? [self.reports], facts: facts)
         return try Unzipped(zip, into: folder.appending(path: name + ".out"))
     }
 }

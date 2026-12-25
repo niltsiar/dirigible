@@ -3,8 +3,8 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// The residual suppressor and Strength (decision 0087 D6) after `cancel` on `BleedFixture`: the C3
-/// bars of the run.
+/// The residual suppressor and Strength (decision 0087 D6) after the canceller on `BleedFixture`: the
+/// C3 bars of the run.
 struct DebleedSuppressorTests {
     static let longRoom = BleedFixture(rt60: 0.6)
     static let longRoomRun = DebleedQualityTests.directions(mic: longRoom.mic, reference: longRoom.reference)

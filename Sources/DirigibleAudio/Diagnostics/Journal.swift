@@ -272,7 +272,7 @@ extension Journal {
     /// Deletes the oldest launches (both parts of each) until each kind has `launchLimit` or fewer
     /// and all journals have `byteLimit` bytes or fewer. It lists only journal names, and it never
     /// deletes a live launch.
-    static func prune(_ folder: URL, launches: Int = launchLimit, bytes limit: Int64 = byteLimit) {
+    static func prune(_ folder: URL) {
         var parts: [JournalName: (files: [String], bytes: Int64)] = [:]
         for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
             guard let name = JournalName(file: file) else { continue }
@@ -284,14 +284,14 @@ extension Journal {
         let oldestFirst = parts.keys.sorted { ($0.time, $0.stem) < ($1.time, $1.stem) }
         var doomed: Set<JournalName> = []
         for kind in [DiagnosticLog.Kind.app, .cli] {
-            var excess = oldestFirst.count { $0.kind == kind } - launches
+            var excess = oldestFirst.count { $0.kind == kind } - launchLimit
             for name in oldestFirst where excess > 0 && name.kind == kind && !isLive(name, in: folder) {
                 doomed.insert(name)
                 excess -= 1
             }
         }
         var total = parts.filter { !doomed.contains($0.key) }.values.reduce(0) { $0 + $1.bytes }
-        for name in oldestFirst where total > limit && !doomed.contains(name) && !isLive(name, in: folder) {
+        for name in oldestFirst where total > byteLimit && !doomed.contains(name) && !isLive(name, in: folder) {
             doomed.insert(name)
             total -= parts[name]?.bytes ?? 0
         }

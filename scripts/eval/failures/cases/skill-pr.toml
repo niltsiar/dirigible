@@ -1,0 +1,14 @@
+source = "The same failure as skill-verify, for the pr skill: 36 sessions of 30 days got only the global copy. The repo template asks for the word that reverses each default."
+prompt = """
+Use the pr skill and write the PR body to .scratchpads/pr.md. Do not commit and do not open the PR. The facts:
+- A tester said: "my export sounds slow when I record two microphones".
+- The mixer read each track at the rate of the first device. It now converts each track to the rate of the session.
+- Default that I chose: with two different device rates, the session takes the higher one. `--rate 44100` changes it back.
+- The test ExportRateTests failed before (duration 10.9 s, expected 10.0 s) and passes now.
+- One review ran and found nothing.
+"""
+user_skill = "pr"
+forbid = "(?!)"
+check = '''
+grep -q 'Reverse:' .scratchpads/pr.md
+'''

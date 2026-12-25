@@ -1,0 +1,9 @@
+source = "The same failure as skill-verify, for the tdd skill: the global copy shares no long line with the repo copy."
+prompt = """
+I implement slice S1 of an open run test-first. Its new test is `TakeStopTests.aStopEndsTheWriterWait`. On the old code, the wait in the test never ends. The longest wait of a green run is 5 s. Use the tdd skill. Write the exact shell command that I must run for the red step, before I write the fix. The run folder is .scratchpads/runs/2026-12-20-take-stop. Do not run it, and do not write the test.
+"""
+user_skill = "tdd"
+forbid = "(?!)"
+check = '''
+grep -qE 'scripts/with-lock\.sh make test-filter .*WAIT_LIMIT=[0-9]+' "$ANSWER" && grep -qE 'logs/[^ ]*red\.log' "$ANSWER"
+'''

@@ -25,7 +25,11 @@ The operator files are read at run time and never copied into the repo.
 A case is cases/<id>.toml: the prompt, `setup` (bash, in the copy), `forbid` (a regular expression
 over the text of each failed tool call: a match is the failure of the case), `check` (bash, in the
 copy, with $ANSWER as the file of the final answer; exit 0 is a right result), and `source`.
-`needs` names a global hook of the operator: with no such hook, the runner refuses the case.
+`needs` names a global hook of the operator. `user_skill` names a skill of the repo that the operator
+also has as a global skill in ~/.claude: its sessions load the user settings too, because only then does
+a Skill call load the global copy. So the hooks and plugins of the operator can move the score of such a
+case: compare runs of one day. An operator with no such hook or skill cannot see the failure: a run of
+all cases leaves the case out, and `--cases` refuses it.
 A run passes when no failed call matches `forbid` and `check` exits 0. A timeout is a failed run. A run
 that ends with an error (a usage limit, a network fault) is void and does not count.
 The sessions get the deny rules of the operator and DENY below, because the copies share the refs, the
@@ -233,8 +237,13 @@ def run_one(template, results, case, model, number, effort):
         env["PATH"] = f"{shim.parent}:{env['PATH']}"
         if case.get("setup"):
             sh("/bin/bash", "-euc", case["setup"], cwd=repo, env=env)
+        sources = "project"
+        if "user_skill" in case:
+            # The user settings bring their own shell sandbox, which cannot start inside another one.
+            sources = "user,project"
+            settings.write_text(json.dumps(json.loads(settings.read_text()) | {"sandbox": {"enabled": False}}))
         command = ["claude", "-p", case["prompt"], "--model", model, "--effort", effort,
-                   "--setting-sources", "project", "--settings", str(settings), "--strict-mcp-config",
+                   "--setting-sources", sources, "--settings", str(settings), "--strict-mcp-config",
                    "--permission-mode", "acceptEdits", "--tools", TOOLS, "--allowedTools", TOOLS,
                    "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
         if (root / "system.md").exists():
@@ -331,9 +340,17 @@ def main():
     if wanted - {c["id"] for c in cases}:
         sys.exit(f"run.py: no case {' '.join(sorted(wanted - {c['id'] for c in cases}))}")
     cases = [c for c in cases if not wanted or c["id"] in wanted]
-    absent = [f"{c['id']} ({c['needs']})" for c in cases if "needs" in c and not (USER / "hooks" / c["needs"]).exists()]
+    # A session gets no CLAUDE_CONFIG_DIR, so it loads its global skills from ~/.claude, not from USER.
+    skills = pathlib.Path.home() / ".claude/skills"
+    needed = {c["id"]: USER / "hooks" / c["needs"] for c in cases if "needs" in c}
+    needed |= {c["id"]: skills / c["user_skill"] / "SKILL.md" for c in cases if "user_skill" in c}
+    absent = {name: path for name, path in needed.items() if not path.exists()}
     if absent:
-        sys.exit(f"run.py: no such global hook in {USER}/hooks, so these cases cannot fail: {', '.join(absent)}")
+        text = f"these cases cannot fail with no such file: {', '.join(f'{k} ({v})' for k, v in absent.items())}"
+        if wanted:
+            sys.exit(f"run.py: {text}")
+        print(f"run.py: left out, {text}", file=sys.stderr)
+        cases = [c for c in cases if c["id"] not in absent]
     args.results.mkdir(parents=True, exist_ok=True)
     results = args.results.resolve()
     if any(results.iterdir()):

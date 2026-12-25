@@ -2841,31 +2841,36 @@ rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-r
   '(tdd SKILL.md, step 4)'
 rl_message "$rl_lock make test-filter FILTER=a WAIT_LIMIT=301 > $rl_run/logs/s5-red.log 2>&1" \
   'writes a red log (s5-red.log) with a test call that has a WAIT_LIMIT out of 1 to 300: make test-filter FILTER=a WAIT_LIMIT=301. Put'
-# A 10 KB command costs the rule under 4 python3 starts: it starts 2 (mask_quoted_data keep and the
-# lexer), and its linear work gets 2 more. Each of 5 rounds times the hook with a red log write, the hook
-# with a green log (the rule skips it), and a python3 start, in turn, so a slow machine slows all three.
+# A 10 KB command costs the rule about 3 python3 starts of CPU time, for its two python3 passes. A lexer
+# with quadratic time takes seconds, so the limit is 10 starts. Each of 3 rounds measures the hook with a
+# red log write, the hook with a green log (the rule skips it), and a python3 start.
 rl_words="$(printf 'a %.0s' $(seq 5000))"
 rl_ms="$(python3 -I - "$hook" "echo $rl_words; $rl_lock make test-filter FILTER=a WAIT_LIMIT=60 > $rl_run/logs/s5-red.log 2>&1" <<'EOF'
-import json, subprocess, sys, time
+import json, resource, subprocess, sys
+
+
+def cpu():
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
 
 
 def took(argv, cmd):
     data = json.dumps({"tool_input": {"command": cmd}}).encode()
-    start = time.monotonic()
-    subprocess.run(argv, input=data, capture_output=True)
-    return time.monotonic() - start
+    before = cpu()
+    subprocess.run(argv, input=data, capture_output=True, check=True)
+    return cpu() - before
 
 
 red = sys.argv[2]
 forms = (([sys.argv[1]], red), ([sys.argv[1]], red.replace("s5-red.log", "s5-green.log")),
          (["python3", "-I", "-c", "import re, sys; sys.stdin.read()"], red))
-red, green, start = (min(t) for t in zip(*([took(*f) for f in forms] for _ in range(5))))
+red, green, start = (min(t) for t in zip(*([took(*f) for f in forms] for _ in range(3))))
 print(round((red - green) * 1000), round(start * 1000))
 EOF
 )"
 read -r rl_rule rl_start <<< "$rl_ms"
-[[ "$rl_rule" =~ ^-?[0-9]+$ && "$rl_start" =~ ^[0-9]+$ ]] && ((rl_rule < 4 * rl_start)) ||
-  { echo "FAIL: the red-step rule adds '$rl_rule' ms to a 10 KB command (limit 4 python3 starts of '$rl_start' ms)"; failures=$((failures + 1)); }
+[[ "$rl_rule" =~ ^-?[0-9]+$ && "$rl_start" =~ ^[0-9]+$ ]] && ((rl_rule < 10 * rl_start)) ||
+  { echo "FAIL: the red-step rule adds '$rl_rule' CPU ms to a 10 KB command (limit 10 python3 starts of '$rl_start' ms)"; failures=$((failures + 1)); }
 fi # red-limit
 
 # The hook gives its verdict on a long command in few CPU seconds. Each form has the words that start one

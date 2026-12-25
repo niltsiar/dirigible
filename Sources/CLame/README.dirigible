@@ -6,13 +6,15 @@ License: GNU Library General Public License, version 2 or later. The text is in
 Support/Resources/LAME-COPYING.txt.
 
 What this folder holds:
-- The files of libmp3lame/ of the tarball, with no mpglib_interface.c (no decoder).
+- The files of libmp3lame/ of the tarball, with no mpglib_interface.c (no decoder) and no
+  lameerror.h (no file includes it, and lame.h declares the same enum).
 - libmp3lame/vector/lame_intrin.h, and include/lame.h.
 - config.h and this file. These two files are from Dirigible, not from LAME.
 
 config.h does not define TAKEHIRO_IEEE754_HACK. LAME tests it with #ifdef, so a definition with
 the value 0 also turns it on. LAME 3.101 turned it off by default, because it is slower on current
-CPUs. config.h defines no HAVE_XMMINTRIN_H (no SSE code) and no HAVE_MPGLIB (no decoder).
+CPUs. config.h defines only the names that a file of this folder reads. It defines no
+HAVE_XMMINTRIN_H (no SSE code) and no HAVE_MPGLIB (no decoder).
 
 Changed files. Each has a dated notice line at its top. The changes remove compiler warnings
 (decision 0034). They change no behavior and remove no API:

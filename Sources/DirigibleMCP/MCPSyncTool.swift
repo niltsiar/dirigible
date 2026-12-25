@@ -29,7 +29,7 @@ let syncTools = [
         [clip, reference, within, drift], batch: .alone
     ) { a throws(ToolError) in
         switch SyncWork.parse(
-            clip: try a[clip], to: try a[reference], within: try a[within], drift: try a[drift], front: .tool)
+            clip: try a[clip], to: try a[reference], within: try a[within], drift: try a[drift], spelling: .tool)
         {
         case .success(let work): return .sync(work)
         case .failure(let error): throw error

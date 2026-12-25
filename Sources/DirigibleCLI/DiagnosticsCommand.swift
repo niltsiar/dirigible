@@ -58,9 +58,7 @@ extension DiagnosticsCommand {
                 }
             }
             print("Saved \(zip): \(collected.logs) journals, \(collected.reports) reports.")
-            for line in collected.skipped {
-                try? FileHandle.standardError.write(contentsOf: Data("Skipped \(line)\n".utf8))
-            }
+            for line in collected.skipped { standardErrorLine("Skipped \(line)") }
         }
     }
 }

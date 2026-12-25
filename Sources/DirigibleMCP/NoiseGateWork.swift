@@ -28,12 +28,10 @@ package struct NoiseGateWork: Sendable {
     package static func parse(tracks: [String], threshold: String?, range: Int?, bypass: Bool?)
         -> Result<NoiseGateWork, ToolError>
     {
-        guard !tracks.isEmpty else { return .failure(ToolError("Give one or more tracks.")) }
+        guard let ids = uniqueTrackIDs(tracks) else { return .failure(ToolError("Give one or more tracks.")) }
         guard threshold != nil || range != nil || bypass != nil else {
             return .failure(ToolError("Give a threshold, a range, or a bypass."))
         }
-        var seen = Set<TrackID>()
-        let ids = tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
         var setting: Threshold?
         if let threshold {
             if threshold == "off" {

@@ -21,20 +21,13 @@ package enum SyncRefusal: Error {
 /// (decisions 0049 and 0076). It is the one owner of the argument rules, the steps on the files, and
 /// the texts of the command and the tool. In the app, `liveJob` runs `Studio.syncClip`.
 package struct SyncWork: Sendable {
-    /// The front end of a call: each one spells the `within` argument its own way.
-    package enum Front: Sendable {
-        case commandLine, tool
-
-        var withinName: String { self == .commandLine ? "--within" : "within" }
-    }
-
     let clip: ClipID
     let track: TrackID
     /// The search distance on each side of the clip in whole seconds, or nil for the default.
     let within: Int?
     /// True to also correct the clock drift of the clip (decision 0077).
     let drift: Bool
-    let front: Front
+    let spelling: OptionSpelling
 
     /// What a sync did: the lag, the score, and the drift of the read, and what the move cut. With the
     /// drift option, `outcome` is the fix, or why the drift was not corrected.
@@ -132,8 +125,7 @@ package struct SyncWork: Sendable {
                 object["driftCorrection"] = NSNull()
                 object["driftNotCorrected"] = cause.text
             }
-            // The object holds only strings, numbers, an array of strings, and null, so the encode does not fail.
-            let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+            let data = try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
             return String(decoding: data, as: UTF8.self)
         }
     }
@@ -141,13 +133,13 @@ package struct SyncWork: Sendable {
     /// Checks the arguments: the text of a refusal, for exit 64 or a tool error. `within` is a whole
     /// number of seconds, 1 or more; the session checks the upper end.
     package static func parse(
-        clip: String, to track: String, within: Int?, drift: Bool, front: Front
+        clip: String, to track: String, within: Int?, drift: Bool, spelling: OptionSpelling
     ) -> Result<SyncWork, ToolError> {
         if let within, within < 1 {
-            return .failure(ToolError("\(front.withinName) is a whole number of seconds, 1 or more."))
+            return .failure(ToolError("\(spelling("within")) is a whole number of seconds, 1 or more."))
         }
         return .success(
-            SyncWork(clip: ClipID(clip), track: TrackID(track), within: within, drift: drift, front: front))
+            SyncWork(clip: ClipID(clip), track: TrackID(track), within: within, drift: drift, spelling: spelling))
     }
 
     /// `within` in frames at `rate`, or nil for the default. A value over 2^40 frames is a bad argument.
@@ -155,7 +147,7 @@ package struct SyncWork: Sendable {
         guard let within else { return nil }
         let most = Frames.limit.count / rate
         guard within <= most else {
-            throw .argument("\(front.withinName) is over 2^40 frames at \(rate) Hz: give \(most) seconds or less.")
+            throw .argument("\(spelling("within")) is over 2^40 frames at \(rate) Hz: give \(most) seconds or less.")
         }
         return Frames(within * rate)
     }
@@ -165,7 +157,7 @@ package struct SyncWork: Sendable {
     /// of the clip. A largest `within` under 1 s fits no whole second, but the default fits.
     func refusal(_ error: StudioError, in session: Session) -> SyncRefusal {
         guard case .session(.syncSpanTooLong(let largest)) = error else { return .studio(error) }
-        let (rate, cap, name) = (session.sampleRate, session.syncSpanCap, front.withinName)
+        let (rate, cap, name) = (session.sampleRate, session.syncSpanCap, spelling("within"))
         guard let found = session.clip(clip)?.clip, found.length <= cap else {
             return .argument(SessionError.syncSpanTooLong(maxWithin: .zero).message)
         }

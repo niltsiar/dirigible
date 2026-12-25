@@ -81,6 +81,4 @@ func checkOutsidePackages(_ out: String) throws(ValidationError) {
 }
 
 /// Writes each line on stderr, with a line break.
-func warn(_ lines: [String]) {
-    for line in lines { try? FileHandle.standardError.write(contentsOf: Data((line + "\n").utf8)) }
-}
+func warn(_ lines: [String]) { lines.forEach(standardErrorLine) }

@@ -33,12 +33,10 @@ package struct DeEssWork: Sendable {
     package static func parse(tracks: [String], cut: String?, hertz: Int?, bypass: Bool?)
         -> Result<DeEssWork, ToolError>
     {
-        guard !tracks.isEmpty else { return .failure(ToolError("Give one or more tracks.")) }
+        guard let ids = uniqueTrackIDs(tracks) else { return .failure(ToolError("Give one or more tracks.")) }
         guard cut != nil || hertz != nil || bypass != nil else {
             return .failure(ToolError("Give a cut, a frequency, or a bypass."))
         }
-        var seen = Set<TrackID>()
-        let ids = tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
         var setting: Cut?
         if let cut {
             if cut == "off" {

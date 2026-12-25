@@ -20,10 +20,8 @@ package struct CompressorWork: Sendable {
     /// Checks the arguments: the text of a refusal, for exit 64 or a tool error. One or more tracks,
     /// and an amount or a bypass. The amount is `off` or ASCII digits in `Amount.range`.
     package static func parse(tracks: [String], amount: String?, bypass: Bool?) -> Result<CompressorWork, ToolError> {
-        guard !tracks.isEmpty else { return .failure(ToolError("Give one or more tracks.")) }
+        guard let ids = uniqueTrackIDs(tracks) else { return .failure(ToolError("Give one or more tracks.")) }
         guard amount != nil || bypass != nil else { return .failure(ToolError("Give an amount or a bypass.")) }
-        var seen = Set<TrackID>()
-        let ids = tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
         var setting: Setting?
         if let amount {
             if amount == "off" {
@@ -64,6 +62,12 @@ package struct CompressorWork: Sendable {
         try session.setCompressor(compressors)
         return lines
     }
+}
+
+/// The IDs of `tracks` in order, each one time, or nil for no track.
+func uniqueTrackIDs(_ tracks: [String]) -> [TrackID]? {
+    var seen = Set<TrackID>()
+    return tracks.isEmpty ? nil : tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
 }
 
 extension TrackCompressor {

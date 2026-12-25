@@ -17,8 +17,7 @@ package struct ClipRenderWork: Sendable {
     }
 
     /// The form of a reduction for the command and the tool.
-    package static let reductionExpected =
-        "an integer from \(NoiseReduction.range.lowerBound) to \(NoiseReduction.range.upperBound)"
+    package static let reductionExpected = integerForm(NoiseReduction.range)
 
     /// The form of a hum for the command and the tool.
     package static let humExpected = "an integer, 50 or 60"

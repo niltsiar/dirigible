@@ -77,9 +77,7 @@ func runClipRender(_ work: ClipRenderWork, in package: PackageArgument) throws {
             &session, in: package.url, lock: lock, progress: { _ in }, isCancelled: interrupt.isCancelled)
     }
     for line in ClipRenderWork.lines(moved.clips, repairs: moved.repairs, debleed: moved.debleed) { print(line) }
-    if let caption = moved.debleed?.caption {
-        try? FileHandle.standardError.write(contentsOf: Data((caption + "\n").utf8))
-    }
+    if let caption = moved.debleed?.caption { standardErrorLine(caption) }
 }
 
 /// The error line and the exit code of a render that changed nothing. Control-C gives the status of
@@ -97,8 +95,6 @@ private func clipRenderFailure(_ error: ClipRenderError) -> ExitCode {
     }
 }
 
-/// `NoiseReduction(decibels:)` refuses a value outside its range. A text that is not a whole number
-/// is refused too.
 private func parseReduction(_ text: String) throws -> NoiseReduction {
     guard let decibels = Int(text), let reduction = NoiseReduction(decibels: decibels) else {
         throw ValidationError("A reduction is \(ClipRenderWork.reductionExpected).")
@@ -106,7 +102,6 @@ private func parseReduction(_ text: String) throws -> NoiseReduction {
     return reduction
 }
 
-/// `Hum(rawValue:)` refuses a value that is not 50 or 60, and a text that is not a whole number.
 private func parseHum(_ text: String) throws -> Hum {
     guard let hertz = Int(text), let hum = Hum(rawValue: hertz) else {
         throw ValidationError("A hum is \(ClipRenderWork.humExpected).")

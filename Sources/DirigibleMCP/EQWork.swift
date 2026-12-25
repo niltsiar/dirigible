@@ -39,13 +39,11 @@ package struct EQWork: Sendable {
         tracks: [String], preset: TrackEQ.Preset?, highPass: String?, low: String?, mid: String?, high: String?,
         bypass: Bool?
     ) -> Result<EQWork, ToolError> {
-        guard !tracks.isEmpty else { return .failure(ToolError("Give one or more tracks.")) }
+        guard let ids = uniqueTrackIDs(tracks) else { return .failure(ToolError("Give one or more tracks.")) }
         let given: [Bool] = [preset != nil, highPass != nil, low != nil, mid != nil, high != nil, bypass != nil]
         guard given.contains(true) else {
             return .failure(ToolError("Give a preset, a high-pass, a band, or a bypass."))
         }
-        var seen = Set<TrackID>()
-        let ids = tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
         var pass: Pass?
         if let highPass {
             if highPass == "off" {

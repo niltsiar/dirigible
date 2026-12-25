@@ -44,10 +44,11 @@
 # kill. A shard that crashes by itself leaves its children alive: no process group holds them. On
 # INT (exit 130) or TERM (exit 143), it prints the tail of each shard that still ran.
 # The list step and each shard have a limit of L seconds: TEST_SHARD_LIMIT (whole seconds, 0 for
-# none), else max(2400, 1.5 x the newest push-check hold of dirigible-build-holds.log in the git
-# common dir: the last line whose command has check-changed and BASE=, with no fifth column
-# limit, and whose hold x 1.5 is over 2400 s: a shorter hold (a refused call, a red gate, a
-# docs-only push check) gives no L over the floor, so it is no base). The script prints
+# none), else max(2400, 1.5 x the largest of the last 10 push-check holds of
+# dirigible-build-holds.log in the git common dir: the lines whose command has check-changed and
+# BASE=, with no fifth column limit, and whose hold x 1.5 is over 2400 s: a shorter hold (a refused
+# call, a red gate, a docs-only push check) takes no place of the 10. The largest, because a check
+# after a red one can run only a few suites (check-changed.sh, short_check)). The script prints
 # "test-shards: each shard has a limit of <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
 # live child of this script. Each process below it that lives when the step ends then gets KILL.
 # L is the limit of the whole shard: a batch gets the time that is left, and no batch starts after L.
@@ -102,7 +103,7 @@ start=$SECONDS
 # The limit L of each step (header).
 limit="${TEST_SHARD_LIMIT:-}"
 if [[ -z "$limit" ]]; then
-    limit="$(awk -F'\t' -v min=2400 '$3 ~ /check-changed/ && $3 ~ /BASE=/ && $5 != "limit" && $2 * 1.5 > min { s = $2 } END { s *= 1.5; s = (s > int(s)) ? int(s) + 1 : s; print (s < min) ? min : s }' "$common/dirigible-build-holds.log" 2>/dev/null)"
+    limit="$(awk -F'\t' -v min=2400 '$3 ~ /check-changed/ && $3 ~ /BASE=/ && $5 != "limit" && $2 * 1.5 > min { h[n++ % 10] = $2 } END { for (i in h) if (h[i] > s + 0) s = h[i]; s *= 1.5; s = (s > int(s)) ? int(s) + 1 : s; print (s < min) ? min : s }' "$common/dirigible-build-holds.log" 2>/dev/null)"
     limit="${limit:-2400}"
 fi
 [[ "$limit" =~ ^[0-9]+$ ]] || { echo "test-shards: TEST_SHARD_LIMIT must be whole seconds, or 0 for no limit: $limit" >&2; exit 2; }

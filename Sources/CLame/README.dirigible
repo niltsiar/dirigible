@@ -29,6 +29,7 @@ Changed files. Each has a dated notice line at its top. The changes remove compi
 - presets.c: one cast in SET_OPTION and SET__OPTION (-Wabsolute-value).
 - set_get.c: one literal type in EQ (-Wabsolute-value); two casts (-Wshorten-64-to-32).
 
-To update LAME: copy the same files from the new tarball, apply the changes again, and build with
-`make build` and `make app`. Each build must give zero warnings. Then run the MP3 tests: they pin
-the LAME level scale.
+To update LAME: copy the same files from the new tarball and apply the changes again. Search the
+new files for the HAVE_, SIZEOF_, and ieee754 names that they read, and add each one that config.h
+does not define: a missing name gives no warning. Then build with `make build` and `make app`.
+Each build must give zero warnings. Then run the MP3 tests: they pin the LAME level scale.

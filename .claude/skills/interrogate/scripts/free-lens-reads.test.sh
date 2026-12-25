@@ -19,13 +19,13 @@ trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 db="$tmp/opencode.db"
-sqlite3 "$db" "create table session_v2 (id text primary key, title text, directory text not null);
+sqlite3 "$db" "create table session_v2 (id text primary key, title text, directory text not null, parent_id text);
   create table session_part (message_id text not null, session_id text not null, ordinal integer not null, type text not null, data text not null);"
 scratch=/repo/.scratchpads
 n=0
 sq="'"
 # session <id> <title> [<directory>]
-session() { sqlite3 "$db" "insert into session_v2 values ('$1', '$2', '${3:-/repo}');"; }
+session() { sqlite3 "$db" "insert into session_v2 (id, title, directory) values ('$1', '$2', '${3:-/repo}');"; }
 # tool <session> <tool name> <input JSON> [<output text>]
 tool() {
   n=$((n + 1))
@@ -178,6 +178,17 @@ session ses_noinput r/g/noinput
 tool ses_noinput read null
 run r/g/noinput runs/r/brief.txt
 [[ $code -eq 2 ]] || fail "a tool part with no input: expected exit 2, got $code: $(cat "$tmp/out")"
+
+session ses_type r/g/type
+sqlite3 "$db" "insert into session_part values ('mtype', 'ses_type', 0, 'tool-call', '{}');"
+run r/g/type runs/r/brief.txt
+[[ $code -eq 2 ]] || fail "a part of an unknown type: expected exit 2, got $code: $(cat "$tmp/out")"
+
+session ses_parent r/g/parent
+tool ses_parent subagent '{"prompt":"look for reviews"}'
+sqlite3 "$db" "insert into session_v2 values ('ses_child', 'child', '/repo', 'ses_parent');"
+run r/g/parent runs/r/brief.txt
+[[ $code -eq 2 ]] || fail "a session with a subagent session: expected exit 2, got $code: $(cat "$tmp/out")"
 
 session ses_json r/g/json
 sqlite3 "$db" "insert into session_part values ('mjson', 'ses_json', 0, 'tool', '{bad');"

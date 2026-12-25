@@ -37,7 +37,8 @@
 # trailing \r, so line 2 of a real item looks like it, and a rule on line 2 voids real files.
 # Exit 0: each path is allowed. Exit 1: it prints each failure. Exit 2: usage, no sqlite3, no
 # database, no main checkout, a title that is not <run>/<gate>/<lens>, no session, or two sessions
-# for a title, a query that fails, a session with no part, or a tool part with no input.
+# for a title, a query that fails, a session with no part, a tool part with no input, a
+# part of a type other than text, reasoning, and tool, or a session that started a subagent session.
 # In the --t3 mode, exit 2 is also no python3, no file, or no thread object.
 set -euo pipefail
 
@@ -385,6 +386,10 @@ for s in $sessions; do
     parts="$(sqlite3 -readonly "$db" "select count(*), count(case type when 'tool' then 1 end) from session_part
         where session_id = '$s';")" || die "the part query of $s failed"
     [[ "$parts" != 0* ]] || die "the session $s has no part to audit: the job failed, or OpenCode stores it in another table"
+    unread="$(sqlite3 -readonly "$db" "select 'a part of the type ' || type from session_part
+        where session_id = '$s' and type not in ('text', 'reasoning', 'tool')
+        union select 'a subagent session' from session_v2 where parent_id = '$s' limit 1;")" || die "the type query of $s failed"
+    [[ -z "$unread" ]] || die "the session $s has $unread, which this script does not read"
     # One line per tool input: the JSON text keeps a newline of a command as \n.
     rows="$(sqlite3 -readonly "$db" "select json_extract(data, '$.state.input') from session_part
         where session_id = '$s' and type = 'tool';")" || die "the input query of $s failed"

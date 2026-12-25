@@ -121,13 +121,12 @@ public enum DebleedSkip: Hashable, Sendable {
 /// `CaptureEnvironment.clipRenderRead`).
 /// `secondPassGain` multiplies the scale of a second pass (tests only: a unit that renders louder
 /// the second time), and `addedStage` runs after the post-stages of each chain (tests only: a stage
-/// that renders louder or not finite). The callers outside tests are `renderLevels`, behind
-/// `renderRequest`, and the Preview job of a debleed level. A run of a debleed treatment reads its
-/// span, moved by the offset of its file in the take file, from the run output of its file in
-/// `debleeded` (`debleedOutputs`) through a chain with no stage; with no run output it throws
-/// `.effectUnavailable`. With `output`, the new WAVs go
-/// to `Clips/` in that folder, not in `package`, so the new files of the outcome session are not in
-/// the pool: a Preview job gives its scratch folder (`EffectPreview.analysis`).
+/// that renders louder or not finite). A run of a debleed treatment reads its span, moved by the
+/// offset of its file in the take file, from the run output of its file in `debleeded`
+/// (`debleedOutputs`) through a chain with no stage; with no run output it throws
+/// `.effectUnavailable`. With `output`, the new WAVs go to `Clips/` in that folder, not in
+/// `package`, so the new files of the outcome session are not in the pool: a Preview job gives its
+/// scratch folder (`EffectPreview.analysis`).
 func renderClips(
     _ groups: [(clips: [ClipID], treatment: Treatment)], of session: Session, in package: URL, output: URL? = nil,
     bytes: Int64? = nil, debleeded: [FileID: DebleedOutput] = [:], freeBytes: () -> Int64,
@@ -365,7 +364,7 @@ private func readBack(_ url: URL, wav: String) throws(ClipRenderError) -> Int {
 }
 
 /// The URL of `file` on disk in `package`: its WAV, or its FLAC in an archived package.
-private func sourceURL(_ file: AudioFile, in package: URL) -> URL {
+func sourceURL(_ file: AudioFile, in package: URL) -> URL {
     package.appending(path: poolFileName(file, in: package).name)
 }
 

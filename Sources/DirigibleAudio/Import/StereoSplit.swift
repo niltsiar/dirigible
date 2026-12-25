@@ -133,11 +133,6 @@ public func splitStereo(
     return (split, parts, files.made)
 }
 
-/// The URL of `file` on disk in `package`: its WAV, or its FLAC in an archived package.
-private func sourceURL(_ file: AudioFile, in package: URL) -> URL {
-    package.appending(path: poolFileName(file, in: package).name)
-}
-
 extension SplitError {
     /// The split error of an `openAudio` refusal of the source WAV at the pool path `source`.
     init(_ error: ImportError, source: String) {

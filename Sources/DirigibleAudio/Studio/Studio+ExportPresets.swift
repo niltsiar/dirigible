@@ -34,7 +34,7 @@ extension Studio {
         let number = exportNumber
         let session = session
         let hop: @Sendable (ExportPartsProgress) -> Void = { [weak self] file in
-            Task { @MainActor in self?.exportPartProgressed(number, file) }
+            Task { @MainActor in self?.exportProgressed(number, file.fraction, file: file) }
         }
         let task = jobTask { package, isCancelled in
             Result { () throws(ExportPresetsError) in

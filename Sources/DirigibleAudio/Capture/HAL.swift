@@ -109,38 +109,24 @@ extension InputDevice {
             let channels = readChannels(id)
         else { return nil }
         return InputDevice(
-            uid: uid, name: name, nominalRate: rate, availableRates: rates, channelsPerBuffer: channels,
+            uid: uid, name: name, nominalRate: rate, valueRanges: rates, channelsPerBuffer: channels,
             latency: latency.inputFrames)
     }
 
-    /// The parse of the HAL property values. The input latency is the device latency, the stream
-    /// latency, and the safety offset. Nil when the configuration has no buffer or the values
-    /// fail the checks of the main init.
+    /// The main init with the rate ranges of the HAL. Nil also when a range ends before its start.
     init?(
-        uid: String, name: String, nominalRate: Double, availableRates: [AudioValueRange],
-        streamConfiguration: UnsafePointer<AudioBufferList>, deviceLatency: UInt32, streamLatency: UInt32,
-        safetyOffset: UInt32
-    ) {
-        self.init(
-            uid: uid, name: name, nominalRate: nominalRate, availableRates: availableRates,
-            channelsPerBuffer: channels(of: streamConfiguration),
-            latency: LatencyParts(device: deviceLatency, stream: .success(streamLatency), safety: safetyOffset)
-                .inputFrames)
-    }
-
-    private init?(
-        uid: String, name: String, nominalRate: Double, availableRates: [AudioValueRange], channelsPerBuffer: [Int],
+        uid: String, name: String, nominalRate: Double, valueRanges: [AudioValueRange], channelsPerBuffer: [Int],
         latency: Int
     ) {
-        guard availableRates.allSatisfy({ $0.mMinimum <= $0.mMaximum }) else { return nil }
+        guard valueRanges.allSatisfy({ $0.mMinimum <= $0.mMaximum }) else { return nil }
         self.init(
             uid: uid, name: name, nominalRate: nominalRate,
-            availableRates: availableRates.map { $0.mMinimum...$0.mMaximum }, channelsPerBuffer: channelsPerBuffer,
+            availableRates: valueRanges.map { $0.mMinimum...$0.mMaximum }, channelsPerBuffer: channelsPerBuffer,
             latency: latency)
     }
 }
 
-private func channels(of configuration: UnsafePointer<AudioBufferList>) -> [Int] {
+func channels(of configuration: UnsafePointer<AudioBufferList>) -> [Int] {
     UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: configuration)).map { Int($0.mNumberChannels) }
 }
 

@@ -18,20 +18,19 @@ struct DeviceListTests {
         return body(list.unsafePointer)
     }
 
-    func device(_ channels: [Int]) -> InputDevice? {
-        withConfiguration(channels) { configuration in
+    func device(_ counts: [Int]) -> InputDevice? {
+        withConfiguration(counts) { configuration in
             InputDevice(
                 uid: "usb-1", name: "USB Mic", nominalRate: 48_000,
-                availableRates: [AudioValueRange(mMinimum: 44_100, mMaximum: 44_100)],
-                streamConfiguration: configuration, deviceLatency: 32, streamLatency: 16, safetyOffset: 8)
+                valueRanges: [AudioValueRange(mMinimum: 44_100, mMaximum: 44_100)],
+                channelsPerBuffer: channels(of: configuration), latency: 0)
         }
     }
 
-    @Test func theParseKeepsTheChannelsOfEachBufferAndAddsTheLatencies() throws {
+    @Test func theParseKeepsTheChannelsOfEachBuffer() throws {
         let parsed = try #require(device([2, 1]))
         #expect(parsed.channelsPerBuffer == [2, 1])
         #expect(parsed.channelCount == 3)
-        #expect(parsed.latency == 56)
         #expect(parsed.availableRates == [44_100...44_100])
     }
 

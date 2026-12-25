@@ -87,11 +87,8 @@ extension Studio {
     /// export job slot with the job URL at the template, so it throws `.busy` as `export`, and a
     /// take start in this studio and `settle()` end it with `.template(.cancelled)`, as for
     /// `export`; a take start and the take disk check of another studio on its volume end it with
-    /// `.templateYielded`. `exportStop` gives the cause. A pending take throws `.busy`. `progress`
-    /// gets the fraction on the main actor.
-    public func saveTemplate(
-        to url: URL, progress: @escaping @MainActor @Sendable (Double) -> Void = { _ in }
-    ) async throws(StudioError) {
+    /// `.templateYielded`. `exportStop` gives the cause. A pending take throws `.busy`.
+    public func saveTemplate(to url: URL) async throws(StudioError) {
         // A copy out of an archived window writes WAVs and changes no file of it (decision 0072).
         try checkNotBusy()
         guard pendingTake == nil, exportJob == nil, !settling else { throw .busy }
@@ -121,7 +118,7 @@ extension Studio {
             }
         }
         exportJob = ExportJob(
-            number: number, url: url, progress: 0, report: progress, task: Self.handle(task), isTemplate: true)
+            number: number, url: url, progress: 0, report: { _ in }, task: Self.handle(task), isTemplate: true)
         let result = await withTaskCancellationHandler {
             await task.value
         } onCancel: {

@@ -62,7 +62,7 @@ final class CopySource {
         _ = try pasteClipboard(
             clipboard, from: source ?? url, into: target.session, in: target.url, identity: nil, mode: .over(at: 0),
             on: .tracks(["u1"]), freeBytes: { free }, canClone: canClone, progress: { _ in }, isCancelled: { false },
-            flush: NewClipFiles.flushToDisk, at: at)
+            flush: { fullFlush(path: $0) }, at: at)
     }
 
     func samples(of url: URL, _ path: String = "Clips/f1.wav") throws -> [Float] {

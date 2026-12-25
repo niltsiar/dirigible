@@ -63,26 +63,24 @@ public func needsUnarchive(_ session: Session) -> Bool { session.archive != nil 
 /// lock.
 public func archivePackage(
     _ session: inout Session, in package: URL, cache: URL? = nil, progress: (Double) -> Void = { _ in },
-    isStopped: () -> Bool = { false }, save: (Session) throws(SessionFileError) -> URL
+    save: (Session) throws(SessionFileError) -> URL
 ) throws(ArchiveFault) -> ArchiveReport {
     try archivePackage(
-        &session, in: package, cache: cache, progress: progress, isStopped: isStopped, save: save,
+        &session, in: package, cache: cache, progress: progress, isStopped: { false }, save: save,
         seams: ArchiveSeams())
 }
 
-/// FLAC to WAV for each pool file of `session` and of `also` that has a FLAC, and for the FLAC of
-/// each WAV-backed segment (decision 0071), whatever the attribute says. It refuses a pending
-/// take, as `archivePackage` does. A damaged FLAC stays,
-/// and the job goes on. After the last file, it saves the session with no attribute when the
-/// attribute is set, and sets `session` to the saved value. The peak cache, thread, and lock
-/// rules are those of `archivePackage`.
+/// FLAC to WAV for each pool file of `session` that has a FLAC, and for the FLAC of each WAV-backed
+/// segment (decision 0071), whatever the attribute says. It refuses a pending take, as
+/// `archivePackage` does. A damaged FLAC stays, and the job goes on. After the last file, it saves
+/// the session with no attribute when the attribute is set, and sets `session` to the saved value.
+/// The peak cache, thread, and lock rules are those of `archivePackage`.
 public func unarchivePackage(
-    _ session: inout Session, also: [AudioFile] = [], in package: URL, cache: URL? = nil,
-    progress: (Double) -> Void = { _ in }, isStopped: () -> Bool = { false },
+    _ session: inout Session, in package: URL, cache: URL? = nil, progress: (Double) -> Void = { _ in },
     save: (Session) throws(SessionFileError) -> URL
 ) throws(ArchiveFault) -> ArchiveReport {
     try unarchivePackage(
-        &session, also: also, in: package, cache: cache, progress: progress, isStopped: isStopped, save: save,
+        &session, also: [], in: package, cache: cache, progress: progress, isStopped: { false }, save: save,
         seams: ArchiveSeams())
 }
 
@@ -215,6 +213,7 @@ package func archiveSources(
     return (files, kept)
 }
 
+/// The public `unarchivePackage`, also for each file of `also` that has a FLAC.
 func unarchivePackage(
     _ session: inout Session, also: [AudioFile], in package: URL, cache: URL? = nil, progress: (Double) -> Void,
     isStopped: () -> Bool, save: (Session) throws(SessionFileError) -> URL, seams: ArchiveSeams,

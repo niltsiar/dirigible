@@ -54,7 +54,7 @@ extension Studio {
                 }
             }
         }
-        let rendered = try await blockingRun(
+        return try await blockingRun(
             name: url.deletingPathExtension().lastPathComponent, kind: .clipRender,
             cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded, ripple: false, agent: agent
         ) { session, lock, flags in
@@ -81,17 +81,13 @@ extension Studio {
             return done.map {
                 (
                     $0.session,
-                    (
+                    ClipRenderReport(
                         clips: $0.clips, treatment: $0.treatment!, unchanged: $0.unchanged, repairs: $0.repairs,
-                        analyses: $0.analyses, skipped: $0.skipped
-                    ),
+                        analyses: $0.analyses, skipped: $0.skipped),
                     made: $0.made
                 )
             }
         }
-        return ClipRenderReport(
-            clips: rendered.clips, treatment: rendered.treatment, unchanged: rendered.unchanged,
-            repairs: rendered.repairs, analyses: rendered.analyses, skipped: rendered.skipped)
     }
 }
 

@@ -104,7 +104,7 @@ public func pasteClipboard(
     try pasteClipboard(
         clipboard, from: source, into: session, in: package, identity: identity, mode: mode, on: target,
         freeBytes: freeBytes, canClone: canClone, progress: progress, isCancelled: isCancelled,
-        flush: NewClipFiles.flushToDisk)
+        flush: { fullFlush(path: $0) })
 }
 
 /// `pasteClipboard` with the flush of each copied file and of `Clips/` given: the tests give a fault.

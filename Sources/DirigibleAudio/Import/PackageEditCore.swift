@@ -56,7 +56,7 @@ package func editPackageCore<Result, Failure: Error>(
         session.removeTemporaryFiles(in: package)
         guard session.recording == nil else { throw .pendingTake }
         if lock.isHeld { removeRecordedRawCaptures(of: session, in: package, log: log) }
-        if ripple.isNeeded(session), rippleBlocked(in: package, session: session) { throw .splitTake }
+        if ripple.isNeeded(session), rippleBlocked(in: package)(session) { throw .splitTake }
         var before = session
         func unarchive() throws(EditFailure<Failure>) {
             do throws(ArchiveFault) {

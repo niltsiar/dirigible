@@ -71,7 +71,7 @@ package enum Favorites {
                 Clipboard(excerpt, package: clipboard.package, origin: clipboard.origin), from: source, into: session,
                 in: target, identity: lock.identity, spans: spans, freeBytes: { lock.freeBytes() },
                 canClone: { cloneWorks($0, into: $1) }, progress: progress, isCancelled: isCancelled,
-                flush: NewClipFiles.flushToDisk
+                flush: { fullFlush(path: $0) }
             ) { session, excerpt throws(SessionError) in
                 let into: BinID
                 if let given = bin ?? session.bins.first?.id {

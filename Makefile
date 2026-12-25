@@ -139,6 +139,7 @@ test-dmg: dmg
 # key: read its header. It writes a pass stamp only for this whole list.
 HOOK_TESTS = \
 	.claude/hooks/git-guardrails.test.sh \
+	.claude/hooks/skill-guard.test.sh \
 	scripts/probe.test.sh \
 	scripts/hid.test.sh \
 	scripts/ax.test.sh \

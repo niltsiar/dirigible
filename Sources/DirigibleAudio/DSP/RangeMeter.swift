@@ -1,5 +1,4 @@
 import AVFoundation
-import Accelerate
 import DirigibleCore
 
 /// The values of `meter` for one range of the heard stereo mix (decision 0062). A value with no
@@ -40,12 +39,7 @@ struct RangeMeter: Sendable {
     mutating func feed(_ buffer: AVAudioPCMBuffer) {
         loudness?.feed(buffer)
         truePeak.feed(buffer)
-        guard let data = buffer.floatChannelData else { return }
-        for channel in 0..<2 {
-            var largest: Float = 0
-            vDSP_maxmgv(data[channel], 1, &largest, vDSP_Length(buffer.frameLength))
-            peak = max(peak, largest)
-        }
+        peak = max(peak, DirigibleAudio.peak(of: buffer))
     }
 
     func result() -> MixMeasure {

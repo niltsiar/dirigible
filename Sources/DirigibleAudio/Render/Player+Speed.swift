@@ -112,7 +112,4 @@ extension Player {
         else { return 0 }
         return max(0, Int(player.sampleTime))
     }
-
-    /// Tests only: the node frames that the running feed scheduled.
-    var scheduledFrames: Int { feed?.scheduled ?? 0 }
 }

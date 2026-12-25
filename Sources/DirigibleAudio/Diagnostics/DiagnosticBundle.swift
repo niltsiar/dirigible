@@ -42,9 +42,7 @@ public enum DiagnosticBundle {
     @concurrent public static func collect(
         to zip: URL, days: Int = 7, logs: URL, reports: [URL], version: String, commit: String
     ) async throws(BundleError) -> Collected {
-        try write(
-            to: zip, days: days, logs: logs, reports: reports, facts: .live(version: version, commit: commit), now: .now
-        )
+        try write(to: zip, days: days, logs: logs, reports: reports, facts: .live(version: version, commit: commit))
     }
 
     static let reportDays = 30
@@ -54,8 +52,9 @@ public enum DiagnosticBundle {
 
     /// `collect` with the facts of the Mac as a value. Tests give a fake device list and fake names.
     static func write(
-        to zip: URL, days: Int, logs: URL, reports: [URL], facts: BundleFacts, now: Date
+        to zip: URL, days: Int, logs: URL, reports: [URL], facts: BundleFacts
     ) throws(BundleError) -> Collected {
+        let now = Date.now
         try checkTarget(zip)
         let staging = FileManager.default.temporaryDirectory.appending(path: "Dirigible-report-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: staging) }

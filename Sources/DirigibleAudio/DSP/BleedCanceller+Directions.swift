@@ -55,54 +55,13 @@ extension BleedCanceller.Parameters {
 }
 
 extension BleedCanceller {
-    /// The canceller of D5. A run with under 60 s of reference speech runs the forward direction
-    /// only: in reversed time its double talk can come before pass 2 starts. Else both directions
-    /// run with the block choice. `output` gets the output and the filter estimate of each block.
-    static func cancel(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
-        forward: inout some BleedScratch, backward: inout some BleedScratch,
-        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
-    ) {
-        let speech = speechBlocks(reference, parameters)
-        guard Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(parameters.sampleRate) else {
-            run(mic: mic, reference: reference, parameters: parameters, speech: speech, output: output)
-            return
-        }
-        bothDirections(
-            mic: mic, reference: reference, parameters: parameters, speech: speech, forward: &forward,
-            backward: &backward, output: output)
-    }
-
-    /// Both directions and the block choice. Pass 1 and pass 2 also run on the reversed pair: the
-    /// reversed mic is delayed by the filter span, so the backward filter models the same causal
-    /// lags, and each reversed block takes the speech flag of the mic block that it reads (the
-    /// reference read is one span earlier). Each direction writes its output and its estimate to
-    /// its scratch. For each block, the output takes the direction with less error energy, summed
-    /// over the blocks of a 1 s window that are outside the hold of a block that both directions
-    /// mark; a window with no such block takes the forward output. A switch fades over one block,
-    /// centered on the block edge. The estimate takes the same choice and fade.
-    static func bothDirections(
-        mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters, speech: [Bool],
-        forward: inout some BleedScratch, backward: inout some BleedScratch,
-        output: (_ error: UnsafeBufferPointer<Float>, _ estimate: UnsafeBufferPointer<Float>) -> Void
-    ) {
-        let ahead = direction(
-            backward: false, mic: mic, reference: reference, parameters: parameters, speech: speech, scratch: &forward)
-        let behind = direction(
-            backward: true, mic: mic, reference: reference, parameters: parameters, speech: speech, scratch: &backward)
-        choose(
-            takesBackward(forward: ahead, backward: behind, parameters: parameters), forward: forward,
-            backward: backward, frames: mic.frames, parameters: parameters
-        ) {
-            output($0, $1)
-            return true
-        }
-    }
-
     /// The marks and the output energy of each block of one direction, in forward block order. Its
-    /// output and estimate go to `scratch` in forward time. `step` gets the frames that its passes
-    /// did before each block, out of 2 x (blocks + M) x N backward and 2 x `mic.frames` forward, and
-    /// a false stops the direction: then the result is not whole.
+    /// output and estimate go to `scratch` in forward time. The backward direction runs pass 1 and
+    /// pass 2 on the reversed pair: the reversed mic is delayed by the filter span, so the backward
+    /// filter models the same causal lags, and each reversed block takes the speech flag of the mic
+    /// block that it reads (the reference read is one span earlier). `step` gets the frames that its
+    /// passes did before each block, out of 2 x (blocks + M) x N backward and 2 x `mic.frames`
+    /// forward, and a false stops the direction: then the result is not whole.
     static func direction(
         backward: Bool, mic: some BleedBlockSource, reference: some BleedBlockSource, parameters: Parameters,
         speech: [Bool], scratch: inout some BleedScratch, step: (_ frames: Int) -> Bool = { _ in true }
@@ -147,7 +106,9 @@ extension BleedCanceller {
         return ((0..<blocks).map { last - $0 < marks.count && marks[last - $0] }, energy)
     }
 
-    /// The block choice of each block from the results of `direction`.
+    /// The block choice of each block from the results of `direction`: the direction with less error
+    /// energy, summed over the blocks of a 1 s window that are outside the hold of a block that both
+    /// directions mark. A window with no such block takes the forward output.
     static func takesBackward(
         forward: (marks: [Bool], energy: [Float]), backward: (marks: [Bool], energy: [Float]), parameters: Parameters
     ) -> [Bool] {

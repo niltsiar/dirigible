@@ -253,9 +253,7 @@ extension WhisperLanguage {
             self = .automatic
             return
         }
-        guard (0...whisper_lang_max_id()).contains(where: { String(cString: whisper_lang_str($0)) == text }) else {
-            return nil
-        }
+        guard Self.codes.contains(text) else { return nil }
         self = .code(text)
     }
 }

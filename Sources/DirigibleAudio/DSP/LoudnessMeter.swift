@@ -14,10 +14,6 @@ struct Biquad: Sendable {
     let b0, b1, b2, a1, a2: Double
     var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
 
-    init(b0: Double, b1: Double, b2: Double, a1: Double, a2: Double) {
-        (self.b0, self.b1, self.b2, self.a1, self.a2) = (b0, b1, b2, a1, a2)
-    }
-
     mutating func process(_ x: Double) -> Double {
         let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
         (x2, x1, y2, y1) = (x1, x, y1, y)

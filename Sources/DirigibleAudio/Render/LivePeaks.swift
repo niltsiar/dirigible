@@ -38,9 +38,8 @@ public struct LivePeaks: Sendable {
     mutating func add(peak: Float, rms: Float, span: Range<UInt64>, latencyNanos: Int64, now: UInt64) -> Bool {
         guard nanos(from: now, to: span.upperBound) <= Self.futureLimit else { return false }
         let first = frame(span.lowerBound, latencyNanos)
-        let end = frame(span.upperBound, latencyNanos)
+        let upper = frame(span.upperBound, latencyNanos)
         let lower = max(first, 0)
-        let upper = end
         guard upper > lower else { return false }
         let low = lower / binFrames
         let high = (upper + binFrames - 1) / binFrames

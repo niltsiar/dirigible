@@ -10,10 +10,12 @@ struct DebleedQualityTests {
 
     static func twoPass(_ fixture: BleedFixture) -> [Float] {
         var output: [Float] = []
+        let reference = BleedArraySource(fixture.reference)
+        let parameters = BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
         BleedCanceller.run(
-            mic: BleedArraySource(fixture.mic), reference: BleedArraySource(fixture.reference),
-            parameters: BleedCanceller.Parameters(sampleRate: BleedFixture.rate)
-        ) { error, _ in output.append(contentsOf: error) }
+            mic: BleedArraySource(fixture.mic), reference: reference, parameters: parameters,
+            speech: BleedCanceller.speechBlocks(reference, parameters),
+            output: { error, _ in output.append(contentsOf: error) })
         return output
     }
 

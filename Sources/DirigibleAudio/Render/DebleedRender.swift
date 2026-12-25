@@ -216,7 +216,7 @@ func debleedAnalysis(
             })
         guard !stopped else { throw .cancelled }
         if let code = run.reference!.readFault { throw .sourceUnreadable(file: scratch.lastPathComponent, errno: code) }
-        let both = Double(speech.filter { $0 }.count * parameters.blockSize) >= 60 * Double(session.sampleRate)
+        let both = BleedCanceller.takesBothDirections(speech, parameters)
         var results: [[DebleedDirectionResult]] = []
         for channel in 0..<channels(run) {
             let name = "run-\(index)-channel-\(channel)"

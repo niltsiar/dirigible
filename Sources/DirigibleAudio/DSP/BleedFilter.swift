@@ -62,11 +62,7 @@ final class BleedFilter {
             let inverseSetup = vDSP_DFT_zrop_CreateSetup(forwardSetup, vDSP_Length(2 * n), .INVERSE)
         else { fatalError("vDSP_DFT_zrop_CreateSetup failed for \(2 * n) frames") }
         (self.forwardSetup, self.inverseSetup) = (forwardSetup, inverseSetup)
-        let zeroed = { (count: Int) -> UnsafeMutablePointer<Float> in
-            let pointer = UnsafeMutablePointer<Float>.allocate(capacity: count)
-            pointer.initialize(repeating: 0, count: count)
-            return pointer
-        }
+        let zeroed = { (count: Int) in CompressorDetector.Scratch.zeros(count, Float.self) }
         (wReal, wImaginary, fReal, fImaginary) = (zeroed(m * n), zeroed(m * n), zeroed(m * n), zeroed(m * n))
         (xReal, xImaginary) = (zeroed(m * n), zeroed(m * n))
         (time, inverseReal, inverseImaginary) = (zeroed(2 * n), zeroed(n), zeroed(n))

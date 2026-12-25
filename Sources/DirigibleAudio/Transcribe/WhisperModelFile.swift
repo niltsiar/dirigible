@@ -50,9 +50,6 @@ public struct WhisperModelFacts: Hashable, Sendable, Codable {
 /// a wrong shape, and a wrong size with a null context, so the parse holds no name table.
 public struct WhisperModelFile: Hashable, Sendable {
     public let facts: WhisperModelFacts
-    /// The ftype field with its quantization version, for example 1009 for Q5_1.
-    let ftype: Int32
-    let byteCount: Int
 
     static let magic: UInt32 = 0x6767_6d6c
     /// The (width, head count) pairs of the OpenAI models, tiny to large.
@@ -108,8 +105,7 @@ public struct WhisperModelFile: Hashable, Sendable {
         return WhisperModelFile(
             facts: WhisperModelFacts(
                 audioLayers: Int(header.audioLayers), textLayers: Int(header.textLayers),
-                melCount: Int(header.melCount), isMultilingual: header.vocabularySize >= 51_865),
-            ftype: header.ftype, byteCount: reader.size)
+                melCount: Int(header.melCount), isMultilingual: header.vocabularySize >= 51_865))
     }
 
     /// A count of 1 to n_vocab and a one-byte token " ": `whisper_full` asserts on a smaller count

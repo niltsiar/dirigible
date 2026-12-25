@@ -145,8 +145,8 @@ struct ListenEQTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    /// C19 a to d: the corpus curves at amounts 75 and 100, against `MatchFilter.gain(at:of:)` on
-    /// the 1/96-octave grid from 63 Hz to 0.45 x the rate.
+    /// C19 a to d: the corpus curves at amounts 75 and 100, against
+    /// `MatchFilter.gain(at:of:sampleRate:)` on the 1/96-octave grid from 63 Hz to 0.45 x the rate.
     @Test func theCascadeMeetsTheCurveOnADenseGrid() throws {
         var errors: [String] = []
         var worst = (peak: 0.0, rms: 0.0, band: 0.0, top: -Double.infinity)
@@ -158,7 +158,7 @@ struct ListenEQTests {
                     let cascade = MatchCascade(gains: gains, sampleRate: rate)
                     let points = grid(from: 63, to: 0.45 * rate)
                     let played = points.map { cascadeDecibels(cascade, at: $0, rate: rate) }
-                    let wanted = points.map { filter.gain(at: $0, of: gains) }
+                    let wanted = points.map { MatchFilter.gain(at: $0, of: gains, sampleRate: filter.sampleRate) }
                     let differences = zip(played, wanted).map { $0 - $1 }
                     let peak = differences.map(abs).largestError()!
                     let rms = (differences.map { $0 * $0 }.reduce(0, +) / Double(points.count)).squareRoot()
@@ -168,7 +168,8 @@ struct ListenEQTests {
                         let inside = grid(from: edges.lower, to: min(edges.upper, 0.45 * rate))
                         let power = { (decibels: [Double]) in decibels.map { pow(10, $0 / 10) }.reduce(0, +) }
                         let cascadePower = power(inside.map { cascadeDecibels(cascade, at: $0, rate: rate) })
-                        let curvePower = power(inside.map { filter.gain(at: $0, of: gains) })
+                        let curvePower = power(
+                            inside.map { MatchFilter.gain(at: $0, of: gains, sampleRate: filter.sampleRate) })
                         band = largerError(band, abs(10 * log10(cascadePower / curvePower)))
                     }
                     let top = played.max()! - gains.decibels.max()!

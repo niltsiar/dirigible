@@ -220,19 +220,10 @@ public struct Marks: Hashable, Sendable {
     /// selection. The range holds the clip start when in <= start, and the clip end when end <= out.
     /// Both: min(0.5 s, length / 2) at each end. The start only: a fade-in to the out point. The end
     /// only: a fade-out from the in point. An edge at a butt join (a lane neighbor touches it) gets
-    /// no fade: `crossfades(in:)` gives the join a crossfade (decision 0036). The new fade wins, and
-    /// the other fade yields, also to the half of a crossfade. Nil with no selection or no change.
-    func fades(in session: Session) -> [ClipID: Fades]? {
-        fadeEdits(in: session).map { edits in
-            Dictionary(
-                uniqueKeysWithValues: edits.flatMap { track, list in
-                    list.map { (session.tracks[track].clips[$0.index].id, $0.fades) }
-                })
-        }
-    }
-
-    /// `fades(in:)` by lane: the key is the index of a track in the session, and each value lists
-    /// the clips by their index in its lane, in index order.
+    /// no fade: `crossfadeJoins(in:)` gives the join a crossfade (decision 0036). The new fade wins, and
+    /// the other fade yields, also to the half of a crossfade. Nil with no selection or no change. The
+    /// key is the index of a track in the session, and each value lists the clips by their index in its
+    /// lane, in index order.
     func fadeEdits(in session: Session) -> [Int: [(index: Int, fades: Fades)]]? {
         guard let selection = selection(in: session) else { return nil }
         let (low, high) = (selection.range.lowerBound, selection.range.upperBound)
@@ -266,24 +257,14 @@ public struct Marks: Hashable, Sendable {
         session.tracks.indices.filter { tracks.contains(session.tracks[$0].id) }
     }
 
-    /// The crossfades of Command-F (decision 0036), keyed by the left clip, at each join J of a
+    /// The crossfades of Command-F (decision 0036): one at each join J of a
     /// selected track with in < J < out, except a join that `ClipLane.canHeal(after:)` approves,
     /// where a crossfade changes no sample: 20 ms (even) when the range holds both clips whole, else
     /// 2 x min(J - in, out - J), centered on J. Each length clamps to `crossfadeLimit`. A join also
     /// clamps to the room that the join before it leaves in the clip between them, so two new
     /// halves never pass the length of a short clip. A join that gets 0 or its present length is
-    /// left out. Nil with no selection or no change.
-    func crossfades(in session: Session) -> [ClipID: Frames]? {
-        crossfadeJoins(in: session).map { joins in
-            Dictionary(
-                uniqueKeysWithValues: joins.flatMap { track, list in
-                    list.map { (session.tracks[track].clips[$0.index].id, $0.length) }
-                })
-        }
-    }
-
-    /// `crossfades(in:)` by lane: the key is the index of a track in the session, and each value
-    /// lists the left clips by their index in its lane, in index order.
+    /// left out. Nil with no selection or no change. The key is the index of a track in the session, and
+    /// each value lists the left clips by their index in its lane, in index order.
     func crossfadeJoins(in session: Session) -> [Int: [(index: Int, length: Frames)]]? {
         guard let selection = selection(in: session) else { return nil }
         let (low, high) = (selection.range.lowerBound, selection.range.upperBound)
@@ -312,8 +293,8 @@ public struct Marks: Hashable, Sendable {
         return result.isEmpty ? nil : result
     }
 
-    /// Command-F (decisions 0035 and 0036): the crossfades of `crossfades(in:)`, then the fades of
-    /// `fades(in:)` on that result, so a free fade fits beside a new crossfade half. One result, so
+    /// Command-F (decisions 0035 and 0036): the crossfades of `crossfadeJoins(in:)`, then the fades of
+    /// `fadeEdits(in:)` on that result, so a free fade fits beside a new crossfade half. One result, so
     /// the window makes one edit and one undo entry. Nil when nothing changes.
     public func faded(_ session: Session) throws(SessionError) -> Session? {
         var result = session

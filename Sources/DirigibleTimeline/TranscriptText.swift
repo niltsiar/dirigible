@@ -7,14 +7,11 @@ public struct TranscriptText: Equatable, Sendable {
     /// A paragraph header "<track name> · h:mm:ss".
     public struct Header: Equatable, Sendable {
         public let range: Range<Int>
-        public let track: TrackID
     }
 
     /// A line "<track name>: <text>" for a short run of another track inside a paragraph.
     public struct Backchannel: Equatable, Sendable {
-        public let line: Range<Int>
         public let name: Range<Int>
-        public let track: TrackID
     }
 
     /// One shown word or cue, and its range in the text.
@@ -60,17 +57,15 @@ public struct TranscriptText: Equatable, Sendable {
             let seconds = max(0, paragraph.units[0].range.lowerBound.count) / session.sampleRate
             let time = String(format: "%ld:%02ld:%02ld", seconds / 3600, seconds / 60 % 60, seconds % 60)
             let name = names[paragraph.track, default: paragraph.track.rawValue]
-            headers.append(Header(range: text.append("\(name) · \(time)"), track: paragraph.track))
+            headers.append(Header(range: text.append("\(name) · \(time)")))
             text.append("\n")
             add(paragraph.units)
             text.append("\n")
             for run in paragraph.backchannels {
                 let track = run[0].track
-                let nameRange = text.append(names[track, default: track.rawValue])
+                backchannels.append(Backchannel(name: text.append(names[track, default: track.rawValue])))
                 text.append(": ")
                 add(run)
-                backchannels.append(
-                    Backchannel(line: nameRange.lowerBound..<text.offset, name: nameRange, track: track))
                 text.append("\n")
             }
         }

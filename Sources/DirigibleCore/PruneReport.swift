@@ -34,8 +34,6 @@ public struct PruneReport: Hashable, Sendable {
     /// The files that stayed in `Clips/`. Their pool entries are gone, so the next scan lists them
     /// as stray WAVs.
     public let failed: [Failed]
-    /// The pool entries whose file was not on the disk: not a failure.
-    public let dropped: [FileID]
 }
 
 public enum UnusedFilesError: Error, Hashable, Sendable {

@@ -18,11 +18,7 @@ public struct TrackPan: Hashable, Sendable {
     }
 
     /// The pan of a new track.
-    public static let center = TrackPan(unchecked: 0)
-
-    private init(unchecked position: Int) {
-        self.position = position
-    }
+    public static let center = try! TrackPan(0)
 
     /// The factor of each channel (decision 0085 D2). A mono track gets a constant-power pan with
     /// unity at the center; a stereo track gets a balance. Both read |p| only, so p and -p give the

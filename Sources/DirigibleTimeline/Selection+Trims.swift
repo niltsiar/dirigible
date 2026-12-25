@@ -16,10 +16,8 @@ extension Selection {
         }
         let lanes = session.tracks.filter { chosen.isEmpty || chosen.contains($0.id) }
         return lanes.compactMap { track -> (left: ClipID, by: Frames)? in
-            let clips = Array(track.clips)
-            guard let index = clips.firstIndex(where: { $0.start <= playhead && playhead < $0.end }) else {
-                return nil
-            }
+            let clips = track.clips
+            guard let index = clips.index(holding: playhead) else { return nil }
             let clip = clips[index]
             var joins: [(left: ClipID, by: Frames)] = []
             if index > 0, clips[index - 1].end == clip.start {

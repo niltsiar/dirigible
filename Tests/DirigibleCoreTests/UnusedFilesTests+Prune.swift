@@ -85,7 +85,6 @@ extension UnusedFilesTests {
 
         let report = try scan.prune(&session, save: save) { url in Self.fakeTrashURL(url) }
 
-        #expect(report.dropped == ["m"])
         #expect(report.moved.map(\.item.path) == ["x.wav"])
         #expect(report.failed.isEmpty)
         #expect(session.files["m"] == nil)

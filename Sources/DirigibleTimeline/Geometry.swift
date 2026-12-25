@@ -106,20 +106,16 @@ public struct LaneGeometry: Equatable, Sendable {
     /// The width of a trim zone inside each clip edge (points).
     static let trimReach = 4.0
 
-    /// The y of the gain line of `clip` in `lane`: the top of a 0 dBFS signal with the clip gain
-    /// and the track gain: the lane height times 1 - `WaveformRange.fraction(dB:)` under the lane top. Over 0 dB
-    /// the line stays at the lane top. The product comes first, so a whole dB gives an exact y.
-    public func gainLineY(_ clip: Clip, trackGain: Gain, lane: Int) -> Double {
-        lineY(gain: clip.gain.dB + trackGain.dB, lane: lane)
-    }
-
-    /// The y of the gain line of `clip` at the document x `x`: the line of `gainLineY` plus the
-    /// gain of the layers, the envelope and the ride, at the file frame under `x` (decision 0060).
+    /// The y of the gain line of `clip` in `lane` at the document x `x`: the top of a 0 dBFS signal with the
+    /// clip gain, the track gain, and the gain of the layers (the envelope and the ride) at the file frame
+    /// under `x` (decision 0060). It is the lane height times 1 - `WaveformRange.fraction(dB:)` under the lane
+    /// top. Over 0 dB the line stays at the lane top.
     func gainLineY(_ clip: Clip, trackGain: Gain, lane: Int, atX x: Double) -> Double {
         let layers = clip.hasLayers ? clip.layerGain(at: clip.offset + (frame(at: x) - clip.start)) : 0
         return lineY(gain: clip.gain.dB + trackGain.dB + layers, lane: lane)
     }
 
+    /// The product comes first, so a whole dB gives an exact y.
     private func lineY(gain: Double, lane: Int) -> Double {
         Double(lane) * laneHeight + laneHeight * min(max(-gain, 0), range.dB) / range.dB
     }

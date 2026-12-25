@@ -57,8 +57,8 @@ extension TimelineGesture {
         var preview: Session
     }
 
-    /// The value of a gain, fade, crossfade, roll, or slip drag, or the time of a move or a flag drag; nil in
-    /// every other state.
+    /// The value of a gain, fade, crossfade, roll, slip, point, or range-gain drag, or the time of a move or a
+    /// flag drag; `.stopped` for a move that a neighbor clip stops, and nil in every other state.
     public var readout: GestureReadout? {
         switch state {
         case .gaining(_, let drag): .gain(drag.gain, from: drag.clip.gain)
@@ -114,7 +114,7 @@ extension TimelineGesture {
             gain != drag.gain
         else { return [] }
         var preview = press.base
-        // The clip is in the base, so no input reaches a throw. A throw keeps the last preview.
+        // The clip is in the base, so no input reaches a throw.
         guard (try? preview.setGain(gain, clip: drag.clip.id)) != nil else { return [] }
         var drag = drag
         (drag.gain, drag.preview) = (gain, preview)
@@ -136,8 +136,7 @@ extension TimelineGesture {
             setting: drag.edge, to: drag.edge == .start ? old.fadeIn + delta : old.fadeOut - delta)
         guard let fades, fades != drag.fades else { return [] }
         var preview = press.base
-        // The clamp keeps the sum in the clip, so no input reaches a throw. A throw keeps the last
-        // preview.
+        // The clamp keeps the sum in the clip, so no input reaches a throw.
         guard (try? preview.setFades([drag.clip.id: fades])) != nil else { return [] }
         var drag = drag
         (drag.fades, drag.preview) = (fades, preview)
@@ -160,8 +159,7 @@ extension TimelineGesture {
         let length = min(max(.zero, drag.edge == .end ? start - twice : start + twice), drag.limit)
         guard length != drag.length else { return [] }
         var preview = press.base
-        // The clamp keeps the length even and inside the limit, so no input reaches a throw. A
-        // throw keeps the last preview.
+        // The clamp keeps the length even and inside the limit, so no input reaches a throw.
         guard (try? preview.setCrossfades([drag.left: length])) != nil else { return [] }
         var drag = drag
         (drag.length, drag.preview) = (length, preview)
@@ -249,8 +247,8 @@ extension TimelineGesture {
         let range = trim.clip.start..<(trim.edge == .start ? trim.clip.end - moved : trim.clip.end + moved)
         guard range != trim.range else { return [] }
         var preview = press.base
-        // The limits keep the clip in its file, so only a later clip past `Frames.limit` throws. A
-        // throw keeps the last preview (decision 0020).
+        // The limits keep the clip in its file. A later clip or marker past `Frames.limit` throws, and so does a
+        // follow overlap (decision 0073).
         let own = trim.ripple == .ownTrack ? [press.base.tracks[trim.lane].id] : []
         let tracks = own.isEmpty ? press.base.tracks.map(\.id) : own
         guard (try? preview.rippleTrim(trim.clip.id, edge: trim.edge, by: moved, on: tracks, naming: own)) != nil else {
@@ -269,19 +267,16 @@ extension TimelineGesture {
     public static func contextSelection(at place: Place, _ context: GestureContext) -> Selection? {
         guard case .lanes(let x, let y) = place else { return nil }
         let session = context.session
-        switch context.geometry.hit(x, y, in: session) {
-        case .move(let clip, let lane), .trim(let clip, _, let lane), .gain(let clip, let lane),
-            .fade(let clip, _, let lane), .point(let clip, _, let lane):
-            let track = session.tracks[lane].id
-            if case .clips(let set) = context.selection, set.ids.contains(clip.id) { return nil }
-            if let selection = context.selection.marks?.selection(in: session), selection.tracks.contains(track),
-                selection.range.contains(context.geometry.frame(at: x))
-            {
-                return nil
-            }
-            return .clips(ClipSet(clip.id))
-        case .range: return nil
+        let hit = context.geometry.hit(x, y, in: session)
+        guard let clip = hit.clip, let lane = hit.lane else { return nil }
+        let track = session.tracks[lane].id
+        if case .clips(let set) = context.selection, set.ids.contains(clip.id) { return nil }
+        if let selection = context.selection.marks?.selection(in: session), selection.tracks.contains(track),
+            selection.range.contains(context.geometry.frame(at: x))
+        {
+            return nil
         }
+        return .clips(ClipSet(clip.id))
     }
 
     /// The commit of a clip edit, with the edited clip selected as a set of one clip.

@@ -182,7 +182,10 @@ public struct EpisodeLine: Hashable, Sendable {
         if text.contains(where: { $0.isNewline || $0 == "\t" }) {
             throw EpisodeFieldError(message: "A title, show, author, copyright, or GUID is one line, with no tab.")
         }
-        try checkCharacters(text)
+        // XML 1.0 cannot hold the other control characters (`Session.checkText`).
+        guard text.unicodeScalars.allSatisfy(\.isStorableInSession) else {
+            throw EpisodeFieldError(message: "The text has a control character.")
+        }
         self.text = text
     }
 }
@@ -225,11 +228,4 @@ public struct ArtworkName: Hashable, Sendable {
     public var isPNG: Bool { name.hasSuffix(".png") }
     /// The path in the package.
     public var path: String { "\(artworkFolderName)/\(name)" }
-}
-
-/// XML 1.0 cannot hold the other control characters (`Session.checkText`).
-private func checkCharacters(_ text: String) throws(EpisodeFieldError) {
-    guard text.unicodeScalars.allSatisfy(\.isStorableInSession) else {
-        throw EpisodeFieldError(message: "The text has a control character.")
-    }
 }

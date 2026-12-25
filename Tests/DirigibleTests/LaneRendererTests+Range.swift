@@ -1,11 +1,11 @@
 import CoreGraphics
 import DirigibleCore
-import DirigibleTimeline
 import Foundation
 import Testing
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
+@testable import DirigibleTimeline
 
 /// The waveform range on the lane pixels: the column heights, the fade lines, the gain line, and the
 /// live take at each range. 100 pt lanes, 256 frames per point.
@@ -100,7 +100,7 @@ extension LaneRendererTests {
             let pixels = try Self.render(inputs, width: 400)
             let lane = try #require(inputs.session.tracks.first)
             let y = try #require(inputs.geometry).gainLineY(
-                lane.clips[lane.clips.startIndex], trackGain: lane.gain, lane: 0)
+                lane.clips[lane.clips.startIndex], trackGain: lane.gain, lane: 0, atX: 200)
 
             let line = Self.rows(pixels, column: 200, LanePalette.light.label)
             #expect(line.count == 1 && abs(Double(line[0]) - y) <= 0.5, "line \(line) at y \(y), \(range.rawValue) dB")

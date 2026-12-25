@@ -44,8 +44,7 @@ extension Session {
     /// rules. Only the groups with a selected clip return, by file and first frame. An unknown ID
     /// throws `.unknownClip`.
     package func rideGroups(_ selected: Set<ClipID>) throws(SessionError) -> [RideGroup] {
-        let found = Set(tracks.lazy.flatMap(\.clips).map(\.id))
-        if let missing = selected.subtracting(found).sorted().first { throw .unknownClip(missing) }
+        if let missing = selected.subtracting(clipIDs).sorted().first { throw .unknownClip(missing) }
         var members: [RideMember] = []
         let selectedFiles = Set(tracks.lazy.flatMap(\.clips).filter { selected.contains($0.id) }.map(\.file))
         for (track, lane) in tracks.enumerated() {
@@ -101,8 +100,7 @@ extension Session {
     package mutating func removeRides(_ clips: Set<ClipID>, in range: Range<Frames>?, ramp: Frames)
         throws(SessionError) -> [ClipID]
     {
-        let found = Set(tracks.lazy.flatMap(\.clips).map(\.id))
-        if let missing = clips.subtracting(found).sorted().first { throw .unknownClip(missing) }
+        if let missing = clips.subtracting(clipIDs).sorted().first { throw .unknownClip(missing) }
         guard let range else {
             let ridden = rideRemoveClips(clips, in: nil, ramp: ramp)
             try setRides(Dictionary(uniqueKeysWithValues: ridden.map { ($0.id, GainEnvelope.empty) }))

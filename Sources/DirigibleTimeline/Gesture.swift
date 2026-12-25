@@ -1,8 +1,9 @@
 import DirigibleCore
 import Foundation
 
-/// The one gesture of the lanes and the ruler (decision 0020). A value type: the scroll view
-/// owns it, gives it each event with the context, and does the effects.
+/// The one gesture of the lanes and the ruler. A value type: the scroll view owns it, gives it each
+/// event with the context, and does the effects. A drag event whose Core edit throws keeps the last
+/// preview (decision 0020).
 public struct TimelineGesture: Sendable {
     /// What a mouse-down holds: a lane zone, a ruler flag (the marker at the down), a triangle, or
     /// the time area of the ruler.
@@ -90,7 +91,6 @@ public struct TimelineGesture: Sendable {
         case pointDrag(Press, MarkPoint)
     }
 
-    /// Internal: `Gesture+Ruler.swift` sets it too.
     var state = State.idle
 
     /// The movement from the mouse-down that makes a drag (a calibration knob).
@@ -104,8 +104,7 @@ public struct TimelineGesture: Sendable {
         return true
     }
 
-    /// True in a drag that follows the pointer: a move, a trim, a fade handle, a range, a marquee, a
-    /// flag, or a triangle. Autoscroll runs only then (decision 0025).
+    /// True in each drag but a gain, an envelope point, and a slip drag. Autoscroll runs only then (decision 0025).
     public var autoscrolls: Bool {
         switch state {
         case .moving, .grouping, .trimming, .rolling, .fading, .crossfading, .ranging, .marqueeing, .markerDrag,
@@ -130,12 +129,15 @@ public struct TimelineGesture: Sendable {
                 target = .lane(shift || (command && hit.clip == nil) ? .range(lane: hit.lane) : hit)
                 if shift, command, !option { zone = Self.rollSlipZone(x, y, in: context.session, context.geometry) }
             case .ruler(let x, let y):
-                switch rulerTarget(x, y, context) {
+                switch context.rulerHit(x, y) {
                 case .none: return []
-                case .seek(let frame):
+                case .time(let frame):
                     target = .time
                     effects = [.seek(frame)]
-                case .press(let pressed): target = pressed
+                case .triangle(let point): target = .point(point)
+                case .flag(let id):
+                    guard let marker = context.session.markers[id] else { return [] }
+                    target = .flag(marker)
                 }
             }
             let (x, y) = place.point
@@ -196,8 +198,7 @@ public struct TimelineGesture: Sendable {
         }
     }
 
-    /// The session to draw over the inputs: the preview of a move, a trim, a gain or fade drag, or
-    /// a flag drag.
+    /// The session to draw over the inputs: the preview of a drag that edits the session, else `session`.
     public func drawn(_ session: Session) -> Session {
         switch state {
         case .moving(_, let move): move.preview
@@ -334,8 +335,7 @@ public struct TimelineGesture: Sendable {
                 return []
             }
             var preview = press.base
-            // `trimLimits` keeps every range inside the neighbors and the file, so no input reaches a
-            // throw. A throw keeps the last preview (decision 0020) with no guide.
+            // `trimLimits` keeps every range inside the neighbors and the file, so no input reaches a throw.
             guard (try? preview.trim(trim.clip.id, to: range)) != nil else {
                 trim.guide = nil
                 state = .trimming(press, trim)

@@ -149,10 +149,9 @@ extension Session {
             let ratio = lines.ratio(after: first)
         else { throw .invalidOrigin(played.id) }
         let edges = [.zero] + lines.cuts + [clip.length]
-        let handle = Frames(10 * sampleRate)
         let spans = edges.indices.dropLast().map { k in
-            let before = k == 0 ? max(handle, clip.crossfades.start.half) : handle
-            let after = k == lines.cuts.count ? max(handle, clip.crossfades.end.half) : handle
+            let before = k == 0 ? max(mediaHandle, clip.crossfades.start.half) : mediaHandle
+            let after = k == lines.cuts.count ? max(mediaHandle, clip.crossfades.end.half) : mediaHandle
             let low = max(.zero, clip.offset + edges[k] - before)
             let high = min(played.length, clip.offset + edges[k + 1] + after)
             guard let first else { return low..<high }

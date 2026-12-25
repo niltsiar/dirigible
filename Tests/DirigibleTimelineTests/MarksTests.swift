@@ -279,7 +279,8 @@ struct MarksTests {
     }
 
     func fades(_ range: Range<Frames>, _ session: Session, tracks: Set<TrackID> = ["t1"]) -> [ClipID: Fades]? {
-        Marks(inPoint: range.lowerBound, outPoint: range.upperBound, tracks: tracks).fades(in: session)
+        let marks = Marks(inPoint: range.lowerBound, outPoint: range.upperBound, tracks: tracks)
+        return byClipID(marks.fadeEdits(in: session), session) { ($0.index, $0.fades) }
     }
 
     /// C15: a range that holds the clip start fades in to the out point.
@@ -332,7 +333,7 @@ struct MarksTests {
     /// selected does not change.
     @Test func fadeNeedsASelection() throws {
         let session = try Self.fadeSession()
-        #expect(Marks(outPoint: 96_000, tracks: ["t1"]).fades(in: session) == nil, "no in point")
+        #expect(Marks(outPoint: 96_000, tracks: ["t1"]).fadeEdits(in: session) == nil, "no in point")
         #expect(fades(48_000..<96_000, session, tracks: ["t9"]) == nil, "no selected track that exists")
         #expect(fades(48_000..<96_000, session).map { Set($0.keys) } == ["A"], "C on t2 does not change")
     }

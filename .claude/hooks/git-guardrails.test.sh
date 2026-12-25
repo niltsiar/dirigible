@@ -411,25 +411,62 @@ expect block 'env X=1 git push -f origin feat/x'
 expect block 'bash -c "git push -f origin feat/x"'
 expect block 'git commit -n -m x | cat'
 # -n in a cluster of short options skips the hooks too. A value (-m note) is no option.
-for value in 'commit -nm x' 'commit -anm x' 'commit -an -m x' 'commit -m x -qn' 'commit -m "a b" -nq' 'am -n x.patch' 'am -3n x.patch'; do
+for value in 'commit -nm x' 'commit -anm x' 'commit -an -m x' 'commit -m x -qn' 'commit -m "a b" -nq' 'am -n x.patch' 'am -3n x.patch' \
+  'am -mn x.patch' 'commit -m x -qn>log' 'commit -m "say \"hi" -nq' 'commit -m "fix: a; b" -nq' "commit -m 'a | b' -n" $'commit -m "one\ntwo" -qn' \
+  $'commit -m "$(cat <<\'EOF\'\nfix: don\'t x; y (z).\nEOF\n)" -n' 'commit -m "a $(date; pwd) b" -n' 'commit -m "a `date | cat` b" -n' \
+  "commit -m \$'it\\'s x' -qn" 'commit -m x 2>&1 -qn' 'am x.patch 2>&1 -qn'; do
   expect block "git $value"
 done
-for value in 'commit -m note' 'commit -am note' 'commit -mn' 'commit -S -m x' 'commit -m "x -open y"' 'am -3 x.patch'; do
+expect block 'bash -c "git commit -m x -qn"'
+expect block '(cd /x && git commit -m x -qn)'
+for value in 'commit -m note' 'commit -am note' 'commit -mn' 'commit -S -m x' 'commit -m "x -open y"' 'am -3 x.patch' \
+  'commit -m "say \"hi -on x\" now"' 'commit -m x & rg -in foo' 'commit -m "fix: a; head -qn 3"' 'commit -m "-n is an option"' \
+  'commit -m "docs: the git branch rule reads -df now"' 'commit -F - <<< "fix: x"' $'commit -F - <<\'EOF\'\nfix: x; run git am -q now -n\nEOF'; do
   expect allow "git $value"
 done
 # The flag that discards work blocks at each place of the command, also as a long option or a prefix of it.
-for value in 'reset HEAD^ --hard' 'reset -q --hard' 'reset -q --har HEAD^' 'clean -d -f' 'clean -x --force' 'clean --forc -d'; do
+for value in 'reset HEAD^ --hard' 'reset -q --hard' 'reset -q --har HEAD^' 'clean -d -f' 'clean -x --force' 'clean --forc -d' \
+  'branch -df x' 'branch -d x --forc' 'switch --discard-ch main' 'switch -qf main' 'worktree remove -ff ../x' 'worktree remove ../x --forc' \
+  'reset HEAD~1 2>&1 --hard' 'reset "$(git merge-base HEAD origin/main | head -1)" --hard' 'clean -e "R&D" -xf' 'clean -d "$(pwd; true)" -f' \
+  'branch "a&b" -df' 'switch "a&b" -qf' 'worktree remove "../R&D" -ff'; do
   expect block "git $value"
 done
-for value in 'reset -q HEAD^' 'reset HEAD -- a--hard.txt' 'clean -n -d' 'clean -n -- my-file'; do
+for value in 'reset -q HEAD^' 'reset HEAD -- a--hard.txt' 'clean -n -d' 'clean -n -- my-file' 'clean -n & rm -f x' \
+  'branch -d x' 'branch -r --format=x' 'branch --merged' 'branch --sort -refname' 'switch -c fix/x' 'switch --detach' 'worktree remove ../x-fix'; do
   expect allow "git $value"
 done
-# A value of -C or -c with a quoted or escaped space is one value, so the subcommand after it is read. In
-# quoted data, a quote after -c does not take the next command into the value.
-for value in '-C "/a b"' "-C '/a b'" '-C /a\ b' '-C /"a b"/c' '-c user.name="A B"' "-c 'user.name=A B'" '-C "/a b" -c x=y'; do
-  for form in 'reset --hard' 'clean -fd' 'push --force' 'push origin main' 'tag v1' 'commit -nm x'; do
+# An option of another command, and a quoted git command, give no such block.
+for value in 'rg "$(git branch --show-current)" -tswift Sources' 'rg -n "git branch -d" -tswift Sources' 'rg -n "git clean -n" -tswift Sources' \
+  'comm -12 <(git branch --merged) <(sort -uf x)' 'echo "do not use git commit -m x (or -n)"' $'python3 - <<\'EOF\'\nprint("git clean -d -f")\nEOF'; do
+  expect allow "$value"
+done
+# The text of a new shell is read as commands, and a heredoc that no shell reads is data.
+for value in $'bash <<\'EOF\'\ngit reset -q --hard\nEOF' $'cat <<\'EOF\' | bash 2>&1 | tail -n 3\ngit reset -q --hard\nEOF' "bash <<< 'git reset -q --hard'" \
+  "bash -euo pipefail -c 'git reset -q --hard'" $'bash -c "$(cat <<\'EOF\'\ngit reset -q --hard\nEOF\n)"' 'eval "git reset -q --hard"' \
+  "trap 'git reset -q --hard' EXIT" 'echo "$(git reset -q --hard)"' 'echo "`git reset -q --hard`"' $'cat <<EOF\n$(git reset -q --hard)\nEOF'; do
+  expect block "$value"
+done
+for value in $'cat <<\'EOF\'; bash x.sh\ngit reset -q --hard\nEOF' $'cat <<EOF\n\\$(git reset -q --hard)\nEOF' 'rg -n eval docs "git reset -q --hard"'; do
+  expect allow "$value"
+done
+# A heredoc in a substitution, a ${...}, an arithmetic shift, or a quote in the word git does not hide a command.
+for value in $'x=$(cat <<EOF\na\nEOF); git reset -q --hard' "V='a # b'; V=\${V%% #*}; git reset -q --hard" 'git -C "${W:-"/a b"}" reset -q --hard' \
+  'git commit -m "${M:-"a; b"}" -n' $'((x = 1 << 2))\ngit reset -q --hard\n2' "g''it reset -q --hard"; do
+  expect block "$value"
+done
+# Too many levels of a text in a text give no verdict, so a block.
+expect block "$(printf 'eval %.0s' {1..60})git log"
+# Each global option of git goes with its value, so the subcommand after it is read.
+for value in '-C "/a b"' "-C '/a b'" '-C /a\ b' '-C /"a b"/c' '-c user.name="A B"' "-c 'user.name=A B'" '-C "/a b" -c x=y' \
+  '-C $(dirname $(git rev-parse --git-common-dir))' '-C "$(dirname "/a b/c")"' '-C `pwd`' "-C \$'/a\\'s b'" --no-pager \
+  '--git-dir="/a b" --work-tree .' '--attr-source HEAD' '2>/dev/null'; do
+  for form in 'reset --hard' 'clean -fd' 'checkout .' 'push --force' 'push origin main' 'tag v1' 'commit -nm x' 'commit -F /tmp/x.txt' 'stash' 'stash pop'; do
     expect block "git $value $form"
   done
+  expect block "scripts/with-lock.sh make check; git $value commit -m x"
+  expect block "git $value commit -m x; scripts/log-decision.sh x"
+  expect block "scripts/detach.sh x.log scripts/with-lock.sh make build && git $value commit -m x"
+  expect allow "scripts/with-lock.sh make check && git $value commit -m x"
   expect allow "git $value reset --soft HEAD^"
   expect allow "git $value status"
 done
@@ -2271,7 +2308,7 @@ expect allow "L=x; python3 - <<'EOF'"$'\n'"bash $T"$'\nEOF'
 # A hook copy with no scripts/lock-words.sh above it blocks a with-lock.sh make test-hooks segment, names the file, and
 # still allows a command that is no such segment.
 mkdir -p "$tmp/nolw/.claude/hooks"
-cp "$hook" "$tmp/nolw/.claude/hooks/"
+cp "$hook" "${hook%/*}/shell-words.pl" "$tmp/nolw/.claude/hooks/"
 hook_saved="$hook" hook="$tmp/nolw/.claude/hooks/git-guardrails.sh"
 expect_message 'scripts/lock-words.sh' "scripts/with-lock.sh make test-hooks HOOK_TESTS=$T"
 expect allow 'git status'
@@ -2499,7 +2536,7 @@ release_has 'runs a with-lock.sh call with no wait limit in a subagent'
 # background script of 40 .sh lines and a mutation pass.
 lw="$tmp/lw-load"
 mkdir -p "$lw/.claude/hooks" "$lw/scripts"
-cp "$hook" "$lw/.claude/hooks/"
+cp "$hook" "${hook%/*}/shell-words.pl" "$lw/.claude/hooks/"
 { echo 'echo load >> "$LW_LOG"'; cat "$(dirname "$0")/../../scripts/lock-words.sh"; } > "$lw/scripts/lock-words.sh"
 for ((i = 1; i <= 40; i++)); do echo "scripts/step-$i.sh --arg $i > log-$i.txt 2>&1"; done > "$lw/steps.sh"
 echo "$M" >> "$lw/steps.sh"
@@ -2866,16 +2903,20 @@ expect_big block 'a decision row after a check and a long list' "scripts/with-lo
 expect_big block 'a land of a subagent with a long title' "scripts/with-lock.sh scripts/land.sh \"$big_plain\" body.md" a1
 expect_big block 'a land of a subagent in a long shell body' "bash -c \"echo $big_plain; scripts/with-lock.sh scripts/land.sh t body.md\"" a1
 expect_big allow 'a read of the lock beside a long print' "cat .git/dirigible-build.lock/pid; echo $big_words"
+expect_big allow 'a long word beside a locked check' "scripts/with-lock.sh make check-changed; echo '{$(printf '"k%d":"v",' {1..700})}'"
+expect_big allow 'a word of quote marks beside a locked check' "scripts/with-lock.sh make check-changed; echo $(printf "\"'\"'\"'%.0s" {1..1100})"
+expect_big allow 'many git commands' "$(printf 'git log -1\n%.0s' {1..600})"
 expect_big allow 'an eval call with many IDs' "scripts/eval/run.sh $(printf 'E%d ' {1..2000})--holdout-keys /x/holdout-keys.md"
 expect_big allow 'a land of the lead' "scripts/with-lock.sh scripts/land.sh $big_words body.md"
 expect_big block 'a land of a subagent' "scripts/with-lock.sh scripts/land.sh $big_words body.md" a1
 
-# big_copy <folder> <awk text>: a copy of the hook that the awk text changes, with a limit of 5 s, in $big_hook.
+# big_copy <folder> <awk text> [<limit>]: a copy of the hook that the awk text changes, with a limit of 5 s, in $big_hook.
 big_copy() {
   big_hook="$tmp/$1/.claude/hooks/git-guardrails.sh"
   mkdir -p "${big_hook%/*}"
-  awk "/^hook_wall=/ { print \"hook_wall=5\"; next } $2 { print }" "$hook" > "$big_hook"
+  awk "/^hook_wall=/ { print \"hook_wall=${3:-5}\"; next } $2 { print }" "$hook" > "$big_hook"
   chmod +x "$big_hook"
+  cp "${hook%/*}/shell-words.pl" "${big_hook%/*}/"
 }
 # expect_stop <name>: $big_hook blocks ls with the way out in the message. The output goes through a
 # pipe, so a process of the check that stays alive holds the call, as it holds the harness.
@@ -2897,12 +2938,16 @@ chmod -x "$big_hook"
 hook_input 'ls'
 bash "$big_hook" < "$input" > /dev/null 2>&1
 [[ $? -eq 2 ]] || { echo "FAIL: a hook that perl cannot start does not block"; failures=$((failures + 1)); }
-big_copy 'big space' ''
-for big_form in '0|ls' '2|git push --force'; do
+big_copy 'big space' '' 300
+for big_form in '0|git status' '2|git push --force'; do
   hook_input "${big_form#*|}"
   "$big_hook" < "$input" > /dev/null 2>&1
   [[ $? -eq "${big_form%%|*}" ]] || { echo "FAIL: a hook in a folder with a space gives a wrong verdict on ${big_form#*|}"; failures=$((failures + 1)); }
 done
+rm "${big_hook%/*}/shell-words.pl"
+hook_input 'git status'
+"$big_hook" < "$input" > /dev/null 2>&1
+[[ $? -eq 2 ]] || { echo "FAIL: a hook that cannot read the words of a git command does not block"; failures=$((failures + 1)); }
 fi # large-input
 
 # Real allowed commands (TDD-002). Each line of allowed-commands.txt is "<mode><TAB><command>", or a

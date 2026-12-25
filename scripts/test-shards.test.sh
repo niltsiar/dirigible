@@ -24,7 +24,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'pkill -f "$tmp/root/scripts/test-helper.sh" 2>/dev/null; rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE TEST_SHARDS DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT DIRIGIBLE_FULL_SUITE DIRIGIBLE_PUSH_CHECK TEST_SHARD_LIMIT TEST_BATCH_LIMIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }

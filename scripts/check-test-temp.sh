@@ -39,8 +39,7 @@ if [[ -n "$hits" ]]; then
 fi
 
 status=0
-# Remove the flake-stats.test.sh exception when that file has the two steps.
-hits="$(git grep -nE '(cd|pushd) [^;|&]*(\$\(|`)[^)`]*mktemp' -- '*.sh' .githooks ':!scripts/flake-stats.test.sh')" || status=$?
+hits="$(git grep -nE '(cd|pushd) [^;|&]*(\$\(|`)[^)`]*mktemp' -- '*.sh' .githooks)" || status=$?
 [[ $status -le 1 ]] || { echo "check-test-temp: git grep failed with status $status" >&2; exit 2; }
 if [[ -n "$hits" ]]; then
   problems+="$(awk -F: '{ print $1 ":" $2 ": make the temp folder in its own step: tmp=\"$(mktemp -d)\" || exit 1" }' <<<"$hits")"$'\n'

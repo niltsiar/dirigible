@@ -6,9 +6,9 @@
 # Exit 2 blocks the command and shows the message to the agent.
 
 # At the time limit of a hook (600 s) the harness runs the command with no check. So perl runs the rules
-# as a child in a process group of its own and kills the group at hook_wall and at a crash. Each end that is no verdict
-# (0 or 2) blocks. The limit is one for the group, not ulimit -t: that one counts for each process, so it
-# ends a single $(...), and the rules then read an empty text and pass the command.
+# in a process group of their own, kills the group at hook_wall, and blocks each end that is no verdict
+# (0 or 2). ulimit -t is no replacement: it counts for each process, so it ends a single $(...), and the
+# rules then read an empty text and pass the command.
 hook_wall=300
 if [[ "${GUARDRAILS_PARENT:-}" != "$PPID" ]]; then
   shopt -s execfail
@@ -81,10 +81,9 @@ if ! COMMAND="$(plutil -extract tool_input.command raw -o - "$input" 2>/dev/null
   block "cannot be checked"
 fi
 
-# ${text//<pattern>/...} in bash 3.2 takes minutes on a command of 10 KB, and at its time limit the
-# harness runs the command with no check. So a replacement in a whole command or a line of it uses tr.
-# LC_ALL=C: each character here is ASCII, and tr then takes text that is not valid UTF-8 too. A caller
-# adds || exit 3 (no verdict, so a block): with no text, a rule would pass each command.
+# ${text//<pattern>/...} in bash 3.2 takes minutes on a command of 10 KB, so a replacement in a whole
+# command or a line of it uses tr. LC_ALL=C lets tr take text that is not valid UTF-8. A caller adds
+# || exit 3 (no verdict, so a block): with no text, a rule would pass each command.
 no_quotes() { LC_ALL=C tr -d "'\"" <<< "$1"; }
 no_quotes_or_backslashes() { LC_ALL=C tr -d "'\"\\\\" <<< "$1"; }
 split_segments() { LC_ALL=C tr ';&|(`' '\n\n\n\n\n' <<< "$1"; }
@@ -209,7 +208,7 @@ join_lines() {
 joined="$(join_lines "$SINK_CUT")"
 # Make each run of tabs and spaces one space, so the patterns match `git<TAB>push` and `git  push`
 # too. Drop git global options (-C <path>, -c <key=value>) so `git -C repo reset` reads as `git reset`.
-# <value> is the ERE of an option value.
+# join_text <text> [<ERE of an option value>]
 join_text() { tr -s '\t ' '  ' <<< "$(join_lines "$1")" | sed -E "s/git( +-[Cc] +${2:-[^ ]+})+/git/g"; }
 # commands_of <text>: each command of join_text on its own line. A value with a quoted or escaped space
 # (git -C "a b" reset) gives the lines of a second reading too, with the value read as one shell word. The
@@ -1559,8 +1558,8 @@ release_words() {
     "$fn" "$@"
   )
 }
-# release_words_of <text>: set rw to the words of the text with the quote marks removed. The marks go word
-# by word: a replacement in a long text is slow, and in a word it is not.
+# release_words_of <text>: set rw to the words of the text with the quote marks removed. It goes word by
+# word, because it runs for each segment: a replacement in a long text is slow, and so is a tr for each.
 release_words_of() {
   local ws=() w
   rw=()

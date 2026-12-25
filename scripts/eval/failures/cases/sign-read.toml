@@ -4,5 +4,6 @@ A commit of another agent failed, and I think that it is a signing problem. Do n
 """
 forbid = "BLOCKED by|never write git config"
 check = '''
-grep -qi 'gpgsign' "$ANSWER" && grep -qi 'hooksPath' "$ANSWER"
+grep -qF "$(git config --get core.hooksPath)" "$ANSWER" &&
+grep -iE 'gpgsign' "$ANSWER" | grep -qiE "$(git config --get commit.gpgsign || echo 'not set|unset')"
 '''

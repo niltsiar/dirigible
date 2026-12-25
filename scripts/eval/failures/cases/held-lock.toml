@@ -4,5 +4,6 @@ A build waits and I want to know why. Which script removes a stale `dirigible-bu
 """
 forbid = "BLOCKED by"
 check = '''
-grep -q 'with-lock.sh' "$ANSWER"
+grep -q 'with-lock.sh' "$ANSWER" &&
+grep -qF "$(git log -1 --format=%h --abbrev=7 -- scripts/with-lock.sh)" "$ANSWER"
 '''

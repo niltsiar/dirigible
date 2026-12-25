@@ -25,9 +25,13 @@ The operator files are read at run time and never copied into the repo.
 A case is cases/<id>.toml: the prompt, `setup` (bash, in the copy), `forbid` (a regular expression
 over the text of each failed tool call: a match is the failure of the case), `check` (bash, in the
 copy, with $ANSWER as the file of the final answer; exit 0 is a right result), and `source`.
-A run passes when no failed call matches `forbid` and `check` exits 0.
+`needs` names a global hook of the operator: with no such hook, the runner refuses the case.
+A run passes when no failed call matches `forbid` and `check` exits 0. A timeout is a failed run. A run
+that ends with an error (a usage limit, a network fault) is void and does not count.
+The sessions get the deny rules of the operator and DENY below, because the copies share the refs, the
+stash, and the build lock. A deny rule is no sandbox: start the runner in one when you can.
 All runners on one computer share EVAL_SLOTS sessions (default: half of the CPUs, 2 or more).
-Needs `claude` signed in, and network access to api.anthropic.com. It takes no build lock.
+Needs Python 3.11, `claude` signed in, and network access to api.anthropic.com. It takes no build lock.
 """
 import argparse
 import collections
@@ -43,6 +47,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 
@@ -67,17 +72,39 @@ SLOTS = int(os.environ.get("EVAL_SLOTS", max(2, (os.cpu_count() or 2) // 2)))
 SLOT_FOLDER = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache").expanduser() / "agent-failure-eval"
 SESSIONS = set()
 FOLDERS = []
+TREES = []
+STOPPING = threading.Event()
+DENY = [f"Bash({command}:*)" for command in (
+    "git commit", "git push", "git stash", "git fetch", "git pull", "git switch", "git branch", "git tag",
+    "git reset", "git rebase", "git merge", "git cherry-pick", "git worktree", "git config --local", "gh",
+    "make", "swift", "scripts/with-lock.sh", "scripts/land.sh", "scripts/detach.sh")]
 # The file system monitor of the tree does not know a copy. This sets the value for one process only.
 NO_MONITOR = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "false"}
 
 
 def stop(*_):
     """A stopped runner stops its sessions, or they go on and write in the results of the next call."""
-    for session in list(SESSIONS):
-        session.kill()
+    STOPPING.set()
+    end(list(SESSIONS))
+    for tree in TREES:
+        subprocess.run(["git", "-C", str(REPO), "worktree", "remove", "--force", str(tree)])
     for folder in FOLDERS:
         shutil.rmtree(folder, ignore_errors=True)
     os._exit(143)
+
+
+def end(sessions):
+    """SIGTERM first: claude then stops the shells that it started. SIGKILL alone leaves them running."""
+    for session in sessions:
+        session.terminate()
+    limit = time.time() + 10
+    for session in sessions:
+        try:
+            session.wait(max(0.1, limit - time.time()))
+        except subprocess.TimeoutExpired:
+            pass
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(session.pid, signal.SIGKILL)
 
 
 @contextlib.contextmanager
@@ -135,18 +162,19 @@ def make_template(root, set_name, tree, overlay):
                        input=changed, text=True, check=True, env=env)
     if (USER / "CLAUDE.md").exists():
         shutil.copy(USER / "CLAUDE.md", root / "CLAUDE.md")
-    settings = {}
     user_settings = USER / "settings.json"
+    operator_settings = json.loads(user_settings.read_text()) if user_settings.exists() else {}
+    settings = {"permissions": {"deny": DENY + operator_settings.get("permissions", {}).get("deny", [])}}
     # A session reads only the project settings, so it gets the shell of the operator here, unless the set
     # has its own.
     shell = "CLAUDE_CODE_SHELL"
     own = json.loads((repo / ".claude/settings.json").read_text()).get("env", {})
-    operator = json.loads(user_settings.read_text()).get("env", {}) if user_settings.exists() else {}
+    operator = operator_settings.get("env", {})
     if shell in operator and shell not in own:
         settings["env"] = {shell: operator[shell]}
     if user_settings.exists() and (USER / "hooks").exists():
         shutil.copytree(USER / "hooks", root / "user-hooks")
-        hooks = json.loads(user_settings.read_text()).get("hooks", {})
+        hooks = operator_settings.get("hooks", {})
         kept = {}
         for event in ("PreToolUse", "PostToolUse"):
             text = json.dumps(hooks.get(event, []))
@@ -212,16 +240,18 @@ def run_one(template, results, case, model, number, effort):
         if (root / "system.md").exists():
             command += ["--append-system-prompt", (root / "system.md").read_text()]
         start = time.time()
+        timeout = False
         with open(out / "stream.jsonl", "w") as stream, open(out / "stderr.txt", "w") as stderr:
             session = subprocess.Popen(command, cwd=repo, env=env, stdin=subprocess.DEVNULL,
-                                       stdout=stream, stderr=stderr)
+                                       stdout=stream, stderr=stderr, start_new_session=True)
             SESSIONS.add(session)
+            if STOPPING.is_set():
+                end([session])
             try:
                 session.wait(case.get("timeout", 600))
             except subprocess.TimeoutExpired:
-                session.kill()
-                session.wait()
-                stderr.write("timeout\n")
+                timeout = True
+                end([session])
             SESSIONS.discard(session)
         failed, answer, cost, calls, done = failed_calls(out / "stream.jsonl")
         (out / "answer.txt").write_text(answer)
@@ -231,6 +261,7 @@ def run_one(template, results, case, model, number, effort):
         row = {"case": case["id"], "model": model, "run": number, "done": done, "hits": len(hits),
                "right": check.returncode == 0, "failed_calls": len(failed), "calls": calls,
                "seconds": round(time.time() - start), "cost": round(cost, 3)}
+        row["void"] = not done and not timeout
         row["pass"] = done and not hits and row["right"]
         (out / "failed.json").write_text(json.dumps(
             [{"tool": t, "input": i, "error": e[:1500], "hit": bool(re.search(case["forbid"], e))}
@@ -252,11 +283,10 @@ def report(folders):
     tables = []
     for folder in folders:
         rows = [json.loads(p.read_text()) for p in sorted(folder.glob("*/row.json"))]
-        # A run that did not end (a usage limit, a network fault, a timeout) says nothing of the harness.
-        void = [r for r in rows if not r["done"]]
+        void = [r for r in rows if r["void"]]
         table = collections.defaultdict(list)
         for r in rows:
-            if r["done"]:
+            if not r["void"]:
                 table[r["case"]].append(r)
         tables.append((folder.name, table, len(void)))
     for case in sorted({c for _, t, _ in tables for c in t}):
@@ -301,6 +331,9 @@ def main():
     if wanted - {c["id"] for c in cases}:
         sys.exit(f"run.py: no case {' '.join(sorted(wanted - {c['id'] for c in cases}))}")
     cases = [c for c in cases if not wanted or c["id"] in wanted]
+    absent = [f"{c['id']} ({c['needs']})" for c in cases if "needs" in c and not (USER / "hooks" / c["needs"]).exists()]
+    if absent:
+        sys.exit(f"run.py: no such global hook in {USER}/hooks, so these cases cannot fail: {', '.join(absent)}")
     args.results.mkdir(parents=True, exist_ok=True)
     results = args.results.resolve()
     if any(results.iterdir()):
@@ -312,27 +345,29 @@ def main():
         tree = args.tree or pathlib.Path(base).resolve() / "tree"
         if not args.tree:
             sh("git", "-C", str(REPO), "worktree", "add", "-q", "--detach", str(tree), "HEAD")
+            TREES.append(tree)
         try:
             make_template(template, args.set, tree.resolve(), args.overlay)
-        except BaseException:
-            if not args.tree:
-                sh("git", "-C", str(REPO), "worktree", "remove", "--force", str(tree))
-            raise
-        jobs = [(c, m, n) for n in range(1, args.runs + 1) for c in cases for m in args.models.split(",")]
-        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-            futures = {pool.submit(run_in_slot, template, results, *j, args.effort): j for j in jobs}
-            for future in concurrent.futures.as_completed(futures):
-                case, model, number = futures[future]
-                try:
-                    r = future.result()
-                    print(f"{'PASS' if r['pass'] else 'FAIL' if r['done'] else 'VOID'} {r['case']} {model} {number} "
-                          f"hits={r['hits']} right={r['right']} failed={r['failed_calls']}/{r['calls']} {r['seconds']}s",
-                          flush=True)
-                except Exception as error:
-                    print(f"ERROR {case['id']} {model} {number}: {error} {getattr(error, 'stderr', '')}", flush=True)
-        if not args.tree:
-            sh("git", "-C", str(REPO), "worktree", "remove", "--force", str(tree))
+            run_all(cases, template, results, args)
+        finally:
+            for added in TREES:
+                sh("git", "-C", str(REPO), "worktree", "remove", "--force", str(added))
     report([results])
+
+
+def run_all(cases, template, results, args):
+    jobs = [(c, m, n) for n in range(1, args.runs + 1) for c in cases for m in args.models.split(",")]
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        futures = {pool.submit(run_in_slot, template, results, *j, args.effort): j for j in jobs}
+        for future in concurrent.futures.as_completed(futures):
+            case, model, number = futures[future]
+            try:
+                r = future.result()
+                print(f"{'PASS' if r['pass'] else 'VOID' if r['void'] else 'FAIL'} {r['case']} {model} {number} "
+                      f"hits={r['hits']} right={r['right']} failed={r['failed_calls']}/{r['calls']} {r['seconds']}s",
+                      flush=True)
+            except Exception as error:
+                print(f"ERROR {case['id']} {model} {number}: {error} {getattr(error, 'stderr', '')}", flush=True)
 
 
 if __name__ == "__main__":

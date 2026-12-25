@@ -3,9 +3,9 @@
 # and fails a line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` in a Swift file
 # of Tests/ other than TestTemp.swift, with its path and line. A `"/tmp"` folder literal and a `/tmp/`
 # literal with an interpolation fail, unless the name starts `dmcp-\(getpid())-`; a fixed /tmp path
-# passes. Check that two TestTemp.swift copies that differ fail, and that a use inside TestTemp.swift
-# passes. Check that a committed shell script with cd and mktemp in one step fails. Each case runs in
-# a new tree in a temporary git repo. Run by `make test-hooks`.
+# passes. Check that a use inside TestTemp.swift passes. Check that a committed shell script with cd
+# and mktemp in one step fails. Each case runs in a new tree in a temporary git repo. Run by
+# `make test-hooks`.
 set -uo pipefail
 check="$(cd "$(dirname "$0")" && pwd)/check-test-temp.sh"
 failures=0
@@ -14,11 +14,11 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 git -C "$tmp" init -q
 
-# A new tree with two equal TestTemp.swift copies and one test file with no match.
+# A new tree with TestTemp.swift and one test file with no match.
 tree() {
   rm -rf "${tmp:?}"/* "$tmp/.claude" "$tmp/.githooks"
   mkdir -p "$tmp/Tests/A" "$tmp/Tests/B" "$tmp/Sources/S"
-  echo 'enum TestTemp { static let root = URL(filePath: "/tmp") }' | tee "$tmp/Tests/A/TestTemp.swift" > "$tmp/Tests/B/TestTemp.swift"
+  echo 'enum TestTemp { static let root = URL(filePath: "/tmp") }' > "$tmp/Tests/A/TestTemp.swift"
   printf 'import Foundation\n\nlet folder = TestTemp.root\n' > "$tmp/Tests/A/a.swift"
 }
 # plant <path> <line>: write the line as the third line of a file.
@@ -58,10 +58,8 @@ tree; plant Tests/B/b.swift 'let a = "/tmp/dmcp-\(getpid())-x", b = "/tmp/x-\(UU
 expect fail 'a /tmp folder name with no pid beside one with the pid' 'Tests/B/b.swift:3: a /tmp folder takes a dmcp-<pid>- name'
 tree; plant Tests/B/b.swift 'let package = "/tmp/Show.dirigible", long = "/tmp/" + String(repeating: "s", count: 9)'
 expect pass 'a fixed /tmp path'
-tree; plant Tests/A/TestTemp.swift 'let url = FileManager.default.temporaryDirectory'; cp "$tmp/Tests/A/TestTemp.swift" "$tmp/Tests/B/TestTemp.swift"
+tree; plant Tests/A/TestTemp.swift 'let url = FileManager.default.temporaryDirectory'
 expect pass 'a temporaryDirectory line inside TestTemp.swift'
-tree; echo '// changed' >> "$tmp/Tests/B/TestTemp.swift"
-expect fail 'two TestTemp.swift copies that differ' 'Tests/B/TestTemp.swift: differs from Tests/A/TestTemp.swift'
 tree; plant Sources/S/s.swift 'let folder = FileManager.default.temporaryDirectory'
 expect pass 'a temporaryDirectory line outside Tests/'
 tree; plant Tests/A/notes.md 'FileManager.default.temporaryDirectory'

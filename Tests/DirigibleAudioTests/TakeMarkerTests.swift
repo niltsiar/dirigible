@@ -129,7 +129,7 @@ struct TakeMarkerTests {
 
         if fixture == .toneTake {
             try studio.undo()
-            StopLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "C4b undo of the level")
+            AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "C4b undo of the level")
             #expect(studio.session.markers[marker.id] == marker, "C4b: the undo of the level removed the marker")
         }
         try studio.undo()

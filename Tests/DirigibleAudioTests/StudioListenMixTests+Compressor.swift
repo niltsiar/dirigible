@@ -15,8 +15,7 @@ extension StudioListenMixTests {
         for (bypassed, decibels) in [(false, -14.0), (true, 0)] {
             let compressor = try MixReaderCompressorTests.compressor(100, bypassed: bypassed)
             try editMatch(monitor.studio) { session throws(SessionError) in
-                guard let index = session.tracks.firstIndex(where: { $0.id == "t1" }) else { return }
-                session.tracks[index].compressor = compressor
+                try session.setCompressor(["t1": compressor])
             }
             let message = "C7 e: a compressor bypassed \(bypassed) plays 5 kHz at \(decibels) dB"
             await untilTone(monitor, feed, decibels, within: 0.01, message)

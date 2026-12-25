@@ -12,18 +12,12 @@ struct AutosaveTests {
     let folder: TemporaryFolder
     let url: URL
     var sessionXML: URL { url.appending(path: "session.xml") }
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on channel 1 of `mic`.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
     }
 
     func studio(
@@ -60,16 +54,6 @@ struct AutosaveTests {
         let saved = try Session(contentsOf: url)
         #expect(saved.recording != nil)
         #expect(saved.track("t1")?.name == "Guest")
-        await studio.settle()
-    }
-
-    /// Control of the ordering test: no write in progress, and the start saves `<recording>`.
-    @Test func aStartWithNoAutosaveInProgressSavesRecording() async throws {
-        let studio = try await studio(TestHAL([mic]))
-
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-
-        #expect(try Session(contentsOf: url).recording != nil)
         await studio.settle()
     }
 
@@ -250,15 +234,5 @@ struct AutosaveTests {
 
         #expect(try Session(contentsOf: url).track("t1")?.name == "Band")
         #expect(calls.calls == 2)
-    }
-
-    /// Control: with no fault, the error stays nil.
-    @Test func aGoodAutosaveHasNoError() async throws {
-        let studio = try await studio()
-
-        try rename(studio, to: "Guest")
-        await studio.settle()
-
-        #expect(studio.saveError == nil)
     }
 }

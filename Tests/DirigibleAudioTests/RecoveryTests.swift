@@ -21,14 +21,6 @@ struct RecoveryTests {
         try paths.map { try Data(contentsOf: package.url.appending(path: $0)) }
     }
 
-    /// A package with `t1` and `t2` and a closed 2.0 s segment on each.
-    func twoTrackPackage() throws -> TakePackage {
-        let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
-        return package
-    }
-
     @Test func aPackageWithNoRecordingOpensIdle() async throws {
         var session = try package.read()
         try session.setRecording(nil)
@@ -123,7 +115,7 @@ struct RecoveryTests {
     }
 
     @Test func aCAFThatDoesNotOpenKeepsTheWholeTakePending() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         let caf = package.capture.appending(path: "take1-1-1.caf")
         chmod(caf.path, 0o000)
         defer { chmod(caf.path, 0o644) }
@@ -144,7 +136,7 @@ struct RecoveryTests {
     }
 
     @Test func aBadSidecarLeavesItsSegmentUnplacedAcrossOpens() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         let handle = try FileHandle(forWritingTo: package.capture.appending(path: "take1-1-1.sidecar"))
         try handle.write(contentsOf: Data("XXXXXXXX".utf8))
         try handle.close()

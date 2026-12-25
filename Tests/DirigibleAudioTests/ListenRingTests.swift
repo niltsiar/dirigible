@@ -74,19 +74,32 @@ struct Played {
         self.left += left
         self.right += right
     }
+
+    /// The largest difference of a side to `reference` over the input frames `range`, or infinity
+    /// for an empty range. Input frame 0 plays at `first`, and it is frame `offset` of `reference`.
+    func largestError<Sample: BinaryFloatingPoint>(
+        to reference: [[Sample]], first: Int, in range: Range<Int>, offset: Int = 0
+    ) -> Double {
+        range.map { frame in
+            let leftError = Double(left[first + frame]) - Double(reference[0][frame + offset])
+            let rightError = Double(right[first + frame]) - Double(reference[1][frame + offset])
+            return max(abs(leftError), abs(rightError))
+        }.max() ?? .infinity
+    }
 }
 
-/// Pushes `signal` in blocks of `block` frames with one pull of `block` frames after each push.
-func play(_ signal: DeviceSignal, through ring: ListenRing, block: Int = 512, into played: inout Played) {
+/// Pushes `signal` in blocks of 512 frames with one pull of 512 frames after each push.
+func play(_ signal: DeviceSignal, through ring: ListenRing, into played: inout Played) {
+    let block = 512
     for start in stride(from: 0, to: signal.frames - block + 1, by: block) {
         withPaddedList(signal, start..<start + block) { ring.push($0) }
         played.pull(ring, frames: block)
     }
 }
 
-func play(_ signal: DeviceSignal, through ring: ListenRing, block: Int = 512) -> Played {
+func play(_ signal: DeviceSignal, through ring: ListenRing) -> Played {
     var played = Played()
-    play(signal, through: ring, block: block, into: &played)
+    play(signal, through: ring, into: &played)
     return played
 }
 
@@ -105,10 +118,10 @@ func playsDelayed(_ output: [Float], _ input: [Float], pull: Int = 512) -> Bool 
 
 /// A ring with one track at unity gain for each route: track "t1" for the first route, "t2" for
 /// the second.
-func listenRing(_ routes: [Route.Channels], speakers: Bool = false) -> ListenRing {
+func listenRing(_ routes: [Route.Channels]) -> ListenRing {
     let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
     ring.setMix(unityTracks(routes))
-    SpeakerGuard.refresh(ring, output: { ListenOutput.offlineOutput }, watch: { _ in }, speakers: { _ in speakers })
+    SpeakerGuard.refresh(ring, output: { ListenOutput.offlineOutput }, watch: { _ in }, speakers: { _ in false })
     return ring
 }
 

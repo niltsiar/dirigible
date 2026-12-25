@@ -61,19 +61,23 @@ struct RawSweepTests {
     static func oldTake(seconds: Double = 4) async throws -> (TakePackage, FinalizeRecord) {
         let package = try TakePackage()
         try package.segment(samples: sine(seconds: seconds, rate: 48_000).map { $0 * 4 })
-        let url = package.url
-        try await offMainActor {
-            let outcome = completeTake(of: try Session(contentsOf: url), lock: try PackageLock(url), level: false) {
-                session throws(SessionFileError) in try session.write(to: url)
-            }
-            #expect(outcome.error == nil)
-        }
+        try await Self.finalize(package.url)
         let record = try #require(try Self.record(in: package))
         let sidecar = package.capture.appending(path: segment.sidecarName)
         let size = try #require(try FileManager.default.attributesOfItem(atPath: sidecar.path)[.size] as? Int)
         try #require(truncate(sidecar.path, off_t(size - Sidecar.encode(record).count)) == 0)
         try #require(try Self.record(in: package) == nil)
         return (package, record)
+    }
+
+    /// Finalizes and saves the pending take of the package at `url`, with no sweep.
+    static func finalize(_ url: URL) async throws {
+        try await offMainActor {
+            let outcome = completeTake(of: try Session(contentsOf: url), lock: try PackageLock(url), level: false) {
+                session throws(SessionFileError) in try session.write(to: url)
+            }
+            #expect(outcome.error == nil)
+        }
     }
 
     static func record(in package: TakePackage) throws -> FinalizeRecord? {
@@ -213,13 +217,7 @@ struct RawSweepTests {
     @Test func aTakeStartDuringTheHeaderScanStopsTheJob() async throws {
         let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
         for arm in 1...2 { try package.segment(arm: arm, samples: sine(seconds: 1, rate: 48_000)) }
-        let url = package.url
-        try await offMainActor {
-            let outcome = completeTake(of: try Session(contentsOf: url), lock: try PackageLock(url), level: false) {
-                session throws(SessionFileError) in try session.write(to: url)
-            }
-            #expect(outcome.error == nil)
-        }
+        try await Self.finalize(package.url)
         let (studio, hal) = try await Self.armed(package)
         let (hold, scan) = (Hold(at: .segment(0)), Gate())
         defer {

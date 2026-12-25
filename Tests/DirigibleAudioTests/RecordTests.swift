@@ -20,13 +20,7 @@ struct RecordTests {
     /// Track `t1` on `mic` and track `t2` on `box`, both mono.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.setRoute(Route.device(uid: "box", channels: .mono(1)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(in: folder, guest: (layout: .mono, route: .device(uid: "box", channels: .mono(1))))
     }
 
     func studio(_ hal: TestHAL, silenceLimit: Duration = noWatchdog) async throws -> Studio {

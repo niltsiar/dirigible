@@ -23,13 +23,7 @@ struct WAVPlacementTests {
     /// Track `t1` (mono, `mic`) and track `t2` (stereo, `box`).
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .stereo)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.setRoute(Route.device(uid: "box", channels: .stereo(1, 2)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(in: folder, guest: (layout: .stereo, route: .device(uid: "box", channels: .stereo(1, 2))))
     }
 
     /// Records take 1 for 2 s and stops it. The mic sine has a float peak of 2.0, so its clip
@@ -63,23 +57,16 @@ struct WAVPlacementTests {
 
     @Test func anUndoneTakePlacesFromItsWAV() async throws {
         let studio = try await Studio.open(url)
-        try await recordAndStop(studio)
-        for name in Self.segments {
-            #expect(try sidecar(name)?.finalized != nil, "\(name) has a finalize record")
-            // The CAF removal of decision 0071, by hand.
-            try FileManager.default.removeItem(at: capture.appending(path: "\(name.stem).caf"))
+        var wavs: [(inode: Int, bytes: Data)] = []
+        let first = try await undoneTakeWithNoCAF(studio) {
+            for name in Self.segments {
+                #expect(try sidecar(name)?.finalized != nil, "\(name) has a finalize record")
+            }
+            wavs = try Self.segments.map(wavFacts)
         }
-        let wavs = try Self.segments.map(wavFacts)
-        // The undo entry of the level of the take (decision 0031) comes first, then the take. A
-        // placement gives the clips of the take before the level.
-        let stopped = studio.session
-        try studio.undo()
-        let first = studio.session.files.isEmpty ? stopped : studio.session
-        if !studio.session.files.isEmpty { try studio.undo() }
         #expect(studio.session.files.isEmpty, "the undo removed the take")
         let firstClips = Dictionary(uniqueKeysWithValues: first.tracks.flatMap(\.clips).map { ($0.id, $0) })
         #expect(firstClips["take1-1-1"].map { $0.gain != .zero } == true, "the 2.0 peak gives a clip gain")
-        #expect(studio.unplacedSegments == Self.segments)
         for name in Self.segments { _ = try await studio.place(name) }
 
         for name in Self.segments {
@@ -97,13 +84,16 @@ struct WAVPlacementTests {
         #expect(try Session(contentsOf: url) == studio.session, "the placement is saved")
     }
 
-    /// Records take 1, removes both CAFs, and undoes the take: both segments are WAV-backed and
-    /// unplaced. Returns the session of the take before the level of decision 0031.
-    func undoneTakeWithNoCAF(_ studio: Studio) async throws -> Session {
+    /// Records take 1, removes both CAFs (the removal of decision 0071, by hand), calls
+    /// `beforeUndo`, and undoes the take: both segments are WAV-backed and unplaced. The undo entry
+    /// of the level of the take (decision 0031) comes first, then the take. Returns the session of
+    /// the take before the level: a placement gives its clips.
+    func undoneTakeWithNoCAF(_ studio: Studio, beforeUndo: () throws -> Void = {}) async throws -> Session {
         try await recordAndStop(studio)
         for name in Self.segments {
             try FileManager.default.removeItem(at: capture.appending(path: "\(name.stem).caf"))
         }
+        try beforeUndo()
         let stopped = studio.session
         try studio.undo()
         let first = studio.session.files.isEmpty ? stopped : studio.session

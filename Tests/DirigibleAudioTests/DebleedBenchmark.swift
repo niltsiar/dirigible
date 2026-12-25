@@ -27,9 +27,7 @@ struct DebleedBenchmark {
             let run = try Self.run(seconds: Self.long, mic: fixture.mic, reference: fixture.reference)
             (times, passes, peak) = (times + [run.time], passes + [run.passes], max(peak, run.peak))
         }
-        let seconds = { (time: Duration) in
-            Double(time.components.seconds) + Double(time.components.attoseconds) * 1e-18
-        }
+        let seconds = { (time: Duration) in time / .seconds(1) }
         let median = times.sorted()[times.count / 2]
         let (ratio, growth) = (seconds(median) / Double(Self.long), Int64(peak) - Int64(first.peak))
         print(

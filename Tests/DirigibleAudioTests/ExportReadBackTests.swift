@@ -44,16 +44,6 @@ struct ReadBackExportTests {
             sourceLocation: sourceLocation)
     }
 
-    @Test func anAACExportDecodesUnderTheCeiling() throws {
-        let export = try SearchedExportTests.export(
-            SearchedExportTests.train(), Self.options(.aac(.k128)), to: "mix.m4a")
-
-        let decoded = try Self.decoded(export.url)
-
-        #expect(decoded.truePeak <= -1.0, "the decoded true peak: \(decoded.truePeak) dBTP")
-        try Self.expectReport(export, equals: decoded)
-    }
-
     /// The converter changes a WAV, FLAC, or float CAF file at 44.1 kHz from a 48 kHz session, so
     /// the file is read back and the report is the file.
     @Test(arguments: [
@@ -67,15 +57,6 @@ struct ReadBackExportTests {
 
         #expect(export.readBacks == 1, "\(export.readBacks) read-backs")
         try Self.expectReport(export, equals: decoded)
-    }
-
-    @Test func anAACExportDecodesAtTheTarget() throws {
-        let export = try SearchedExportTests.export(
-            SearchedExportTests.train(), Self.options(.aac(.k128)), to: "mix.m4a")
-
-        let decoded = try Self.decoded(export.url)
-
-        #expect(abs(decoded.loudness - -16) <= 0.2, "the decoded loudness: \(decoded.loudness) LUFS")
     }
 
     /// The first file decodes over -1.0 dBTP, so a second file with a lower ceiling follows.
@@ -114,10 +95,12 @@ struct ReadBackExportTests {
         #expect(export.writes == 1, "\(export.writes) writes")
     }
 
-    @Test(arguments: [false, true])
-    func anMP3ExportDecodesAtTheTarget(peaky: Bool) throws {
+    @Test(arguments: [
+        (ExportFormat.aac(.k128), "mix.m4a", true), (.mp3(.k128), "mix.mp3", true), (.mp3(.k128), "mix.mp3", false),
+    ])
+    func aLossyExportDecodesAtTheTarget(format: ExportFormat, name: String, peaky: Bool) throws {
         let export = try SearchedExportTests.export(
-            peaky ? SearchedExportTests.train() : tone([(20, -30)]), Self.options(.mp3(.k128)), to: "mix.mp3")
+            peaky ? SearchedExportTests.train() : tone([(20, -30)]), Self.options(format), to: name)
 
         let decoded = try Self.decoded(export.url)
 

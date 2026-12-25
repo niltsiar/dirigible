@@ -47,11 +47,8 @@ extension TemplateCopyTests {
         try fixture.session.place(
             Clip(id: ClipID("d"), file: FileID("d"), start: Frames(500_000), offset: 0, length: 88_200), on: "t")
         try fixture.session.write(to: fixture.template)
-        let image = fixture.folder.url.appending(path: "cased.dmg")
         let volume = fixture.folder.url.appending(path: "volume")
-        try FullDiskTests.hdiutil(
-            "create", "-size", "20m", "-fs", "Case-sensitive HFS+", "-volname", "DirigibleCased", image.path)
-        try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try FullDiskTests.mount(volume, fileSystem: "Case-sensitive HFS+")
         defer { try? FullDiskTests.hdiutil("detach", volume.path, "-force") }
         let package = volume.appending(path: "New.dirigible")
         var seams = TemplateCopySeams()
@@ -79,11 +76,8 @@ extension TemplateCopyTests {
         try fixture.session.place(
             Clip(id: ClipID("d"), file: FileID("d"), start: Frames(500_000), offset: 0, length: 88_200), on: "t")
         try fixture.session.write(to: fixture.template)
-        let image = fixture.folder.url.appending(path: "cased.dmg")
         let volume = fixture.folder.url.appending(path: "volume")
-        try FullDiskTests.hdiutil(
-            "create", "-size", "20m", "-fs", "Case-sensitive HFS+", "-volname", "DirigibleCased", image.path)
-        try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try FullDiskTests.mount(volume, fileSystem: "Case-sensitive HFS+")
         defer { try? FullDiskTests.hdiutil("detach", volume.path, "-force") }
         let template = volume.appending(path: "Show.dirigible")
         try FileManager.default.copyItem(at: fixture.template, to: template)

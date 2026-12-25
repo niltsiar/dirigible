@@ -33,7 +33,7 @@ struct StudioCapturePruneTests {
         let url =
             path.hasPrefix("Capture/")
             ? package.url.appending(path: path) : package.url.appending(path: "Clips/\(path)")
-        return try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize).int64
+        return Int64(try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize))
     }
 
     func cleanUp(_ report: PruneReport?) {
@@ -83,8 +83,4 @@ struct StudioCapturePruneTests {
         #expect(captureFilePaths("../Clips/take1-1-1").isEmpty)
         #expect(captureFilePaths("take1-1-1/../../x").isEmpty)
     }
-}
-
-extension Int {
-    fileprivate var int64: Int64 { Int64(self) }
 }

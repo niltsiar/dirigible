@@ -54,22 +54,32 @@ extension StartLimitTests {
         try await started.value
         await mics.wait()
 
-        if late {
-            #expect(error == .writerDidNotStop("USB Mic"), "\(String(describing: error))")
-            #expect(unfinished == ["mic"], "late writers: \(unfinished)")
+        try await expectStop(studio, micLate: late, error, unfinished, log, in: logs, stopLimit: stopLimit)
+        await studio.settle()
+    }
+
+    /// Checks a stop that gave `error` and left the writers `unfinished`, with `box` held. With
+    /// `micLate`, only `mic` is late, and Retry Finalize ends the take. Else the take finalized with
+    /// the frames of `mic`, whose finish took `stopLimit` or less.
+    func expectStop(
+        _ studio: Studio, micLate: Bool, _ error: StudioError?, _ unfinished: [String], _ log: DiagnosticLog,
+        in logs: URL, stopLimit: Duration, at source: SourceLocation = #_sourceLocation
+    ) async throws {
+        if micLate {
+            #expect(error == .writerDidNotStop("USB Mic"), "\(String(describing: error))", sourceLocation: source)
+            #expect(unfinished == ["mic"], "late writers: \(unfinished)", sourceLocation: source)
             studio.environment.stopLimit = busy
             try await studio.retryFinalize()
         } else {
-            #expect(error == nil, "\(String(describing: error))")
-            #expect(studio.lastTake?.gaps["t2"] == .deviceLost)
-            #expect(clipFrames(studio, "t1").reduce(0, +) > 0, "no frames of t1")
-            #expect(unfinished.isEmpty, "late writers: \(unfinished)")
+            #expect(error == nil, "\(String(describing: error))", sourceLocation: source)
+            #expect(studio.lastTake?.gaps["t2"] == .deviceLost, sourceLocation: source)
+            #expect(clipFrames(studio, "t1").reduce(0, +) > 0, "no frames of t1", sourceLocation: source)
+            #expect(unfinished.isEmpty, "late writers: \(unfinished)", sourceLocation: source)
             let finished = micFinishedLines(log, in: logs)
             let limit = Double(stopLimit / .milliseconds(1))
             #expect(
                 finished.count == 1 && finished.allSatisfy { (Double($0["ms"] ?? "") ?? .infinity) <= limit },
-                "\(finished)")
+                "\(finished)", sourceLocation: source)
         }
-        await studio.settle()
     }
 }

@@ -199,13 +199,8 @@ extension DeviceEventTests {
     /// segment opens, so the track has a clip before and after the error.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aTrackReopensAfterAFullDiskHasRoomAgain() async throws {
-        let image = folder.url.appending(path: "full.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try FullDiskTests.hdiutil(
-                "create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleReopen", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try FullDiskTests.mount(volume) }
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
         let url = volume.appending(path: "Show.dirigible")
         var session = Session(sampleRate: 48_000)
@@ -232,14 +227,14 @@ extension DeviceEventTests {
         try await studio.stopRecording()
 
         #expect(studio.takeError == nil)
-        let clips = clips(studio, "t1")
-        #expect(clips.count == 2, "\(clips.map(\.id))")
-        #expect(clips.first?.id == "take1-1-1")
+        let placed = clips(studio, "t1")
+        #expect(placed.count == 2, "\(placed.map(\.id))")
+        #expect(placed.first?.id == "take1-1-1")
 
         // A short write is a write error: no written span of t1 ends after the last whole frame
         // of its CAF, and the reopened CAF holds no frame of the failed batch. The live store
         // keeps the written spans of the level reports, in frames from the take start.
-        let file = try #require(clips.first?.file)
+        let file = try #require(placed.first?.file)
         let covered = try #require(studio.liveFiles[file]?.peaks.covered, "t1 has no live spans")
         let capture = url.appending(path: "Capture")
         let first = try segment(capture, "take1-1-1")

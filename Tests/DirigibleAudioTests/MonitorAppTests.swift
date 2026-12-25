@@ -55,7 +55,7 @@ struct MonitorAppTests {
 
     /// Sends the tone of peak 0.5 into the current tap of Zoom, at real-time pace.
     func playTone(_ hal: TestHAL) async {
-        SyntheticInput(hal, Self.zoomUID).play(await appToneRecords(), pace: .realTime)
+        SyntheticInput(hal, Self.zoomUID).play(await toneRecords(channels: 1), pace: .realTime)
     }
 
     // MARK: C1
@@ -73,7 +73,6 @@ struct MonitorAppTests {
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         #expect(taps(hal) == 1)
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C2
@@ -93,7 +92,6 @@ struct MonitorAppTests {
         try await studio.monitor(armed: ["guest"])
         await until("no tap of the armed app track") { taps(hal) == 1 }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C3
@@ -113,7 +111,6 @@ struct MonitorAppTests {
 
         #expect(taps(hal) == 2, "the app start rebuilds the tap")
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C5
@@ -138,7 +135,6 @@ struct MonitorAppTests {
         await playTone(hal)
         await until("no app peak after the answer") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C6
@@ -164,7 +160,6 @@ struct MonitorAppTests {
         #expect(reads.withLock { $0 } == 1, "an app-only request reads the microphone")
         #expect(studio.monitorWriter(Self.zoomUID) != nil)
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C7
@@ -194,7 +189,6 @@ struct MonitorAppTests {
         #expect(liveTaps(hal) == 1, "\(hal.calls)")
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C8
@@ -212,7 +206,6 @@ struct MonitorAppTests {
         let tap = try #require(calls.firstIndex(of: "makeTap \(Self.zoomUID)"))
         #expect(micAttach < tap, "the microphone attaches before the tap: \(calls)")
         await studio.settle()
-        _ = folder
     }
 
     /// A microphone attach that does not end holds the tap only until the start deadline, and
@@ -239,12 +232,5 @@ struct MonitorAppTests {
         hal.releaseAttach("mic")
         try await call.value
         await studio.settle()
-        _ = folder
     }
 }
-
-/// The mono `meterTone`. A global is made once.
-private let appTone = meterTone(channels: 1)
-
-/// The tone, made off the main actor, so it does not hold the main-actor tests.
-@concurrent nonisolated func appToneRecords() async -> [InputRecord] { appTone }

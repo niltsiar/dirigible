@@ -64,7 +64,6 @@ extension MonitorAppTests {
         #expect(studio.liveTracks["guest"]?.state == .recording)
         try await studio.stopRecording()
         await studio.settle()
-        _ = folder
     }
 
     @Test(arguments: StartFault.allCases)
@@ -108,7 +107,6 @@ extension MonitorAppTests {
         #expect(studio.liveTracks["guest"]?.state == .monitoring)
         #expect(monitor.finishRecord == nil)
         await studio.settle()
-        _ = folder
     }
 
     /// The take ends while the old monitor app task waits for the microphone; the stop makes a new
@@ -139,7 +137,6 @@ extension MonitorAppTests {
         #expect(liveTaps(hal) == 1)
         #expect(old.finishRecord != nil)
         await studio.settle()
-        _ = folder
     }
 
     /// A disarm while the monitor app task waits for a take start: the start throws, and the
@@ -171,6 +168,5 @@ extension MonitorAppTests {
         #expect(monitor.finishRecord != nil)
         #expect(studio.liveTracks["guest"] == nil)
         await studio.settle()
-        _ = folder
     }
 }

@@ -73,13 +73,7 @@ struct ListenPushTests {
         run.ring.setMix([track], eqs: ["t1": EQSections(voice, sampleRate: 48_000)])
         run.run(Self.blocks)
         let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
-        var errors: [Double] = []
-        for frame in max(240, start)..<frames - first {
-            let left = Double(run.played.left[first + frame]) - Double(stage[0][frame])
-            let right = Double(run.played.right[first + frame]) - Double(stage[1][frame])
-            errors.append(max(abs(left), abs(right)))
-        }
-        let error = errors.max() ?? .infinity
+        let error = run.played.largestError(to: stage, first: first, in: max(240, start)..<frames - first)
         let moved = zip(plain[0], stage[0]).map { abs($0 - $1) }.max() ?? 0
         #expect(moved > 1e-3, "control: the Voice EQ moves the stage samples by \(moved)")
         #expect(error <= 1e-5, "C11 b: the monitor plays \(error) off the stage samples of the Voice EQ")
@@ -121,13 +115,7 @@ struct ListenPushTests {
         }
         let left = zip(sectionsRun(oracles[0], inputs[0]), sectionsRun(oracles[1], inputs[2])).map { $0 + $1 }
         let right = zip(sectionsRun(oracles[0], inputs[1]), sectionsRun(oracles[1], inputs[3])).map { $0 + $1 }
-        var errors: [Double] = []
-        for frame in max(240, start)..<frames - first {
-            let leftError: Double = Double(run.played.left[first + frame]) - left[frame]
-            let rightError: Double = Double(run.played.right[first + frame]) - right[frame]
-            errors.append(max(abs(leftError), abs(rightError)))
-        }
-        let error = errors.max() ?? .infinity
+        let error = run.played.largestError(to: [left, right], first: first, in: max(240, start)..<frames - first)
         #expect(error <= 1e-5, "C11 b: t1 and t2 play \(error) off the sum of their own oracles")
     }
 
@@ -171,13 +159,8 @@ struct ListenPushTests {
                 compressors: ["t1": try Self.compressor(amount)])
             run.run(Self.blocks)
             let (first, start) = try #require(Self.played(signal), "the dry ring plays its input")
-            var largest = 0.0
-            for frame in max(240, start)..<frames - first - offset {
-                let left = Double(run.played.left[first + frame]) - Double(reference[0][frame + offset])
-                let right = Double(run.played.right[first + frame]) - Double(reference[1][frame + offset])
-                largest = max(largest, abs(left), abs(right))
-            }
-            return largest
+            return run.played.largestError(
+                to: reference, first: first, in: max(240, start)..<frames - first - offset, offset: offset)
         }
         let moved = zip(plain[0], stage[0]).map { abs($0 - $1) }.max() ?? 0
         #expect(moved > 1e-3, "control: the compressor moves the stage samples by \(moved)")
@@ -326,12 +309,7 @@ struct ListenPushTests {
                     [ListenTrack(id: "t1", channels: channels, gain: 1, pan: factors)],
                     compressors: ["t1": try Self.compressor(100)])
                 run.run(Self.blocks)
-                var largest = 0.0
-                for frame in max(240, start)..<frames - first {
-                    let left = Double(run.played.left[first + frame]) - Double(stage[0][frame])
-                    let right = Double(run.played.right[first + frame]) - Double(stage[1][frame])
-                    largest = max(largest, abs(left), abs(right))
-                }
+                let largest = run.played.largestError(to: stage, first: first, in: max(240, start)..<frames - first)
                 let name = "\(layout) p \(position)"
                 #expect(largest <= 1e-6, "C6 c: \(name) plays \(largest) off the stage")
                 let finite = run.played.left.allSatisfy(\.isFinite) && run.played.right.allSatisfy(\.isFinite)

@@ -98,7 +98,7 @@ struct SegmentWriterTests {
 
     @Test func aWriterInAFolderThatDoesNotExistThrows() {
         let missing = folder.url.appending(path: "missing")
-        #expect(throws: CaptureError.self) {
+        #expect(throws: CaptureError.writeFailed(file: "take1-1-1.sidecar", status: ENOENT)) {
             try SegmentWriter(
                 folder: missing, name: SegmentName(take: 1, arm: 1, segment: 1), header: header(channels: 1))
         }

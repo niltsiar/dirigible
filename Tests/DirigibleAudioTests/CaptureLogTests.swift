@@ -218,15 +218,7 @@ struct CaptureLogTests {
     @Test func anAppWriterWritesTheRebuildAndSilenceLines() async throws {
         let uid = AppTakeTests.zoomUID
         let hal = TestHAL([])
-        func found(_ processes: [AudioObjectID], output: String) -> AppFound {
-            AppFound(
-                key: AppKey(processes: processes, output: output), output: output,
-                device: InputDevice(
-                    uid: uid, name: AppTakeTests.zoom, nominalRate: 48_000, availableRates: [48_000...48_000],
-                    channelsPerBuffer: [1], latency: 0)!,
-                playing: true)
-        }
-        hal.setApp(AppTakeTests.zoom, found([41], output: "BuiltInSpeakerDevice"))
+        hal.setApp(AppTakeTests.zoom, AppTakeTests.found())
         let device = InputDevice(
             uid: uid, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
             latency: 0)!
@@ -234,18 +226,13 @@ struct CaptureLogTests {
         await until("no first attach") { hal.inputs(uid).count == 1 }
         let input = SyntheticInput(hal, uid)
         var clock = DeviceClock()
-        let zeros = clock.run(seconds: 6).map { record in
-            var record = record
-            record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-            return record
-        }
-        input.play(zeros)
+        input.play(clock.run(seconds: 6, value: 0))
         await input.wait()
         await until("no silence rebuild") { hal.inputs(uid).count == 2 }
-        hal.setApp(AppTakeTests.zoom, found([41, 42], output: "BuiltInSpeakerDevice"))
+        hal.setApp(AppTakeTests.zoom, AppTakeTests.found(processes: [41, 42]))
         writer.post(.devicesChanged, from: nil)
         await until("no process rebuild") { hal.inputs(uid).count == 3 }
-        hal.setApp(AppTakeTests.zoom, found([41, 42], output: "USBHeadset"))
+        hal.setApp(AppTakeTests.zoom, AppTakeTests.found(processes: [41, 42], output: "USBHeadset"))
         writer.post(.devicesChanged, from: nil)
         await until("no output rebuild") { hal.inputs(uid).count == 4 }
         writer.post(.alive(false), from: hal.current(uid))

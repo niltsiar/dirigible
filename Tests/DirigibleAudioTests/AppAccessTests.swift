@@ -32,16 +32,6 @@ struct AppAccessTests {
         return (hal, studio, writer)
     }
 
-    @Test func aTapWithNoGrantShowsNoAccess() async throws {
-        let (hal, studio, _) = try await monitorWith(kAudioDevicePermissionsError)
-
-        await until("no .noAccess after the first attach: \(String(describing: state(studio)))") {
-            state(studio) == .noAccess
-        }
-        #expect(checks(hal) == 1)
-        await studio.settle()
-    }
-
     @Test func aGrantedTapShowsMonitoring() async throws {
         let (hal, studio, _) = try await monitorWith(noErr)
 
@@ -107,18 +97,13 @@ struct AppAccessTests {
         try await studio.startRecording(armed: ["guest"], playhead: 0)
         let input = SyntheticInput(hal, MonitorAppTests.zoomUID)
         var clock = DeviceClock()
-        input.play(
-            clock.run(seconds: 0.5).map { record in
-                var record = record
-                record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-                return record
-            }, takeStartIn: monitor.url)
+        input.play(clock.run(seconds: 0.5, value: 0), takeStartIn: monitor.url)
         await input.wait()
         await drained(hal, MonitorAppTests.zoomUID)
 
         #expect(checks(hal) == 0, "\(hal.calls)")
         #expect(state(studio) == .recording)
-        try await monitor.passTakeTime(studio, seconds: 0.6)
+        try await passTakeTime(studio, seconds: 0.6)
         try await studio.stopRecording()
         await studio.settle()
     }

@@ -13,16 +13,12 @@ struct MixReaderMatchTests {
     static let context = 8_192
     static let rampLength = 768
     static let tilt = ThirdOctave.Gains(decibels: (0..<25).map { -12 + Double($0) })!
-    static let curves: [ThirdOctave.Gains] = [
-        tilt, ThirdOctave.Gains(decibels: (0..<25).map { 12 - Double($0) })!,
-        ThirdOctave.Gains(decibels: (0..<25).map { $0 == 12 ? 12 : 0 })!,
-        ThirdOctave.Gains(decibels: (0..<25).map { $0 == 1 ? -12 : 0 })!,
-    ]
+    static let curves = [tilt] + [mirrorTilt, peakAt1k, notchAt80].map { ThirdOctave.Gains(decibels: $0)! }
 
     /// A match at amount 100 with flat target powers.
-    static func match(_ curve: ThirdOctave.Gains = tilt, bypassed: Bool = false) throws -> VoiceMatch {
+    static func match(_ curve: ThirdOctave.Gains = tilt) throws -> VoiceMatch {
         try VoiceMatch(
-            amount: #require(VoiceMatch.Amount(100)), isBypassed: bypassed, reference: "Host 01", curve: curve.decibels,
+            amount: #require(VoiceMatch.Amount(100)), isBypassed: false, reference: "Host 01", curve: curve.decibels,
             targetPowers: [Double](repeating: 1, count: 25))
     }
 
@@ -64,12 +60,10 @@ struct MixReaderMatchTests {
         }
     }
 
-    /// A package with one stereo noise file of `frames` and track t1 with clip A on it.
-    static func package(clip range: Range<Int>, frames: Int = 120_000, curve: ThirdOctave.Gains = tilt) throws
-        -> MixPackage
-    {
+    /// A package with one stereo noise file of 120,000 frames and track t1 with clip A on it.
+    static func package(clip range: Range<Int>, curve: ThirdOctave.Gains = tilt) throws -> MixPackage {
         let package = try MixPackage()
-        try package.addFile("n", channels: [noise(frames, seed: 1), noise(frames, seed: 2)])
+        try package.addFile("n", channels: [noise(120_000, seed: 1), noise(120_000, seed: 2)])
         try package.addTrack(
             "t1", layout: .stereo, clip: "A", file: "n", start: Frames(range.lowerBound), offset: 0,
             length: Frames(range.count))

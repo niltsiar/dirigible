@@ -22,13 +22,7 @@ struct StopPathTests {
     /// Track `t1` (mono, `mic` channel 1) and track `t2` (stereo, `box` channels 1 and 2).
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .stereo)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.setRoute(Route.device(uid: "box", channels: .stereo(1, 2)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(in: folder, guest: (layout: .stereo, route: .device(uid: "box", channels: .stereo(1, 2))))
     }
 
     /// Starts take 1 on `t1` and `t2` and sends 3.0 s of records from each device through its

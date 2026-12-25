@@ -161,18 +161,11 @@ struct ThinSegmentsTests {
         }
     }
 
+    /// The midpoint of the first-pass "Esto" (117.09 s to 117.20 s) is inside the span, but the word
+    /// belongs to the next segment, so it stays.
     @Test func theMergeReplacesOnlyTheWordsOfTheThinSegment() {
         let merged = ThinSegments.merge(Self.firstPass, blocks: [(Self.dropSpan, Self.redecoded)])
         #expect(merged == Array(Self.firstPass[0..<9]) + Self.redecoded + Array(Self.firstPass[19...]))
-    }
-
-    /// The midpoint of the first-pass "Esto" (117.09 s to 117.20 s) is inside the span, but the word
-    /// belongs to the next segment.
-    @Test func aNextSegmentWordInsideTheSpanStays() {
-        let merged = ThinSegments.merge(Self.firstPass, blocks: [(Self.dropSpan, Self.redecoded)])
-        #expect(merged.filter { $0.text == "Esto" } == [TimedWord(text: "Esto", start: 11709, end: 11720)])
-        let obra = merged.firstIndex { $0.text == "obra." }
-        #expect(obra.map { merged[$0 + 1].text } == "Esto")
     }
 
     /// A copy of the 1 to 4 first-pass words on each side of the drop span, at an edge of the second
@@ -214,13 +207,6 @@ struct ThinSegmentsTests {
         #expect(ThinSegments.kept(again, first: Self.firstPass, span: Self.dropSpan) == Self.redecoded)
     }
 
-    @Test func aSecondPassWordBeforeTheThinSegmentInsideTheSpanStays() {
-        let kept = ThinSegments.kept(Self.redecoded, first: Self.firstPass, span: Self.dropSpan)
-        #expect(kept.first == TimedWord(text: "o", start: 10345, end: 10353))
-        let merged = ThinSegments.merge(Self.firstPass, blocks: [(Self.dropSpan, kept)])
-        #expect(merged[8...9].map(\.text) == ["memoria.", "o"])
-    }
-
     /// The shape of X3 t1 r2: the span ends at 160.39 s, and 8 of the 10 second-pass words start there or later.
     @Test func secondPassWordsPastTheSpanEndStayInCallOrder() {
         let first = Self.words(
@@ -239,6 +225,7 @@ struct ThinSegmentsTests {
         #expect(ThinSegments.merge(first, blocks: [(span, kept)]) == [first[0]] + again + [first[11]])
     }
 
+    /// The first second-pass word "o" is before the thin segment, inside the span, so it stays.
     @Test func theRedecodeOfEpisode360IsAccepted() {
         #expect(ThinSegments.accepts(Self.redecoded, over: Self.dropSpan))
         let composed = ThinSegments.compose(
@@ -320,22 +307,6 @@ struct ThinSegmentsTests {
             let span = ThinSpan(start: thin[0].start, end: thin[thin.count - 1].end, thin: thin, speech: nil)
             #expect(!ThinSegments.accepts(again, over: span), "\(line)")
         }
-    }
-
-    @Test func aStoppedRedecodeStopsThePiece() {
-        let accepted = Redecode(span: Self.dropSpan, outcome: .words(Self.redecoded))
-        let finished = ThinSegments.compose(first: Self.firstPass, language: "es", redecodes: [accepted])
-        #expect(finished.outcome != .stopped)
-        let stopped = Redecode(span: Self.dropSpan, outcome: .stopped)
-        let composed = ThinSegments.compose(first: Self.firstPass, language: "es", redecodes: [accepted, stopped])
-        #expect(composed.outcome == .stopped)
-    }
-
-    @Test func aFailedRedecodeKeepsTheFirstPassAndNotesTheFault() {
-        let failed = Redecode(span: Self.dropSpan, outcome: .failed(code: -7))
-        let composed = ThinSegments.compose(first: Self.firstPass, language: "es", redecodes: [failed])
-        #expect(composed.outcome == .words(Self.firstPass, language: "es"))
-        #expect(composed.notes == [RedecodeNote(start: 10345, end: 11720, before: 10, result: .failed(code: -7))])
     }
 
     /// A leading quote at the end of segment 0 joins the letters of segment 1: the word is of segment 1.

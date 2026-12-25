@@ -47,13 +47,7 @@ extension ListenPushTests {
                 [ListenTrack(id: "t1", channels: .stereo(1, 2), gain: 1)], eqs: eqs, compressors: compressors,
                 deesses: ["t1": try Self.deess(2_000, decibels)])
             run.run(Self.blocks)
-            var largest = 0.0
-            for frame in max(240, start)..<frames - first {
-                let left = Double(run.played.left[first + frame]) - Double(reference[0][frame])
-                let right = Double(run.played.right[first + frame]) - Double(reference[1][frame])
-                largest = max(largest, abs(left), abs(right))
-            }
-            return largest
+            return run.played.largestError(to: reference, first: first, in: max(240, start)..<frames - first)
         }
         let moved = zip(plain[0], stage[0]).map { abs($0 - $1) }.max() ?? 0
         #expect(moved > 1e-3, "control: the de-ess moves the stage samples by \(moved)")

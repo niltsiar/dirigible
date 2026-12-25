@@ -67,7 +67,7 @@ struct ImportReuseTests {
         let first = try importAudio(
             source, to: ImportTarget(track: "t1", start: 0), of: package.session, in: package.url, level: false)
         let wav = bytes(package.clip("Same.wav"))
-        let box = OSAllocatedUnfairLock(initialState: (values: [Double](), flipped: ContinuousClock.Instant?.none))
+        let box = OSAllocatedUnfairLock(initialState: (values: [Double](), flipped: false))
 
         #expect(throws: ImportError.cancelled) {
             try importAudio(
@@ -75,12 +75,11 @@ struct ImportReuseTests {
                 progress: { value in
                     box.withLock { state in
                         state.values.append(value)
-                        if value > 0.9, state.flipped == nil { state.flipped = .now }
+                        if value > 0.9 { state.flipped = true }
                     }
-                }, isCancelled: { box.withLock { $0.flipped != nil } })
+                }, isCancelled: { box.withLock { $0.flipped } })
         }
-        let (values, flipped) = box.withLock { ($0.values, $0.flipped) }
-        if let flipped { print("the cancel of the compare ended \(flipped.duration(to: .now)) after the flag") }
+        let values = box.withLock { $0.values }
         let compared = values.filter { $0 > 0.9 }
         #expect(compared.count == 1 && compared[0] < 1, "the compare ends at the block after the flag: \(values)")
         #expect(package.clipsNames == ["Same.wav"], "a cancelled compare left \(package.clipsNames)")

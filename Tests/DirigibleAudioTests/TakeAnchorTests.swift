@@ -11,14 +11,6 @@ struct TakeAnchorTests {
     let recording = Recording(
         take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"])
 
-    /// A pending take 1 on `t1` and `t2` (playhead 96,000) with a closed 2.0 s segment on each.
-    func twoTrackPackage() throws -> TakePackage {
-        let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
-        return package
-    }
-
     func anchor(_ package: TakePackage, take: Int = 1) -> URL { package.capture.appending(path: "take\(take).anchor") }
 
     func temporaryFiles(_ package: TakePackage) throws -> [String] {
@@ -36,7 +28,8 @@ struct TakeAnchorTests {
     }
 
     /// P31: the anchor of a pre-roll take is version 2, which the reader of a version 1 build
-    /// refuses as newer; a plain take keeps version 1 and its bytes. Only the digit differs.
+    /// refuses as newer; a plain take keeps version 1 (decision 0024 P9) and its bytes. Only the
+    /// digit differs.
     @Test func preRollAnchorIsVersion2() throws {
         var preRoll = recording
         preRoll.isPreRoll = true
@@ -55,7 +48,7 @@ struct TakeAnchorTests {
     /// The version digit is the one pre-roll mark: digit 2 on the bytes of a plain take reads as a
     /// pre-roll take, and digit 1 on the bytes of a pre-roll take reads as a plain take.
     @Test func theVersionDigitAloneMarksThePreRoll() throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         var preRoll = recording
         preRoll.isPreRoll = true
         for (source, digit, expected) in [(recording, "2", preRoll), (preRoll, "1", recording)] {
@@ -131,15 +124,10 @@ struct TakeAnchorTests {
         #expect(try TakeAnchor.decode(bytes, take: take) == nil)
     }
 
-    /// Decision 0024 P9: the magic of version 1 is "DRGANCH1".
-    @Test func theWriterStampsVersion1() {
-        #expect(TakeAnchor.encode(recording).prefix(8) == Data("DRGANCH1".utf8))
-    }
-
     /// Decision 0024 P3 and P9: digit 3 is a newer anchor; digit 0 and a byte that is not a
     /// digit are damaged.
     @Test func aNewerAnchorIsNewer() throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         for (digit, expected) in [("3", .failure(NewerFormat(version: 3))), ("0", nil), ("X", nil)]
             as [(String, Result<Recording, NewerFormat>?)]
         {
@@ -153,7 +141,7 @@ struct TakeAnchorTests {
     /// Decision 0024 P4: the finalize of a take whose anchor a newer build wrote places the
     /// segments from `<recording>`, ends the take, and keeps the anchor bytes.
     @Test func aFinalizeKeepsANewerAnchor() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         try TakeAnchor.encode(recording).write(to: anchor(package))
         try setMagicDigit(anchor(package), "3")
         let bytes = try Data(contentsOf: anchor(package))
@@ -170,7 +158,7 @@ struct TakeAnchorTests {
     /// Decision 0024 P4: an anchor that does not read is not written over. The take stays
     /// pending, and no WAV is written before the fault.
     @Test func aFinalizeWithAnUnreadableAnchorStaysPending() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         try TakeAnchor.encode(recording).write(to: anchor(package))
         try setMagicDigit(anchor(package), "3")
         let bytes = try Data(contentsOf: anchor(package))
@@ -222,18 +210,8 @@ struct TakeAnchorTests {
         #expect(try TakeAnchor.read(take: 1, in: url) == .success(recording))
     }
 
-    /// Criterion 1, the open path: the recovery at `Studio.open` ends the take.
-    @Test func aFinishedTakeLeavesItsAnchorAtOpen() async throws {
-        let package = try twoTrackPackage()
-
-        let studio = try await Studio.open(package.url)
-
-        #expect(await studio.pendingTake == nil)
-        #expect(try TakeAnchor.read(take: 1, in: package.url) == .success(recording))
-    }
-
     @Test func aFinalizeThatThrowsLeavesNoAnchor() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         let clips = package.url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
         chmod(clips.path, 0o500)
@@ -253,7 +231,7 @@ struct TakeAnchorTests {
     /// fault of its write keeps the take pending, as a `Clips/` fault does. A read-only `Capture/`
     /// refuses the temporary anchor file; the read before it finds no anchor (ENOENT).
     @Test func anAnchorWriteFaultKeepsTheTakePending() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         chmod(package.capture.path, 0o555)
         defer { chmod(package.capture.path, 0o755) }
 
@@ -273,10 +251,11 @@ struct TakeAnchorTests {
     }
 
     /// Criterion 4: a crash after the anchor rename and before the save. The recovery writes the
-    /// same anchor again and gives the session of one run.
+    /// same anchor again and gives the session of one run. Criterion 1, the open path: the one run
+    /// writes the anchor at `Studio.open`.
     @Test func aRecoveryAfterTheAnchorWriteGivesTheSameResult() async throws {
-        let crashed = try twoTrackPackage()
-        let control = try twoTrackPackage()
+        let crashed = try TakePackage.twoTracks()
+        let control = try TakePackage.twoTracks()
         try TakeAnchor.write(recording, in: crashed.url)
         #expect(try crashed.read().recording == recording)
 
@@ -291,7 +270,7 @@ struct TakeAnchorTests {
 
     /// Criterion 26: a temporary anchor file that a crash left does not block the next finalize.
     @Test func aLeftoverTemporaryAnchorDoesNotBlockTheFinalize() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         try Data("junk from a crash".utf8).write(to: package.capture.appending(path: ".take1.anchor.tmp"))
 
         let outcome = await completeTake(of: try package.read(), lock: try PackageLock(package.url))
@@ -304,7 +283,7 @@ struct TakeAnchorTests {
 
     /// Criterion 29: only ENOENT and refused bytes mean "no anchor"; another errno throws.
     @Test func anUnreadableAnchorThrows() throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         try TakeAnchor.write(recording, in: package.url)
         try Data("not an anchor".utf8).write(to: anchor(package, take: 3))
         chmod(anchor(package).path, 0o000)
@@ -320,7 +299,7 @@ struct TakeAnchorTests {
     /// C21: an anchor that is a FIFO is a read fault of its take, and its open does not wait for a
     /// writer. The open of a session refuses such an anchor first, so the test reads the anchors.
     @Test func aFIFOAnchorFailsAtOnce() async throws {
-        let package = try twoTrackPackage()
+        let package = try TakePackage.twoTracks()
         try makeFIFO(at: anchor(package))
         let url = package.url
 

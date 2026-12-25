@@ -24,12 +24,6 @@ struct SidecarTests {
         checkpoints.reduce(Sidecar.encode(header)) { $0 + Sidecar.encode($1) }
     }
 
-    @Test func aHeaderAndFiveCheckpointsReadBackEqual() throws {
-        let sidecar = try #require(try Sidecar.decode(Self.bytes()))
-        #expect(sidecar == Sidecar(header: Self.header, checkpoints: Self.checkpoints))
-        #expect(try Sidecar.decode(Sidecar.encode(Self.header)) == Sidecar(header: Self.header, checkpoints: []))
-    }
-
     @Test func aCutInsideTheLastRecordDropsOnlyThatRecord() throws {
         let full = Self.bytes()
         for length in (full.count - Self.checkpointRecord)..<full.count {

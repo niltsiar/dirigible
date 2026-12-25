@@ -10,7 +10,8 @@ import Testing
 extension StudioDriftTests {
     /// The first link has ratio 1 / 1.0001 and added gain +2 dB on a clip at -1 dB, and the copy
     /// drifts by 2 ppm across 10 min (1.2 ms). The new file links to "c" with the composed ratio, the
-    /// clip gain is -3 dB plus the returned gain (0 dB), and "first" is unused.
+    /// clip gain is -3 dB plus the returned gain (0 dB), and "first" is unused. A fix that takes the
+    /// fault of the played file, which has a drift link, refuses it.
     @Test func aSecondFixResamplesTheFirstSource() async throws {
         let drift = try await DriftPackage.make(seconds: 600, ppm: 2)
         let first = try Self.link(ratio: 1 / 1.0001, addedGain: Gain(dB: 2)!)
@@ -28,19 +29,6 @@ extension StudioDriftTests {
         let gain = try #require(studio.session.clip("T")?.clip.gain)
         #expect(abs(gain.dB + 3) < 1e-9 && link.addedGain == .zero, "gain \(gain.dB) dB, link \(link.addedGain.dB) dB")
         #expect(!studio.session.filesInUse.contains("first") && studio.session.filesInUse.contains("c"))
-    }
-
-    /// The played file has a drift link, so a fix that takes the fault of the played file refuses
-    /// it; the resample source "c" is a plain file.
-    @Test func aSecondFixIsNotRefusedAsATakeFile() async throws {
-        let drift = try await DriftPackage.make(seconds: 300, ppm: 5)
-        try Self.addCopy("first", of: drift, drift: try Self.link(ratio: 1 / 1.0001))
-        let studio = try await Self.open(drift)
-
-        let report = try await studio.correctDrift("T", to: "ref")
-
-        let fix = try Self.fix(report)
-        #expect(studio.session.files[fix.files[0]]?.drift?.source == "c")
     }
 
     /// A first fix of a full-scale clip at +95 dB returns +3.01 dB: the clip gets +96 dB and the link

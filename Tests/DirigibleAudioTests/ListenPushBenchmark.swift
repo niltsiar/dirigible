@@ -39,6 +39,35 @@ enum MallocCount {
     static var hook: UnsafeMutablePointer<MallocLogger?>? {
         dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger")?.assumingMemoryBound(to: MallocLogger?.self)
     }
+
+    /// The allocations of `body` on this thread. Each value of the hook is set before the hook, so
+    /// the hook starts no lazy global.
+    static func count(_ body: () -> Void) throws -> Int {
+        let hook = try #require(Self.hook, "libmalloc has no malloc_logger")
+        let before = hook.pointee
+        let state = Self.state
+        state.pointee = MallocState(thread: pthread_self(), count: 0)
+        _ = Self.allocate
+        hook.pointee = Self.logger
+        allocateOnce()
+        let control = state.pointee.count
+        allocateOnFreshThread()
+        state.pointee.count = 0
+        body()
+        hook.pointee = before
+        let mallocs = state.pointee.count
+        #expect(control > 0, "the malloc count sees an allocation")
+        return mallocs
+    }
+}
+
+/// Criterion C2 e of the detector benches: a run allocates nothing. A debug build only prints.
+func expectNoAllocation(_ mallocs: Int, _ name: String) {
+    #if DEBUG
+        if mallocs > 0 { print("bench report: C2 e: \(name): \(mallocs) allocations in a debug build") }
+    #else
+        #expect(mallocs == 0, "C2 e: \(name): \(mallocs) allocations")
+    #endif
 }
 
 /// An allocation that the optimizer cannot remove.
@@ -191,31 +220,14 @@ struct ListenPushBenchmark {
         }
     }
 
-    /// C8 a of run live-deess (decision 0086 D6): each track of the C7 a case also plays a de-ess at
-    /// 2,000 Hz and 40 dB, and the push writes both meter words of each entry. The sines from 3 kHz
-    /// up are over the corner at each grid frame, so each grid frame takes a log and an exp. The
-    /// second case pushes digital silence after the loud sines: the flush takes the split state to
-    /// 0, so no push does subnormal math.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func eightDeEssedStereoTracksFitTheBudget() throws {
-        let (match, voice, warmer) = try Self.fourSlots()
-        let compressor = try ListenPushTests.compressor(100)
-        let deess = try ListenPushTests.deess(2_000, 40)
-        let zeros = DeviceSignal(channels: Array(repeating: [Float](repeating: 0, count: 512), count: 16), layout: [16])
-        let name = "8 matched stereo tracks with 4 EQ slots, a de-ess, and a compressor"
-        try Self.measure("C8 a", "\(name), steady signal", Self.sines) {
-            Self.matched($0 % 32 == 0 ? 0.25 : 0.5, match, $0 % 32 == 0 ? voice : warmer, compressor, deess)
-        }
-        try Self.measure("C8 a", "\(name), zeros after a loud signal", zeros, prime: Self.sines) { _ in
-            Self.matched(0.5, match, voice, compressor, deess)
-        }
-    }
-
-    /// C8 a of run track-gate (decision 0088): the C8 a case of run live-deess with no noise gate and
-    /// with a noise gate at -20 dBFS and 20 dB on each track, timed in turn in one run for each input,
-    /// with the writes of the three meter words of each entry. The `zone` input runs the log path of
-    /// the noise gate. The test fails each case over the budget, also in a loaded run; the lead
-    /// counts a run whose case with no noise gate is over the budget as void (C8 a rule of the run).
+    /// C8 a of runs live-deess (decision 0086 D6) and track-gate (decision 0088): each track of the
+    /// C7 a case also plays a de-ess at 2,000 Hz and 40 dB, with no noise gate and with a noise gate
+    /// at -20 dBFS and 20 dB, timed in turn in one run for each input, with the writes of the three
+    /// meter words of each entry. The sines from 3 kHz up are over the corner of the de-ess at each
+    /// grid frame, so each grid frame takes a log and an exp. The zeros after the loud sines: the
+    /// flush takes the split state to 0, so no push does subnormal math. The `zone` input runs the
+    /// log path of the noise gate. The test fails each case over the budget, also in a loaded run; the
+    /// lead counts a run whose case with no noise gate is over the budget as void.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func eightGatedStereoTracksFitTheBudget() throws {
         let (match, voice, warmer) = try Self.fourSlots()
@@ -355,13 +367,11 @@ struct ListenPushBenchmark {
         let sorted = times.sorted()
         let (p50, p99) = (sorted[Self.blocks / 2], sorted[Self.blocks * 99 / 100])
         let mean = sorted.reduce(.zero, +) / Self.blocks
-        let seconds = { (time: Duration) in
-            Double(time.components.seconds) + Double(time.components.attoseconds) * 1e-18
-        }
         print(
-            "bench report: push of 512 frames with \(name): mean \(seconds(mean)) seconds, "
-                + "p99 \(seconds(p99)) seconds, max \(seconds(sorted[Self.blocks - 1])) seconds")
-        print("ListenPushBenchmark: \(name): p50 \(seconds(p50) * 1e6) us, mallocs \(mallocs), CPU \(Self.cpu)")
+            "bench report: push of 512 frames with \(name): mean \(mean / .seconds(1)) seconds, "
+                + "p99 \(p99 / .seconds(1)) seconds, max \(sorted[Self.blocks - 1] / .seconds(1)) seconds")
+        print(
+            "ListenPushBenchmark: \(name): p50 \(p50 / .microseconds(1)) us, mallocs \(mallocs), CPU \(Self.cpu)")
         #expect(control > 0, "the malloc count sees an allocation")
         #if DEBUG
             if mallocs > 0 { print("bench report: \(criterion): \(name): \(mallocs) allocations in a debug build") }

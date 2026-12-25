@@ -19,13 +19,9 @@ struct LevelTests {
     /// Track `t1` on channel 1 and track `t2` on channel 2 of `duo`.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .mono)
-        try session.setRoute(Route.device(uid: "duo", channels: .mono(1)), track: "t1")
-        try session.setRoute(Route.device(uid: "duo", channels: .mono(2)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(
+            in: folder, host: .device(uid: "duo", channels: .mono(1)),
+            guest: (layout: .mono, route: .device(uid: "duo", channels: .mono(2))))
     }
 
     func studio(_ hal: TestHAL, ringSeconds: Double = 10) async throws -> Studio {
@@ -83,7 +79,10 @@ struct LevelTests {
                 (studio.liveTracks["t1"]?.droppedFrames ?? 0) > 0
             }
         } else {
-            try await Task.sleep(for: .seconds(1))
+            // The report of the last written frames also brings the counter.
+            await until("no report of the 3 s of t1") {
+                (studio.livePeaks(of: "t1")?.covered.last?.upperBound ?? 0) >= 144_000
+            }
             #expect(studio.liveTracks["t1"]?.droppedFrames == 0)
         }
         try await studio.stopRecording()

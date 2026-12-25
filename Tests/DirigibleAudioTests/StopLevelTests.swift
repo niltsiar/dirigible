@@ -42,13 +42,6 @@ struct StopLevelTests {
         try await studio.stopRecording()
     }
 
-    static func expectGain(
-        _ session: Session, _ clip: ClipID, _ expected: Double, tolerance: Double = 0.1, _ label: String,
-        sourceLocation: SourceLocation = #_sourceLocation
-    ) {
-        AutoLevelTests.expectGain(session, clip, expected, tolerance: tolerance, label, sourceLocation: sourceLocation)
-    }
-
     // MARK: Criterion 6 and 10
 
     @Test @MainActor func aStopLevelsOnlyTheTakeClips() async throws {
@@ -58,11 +51,11 @@ struct StopLevelTests {
         let ids = studio.session.track("t1")?.clips.map(\.id)
         #expect(ids == ["c1", "take1-1-1", "c1@96000"], "t1 clips: \(String(describing: ids))")
         #expect(studio.session.clip("take1-1-1")?.clip.range == 48_000..<96_000)
-        Self.expectGain(studio.session, "take1-1-1", 14, "take clip in memory")
-        Self.expectGain(try Session(contentsOf: url), "take1-1-1", 14, "take clip in session.xml")
-        Self.expectGain(studio.session, "c1", 0, tolerance: 0, "old clip c1")
-        Self.expectGain(studio.session, "c1@96000", 0, tolerance: 0, "old clip c1@96000")
-        Self.expectGain(studio.session, "c2", 0, tolerance: 0, "old clip c2")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 14, "take clip in memory")
+        AutoLevelTests.expectGain(try Session(contentsOf: url), "take1-1-1", 14, "take clip in session.xml")
+        AutoLevelTests.expectGain(studio.session, "c1", 0, tolerance: 0, "old clip c1")
+        AutoLevelTests.expectGain(studio.session, "c1@96000", 0, tolerance: 0, "old clip c1@96000")
+        AutoLevelTests.expectGain(studio.session, "c2", 0, tolerance: 0, "old clip c2")
         #expect(await waitForPeaks(studio, "take1-1-1") != nil, "no peak pass for the take file")
     }
 
@@ -72,7 +65,7 @@ struct StopLevelTests {
         #expect(studio.canUndo)
 
         try studio.undo()
-        Self.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "first undo")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "first undo")
 
         try studio.undo()
         #expect(studio.session.clip("take1-1-1") == nil, "second undo: the take clip stays")
@@ -83,7 +76,7 @@ struct StopLevelTests {
     @Test @MainActor func aSilentTakeIsOneEntry() async throws {
         let studio = try await studio()
         try await recordOver(studio, dBFS: -.infinity)
-        Self.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "silent take")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "silent take")
 
         try studio.undo()
         #expect(studio.session.clip("take1-1-1") == nil, "silent take: one undo keeps the take")
@@ -127,8 +120,8 @@ struct StopLevelTests {
             try session.write(under: lock)
         }
         #expect(writes.count == 2, "write order: \(writes.count) writes")
-        Self.expectGain(writes.first ?? outcome.session, "take1-1-1", 0, tolerance: 0, "write order first")
-        Self.expectGain(writes.last ?? outcome.session, "take1-1-1", 14, "write order second")
+        AutoLevelTests.expectGain(writes.first ?? outcome.session, "take1-1-1", 0, tolerance: 0, "write order first")
+        AutoLevelTests.expectGain(writes.last ?? outcome.session, "take1-1-1", 14, "write order second")
         #expect(outcome.beforeLevel == writes.first, "write order: beforeLevel is not the first write")
     }
 
@@ -143,7 +136,7 @@ struct StopLevelTests {
             try session.write(under: lock)
         }
         #expect(outcome.error == nil, "failed level write: error \(String(describing: outcome.error))")
-        Self.expectGain(outcome.session, "take1-1-1", 0, tolerance: 0, "failed level write in memory")
+        AutoLevelTests.expectGain(outcome.session, "take1-1-1", 0, tolerance: 0, "failed level write in memory")
         #expect(try package.read() == outcome.session, "failed level write: session.xml is not the first write")
     }
 
@@ -153,7 +146,7 @@ struct StopLevelTests {
         let package = try Self.pendingTake([(1, -30)])
         let studio = try await Studio.open(package.url)
         #expect(studio.pendingTake == nil && studio.takeError == nil)
-        Self.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "recovery")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "recovery")
     }
 
     @Test @MainActor func retryDoesNotLevel() async throws {
@@ -162,7 +155,7 @@ struct StopLevelTests {
         let studio = try await Studio.open(package.url)
         #expect(studio.pendingTake != nil)
         try await studio.retryFinalize()
-        Self.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "retry")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "retry")
     }
 
     @Test @MainActor func placementDoesNotLevel() async throws {
@@ -175,7 +168,7 @@ struct StopLevelTests {
         studio.environment = .test(TestHAL([]))
 
         _ = try await studio.place(try #require(SegmentName(stem: "take1-1-1")))
-        Self.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "placement")
+        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "placement")
     }
 
     // MARK: Criterion 11: Studio.level
@@ -197,8 +190,8 @@ struct StopLevelTests {
         _ = try await leveling.value
 
         #expect(studio.transport == .idle, "after the level: \(studio.transport)")
-        Self.expectGain(studio.session, "c1", 8, "Cmd-L c1")
-        Self.expectGain(studio.session, "c2", 14, "Cmd-L c2")
+        AutoLevelTests.expectGain(studio.session, "c1", 8, "Cmd-L c1")
+        AutoLevelTests.expectGain(studio.session, "c2", 14, "Cmd-L c2")
         #expect(try Session(contentsOf: url) == studio.session, "Cmd-L: session.xml has no level after the return")
         let after = await studio.renderOffline(frames: 4_800)
         #expect(after.joined().allSatisfy { $0 == 0 }, "Cmd-L: the Player still renders")
@@ -208,8 +201,8 @@ struct StopLevelTests {
             "Cmd-L playhead \(studio.playhead), stop \(String(describing: stop))")
 
         try studio.undo()
-        Self.expectGain(studio.session, "c1", 0, tolerance: 0, "Cmd-L undo c1")
-        Self.expectGain(studio.session, "c2", 0, tolerance: 0, "Cmd-L undo c2")
+        AutoLevelTests.expectGain(studio.session, "c1", 0, tolerance: 0, "Cmd-L undo c1")
+        AutoLevelTests.expectGain(studio.session, "c2", 0, tolerance: 0, "Cmd-L undo c2")
         #expect(!studio.canUndo, "Cmd-L: more than one entry")
     }
 
@@ -251,7 +244,7 @@ struct StopLevelTests {
         let studio = try await studio()
         let first = try await studio.level(["c1", "c2"], .eachClip).report
         #expect(first == LevelReport(changed: 2, atLimit: 0, unmeasured: 0), "first level: \(first)")
-        Self.expectGain(studio.session, "c1", 8, "first level c1")
+        AutoLevelTests.expectGain(studio.session, "c1", 8, "first level c1")
         let leveled = studio.session
         let saves = OSAllocatedUnfairLock(initialState: 0)
         let save = studio.environment.saveSession
@@ -273,7 +266,7 @@ struct StopLevelTests {
         #expect(written, "second level: session.xml is not the first level")
 
         try studio.undo()
-        Self.expectGain(studio.session, "c1", 0, tolerance: 0, "undo after the second level c1")
+        AutoLevelTests.expectGain(studio.session, "c1", 0, tolerance: 0, "undo after the second level c1")
         #expect(!studio.canUndo, "second level: a new undo entry")
     }
 
@@ -298,7 +291,7 @@ struct StopLevelTests {
         _ = try? await studio.level(["c1"], .eachClip)
 
         #expect(studio.transport == .idle, "level fault: \(studio.transport)")
-        Self.expectGain(studio.session, "c1", 0, tolerance: 0, "level fault")
+        AutoLevelTests.expectGain(studio.session, "c1", 0, tolerance: 0, "level fault")
         do {
             try await studio.startRecording(armed: ["t1"])
             try await studio.stopRecording()

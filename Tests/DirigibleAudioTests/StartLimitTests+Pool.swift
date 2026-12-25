@@ -91,22 +91,7 @@ extension StartLimitTests {
         await mics.wait()
 
         #expect(ranBeforeRelease.withLock { $0 } == false, "the pool was not full")
-        if late {
-            #expect(error == .writerDidNotStop("USB Mic"), "\(String(describing: error))")
-            #expect(unfinished == ["mic"], "late writers: \(unfinished)")
-            studio.environment.stopLimit = busy
-            try await studio.retryFinalize()
-        } else {
-            #expect(error == nil, "\(String(describing: error))")
-            #expect(studio.lastTake?.gaps["t2"] == .deviceLost)
-            #expect(clipFrames(studio, "t1").reduce(0, +) > 0, "no frames of t1")
-            #expect(unfinished.isEmpty, "late writers: \(unfinished)")
-            let finished = micFinishedLines(log, in: logs)
-            let limit = Double(stopLimit / .milliseconds(1))
-            #expect(
-                finished.count == 1 && finished.allSatisfy { (Double($0["ms"] ?? "") ?? .infinity) <= limit },
-                "\(finished)")
-        }
+        try await expectStop(studio, micLate: late, error, unfinished, log, in: logs, stopLimit: stopLimit)
         await studio.settle()
     }
 

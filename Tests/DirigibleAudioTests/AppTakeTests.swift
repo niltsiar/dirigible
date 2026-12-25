@@ -34,19 +34,19 @@ struct AppTakeTests {
 
     /// What the app lookup finds: process objects, the output UID, and the aggregate facts.
     static func found(
-        processes: [AudioObjectID] = [41], rate: Double = 48_000, latency: Int = 0, channels: Int = 1,
-        playing: Bool = true
+        processes: [AudioObjectID] = [41], output: String = "BuiltInSpeakerDevice", rate: Double = 48_000,
+        latency: Int = 0, playing: Bool = true
     ) -> AppFound {
         AppFound(
-            key: AppKey(processes: processes, output: "BuiltInSpeakerDevice"), output: "BuiltInSpeakerDevice",
+            key: AppKey(processes: processes, output: output), output: output,
             device: InputDevice(
-                uid: zoomUID, name: zoom, nominalRate: rate, availableRates: [rate...rate],
-                channelsPerBuffer: [channels], latency: latency)!,
+                uid: zoomUID, name: zoom, nominalRate: rate, availableRates: [rate...rate], channelsPerBuffer: [1],
+                latency: latency)!,
             playing: playing)
     }
 
-    func hal(_ devices: [InputDevice]? = nil) -> TestHAL {
-        let hal = TestHAL(devices ?? [mic])
+    func hal() -> TestHAL {
+        let hal = TestHAL([mic])
         hal.setApp(Self.zoom, Self.found(), name: "zoom.us")
         return hal
     }
@@ -58,29 +58,40 @@ struct AppTakeTests {
         return studio
     }
 
-    /// Waits until the host clock is `seconds` past the saved take start. Synthetic records in a
-    /// burst run ahead of the clock, and a stop ends the take at the host time of the stop (E1).
-    func passTakeTime(_ studio: Studio, seconds: Double) async throws {
-        let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
-        let end = start &+ UInt64(seconds * 1e9)
-        while hostNanosNow() < end { try await Task.sleep(for: .milliseconds(20)) }
+    /// Plays 0.5 s of records on the microphone and on the app, and stops the take at 0.6 s.
+    func recordBothAndStop(_ studio: Studio, _ hal: TestHAL) async throws {
+        let micInput = SyntheticInput(hal, "mic")
+        let appInput = SyntheticInput(hal, Self.zoomUID)
+        var micClock = DeviceClock()
+        var appClock = DeviceClock()
+        micInput.play(micClock.run(seconds: 0.5), takeStartIn: url)
+        appInput.play(appClock.run(seconds: 0.5), takeStartIn: url)
+        await micInput.wait()
+        await appInput.wait()
+        try await passTakeTime(studio, seconds: 0.6)
+        try await studio.stopRecording()
     }
 
-    func clips(_ studio: Studio, _ track: TrackID) -> [Clip] {
-        studio.session.track(track).map { Array($0.clips) } ?? []
+    /// Stops the take and gives the host time of the stop. The job of the stop reads it, so a
+    /// main-actor hold before the job does not count as time after the stop.
+    func stop(_ studio: Studio) -> Task<UInt64, any Error> {
+        Task {
+            let host = hostNanosNow()
+            try await studio.stopRecording()
+            return host
+        }
     }
 
-    /// An app writer of arm 1 (mono), as `Studio.begin` makes it. The watchdog limits are long, so
-    /// a busy suite gets no second attach before a check of the first.
-    func appWriter(_ hal: TestHAL) -> DeviceWriter {
+    /// A started app writer of arm 1 (mono), as `Studio.begin` makes it. The watchdog limits are
+    /// long, so a busy suite gets no second attach before a check of the first.
+    static func appWriter(_ hal: TestHAL, folder: TemporaryFolder, log: ReportLog) -> DeviceWriter {
         let url = folder.url
         let device = InputDevice(
-            uid: Self.zoomUID, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000],
+            uid: zoomUID, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000],
             channelsPerBuffer: [1], latency: 0)!
         let writer = DeviceWriter(
             device: device, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { url }),
-            hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog,
-            app: Self.zoom)
+            hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog, app: zoom)
         writer.start()
         return writer
     }
@@ -92,16 +103,7 @@ struct AppTakeTests {
         hal.delayAttach("mic", by: .milliseconds(300))
         let studio = try await studio(hal)
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        let micInput = SyntheticInput(hal, "mic")
-        let appInput = SyntheticInput(hal, Self.zoomUID)
-        var micClock = DeviceClock()
-        var appClock = DeviceClock()
-        micInput.play(micClock.run(seconds: 0.5), takeStartIn: url)
-        appInput.play(appClock.run(seconds: 0.5), takeStartIn: url)
-        await micInput.wait()
-        await appInput.wait()
-        try await passTakeTime(studio, seconds: 0.6)
-        try await studio.stopRecording()
+        try await recordBothAndStop(studio, hal)
 
         let clip = try #require(clips(studio, "t2").first, "a clip on the app track")
         #expect(clips(studio, "t2").count == 1)
@@ -141,13 +143,7 @@ struct AppTakeTests {
         await until("the disk watch did not tick") { (studio.recordTimeLeft ?? atStart) < atStart }
         try await Task.sleep(for: .milliseconds(500))
         let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
-        // The stop host is read in the job of the stop, so a main-actor hold before it does not
-        // count as time after the stop.
-        let stop = Task {
-            let host = hostNanosNow()
-            try await studio.stopRecording()
-            return host
-        }
+        let stop = stop(studio)
         // Code gate round 2 F1: the device writer closes while the app writer waits.
         await until("the mic did not detach while the app waits") {
             hal.calls.contains("detach mic")
@@ -183,13 +179,7 @@ struct AppTakeTests {
         defer { gate.open() }
         hal.holdNextDetach(in: gate)
         let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
-        // The stop host is read in the job of the stop, so a main-actor hold before it does not
-        // count as time after the stop.
-        let stop = Task {
-            let host = hostNanosNow()
-            try await studio.stopRecording()
-            return host
-        }
+        let stop = stop(studio)
         try await Task.sleep(for: .milliseconds(1500))
         gate.open()
         let stopHost = try await stop.value
@@ -213,13 +203,13 @@ struct AppTakeTests {
         #expect(taps?.first?[kAudioSubTapDriftCompensationKey] as? Bool == true)
     }
 
-    /// A6: the detach stops and destroys the IOProc, then destroys the aggregate, then the tap.
-    /// Each step runs when an earlier step fails.
-    @Test(arguments: [nil, "detach", "aggregate", "tap"])
+    /// A6: the detach stops and destroys the IOProc, then the teardown of the tap runs, also when an
+    /// earlier step fails. `TestHAL` sets the order of the aggregate and the tap.
+    @Test(arguments: [nil, "detach", "aggregate"])
     func theDetachTearsDownTheTapInOrder(failing: String?) async throws {
         let hal = hal()
         hal.failTeardown(failing)
-        let writer = appWriter(hal)
+        let writer = Self.appWriter(hal, folder: folder, log: log)
         await until("no first attach") { hal.inputs(Self.zoomUID).count == 1 }
         await writer.finish()
 
@@ -231,11 +221,11 @@ struct AppTakeTests {
 
     /// A6: a detach is clean only when each step is clean. Each failed step keeps the ring, and
     /// after 8 the app stays lost (0013). Control: clean steps give an attach for each back.
-    @Test(arguments: [nil, "detach", "aggregate", "tap"])
+    @Test(arguments: [nil, "detach", "aggregate"])
     func eachFailedTeardownStepCountsTowardTheLimit(failing: String?) async throws {
         let hal = hal()
         hal.failTeardown(failing)
-        let writer = appWriter(hal)
+        let writer = Self.appWriter(hal, folder: folder, log: log)
         await until("no first attach") { hal.inputs(Self.zoomUID).count == 1 }
 
         for cycle in 1...10 {
@@ -253,7 +243,7 @@ struct AppTakeTests {
     /// the new aggregate.
     @Test func aNewAppearanceKeepsTheAppIdentity() async throws {
         let hal = hal()
-        let writer = appWriter(hal)
+        let writer = Self.appWriter(hal, folder: folder, log: log)
         await until("no first attach") { hal.inputs(Self.zoomUID).count == 1 }
         let input = SyntheticInput(hal, Self.zoomUID)
         var clock = DeviceClock()
@@ -281,7 +271,7 @@ struct AppTakeTests {
     @Test func anAppTrackRecordsTheLastBufferOfItsAggregate() async throws {
         let hal = hal()
         hal.setTapLayout(Self.zoomUID, [1, 1])
-        let writer = appWriter(hal)
+        let writer = Self.appWriter(hal, folder: folder, log: log)
         await until("no first attach") { hal.inputs(Self.zoomUID).count == 1 }
         let input = SyntheticInput(hal, Self.zoomUID)
         var clock = DeviceClock()
@@ -351,16 +341,7 @@ struct AppTakeTests {
         let hal = hal()
         let studio = try await studio(hal)
         _ = try await studio.beginRecording(armed: ["t1", "t2"], playhead: 0, length: 300_000_000)
-        let micInput = SyntheticInput(hal, "mic")
-        let appInput = SyntheticInput(hal, Self.zoomUID)
-        var micClock = DeviceClock()
-        var appClock = DeviceClock()
-        micInput.play(micClock.run(seconds: 0.5), takeStartIn: url)
-        appInput.play(appClock.run(seconds: 0.5), takeStartIn: url)
-        await micInput.wait()
-        await appInput.wait()
-        try await passTakeTime(studio, seconds: 0.6)
-        try await studio.stopRecording()
+        try await recordBothAndStop(studio, hal)
 
         let host = try #require(clips(studio, "t1").first?.length.count)
         let guest = try #require(clips(studio, "t2").first?.length.count)

@@ -4,7 +4,7 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// A synthetic device clock. Each record holds 10 ms of frames at the real rate, all 0.25, and
+/// A synthetic device clock. Each record holds 10 ms of frames at the real rate, all `value`, and
 /// carries the header rate as its nominal rate.
 struct DeviceClock {
     var sampleTime: Double = 0
@@ -14,10 +14,12 @@ struct DeviceClock {
 
     /// The records of `seconds`. `jitter` moves the host time of each record by up to that many
     /// nanoseconds either way, and does not add up.
-    mutating func run(seconds: Double, jitter: Double = 0, using generator: inout SeededGenerator) -> [InputRecord] {
+    mutating func run(
+        seconds: Double, value: Float = 0.25, jitter: Double = 0, using generator: inout SeededGenerator
+    ) -> [InputRecord] {
         let frames = Int((realRate / 100).rounded())
         // One shared buffer, so a producer that runs for the hang bound holds no copy per record.
-        let buffers = [[Float](repeating: 0.25, count: frames)]
+        let buffers = [[Float](repeating: value, count: frames)]
         return (0..<Int((seconds * 100).rounded())).map { _ in
             let noise = jitter == 0 ? 0 : Double.random(in: -jitter...jitter, using: &generator)
             let record = InputRecord(
@@ -29,9 +31,9 @@ struct DeviceClock {
         }
     }
 
-    mutating func run(seconds: Double) -> [InputRecord] {
+    mutating func run(seconds: Double, value: Float = 0.25) -> [InputRecord] {
         var generator = SeededGenerator(seed: 1)
-        return run(seconds: seconds, using: &generator)
+        return run(seconds: seconds, value: value, using: &generator)
     }
 }
 
@@ -47,11 +49,7 @@ struct SegmentBreakTests {
     /// Track `t1` on channel 1 of `mic`.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
     }
 
     /// Records take 1 from `records` and stops it. Returns the studio after the stop.

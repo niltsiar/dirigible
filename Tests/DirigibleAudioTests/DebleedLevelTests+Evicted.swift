@@ -39,27 +39,15 @@ extension DebleedLevelTests {
         return (result, folders.withLock { $0 })
     }
 
-    /// C5 a: only the reference take file is not on this Mac.
-    @Test func anEvictedReferenceRefusesBeforeTheScratch() throws {
+    /// C5 a and b: only the reference take file, or only the mic take file, is not on this Mac.
+    @Test(arguments: ["take1-2-1.wav", "take1-1-1.wav"])
+    func anEvictedTakeFileRefusesBeforeTheScratch(file: String) throws {
         let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
         let before = try Self.contents(package)
 
-        let (result, folders) = Self.evicted(["take1-2-1.wav"], Self.request(), of: fixture.session, in: package)
+        let (result, folders) = Self.evicted([file], Self.request(), of: fixture.session, in: package)
 
-        #expect(throws: ClipRenderError.notDownloaded(file: "take1-2-1.wav")) { _ = try result.get() }
-        #expect(folders == 0)
-        let same = try Self.contents(package) == before
-        #expect(same, "the render changed the package")
-    }
-
-    /// C5 b: only the mic take file is not on this Mac.
-    @Test func anEvictedMicRefusesBeforeTheScratch() throws {
-        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
-        let before = try Self.contents(package)
-
-        let (result, folders) = Self.evicted(["take1-1-1.wav"], Self.request(), of: fixture.session, in: package)
-
-        #expect(throws: ClipRenderError.notDownloaded(file: "take1-1-1.wav")) { _ = try result.get() }
+        #expect(throws: ClipRenderError.notDownloaded(file: file)) { _ = try result.get() }
         #expect(folders == 0)
         let same = try Self.contents(package) == before
         #expect(same, "the render changed the package")

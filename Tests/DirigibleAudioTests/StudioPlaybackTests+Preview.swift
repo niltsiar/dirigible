@@ -1,15 +1,14 @@
 import DirigibleCore
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleAudio
 
 /// Track fader C6: a fader drag previews its gain in the Player with no edit and no autosave.
 extension StudioPlaybackTests {
-    /// The gain of `track` in the mix of the running feed.
-    func playedGain(_ studio: Studio, track: TrackID = "t1") async -> Double? {
-        await studio.play.player?.session.track(track)?.gain.dB
+    /// The gain of t1 in the mix of the running feed.
+    func playedGain(_ studio: Studio) async -> Double? {
+        await studio.play.player?.session.track("t1")?.gain.dB
     }
 
     /// Waits until the played gain of t1 is `dB`. It fails at the hang bound.
@@ -17,31 +16,18 @@ extension StudioPlaybackTests {
         await untilHolds(message, helper: "untilPlayed") { await playedGain(studio) == dB }
     }
 
-    /// A studio whose autosaves are counted.
-    func countingStudio() async throws -> (Studio, OSAllocatedUnfairLock<Int>) {
-        let studio = try await studio()
-        let saves = OSAllocatedUnfairLock(initialState: 0)
-        let save = studio.environment.saveSession
-        studio.environment.saveSession = { [saves] session, lock throws(SessionFileError) in
-            saves.withLock { $0 += 1 }
-            return try await save(session, lock)
-        }
-        return (studio, saves)
-    }
-
     @Test func aPreviewReachesThePlayerWithNoEdit() async throws {
-        let (studio, saves) = try await countingStudio()
+        let studio = try await studio()
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
         await untilPlayed(studio, 0, "the play feed runs")
 
         try studio.previewGain(try #require(Gain(dB: -6)), track: "t1")
 
+        #expect(!studio.saveWaits, "C6: no autosave")
         await untilPlayed(studio, -6, "C6: the Player mixes the preview gain")
         #expect(!studio.canUndo, "C6: no undo entry")
         #expect(studio.session.track("t1")?.gain == .zero, "C6: the session keeps its gain")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(saves.withLock { $0 } == 0, "C6: no autosave")
         await studio.perform(.playStop)
     }
 
@@ -52,13 +38,12 @@ extension StudioPlaybackTests {
         await studio.perform(.playStop)
         await untilPlayed(studio, 0, "the play feed runs")
         await studio.perform(.playStop)
-        #expect(studio.playback == .stopped)
+        #expect(studio.playback == .stopped && studio.play.player != nil)
+        let sends = studio.play.revision
 
         try studio.previewGain(try #require(Gain(dB: -6)), track: "t1")
 
-        try await Task.sleep(for: .milliseconds(300))
-        let player = try #require(studio.play.player)
-        #expect(await player.session.track("t1")?.gain == .zero, "C6: a stopped Player keeps the session gain")
+        #expect(studio.play.revision == sends, "C6: a stopped Player keeps the session gain")
     }
 
     /// A drag step acts while a take records (the record monitor follows it) and is busy in a

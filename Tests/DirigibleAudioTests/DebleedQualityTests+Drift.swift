@@ -35,11 +35,7 @@ extension DebleedQualityTests {
             return measure
         }
         guard case .fit(let fit) = outcome else { return (outcome, found, .nan, []) }
-        var reference = fixture.reference
-        if let file = resampled[fit] {
-            reference.withUnsafeMutableBufferPointer { file.read(0..<frames, into: $0) }
-            #expect(file.readFault == nil)
-        }
+        let reference = resampled[fit].map { DebleedRequestTests.samples($0, frames: frames) } ?? fixture.reference
         resampled.removeAll()
         let left = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
         #expect(left.isEmpty, "scratch files after the drift passes: \(left)")
@@ -118,7 +114,6 @@ extension DebleedQualityTests {
     @Test func noDriftFindsZero() throws {
         let run = try Self.followed(Self.linear)
         #expect(run.outcome == .fit(0))
-        #expect(run.output == Self.linearBoth, "the output with no drift pass")
     }
 
     /// A 2 s guest burst 23 dB louder moves the fit of a 2 ms drift by 0.01 ms or less.

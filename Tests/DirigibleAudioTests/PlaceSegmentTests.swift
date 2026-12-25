@@ -22,9 +22,7 @@ struct PlaceSegmentTests {
     static let recorded = Clip(id: "take1-1-1", file: "take1-1-1", start: 96_432, offset: 0, length: 96_000)
 
     init() throws {
-        package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
+        package = try .twoTracks()
         var session = try finalizeTake(of: package.read(), in: package.url)
         try #require(session.track("t1")?.clips.map { $0 } == [Self.recorded])
         try session.clear(.zero..<Frames.limit, on: ["t1"])

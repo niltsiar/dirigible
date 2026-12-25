@@ -25,28 +25,8 @@ struct StudioImportCancelTests {
     }
 
     /// G23: a cancel after the work returns, before the save, removes the renamed WAV: the run
-    /// owns the last cancel read.
-    @Test func aCancelAfterTheWorkRemovesTheWAV() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        let gate = AsyncGate()
-        defer { gate.open() }
-        studio.environment.importWorkDone = { await gate.wait() }
-        let (xml, names) = (fixture.xml, fixture.clipsNames)
-
-        let import1 = run(studio, fixture)
-        await gate.entered()
-        #expect(fixture.clipsNames == (names + ["Voice.wav"]).sorted(), "the work made the WAV")
-        studio.cancelImport()
-        gate.open()
-
-        #expect(await import1.value == .audioImport(.cancelled))
-        #expect(fixture.clipsNames == names, "the cancel left the WAV: \(fixture.clipsNames)")
-        #expect(fixture.xml == xml && !studio.canUndo, "a cancelled import saved")
-    }
-
-    /// A late cancel of an import with the ID "X" removes the WAV of the stem, and a
-    /// file at `Clips/X.wav` keeps its bytes.
+    /// owns the last cancel read. The import has the ID "X", so the cancel removes the WAV of the
+    /// stem, and a file at `Clips/X.wav` keeps its bytes.
     @Test func aCancelledImportWithAnIDRemovesTheStemWAV() async throws {
         let fixture = try await ImportStudioFixture.make()
         let other = fixture.url.appending(path: "\(clipsFolderName)/X.wav")

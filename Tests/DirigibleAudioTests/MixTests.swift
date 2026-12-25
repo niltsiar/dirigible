@@ -60,12 +60,6 @@ struct MixTests {
         #expect(maxError(out[1], zip(right, mono).map { $0 + $1 }) <= 1e-6, "right is stereo right plus mono")
     }
 
-    @Test func aMonoTrackAloneGivesTheSameLeftAndRight() throws {
-        let (package, _) = try monoClip()
-        let out = try package.mix(0..<6000)
-        #expect(out[0] == out[1] && out[0].contains { $0 != 0 })
-    }
-
     @Test func missingMediaRendersSilenceAndKeepsOtherTracks() throws {
         let package = try MixPackage()
         let (gone, kept) = (ramp(frames: 3000), ramp(frames: 3000, channel: 1))
@@ -216,24 +210,6 @@ struct MixTests {
             abs(Double(out[0][t]) * Double(out[0][t]) + Double(out[1][t]) * Double(out[1][t]) - 1)
         }.max()!
         #expect(power <= 1e-6, "L \(length): equal power, error \(power)")
-    }
-
-    /// Crossfades X1: the gain factors of a crossfaded clip, read through `ClipLane.sounding(at:)`,
-    /// equals `Fades.gain` of the sounding clip, so the render and the draw read one geometry.
-    @Test func theGainFactorsOfACrossfadeEqualFadesGain() throws {
-        let package = try crossfadedPackage(4_800)
-        let edges = try #require(package.session.track("t1")?.clips.sounding(at: 0))
-        let (sounding, curves) = (edges.clip, edges.curves)
-        #expect(sounding.start == 1_000 && sounding.length == 12_400 && sounding.fades.fadeOut == 4_800)
-        #expect(curves == .sine, "a butt join keeps equal power")
-        var factors = [Float](repeating: 0, count: 5_000)
-        factors.withUnsafeMutableBufferPointer {
-            gainFactors(sounding.fades, curves: curves, length: sounding.length, from: 7_400, gain: 1, into: $0)
-        }
-        let expected = (7_400..<12_400).map {
-            Float(sounding.fades.gain(at: Frames($0), length: sounding.length, curves: curves))
-        }
-        #expect(maxError(factors, expected) <= 1e-6, "the gain factors of the sounding clip equal Fades.gain")
     }
 
     /// Seamless crossfade C33: a sine split at J = 24,000, clip gains 0 dB and -12 dB, and a

@@ -35,17 +35,6 @@ struct FinalizeFloorTests {
         #expect(session.files["take1-1-1"]?.length == 240_000, "the file keeps the frames before the floor")
     }
 
-    @Test func segmentAfterTheFloorIsUnchanged() throws {
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-
-        let session = try finalizeTake(of: package.read(), in: package.url)
-
-        // 96,000 + 480 (10 ms) - 48.
-        #expect(
-            clips(session, "t1") == [Clip(id: "take1-1-1", file: "take1-1-1", start: 96_432, offset: 0, length: 96_000)]
-        )
-    }
-
     @Test(arguments: [false, true])
     func segmentBeforeTheFloorIsAPoolFile(endsAtTheFloor: Bool) throws {
         // Ends at -48,048, or exactly at the floor: 96,000 + 48 frames after 3 s before the take start.

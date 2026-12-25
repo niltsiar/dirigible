@@ -13,12 +13,7 @@ struct RawRemovalCrashTests {
     static let segments = [SegmentName(stem: "take1-1-1")!, SegmentName(stem: "take1-2-1")!]
 
     /// A pending take 1 with a 2 s segment on each of `t1` and `t2`, on a clock that passes the gate.
-    static func take() throws -> TakePackage {
-        let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
-        return package
-    }
+    static func take() throws -> TakePackage { try .twoTracks() }
 
     /// True when a clip of `session` uses the WAV of `name` and the WAV is in `Clips/`, or when
     /// the CAF of `name` has frames.
@@ -52,12 +47,7 @@ struct RawRemovalCrashTests {
     /// record of each segment.
     static func savedWithNoRecord(_ package: TakePackage) async throws -> [FinalizeRecord] {
         let url = package.url
-        try await offMainActor {
-            let outcome = completeTake(of: try Session(contentsOf: url), lock: try PackageLock(url), level: false) {
-                session throws(SessionFileError) in try session.write(to: url)
-            }
-            #expect(outcome.error == nil)
-        }
+        try await RawSweepTests.finalize(url)
         return try segments.map { name in
             let record = try #require(try Self.record(name, in: url))
             let sidecar = package.capture.appending(path: name.sidecarName)

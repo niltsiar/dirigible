@@ -14,18 +14,12 @@ struct ActiveRecordingsTests {
     let list: ActiveRecordings
     let other = "/Volumes/Other/Other.dirigible"
     var entry: String { packageIdentity(url).path }
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on channel 1 of `mic`. The list file is in a folder that exists.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
         list = ActiveRecordings(file: folder.url.appending(path: "active-recordings.plist"))
         try seed([other])
     }

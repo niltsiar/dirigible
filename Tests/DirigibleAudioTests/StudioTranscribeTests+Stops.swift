@@ -294,7 +294,7 @@ import Testing
             let record = EngineRecord()
             let studio = try await T.open(fixture.package, engine: T.engine(gate: gate, record: record))
             let reason = studio.environment.transcribeReason
-            let assertions = { try StudioRenderTests().assertions(reason) }
+            let assertions = { try namedAssertions(reason).count }
             #expect(try assertions() == 0, "control: none before the job")
 
             let job = T.job(studio)

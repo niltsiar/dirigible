@@ -247,8 +247,12 @@ final class LockedBox<Value>: @unchecked Sendable {
     }
 }
 
-/// The `meterTone` of `duo`: the tone on channel 1, silence on channel 2. A global is made once.
-private let monitorTone = meterTone(channels: 2)
+/// The mono `meterTone`, and the one of `duo`: the tone on channel 1, silence on channel 2. A
+/// global is made once.
+private let monoTone = meterTone(channels: 1)
+private let duoTone = meterTone(channels: 2)
 
 /// The tone, made off the main actor, so it does not hold the main-actor tests.
-@concurrent nonisolated func toneRecords() async -> [InputRecord] { monitorTone }
+@concurrent nonisolated func toneRecords(channels: Int = 2) async -> [InputRecord] {
+    channels == 1 ? monoTone : duoTone
+}

@@ -1,5 +1,4 @@
 import Foundation
-import IOKit.pwr_mgt
 import Testing
 
 @testable import DirigibleAudio
@@ -40,14 +39,6 @@ struct StudioRenderTests {
                 return error
             }
         }
-    }
-
-    /// The IOPM assertions of this process named `reason`.
-    func assertions(_ reason: String) throws -> Int {
-        var byProcess: Unmanaged<CFDictionary>?
-        try #require(IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess)
-        let processes = try #require(byProcess?.takeRetainedValue() as? [NSNumber: [NSDictionary]])
-        return (processes[NSNumber(value: getpid())] ?? []).count(where: { $0["AssertName"] as? String == reason })
     }
 
     /// C8: one undo entry that names the agent. Undo restores the source file of the clip, the WAVs
@@ -236,17 +227,17 @@ struct StudioRenderTests {
         let gate = AsyncGate()
         defer { gate.open() }
         studio.environment.clipRenderWorkDone = { await gate.wait() }
-        #expect(try assertions(reason) == 0, "control: none before the run")
+        #expect(try namedAssertions(reason).count == 0, "control: none before the run")
 
         let render = run(studio)
         await gate.entered()
-        #expect(try assertions(reason) == 1, "the render holds the activity")
+        #expect(try namedAssertions(reason).count == 1, "the render holds the activity")
         #expect(await run(studio).value == .busy)
-        #expect(try assertions(reason) == 1, "the refused run holds none")
+        #expect(try namedAssertions(reason).count == 1, "the refused run holds none")
         studio.cancelImport()
         gate.open()
         #expect(await render.value == .clipRender(.cancelled))
-        #expect(try assertions(reason) == 0, "the cancelled render ended its activity")
+        #expect(try namedAssertions(reason).count == 0, "the cancelled render ended its activity")
 
         let source = try await ImportStudioFixture.make()
         let importing = try await source.open()
@@ -258,10 +249,10 @@ struct StudioRenderTests {
         let target = ImportTarget(track: nil, start: 0)
         let task = Task { try await importing.importAudio(source.source, to: target) { _ in } }
         await importGate.entered()
-        #expect(try assertions(importReason) == 1, "the import holds the activity")
+        #expect(try namedAssertions(importReason).count == 1, "the import holds the activity")
         importGate.open()
         _ = try await task.value
-        #expect(try assertions(importReason) == 0, "the saved import ended its activity")
+        #expect(try namedAssertions(importReason).count == 0, "the saved import ended its activity")
         await studio.settle()
         await importing.settle()
     }

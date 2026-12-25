@@ -46,6 +46,7 @@ extension SecondCopyTests {
         try await holdAtTheStop(studio, hal, hold)
         try await studio.stopRecording()
 
+        #expect(studio.transport == .idle)
         #expect(takeClips(studio.session) == ["t1 take1-1-1 0 48000", "t2 take1-2-1 0 48000"])
         #expect(studio.lastTake?.secondCopy == nil)
         let wait = try #require(studio.secondCopyWait)
@@ -58,24 +59,6 @@ extension SecondCopyTests {
         await until("the copy did not end") { studio.lastTake?.secondCopy == .complete(package) }
         let copy = try await Studio.open(package)
         await copy.settle()
-        await studio.settle()
-    }
-
-    /// With the default stop limit and the copy held, the stop returns with the session clips and
-    /// the transport idle; after the copy ends, the wait gives `complete`.
-    @Test func theSessionFinalizesBeforeTheCopyEnds() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
-        let hold = CopyHold()
-        defer { hold.gate.open() }
-        try await holdAtTheStop(studio, hal, hold)
-        try await studio.stopRecording()
-
-        #expect(studio.transport == .idle)
-        #expect(takeClips(studio.session) == ["t1 take1-1-1 0 48000", "t2 take1-2-1 0 48000"])
-        hold.gate.open()
-        await studio.secondCopyWait?.value
-        #expect(studio.lastTake?.secondCopy == .complete(package))
         await studio.settle()
     }
 
@@ -161,10 +144,9 @@ extension SecondCopyTests {
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .writeFailed(EIO)))
         await studio.settle()
         log.drain()
-        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .filter { $0.contains("\tdisk\tsecond-copy-stopped\t") }
-        #expect(lines.count == 1, "\(lines)")
-        #expect(lines.first.map { $0.contains("arm=1") && $0.contains("cause=writeFailed") } == true)
+        let stops = try lines("second-copy-stopped", in: logs)
+        #expect(stops.count == 1, "\(stops)")
+        #expect(stops.first.map { $0.contains("arm=1") && $0.contains("cause=writeFailed") } == true)
     }
 
     /// A copy fault after a `complete` outcome sets the outcome to its cause.
@@ -238,9 +220,9 @@ extension SecondCopyTests {
         try await studio.stopRecording()
         await studio.settle()
         log.drain()
-        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .filter { $0.contains("\tdisk\tsecond-copy-outcome\t") }
-        #expect(lines.count == 2, "\(lines)")
-        #expect(lines.first.map { $0.contains("take=1") && $0.contains("outcome=complete") } == true, "\(lines)")
+        let outcomes = try lines("second-copy-outcome", in: logs)
+        #expect(outcomes.count == 2, "\(outcomes)")
+        #expect(
+            outcomes.first.map { $0.contains("take=1") && $0.contains("outcome=complete") } == true, "\(outcomes)")
     }
 }

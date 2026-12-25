@@ -18,12 +18,7 @@ extension MonitorAppTests {
     /// the writer took them: a barrier on its queue after the ring is empty.
     func feedZeros(_ hal: TestHAL, _ writer: DeviceWriter, _ clock: inout DeviceClock, seconds: Double) async {
         let input = SyntheticInput(hal, Self.zoomUID)
-        input.play(
-            clock.run(seconds: seconds).map { record in
-                var record = record
-                record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-                return record
-            })
+        input.play(clock.run(seconds: seconds, value: 0))
         await input.wait()
         await drained(hal, Self.zoomUID)
         await writer.started()
@@ -80,7 +75,6 @@ extension MonitorAppTests {
             studio.liveTracks["guest"]?.state == .monitoring
         }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C4b (a)
@@ -103,7 +97,6 @@ extension MonitorAppTests {
             studio.liveTracks["guest"]?.state == .noSound
         }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C4b (b)
@@ -127,7 +120,6 @@ extension MonitorAppTests {
         await playTone(hal)
         await until("no app peak after the come back") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C4b (d)
@@ -162,7 +154,6 @@ extension MonitorAppTests {
         #expect(causes.count { $0 == "active" } == 8, "\(causes)")
         await until("the warning does not stay") { studio.liveTracks["guest"]?.state == .noSound }
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C4b (e)
@@ -178,6 +169,5 @@ extension MonitorAppTests {
 
         #expect(taps(hal) == before, "a finished writer taps again")
         await studio.settle()
-        _ = folder
     }
 }

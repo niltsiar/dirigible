@@ -21,17 +21,11 @@ extension StudioPreRollTests {
         #expect(studio.playhead == 96_000, comment)
     }
 
-    func faultLine(in logs: URL) throws -> [String: String]? {
-        let rows = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-        return rows.first { $0.count >= 6 && $0[4] == "take" && $0[5] == "pre-roll-fault" }.map(fieldValues)
-    }
-
-    /// The `stop` field of each `take pre-roll-stop` line of the journal.
-    func stopLines(in logs: URL) throws -> [String?] {
+    /// The fields of each `take` line with `event` in the first journal file.
+    func takeFields(_ event: String, in logs: URL) throws -> [[String: String]] {
         try journalLines(of: try #require(journalFiles(in: logs).first))
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-            .filter { $0.count >= 6 && $0[4] == "take" && $0[5] == "pre-roll-stop" }.map { fieldValues($0)["stop"] }
+            .filter { $0.count >= 6 && $0[4] == "take" && $0[5] == event }.map(fieldValues)
     }
 
     /// A check refusal comes before the take play: the Player keeps its last plain play.
@@ -89,7 +83,7 @@ extension StudioPreRollTests {
         #expect(try await reading(studio).term == .failure(.read(fault)))
         try await expectRefusedAfterThePlay(studio, "failed read")
         studio.log.drain()
-        let line = try faultLine(in: logs)
+        let line = try takeFields("pre-roll-fault", in: logs).first
         #expect(line?["fault"] == "read" && line?["property"] == "fsiz", "\(String(describing: line))")
     }
 
@@ -128,29 +122,12 @@ extension StudioPreRollTests {
 
         try await expectRefusedAfterThePlay(studio, "first refill stop")
         studio.log.drain()
-        #expect(try stopLines(in: logs) == ["noFreeDescriptor(24)"])
+        #expect(try takeFields("pre-roll-stop", in: logs).map { $0["stop"] } == ["noFreeDescriptor(24)"])
     }
 
-    /// A refused start whose take play never started (the engine start fails, so the Player has
-    /// no real start): the start still ends the take play, so no take mix stays for the next play,
-    /// and the journal has the stop.
-    @Test func refusedStartWithNoRealStartEndsTheTakePlay() async throws {
-        let logs = package.folder.url.appending(path: "logs")
-        let studio = try await studio()
-        studio.environment.log = startLog(in: logs)
-        studio.environment.startEngine = { _ in throw NSError(domain: NSOSStatusErrorDomain, code: -10_851) }
-
-        await #expect(throws: StudioError.outputTermUnavailable) {
-            try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
-        }
-
-        #expect(try await reading(studio).realStart == nil)
-        #expect(studio.play.takeMix == nil)
-        studio.log.drain()
-        #expect(try stopLines(in: logs) == ["outputUnavailable(-10851)"])
-    }
-
-    /// The `start:` closure of the Player throws: the term fault of `Reading` refuses the take.
+    /// The `start:` closure of the Player throws: the term fault of `Reading` refuses the take. The
+    /// Player has no real start, and the start still ends the take play: no take mix stays for the
+    /// next play, and the journal has the stop.
     @Test func failedEngineStartRefusesThePreRoll() async throws {
         let logs = package.folder.url.appending(path: "logs")
         let studio = try await studio()
@@ -161,10 +138,13 @@ extension StudioPreRollTests {
             try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
         }
 
-        #expect(try await reading(studio).term == .failure(.notStarted(.outputUnavailable(-10_851))))
+        let reading = try await reading(studio)
+        #expect(reading.term == .failure(.notStarted(.outputUnavailable(-10_851))) && reading.realStart == nil)
+        #expect(studio.play.takeMix == nil)
         try await expectRefusedAfterThePlay(studio, "failed engine start")
         studio.log.drain()
-        let line = try faultLine(in: logs)
+        #expect(try takeFields("pre-roll-stop", in: logs).map { $0["stop"] } == ["outputUnavailable(-10851)"])
+        let line = try takeFields("pre-roll-fault", in: logs).first
         #expect(line?["fault"] == "not-started", "\(String(describing: line))")
     }
 }

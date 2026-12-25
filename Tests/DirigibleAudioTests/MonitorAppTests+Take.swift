@@ -8,17 +8,6 @@ import os
 /// The app meter around a take: the hand-over, the come back, and no monitor wait in a stop or a
 /// Retry Finalize (decision 0015).
 extension MonitorAppTests {
-    /// Waits until the host clock is `seconds` past the saved take start (as `AppTakeTests`).
-    func passTakeTime(_ studio: Studio, seconds: Double) async throws {
-        let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
-        let end = start &+ UInt64(seconds * 1e9)
-        while hostNanosNow() < end { try await Task.sleep(for: .milliseconds(20)) }
-    }
-
-    func clips(_ studio: Studio, _ track: TrackID) -> [Clip] {
-        studio.session.track(track).map { Array($0.clips) } ?? []
-    }
-
     /// Sends 0.5 s of records into attach number `attach` of `uid`, from the take start.
     func playTake(_ hal: TestHAL, _ uid: String, attach: Int) -> SyntheticInput {
         let input = SyntheticInput(hal, uid)
@@ -27,8 +16,9 @@ extension MonitorAppTests {
         return input
     }
 
-    // MARK: C9
+    // MARK: C9, C10
 
+    /// C10: after the stop, the app meter comes back with a tap of its own.
     @Test func theTakeReplacesTheAppMonitorTap() async throws {
         let hal = hal()
         let studio = try await studio(hal)
@@ -44,34 +34,12 @@ extension MonitorAppTests {
         try await passTakeTime(studio, seconds: 0.6)
         try await studio.stopRecording()
 
+        #expect(studio.liveTracks["guest"]?.state == .monitoring)
+        await until("no tap of the come back") { taps(hal) == 3 }
         let clip = try #require(clips(studio, "guest").first, "a clip on the app track")
         #expect(clips(studio, "guest").count == 1)
         #expect(abs(clip.length.count - 24_000) <= 1, "the take has each record from the first")
         await studio.settle()
-        _ = folder
-    }
-
-    @Test func aTakeStartsWhileTheMonitorTapWaits() async throws {
-        let hal = hal()
-        hal.holdAttach(Self.zoomUID)
-        defer { hal.releaseAttach(Self.zoomUID) }
-        let studio = try await studio(hal)
-        studio.environment.startLimit = .seconds(2)
-        studio.environment.stopLimit = .seconds(10)
-        try await studio.monitor(armed: ["host", "guest"])
-        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
-
-        try await studio.startRecording(armed: ["host", "guest"], playhead: 0)
-        let input = playTake(hal, "mic", attach: 2)
-        await input.wait()
-        try await passTakeTime(studio, seconds: 0.6)
-        let watch = Stopwatch()
-        try await studio.stopRecording()
-
-        #expect(watch.elapsed < .seconds(5), "the stop waits for the prompt (wall \(watch.wall))")
-        #expect(clips(studio, "host").count == 1)
-        await studio.settle()
-        _ = folder
     }
 
     @Test func aMonitorTapAtThePromptDoesNotDelayTheStart() async throws {
@@ -80,7 +48,7 @@ extension MonitorAppTests {
         defer { hal.releaseAttach(Self.zoomUID) }
         let studio = try await studio(hal)
         studio.environment.startLimit = .seconds(10)
-        studio.environment.stopLimit = .seconds(5)
+        studio.environment.stopLimit = .seconds(10)
         try await studio.monitor(armed: ["host", "guest"])
         await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
 
@@ -92,10 +60,12 @@ extension MonitorAppTests {
         let input = playTake(hal, "mic", attach: 2)
         await input.wait()
         try await passTakeTime(studio, seconds: 0.6)
+        // A wait for the prompt in the stop ends only at the stop limit (10 s).
+        let stop = Stopwatch()
         try await studio.stopRecording()
+        #expect(stop.elapsed < .seconds(5), "the stop waits for the prompt (wall \(stop.wall))")
         #expect(clips(studio, "host").count == 1)
         await studio.settle()
-        _ = folder
     }
 
     @Test func aReleasedMonitorTapAtThePromptDoesNotDelayTheStart() async throws {
@@ -122,7 +92,6 @@ extension MonitorAppTests {
         #expect(clips(studio, "host").count == 1)
         try await disarm.value
         await studio.settle()
-        _ = folder
     }
 
     /// A take that starts while the monitor task waits for the microphone gets the only tap.
@@ -153,26 +122,6 @@ extension MonitorAppTests {
         #expect(liveTaps(hal) == 1)
         try await studio.stopRecording()
         await studio.settle()
-        _ = folder
-    }
-
-    // MARK: C10
-
-    @Test func theAppMeterComesBackAfterATake() async throws {
-        let hal = hal()
-        let studio = try await studio(hal)
-        try await studio.monitor(armed: ["guest"])
-        await until("no monitor tap") { hal.inputs(Self.zoomUID).count == 1 }
-        try await studio.startRecording(armed: ["guest"], playhead: 0)
-        let input = playTake(hal, Self.zoomUID, attach: 2)
-        await input.wait()
-        try await passTakeTime(studio, seconds: 0.6)
-        try await studio.stopRecording()
-
-        #expect(studio.liveTracks["guest"]?.state == .monitoring)
-        await until("no tap of the come back") { taps(hal) == 3 }
-        await studio.settle()
-        _ = folder
     }
 
     // MARK: C19
@@ -199,7 +148,6 @@ extension MonitorAppTests {
         #expect(clips(studio, "host").count == 1)
         await until("the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
         await studio.settle()
-        _ = folder
     }
 
     @Test func aHeldMonitorAttachDoesNotDelayRetryFinalize() async throws {
@@ -229,6 +177,5 @@ extension MonitorAppTests {
         #expect(clips(studio, "host").count == 1)
         await until("the come back does not attach the microphone") { hal.heldAttachCount("mic") == 1 }
         await studio.settle()
-        _ = folder
     }
 }

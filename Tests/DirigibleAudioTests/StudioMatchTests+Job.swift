@@ -1,7 +1,6 @@
 import DirigibleCore
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleAudio
 
@@ -70,12 +69,6 @@ extension StudioMatchTests {
         let studio = fixture.studio
         try await fixture.matchVoice()
         studio.environment = .test(TestHAL([StopLevelTests.mic]))
-        let saves = OSAllocatedUnfairLock(initialState: 0)
-        let save = studio.environment.saveSession
-        studio.environment.saveSession = { [saves] session, lock throws(SessionFileError) in
-            saves.withLock { $0 += 1 }
-            return try await save(session, lock)
-        }
         let revision = studio.sessionRevision
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -83,11 +76,10 @@ extension StudioMatchTests {
 
         try studio.previewMatchAmount(VoiceMatch.Amount(40)!, track: "t1")
 
+        #expect(!studio.saveWaits, "a preview saved")
         await Self.untilPlayed(studio, 40, "the Player mixes the preview amount")
         #expect(studio.sessionRevision == revision, "a preview made an edit")
         #expect(try fixture.match().amount == VoiceMatch.defaultAmount, "the session keeps its amount")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(saves.withLock { $0 } == 0, "a preview saved")
         studio.endPreview()
         await Self.untilPlayed(studio, 75, "endPreview gives the stored amount")
         #expect(throws: StudioError.session(.noMatch("ref"))) {

@@ -67,7 +67,9 @@ extension ExportWindowTests {
         }
         #expect(banners.first?.kind == .warning, "\(banners)")
         #expect(
-            names == ["Ep-02-Old.wav", "Ep-05-Outro.wav"] && files.count == 3, "a sheet showed or a name is missing")
+            names == ["Ep-02-Old.wav", "Ep-05-Outro.wav"]
+                && files.map(\.lastPathComponent) == ["Ep-01-Intro.wav", "Ep-02-Talk.wav", "Ep-03-Outro.wav"],
+            "a sheet showed or a name is missing")
         for name in ["Ep-02-Old.wav", "Ep-05-Outro.wav"] { #expect(try Data(contentsOf: file(name)) == old) }
         await model.close()
     }

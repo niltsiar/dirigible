@@ -245,6 +245,13 @@ struct RecordOverTests {
             "a clip after the playhead in view does not warn")
     }
 
+    @Test func noLayoutYetWarnsForAClipAfterThePlayhead() throws {
+        let session = try Self.session(clips: [200_000..<1_000_000])
+        #expect(
+            !recordOverHidden(session: session, armed: ["t2"], playhead: 100_000, visible: nil).isEmpty,
+            "before a layout a clip after the playhead warns")
+    }
+
     @Test func aClipThatEndsAtThePlayheadDoesNotWarn() throws {
         #expect(try !Self.warns(["t7"], 1_000_000), "a clip that ends at the playhead does not warn")
         #expect(try Self.warns(["t7"], 999_999), "the last frame of a clip warns")

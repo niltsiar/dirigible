@@ -169,10 +169,11 @@ import Testing
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
         #expect(TrackFlag.muted.label("Host") == L10n.trackMuteLabel.format("Host"), "the mute label key")
         #expect(TrackFlag.soloed.label("Host") == L10n.trackSoloLabel.format("Host"), "the solo label key")
-        for table in [en, es] {
-            for key in ["track.mute.label", "track.solo.label", "track.arm.label"] {
-                #expect(table[key]?.contains("%@") == true, "\(key) names no track")
-            }
+        for (table, labels) in [
+            (en, ["Mute Host", "Solo Host", "Arm Host"]), (es, ["Silenciar Host", "Solo Host", "Armar Host"]),
+        ] {
+            let keys = ["track.mute.label", "track.solo.label", "track.arm.label"]
+            #expect(keys.map { String(format: table[$0] ?? "", "Host") } == labels)
             #expect(
                 table["track.mute.help"]?.contains("(⇧M)") == true && table["track.solo.help"]?.contains("(⇧S)") == true
             )

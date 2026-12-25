@@ -14,6 +14,7 @@ extension ToolbarWindowTests {
     @Test func theIndexItemTogglesThePane() async throws {
         let (model, _, chrome) = try await open("index-toggle")
         let (_, button) = try indexItem(chrome)
+        #expect(chrome.toolbar.items.first?.itemIdentifier.rawValue == "view.index", "the item is not the first one")
         try #require(!model.leadingPane.shown)
         await until("the item is enabled") { button.isEnabled }
         button.performClick(nil)

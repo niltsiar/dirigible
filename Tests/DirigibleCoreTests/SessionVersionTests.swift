@@ -65,8 +65,16 @@ struct SessionVersionTests {
     }
 
     /// Each `package let <name>SessionVersion = <n>` of `SessionWriter.swift` has its own number, and
-    /// `sessionVersion` names the largest, so two runs that take one number fail here.
+    /// `sessionVersion` names the largest, so two runs that take one number fail here. The number of
+    /// a file version never changes, because files on disk have it.
     @Test func eachSessionVersionIsDistinctAndTheNewestIsTheLargest() throws {
+        let frozen = [
+            preRollSessionVersion, followSessionVersion, rideSessionVersion, matchSessionVersion, driftSessionVersion,
+            presetSessionVersion, binSessionVersion, archiveSessionVersion, eqSessionVersion, compressorSessionVersion,
+            panSessionVersion, deessSessionVersion, debleedSessionVersion, noiseGateSessionVersion,
+        ]
+        #expect(frozen == Array(15...28), "the number of a file version never changes")
+
         let writer = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Sources/DirigibleCore/SessionWriter.swift")
         let text = try String(contentsOf: writer, encoding: .utf8)

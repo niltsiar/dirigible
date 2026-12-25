@@ -15,6 +15,9 @@ extension ExportCommandTests {
         (["export", "--out", "x.wav", "--loudness", "loud"], "--loudness must be podcast, speech, ebu, or atsc."),
         (["export", "--out", "x.wav", "--track", "t9"], "The session has no track t9."),
         (["export", "--out", "x.mp3", "--bitrate", "320"], "--bitrate must be 64, 96, 128, 160, 192, or 256."),
+        (["export", "--out", "x.m4a", "--bitrate", "320"], "--bitrate must be 64, 96, 128, 160, 192, or 256."),
+        (["export", "--out", "x.m4a", "--bits", "16"], "--bits is only for .wav and .flac."),
+        (["export", "--out", "x.wav", "--rate", "32000"], "--rate must be 44100 or 48000."),
         (
             ["export", "--out", "x.wav", "--from", "5000", "--to", "5000"],
             "The range must be 0 or more, with --to more than --from; the session end is 21000."

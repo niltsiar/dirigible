@@ -13,6 +13,7 @@ extension BridgeTests {
         #expect(!tools.isEmpty)
         // The loop skips a tool with no output, so `export_stems` must keep its folder mark.
         #expect(Tool.output(of: "export_stems") == .folder)
+        #expect(!lostMessage(tool: "export_stems").contains("output file"))
         for tool in tools {
             let advice = tool.name == "export_stems" ? Self.folderAdvice : Self.fileAdvice
             #expect(limitMessage(tool: tool.name, seconds: 30).contains(advice), "\(tool.name)")

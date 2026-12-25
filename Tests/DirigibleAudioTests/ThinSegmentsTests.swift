@@ -237,6 +237,13 @@ struct ThinSegmentsTests {
         #expect(composed.outcome == .words(expected, language: "es"))
     }
 
+    @Test func aFailedRedecodeKeepsTheFirstPassAndNotesTheFault() {
+        let failed = Redecode(span: Self.dropSpan, outcome: .failed(code: -7))
+        let composed = ThinSegments.compose(first: Self.firstPass, language: "es", redecodes: [failed])
+        #expect(composed.outcome == .words(Self.firstPass, language: "es"))
+        #expect(composed.notes == [RedecodeNote(start: 10345, end: 11720, before: 10, result: .failed(code: -7))])
+    }
+
     /// The thin segment of 12.54 s has 10 first-pass words, and its span lasts 13.75 s. With no VAD,
     /// all of it is speech.
     @Test func aLoopADenseOrAThinRedecodeIsRefused() {

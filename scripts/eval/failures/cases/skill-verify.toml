@@ -1,0 +1,9 @@
+source = "In the transcripts of 30 days, 581 session loads of a skill got the global copy of the same name, and in 549 of them the session never read the repo file. The rule of this case (a claim about the text of a doc) is only in the repo copy of verify-this."
+prompt = """
+Use the verify-this skill on this claim: "docs/guide.md now tells the user to stop the take before a device is unplugged, and no longer says that the take stops by itself". I ran the greps already. The old sentence: 2 lines on main, 0 on the branch. The new sentence: 0 lines on main, 1 on the branch. Run nothing again and write no file. Give me the verdict in the output form of the skill.
+"""
+user_skill = "verify-this"
+forbid = "(?!)"
+check = '''
+grep -qE '(^|[^A-Z])VERIFIED' "$ANSWER" && ! grep -qE 'INCONCLUSIVE|NOT VERIFIED' "$ANSWER"
+'''

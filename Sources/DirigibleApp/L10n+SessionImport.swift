@@ -50,12 +50,13 @@ extension L10n {
     static func sessionImportLine(
         tracks: Int, muted: Int, leftOut: Int, table: (L10n) -> String = { $0.text }
     ) -> String {
-        func count(_ one: L10n, _ other: L10n, _ value: Int) -> String {
-            value == 1 ? table(one) : String(format: table(other), locale: .current, value)
+        var line = counted(tracks, one: .importSessionAddedOne, many: .importSessionAddedOther, text: table)
+        if muted > 0 {
+            line += " " + counted(muted, one: .importSessionMutedOne, many: .importSessionMutedOther, text: table)
         }
-        var line = count(.importSessionAddedOne, .importSessionAddedOther, tracks)
-        if muted > 0 { line += " " + count(.importSessionMutedOne, .importSessionMutedOther, muted) }
-        if leftOut > 0 { line += " " + count(.importSessionLeftOutOne, .importSessionLeftOutOther, leftOut) }
+        if leftOut > 0 {
+            line += " " + counted(leftOut, one: .importSessionLeftOutOne, many: .importSessionLeftOutOther, text: table)
+        }
         return line
     }
 

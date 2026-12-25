@@ -6,14 +6,12 @@ extension AppDelegate {
     // MARK: Transport
 
     /// The action of each plain-key Transport item: a key that belongs to text or to a panel
-    /// goes there (probes K1, K3); else the key session window performs the command.
-    func transport(_ command: TransportCommand) {
-        transport(command, event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    /// With the focus in the Transcript pane, the Shift-Left and Shift-Right keys of Previous Clip
-    /// and Next Clip move the end of the pane selection (P8).
-    func transport(_ command: TransportCommand, event: NSEvent?, in keyWindow: NSWindow?) {
+    /// goes there (probes K1, K3); else the key session window performs the command. With the focus in
+    /// the Transcript pane, the Shift-Left and Shift-Right keys of Previous Clip and Next Clip move the
+    /// end of the pane selection (P8).
+    func transport(
+        _ command: TransportCommand, event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow
+    ) {
         if let event, forwardTypingKey(event, in: keyWindow) { return }
         if event?.type == .keyDown, let pane = keyWindow?.firstResponder as? TranscriptTextView,
             case .seek(let seek) = command, seek == .previousClip || seek == .nextClip
@@ -25,11 +23,7 @@ extension AppDelegate {
 
     /// The action of Record > Record with Pre-roll (decision 0070): a key that belongs to text or to a
     /// panel goes there, as the transport keys do. A held P starts one take.
-    func recordPreRoll() {
-        recordPreRoll(event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    func recordPreRoll(event: NSEvent?, in keyWindow: NSWindow?) {
+    func recordPreRoll(event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow) {
         if let event, forwardTypingKey(event, in: keyWindow) { return }
         if let event, event.type == .keyDown, event.isARepeat { return }
         key?.run(.recordPreRoll)
@@ -37,11 +31,9 @@ extension AppDelegate {
 
     /// The action of each plain-key item of Transport > Playback Speed: a key that belongs to text
     /// or to a panel goes there, as the transport keys do (decision 0052).
-    func speed(_ change: SpeedChange) {
-        speed(change, event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    func speed(_ change: SpeedChange, event: NSEvent?, in keyWindow: NSWindow?) {
+    func speed(
+        _ change: SpeedChange, event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow
+    ) {
         if let event, forwardTypingKey(event, in: keyWindow) { return }
         // A held Period toggles once, as N does; a held ">" or "<" steps at each repeat.
         if change == .toggle, let event, event.type == .keyDown, event.isARepeat { return }
@@ -50,11 +42,7 @@ extension AppDelegate {
 
     /// The one writer of the snap preference: View > Snap, its N key, and the toolbar item. N goes
     /// to text or to a panel first, as the transport keys do.
-    func toggleSnap() {
-        toggleSnap(event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    func toggleSnap(event: NSEvent?, in keyWindow: NSWindow?) {
+    func toggleSnap(event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow) {
         if let event, forwardTypingKey(event, in: keyWindow) { return }
         // A held N toggles once, not at each key repeat.
         if let event, event.type == .keyDown, event.isARepeat { return }
@@ -65,11 +53,7 @@ extension AppDelegate {
 
     /// The one writer of the grid preference: View > Grid, its Shift-G key, and the toolbar item. It
     /// never writes the snap preference. Each window places its lines, then a drag takes the new state at once.
-    func toggleGrid() {
-        toggleGrid(event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    func toggleGrid(event: NSEvent?, in keyWindow: NSWindow?) {
+    func toggleGrid(event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow) {
         if let event, forwardTypingKey(event, in: keyWindow) { return }
         if let event, event.type == .keyDown, event.isARepeat { return }
         showsGrid.toggle()
@@ -81,11 +65,9 @@ extension AppDelegate {
     /// Command-B, Command-arrows) goes to text or to a panel first, as the transport keys do (probes
     /// K1, K3, E4b, E5). An item of the Edit group sends its selector from the first responder of
     /// the key window (probes E2, E3).
-    func timeline(_ command: TimelineCommand) {
-        timeline(command, event: NSApp.currentEvent, in: NSApp.keyWindow)
-    }
-
-    func timeline(_ command: TimelineCommand, event: NSEvent?, in keyWindow: NSWindow?) {
+    func timeline(
+        _ command: TimelineCommand, event: NSEvent? = NSApp.currentEvent, in keyWindow: NSWindow? = NSApp.keyWindow
+    ) {
         // The menu key equivalents of Return and Delete come before the list sees the key.
         if command == .renameTrack || command == .delete, event?.type == .keyDown, let model = key,
             model.silenceListHasFocus(in: keyWindow)

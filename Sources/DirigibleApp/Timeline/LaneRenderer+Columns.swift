@@ -92,7 +92,7 @@ struct ColumnEnvelope {
         }
         let ends = max(atLow, atHigh)
         guard let lone else { return ends }
-        if several { return max(ends, merged(layers, low: low, high: high)) }
+        if several { return max(ends, merged(layers, high: high)) }
         var (base, rise) = (0.0, 0.0)
         for n in layers.indices where n != lone {
             base += value(layers[n].points, after: layers[n].next, at: low)
@@ -109,7 +109,7 @@ struct ColumnEnvelope {
     }
 
     /// The highest sum at the points inside the column of two or more layers, in frame order.
-    private static func merged(_ layers: UnsafeMutableBufferPointer<Layer>, low: Int, high: Int) -> Double {
+    private static func merged(_ layers: UnsafeMutableBufferPointer<Layer>, high: Int) -> Double {
         for n in layers.indices { layers[n].after = layers[n].next }
         var best = -Double.infinity
         while true {

@@ -300,18 +300,14 @@ extension SessionWindow {
         if let clip = syncTarget { openSyncSheet(for: clip) }
     }
 
-    /// The Choose Another Track button of the no-match banner: the sheet again for `clip`, on a track
-    /// other than `failed` when one exists, with the Correct drift box `correctsDrift` of that sync.
-    func chooseAnotherSyncTrack(for clip: ClipID, after failed: TrackID, correctsDrift: Bool) {
-        openSyncSheet(for: clip, after: failed, correctsDrift: correctsDrift)
-    }
-
     func canChooseAnotherSyncTrack(for clip: ClipID) -> Bool {
         !dialogShowing && importJob == nil
             && idleStudio.map { SyncDraft(clip: clip, in: $0.session) != nil } == true
     }
 
-    private func openSyncSheet(for clip: ClipID, after failed: TrackID? = nil, correctsDrift: Bool = true) {
+    /// Opens the sheet for `clip`. The Choose Another Track button of the no-match banner gives the track
+    /// `failed`, which the sheet avoids when it can, and the Correct drift box of that sync.
+    func openSyncSheet(for clip: ClipID, after failed: TrackID? = nil, correctsDrift: Bool = true) {
         guard canChooseAnotherSyncTrack(for: clip), let studio = idleStudio else { return }
         syncDraft = SyncDraft(clip: clip, in: studio.session, after: failed, correctsDrift: correctsDrift)
     }

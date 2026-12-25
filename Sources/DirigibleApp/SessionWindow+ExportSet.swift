@@ -17,14 +17,8 @@ struct ReplaceParts: Hashable {
     var names: [String] { existing.keys.map(\.lastPathComponent).sorted() }
 }
 
-/// The replace sheet (decision 0067): the question, the first five names, and the older files of the
-/// prefix that stay. Cancel takes Esc. Replace is destructive. No button takes Return.
-@MainActor func replaceQuestion(_ set: ReplaceParts) -> NSAlert {
-    replaceQuestion(names: set.names, folder: set.split.folder, old: set.old)
-}
-
-/// The replace sheet of a set in `folder`: the question, the first five of the sorted `names`, and the older
-/// files of the prefix that stay.
+/// The replace sheet of a set in `folder` (decision 0067): the question, the first five of the sorted `names`,
+/// and the older files of the prefix that stay.
 @MainActor func replaceQuestion(names: [String], folder url: URL, old: [URL]) -> NSAlert {
     let folder = url.path(percentEncoded: false)
     let alert = NSAlert()
@@ -71,8 +65,9 @@ extension SessionWindow {
             await startSet(source, options, split, replacing: [:], studio)
             return
         }
-        guard let window, await replaceQuestion(set).beginSheetModal(for: window) == .alertSecondButtonReturn,
-            let studio = idleStudio
+        guard let window,
+            await replaceQuestion(names: set.names, folder: split.folder, old: set.old).beginSheetModal(for: window)
+                == .alertSecondButtonReturn, let studio = idleStudio
         else { return }
         await startSet(source, options, split, replacing: set.existing, studio)
     }
@@ -144,9 +139,7 @@ extension SessionWindow {
                 faulty: !faulty.isEmpty, warnings: warnings, dropped: result.dropped, revision: revision))
         guard !faulty.isEmpty else { return }
         let faults = faulty.reduce(into: [FileID: MediaFault]()) { $0.merge($1.result.faults) { first, _ in first } }
-        alert = .exportedSet(
-            media: faults.keys.map { session.files[$0]?.path ?? $0.rawValue }.sorted(),
-            parts: faulty.map(\.url.lastPathComponent))
+        alert = .exportedSet(media: paths(of: faults, in: session), parts: faulty.map(\.url.lastPathComponent))
     }
 }
 

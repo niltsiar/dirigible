@@ -66,21 +66,21 @@ extension StartWindowTests {
         }
     }
 
-    /// T9: None, then each template by name, in that order; the pop-up reads the folder at each show, so a
-    /// template that the user saved later is in it.
-    @Test func thePopUpListsNoneAndTheTemplates() async throws {
+    /// T9: the templates of the pop-up are in order by name; each show reads the folder, so a template that
+    /// the user saved later is in it.
+    @Test func eachShowReadsTheTemplatesInNameOrder() async throws {
         let app = appWithDefaults()
         let (b, a) = (try await makeTemplate("Bravo"), try await makeTemplate("Alpha"))
         let model = try await startModel(app)
 
-        #expect(model.templateChoices == [.none, .template(a), .template(b), .showInFinder])
+        #expect(model.templates == [a, b])
         #expect(model.template == nil, "the first show has no choice")
 
         let c = try await makeTemplate("Charlie")
         app.showStart()
         await model.templatesTask?.value
 
-        #expect(model.templateChoices == [.none, .template(a), .template(b), .template(c), .showInFinder])
+        #expect(model.templates == [a, b, c])
         await closeAll(app)
     }
 
@@ -89,7 +89,7 @@ extension StartWindowTests {
         let app = appWithDefaults()
         let model = try await startModel(app)
 
-        #expect(!model.showsTemplates && model.templateChoices.isEmpty)
+        #expect(!model.showsTemplates)
         let window = hosted(model)
         #expect(controls(in: try #require(window.contentView)).allSatisfy { !($0 is NSPopUpButton) })
         window.close()

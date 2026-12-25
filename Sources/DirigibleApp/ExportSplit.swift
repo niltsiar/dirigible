@@ -150,15 +150,12 @@ extension L10n {
         String(format: "%.1f", locale: locale, value)
     }
 
-    /// "a, b, c, d, e and 2 more": the first five names, then the rest as a count.
-    static func firstNames(_ names: [String]) -> String {
-        let (shown, more) = nameList(names)
-        return shown.joined(separator: ", ") + (more > 0 ? " " + exportNamesMore.format(more) : "")
-    }
-
-    /// The first five names and the count of the others.
-    static func nameList(_ names: [String]) -> (shown: [String], more: Int) {
-        (Array(names.prefix(5)), max(0, names.count - 5))
+    /// "a, b, c, d, e and 2 more": the first five names, then the rest as a count. `text` gives the
+    /// value of a key, so a test can read a table.
+    static func firstNames(_ names: [String], text: (L10n) -> String = { $0.text }) -> String {
+        let more = names.count - 5
+        return names.prefix(5).joined(separator: ", ")
+            + (more > 0 ? " " + String(format: text(.exportNamesMore), locale: .current, more) : "")
     }
 
     /// "Exported 10 files to Episode 12.": the count of a finished set and the name of its folder.

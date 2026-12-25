@@ -45,17 +45,18 @@ extension L10n {
     static func denoiseResult(
         clips: Int, treatment: Treatment, text: (L10n) -> String = { $0.text }
     ) -> String {
-        func fill(_ key: L10n, _ values: Int...) -> String {
-            String(format: text(key), locale: .current, arguments: values)
-        }
         let one = clips == 1
         switch (treatment.noise?.decibels, treatment.hum != nil) {
-        case (nil, _): return one ? fill(.denoiseHumOne) : fill(.denoiseHumMany, clips)
+        case (nil, _): return one ? fill(text, .denoiseHumOne) : fill(text, .denoiseHumMany, clips)
         case (let decibels?, true):
-            return one ? fill(.denoiseBothOne, decibels) : fill(.denoiseBothMany, clips, decibels)
+            return one ? fill(text, .denoiseBothOne, decibels) : fill(text, .denoiseBothMany, clips, decibels)
         case (let decibels?, false):
-            return one ? fill(.denoiseDoneOne, decibels) : fill(.denoiseDoneMany, clips, decibels)
+            return one ? fill(text, .denoiseDoneOne, decibels) : fill(text, .denoiseDoneMany, clips, decibels)
         }
+    }
+
+    private static func fill(_ text: (L10n) -> String, _ key: L10n, _ values: Int...) -> String {
+        String(format: text(key), locale: .current, arguments: values)
     }
 
     /// The banner text of a Repair Sound run (decision 0064 D4): "Nothing to change." for clips that the
@@ -77,15 +78,12 @@ extension L10n {
     /// for a de-clip that found runs and "Repaired the sound of 3 clips." for the other repairs. Empty
     /// when the banner says the whole result. `text` gives the value of a key.
     static func repairDone(_ result: RepairResult, text: (L10n) -> String = { $0.text }) -> String {
-        func fill(_ key: L10n, _ values: Int...) -> String {
-            String(format: text(key), locale: .current, arguments: values)
-        }
         guard result.clips > 0 else { return "" }
         guard result.declip, result.repaired > 0 else {
             if result.declip, !result.others { return "" }
-            return result.clips == 1 ? fill(.repairSoundOne) : fill(.repairSoundMany, result.clips)
+            return result.clips == 1 ? fill(text, .repairSoundOne) : fill(text, .repairSoundMany, result.clips)
         }
-        return result.repaired == 1 ? fill(.repairPeaksOne) : fill(.repairPeaksMany, result.repaired)
+        return result.repaired == 1 ? fill(text, .repairPeaksOne) : fill(text, .repairPeaksMany, result.repaired)
     }
 
     /// The banner text of a Level Over Time run: "1 clip has no level to measure." for clips with no
@@ -101,13 +99,10 @@ extension L10n {
     /// +4 dB." A largest gain of 0 dB has no "up to" part. Empty with no leveled clip. `text` gives the
     /// value of a key, so a test can read a table.
     static func rideDone(_ result: RideResult, text: (L10n) -> String = { $0.text }) -> String {
-        func fill(_ key: L10n, _ values: Int...) -> String {
-            String(format: text(key), locale: .current, arguments: values)
-        }
         let flat = result.gain == 0
-        if result.leveled == 1 { return flat ? text(.rideFlatOne) : fill(.rideDoneOne, result.gain) }
+        if result.leveled == 1 { return flat ? text(.rideFlatOne) : fill(text, .rideDoneOne, result.gain) }
         guard result.leveled > 1 else { return "" }
-        return flat ? fill(.rideFlatMany, result.leveled) : fill(.rideDoneMany, result.leveled, result.gain)
+        return flat ? fill(text, .rideFlatMany, result.leveled) : fill(text, .rideDoneMany, result.leveled, result.gain)
     }
 
     /// The banner of Import Transcript: the first problem only, so the banner keeps one fact and its

@@ -41,7 +41,7 @@ extension SessionWindow {
         transcribe.draft?.beforeChoice = before
         transcribe.draft?.check = nil
         transcribe.draft?.model = .choose
-        let (pick, parent) = (transcribe.pickModelFile, panelParent)
+        let (pick, parent) = (transcribe.pickModelFile, window?.attachedSheet ?? window)
         transcribe.checkTask = Task { [weak self] in
             let url = await pick(parent)
             guard !Task.isCancelled else { return }
@@ -52,9 +52,6 @@ extension SessionWindow {
             await self?.checkModelFile(url, before: before)
         }
     }
-
-    /// The window that an open panel hangs from: the Transcribe sheet while it shows, else the window.
-    private var panelParent: NSWindow? { window?.attachedSheet ?? window }
 
     /// Stops the open panel task and the helper of a sheet check.
     func stopModelCheck() {

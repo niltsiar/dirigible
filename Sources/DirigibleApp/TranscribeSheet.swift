@@ -272,7 +272,12 @@ struct TranscribeSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L10n.sheetTranscribeTitle.key).font(.headline)
             Form {
-                Picker(L10n.sheetTranscribeTrack.key, selection: binding(\.track, draft.track)) {
+                Picker(
+                    L10n.sheetTranscribeTrack.key,
+                    selection: Binding(
+                        get: { model.transcribe.draft?.track ?? draft.track },
+                        set: { model.transcribe.draft?.track = $0 })
+                ) {
                     ForEach(draft.tracks, id: \.id) { Text(verbatim: $0.name).tag($0.id) }
                 }
                 Picker(
@@ -329,12 +334,6 @@ struct TranscribeSheet: View {
         }
         .padding(20)
         .frame(width: 440)
-    }
-
-    private func binding<Value>(_ path: WritableKeyPath<TranscribeDraft, Value>, _ shown: Value) -> Binding<Value> {
-        Binding(
-            get: { model.transcribe.draft?[keyPath: path] ?? shown },
-            set: { model.transcribe.draft?[keyPath: path] = $0 })
     }
 
     /// The check line (U17): a running check or a pass with the facts as text, or a refusal with a

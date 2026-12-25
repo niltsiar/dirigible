@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
@@ -18,30 +17,13 @@ import Testing
     in folder: URL, unrelated: Bool = false, neighbor: Bool = false, third: Bool = false
 ) async throws -> URL {
     let rate = 48_000
-    func noise(seed: UInt64, seconds: Int) -> [Float] {
-        var state = seed
-        return (0..<seconds * rate).map { frame in
-            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            let level = [0.1, 0.5, 0.9, 0.3][(frame / 24_000) % 4]
-            return Float(level * (Double(state >> 11) / Double(1 << 53) * 2 - 1))
-        }
-    }
     let url = folder.appending(path: "\(UUID().uuidString)/sync.dirigible")
     try FileManager.default.createDirectory(
         at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Session.create(at: url, sampleRate: rate)
-    let reference = noise(seed: 1, seconds: 40)
-    let clip = reference[20 * rate..<28 * rate].map { $0 * 0.5 }
-    for (file, samples) in [("r", unrelated ? noise(seed: 9, seconds: 40) : reference), ("c", Array(clip))] {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
-        let writer = try ClipWriter(
-            url: url.appending(path: "\(clipsFolderName)/\(file).wav"), file: "\(file).wav", format: format)
-        try writer.write(buffer)
-        try writer.close()
-    }
+    let reference = steppedNoise(frames: 40 * rate)
+    try writeClip("r.wav", unrelated ? steppedNoise(seed: 9, frames: 40 * rate) : reference, in: url)
+    try writeClip("c.wav", reference[20 * rate..<28 * rate].map { $0 * 0.5 }, in: url)
     var session = Session(sampleRate: rate)
     try session.addFile(AudioFile(id: "r", path: "r.wav", layout: .mono, length: Frames(40 * rate)))
     try session.addFile(AudioFile(id: "c", path: "c.wav", layout: .mono, length: Frames(8 * rate)))

@@ -7,8 +7,6 @@ import Testing
 /// The `raw` lines of `info` and the `rawKept` entries of `info --json` and `session_info`
 /// (decision 0071, C13): each CAF that a placed segment keeps, and why.
 extension InfoCommandTests {
-    static let rawTakeStart: UInt64 = 1_000_000_000_000
-
     /// A package with take 1 finalized and placed, with no sweep: one 2.0 s mono segment on track
     /// `t<arm>` for each bow, made with the real writer. A bow adds that many seconds to the host
     /// time of the middle checkpoint, so 1.07 ms keeps the CAF for its alignment and 0 passes the gate.
@@ -18,25 +16,11 @@ extension InfoCommandTests {
         let tracks = bows.indices.map { TrackID("t\($0 + 1)") }
         for track in tracks { try session.addTrack(track, name: track.rawValue, layout: .mono) }
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: rawTakeStart, armedTracks: tracks))
+            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: tracks))
         let package = try TemporaryPackage(session)
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: rawTakeStart)
         for (index, bow) in bows.enumerated() {
-            let writer = try SegmentWriter(
-                folder: capture, name: SegmentName(take: 1, arm: index + 1, segment: 1), header: header)
-            for (frame, late) in [(0, 0.0), (48_000, bow), (95_999, 0.0)] {
-                try writer.checkpoint(
-                    Checkpoint(
-                        fileFrame: Int64(frame), sampleTime: Double(frame),
-                        hostTimeNanos: rawTakeStart + UInt64(frame) * 62_500 / 3 + UInt64((late * 1e9).rounded())))
-            }
-            let samples = [Float](repeating: 0.25, count: 96_000)
-            try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
-            try writer.close()
+            let late = UInt64((bow * 1e9).rounded())
+            try package.writeSegment(arm: index + 1, checkpoints: [(0, 0), (48_000, late), (95_999, 0)])
         }
         guard finalized else { return package }
         let outcome = await completeTake(of: try package.read(), lock: try PackageLock(package.url))

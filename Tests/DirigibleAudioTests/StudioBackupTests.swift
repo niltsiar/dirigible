@@ -12,9 +12,7 @@ struct StudioBackupTests {
     let url: URL
     var sessionXML: URL { url.appending(path: "session.xml") }
     var backupFolder: URL { url.appending(path: "Backups") }
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on channel 1 of `mic`.
     init() throws {

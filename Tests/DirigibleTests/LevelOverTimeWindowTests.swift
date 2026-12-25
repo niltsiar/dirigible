@@ -213,17 +213,17 @@ import Testing
         let (model, studio, _) = try await open()
         var heard: [String] = []
         model.chrome?.announce = { text, _ in heard.append(text) }
-        let hold = BlockHold()
-        defer { hold.release() }
-        studio.environment.loudnessBlock = { hold.step() }
+        let hold = Gate.afterFirstBlock()
+        defer { hold.open() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let before = studio.session
         model.timeline.selection = set("c1")
 
         let run = Task { await model.levelOverTime() }
-        await until("the ride holds") { hold.held }
+        await until("the ride holds") { hold.isHeld }
         #expect(studio.transport == .riding)
         model.cancelReadJob()
-        hold.release()
+        hold.open()
         await run.value
 
         #expect(studio.session == before && !studio.canUndo && model.alert == nil)

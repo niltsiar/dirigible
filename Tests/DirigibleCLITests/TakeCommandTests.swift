@@ -7,7 +7,6 @@ import Testing
 /// `dirigible take finalize` (criteria 17, 19, and 21 of capture-finalize; criterion 23 of
 /// capture-live: the clip IDs of the take, and exit 5 for an armed track with no clip).
 struct TakeCommandTests {
-    static let takeStart: UInt64 = 1_000_000_000_000
     let package: TemporaryPackage
     var clips: URL { package.url.appending(path: "Clips") }
 
@@ -17,22 +16,8 @@ struct TakeCommandTests {
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.addTrack("t2", name: "Guest", layout: .mono)
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1", "t2"]))
+            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"]))
         package = try TemporaryPackage(session)
-    }
-
-    /// Writes a closed 2.0 s mono segment for arm `arm` of take 1 with the real writer.
-    func segment(arm: Int, samples: [Float] = [Float](repeating: 0.25, count: 96_000)) throws {
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: Self.takeStart)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: 1, arm: arm, segment: 1), header: header)
-        try writer.checkpoint(Checkpoint(fileFrame: 0, sampleTime: 0, hostTimeNanos: Self.takeStart))
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
-        try writer.close()
     }
 
     /// The clip IDs of each track and the recording take, as `info --json` shows them.
@@ -56,8 +41,8 @@ struct TakeCommandTests {
 
     /// Control of the exit 5 rule: segments for both armed tracks.
     @Test func aRecoverablePackageIsFinalized() async throws {
-        try segment(arm: 1)
-        try segment(arm: 2)
+        try package.writeSegment(arm: 1)
+        try package.writeSegment(arm: 2)
         #expect(try await info().take == 1)
 
         #expect(
@@ -72,8 +57,8 @@ struct TakeCommandTests {
     /// Run 8b criterion 9 (M1): `take finalize` does not level. The -30 dBFS sine would get +14 dB.
     @Test func finalizeDoesNotLevel() async throws {
         let tone = (0..<96_000).map { Float(pow(10, -30.0 / 20) * sin(2 * .pi * 1000 * Double($0) / 48_000)) }
-        try segment(arm: 1, samples: tone)
-        try segment(arm: 2, samples: tone)
+        try package.writeSegment(arm: 1, samples: tone)
+        try package.writeSegment(arm: 2, samples: tone)
 
         let result = try await package.run("take", "finalize", "PKG")
 
@@ -84,7 +69,7 @@ struct TakeCommandTests {
 
     /// The recovery of the open finalizes the take; the armed tracks come from `recoveredTake`.
     @Test func anArmedTrackWithNoClipExitsFive() async throws {
-        try segment(arm: 1)
+        try package.writeSegment(arm: 1)
 
         #expect(
             try await package.run("take", "finalize", "PKG")
@@ -95,7 +80,7 @@ struct TakeCommandTests {
 
     /// The open skips the finalize; the armed tracks come from the pending take before the retry.
     @Test func aPackageWithAMarkerIsRetried() async throws {
-        try segment(arm: 1)
+        try package.writeSegment(arm: 1)
         let marker = package.url.appending(path: "recovery-attempt")
         FileManager.default.createFile(atPath: marker.path, contents: nil)
 
@@ -108,7 +93,7 @@ struct TakeCommandTests {
     }
 
     @Test func aFinalizeThatFailsExitsTwoAndKeepsTheTake() async throws {
-        try segment(arm: 1)
+        try package.writeSegment(arm: 1)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
         chmod(clips.path, 0o500)
         defer { chmod(clips.path, 0o755) }
@@ -123,8 +108,8 @@ struct TakeCommandTests {
     }
 
     @Test func anUnplacedSegmentExitsThreeWithAWarning() async throws {
-        try segment(arm: 1)
-        try segment(arm: 2)
+        try package.writeSegment(arm: 1)
+        try package.writeSegment(arm: 2)
         let handle = try FileHandle(forWritingTo: package.url.appending(path: "Capture/take1-1-1.sidecar"))
         try handle.write(contentsOf: Data("XXXXXXXX".utf8))
         try handle.close()
@@ -147,8 +132,8 @@ struct TakeCommandTests {
     /// Decision 0021 (criterion 19): an unreadable segment keeps the take pending until the user
     /// gives --leave-unreadable; then the take ends without that segment.
     @Test func theLeaveFlagFinishesTheTake() async throws {
-        try segment(arm: 1)
-        try segment(arm: 2)
+        try package.writeSegment(arm: 1)
+        try package.writeSegment(arm: 2)
         let caf = package.url.appending(path: "Capture/take1-1-1.caf")
         chmod(caf.path, 0o000)
         defer { chmod(caf.path, 0o644) }
@@ -178,8 +163,8 @@ struct TakeCommandTests {
     /// run with no pending take.
     @Test(arguments: [[], ["--leave-unreadable"]])
     func aNewerSidecarEndsTheTakeWithAWarning(flags: [String]) async throws {
-        try segment(arm: 1)
-        try segment(arm: 2)
+        try package.writeSegment(arm: 1)
+        try package.writeSegment(arm: 2)
         try setMagicDigit(package.url.appending(path: "Capture/take1-1-1.sidecar"), "2")
         let unplaced =
             "Warning: Capture/take1-1-1.caf is not on the timeline: its sidecar was made by a newer version of "

@@ -19,10 +19,6 @@ struct ExportSafetyTests {
     }
 
     /// The `.tmp` files in the folder of the target.
-    func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path).filter { $0.hasSuffix(".tmp") }
-    }
-
     func export(
         replacing: ConfirmedFile? = nil, chunk: Int = 48_000, progress: (Double) -> Void = { _ in }
     ) throws(ExportError) {
@@ -82,7 +78,7 @@ struct ExportSafetyTests {
         #expect(late == 0, "\(late) progress calls after the cancel")
         #expect(try #require(wait) < .seconds(2))
         #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// A cancel at the progress call of 1.0, after the last chunk: the export throws `.cancelled`
@@ -97,7 +93,7 @@ struct ExportSafetyTests {
                 package: { package.url }, progress: { if $0 == 1 { cancelled = true } }, isCancelled: { cancelled })
         }
         #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     @Test func anExistingTargetIsKeptWithNoConfirmation() throws {
@@ -105,7 +101,7 @@ struct ExportSafetyTests {
 
         #expect(throws: ExportError.exists) { try export() }
         #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     @Test func aConfirmedTargetIsReplaced() throws {
@@ -114,7 +110,7 @@ struct ExportSafetyTests {
         try export(replacing: ConfirmedFile(at: url))
 
         try expectTheExport()
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// The user confirmed item A. At the progress call of 1.0, a new item B takes its place.
@@ -131,7 +127,7 @@ struct ExportSafetyTests {
             }
         }
         #expect(try Data(contentsOf: url) == Data("B".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     @Test func aDeletedConfirmedTargetStillLands() throws {
@@ -144,7 +140,7 @@ struct ExportSafetyTests {
         }
 
         try expectTheExport()
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// -40 from `ExtAudioFileWrite` with errno ENOSPC is a full disk; with EIO it is a lost
@@ -194,7 +190,7 @@ struct ExportSafetyTests {
         }
         #expect(calls == 2)
         #expect(!FileManager.default.fileExists(atPath: url.path))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     @Test func aLeftoverOfADeadExportIsRemoved() throws {
@@ -206,7 +202,7 @@ struct ExportSafetyTests {
 
         try export()
 
-        #expect(try temporaryFiles() == [".mix.wav.other.tmp"])
+        #expect(try package.temporaryFiles() == [".mix.wav.other.tmp"])
         try expectTheExport()
     }
 
@@ -238,17 +234,17 @@ struct ExportSafetyTests {
         defer { release.signal() }
         await until("export A did not start") { held.calls >= 1 }
         try #require(held.calls >= 1)
-        let live = try temporaryFiles()
+        let live = try package.temporaryFiles()
         try #require(live.count == 1)
 
         try export()
 
-        #expect(try temporaryFiles() == live)
+        #expect(try package.temporaryFiles() == live)
         try expectTheExport()
         release.signal()
         await until("export A did not end") { held.calls >= 2 }
         try #require(held.calls >= 2)
         #expect(throws: ExportError.exists) { try result.value?.get() }
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 }

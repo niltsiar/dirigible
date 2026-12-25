@@ -74,7 +74,7 @@ extension DebleedRequestTests {
         try fixture.add(take: 1, arm: 2, uid: Fixture.tap, on: "call")
         try fixture.session.addCapture(
             Capture(
-                id: "take1-1-1@b", deviceUID: "usb", deviceName: "usb", hostTimeNanos: Fixture.takeStart,
+                id: "take1-1-1@b", deviceUID: "usb", deviceName: "usb", hostTimeNanos: takeStart,
                 sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
         try fixture.session.addFile(
             AudioFile(id: "take1-1-1@b", path: "b.wav", layout: .mono, length: length, capture: "take1-1-1@b"))

@@ -37,9 +37,9 @@ struct StemsLiveTests {
     }
 
     /// Opens the studio with its export held at chunk `hold`, and starts a server for it.
-    func open(_ hold: ChunkHold) async throws -> (Studio, AgentServer, SocketFolder) {
+    func open(_ hold: Gate) async throws -> (Studio, AgentServer, SocketFolder) {
         let studio = try await package.open()
-        studio.environment.exportChunk = { hold.step() }
+        studio.environment.exportChunk = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         return (studio, server, folder)
     }
@@ -89,8 +89,8 @@ struct StemsLiveTests {
     /// The end that a take start runs ends a held stem export: no folder, no staging folder, and no
     /// lock file stay.
     @Test func aTakeStartEndsTheStemExport() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments)
@@ -99,7 +99,7 @@ struct StemsLiveTests {
 
         let end = Task { await studio.endExport(.take) }
         await until("the stop did not start") { studio.exportStop == .take }
-        hold.release()
+        hold.open()
         await end.value
         let outcome = await call.value
 
@@ -111,8 +111,8 @@ struct StemsLiveTests {
     /// The job URL is the target folder, so its parent exists while the stems render, and the disk
     /// check of a take in another window on that volume ends the stem export.
     @Test func aTakeInAnotherWindowEndsTheStemExport() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let other = try LivePackage(name: "Other")
@@ -124,7 +124,7 @@ struct StemsLiveTests {
 
         let end = Task { await taking.endOtherExports(onVolumeOf: taking.lock) }
         await until("the take did not end the stem export") { studio.exportStop == .take }
-        hold.release()
+        hold.open()
         let ended = await end.value
         let outcome = await call.value
 
@@ -137,8 +137,8 @@ struct StemsLiveTests {
 
     /// A running stem export is the export of the window: an `export` call gets the busy text.
     @Test func aSecondExportIsBusy() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
+        let hold = Gate(at: 2)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, arguments)
@@ -147,7 +147,7 @@ struct StemsLiveTests {
 
         let mix = ["package": package.path, "out": package.folder.appending(path: "mix.wav").path]
         let busy = await send(socket, "export", mix)
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."

@@ -67,7 +67,7 @@ struct StudioExportJobTests {
         let (studio, export) = try await settleDuringAnExport(fixture)
 
         #expect(studio.exportProgress == nil)
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
         #expect(!FileManager.default.fileExists(atPath: fixture.out.path))
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
@@ -231,6 +231,6 @@ struct StudioExportJobTests {
 
         #expect(!FileManager.default.fileExists(atPath: out.path))
         #expect(!FileManager.default.fileExists(atPath: second.path))
-        #expect(try fixture.temporaryFiles() == [])
+        #expect(try fixture.package.temporaryFiles() == [])
     }
 }

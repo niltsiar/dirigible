@@ -127,9 +127,9 @@ struct LiveArchiveTests {
     /// A live call during a running archive job gets the busy text and starts no unarchive.
     @Test func aLiveEditDuringAnArchiveJobIsBusy() async throws {
         let studio = try await package.open()
-        let hold = ChunkHold(at: 1)
-        defer { hold.release() }
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.archiveBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let job = Task { try await studio.archive { _ in } }
@@ -140,7 +140,7 @@ struct LiveArchiveTests {
 
         #expect(outcome == .reply(.result(text: AgentBusy.task.message(package: package.path), isError: true)))
         #expect(studio.session.markers.isEmpty)
-        hold.release()
+        hold.open()
         _ = try await job.value
         #expect(clipNames == ["copy.flac", "tone.flac"], "the busy call stopped the archive")
         #expect(studio.isArchived)

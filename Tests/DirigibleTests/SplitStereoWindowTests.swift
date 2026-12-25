@@ -129,17 +129,17 @@ import Testing
         #expect(heard.isEmpty, "a short split shows no banner and is not announced")
         try studio.undo()
 
-        let hold = BlockHold()
-        defer { hold.release() }
-        studio.environment.importStep = { hold.step() }
+        let hold = Gate.afterFirstBlock()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
         model.timeline.selection = set("s1")
         model.run(.splitStereo)
-        await until("the split holds") { hold.held }
+        await until("the split holds") { hold.isHeld }
         #expect(model.importJob?.visible == false && heard.isEmpty, "no banner before the wait ends")
         release.open()
         await until("the banner shows after the wait") { model.importJob?.visible == true }
         #expect(studio.importRun?.kind == .split && heard == [L10n.splitBanner.text])
-        hold.release()
+        hold.open()
         await until("the split ends") { model.importJob == nil }
         #expect(heard == [L10n.splitBanner.text, L10n.splitDone.text] && model.alert == nil, "\(heard)")
         await model.close()

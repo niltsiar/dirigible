@@ -187,16 +187,16 @@ import Testing
         let (model, studio, _) = try await open()
         var heard: [String] = []
         model.chrome?.announce = { text, _ in heard.append(text) }
-        let hold = BlockHold()
-        defer { hold.release() }
-        studio.environment.importStep = { hold.step() }
+        let hold = Gate.afterFirstBlock()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
         let before = studio.session
         model.timeline.selection = set("c1")
 
         try model.reduceNoiseFromSheet()
-        await until("the render holds") { hold.held }
+        await until("the render holds") { hold.isHeld }
         model.cancelImport()
-        hold.release()
+        hold.open()
         await until("the render ends") { model.importJob == nil }
 
         let clips = studio.url.appending(path: clipsFolderName)

@@ -16,8 +16,7 @@ struct MCPImportSessionToolTests {
 
     /// The names in `Clips/`.
     func clips(_ package: TemporaryPackage) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: "Clips").path)) ?? [])
-            .sorted()
+        DenoiseCommandTests.clips(package)
     }
 
     /// The session with no track IDs: a new track gets a new random ID.

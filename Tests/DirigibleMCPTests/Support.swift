@@ -44,21 +44,32 @@ final class LivePackage {
         try session.setRecording(
             Recording(take: take, playheadFrame: playhead, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         try session.write(to: url)
+        try writeSegment(take: take, checkpoints: [(0, 0), (47_999, 0)])
+    }
+
+    /// Writes a closed mono segment of take `take` for arm `arm` with the real writer. Its first
+    /// frame is at `firstHost`, and each checkpoint is `late` nanoseconds after its frame on a clock
+    /// at 48 kHz.
+    func writeSegment(
+        take: Int = 1, arm: Int = 1, latency: Int = 48, firstSampleTime: Double = 512,
+        firstHost: UInt64 = takeStart + 10_000_000, checkpoints: [(frame: Int, late: UInt64)] = [(0, 0)],
+        frames: Int = 48_000
+    ) throws {
         let capture = url.appending(path: "Capture")
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
         let header = CaptureHeader(
             deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 48, firstSampleTime: 512, firstHostTimeNanos: takeStart + 10_000_000)
+            channelCount: 1, latency: latency, firstSampleTime: firstSampleTime, firstHostTimeNanos: firstHost)
         let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: take, arm: 1, segment: 1), header: header)
-        for frame in [0, 47_999] {
+            folder: capture, name: SegmentName(take: take, arm: arm, segment: 1), header: header)
+        for (frame, late) in checkpoints {
             try writer.checkpoint(
                 Checkpoint(
-                    fileFrame: Int64(frame), sampleTime: 512 + Double(frame),
-                    hostTimeNanos: takeStart + 10_000_000 + UInt64(frame) * 1_000_000_000 / 48_000))
+                    fileFrame: Int64(frame), sampleTime: firstSampleTime + Double(frame),
+                    hostTimeNanos: firstHost + UInt64(frame) * 62_500 / 3 + late))
         }
-        let samples = [Float](repeating: 0.25, count: 48_000)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: 48_000) }
+        let samples = [Float](repeating: 0.25, count: frames)
+        try samples.withUnsafeBufferPointer { try writer.write($0, frames: frames) }
         try writer.close()
     }
 

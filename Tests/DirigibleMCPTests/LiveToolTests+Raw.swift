@@ -15,21 +15,9 @@ extension LiveToolTests {
         try session.setRecording(
             Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         try session.write(to: package.url)
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: takeStart)
-        let writer = try SegmentWriter(folder: capture, name: SegmentName(take: 1, arm: 1, segment: 1), header: header)
-        for (frame, late) in [(0, UInt64(0)), (48_000, 1_070_000), (95_999, 0)] {
-            try writer.checkpoint(
-                Checkpoint(
-                    fileFrame: Int64(frame), sampleTime: Double(frame),
-                    hostTimeNanos: takeStart + UInt64(frame) * 62_500 / 3 + late))
-        }
-        let samples = [Float](repeating: 0.25, count: 96_000)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
-        try writer.close()
+        try package.writeSegment(
+            latency: 0, firstSampleTime: 0, firstHost: takeStart,
+            checkpoints: [(0, 0), (48_000, 1_070_000), (95_999, 0)], frames: 96_000)
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }

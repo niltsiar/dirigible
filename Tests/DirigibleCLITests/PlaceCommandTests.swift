@@ -12,7 +12,6 @@ import Testing
 /// ends the take and writes its anchor; then `clip clear` and `file remove` take the clip and
 /// the pool file of `take1-1-1` away. Its recorded start is 96,000 + 480 = 96,480.
 struct PlaceCommandTests {
-    static let takeStart: UInt64 = 1_000_000_000_000
     let package: TemporaryPackage
     var capture: URL { package.url.appending(path: "Capture") }
     var clips: URL { package.url.appending(path: "Clips") }
@@ -23,38 +22,14 @@ struct PlaceCommandTests {
         try session.addTrack("t2", name: "Guest", layout: .mono)
         try session.setRecording(
             Recording(
-                take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1", "t2"]))
+                take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"]))
         package = try TemporaryPackage(session)
-        try segment(arm: 1)
-        try segment(arm: 2)
+        for arm in [1, 2] { try package.writeSegment(arm: arm, firstHost: takeStart + 10_000_000) }
         try #require(try await package.run("take", "finalize", "PKG").status == 0)
         try #require(
             try await package.run("clip", "clear", "PKG", "--track", "t1", "--from", "0", "--to", "1000000").status == 0
         )
         try #require(try await package.run("file", "remove", "PKG", "take1-1-1").status == 0)
-    }
-
-    /// Writes a closed 2.0 s segment of take `take` for arm `arm` with the real writer, with a
-    /// checkpoint at each frame of `checkpoints` on a clock at 48 kHz.
-    func segment(
-        take: Int = 1, arm: Int, channels: Int = 1, firstHost: UInt64 = takeStart + 10_000_000,
-        checkpoints: [Int] = [0]
-    ) throws {
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: channels, latency: 0, firstSampleTime: 0, firstHostTimeNanos: firstHost)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: take, arm: arm, segment: 1), header: header)
-        for frame in checkpoints {
-            try writer.checkpoint(
-                Checkpoint(
-                    fileFrame: Int64(frame), sampleTime: Double(frame),
-                    hostTimeNanos: firstHost + UInt64(frame) * 62_500 / 3))
-        }
-        let samples = [Float](repeating: 0.25, count: 96_000 * channels)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: 96_000) }
-        try writer.close()
     }
 
     /// The bytes of each file in `Clips/`.
@@ -100,7 +75,7 @@ struct PlaceCommandTests {
     @Test func aSegmentBeforeTheFloorPlacesNoClip() async throws {
         // The new first frame needs a new capture: the fixture keeps the capture of the old one.
         try package.edit { try $0.removeCapture("take1-1-1") }
-        try segment(arm: 1, firstHost: Self.takeStart - 5_000_000_000)
+        try package.writeSegment(arm: 1, firstHost: takeStart - 5_000_000_000)
 
         let result = try await package.run("capture", "place", "PKG", "take1-1-1")
 
@@ -133,12 +108,13 @@ struct PlaceCommandTests {
         let backups = package.url.appending(path: "Backups")
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         try package.xml().write(to: backups.appending(path: backup))
-        let start = Self.takeStart + 10_000_000_000
+        let start = takeStart + 10_000_000_000
         try package.edit {
             try $0.setRecording(
                 Recording(take: 2, playheadFrame: 480_000, takeStartHostTimeNanos: start, armedTracks: ["t1"]))
         }
-        try segment(take: 2, arm: 1, firstHost: start + 10_000_000, checkpoints: [0, 48_000, 95_999])
+        try package.writeSegment(
+            take: 2, arm: 1, firstHost: start + 10_000_000, checkpoints: [(0, 0), (48_000, 0), (95_999, 0)])
         // Exit 3: the warning of the unplaced take1-1-1 of the fixture.
         let finalize = try await package.run("take", "finalize", "PKG")
         try #require(finalize.status == 3 && finalize.stdout == "take2-1-1\n", "\(finalize)")
@@ -195,7 +171,7 @@ struct PlaceCommandTests {
             try package.edit { try $0.addFile(AudioFile(id: "user", path: "take1-1-1.wav", layout: .mono, length: 1)) }
             return (["take1-1-1"], "Error: file \"user\" has the path of Clips/take1-1-1.wav.\n")
         case .layoutMismatch:
-            try segment(arm: 1, channels: 2)
+            try package.writeSegment(arm: 1, channels: 2, firstHost: takeStart + 10_000_000)
             return (["take1-1-1"], "Error: file \"take1-1-1\" does not have the layout of track \"t1\".\n")
         case .newerSidecar:
             try setMagicDigit(capture.appending(path: "take1-1-1.sidecar"), "2")
@@ -244,10 +220,10 @@ struct PlaceCommandTests {
 
     /// No recovery runs as a side effect (decision 0021 Q6): no marker, and no WAV of take 2.
     @Test func aPendingTakeExitsTwo() async throws {
-        try segment(take: 2, arm: 1)
+        try package.writeSegment(take: 2, arm: 1, firstHost: takeStart + 10_000_000)
         try package.edit {
             try $0.setRecording(
-                Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1"]))
+                Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         }
         let (before, files) = (try package.xml(), try FileManager.default.contentsOfDirectory(atPath: clips.path))
 

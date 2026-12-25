@@ -105,19 +105,6 @@ import Testing
         }
     }
 
-    /// A call from an agent named "Test Agent", off the main actor, so the server can answer.
-    func call(_ tool: String, _ arguments: [String: any Sendable]) async -> AgentBridge.Outcome {
-        let socket = socket
-        return await withCheckedContinuation { done in
-            Thread.detachNewThread {
-                let bridge = AgentBridge(socket: socket, timeout: waitBound)
-                done.resume(
-                    returning: bridge.call(
-                        tool: tool, arguments: arguments, client: ClientInfo(title: "Test Agent", name: "test")))
-            }
-        }
-    }
-
     /// The first state: a ripple delete of 1 s at 10 s on t1 only, from the app server, breaks
     /// take 1 from 0:00:10. The chrome loop shows one row with the agent name, and the text names
     /// the take and the break time.
@@ -127,8 +114,9 @@ import Testing
         app.agents.start()
         defer { app.agents.stop() }
 
-        let outcome = await call(
-            "clip_ripple_delete", ["package": url.path, "from": [480_000], "to": [528_000], "track": ["t1"]])
+        let outcome = await agentCall(
+            "clip_ripple_delete", ["package": url.path, "from": [480_000], "to": [528_000], "track": ["t1"]],
+            on: socket)
 
         guard case .reply(.result(let text, false)) = outcome else {
             Issue.record("clip_ripple_delete: \(outcome)")

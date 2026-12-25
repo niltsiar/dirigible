@@ -93,12 +93,12 @@ extension ArchiveWindowTests {
     /// sheet lists the WAV of the unused file and no alert shows.
     @Test func aReplayedScanReadsTheDiskAfterTheUnarchive() async throws {
         let (model, studio, _) = try await window(archived: true, second: true)
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
 
         model.removeUnusedFiles()
         await until("the unarchive holds") { hold.isHeld }
-        hold.release()
+        hold.open()
 
         await until("the sheet or an alert shows") { model.unusedFiles != nil || model.alert != nil }
         #expect(model.alert == nil, "\(String(describing: model.alert))")

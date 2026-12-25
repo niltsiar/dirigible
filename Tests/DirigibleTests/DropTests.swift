@@ -278,17 +278,12 @@ import Testing
         let (model, studio, view) = try await open()
         let hold = Gate()
         defer { hold.open() }
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         let files = [try wav("Mid.wav", channels: 3), try wav("A.wav"), try wav("B.wav")]
         let drag = fileDrag(files, at: NSPoint(x: 100, y: 30), in: view)
         #expect(view.draggingEntered(drag) == .copy && view.performDragOperation(drag))
         view.draggingEnded(drag)
-        await until("the import of A holds") { entered.value }
+        await until("the import of A holds") { hold.isHeld }
 
         model.cancelImport()
         hold.open()

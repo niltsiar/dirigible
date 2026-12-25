@@ -82,20 +82,15 @@ extension SaveTemplateTests {
         let before = try Data(contentsOf: old.appending(path: "session.xml"))
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
-        let held = OSAllocatedUnfairLock(initialState: false)
-        let gate = DispatchSemaphore(value: 0)
-        studio.environment.templateWritten = { _, _ in
-            held.withLock { $0 = true }
-            gate.wait()
-            gate.signal()
-        }
+        let gate = Gate()
+        studio.environment.templateWritten = { _, _ in gate.waitOnce() }
         panels.name = "Show"
         panels.replace = true
 
         let save = Task { await model.saveAsTemplate() }
-        await until("the copy holds in a write") { held.withLock { $0 } }
+        await until("the copy holds in a write") { gate.isHeld }
         studio.cancelExport()
-        gate.signal()
+        gate.open()
         await save.value
 
         #expect(FileManager.default.contents(atPath: old.appending(path: "session.xml").path) == before)

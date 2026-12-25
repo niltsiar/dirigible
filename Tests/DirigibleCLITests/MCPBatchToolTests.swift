@@ -200,22 +200,10 @@ struct MCPBatchToolTests {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.addTrack("t2", name: "Guest", layout: .mono)
-        let start = PlaceCommandTests.takeStart
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: start, armedTracks: ["t1", "t2"]))
+            Recording(take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"]))
         let package = try TemporaryPackage(session)
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        for arm in [1, 2] {
-            let header = CaptureHeader(
-                deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-                channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: start + 10_000_000)
-            let writer = try SegmentWriter(
-                folder: capture, name: SegmentName(take: 1, arm: arm, segment: 1), header: header)
-            try writer.checkpoint(Checkpoint(fileFrame: 0, sampleTime: 0, hostTimeNanos: start + 10_000_000))
-            try [Float](repeating: 0.25, count: 96_000).withUnsafeBufferPointer { try writer.write($0, frames: 96_000) }
-            try writer.close()
-        }
+        for arm in [1, 2] { try package.writeSegment(arm: arm, firstHost: takeStart + 10_000_000) }
         let finalized = try await package.run("take", "finalize", "PKG")
         let cleared = try await package.run("clip", "clear", "PKG", "--track", "t2", "--from", "0", "--to", "1000000")
         guard finalized.status == 0, cleared.status == 0 else { throw POSIXError(.EIO) }

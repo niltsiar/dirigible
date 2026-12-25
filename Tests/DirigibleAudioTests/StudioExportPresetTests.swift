@@ -81,7 +81,7 @@ struct StudioExportPresetTests {
         #expect(studioB.exportStop == .take)
         #expect(studioB.exportProgress == nil)
         #expect(try Self.setFiles(b) == ["Ep.wav"])
-        #expect(try b.temporaryFiles() == [])
+        #expect(try b.package.temporaryFiles() == [])
         try await StudioExportTests().recordAndStop(studioA, hal, from: takeStart)
     }
 

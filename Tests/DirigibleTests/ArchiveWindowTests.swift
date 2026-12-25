@@ -7,25 +7,6 @@ import Testing
 @testable import DirigibleAudio
 @testable import DirigibleCore
 
-/// Holds the first block of a package job until `release`.
-final class ArchiveHold: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private var held = false
-
-    var isHeld: Bool { lock.withLock { held } }
-
-    func step() {
-        let hold = lock.withLock {
-            defer { held = true }
-            return !held
-        }
-        if hold { semaphore.wait() }
-    }
-
-    func release() { semaphore.signal() }
-}
-
 /// The archive in the app (decision 0072, criteria C8 and C20 of run 2026-11-04-flac-archive). The
 /// package has track t1 with a clip of f1, a 24-bit integer WAV (`ClipWriter`). The fixture with
 /// `second` adds the unused pool file f2, so a Cancel after the first file leaves a mixed state.
@@ -70,15 +51,15 @@ final class ArchiveHold: @unchecked Sendable {
     @Test func anEditOnAnArchivedWindowUnarchivesFirst() async throws {
         let (model, studio, window) = try await window(archived: true)
         #expect(try clipNames(studio) == ["f1.flac"])
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
 
         app.timeline(.addMarker, event: nil, in: window)
 
         await until("the unarchive holds") { hold.isHeld }
         #expect(studio.archiveRun?.kind == .unarchive && studio.session.markers.isEmpty)
         await until("the progress sheet shows") { window.attachedSheet != nil }
-        hold.release()
+        hold.open()
         await until("the marker is in the session") { studio.session.markers.count == 1 }
         #expect(!studio.isArchived)
         #expect(try clipNames(studio) == ["f1.wav"])
@@ -101,13 +82,13 @@ final class ArchiveHold: @unchecked Sendable {
     /// C8: Cancel during the sheet drops the edit, and the session stays archived (partly).
     @Test func cancelDuringTheSheetDropsTheEdit() async throws {
         let (model, studio, window) = try await window(archived: true, second: true)
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
 
         app.timeline(.addMarker, event: nil, in: window)
         await until("the unarchive holds") { hold.isHeld }
         model.cancelPackageJob()
-        hold.release()
+        hold.open()
 
         await until("the unarchive ends") { studio.archiveRun == nil }
         #expect(studio.session.markers.isEmpty && studio.isArchived)

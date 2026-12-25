@@ -1,6 +1,7 @@
 import DirigibleCore
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -12,19 +13,12 @@ import Testing
         uid: uid, name: "Desk Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
         latency: 0)!
 
-    /// The labels of the queues that call the HAL look-up.
-    final class Labels: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [String] = []
-        var all: [String] { lock.withLock { list } }
-        func add(_ label: String) { lock.withLock { list.append(label) } }
-    }
-
-    func recording(_ hal: TestHAL, into labels: Labels) -> DeviceHAL {
+    /// The HAL of `hal` that adds the label of each queue that calls the look-up to `labels`.
+    func recording(_ hal: TestHAL, into labels: OSAllocatedUnfairLock<[String]>) -> DeviceHAL {
         var recorded = hal.hal
         let lookUp = recorded.lookUp
         recorded.lookUp = { uid in
-            labels.add(String(cString: __dispatch_queue_get_label(nil)))
+            labels.withLock { $0.append(String(cString: __dispatch_queue_get_label(nil))) }
             return lookUp(uid)
         }
         return recorded
@@ -32,7 +26,7 @@ import Testing
 
     @Test func aDeviceWriterQueueLabelHasNoUID() async throws {
         let folder = try TemporaryFolder()
-        let labels = Labels()
+        let labels = OSAllocatedUnfairLock(initialState: [String]())
         let url = folder.url
         let writer = DeviceWriter(
             device: device, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { url }),
@@ -42,22 +36,22 @@ import Testing
         await writer.started()
         await writer.finish()
 
-        let all = labels.all
+        let all = labels.withLock { $0 }
         try #require(!all.isEmpty, "the writer queue calls the look-up")
         #expect(all.allSatisfy { $0.hasPrefix("Dirigible.DeviceWriter") && !$0.contains(Self.uid) }, "\(all)")
     }
 
     @Test func aListenerQueueLabelHasNoUID() async throws {
-        let labels = Labels()
+        let labels = OSAllocatedUnfairLock(initialState: [String]())
         let listener = Listener(
             uid: Self.uid, tracks: unityTracks([.mono(1)]), hal: recording(TestHAL([device]), into: labels),
             output: TestOutput().output, buffers: .inert(), report: { _ in })
 
         listener.start()
-        await until("the Listener queue calls the look-up") { !labels.all.isEmpty }
+        await until("the Listener queue calls the look-up") { labels.withLock { !$0.isEmpty } }
         await listener.off()
 
-        let all = labels.all
+        let all = labels.withLock { $0 }
         #expect(all.allSatisfy { $0.hasPrefix("Dirigible.Listener") && !$0.contains(Self.uid) }, "\(all)")
     }
 }

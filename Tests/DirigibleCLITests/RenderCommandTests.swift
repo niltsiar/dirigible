@@ -43,10 +43,6 @@ struct RenderCommandTests {
         }
     }
 
-    func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.folder.path).filter { $0.hasSuffix(".tmp") }
-    }
-
     /// Mute and solo C3 and C9 e: `render` leaves out a muted track and says so on stderr. t2
     /// plays the clip of t1 at the same frames, so the mix with both would be twice the samples.
     @Test func renderLeavesOutAMutedTrack() async throws {
@@ -83,7 +79,7 @@ struct RenderCommandTests {
             let samples = UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: 9600)
             #expect(zip(samples, expected).allSatisfy { abs($0 - $1) <= 1e-6 }, "channel \(channel)")
         }
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// Control: `renderWritesTheMix` has an empty stderr.
@@ -105,7 +101,7 @@ struct RenderCommandTests {
 
         #expect(result == CLIResult(status: 2, stdout: "", stderr: "Error: \(out.path) exists.\n"))
         #expect(try Data(contentsOf: out) == bytes)
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// A render that died leaves `.<name>.<UUID>.tmp`. The next render to the same output removes
@@ -120,7 +116,7 @@ struct RenderCommandTests {
         let result = try await package.run("render", "PKG", "--out", out.path, "--to", "9600")
 
         #expect(result.status == 0)
-        #expect(try temporaryFiles().sorted() == kept.sorted())
+        #expect(try package.temporaryFiles().sorted() == kept.sorted())
     }
 
     /// Control-C during a render removes its temporary file and leaves no output. The child holds
@@ -131,12 +127,12 @@ struct RenderCommandTests {
             "render", package.path, "--out", out.path, "--to", "9600", environment: ["DIRIGIBLE_EXPORT_HOLD": "1"],
             folder: package.folder, name: "render"
         ) {
-            let held = try temporaryFiles()
+            let held = try package.temporaryFiles()
             #expect(held.count == 1, "the held render has no temporary file")
         }
         guard stopped else { return }
 
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
         #expect(!FileManager.default.fileExists(atPath: out.path))
     }
 
@@ -168,7 +164,7 @@ struct RenderCommandTests {
         } else {
             #expect(result == CLIResult(status: 0, stdout: "", stderr: ""))
         }
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// 10 min of stereo at 48 kHz: one buffer for the range would be 230 MB. `wait4` gives the

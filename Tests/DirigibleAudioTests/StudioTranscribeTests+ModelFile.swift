@@ -201,7 +201,7 @@ import os
             let (studio, file) = try await Self.open(package, helper: helper, hal: hal, engine: Self.engine(record))
             let takeStudio = second ? try await taking.open(hal) : studio
             if second { takeStudio.otherStudios = { [studio] } }
-            let before = (studio.session, T.xml(package))
+            let before = (studio.session, try package.sessionBytes())
             let job = Self.job(studio, file)
             await until("the helper wrote its PID") {
                 FileManager.default.fileExists(atPath: pidFile.path)
@@ -223,7 +223,7 @@ import os
             #expect(ended.failure == (host == nil ? .transcriptionCancelled : .transcriptionYielded))
             #expect(kill(pid, 0) == -1 && errno == ESRCH, "the helper \(pid) still runs")
             #expect(record.models.isEmpty && studio.session.transcripts.isEmpty)
-            if stop != .takeHere { #expect(studio.session == before.0 && T.xml(package) == before.1) }
+            if stop != .takeHere { #expect(try studio.session == before.0 && package.sessionBytes() == before.1) }
             if let host { try await StudioExportTests().recordAndStop(takeStudio, hal, from: host) }
             await studio.settle()
             await takeStudio.settle()

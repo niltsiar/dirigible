@@ -318,20 +318,9 @@ struct PackageItemFuzzTests {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.setRecording(
-            Recording(
-                take: 1, playheadFrame: 0, takeStartHostTimeNanos: TakeCommandTests.takeStart, armedTracks: ["t1"]))
+            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         let package = try TemporaryPackage(session)
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: TakeCommandTests.takeStart)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: 1, arm: 1, segment: 1), header: header)
-        try writer.checkpoint(Checkpoint(fileFrame: 0, sampleTime: 0, hostTimeNanos: TakeCommandTests.takeStart))
-        let samples = [Float](repeating: 0.25, count: 96_000)
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: samples.count) }
-        try writer.close()
+        try package.writeSegment(arm: 1)
         let clips = package.url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
         try victim.write(to: clips.appending(path: "victim.wav"))

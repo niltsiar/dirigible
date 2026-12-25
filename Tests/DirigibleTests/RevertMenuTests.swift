@@ -96,14 +96,9 @@ import Testing
 
         let hold = Gate()
         defer { hold.open() }
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         model.run(TimelineCommand.importAudio)
-        await until("the import holds") { entered.value }
+        await until("the import holds") { hold.isHeld }
         #expect(!RevertMenu(model).enabled, "importing")
         hold.open()
         await until("the import ends") { model.importJob == nil }

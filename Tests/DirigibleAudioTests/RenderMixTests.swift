@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -8,15 +7,6 @@ import Testing
 /// The chunked render of `dirigible render` (timeline-playback criterion 18, plan gate 1 item
 /// 5). Tolerance: ± 1e-6 per sample (no gain).
 struct RenderMixTests {
-    /// Reads a float CAF as two channel arrays.
-    static func read(_ url: URL) throws -> [[Float]] {
-        let file = try AVAudioFile(forReading: url)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
-        return channels(buffer)
-    }
-
     /// Mono track `t1` with clip `c1` (ramp frames 0..<20 000) at 500, and stereo track `t2` with
     /// clip `c2` at 3000.
     static func package() throws -> MixPackage {
@@ -38,7 +28,7 @@ struct RenderMixTests {
         ).faults
 
         #expect(faults == [:])
-        let rendered = try Self.read(out)
+        let rendered = try ExportTests.read(out).channels
         for (a, b) in zip(rendered, try package.mix(0..<9600)) { #expect(maxError(a, b) <= 1e-6) }
         #expect(rendered.map(\.count) == [9600, 9600])
     }

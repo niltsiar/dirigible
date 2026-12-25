@@ -8,9 +8,7 @@ import Testing
 /// writes no file. Each test has its control.
 @MainActor
 struct MonitorTests {
-    let duo = InputDevice(
-        uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
-        latency: 0)!
+    let duo = duoInput
 
     /// A package with `t1` on channel 1 of `duo`, `t2` on channel 2, and `t3` with no route. The
     /// file work runs off the main actor (the tdd skill).

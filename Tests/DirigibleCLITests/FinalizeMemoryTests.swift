@@ -17,8 +17,7 @@ struct FinalizeMemoryTests {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.setRecording(
-            Recording(
-                take: 1, playheadFrame: 0, takeStartHostTimeNanos: FinalizeBenchmark.takeStart, armedTracks: ["t1"]))
+            Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         let package = try TemporaryPackage(session)
         let bench = FinalizeBenchmark()
         _ = try bench.writeSegment(seconds: 600, in: package.url)

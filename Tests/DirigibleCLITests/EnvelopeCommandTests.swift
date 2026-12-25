@@ -22,10 +22,7 @@ struct EnvelopeCommandTests {
     /// The level in dB of the export `wav` at `frame`, against its level at frame 0: the peak of
     /// one sine period before and one after the frame, over the peak of the first period.
     static func level(_ wav: URL, at frames: [Int]) throws -> [Double] {
-        let file = try AVAudioFile(forReading: wav)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
+        let buffer = try readBuffer(wav)
         let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
         func peak(_ range: Range<Int>) -> Double { Double(samples[range].map(abs).max() ?? 0) }
         let reference = peak(0..<48)

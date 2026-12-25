@@ -17,19 +17,7 @@ extension LiveBatchTests {
             take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1", "t2"])
         try session.setRecording(recording)
         try session.write(to: package.url)
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        for arm in [1, 2] {
-            let header = CaptureHeader(
-                deviceUID: "usb-1", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-                channelCount: 1, latency: 48, firstSampleTime: 512, firstHostTimeNanos: takeStart + 10_000_000)
-            let writer = try SegmentWriter(
-                folder: capture, name: SegmentName(take: 1, arm: arm, segment: 1), header: header)
-            let checkpoint = Checkpoint(fileFrame: 0, sampleTime: 512, hostTimeNanos: takeStart + 10_000_000)
-            try writer.checkpoint(checkpoint)
-            try [Float](repeating: 0.25, count: 48_000).withUnsafeBufferPointer { try writer.write($0, frames: 48_000) }
-            try writer.close()
-        }
+        for arm in [1, 2] { try package.writeSegment(arm: arm) }
         var finalized = try finalizeTake(of: Session(contentsOf: package.url), in: package.url)
         let second = try #require(finalized.files.first { $0.value.capture == CaptureID("take1-2-1") }?.key)
         try finalized.removeClips(finalized.tracks.flatMap(\.clips).filter { $0.file == second }.map(\.id))

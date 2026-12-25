@@ -64,26 +64,6 @@ struct ArchiveCommandTests {
 
     func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() }
 
-    /// Each file of the package by its relative path, with the bytes and the modification time.
-    func snapshot() throws -> [String: Data] {
-        var files: [String: Data] = [:]
-        let enumerator = FileManager.default.enumerator(atPath: package.url.path)
-        while let path = enumerator?.nextObject() as? String {
-            let url = package.url.appending(path: path)
-            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
-            guard values.isRegularFile == true else { continue }
-            let time = values.contentModificationDate?.timeIntervalSince1970 ?? 0
-            files[path] = try Data(contentsOf: url) + Data("\(time)".utf8)
-        }
-        return files
-    }
-
-    /// The relative paths that `snapshot()` adds, removes, or changes since `before`, sorted.
-    func changes(since before: [String: Data]) throws -> [String] {
-        let now = try snapshot()
-        return Set(before.keys).union(now.keys).filter { before[$0] != now[$0] }.sorted()
-    }
-
     /// The edit is in the session, each pool file is a WAV, and `session.xml` has no attribute and
     /// the version of its other data.
     func expectUnarchived(marker: Bool = true) throws {
@@ -116,13 +96,13 @@ struct ArchiveCommandTests {
 
     /// C9 near input: a refused edit and the read commands change no file.
     @Test func aRefusedEditAndTheReadsChangeNoFile() async throws {
-        let before = try snapshot()
+        let before = try snapshot(of: package)
 
         #expect(try await package.run("marker", "remove", "PKG", "none").status == 1)
         #expect(try await package.run("info", "PKG").status == 0)
         #expect(try await package.run("peaks", "PKG").status == 0)
 
-        let changed = try changes(since: before)
+        let changed = try changes(of: package, since: before)
         #expect(changed == [])
     }
 
@@ -180,12 +160,12 @@ struct ArchivePruneCommandTests {
     /// before the step.
     @Test func aPruneOfAnArchivedPackageMovesTheWAV() async throws {
         let flac = try Data(contentsOf: fixture.clips.appending(path: "u.flac"))
-        let before = try fixture.snapshot()
+        let before = try snapshot(of: fixture.package)
 
         let listed = try await package.run("file", "prune", "PKG", "--dry-run")
 
         #expect(listed.stdout.contains("u.wav\t\(flac.count) bytes\n"), "\(listed)")
-        let changed = try fixture.changes(since: before)
+        let changed = try changes(of: fixture.package, since: before)
         #expect(changed == [], "the dry run changes no file")
         #expect(!listed.stderr.contains("unarchive: "))
 
@@ -204,7 +184,7 @@ struct ArchivePruneCommandTests {
     /// C21 (b) near input: with no unused file, the prune and `file_prune` change no file.
     @Test func aPruneWithNoUnusedFileChangesNoFile() async throws {
         let used = try ArchiveCommandTests()
-        let before = try used.snapshot()
+        let before = try snapshot(of: used.package)
 
         let result = try await used.package.run("file", "prune", "PKG")
         let tool = toolResult(
@@ -212,7 +192,7 @@ struct ArchivePruneCommandTests {
 
         #expect(result.status == 0 && result.stderr == "", "\(result)")
         #expect(!tool.isError, "\(tool)")
-        let changed = try used.changes(since: before)
+        let changed = try changes(of: used.package, since: before)
         #expect(changed == [])
     }
 

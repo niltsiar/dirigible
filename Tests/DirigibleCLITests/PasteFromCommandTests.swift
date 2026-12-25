@@ -40,8 +40,7 @@ struct PasteFromCommandTests {
     }
 
     func names(_ package: TemporaryPackage) -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path))
-            ?? []).sorted()
+        DenoiseCommandTests.clips(package)
     }
 
     func bytes(_ package: TemporaryPackage, _ name: String) -> Data? {

@@ -165,7 +165,9 @@ struct FullDiskTests {
             package.session, source: #require(ExportSource(range: 0..<9600)), options: .render, to: out,
             package: { package.url })
         let bytes = try Data(contentsOf: out)
-        for (a, b) in zip(try RenderMixTests.read(out), try package.mix(0..<9600)) { #expect(maxError(a, b) <= 1e-6) }
+        for (a, b) in zip(try ExportTests.read(out).channels, try package.mix(0..<9600)) {
+            #expect(maxError(a, b) <= 1e-6)
+        }
         #expect(try Self.visibleFiles(volume) == ["mix.caf"])
 
         #expect(throws: ExportError.exists) {

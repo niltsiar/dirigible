@@ -82,6 +82,11 @@ let usbMic = InputDevice(
     uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
     latency: 0)!
 
+/// A device of two channels at 48 kHz, with no latency.
+let duoInput = InputDevice(
+    uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
+    latency: 0)!
+
 /// Writes `Show.dirigible` in `folder` and returns its URL: a session at 48 kHz with the mono track
 /// `t1` (Host) on `host` and, with `guest`, the track `t2` (Guest).
 func writeShow(

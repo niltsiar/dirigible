@@ -77,6 +77,13 @@ final class MixPackage {
         return channels(buffer)
     }
 
+    func sessionBytes() throws -> Data { try Data(contentsOf: url.appending(path: "session.xml")) }
+
+    /// The names of the temporary files of an export beside the package.
+    func temporaryFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.url.path).filter { $0.hasSuffix(".tmp") }
+    }
+
     /// Cuts the WAV of `id` to `bytes` and returns the frames that `AVAudioFile` then gives (E6e).
     func truncate(_ id: FileID, toBytes bytes: UInt64) throws -> Int {
         let file = url.appending(path: "\(clipsFolderName)/\(id.rawValue).wav")

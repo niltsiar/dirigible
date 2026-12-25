@@ -27,12 +27,12 @@ extension LiveExportTests {
 
     /// Opens the studio with its export held once in part 2, and starts a server for it.
     func openHeldInPartTwo(sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }) async throws -> (
-        Studio, AgentServer, SocketFolder, PartHold
+        Studio, AgentServer, SocketFolder, Gate
     ) {
         try addChapters()
-        let hold = PartHold(folder: package.folder, prefix: ".Ep-02")
+        let (hold, parts) = (Gate(), package.folder)
         let studio = try await package.open()
-        studio.environment.exportChunk = { hold.step() }
+        studio.environment.exportChunk = { hold.waitOnce(when: hasItem(in: parts, prefix: ".Ep-02")) }
         let (server, folder) = try liveServer(studio, sheetCause: sheetCause)
         return (studio, server, folder, hold)
     }
@@ -40,7 +40,7 @@ extension LiveExportTests {
     @Test func aLiveSplitExportRunsInTheWindowJob() async throws {
         let (studio, server, folder, hold) = try await openHeldInPartTwo()
         defer {
-            hold.release()
+            hold.open()
             server.stop()
         }
         let (socket, arguments) = (folder.socket, setArguments)
@@ -50,7 +50,7 @@ extension LiveExportTests {
 
         #expect(studio.exportFile?.count == 3 && studio.exportFile?.name == "Ep-02-Second.wav")
         #expect(studio.exportProgress != nil, "the set is the one export job of the window")
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = (1...3).map(file).joined(separator: "\n")
@@ -63,7 +63,7 @@ extension LiveExportTests {
     @Test func aCancelledLiveSetNamesTheWrittenFiles() async throws {
         let (studio, server, folder, hold) = try await openHeldInPartTwo()
         defer {
-            hold.release()
+            hold.open()
             server.stop()
         }
         let (socket, arguments) = (folder.socket, setArguments)
@@ -72,7 +72,7 @@ extension LiveExportTests {
 
         let end = Task { studio.cancelExport() }
         await until("the stop did not start") { studio.exportStop == .user }
-        hold.release()
+        hold.open()
         await end.value
         let outcome = await call.value
 
@@ -86,13 +86,13 @@ extension LiveExportTests {
 
     @Test func aServerStopOfASetSaysTheWrittenFilesStay() async throws {
         let (studio, server, folder, hold) = try await openHeldInPartTwo()
-        defer { hold.release() }
+        defer { hold.open() }
         let (socket, arguments) = (folder.socket, setArguments)
         let call = Task { await send(socket, "export", arguments) }
         await until("the set does not hold in part 2") { hold.isHeld }
 
         server.stop()
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text =
@@ -181,30 +181,4 @@ extension LiveExportTests {
         #expect(try Data(contentsOf: existing) == Data("keep".utf8))
         await studio.settle()
     }
-}
-
-/// Holds the export of a studio once, in the chunk loop of the part whose temporary file starts
-/// with `prefix` in `folder`, until `release`.
-final class PartHold: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private let (folder, prefix): (URL, String)
-    private var held = false
-
-    init(folder: URL, prefix: String) { (self.folder, self.prefix) = (folder, prefix) }
-
-    var isHeld: Bool { lock.withLock { held } }
-
-    func step() {
-        let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let hold = lock.withLock {
-            guard !held, items.contains(where: { $0.hasPrefix(prefix) }) else { return false }
-            held = true
-            return true
-        }
-        if hold { semaphore.wait() }
-    }
-
-    /// A second release leaves the semaphore at 1, which no later step reads.
-    func release() { semaphore.signal() }
 }

@@ -12,9 +12,7 @@ final class PeakPackage: @unchecked Sendable {
     let package: MixPackage
     let cache: URL
     var url: URL { package.url }
-    static let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    static let mic = usbMic
 
     init(files: [FileID] = ["f1"]) throws {
         package = try MixPackage()

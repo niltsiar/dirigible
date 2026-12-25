@@ -4,7 +4,6 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
-import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -15,6 +14,13 @@ import os
 /// `L10n.text` gives the key itself there: a test compares with this text and not with a literal.
 func leadText(_ key: String) -> String {
     String((L10n(rawValue: key)?.text ?? key).prefix { $0 != "%" })
+}
+
+/// The report of an export to -16 LUFS that needed `gain` dB.
+func loudnessReport(gain: Double) throws -> LoudnessReport {
+    LoudnessReport(
+        target: LUFS(value: -16), measured: LUFS(value: -16 - gain), gain: try #require(Gain(dB: gain)),
+        output: LUFS(value: -16), truePeak: -1)
 }
 
 extension ExportWindowTests {
@@ -150,17 +156,9 @@ extension ExportWindowTests {
     /// after the export.
     @Test func anEditDuringTheExportShowsNoReport() async throws {
         let (model, studio, _) = try await loudWindow()
-        // The first chunk waits for the release; the other chunks run at once.
-        let (release, first) = (release, OSAllocatedUnfairLock(initialState: true))
+        let release = release
         defer { release.open() }
-        studio.environment.exportChunk = {
-            let isFirst = first.withLock { value in
-                defer { value = false }
-                return value
-            }
-            guard isFirst else { return }
-            release.waitOnce()
-        }
+        studio.environment.exportChunk = { release.waitOnce() }
         let source = try #require(model.source(of: .session, in: studio))
         let target = ExportTarget(url: out, options: Self.podcast, confirmed: nil)
         let export = Task { await model.run(source, target, studio) }
@@ -180,22 +178,17 @@ extension ExportWindowTests {
     /// Code gate 1: a gain over the 20 dB auto-level limit (a -60 LUFS selection) shows as a
     /// warning; a usual gain shows as info. Both texts name the file and the report.
     @Test func aLargeGainReportIsAWarning() throws {
-        func report(gain: Double) throws -> LoudnessReport {
-            LoudnessReport(
-                target: LUFS(value: -16), measured: LUFS(value: -16 - gain), gain: try #require(Gain(dB: gain)),
-                output: LUFS(value: -16), truePeak: -1)
-        }
         let url = URL(filePath: "/a.wav")
-        #expect(WindowBanner.exportReport(try report(gain: 44), file: "a.wav", url: url).kind == .warning)
-        #expect(WindowBanner.exportReport(try report(gain: 14), file: "a.wav", url: url).kind == .info)
-        #expect(WindowBanner.exportReport(try report(gain: -21), file: "a.wav", url: url).kind == .warning)
-        let large = try report(gain: 44)
+        #expect(WindowBanner.exportReport(try loudnessReport(gain: 44), file: "a.wav", url: url).kind == .warning)
+        #expect(WindowBanner.exportReport(try loudnessReport(gain: 14), file: "a.wav", url: url).kind == .info)
+        #expect(WindowBanner.exportReport(try loudnessReport(gain: -21), file: "a.wav", url: url).kind == .warning)
+        let large = try loudnessReport(gain: 44)
         #expect(
             WindowBanner.exportReport(large, file: "a.wav", url: url).text
                 == L10n.bannerExportReportLarge.format("a.wav", 44.0))
         #expect(WindowAlert.exported(["f.wav"], large).text.hasSuffix(L10n.reportGainLarge.text))
         #expect(
-            !WindowBanner.exportReport(try report(gain: 14), file: "a.wav", url: url).text.contains(
+            !WindowBanner.exportReport(try loudnessReport(gain: 14), file: "a.wav", url: url).text.contains(
                 L10n.reportGainLarge.text))
         for language in AppLanguage.allCases.map(\.rawValue) {
             let text = (try? stringsTable(language))?["banner.export.report"] ?? ""

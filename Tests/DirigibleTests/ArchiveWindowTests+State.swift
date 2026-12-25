@@ -64,8 +64,8 @@ extension ArchiveWindowTests {
     @Test(arguments: [false, true])
     func aKeyInTheProgressSheetStopsTheJob(commandPeriod: Bool) async throws {
         let (model, studio, window) = try await window(archived: true, second: true)
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
         model.toggleArchive()
         await until("the unarchive holds") { hold.isHeld }
         await until("the progress sheet shows") { window.attachedSheet != nil }
@@ -80,7 +80,7 @@ extension ArchiveWindowTests {
             : key(.keyDown, "\u{1b}", code: 53, in: sheet)
 
         if !sheet.performKeyEquivalent(with: event) { sheet.sendEvent(event) }
-        hold.release()
+        hold.open()
 
         await until("the unarchive ends") { studio.archiveRun == nil }
         #expect(studio.isArchived, "the key did not stop the unarchive")
@@ -92,13 +92,13 @@ extension ArchiveWindowTests {
     /// Unarchive Session, which completes it.
     @Test func aStoppedArchiveIsCompletedByTheNextUnarchive() async throws {
         let (model, studio, window) = try await window(archived: false, second: true)
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
         model.toggleArchive()
         try await confirm(in: window)
         await until("the archive holds") { hold.isHeld }
         model.cancelPackageJob()
-        hold.release()
+        hold.open()
         await until("the archive ends") { studio.archiveRun == nil }
         #expect(studio.isArchived && model.archiveMenuTitle == .menuFileUnarchive)
         #expect(try clipNames(studio).filter { $0.hasSuffix(".flac") }.count == 1)
@@ -227,17 +227,17 @@ extension ArchiveWindowTests {
     /// is the bare key: the assert reads the title with the English table.
     @Test func theProgressSheetCountsTheFilesOfTheJob() async throws {
         let (model, studio, window) = try await window(archived: false, second: true)
-        let first = ArchiveHold()
-        studio.environment.archiveBlock = { first.step() }
+        let first = Gate()
+        studio.environment.archiveBlock = { first.waitOnce() }
         model.toggleArchive()
         try await confirm(in: window)
         await until("the archive holds") { first.isHeld }
         model.cancelPackageJob()
-        first.release()
+        first.open()
         await until("the archive ends") { studio.archiveRun == nil }
         #expect(try clipNames(studio) == ["f1.flac", "f2.wav"])
-        let hold = ArchiveHold()
-        studio.environment.archiveBlock = { hold.step() }
+        let hold = Gate()
+        studio.environment.archiveBlock = { hold.waitOnce() }
 
         model.toggleArchive()
         await until("the unarchive holds") { hold.isHeld }
@@ -246,7 +246,7 @@ extension ArchiveWindowTests {
         try await HeaderStateLineTests().withStrings("en") {
             #expect(model.archiveSheetTitle == L10n.sheetUnarchiveFile.format(1, 1), "\(model.archiveSheetTitle)")
         }
-        hold.release()
+        hold.open()
         await until("the unarchive ends") { !studio.isArchived && studio.archiveRun == nil }
         await model.close()
     }

@@ -6,39 +6,14 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// Holds the export in the chunk loop of the part whose temporary file starts with `prefix` in
-/// `folder`, until `release`.
-final class PartHold: @unchecked Sendable {
-    private let lock = NSLock()
-    private let semaphore = DispatchSemaphore(value: 0)
-    private let (folder, prefix): (URL, String)
-    private var held = false
-
-    init(folder: URL, prefix: String) { (self.folder, self.prefix) = (folder, prefix) }
-
-    var isHeld: Bool { lock.withLock { held } }
-
-    func step() {
-        let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        let hold = lock.withLock {
-            guard !held, items.contains(where: { $0.hasPrefix(prefix) }) else { return false }
-            held = true
-            return true
-        }
-        if hold { semaphore.wait() }
-    }
-
-    func release() { semaphore.signal() }
-}
-
 /// Run 2026-10-28-chapter-export-files, C15: the progress sheet text and the stops of a set. The set
 /// of three files is held once in part 2.
 extension ExportWindowTests {
-    func heldSet() async throws -> (SessionWindow, Studio, NSWindow, PartHold, Task<Void, Never>) {
+    func heldSet() async throws -> (SessionWindow, Studio, NSWindow, Gate, Task<Void, Never>) {
         let (model, studio, nsWindow) = try await window()
         try threeChapters(studio)
-        let hold = PartHold(folder: folder.url, prefix: ".Ep-02")
-        studio.environment.exportChunk = { hold.step() }
+        let (hold, parts) = (Gate(), folder.url)
+        studio.environment.exportChunk = { hold.waitOnce(when: hasItem(in: parts, prefix: ".Ep-02")) }
         let (source, target) = (try #require(model.source(of: .session, in: studio)), setTarget())
         let split = try #require(target.split)
         let task = Task { await model.runSet(source, target.options, split, studio) }
@@ -49,13 +24,13 @@ extension ExportWindowTests {
 
     @Test func theSheetShowsTheFilePlace() async throws {
         let (model, studio, _, hold, task) = try await heldSet()
-        defer { hold.release() }
+        defer { hold.open() }
 
         let file = try #require(studio.exportFile)
         #expect((file.number, file.count, file.name) == (2, 3, "Ep-02-Talk.wav"))
         #expect(model.sheetTitle == L10n.sheetExportFile.format(2, 3, "Ep-02-Talk.wav"))
         #expect(exportSheetTitle(nil) == L10n.sheetExportTitle.text)
-        hold.release()
+        hold.open()
         await task.value
         await model.close()
     }
@@ -64,7 +39,7 @@ extension ExportWindowTests {
         let (model, studio, nsWindow, hold, task) = try await heldSet()
         let sheet = try #require(nsWindow.attachedSheet)
         try #require(sheetButton(cancel: true, in: sheet)).performClick(nil)
-        hold.release()
+        hold.open()
         await task.value
 
         #expect(model.alert == nil, "a stop shows no alert")
@@ -78,7 +53,7 @@ extension ExportWindowTests {
         let (model, studio, _, hold, task) = try await heldSet()
         let end = Task { await studio.endExport(.take, yielding: true) }
         await until("the stop reached the job") { studio.exportStop == .take }
-        hold.release()
+        hold.open()
         await task.value
         await end.value
 
@@ -92,7 +67,7 @@ extension ExportWindowTests {
         let (model, studio, _, hold, task) = try await heldSet()
         chmod(folder.url.path, 0o500)
         defer { chmod(folder.url.path, 0o755) }
-        hold.release()
+        hold.open()
         await task.value
 
         guard case .error(let error)? = model.alert, case .exportParts(.stopped(let stop)) = error else {

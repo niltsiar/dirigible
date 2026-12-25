@@ -150,7 +150,7 @@ extension M4AChapterTests {
         #expect(!state.withLock { $0.sawEnd }, "the copy ended before the cancel")
         #expect(state.withLock { $0.reads } == cancelAt, "the copy read the cancel again after it was true")
         #expect(try Data(contentsOf: url) == Data("old".utf8), "the old target changed")
-        #expect(try temporaryFiles() == [], "temporary files stay")
+        #expect(try package.temporaryFiles() == [], "temporary files stay")
     }
 
     /// C5d. A cancel after the copy ends throws before the flush and the move.
@@ -164,7 +164,7 @@ extension M4AChapterTests {
                 isCancelled: { cancelled.withLock { $0 } })
         }
         #expect(try Data(contentsOf: url) == Data("old".utf8), "the old target changed")
-        #expect(try temporaryFiles() == [], "temporary files stay")
+        #expect(try package.temporaryFiles() == [], "temporary files stay")
     }
 
     /// Code gate item E4. Read 1 is before the chapter image, and read 2 is the check in the M4A

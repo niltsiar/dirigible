@@ -29,10 +29,6 @@ struct StudioSyncTests {
         SpeechLike(seconds: 100, rate: 48_000, seed: 7).frames(0..<4_800_000)
     }
 
-    static func sessionBytes(_ package: MixPackage) throws -> Data {
-        try Data(contentsOf: package.url.appending(path: "session.xml"))
-    }
-
     /// The clip moves by the lag, keeps its ID, offset, length, and gain, and cuts the clip under
     /// its new range on its track; the other track does not change. One undo entry with the agent
     /// gives the session before.
@@ -60,14 +56,14 @@ struct StudioSyncTests {
     @Test func noMatchChangesNothing() async throws {
         let unrelated = await Self.unrelatedSpeech()
         let (package, studio) = try await Self.studio(reference: unrelated)
-        let bytes = try Self.sessionBytes(package)
+        let bytes = try package.sessionBytes()
         await #expect {
             try await studio.syncClip("C", to: "ref")
         } throws: { error in
             guard case StudioError.syncNoMatch(let best) = error else { return false }
             return !best.isMatch
         }
-        #expect(try Self.sessionBytes(package) == bytes && !studio.canUndo && studio.transport == .idle)
+        #expect(try package.sessionBytes() == bytes && !studio.canUndo && studio.transport == .idle)
     }
 
     /// Each refusal has its own error and changes nothing: the track of the clip, an unknown clip,
@@ -77,7 +73,7 @@ struct StudioSyncTests {
         let (package, studio) = try await Self.studio { package in
             try package.session.addTrack("e", name: "e", layout: .mono)
         }
-        let bytes = try Self.sessionBytes(package)
+        let bytes = try package.sessionBytes()
         let refusals: [(ClipID, TrackID, StudioError)] = [
             ("C", "c", .session(.syncSameTrack)), ("Q", "ref", .session(.unknownClip("Q"))),
             ("C", "Q", .session(.unknownTrack("Q"))), ("C", "e", .session(.noReferenceAudio)),
@@ -97,7 +93,7 @@ struct StudioSyncTests {
         studio.environment.beforeFinalize = {}
         try FileManager.default.removeItem(at: package.url.appending(path: "\(clipsFolderName)/r.wav"))
         await #expect(throws: StudioError.syncFile("r", .missing)) { try await studio.syncClip("C", to: "ref") }
-        #expect(try Self.sessionBytes(package) == bytes && !studio.canUndo && studio.transport == .idle)
+        #expect(try package.sessionBytes() == bytes && !studio.canUndo && studio.transport == .idle)
     }
 
     /// A reference file cut short after the matching passage reads the frames that exist.
@@ -114,21 +110,21 @@ struct StudioSyncTests {
     /// A true lag of -90 s is not found with `within` 60 s and is found with 120 s.
     @Test func theSearchStaysInsideWithin() async throws {
         let (package, studio) = try await Self.studio(start: 5_760_000)
-        let bytes = try Self.sessionBytes(package)
+        let bytes = try package.sessionBytes()
         await #expect {
             try await studio.syncClip("C", to: "ref", within: 2_880_000)
         } throws: { error in
             guard case StudioError.syncNoMatch = error else { return false }
             return true
         }
-        #expect(try Self.sessionBytes(package) == bytes)
+        #expect(try package.sessionBytes() == bytes)
         let (result, _) = try await studio.syncClip("C", to: "ref", within: 5_760_000)
         #expect(result.lag == -4_320_000)
     }
 
     @Test func aCancelSavesNothing() async throws {
         let (package, studio) = try await Self.studio()
-        let bytes = try Self.sessionBytes(package)
+        let bytes = try package.sessionBytes()
         let before = studio.session
         let gate = AsyncGate()
         defer { gate.open() }
@@ -141,7 +137,7 @@ struct StudioSyncTests {
         let result = await syncing.result
         #expect(throws: StudioError.syncCancelled) { try result.get() }
         #expect(studio.session == before && !studio.canUndo && studio.transport == .idle)
-        #expect(try Self.sessionBytes(package) == bytes, "a cancelled sync saved")
+        #expect(try package.sessionBytes() == bytes, "a cancelled sync saved")
     }
 
     /// While the read runs, a move of the clip, an undo, a redo, and a revert each throw `.busy`;

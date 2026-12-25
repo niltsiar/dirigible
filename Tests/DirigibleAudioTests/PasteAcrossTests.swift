@@ -37,10 +37,6 @@ struct PasteAcrossTests {
         }
     }
 
-    func names(_ package: MixPackage) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
-    }
-
     func bytes(_ package: MixPackage, _ name: String) -> Data? {
         FileManager.default.contents(atPath: package.url.appending(path: "\(clipsFolderName)/\(name)").path)
     }
@@ -62,7 +58,7 @@ struct PasteAcrossTests {
 
         let (session, clips, tracks) = try paste(try clipboard)
 
-        #expect(try names(q) == ["take1-mic 2.wav", "take1-mic.wav", "take2-mic.wav"], "two copies, no .tmp")
+        #expect(try clipNames(q.url) == ["take1-mic 2.wav", "take1-mic.wav", "take2-mic.wav"], "two copies, no .tmp")
         #expect(bytes(q, "take1-mic 2.wav") == bytes(p, "take1-mic.wav"), "the copy of P's take1-mic")
         #expect(bytes(q, "take2-mic.wav") == bytes(p, "take2-mic.wav"))
         #expect(bytes(q, "take1-mic.wav") == zBefore, "Q's own file does not change")
@@ -83,7 +79,7 @@ struct PasteAcrossTests {
     @Test func theSamePackageCopiesNoFile() throws {
         let excerpt = try q.session.excerpt(of: 0..<48_000, on: ["u2"])
         let id = PackageID(lockFileOf: q.url)
-        let before = try names(q)
+        let before = try clipNames(q.url)
         let moved = q.folder.url.appending(path: "Moved.dirigible")
         try #require(rename(q.url.path, moved.path) == 0)
         defer { _ = rename(moved.path, q.url.path) }
@@ -95,9 +91,7 @@ struct PasteAcrossTests {
             identity: PackageID(lockFileOf: moved), mode: .over(at: 480_000), on: .tracks(["u1"]), freeBytes: { 0 })
 
         #expect(session == expected && clips == ids)
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: moved.appending(path: clipsFolderName).path).sorted()
-                == before)
+        #expect(try clipNames(moved) == before)
     }
 
     /// C3e: a source with no `.lock` file has a nil identity and copies; so does a nil target.
@@ -108,22 +102,22 @@ struct PasteAcrossTests {
             Clipboard(excerpt, package: q.url, origin: nil), from: q.url, into: q.session, in: q.url,
             identity: nil, mode: .over(at: 480_000), on: .tracks(["u1"]), freeBytes: { .max })
 
-        #expect(try names(q) == ["take1-mic 2.wav", "take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic 2.wav", "take1-mic.wav"])
         #expect(session.clip("Z@480000")?.clip.file == "take1-mic 2")
     }
 
     /// C5b, C5c: a missing package or file refuses before any copy.
     @Test func aMissingSourceFileRefusesAndCopiesNothing() throws {
         let clipboard = try clipboard
-        let before = try names(q)
+        let before = try clipNames(q.url)
         try FileManager.default.removeItem(at: p.url.appending(path: "\(clipsFolderName)/take2-mic.wav"))
 
         #expect(throws: PasteError.sourceMissing(file: "take2-mic.wav")) { try paste(clipboard) }
-        #expect(try names(q) == before, "the other file is not copied either")
+        #expect(try clipNames(q.url) == before, "the other file is not copied either")
 
         try FileManager.default.removeItem(at: p.url)
         #expect(throws: PasteError.sourceMissing(file: "Mix.dirigible")) { try paste(clipboard) }
-        #expect(try names(q) == before)
+        #expect(try clipNames(q.url) == before)
     }
 
     /// C5b2: another package at the path of P.
@@ -136,7 +130,7 @@ struct PasteAcrossTests {
         FileManager.default.createFile(atPath: lock.path, contents: nil)
 
         #expect(throws: PasteError.sourceMissing(file: "Mix.dirigible")) { try paste(clipboard) }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C10b: a fill of 10 copies of one clip copies its file once, and adds its words once.
@@ -150,7 +144,7 @@ struct PasteAcrossTests {
             clipboard, from: p.url, into: q.session, in: q.url, identity: PackageID(lockFileOf: q.url),
             mode: .fill(480_000..<960_000), on: .tracks(["u1"]), freeBytes: { .max })
 
-        #expect(try names(q) == ["take1-mic 2.wav", "take1-mic.wav"], "one copy of the file")
+        #expect(try clipNames(q.url) == ["take1-mic 2.wav", "take1-mic.wav"], "one copy of the file")
         #expect(clips.count == 10 && clips.allSatisfy { session.clip($0)?.clip.file == "take1-mic 2" })
         #expect(session.transcriptNames.map(\.name) == ["t"], "one transcript, not one for each copy")
         #expect(session.words(on: ["u1"]).count == 10, "each copy shows the word once")
@@ -165,9 +159,9 @@ struct PasteAcrossTests {
         #expect(throws: PasteError.space(needed: needed, free: needed - 1)) {
             try paste(clipboard, free: needed - 1, canClone: { _, _ in false })
         }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
         _ = try paste(clipboard, free: 0, canClone: { _, _ in true })
-        #expect(try names(q).count == 3, "a clone needs no free space")
+        #expect(try clipNames(q.url).count == 3, "a clone needs no free space")
         let r = try MixPackage()
         try r.session.addTrack("u1", name: "u1", layout: .mono)
         try r.session.addTrack("u2", name: "u2", layout: .mono)
@@ -186,13 +180,13 @@ struct PasteAcrossTests {
         #expect(throws: PasteError.space(needed: bytes + diskMargin, free: free)) {
             try paste(clipboard, free: free, canClone: { _, _ in false })
         }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C11: a refused edit moves no byte.
     @Test func aRefusedPasteCopiesNothing() throws {
         #expect(throws: PasteError.session(.trackCount(2))) { try paste(try clipboard, on: .tracks(["u1"])) }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C12: the header of the copy must match the file record.
@@ -201,7 +195,7 @@ struct PasteAcrossTests {
         _ = try p.truncate("take1-mic", toBytes: 100_000)
 
         #expect(throws: PasteError.sourceChanged(file: "take1-mic.wav")) { try paste(clipboard) }
-        #expect(try names(q) == ["take1-mic.wav"], "no .tmp stays")
+        #expect(try clipNames(q.url) == ["take1-mic.wav"], "no .tmp stays")
     }
 
     /// C21: a source file that is a FIFO refuses the paste, with and without a rate change, and no
@@ -214,7 +208,7 @@ struct PasteAcrossTests {
         for track: TrackID in ["u1", "u2"] { try r.session.addTrack(track, name: track.rawValue, layout: .mono) }
 
         for (target, label) in [(q, "48 kHz"), (r, "44.1 kHz")] {
-            let before = try names(target)
+            let before = try clipNames(target.url)
             let (session, url) = (target.session, target.url)
 
             let value = await valueWithNoWriter(of: fifo) { () -> PasteError? in
@@ -230,7 +224,7 @@ struct PasteAcrossTests {
             let error = try #require(value, "\(label)")
 
             #expect(error == .sourceChanged(file: "take2-mic.wav"), "\(label)")
-            #expect(try names(target) == before, "\(label): no file is copied")
+            #expect(try clipNames(target.url) == before, "\(label): no file is copied")
         }
     }
 
@@ -246,7 +240,7 @@ struct PasteAcrossTests {
     /// A cancel before the first file copies nothing.
     @Test func aCancelBeforeTheFirstFileCopiesNothing() throws {
         #expect(throws: PasteError.cancelled) { try paste(try clipboard, isCancelled: { true }) }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C3d: a target that the user cannot write refuses with the write error and changes nothing.
@@ -256,7 +250,7 @@ struct PasteAcrossTests {
         defer { chmod(clips.path, 0o755) }
 
         #expect(throws: PasteError.write(file: "take1-mic 2.wav", errno: EACCES)) { try paste(try clipboard) }
-        #expect(try names(q) == ["take1-mic.wav"])
+        #expect(try clipNames(q.url) == ["take1-mic.wav"])
     }
 
     /// C5: a flush fault of a copied file is a write fault of that file, and no new name stays.
@@ -268,7 +262,7 @@ struct PasteAcrossTests {
                 canClone: { cloneWorks($0, into: $1) }, progress: { _ in }, isCancelled: { false },
                 flush: { $0.hasSuffix("/.take2-mic.wav.tmp") ? EIO : nil })
         }
-        #expect(try names(q) == ["take1-mic.wav"], "no new name stays")
+        #expect(try clipNames(q.url) == ["take1-mic.wav"], "no new name stays")
     }
 
     /// Code gate 1 nit: a link in Clips/ of the source copies as its target, not as a link.
@@ -329,7 +323,7 @@ struct PasteAcrossTests {
 
         let (session, clips, _) = try paste(clipboard, on: .tracks(["u1"]))
 
-        #expect(try names(q) == ["take1-mic NR.wav", "take1-mic.wav"], "one copy: the rendered file")
+        #expect(try clipNames(q.url) == ["take1-mic NR.wav", "take1-mic.wav"], "one copy: the rendered file")
         #expect(
             session.files["take1-mic NR"]
                 == AudioFile(id: "take1-mic NR", path: "take1-mic NR.wav", layout: .mono, length: 48_000))
@@ -350,7 +344,7 @@ struct PasteAcrossTests {
         let (session, clips, _) = try paste(
             Clipboard(excerpt, package: p.url, origin: PackageID(lockFileOf: p.url)), on: .tracks(["u1"]))
 
-        #expect(try names(q) == ["take1-mic.wav", "take2-mic drift.wav"], "one copy: the drift-corrected file")
+        #expect(try clipNames(q.url) == ["take1-mic.wav", "take2-mic drift.wav"], "one copy: the drift-corrected file")
         #expect(
             session.files["take2-mic drift"]
                 == AudioFile(id: "take2-mic drift", path: "take2-mic drift.wav", layout: .mono, length: 48_000))

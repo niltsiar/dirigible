@@ -113,11 +113,9 @@ import Testing
         let (model, studio, _) = try await open()
         let hold = Gate()
         defer { hold.open() }
-        let (entered, steps) = (LockedFlag(), LockedCount())
+        let steps = LockedCount()
         studio.environment.importStep = {
             steps.add()
-            guard !entered.value else { return }
-            entered.value = true
             hold.waitOnce()
         }
         await studio.perform(.seek(.frame(48_000)))
@@ -126,7 +124,7 @@ import Testing
         let before = studio.session
 
         model.run(TimelineCommand.importAudio)
-        await until("the import holds") { entered.value }
+        await until("the import holds") { hold.isHeld }
 
         #expect(model.importJob != nil && studio.importRun?.name == "Voice.wav", "the banner name")
         #expect(!model.canRecord && !model.isOn(.importAudio), "Record and Import Audio are off")
@@ -168,14 +166,9 @@ import Testing
         #expect(studio.canUndo == (history == 1) && studio.canRedo == (history == 2))
         let hold = Gate()
         defer { hold.open() }
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         model.run(TimelineCommand.importAudio)
-        await until("the import holds") { entered.value }
+        await until("the import holds") { hold.isHeld }
 
         let undo = try #require(menuTarget(#selector(UndoRoutingWindow.undo(_:)), in: window))
         let redo = try #require(menuTarget(#selector(UndoRoutingWindow.redo(_:)), in: window))

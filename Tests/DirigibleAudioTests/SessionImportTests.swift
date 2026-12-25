@@ -50,10 +50,6 @@ struct SessionImportTests {
         index < result.tracks.count ? clips(result.session, result.tracks[index]) : []
     }
 
-    func names(_ package: MixPackage) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
-    }
-
     /// A call-preset package (`Session.addCallTracks`) with one clip on each track.
     static func callPackage(_ name: String) throws -> MixPackage {
         let package = try package(name)
@@ -215,12 +211,12 @@ struct SessionImportTests {
     @Test func aSourceNameWithAControlCharacterImports() throws {
         let tabbed = try Self.callPackage("Gu\test")
         try target.session.addTrack("x", name: "Host", layout: .mono)
-        let before = try names(target)
+        let before = try clipNames(target.url)
 
         let result = try run(tabbed.url)
 
         #expect(result.session.tracks.map(\.name) == ["Host", "Host (Guest)", "Guest"])
-        #expect(try names(target).count == before.count + 1, "one new file: both clips name f1")
+        #expect(try clipNames(target.url).count == before.count + 1, "one new file: both clips name f1")
 
         let near = try Self.package("Near")
         #expect(try run(tabbed.url, into: near).session.tracks.map(\.name) == ["Host", "Guest"])
@@ -290,7 +286,7 @@ struct SessionImportTests {
         #expect(result.session.files["take1-t1"] == target.session.files["take1-t1"])
         #expect(
             FileManager.default.contents(atPath: target.url.appending(path: "Clips/take1-t1.wav").path) == targetBytes)
-        #expect(try names(target).count == 2, "no copy of the unused file")
+        #expect(try clipNames(target.url).count == 2, "no copy of the unused file")
     }
 
     /// C3: 44 100 Hz into 48 000 Hz converts each file and scales clip edges and markers.
@@ -372,13 +368,13 @@ struct SessionImportTests {
         try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
         try source.addTrack("t2", clip: "B", file: "f2", start: 0, offset: 0, length: 48_000)
         try source.session.write(to: source.url)
-        let before = try names(target)
+        let before = try clipNames(target.url)
         let flag = Flag()
 
         #expect(throws: SessionImportError.paste(.cancelled)) {
             try run(source.url, progress: { if $0 >= 0.5 { flag.set() } }, isCancelled: { flag.value })
         }
-        #expect(try names(target) == before)
+        #expect(try clipNames(target.url) == before)
     }
 
     /// C8: `made` lists each renamed WAV, so a caller can remove them at a cancel before the save.
@@ -389,11 +385,11 @@ struct SessionImportTests {
         try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
         try source.addTrack("t2", clip: "B", file: "f2", start: 0, offset: 0, length: 48_000)
         try source.session.write(to: source.url)
-        let before = Set(try names(target))
+        let before = Set(try clipNames(target.url))
 
         let result = try run(source.url)
 
-        #expect(Set(result.made.map(\.lastPathComponent)) == Set(try names(target)).subtracting(before))
+        #expect(Set(result.made.map(\.lastPathComponent)) == Set(try clipNames(target.url)).subtracting(before))
         #expect(
             result.made.count == 2 && result.made.allSatisfy { $0.deletingLastPathComponent().path.hasSuffix("Clips") })
     }

@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
@@ -90,12 +89,7 @@ import Testing
         try await Task.detached {
             try FileManager.default.createDirectory(
                 at: a.appending(path: clipsFolderName), withIntermediateDirectories: true)
-            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
-            buffer.frameLength = 44_100
-            let writer = try ClipWriter(url: a.appending(path: "Clips/s.wav"), file: "s.wav", format: format)
-            try writer.write(buffer)
-            try writer.close()
+            try writeClip("s.wav", Array(repeating: 0, count: 44_100), in: a, rate: 44_100)
             var session = Session(sampleRate: 44_100)
             try session.addFile(AudioFile(id: "s", path: "s.wav", layout: .mono, length: 44_100))
             try session.addTrack("t1", name: "Slow", layout: .mono)
@@ -230,15 +224,10 @@ import Testing
 
         let hold = Gate()
         defer { hold.open() }
-        let entered = LockedFlag()
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.waitOnce()
-        }
+        studio.environment.importStep = { hold.waitOnce() }
         let before = studio.session
         second.run(.paste)
-        await until("the paste holds") { entered.value }
+        await until("the paste holds") { hold.isHeld }
         #expect(second.importJob?.visible == false, "no banner before the wait ends")
         #expect(heard.isEmpty, "no announcement before the wait ends")
         release.open()

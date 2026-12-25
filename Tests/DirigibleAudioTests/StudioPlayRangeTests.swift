@@ -10,9 +10,7 @@ import Testing
 @MainActor
 struct StudioPlayRangeTests {
     let package: MixPackage
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
     let forward = Shuttle(direction: .forward, rate: .one)
 
     /// Track `t1` on `mic` channel 1, with clip `c1` of the constant 0.5 over frames 0 to 96 000.

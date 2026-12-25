@@ -25,10 +25,6 @@ struct M4ATagTests {
         return session
     }
 
-    func temporaryFiles() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path).filter { $0.hasSuffix(".tmp") }
-    }
-
     /// The flush calls of an export, in order, with the target state at each call.
     final class Flushes: Sendable {
         private let recorded = OSAllocatedUnfairLock(initialState: [(path: String, targetExists: Bool)]())
@@ -90,7 +86,7 @@ struct M4ATagTests {
         #expect(atoms[gapless] != nil && atoms[gapless] == plainAtoms[gapless], "iTunSMPB changed")
         let lengths = (try AVAudioFile(forReading: url).length, try AVAudioFile(forReading: plain).length)
         #expect(lengths.0 == lengths.1, "tagged \(lengths.0) frames, plain \(lengths.1)")
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// The size and the type of the `data` atom in the atom `name`, from the file bytes.
@@ -161,7 +157,7 @@ struct M4ATagTests {
         }
         #expect(!state.withLock { $0.sawEnd }, "the pass ended before the cancel")
         #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// The M4A copy of `aCancelAfterTheLastChunkLeavesNoFile`: a cancel after the pass ends throws
@@ -179,7 +175,7 @@ struct M4ATagTests {
         }
         #expect(flushes.calls.isEmpty, "a flush ran after the cancel")
         #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// The live case: a second export keeps the `.tag.tmp` file of an export that holds its
@@ -195,7 +191,7 @@ struct M4ATagTests {
 
         try await export(try ID3TagTests.fullEpisode())
 
-        #expect(try temporaryFiles().sorted() == [live.lastPathComponent, liveTag.lastPathComponent].sorted())
+        #expect(try package.temporaryFiles().sorted() == [live.lastPathComponent, liveTag.lastPathComponent].sorted())
     }
 
     /// A dead `.tmp` file (no lock) and its `.tag.tmp` file both go.
@@ -205,6 +201,6 @@ struct M4ATagTests {
             try Data("left".utf8).write(to: package.folder.url.appending(path: name))
         }
         try await export(Episode())
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 }

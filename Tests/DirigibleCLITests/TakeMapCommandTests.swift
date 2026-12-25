@@ -7,8 +7,6 @@ import Testing
 
 /// `dirigible take map` (decision 0061, criteria C3 a and C6 of run 2026-10-22-take-sync).
 struct TakeMapCommandTests {
-    static let takeStart: UInt64 = 1_000_000_000_000
-
     /// A package with a pending take 1 that arms `t1` and `t2`, at playhead 0.
     static func pendingTake() throws -> TemporaryPackage {
         var session = Session(sampleRate: 48_000)
@@ -22,17 +20,9 @@ struct TakeMapCommandTests {
     /// Writes a closed mono segment of take 1 with the real writer. Sample n is 2 x n / 2^23, a
     /// 24-bit value, so a sample of an export gives its file frame.
     static func rampSegment(_ package: TemporaryPackage, arm: Int, firstHost: UInt64, frames: Int) throws {
-        let capture = package.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        let header = CaptureHeader(
-            deviceUID: "usb-\(arm)", deviceName: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelCount: 1, latency: 0, firstSampleTime: 0, firstHostTimeNanos: firstHost)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: 1, arm: arm, segment: 1), header: header)
-        try writer.checkpoint(Checkpoint(fileFrame: 0, sampleTime: 0, hostTimeNanos: firstHost))
-        let samples = (0..<frames).map { Float(2 * $0) / Float(1 << 23) }
-        try samples.withUnsafeBufferPointer { try writer.write($0, frames: frames) }
-        try writer.close()
+        try package.writeSegment(
+            arm: arm, deviceUID: "usb-\(arm)", firstHost: firstHost,
+            samples: (0..<frames).map { Float(2 * $0) / Float(1 << 23) })
     }
 
     /// The first sample of a 1-frame 24-bit export of `track` at timeline frame `frame`.
@@ -69,8 +59,8 @@ struct TakeMapCommandTests {
     /// on t2 only, and a clip move, each mapped frame of a 1-frame export plays file frame t - origin.
     @Test func theMappedFrameHoldsTheTakeAudio() async throws {
         let package = try Self.pendingTake()
-        try Self.rampSegment(package, arm: 1, firstHost: Self.takeStart, frames: 1_440_000)
-        try Self.rampSegment(package, arm: 2, firstHost: Self.takeStart + 10_000_000, frames: 1_440_000)
+        try Self.rampSegment(package, arm: 1, firstHost: takeStart, frames: 1_440_000)
+        try Self.rampSegment(package, arm: 2, firstHost: takeStart + 10_000_000, frames: 1_440_000)
         let finalize = try await package.run("take", "finalize", "PKG")
         try #require(finalize.status == 0, "take finalize: \(finalize)")
         let gains = try package.read().tracks.flatMap(\.clips).map(\.gain)
@@ -187,9 +177,9 @@ struct TakeMapCommandTests {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.setRecording(
-            Recording(take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1"]))
+            Recording(take: 1, playheadFrame: 96_000, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         let package = try TemporaryPackage(session)
-        try Self.rampSegment(package, arm: 1, firstHost: Self.takeStart - 10_000_000, frames: 48_000)
+        try Self.rampSegment(package, arm: 1, firstHost: takeStart - 10_000_000, frames: 48_000)
         let finalize = try await package.run("take", "finalize", "PKG")
         try #require(finalize.status == 0, "take finalize: \(finalize)")
         let trim = try await package.run("clip", "trim", "PKG", "take1-1-1", "--from", "95520", "--to", "143520")
@@ -222,9 +212,9 @@ struct TakeMapCommandTests {
     /// The anchor fault of a pruned take 2 keeps only take 2 out: take 4 maps, and `info` shows
     /// the take 2 fault.
     @Test func anAnchorFaultBlocksOnlyItsTake() async throws {
-        let package = try Self.takes([(4, Self.takeStart, 0)])
+        let package = try Self.takes([(4, takeStart, 0)])
         try TakeAnchor.write(
-            Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: Self.takeStart, armedTracks: ["t1"]),
+            Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]),
             in: package.url)
         let anchor = package.url.appending(path: "Capture/take2.anchor")
         chmod(anchor.path, 0o000)

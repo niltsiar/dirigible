@@ -39,20 +39,16 @@ import Testing
         if let banner { #expect(!heard.contains(banner), "a short job announces no banner: \(heard)") }
         heard = []
 
-        let (entered, hold) = (LockedFlag(), DispatchSemaphore(value: 0))
-        defer { hold.signal() }
-        studio.environment.importStep = {
-            guard !entered.value else { return }
-            entered.value = true
-            hold.wait()
-        }
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.importStep = { hold.waitOnce() }
         try second()
-        await until("the job holds") { entered.value }
+        await until("the job holds") { hold.isHeld }
         #expect(model.importJob?.visible == false && heard.isEmpty, "no banner before the wait ends: \(heard)")
         release.open()
         await until("the banner shows after the wait") { model.importJob?.visible == true }
         #expect(heard == (banner.map { [$0] } ?? []), "\(heard)")
-        hold.signal()
+        hold.open()
         await until("the job ends") { model.importJob == nil }
     }
 

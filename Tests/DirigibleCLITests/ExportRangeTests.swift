@@ -15,12 +15,8 @@ struct ExportRangeTests {
 
     /// The frame count and the samples of an audio file.
     func read(_ url: URL) throws -> (frames: Int, samples: [Float]) {
-        let file = try AVAudioFile(forReading: url)
-        let frames = Int(file.length)
-        let buffer = try #require(
-            AVAudioPCMBuffer(
-                pcmFormat: file.processingFormat, frameCapacity: file.length > 0 ? AVAudioFrameCount(frames) : 1))
-        try file.read(into: buffer)
+        let buffer = try readBuffer(url)
+        let frames = Int(buffer.frameLength)
         let channels = Int(buffer.format.channelCount)
         let samples = (0..<channels).flatMap {
             Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: frames))

@@ -4,6 +4,15 @@ import DirigibleCore
 import Foundation
 import Testing
 
+/// All the frames of the audio file at `url`. An empty file gives a buffer of no frame.
+func readBuffer(_ url: URL) throws -> AVAudioPCMBuffer {
+    let file = try AVAudioFile(forReading: url)
+    let buffer = try #require(
+        AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(max(1, file.length))))
+    try file.read(into: buffer)
+    return buffer
+}
+
 /// `dirigible export` (export run criteria 31 and 32, decision 0019). The package of
 /// `RenderCommandTests`: track `t1` with a ramp of `f1.wav` at frames 1000..<21 000; the session
 /// ends at 21 000. The episode has a title, so an MP3 or M4A export prints no title warning.
@@ -24,12 +33,6 @@ struct ExportCommandTests {
 
     func out(_ name: String) -> URL { package.folder.appending(path: name) }
 
-    func temporaryFiles(in folder: URL? = nil) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: (folder ?? package.folder).path).filter {
-            $0.hasSuffix(".tmp")
-        }
-    }
-
     /// The format ID, the channels, the rate, and the frames of an audio file.
     func facts(_ url: URL) throws -> (format: AudioFormatID, channels: UInt32, rate: Double, frames: Int64) {
         let file = try AVAudioFile(forReading: url)
@@ -39,10 +42,7 @@ struct ExportCommandTests {
 
     /// The largest absolute sample of a file.
     func peak(_ url: URL) throws -> Float {
-        let file = try AVAudioFile(forReading: url)
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-        try file.read(into: buffer)
+        let buffer = try readBuffer(url)
         return (0..<Int(buffer.format.channelCount)).flatMap { channel in
             UnsafeBufferPointer(start: buffer.floatChannelData![channel], count: Int(buffer.frameLength))
         }.map(abs).max() ?? 0
@@ -65,7 +65,7 @@ struct ExportCommandTests {
         let aac = try facts(out("c.m4a"))
         #expect(aac.format == kAudioFormatMPEG4AAC && aac.channels == 1 && aac.rate == 44_100)
         #expect(abs(aac.frames - 19_294) <= 1, "\(aac.frames) frames")
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// Criterion 31: `--from`, `--to`, and `--track` give the source. Control: t2 has no clip, so
@@ -98,7 +98,7 @@ struct ExportCommandTests {
         #expect(try Data(contentsOf: target) == bytes)
         #expect(try await package.run("export", "PKG", "--out", target.path, "--replace").status == 0)
         #expect(try facts(target).frames == 21_000)
-        #expect(try temporaryFiles() == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// Criterion 32: a file with a fault in the range gives exit 2 with its path and no file. A
@@ -252,7 +252,7 @@ struct ExportCommandTests {
 
         #expect(result.status == 2 && result.stderr.contains("(status -40)"), "a short MP3 write gives \(result)")
         #expect(!FileManager.default.fileExists(atPath: target.path))
-        #expect(try temporaryFiles(in: package.folder) == [])
+        #expect(try package.temporaryFiles() == [])
     }
 
     /// Mute and solo C9 e: an export with an unheard track prints one warning line on stderr; the

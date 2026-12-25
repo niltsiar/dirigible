@@ -4,7 +4,6 @@ import DirigibleCore
 import Foundation
 import SwiftUI
 import Testing
-import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -243,25 +242,26 @@ extension StartWindowTests {
         await closeAll(app)
     }
 
-    /// A copy that waits in its first file.
-    final class CopyHold: Sendable {
-        private let entered = OSAllocatedUnfairLock(initialState: false)
-        private let gate = DispatchSemaphore(value: 0)
-        var isHeld: Bool { entered.withLock { $0 } }
-        func hold() {
-            entered.withLock { $0 = true }
-            gate.wait()
-            gate.signal()
-        }
-        func release() { gate.signal() }
+    /// The start form of `app` with a create from a template of two files, whose copy waits in its
+    /// first file until the test opens the gate.
+    func heldCreate(_ app: AppDelegate) async throws -> (StartModel, Gate) {
+        let template = try await makeTemplate("Alpha", files: 2)
+        let hold = Gate()
+        app.copyJobs.environment.templateBeforeCopy = { _ in hold.waitOnce() }
+        let model = try await startModel(app)
+        model.choose(.template(template))
+        model.edit("Ep")
+        model.create()
+        await until("the copy holds in its first file") { hold.isHeld }
+        return (model, hold)
     }
 
     /// T19: while the copy runs, the form has a bar and an enabled Cancel.
     @Test func aTemplateCreateShowsProgressAndCancel() async throws {
         let (app, _, _) = appWithDefaults()
         let a = try await makeTemplate("Alpha", files: 2)
-        let hold = CopyHold()
-        app.copyJobs.environment.templateBeforeCopy = { _ in hold.hold() }
+        let hold = Gate()
+        app.copyJobs.environment.templateBeforeCopy = { _ in hold.waitOnce() }
         let model = try await startModel(app)
         model.choose(.template(a))
         model.edit("Ep")
@@ -279,7 +279,7 @@ extension StartWindowTests {
         let pushed = pushButtons(in: try #require(window.contentView))
         #expect(pushed.filter(\.isEnabled).count == 1, "Cancel is the one button that is on")
         window.close()
-        hold.release()
+        hold.open()
         await model.createTask?.value
         #expect(model.createProgress == nil, "the bar goes with the copy")
         await closeAll(app)
@@ -288,19 +288,12 @@ extension StartWindowTests {
     /// T19: Cancel ends the copy; no package, no window, no alert, and the form shows again.
     @Test func cancelOfATemplateCreateMakesNothing() async throws {
         let (app, _, _) = appWithDefaults()
-        let a = try await makeTemplate("Alpha", files: 2)
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
-        let hold = CopyHold()
-        app.copyJobs.environment.templateBeforeCopy = { _ in hold.hold() }
-        let model = try await startModel(app)
-        model.choose(.template(a))
-        model.edit("Ep")
-        model.create()
-        await until("the copy holds in its first file") { hold.isHeld }
+        let (model, hold) = try await heldCreate(app)
 
         model.cancelCreate()
-        hold.release()
+        hold.open()
         await model.createTask?.value
 
         let names = try FileManager.default.contentsOfDirectory(atPath: sessions.path).sorted()
@@ -314,21 +307,14 @@ extension StartWindowTests {
     /// A take ends the copy as `exportEnd` and the take disk check do: the start window shows the alert.
     @Test func aTakeStopOfATemplateCreateShowsAnAlert() async throws {
         let (app, _, _) = appWithDefaults()
-        let a = try await makeTemplate("Alpha", files: 2)
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
-        let hold = CopyHold()
-        app.copyJobs.environment.templateBeforeCopy = { _ in hold.hold() }
-        let model = try await startModel(app)
-        model.choose(.template(a))
-        model.edit("Ep")
-        model.create()
-        await until("the copy holds in its first file") { hold.isHeld }
+        let (model, hold) = try await heldCreate(app)
         let job = try #require(app.copyJobs.jobs.first)
 
         let end = Task { await job.end() }
         await until("the take end sets the cancel flag") { job.task.isCancelled }
-        hold.release()
+        hold.open()
         await end.value
         await model.createTask?.value
 
@@ -361,25 +347,18 @@ extension StartWindowTests {
     /// next create runs. A bar left on screen would keep the form on the bar with Cancel off.
     @Test func aLateProgressHopOfAnEndedCreateChangesNothing() async throws {
         let (app, _, _) = appWithDefaults()
-        let a = try await makeTemplate("Alpha", files: 2)
-        let first = CopyHold()
-        app.copyJobs.environment.templateBeforeCopy = { _ in first.hold() }
-        let model = try await startModel(app)
-        model.choose(.template(a))
-        model.edit("Ep")
-        model.create()
-        await until("the first copy holds in its first file") { first.isHeld }
+        let (model, first) = try await heldCreate(app)
         let ended = model.createNumber
         model.cancelCreate()
-        first.release()
+        first.open()
         await model.createTask?.value
         try #require(model.createProgress == nil && !model.creating, "the first create ended")
 
         model.createProgressed(ended, 0.5)
 
         #expect(model.createProgress == nil, "a hop of an ended create sets no bar")
-        let second = CopyHold()
-        app.copyJobs.environment.templateBeforeCopy = { _ in second.hold() }
+        let second = Gate()
+        app.copyJobs.environment.templateBeforeCopy = { _ in second.waitOnce() }
         model.create()
         await until("the second copy holds in its first file") { second.isHeld }
         try #require(model.createNumber != ended && model.createProgress == 0, "the second create has its own bar")
@@ -388,7 +367,7 @@ extension StartWindowTests {
 
         #expect(model.createProgress == 0, "a hop of the first create does not move the bar of the second")
         model.cancelCreate()
-        second.release()
+        second.open()
         await model.createTask?.value
         await closeAll(app)
     }

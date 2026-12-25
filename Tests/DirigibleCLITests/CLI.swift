@@ -357,6 +357,11 @@ final class TemporaryPackage {
     func read() throws -> Session { try Session(contentsOf: url) }
     func xml() throws -> Data { try Data(contentsOf: sessionXML) }
 
+    /// The names of the temporary files beside the package.
+    func temporaryFiles() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".tmp") }
+    }
+
     /// True when both packages hold the same session and the same words. Each transcript file
     /// name is a new UUID, so the names differ (decision 0055).
     func holdsTheSameSession(as other: TemporaryPackage) throws -> Bool {

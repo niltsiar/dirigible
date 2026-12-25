@@ -17,9 +17,9 @@ struct LiveLevelTests {
     }
 
     /// Opens the studio with its measure held before block 2, and starts a server for it.
-    func open(_ hold: ChunkHold) async throws -> (Studio, AgentServer, SocketFolder) {
+    func open(_ hold: Gate) async throws -> (Studio, AgentServer, SocketFolder) {
         let studio = try await package.open()
-        studio.environment.loudnessBlock = { hold.step() }
+        studio.environment.loudnessBlock = { hold.waitOnce() }
         let (server, folder) = try liveServer(studio)
         return (studio, server, folder)
     }
@@ -49,8 +49,8 @@ struct LiveLevelTests {
     /// A cancel line on stdin closes the bridge, the listener cancels the call task, and the level
     /// ends with no gain change, no undo entry, and no answer.
     @Test func aCancelOfTheCallLevelsNothing() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let stdin = try StdinPipe()
@@ -59,7 +59,7 @@ struct LiveLevelTests {
         await until("the level does not hold") { hold.isHeld && server.connected == 1 }
         stdin.put(cancelLine(7))
         await until("the bridge did not close") { server.connected == 0 }
-        hold.release()
+        hold.open()
         await until("the level did not end") { studio.transport == .idle }
         stdin.closeWrite()
         let all = await task.value
@@ -74,8 +74,8 @@ struct LiveLevelTests {
     /// The Cancel of the level banner ends an agent level, and the agent gets the text of the user
     /// cancel.
     @Test func aWindowCancelGivesTheAgentTheCancelText() async throws {
-        let hold = ChunkHold(at: 3)
-        defer { hold.release() }
+        let hold = Gate(at: 3)
+        defer { hold.open() }
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let (socket, path) = (folder.socket, package.path)
@@ -83,7 +83,7 @@ struct LiveLevelTests {
         await until("the level does not hold") { hold.isHeld }
 
         studio.cancelReadJob()
-        hold.release()
+        hold.open()
         let outcome = await call.value
 
         let text = "The user cancelled the level in Dirigible. No gain changed."

@@ -19,15 +19,6 @@ struct StudioRenderTests {
         return studio
     }
 
-    func xml(_ package: MixPackage) -> Data? {
-        FileManager.default.contents(atPath: package.url.appending(path: "session.xml").path)
-    }
-
-    /// The names in `Clips/` of `package`, temp files too.
-    func listing(_ package: MixPackage) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
-    }
-
     /// Runs one render of `clips` and gives its error, or nil.
     func run(_ studio: Studio, _ clips: [ClipID] = ["c1"]) -> Task<StudioError?, Never> {
         let noise = noise
@@ -58,12 +49,12 @@ struct StudioRenderTests {
             report.treatment == Treatment(.noise(.standard)) && studio.session.files[moved.file]?.path == "f1 NR.wav")
         #expect(studio.undoAgent == agent, "the undo entry names the agent")
         let files = ["f1 NR.wav", "f1.wav"]
-        #expect(try listing(fixture.package) == files)
+        #expect(try clipNames(fixture.package.url) == files)
         try studio.undo()
         #expect(studio.session == before && !studio.canUndo, "Undo restores the source file")
-        #expect(try listing(fixture.package) == files, "the WAVs stay after Undo")
+        #expect(try clipNames(fixture.package.url) == files, "the WAVs stay after Undo")
         try studio.redo()
-        let afterRedo = try listing(fixture.package)
+        let afterRedo = try clipNames(fixture.package.url)
         #expect(studio.session == saved && afterRedo == files, "Redo writes nothing")
         await studio.settle()
     }
@@ -79,14 +70,14 @@ struct StudioRenderTests {
         try #require(first.clips.count == 1, "the first render moves the clip")
         _ = try await studio.play(from: 0, to: nil)
         try #require(studio.playback != .stopped)
-        let before = (studio.session, xml(fixture.package), try listing(fixture.package))
+        let before = (studio.session, try fixture.package.sessionBytes(), try clipNames(fixture.package.url))
 
         let report = try await studio.renderClips(["c1"], request: noise) { _ in }
 
         #expect(report.unchanged == ["c1"] && report.clips.isEmpty)
         #expect(studio.playback == .stopped, "the blocking run stops the play")
-        #expect(studio.session == before.0 && xml(fixture.package) == before.1)
-        #expect(try listing(fixture.package) == before.2)
+        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1)
+        #expect(try clipNames(fixture.package.url) == before.2)
         try studio.undo()
         #expect(studio.session == source && !studio.canUndo, "one undo level, of the first render")
         await studio.settle()
@@ -108,7 +99,7 @@ struct StudioRenderTests {
         try #require(report.clips.count == 1 && report.unchanged.isEmpty, "the change moves the clip")
         try studio.undo()
         #expect(studio.session == rendered, "one Undo puts back the file of 12 dB")
-        #expect(try listing(fixture.package).contains("f1 NR.wav"), "the file of 12 dB stays")
+        #expect(try clipNames(fixture.package.url).contains("f1 NR.wav"), "the file of 12 dB stays")
         try studio.undo()
         #expect(studio.session == source && !studio.canUndo, "the change records one undo entry")
         await studio.settle()
@@ -152,7 +143,7 @@ struct StudioRenderTests {
     @Test func unchangedTurnRemovesItsFiles() async throws {
         let fixture = try await StudioSplitTests.make()
         let studio = try await open(fixture.package)
-        let before = try listing(fixture.package)
+        let before = try clipNames(fixture.package.url)
         let made = fixture.package.url.appending(path: clipsFolderName).appending(path: "f1 NR.wav")
         let created = LockedBox<Bool>()
 
@@ -165,7 +156,7 @@ struct StudioRenderTests {
         }
 
         try #require(value == 7 && created.value == true, "the work made no file")
-        let after = try listing(fixture.package)
+        let after = try clipNames(fixture.package.url)
         #expect(after == before && !studio.canUndo, "the turn left \(after)")
         await studio.settle()
     }
@@ -202,18 +193,18 @@ struct StudioRenderTests {
         let gate = AsyncGate()
         defer { gate.open() }
         studioB.environment.clipRenderWorkDone = { await gate.wait() }
-        let before = (studioB.session, xml(b.package))
+        let before = (studioB.session, try b.package.sessionBytes())
         let render = run(studioB)
         await gate.entered()
-        #expect(try listing(b.package) == ["f1 NR.wav", "f1.wav"], "the render made its WAV")
+        #expect(try clipNames(b.package.url) == ["f1 NR.wav", "f1.wav"], "the render made its WAV")
         studioA.otherStudios = { [studioB] }
 
         let host = try await StudioExportTests().start(.startTake, studioA, a)
         gate.open()
 
         #expect(await render.value == .clipRenderYielded)
-        #expect(studioB.session == before.0 && xml(b.package) == before.1 && !studioB.canUndo)
-        #expect(try listing(b.package) == ["f1.wav"], "the yield removed the WAV")
+        #expect(try studioB.session == before.0 && b.package.sessionBytes() == before.1 && !studioB.canUndo)
+        #expect(try clipNames(b.package.url) == ["f1.wav"], "the yield removed the WAV")
         try await StudioExportTests().recordAndStop(studioA, hal, from: host)
         await studioB.settle()
     }
@@ -261,15 +252,15 @@ struct StudioRenderTests {
     @Test func saveFaultKeepsFiles() async throws {
         let fixture = try await StudioSplitTests.make()
         let studio = try await open(fixture.package)
-        let before = (studio.session, xml(fixture.package))
+        let before = (studio.session, try fixture.package.sessionBytes())
         studio.environment.saveSession = { _, _ throws(SessionFileError) in
             throw .writeFailed(step: "test", errno: EIO)
         }
 
         #expect(await run(studio).value == .file(.writeFailed(step: "test", errno: EIO)))
 
-        #expect(studio.session == before.0 && xml(fixture.package) == before.1 && !studio.canUndo)
-        #expect(try listing(fixture.package) == ["f1 NR.wav", "f1.wav"], "the WAV stays as an unused file")
+        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
+        #expect(try clipNames(fixture.package.url) == ["f1 NR.wav", "f1.wav"], "the WAV stays as an unused file")
         #expect(studio.transport == .idle)
         await studio.settle()
     }
@@ -281,17 +272,17 @@ struct StudioRenderTests {
         let gate = AsyncGate()
         defer { gate.open() }
         studio.environment.clipRenderWorkDone = { await gate.wait() }
-        let before = (studio.session, xml(fixture.package))
+        let before = (studio.session, try fixture.package.sessionBytes())
 
         let render = run(studio)
         await gate.entered()
-        #expect(try listing(fixture.package) == ["f1 NR.wav", "f1.wav"], "the render made its WAV")
+        #expect(try clipNames(fixture.package.url) == ["f1 NR.wav", "f1.wav"], "the render made its WAV")
         studio.cancelImport()
         gate.open()
 
         #expect(await render.value == .clipRender(.cancelled))
-        #expect(try listing(fixture.package) == ["f1.wav"], "the cancel left the WAV")
-        #expect(studio.session == before.0 && xml(fixture.package) == before.1 && !studio.canUndo)
+        #expect(try clipNames(fixture.package.url) == ["f1.wav"], "the cancel left the WAV")
+        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
         await studio.settle()
     }
 

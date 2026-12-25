@@ -172,10 +172,7 @@ extension DebleedCommandTests {
     /// The frames of the first channel of the WAV that `clip` plays in `package`.
     static func samples(of clip: ClipID, in package: TemporaryPackage) throws -> [Float] {
         let played = try DenoiseCommandTests.played(clip.rawValue, in: package)
-        let audio = try AVAudioFile(forReading: package.url.appending(path: "\(clipsFolderName)/\(played.path)"))
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)))
-        try audio.read(into: buffer)
+        let buffer = try readBuffer(package.url.appending(path: "\(clipsFolderName)/\(played.path)"))
         return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     }
 }

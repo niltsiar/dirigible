@@ -44,24 +44,13 @@ extension SessionWindow {
     }
 
     /// Sets the given value and keeps the other one and the power state: an off de-ess stays off, and a
-    /// reset of the Amount keeps an inactive one inactive. A reset joins the edit of `revision` as
-    /// `resetEQGain` does.
+    /// reset of the Amount keeps an inactive one inactive (`resetEffect`).
     func resetDeEss(
         hertz: Int? = nil, decibels: Int? = nil, track: TrackID, joining revision: Int?, before: TrackDeEss?
     ) {
-        endDetailsEdit(track)
-        guard let studio = idleStudio, let current = studio.session.track(track)?.deess else { return }
-        func reset(_ old: TrackDeEss) -> TrackDeEss {
-            old == .off ? .off : old.changed(hertz: hertz, decibels: decibels) ?? old
-        }
-        guard let before, studio.sessionRevision == revision else {
-            setDeEss(reset(current), track: track)
-            return
-        }
-        do throws(StudioError) {
-            try studio.amend { session throws(SessionError) in try session.setDeEss([track: reset(before)]) }
-        } catch {
-            alert = .error(error)
+        resetEffect(\.deess, track: track, joining: revision, before: before) { session, old throws(SessionError) in
+            let new: TrackDeEss = old == .off ? .off : old.changed(hertz: hertz, decibels: decibels) ?? old
+            try session.setDeEss([track: new])
         }
     }
 

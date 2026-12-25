@@ -53,22 +53,13 @@ extension SessionWindow {
         return setCompressor(compressor, track: track)
     }
 
-    /// Sets the amount to `Amount.speech` and keeps the power state: an off compressor stays off. A
-    /// reset joins the edit of `revision` as `resetEQGain` does.
+    /// Sets the amount to `Amount.speech` and keeps the power state: an off compressor stays off
+    /// (`resetEffect`).
     func resetCompressor(_ track: TrackID, joining revision: Int?, before: TrackCompressor?) {
-        endDetailsEdit(track)
-        guard let studio = idleStudio, let current = studio.session.track(track)?.compressor else { return }
-        func reset(_ old: TrackCompressor) -> TrackCompressor {
-            old == .off ? .off : TrackCompressor(amount: .speech, isBypassed: old.isBypassed)
-        }
-        guard let before, studio.sessionRevision == revision else {
-            setCompressor(reset(current), track: track)
-            return
-        }
-        do throws(StudioError) {
-            try studio.amend { session throws(SessionError) in try session.setCompressor([track: reset(before)]) }
-        } catch {
-            alert = .error(error)
+        resetEffect(\.compressor, track: track, joining: revision, before: before) {
+            session, old throws(SessionError) in
+            let new: TrackCompressor = old == .off ? .off : .init(amount: .speech, isBypassed: old.isBypassed)
+            try session.setCompressor([track: new])
         }
     }
 

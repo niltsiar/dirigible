@@ -93,14 +93,19 @@ struct ReductionRow: View {
         plays && (monitored || (playing && !taking))
     }
 
+    /// A listened track with a quiet device or a loopback plays no monitor sound. No read of
+    /// `Studio.playback` here (decision 0023).
+    var isLive: Bool {
+        let monitored =
+            model.listened.contains(track) && model.studio?.quietListens.contains(track) != true
+            && model.studio?.loopbackListens.contains(track) != true
+        return Self.runs(plays: plays, playing: model.shown.isRunning, monitored: monitored, taking: model.canStop)
+    }
+
     var body: some View {
         let _ = model.countMeterRun(track, source)
-        // No read of `Studio.playback` here (decision 0023).
-        let live = Self.runs(
-            plays: plays, playing: model.shown.isRunning, monitored: model.listened.contains(track),
-            taking: model.canStop)
         Group {
-            if live {
+            if isLive {
                 TimelineView(.periodic(from: .now, by: Self.interval)) { _ in
                     let _ = model.countMeterRun(track, source)
                     meter(ReductionMeterReading(model.studio, track: track, source: source))

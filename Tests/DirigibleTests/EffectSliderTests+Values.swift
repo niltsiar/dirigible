@@ -274,6 +274,25 @@ extension EffectSliderTests {
         await model.close()
     }
 
+    /// A typed Details value is an edit of its own before a reset, so the first undo takes back the reset.
+    @Test func aResetOfEachValueComesAfterATypedValue() async throws {
+        let (model, studio) = try await popover.model()
+        for (value, hertz) in zip(EffectValue.allCases, stride(from: 100, to: 170, by: 10)) {
+            let before = try start(value, .on, on: studio)
+            let (window, slider) = try await sectionSlider(value, model)
+            model.detailsDrafts["t1"] = [.highPass: .highPass(hertz: hertz)]
+            _ = slider.accessibilityCustomActions()?.first?.handler?()
+            let reset = try track(studio)
+            try studio.undo()
+            let typed = try track(studio)
+            try studio.undo()
+            let inOrder = try track(studio) == before && typed != reset && typed.eq.highPass?.hertz == hertz
+            #expect(inOrder, "\(value): the typed value, then the reset")
+            window.close()
+        }
+        await model.close()
+    }
+
     /// C4: an edit of the other value during the first click stays after the reset, and the effect
     /// stays bypassed. An edit between the clicks ends the join: the reset is an edit of its own.
     @Test func aResetOfEachValueKeepsTheEditOfAnAgent() async throws {

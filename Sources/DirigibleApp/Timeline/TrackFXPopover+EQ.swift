@@ -15,10 +15,6 @@ struct EQSection: View {
     @State private var before: TrackEQ?
     @State private var details = false
 
-    /// The EQ at the time of a slider edit. A typed Details value and an agent edit are in the session
-    /// before `track` has them.
-    private var sessionEQ: TrackEQ { model.studio?.session.track(track.id)?.eq ?? track.eq }
-
     var body: some View {
         let enabled = model.canChangeEQ(track.id)
         VStack(alignment: .leading, spacing: 8) {
@@ -76,20 +72,10 @@ struct EQSection: View {
                 edits: edits(band), drag: Binding(get: { drag[band] }, set: { drag[band] = $0 })))
     }
 
-    /// Each edit ends the Details edit first (`endDetailsEdit`).
     private func edits(_ band: EQBand) -> EffectSliderEdits {
-        EffectSliderEdits(
-            preview: { tenths in
-                model.endDetailsEdit(track.id)
-                model.previewEQ(sessionEQ.sliding(to: tenths, of: band), track: track.id)
-            },
-            commit: { tenths in
-                model.endDetailsEdit(track.id)
-                let old = sessionEQ
-                before = old
-                guard model.commitEQ(old.sliding(to: tenths, of: band), track: track.id) else { return nil }
-                return model.studio?.sessionRevision
-            },
+        model.sliderEdits(
+            \.eq, track: track.id, before: $before, slide: { $0.sliding(to: $1, of: band) },
+            preview: model.previewEQ(_:track:), commit: model.commitEQ(_:track:),
             reset: { model.resetEQGain(of: band, track: track.id, joining: $0, before: before) })
     }
 

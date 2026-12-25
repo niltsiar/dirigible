@@ -109,6 +109,26 @@ import Testing
         }
     }
 
+    /// A monitored track that plays no monitor sound (a quiet device, or a loopback) runs no meter,
+    /// unless it sounds in a play.
+    @Test func aMonitorWithNoSoundRunsNoMeter() async throws {
+        let (model, studio) = try await model()
+        let row = ReductionRow(model: model, track: "t1", source: .compressor, plays: true)
+        // No await before the end, so the window sends no listen request of its own.
+        (model.listened, studio.listenRequest) = (["t1"], ["t1"])
+        let reports: [(report: ListenReport?, live: Bool)] = [(nil, true), (.quiet, false), (.loopback, false)]
+        for (report, live) in reports {
+            studio.deviceReports["mic"] = report
+            model.shown.isRunning = false
+            #expect(row.isLive == live, "the monitor, \(String(describing: report))")
+            model.shown.isRunning = true
+            #expect(row.isLive, "a play, \(String(describing: report))")
+        }
+        model.shown.isRunning = false
+        (model.listened, studio.listenRequest, studio.deviceReports) = ([], [], [:])
+        await model.close()
+    }
+
     /// The compressor of each track plays, the de-ess of track t1 is bypassed, and its noise gate is
     /// unused. The device of the tracks is there, so a monitored track is not quiet.
     private func effects() async throws -> (SessionWindow, Studio) {

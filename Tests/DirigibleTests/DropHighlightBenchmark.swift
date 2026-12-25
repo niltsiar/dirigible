@@ -41,7 +41,7 @@ extension MouseEventBenchmark {
                 try #require(view.draggingEntered(enter) == .copy, "\(zoom), \(path.name): the drag enters")
                 var times: [Duration] = []
                 for update in 1...130 {
-                    let drag = FakeDrag(dropBoard, at: view.lanes.convert(path.point(update), to: nil))
+                    let drag = FakeDrag(enter.files, at: view.lanes.convert(path.point(update), to: nil))
                     let (line, draws) = (view.lanes.drop.line.frame, view.lanes.draws)
                     try await Task.sleep(for: .microseconds(16_700))
                     let start = ContinuousClock.now

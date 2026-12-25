@@ -9,24 +9,21 @@ import Testing
 
 /// Run 1b criterion H4: the header width is an app preference under `timeline.header.width`. It
 /// saves at the mouse-up, the double-click, and an AX step, and each new session window reads it
-/// at open. Each test has its own defaults domain and removes it at the end; no test writes
-/// `UserDefaults.standard`.
+/// at open. Each test has its own defaults domain; no test writes `UserDefaults.standard`.
 @Suite(.serialized) @MainActor struct HeaderWidthSaveTests {
     let folder: TemporaryFolder
-    let domain = "dirigible.tests.\(UUID().uuidString)"
-    let defaults: UserDefaults
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
 
     init() throws {
         NSWindow.allowsAutomaticWindowTabbing = false
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: domain))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
     }
 
     func end(_ models: SessionWindow...) async {
         for model in models { await model.close() }
-        defaults.removePersistentDomain(forName: domain)
     }
 
     var stored: Any? { defaults.object(forKey: HeaderWidth.defaultsKey) }

@@ -60,26 +60,22 @@ struct LanguageChoiceTests {
     /// C3: no key in the app domain reads as System Language, although the search list of
     /// `defaults` has a language list. The test adds that list, so it does not depend on the global
     /// domain of the account.
-    @Test func noKeyReadsAsSystem() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+    @Test func noKeyReadsAsSystem() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         // An added suite comes before the global domain in the search list of this instance only.
         // `register(defaults:)` is no control: it is for the whole process, and the global domain wins.
-        let list = domain + "-list"
-        let listDefaults = try #require(UserDefaults(suiteName: list))
-        defer { listDefaults.removePersistentDomain(forName: list) }
-        listDefaults.set(["es"], forKey: LanguageChoice.key)
-        defaults.addSuite(named: list)
+        let list = TemporaryDefaults()
+        list.defaults.set(["es"], forKey: LanguageChoice.key)
+        defaults.addSuite(named: list.domain)
         #expect(defaults.stringArray(forKey: LanguageChoice.key) == ["es"], "the search list has a list")
-        #expect(LanguageChoice(defaults, domain: domain) == .system)
+        #expect(LanguageChoice(defaults, domain: preferences.domain) == .system)
     }
 
     /// C2: each language sets the key in the app domain; System Language removes it.
-    @Test func writeSetsAndRemovesTheKey() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+    @Test func writeSetsAndRemovesTheKey() {
+        let preferences = TemporaryDefaults()
+        let (defaults, domain) = (preferences.defaults, preferences.domain)
         let stored = { defaults.persistentDomain(forName: domain)?[LanguageChoice.key] as? [String] }
         LanguageChoice.language(.english).write(to: defaults)
         #expect(stored() == ["en"])
@@ -93,11 +89,10 @@ struct LanguageChoiceTests {
 
     /// With no domain, the view neither reads nor writes: a write through `defaults` alone would
     /// store a choice that the pop-up then does not show (code gate item 1).
-    @MainActor @Test func noDomainNeitherReadsNorWrites() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+    @MainActor @Test func noDomainNeitherReadsNorWrites() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         #expect(SettingsView(defaults: defaults, domain: nil).defaults == nil)
-        #expect(SettingsView(defaults: defaults, domain: domain).defaults === defaults)
+        #expect(SettingsView(defaults: defaults, domain: preferences.domain).defaults === defaults)
     }
 }

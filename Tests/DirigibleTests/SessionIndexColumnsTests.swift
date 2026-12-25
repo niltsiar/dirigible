@@ -10,7 +10,6 @@ import Testing
 @Suite(.serialized) @MainActor struct SessionIndexColumnsTests {
     @Test func theDefaultColumnsAreNameAndStart() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, _) = try await windows.open()
         let table = try #require(model.leadingPane.table)
         #expect(shownColumns(table) == ["name", "start"], "name and start only: no Track column by default")
@@ -27,7 +26,6 @@ import Testing
     /// table holds shows its new start and says it, and the table does not reload.
     @Test func aRippleShowsTheNewStartsWithNoReload() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window) = try await windows.open()
         let table = try #require(model.leadingPane.table)
         try studio.edit(ripple: false) { session throws(SessionError) in
@@ -88,7 +86,6 @@ import Testing
 
     @Test func theHeaderMenuShowsAColumn() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         let table = try #require(model.leadingPane.table)
         await until("the table shows its rows") { table.numberOfRows == 6 }
@@ -118,7 +115,6 @@ import Testing
 
     @Test func theColumnsAreAnAppPreference() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         #expect(windows.defaults.object(forKey: "index.columns") == nil, "nothing is stored before a choice")
         windows.app.indexColumns.toggle(.end)
         windows.app.indexColumns.toggle(.track)
@@ -139,7 +135,6 @@ import Testing
 
     @Test func anOpenWindowFollowsTheColumns() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (first, _, window) = try await windows.open()
         let (second, _, _, _) = try await openLanes(windows.app, try await windows.package())
         second.toggleIndex()
@@ -157,7 +152,6 @@ import Testing
     /// chapter h1 change in the rows that the table holds, and the table does not reload.
     @Test func aTrimShowsTheNewDurationsWithNoReload() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         windows.app.indexColumns.toggle(.duration)
         windows.app.indexColumns.toggle(.end)
         let (model, studio, window) = try await windows.open()
@@ -193,7 +187,6 @@ import Testing
     /// the text. The widest time is two hour digits.
     @Test func theTimeFieldShowsAWholeTime() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window) = try await windows.open()
         let table = try #require(model.leadingPane.table)
         await until("the table shows its rows") { table.numberOfRows == 6 }

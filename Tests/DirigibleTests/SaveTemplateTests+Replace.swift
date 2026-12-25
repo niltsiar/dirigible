@@ -12,7 +12,6 @@ import os
 extension SaveTemplateTests {
     /// The window of an open template saves over its own name: the package stays where the window holds it.
     @Test func replaceRefusesATemplateThatAWindowHasOpen() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let model = await app.open(old)
         let studio = try #require(await model.opened() ? model.studio : nil)
@@ -32,7 +31,6 @@ extension SaveTemplateTests {
 
     /// Another window holds the template: Replace from a second window does not move it.
     @Test func replaceRefusesATemplateThatAnotherWindowHasOpen() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let holder = await app.open(old)
         let held = try #require(await holder.opened() ? holder.studio : nil)
@@ -54,7 +52,6 @@ extension SaveTemplateTests {
     /// A window holds the key of the old template and no lock: here its open failed, as while an open runs.
     /// Replace does not move the package of that window.
     @Test func replaceRefusesATemplateWhoseWindowHasNoLock() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let unreadable = Data("not a session".utf8)
         try unreadable.write(to: old.appending(path: "session.xml"))
@@ -77,7 +74,6 @@ extension SaveTemplateTests {
 
     /// A save that stops after Replace keeps the old template, and nothing goes to the Trash.
     @Test func aStoppedSaveKeepsTheOldTemplate() async throws {
-        defer { clean() }
         let old = try await existing("Show", tracks: 1)
         let before = try Data(contentsOf: old.appending(path: "session.xml"))
         let (model, studio) = try await window(tracks: 1, seconds: 40)
@@ -104,7 +100,6 @@ extension SaveTemplateTests {
     /// A volume with no swap and no exclusive rename, as exFAT: the claim rename puts the new template at the
     /// name, and the old one goes to the Trash.
     @Test func replaceWithNoSwapPublishesWithTheClaim() async throws {
-        defer { clean() }
         _ = try await existing("Show", tracks: 1)
         let (model, _) = try await window()
         app.templatePanels.renames.swap = { _, _ in ENOTSUP }
@@ -124,7 +119,6 @@ extension SaveTemplateTests {
     /// The claim rename fails too: the new template stays in its folder, and the alert names the Trash and the
     /// path of the new template.
     @Test func aFailedRenameWithNoSwapKeepsTheNewTemplate() async throws {
-        defer { clean() }
         _ = try await existing("Show", tracks: 1)
         let (model, _) = try await window()
         app.templatePanels.renames.swap = { _, _ in ENOTSUP }
@@ -152,7 +146,6 @@ extension SaveTemplateTests {
     /// The Trash move and the swap back fail: the new template is at the name, and the alert gives the path of
     /// the old one, which stays in its folder.
     @Test func aFailedSwapBackKeepsTheOldTemplate() async throws {
-        defer { clean() }
         _ = try await existing("Show", tracks: 1)
         let (model, _) = try await window()
         trashFails.withLock { $0 = true }

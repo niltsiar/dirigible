@@ -99,10 +99,9 @@ extension ExportWindowTests {
         #expect(TimelineCommand.fileItems.first { $0.command == .exportChapters }?.modifiers == [.command, .option])
     }
 
-    @Test func onlyThePodcastPresetIsCheckedFirst() throws {
-        let suite = "presets-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func onlyThePodcastPresetIsCheckedFirst() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let sheet = PresetSheet(source: ExportSource(range: 0..<48_000)!, marks: false, defaults: defaults)
         #expect(sheet.checked == [Self.podcastRef])
         #expect(
@@ -110,9 +109,8 @@ extension ExportWindowTests {
     }
 
     @Test func aSessionPresetAndABuiltInOfOneKeyHaveTheirOwnChecks() async throws {
-        let suite = "presets-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         // A stored preset "master", as a file of an older build has it.
         let stored = PresetRef.session(try PresetName("master"))
         let source = ExportSource(range: 0..<48_000)!

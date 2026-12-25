@@ -41,7 +41,6 @@ extension SilencesInspectorTests {
     /// nothing, and no rename starts. Return elsewhere keeps its meaning (Rename Track), and
     /// Return in the keep field changes only the field.
     @Test func returnInTheListAppliesOnlyWhenApplyIsOn() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, _) = try await focusedList("return")
         try #require(model.canApplySilences)
 
@@ -75,7 +74,6 @@ extension SilencesInspectorTests {
 
     /// C33: Delete with the list as first responder sets the selected rows to Skip and edits no clip.
     @Test func deleteInTheListSetsTheSelectedRowsToSkip() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, _) = try await focusedList("delete")
         model.selectSilences([0])
         app.timeline(.delete, event: key(.keyDown, "\u{7f}", code: 51, in: window), in: window)

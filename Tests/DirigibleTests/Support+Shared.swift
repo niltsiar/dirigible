@@ -45,9 +45,3 @@ func voiceFile(in folder: URL, frames: Int = 192_000, sample: (Int) -> Float = {
     try writeFloatWAV(url, [(0..<frames).map(sample)])
     return url
 }
-
-/// A new, empty defaults suite. The caller removes it with `removePersistentDomain(forName: suite)`.
-func temporaryDefaults(_ prefix: String) throws -> (defaults: UserDefaults, suite: String) {
-    let suite = "\(prefix).\(UUID().uuidString)"
-    return (try #require(UserDefaults(suiteName: suite)), suite)
-}

@@ -11,7 +11,6 @@ import Testing
 /// The row field and the commits of the window: a take, a close, an agent job, and a busy studio.
 extension SessionIndexRenameTests {
     @Test func noRenameDuringATake() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         await model.record()
@@ -27,7 +26,6 @@ extension SessionIndexRenameTests {
 
     /// The take starts in the Studio, so no commit of the window ends the field first.
     @Test func returnWithABusyStudioBeepsAndKeepsTheTypedName() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
@@ -50,7 +48,6 @@ extension SessionIndexRenameTests {
     /// A click on another row while the studio is busy ends the field: the list keys reach the list, the list
     /// follows the playhead, and the typed name is saved when the studio is idle again.
     @Test func aFocusLossWithABusyStudioEndsTheFieldAndSavesTheNameWhenIdle() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
@@ -81,7 +78,6 @@ extension SessionIndexRenameTests {
 
     /// An agent job commits the open field first, as a take start does.
     @Test func anAgentJobCommitsTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -97,7 +93,6 @@ extension SessionIndexRenameTests {
     }
 
     @Test func aTakeStartCommitsTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
@@ -111,7 +106,6 @@ extension SessionIndexRenameTests {
     }
 
     @Test func aCloseCommitsTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)

@@ -82,9 +82,8 @@ extension TranscribeSheetTests {
     /// the kept file, then a Spanish sheet: More Accurate; (d) an Automatic job with Most Accurate:
     /// an Automatic sheet starts there and an English sheet at Standard.
     @Test func theMemoryIsPerLanguageChoice() throws {
-        let suite = "TranscribeSheetTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let turbo = try #require(WhisperModel(rawValue: "large-v3-turbo-q5_0"))
         var english = try Self.sheet(.code("en"), kept: Self.kept(), remembered: nil)
         english.select(.file)

@@ -30,10 +30,8 @@ import Testing
     /// C1: Quit stops the server after its cancel gates; a cancelled Quit starts it again when the
     /// stored switch is on.
     @Test func cancelledQuitKeepsTheSocket() async throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
-        let app = AppDelegate(recordings: nil, defaults: defaults, agentSocket: socket)
+        let preferences = TemporaryDefaults()
+        let app = AppDelegate(recordings: nil, defaults: preferences.defaults, agentSocket: socket)
         app.setAgents(true)
         let model = await app.open(try folder.package("quit"))
         let studio = try #require(await model.opened() ? model.studio : nil)

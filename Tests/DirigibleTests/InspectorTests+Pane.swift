@@ -14,7 +14,6 @@ extension InspectorTests {
     /// W1: the item shows and hides the pane, keeps the preference, and keeps the focus outside
     /// the pane; a hide with the focus in the pane commits the typed text.
     @Test func theItemTogglesThePaneAndKeepsThePreference() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         #expect(app.inspectorItem(for: nil) == (title: .menuViewInspectorShow, enabled: false), "no window")
         let (model, studio, window, view) = try await open(try await package(), shown: false)
         #expect(!model.showsInspector)

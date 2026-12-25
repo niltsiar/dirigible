@@ -30,7 +30,6 @@ import Testing
 
     /// VoiceOver says the search field by its label, also with text in the field.
     @Test func theSearchFieldHasALabel() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         let field = try #require(searchField(model, window))
         field.stringValue = "Breath"
@@ -41,7 +40,6 @@ import Testing
     /// The inspector joins the window before the pane: by the toggle, or by Find itself.
     @Test(arguments: [false, true])
     func findAfterTheInspectorTypesInTheIndexSearchOnly(paneBeforeFind: Bool) async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window) = try await open(shown: false)
         model.showEpisodeInfo()
         let inspector = try await inspectorField(in: window)
@@ -96,7 +94,6 @@ import Testing
     }
 
     @Test func findShowsTheIndexAndFocusesTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: false)
         try #require(window.makeFirstResponder(model.timelineView?.lanes), "the lanes have the focus")
         await find(model, in: window)
@@ -105,7 +102,6 @@ import Testing
     }
 
     @Test func findWithThePaneShownFocusesTheFieldAndKeepsThePane() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         try #require(window.makeFirstResponder(model.timelineView?.lanes), "the lanes have the focus")
         try #require(!fieldHasFocus(model, window))
@@ -118,7 +114,6 @@ import Testing
     }
 
     @Test func aHideWithTheFieldFocusedGivesTheLanesTheFocus() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         await find(model, in: window)
         model.toggleIndex()
@@ -128,7 +123,6 @@ import Testing
     }
 
     @Test func findFromAnInspectorFieldMovesTheFocus() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         model.showEpisodeInfo()
         let inspector = try await inspectorField(in: window)
@@ -139,7 +133,6 @@ import Testing
     }
 
     @Test func theFieldTakesThePlainKeys() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window) = try await open(shown: true)
         let app = windows.app
         try #require(window.makeFirstResponder(model.timelineView?.lanes))
@@ -170,7 +163,6 @@ import Testing
     }
 
     @Test func escClearsTheTextThenGivesTheFocusToTheLanes() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         await find(model, in: window)
         model.leadingPane.search = "cut"
@@ -184,7 +176,6 @@ import Testing
     }
 
     @Test func downArrowMovesTheFocusToTheFirstRow() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         let table = try #require(model.leadingPane.table)
         await until("the table shows its rows") { table.numberOfRows == 6 }

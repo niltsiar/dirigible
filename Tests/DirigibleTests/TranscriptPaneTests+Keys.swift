@@ -58,7 +58,7 @@ extension TranscriptPaneTests {
         model.showTranscript()
         let pane = try await waitForPane(window)
         // Copy and Cut in the pane write the words: never to the clipboard of the user (P16).
-        pane.pasteboard = NSPasteboard.withUniqueName()
+        pane.pasteboard = paneBoard.board
         window.contentView?.layoutSubtreeIfNeeded()
         model.timeline.scale = TimelineScale(framesPerPoint: 1_000)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))

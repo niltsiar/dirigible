@@ -10,12 +10,11 @@ import Testing
 /// `Studio.loudness` gives nil M and S when no 1x forward play runs.
 @Suite(.serialized) @MainActor struct LoudnessStripTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "LoudnessStripTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -77,7 +76,6 @@ import Testing
     /// The meter measures the stereo mix, so the line is the stereo target of the export preset,
     /// also for a mono export. The podcast preset with a mono layout would give -19.
     @Test func theTargetIsTheStereoPresetValue() {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let settings = ExportSettings(defaults: defaults)
         #expect(loudnessTarget(defaults.string(forKey: ExportSettings.loudnessKey)).value == -16, "no preference")
         settings.layout = .mono
@@ -141,7 +139,6 @@ import Testing
     func shown(_ model: SessionWindow) -> Bool { model.loudnessStrip?.window != nil }
 
     @Test func idleTogglesAndKeepsThePreference() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, _) = try await open(app)
         await until("the strip shows") { shown(model) }
@@ -163,7 +160,6 @@ import Testing
     /// The display tick draws the values of `Studio.loudness`; no SwiftUI body runs. Hide
     /// during a play keeps the play; a hidden strip sets no layer and no text.
     @Test func playDrawsTheValuesAndHideKeepsThePlay() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, studio) = try await open(app)
         await until("the strip shows") { shown(model) }
@@ -221,7 +217,6 @@ import Testing
     /// values of the play (criterion 14 (d), decision 0033; code gate 1, K1).
     @Test(arguments: ["take", "monitor"])
     func metersOfTheInputsShowDashes(_ path: String) async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, studio) = try await open(app)
         await until("the strip shows") { shown(model) }
@@ -254,7 +249,6 @@ import Testing
     /// Input Levels is a meter only (decision 0015): during a play the output is the play mix,
     /// so the strip shows the play values (code gate 2, J1).
     @Test func aPlayDuringAMonitorShowsThePlayValues() async throws {
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, studio) = try await open(app)
         await until("the strip shows") { shown(model) }

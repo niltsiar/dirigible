@@ -73,7 +73,6 @@ extension SessionIndexColumnsTests {
     /// At 240 pt, Name (60 pt), Start, and Track do not fit: the list scrolls sideways.
     @Test func hidingTheLastExtraColumnWhileScrolledBringsNameBack() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         let g = try geometry(of: model)
         await until("the table shows its rows") { g.table.numberOfRows == 6 }
@@ -91,7 +90,6 @@ extension SessionIndexColumnsTests {
 
     @Test func aShowAHideOfTwoColumnsAndAResizeWhileScrolledKeepTheGeometry() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await windows.open()
         let g = try geometry(of: model)
         await until("the table shows its rows") { g.table.numberOfRows == 6 }

@@ -28,15 +28,13 @@ import Testing
     static let cutB: Range<Frames> = 300_000..<372_000
 
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "SilencesInspectorTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
     let app: AppDelegate
     let hal = CountingHAL()
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -102,7 +100,6 @@ import Testing
     /// off during a job and a take, scans again into the one list, scans with the focus in the keep
     /// field, and opens the inspector on the Silences tab.
     @Test func findSilencesInEachStartState() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio) = try await open(try await package())
 
         // C5a: no selection, and a clip set, scan the whole session.
@@ -182,7 +179,6 @@ import Testing
     /// C37: a row whose cut holds a transcript word, or has sound on a track outside the scan,
     /// starts as Mark with its reason; a row with no warning starts as Shorten with no reason.
     @Test func aRowWithAWarningStartsAsMarkAndSaysWhy() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         // The word is in the cut of A. Track t2 has sound at 7.0 s to 7.5 s, in the cut of B.
         let music: [Part] = [.quiet(7), .tone(0.5), .quiet(2.5)]
         let url = try await package(tracks: [Self.voice, music], words: [(3.5, 3.8, "Hello")])
@@ -213,7 +209,6 @@ import Testing
     /// C21: a click on a row sets the range to the silence and the playhead 2 s before it, or at
     /// frame 0 for a silence that starts under 2 s.
     @Test func aRowClickSelectsTheSilence() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let early: [Part] = [.tone(0.5), .quiet(1.5), .tone(2)]
         let (model, studio) = try await open(try await package())
         await model.scanSilences()
@@ -241,7 +236,6 @@ import Testing
     /// minimum of 1 s, and a refused keep turns Scan and Apply off. Apply is off with no row to
     /// apply. Typing in the keep field edits no session.
     @Test func theKeepStaysUnderTheMinimum() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio) = try await open(try await package())
         let before = studio.session
         model.silences.setKeep("999")

@@ -17,7 +17,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func theTabOrderRunsFromTheToolbarToTheLanes() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let table = try #require(model.leadingPane.table)
         let lanes = try #require(model.timelineView?.lanes)

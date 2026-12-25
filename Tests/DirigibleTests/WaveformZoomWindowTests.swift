@@ -112,10 +112,9 @@ import os
     }
 
     /// The default is in the app preferences as the dB. A value that is not a range reads as 60 dB.
-    @Test func theDefaultIsStoredAndRead() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+    @Test func theDefaultIsStoredAndRead() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let stored = AppDelegate(recordings: nil, defaults: defaults)
         #expect(stored.waveformRangeDefault == .db60, "nothing stored: 60 dB")
         stored.waveformRangeDefault = .db96

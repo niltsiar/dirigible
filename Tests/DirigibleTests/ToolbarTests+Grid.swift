@@ -13,8 +13,9 @@ import Testing
 extension ToolbarCommandTests {
     /// A second window of `app` on its own package.
     func openSecond() async throws -> (SessionWindow, SessionChrome) {
-        let second = try TemporaryFolder()
-        let url = try await timelinePackage(in: second.url, tracks: 2, seconds: 10)
+        let place = folder.url.appending(path: "second")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let url = try await timelinePackage(in: place, tracks: 2, seconds: 10)
         let (model, _, _, _) = try await openLanes(app, url)
         let chrome = try #require(model.chrome)
         await until("the toolbar has its items") { chrome.time != nil }
@@ -54,6 +55,7 @@ extension ToolbarCommandTests {
         #expect(first.monitoring == monitoring, "a Grid click toggled Monitor")
         first.run(.stop)
         await until("the take ends") { studio.transport == .idle }
+        #expect(FileManager.default.fileExists(atPath: second.url.path), "the open window has no package on disk")
         await first.close()
         await second.close()
     }

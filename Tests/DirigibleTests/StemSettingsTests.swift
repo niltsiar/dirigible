@@ -8,11 +8,9 @@ import Testing
 /// The accessory of the stem save panel (decision 0078): its own remembered values that start from
 /// the export values, the role titles of the app language, and the folder name limit.
 @MainActor struct StemSettingsTests {
-    let name = "StemSettingsTests-\(UUID().uuidString)"
-
-    @Test func theAccessoryKeepsItsOwnDefaults() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func theAccessoryKeepsItsOwnDefaults() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let fresh = StemSettings(defaults: defaults)
         #expect(fresh.options == StemOptions(format: .wav(.bits24), layout: .stereo, rate: .session))
         #expect(fresh.grouping == .track, "a new panel groups by track")

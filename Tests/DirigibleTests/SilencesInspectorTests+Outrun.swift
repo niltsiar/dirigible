@@ -13,7 +13,6 @@ extension SilencesInspectorTests {
     /// move makes it out of date, an undo to the scanned state makes it current, a marker add does
     /// not change it, and the shade shows only on the Silences tab.
     @Test func aReviewThatTheSessionOutranShowsAsOutOfDate() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio) = try await open(try await package("outrun"))
         await model.findSilences()
         try #require(model.inspectorTab == .silences && model.showsInspector)

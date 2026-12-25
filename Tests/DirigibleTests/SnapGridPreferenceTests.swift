@@ -19,15 +19,14 @@ import Testing
 /// lanes are at 512 frames per point and 100 pt lanes (`standaloneLanes`), rate 48,000: a grid line
 /// is every 1,000 ms, which is 93.75 pt.
 @Suite(.serialized) @MainActor struct SnapGridPreferenceTests {
-    let name = "SnapGridPreferenceTests-\(UUID().uuidString)"
     let folder: TemporaryFolder
+    let preferences = TemporaryDefaults()
 
     init() throws { folder = try TemporaryFolder() }
 
     /// The shipped value: no stored value means the grid is off and snap is on.
-    @Test func noStoredValueMeansGridOff() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func noStoredValueMeansGridOff() {
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults)
         #expect(!app.showsGrid && app.snaps && defaults.object(forKey: "timeline.grid") == nil)
         #expect(!AppDelegate(recordings: nil).showsGrid, "no defaults: off")
@@ -36,9 +35,8 @@ import Testing
     /// One case for each start state: the toggle flips the grid, never snap, and a new launch and
     /// a second delegate on the same defaults read the stored value.
     @Test(arguments: [(true, false), (false, false), (true, true), (false, true)])
-    func aToggleFlipsTheGridAndNeverSnap(snap: Bool, grid: Bool) throws {
-        let defaults = try #require(UserDefaults(suiteName: name + "-\(snap)-\(grid)"))
-        defer { defaults.removePersistentDomain(forName: name + "-\(snap)-\(grid)") }
+    func aToggleFlipsTheGridAndNeverSnap(snap: Bool, grid: Bool) {
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults)
         (app.snaps, app.showsGrid) = (snap, grid)
         app.toggleGrid(event: nil, in: nil)

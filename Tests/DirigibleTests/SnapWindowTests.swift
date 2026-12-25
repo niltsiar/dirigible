@@ -285,11 +285,9 @@ import Testing
 
 /// Snap run C10: the app preference.
 @MainActor struct SnapPreferenceTests {
-    let name = "SnapPreferenceTests-\(UUID().uuidString)"
-
-    @Test func snapIsOnWithNoStoredValueAndAToggleIsKept() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func snapIsOnWithNoStoredValueAndAToggleIsKept() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults)
         #expect(app.snaps && defaults.object(forKey: "timeline.snaps") == nil)
         app.snaps = false

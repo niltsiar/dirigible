@@ -65,7 +65,6 @@ extension BinsSegmentTests {
 
     /// C31: a session with no bin shows the Favorites section under "No Bins".
     @Test func favoritesShowWithNoBin() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (store, found) = try await favoritesStore()
         let app = await favoritesApp(store)
         let sting = try #require(app.favorites.bins.first?.items.first { $0.id == found })
@@ -78,7 +77,6 @@ extension BinsSegmentTests {
     /// C23: with a favorite selected, Command-Return pastes it at the playhead, Shift-Return inserts it,
     /// and Return opens its rename, through the menu keys of the window.
     @Test func favoriteKeysPasteAndInsert() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let f = try await focusedFavorite()
         let files = f.studio.session.files.count
         f.route.press(chord("\r", code: 36, .command, in: f.window), in: f.window)
@@ -98,7 +96,6 @@ extension BinsSegmentTests {
 
     /// C26: Delete on a favorite asks, and never deletes the timeline selection or a session item.
     @Test func deleteOnAFavoriteLeavesTheTracks() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let f = try await focusedFavorite()
         f.model.timeline.selection = .range(Marks(inPoint: 24_000, outPoint: 72_000, tracks: ["t1"]))
         let tracks = f.studio.session.tracks
@@ -116,7 +113,6 @@ extension BinsSegmentTests {
     /// C26: Cancel changes no byte of the store, and Remove removes the favorite. A group asks with the
     /// same alert.
     @Test func deleteFavoriteAsks() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let f = try await focusedFavorite()
         let xml = f.store.appending(path: "session.xml")
         let before = try Data(contentsOf: xml)
@@ -150,7 +146,6 @@ extension BinsSegmentTests {
     /// C23, C30: the row of a favorite is one element, and its context menu and VoiceOver actions do what
     /// its keys do.
     @Test func favoriteRowActionsMatchTheKeys() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let f = try await focusedFavorite()
         let row = try #require(rows(f.model).firstIndex { $0.pick == .favorite(f.sting) })
         let cell = try itemCell(f.model, row: row)
@@ -176,7 +171,6 @@ extension BinsSegmentTests {
     /// C25: after Add to Favorites, the new favorite is selected, and its rename opens prefilled with the
     /// first track name only.
     @Test func favoritePrefillsTheTrackName() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (store, _) = try await favoritesStore(items: false)
         let app = await favoritesApp(store)
         let (model, _, window) = try await open(nil, in: app)
@@ -199,7 +193,6 @@ extension BinsSegmentTests {
 
     /// C28: one store group shows flat; from the second group, each group has its row.
     @Test func favoritesFlatWithOneBin() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (store, found) = try await favoritesStore()
         let app = await favoritesApp(store)
         let sting = try #require(app.favorites.bins.first?.items.first { $0.id == found })
@@ -222,7 +215,6 @@ extension BinsSegmentTests {
     /// C31: a store that does not exist shows "No Favorites" with the menu path of the add, and the read
     /// makes no store.
     @Test func emptyFavoritesShowsTheKey() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (store, _) = try await favoritesStore(items: false)
         let app = await favoritesApp(store)
         let (model, _, _) = try await open(.bins, in: app)
@@ -245,7 +237,6 @@ extension BinsSegmentTests {
 
     /// C38: a damaged store shows one fault row, and the session rows keep their keys.
     @Test func damagedFavoritesKeepTheBinsList() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let store = folder.url.appending(path: "damaged/Favorites.dirigible")
         try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
         try Data("not a session".utf8).write(to: store.appending(path: "session.xml"))

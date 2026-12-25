@@ -17,9 +17,9 @@ struct RepairSheetTests {
     /// Repair press with boxes on, the next open has every box off and the last slider value. Fail:
     /// a box that starts on, and a slider value that the press forgot. The press stores no de-ess
     /// value (record 0086).
-    @Test func defaultsAndLastValues() throws {
-        let (defaults, suite) = try temporaryDefaults("RepairSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+    @Test func defaultsAndLastValues() {
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let first = draft(defaults: defaults)
         #expect(!first.declip && !first.rumble && first.rumbleHertz == 80, "\(first)")
 
@@ -71,8 +71,8 @@ struct RepairSheetTests {
             #expect(draft(rate: rate).rumbleMax == max, "rate \(rate)")
         }
         #expect(draft(rate: 44).rumbleMax == nil, "the rumble row is off at 44 Hz")
-        let (defaults, suite) = try temporaryDefaults("RepairSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         var last = draft()
         (last.rumble, last.rumbleHertz) = (true, 300)
         last.remember(in: defaults)

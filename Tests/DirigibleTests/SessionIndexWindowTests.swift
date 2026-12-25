@@ -12,15 +12,14 @@ import Testing
 /// the marker m1 and the chapter h1 at 48,000, and the marker m2 at 240,000.
 @Suite(.serialized) @MainActor struct SessionIndexWindowTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "SessionIndexWindowTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
     let hal = CountingHAL()
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -75,7 +74,6 @@ import Testing
     }
 
     @Test func thePaneStacksTheSearchFieldTheFilterAndTheList() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let controls = views(NSSegmentedControl.self, in: window.contentView)
         let filter = try #require(controls.first { $0.segmentCount == 4 }, "the filter")
@@ -91,7 +89,6 @@ import Testing
     }
 
     @Test func twoPanesKeepTheLanesMinimum() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(shown: false)
         await paneSize(window, to: 1300)
         model.toggleIndex()
@@ -122,7 +119,6 @@ import Testing
     }
 
     @Test func aShowWidensANarrowWindow() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(shown: false)
         await paneSize(window, to: 760)
         model.toggleIndex()
@@ -132,7 +128,6 @@ import Testing
     }
 
     @Test func theTitleFlipsOnlyAtIndex() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(shown: false)
         #expect(app.indexItem(for: model).title == .menuViewIndexShow)
         model.run(.toggleIndex)
@@ -144,7 +139,6 @@ import Testing
     }
 
     @Test func aHideGivesTheFocusBackToTheLanes() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let table = try #require(model.leadingPane.table)
         try #require(window.makeFirstResponder(table))
@@ -154,7 +148,6 @@ import Testing
     }
 
     @Test func aHiddenPaneBuildsNoRows() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _) = try await open(shown: false)
         model.addTrack()
         await until("the track is added") { studio.session.tracks.count == 3 }
@@ -165,7 +158,6 @@ import Testing
     }
 
     @Test func theFilterIsGlyphSegmentsWithLabels() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let filter = try #require(views(NSSegmentedControl.self, in: window.contentView).first { $0.segmentCount == 4 })
         #expect(filter.label(forSegment: 0) == L10n.indexFilterAll.text, "the text All")
@@ -210,7 +202,6 @@ import Testing
     }
 
     @Test func aRowHasAnAccessibilityLabel() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let english = try stringsTable("en")
         let text: (L10n) -> String = { english[$0.rawValue] ?? $0.rawValue }
         let en = Locale(identifier: "en_US")
@@ -244,7 +235,6 @@ import Testing
     }
 
     @Test func theListHasNoTypeToSelect() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let table = try #require(model.leadingPane.table)
         await until("the table shows its rows") { table.numberOfRows == 6 }
@@ -280,7 +270,6 @@ import Testing
     /// move, run no pane body and no `reloadData`. With Follow off no cell view is made; with Follow
     /// on, only the rows that scroll into view. The mouse-up runs the body once.
     @Test func aPlayAndADragRunNoIndexBody() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window) = try await open()
         let view = try #require(model.timelineView)
         view.linkProxy?.view = nil
@@ -341,7 +330,6 @@ import Testing
     /// 120 lane scroll events and a page turn write `timeline.visible` and run no pane body
     /// and no `reloadData`.
     @Test func aLaneScrollRunsNoIndexBody() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open()
         let view = try #require(model.timelineView)
         view.linkProxy?.view = nil

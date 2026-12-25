@@ -8,12 +8,11 @@ import Testing
 /// Export run criterion 29: the pop-ups of the save panel give the export options and the file
 /// extension, and each change is stored at once, so a Cancel of the panel keeps it.
 @MainActor struct ExportSettingsTests {
-    let name = "ExportSettingsTests-\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     static var intro: String { L10n.exportChapterIntro.text }
 
-    @Test func theOptionsMapAndComeBack() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func theOptionsMapAndComeBack() {
         let settings = ExportSettings(defaults: defaults)
         #expect(
             settings.options
@@ -57,9 +56,7 @@ import Testing
 
     /// Run 9a criterion 19: the loudness target is stored as a token. Off comes back as Off; a
     /// missing key or an unknown token gives Podcast.
-    @Test func loudnessIsStored() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func loudnessIsStored() {
         #expect(ExportSettings(defaults: defaults).loudness == .podcast, "the default")
 
         ExportSettings(defaults: defaults).loudness = nil
@@ -73,9 +70,7 @@ import Testing
 
     /// Run 2026-10-28-chapter-export-files, U15: the Files pop-up is not stored. The next panel
     /// starts at One File, so an export does not write a set by surprise.
-    @Test func theFilesChoiceStartsAtOneFileAtEachPanel() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func theFilesChoiceStartsAtOneFileAtEachPanel() {
         let settings = ExportSettings(defaults: defaults)
         #expect(settings.files == .one)
 

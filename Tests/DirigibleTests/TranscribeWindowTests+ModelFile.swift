@@ -33,10 +33,12 @@ import os
             let app: AppDelegate
             let model: SessionWindow
             let studio: Studio
-            let defaults: UserDefaults
+            let preferences: TemporaryDefaults
             let file: URL
             let folder: URL
             let heard: Heard
+
+            var defaults: UserDefaults { preferences.defaults }
 
             /// The language choice that a new sheet opens on: the last one, else the app language.
             var choice: WhisperLanguage {
@@ -84,10 +86,9 @@ import os
         ) async throws -> FileWindow {
             let root = folder.url.appending(path: UUID().uuidString)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            let suite = "TranscribeWindowTests-\(UUID().uuidString)"
-            let defaults = try #require(UserDefaults(suiteName: suite))
-            defaults.set("es", forKey: TranscribeDraft.languageKey)
-            let app = AppDelegate(recordings: nil, defaults: defaults)
+            let preferences = TemporaryDefaults()
+            preferences.defaults.set("es", forKey: TranscribeDraft.languageKey)
+            let app = AppDelegate(recordings: nil, defaults: preferences.defaults)
             let package = try await timelinePackage(in: root, tracks: 2, seconds: 3, audio: true, device: device)
             let (model, studio, _, _) = try await openLanes(app, package)
             let models = root.appending(path: "Models")
@@ -115,7 +116,8 @@ import os
             let file = root.appending(path: "user.bin")
             try Data("abc".utf8).write(to: file)
             return FileWindow(
-                app: app, model: model, studio: studio, defaults: defaults, file: file, folder: root, heard: heard)
+                app: app, model: model, studio: studio, preferences: preferences, file: file, folder: root,
+                heard: heard)
         }
 
         /// The sheet, opened.

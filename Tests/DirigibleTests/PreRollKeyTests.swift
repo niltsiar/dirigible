@@ -9,15 +9,15 @@ import Testing
 /// key. One case for each start state: the key goes to text first, as the other plain keys do.
 @Suite(.serialized) @MainActor struct PreRollKeyTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
     let hal = CountingHAL()
 
     init() throws {
         NSWindow.allowsAutomaticWindowTabbing = false
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: "preroll-key-\(UUID().uuidString)"))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
     }
 
     func event(repeated: Bool = false, in window: NSWindow? = nil) -> NSEvent {

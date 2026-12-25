@@ -58,7 +58,6 @@ import Testing
     }
 
     @Test func returnOnAMarkerRowStartsTheRename() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         let field = try start(row: 2, table, in: window)
         let editor = try #require(window.firstResponder as? NSTextView, "the field edits")
@@ -70,7 +69,6 @@ import Testing
     }
 
     @Test func aRenameIsOneUndoStep() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -83,7 +81,6 @@ import Testing
     }
 
     @Test func tabMovesToTheNextMarkerName() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         func at(_ row: Int, _ column: Int, _ why: String) throws {
             let field = try #require(rowField(in: table), "\(why): no field")
@@ -115,7 +112,6 @@ import Testing
     }
 
     @Test func escKeepsTheName() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Zed", in: window)
@@ -126,7 +122,6 @@ import Testing
     }
 
     @Test func spaceTypesDuringPlay() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -142,7 +137,6 @@ import Testing
     }
 
     @Test func theEditedRowStaysUntilTheFieldEnds() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         model.leadingPane.search = "Breath"
         await until("the search shows m1 only") { table.numberOfRows == 1 }
@@ -159,7 +153,6 @@ import Testing
     }
 
     @Test func aGoneMarkerEndsTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("x", in: window)
@@ -174,7 +167,6 @@ import Testing
     /// An edit of a row above the field moves the edited row: the field stays open with its text, and
     /// nothing is saved until Return.
     @Test func anEditAboveTheFieldKeepsIt() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Zed", in: window)
@@ -191,7 +183,6 @@ import Testing
     /// A ripple delete above the field moves the edited row: the same field editor stays open with its
     /// text and its caret, and the row shows the new start. A reopened field would put the caret at the end.
     @Test func aRippleAboveTheFieldKeepsIt() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         let field = try start(row: 2, table, in: window)
         type("Zed", in: window)
@@ -218,7 +209,6 @@ import Testing
     /// An agent rename of the edited marker wins, as in the Name field of the inspector: the field stays open
     /// with the agent name, and no later commit writes the typed text.
     @Test func anAgentRenameOfTheEditedMarkerShowsItsNameInTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Zed", in: window)
@@ -237,7 +227,6 @@ import Testing
     }
 
     @Test func theRenameActionOpensTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, _, table, _) = try await windows.list()
         let names = { (n: Int) in table.clientActions(row: n).map(\.name) }
         #expect(
@@ -252,7 +241,6 @@ import Testing
     }
 
     @Test func theContextMenuRenames() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, _, table, _) = try await windows.list()
         func menu(row: Int) throws -> NSMenu? { table.menu(for: try rightClick(row: row, of: table)) }
         #expect(try menu(row: 4)?.items.map(\.title) == [L10n.indexMenuPlayFromHere.text], "a clip row has no Rename")
@@ -265,7 +253,6 @@ import Testing
     }
 
     @Test func f2StartsTheRenameOnAMarkerRowAndBeepsOnAClipRow() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, beeps) = try await windows.list()
         try windows.click(row: 3, table, in: window)
         pressF2(in: window)
@@ -278,7 +265,6 @@ import Testing
     }
 
     @Test func aRefusedNameBeepsAndKeepsTheField() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, beeps) = try await windows.list()
         let field = try start(row: 2, table, in: window)
         let editor = try #require(window.firstResponder as? NSTextView)
@@ -293,7 +279,6 @@ import Testing
     }
 
     @Test func oneEditGivesOneUndoEntry() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -311,7 +296,6 @@ import Testing
     }
 
     @Test func thePlayMarkSkipsTheEditedRow() async throws {
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table, _) = try await windows.list()
         let lanes = try #require(model.timelineView)
         lanes.linkProxy?.view = nil

@@ -13,7 +13,6 @@ import Testing
     /// cell looks up its symbol and draws it again, for each row in view of each reload.
     @Test func theNameCellsOfOneKindShareOneGlyphImage() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window, table) = try await windows.openRows()
         let source = try #require(table.dataSource as? IndexTableSource)
         func glyphs() -> [(kind: SessionIndex.Kind, image: NSImage)] {
@@ -85,7 +84,6 @@ import Testing
     /// in view again.
     @Test func aChangeOverTheLimitKeepsTheRowViewsInView() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, rows) = try await windows.openRows()
         // With Follow on, a display tick can scroll the list to the row of the head at any time.
         model.timeline.follows = false
@@ -122,7 +120,6 @@ import Testing
     /// Undo, and a removal of 300 of 306 rows and an Undo.
     @Test func aChangeThatDropsRowViewsLeavesNoViewBehind() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table) = try await windows.openRows()
         model.timeline.follows = false
         let marks = Self.marks(from: 1)
@@ -165,7 +162,6 @@ import Testing
     /// shows all 6.
     @Test func aChangeOverTheLimitShowsTheSelectionAndAValidScroll() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table) = try await windows.openRows()
         model.timeline.follows = false
         let marks = Self.marks(from: 1)
@@ -206,7 +202,6 @@ import Testing
     /// makes cell views only for the rows that come into view.
     @Test func aDeleteOfManyRowsMakesCellViewsOnlyForTheRowsThatComeIntoView() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table) = try await windows.openRows()
         model.timeline.follows = false
         let source = try #require(table.dataSource as? IndexTableSource)
@@ -241,7 +236,6 @@ import Testing
     /// A list Delete whose next row leaves the view scrolls to it when the table shows the new rows.
     @Test func aDeleteScrollsToTheNextRowWhenItLeavesTheView() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, _, table) = try await windows.openRows()
         model.timeline.follows = false
         let marks = Self.marks(from: 1)
@@ -264,7 +258,6 @@ import Testing
     /// in the table update: the table makes no cell view for the rows that come to the old place.
     @Test func aDeleteThatMovesTheListMakesCellViewsOnlyAtTheNextRow() async throws {
         let windows = try SessionIndexWindowTests()
-        defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window, table) = try await windows.openRows()
         model.timeline.follows = false
         let source = try #require(table.dataSource as? IndexTableSource)
@@ -296,7 +289,6 @@ import Testing
     /// until Return.
     @Test func aChangeOverTheLimitKeepsTheOpenRowField() async throws {
         let renames = try SessionIndexRenameTests()
-        defer { renames.windows.defaults.removePersistentDomain(forName: renames.windows.suite) }
         let (model, studio, window, table, _) = try await renames.windows.list()
         let field = try renames.start(row: 2, table, in: window)
         renames.type("Zed", in: window)

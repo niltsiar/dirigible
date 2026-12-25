@@ -67,7 +67,7 @@ import Testing
         model.showTranscript()
         let pane = try await base.waitForPane(window)
         // A Cut or Copy in the pane writes its words: to a board of this test, not the general one.
-        pane.pasteboard = NSPasteboard.withUniqueName()
+        pane.pasteboard = base.paneBoard.board
         return (model, studio, window, view, pane)
     }
 

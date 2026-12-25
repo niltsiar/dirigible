@@ -55,8 +55,8 @@ extension DenoiseDraft {
     /// list and 60 Hz for a region of the 60 Hz list. A second open gives the last values of the
     /// Reduce Noise button.
     @Test func defaultsAndLastValues() async throws {
-        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, studio) = try await open(app)
 
@@ -98,8 +98,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c2")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: true, decibels: 20, hum: false, .hz50) }
         await until("the second render ends") { model.importJob == nil }
-        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         defaults.set(15, forKey: "denoise.decibels")
 
         let draft = draft(["c1", "c2"], in: studio, defaults: defaults)
@@ -116,8 +116,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c1")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: false, decibels: 12, hum: true, .hz60) }
         await until("the first render ends") { model.importJob == nil }
-        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         defaults.set(50, forKey: "denoise.humHz")
 
         let stored = draft(["c1"], in: studio, defaults: defaults)
@@ -157,8 +157,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c1")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: false, decibels: 12, hum: true, .hz60) }
         await until("the render ends") { model.importJob == nil }
-        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         defaults.set(50, forKey: "denoise.humHz")
 
         let partial = draft(["c1", "c2"], in: studio, defaults: defaults)

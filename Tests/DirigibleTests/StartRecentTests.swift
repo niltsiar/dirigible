@@ -15,9 +15,7 @@ extension StartWindowTests {
     /// Criterion C23: the recent list is in the app preferences, so a new build keeps it. The list
     /// of `NSDocumentController` belongs to one code signature, and each ad-hoc build has a new one.
     @Test func theRecentListComesFromThePreferences() async throws {
-        let domain = "dirigible.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let a = try folder.package("a")
         let first = AppDelegate(recordings: nil, defaults: defaults)
         await first.open(a)
@@ -34,9 +32,7 @@ extension StartWindowTests {
     /// Criterion C23: the load keeps only absolute paths; an open moves its session to the top with
     /// no second row, and the list keeps the 10 newest.
     @Test func theRecentListKeepsTenAbsolutePathsNewestFirst() async throws {
-        let domain = "dirigible.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let (a, b) = (packageIdentity(try folder.package("a")).path, packageIdentity(try folder.package("b")).path)
         let gone = (0..<9).map { "/gone/\($0).dirigible" }
         defaults.set(["", "relative.dirigible", gone[0], a] + gone[1...], forKey: "recent.sessions")
@@ -55,9 +51,7 @@ extension StartWindowTests {
     /// Code gate 1, item 2: a move that the registry follows puts the new path in place of the
     /// old path in the recent list and the preference, in the same order and with no second row.
     @Test func aMoveReplacesThePathInTheRecentList() async throws {
-        let domain = "dirigible.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (old, other) = (try folder.package("old"), try folder.package("other"))
         await app.open(other)
@@ -82,9 +76,7 @@ extension StartWindowTests {
     /// Code gate 1, item 3: File > Open Recent > Clear Menu empties the recent list, the
     /// preference, and the rows of a start window that shows.
     @Test func clearMenuEmptiesTheRecentList() async throws {
-        let domain = "dirigible.tests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = preferences.defaults
         let app = AppDelegate(recordings: nil, defaults: defaults, defaultFolder: sessions)
         await app.open(try folder.package("a"))
         app.showStart()

@@ -33,7 +33,6 @@ import Testing
     func at(_ frame: Int, _ view: TimelineScrollView) { view.tick(playhead: Double(frame), playback: .stopped) }
 
     @Test func theLineIsAtTheHead() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open()
         let mark = table.mark
         at(50_000, view)
@@ -57,7 +56,6 @@ import Testing
     }
 
     @Test func aSeekWhileStoppedMovesTheMark() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, studio, view, table) = try await open()
         view.linkProxy?.view = view
         await studio.perform(.seek(.frame(200_000)))
@@ -68,7 +66,6 @@ import Testing
     }
 
     @Test func theTintIsOnTheCurrentRow() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open()
         let mark = table.mark
         at(50_000, view)
@@ -84,7 +81,6 @@ import Testing
     }
 
     @Test func theListFollowsOnlyWithFollow() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open(markers: true)
         let clip = try #require(table.enclosingScrollView?.contentView)
         let top = clip.bounds.minY
@@ -103,7 +99,6 @@ import Testing
     }
 
     @Test func aListScrollHoldsTheIndexFollow() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open(markers: true)
         let scroll = try #require(table.enclosingScrollView)
         let mark = table.mark
@@ -143,7 +138,6 @@ import Testing
     }
 
     @Test func theMarkIsNoAccessibilityElement() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open()
         let children = {
             (table.accessibilityChildren() ?? []).map { child in
@@ -168,7 +162,6 @@ import Testing
 
     /// The index follow holds while a row field is open, and the hold clears at the field end.
     @Test func aRowFieldHoldsTheFollow() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open(markers: true)
         let window = try #require(table.window)
         base.app.key = model
@@ -192,7 +185,6 @@ import Testing
 
     /// The index follow holds while a row context menu is open.
     @Test func aRowMenuHoldsTheFollow() async throws {
-        defer { base.defaults.removePersistentDomain(forName: base.suite) }
         let (model, _, view, table) = try await open(markers: true)
         let clip = try #require(table.enclosingScrollView?.contentView)
         let top = clip.bounds.minY

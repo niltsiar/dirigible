@@ -54,7 +54,6 @@ extension SessionIndexWindowTests {
 
     /// The rows follow a lane edit and a row click.
     @Test func theRowsFollowEachEdit() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window, table) = try await openRows()
         let before = model.timeline.rowsRevision
         model.timeline.selection = .clips(ClipSet(["a"])!)
@@ -82,7 +81,6 @@ extension SessionIndexWindowTests {
     /// A click on a clip row selects the clip set, seeks to the clip start, and shows it; the
     /// current marker stays. During a take, and the pre-roll of a pre-roll take, the playhead stays.
     @Test func aClipRowSelectsAndSeeks() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         model.timeline.marker = "m2"
         await studio.perform(.seek(.frame(300_000)))
@@ -106,7 +104,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func aClipRowDuringPlayKeepsThePlay() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
@@ -121,7 +118,6 @@ extension SessionIndexWindowTests {
 
     @Test(arguments: [false, true])
     func aRowDuringATakeKeepsThePlayhead(preRoll: Bool) async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows(routed: true)
         studio.environment = hal.environment
         if preRoll { await model.recordPreRoll() } else { await model.record() }
@@ -144,7 +140,6 @@ extension SessionIndexWindowTests {
 
     /// A click on a marker row sets the current marker and seeks; the selection stays.
     @Test func aMarkerRowSetsTheCurrentMarker() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         model.timeline.selection = .clips(ClipSet("a"))
         try click(row: 5, table, in: window)
@@ -157,7 +152,6 @@ extension SessionIndexWindowTests {
 
     /// Down Arrow after m1 selects b, the row after m1, and seeks to it.
     @Test func theArrowsMoveTheRow() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         try click(row: 4, table, in: window)
         try click(row: 2, table, in: window)
@@ -172,7 +166,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func theArrowsDoNotSeekDuringPlay() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         try click(row: 2, table, in: window)
         await model.settleTransport()
@@ -189,7 +182,6 @@ extension SessionIndexWindowTests {
 
     /// A lane write pushes the rows once and seeks nowhere.
     @Test func aLaneSelectionPushesRowsWithNoSeek() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, table) = try await openRows()
         model.timeline.selection = .clips(ClipSet("a"))
         let (revision, pushes) = (model.timeline.rowsRevision, model.leadingPane.pushes)
@@ -204,7 +196,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func theLaneFormTakesTheAnchorFromTheWrite() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _) = try await openRows()
         let session = studio.session
         model.timeline.selection = .clips(ClipSet("a"))
@@ -224,7 +215,6 @@ extension SessionIndexWindowTests {
 
     /// An undo of an Add leaves the playhead; no row is selected.
     @Test func undoOfAnAddLeavesThePlayhead() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, table) = try await openRows()
         await studio.perform(.seek(.frame(96_000)))
         model.run(.addMarker)
@@ -241,7 +231,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func anOutsideEditKeepsTheMarks() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _) = try await openRows()
         let marks = Marks(inPoint: 48_000, outPoint: 144_000, tracks: ["t1"])
         model.timeline.selection = .range(marks)
@@ -259,7 +248,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func anOutsideEditKeepsTheCurrentMarker() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _) = try await openRows()
         model.timeline.marker = "m1"
         model.timeline.selection = .clips(ClipSet("a"))
@@ -271,7 +259,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func anOutsideEditKeepsTheValidRows() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window, table) = try await openRows()
         model.timeline.selection = .clips(ClipSet("b"))
         model.timeline.selection = .clips(ClipSet(["b", "c"])!)
@@ -284,7 +271,6 @@ extension SessionIndexWindowTests {
     }
 
     @Test func aGoneRowIsAnnounced() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _, _) = try await openRows()
         model.timeline.marker = "m2"
         var posts: [String] = []
@@ -299,7 +285,6 @@ extension SessionIndexWindowTests {
     /// An edit of one clip or one marker removes and adds only its rows, with no `reloadData`. The
     /// rows after it show their names and labels.
     @Test func anEditOfOneItemReloadsNoList() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         let list = try #require(table as? IndexTableView)
         let reloads = list.reloads
@@ -325,7 +310,6 @@ extension SessionIndexWindowTests {
 
     /// A marker that becomes a chapter with the same name shows the chapter glyph and label in its held row.
     @Test func aMarkerThatBecomesAChapterShowsTheChapterGlyph() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         func glyph(_ symbol: String) -> Data? {
             NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.tiffRepresentation
@@ -346,7 +330,6 @@ extension SessionIndexWindowTests {
 
     /// Delete in the lanes runs the lane Delete only: a selected marker row stays.
     @Test func deleteInTheLanesKeepsTheMarkerRows() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, table) = try await openRows()
         try click(row: 2, table, in: window)
         try #require(window.makeFirstResponder(model.timelineView?.lanes))
@@ -362,7 +345,6 @@ extension SessionIndexWindowTests {
     /// also has Rename. The actions are read on the row elements that the table gives to an
     /// accessibility client, which are not the row views.
     @Test func aRowHasItsCustomActions() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _, table) = try await openRows()
         try #require(table.clientRows.count == 6)
         let clips = [L10n.indexActionGoTo.text, L10n.indexActionShowInfo.text]

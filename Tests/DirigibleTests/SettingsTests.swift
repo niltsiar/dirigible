@@ -13,9 +13,8 @@ import Testing
     /// C1: with no stored value, the app does not listen; the switch starts and stops the server
     /// and stores the choice.
     @Test func agentServerIsOffByDefault() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = TemporaryDefaults()
+        let defaults = preferences.defaults
         let folder = try SocketFolder()
         let socket = folder.socket
         let app = AppDelegate(recordings: nil, defaults: defaults, agentSocket: socket)

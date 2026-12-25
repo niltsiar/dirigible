@@ -13,14 +13,13 @@ import Testing
 /// the bin Music with the item Jingle: the range 0 to 96,000 of Host, so the clip a.
 @Suite(.serialized) @MainActor struct BinsSegmentTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "BinsSegmentTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 
@@ -70,7 +69,6 @@ import Testing
     }
 
     @Test func showBinsPicksTheBinsSegment() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.index)
         model.toggleBins()
         #expect(model.leadingPane.shown && model.leadingPane.segment == .bins, "a show at Index switches to Bins")
@@ -83,7 +81,6 @@ import Testing
     }
 
     @Test func showIndexAtBinsSwitchesToIndex() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.bins)
         model.run(.toggleIndex)
         #expect(model.leadingPane.shown, "Show Session Index at Bins hid the pane")
@@ -92,7 +89,6 @@ import Testing
     }
 
     @Test func aToolbarClickAtBinsHidesThePane() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.bins)
         let button = try #require(toolbarButton(model))
         await until("the item is enabled") { button.isEnabled }
@@ -103,7 +99,6 @@ import Testing
     }
 
     @Test func theToolbarItemShowsTheLastSegment() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.bins)
         model.toggleBins()
         try #require(!model.leadingPane.shown)
@@ -123,7 +118,6 @@ import Testing
     }
 
     @Test func theToolbarItemNamesTheSidebar() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let english = try stringsTable("en")
         let text: (L10n) -> String = { english[$0.rawValue] ?? $0.rawValue }
         #expect(text(ToolbarItemID.index.label) == "Sidebar")
@@ -143,7 +137,6 @@ import Testing
     }
 
     @Test func findInIndexAtBinsSwitchesToIndex() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(.bins)
         model.findInIndex()
         #expect(model.leadingPane.shown && model.leadingPane.segment == .index, "Find left the pane at Bins")
@@ -155,7 +148,6 @@ import Testing
     }
 
     @Test func aHideAtBinsGivesTheFocusToTheLanes() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(.bins)
         let table = try #require(model.leadingPane.binsTable)
         try #require(window.makeFirstResponder(table))
@@ -165,7 +157,6 @@ import Testing
     }
 
     @Test func theBinsSegmentBuildsNoIndexRows() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _) = try await open(.bins)
         model.addTrack()
         await until("the track is added") { studio.session.tracks.count == 3 }
@@ -176,7 +167,6 @@ import Testing
     }
 
     @Test func segmentsShareOneWidth() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(.index)
         await paneSize(window, to: 1300)
         model.leadingPane.width = IndexWidth(260)
@@ -189,7 +179,6 @@ import Testing
     }
 
     @Test func binsPaneKeepsTheLanesMinimum() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, window) = try await open(nil)
         await paneSize(window, to: 1300)
         model.toggleBins()
@@ -205,7 +194,6 @@ import Testing
     }
 
     @Test func showBinsTitleFlips() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(nil)
         #expect(app.binsItem(for: model).title == .menuViewBinsShow)
         model.toggleIndex()
@@ -220,7 +208,6 @@ import Testing
     }
 
     @Test func addToBinSubmenuListsBins() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _) = try await open(nil)
         model.edit(ripple: false) { session throws(SessionError) in _ = try session.addBin("bin0", named: "Ads") }
         try studio.edit(ripple: false) { session throws(SessionError) in try session.moveBin("bin0", to: 0) }
@@ -277,7 +264,6 @@ import Testing
     }
 
     @Test func templateLineCountsBinClips() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let url = try await package(bins: true)
         var session = try Session(contentsOf: url)
         try session.removeClips(["a", "b", "c"])

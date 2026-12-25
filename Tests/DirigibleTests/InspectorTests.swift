@@ -12,8 +12,8 @@ import Testing
 /// texts come from the formatter of the pane: the runner has the number format of the Mac.
 @Suite(.serialized) @MainActor struct InspectorTests {
     let folder: TemporaryFolder
-    let defaults: UserDefaults
-    let suite = "InspectorTests.\(UUID().uuidString)"
+    let preferences = TemporaryDefaults()
+    var defaults: UserDefaults { preferences.defaults }
     let app: AppDelegate
     let hal = CountingHAL()
     /// The Marks over A, over B, and over A, B, and C.
@@ -23,8 +23,7 @@ import Testing
 
     init() throws {
         folder = try TemporaryFolder()
-        defaults = try #require(UserDefaults(suiteName: suite))
-        app = AppDelegate(recordings: nil, defaults: defaults)
+        app = AppDelegate(recordings: nil, defaults: preferences.defaults)
         NSWindow.allowsAutomaticWindowTabbing = false
     }
 

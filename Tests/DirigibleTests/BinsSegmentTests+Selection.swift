@@ -13,7 +13,6 @@ extension BinsSegmentTests {
     /// An agent edit removes the selected item: the pane drops it, so Delete and Return beep with no
     /// alert and no rename, and the list keeps the keys. A rename of an unknown row opens nothing.
     @Test func aRemovedItemLeavesNoSelection() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, beeps) = try await focusedList()
         let table = try #require(model.leadingPane.binsTable)
         try studio.edit(ripple: false) { session throws(SessionError) in try session.removeItem("item1") }
@@ -35,7 +34,6 @@ extension BinsSegmentTests {
     /// Undo of Add to Bin while its name field is open ends the rename with no edit and clears the
     /// selection, and the list gets the keys again.
     @Test func undoOfAddToBinEndsTheRename() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, _, _) = try await focusedList()
         let table = try #require(model.leadingPane.binsTable)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
@@ -54,7 +52,6 @@ extension BinsSegmentTests {
 
     /// Add to Bin with another item selected selects the new item, and its rename commit keeps it.
     @Test func addToBinSelectsTheNewItem() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         let table = try #require(model.leadingPane.binsTable)
         try #require(table.selectedRow == 1, "control: Jingle is selected")
@@ -76,7 +73,6 @@ extension BinsSegmentTests {
     /// A held key gives one bin edit: the repeats of Shift-Return, Command-Return, Return, and Delete
     /// do nothing.
     @Test func aHeldKeyEditsOneItem() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, .shift, in: window), in: window)
         #expect(starts(studio, "t1") == [0, 192_000, 300_000], "control: Shift-Return inserts at the playhead")
@@ -96,7 +92,6 @@ extension BinsSegmentTests {
     /// `Selection.excerpt(in:)`: it is on exactly when that excerpt is not nil, also for a range whose
     /// tracks all follow, and off during a take.
     @Test func addToBinStateMatchesTheExcerpt() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, _) = try await open(nil)
         let range = Selection.range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"]))
         let following = Selection.range(
@@ -133,7 +128,6 @@ extension BinsSegmentTests {
 
     /// A switch to Index and a window close each keep the typed name of an open rename.
     @Test func aSegmentSwitchKeepsTheTypedName() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, [], in: window), in: window)
         var editor = try await renameEditor(window)

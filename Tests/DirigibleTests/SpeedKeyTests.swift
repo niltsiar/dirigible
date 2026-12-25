@@ -151,6 +151,7 @@ import Testing
         }
         let target = Target()
         let menu = NSMenu()
+        #expect(SpeedMenu.items.map(\.change) == [.toggle, .faster, .slower], "the menu order")
         for item in SpeedMenu.items {
             let key = String(item.key.key.character)
             #expect(item.key.modifiers.isEmpty, "\(item.change) takes no modifier key")

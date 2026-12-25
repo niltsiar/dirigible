@@ -6,8 +6,15 @@ import Testing
 /// Run 1b criterion H9: the light and dark lane palettes, the selection blend, and the contrast of
 /// the clip label.
 struct LanePaletteTests {
-    @Test func theDarkPaletteKeepsTheLightMarkerColors() {
+    @Test func theDarkPaletteHasItsLiterals() {
         let dark = LanePalette.dark(accent: 0xFF00_7AFF)
+        #expect(dark.lane == 0xFF1E_1F22, "dark palette")
+        #expect(dark.clip == 0xFF2C_3E57, "dark palette")
+        #expect(dark.peak == 0xFF6E_9FE0, "dark palette")
+        #expect(dark.rms == 0xFFA9_C8F2, "dark palette")
+        #expect(dark.missing == 0xFF4A_2427, "dark palette")
+        #expect(dark.missingOutline == 0xFFFF_6961, "dark palette")
+        #expect(dark.label == 0xFFE6_E6E6, "dark palette")
         let light = LanePalette.light
         #expect(
             [dark.marker, dark.chapter, dark.inPoint, dark.outPoint]

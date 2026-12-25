@@ -52,6 +52,7 @@ import Testing
         for (name, selection, on) in cases {
             model.timeline.selection = selection
             #expect(model.isOn(.reduceNoise) == on, "\(name)")
+            #expect(model.isOn(.repairSound) == on, "\(name): Repair Sound")
         }
 
         model.timeline.selection = set("c1")
@@ -163,7 +164,8 @@ import Testing
         await model.close()
     }
 
-    /// C14: the result banner text in English and Spanish, with the one clip form.
+    /// C14: the result banner text in English and Spanish, with the one clip form, and the cancel
+    /// text.
     @Test func resultBanner() throws {
         let tables = try ["en", "es"].map { try stringsTable($0) }
         func text(_ clips: Int, _ table: [String: String]) -> String {
@@ -175,6 +177,8 @@ import Testing
         #expect(text(1, tables[0]) == "Reduced noise in 1 clip by 12 dB.")
         #expect(text(3, tables[1]) == "Ruido reducido en 3 clips, 12 dB.")
         #expect(text(1, tables[1]) == "Ruido reducido en 1 clip, 12 dB.")
+        #expect(tables[0][L10n.denoiseCanceled.rawValue] == "Noise reduction canceled. No clip changed.")
+        #expect(tables[1][L10n.denoiseCanceled.rawValue] == "Reducción de ruido cancelada. Ningún clip cambió.")
     }
 
     /// C14: the banner Cancel changes no clip, adds no file and no undo step, shows no alert, and

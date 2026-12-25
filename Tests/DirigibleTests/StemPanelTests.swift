@@ -63,12 +63,15 @@ import Testing
             "one track muted")
     }
 
-    @Test func thePanelNamesAFolderAndSaysWhatAStemHolds() {
+    @Test func thePanelNamesAFolderAndSaysWhatAStemHolds() throws {
         let panel = ExportPanel.stemsPanel(name: "Show stems", message: "the scope")
         #expect(panel.nameFieldLabel == L10n.panelStemsFolderName.text, "not the default Save As: label")
         #expect(panel.prompt == L10n.alertExportConfirm.text, "not the default Save button")
         #expect(panel.message == "the scope" && panel.nameFieldStringValue == "Show stems")
         #expect(panel.canCreateDirectories)
+        let english = try stringsTable("en")
+        #expect(english[L10n.panelStemsFolderName.rawValue] == "Folder name:")
+        #expect(english[L10n.alertExportConfirm.rawValue] == "Export")
     }
 
     /// The item titles of each pop-up that `view` shows, in order.

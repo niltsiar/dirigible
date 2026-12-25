@@ -63,6 +63,7 @@ struct BannerValueTests {
         let cue = String(format: english(.timelineDragModeCue), english(.menuEditDragModeShuffle))
         let twoHours = Duration.seconds(7_200)
         #expect(subtitle() == "48 kHz")
+        #expect(subtitle(preRoll: true) == "48 kHz · \(english(.subtitlePreRoll))")
         #expect(subtitle(preRoll: true, mode: .shuffle, left: twoHours) == "48 kHz · \(english(.subtitlePreRoll))")
         #expect(subtitle(mode: .shuffle, left: twoHours) == "48 kHz · \(timeLeft)")
         #expect(subtitle(mode: .shuffle) == "48 kHz · \(cue)")
@@ -113,8 +114,13 @@ struct BannerValueTests {
                 == "Quedan menos de 2 h y 30 min de grabación en este disco. Libera espacio antes de grabar.")
     }
 
-    /// A15, A16: the kind of each banner, its text key, and its announcement.
-    @Test func eachBannerHasItsKindAndAction() {
+    /// A15, A16: the symbol of each kind, the kind of each banner, its text key, and its
+    /// announcement.
+    @Test func eachBannerKindHasItsSymbolAndAction() {
+        #expect(
+            WindowBanner.Kind.allCases.map(\.symbol) == [
+                "exclamationmark.triangle.fill", "xmark.octagon.fill", "info.circle", "record.circle",
+            ])
         let banners: [(WindowBanner, WindowBanner.Kind, String, NSAccessibilityPriorityLevel?)] = [
             (.playbackStopped(.outputChanged), .warning, L10n.transportStopOutputChanged.text, .high),
             (.missingMedia(["a.wav"]), .error, L10n.mediaMissing.text, .medium),

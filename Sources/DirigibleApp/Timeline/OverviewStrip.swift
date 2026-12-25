@@ -80,13 +80,12 @@ final class OverviewStrip: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        let still = [
-            "position", "bounds", "frame", "contents", "hidden", "backgroundColor", "borderColor", "borderWidth",
-        ].reduce(into: [String: any CAAction]()) { $0[$1] = NSNull() }
+        let actions = still(
+            "position", "bounds", "frame", "contents", "hidden", "backgroundColor", "borderColor", "borderWidth")
         let layers: [(CALayer, Double)] =
             [(image, 0), (dimLeading, 1), (dimTrailing, 1), (viewFrame, 2), (playhead, 3)] + grips.map { ($0, 2.5) }
         for (sublayer, z) in layers {
-            sublayer.actions = still
+            sublayer.actions = actions
             sublayer.zPosition = z
             layer?.addSublayer(sublayer)
         }
@@ -274,7 +273,7 @@ final class OverviewStrip: NSView {
     override func updateLayer() {
         let scale = window?.backingScaleFactor ?? 2
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor(overviewPixel: palette.lanes.lane).cgColor
+            layer?.backgroundColor = cgColor(palette.lanes.lane)
             viewFrame.borderWidth = palette.borderWidth
             viewFrame.borderColor = (palette.increaseContrast ? NSColor.labelColor : .controlAccentColor).cgColor
             let dim = NSColor.black.withAlphaComponent(palette.lanes.accent == nil ? 0.18 : 0.35).cgColor
@@ -338,13 +337,5 @@ final class OverviewStrip: NSView {
             bitmapInfo: CGBitmapInfo(
                 rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    }
-}
-
-extension NSColor {
-    /// A BGRA pixel of a palette as an sRGB color.
-    convenience init(overviewPixel pixel: UInt32) {
-        func channel(_ shift: UInt32) -> Double { Double((pixel >> shift) & 0xFF) / 255 }
-        self.init(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: 1)
     }
 }

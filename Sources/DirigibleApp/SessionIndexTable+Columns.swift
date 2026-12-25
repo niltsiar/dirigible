@@ -5,9 +5,9 @@ import DirigibleTimeline
 /// The columns of the index list. Name and Start always show; the app preference `indexColumns`
 /// shows Track, Duration, and End, in the same state in each window.
 extension SessionIndexTable {
-    static let trackColumn = NSUserInterfaceItemIdentifier("track")
-    static let durationColumn = NSUserInterfaceItemIdentifier("duration")
-    static let endColumn = NSUserInterfaceItemIdentifier("end")
+    static let trackColumn = identifier(of: .track)
+    static let durationColumn = identifier(of: .duration)
+    static let endColumn = identifier(of: .end)
 
     /// The width of a time column: the widest time, which has two hour digits, and 12 pt for the
     /// cell insets and the bezel of the time field, so the open field shows the whole time.
@@ -18,11 +18,7 @@ extension SessionIndexTable {
     static let trackWidth: CGFloat = 96
 
     static func identifier(of column: IndexColumns.Column) -> NSUserInterfaceItemIdentifier {
-        switch column {
-        case .track: trackColumn
-        case .duration: durationColumn
-        case .end: endColumn
-        }
+        NSUserInterfaceItemIdentifier(column.rawValue)
     }
 
     static func title(of column: IndexColumns.Column) -> L10n {

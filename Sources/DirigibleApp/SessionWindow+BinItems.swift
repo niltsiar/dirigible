@@ -6,7 +6,7 @@ import DirigibleTimeline
 /// The edits of the Bins segment (F22). Each one is one session edit through `edit`, so one undo entry,
 /// and none runs during a take or a run.
 extension SessionWindow {
-    /// Edit > Add to Bin is on with a range or a clip set to copy (C15), as `Selection.excerpt(in:)`
+    /// Edit > Add to Bin is on with a range or a clip set to copy, as `Selection.excerpt(in:)`
     /// gives one. The menu reads it at each update, so it builds no excerpt.
     var canAddToBin: Bool {
         guard canEdit, let session = studio?.session else { return false }
@@ -16,13 +16,13 @@ extension SessionWindow {
         }
     }
 
-    /// The bins of the Add to Bin submenu, in user order. New Bin follows them (C22).
+    /// The bins of the Add to Bin submenu, in user order. New Bin follows them.
     var addToBinItems: [(title: String, bin: BinID)] {
         studio?.session.bins.map { ($0.name, $0.id) } ?? []
     }
 
     /// Adds a copy of the selection to `bin`, or to a new bin for nil. The pane shows at Bins with the new
-    /// item selected and its name field open, prefilled with the first track and the start (C25).
+    /// item selected and its name field open, prefilled with the first track and the start.
     func addToBin(_ bin: BinID?) {
         guard let studio = idleStudio, let excerpt = try? timeline.selection.excerpt(in: studio.session) else { return }
         let start = timeline.selection.span(in: studio.session)?.lowerBound ?? .zero
@@ -59,7 +59,7 @@ extension SessionWindow {
     }
 
     /// Paste at Playhead, or Insert at Playhead with `insert`: a paste of a Copy of the item, with the
-    /// targets of Paste (C8). An item with a media fault pastes nothing and shows its alert (C32).
+    /// targets of Paste. An item with a media fault pastes nothing and shows its alert.
     func pasteBinItem(_ id: BinItemID, insert: Bool) {
         guard let studio = idleStudio else { return }
         if insert, !studio.canRipple { return beep() }
@@ -97,7 +97,7 @@ extension SessionWindow {
     }
 
     /// Ends the name field. With `save`, a typed name goes in one edit of the session or of the store;
-    /// a name that is empty after the trim, or that does not change, keeps the name (C25). The state is
+    /// a name that is empty after the trim, or that does not change, keeps the name. The state is
     /// cleared first, so the focus loss of the field adds no edit.
     func finishBinRename(save: Bool) {
         guard let target = leadingPane.binRename else { return }
@@ -107,15 +107,9 @@ extension SessionWindow {
         let favorites = app?.favorites.bins ?? []
         switch target {
         case .bin(let id):
-            edit(ripple: false) { session throws(SessionError) in
-                guard session.bins.first(where: { $0.id == id })?.name != text else { return }
-                try session.renameBin(id, to: text)
-            }
+            edit(ripple: false) { session throws(SessionError) in try session.renameBin(id, to: text) }
         case .item(let id):
-            edit(ripple: false) { session throws(SessionError) in
-                guard session.bins.lazy.flatMap(\.items).first(where: { $0.id == id })?.name != text else { return }
-                try session.renameItem(id, to: text)
-            }
+            edit(ripple: false) { session throws(SessionError) in try session.renameItem(id, to: text) }
         case .favoriteBin(let id):
             guard favorites.first(where: { $0.id == id })?.name != text else { return }
             editFavorites { session throws(SessionError) in try session.renameBin(id, to: text) }
@@ -125,7 +119,7 @@ extension SessionWindow {
         }
     }
 
-    /// Delete on an item: one undo entry, and Undo brings it back with its ID and name (C26).
+    /// Delete on an item: one undo entry, and Undo brings it back with its ID and name.
     func removeBinItem(_ id: BinItemID) {
         edit(ripple: false) { session throws(SessionError) in try session.removeItem(id) }
         if leadingPane.selectedBinItem == .session(id) { leadingPane.selectedBinItem = nil }

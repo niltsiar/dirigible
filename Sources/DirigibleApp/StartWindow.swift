@@ -80,7 +80,7 @@ extension SessionName.Refusal {
     /// The folder of new sessions, for example "Music › Dirigible".
     private(set) var folderText = ""
     var focus: StartField? = .name
-    /// True from a Create until its error: a second Create does nothing (plan gate, item 3).
+    /// True from a Create until its error: a second Create does nothing.
     private(set) var creating = false
     /// The folder of new sessions. Change… sets it.
     private(set) var folder: URL
@@ -105,10 +105,6 @@ extension SessionName.Refusal {
     @ObservationIgnored private(set) var templatesTask: Task<Void, Never>?
     var showsTemplates: Bool { !templates.isEmpty }
     var templateChoice: TemplateChoice { template.map { .template($0) } ?? .none }
-    /// The items of the pop-up, in order; none with no template.
-    var templateChoices: [TemplateChoice] {
-        templates.isEmpty ? [] : [.none] + templates.map { .template($0) } + [.showInFinder]
-    }
     /// Cancel of a template create shows while its copy runs.
     var canCancelCreate: Bool { creating && createProgress != nil }
     /// Why the name cannot be a session, or nil. Create is off while it is set. With a template the name has
@@ -126,15 +122,16 @@ extension SessionName.Refusal {
     /// True when the rows came: the view says "No recent sessions." only then.
     private(set) var rowsLoaded = false
     private(set) var selection: URL?
-    /// The one scan of the recent list (plan gate, item 1).
+    /// The one scan of the recent list.
     @ObservationIgnored private(set) var rowsTask: Task<Void, Never>?
-    /// The task of the folder scan and of the last Create, for the tests.
+    /// The task of the folder scan, for the tests.
     @ObservationIgnored private(set) var scanTask: Task<Void, Never>?
+    /// The task of the last Create, for Cancel and the tests.
     @ObservationIgnored private(set) var createTask: Task<Void, Never>?
     /// True after a user edit of the name: a scan result keeps the typed name.
     @ObservationIgnored private var edited = false
     /// True after a user act (an edit, a selection, a focus change, New Session): a rows result
-    /// keeps the focus (plan gate, item 1).
+    /// keeps the focus.
     @ObservationIgnored private var focusPinned = false
     @ObservationIgnored private weak var app: AppDelegate?
 
@@ -209,8 +206,7 @@ extension SessionName.Refusal {
         pin(.name)
     }
 
-    /// A scan of a folder that is not the folder of the form any more changes nothing (plan gate,
-    /// item 1).
+    /// A scan of a folder that is not the folder of the form any more changes nothing.
     func apply(scan: FolderScan) {
         guard scan.folder == folder else { return }
         folderText = scan.text
@@ -218,7 +214,7 @@ extension SessionName.Refusal {
     }
 
     /// The view calls it after a name change is in the field. A scan name is selected, so a typed
-    /// key replaces it (C8). A user edit is not selected.
+    /// key replaces it. A user edit is not selected.
     func nameShown() {
         if !edited { app?.start?.selectName() }
     }
@@ -262,7 +258,7 @@ extension SessionName.Refusal {
             guard !Task.isCancelled else { return }
             self.rows = rows
             rowsLoaded = true
-            // A show keeps a selection that is still in the rows (code gate 1, item 5).
+            // A show keeps a selection that is still in the rows.
             if !rows.contains(where: { $0.url == selection }) { selection = rows.first(where: \.exists)?.url }
             if !focusPinned { focus = selection == nil ? .name : .list }
         }
@@ -292,9 +288,9 @@ extension SessionName.Refusal {
     }
 
     /// Opens a recent session, also a row that shows "Not found": the check cannot tell a denied
-    /// path from a missing one, so the session window shows the error of the open (code gate 1,
-    /// item 1). The open closes the start window. While a Create runs, it does nothing: the
-    /// double-click and Return in the list come here (code gate 1, item 4).
+    /// path from a missing one, so the session window shows the error of the open. The
+    /// open closes the start window. While a Create runs, it does nothing: the double-click and
+    /// Return in the list come here.
     func open(_ url: URL) async {
         guard !creating else { return }
         await app?.open(url)
@@ -357,9 +353,8 @@ extension SessionName.Refusal {
         selectName()
     }
 
-    /// When the name field has the focus, selects all of its text, so a typed key replaces it
-    /// (C8). A field that shows again keeps its caret, and a scan name comes with the caret at the
-    /// end.
+    /// When the name field has the focus, selects all of its text, so a typed key replaces it.
+    /// A field that shows again keeps its caret, and a scan name comes with the caret at the end.
     func selectName() {
         // The name field is the only text field of the start window.
         guard let editor = window?.firstResponder as? NSTextView else { return }
@@ -369,8 +364,8 @@ extension SessionName.Refusal {
     /// Through `NSWindow.close()`, so `windowWillClose(_:)` runs.
     func close() { window?.close() }
 
-    /// The close button and Command-W do nothing while a Create runs (code gate 1, item 4). The
-    /// open of the new session closes the window with `close()`, which does not ask.
+    /// The close button and Command-W do nothing while a Create runs. The open of
+    /// the new session closes the window with `close()`, which does not ask.
     func windowShouldClose(_ sender: NSWindow) -> Bool { !model.creating }
 
     func windowWillClose(_ notification: Notification) {

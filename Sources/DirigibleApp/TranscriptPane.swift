@@ -133,10 +133,6 @@ final class TranscriptTextView: NSTextView {
         restoreScroll()
     }
 
-    nonisolated private static func range(_ range: Range<Int>) -> NSRange {
-        NSRange(location: range.lowerBound, length: range.count)
-    }
-
     nonisolated private static func attributed(_ shown: Shown) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for notice in shown.notices {
@@ -160,7 +156,7 @@ final class TranscriptTextView: NSTextView {
                 range: paragraph)
         }
         for line in text.backchannels {
-            body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range(line.name))
+            body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(line.name))
         }
         out.append(body)
         return out

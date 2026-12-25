@@ -13,13 +13,6 @@ struct RepairDraft: Equatable {
     /// The rows of the sheet, in chain order.
     enum Row: CaseIterable {
         case declip, rumble
-
-        var kind: Effect.Kind {
-            switch self {
-            case .declip: .declip
-            case .rumble: .rumble
-            }
-        }
     }
 
     /// The clips of the selection by the rule of Auto Level (decision 0031), whatever their role.
@@ -139,32 +132,22 @@ struct RepairSheet: View {
                 .disabled(draft.rumbleMax == nil)
             note(L10n.sheetRepairRumbleNote.text).padding(.leading, 20)
             if let top = draft.rumbleMax {
-                slider(
-                    .sheetRepairCutoff, .sheetRepairRumble, $draft.rumbleHertz, Rumble.range.lowerBound...top,
-                    unit: .inspectorHertz, enabled: draft.rumble)
+                let shown = "\(draft.rumbleHertz) \(L10n.inspectorHertz.text)"
+                GridRow(alignment: .center) {
+                    Text(L10n.sheetRepairCutoff.key).padding(.leading, 20).gridColumnAlignment(.leading)
+                    HStack {
+                        Slider(
+                            value: Binding(get: { Double(draft.rumbleHertz) }, set: { draft.rumbleHertz = Int($0) }),
+                            in: Double(Rumble.range.lowerBound)...Double(top)
+                        )
+                        .accessibilityLabel(Text(L10n.sheetRepairRumble.key))
+                        .accessibilityValue(Text(verbatim: shown))
+                        Text(verbatim: shown).monospacedDigit().frame(width: 72, alignment: .trailing)
+                    }
+                    // A modifier on the row would make it one cell that spans the grid.
+                    .disabled(!draft.rumble)
+                }
             }
-        }
-    }
-
-    /// A grid row: the visible `label` in the label column, then the slider and its value. The slider
-    /// keeps the accessibility label `title`. A modifier on the row would make it one cell that spans
-    /// the grid, so `enabled` goes in.
-    private func slider(
-        _ label: L10n, _ title: L10n, _ value: Binding<Int>, _ range: ClosedRange<Int>, unit: L10n, enabled: Bool
-    ) -> some View {
-        let shown = "\(value.wrappedValue) \(unit.text)"
-        return GridRow(alignment: .center) {
-            Text(label.key).padding(.leading, 20).gridColumnAlignment(.leading)
-            HStack {
-                Slider(
-                    value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0) }),
-                    in: Double(range.lowerBound)...Double(range.upperBound)
-                )
-                .accessibilityLabel(Text(title.key))
-                .accessibilityValue(Text(verbatim: shown))
-                Text(verbatim: shown).monospacedDigit().frame(width: 72, alignment: .trailing)
-            }
-            .disabled(!enabled)
         }
     }
 

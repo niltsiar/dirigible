@@ -190,8 +190,11 @@ extension ExportWindowTests {
         let (options, split) = (Self.options, try #require(setTarget().split))
         let job = SetJob { await model.runSet(source, options, split, studio) }
         let sheet = try await untilReplaceSheet(of: nsWindow)
-        let names = L10n.nameList(try setFiles())
-        #expect(names.shown.count == 5 && names.more == 2)
+        let names = try setFiles()
+        let five = names[..<5].joined(separator: ", ")
+        let english = try stringsTable("en")
+        #expect(L10n.firstNames(names) { english[$0.rawValue] ?? "" } == five + " and 2 more")
+        #expect(L10n.firstNames(Array(names[..<5])) == five, "five names have no count")
         // Return is an on-screen check: the sheet is not the key window here.
         let escape = key(.keyDown, "\u{1b}", code: 53, in: sheet)
         if !sheet.performKeyEquivalent(with: escape) { sheet.sendEvent(escape) }
@@ -205,19 +208,13 @@ extension ExportWindowTests {
 
     /// Decision 0067: Cancel takes Esc and no button takes Return; Replace is the destructive button and has
     /// no key.
-    @Test func theReplaceSheetHasNoDefaultAndReplaceIsDestructive() async throws {
-        let (model, studio, _) = try await window()
-        let source = try #require(model.source(of: .session, in: studio))
-
-        let question = replaceQuestion(
-            ReplaceParts(
-                source: source, options: Self.options, split: try #require(setTarget().split), existing: [:], old: []))
+    @Test func theReplaceSheetHasNoDefaultAndReplaceIsDestructive() {
+        let question = replaceQuestion(names: [], folder: folder.url, old: [])
 
         #expect(question.buttons.map(\.title) == [L10n.alertCancel.text, L10n.alertExportReplaceConfirm.text])
         #expect(question.buttons.map(\.keyEquivalent) == ["\u{1b}", ""])
         #expect(question.window.defaultButtonCell == nil)
         #expect(question.buttons.map(\.hasDestructiveAction) == [false, true])
-        await model.close()
     }
 
     /// The accessibility tree of the sheet holds the buttons Cancel and Replace only.

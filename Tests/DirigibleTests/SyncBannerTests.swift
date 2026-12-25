@@ -280,7 +280,7 @@ import Testing
             }
             #expect(model.syncDraft == nil && track == "t2")
 
-            model.chooseAnotherSyncTrack(for: clip, after: track, correctsDrift: drift)
+            model.openSyncSheet(for: clip, after: track, correctsDrift: drift)
 
             let again = try #require(model.syncDraft, "third \(third): no sheet")
             #expect(again.clip == "C" && again.reference == (third ? "t3" : "t2"), "third \(third): \(again)")
@@ -302,7 +302,7 @@ import Testing
                 return
             }
 
-            model.chooseAnotherSyncTrack(for: clip, after: track, correctsDrift: drift)
+            model.openSyncSheet(for: clip, after: track, correctsDrift: drift)
 
             #expect(try #require(model.syncDraft, "box \(box): no sheet").correctsDrift == box, "box \(box)")
             await model.close()

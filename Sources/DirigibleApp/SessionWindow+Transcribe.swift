@@ -43,14 +43,10 @@ enum TranscribeNotice: Equatable {
     case noWords(revision: Int, press: Int)
 }
 
-/// The firewall hint of the model download (U13, U19).
-enum TranscribeHint {
-    /// The time with no byte before the hint shows. It is far under the 60 s request limit.
-    static let delay = Duration.seconds(10)
-}
-
 /// The Transcribe state of a window. Its own object, so a progress tick wakes only the banner.
 @Observable @MainActor final class TranscribeState {
+    /// The time with no byte before the firewall hint shows. It is far under the 60 s request limit.
+    static let hintDelay = Duration.seconds(10)
     var draft: TranscribeDraft?
     var job: TranscribeJobShown?
     var notice: TranscribeNotice?
@@ -58,9 +54,9 @@ enum TranscribeHint {
     @ObservationIgnored var presses = 0
     /// Tests give their own folder.
     @ObservationIgnored var modelFolder: () -> URL = { WhisperModelStore.folder() }
-    /// Returns at `since` plus `TranscribeHint.delay`, or at a cancel. Tests give their own wait.
+    /// Returns at `since` plus `hintDelay`, or at a cancel. Tests give their own wait.
     @ObservationIgnored var hintWait: @MainActor (_ since: ContinuousClock.Instant) async -> Void = { since in
-        try? await Task.sleep(until: since + TranscribeHint.delay, clock: .continuous)
+        try? await Task.sleep(until: since + TranscribeState.hintDelay, clock: .continuous)
     }
     /// The chunk instants of the download of the running job.
     @ObservationIgnored var download: DownloadActivity?
@@ -183,7 +179,7 @@ extension SessionWindow {
         }
     }
 
-    /// The firewall hint (U19, U27): after `TranscribeHint.delay` with no chunk, the banner names the
+    /// The firewall hint (U19, U27): after `TranscribeState.hintDelay` with no chunk, the banner names the
     /// host. A chunk during the wait runs the wait again. The first chunk after the hint removes it
     /// and starts the wait again. The wait ends with the download stage.
     private func waitForHint() {

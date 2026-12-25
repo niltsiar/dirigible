@@ -297,7 +297,7 @@ import Testing
             #expect(model.transcribe.job?.hint == "huggingface.co" && waits.started == 1)
             #expect(model.transcribe.job?.hintText == L10n.transcribeBannerFirewall.format("huggingface.co"))
             #expect(bannerButtons(model) == 1, "the hint has no button")
-            #expect(TranscribeHint.delay == .seconds(10))
+            #expect(TranscribeState.hintDelay == .seconds(10))
             model.cancelTranscribe()
             await until("the job ends") { model.transcribe.job == nil }
             await model.close()

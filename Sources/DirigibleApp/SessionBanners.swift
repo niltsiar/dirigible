@@ -76,7 +76,7 @@ struct WindowBanners: View {
             } else if case .syncNoMatch(let clip, let track, _, _, let drift, _) = banner {
                 BannerRow(kind: banner.kind, text: banner.text) {
                     Button(L10n.bannerSyncChoose.key) {
-                        model.chooseAnotherSyncTrack(for: clip, after: track, correctsDrift: drift)
+                        model.openSyncSheet(for: clip, after: track, correctsDrift: drift)
                     }
                     .disabled(!model.canChooseAnotherSyncTrack(for: clip))
                 }

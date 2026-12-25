@@ -59,8 +59,8 @@ struct RepairSheetTests {
     /// (record 0086: the De-ess section of the FX popover plays it live). Fail: rows in the order of
     /// the checkboxes of the CLI, and a de-ess row.
     @Test func rowsAreInChainOrder() {
-        #expect(RepairDraft.Row.allCases.map(\.kind) == [.declip, .rumble])
-        #expect(RepairDraft.Row.allCases.map(\.kind.rawValue) == RepairDraft.Row.allCases.map(\.kind.rawValue).sorted())
+        #expect(RepairDraft.Row.allCases == [.declip, .rumble])
+        #expect(Effect.Kind.declip.rawValue < Effect.Kind.rumble.rawValue, "a treatment sorts by this value")
     }
 
     /// C13 and C19: the rumble max is min(300, the highest whole Hz under 0.45 x the rate), and the

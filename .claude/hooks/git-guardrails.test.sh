@@ -19,6 +19,16 @@
 # HOOK_CASES=<label pattern> runs only the case blocks whose label matches the whole value, with no
 # anchors: HOOK_CASES=agent-clock, HOOK_CASES='agent-clock|write-guard'. The `labels` array lists
 # them. Each block is an `if case_block <label>; then` segment; the helpers stay outside.
+# scripts/test-hooks.sh runs each Part line as a job of its own, with the pattern in HOOK_CASES. Each label
+# is in exactly one of them, else this test fails. Keep the times of the parts near each other, the longest first.
+# Part: guardrails
+# Part: guardrails-rules-run
+# Part: guardrails-tag|signing
+# Part: guardrails-rules-text
+# Part: guardrails-rules-paths
+# Part: agent-guard|usage-hook|handback-guard|agent-clock|write-guard|holdout-keys|stop-guard|pre-compact|hook-cases
+# Part: test-rule|release-wait|red-limit
+# Part: large-input|corpus|(post|pre)-commit|commit-msg
 # The Runs lines name each repo file that this test and the hooks run or read: scripts/check-changed.sh
 # selects this test for a change to one of them, not for a file that the test names only as data.
 # A docs file that a hook test reads (AGENTS.md) gives no selection: check-changed.sh skips a docs path
@@ -282,8 +292,14 @@ printf '{"hooks":{"PreToolUse":[{"matcher":"Agent|Workflow","hooks":[{"type":"co
 # HOOK_CASES=<ERE> runs only the case blocks whose label matches the whole value. The test wraps the
 # value as ^(<value>)$, so write it with no anchors: make drops a trailing $. A block prints its
 # label when it starts. A value that matches no label exits 1.
-labels=(guardrails guardrails-tag signing guardrails-rules test-rule release-wait red-limit large-input corpus post-commit pre-commit commit-msg agent-guard usage-hook
-  handback-guard agent-clock write-guard holdout-keys stop-guard pre-compact hook-cases)
+labels=(guardrails guardrails-tag signing guardrails-rules-paths guardrails-rules-text guardrails-rules-run test-rule release-wait red-limit large-input
+  corpus post-commit pre-commit commit-msg agent-guard usage-hook handback-guard agent-clock write-guard holdout-keys stop-guard pre-compact hook-cases)
+parts="$(awk '!/^#/ { exit } sub(/^# Part: /, "")' "$0")"
+for label in "${labels[@]}"; do
+  in_parts=0
+  while IFS= read -r part; do [[ "$label" =~ ^($part)$ ]] && in_parts=$((in_parts + 1)); done <<< "$parts"
+  [[ $in_parts -eq 1 ]] || { echo "FAIL: the label $label is in $in_parts Part lines of the header, not in one" >&2; exit 1; }
+done
 cases_pattern="^(${HOOK_CASES:-.*})\$"
 cases_hit=0
 for label in "${labels[@]}"; do [[ "$label" =~ $cases_pattern ]] && cases_hit=1; done
@@ -345,6 +361,13 @@ if [[ -z "${GUARDRAILS_TEST_COPY:-}" ]] && case_block hook-cases; then
   copy_is 2 1 $'guardrails-tag\n*FAIL*'
   copy_is 3 1 '*HOOK_CASES*guardrails-tag*'
   copy_is 4 1 '*HOOK_CASES*guardrails-tag*'
+  # A label in no Part line, and a label in two of them, end the test before a case runs.
+  for part_edit in 's/^(# Part: .*)\|stop-guard/$1/ 0' 's/^(# Part: guardrails)$/$1|stop-guard/ 2'; do
+    perl -pe "${part_edit% *}" "$0" > "$copy/.claude/hooks/parts.test.sh"
+    part_out="$(GUARDRAILS_TEST_COPY=1 HOOK_CASES=write-guard /bin/bash "$copy/.claude/hooks/parts.test.sh" 2>&1)"
+    [[ $? -eq 1 && "$part_out" == "FAIL: the label stop-guard is in ${part_edit##* } Part lines of the header, not in one" ]] ||
+      { echo "FAIL: the edit ${part_edit% *} of the Part lines gives: ${part_out:0:300}"; failures=$((failures + 1)); }
+  done
 fi # hook-cases
 
 if case_block guardrails; then
@@ -891,7 +914,7 @@ sg_msg="$("$hook" < "$input" 2>&1)"
   { echo "FAIL: the signing message names a route: $sg_msg"; failures=$((failures + 1)); }
 expect_message "matches '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|\$)'" 'git am --no-v x.patch'
 fi # signing
-if case_block guardrails-rules; then
+if case_block guardrails-rules-paths; then
 # A pull request merges only through scripts/land.sh: each merge form in the Bash command text
 # blocks, and the block message names that script. The reads and the land command pass.
 expect block 'gh pr merge --auto --rebase 3'
@@ -1224,6 +1247,9 @@ for guarded in .git/dirigible-flakes .git/dirigible-check-partial .git/dirigible
   .git/dirigible-bench-marks/5 .git/dirigible-lock-free/5 .git/dirigible-long-waiting/5; do
   expect_each_read "$guarded"
 done
+fi # guardrails-rules-paths
+
+if case_block guardrails-rules-text; then
 # A plain assignment must not let a read tool run another program: these names block.
 for name in PATH IFS ENV BASH_ENV CDPATH SHELLOPTS LD_PRELOAD DYLD_INSERT_LIBRARIES GIT_PAGER \
   RIPGREP_CONFIG_PATH HOME PAGER; do
@@ -1829,7 +1855,9 @@ for run in 'scripts/detach.sh l.log make build' 'scripts/detach.sh l.log swift b
   expect_each_context allow "$run"
 done
 expect allow 'scripts/detach.sh l.log scripts/with-lock.sh make build'
+fi # guardrails-rules-text
 
+if case_block guardrails-rules-run; then
 # A background lock job with a Bash timeout below 7200000 blocks: the Bash tool stops a background call
 # at 30 min by default and the result of a land, a push check, or a mutation pass is lost. The message
 # sends the lead to scripts/detach.sh (AGENTS.md, Commands). Each lock word blocks with the flag true and
@@ -2191,7 +2219,7 @@ for run in 'scripts/with-lock.sh swift build' 'WITH_LOCK_MAX_WAIT=0 scripts/with
   'swift --version' 'swift package dump-package' 'ls scripts/probe.sh' 'cat scripts/probe.sh' 'echo make build'; do
   expect allow "$run"
 done
-fi # guardrails-rules
+fi # guardrails-rules-run
 
 # The hook test rule reads the verdict of scripts/lock-words.sh for a with-lock.sh make test-hooks call.
 if case_block test-rule; then

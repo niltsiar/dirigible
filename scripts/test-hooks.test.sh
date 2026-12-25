@@ -7,10 +7,11 @@
 # (C6), and HOOK_CASES: no stamp and no reuse, and an exit 1 with a push check or a hooks pass (C10),
 # and a hook test that runs bash on /bin/bash whatever bash the PATH holds first, also after a rename
 # of each symlink under the git common dir, and the label
-# guardrails-rules that a narrow HOOK_CASES run gets after a change of the hook, and a test whose
+# guardrails-rules.* that a narrow HOOK_CASES run gets after a change of the hook, and a test whose
 # output has a line that ends in ": command not found" failing, and the file record of a passed test:
 # a whole run reuses each file that passed on the same file key today (C12), and no stale or partial
 # record is reused (C13). Check that no hook test sees CHECK_STAMP or CHECK_PARTIAL of its caller (C6).
+# Check the parts of a test: one job for each Part line, one status for the test, and a red test when a part fails.
 # Each case uses a stub repo whose two stub tests append their name to a log, fake swift,
 # xcodebuild, jq, sw_vers, and date on PATH, and its own TMPDIR. Run by `make test-hooks`.
 set -uo pipefail
@@ -192,7 +193,7 @@ run_with DIRIGIBLE_FULL_SUITE=1 -- 'HOOK_CASES=agent-clock|write-guard'
 [[ $code -eq 0 && "$(cat "$tmp/log.cases" 2>/dev/null)" == 'agent-clock|write-guard' ]] \
     || fail "(C10) make did not pass HOOK_CASES unchanged: code $code, value [$(cat "$tmp/log.cases" 2>&1)]: $(out)"
 
-# Label: a narrow HOOK_CASES run adds guardrails-rules when the work tree differs from the merge base
+# Label: a narrow HOOK_CASES run adds guardrails-rules.* when the work tree differs from the merge base
 # with origin/main in git-guardrails.sh or lock-words.sh (the hook sources lock-words.sh), and adds it
 # with no merge base. A stub test writes the HOOK_CASES that it gets.
 label_repo() { # [with-origin] <changed path>...
@@ -216,25 +217,26 @@ expect_cases() { # <name> <want> <HOOK_CASES value or -> : <changed paths>
     [[ $got == "$want" ]] || fail "(label) $name: got [$got], want [$want]"
 }
 label_repo with-origin .claude/hooks/git-guardrails.sh
-expect_cases 'the hook changed' 'release-wait|guardrails-rules' release-wait
-expect_cases 'the label added once to a pattern that lists it' 'guardrails-rules|release-wait' 'guardrails-rules|release-wait'
+expect_cases 'the hook changed' 'release-wait|guardrails-rules.*' release-wait
+expect_cases 'the label added once to a pattern that lists it' 'guardrails-rules.*|release-wait' 'guardrails-rules.*|release-wait'
+expect_cases 'the labels added to a pattern of one of them' 'guardrails-rules-text|guardrails-rules.*' guardrails-rules-text
 expect_cases 'a pattern that matches the label' 'guardrails-.*' 'guardrails-.*'
 expect_cases 'no HOOK_CASES' unset -
 label_repo with-origin scripts/lock-words.sh
-expect_cases 'only lock-words.sh changed' 'release-wait|guardrails-rules' release-wait
+expect_cases 'only lock-words.sh changed' 'release-wait|guardrails-rules.*' release-wait
 label_repo with-origin docs/d2.md scripts/other.sh
 expect_cases 'only a doc and another script changed' 'release-wait' release-wait
 label_repo with-origin
 mkdir -p "$repo/.claude/hooks" && echo x >> "$repo/.claude/hooks/git-guardrails.sh"
-expect_cases 'an uncommitted hook change' 'release-wait|guardrails-rules' release-wait
+expect_cases 'an uncommitted hook change' 'release-wait|guardrails-rules.*' release-wait
 # The list of untracked files is larger than a pipe holds, so git still writes it after the match.
 (cd "$repo" && printf "untracked-%0200d\n" {1..700} | xargs touch)
-expect_cases 'a hook change beside many untracked files' 'release-wait|guardrails-rules' release-wait
+expect_cases 'a hook change beside many untracked files' 'release-wait|guardrails-rules.*' release-wait
 label_repo with-origin
 printf 'u\n' > "$repo/scripts/lock-words.sh"
-expect_cases 'an untracked lock-words.sh' 'release-wait|guardrails-rules' release-wait
+expect_cases 'an untracked lock-words.sh' 'release-wait|guardrails-rules.*' release-wait
 label_repo docs/d2.md
-expect_cases 'no merge base' 'release-wait|guardrails-rules' release-wait
+expect_cases 'no merge base' 'release-wait|guardrails-rules.*' release-wait
 
 # Not found: a line that ends in ": command not found" fails the test that printed it, also when it
 # exits 0 (a hook test whose helper is missing runs on, and passes without the case that needed it).
@@ -749,6 +751,68 @@ sed -n '/^test-hooks: 2 of 3 failed/,$p' "$tmp/out" > "$tmp/tail"
 grep -qx 'b line 50' "$tmp/tail" && grep -qx 'b line 11' "$tmp/tail" && ! grep -qx 'b line 10' "$tmp/tail" \
     && grep -qx 'c line 49' "$tmp/tail" && grep -qx 'c line 11' "$tmp/tail" && ! grep -qx 'c line 10' "$tmp/tail" \
     || fail "(jobs C4) the last 40 lines of each red test: $(tr '\n' '|' < "$tmp/tail")"
+
+# Parts: a test with `# Part: <label pattern>` lines in its header runs once for each line, each in a job
+# of its own with the pattern in HOOK_CASES. It stays one test: one status line, one pass record.
+# part_repo <body>: t/a.test.sh with three parts; each run logs its HOOK_CASES, then runs the body.
+part_repo() {
+    new_repo
+    printf '#!/bin/bash\n# Text.\n# Part: x|y\n# Part: z\n# Part: v.*\nset -u\n# Part: no header line\necho "a ${HOOK_CASES-unset}" >> "$HOOKS_LOG"\necho "out ${HOOK_CASES-unset}"\n%s\n' "$1" > "$repo/t/a.test.sh"
+    commit parts
+    fake_lock
+}
+part_repo ''
+run_with "${locked[@]}" HOOK_JOBS=2 --
+[[ $code -eq 0 && $(stamps) -eq 1 && "$(sort "$tmp/log" | tr '\n' ' ')" == 'a v.* a x|y a z b ' ]] ||
+    fail "(parts) three parts and a test: code $code, stamps $(stamps), ran [$(tr '\n' ' ' < "$tmp/log")]: $(out)"
+got="$(grep -E '^(test-hooks: (t/|part )|out)' "$tmp/out" | sed 's/ in [0-9]* s/ in S s/' | tr '\n' '!')"
+[[ $got == 'test-hooks: t/a.test.sh passed in S s!test-hooks: part 1 of 3 passed in S s: x|y!out x|y!test-hooks: part 2 of 3 passed in S s: z!out z!test-hooks: part 3 of 3 passed in S s: v.*!out v.*!test-hooks: t/b.test.sh passed in S s!' ]] ||
+    fail "(parts) the status lines: [$got]"
+tail -n 1 "$tmp/out" | grep -qE '^test-hooks: 2 tests in [0-9]+ s, 2 jobs$' || fail "(parts) the last line: $(tail -n 1 "$tmp/out")"
+[[ "$(grep -c '^test-hooks: start t/a.test.sh, part [123] of 3$' "$tmp/out")" == 3 ]] || fail "(parts) no start line for each part: $(out)"
+# With one job, the parts run one after the other. A HOOK_CASES of the caller runs the test once.
+part_repo ''
+run_with DIRIGIBLE_FULL_SUITE=1 --
+[[ $code -eq 0 && "$(tr '\n' ' ' < "$tmp/log")" == 'a x|y a z a v.* b ' ]] || fail "(parts) one job: code $code, ran [$(tr '\n' ' ' < "$tmp/log")]"
+part_repo ''
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+run_with DIRIGIBLE_FULL_SUITE=1 HOOK_CASES=z --
+[[ $code -eq 0 && "$(tr '\n' ' ' < "$tmp/log")" == 'a z b ' ]] || fail "(parts) HOOK_CASES of the caller: code $code, ran [$(tr '\n' ' ' < "$tmp/log")]"
+# A part that fails, a part that a signal kills, and a part with a command not found line fail the test,
+# whatever part it is: exit 1, no stamp, and no pass record of that test. The summary names the part.
+while IFS='!' read -r bad number how; do
+    part_repo "[[ \"\$HOOK_CASES\" != '$bad' ]] || { $how; }"
+    run_with "${locked[@]}" HOOK_JOBS=4 --
+    [[ $code -ne 0 && $(stamps) -eq 0 && $(ran) -eq 4 ]] && grep -qE '^test-hooks: t/a.test.sh FAILED in [0-9]+ s$' "$tmp/out" \
+        && grep -qx 'test-hooks: 1 of 2 failed: t/a.test.sh' "$tmp/out" \
+        && grep -qxF "test-hooks: the last 40 lines of t/a.test.sh, part $number of 3:" "$tmp/out" \
+        && ! grep -q ' t/a.test.sh ' "$repo/.git/dirigible-hooks-files" ||
+        fail "(parts) part $number with [$how]: code $code, stamps $(stamps), ran $(ran): $(out)"
+done << 'EOF'
+x|y!1!exit 1
+z!2!exit 1
+v.*!3!exit 1
+z!2!kill -KILL $$
+v.*!3!echo "line 1: nosuchtool: command not found"
+EOF
+# The Part lines come from the tree that the tests run in: an edit after the key changes no part.
+part_repo ''
+mv "$repo/scripts/check-changed.sh" "$repo/scripts/real-check-changed.sh"
+printf '#!/bin/bash\nperl -ni -e "print unless /^# Part: z/" t/a.test.sh\nexec "${0%%/*}/real-check-changed.sh" "$@"\n' > "$repo/scripts/check-changed.sh"
+chmod +x "$repo/scripts/check-changed.sh"
+commit edit
+run_with "${locked[@]}" --
+[[ $code -eq 0 && $(ran) -eq 4 ]] && ! grep -q '^# Part: z' "$repo/t/a.test.sh" ||
+    fail "(parts) an edit of the Part lines after the key: code $code, ran [$(tr '\n' ' ' < "$tmp/log")]: $(out)"
+# The parts take no more slots than the job count, and the status line has the sum of their times: the
+# time of a run with one job, which scripts/check-plan.sh reads.
+part_repo 'echo + >> "$HOOKS_LOG.now"; sleep 2; echo - >> "$HOOKS_LOG.now"'
+rm -f "$tmp/log.now"
+run_with "${locked[@]}" HOOK_JOBS=2 --
+most="$(awk '{ n += ($1 == "+") ? 1 : -1 } n > m { m = n } END { print m }' "$tmp/log.now")"
+[[ $code -eq 0 && $most == 2 ]] || fail "(parts) 2 jobs ran $most parts at once: code $code"
+sum="$(awk '/^test-hooks: part / { n += $(NF - 2) } END { print n }' "$tmp/out")"
+[[ $sum -ge 6 ]] && grep -qx "test-hooks: t/a.test.sh passed in $sum s" "$tmp/out" || fail "(parts) the parts took $sum s in all: $(out)"
 
 # Jobs C5: TERM stops both running tests: the stopped line and the last lines of each test print,
 # no test process stays, no key tree stays, and the exit is 143. A TERM to the process group and a

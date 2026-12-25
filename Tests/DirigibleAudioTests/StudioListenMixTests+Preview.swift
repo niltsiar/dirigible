@@ -56,7 +56,9 @@ extension StudioListenMixTests {
                 }
             }
             #expect(saves.withLock { $0 } == 0, "\(start): a preview saved")
-            #expect(throws: StudioError.session(.unknownTrack("ghost"))) { try effect.preview(studio, new, "ghost") }
+            #expect(throws: StudioError.session(.unknownTrack("ghost")), "\(start): a preview of no track") {
+                try effect.preview(studio, new, "ghost")
+            }
             await studio.settle()
         }
     }

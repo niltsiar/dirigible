@@ -115,7 +115,7 @@ extension SessionImportTests {
             let target = try Self.package("Target", rate: rate)
             let before = try clipNames(target.url)
             #expect(throws: SessionImportError.targetSampleRateOutOfRange(rate)) { try run(source.url, into: target) }
-            #expect(try clipNames(target.url) == before)
+            #expect(try clipNames(target.url) == before, "\(rate) Hz")
         }
         for rate in [8_000, 384_000] {
             let target = try Self.package("Target", rate: rate)

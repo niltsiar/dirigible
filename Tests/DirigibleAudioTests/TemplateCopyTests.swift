@@ -85,8 +85,6 @@ final class TemplateFixture {
     /// The names in the folder of the template and the target.
     var parentNames: [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted()) ?? [] }
 
-    func files(under url: URL) -> [String] { filePaths(under: url) }
-
     /// Replaces the file at `path` with a new file of other bytes, through a rename.
     func replace(_ path: String) {
         let url = template.appending(path: path)
@@ -145,7 +143,7 @@ struct TemplateCopyTests {
 
         let expected = try Session(contentsOf: fixture.template).newEpisode().session
         #expect(try Session(contentsOf: fixture.target) == expected)
-        #expect(fixture.files(under: fixture.target) == (TemplateFixture.copied + ["session.xml"]).sorted())
+        #expect(filePaths(under: fixture.target) == (TemplateFixture.copied + ["session.xml"]).sorted())
         for path in TemplateFixture.copied {
             let same =
                 FileManager.default.contents(atPath: fixture.target.appending(path: path).path)
@@ -185,7 +183,7 @@ struct TemplateCopyTests {
         var after = stat()
         stat(fixture.target.path, &after)
         #expect(after.st_ino == before.st_ino && FileManager.default.contents(atPath: inside.path) == Data("mine".utf8))
-        #expect(fixture.files(under: fixture.target) == ["mine.txt"])
+        #expect(filePaths(under: fixture.target) == ["mine.txt"])
         #expect(fixture.parentNames == ["New.dirigible", "Show.dirigible"] && flushes.paths.isEmpty)
 
         // An empty folder that appears at the target during the copy: the publish does not replace it.
@@ -201,7 +199,7 @@ struct TemplateCopyTests {
         var kept = stat()
         stat(late.target.path, &kept)
         #expect(!lateFlushes.paths.isEmpty, "the folder came after the first copy")
-        #expect(kept.st_ino == empty.st_ino && late.files(under: late.target).isEmpty)
+        #expect(kept.st_ino == empty.st_ino && filePaths(under: late.target).isEmpty)
         #expect(late.parentNames == ["New.dirigible", "Show.dirigible"])
     }
 
@@ -239,7 +237,7 @@ struct TemplateCopyTests {
         let text = try String(contentsOf: xml, encoding: .utf8)
         try text.replacing(/version="\d+"/, with: #"version="99""#).write(to: xml, atomically: true, encoding: .utf8)
         let listing = { () -> [String] in
-            fixture.files(under: fixture.template).map { path in
+            filePaths(under: fixture.template).map { path in
                 let values = try? fixture.template.appending(path: path).resourceValues(forKeys: [
                     .fileSizeKey, .contentModificationDateKey,
                 ])
@@ -335,7 +333,7 @@ struct TemplateCopyTests {
 
         try fixture.copy(seams: spaceSeams(free: copiedBytes + diskMargin + 1, flushes: Flushes()))
 
-        #expect(fixture.files(under: fixture.target).count == TemplateFixture.copied.count + 1)
+        #expect(filePaths(under: fixture.target).count == TemplateFixture.copied.count + 1)
     }
 
     @Test func anEvictedFileMakesNothing() throws {

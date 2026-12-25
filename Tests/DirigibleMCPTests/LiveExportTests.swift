@@ -24,7 +24,7 @@ struct LiveExportTests {
         try FileManager.default.contentsOfDirectory(atPath: package.folder.path).filter { $0 != "Show.dirigible" }
     }
 
-    /// Opens the studio with its export held at chunk 2, and starts a server for it.
+    /// Opens the studio with its export held by `hold`, and starts a server for it.
     func open(_ hold: Gate, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }) async throws -> (
         Studio, AgentServer, SocketFolder
     ) {

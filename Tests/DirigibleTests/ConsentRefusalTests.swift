@@ -226,7 +226,7 @@ extension ConsentTests {
         #expect(recordOverTracks(session, ["t2"], from: 499) == ["Guest"], "a clip that ends after the start")
     }
 
-    // MARK: Decision 0050: C10, C11, C15
+    // MARK: Decision 0050: C10, C11
 
     /// The free bytes that give `seconds` of a take on one mono track at 48 kHz.
     func freeBytes(forSeconds seconds: Double) -> Int64 { diskMargin + Int64(seconds * 48_000 * 7) }

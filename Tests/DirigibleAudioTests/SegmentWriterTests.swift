@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 import Testing
 
 @testable import DirigibleAudio

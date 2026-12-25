@@ -1,4 +1,3 @@
-import AVFoundation
 import Accelerate
 import Foundation
 import Testing

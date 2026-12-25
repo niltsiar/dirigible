@@ -31,15 +31,11 @@ struct SecondCopyTests {
 
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
         copies = folder.url.appending(path: "Copies")
         try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .mono)
-        try session.setRoute(.device(uid: "duo", channels: .mono(1)), track: "t1")
-        try session.setRoute(.device(uid: "duo", channels: .mono(2)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(
+            in: folder, host: .device(uid: "duo", channels: .mono(1)),
+            guest: (layout: .mono, route: .device(uid: "duo", channels: .mono(2))))
     }
 
     /// The copy package of take 1.
@@ -241,11 +237,10 @@ struct SecondCopyTests {
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .writeFailed(EISDIR)))
         await studio.settle()
         log.drain()
-        let lines = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .filter { $0.contains("\tdisk\tsecond-copy-stopped\t") }
-        #expect(lines.count == 1, "\(lines)")
+        let stops = try lines("second-copy-stopped", in: logs)
+        #expect(stops.count == 1, "\(stops)")
         #expect(
-            lines.first.map { $0.contains("device=Duo") && $0.contains("arm=1") && $0.contains("cause=writeFailed") }
+            stops.first.map { $0.contains("device=Duo") && $0.contains("arm=1") && $0.contains("cause=writeFailed") }
                 == true)
     }
 

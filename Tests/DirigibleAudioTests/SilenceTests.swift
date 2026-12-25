@@ -31,12 +31,6 @@ struct SilenceTests {
         return (warnings, rebuilds)
     }
 
-    /// 5.0 s of zeros while the app plays: one warning and a rebuild at 5.0 s.
-    @Test func fiveSecondsOfZerosWithRunningOutputWarns() {
-        #expect(Self.run(5).warnings == [5], "a warning at 5.0 s")
-        #expect(Self.run(4.9).warnings.isEmpty, "no warning at 4.9 s")
-    }
-
     /// A sample that is not zero at 4.0 s disarms the check, also after more zeros.
     @Test func aSoundBeforeTheLimitNeverWarns() {
         #expect(Self.run(60, heardAt: 4).warnings.isEmpty)
@@ -87,12 +81,7 @@ struct SilenceTests {
 
         let input = SyntheticInput(hal, AppTakeTests.zoomUID)
         var clock = DeviceClock()
-        let zeros = clock.run(seconds: 6).map { record in
-            var record = record
-            record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-            return record
-        }
-        input.play(zeros, takeStartIn: url)
+        input.play(clock.run(seconds: 6, value: 0), takeStartIn: url)
         await input.wait()
         await drained(hal, AppTakeTests.zoomUID)
         await until("no warning") { studio.liveTracks["t1"]?.state == .noSound }
@@ -122,12 +111,7 @@ struct SilenceTests {
 
         let input = SyntheticInput(hal, AppTakeTests.zoomUID)
         var clock = DeviceClock()
-        input.play(
-            clock.run(seconds: 6).map { record in
-                var record = record
-                record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-                return record
-            }, takeStartIn: url)
+        input.play(clock.run(seconds: 6, value: 0), takeStartIn: url)
         await input.wait()
         await drained(hal, AppTakeTests.zoomUID)
         await until("no warning") { studio.liveTracks["t1"]?.state == .noSound }

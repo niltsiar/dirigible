@@ -247,7 +247,7 @@ struct TakeLogTests {
     /// or the tap of an app.
     @Test(arguments: [false, true]) func aHeldAttachLeavesItsBeginLineInTheFile(app: Bool) async throws {
         let hal = TestHAL([mic])
-        hal.setApp(Self.zoom, StartLimitTests.found([41]), name: "zoom.us")
+        hal.setApp(Self.zoom, AppTakeTests.found(), name: "zoom.us")
         if app { hal.holdTaps() } else { hal.holdAttach("mic") }
         defer { if app { hal.releaseTaps() } else { hal.releaseAttach("mic") } }
         let studio = try await studio(hal)

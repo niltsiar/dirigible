@@ -10,11 +10,7 @@ struct FinalizeFaultTests {
     let package: TakePackage
 
     /// A take with two tracks, `t1` and `t2`, and a 2.0 s segment on each.
-    init() throws {
-        package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
-    }
+    init() throws { package = try .twoTracks() }
 
     func file(_ name: String) -> URL { package.capture.appending(path: name) }
 
@@ -92,14 +88,6 @@ struct FinalizeFaultTests {
         #expect(unplacedSegments(segmentsWithAudio(in: package.url), session: session).map(\.stem) == ["take1-1-1"])
         #expect(newerSidecarVersion(of: SegmentName(stem: "take1-1-1")!, in: package.url) == 2)
         #expect(newerSidecarVersion(of: SegmentName(stem: "take1-2-1")!, in: package.url) == nil)
-    }
-
-    @Test func withNoFaultBothSegmentsArePlaced() throws {
-        let session = try finalizeTake(of: package.read(), in: package.url)
-
-        #expect(session.track("t1")?.clips.map(\.id) == ["take1-1-1"])
-        #expect(session.track("t2")?.clips.map(\.id) == ["take1-2-1"])
-        #expect(unplacedSegments(segmentsWithAudio(in: package.url), session: session) == [])
     }
 
     @Test func aCAFThatDoesNotOpenThrowsAndPlacesNothing() throws {

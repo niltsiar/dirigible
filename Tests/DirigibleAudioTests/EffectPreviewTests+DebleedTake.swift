@@ -38,7 +38,7 @@ extension EffectPreviewTests {
         defer { gate.open() }
         let held = try await Self.heldAnalysis(gate)
         let reason = held.studio.environment.previewAnalysisReason
-        let assertions = { try StudioRenderTests().assertions(reason) }
+        let assertions = { try namedAssertions(reason).count }
         let during = try assertions()
 
         let close = Task { await held.studio.closeEffectPreview() }

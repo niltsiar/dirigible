@@ -42,13 +42,8 @@ struct PasteAcrossVolumeTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aCopyToAnotherVolumeReportsProgressAndCancels() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "source.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try FullDiskTests.hdiutil(
-                "create", "-size", "200m", "-fs", "HFS+", "-volname", "DirigiblePaste", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try FullDiskTests.mount(volume, size: "200m") }
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
         let (source, clipboard) = try Self.source(in: volume)
         let (target, session) = try Self.target(in: folder.url)
@@ -85,12 +80,8 @@ struct PasteAcrossVolumeTests {
     @Test(.timeLimit(.minutes(1)), .enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aFullDiskStopsTheCopy() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "target.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try FullDiskTests.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleFull", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try FullDiskTests.mount(volume) }
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
         let (source, clipboard) = try Self.source(in: folder.url)
         let (target, session) = try Self.target(in: volume)
@@ -110,13 +101,8 @@ struct PasteAcrossVolumeTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aCloneThatCannotCloneFailsWithNoCopy() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "clone.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try FullDiskTests.hdiutil(
-                "create", "-size", "200m", "-fs", "HFS+", "-volname", "DirigibleClone", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try FullDiskTests.mount(volume, size: "200m") }
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
         let (source, clipboard) = try Self.source(in: volume)
         let (target, session) = try Self.target(in: folder.url)

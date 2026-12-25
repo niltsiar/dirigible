@@ -11,23 +11,6 @@ import os
 extension DeviceEventTests {
     // MARK: Criterion 21: writer and ring lifetime
 
-    /// (a) A kept input of a failed detach does not keep the writer.
-    @Test func aWriterWithAKeptInputGoesAwayAfterFinish() async throws {
-        let hal = TestHAL([mic])
-        hal.detach(returns: false)
-        var writer: DeviceWriter? = writer(mic, hal)
-        weak let gone = writer
-        await until("no first attach") { hal.inputs("mic").count == 1 }
-        writer?.post(.alive(false), from: hal.current("mic"))
-        writer?.post(.devicesChanged, from: nil)
-        await until("no back") { hal.inputs("mic").count == 2 }
-
-        await writer?.finish()
-        writer = nil
-
-        await until("the writer is still alive after finish") { gone == nil }
-    }
-
     /// (b) A late call into the ring of the first appearance never reaches the second segment.
     @Test func aLateCallOfAnOldAppearanceStaysOutOfTheNewSegment() async throws {
         let hal = TestHAL([mic])
@@ -73,6 +56,7 @@ extension DeviceEventTests {
         #expect(gaps == [1: .deviceLost])
     }
 
+    /// (a) A kept input of a failed detach does not keep the writer.
     /// (f) A listener call in progress during its removal can end after the take and after the
     /// writer is gone. So the input of a detach and its ring atomics stay for the process life,
     /// for a clean detach and a failed one. Before the fix, they went with the writer.
@@ -212,10 +196,6 @@ extension DeviceEventTests {
         let studio = try await Studio.open(url)
         studio.environment = .test(hal)
         return studio
-    }
-
-    func clips(_ studio: Studio, _ track: TrackID) -> [Clip] {
-        studio.session.track(track).map { Array($0.clips) } ?? []
     }
 
     @Test(arguments: [false, true])

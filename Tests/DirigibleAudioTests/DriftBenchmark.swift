@@ -25,29 +25,16 @@ struct DriftBenchmark {
 
     /// The measure is the time from the call to the space check of the new files: the cause checks,
     /// the 0076 read, the windows, the fit, and the cut scan. The resample is the rest: the resample,
-    /// the read back, the edit, and the renames. The bench prints the median of `syncLag` on the same
-    /// fixture, for the compare with main.
+    /// the read back, the edit, and the renames.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aOneHourClipFitsTheBudget() throws {
         let drift = try Self.twoHourSpan(DriftPackage(seconds: Double(Self.seconds)))
         let (measure, resample, fixes) = try Self.timeFixes(drift)
-        let session = drift.package.session
-        let span = try session.syncSpan("C", to: "ref")
-        var syncs: [Duration] = []
-        for _ in 0..<Self.runs {
-            let clock = ContinuousClock()
-            let start = clock.now
-            let sync = try syncLag(of: "C", to: "ref", in: session, package: drift.package.url, span: span)
-            syncs.append(clock.now - start)
-            let lags = drift.trueLag(0)...drift.trueLag(Double(drift.length))
-            #expect(lags.contains(Double(sync.lag.count)), "\(sync)")
-        }
         let footprint = peakFootprint()
 
         let clip = "\(Self.seconds / 60) min clip in a 2 h span"
         Self.report("measure of a \(clip)", measure, footprint)
         Self.report("resample and edit of a \(clip)", resample, footprint)
-        Self.report("0076 sync of a \(clip)", syncs, footprint)
         for fix in fixes {
             #expect(fix.splits.isEmpty && fix.clips.count == 1, "\(fix)")
             #expect(abs(fix.slope - drift.m) < 1e-6, "the fit gives \(fix.slope * 1e6) ppm")
@@ -188,6 +175,8 @@ extension DriftBenchmark {
                     return .max
                 })
             let end = clock.now
+            let lags = drift.trueLag(0)...drift.trueLag(Double(drift.length))
+            #expect(lags.contains(Double(report.sync.lag.count)), "\(report.sync)")
             let split = try #require(measured, "no space check: \(report.outcome)")
             (measure, resample) = (measure + [split - start], resample + [end - split])
             for url in made { try FileManager.default.removeItem(at: url) }
@@ -202,9 +191,7 @@ extension DriftBenchmark {
 
     /// One line that `scripts/bench-pairs.sh` reads: the median in seconds, then each run.
     static func report(_ name: String, _ times: [Duration], _ footprint: UInt64) {
-        let seconds = { (time: Duration) in
-            String(format: "%.3f", Double(time.components.seconds) + Double(time.components.attoseconds) * 1e-18)
-        }
+        let seconds = { (time: Duration) in String(format: "%.3f", time / .seconds(1)) }
         print(
             "DriftBenchmark: \(name) in \(seconds(median(times))) seconds: median of "
                 + "[\(times.map(seconds).joined(separator: ", "))], peak footprint \(footprint >> 20) MiB")

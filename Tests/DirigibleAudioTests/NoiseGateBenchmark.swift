@@ -45,7 +45,7 @@ struct NoiseGateBenchmark {
             let added = (gate - compressor) / .microseconds(1)
             print(
                 "bench report: C2 e \(input.rawValue) chunk: the noise gate adds \(added) us to the p95, bound 250 us")
-            Self.expectNoAllocation(mallocs, "the \(input.rawValue) chunk")
+            expectNoAllocation(mallocs, "the \(input.rawValue) chunk")
             expectWithinBudget(
                 gate, compressor + .microseconds(250), "C2 e: the \(input.rawValue) chunk p95 is \(gate)")
         }
@@ -79,21 +79,13 @@ struct NoiseGateBenchmark {
                 print(
                     "bench report: C2 e \(input.rawValue) push at \(khz) kHz: the noise gate adds \(added) us to the p99, bound 40 us"
                 )
-                Self.expectNoAllocation(mallocs, "the \(input.rawValue) push at \(khz) kHz")
+                expectNoAllocation(mallocs, "the \(input.rawValue) push at \(khz) kHz")
                 expectWithinBudget(
                     gate, compressor + .microseconds(40),
                     "C2 e: the \(input.rawValue) push p99 at \(khz) kHz is \(gate)")
             }
         }
         print("NoiseGateBenchmark push: CPU \(ListenPushBenchmark.cpu)")
-    }
-
-    private static func expectNoAllocation(_ mallocs: Int, _ name: String) {
-        #if DEBUG
-            if mallocs > 0 { print("bench report: C2 e: \(name): \(mallocs) allocations in a debug build") }
-        #else
-            #expect(mallocs == 0, "C2 e: \(name): \(mallocs) allocations")
-        #endif
     }
 
     /// The sorted times of `count` runs of `body` on each track, for the compressor alone and for
@@ -127,29 +119,20 @@ struct NoiseGateBenchmark {
         var times = (
             compressor: [Duration](repeating: .zero, count: count), gate: [Duration](repeating: .zero, count: count)
         )
-        let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
-        let before = hook.pointee
-        let state = MallocCount.state
-        state.pointee = MallocState(thread: pthread_self(), count: 0)
-        _ = MallocCount.allocate
-        hook.pointee = MallocCount.logger
-        allocateOnce()
-        let control = state.pointee.count
-        state.pointee.count = 0
         let clock = ContinuousClock()
-        for run in 0..<count {
-            for first in [0, tracks] {
-                let start = clock.now
-                for track in 0..<tracks {
-                    let left = samples + 2 * track * frames
-                    body(&detectors[first + track], left, left + frames, gains)
+        let mallocs = try MallocCount.count {
+            for run in 0..<count {
+                for first in [0, tracks] {
+                    let start = clock.now
+                    for track in 0..<tracks {
+                        let left = samples + 2 * track * frames
+                        body(&detectors[first + track], left, left + frames, gains)
+                    }
+                    let time = clock.now - start
+                    if first == 0 { times.compressor[run] = time } else { times.gate[run] = time }
                 }
-                if first == 0 { times.compressor[run] = clock.now - start } else { times.gate[run] = clock.now - start }
             }
         }
-        hook.pointee = before
-        let mallocs = state.pointee.count
-        #expect(control > 0, "the malloc count sees an allocation")
         times.compressor.sort()
         times.gate.sort()
         return (times, mallocs)

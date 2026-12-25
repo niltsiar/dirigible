@@ -293,12 +293,7 @@ extension StartLimitTests {
         hal.holdTaps()
         let zeros = SyntheticInput(hal, Self.zoomUID)
         var clock = DeviceClock()
-        zeros.play(
-            clock.run(seconds: 6).map { record in
-                var record = record
-                record.buffers = [[Float](repeating: 0, count: record.frameCount)]
-                return record
-            }, takeStartIn: url)
+        zeros.play(clock.run(seconds: 6, value: 0), takeStartIn: url)
         await zeros.wait()
         await until("the silence warning did not rebuild the tap") { hal.isDetached(first) }
         let (error, _) = await stop(studio) { hal.releaseTaps() }

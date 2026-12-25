@@ -9,10 +9,7 @@ import Testing
 extension StudioListenMixTests {
     func setEQ(_ spec: Spec, _ studio: Studio) throws {
         let eq = try spec.eq()
-        try editMatch(studio) { session throws(SessionError) in
-            guard let index = session.tracks.firstIndex(where: { $0.id == "t1" }) else { return }
-            session.tracks[index].eq = eq
-        }
+        try editMatch(studio) { session throws(SessionError) in try session.setEQ(["t1": eq]) }
     }
 
     @Test func anEQEditReachesTheMonitor() async throws {

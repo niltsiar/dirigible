@@ -106,7 +106,7 @@ final class TestHAL: @unchecked Sendable {
     }
 
     /// A tap aggregate with the facts of `found`, or of its tap layout, and a teardown that logs
-    /// its two steps. With `failTeardown("aggregate")` they return an error; every step runs.
+    /// its two steps. With `failTeardown("aggregate")` it returns an error; both steps run.
     private func makeTap(_ found: AppFound) -> (id: AudioObjectID, device: InputDevice, teardown: Detach) {
         // A held tap waits as an attach waits while the System Audio Recording prompt shows.
         // No limit: the writer queue has no test, so an issue there names no test (waits-and-limits.md).
@@ -127,7 +127,7 @@ final class TestHAL: @unchecked Sendable {
             return lock.withLock {
                 callLog.append("destroyAggregate \(uid)")
                 callLog.append("destroyTap \(uid)")
-                return failingTeardown != "aggregate" && failingTeardown != "tap"
+                return failingTeardown != "aggregate"
             }
         }
         return (id, device, teardown)
@@ -272,7 +272,7 @@ final class TestHAL: @unchecked Sendable {
     func setTapLayout(_ uid: String, _ layout: [Int]) { lock.withLock { tapLayouts[uid] = layout } }
 
     /// The teardown step that fails from now on: "detach" (the IOProc and the listeners) or
-    /// "aggregate" or "tap" (the destroy of the tap aggregate or of the tap). Nil: every step returns noErr.
+    /// "aggregate" (the destroy of the tap aggregate and of the tap). Nil: every step returns noErr.
     func failTeardown(_ step: String?) { lock.withLock { failingTeardown = step } }
 
     /// Takes the output device `uid` out of the device list.

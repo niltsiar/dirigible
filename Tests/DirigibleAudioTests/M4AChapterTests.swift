@@ -182,22 +182,9 @@ struct M4AChapterTests {
         withExtendedLifetime(package48) {}
     }
 
-    /// C5, G12. Offsets 215 and 216 are both frame 198 at 44.1 kHz: the second leaves the file.
-    @Test func twoStartsAtOneOutputFrameWriteOneGroup() async throws {
-        let package48 = try Self.package(rate: 48_000)
-        var options = Self.aac
-        options.rate = .hz44100
-        let target = package48.folder.url.appending(path: "mix.m4a")
-        let result = try await export(
-            [Self.chapter("A", at: 0), Self.chapter("B", at: 215), Self.chapter("C", at: 216)], package: package48,
-            options: options, to: target)
-        #expect(try await Self.groups(target).map(\.title) == ["A", "B"], "two groups")
-        #expect(result.droppedChapters.map(\.id) == ["c"], "dropped \(result.droppedChapters.map(\.id))")
-        withExtendedLifetime(package48) {}
-    }
-
-    /// Code gate item E7. The M4A reads only the images of the chapters that it keeps. "C" is at the
-    /// output frame of "B", and its image is missing, so a read of it throws `.chapterImageMissing`.
+    /// C5, G12, code gate item E7. Offsets 215 and 216 are both frame 198 at 44.1 kHz: the second
+    /// leaves the file. The M4A reads only the images of the chapters that it keeps: the image of "C"
+    /// is missing, so a read of it throws `.chapterImageMissing`.
     @Test func aDroppedChapterReadsNoImage() async throws {
         let package48 = try Self.package(rate: 48_000)
         var options = Self.aac

@@ -46,7 +46,8 @@ struct StudioPeaksSettleTests {
 
         #expect(blocks.calls == before, "a block started during the take")
         #expect(studio.lastTake?.droppedFrames == [:])
-        #expect((studio.session.track("t1")?.clips.last?.length.count ?? 0) > 0)
+        let clips = try #require(studio.session.track("t1")?.clips)
+        #expect(clips.contains { $0.file != "f1" && $0.length.count > 0 }, "the take has no clip on t1")
         #expect(await waitForPeaks(studio) != nil)
         #expect(blocks.calls > before)
     }
@@ -231,11 +232,8 @@ struct StudioPeaksSettleTests {
     @MainActor func aReadErrorGivesUnavailableAndAFault() async throws {
         let fixture = try await PeakPackage.make()
         let folder = try TemporaryFolder()
-        let (image, volume) = (folder.url.appending(path: "gone.dmg"), folder.url.appending(path: "volume"))
-        try await offMainActor {
-            try FullDiskTests.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigiblePeaks", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        let volume = folder.url.appending(path: "volume")
+        try await offMainActor { try FullDiskTests.mount(volume) }
         // The fault detaches the volume, so this detach can fail.
         defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
         let package = volume.appending(path: "Show.dirigible")

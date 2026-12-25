@@ -9,11 +9,8 @@ import Testing
 extension ImportTests {
     /// The error of an import that throws, or nil.
     private func importError(_ source: URL, _ target: ImportTarget, _ package: ImportPackage) -> ImportError? {
-        do throws(ImportError) {
-            _ = try importAudio(source, to: target, of: package.session, in: package.url, level: false)
-            return nil
-        } catch {
-            return error
+        refusal { () throws(ImportError) in
+            try importAudio(source, to: target, of: package.session, in: package.url, level: false)
         }
     }
 

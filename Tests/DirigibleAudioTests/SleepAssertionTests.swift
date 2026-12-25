@@ -5,23 +5,25 @@ import Testing
 
 @testable import DirigibleAudio
 
+/// The sleep assertions of this process named `name`.
+func namedAssertions(_ name: String) throws -> [NSDictionary] {
+    var byProcess: Unmanaged<CFDictionary>?
+    try #require(IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess)
+    let processes = try #require(byProcess?.takeRetainedValue() as? [NSNumber: [NSDictionary]])
+    return (processes[NSNumber(value: getpid())] ?? []).filter { $0["AssertName"] as? String == name }
+}
+
 /// The sleep assertion and the activity of a take (criterion 13 of run 2, criterion 8). Tests run in parallel in one process, so each
 /// test looks only for the assertion ID of its own studio.
 @MainActor
 struct SleepAssertionTests {
     let folder: TemporaryFolder
     let url: URL
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
     }
 
     /// The assertions of this process with `id`, as `IOPMCopyAssertionsByProcess` lists them.
@@ -32,14 +34,6 @@ struct SleepAssertionTests {
         return (processes[NSNumber(value: getpid())] ?? []).filter {
             ($0["AssertionId"] as? NSNumber)?.uint32Value == id
         }
-    }
-
-    /// The assertions of this process named `name`.
-    func listed(named name: String) throws -> [NSDictionary] {
-        var byProcess: Unmanaged<CFDictionary>?
-        try #require(IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess)
-        let processes = try #require(byProcess?.takeRetainedValue() as? [NSNumber: [NSDictionary]])
-        return (processes[NSNumber(value: getpid())] ?? []).filter { $0["AssertName"] as? String == name }
     }
 
     /// Control: no assertion before the start.
@@ -69,7 +63,7 @@ struct SleepAssertionTests {
         let id = try #require(studio.sleepAssertion?.id)
 
         #expect(try listed(id).first?["AssertName"] as? String == "Dirigible is recording")
-        #expect(try listed(named: SleepAssertion.activityReason).isEmpty)
+        #expect(try namedAssertions(SleepAssertion.activityReason).isEmpty)
         try await studio.stopRecording()
         #expect(studio.sleepAssertion == nil)
     }

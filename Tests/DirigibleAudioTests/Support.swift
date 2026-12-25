@@ -86,6 +86,29 @@ func setMagicDigit(_ url: URL, _ digit: String) throws {
 /// The host time of the take start in the take packages: 1000 s after boot.
 let takeStart: UInt64 = 1_000_000_000_000
 
+/// The default host device of `writeShow`: 48 kHz, mono, with no latency.
+let usbMic = InputDevice(
+    uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
+    latency: 0)!
+
+/// Writes `Show.dirigible` in `folder` and returns its URL: a session at 48 kHz with the mono track
+/// `t1` (Host) on `host` and, with `guest`, the track `t2` (Guest).
+func writeShow(
+    in folder: TemporaryFolder, host: Route = .device(uid: "mic", channels: .mono(1)),
+    guest: (layout: ChannelLayout, route: Route)? = nil
+) throws -> URL {
+    let url = folder.url.appending(path: "Show.dirigible")
+    var session = Session(sampleRate: 48_000)
+    try session.addTrack("t1", name: "Host", layout: .mono)
+    try session.setRoute(host, track: "t1")
+    if let guest {
+        try session.addTrack("t2", name: "Guest", layout: guest.layout)
+        try session.setRoute(guest.route, track: "t2")
+    }
+    try session.write(to: url)
+    return url
+}
+
 /// A package with tracks and a `<recording>` in `session.xml`, and segments made by the real
 /// `SegmentWriter`. It is removed at deinit.
 final class TakePackage {
@@ -94,12 +117,11 @@ final class TakePackage {
     var capture: URL { url.appending(path: "Capture") }
 
     init(
-        sampleRate: Int = 48_000, tracks: [(TrackID, ChannelLayout)] = [("t1", .mono)], take: Int = 1,
-        playhead: Frames = 96_000
+        tracks: [(TrackID, ChannelLayout)] = [("t1", .mono)], take: Int = 1, playhead: Frames = 96_000
     ) throws {
         folder = try TemporaryFolder()
         url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: sampleRate)
+        var session = Session(sampleRate: 48_000)
         for (id, layout) in tracks { try session.addTrack(id, name: id.rawValue, layout: layout) }
         try session.setRecording(
             Recording(
@@ -107,6 +129,14 @@ final class TakePackage {
                 armedTracks: tracks.map(\.0)))
         try session.write(to: url)
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
+    }
+
+    /// A pending take of the mono tracks `t1` (a sine of 1 kHz) and `t2` (500 Hz), 2 s each.
+    static func twoTracks() throws -> TakePackage {
+        let package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
+        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
+        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
+        return package
     }
 
     func read() throws -> Session { try Session(contentsOf: url) }
@@ -212,6 +242,18 @@ func onUtilityThread<Value: Sendable, Failure: Error>(
 func drained(_ hal: TestHAL, _ uid: String) async {
     await until("the ring of \(uid) is not empty") { hal.current(uid)?.ring.isEmpty ?? true }
 }
+
+/// Waits until the host clock is `seconds` past the saved take start. Synthetic records in a
+/// burst run ahead of the clock, and a stop ends the take at the host time of the stop (E1).
+@MainActor
+func passTakeTime(_ studio: Studio, seconds: Double) async throws {
+    let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
+    let end = start &+ UInt64(seconds * 1e9)
+    while hostNanosNow() < end { try await Task.sleep(for: .milliseconds(20)) }
+}
+
+@MainActor
+func clips(_ studio: Studio, _ track: TrackID) -> [Clip] { studio.session.track(track).map { Array($0.clips) } ?? [] }
 
 /// Removes folders one at a time on a serial utility queue, so parallel deinits do not add
 /// threads that compete for the disk. The process waits for the removals at exit, so no folder

@@ -15,10 +15,7 @@ extension StudioListenMixTests {
         let wanted = toneFeedDeEss(rate: 48_000, hertz: 2_000, decibels: 40)
         for bypassed in [false, true] {
             let deess = try MixReaderDeEssTests.deess(2_000, 40, bypassed: bypassed)
-            try editMatch(monitor.studio) { session throws(SessionError) in
-                guard let index = session.tracks.firstIndex(where: { $0.id == "t1" }) else { return }
-                session.tracks[index].deess = deess
-            }
+            try editMatch(monitor.studio) { session throws(SessionError) in try session.setDeEss(["t1": deess]) }
             let level = bypassed ? 0 : wanted.level
             let message = "C8 h: a de-ess bypassed \(bypassed) plays 5 kHz at \(level) dB"
             await untilTone(monitor, feed, level, within: 0.02, message)

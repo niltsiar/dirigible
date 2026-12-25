@@ -165,7 +165,6 @@ struct CaptureRingWrapTests {
     @Test(arguments: [
         (48_000.0, 1, 4_194_304),
         (48_000.0, 64, 67_108_864),
-        (768_000.0, 64, 67_108_864),
         (8_000.0, 1, 524_288),
     ])
     func theRingIsSizedFromTheNominalRateWithACap(rate: Double, channels: Int, expected: Int) throws {

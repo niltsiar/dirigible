@@ -34,7 +34,7 @@ struct DeEssDetectorBenchmark {
         let (p50, p95) = (times[times.count / 2], times[times.count * 95 / 100])
         print("bench report: de-ess of 8 stereo tracks, 10,720 frames: p50 \(p50), p95 \(p95)")
         print("DeEssDetectorBenchmark chunk: mallocs \(mallocs), CPU \(ListenPushBenchmark.cpu)")
-        Self.expectNoAllocation(mallocs, "the chunk")
+        expectNoAllocation(mallocs, "the chunk")
         expectWithinBudget(p95, Self.chunkBudget, "C2 e: the chunk p95 is \(p95)")
     }
 
@@ -48,16 +48,8 @@ struct DeEssDetectorBenchmark {
         print("bench report: de-ess of 8 stereo tracks, 512 frames: mean \(mean), p99 \(p99), max \(times.last!)")
         let microseconds = p50 / .microseconds(1)
         print("DeEssDetectorBenchmark push: p50 \(microseconds) us, mallocs \(mallocs), CPU \(ListenPushBenchmark.cpu)")
-        Self.expectNoAllocation(mallocs, "the push")
+        expectNoAllocation(mallocs, "the push")
         expectWithinBudget(p99, Self.pushBudget, "C2 e: the push p99 is \(p99)")
-    }
-
-    private static func expectNoAllocation(_ mallocs: Int, _ name: String) {
-        #if DEBUG
-            if mallocs > 0 { print("bench report: C2 e: \(name): \(mallocs) allocations in a debug build") }
-        #else
-            #expect(mallocs == 0, "C2 e: \(name): \(mallocs) allocations")
-        #endif
     }
 
     /// The sorted times of `count` runs of `body` on each track, on the next `frames` frames of a
@@ -81,34 +73,24 @@ struct DeEssDetectorBenchmark {
             work.deallocate()
             gains.deallocate()
         }
-        let hook = try #require(MallocCount.hook, "libmalloc has no malloc_logger")
-        let before = hook.pointee
-        let state = MallocCount.state
-        state.pointee = MallocState(thread: pthread_self(), count: 0)
-        _ = MallocCount.allocate
-        hook.pointee = MallocCount.logger
-        allocateOnce()
-        let control = state.pointee.count
-        state.pointee.count = 0
         let clock = ContinuousClock()
         var position = 0
-        source.withUnsafeBufferPointer { source in
-            for run in 0..<count {
-                if position + frames > rate * 2 { position = 0 }
-                for channel in 0..<2 * tracks {
-                    (work + channel * frames).update(from: source.baseAddress! + position, count: frames)
+        let mallocs = try MallocCount.count {
+            source.withUnsafeBufferPointer { source in
+                for run in 0..<count {
+                    if position + frames > rate * 2 { position = 0 }
+                    for channel in 0..<2 * tracks {
+                        (work + channel * frames).update(from: source.baseAddress! + position, count: frames)
+                    }
+                    let start = clock.now
+                    for track in 0..<tracks {
+                        body(&detectors[track], work + 2 * track * frames, work + (2 * track + 1) * frames, gains)
+                    }
+                    times[run] = clock.now - start
+                    position += frames
                 }
-                let start = clock.now
-                for track in 0..<tracks {
-                    body(&detectors[track], work + 2 * track * frames, work + (2 * track + 1) * frames, gains)
-                }
-                times[run] = clock.now - start
-                position += frames
             }
         }
-        hook.pointee = before
-        let mallocs = state.pointee.count
-        #expect(control > 0, "the malloc count sees an allocation")
         times.sort()
         return (times, mallocs)
     }

@@ -7,13 +7,13 @@ import Testing
 /// Criteria C6, C7, and C16 of the stem export: the stem folder appears whole or not at all, and a
 /// refusal comes before the first stem.
 struct ExportStemsFolderTests {
-    /// Two tracks of noise over 0..<48000.
-    static func twoTracks() throws -> MixPackage {
+    /// Two mono tracks "t1" and "t2" of noise over 0..<`frames`.
+    static func twoTracks(frames: Int = 48_000) throws -> MixPackage {
         let package = try MixPackage()
-        try package.addFile("n1", channels: [ExportStemsTests.noise(48_000, peak: 0.2, seed: 1)])
-        try package.addFile("n2", channels: [ExportStemsTests.noise(48_000, peak: 0.2, seed: 2)])
-        try package.addTrack("t1", clip: "a", file: "n1", start: 0, offset: 0, length: 48_000)
-        try package.addTrack("t2", clip: "b", file: "n2", start: 0, offset: 0, length: 48_000)
+        try package.addFile("n1", channels: [ExportStemsTests.noise(frames, peak: 0.2, seed: 1)])
+        try package.addFile("n2", channels: [ExportStemsTests.noise(frames, peak: 0.2, seed: 2)])
+        try package.addTrack("t1", clip: "a", file: "n1", start: 0, offset: 0, length: frames)
+        try package.addTrack("t2", clip: "b", file: "n2", start: 0, offset: 0, length: frames)
         return package
     }
 

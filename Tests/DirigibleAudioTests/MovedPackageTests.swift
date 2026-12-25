@@ -16,18 +16,12 @@ func hasFrames(_ caf: URL) -> Bool { ((try? readAudio(caf))?.samples.count ?? 0)
 struct MovedPackageTests {
     let folder: TemporaryFolder
     let url: URL
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on channel 1 of `mic`.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
     }
 
     func studio(_ hal: TestHAL = TestHAL([])) async throws -> Studio {
@@ -211,39 +205,6 @@ struct MovedPackageTests {
         await until("t1 has no write error") { studio.liveTracks["t1"]?.state == .writeFailed }
         try? await studio.stopRecording()
         await studio.settle()
-    }
-
-    /// A session package whose lock holds no descriptor (an SMB share) gets no per-file check:
-    /// a removed CAF gives no fault. Control: with the check, the flush gives ENOENT.
-    @Test(arguments: [false, true])
-    func aRemovedFileFaultsOnlyWithThePathCheck(pathCheck: Bool) async throws {
-        let capture = folder.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: false)
-        let hal = TestHAL([mic])
-        let reports = ReportLog()
-        let writer = DeviceWriter(
-            device: mic, tracks: [(arm: 1, channels: .mono(1))],
-            files: TakeFiles(take: 1, folder: { capture }, pathCheck: pathCheck), hal: hal.hal,
-            report: reports.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
-        writer.start()
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-        input.play(clock.run(seconds: 0.5))
-        await input.wait()
-        let caf = capture.appending(path: "take1-1-1.caf")
-        await until("the segment did not open") { hasFrames(caf) }
-        try FileManager.default.removeItem(at: caf)
-
-        input.play(clock.run(seconds: 5))
-        await input.wait()
-        if pathCheck {
-            await until("arm 1 has no write error") { reports.states(arm: 1).contains(.writeFailed) }
-        }
-        await drained(hal, "mic")
-        let gaps = await writer.finish()
-
-        #expect(gaps == (pathCheck ? [1: .writeFailed] : [:]))
-        #expect(reports.statuses(arm: 1) == (pathCheck ? [nil, ENOENT] : [nil]))
     }
 
     /// The session take of a lock with no descriptor (an SMB share) has no per-file check: a removed

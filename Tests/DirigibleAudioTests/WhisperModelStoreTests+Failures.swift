@@ -212,19 +212,6 @@ extension WhisperModelStoreTests {
         #expect(try fileNames(folder.url) == [])
     }
 
-    /// Makes and mounts a 5 MB HFS+ image named `name` in `folder`, and returns its volume.
-    static func mountImage(_ name: String, in folder: URL) async throws -> URL {
-        let volume = folder.appending(path: name)
-        try await offMainActor {
-            try FullDiskTests.hdiutil(
-                "create", "-size", "5m", "-fs", "HFS+", "-volname", "Dirigible\(name)",
-                folder.appending(path: name + ".dmg").path)
-            try FullDiskTests.hdiutil(
-                "attach", folder.appending(path: name + ".dmg").path, "-nobrowse", "-mountpoint", volume.path)
-        }
-        return volume
-    }
-
     /// A write that fails with ENOSPC on a real disk image: the folder name and the errno reach the
     /// error, no file stays, and the request ends. The same download on an image with room is the
     /// near input: it reaches the checksum check. The store folder is a folder of the volume, as
@@ -232,9 +219,10 @@ extension WhisperModelStoreTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aFullDiskGivesAWriteErrorAndLeavesNoFile() async throws {
         let folder = try TemporaryFolder()
-        let full = try await Self.mountImage("full", in: folder.url)
+        let (full, room) = (folder.url.appending(path: "full"), folder.url.appending(path: "room"))
+        try await offMainActor { try FullDiskTests.mount(full, size: "5m") }
         defer { FullDiskTests.run(["detach", full.path, "-force"]) }
-        let room = try await Self.mountImage("room", in: folder.url)
+        try await offMainActor { try FullDiskTests.mount(room, size: "5m") }
         defer { FullDiskTests.run(["detach", room.path, "-force"]) }
         try await offMainActor { try FullDiskTests.fill(full, leaving: 300_000, with: full.appending(path: "filler")) }
 

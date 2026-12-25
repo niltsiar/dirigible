@@ -66,10 +66,7 @@ extension StudioPreRollTests {
         try await studio.stopRecording()
         studio.log.drain()
 
-        let finalized = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-            .filter { $0.count >= 6 && $0[4] == "take" && $0[5] == "finalized" }.map(fieldValues)
-        #expect(finalized.map { $0["seconds"] } == ["0.0"])
+        #expect(try takeFields("finalized", in: logs).map { $0["seconds"] } == ["0.0"])
     }
 
     /// No poll reads the take play, so the take stop writes its output change in the journal.
@@ -82,9 +79,6 @@ extension StudioPreRollTests {
         try await studio.stopRecording()
         studio.log.drain()
 
-        let stops = try journalLines(of: try #require(journalFiles(in: logs).first))
-            .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-            .filter { $0.count >= 6 && $0[4] == "take" && $0[5] == "pre-roll-stop" }.map(fieldValues)
-        #expect(stops.map { $0["stop"] } == ["outputChanged"])
+        #expect(try takeFields("pre-roll-stop", in: logs).map { $0["stop"] } == ["outputChanged"])
     }
 }

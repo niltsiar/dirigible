@@ -15,11 +15,7 @@ struct LeaveUnreadableTests {
     let package: TakePackage
     static let segment = SegmentName(stem: "take1-1-1")!
 
-    init() throws {
-        package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
-    }
+    init() throws { package = try .twoTracks() }
 
     func file(_ name: String) -> URL { package.capture.appending(path: name) }
 

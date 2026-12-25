@@ -31,16 +31,6 @@ struct StartLimitTests {
             latency: 0)!
     }
 
-    /// What the app lookup of Zoom finds: `processes`, the speaker output, and a mono aggregate.
-    static func found(_ processes: [AudioObjectID]) -> AppFound {
-        AppFound(
-            key: AppKey(processes: processes, output: "BuiltInSpeakerDevice"), output: "BuiltInSpeakerDevice",
-            device: InputDevice(
-                uid: zoomUID, name: zoom, nominalRate: 48_000, availableRates: [48_000...48_000],
-                channelsPerBuffer: [1], latency: 0)!,
-            playing: !processes.isEmpty)
-    }
-
     /// `t1` on `mic`, `t2` on `box`, `t3` on `deck`, and `t4` on Zoom, all mono.
     init() throws {
         folder = try TemporaryFolder()
@@ -58,7 +48,7 @@ struct StartLimitTests {
 
     func hal() -> TestHAL {
         let hal = TestHAL([mic, box, deck])
-        hal.setApp(Self.zoom, Self.found([41]), name: "zoom.us")
+        hal.setApp(Self.zoom, AppTakeTests.found(), name: "zoom.us")
         return hal
     }
 
@@ -242,7 +232,8 @@ struct StartLimitTests {
                 device: mic, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal, report: log.closure,
                 silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
         } else {
-            let found = Self.found(kind == .playingApp ? [41] : [])
+            let playing = kind == .playingApp
+            let found = AppTakeTests.found(processes: playing ? [41] : [], playing: playing)
             hal.setApp(Self.zoom, found)
             writer = DeviceWriter(
                 device: found.device, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal,

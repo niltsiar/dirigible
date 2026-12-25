@@ -9,16 +9,6 @@ struct ExportSetTests {
     static let wav24 = ExportOptions(format: .wav(.bits24), layout: .stereo, rate: .session)
     static let flac16 = ExportOptions(format: .flac(.bits16), layout: .stereo, rate: .session)
 
-    /// Two mono tracks of 3 s of seeded noise: "a" and "b".
-    static func package() throws -> MixPackage {
-        let package = try MixPackage()
-        try package.addFile("na", channels: [ExportStemsTests.noise(144_000, peak: 0.3, seed: 11)])
-        try package.addFile("nb", channels: [ExportStemsTests.noise(144_000, peak: 0.3, seed: 12)])
-        try package.addTrack("a", clip: "ca", file: "na", start: 0, offset: 0, length: 144_000)
-        try package.addTrack("b", clip: "cb", file: "nb", start: 0, offset: 0, length: 144_000)
-        return package
-    }
-
     static func item(
         _ package: MixPackage, _ name: String, range: Range<Frames>, tracks: Set<TrackID>?,
         options: ExportOptions = wav24
@@ -39,11 +29,11 @@ struct ExportSetTests {
     /// Pass value: each file equals the `exportMix` of its own item. Control: the options of item 1
     /// for each item make item 2 a 24-bit WAV.
     @Test func eachItemIsItsOwnExport() throws {
-        let package = try Self.package()
+        let package = try ExportStemsFolderTests.twoTracks(frames: 144_000)
         let items = [
-            try Self.item(package, "1.wav", range: 0..<96_000, tracks: ["a"]),
-            try Self.item(package, "2.flac", range: 0..<96_000, tracks: ["b"], options: Self.flac16),
-            try Self.item(package, "3.wav", range: 0..<96_000, tracks: ["a", "b"]),
+            try Self.item(package, "1.wav", range: 0..<96_000, tracks: ["t1"]),
+            try Self.item(package, "2.flac", range: 0..<96_000, tracks: ["t2"], options: Self.flac16),
+            try Self.item(package, "3.wav", range: 0..<96_000, tracks: ["t1", "t2"]),
         ]
         let results = try Self.run(package, items)
         #expect(results.count == 3)
@@ -61,7 +51,7 @@ struct ExportSetTests {
 
     /// A cancel at the start of item 2 of 3. Control: a stop that removes the written files.
     @Test func aStopAtItemTwoKeepsItemOneAndNamesTheRest() throws {
-        let package = try Self.package()
+        let package = try ExportStemsFolderTests.twoTracks(frames: 144_000)
         let items = try (1...3).map { try Self.item(package, "\($0).wav", range: 0..<48_000, tracks: nil) }
         var item = 0
         let error = #expect(throws: ExportItemsError.self) {
@@ -82,7 +72,7 @@ struct ExportSetTests {
 
     /// Items of 1 s and 3 s: 0.25 at the start of item 2. Control: an even share gives 0.5.
     @Test func theProgressWeighsEachItemByItsFrames() throws {
-        let package = try Self.package()
+        let package = try ExportStemsFolderTests.twoTracks(frames: 144_000)
         let items = [
             try Self.item(package, "1.wav", range: 0..<48_000, tracks: nil),
             try Self.item(package, "2.wav", range: 0..<144_000, tracks: nil),

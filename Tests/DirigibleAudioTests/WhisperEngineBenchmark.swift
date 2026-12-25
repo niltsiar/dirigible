@@ -51,6 +51,8 @@ struct WhisperEngineBenchmark {
         return audio.samples
     }
 
+    /// Runs a tool of the system and gives its stdout. It throws when the tool fails.
+    @discardableResult
     static func run(_ tool: String, _ arguments: [String]) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: tool)

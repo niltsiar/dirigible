@@ -13,9 +13,7 @@ struct PendingTakeTests {
 
     /// `t1` and `t2` are armed, each with a closed 2.0 s segment. `t3` is not armed.
     init() throws {
-        package = try TakePackage(tracks: [("t1", .mono), ("t2", .mono)])
-        try package.segment(arm: 1, samples: sine(seconds: 2, rate: 48_000))
-        try package.segment(arm: 2, samples: sine(seconds: 2, rate: 48_000, frequency: 500))
+        package = try .twoTracks()
         var session = try package.read()
         try session.addTrack("t3", name: "Music", layout: .mono)
         try session.write(to: package.url)

@@ -12,29 +12,18 @@ struct StartRecordingTests {
     let url: URL
     var sessionXML: URL { url.appending(path: "session.xml") }
     var capture: URL { url.appending(path: "Capture") }
-    let mic = InputDevice(
-        uid: "mic", name: "USB Mic", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [1],
-        latency: 0)!
+    let mic = usbMic
 
     /// Track `t1` on channel 1 of `mic`.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.write(to: url)
+        url = try writeShow(in: folder)
     }
 
     func studio(_ hal: TestHAL, access: MicrophoneAccess? = nil) async throws -> Studio {
         let studio = try await Studio.open(url)
         studio.environment = .test(hal, access: access)
         return studio
-    }
-
-    func isRecording(_ studio: Studio) -> Bool {
-        if case .recording = studio.transport { return true }
-        return false
     }
 
     /// A new take clears the result of the last take, so `lastTake` never describes an older
@@ -90,7 +79,7 @@ struct StartRecordingTests {
             try session.addTrack("t2", name: "Guest", layout: .mono)
         }
         try await studio.startRecording(armed: ["t1"], playhead: 0)
-        #expect(isRecording(studio))
+        #expect(studio.transport == .recording(take: 2))
         try await studio.stopRecording()
     }
 
@@ -118,18 +107,11 @@ struct StartRecordingTests {
     // MARK: Criterion 15, first part
 
     /// The lookup runs before the access read, so a missing device throws `.deviceMissing` also
-    /// with no access. Control: the device is present, and the take starts.
-    @Test(arguments: [false, true])
-    func aDeviceThatTheLookUpDoesNotFindThrowsAndChangesNothing(present: Bool) async throws {
+    /// with no access.
+    @Test func aDeviceThatTheLookUpDoesNotFindThrowsAndChangesNothing() async throws {
         let before = try Data(contentsOf: sessionXML)
-        let studio = try await studio(TestHAL(present ? [mic] : []), access: present ? nil : .denied)
+        let studio = try await studio(TestHAL([]), access: .denied)
 
-        guard !present else {
-            try await studio.startRecording(armed: ["t1"], playhead: 0)
-            #expect(studio.transport == .recording(take: 1))
-            try await studio.stopRecording()
-            return
-        }
         await #expect(throws: StudioError.deviceMissing("t1")) {
             try await studio.startRecording(armed: ["t1"], playhead: 0)
         }

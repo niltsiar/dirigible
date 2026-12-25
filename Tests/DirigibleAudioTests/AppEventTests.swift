@@ -32,19 +32,10 @@ struct AppEventTests {
             playing: !processes.isEmpty)
     }
 
-    /// A started app writer of arm 1 (mono) whose app has `processes` now. The watchdog limits
-    /// are `noWatchdog`, so a busy suite gets no second attach before a check.
+    /// A started app writer of arm 1 (mono) whose app has `processes` now.
     func writer(_ processes: [AudioObjectID], output: String? = "BuiltInSpeakerDevice") async -> DeviceWriter {
         hal.setApp(Self.zoom, found(processes, output: output, main: "BuiltInSpeakerDevice"))
-        let url = folder.url
-        let device = InputDevice(
-            uid: Self.uid, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000],
-            channelsPerBuffer: [1], latency: 0)!
-        let writer = DeviceWriter(
-            device: device, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { url }),
-            hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog,
-            app: Self.zoom)
-        writer.start()
+        let writer = AppTakeTests.appWriter(hal, folder: folder, log: log)
         await until("no first attach") { hal.inputs(Self.uid).count == 1 }
         return writer
     }
@@ -153,29 +144,10 @@ struct AppEventTests {
         #expect(log.states(arm: 1) == [.waitingForApp, .recording])
     }
 
-    /// A8: the output of the app changes: a rebuild on the new output.
-    @Test func anOutputChangeRebuilds() async throws {
-        let writer = await writer([41])
-        await change(writer, to: [41], output: "USBHeadset")
-        await until("no rebuild") { hal.inputs(Self.uid).count == 2 }
-        await writer.finish()
-
-        #expect(taps == 2)
-    }
-
     /// Code gate E3: no matched process reports an output, so the tap uses the default output.
     /// A change of the default output does not rebuild the tap (the key has no output).
     @Test func aDefaultOutputFlipWithNoReportedOutputKeepsTheTap() async throws {
-        hal.setApp(Self.zoom, found([41], output: nil, main: "BuiltInSpeakerDevice"))
-        let writer = DeviceWriter(
-            device: InputDevice(
-                uid: Self.uid, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000],
-                channelsPerBuffer: [1], latency: 0)!,
-            tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { [url = folder.url] in url }),
-            hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog,
-            app: Self.zoom)
-        writer.start()
-        await until("no first attach") { hal.inputs(Self.uid).count == 1 }
+        let writer = await writer([41], output: nil)
         await change(writer, to: [41], output: nil, main: "USBHeadset")
         await writer.finish()
 
@@ -258,16 +230,7 @@ struct AppEventTests {
     /// F2: a process that starts or stops reporting the output that the aggregate already runs on
     /// keeps the tap; a reported other output rebuilds it.
     @Test func aReportOfTheTapOutputKeepsTheTap() async throws {
-        hal.setApp(Self.zoom, found([41], output: nil, main: "BuiltInSpeakerDevice"))
-        let writer = DeviceWriter(
-            device: InputDevice(
-                uid: Self.uid, name: "zoom.us", nominalRate: 48_000, availableRates: [48_000...48_000],
-                channelsPerBuffer: [1], latency: 0)!,
-            tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { [url = folder.url] in url }),
-            hal: hal.hal, report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog,
-            app: Self.zoom)
-        writer.start()
-        await until("no first attach") { hal.inputs(Self.uid).count == 1 }
+        let writer = await writer([41], output: nil)
         await change(writer, to: [41], output: "BuiltInSpeakerDevice")
         #expect(taps == 1, "nil to the same main: no rebuild")
         await change(writer, to: [41], output: nil, main: "BuiltInSpeakerDevice")

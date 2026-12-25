@@ -26,13 +26,7 @@ struct RawRemovalStopTests {
     /// Track `t1` on `mic` and track `t2` on `box`, both mono.
     init() throws {
         folder = try TemporaryFolder()
-        url = folder.url.appending(path: "Show.dirigible")
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .mono)
-        try session.setRoute(Route.device(uid: "mic", channels: .mono(1)), track: "t1")
-        try session.setRoute(Route.device(uid: "box", channels: .mono(1)), track: "t2")
-        try session.write(to: url)
+        url = try writeShow(in: folder, guest: (layout: .mono, route: .device(uid: "box", channels: .mono(1))))
     }
 
     /// The steps of the sweep job that the two seams saw, and a hold of the job at `.first`.
@@ -196,31 +190,9 @@ struct RawRemovalStopTests {
     }
 
     /// A `settle()` that begins while a take start waits for a held job returns only after that
-    /// take stopped: the start takes its turn before the settle reads the transport.
+    /// take stopped: the start takes its turn before the settle reads the transport. The settle waits
+    /// on a resume from the end of the start, with no poll.
     @Test func aSettleDuringAStartThatWaitsForTheJobStopsTheTake() async throws {
-        let studio = try await Studio.open(url)
-        let steps = Steps()
-        defer { steps.first.open() }
-        try await recordAndStop(studio, steps: steps)
-        await steps.first.entered()
-        let start = Task {
-            try await studio.startTake(
-                armed: ["t1", "t2"], devices: [mic, box], playhead: 0, hostTimeNanos: takeStart)
-        }
-        await until("the take start does not begin") { studio.isStarting }
-        let settle = Task { await studio.settle() }
-        await until("the settle does not begin") { studio.settling }
-
-        steps.first.open()
-        await settle.value
-        _ = try? await start.value
-
-        #expect(studio.transport == .idle)
-        #expect(studio.session.recording == nil, "the settle stopped the take")
-    }
-
-    /// A `settle()` during a take start waits on a resume from the end of that start, with no poll.
-    @Test func aSettleDuringAStartWaitsForTheStartEnd() async throws {
         let studio = try await Studio.open(url)
         let steps = Steps()
         defer { steps.first.open() }
@@ -236,9 +208,11 @@ struct RawRemovalStopTests {
 
         steps.first.open()
         await until("the settle does not return") { !studio.settling }
+        await settle.value
         _ = try? await start.value
 
         #expect(studio.startWaiters == 0)
-        await settle.value
+        #expect(studio.transport == .idle)
+        #expect(studio.session.recording == nil, "the settle stopped the take")
     }
 }

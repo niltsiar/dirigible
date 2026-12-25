@@ -92,11 +92,8 @@ extension RawSweepTests {
         _ packages: [(name: String, source: URL)], unlocked: String? = nil, _ body: (URL) async throws -> Void
     ) async throws {
         let folder = try TemporaryFolder()
-        let (image, volume) = (folder.url.appending(path: "readonly.dmg"), folder.url.appending(path: "volume"))
-        try await offMainActor {
-            try FullDiskTests.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "RawReadOnly", image.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        let volume = folder.url.appending(path: "volume")
+        try await offMainActor { try FullDiskTests.mount(volume) }
         // The folder holds the image, and its deinit removes it.
         defer { withExtendedLifetime(folder) { _ = FullDiskTests.run(["detach", volume.path, "-force"]) } }
         try await offMainActor {
@@ -105,7 +102,8 @@ extension RawSweepTests {
             }
             if let unlocked { try? FileManager.default.removeItem(at: volume.appending(path: "\(unlocked)/.lock")) }
             try FullDiskTests.hdiutil("detach", volume.path)
-            try FullDiskTests.hdiutil("attach", image.path, "-readonly", "-nobrowse", "-mountpoint", volume.path)
+            try FullDiskTests.hdiutil(
+                "attach", volume.path + ".dmg", "-readonly", "-nobrowse", "-mountpoint", volume.path)
         }
         try await body(volume)
     }

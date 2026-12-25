@@ -12,12 +12,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     @MainActor func aTakeOnAFullDiskStaysPendingUntilARetryAfterSpaceIsFree() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "full.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleFull", image.path)
-            try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try Self.mount(volume) }
         defer { try? Self.hdiutil("detach", volume.path, "-force") }
 
         let package = volume.appending(path: "Show.dirigible")
@@ -56,12 +52,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     @MainActor func aPlacementOnAFullImageLeavesNoPartialWAV() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "place.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigiblePlace", image.path)
-            try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try Self.mount(volume) }
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = volume.appending(path: "Show.dirigible")
         try await offMainActor {
@@ -97,10 +89,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aCAFReadErrorWithNoErrnoIsTakeWide() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "gone.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleGone", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume)
         let package = volume.appending(path: "Show.dirigible")
         // The fault detaches the volume, so this detach can fail.
         defer { Self.run(["detach", volume.path, "-force"]) }
@@ -123,19 +113,15 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     @MainActor func aPackageOnAReadOnlyVolumeOpensUnlocked() async throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "readonly.dmg")
         let volume = folder.url.appending(path: "volume")
-        try await offMainActor {
-            try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleReadOnly", image.path)
-            try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
-        }
+        try await offMainActor { try Self.mount(volume) }
         defer { Self.run(["detach", volume.path, "-force"]) }
         let names = ["New.dirigible", "Opened.dirigible"]
         try await offMainActor {
             for name in names { try Session(sampleRate: 48_000).write(to: volume.appending(path: name)) }
             try Data().write(to: volume.appending(path: "Opened.dirigible/.lock"))
             try Self.hdiutil("detach", volume.path)
-            try Self.hdiutil("attach", image.path, "-readonly", "-nobrowse", "-mountpoint", volume.path)
+            try Self.hdiutil("attach", volume.path + ".dmg", "-readonly", "-nobrowse", "-mountpoint", volume.path)
         }
 
         for name in names {
@@ -149,10 +135,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aRenderOnAFullDiskLeavesNoOutput() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "full.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleRender", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume)
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = try RenderMixTests.package()
         try Self.fill(volume, leaving: 400_000, with: volume.appending(path: "filler"))
@@ -167,15 +151,12 @@ struct FullDiskTests {
     }
 
     /// exFAT gives ENOTSUP for `renamex_np(RENAME_EXCL)` (probe X1), so the render claims the
-    /// path and renames over the claim. A second render to that path changes nothing. An exFAT
-    /// volume name has 11 characters or fewer.
+    /// path and renames over the claim. A second render to that path changes nothing.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aRenderToExFATClaimsAndRenames() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "exfat.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "ExFAT", "-volname", "DirExFAT", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume, fileSystem: "ExFAT")
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = try RenderMixTests.package()
         let out = volume.appending(path: "mix.caf")
@@ -201,10 +182,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func exportLandsOnExFAT() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "exfat.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "ExFAT", "-volname", "DirExport", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume, fileSystem: "ExFAT")
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = try ExportTests.package([ExportTests.tone(frames: 96_000)])
         let out = volume.appending(path: "mix.wav")
@@ -228,10 +207,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aTranscriptSessionSavesOnExFAT() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "exfat.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "ExFAT", "-volname", "DirWords", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume, fileSystem: "ExFAT")
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = volume.appending(path: "E.dirigible")
         var session = Session(sampleRate: 48_000)
@@ -259,10 +236,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aFullDiskGivesDiskFullAndKeepsTheTarget() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "full.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleExport", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume)
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = try ExportTests.package([ExportTests.tone(frames: 480_000)])
         let out = volume.appending(path: "mix.wav")
@@ -284,10 +259,8 @@ struct FullDiskTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aFullDiskGivesDiskFullForAnMP3() throws {
         let folder = try TemporaryFolder()
-        let image = folder.url.appending(path: "full.dmg")
         let volume = folder.url.appending(path: "volume")
-        try Self.hdiutil("create", "-size", "20m", "-fs", "HFS+", "-volname", "DirigibleMP3", image.path)
-        try Self.hdiutil("attach", image.path, "-nobrowse", "-mountpoint", volume.path)
+        try Self.mount(volume)
         defer { Self.run(["detach", volume.path, "-force"]) }
         let package = try ExportTests.package([ExportTests.noise(frames: 2_880_000, seed: 9)])
         let out = volume.appending(path: "mix.mp3")
@@ -324,6 +297,14 @@ struct FullDiskTests {
             left -= chunk.count
         }
         try handle.synchronize()
+    }
+
+    /// Makes the disk image `<volume>.dmg` and mounts it at `volume`. The caller detaches it. An
+    /// exFAT volume name has 11 characters or fewer.
+    static func mount(_ volume: URL, size: String = "20m", fileSystem: String = "HFS+") throws {
+        let image = volume.path + ".dmg"
+        try hdiutil("create", "-size", size, "-fs", fileSystem, "-volname", "Dirigible", image)
+        try hdiutil("attach", image, "-nobrowse", "-mountpoint", volume.path)
     }
 
     static func hdiutil(_ arguments: String...) throws {

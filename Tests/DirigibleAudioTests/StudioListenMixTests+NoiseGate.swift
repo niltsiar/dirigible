@@ -14,10 +14,7 @@ extension StudioListenMixTests {
         let feed = ToneFeed(rate: 48_000)
         for bypassed in [false, true] {
             let gate = try MixReaderNoiseGateTests.gate(bypassed: bypassed)
-            try editMatch(monitor.studio) { session throws(SessionError) in
-                guard let index = session.tracks.firstIndex(where: { $0.id == "t1" }) else { return }
-                session.tracks[index].noiseGate = gate
-            }
+            try editMatch(monitor.studio) { session throws(SessionError) in try session.setNoiseGate(["t1": gate]) }
             await until("C8 f: a noise gate bypassed \(bypassed) reaches the monitor") {
                 _ = feed.play(monitor.input)
                 return (monitor.studio.gateReductions["t1"] == nil) == bypassed

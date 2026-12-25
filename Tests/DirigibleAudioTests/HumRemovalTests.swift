@@ -39,63 +39,42 @@ struct HumRemovalTests {
         return cuts
     }
 
-    /// C17 at 50 Hz: each band goes down 30 dB or more, 0.2 Hz off a band 20 dB or more, 75 Hz
-    /// stays within 1.0 dB, and 1 kHz within 0.5 dB. The render at `humOctaves`: 68 to 111 dB,
-    /// 24.8, 0.12, and 0.0002 dB. The band cuts are a record value of the narrow harmonic bands.
+    /// C17 at f = 50 and 60 Hz: the bands f to 4f go down 30 dB or more, 0.2 Hz off f 20 dB or more,
+    /// 1.5f stays within 1.0 dB, and 1 kHz within 0.5 dB. The render at `humOctaves`: 68 to 111 dB,
+    /// 24.8, 0.12, and 0.0002 dB at 50 Hz, and 80 to 123 dB, 26.4, 0.12, and 0.0004 dB at 60 Hz.
     @Test(arguments: [(1, 48_000), (2, 48_000), (1, 44_100), (2, 44_100)])
-    func humRemoval50(channels: Int, rate: Int) throws {
-        let cuts = try Self.cuts(
-            [50, 100, 150, 200, 49.8, 50.2, 75, 1_000, 180], hum: .hz50, channels: channels, rate: rate)
+    func humRemoval(channels: Int, rate: Int) throws {
+        for hum in [Hum.hz50, .hz60] {
+            let f = Double(hum.rawValue)
+            let (bands, near, between) = ([f, 2 * f, 3 * f, 4 * f], [f - 0.2, f + 0.2], 1.5 * f)
+            let cuts = try Self.cuts(bands + near + [between, 1_000], hum: hum, channels: channels, rate: rate)
 
-        let label = "channels \(channels) at \(rate) Hz: \(cuts.sorted { $0.key < $1.key })"
-        for band in [50.0, 100, 150, 200] { #expect(cuts[band, default: 0] >= 30, "band \(band); \(label)") }
-        for near in [49.8, 50.2] { #expect(cuts[near, default: 0] >= 20, "\(near) Hz; \(label)") }
-        #expect(abs(cuts[75, default: 99]) <= 1.0, "75 Hz; \(label)")
-        #expect(abs(cuts[1_000, default: 99]) <= 0.5, "1 kHz; \(label)")
-        print("C17 record: hum 50 band cuts \([50.0, 100, 150, 200].map { cuts[$0, default: .nan] }) dB, \(label)")
-    }
-
-    /// C17 at 60 Hz: the bands 60 to 240 Hz 30 dB or more, 59.8 and 60.2 Hz 20 dB or more, 90 Hz
-    /// within 1.0 dB, and 1 kHz within 0.5 dB. The render at `humOctaves`: 80 to 123 dB, 26.4,
-    /// 0.12, and 0.0004 dB. The band cuts are a record value of the narrow harmonic bands.
-    @Test(arguments: [(1, 48_000), (2, 48_000), (1, 44_100), (2, 44_100)])
-    func humRemoval60(channels: Int, rate: Int) throws {
-        let cuts = try Self.cuts(
-            [60, 120, 180, 240, 59.8, 60.2, 90, 1_000, 210], hum: .hz60, channels: channels, rate: rate)
-
-        let label = "channels \(channels) at \(rate) Hz: \(cuts.sorted { $0.key < $1.key })"
-        for band in [60.0, 120, 180, 240] { #expect(cuts[band, default: 0] >= 30, "band \(band); \(label)") }
-        for near in [59.8, 60.2] { #expect(cuts[near, default: 0] >= 20, "\(near) Hz; \(label)") }
-        #expect(abs(cuts[90, default: 99]) <= 1.0, "90 Hz; \(label)")
-        #expect(abs(cuts[1_000, default: 99]) <= 0.5, "1 kHz; \(label)")
-        print("C17 record: hum 60 band cuts \([60.0, 120, 180, 240].map { cuts[$0, default: .nan] }) dB, \(label)")
+            let label = "hum \(f), channels \(channels) at \(rate) Hz: \(cuts.sorted { $0.key < $1.key })"
+            for band in bands { #expect(cuts[band, default: 0] >= 30, "band \(band); \(label)") }
+            for near in near { #expect(cuts[near, default: 0] >= 20, "\(near) Hz; \(label)") }
+            #expect(abs(cuts[between, default: 99]) <= 1.0, "\(between) Hz; \(label)")
+            #expect(abs(cuts[1_000, default: 99]) <= 0.5, "1 kHz; \(label)")
+        }
     }
 
     /// C17 and M1b: a voice harmonic between the hum bands stays within 0.5 dB, so hum alone keeps
     /// the voice. Probe probe-m1b-band: 0.015 octaves at 2f to 4f cut 180 Hz (hum 50) and 210 Hz
     /// (hum 60) by 0.02 dB; 0.2 octaves at each band cut them by 2.20 and 1.90 dB.
-    @Test(arguments: [(1, 48_000), (2, 48_000), (1, 44_100), (2, 44_100)])
-    func aSineBetweenTheBandsStays(channels: Int, rate: Int) throws {
-        let at50 = try Self.cuts([180], hum: .hz50, channels: channels, rate: rate)
-        let at60 = try Self.cuts([210], hum: .hz60, channels: channels, rate: rate)
-
-        let label = "channels \(channels) at \(rate) Hz"
-        #expect(abs(at50[180, default: 99]) <= 0.5, "180 Hz with hum 50: \(at50); \(label)")
-        #expect(abs(at60[210, default: 99]) <= 0.5, "210 Hz with hum 60: \(at60); \(label)")
-    }
-
+    ///
     /// C17: the 3f band keeps its 0.015 octave width in the render. `kAUNBandEQParam_Bandwidth`
     /// documents 0.05 to 5.0 octaves, and a unit that clamps to 0.05 can keep 0.015 in its store.
     /// 152 Hz (hum 50) and 182.4 Hz (hum 60) are 0.019 octaves above 3f. Probe probe-l2-guard:
     /// 0.015 octaves cut them by 0.64 dB, 0.05 octaves by 4.37 dB (also the render at 0.05).
     @Test(arguments: [(1, 48_000), (2, 48_000), (1, 44_100), (2, 44_100)])
-    func aSineNearAHarmonicBandStays(channels: Int, rate: Int) throws {
-        let at50 = try Self.cuts([152], hum: .hz50, channels: channels, rate: rate)
-        let at60 = try Self.cuts([182.4], hum: .hz60, channels: channels, rate: rate)
+    func aSineOffTheBandsStays(channels: Int, rate: Int) throws {
+        for (hertz50, hertz60, limit) in [(180.0, 210.0, 0.5), (152.0, 182.4, 1.5)] {
+            let at50 = try Self.cuts([hertz50], hum: .hz50, channels: channels, rate: rate)
+            let at60 = try Self.cuts([hertz60], hum: .hz60, channels: channels, rate: rate)
 
-        let label = "channels \(channels) at \(rate) Hz"
-        #expect(abs(at50[152, default: 99]) <= 1.5, "152 Hz with hum 50: \(at50); \(label)")
-        #expect(abs(at60[182.4, default: 99]) <= 1.5, "182.4 Hz with hum 60: \(at60); \(label)")
+            let label = "channels \(channels) at \(rate) Hz"
+            #expect(abs(at50[hertz50, default: 99]) <= limit, "\(hertz50) Hz with hum 50: \(at50); \(label)")
+            #expect(abs(at60[hertz60, default: 99]) <= limit, "\(hertz60) Hz with hum 60: \(at60); \(label)")
+        }
     }
 
     /// C17: each hum band holds its type, frequency, width, and bypass in the unit after setup,
@@ -214,7 +193,6 @@ struct HumRemovalTests {
         try #require(step.count == noiseOut.count)
         let difference = maxError(noiseOut, step)
         #expect(difference <= 1e-5, "hum, then noise: \(difference); \(label)")
-        print("C17b record: joint against hum then noise max \(difference), \(label)")
         if channels == 2 {
             let latency = try EffectChain(
                 both, scale: 1, rate: Double(rate), channels: 2, component: .soundIsolation, repair: .none

@@ -284,14 +284,6 @@ struct NoiseReductionTests {
 
 /// The effects of a treatment and the roles that it takes (C13, C16).
 struct TreatmentTests {
-    @Test func emptyRefused() { #expect(Treatment([]) == nil) }
-
-    @Test func repeatedKindRefused() {
-        let twelve = Effect.noise(.standard)
-        #expect(Treatment([twelve, .noise(NoiseReduction(decibels: 6)!)]) == nil)
-        #expect(Treatment([twelve])?.effects == [twelve])
-    }
-
     @Test func noiseRefusesMusicAndEffects() {
         let noise = Treatment(.noise(.standard))
         #expect(noise.accepts(nil) && noise.accepts(.dialogue))

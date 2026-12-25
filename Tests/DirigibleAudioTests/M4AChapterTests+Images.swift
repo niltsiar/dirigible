@@ -212,16 +212,6 @@ extension M4AChapterTests {
         try MP3ExportTests.expectNoOutput(package)
     }
 
-    /// Run 2026-10-11-chapters-in-file slice 4, C5b: the image of the marker in the session goes
-    /// into the image track.
-    @Test func aChapterImageFromTheMarkerIsInTheImageTrack() async throws {
-        let image = try artwork(300)
-        try await export([Marker(id: "one", name: "One", position: 0, kind: .chapter, image: image)])
-        let groups = try await Self.groups(url)
-        let same = groups.first?.artwork == (try bytes(image))
-        #expect(groups.count == 1 && same, "the group artwork is not the marker image")
-    }
-
     /// C5c. The URL of a chapter reads back as the HREF attribute of its title item.
     @Test func aChapterURLReadsBackAsHREF() async throws {
         try await export([

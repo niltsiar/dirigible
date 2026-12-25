@@ -92,8 +92,9 @@ struct Unzipped {
     let entries: [String]
 
     init(_ zip: URL, into folder: URL) throws {
-        try run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
-        entries = try run("/usr/bin/zipinfo", ["-1", zip.path]).split(separator: "\n").map(String.init)
+        try WhisperEngineBenchmark.run("/usr/bin/ditto", ["-x", "-k", zip.path, folder.path])
+        let list = try WhisperEngineBenchmark.run("/usr/bin/zipinfo", ["-1", zip.path])
+        entries = list.split(separator: "\n").map(String.init)
         root = folder.appending(path: "Dirigible Report")
     }
 
@@ -129,19 +130,4 @@ struct Unzipped {
             return !isWord(before) && !isWord(after)
         }
     }
-}
-
-/// Runs a tool of the system and gives its stdout. It throws when the tool fails.
-@discardableResult
-private func run(_ tool: String, _ arguments: [String]) throws -> String {
-    let process = Process()
-    process.executableURL = URL(filePath: tool)
-    process.arguments = arguments
-    let output = Pipe()
-    process.standardOutput = output
-    try process.run()
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    guard process.terminationStatus == 0 else { throw CocoaError(.fileReadUnknown) }
-    return String(decoding: data, as: UTF8.self)
 }

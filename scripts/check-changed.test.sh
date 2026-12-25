@@ -14,7 +14,8 @@
 # adds test-slow-push only for risk, a slow test, a Makefile change, or no passed slow run today,
 # and PUSH_RUN=<names> for a changed PUSH_SKIP file. Check that test-slow-push has no test of a
 # PUSH_SKIP file outside PUSH_RUN, that a passing make test-slow or test-slow-push writes the
-# date, and that check-slow-gates fails on a PUSH_SKIP name with no file or with no Benchmark.
+# date, and that check-slow-gates fails on a PUSH_SKIP name with no file or with no Benchmark. Check that a
+# source with a prefix of PUSH_TRIGGER runs its benches, and that check-slow-gates fails on a bad trigger.
 # Check that the recipe waits for a load under the core count before Swift tests, stops the wait
 # at CHECK_LOAD_WAIT, and reads no load for docs targets. Check the delta after a pass stamp, and
 # the partial stamp: its selection, the RERUN word and its drops, the risk refusal, the
@@ -201,6 +202,19 @@ echo "$today" > "$e/.git/dirigible-slow-date"
 expect 'a PUSH_SKIP bench before the push' "$(out tests 'check test-slow-push PUSH_RUN=LoudnessBenchmark' no)" --push <<<'Tests/DirigibleAudioTests/LoudnessBenchmark.swift'
 expect 'two PUSH_SKIP benches before the push' "$(out tests 'check test-slow-push PUSH_RUN=EditBenchmark,LoudnessBenchmark' no)" --push \
   <<<$'Tests/DirigibleAudioTests/LoudnessBenchmark.swift\nTests/DirigibleCoreTests/EditBenchmark.swift'
+# TRIGGERS: a source with a prefix of PUSH_TRIGGER runs the benches of that prefix: with PUSH_RUN when the
+# push runs the other slow tests (risk), else alone with PUSH_ONLY.
+mix=MixReaderMatchBenchmark,MixReaderMatchBenchmark+NoiseGate mouse=MouseEventDragModeBenchmark,MouseEventMarqueeBenchmark
+index=SessionIndexBenchmark,SessionIndexEditBenchmark,SessionIndexEditBenchmark+Edits
+expect 'a source of the mix bench' "$(out sources-risk "check test-slow-push PUSH_RUN=$mix" yes)" --push <<<'Sources/DirigibleAudio/DSP/MatchFilter.swift'
+expect 'a source of the mouse benches' "$(out sources "check test-slow-push PUSH_ONLY=$mouse" no)" --push <<<'Sources/DirigibleApp/Timeline/ClipLabel.swift'
+expect 'a source of the index benches' "$(out sources "check test-slow-push PUSH_ONLY=$index" no)" --push <<<'Sources/DirigibleApp/SessionWindow+IndexEdit.swift'
+expect 'sources of the mix bench and the mouse benches' "$(out 'sources sources-risk' "check test-slow-push PUSH_RUN=$mix,$mouse" yes)" --push \
+  <<<$'Sources/DirigibleAudio/Render/ClipRenderPlan.swift\nSources/DirigibleTimeline/Ruler.swift'
+expect 'an audio source with no bench' "$(out sources-risk 'check test-slow-push' yes)" --push <<<'Sources/DirigibleAudio/Capture/Tap.swift'
+expect 'an app source with no bench' "$(out sources check no)" --push <<<'Sources/DirigibleApp/SessionWindow+Menu.swift'
+expect 'a source of a bench in a local run' "$(out sources test no)" <<<'Sources/DirigibleApp/Timeline/ClipLabel.swift'
+# END TRIGGERS
 expect 'the Makefile and a PUSH_SKIP bench before the push' "$(out 'tests bundle' 'check test-slow-push test-dmg PUSH_RUN=LoudnessBenchmark' no)" --push \
   <<<$'Makefile\nTests/DirigibleAudioTests/LoudnessBenchmark.swift'
 # Outside a git repo there is no date, so the push runs the slow tests.
@@ -1415,10 +1429,10 @@ tree_case 'bench: a test-hooks.sh whose parent is in this tree' none "" bench
 for target in test-slow test-slow-push; do
   make_repo
   printf '#!/bin/bash\nexit 1\n' > "$tmp/bin/swift"
-  PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" $target PUSH_SKIP= > /dev/null 2>&1 && fail "make $target with a red swift exits 0"
+  PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" $target PUSH_TRIGGER= PUSH_SKIP= > /dev/null 2>&1 && fail "make $target with a red swift exits 0"
   [[ ! -e "$tmp/r/.git/dirigible-slow-date" ]] || fail "a red make $target wrote the date"
   printf '#!/bin/bash\necho "Test run with 0 tests passed after 0.1 seconds." >&2\nexit 0\n' > "$tmp/bin/swift"
-  PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" $target PUSH_SKIP= > /dev/null 2>&1 || fail "make $target with a green swift exits nonzero"
+  PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" $target PUSH_TRIGGER= PUSH_SKIP= > /dev/null 2>&1 || fail "make $target with a green swift exits nonzero"
   [[ "$(cat "$tmp/r/.git/dirigible-slow-date" 2>/dev/null)" == "$today" ]] || fail "a passing make $target did not write the date"
 done
 
@@ -1430,16 +1444,16 @@ printf '%s\nfunc aSkippedBench() {}\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTes
 printf '%s\nfunc aKeptSlowTest() {}\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTests/KeptTests.swift"
 printf '#!/bin/bash\necho "swift $*" >> "%s"\necho "Test run with 1 test passed after 0.1 seconds."\n' "$tmp/swift.log" > "$tmp/bin/swift"
 : > "$tmp/swift.log"
-PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push exits nonzero'
+PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *"--filter aKeptSlowTest" ]] || fail "make test-slow-push: swift calls [$(cat "$tmp/swift.log")]"
 # PUSH_RUN names a PUSH_SKIP file whose slow tests run in test-slow-push.
 : > "$tmp/swift.log"
-PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP=LoudnessBenchmark PUSH_RUN=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push with PUSH_RUN exits nonzero'
+PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark PUSH_RUN=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push with PUSH_RUN exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aKeptSlowTest* ]] || fail "make test-slow-push with PUSH_RUN: swift calls [$(cat "$tmp/swift.log")]"
 # PUSH_RUN with two names, joined with a comma as check-changed.sh prints it, brings back both files.
 printf '%s\nfunc aSecondBench() {}\n' "$gate" > "$tmp/r/Tests/DirigibleAudioTests/EditBenchmark.swift"
 : > "$tmp/swift.log"
-PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP='LoudnessBenchmark EditBenchmark' PUSH_RUN=EditBenchmark,LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push with two PUSH_RUN names exits nonzero'
+PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark EditBenchmark' PUSH_RUN=EditBenchmark,LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow-push with two PUSH_RUN names exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aSecondBench* ]] || fail "make test-slow-push with two PUSH_RUN names: swift calls [$(cat "$tmp/swift.log")]"
 # PUSH_ONLY names the only files whose slow tests run, also a file of PUSH_SKIP. That run writes no
 # date, because the other slow tests did not run.
@@ -1448,7 +1462,7 @@ only_make() {
   : > "$tmp/swift.log"
   rm -f "$tmp/r/.git/dirigible-slow-date"
   only_code=0
-  only_out="$(PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_SKIP=LoudnessBenchmark PUSH_ONLY="$1" 2>&1)" || only_code=$?
+  only_out="$(PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow-push PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark PUSH_ONLY="$1" 2>&1)" || only_code=$?
 }
 only_make KeptTests+Split,LoudnessBenchmark
 [[ $only_code == 0 && "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aSplitSlowTest* && "$(cat "$tmp/swift.log")" != *aKeptSlowTest* ]] ||
@@ -1459,7 +1473,7 @@ only_make NoSuchTests
   fail "make test-slow-push with a PUSH_ONLY of no slow test ($only_code): [$only_out] [$(cat "$tmp/swift.log")]"
 rm "$tmp/r/Tests/DirigibleAudioTests/KeptTests+Split.swift"
 : > "$tmp/swift.log"
-PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow exits nonzero'
+PATH="$tmp/bin:$PATH" make -s -C "$tmp/r" test-slow PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'make test-slow exits nonzero'
 [[ "$(cat "$tmp/swift.log")" == *aSkippedBench* && "$(cat "$tmp/swift.log")" == *aKeptSlowTest* ]] || fail "make test-slow: swift calls [$(cat "$tmp/swift.log")]"
 # A repo with no file that calls peakFootprint() makes one swift call, with no empty --skip.
 [[ "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 1 && "$(cat "$tmp/swift.log")" == *"--skip AppBundleTests --filter "* ]] ||
@@ -1487,7 +1501,7 @@ footprint_make() {
   fp_log="$(cat "$tmp/swift.log")"
 }
 for target in test-slow-push test-slow; do
-  footprint_make $target 0 0 PUSH_SKIP=LoudnessBenchmark
+  footprint_make $target 0 0 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark
   first="$(sed -n 1p "$tmp/swift.log")"
   second="$(sed -n 2p "$tmp/swift.log")"
   [[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 ]] || fail "make $target with a footprint file: not two green calls ($fp_code) [$fp_log]"
@@ -1495,34 +1509,41 @@ for target in test-slow-push test-slow; do
     fail "make $target: the first call has not the skip of the footprint tests and the other tests [$first]"
   [[ "$second" == *"--filter aFootprintBench" && "$second" != *aKeptSlowTest* && "$second" != *"--skip aFootprintBench"* ]] ||
     fail "make $target: the second call is not the footprint tests alone [$second]"
-  footprint_make $target 1 0 PUSH_SKIP=LoudnessBenchmark
+  footprint_make $target 1 0 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark
   [[ $fp_code != 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
     fail "make $target with a red first call: the second call did not run, or make exited 0, or it wrote the date ($fp_code) [$fp_log]"
-  footprint_make $target 0 1 PUSH_SKIP=LoudnessBenchmark
+  footprint_make $target 0 1 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark
   [[ $fp_code != 0 && "$fp_out" == *"Error 1"* && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
     fail "make $target with a red second call: make exited 0, or it wrote the date, or no Error 1 ($fp_code) [$fp_out]"
-  footprint_make $target 0 75 PUSH_SKIP=LoudnessBenchmark
+  footprint_make $target 0 75 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark
   [[ "$fp_out" == *"Error 75"* && ! -e "$tmp/r/.git/dirigible-slow-date" ]] ||
     fail "make $target with a second call that exits 75: no Error 75 [$fp_out]"
-  footprint_make $target 1 75 PUSH_SKIP=LoudnessBenchmark
+  footprint_make $target 1 75 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark
   [[ "$fp_out" == *"Error 75"* && "$fp_out" != *"Error 1"* ]] ||
     fail "make $target with a first call that exits 1 and a second that exits 75: no Error 75 alone [$fp_out]"
 done
 # Near input: a PUSH_SKIP footprint file leaves the push with one call and no name of its tests.
-footprint_make test-slow-push 0 0 PUSH_SKIP=FootprintBenchmark
+footprint_make test-slow-push 0 0 PUSH_TRIGGER= PUSH_SKIP=FootprintBenchmark
 [[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 1 && "$fp_log" != *aFootprintBench* && "$fp_log" == *"--skip AppBundleTests --filter "* ]] ||
   fail "make test-slow-push with PUSH_SKIP=FootprintBenchmark: not one call with no footprint test ($fp_code) [$fp_log]"
 # PUSH_ONLY keeps the process of its own for a footprint file.
-footprint_make test-slow-push 0 0 PUSH_SKIP=LoudnessBenchmark PUSH_ONLY=FootprintBenchmark,KeptTests
+footprint_make test-slow-push 0 0 PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark PUSH_ONLY=FootprintBenchmark,KeptTests
 [[ $fp_code == 0 && "$(wc -l < "$tmp/swift.log" | tr -d ' ')" == 2 && "$(sed -n 2p "$tmp/swift.log")" == *"--filter aFootprintBench" && "$fp_log" != *aSecondBench* ]] ||
   fail "make test-slow-push with a footprint file in PUSH_ONLY: not two calls ($fp_code) [$fp_log]"
 rm "$tmp/r/Tests/DirigibleAudioTests/FootprintBenchmark.swift"
 # check-slow-gates fails on a PUSH_SKIP name with no file under Tests/, with the reason.
-got="$(make -s -C "$tmp/r" check-slow-gates PUSH_SKIP='LoudnessBenchmark NoSuchBench' 2>&1)" && fail 'a PUSH_SKIP name with no file: exit 0'
+got="$(make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark NoSuchBench' 2>&1)" && fail 'a PUSH_SKIP name with no file: exit 0'
 [[ "$got" == *"PUSH_SKIP names NoSuchBench, which has no file under Tests/"* ]] || fail "a PUSH_SKIP name with no file: no reason: $got"
-make -s -C "$tmp/r" check-slow-gates PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'check-slow-gates with a PUSH_SKIP file: exit nonzero'
+make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'check-slow-gates with a PUSH_SKIP file: exit nonzero'
 # check-slow-gates fails on a PUSH_SKIP name that is not a bench file, also when the file exists.
-got="$(make -s -C "$tmp/r" check-slow-gates PUSH_SKIP='LoudnessBenchmark KeptTests' 2>&1)" && fail 'a PUSH_SKIP name with no Benchmark: exit 0'
+# check-slow-gates fails on a PUSH_TRIGGER word whose bench is not in PUSH_SKIP, or whose prefix no file has.
+trigger_gate() { make -s -C "$tmp/r" check-slow-gates PUSH_SKIP=LoudnessBenchmark PUSH_TRIGGER="$1" 2>&1; }
+got="$(trigger_gate LoudnessBenchmark:Sources/DirigibleCore/,Sources/DirigibleCore/SessionW)" || fail "a good PUSH_TRIGGER: exit nonzero: $got"
+got="$(trigger_gate LoudnessBenchmark,EditBenchmark:Sources/DirigibleCore/)" && fail 'a trigger with a bench outside PUSH_SKIP: exit 0'
+[[ "$got" == *'PUSH_TRIGGER names EditBenchmark, which is not in PUSH_SKIP'* ]] || fail "a trigger with a bench outside PUSH_SKIP: no reason: $got"
+got="$(trigger_gate LoudnessBenchmark:Sources/DirigibleCore/,Sources/Gone/)" && fail 'a trigger with a prefix of no file: exit 0'
+[[ "$got" == *'PUSH_TRIGGER names Sources/Gone/, which starts no path'* ]] || fail "a trigger with a prefix of no file: no reason: $got"
+got="$(make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark KeptTests' 2>&1)" && fail 'a PUSH_SKIP name with no Benchmark: exit 0'
 [[ "$got" == *"PUSH_SKIP names KeptTests, which is not a Benchmark file"* ]] || fail "a PUSH_SKIP name with no Benchmark: no reason: $got"
 
 # The HOOK_TESTS word through make check-changed, the real check-changed.sh, and the real test-hooks.sh: two

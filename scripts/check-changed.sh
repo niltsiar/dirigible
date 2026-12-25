@@ -783,25 +783,34 @@ if short_check; then short=yes wanted="${wanted/ check / check-fast }"; else sui
 # Makefile), or a Makefile change (it owns the recipe). A push with Swift tests (check) also runs
 # it when no slow run passed today on this clone: the recipe writes the date file. A changed file
 # of PUSH_SKIP (the Makefile line) adds test-slow-push and the word PUSH_RUN=<names> (sorted, joined
-# with commas) after the targets: the recipe then also runs the slow tests of those files.
-run=""
+# with commas) after the targets: the recipe then also runs the slow tests of those files. A changed
+# path with a prefix of PUSH_TRIGGER (the Makefile line) adds its benches the same way. With no other
+# reason for the slow tests, they run alone (PUSH_ONLY).
+run="" only="$slow_files"
 if [[ $short == yes ]]; then
     [[ -z $slow_files ]] || wanted+="test-slow-push "
 elif [[ $push == 1 ]]; then
-    slow=no
+    slow=no benches=""
     skip="$(sed -n 's/^PUSH_SKIP = //p' "$(dirname "$0")/../Makefile")"
+    triggers="$(sed -n 's/^PUSH_TRIGGER = //p' "$(dirname "$0")/../Makefile")"
     [[ "$found" == *" sources-risk "* ]] && slow=yes
     grep -qx Makefile <<<"$kept" && slow=yes
     root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
     while IFS= read -r p; do
         [[ $p == Tests/* ]] && grep -qF 'environment["DIRIGIBLE_SLOW_TESTS"]' "$root/$p" 2>/dev/null && slow=yes
         for n in $skip; do [[ $p == Tests/*/"$n.swift" ]] && slow=yes run+="$n"$'\n'; done
+        for t in $triggers; do
+            for n in $(tr ',' ' ' <<<"${t#*:}"); do
+                [[ $p != "$n"* ]] || benches+="$(tr ',' '\n' <<<"${t%%:*}")"$'\n'
+            done
+        done
     done <<<"$kept"
     if [[ "$wanted" == *" check "* ]]; then
         date_file="$(git rev-parse --git-common-dir 2>/dev/null)/dirigible-slow-date" || date_file=/dev/null
         [[ "$(cat "$date_file" 2>/dev/null)" == "$(date +%F)" ]] || slow=yes
     fi
-    [[ $slow == yes ]] && wanted+="test-slow-push "
+    if [[ $slow == yes ]]; then run+="$benches"; else only="$benches"; fi
+    [[ $slow == no && -z $benches ]] || wanted+="test-slow-push "
 fi
 
 # check runs check-docs, check-fast, and test; check-fast runs check-docs. Drop what another target runs.
@@ -814,7 +823,7 @@ for t in check-docs check-fast test check test-slow-push test-dmg test-app; do
 done
 
 [[ -n "$run" ]] && targets+=" PUSH_RUN=$(sort -u <<<"${run%$'\n'}" | paste -sd, -)"
-[[ -z $slow_files ]] || targets+=" PUSH_ONLY=$(sed -e '/^$/d' -e 's|.*/||' -e 's|\.swift$||' <<<"$slow_files" | sort -u | paste -sd, -)"
+[[ -z $only ]] || targets+=" PUSH_ONLY=$(sed -e '/^$/d' -e 's|.*/||' -e 's|\.swift$||' <<<"$only" | sort -u | paste -sd, -)"
 
 # The word RERUN=<P>:fast:<names>+slow:<names> gives run-checks.sh the failed tests of P. The fast
 # part drops beside check or test, which run each fast test. test-slow-push skips a PUSH_SKIP file

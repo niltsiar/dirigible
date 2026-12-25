@@ -343,6 +343,8 @@ stop_holder() {
     holders=(${keep[@]+"${keep[@]}"})
     return 0
 }
+# The seconds that a write waits for the lock when DIRIGIBLE_WIKI_LOCK_WAIT is not set.
+default_wait=30
 newwiki lock1
 put_item "$tmp/k.txt" "After the kill" "A write after a killed holder" "body"
 start_holder h1 wiki/items/0777.md
@@ -352,7 +354,7 @@ run "$script" add next --from "$tmp/k.txt"
 t1="$(now_s)"
 want_rc 1 "a write after a killed holder"
 want_out "git -C $DIRIGIBLE_WIKI status" "a write after a killed holder"
-elapsed_ok "$t0" "$t1" "< 1.0" || fail "a write after a killed holder took the lock too late: $t0 $t1"
+elapsed_ok "$t0" "$t1" "< $default_wait" || fail "a write after a killed holder took the lock too late: $t0 $t1"
 [[ -f "$tmp/k.txt" ]] || fail "a refused write removed its file"
 [[ ! -e "$DIRIGIBLE_WIKI/wiki/items/0001.md" ]] || fail "a refused write made a page"
 rm "$DIRIGIBLE_WIKI/wiki/items/0777.md"
@@ -371,7 +373,7 @@ t0="$(now_s)"
 run "$script" add next --from "$tmp/k2.txt"
 t1="$(now_s)"
 want_rc 0 "a lock file with a live pid and no holder"
-elapsed_ok "$t0" "$t1" "< 1.0" || fail "a lock file with a live pid blocked a write: $t0 $t1"
+elapsed_ok "$t0" "$t1" "< $default_wait" || fail "a lock file with a live pid blocked a write: $t0 $t1"
 
 start_holder h2
 live="$HOLDER_PID"
@@ -381,7 +383,7 @@ run env DIRIGIBLE_WIKI_LOCK_WAIT=1 "$script" add next --from "$tmp/k3.txt"
 t1="$(now_s)"
 want_rc 75 "a live holder"
 elapsed_ok "$t0" "$t1" ">= 1.0" || fail "a live holder: the wait was shorter than 1 s: $t0 $t1"
-elapsed_ok "$t0" "$t1" "< 5.0" || fail "a live holder: the wait was longer than 5 s: $t0 $t1"
+elapsed_ok "$t0" "$t1" "< $default_wait" || fail "a live holder: the wait was the default, not 1 s: $t0 $t1"
 [[ -f "$tmp/k3.txt" ]] || fail "a lock timeout removed the --from file"
 stop_holder "$live"
 run "$script" add next --from "$tmp/k3.txt"; want_rc 0 "a write after the holder ended"

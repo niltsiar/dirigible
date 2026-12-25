@@ -76,7 +76,7 @@
 # cost.sh counts those minutes.
 # A hold limit stops a command that runs too long: after WITH_LOCK_MAX_HOLD seconds the process
 # group of the command gets TERM, then KILL after WITH_LOCK_HOLD_GRACE seconds (default 10), the lock
-# goes, the hold line gets the fifth column limit, and the call exits 124. The default is 1800 s. A
+# goes when no process of that group is left, the hold line gets the fifth column limit, and the call exits 124. The default is 1800 s. A
 # call that has no wait limit (above) gets 2 times hold_base of scripts/lock-words.sh (the push-check
 # baseline), at least 3600 s. 0 turns the limit off. The column limit marks a cut call: the hold
 # limit, the shard limit, or a stop by INT, TERM, or HUP (below). A step limit of
@@ -945,6 +945,7 @@ wait "$child"
 status=$?
 if [[ -e "$lock/limit" ]]; then
     echo "with-lock: the command ran past WITH_LOCK_MAX_HOLD ($maxhold s); its process group got TERM, then KILL" >&2
+    ! alive "-$child" || wait "$watcher"
     status=124
 fi
 exit "$status"

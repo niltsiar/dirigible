@@ -16,7 +16,8 @@ extension HeaderStateLineTests {
     static var widths: [Double] {
         let gates = [
             TrackHeaders.muteSoloWidth, TrackHeaders.muteSoloTwoLineWidth, TrackHeaders.monitorWidth,
-            TrackHeaders.monitorTwoLineWidth, TrackHeaders.layoutWidth, TrackHeaders.compactLoudnessWidth,
+            TrackHeaders.monitorTwoLineWidth, TrackHeaders.followMatchWidth, TrackHeaders.panWidth,
+            TrackHeaders.layoutWidth, TrackHeaders.layoutTwoLineWidth, TrackHeaders.compactLoudnessWidth,
             TrackHeaders.faderTwoLineWidth,
         ]
         return Set([180, 340, 480] + gates + gates.map { $0 - 1 }).sorted()

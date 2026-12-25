@@ -28,7 +28,7 @@ import Testing
     /// The rows in a hosting view of the header `width`, as the header ruler hosts them.
     func rows(
         _ model: SessionWindow, _ studio: Studio, laneHeight: Double, width: Double,
-        followMatchGate: Double = TrackHeaders.followMatchWidth
+        gates: HeaderGates = HeaderGates()
     ) -> (NSWindow, NSView) {
         let size = NSSize(width: width, height: laneHeight * Double(studio.session.tracks.count))
         let window = NSWindow(
@@ -36,8 +36,7 @@ import Testing
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         let host = NSHostingView(
-            rootView: TrackHeaders(
-                model: model, studio: studio, laneHeight: laneHeight, selected: [], followMatchGate: followMatchGate))
+            rootView: TrackHeaders(model: model, studio: studio, laneHeight: laneHeight, selected: [], gates: gates))
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: size)
         window.contentView?.addSubview(host)
@@ -112,10 +111,9 @@ import Testing
             state: .recording, droppedFrames: 3, peak: 0.1, shortTerm: LUFS(value: -17.4))
         // Every row is armed: the red arm boxes are left of the counted columns.
         model.armed = Set(studio.session.tracks.map(\.id))
-        // The layout gate and the loudness gate are the tightest one-line rows with a full live
-        // state: the layout text, and then the short-term text too.
+        // Each gate is the tightest one-line row with the part that it adds.
         let (layout, loudness) = (TrackHeaders.layoutWidth, TrackHeaders.compactLoudnessWidth)
-        for width in [180.0, layout - 1, layout, loudness - 1, loudness, 340] {
+        for width in [180.0, TrackHeaders.panWidth, loudness - 1, loudness, layout - 1, layout, 340] {
             let (window, host) = rows(model, studio, laneHeight: 50, width: width)
             let found = controls(host, in: host)
             #expect(found.filter { $0.kind == "route" }.count == 3, "a route control in each row at \(width)")
@@ -127,13 +125,15 @@ import Testing
             // Every view stays inside the row, also at 180 pt, where the name field gives way.
             let out = outside(host, width: width)
             #expect(out.isEmpty, "inside the one-line row at \(width): \(out)")
-            // The layout text is between the name field and the route symbol, from the layout gate.
-            let name = try #require(found.first { $0.kind == "name" }?.frame)
+            // The layout text is between the pan dial, or `FX` with no dial, and the route symbol, from
+            // the layout gate.
+            let fx = headerFXBoxes(under: host, in: host).first { $0.midY < 50 }
+            let left = try #require(found.first { $0.kind == "pan" }?.frame ?? fx).maxX
             let route = try #require(found.first { $0.kind == "route" }?.frame)
             if width >= layout {
-                #expect(route.minX - name.maxX > 20, "the layout text shows on one line at \(width)")
+                #expect(route.minX - left > 20, "the layout text shows on one line at \(width)")
             } else {
-                #expect(route.minX - name.maxX < 20, "no layout text on one line at \(width)")
+                #expect(route.minX - left < 20, "no layout text on one line at \(width)")
             }
             window.orderFront(nil)
             drawNow(window)
@@ -197,7 +197,8 @@ import Testing
         var names: [Double: Double] = [:]
         // The growth is measured from 400 pt: in this process the layout text is its key, about
         // 95 pt wide, and the pan dial cuts it under that width.
-        for width in [180.0, 340, 400, 480] {
+        let layout = TrackHeaders.layoutTwoLineWidth
+        for width in [180.0, layout - 1, layout, 340, 400, 480] {
             let (window, host) = rows(model, studio, laneHeight: 100, width: width)
             let found = controls(host, in: host)
             #expect(
@@ -212,9 +213,11 @@ import Testing
             // The route label of a long device name is not in this process: `L10n` gives the key
             // of the route text, not the name. Phase 7 checks the cut on a screenshot (M3h).
             names[width] = found.first { $0.kind == "name" }.map { Double($0.frame.width) }
-            // A two-line row shows the layout text right of the name at every width.
-            let nameEnd = found.first { $0.kind == "name" }.map { Double($0.frame.maxX) } ?? width
-            #expect(nameEnd < width - 20, "the layout text shows at \(width): the name ends at \(nameEnd)")
+            // A two-line row shows the layout text right of the pan dial from the layout gate.
+            let dialEnd = found.first { $0.kind == "pan" }.map { Double($0.frame.maxX) } ?? 0
+            let room = width - 8 - dialEnd
+            let shows = width >= layout
+            #expect(shows ? room > 20 && room < 120 : abs(room) < 1, "the layout text at \(width): \(room) pt")
             window.close()
         }
         let (n180, n400, n480) = (names[180] ?? 0, names[400] ?? 0, names[480] ?? 0)
@@ -246,25 +249,30 @@ import Testing
         await model.close()
     }
 
-    /// C11: row 1 shows the pan dial after the name from its gate, on one line and on two, and from
-    /// the gate the name of a plain row keeps its 54 or 60 pt. Under the gate no dial shows.
+    /// C11: row 1 shows the pan dial after the name, on one line from its gate, and on two lines at each
+    /// width: the minimum and the box gates are the tightest. With the dial, the name of a plain row
+    /// keeps its 54 or 60 pt. Under the gate no dial shows.
     @Test func thePanDialShowsFromItsGate() async throws {
         let (model, studio) = try await model()
-        for (lane, gate) in [(50.0, TrackHeaders.panWidth), (100, TrackHeaders.panTwoLineWidth)] {
-            func found(_ width: Double) -> [(kind: String, frame: NSRect, view: NSView)] {
-                let (window, host) = rows(model, studio, laneHeight: lane, width: width)
-                defer { window.close() }
-                return controls(host, in: host)
-            }
-            #expect(found(gate - 1).filter { $0.kind == "pan" }.isEmpty, "\(lane) pt lanes: no dial at \(gate - 1)")
-            let from = found(gate)
+        func found(_ lane: Double, _ width: Double) -> [(kind: String, frame: NSRect, view: NSView)] {
+            let (window, host) = rows(model, studio, laneHeight: lane, width: width)
+            defer { window.close() }
+            return controls(host, in: host)
+        }
+        let under = found(50, TrackHeaders.panWidth - 1).filter { $0.kind == "pan" }
+        #expect(under.isEmpty, "one line: no dial at \(TrackHeaders.panWidth - 1)")
+        for (lane, width) in [
+            (50.0, TrackHeaders.panWidth), (100, 180), (100, TrackHeaders.monitorTwoLineWidth),
+            (100, TrackHeaders.muteSoloTwoLineWidth),
+        ] {
+            let from = found(lane, width)
             let (dials, names) = (from.filter { $0.kind == "pan" }, from.filter { $0.kind == "name" })
-            try #require(dials.count == 2 && names.count == 2, "\(lane) pt lanes: a dial in each row at \(gate)")
+            try #require(dials.count == 2 && names.count == 2, "\(lane) pt lanes: a dial in each row at \(width)")
             for (dial, name) in zip(dials, names) {
                 #expect(dial.frame.minX > name.frame.maxX, "the dial is after the name: \(dial.frame)")
                 #expect(abs(dial.frame.midY - name.frame.midY) < 2, "the dial is on line 1: \(dial.frame)")
                 #expect(dial.frame.size == NSSize(width: 18, height: 18), "the dial size: \(dial.frame)")
-                #expect(dial.frame.maxX <= gate - 8, "the dial is inside the row: \(dial.frame)")
+                #expect(dial.frame.maxX <= width - 8, "the dial is inside the row: \(dial.frame)")
                 #expect(name.frame.width >= (lane >= 56 ? 60 : 54), "the name keeps its minimum: \(name.frame)")
             }
         }

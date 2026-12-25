@@ -10,14 +10,8 @@ import Testing
 /// and the Monitor box only from its own (record monitor run 1b, B11), so the route, the
 /// lost-device symbol, and the dropped-frames symbol keep their room.
 extension HeaderRowTests {
-    /// The arm, Monitor, M, and S boxes under `host`: SwiftUI shapes with hit views of 18 x 16 pt.
-    func flagBoxes(_ view: NSView, in host: NSView) -> [NSRect] {
-        let frame = view.convert(view.bounds, to: host)
-        let box =
-            String(describing: type(of: view)).contains("ShapeHitTesting")
-            && frame.size == NSSize(width: 18, height: 16)
-        return (box ? [frame] : []) + view.subviews.flatMap { flagBoxes($0, in: host) }
-    }
+    /// The arm, Monitor, M, and S boxes under `view`, in the coordinates of `host`.
+    func flagBoxes(_ view: NSView, in host: NSView) -> [NSRect] { headerFlagBoxes(under: view, in: host) }
 
     /// The first header x right of the arm boxes under `host`: the smallest right edge of a box,
     /// plus 1 pt. A count of state colors starts here, so a red arm box does not count as a fault.
@@ -27,13 +21,16 @@ extension HeaderRowTests {
 
     /// The leaf views under `host` that go past the right padding of a row of `width`. A view of
     /// almost the row width is a row background, not a control. A leaf of a button counts by the
-    /// alignment rect of the button: the bezel has a margin that the eye does not see.
+    /// alignment rect of the button: the bezel has a margin that the eye does not see. The pan dial
+    /// counts by its SwiftUI host of 18 pt, because the slider view has a margin of 2 pt around it.
     func outside(_ host: NSView, width: Double) -> [String] {
         func leaves(_ view: NSView) -> [NSView] { view.subviews.isEmpty ? [view] : view.subviews.flatMap(leaves) }
         return leaves(host).compactMap { leaf in
             var frame = leaf.convert(leaf.bounds, to: host)
             if let button = leaf.superview as? NSButton, let parent = button.superview {
                 frame = parent.convert(button.alignmentRect(forFrame: button.frame), to: host)
+            } else if leaf is PanDial, let parent = leaf.superview {
+                frame = parent.convert(parent.bounds, to: host)
             }
             return frame.width < width - 20 && frame.maxX > width - 8 ? "\(type(of: leaf)) \(frame)" : nil
         }

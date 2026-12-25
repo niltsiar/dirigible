@@ -2,13 +2,11 @@
 # Check that no Swift file under Tests/ makes a fixture folder outside the folder of its test
 # target: a DirigibleTestRun-<pid>-<UUID> folder, which scripts/sweep-test-temp.sh removes when the
 # process is dead. A line with `temporaryDirectory`, `NSTemporaryDirectory`, or `dmcp-XXXXXX` fails,
-# outside the TestTemp.swift files: a fixture uses `TestTemp.root`, and a socket folder carries the
+# outside TestTemp.swift: a fixture uses `TestTemp.root`, and a socket folder carries the
 # pid in its name. A folder in /tmp fails too, outside TestTemp.swift: a `"/tmp"` literal, or a
 # `"/tmp/` literal with an interpolation (a name made at run time), unless the name starts
 # `dmcp-\(getpid())-`, the form that the sweep matches. A fixed /tmp path passes: it names a file
-# that the test does not make. The TestTemp.swift copies, one for each test target, must also be
-# equal, because the targets share no code. The match is text, on one line: a use through another
-# name passes.
+# that the test does not make. The match is text, on one line: a use through another name passes.
 # A committed shell script (*.sh or .githooks/) that runs mktemp inside the argument of cd fails too:
 # after a failed mktemp, bash 3.2 stays in the current folder, and the EXIT trap of the script then
 # deletes that folder.
@@ -44,18 +42,6 @@ hits="$(git grep -nE '(cd|pushd) [^;|&]*(\$\(|`)[^)`]*mktemp' -- '*.sh' .githook
 if [[ -n "$hits" ]]; then
   problems+="$(awk -F: '{ print $1 ":" $2 ": make the temp folder in its own step: tmp=\"$(mktemp -d)\" || exit 1" }' <<<"$hits")"$'\n'
 fi
-
-first=""
-firstsum=""
-while IFS= read -r file; do
-  sum="$(shasum < "$file")"
-  if [[ -z "$first" ]]; then
-    first="$file"
-    firstsum="$sum"
-  elif [[ "$sum" != "$firstsum" ]]; then
-    problems+="$file: differs from $first"$'\n'
-  fi
-done < <(find Tests -type f -name TestTemp.swift | LC_ALL=C sort)
 
 [[ -n "${problems//[[:space:]]/}" ]] || exit 0
 while IFS= read -r line; do

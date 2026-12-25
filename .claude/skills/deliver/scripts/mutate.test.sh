@@ -13,7 +13,7 @@ set -uo pipefail
 unset MUTATION_PASS_HELD
 mutate="$(cd "$(dirname "$0")" && pwd)/mutate.py"
 failures=0
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 # Outside a git tree: no lock in the git dir of the repo that runs the tests.
 cd "$tmp" || exit 1

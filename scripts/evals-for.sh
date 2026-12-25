@@ -43,7 +43,8 @@ if [[ -n $staged ]]; then
     # No staged evals.md: nothing to cut.
     git rev-parse -q --verify ":docs/workflow/evals.md" >/dev/null 2>&1 || exit 0
     git show ":docs/workflow/evals.md" > "$tmp/staged.md"
-    git show "$base:docs/workflow/evals.md" > "$tmp/base.md" 2>/dev/null || : > "$tmp/base.md"
+    : > "$tmp/base.md"
+    if git rev-parse -q --verify "$base:docs/workflow/evals.md" >/dev/null 2>&1; then git show "$base:docs/workflow/evals.md" > "$tmp/base.md"; fi
     git diff --cached --name-only --no-renames "$base" > "$tmp/files"
     args=(staged "$base" "$tmp/files" "$tmp/base.md" "$tmp/staged.md")
 else

@@ -54,13 +54,13 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F33 | Crossfades | Hindenburg PRO, Logic Pro | done, Release 2 runs 11c-1 and 11c-2 | R7 |
 | F34 | Ducking music under speech | Hindenburg PRO, Logic Pro | done, Release 4 run 9 (moved from Release 7) | R10 |
 | F35 | Noise reduction, one control | Hindenburg PRO | done, Release 4 run 25 (run 19 landed a fixed 12 dB) | R8 |
-| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | done, Release 9 runs 1 and 2 (a high-pass and three bands for each track, with the FX button of the track header, `dirigible track eq`, and the tool `track_eq`; run 2: the one-dial compressor, with the Compression slider and the Reduction meter in the FX popover, `dirigible track compressor`, and the tool `track_compressor`) | R7 |
+| F36 | EQ and one-dial compressor per track | Hindenburg PRO, Logic Pro | done, Release 9 runs 1, 2 and 7 (a high-pass and three bands for each track, with the FX button of the track header, `dirigible track eq`, and the tool `track_eq`; run 2: the one-dial compressor, with the Compression slider and the Reduction meter in the FX popover, `dirigible track compressor`, and the tool `track_compressor`; run 7: the FX button on each header, Track > Effects..., one row for each unused effect, and key steps and a reset for each slider) | R7 |
 | F37 | Voice Profiler: learned EQ per voice | Hindenburg PRO | done, Release 4 run 31 (voice match to a reference clip or to a range of it); Later: a profile per voice | R10 |
 | F38 | Magic Levels: bleed, gain riding, auto duck | Hindenburg PRO | done, Release 4 run 30 (gain riding as Level Over Time; bleed is F42, auto duck is F34) | R10 |
 | F39 | Audio Unit plug-ins | Hindenburg PRO, GarageBand, Logic Pro | Later | - |
 | F40 | Loudness meter (ITU-R BS.1770, EBU R128) | Hindenburg PRO, Logic Pro | done, Release 2 run 9b | R10 |
 | F41 | Mono or stereo per track and for the mix | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11, R15 |
-| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | done, Release 9 run 5; Later: the reference can be the clean file that the guest recorded, after F74 aligns it | R14 |
+| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | done, Release 9 runs 5 and 7 (Tools > Reduce Bleed..., `dirigible clip debleed`, and the tool `clip_debleed`; run 7: the sheet says Call track, and the banner says when nothing changed); Later: the reference can be the clean file that the guest recorded, after F74 aligns it | R14 |
 | F43 | Headphone check: warn when the output is the built-in speakers during recording | brief R14 | done, Release 2 run 6 | R14 |
 | F50 | Export mix to WAV | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
 | F51 | Export mix to AAC (.m4a) | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
@@ -115,7 +115,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F101 | Fit a music bed to a duration | Adobe Audition; user 2026-10-14 | Later | R7 |
 | F102 | Agent tools on files outside the session folder (MCP roots) | soundcraft; user 2026-10-14 | Later | R16 |
 | F103 | Match the loudness of files outside a session | Adobe Audition | Later | R9 |
-| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | done, Release 9 run 6 (a Noise Gate section in the FX popover with Threshold, Reduction, and Range, after the de-ess and with the compressor, in playback, export, and the record monitor; `dirigible track gate` and the tool `track_gate`) | R8 |
+| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | done, Release 9 runs 6 and 7 (a Noise Gate section in the FX popover with Threshold, Range, and Reduction, after the de-ess and with the compressor, in playback, export, and the record monitor; `dirigible track gate` and the tool `track_gate`; run 7: Range has no Details row, and the threshold shows dB) | R8 |
 | F105 | Click repair | Adobe Audition, Audacity | Later | R8 |
 | F106 | Health check of a session and its files | soundcraft | Later | R5 |
 | F107 | Markers during a take | Hindenburg PRO; user 2026-10-14 | done, Release 4 run 21 | R7 |
@@ -161,7 +161,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F147 | Agent tools for peaks, capture place, take finalize, capture add, and file add | brief R16 (decision 0041 parity list) | Later | R16 |
 | F148 | A clip mark on a live peak at 0 dBFS during a take | Audacity | Later | R3 |
 | F149 | Split a whole stereo track into L and R tracks that replace it | Audacity | Later | R7 |
-| F150 | Pan (balance) of a track | Hindenburg PRO, Logic Pro | done, Release 9 run 3 (a pan knob in the track header, a constant-power pan for a mono track and a balance for a stereo track, `dirigible track pan`, and the tool `track_pan`; a mono export plays each track at the center) | R7 |
+| F150 | Pan (balance) of a track | Hindenburg PRO, Logic Pro | done, Release 9 runs 3 and 7 (a pan knob in the track header, a constant-power pan for a mono track and a balance for a stereo track, `dirigible track pan`, and the tool `track_pan`; a mono export plays each track at the center; run 7: the knob shows on narrower headers, and at each width in a lane with two lines) | R7 |
 | F151 | Import Session: merge the tracks of another Dirigible package into the open session | Hindenburg PRO; user 2026-10-15 | done, Release 7 run 5 (File > Import Session..., dirigible import-session, and the import_session tool); Later: the drift fit of a shared voice (landing 2, after F74 L2) | R7 |
 | F152 | The record time and its warning show only under 3 hours | tester 2026-10-15 | done, Release 4 run 1 | R1 |
 | F153 | The record-over warning is a chip over the track headers, with a menu to go to the end, show the clip, or turn off record | tester 2026-10-15 | done, Release 4 run 3 | R7 |
@@ -186,4 +186,4 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F172 | Duck Selection: one key (Shift-D) lowers the selected range by the duck depth | Hindenburg PRO | done, Release 7 run 10 | R7 |
 | F173 | The record monitor follows the track fader, mute, and solo, also during a take | Logic Pro | done, Release 7 run 12 | R3 |
 | F174 | The record monitor plays the voice match of a matched track, also while you drag the Amount slider | Logic Pro | done, Release 7 run 13 | R3 |
-| F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | done, Release 9 run 4 (a De-ess section in the FX popover with Amount, Reduction, and Frequency, after the EQ and before the compressor, in playback, export, and the record monitor; `dirigible track deess` and the tool `track_deess`; Repair Sound has no de-ess row) | R8 |
+| F175 | Live de-ess on the track stage | Hindenburg PRO, Logic Pro | done, Release 9 runs 4 and 7 (a De-ess section in the FX popover with Amount, Frequency, and Reduction, after the EQ and before the compressor, in playback, export, and the record monitor; `dirigible track deess` and the tool `track_deess`; Repair Sound has no de-ess row; run 7: Frequency has no Details row) | R8 |

@@ -8,8 +8,6 @@ import Testing
 struct SessionArchiveTests {
     let files = SessionFileTests()
 
-    func text(_ session: Session) throws -> String { String(decoding: try session.checkedData(), as: UTF8.self) }
-
     func archived(_ session: Session) -> Session {
         var session = session
         session.archive = .flac
@@ -39,7 +37,7 @@ struct SessionArchiveTests {
         for session in [plain, full] {
             var copy = archived(session)
             copy.archive = nil
-            let text = try text(copy)
+            let text = try copy.xmlText()
 
             #expect(copy.fileVersion == session.fileVersion && copy.fileVersion < archiveSessionVersion)
             #expect(text.contains(#"version="\#(session.fileVersion)""#) && !text.contains("archive="), "\(text)")
@@ -50,7 +48,7 @@ struct SessionArchiveTests {
     /// C4: a file below `archiveSessionVersion` with the attribute is invalid, as each new attribute
     /// of 0024; a value other than `flac` is invalid too.
     @Test func anArchiveAttributeBelowItsVersionOrWithAnotherValueIsRefused() throws {
-        let text = try text(archived(Session(sampleRate: 48_000)))
+        let text = try archived(Session(sampleRate: 48_000)).xmlText()
         let older = text.replacingOccurrences(
             of: #"version="\#(archiveSessionVersion)""#, with: #"version="\#(archiveSessionVersion - 1)""#)
         let other = text.replacingOccurrences(of: #"archive="flac""#, with: #"archive="alac""#)

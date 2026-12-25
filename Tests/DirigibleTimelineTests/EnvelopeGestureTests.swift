@@ -8,7 +8,7 @@ import Testing
 /// on lane 0, file offset 0, so the file frame f of A is the timeline frame 48,000 + f.
 /// A has the points x 125 (0 dB), x 150 (-8 dB), and x 175 (0 dB), as timeline frames 60,000,
 /// 72,000, and 84,000. Its gain band is y 0 to 6 at 0 dB; the line at x 150 is at y 8.
-struct EnvelopeGestureTests {
+struct EnvelopeGestureTests: SoleEffectSuite {
     var session: Session
     var gesture = TimelineGesture()
 
@@ -46,13 +46,6 @@ struct EnvelopeGestureTests {
     }
 
     func drawnA() -> Clip { gesture.drawn(session).clip("A")!.clip }
-
-    /// The session after the one commit of `effects`, or nil when there is none.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
-    }
 
     /// The points of A as (file frame, dB).
     func points(_ session: Session) -> [(Int, Double)] {

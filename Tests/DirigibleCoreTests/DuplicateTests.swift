@@ -6,17 +6,13 @@ import Testing
 /// Duplicate (run replace-roomtone-split C10b, C14; decision 0053) on `editFixture`: clip "A" on
 /// "a" at 0..<48 000 from file frame 10 000, and clip "L" on "a" at 96 000..<144 000. The clip set
 /// cases use `ExcerptPasteTests.setFixture`.
-struct DuplicateTests {
+struct DuplicateTests: SessionSuite {
     var session: Session
 
     init() throws {
         session = try editFixture()
         try session.place(Clip(id: "A", file: "f", start: 0, offset: 10_000, length: 48_000), on: "a")
         try session.place(Clip(id: "L", file: "f", start: 96_000, offset: 300_000, length: 48_000), on: "a")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// C14: the copy of 0..<48 000 starts at the range end, on the same track. It touches "L" and

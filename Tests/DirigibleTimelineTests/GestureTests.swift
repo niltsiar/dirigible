@@ -5,7 +5,7 @@ import Testing
 
 /// Mouse-edits criteria 2 to 5, 8, and 9: the gesture on the small fixture (480 frames per point,
 /// 60 pt lanes; A is x 100 to 200 pt on lane 0, its move zone is y 0 to 40 pt).
-struct GestureTests {
+struct GestureTests: SoleEffectSuite {
     let session: Session
     var gesture = TimelineGesture()
 
@@ -32,13 +32,6 @@ struct GestureTests {
     }
 
     var drawn: Session { gesture.drawn(session) }
-
-    /// The session after the one commit of `effects`, or nil when there is none.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
-    }
 
     /// The track and the frames of a clip.
     struct Spot: Equatable {

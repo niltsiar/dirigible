@@ -6,7 +6,7 @@ import Testing
 /// The follow rule in the ripple edits (decision 0073) on fixture F: track `host` with h
 /// 0 ..< 960 000, track `bed` (follows) with bed 0 ..< 960 000, and track `sfx` (follows) with w at
 /// 192 000 (24 000), x at 264 000 (12 000), and y at 360 000 (48 000). The cut is 240 000 ..< 336 000.
-struct FollowRippleTests {
+struct FollowRippleTests: SessionSuite {
     static let cut: Range<Frames> = 240_000..<336_000
     var session: Session
 
@@ -39,10 +39,6 @@ struct FollowRippleTests {
             uniqueKeysWithValues: ((session ?? self.session).track(track)?.clips ?? ClipLane()).map {
                 ($0.id, $0.start)
             })
-    }
-
-    func lane(_ track: TrackID, in session: Session? = nil) -> [Clip] {
-        Array((session ?? self.session).track(track)?.clips ?? ClipLane())
     }
 
     /// C32: the bed stays whole with its ID, and the sfx starts map by Rule M; the flag off cuts the bed.

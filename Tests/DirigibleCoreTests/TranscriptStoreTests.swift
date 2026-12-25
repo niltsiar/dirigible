@@ -241,13 +241,8 @@ struct TranscriptStoreTests {
 
     /// T23 (0024 P7). A transcript file of a newer format does not load.
     @Test func aNewerTranscriptFileIsNotLoaded() throws {
-        let session = try session()
-        try session.write(to: package)
-        let url = folder.appending(path: "\(try #require(session.transcripts[one]?.file)).xml")
-        let text = try String(contentsOf: url, encoding: .utf8)
-        #expect(text.contains(#"version="1""#))
-        try Data(text.replacing(#"version="1""#, with: #"version="2""#).utf8).write(to: url)
-        #expect(try Session(contentsOf: package).transcriptsNotLoaded.map(\.id) == [one])
+        let opened = try openEdited(try session(), replacing: #"version="1""#, with: #"version="2""#)
+        #expect(opened.transcriptsNotLoaded.map(\.id) == [one])
     }
 
     /// A damaged transcript file with frames near Int.max: the session opens, and the transcript
@@ -304,14 +299,8 @@ struct TranscriptStoreTests {
         var session = try session()
         let origin = RenderOrigin(source: "h", offset: 0, treatment: Treatment(.noise(.standard)), addedGain: .zero)
         try session.addFile(AudioFile(id: "h NR", path: "h NR.wav", layout: .mono, length: 500_000, origin: origin))
-        try session.write(to: package)
-        let url = folder.appending(path: "\(try #require(session.transcripts[one]?.file)).xml")
-        let text = try String(contentsOf: url, encoding: .utf8)
-        let damaged = text.replacing(#"file="h""#, with: #"file="h NR""#)
-        #expect(damaged != text, "the fixture moves the words of h to h NR")
-        try Data(damaged.utf8).write(to: url)
 
-        let opened = try Session(contentsOf: package)
+        let opened = try openEdited(session, replacing: #"file="h""#, with: #"file="h NR""#)
 
         #expect(opened.transcriptsNotLoaded.map(\.id) == [one] && opened.words().isEmpty)
     }

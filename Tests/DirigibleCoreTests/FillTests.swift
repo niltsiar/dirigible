@@ -6,16 +6,12 @@ import Testing
 /// Paste to Fill Selection (run replace-roomtone-split C10b, C13; decision 0053) on `editFixture`.
 /// Clip "L" on "a" at 240 000..<288 000 is after the range of each literal case. The clipboard of
 /// `ReplaceTests.clipboard` is clip "K" of file "f" from file frame 100 000.
-struct FillTests {
+struct FillTests: SessionSuite {
     var session: Session
 
     init() throws {
         session = try editFixture()
         try session.place(Clip(id: "L", file: "f", start: 240_000, offset: 300_000, length: 48_000), on: "a")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// C13: a clipboard longer than the range gives one copy, cut at the range end. The later clip

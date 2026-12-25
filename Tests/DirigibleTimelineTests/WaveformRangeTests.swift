@@ -81,12 +81,8 @@ struct WaveformRangeTests {
                 .down(.lanes(x: press.0, y: press.1), shift: false, command: false, option: false, clicks: 1), context)
             _ = gesture.handle(.drag(.lanes(x: press.0, y: y)), context)
             let effects = gesture.handle(.up(.lanes(x: press.0, y: y)), context)
-            guard effects.count == 1, case .commit(let commit) = effects[0] else {
-                throw Failure("no commit: \(effects)")
-            }
-            var result = session
-            #expect(commit.apply(to: &result))
-            return result
+            let result = soleCommit(effects, to: session)
+            return try #require(result, "no commit: \(effects)")
         }
         let tolerance = 0.05 + 1e-9
 
@@ -122,9 +118,4 @@ struct WaveformRangeTests {
         #expect(WaveformRange.db60.zoomedOut == .db48 && WaveformRange.db36.zoomedOut == .db24)
         #expect(WaveformRange.db24.zoomedOut == nil)
     }
-}
-
-private struct Failure: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
 }

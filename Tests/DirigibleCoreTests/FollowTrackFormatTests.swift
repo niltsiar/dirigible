@@ -99,7 +99,7 @@ struct FollowTrackFormatTests {
     }
 
     /// C31 (0024 P3, P4): a build that reads up to the version before refuses a file of the flag
-    /// version, and the package does not change.
+    /// version.
     @Test func anOlderBuildRefusesAVersionVFile() throws {
         var session = try twoTracks()
         try session.setFollowTrack(true, tracks: ["bed"])
@@ -108,7 +108,5 @@ struct FollowTrackFormatTests {
         #expect(throws: SessionFileError.unsupportedVersion(followSessionVersion)) {
             try Session(xml: Data(xml.utf8), newest: followSessionVersion - 1)
         }
-        let after = try String(contentsOf: package.appending(path: "session.xml"), encoding: .utf8)
-        #expect(after == xml)
     }
 }

@@ -5,7 +5,7 @@ import Testing
 
 /// `Session.heal`. Tracks "t" and "u" (mono); files "f"
 /// and "g" of 200 000 frames.
-struct HealTests {
+struct HealTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -16,8 +16,6 @@ struct HealTests {
         try session.addTrack("t", name: "T", layout: .mono)
         try session.addTrack("u", name: "U", layout: .mono)
     }
-
-    func lane(_ track: TrackID) -> [Clip] { session.track(track).map { Array($0.clips) } ?? [] }
 
     /// `count` pieces of 30 000 frames of file "f" on `track`: the first keeps `id`, the others are
     /// "<id>@30000" and so on.

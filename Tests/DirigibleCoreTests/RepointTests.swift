@@ -5,24 +5,8 @@ import Testing
 
 /// A clip moves onto the file that a render made from its run (decision 0054). At 48 kHz the handle
 /// on each side of a clip is 10 s, 480 000 frames.
-struct RepointTests {
+struct RepointTests: StereoClipSuite {
     let noise = Treatment(.noise(.standard))
-
-    /// A 48 kHz session with the stereo track "t" and the stereo file "f" of `length` frames, with
-    /// the clips (id, offset in "f", length) one after the other on "t".
-    func session(length: Frames = 10_000_000, at first: Frames = .zero, clips: [(ClipID, Frames, Frames)]) throws
-        -> Session
-    {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t", name: "Host", layout: .stereo)
-        try session.addFile(AudioFile(id: "f", path: "f.wav", layout: .stereo, length: length))
-        var start = first
-        for (id, offset, clipLength) in clips {
-            try session.place(Clip(id: id, file: "f", start: start, offset: offset, length: clipLength), on: "t")
-            start = start + clipLength
-        }
-        return session
-    }
 
     /// One `RenderedRun` for each run of `clips`, with the stems "<file> NR", "<file> NR 2", and so on.
     func rendered(_ session: Session, _ clips: [ClipID]) throws -> [RenderedRun] {

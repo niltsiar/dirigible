@@ -16,9 +16,9 @@ struct ExportPresetTests {
 
     /// A session read from a file whose `<exportPresets>` holds `presets`: the only way to a stored
     /// name that the edits refuse.
-    static func stored(_ presets: String) throws -> Session {
+    static func stored(_ presets: String, version: Int = presetSessionVersion) throws -> Session {
         let list = "<exportPresets>\(presets)</exportPresets>"
-        return try Session(xml: Data(document(version: String(presetSessionVersion), recording: list).utf8))
+        return try Session(xml: Data(document(version: String(version), recording: list).utf8))
     }
 
     static func element(_ name: String) -> String {

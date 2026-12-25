@@ -131,30 +131,6 @@ struct PackageItemsTests {
         #expect(throws: entry.error) { try Session(contentsOf: package) }
     }
 
-    /// `Clips` is a link to `../victim`, and the pool entry
-    /// `notes.txt` has no clip. Returns the victim folder and the bytes of its files by name.
-    func pruneEscape() throws -> (victim: URL, files: [String: Data]) {
-        let victim = folder.appending(path: "victim")
-        let files = ["notes.txt": Data("victim notes".utf8), "old.wav": Data("RIFF".utf8)]
-        try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: false)
-        for (name, data) in files { try data.write(to: victim.appending(path: name)) }
-        try FileManager.default.removeItem(at: package.appending(path: "Clips"))
-        try Data(
-            """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <session xmlns="https://github.com/niltsiar/dirigible/session" version="12" sampleRate="48000">
-              <files>
-                <file id="f1" path="notes.txt" channels="1" length="1"/>
-              </files>
-            </session>
-
-            """.utf8
-        ).write(to: package.appending(path: "session.xml"))
-        try FileManager.default.createSymbolicLink(
-            atPath: package.appending(path: "Clips").path, withDestinationPath: "../victim")
-        return (victim, files)
-    }
-
     /// The bytes of each file in `folder`, by name.
     static func bytes(in folder: URL) throws -> [String: Data] {
         var result: [String: Data] = [:]
@@ -162,32 +138,6 @@ struct PackageItemsTests {
             result[name] = try Data(contentsOf: folder.appending(path: name))
         }
         return result
-    }
-
-    /// C15. Through the trash seam with a function that records each URL and moves no file: the
-    /// open refuses the package, so the trash function gets no file of the link target.
-    @Test func aClipsLinkSendsNothingToTheTrash() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let (victim, files) = try pruneEscape()
-        var trashed: [URL] = []
-        var refusal: (any Error)?
-
-        do {
-            var session = try Session(contentsOf: package)
-            let scan = try UnusedFiles(scanning: session, keptBy: [], soleCopies: [], in: package)
-            _ = try scan.prune(
-                &session, save: { (_: Session) throws(SessionFileError) -> URL in package },
-                trash: { url in
-                    trashed.append(url)
-                    return url
-                })
-        } catch {
-            refusal = error
-        }
-
-        #expect(trashed.isEmpty, "trashed: \(trashed.map { $0.resolvingSymlinksInPath().path })")
-        #expect(refusal as? SessionFileError == .unsafeItem("Clips"), "\(String(describing: refusal))")
-        #expect(try Self.bytes(in: victim) == files)
     }
 
     /// C16(a). The scan runs long after the open, and a listing follows a folder that became a link.

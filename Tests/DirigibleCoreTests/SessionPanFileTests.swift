@@ -7,19 +7,15 @@ import Testing
 /// center writes no attribute and the lower version (0024 P6), each bad value is refused with the
 /// attribute, an archived session with a pan takes the pan version, and version 25 reads a pan with
 /// the law of D2.
-struct SessionPanFileTests {
+struct SessionPanFileTests: TrackEffectFile {
     let files = SessionFileTests()
+
+    static var effect: WritableKeyPath<Track, TrackPan> { \.pan }
 
     /// `session` with the pan `position` on each track of `tracks`.
     static func with(_ position: Int, _ session: Session, tracks: Set<TrackID>) throws -> Session {
-        var session = session
-        for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
-            session.tracks[index].pan = try TrackPan(position)
-        }
-        return session
+        with(try TrackPan(position), session, tracks: tracks)
     }
-
-    static func written(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
 
     /// A file of `version` with one mono track "t1" whose `<track>` has `pan="<text>"` after `gain`.
     func file(pan text: String, version: Int = 25) throws -> Data {

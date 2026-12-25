@@ -7,7 +7,7 @@ import Testing
 /// 96 000 ..< 144 000, c 192 000 ..< 240 000, and d 288 000 ..< 336 000, each at the offset of its start.
 /// Track `t2` has e 0 ..< 480 000 of file g. The markers are m1 at 200 000, m2 at 120 000 (inside b),
 /// and m3 at 400 000.
-struct ShuffleTests {
+struct ShuffleTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -30,10 +30,6 @@ struct ShuffleTests {
             try session.setMarker(Marker(id: id, name: id.rawValue, position: Frames(position), kind: .marker))
         }
         return session
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     var markers: [Frames] { ["m1", "m2", "m3"].map { session.markers[MarkerID($0)]?.position ?? -1 } }

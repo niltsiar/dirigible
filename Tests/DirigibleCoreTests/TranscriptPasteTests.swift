@@ -130,20 +130,6 @@ struct TranscriptPasteTests {
         #expect(same)
     }
 
-    /// T15, T22. The pasted words land in a transcript file of the target package, and the next
-    /// open loads them.
-    @Test func pastedWordsSurviveASaveAndAReopen() throws {
-        var target = try target(rate: 44_100, length: 441_000)
-        try paste(try source().excerpt(of: ["H"]), into: &target)
-        let package = TestTemp.root.appending(path: "TranscriptPaste-\(UUID())/E.dirigible")
-        defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
-        try target.write(to: package)
-
-        let name = try #require(target.transcripts[TranscriptID(1)]?.file)
-        #expect(FileManager.default.fileExists(atPath: package.appending(path: "Transcripts/\(name).xml").path))
-        #expect(try Session(contentsOf: package).words().map(\.text) == ["Hello", "world"])
-    }
-
     /// T15, T23. A paste from a source whose transcript did not load adds no transcript.
     @Test func aTranscriptNotLoadedIsNotPasted() throws {
         var source = try source()

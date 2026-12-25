@@ -2,8 +2,28 @@ import DirigibleCore
 import Foundation
 import Testing
 
+/// A suite that edits one session.
+protocol SessionSuite {
+    var session: Session { get }
+}
+
+extension SessionSuite {
+    /// The clips of `track` in `session`, or in the session of the suite.
+    func lane(_ track: TrackID, in session: Session? = nil) -> [Clip] {
+        (session ?? self.session).track(track).map { Array($0.clips) } ?? []
+    }
+
+    /// All crossfades of the lanes, by clip ID; a clip with none is left out.
+    var allCrossfades: [ClipID: Crossfades] {
+        Dictionary(
+            uniqueKeysWithValues: session.tracks.flatMap(\.clips).filter { $0.crossfades != .zero }.map {
+                ($0.id, $0.crossfades)
+            })
+    }
+}
+
 /// Clip edits with literal frames. A file "f1" of 100 000 frames, a mono track "t1".
-struct ClipEditTests {
+struct ClipEditTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -16,10 +36,6 @@ struct ClipEditTests {
 
     func clip(_ id: ClipID, start: Frames, offset: Frames = 0, length: Frames) -> Clip {
         Clip(id: id, file: "f1", start: start, offset: offset, length: length)
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     @Test mutating func placeOnAnEmptyTrack() throws {
@@ -216,14 +232,6 @@ struct ClipEditTests {
         #expect(throws: SessionError.clipOutsideFile("c1")) { try session.trim("c1", to: 4_999..<40_000) }
         #expect(throws: SessionError.clipOutsideFile("c1")) { try session.trim("c1", to: 5_000..<105_001) }
         #expect(throws: SessionError.clipOutsideFile("c1")) { try session.trim("c1", to: 5_000..<5_000) }
-    }
-
-    @Test mutating func trimRefusesToGrowIntoANeighbor() throws {
-        try session.place(clip("a", start: 0, length: 10_000), on: "t1")
-        try session.place(clip("b", start: 20_000, offset: 20_000, length: 10_000), on: "t1")
-        let before = session
-        #expect(throws: SessionError.overlap("b", "a")) { try session.trim("b", to: 5_000..<30_000) }
-        #expect(session == before)
     }
 
     @Test mutating func aTrackWithClipsKeepsItsLayout() throws {

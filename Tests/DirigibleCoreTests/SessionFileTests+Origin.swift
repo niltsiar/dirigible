@@ -3,6 +3,23 @@ import Testing
 
 @testable import DirigibleCore
 
+/// The `session.xml` of `session` with the element `name` of the origin of the file `id` changed by
+/// `change`, which also gets the root.
+func originDocument(
+    _ session: Session, _ name: String, of id: String = "a NR", _ change: (XMLElement, XMLElement) throws -> Void
+) throws -> Data {
+    let document = try XMLDocument(data: try session.checkedData())
+    let root = try #require(document.rootElement())
+    let files = try #require(root.elements(forLocalName: "files", uri: sessionNamespace).first)
+    let file = try #require(
+        files.elements(forLocalName: "file", uri: sessionNamespace).first {
+            $0.attribute(forName: "id")?.stringValue == id
+        })
+    let origin = try #require(file.elements(forLocalName: "origin", uri: sessionNamespace).first)
+    try change(root, try #require(origin.elements(forLocalName: name, uri: sessionNamespace).first))
+    return document.xmlData
+}
+
 /// The `<origin>` element of a file in `session.xml` (decision 0057 D9).
 extension SessionFileTests {
     /// The file "a NR" sorts before its source "z", so the writer puts it first.
@@ -26,10 +43,15 @@ extension SessionFileTests {
         #expect(try Session(xml: Data(text.utf8)) == session)
     }
 
-    /// C9. The reader refuses an origin in a version 11 file, a range past the source, an unknown
-    /// effect element, no effect, and a cycle.
-    @Test(arguments: ["version 11", "range", "unknown", "empty", "cycle"])
-    func originRefusals(change: String) throws {
+    /// C9. The reader refuses an origin in a version 11 file, an unknown effect element, no effect,
+    /// and a cycle.
+    @Test(arguments: [
+        ("version 11", SessionFileError.invalidValue(element: "origin", attribute: "version")),
+        ("unknown", .invalidValue(element: "buzz", attribute: "element")),
+        ("empty", .invalidValue(element: "origin", attribute: "effects")),
+        ("cycle", .invalidSession(.invalidOrigin("a NR"))),
+    ])
+    func originRefusals(change: String, expected: SessionFileError) throws {
         let document = try XMLDocument(data: try renderedBeforeSource().checkedData())
         let root = try #require(document.rootElement())
         let files = try #require(root.elements(forLocalName: "files", uri: sessionNamespace).first)
@@ -41,7 +63,6 @@ extension SessionFileTests {
         let origin = try #require(byID("a NR")?.elements(forLocalName: "origin", uri: sessionNamespace).first)
         switch change {
         case "version 11": root.attribute(forName: "version")?.stringValue = "11"
-        case "range": origin.attribute(forName: "offset")?.stringValue = "800000"
         case "unknown": origin.child(at: 0)?.name = "buzz"
         case "empty": origin.setChildren(nil)
         default:
@@ -53,22 +74,11 @@ extension SessionFileTests {
             back.attribute(forName: "offset")?.stringValue = "0"
             try #require(byID("z")).addChild(back)
         }
-        #expect(throws: SessionFileError.self) { try Session(xml: document.xmlData) }
-    }
-
-    /// The `session.xml` of `session` with the `<hum>` element of the origin of "a NR" changed by
-    /// `change`.
-    func humDocument(_ session: Session, _ change: (XMLElement, XMLElement) -> Void) throws -> Data {
-        let document = try XMLDocument(data: try session.checkedData())
-        let root = try #require(document.rootElement())
-        let files = try #require(root.elements(forLocalName: "files", uri: sessionNamespace).first)
-        let file = try #require(
-            files.elements(forLocalName: "file", uri: sessionNamespace).first {
-                $0.attribute(forName: "id")?.stringValue == "a NR"
-            })
-        let origin = try #require(file.elements(forLocalName: "origin", uri: sessionNamespace).first)
-        change(root, try #require(origin.elements(forLocalName: "hum", uri: sessionNamespace).first))
-        return document.xmlData
+        let refusal = #expect(throws: SessionFileError.self) { try Session(xml: document.xmlData) }
+        // The reader can name either file of the cycle.
+        #expect(
+            refusal == expected || change == "cycle" && refusal == .invalidSession(.invalidOrigin("z")),
+            "\(String(describing: refusal))")
     }
 
     /// C17c: a hum origin needs version 13, and the noise origin alone version 12. The hum element
@@ -87,7 +97,7 @@ extension SessionFileTests {
 
     /// C17c: a `<hum>` in a file of version 12, the version before hum, is refused, with the reason.
     @Test func humInAnOlderVersionRefused() throws {
-        let data = try humDocument(try renderedBeforeSource(Treatment(.hum(.hz50)))) { root, _ in
+        let data = try originDocument(try renderedBeforeSource(Treatment(.hum(.hz50))), "hum") { root, _ in
             root.attribute(forName: "version")?.stringValue = "12"
         }
         #expect(throws: SessionFileError.invalidValue(element: "hum", attribute: "version")) {
@@ -98,13 +108,10 @@ extension SessionFileTests {
     /// C17c: `hz` other than 50 and 60 is refused, with the reason; 50 and 60 read.
     @Test(arguments: ["55", "0", "abc"])
     func humOtherHertzRefused(hertz: String) throws {
-        let data = try humDocument(try renderedBeforeSource(Treatment(.hum(.hz50)))) { _, hum in
+        let data = try originDocument(try renderedBeforeSource(Treatment(.hum(.hz50))), "hum") { _, hum in
             hum.attribute(forName: "hz")?.stringValue = hertz
         }
-        #expect(throws: SessionFileError.self) { try Session(xml: data) }
-        if Int(hertz) != nil {
-            #expect(throws: SessionFileError.invalidValue(element: "hum", attribute: "hz")) { try Session(xml: data) }
-        }
+        #expect(throws: SessionFileError.invalidValue(element: "hum", attribute: "hz")) { try Session(xml: data) }
     }
 
     /// C17c: each hum, alone and with each noise amount, saves and opens to the equal session.

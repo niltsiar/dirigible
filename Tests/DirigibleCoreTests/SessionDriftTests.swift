@@ -12,8 +12,8 @@ struct SessionDriftTests {
         unused = try UnusedFilesTests()
     }
 
-    static func link(_ source: FileID, offset: Frames = 0, ratio: Double = 1 / (1 + 100e-6)) throws -> DriftOrigin {
-        DriftOrigin(source: source, offset: offset, ratio: try #require(DriftRatio(ratio)), addedGain: .zero)
+    static func link(_ source: FileID, ratio: Double = 1 / (1 + 100e-6)) throws -> DriftOrigin {
+        DriftOrigin(source: source, offset: 0, ratio: try #require(DriftRatio(ratio)), addedGain: .zero)
     }
 
     /// The session of `UnusedFilesTests.session` with the plain file `source`, its drift-corrected
@@ -96,20 +96,6 @@ struct SessionDriftTests {
         #expect(plain.files["x"]?.drift == worked && session.files["x"] == plain.files["x"])
     }
 
-    /// A clip on the drift-corrected file keeps its source. The unrelated file "u" is the one
-    /// item, and the prune moves only it.
-    @Test func removeUnusedFilesKeepsADriftSource() throws {
-        var session = try Self.chain("guest drift", of: "guest", placed: true, others: [("u", "u.wav")])
-        for name in ["guest.wav", "guest drift.wav", "u.wav"] { try unused.plant(name) }
-
-        let scan = try unused.scan(session)
-        let report = try scan.prune(&session, save: unused.save, trash: UnusedFilesTests.fakeTrashURL)
-
-        #expect(UnusedFilesTests.paths(scan) == ["u.wav"])
-        #expect(report.moved.map(\.item.path) == ["u.wav"] && report.failed.isEmpty)
-        #expect(session.files["guest"] != nil && session.files["guest drift"]?.drift?.source == "guest")
-    }
-
     /// `removeFile` refuses the source of a drift link, and the session does not change. After the
     /// drift-corrected file goes, the source goes too.
     @Test func aDriftSourceCannotBeRemovedAlone() throws {
@@ -154,6 +140,7 @@ struct SessionDriftTests {
         #expect(UnusedFilesTests.paths(scan) == ["u.wav"])
         #expect(report.moved.map(\.item.path) == ["u.wav"] && report.failed.isEmpty)
         #expect(Set(session.files.keys) == ["guest", "guest drift", "guest drift NR"])
+        #expect(session.files["guest drift"]?.drift?.source == "guest", "the prune keeps the drift link")
     }
 
     /// With no clip on the chain, Remove Unused Files removes the three files together.

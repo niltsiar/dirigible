@@ -64,6 +64,8 @@ extension TranscriptParseTests {
         #expect(try parse("\n  " + word).units.map(\.text) == ["Hi"], "JSON after white space")
         #expect(try parse("\u{FEFF}\n  " + word).units.map(\.text) == ["Hi"], "JSON after a BOM and white space")
         #expect(try parse("WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n").units.map(\.text) == ["Hi"])
+        let marked = "\u{FEFF}WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"
+        #expect(try parse(marked).units.map(\.text) == ["Hi"], "WebVTT after a BOM")
         #expect(try !parse(word).cues && parse(Self.whisperSRT).cues)
     }
 

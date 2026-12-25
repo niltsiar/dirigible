@@ -47,16 +47,12 @@ struct ModeGesture {
 
     var drawn: Session { gesture.drawn(session) }
 
-    static func commits(_ effects: [GestureEffect]) -> [GestureCommit] {
-        effects.compactMap { if case .commit(let commit) = $0 { commit } else { nil } }
-    }
-
     /// The one commit of `effects` and the session after it, or nil.
     func committed(_ effects: [GestureEffect]) -> (commit: GestureCommit, session: Session)? {
-        let commits = Self.commits(effects)
+        let all = commits(effects)
         var result = session
-        guard commits.count == 1, commits[0].apply(to: &result) else { return nil }
-        return (commits[0], result)
+        guard all.count == 1, all[0].apply(to: &result) else { return nil }
+        return (all[0], result)
     }
 
     /// Expects `a == b`. A failed `#expect(a == b)` of two sessions stops the test process with

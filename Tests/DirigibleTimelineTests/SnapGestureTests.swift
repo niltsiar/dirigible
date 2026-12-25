@@ -177,7 +177,7 @@ struct SnapGestureTests {
     @Test mutating func aGroupSnapsByTheClipUnderThePointer() throws {
         // A, B, and C move together. The playhead is 2 pt from the moved end of B; a marker 1 pt from
         // the moved end of A. Only B, the clip under the pointer, snaps.
-        selection = ClipSet(["A", "B", "C"]).map { .clips($0) } ?? .none
+        selection = GroupGesture.clips(["A", "B", "C"])
         playhead = Self.frame(405)
         try session.setMarker(Marker(id: "m", name: "M", position: Self.frame(204), kind: .marker))
         down(350, 10)
@@ -204,7 +204,7 @@ struct SnapGestureTests {
             drag(217, 50) == [.selection(.range(Marks(inPoint: Self.frame(217), outPoint: 120_000, tracks: ["t1"])))])
         _ = up(217, 50)
         session = try Fixture.session()
-        selection = ClipSet(["A", "B"]).map { .clips($0) } ?? .none
+        selection = GroupGesture.clips(["A", "B"])
         playhead = Self.frame(405)
         down(350, 10)
         _ = drag(353, 10)

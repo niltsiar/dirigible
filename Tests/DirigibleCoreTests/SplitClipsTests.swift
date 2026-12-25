@@ -3,7 +3,7 @@ import Testing
 
 /// Edit-commands criterion 5. Clip "A" is on "a" at 0..<100 000, clip "B" is on "b" at
 /// 50 000..<70 000, and a stereo clip with the ID "A@60000" is on "s".
-struct SplitClipsTests {
+struct SplitClipsTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -11,10 +11,6 @@ struct SplitClipsTests {
         try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 100_000), on: "a")
         try session.place(Clip(id: "B", file: "f", start: 50_000, offset: 0, length: 20_000), on: "b")
         try session.place(Clip(id: "A@60000", file: "g", start: 0, offset: 0, length: 1_000), on: "s")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// Control: ascending order splits "A@20000" at 60 000 and gives "A@20000@60000".

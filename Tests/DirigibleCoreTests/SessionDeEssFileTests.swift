@@ -6,33 +6,15 @@ import Testing
 /// The `<deess>` element of a track (decision 0086, criterion C9): each field saves and reads back,
 /// `off` writes no element (0024 P6), each bad value is refused with its attribute, and the origin
 /// `<deess>` of a rendered file (0064 D7) stays apart from the track de-ess.
-struct SessionDeEssFileTests {
+struct SessionDeEssFileTests: EditedTrackEffectFile {
     let files = SessionFileTests()
+
+    static var effect: WritableKeyPath<Track, TrackDeEss> { \.deess }
+    static var sample: TrackDeEss { get throws { try deess(6_000, 10) } }
 
     static func deess(_ hertz: Int, _ decibels: Int, bypassed: Bool = false) throws -> TrackDeEss {
         let value: DeEss = try #require(DeEss(hertz: hertz, decibels: decibels))
         return TrackDeEss(value, isBypassed: bypassed)
-    }
-
-    /// `session` with `deess` on each track of `tracks`.
-    static func with(_ deess: TrackDeEss, _ session: Session, tracks: Set<TrackID>) -> Session {
-        var session = session
-        for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
-            session.tracks[index].deess = deess
-        }
-        return session
-    }
-
-    static func written(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
-
-    /// The saved text of a session with 6,000 Hz and 10 dB on "t1", with `old` replaced by `new`.
-    func edited(_ old: String, _ new: String) throws -> Data {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let saved = Self.written(try Self.with(try Self.deess(6_000, 10), session, tracks: ["t1"]).checkedData())
-        let edited = saved.replacingOccurrences(of: old, with: new)
-        #expect(edited != saved || old == new, "the saved text has no \(old)")
-        return Data(edited.utf8)
     }
 
     /// C9 a: 6,000 Hz and 10 dB on "t1", 7,250 Hz and 40 dB bypassed on "t2", and `off` on "t3" save

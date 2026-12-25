@@ -33,6 +33,39 @@ extension GestureEffect {
     static func clip(_ id: ClipID) -> GestureEffect { .selection(.clips(ClipSet(id))) }
 }
 
-extension ClipInspection {
-    init?(marks: Marks, session: Session) { self.init(selection: .range(marks), session: session) }
+/// The commits of `effects`.
+func commits(_ effects: [GestureEffect]) -> [GestureCommit] {
+    effects.compactMap { if case .commit(let commit) = $0 { commit } else { nil } }
+}
+
+/// `session` after the commit that is the only effect of `effects`, or nil.
+func soleCommit(_ effects: [GestureEffect], to session: Session) -> Session? {
+    guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }
+    var result = session
+    return commit.apply(to: &result) ? result : nil
+}
+
+/// A suite whose gestures commit with no other effect.
+protocol SoleEffectSuite {
+    var session: Session { get }
+}
+
+extension SoleEffectSuite {
+    /// The session after the commit that is the only effect of `effects`, or nil.
+    func committed(_ effects: [GestureEffect]) -> Session? { soleCommit(effects, to: session) }
+}
+
+/// A suite whose one commit can come with other effects.
+protocol OneCommitSuite {
+    var session: Session { get }
+}
+
+extension OneCommitSuite {
+    /// The session after the one commit of `effects`, or nil.
+    func committed(_ effects: [GestureEffect]) -> Session? {
+        let all = commits(effects)
+        var result = session
+        guard all.count == 1, all[0].apply(to: &result) else { return nil }
+        return result
+    }
 }

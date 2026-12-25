@@ -35,7 +35,7 @@ struct InspectionBenchmark {
         for _ in 0..<20 {
             var copy = history
             let start = ContinuousClock.now
-            let inspection = try #require(ClipInspection(marks: all, session: copy.session))
+            let inspection = try #require(ClipInspection(selection: .range(all), session: copy.session))
             let gains = try #require(ClipInspection.gains(-6, for: inspection.clips, in: copy.session))
             try copy.edit { session throws(SessionError) in try session.setGains(gains) }
             times.append(ContinuousClock.now - start)

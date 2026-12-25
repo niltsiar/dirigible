@@ -18,7 +18,6 @@ struct ExportSafetyTests {
         url = package.folder.url.appending(path: "mix.wav")
     }
 
-    /// The `.tmp` files in the folder of the target.
     func export(
         replacing: ConfirmedFile? = nil, chunk: Int = 48_000, progress: (Double) -> Void = { _ in }
     ) throws(ExportError) {

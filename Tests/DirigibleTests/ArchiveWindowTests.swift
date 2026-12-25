@@ -52,6 +52,7 @@ import Testing
         let (model, studio, window) = try await window(archived: true)
         #expect(try clipNames(studio) == ["f1.flac"])
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
 
         app.timeline(.addMarker, event: nil, in: window)
@@ -83,6 +84,7 @@ import Testing
     @Test func cancelDuringTheSheetDropsTheEdit() async throws {
         let (model, studio, window) = try await window(archived: true, second: true)
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
 
         app.timeline(.addMarker, event: nil, in: window)

@@ -65,6 +65,7 @@ extension ArchiveWindowTests {
     func aKeyInTheProgressSheetStopsTheJob(commandPeriod: Bool) async throws {
         let (model, studio, window) = try await window(archived: true, second: true)
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
         model.toggleArchive()
         await until("the unarchive holds") { hold.isHeld }
@@ -93,6 +94,7 @@ extension ArchiveWindowTests {
     @Test func aStoppedArchiveIsCompletedByTheNextUnarchive() async throws {
         let (model, studio, window) = try await window(archived: false, second: true)
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
         model.toggleArchive()
         try await confirm(in: window)
@@ -228,6 +230,7 @@ extension ArchiveWindowTests {
     @Test func theProgressSheetCountsTheFilesOfTheJob() async throws {
         let (model, studio, window) = try await window(archived: false, second: true)
         let first = Gate()
+        defer { first.open() }
         studio.environment.archiveBlock = { first.waitOnce() }
         model.toggleArchive()
         try await confirm(in: window)
@@ -237,6 +240,7 @@ extension ArchiveWindowTests {
         await until("the archive ends") { studio.archiveRun == nil }
         #expect(try clipNames(studio) == ["f1.flac", "f2.wav"])
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
 
         model.toggleArchive()

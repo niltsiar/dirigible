@@ -244,7 +244,9 @@ extension StartWindowTests {
 
     /// The start form of `app` with a create from a template of two files, whose copy waits in its
     /// first file until the test opens the gate.
-    func heldCreate(_ app: AppDelegate) async throws -> (StartModel, Gate) {
+    func heldCreate(
+        _ app: AppDelegate, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> (StartModel, Gate) {
         let template = try await makeTemplate("Alpha", files: 2)
         let hold = Gate()
         app.copyJobs.environment.templateBeforeCopy = { _ in hold.waitOnce() }
@@ -252,7 +254,7 @@ extension StartWindowTests {
         model.choose(.template(template))
         model.edit("Ep")
         model.create()
-        await until("the copy holds in its first file") { hold.isHeld }
+        await until("the copy holds in its first file", sourceLocation: sourceLocation) { hold.isHeld }
         return (model, hold)
     }
 
@@ -261,6 +263,7 @@ extension StartWindowTests {
         let (app, _, _) = appWithDefaults()
         let a = try await makeTemplate("Alpha", files: 2)
         let hold = Gate()
+        defer { hold.open() }
         app.copyJobs.environment.templateBeforeCopy = { _ in hold.waitOnce() }
         let model = try await startModel(app)
         model.choose(.template(a))
@@ -291,6 +294,7 @@ extension StartWindowTests {
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
         let (model, hold) = try await heldCreate(app)
+        defer { hold.open() }
 
         model.cancelCreate()
         hold.open()
@@ -310,6 +314,7 @@ extension StartWindowTests {
         var errors: [StudioError] = []
         app.showError = { errors.append($0) }
         let (model, hold) = try await heldCreate(app)
+        defer { hold.open() }
         let job = try #require(app.copyJobs.jobs.first)
 
         let end = Task { await job.end() }
@@ -348,6 +353,7 @@ extension StartWindowTests {
     @Test func aLateProgressHopOfAnEndedCreateChangesNothing() async throws {
         let (app, _, _) = appWithDefaults()
         let (model, first) = try await heldCreate(app)
+        defer { first.open() }
         let ended = model.createNumber
         model.cancelCreate()
         first.open()
@@ -358,6 +364,7 @@ extension StartWindowTests {
 
         #expect(model.createProgress == nil, "a hop of an ended create sets no bar")
         let second = Gate()
+        defer { second.open() }
         app.copyJobs.environment.templateBeforeCopy = { _ in second.waitOnce() }
         model.create()
         await until("the second copy holds in its first file") { second.isHeld }

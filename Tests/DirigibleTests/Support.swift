@@ -158,8 +158,11 @@ func steppedNoise(seed: UInt64 = 1, frames: Int, rate: Int = 48_000) -> [Float] 
 }
 
 /// Writes `samples` as the mono clip file `file` of `package` with the writer of the app.
-func writeClip(_ file: String, _ samples: [Float], in package: URL, rate: Double = 48_000) throws {
-    let buffer = try pcmBuffer([samples], rate: rate)
+func writeClip(
+    _ file: String, _ samples: [Float], in package: URL, rate: Double = 48_000,
+    sourceLocation: SourceLocation = #_sourceLocation
+) throws {
+    let buffer = try pcmBuffer([samples], rate: rate, sourceLocation: sourceLocation)
     let writer = try ClipWriter(
         url: package.appending(path: "\(clipsFolderName)/\(file)"), file: file, format: buffer.format)
     try writer.write(buffer)

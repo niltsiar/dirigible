@@ -83,6 +83,7 @@ extension SaveTemplateTests {
         let (model, studio) = try await window(tracks: 1, seconds: 40)
         studio.environment.templateCanClone = { _, _ in false }
         let gate = Gate()
+        defer { gate.open() }
         studio.environment.templateWritten = { _, _ in gate.waitOnce() }
         panels.name = "Show"
         panels.replace = true

@@ -285,10 +285,15 @@ import Testing
         let export = try await startWindowExport(model, studio, window, hold)
 
         let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: nil)
-        let answer = await model.askRecord(request, agent: AgentName(title: "Test Agent", clientName: "test"))
-
-        #expect(answer == .busy(.export))
+        let answered = LockedFlag()
+        let ask = Task {
+            defer { answered.value = true }
+            return await model.askRecord(request, agent: AgentName(title: "Test Agent", clientName: "test"))
+        }
+        await until("Record gets its answer while the export holds") { answered.value }
         hold.open()
+
+        #expect(await ask.value == .busy(.export))
         await export.value
         await model.close()
     }

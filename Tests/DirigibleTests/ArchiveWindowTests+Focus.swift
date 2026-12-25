@@ -94,6 +94,7 @@ extension ArchiveWindowTests {
     @Test func aReplayedScanReadsTheDiskAfterTheUnarchive() async throws {
         let (model, studio, _) = try await window(archived: true, second: true)
         let hold = Gate()
+        defer { hold.open() }
         studio.environment.archiveBlock = { hold.waitOnce() }
 
         model.removeUnusedFiles()

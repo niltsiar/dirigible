@@ -13,10 +13,11 @@ struct ExportRangeTests {
 
     func out(_ name: String) -> URL { package.folder.appending(path: name) }
 
-    /// The frame count and the samples of an audio file.
-    func read(_ url: URL) throws -> (frames: Int, samples: [Float]) {
-        let buffer = try readBuffer(url)
-        let frames = Int(buffer.frameLength)
+    /// The frame count of the header and the samples of a WAV or CAF file, which has data for each frame.
+    func read(_ url: URL, sourceLocation: SourceLocation = #_sourceLocation) throws -> (frames: Int, samples: [Float]) {
+        let buffer = try readBuffer(url, sourceLocation: sourceLocation)
+        let frames = Int(try AVAudioFile(forReading: url).length)
+        try #require(Int(buffer.frameLength) == frames, "the data is shorter", sourceLocation: sourceLocation)
         let channels = Int(buffer.format.channelCount)
         let samples = (0..<channels).flatMap {
             Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: frames))

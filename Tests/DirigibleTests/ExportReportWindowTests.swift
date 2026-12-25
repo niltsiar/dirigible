@@ -17,10 +17,10 @@ func leadText(_ key: String) -> String {
 }
 
 /// The report of an export to -16 LUFS that needed `gain` dB.
-func loudnessReport(gain: Double) throws -> LoudnessReport {
+func loudnessReport(gain: Double, sourceLocation: SourceLocation = #_sourceLocation) throws -> LoudnessReport {
     LoudnessReport(
-        target: LUFS(value: -16), measured: LUFS(value: -16 - gain), gain: try #require(Gain(dB: gain)),
-        output: LUFS(value: -16), truePeak: -1)
+        target: LUFS(value: -16), measured: LUFS(value: -16 - gain),
+        gain: try #require(Gain(dB: gain), sourceLocation: sourceLocation), output: LUFS(value: -16), truePeak: -1)
 }
 
 extension ExportWindowTests {

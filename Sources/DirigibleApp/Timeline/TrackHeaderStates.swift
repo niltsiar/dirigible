@@ -92,7 +92,9 @@ struct LiveStateContent: View {
         case .writeFailed: Text(verbatim: L10n.trackStateWriteFailed.text).foregroundStyle(.red)
         case .retryStopped: Text(verbatim: L10n.trackStateRetryStopped.text).foregroundStyle(.red)
         case .notStarted: Text(verbatim: L10n.trackStateNotStarted.text).foregroundStyle(.red)
-        case .waitingForApp: Text(verbatim: L10n.trackStateWaitingForApp.format(source)).foregroundStyle(.secondary)
+        case .waitingForApp:
+            Text(verbatim: L10n.trackStateWaitingForApp.format(source))
+                .foregroundStyle(Color(nsColor: .headerQuietText))
         case .noSound, .noAccess:
             // A row of 56 to 79 pt has no room for the text and the "Privacy…" button.
             if showsNoSound, let text = HeaderStateText.app(live.state, source) {
@@ -124,5 +126,6 @@ extension View {
 
 /// The short-term loudness of a track that records or monitors, in whole LU (decision 0033).
 func loudnessText(_ text: String) -> some View {
-    Text(verbatim: text).monospacedDigit().foregroundStyle(.secondary).help(Text(L10n.loudnessShortTip.key))
+    Text(verbatim: text).monospacedDigit().foregroundStyle(Color(nsColor: .headerQuietText))
+        .help(Text(L10n.loudnessShortTip.key))
 }

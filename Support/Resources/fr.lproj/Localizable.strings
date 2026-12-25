@@ -106,7 +106,7 @@
 "track.fx.value.off" = "Désactivés";
 "track.fx.value.on" = "Activés";
 "track.fx.value.bypassed" = "Contournés";
-"track.fx.help.none" = "Aucun effet. Cliquez pour régler l\U2019EQ.";
+"track.fx.help.none" = "Aucun effet. Cliquez pour ajouter un EQ, un de-esser, une porte de bruit ou un compresseur.";
 "track.fx.help.eq.on" = "EQ activé";
 "track.fx.help.eq.bypassed" = "EQ contourné";
 "track.fx.help.eq.off" = "EQ désactivé";
@@ -134,6 +134,7 @@
 "track.eq.high" = "Aigus";
 "track.eq.gain.label" = "Gain (%@)";
 "track.eq.shape.shelf" = "Plateau";
+"track.eq.details.label" = "Détails (EQ)";
 "track.eq.shape.peak" = "Cloche";
 "track.eq.shape.label" = "Forme (%@)";
 "track.eq.frequency.label" = "Fréquence (%@)";
@@ -143,6 +144,7 @@
 "track.fx.compressor.dial" = "Compression";
 "track.fx.compressor.value" = "%lld sur 100";
 "track.fx.compressor.reduction" = "Réduction";
+"track.fx.compressor.reduction.label" = "Réduction (compresseur)";
 "track.fx.help.compressor.on" = "Compresseur activé";
 "track.fx.help.compressor.bypassed" = "Compresseur contourné";
 "track.fx.deess.title" = "De-esser";
@@ -151,19 +153,16 @@
 "track.fx.deess.frequency" = "Fréquence";
 "track.fx.deess.frequency.label" = "Fréquence (de-esser)";
 "track.fx.deess.reduction.label" = "Réduction (de-esser)";
-"track.fx.deess.details.label" = "Détails (de-esser)";
 "track.fx.help.deess.on" = "De-esser activé";
 "track.fx.help.deess.bypassed" = "De-esser contourné";
 "track.fx.help.deess.inactive" = "De-esser inactif";
 "track.fx.gate.title" = "Porte de bruit";
 "track.fx.gate.threshold" = "Seuil";
 "track.fx.gate.threshold.label" = "Seuil (porte de bruit)";
-"track.fx.gate.threshold.value" = "%@ dBFS";
 "track.fx.gate.threshold.help" = "Réglez-le juste au-dessus du bruit entre les mots.";
 "track.fx.gate.range" = "Plage";
 "track.fx.gate.range.label" = "Plage (porte de bruit)";
 "track.fx.gate.reduction.label" = "Réduction (porte de bruit)";
-"track.fx.gate.details.label" = "Détails (porte de bruit)";
 "track.fx.help.gate.on" = "Porte de bruit activée";
 "track.fx.help.gate.bypassed" = "Porte de bruit contournée";
 "track.fx.deess.over.limit" = "La fréquence est trop élevée pour la fréquence d’échantillonnage de cette session : le de-esser est donc inactif.";

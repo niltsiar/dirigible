@@ -106,7 +106,7 @@
 "track.fx.value.off" = "Off";
 "track.fx.value.on" = "On";
 "track.fx.value.bypassed" = "Bypassed";
-"track.fx.help.none" = "No effects. Click to set the EQ.";
+"track.fx.help.none" = "No effects. Click to add an EQ, a de-ess, a noise gate, or a compressor.";
 "track.fx.help.eq.on" = "EQ on";
 "track.fx.help.eq.bypassed" = "EQ bypassed";
 "track.fx.help.eq.off" = "EQ off";
@@ -134,6 +134,7 @@
 "track.eq.high" = "High";
 "track.eq.gain.label" = "%@ gain";
 "track.eq.shape.shelf" = "Shelf";
+"track.eq.details.label" = "EQ details";
 "track.eq.shape.peak" = "Peak";
 "track.eq.shape.label" = "%@ shape";
 "track.eq.frequency.label" = "%@ frequency";
@@ -143,6 +144,7 @@
 "track.fx.compressor.dial" = "Compression";
 "track.fx.compressor.value" = "%lld of 100";
 "track.fx.compressor.reduction" = "Reduction";
+"track.fx.compressor.reduction.label" = "Compressor reduction";
 "track.fx.help.compressor.on" = "Compressor on";
 "track.fx.help.compressor.bypassed" = "Compressor bypassed";
 "track.fx.deess.title" = "De-ess";
@@ -151,19 +153,16 @@
 "track.fx.deess.frequency" = "Frequency";
 "track.fx.deess.frequency.label" = "De-ess frequency";
 "track.fx.deess.reduction.label" = "De-ess reduction";
-"track.fx.deess.details.label" = "De-ess details";
 "track.fx.help.deess.on" = "De-ess on";
 "track.fx.help.deess.bypassed" = "De-ess bypassed";
 "track.fx.help.deess.inactive" = "De-ess inactive";
 "track.fx.gate.title" = "Noise Gate";
 "track.fx.gate.threshold" = "Threshold";
 "track.fx.gate.threshold.label" = "Noise gate threshold";
-"track.fx.gate.threshold.value" = "%@ dBFS";
 "track.fx.gate.threshold.help" = "Set it just over the noise between words.";
 "track.fx.gate.range" = "Range";
 "track.fx.gate.range.label" = "Noise gate range";
 "track.fx.gate.reduction.label" = "Noise gate reduction";
-"track.fx.gate.details.label" = "Noise gate details";
 "track.fx.help.gate.on" = "Noise gate on";
 "track.fx.help.gate.bypassed" = "Noise gate bypassed";
 "track.fx.deess.over.limit" = "The frequency is too high for the sample rate of this session, so the de-ess is inactive.";

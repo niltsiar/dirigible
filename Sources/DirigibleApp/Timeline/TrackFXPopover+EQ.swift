@@ -33,7 +33,7 @@ struct EQSection: View {
                     DisclosureGroup(isExpanded: $details) {
                         EQDetails(model: model, track: track)
                     } label: {
-                        Text(L10n.episodeDetails.key)
+                        Text(L10n.episodeDetails.key).accessibilityLabel(Text(L10n.trackEQDetailsLabel.key))
                     }
                 }
                 .effectText(plays: track.eq.plays)

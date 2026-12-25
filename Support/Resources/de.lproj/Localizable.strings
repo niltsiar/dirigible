@@ -106,7 +106,7 @@
 "track.fx.value.off" = "Aus";
 "track.fx.value.on" = "Ein";
 "track.fx.value.bypassed" = "Umgangen";
-"track.fx.help.none" = "Keine Effekte. Klicke, um den EQ einzustellen.";
+"track.fx.help.none" = "Keine Effekte. Klicke, um EQ, De-Esser, Noise Gate oder Kompressor hinzuzufügen.";
 "track.fx.help.eq.on" = "EQ ein";
 "track.fx.help.eq.bypassed" = "EQ umgangen";
 "track.fx.help.eq.off" = "EQ aus";
@@ -134,6 +134,7 @@
 "track.eq.high" = "Höhen";
 "track.eq.gain.label" = "Verstärkung (%@)";
 "track.eq.shape.shelf" = "Kuhschwanz";
+"track.eq.details.label" = "Details (EQ)";
 "track.eq.shape.peak" = "Glocke";
 "track.eq.shape.label" = "Form (%@)";
 "track.eq.frequency.label" = "Frequenz (%@)";
@@ -143,6 +144,7 @@
 "track.fx.compressor.dial" = "Kompression";
 "track.fx.compressor.value" = "%lld von 100";
 "track.fx.compressor.reduction" = "Reduktion";
+"track.fx.compressor.reduction.label" = "Reduktion (Kompressor)";
 "track.fx.help.compressor.on" = "Kompressor ein";
 "track.fx.help.compressor.bypassed" = "Kompressor umgangen";
 "track.fx.deess.title" = "De-Esser";
@@ -151,19 +153,16 @@
 "track.fx.deess.frequency" = "Frequenz";
 "track.fx.deess.frequency.label" = "Frequenz (De-Esser)";
 "track.fx.deess.reduction.label" = "Reduktion (De-Esser)";
-"track.fx.deess.details.label" = "Details (De-Esser)";
 "track.fx.help.deess.on" = "De-Esser ein";
 "track.fx.help.deess.bypassed" = "De-Esser umgangen";
 "track.fx.help.deess.inactive" = "De-Esser inaktiv";
 "track.fx.gate.title" = "Noise Gate";
 "track.fx.gate.threshold" = "Schwellwert";
 "track.fx.gate.threshold.label" = "Schwellwert (Noise Gate)";
-"track.fx.gate.threshold.value" = "%@ dBFS";
 "track.fx.gate.threshold.help" = "Stelle ihn knapp über das Rauschen zwischen den Wörtern ein.";
 "track.fx.gate.range" = "Bereich";
 "track.fx.gate.range.label" = "Bereich (Noise Gate)";
 "track.fx.gate.reduction.label" = "Reduktion (Noise Gate)";
-"track.fx.gate.details.label" = "Details (Noise Gate)";
 "track.fx.help.gate.on" = "Noise Gate ein";
 "track.fx.help.gate.bypassed" = "Noise Gate umgangen";
 "track.fx.deess.over.limit" = "Die Frequenz ist für die Abtastrate dieser Sitzung zu hoch, daher ist der De-Esser inaktiv.";

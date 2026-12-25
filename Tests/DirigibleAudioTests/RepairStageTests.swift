@@ -41,7 +41,7 @@ struct RepairStageTests {
             let output = render(&stage, input, blocks: blocks)
             let changes = zip(expected.joined(), output.joined()).map { abs($0 - $1) }
             let worst = changes.indices.max { changes[$0] < changes[$1] } ?? 0
-            let (difference, counts) = (changes[worst], output.map { $0.count })
+            let (difference, counts) = (changes.largestError() ?? 1, output.map { $0.count })
             let label = "blocks \(blocks): \(difference) at frame \(worst % frames) of channel \(worst / frames)"
             #expect(counts == [frames, frames] && difference <= 1e-6, "\(label)")
         }
@@ -59,9 +59,10 @@ struct RepairStageTests {
 
         let change = zip(splitSum(input), output).map { abs($0 - $1) }
         #expect(change[24_000..<31_200].max() ?? 0 > 0.01, "the s is not cut")
-        #expect(change[..<24_000].max() ?? 1 <= 1e-6, "first vowel: \(change[..<24_000].max() ?? -1)")
-        let last = (31_200..<55_200).last { change[$0] > 1e-6 }
-        #expect(change[39_903...].max() ?? 1 <= 1e-6, "second vowel: last change at frame \(last ?? -1)")
+        let firstVowel = change[..<24_000].largestError() ?? 1
+        #expect(firstVowel <= 1e-6, "first vowel: \(firstVowel)")
+        let last = (31_200..<55_200).last { !(change[$0] <= 1e-6) }
+        #expect(change[39_903...].largestError() ?? 1 <= 1e-6, "second vowel: last change at frame \(last ?? -1)")
     }
 
     /// C5: no frequency gets louder, and the cut grows with the setting. Steady sines of 0.02 at
@@ -127,7 +128,7 @@ struct RepairStageTests {
             outputs.append(render(&stage, [input])[0])
         }
 
-        let worst = zip(outputs[0], outputs[1]).map { abs(Double($0) - 10 * Double($1)) }.max() ?? 99
+        let worst = zip(outputs[0], outputs[1]).map { abs(Double($0) - 10 * Double($1)) }.largestError() ?? 99
         let cut = -rmsGain(inputs[0], outputs[0], frames: 24_000..<31_200)
         #expect(worst <= 5e-6 && cut >= 6, "difference \(worst), cut \(cut) dB")
     }
@@ -164,10 +165,11 @@ struct RepairStageTests {
         var stereo = DeEssStage(hertz: 6_000, decibels: 10, rate: 48_000, channels: 2)
         let output = render(&stereo, [left, right])
 
-        let leftChange = zip(alone, output[0]).map { abs($0 - $1) }.max() ?? 1
+        let leftChange = zip(alone, output[0]).map { abs($0 - $1) }.largestError() ?? 1
         let rightChange = zip(splitSum(right), output[1]).map { abs($0 - $1) }
         #expect(leftChange <= 1e-6, "left differs from the mono stage by \(leftChange)")
-        let (rightCut, rightKept) = (rightChange[24_000..<31_200].max() ?? 0, rightChange[..<24_000].max() ?? 1)
+        let rightCut = rightChange[24_000..<31_200].max() ?? 0
+        let rightKept = rightChange[..<24_000].largestError() ?? 1
         #expect(rightCut > 1e-5, "right channel in the s: max change \(rightCut)")
         #expect(rightKept <= 1e-6, "right channel in the first vowel: max change \(rightKept)")
     }

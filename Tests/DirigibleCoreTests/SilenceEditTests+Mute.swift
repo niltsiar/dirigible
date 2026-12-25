@@ -29,7 +29,7 @@ extension SilenceEditTests {
             let got = try #require(session.clip(clip)?.clip.envelope)
             let want = try #require(expected.clip(clip)?.clip.envelope)
             #expect(got.points.map(\.frame) == want.points.map(\.frame), "\(clip): the point frames")
-            let drift = zip(got.points, want.points).map { abs($0.gain.dB - $1.gain.dB) }.max() ?? 0
+            let drift = zip(got.points, want.points).map { abs($0.gain.dB - $1.gain.dB) }.largestError() ?? 0
             #expect(drift < 1e-9, "\(clip): the largest gain difference is \(drift) dB")
         }
         let host = try #require(session.clip("H")?.clip.envelope)

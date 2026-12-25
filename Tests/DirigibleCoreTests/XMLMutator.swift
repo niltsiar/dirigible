@@ -1,3 +1,4 @@
+import DirigibleCore
 import Foundation
 
 /// A mutation family of `XMLMutator`.
@@ -91,8 +92,8 @@ struct XMLMutator {
         (String(repeating: "n", count: 4_092) + ".wav", false),
     ]
 
-    /// The `version` values of M8: the edges, each version where a field starts, and one past the newest.
-    static let versions = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, Int.max].map(String.init)
+    /// The `version` values of M8: the edges, each version that the reader opens, and one past the newest.
+    static let versions = ([-1, 0] + Array(1...(sessionVersion + 1)) + [Int.max]).map(String.init)
 
     static let prologInserts = [#"<!DOCTYPE session>"#, #"<!DOCTYPE session [<!ENTITY a "A">]>"#, #"<!ENTITY a "A">"#]
 

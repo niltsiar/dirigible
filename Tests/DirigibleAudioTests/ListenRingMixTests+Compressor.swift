@@ -55,10 +55,11 @@ struct ListenRingMixCompressorTests {
         var worst = 0.0
         for frame in first + 8 * 512..<first + 12 * 512 where abs(reference.played.left[frame]) > 0.02 {
             let ratio = Double(changed.played.left[frame]) / Double(reference.played.left[frame])
-            worst = max(worst, abs(20 * log10(ratio)))
+            worst = largerError(worst, abs(20 * log10(ratio)))
         }
         let tail = changed.played.left.count - 1024
-        let last = zip(changed.played.left[tail...], reference.played.left[tail...]).map { abs($0 - $1) }.max()!
+        let last = zip(changed.played.left[tail...], reference.played.left[tail...]).map { abs($0 - $1) }
+            .largestError()!
         let energy = { (frames: ArraySlice<Float>) in frames.reduce(0.0) { $0 + Double($1) * Double($1) } }
         let reduction = 10 * log10(energy(dry.played.left[tail...]) / energy(reference.played.left[tail...]))
         #expect(reduction > 6, "control: amount 99 plays the tones only \(reduction) dB under the dry input")

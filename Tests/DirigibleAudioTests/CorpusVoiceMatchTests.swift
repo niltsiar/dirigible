@@ -130,9 +130,9 @@ struct CorpusVoiceMatchTests {
             "CorpusVoiceMatchTests C9: \(free.count) of \(inBand.count) bands not capped or guarded; mean error "
                 + "unmatched \(format(mean(before))) dB, matched \(format(mean(after))) dB")
         #expect(free.count >= inBand.count / 2, "C9: the curve caps or guards most bands")
-        #expect(after.map(abs).max()! <= 1.5, "C9: a band over 1.5 dB from the reference: \(after)")
+        #expect(after.map(abs).largestError()! <= 1.5, "C9: a band over 1.5 dB from the reference: \(after)")
         #expect(mean(after) <= mean(before) / 2, "C9: mean error \(mean(after)) dB, unmatched \(mean(before)) dB")
-        #expect(moves.map(abs).max()! <= 0.75, "C9: amount 50 off the half way: \(moves)")
+        #expect(moves.map(abs).largestError()! <= 0.75, "C9: amount 50 off the half way: \(moves)")
     }
 
     /// Reads `track` of `session` through `MixReader` in chunks over the extent of its clips: the

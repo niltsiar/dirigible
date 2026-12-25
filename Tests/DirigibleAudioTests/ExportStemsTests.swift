@@ -128,7 +128,8 @@ struct ExportStemsTests {
         #expect(
             stems.count == result.plan.stems.count && stems.allSatisfy { $0.count == mix.count }
                 && mix.count == 2 * 144_000)
-        let error = mix.indices.map { k in abs(stems.reduce(0.0) { $0 + Double($1[k]) } - Double(mix[k])) }.max() ?? 0
+        let error =
+            mix.indices.map { k in abs(stems.reduce(0.0) { $0 + Double($1[k]) } - Double(mix[k])) }.largestError() ?? 0
         let bound = Double(result.plan.stems.count + 1) * Self.lsb
         #expect(error <= bound, "sum error \(error / Self.lsb) LSB, bound \(bound / Self.lsb) LSB")
     }

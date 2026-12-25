@@ -127,7 +127,7 @@ func channels(_ buffer: AVAudioPCMBuffer) -> [[Float]] {
 /// The largest absolute difference of two sample arrays; infinity when the counts differ.
 func maxError(_ a: [Float], _ b: [Float]) -> Float {
     guard a.count == b.count else { return .infinity }
-    return zip(a, b).map { abs($0 - $1) }.max() ?? 0
+    return zip(a, b).map { abs($0 - $1) }.largestError() ?? 0
 }
 
 /// Checks that `out` is the stereo mix `mix` within `tolerance` per sample.
@@ -176,5 +176,5 @@ func crossfadedMix(_ range: Range<Int>, length: Int = 480) -> [[Double]] {
 /// counts differ.
 func maxError(_ a: [Float], _ b: [Double]) -> Double {
     guard a.count == b.count else { return .infinity }
-    return zip(a, b).map { abs(Double($0) - $1) }.max() ?? 0
+    return zip(a, b).map { abs(Double($0) - $1) }.largestError() ?? 0
 }

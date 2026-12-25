@@ -92,13 +92,13 @@ import Testing
 
     /// A pointer word that is aligned and above page zero, but points to a page that is not
     /// mapped or not readable, gives an issue and no crash: for the `observations` and for the
-    /// `lookups` word.
+    /// `lookups` word. The same for a header in page zero, where the kernel gives the next region.
+    /// No thread can map the two addresses that are not mapped.
     @Test func refusesAnUnreadablePointer() throws {
         let page = Int(getpagesize())
         let reserved = try #require(mmap(nil, page, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0))
         defer { munmap(reserved, page) }
-        let hole = try #require(mmap(nil, page, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0))
-        munmap(hole, page)
+        let (pastUserSpace, pageZero): (UInt, UInt) = (1 << 50, 0x1000)
         let header = UnsafeMutableRawPointer.allocate(byteCount: 24, alignment: 16)
         defer { header.deallocate() }
         let counts = UnsafeMutableRawPointer.allocate(byteCount: 24, alignment: 16)
@@ -108,9 +108,9 @@ import Testing
         let readable = UInt(bitPattern: counts)
         let cases: [(observations: UInt, lookups: UInt, reason: String)] = [
             (UInt(bitPattern: reserved), readable, "observations not readable"),
-            (UInt(bitPattern: hole), readable, "observations not readable"),
+            (pastUserSpace, readable, "observations not readable"),
             (readable, UInt(bitPattern: reserved), "lookups not readable"),
-            (readable, UInt(bitPattern: hole), "lookups not readable"),
+            (readable, pastUserSpace, "lookups not readable"),
         ]
         for fake in cases {
             header.storeBytes(of: fake.observations, toByteOffset: 8, as: UInt.self)
@@ -123,5 +123,13 @@ import Testing
             }
             #expect(refused == nil, "no count for \(fake.reason)")
         }
+        let unmapped = try #require(UnsafeRawPointer(bitPattern: pageZero))
+        var refused: Registrations? = Registrations(next: 0, live: 0, ids: [:])
+        withKnownIssue("a header in page zero records an issue") {
+            refused = registrations(header: unmapped)
+        } matching: { issue in
+            issue.comments.contains { $0.rawValue == "\(unknownRegistrarLayout): id not readable at 0x1000" }
+        }
+        #expect(refused == nil, "no count for a header in page zero")
     }
 }

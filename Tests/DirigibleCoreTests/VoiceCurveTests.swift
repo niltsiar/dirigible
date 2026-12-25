@@ -32,12 +32,12 @@ struct VoiceCurveTests {
         let target = zip(Self.reference, Self.known).map { $0 * Self.power($1) }
         let gains = Self.curve(Self.spectrum(Self.reference), Self.spectrum(target))
         let errors = zip(gains, Self.known).map { abs($0 + $1) }
-        #expect(errors.max()! <= 1.0, "band errors \(errors)")
+        #expect(errors.largestError()! <= 1.0, "band errors \(errors)")
         let match = try VoiceMatch(
             amount: #require(VoiceMatch.Amount(50)), reference: "Host 01", curve: gains, targetPowers: target)
         let half = match.gains(at: match.amount).decibels
         let halfErrors = (0..<25).map { abs((half[$0] - half[0]) - (Self.known[0] - Self.known[$0]) / 2) }
-        #expect(halfErrors.max()! <= 0.5, "band errors at amount 50 \(halfErrors)")
+        #expect(halfErrors.largestError()! <= 0.5, "band errors at amount 50 \(halfErrors)")
     }
 
     @Test func referenceLevelDoesNotMatter() {
@@ -45,7 +45,7 @@ struct VoiceCurveTests {
         let gains = Self.curve(Self.spectrum(Self.reference), Self.spectrum(target))
         let louder = Self.curve(Self.spectrum(Self.reference.map { $0 * 10 }), Self.spectrum(target))
         let differences = zip(gains, louder).map { abs($0 - $1) }
-        #expect(differences.max()! <= 0.1, "\(differences)")
+        #expect(differences.largestError()! <= 0.1, "\(differences)")
         #expect(gains.map(abs).max()! >= 6, "the fixture has a curve: \(gains)")
     }
 
@@ -91,7 +91,7 @@ struct VoiceCurveTests {
         #expect(outside.allSatisfy { $0 <= 0 }, "\(gains)")
         let scale = 10 * log10(target.reduce(0, +) / 25)
         let inside = zip(ThirdOctave.centers, gains).filter { (300...3_400).contains($0.0) }.map { abs($0.1 - scale) }
-        #expect(inside.max()! <= 0.01, "the phone band gets the shape scale \(scale) dB: \(gains)")
+        #expect(inside.largestError()! <= 0.01, "the phone band gets the shape scale \(scale) dB: \(gains)")
     }
 
     /// At 32 kHz the 16 kHz band is over 0.45 x the rate, so it gets 0 dB with a 30 dB boost asked.

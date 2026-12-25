@@ -18,7 +18,7 @@ func pauseOverLastSpeech(_ steps: [Double], _ gains: [Double]) throws -> Double 
         if steps[step] >= gate {
             last = gains[step]
         } else if let last {
-            highest = max(highest, gains[step] - last)
+            highest = largerError(highest, gains[step] - last)
         }
     }
     return highest

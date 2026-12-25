@@ -83,8 +83,8 @@ struct Played {
         range.map { frame in
             let leftError = Double(left[first + frame]) - Double(reference[0][frame + offset])
             let rightError = Double(right[first + frame]) - Double(reference[1][frame + offset])
-            return max(abs(leftError), abs(rightError))
-        }.max() ?? .infinity
+            return largerError(abs(leftError), abs(rightError))
+        }.largestError() ?? .infinity
     }
 }
 

@@ -93,7 +93,7 @@ struct MixReaderMatchTests {
             while start + size <= 480_000 {
                 let part = try package.render(reader, Frames(start)..<Frames(start + size))
                 for channel in 0..<2 {
-                    error = max(error, maxError(part[channel], Array(whole[channel][start..<start + size])))
+                    error = largerError(error, maxError(part[channel], Array(whole[channel][start..<start + size])))
                 }
                 start += step
             }
@@ -213,7 +213,7 @@ struct MixReaderMatchTests {
             var shape = Float(0)
             for distance in 1..<Self.rampLength {
                 for frame in [20_000 - distance, 34_400 - 1 + distance] {
-                    shape = max(shape, abs(mix[channel][frame] - ungated[channel][frame] * Self.gate(distance)))
+                    shape = largerError(shape, abs(mix[channel][frame] - ungated[channel][frame] * Self.gate(distance)))
                 }
             }
             #expect(shape <= 1e-6 * peak, "the ramp shape of channel \(channel)")
@@ -234,8 +234,8 @@ struct MixReaderMatchTests {
         var (start, end) = (Float(0), Float(0))
         for distance in 1..<2_400 {
             let (before, after) = (20_000 - distance, 50_000 - 1 + distance)
-            start = max(start, abs(mix[0][before] - ungated[0][before] * Self.gate(distance, 1_920)))
-            end = max(end, abs(mix[0][after] - ungated[0][after] * Self.gate(distance, 1_200)))
+            start = largerError(start, abs(mix[0][before] - ungated[0][before] * Self.gate(distance, 1_920)))
+            end = largerError(end, abs(mix[0][after] - ungated[0][after] * Self.gate(distance, 1_200)))
         }
         #expect(start <= 1e-7, "the ramp of the 40 ms fade-in")
         #expect(end <= 1e-7, "the ramp of the 25 ms fade-out")
@@ -254,7 +254,7 @@ struct MixReaderMatchTests {
         let gap = (30_000..<31_000).map { frame in
             abs(mix[0][frame] - ungated[0][frame] * max(Self.gate(frame - 30_000 + 1), Self.gate(31_000 - frame)))
         }
-        #expect(gap.max()! <= 1e-7, "the gap of 1,000 frames takes the larger ramp")
+        #expect(gap.largestError()! <= 1e-7, "the gap of 1,000 frames takes the larger ramp")
     }
 }
 

@@ -95,7 +95,7 @@ struct DebleedSuppressorTests {
         #expect(abs(floor + 20) <= 0.1, "\(hertz) Hz: level \(floor) dB before the edge")
         #expect(abs(after) <= 0.001, "\(hertz) Hz: level \(after) dB after the edge")
         let envelope = Self.envelope(Array(output[edge - rate..<edge + rate]))
-        let step = (rate / 2..<3 * rate / 2).map { abs(envelope[$0 + millisecond] - envelope[$0]) }.max()!
+        let step = (rate / 2..<3 * rate / 2).map { abs(envelope[$0 + millisecond] - envelope[$0]) }.largestError()!
         #expect(step <= 3, "\(hertz) Hz: the envelope changes by \(step) dB in 1 ms")
     }
 

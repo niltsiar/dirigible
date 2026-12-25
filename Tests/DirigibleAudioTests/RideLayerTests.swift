@@ -78,7 +78,7 @@ struct RideLayerTests {
         for gain in [-10.0, 6.0] {
             let flat = Array(repeating: gain, count: speech.count)
             let layer = try #require(rideLayer(stepMeanSquares: speech, envelopeDB: flat))
-            let largest = zip(layer, source).map { abs($0 - $1) }.max()!
+            let largest = zip(layer, source).map { abs($0 - $1) }.largestError()!
             #expect(largest <= 1e-9, "\(gain) dB on the whole span: the layer differs by \(largest) dB")
         }
         #expect(abs(source[50]) > 1, "control: the curve moves")
@@ -158,7 +158,7 @@ struct RideLayerTests {
             let floor = LevelRide.modeBlockGain(gains) - 0.25
             let a = try #require(LevelRide.standard.heardGains(stepMeanSquares: source, envelopeDB: gains)).dB
             let read = try #require(LevelRide.standard.gains(enveloped, counting: gains.map { $0 >= floor })).dB
-            let largest = zip(a, read).map { abs($0 - $1) }.max()!
+            let largest = zip(a, read).map { abs($0 - $1) }.largestError()!
             #expect(largest <= 0.1, "\(fixture.name): the one-meter reading differs by \(largest) dB")
             let b = try ride(source)
             #expect(zip(a, b).map { abs($0 - $1) }.max()! > 1, "control: \(fixture.name) changes reading a")
@@ -178,10 +178,10 @@ struct RideLayerTests {
         }
         let first = 1_234_567
         let layer = GainEnvelope.decimated(dB: walk, first: Frames(first), stepFrames: stepFrames, tolerance: 0.1)
-        let errors = walk.indices.map {
+        let error = walk.indices.map {
             abs(layer.gain(at: stepCentre($0, first: first, stepFrames: stepFrames)) - walk[$0])
-        }
-        #expect(errors.max()! <= 0.1 + 1e-12, "seed \(seed): an error of \(errors.max()!) dB")
+        }.largestError()!
+        #expect(error <= 0.1 + 1e-12, "seed \(seed): an error of \(error) dB")
         let onGrid = layer.points.allSatisfy { abs($0.gain.dB * 100 - ($0.gain.dB * 100).rounded()) <= 1e-9 }
         #expect(onGrid, "seed \(seed): a gain off the 0.01 dB grid")
         #expect(

@@ -208,7 +208,7 @@ struct MixTests {
         }
         let power = (11_000 - length / 2..<11_000 + length / 2).map { t in
             abs(Double(out[0][t]) * Double(out[0][t]) + Double(out[1][t]) * Double(out[1][t]) - 1)
-        }.max()!
+        }.largestError()!
         #expect(power <= 1e-6, "L \(length): equal power, error \(power)")
     }
 
@@ -239,8 +239,8 @@ struct MixTests {
         var last = gA
         for (k, t) in (20_000..<28_000).enumerated() where signal[k] != 0 {
             let s = signal[k]
-            rampError = max(rampError, abs(Double(ramp[k]) - s * gain(at: t)) / abs(s))
-            flatError = max(flatError, abs(Double(flat[k]) - s) / abs(s))
+            rampError = largerError(rampError, abs(Double(ramp[k]) - s * gain(at: t)) / abs(s))
+            flatError = largerError(flatError, abs(Double(flat[k]) - s) / abs(s))
             guard abs(s) >= 0.1 else { continue }
             let measured = Double(ramp[k]) / s
             if measured > last + 1e-6 { rises += 1 }
@@ -320,7 +320,7 @@ struct MixTests {
         #expect(healed.contains { abs($0) >= 0.4 }, "the fixture sounds")
         var error = 0.0
         for (after, before) in zip(healed, crossfaded) where after != 0 {
-            error = max(error, abs(Double(before) - Double(after)) / abs(Double(after)))
+            error = largerError(error, abs(Double(before) - Double(after)) / abs(Double(after)))
         }
         #expect(error <= 2e-7, "the healed mix is the mix before, error \(error) x |s|")
     }

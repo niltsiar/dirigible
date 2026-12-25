@@ -296,13 +296,13 @@ struct EffectRenderTests {
         let equal = try fixture.samples(try #require(outcome.session.clip("e")?.clip.file), in: outcome.session)
         let silent = try fixture.samples(try #require(outcome.session.clip("s")?.clip.file), in: outcome.session)
         let gaps: [Float] = stride(from: 0, to: equal.count, by: 2).map { abs(equal[$0] - equal[$0 + 1]) }
-        let right = stride(from: 1, to: silent.count, by: 2).map { abs(silent[$0]) }.max() ?? 1
+        let right = stride(from: 1, to: silent.count, by: 2).map { abs(silent[$0]) }.largestError() ?? 1
         let latency = try EffectChain(
             wetDryMixPercent: 0, scale: 1, rate: Double(rate), channels: 2, component: .soundIsolation
         ).latency
         let worst = gaps.indices.max { gaps[$0] < gaps[$1] } ?? 0
-        #expect((gaps[latency...].max() ?? 1) <= 1e-6, "worst frame \(worst) of \(gaps.count)")
-        #expect((gaps[..<latency].max() ?? 1) <= 0.05, "worst frame \(worst); fail value 0.23")
+        #expect((gaps[latency...].largestError() ?? 1) <= 1e-6, "worst frame \(worst) of \(gaps.count)")
+        #expect((gaps[..<latency].largestError() ?? 1) <= 0.05, "worst frame \(worst); fail value 0.23")
         #expect(right <= 1e-6)
         #expect(rmsDecibels(equal) > -40, "the render keeps the voice")
     }

@@ -135,7 +135,7 @@ struct LiveLoudnessTests {
             ] {
                 switch (a, b) {
                 case (nil, nil): continue
-                case (let a?, let b?): worst = max(worst, abs(a.value - b.value))
+                case (let a?, let b?): worst = largerError(worst, abs(a.value - b.value))
                 default: worst = .infinity
                 }
             }
@@ -189,7 +189,7 @@ struct LiveLoudnessTests {
             let (old, new) = (log10Gate(blocks), Loudness(blocks: blocks).integrated?.value)
             switch (old, new) {
             case (nil, nil): continue
-            case (let old?, let new?): worst = max(worst, abs(old - new))
+            case (let old?, let new?): worst = largerError(worst, abs(old - new))
             default: differences.append("set \(set): \(String(describing: old)), \(String(describing: new))")
             }
         }
@@ -244,14 +244,14 @@ struct LiveLoudnessTests {
             ] {
                 switch (a, b) {
                 case (nil, nil): continue
-                case (let a?, let b?): worst = max(worst, abs(a.value - b.value))
+                case (let a?, let b?): worst = largerError(worst, abs(a.value - b.value))
                 default: worst = .infinity
                 }
             }
             start += count
         }
         let (a, b) = (deinterleaved.result().integrated, interleaved.result().integrated)
-        worst = max(worst, a.flatMap { a in b.map { abs(a.value - $0.value) } } ?? .infinity)
+        worst = largerError(worst, a.flatMap { a in b.map { abs(a.value - $0.value) } } ?? .infinity)
         #expect(worst <= 1e-9, "the interleaved feed differs by \(worst) LU")
     }
 }

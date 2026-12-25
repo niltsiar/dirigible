@@ -69,7 +69,7 @@ struct ListenRingMixNoiseGateTests {
                     case 9..<16: (new.left[frame], 1e-6)
                     default: (back.left[frame], 1e-6)
                     }
-                if abs(run.left[frame] - value) > bound { misses += 1 }
+                if !(abs(run.left[frame] - value) <= bound) { misses += 1 }
             }
         }
         let change = (first + 10 * 512..<first + 16 * 512).map { abs(old.left[$0] - new.left[$0]) }.max() ?? 0
@@ -147,7 +147,7 @@ struct ListenRingMixNoiseGateTests {
         let reference = try Self.played(tone, from: (-26, 20), to: (-26, 20), change: 8)
         let start = changed.first + 8 * 512
         let before = (start - 512..<start).map { abs(changed.run[$0] - reference.run[$0]) }.max() ?? 0
-        let after = (start + 7..<changed.run.count).map { abs(changed.run[$0] - reference.run[$0]) }.max() ?? 0
+        let after = (start + 7..<changed.run.count).map { abs(changed.run[$0] - reference.run[$0]) }.largestError() ?? 0
         #expect(before > 1e-3, "control: -25 and -26 dBFS play only \(before) apart")
         #expect(after <= 1e-6, "C8 c: after the threshold change, a frame plays \(after) off -26 dBFS")
     }
@@ -177,10 +177,10 @@ struct ListenRingMixNoiseGateTests {
                     let bound =
                         frame < change * 512
                         ? pow(10, -Double(old) / 20) : frame < line ? wide : pow(10, -Double(new) / 20)
-                    if gain > 1 + 1e-6 { over += 1 }
-                    if gain < bound * (1 - 1e-6) { under += 1 }
+                    if !(gain <= 1 + 1e-6) { over += 1 }
+                    if !(gain >= bound * (1 - 1e-6)) { under += 1 }
                     if frame >= line && place == "in a pause" && new == 6 {
-                        offCut = max(offCut, abs(gain - pow(10, -6.0 / 20)))
+                        offCut = largerError(offCut, abs(gain - pow(10, -6.0 / 20)))
                     }
                 }
                 #expect(over == 0, "\(name): \(over) frames play over the gain with no noise gate")

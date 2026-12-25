@@ -137,7 +137,7 @@ extension MixReaderCompressorTests {
                     let (a, b) = (Double(first[channel][frame]), Double(second[channel][frame]))
                     return Double(played[channel][frame]) - (factors.0 * a + factors.1 * b)
                 }
-                let error = levels(difference).max() ?? 0
+                let error = levels(difference).largestError() ?? 0
                 #expect(error <= gap.limit, "\(label), channel \(channel): \(error) dBFS from the two clips")
             }
         }

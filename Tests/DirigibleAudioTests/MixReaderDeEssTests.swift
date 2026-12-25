@@ -215,7 +215,7 @@ struct MixReaderDeEssTests {
         for channel in 0..<2 {
             let left = zip(c[channel], d[channel]).map { Double($0) * Double($1) }
             let right = zip(a[channel], b[channel]).map { Double($0) * Double($1) }
-            let error = zip(left, right).map { abs($0 - $1) }.max() ?? 0
+            let error = zip(left, right).map { abs($0 - $1) }.largestError() ?? 0
             #expect(error <= 1e-6, "channel \(channel): C x D is \(error) from A x B")
         }
     }

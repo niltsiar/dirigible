@@ -137,7 +137,7 @@ struct ListenEQTests {
                 CascadeRun(cascade).run(&left, &right, chunk: 512)
                 let played = 20 * log10(binAmplitude(left, settle..<settle + read, step: w))
                 let error = played - gains.decibels[band]
-                if abs(error) > 0.5 {
+                if !(abs(error) <= 0.5) {
                     errors.append("\(rate) Hz, \(ThirdOctave.centers[band]) Hz: \(String(format: "%+.3f", error)) dB")
                 }
             }
@@ -160,7 +160,7 @@ struct ListenEQTests {
                     let played = points.map { cascadeDecibels(cascade, at: $0, rate: rate) }
                     let wanted = points.map { filter.gain(at: $0, of: gains) }
                     let differences = zip(played, wanted).map { $0 - $1 }
-                    let peak = differences.map(abs).max()!
+                    let peak = differences.map(abs).largestError()!
                     let rms = (differences.map { $0 * $0 }.reduce(0, +) / Double(points.count)).squareRoot()
                     var band = 0.0
                     for index in ThirdOctave.centers.indices where ThirdOctave.centers[index] < 0.45 * rate {
@@ -169,7 +169,7 @@ struct ListenEQTests {
                         let power = { (decibels: [Double]) in decibels.map { pow(10, $0 / 10) }.reduce(0, +) }
                         let cascadePower = power(inside.map { cascadeDecibels(cascade, at: $0, rate: rate) })
                         let curvePower = power(inside.map { filter.gain(at: $0, of: gains) })
-                        band = max(band, abs(10 * log10(cascadePower / curvePower)))
+                        band = largerError(band, abs(10 * log10(cascadePower / curvePower)))
                     }
                     let top = played.max()! - gains.decibels.max()!
                     worst = (max(worst.peak, peak), max(worst.rms, rms), max(worst.band, band), max(worst.top, top))
@@ -258,7 +258,7 @@ struct ListenEQTests {
                 run.run(&left, &right, start..<start + 512)
             }
             let difference = { (output: [Double], input: [Double]) in
-                zip(output, plainCascade(input, old, new, change: change)).map { abs($0 - $1) }.max()!
+                zip(output, plainCascade(input, old, new, change: change)).map { abs($0 - $1) }.largestError()!
             }
             let (leftDifference, rightDifference) = (difference(left, leftInput), difference(right!, rightInput))
             #expect(leftDifference <= 1e-6 && rightDifference <= 1e-6, "\(name): \(leftDifference), \(rightDifference)")

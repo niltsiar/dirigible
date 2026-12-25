@@ -174,19 +174,22 @@ struct ActiveRecordingsTests {
     }
 
     /// On a dispatch thread: takes the lock as another process does, runs `set` on a second thread,
-    /// and after 300 ms reads the list, writes `written` as the list when given, and releases. The
-    /// hold runs off the main actor, so a busy main actor in a parallel suite cannot stretch it past
-    /// the bound of 1 s of `set`.
+    /// and 300 ms after that thread starts, reads the list, writes `written` as the list when given,
+    /// and releases. The hold runs off the main actor, so a busy main actor in a parallel suite
+    /// cannot stretch it past the bound of 1 s of `set`.
     func holdDuringSet(writing written: [String]? = nil) async -> Hold {
         let (list, package, path) = (list, packageIdentity(url), lockPath)
         return await withCheckedContinuation { done in
             DispatchQueue.global().async {
                 let held = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_EXLOCK, 0o644)
                 let ended = OSAllocatedUnfairLock(initialState: false)
+                let started = DispatchSemaphore(value: 0)
                 DispatchQueue.global().async {
+                    started.signal()
                     list.set(package, active: true)
                     ended.withLock { $0 = true }
                 }
+                started.wait()
                 usleep(300_000)
                 let early = ended.withLock { $0 }
                 let listed = try? PropertyListDecoder().decode([String].self, from: Data(contentsOf: list.file))

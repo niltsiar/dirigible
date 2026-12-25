@@ -52,6 +52,7 @@ struct EQCurveView: View {
         Canvas { context, size in
             context.stroke(grid(size), with: .color(.secondary.opacity(0.35)), lineWidth: 0.5)
             context.stroke(line(size), with: .color(.accentColor), lineWidth: 1.5)
+            labels(context, size)
         }
         .frame(height: Self.height)
         .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(nsColor: .controlBackgroundColor)))
@@ -73,6 +74,24 @@ struct EQCurveView: View {
             path.addLine(to: CGPoint(x: x, y: height))
         }
         return path
+    }
+
+    /// The labels of the three frequency lines and of the two outer gain lines, inside the curve.
+    nonisolated private func labels(_ context: GraphicsContext, _ size: CGSize) {
+        let (width, height) = (Double(size.width), Double(size.height))
+        func draw(_ text: String, at point: CGPoint, anchor: UnitPoint) {
+            let label = Text(verbatim: text).font(.system(size: 10))
+                .foregroundStyle(Color(nsColor: .popoverQuietText))
+            context.draw(label, at: point, anchor: anchor)
+        }
+        for (text, hertz) in [("100", 100.0), ("1k", 1_000.0), ("10k", 10_000.0)] {
+            let x: Double = EQCurve.x(hertz: hertz) * width
+            draw(text, at: CGPoint(x: x + 2, y: height), anchor: .bottomLeading)
+        }
+        for (text, decibels) in [("+12", 12.0), ("-12", -12.0)] {
+            let y: Double = (1 - EQCurve.y(decibels: decibels)) * height
+            draw(text, at: CGPoint(x: 2, y: y), anchor: .leading)
+        }
     }
 
     nonisolated private func line(_ size: CGSize) -> Path {

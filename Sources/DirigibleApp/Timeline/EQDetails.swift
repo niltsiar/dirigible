@@ -32,6 +32,8 @@ struct EQDetails: View {
             ForEach(EQBand.allCases, id: \.self) { band in row(band) }
         }
         .controlSize(.small)
+        // A disclosure group centers a narrower content.
+        .frame(maxWidth: .infinity, alignment: .leading)
         // Return keeps the value and ends the edit, so the next Space plays (UI panel 4).
         .onSubmit {
             model.endDetailsEdit(track.id)
@@ -104,10 +106,14 @@ struct EQDetails: View {
         }
     }
 
+    /// With no low cut, the field shows the frequency that the Low cut box starts with
+    /// (`setHighPass`), and not its title.
     private var highPass: Binding<Int?> {
         Binding(
             get: {
-                guard case .highPass(let hertz)? = drafts?[.highPass] else { return track.eq.highPass?.hertz }
+                guard case .highPass(let hertz)? = drafts?[.highPass] else {
+                    return (track.eq.highPass ?? TrackEQ.Preset.voice.eq.highPass)?.hertz
+                }
                 return hertz
             },
             set: { hertz in setDraft(.highPass, hertz.map { .highPass(hertz: $0) }) })

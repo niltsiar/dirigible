@@ -112,7 +112,7 @@ private struct TrackRow: View {
                     // One line: a squeezed text wraps into the lane below. It is cut only after the
                     // name is at its minimum, so the route and the state always show.
                     Text(verbatim: track.layout == .mono ? L10n.trackLayoutMono.text : L10n.trackLayoutStereo.text)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(nsColor: .headerQuietText))
                         .lineLimit(1)
                 }
                 if !secondLine {
@@ -209,9 +209,9 @@ private struct TrackRow: View {
             .accessibilityLabel(Text(L10n.trackName.key)).accessibilityValue(Text(verbatim: track.name))
     }
 
-    /// The route during a take: secondary text, as the route cannot change.
+    /// The route during a take: quiet text, as the route cannot change.
     private var takeRoute: some View {
-        Text(verbatim: routeText).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+        Text(verbatim: routeText).foregroundStyle(Color(nsColor: .headerQuietText)).lineLimit(1).truncationMode(.tail)
             .accessibilityLabel(Text(L10n.trackRouteLabel.key)).accessibilityValue(Text(verbatim: routeText))
     }
 

@@ -2,7 +2,7 @@ import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
-/// The Noise Gate section (decision 0088): the power switch, the Threshold slider (-80 to -20 dBFS),
+/// The Noise Gate section (decision 0088): the power switch, the Threshold slider (-80 to -20 dB),
 /// the Range slider (1 to 20 dB), and the Reduction meter. A move of a slider turns on an off noise
 /// gate. A take turns the controls off.
 struct NoiseGateSection: View {

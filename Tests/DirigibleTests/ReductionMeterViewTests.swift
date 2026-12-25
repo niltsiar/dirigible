@@ -88,7 +88,7 @@ import Testing
         #expect(gateCut.readout(locale: Locale(identifier: "en_US"), value: value) == "6.5 dB")
 
         let (es, label) = (try stringsTable("es"), ReductionSource.compressor.label)
-        #expect(en[label.rawValue] == "Reduction" && es[label.rawValue] == "Reducción")
+        #expect(en[label.rawValue] == "Compressor reduction" && es[label.rawValue] == "Reducción (compresor)")
         #expect(en[ReductionSource.gate.label.rawValue] == "Noise gate reduction", "the VoiceOver label of the gate")
     }
 

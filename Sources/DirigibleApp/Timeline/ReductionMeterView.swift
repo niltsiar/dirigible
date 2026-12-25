@@ -17,7 +17,7 @@ enum ReductionSource: Equatable {
 
     var label: L10n {
         switch self {
-        case .compressor: .trackCompressorReduction
+        case .compressor: .trackCompressorReductionLabel
         case .deess: .trackDeEssReductionLabel
         case .gate: .trackGateReductionLabel
         }

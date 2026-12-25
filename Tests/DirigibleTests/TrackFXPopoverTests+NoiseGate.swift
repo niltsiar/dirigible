@@ -156,9 +156,8 @@ extension TrackFXPopoverTests {
         #expect(english(.trackGateThresholdLabel) == "Noise gate threshold")
         #expect(english(.trackGateRangeLabel) == "Noise gate range")
         #expect(english(.trackGateReductionLabel) == "Noise gate reduction")
-        #expect(english(.trackGateDetailsLabel) == "Noise gate details")
         #expect(english(.trackGateThresholdHelp) == "Set it just over the noise between words.")
-        #expect(L10n.gateThreshold(-55, locale: Locale(identifier: "en_US"), text: english) == "-55 dBFS")
+        #expect(L10n.gateThreshold(-55, locale: Locale(identifier: "en_US"), text: english) == "-55 dB")
         #expect(L10n.gateRange(20, locale: Locale(identifier: "en_US"), text: english) == "20 dB")
         #expect(L10n.gateRange(12, locale: Locale(identifier: "de_DE"), text: spanish) == "12 dB")
     }

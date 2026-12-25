@@ -156,7 +156,7 @@ extension TrackFXPopoverTests {
 
 /// The Details of a track as the popover shows them: each change of the session draws them again,
 /// in a stack with another view of the track, as `EQSection` has them.
-private struct LiveEQDetails: View {
+struct LiveEQDetails: View {
     let model: SessionWindow
     let track: TrackID
 

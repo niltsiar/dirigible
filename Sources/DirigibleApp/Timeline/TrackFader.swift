@@ -171,11 +171,11 @@ final class FaderSlider: NSSlider {
         showReadout(dB)
     }
 
-    /// The readout is tertiary at 0.0 dB, so a changed track reads at a glance.
+    /// The readout is quiet at 0.0 dB, so a changed track reads at a glance.
     private func showReadout(_ dB: Double) {
         shown = dB
         readout?.stringValue = Self.text(dB)
-        readout?.textColor = dB == 0 ? .tertiaryLabelColor : .secondaryLabelColor
+        readout?.textColor = dB == 0 ? .headerQuietText : .labelColor
     }
 
     private static func text(_ dB: Double) -> String {
@@ -214,8 +214,8 @@ final class FaderSlider: NSSlider {
 }
 
 /// The bar of `FaderSlider`: a gray fill, not the accent color, because R, Monitor, M, and S
-/// have the colors (ui-panel synthesis). The fill has the tone of the readout. `NSSlider` blends
-/// its `trackFillColor` into the track, so that fill did not show in Dark Mode (code gate 1).
+/// have the colors (ui-panel synthesis). `NSSlider` blends its `trackFillColor` into the track, so
+/// that fill did not show in Dark Mode (code gate 1).
 final class FaderSliderCell: NSSliderCell {
     override func drawBar(inside rect: NSRect, flipped: Bool) {
         let radius = rect.height / 2

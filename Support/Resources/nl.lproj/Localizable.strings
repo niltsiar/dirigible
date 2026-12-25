@@ -106,7 +106,7 @@
 "track.fx.value.off" = "Uit";
 "track.fx.value.on" = "Aan";
 "track.fx.value.bypassed" = "Omzeild";
-"track.fx.help.none" = "Geen effecten. Klik om de EQ in te stellen.";
+"track.fx.help.none" = "Geen effecten. Klik om EQ, de-esser, noise gate of compressor toe te voegen.";
 "track.fx.help.eq.on" = "EQ aan";
 "track.fx.help.eq.bypassed" = "EQ omzeild";
 "track.fx.help.eq.off" = "EQ uit";
@@ -134,6 +134,7 @@
 "track.eq.high" = "Hoog";
 "track.eq.gain.label" = "Versterking (%@)";
 "track.eq.shape.shelf" = "Shelving";
+"track.eq.details.label" = "Details (EQ)";
 "track.eq.shape.peak" = "Piek";
 "track.eq.shape.label" = "Vorm (%@)";
 "track.eq.frequency.label" = "Frequentie (%@)";
@@ -143,6 +144,7 @@
 "track.fx.compressor.dial" = "Compressie";
 "track.fx.compressor.value" = "%lld van 100";
 "track.fx.compressor.reduction" = "Reductie";
+"track.fx.compressor.reduction.label" = "Reductie (compressor)";
 "track.fx.help.compressor.on" = "Compressor aan";
 "track.fx.help.compressor.bypassed" = "Compressor omzeild";
 "track.fx.deess.title" = "De-esser";
@@ -151,19 +153,16 @@
 "track.fx.deess.frequency" = "Frequentie";
 "track.fx.deess.frequency.label" = "Frequentie (de-esser)";
 "track.fx.deess.reduction.label" = "Reductie (de-esser)";
-"track.fx.deess.details.label" = "Details (de-esser)";
 "track.fx.help.deess.on" = "De-esser aan";
 "track.fx.help.deess.bypassed" = "De-esser omzeild";
 "track.fx.help.deess.inactive" = "De-esser inactief";
 "track.fx.gate.title" = "Noise Gate";
 "track.fx.gate.threshold" = "Drempel";
 "track.fx.gate.threshold.label" = "Drempel (noise gate)";
-"track.fx.gate.threshold.value" = "%@ dBFS";
 "track.fx.gate.threshold.help" = "Zet hem net boven de ruis tussen woorden.";
 "track.fx.gate.range" = "Bereik";
 "track.fx.gate.range.label" = "Bereik (noise gate)";
 "track.fx.gate.reduction.label" = "Reductie (noise gate)";
-"track.fx.gate.details.label" = "Details (noise gate)";
 "track.fx.help.gate.on" = "Noise gate aan";
 "track.fx.help.gate.bypassed" = "Noise gate omzeild";
 "track.fx.deess.over.limit" = "De frequentie is te hoog voor de samplefrequentie van deze sessie, dus de de-esser is inactief.";

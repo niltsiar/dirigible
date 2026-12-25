@@ -128,7 +128,7 @@ extension HeaderRowTests {
             FXState.help(track, sampleRate: 48_000) { table[$0.rawValue] ?? $0.rawValue }
         }
         let none = help(try track(match: nil, eq: nil), en)
-        #expect(none == "No effects. Click to set the EQ.")
+        #expect(none == "No effects. Click to add an EQ, a de-ess, a noise gate, or a compressor.")
         let matched = help(try track(match: false, eq: nil), en)
         let option = "Option-click to bypass or restore all effects."
         #expect(matched == "Voice matched to take4-1-1 interview studio mics, 75%\nEQ off\n" + option)

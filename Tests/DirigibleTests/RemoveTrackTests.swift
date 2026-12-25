@@ -131,7 +131,8 @@ extension EditTakeTests {
         await model.close()
     }
 
-    /// C1: Remove Track of tracks with clips asks first and changes nothing.
+    /// C1, C3: Remove Track of tracks with clips asks first and changes nothing, and Cancel keeps
+    /// the tracks.
     @Test func aTrackWithClipsAsksFirst() async throws {
         let (model, studio, _, _) = try await openLanes(
             app, try await timelinePackage(in: folder.url, tracks: 3, seconds: 60))
@@ -143,6 +144,10 @@ extension EditTakeTests {
         #expect(model.alert == .confirmRemoveTracks(["t1", "t3"]))
         #expect(studio.session == before && !studio.canUndo)
         #expect(model.timeline.marks == Marks(tracks: ["t3", "t1"]), "the selection stays")
+
+        model.alert = nil
+
+        #expect(studio.session == before && !studio.canUndo, "Cancel keeps the tracks")
         await model.close()
     }
 

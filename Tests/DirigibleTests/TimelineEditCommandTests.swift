@@ -199,6 +199,20 @@ import Testing
         await model.close()
     }
 
+    /// C13. The English title of each item names the content and the side: "Slip Left" fails, and
+    /// so does the left title on the right item.
+    @Test func slipItemsAreNamedByTheirContent() throws {
+        let english = try stringsTable("en")
+        func title(_ command: TimelineCommand) -> String? {
+            let key = TimelineCommand.menuItems[command]?.title ?? TimelineCommand.keylessTitles[command]
+            return key.flatMap { english[$0.rawValue] }
+        }
+        #expect(title(.slipLeft) == "Slip Content Left")
+        #expect(title(.slipRight) == "Slip Content Right")
+        #expect(title(.rollToPlayhead) == "Roll Edit to Playhead")
+        #expect(title(.closeGaps) == "Close Gaps")
+    }
+
     /// C11, C12, C13. During a take the four items are off and the commands change nothing.
     @Test func theItemsAreOffDuringATake() async throws {
         let (model, studio, beeps) = try await opened()

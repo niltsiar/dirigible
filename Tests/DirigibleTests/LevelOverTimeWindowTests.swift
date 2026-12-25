@@ -161,6 +161,8 @@ import Testing
                 == "Nivelados 2 clips en el tiempo, hasta +5 dB.")
         #expect(
             text(RideResult(leveled: 2, unmeasured: 1, gain: 5), tables[1]) == "1 clip no tiene nivel que medir.")
+        #expect(tables[0][L10n.rideCanceled.rawValue] == "Level Over Time canceled. No clip changed.")
+        #expect(tables[1][L10n.rideCanceled.rawValue] == "Nivelación en el tiempo cancelada. Ningún clip cambió.")
     }
 
     /// A largest gain that rounds to 0 dB has no "up to" part. The
@@ -238,6 +240,7 @@ import Testing
             #expect(table[L10n.takeRiding.rawValue] != table[L10n.takeLeveling.rawValue], "\(language)")
         }
         let english = try stringsTable("en")
+        #expect(english[L10n.takeRiding.rawValue] == "Leveling over time")
         let rows: [(String, L10n)] = [
             ("5", .errorRideRead), ("missing", .errorRideMissing), ("short", .errorRideShort),
             ("unreadable", .errorRideUnreadable),

@@ -293,6 +293,15 @@ import os
         await model.close()
     }
 
+    // MARK: T18
+
+    /// T18: the two items are a group of their own, and no Export item is between them.
+    @Test func theTemplateItemsAreAGroupOfTheirOwn() {
+        #expect(TemplateMenu.allCases.map(\.title) == [.menuFileSaveTemplate, .menuFileShowTemplates])
+        let exports = TimelineCommand.fileItems.map(\.title)
+        #expect(TemplateMenu.allCases.allSatisfy { !exports.contains($0.title) }, "the items are no Export item")
+    }
+
     // MARK: T12 and T7
 
     /// T12: the text of a full disk has both sizes, as the Finder shows them.

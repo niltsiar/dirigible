@@ -52,13 +52,18 @@ SLOW_GATE = environment["DIRIGIBLE_SLOW_TESTS"]
 slow_tests = $(shell grep -rhF -A1 $(1) '$(SLOW_GATE)' Tests | grep -oE 'func [A-Za-z0-9_]+' | cut -c6- | paste -sd'|' -)
 SLOW_TESTS = $(call slow_tests)
 # The bench files that the push skips: a fast test, or a slow test outside the list, holds each of
-# their asserts (decision 0028). make test-slow still runs them. scripts/check-changed.sh reads
+# their asserts, or PUSH_TRIGGER names the file (decision 0028). make test-slow still runs them. scripts/check-changed.sh reads
 # this line: a changed file of the list adds PUSH_RUN=<names>, joined with commas, so
 # test-slow-push also runs the slow tests of those files.
-PUSH_SKIP = LoudnessExportBenchmark PeakyLoudnessExportBenchmark AutoLevelBenchmark LiveLoudnessBenchmark ExportBenchmark PeakComputeBenchmark LoudnessBenchmark InspectionBenchmark EditBenchmark NavigationKeyBenchmark LaneRenderBenchmark MouseEventBenchmark+CommandF FinalizeBenchmark MouseEventBenchmark MouseEventGainBenchmark MouseEventGroupBenchmark MouseEventCrossfadeBenchmark MouseEventRippleBenchmark MouseEventRollSlipBenchmark MouseEventRedrawBenchmark AutoscrollBenchmark FollowScrollBenchmark OverviewBenchmark HeaderDragBenchmark InspectorDragBenchmark LiveTakeBenchmark PlayTickBenchmark DropHighlightBenchmark SnapSearchBenchmark MouseEventSnapBenchmark ReadBenchmark WhisperEngineBenchmark TranscribeBenchmark
+PUSH_SKIP = LoudnessExportBenchmark PeakyLoudnessExportBenchmark AutoLevelBenchmark LiveLoudnessBenchmark ExportBenchmark PeakComputeBenchmark LoudnessBenchmark InspectionBenchmark EditBenchmark NavigationKeyBenchmark LaneRenderBenchmark MouseEventBenchmark+CommandF FinalizeBenchmark MouseEventBenchmark MouseEventGainBenchmark MouseEventGroupBenchmark MouseEventCrossfadeBenchmark MouseEventRippleBenchmark MouseEventRollSlipBenchmark MouseEventRedrawBenchmark AutoscrollBenchmark FollowScrollBenchmark OverviewBenchmark HeaderDragBenchmark InspectorDragBenchmark LiveTakeBenchmark PlayTickBenchmark DropHighlightBenchmark SnapSearchBenchmark MouseEventSnapBenchmark ReadBenchmark WhisperEngineBenchmark TranscribeBenchmark MixReaderMatchBenchmark MixReaderMatchBenchmark+NoiseGate MouseEventDragModeBenchmark MouseEventMarqueeBenchmark SessionIndexBenchmark SessionIndexEditBenchmark SessionIndexEditBenchmark+Edits
+# One <benches>:<prefixes> word for each group, each list joined with commas. A push that changes a
+# path with a prefix runs the benches of the word: the prefixes are the sources that they measure.
+# scripts/check-changed.sh reads this line.
+PUSH_TRIGGER = MixReaderMatchBenchmark,MixReaderMatchBenchmark+NoiseGate:Sources/DirigibleAudio/Render/,Sources/DirigibleAudio/DSP/ MouseEventDragModeBenchmark,MouseEventMarqueeBenchmark:Sources/DirigibleTimeline/,Sources/DirigibleApp/Timeline/ SessionIndexBenchmark,SessionIndexEditBenchmark,SessionIndexEditBenchmark+Edits:Sources/DirigibleTimeline/SessionIndex,Sources/DirigibleApp/SessionIndex,Sources/DirigibleApp/SessionWindow+Index
 PUSH_RUN ?=
 # PUSH_ONLY=<names>, joined with commas: test-slow-push runs the slow tests of these files only.
-# scripts/check-changed.sh gives it for the changed files after a red check.
+# scripts/check-changed.sh gives it for the changed files after a red check, and for the benches of
+# PUSH_TRIGGER when nothing else asks for the slow tests.
 PUSH_ONLY ?=
 comma := ,
 SLOW_FILES = $(basename $(notdir $(shell grep -rlF '$(SLOW_GATE)' Tests)))
@@ -114,7 +119,8 @@ bench:
 
 # Each slow-test gate has its func on the next line, so SLOW_TESTS finds every slow test.
 # make check runs this grep, because make check does not run the slow tests. Each PUSH_SKIP name
-# is a bench file under Tests/: its name has Benchmark. No test waits with a raw .wait(timeout:
+# is a bench file under Tests/: its name has Benchmark. Each PUSH_TRIGGER bench is in PUSH_SKIP, and
+# each prefix starts a path. No test waits with a raw .wait(timeout:
 # outside the files of scripts/check-waits.allow: a hold of product work goes through Gate. No clip
 # path or open sink in Sources/ passes outside scripts/check-clip-paths.allow: a clip reader opens
 # the name of poolFileName. scripts/check-test-temp.sh fails a test that makes a fixture folder
@@ -128,6 +134,11 @@ check-slow-gates:
 	@for n in $(PUSH_SKIP); do test -n "$$(find Tests -name "$$n.swift" 2>/dev/null)" \
 		|| { echo "check-slow-gates: PUSH_SKIP names $$n, which has no file under Tests/"; exit 1; }; \
 		case $$n in *Benchmark*) ;; *) echo "check-slow-gates: PUSH_SKIP names $$n, which is not a Benchmark file"; exit 1;; esac; done
+	@for w in $(PUSH_TRIGGER); do \
+		for n in $$(echo "$${w%%:*}" | tr , ' '); do case " $(PUSH_SKIP) " in *" $$n "*) ;; \
+			*) echo "check-slow-gates: PUSH_TRIGGER names $$n, which is not in PUSH_SKIP"; exit 1;; esac; done; \
+		for p in $$(echo "$${w#*:}" | tr , ' '); do ls -d "$$p"* >/dev/null 2>&1 \
+			|| { echo "check-slow-gates: PUSH_TRIGGER names $$p, which starts no path"; exit 1; }; done; done
 	@test "$$(echo '$(SLOW_TESTS)' | tr '|' '\n' | grep -c .)" -eq "$$(grep -rF '$(SLOW_GATE)' Tests | wc -l | tr -d ' ')" \
 		|| { echo "check-slow-gates: put the func of each slow test on the line after its gate"; exit 1; }
 

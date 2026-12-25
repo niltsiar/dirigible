@@ -297,7 +297,7 @@ import Testing
     @Test func aChangeOverTheLimitKeepsTheOpenRowField() async throws {
         let renames = try SessionIndexRenameTests()
         defer { renames.windows.defaults.removePersistentDomain(forName: renames.windows.suite) }
-        let (model, studio, window, table, _) = try await renames.open()
+        let (model, studio, window, table, _) = try await renames.windows.list()
         let field = try renames.start(row: 2, table, in: window)
         renames.type("Zed", in: window)
         func open(at row: Int) -> Bool {

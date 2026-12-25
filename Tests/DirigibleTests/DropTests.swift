@@ -43,17 +43,6 @@ import Testing
         return (model, studio, view)
     }
 
-    /// Enters, drops, and ends a drag of `urls` at the lane point `point`, as AppKit does after an
-    /// accepted drop, then waits for the import. False when the drag or the drop is refused.
-    func drop(_ urls: [URL], at point: NSPoint, in view: TimelineScrollView, _ model: SessionWindow) async -> Bool {
-        let drag = fileDrag(urls, at: point, in: view)
-        guard view.draggingEntered(drag) == .copy, view.performDragOperation(drag) else { return false }
-        view.concludeDragOperation(drag)
-        view.draggingEnded(drag)
-        await until("the import ends") { model.importJob == nil }
-        return true
-    }
-
     /// C1: a text file gets no operation; a WAV gets copy.
     @Test func aTextFileGetsNoOperation() async throws {
         let (model, _, view) = try await open()
@@ -153,7 +142,7 @@ import Testing
         let (model, studio, view) = try await open()
         model.drafts["t1"] = "Typed"
 
-        #expect(await drop([try wav("Voice.wav")], at: NSPoint(x: 100, y: 90), in: view, model))
+        #expect(await drop(fileDrag([try wav("Voice.wav")], at: NSPoint(x: 100, y: 90), in: view), on: view, model))
 
         let placed = studio.session.clip("Voice")
         #expect(placed?.track == "t2" && placed?.clip.start == 48_000, "the clip is on t2 at 48,000")
@@ -180,7 +169,7 @@ import Testing
         }.value
         let (model, studio, view) = try await open(package: url)
 
-        #expect(await drop([try wav("Voice.wav")], at: NSPoint(x: 100, y: 90), in: view, model))
+        #expect(await drop(fileDrag([try wav("Voice.wav")], at: NSPoint(x: 100, y: 90), in: view), on: view, model))
 
         let placed = studio.session.clip("Voice")
         #expect(placed?.track == "t2" && placed?.clip.start == 48_000, "the clip is on t2 at 48,000")
@@ -198,7 +187,7 @@ import Testing
         view.reflectScrolledClipView(view.contentView)
         try #require(view.shown.minX == 9_000 && view.shown.minY == 400, "\(view.shown)")
 
-        #expect(await drop([try wav("Voice.wav")], at: NSPoint(x: 9_100, y: 450), in: view, model))
+        #expect(await drop(fileDrag([try wav("Voice.wav")], at: NSPoint(x: 9_100, y: 450), in: view), on: view, model))
 
         let placed = studio.session.clip("Voice")
         #expect(placed?.track == "t5" && placed?.clip.start == 4_368_000, "the clip is on t5 under the pointer")
@@ -210,7 +199,7 @@ import Testing
         let (model, studio, view) = try await open()
         try #require(view.shown.maxY > 200, "room below the 120 pt of lanes: \(view.shown)")
 
-        #expect(await drop([try wav("Voice.wav")], at: NSPoint(x: 100, y: 150), in: view, model))
+        #expect(await drop(fileDrag([try wav("Voice.wav")], at: NSPoint(x: 100, y: 150), in: view), on: view, model))
 
         let last = try #require(studio.session.tracks.last)
         #expect(studio.session.tracks.count == 3 && last.name == "Voice", "a new last track")
@@ -224,7 +213,8 @@ import Testing
         let (model, studio, view) = try await open()
         let t1 = studio.session.track("t1")
 
-        #expect(await drop([try wav("A.wav"), try wav("B.wav")], at: NSPoint(x: 100, y: 30), in: view, model))
+        let drag = fileDrag([try wav("A.wav"), try wav("B.wav")], at: NSPoint(x: 100, y: 30), in: view)
+        #expect(await drop(drag, on: view, model))
 
         #expect(studio.session.tracks.map(\.name) == ["T1", "T2", "A", "B"], "one new track per file")
         let clips = ["A", "B"].map { studio.session.clip(ClipID($0)) }
@@ -240,7 +230,7 @@ import Testing
         let (model, studio, view) = try await open()
         let files = [try wav("A.wav"), try wav("Mid.wav", channels: 3), try wav("C.wav")]
 
-        #expect(await drop(files, at: NSPoint(x: 100, y: 30), in: view, model))
+        #expect(await drop(fileDrag(files, at: NSPoint(x: 100, y: 30), in: view), on: view, model))
 
         #expect(studio.session.tracks.map(\.name) == ["T1", "T2", "A", "C"], "files 1 and 3 import")
         #expect(
@@ -254,7 +244,8 @@ import Testing
         let (model, studio, view) = try await open()
         studio.environment.freeBytes = { _ in 0 }
 
-        #expect(await drop([try wav("A.wav"), try wav("B.wav")], at: NSPoint(x: 100, y: 30), in: view, model))
+        let drag = fileDrag([try wav("A.wav"), try wav("B.wav")], at: NSPoint(x: 100, y: 30), in: view)
+        #expect(await drop(drag, on: view, model))
 
         #expect(studio.session.tracks.count == 2, "nothing imports")
         guard case .importChain(let errors, let rest) = model.alert,

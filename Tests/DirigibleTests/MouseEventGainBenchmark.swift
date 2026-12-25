@@ -31,20 +31,11 @@ import Testing
         _ session: Session, _ peaks: [FileID: PeakState],
         _ body: @MainActor (String, NSWindow, TimelineScrollView, NSRect) async throws -> Void
     ) async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
-        for (n, (zoom, framesPerPoint)) in MouseEventBenchmark.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await MouseEventBenchmark.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+        try await MouseEventBenchmark.eachZoom(peaks, session: session) { n, zoom, window, view, _, _ in
             let box = try #require(
                 n == 0 ? view.lanes.clipFrame("big") : NSRect(x: 300, y: 100, width: 60, height: 100))
             try #require(box.width >= LaneGeometry.controlsWidth && box.maxX < 1300, "\(zoom): \(box)")
             try await body(zoom, window, view, box)
-            window.close()
-            await model.close()
         }
     }
 

@@ -162,7 +162,6 @@ import os
             await until("\(seconds) s: the banner and the part follow") {
                 lowTime(model) == shows && timePart(window) == shows
             }
-            #expect(lowTime(model) == shows, "\(seconds) s")
             #expect(timePart(window) == shows, "\(seconds) s: \(window.subtitle)")
         }
         setFree(seconds: 3_000)
@@ -175,7 +174,6 @@ import os
 
         await until("an arm change reads again") { model.idleRecordTimeLeft == .seconds(3_000) }
         await until("the banner shows after the arm") { lowTime(model) && timePart(window) }
-        #expect(lowTime(model))
         #expect(window.subtitle.hasSuffix(timePart(minutes: 50)), "\(window.subtitle)")
         await model.close()
     }
@@ -199,7 +197,6 @@ import os
             await until("\(seconds) s in a take: the banner and the part follow") {
                 lowTime(model) == shows && timePart(window) == part
             }
-            #expect(lowTime(model) == shows, "\(seconds) s in a take")
             #expect(timePart(window) == part, "\(seconds) s in a take: \(window.subtitle)")
         }
         await hal.feed(seconds: 0.2)
@@ -226,7 +223,6 @@ import os
         await until("the take start hides the banner and keeps the part") {
             !lowTime(model) && window.subtitle.hasSuffix(timePart(minutes: 41))
         }
-        #expect(!lowTime(model), "2_500 s is over 660 s")
         #expect(window.subtitle.hasSuffix(timePart(minutes: 41)), "\(window.subtitle)")
         await hal.feed(seconds: 0.2)
         await model.stop()
@@ -273,7 +269,6 @@ import os
         // The padding of the row is 16 pt, and its text adds one line.
         await until("the banner row is over the lanes") { gap() > 16 }
 
-        #expect(lowTime(model))
         #expect(gap() > 16, "no banner row over the lanes: the gap is \(gap()) pt")
         #expect(lanes.frame.width == window.contentLayoutRect.width, "the banner row is wider than the window")
         await model.close()

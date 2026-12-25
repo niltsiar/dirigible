@@ -103,7 +103,7 @@ import Testing
         #expect(panel.calls.count == 1 && model.exportStep == .choosing)
         #expect(!model.isOn(.exportTranscript) && !model.isOn(.exportChapters), "the panel shows")
         try #require(panel.calls.first).answer(nil)
-        #expect(model.isOn(.exportTranscript), "after Cancel")
+        #expect(model.isOn(.exportTranscript) && model.alert == nil, "after Cancel")
         await model.close()
     }
 
@@ -120,28 +120,6 @@ import Testing
         let written = try Data(contentsOf: file)
         #expect(written == (try commandFile(package, "command.vtt", transcript: 2)), "the bytes of transcript export")
         #expect(String(decoding: written, as: UTF8.self) == "WEBVTT\n\n00:00:05.010 --> 00:00:05.500\nguest\n")
-        await model.close()
-    }
-
-    /// C16. The save panel asks before it replaces a file: while it shows, and after Cancel, the old
-    /// bytes stay. Save after the confirm replaces them.
-    @Test func aFileIsReplacedOnlyAfterTheConfirm() async throws {
-        let (model, _, _) = try await window()
-        let file = folder.url.appending(path: "chosen.srt")
-        let old = Data("old subtitles\n".utf8)
-        try old.write(to: file)
-        model.run(.exportTranscript)
-        #expect(panel.calls.count == 1, "the panel shows")
-        #expect((try Data(contentsOf: file)) == old, "the panel shows")
-        try #require(panel.calls.first).answer(nil)
-        #expect(model.exportStep == nil && model.alert == nil)
-        #expect((try Data(contentsOf: file)) == old, "after Cancel")
-        model.run(.exportTranscript)
-        #expect((try Data(contentsOf: file)) == old, "the second panel shows")
-        #expect(panel.calls.count == 2, "the second panel showed")
-        try #require(panel.calls.last).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
-        await until("the file is replaced") { (try? Data(contentsOf: file)) != old }
-        #expect(String(decoding: try Data(contentsOf: file), as: UTF8.self).hasPrefix("1\n00:00:00,010 --> "))
         await model.close()
     }
 

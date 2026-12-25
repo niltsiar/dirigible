@@ -40,28 +40,6 @@ import Testing
         return (window, view, model)
     }
 
-    /// Sends a mouse event at the ruler x `x` of the header handle, at the middle height. A mouse-down goes to the hit
-    /// view of the frame view, which must be the handle; a drag or an up goes to the handle.
-    func handle(_ type: NSEvent.EventType, _ x: Double, _ view: TimelineScrollView, clicks: Int = 1) throws {
-        let window = try #require(view.window)
-        // The time ruler covers the top of the header ruler, so the event is at the middle height.
-        let location = view.headers.convert(NSPoint(x: x, y: view.headers.bounds.midY), to: nil)
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
-        switch type {
-        case .leftMouseDown:
-            // A real event comes after the display pass, which lays out the handle.
-            drawNow(window)
-            let hit = window.contentView?.superview?.hitTest(location)
-            try #require(hit === view.headers.handle, "the handle takes the mouse-down at x \(x), not \(hit as Any)")
-            view.headers.handle.mouseDown(with: event)
-        case .leftMouseDragged: view.headers.handle.mouseDragged(with: event)
-        default: view.headers.handle.mouseUp(with: event)
-        }
-    }
-
     /// Plan gate 1 item 1: a header drag does not hold the lanes width, so at each event of a
     /// narrowing drag at fit zoom the lanes cover the view (no blank part at the right).
     @Test func aNarrowingDragAtFitZoomCoversTheView() async throws {
@@ -110,10 +88,9 @@ import Testing
         drawNow(window)
         try #require(view.shown.minX == 0, "fit zoom: \(view.shown)")
         func rulerPixels() async throws -> [UInt32] {
-            drawNow(window)
-            try await Task.sleep(for: .milliseconds(200))
+            let image = try await settledCapture(window)
             let rect = view.ruler.convert(view.ruler.bounds, to: nil)
-            return try await TimelineRulerTests.pixels(of: rect, TimelineColorTests.capture(window), window)
+            return try TimelineRulerTests.pixels(of: rect, image, window)
         }
         let before = try await rulerPixels()
         try handle(.leftMouseDown, 357, view)
@@ -331,5 +308,27 @@ import Testing
         #expect(view.headers.width == HeaderWidth(180), "decrement clamps at 180")
         window.close()
         await model.close()
+    }
+}
+
+/// Sends a mouse event at the ruler x `x` of the header handle, at the middle height. A mouse-down goes to the hit
+/// view of the frame view, which must be the handle; a drag or an up goes to the handle.
+@MainActor func handle(_ type: NSEvent.EventType, _ x: Double, _ view: TimelineScrollView, clicks: Int = 1) throws {
+    let window = try #require(view.window)
+    // The time ruler covers the top of the header ruler, so the event is at the middle height.
+    let location = view.headers.convert(NSPoint(x: x, y: view.headers.bounds.midY), to: nil)
+    let event = try #require(
+        NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
+    switch type {
+    case .leftMouseDown:
+        // A real event comes after the display pass, which lays out the handle.
+        drawNow(window)
+        let hit = window.contentView?.superview?.hitTest(location)
+        try #require(hit === view.headers.handle, "the handle takes the mouse-down at x \(x), not \(hit as Any)")
+        view.headers.handle.mouseDown(with: event)
+    case .leftMouseDragged: view.headers.handle.mouseDragged(with: event)
+    default: view.headers.handle.mouseUp(with: event)
     }
 }

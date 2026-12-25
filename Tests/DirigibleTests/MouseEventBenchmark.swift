@@ -74,17 +74,8 @@ func expectWithinBudget(
     /// The lanes of a session window on screen under the overview strip, 1440 x 608 pt in view, with the inputs of the 2 h
     /// fixture at `framesPerPoint`. The window of a 1 s package gives the model and the studio. The
     /// Studio gets the 2 h session, because a mouse-down reads it, and a save that does not write:
-    /// a package write of 12,000 clips must not run during the timed events.
-    static func lanesOnScreen(
-        _ session: Session, _ peaks: [FileID: PeakState], framesPerPoint: Double, app: AppDelegate, folder: URL,
-        laneHeight: Double = 100
-    ) async throws -> (NSWindow, TimelineScrollView, SessionWindow) {
-        let (window, view, model, _) = try await lanesAndInputs(
-            session, peaks, framesPerPoint: framesPerPoint, app: app, folder: folder, laneHeight: laneHeight)
-        return (window, view, model)
-    }
-
-    /// `lanesOnScreen`, and the inputs of its last update.
+    /// a package write of 12,000 clips must not run during the timed events. The inputs are those of
+    /// the last update.
     static func lanesAndInputs(
         _ session: Session, _ peaks: [FileID: PeakState], framesPerPoint: Double, app: AppDelegate, folder: URL,
         laneHeight: Double = 100
@@ -124,16 +115,46 @@ func expectWithinBudget(
         return (window, view, model, inputs)
     }
 
+    /// Runs `body` at each zoom with the index of the zoom and the lanes on screen of the session
+    /// that `session` makes for that zoom.
+    static func eachZoom(
+        _ peaks: [FileID: PeakState], session: (Int, Double) throws -> Session,
+        _ body: @MainActor (Int, String, NSWindow, TimelineScrollView, SessionWindow, LaneInputs) async throws -> Void
+    ) async throws {
+        let folder = try TemporaryFolder()
+        let app = AppDelegate(recordings: nil)
+        for (n, (zoom, framesPerPoint)) in zooms.enumerated() {
+            let package = folder.url.appending(path: "\(n)")
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            let (window, view, model, inputs) = try await lanesAndInputs(
+                try session(n, framesPerPoint), peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
+            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+            try await body(n, zoom, window, view, model, inputs)
+            window.close()
+            await model.close()
+        }
+    }
+
+    /// `eachZoom` with one session for all zooms.
+    static func eachZoom(
+        _ peaks: [FileID: PeakState], session: Session,
+        _ body: @MainActor (Int, String, NSWindow, TimelineScrollView, SessionWindow, LaneInputs) async throws -> Void
+    ) async throws {
+        try await eachZoom(peaks, session: { _, _ in session }, body)
+    }
+
     /// Sends 130 drag events of `event(n)` to `target` (the lanes by default), one per 60 Hz frame,
     /// and gives the sorted times of the last 120: the event and the draw that it causes. Each event
     /// must draw the lanes once and change the drawn session. The pointer gives at most about one
     /// coalesced drag event per frame. Back to back, the flush of every second or fourth event
     /// waited for the next display frame (about 17 ms in all, 1.6 ms of gesture and 0.4 ms of draw):
     /// it measured the frame rate, not the event (the mouse-edits run, slice 3). With `swiftUI`, the
-    /// timed part also has the SwiftUI update that a change of the window model causes.
+    /// timed part also has the SwiftUI update that a change of the window model causes. Without
+    /// `requiresDraw`, an event can change no drawn input, so no draw is required.
     static func pacedDrags(
         _ view: TimelineScrollView, _ window: NSWindow, _ zoom: String, to target: NSView? = nil,
-        swiftUI: (model: SessionWindow, inputs: LaneInputs)? = nil, _ event: (Int) throws -> NSEvent
+        swiftUI: (model: SessionWindow, inputs: LaneInputs)? = nil, requiresDraw: Bool = true,
+        _ event: (Int) throws -> NSEvent
     ) async throws -> [Duration] {
         var times: [Duration] = []
         for n in 1...130 {
@@ -146,6 +167,7 @@ func expectWithinBudget(
             drawNow(window)
             // The first 10 events are not timed (the draw after the window shows).
             if n > 10 { times.append(ContinuousClock.now - start) }
+            guard requiresDraw else { continue }
             try #require(
                 view.lanes.draws == draws + 1,
                 "\(zoom): event \(n) drew \(view.lanes.draws - draws) times, \(view.lanes.inputs?.marks as Any)")
@@ -160,17 +182,8 @@ func expectWithinBudget(
     /// about 30 ms at 2880 x 1200 px on the Intel Mac of run 4d, so it does not measure the app.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func theLanesInViewDrawInOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (session, peaks) = try Self.fixture()
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(
-                window.backingScaleFactor == 2,
-                "the budget is for 2880 x 1200 px; this display has scale \(window.backingScaleFactor)")
+        try await Self.eachZoom(peaks, session: session) { _, zoom, window, view, _, _ in
             try #require(view.shown.width == 1440 && view.shown.height >= 600, "\(view.shown)")
             // The first draws after the window shows took 155, 48, and 23 ms (the backing store and
             // the window server set up), so 10 draws come first and are not timed.
@@ -190,8 +203,6 @@ func expectWithinBudget(
             let sorted = times.sorted()
             print("MouseEventBenchmark draw, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -202,17 +213,10 @@ func expectWithinBudget(
     /// frames) replaces the clips under it on t2. At the zoom of 60 pt boxes, a fixture clip moves.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aMoveEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         var (session, peaks) = try Self.fixture()
         try session.place(
             Clip(id: "big", file: "f2", start: 100_000_000, offset: 100_000_000, length: 4_800_000), on: "t2")
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+        try await Self.eachZoom(peaks, session: session) { n, zoom, window, view, _, _ in
             let box = try #require(
                 n == 0 ? view.lanes.clipFrame("big") : NSRect(x: 300, y: 100, width: 60, height: 100))
             try #require(box.width >= 12 && box.maxX < 1300, "\(zoom): \(box)")
@@ -226,8 +230,6 @@ func expectWithinBudget(
             view.lanes.mouseUp(with: try mouse(.leftMouseUp, down, in: view))
             print("MouseEventBenchmark move, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -236,17 +238,10 @@ func expectWithinBudget(
     /// 3 to 12 pt left (3 pt is the drag threshold), a new place at each event.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aTrimEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         var (session, peaks) = try Self.fixture()
         try session.place(
             Clip(id: "big", file: "f2", start: 100_000_000, offset: 100_000_000, length: 4_800_000), on: "t2")
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+        try await Self.eachZoom(peaks, session: session) { n, zoom, window, view, _, _ in
             let box = try #require(
                 n == 0 ? view.lanes.clipFrame("big") : NSRect(x: 300, y: 100, width: 60, height: 100))
             try #require(box.width >= 12 && box.maxX < 1300, "\(zoom): \(box)")
@@ -258,8 +253,6 @@ func expectWithinBudget(
             view.lanes.mouseUp(with: try mouse(.leftMouseUp, down, in: view))
             print("MouseEventBenchmark trim, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -268,18 +261,14 @@ func expectWithinBudget(
     /// event takes its flag 1 pt right.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aFlagDragEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (fixture, peaks) = try Self.fixture()
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
+        func marked(_: Int, framesPerPoint: Double) throws -> Session {
             var session = fixture
             try session.setMarker(
                 Marker(id: "m1", name: "Marker 1", position: Frames(Int(framesPerPoint * 300)), kind: .marker))
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+            return session
+        }
+        try await Self.eachZoom(peaks, session: marked) { _, zoom, window, view, _, _ in
             view.ruler.mouseDown(with: try rulerMouse(.leftMouseDown, 301, 10, in: view))
             let sorted = try await Self.pacedDrags(view, window, zoom, to: view.ruler) { event in
                 try rulerMouse(.leftMouseDragged, 301 + Double(3 + event), 10, in: view)
@@ -287,8 +276,6 @@ func expectWithinBudget(
             view.ruler.mouseUp(with: try rulerMouse(.leftMouseUp, 301, 10, in: view))
             print("MouseEventBenchmark flag, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 }

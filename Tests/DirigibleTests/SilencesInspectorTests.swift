@@ -59,10 +59,9 @@ import Testing
     }
 
     /// A package with a muted track `t<n>` for each list of parts (the clip `c<n>` of the file `f<n>`),
-    /// routed to `device`, and with `words` (start, end, text in seconds) on `t1`.
+    /// routed to the device "duo", and with `words` (start, end, text in seconds) on `t1`.
     func package(
-        _ name: String = "a", tracks: [[Part]] = [voice], words: [(Double, Double, String)] = [],
-        device: String = "duo"
+        _ name: String = "a", tracks: [[Part]] = [voice], words: [(Double, Double, String)] = []
     ) async throws -> URL {
         let url = folder.url.appending(path: "\(name).dirigible")
         let data = tracks.map(Self.samples)
@@ -86,7 +85,7 @@ import Testing
                 let length = Frames(samples.count)
                 try session.addFile(AudioFile(id: file, path: "f\(index + 1).wav", layout: .mono, length: length))
                 try session.addTrack(track, name: "T\(index + 1)", layout: .mono)
-                try session.setRoute(Route.device(uid: device, channels: .mono(1)), track: track)
+                try session.setRoute(Route.device(uid: "duo", channels: .mono(1)), track: track)
                 try session.place(
                     Clip(id: ClipID("c\(index + 1)"), file: file, start: 0, offset: 0, length: length), on: track)
             }

@@ -24,18 +24,8 @@ struct LaneRenderBenchmark {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func sixLanesOfTwoHoursDrawInTheBudget() throws {
         let frames = 345_600_000
-        let peaks = benchPeaks(frames: frames)
-        var session = Session(sampleRate: 48_000)
-        var states: [FileID: PeakState] = [:]
-        for n in 1...6 {
-            let file = FileID("f\(n)")
-            try session.addFile(AudioFile(id: file, path: "f\(n).wav", layout: .mono, length: Frames(frames)))
-            try session.addTrack(TrackID("t\(n)"), name: "T\(n)", layout: .mono)
-            try session.place(
-                Clip(id: ClipID("c\(n)"), file: file, start: 0, offset: 0, length: Frames(frames)), on: TrackID("t\(n)")
-            )
-            states[file] = .ready(peaks)
-        }
+        let (plain, states) = try sixLanes(benchPeaks(frames: frames), frames: frames)
+        var session = plain
         // One muted track (mute and solo C11 f): the dim is a layer, so the lane draw stays the same.
         try session.setMuted(true, tracks: ["t2"])
         let renderer = LaneRenderer()
@@ -45,17 +35,11 @@ struct LaneRenderBenchmark {
                 let inputs = LaneInputs(
                     session: session, peaks: states, missingMedia: [:], selection: .none,
                     scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: range)
-                let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
-                let pixels = windows.map { OwnedPixels($0) }
-                var times: [Duration] = []
-                for draw in 0..<120 {
-                    let start = ContinuousClock.now
-                    pixels[draw % 7].draw { renderer.draw(inputs, .light, into: $0) }
-                    times.append(ContinuousClock.now - start)
-                }
-                let p95 = times.sorted()[113]
+                let (pixels, times) = try drawTimes(inputs) { renderer.draw(inputs, .light, into: $0) }
+                let p95 = times[113]
                 print("LaneRenderBenchmark full draw, \(range.rawValue) dB, \(zoom): p95 \(p95)")
-                #expect(windows[0].pixels.columns.count == 2880 && windows[0].pixels.rows.count == 1200)
+                let size = pixels[0].window.pixels
+                #expect(size.columns.count == 2880 && size.rows.count == 1200)
                 expectWithinBudget(p95, Self.budget, "\(range.rawValue) dB, \(zoom): p95 \(p95)")
             }
         }
@@ -77,32 +61,14 @@ extension LaneRenderBenchmark {
                 GainEnvelope.Point(frame: Frames($0 * spacing), gain: Gain(dB: $0 % 2 == 0 ? 0 : -16)!)
             }
             let envelope = try #require(GainEnvelope(points))
-            var session = Session(sampleRate: 48_000)
-            var states: [FileID: PeakState] = [:]
-            for n in 1...6 {
-                let file = FileID("f\(n)")
-                try session.addFile(AudioFile(id: file, path: "f\(n).wav", layout: .mono, length: Frames(frames)))
-                try session.addTrack(TrackID("t\(n)"), name: "T\(n)", layout: .mono)
-                try session.place(
-                    Clip(
-                        id: ClipID("c\(n)"), file: file, start: 0, offset: 0, length: Frames(frames),
-                        envelope: envelope), on: TrackID("t\(n)"))
-                states[file] = .ready(peaks)
-            }
+            let (session, states) = try sixLanes(peaks, frames: frames, envelope: envelope)
             let inputs = LaneInputs(
                 session: session, peaks: states, missingMedia: [:], selection: .none,
                 scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: .standard)
-            let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
-            let pixels = windows.map { OwnedPixels($0) }
             let renderer = LaneRenderer()
-            var times: [Duration] = []
-            for draw in 0..<120 {
-                let start = ContinuousClock.now
-                pixels[draw % 7].draw { renderer.draw(inputs, .light, into: $0) }
-                times.append(ContinuousClock.now - start)
-            }
-            let p95 = times.sorted()[113]
-            print("LaneRenderBenchmark dense envelope, \(zoom): p50 \(times.sorted()[60]), p95 \(p95)")
+            let (_, times) = try drawTimes(inputs) { renderer.draw(inputs, .light, into: $0) }
+            let p95 = times[113]
+            print("LaneRenderBenchmark dense envelope, \(zoom): p50 \(times[60]), p95 \(p95)")
             expectWithinBudget(p95, Self.budget, "\(zoom): p95 \(p95)")
         }
     }
@@ -134,17 +100,10 @@ extension LaneRenderBenchmark {
         let inputs = LaneInputs(
             session: session, peaks: states, missingMedia: [:], selection: .none,
             scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: .standard)
-        let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
-        let pixels = windows.map { OwnedPixels($0) }
         let renderer = LaneRenderer()
-        var times: [Duration] = []
-        for draw in 0..<120 {
-            let start = ContinuousClock.now
-            pixels[draw % 7].draw { renderer.draw(inputs, .light, into: $0) }
-            times.append(ContinuousClock.now - start)
-        }
-        let p95 = times.sorted()[113]
-        print("LaneRenderBenchmark butt joins: p50 \(times.sorted()[60]), p95 \(p95)")
+        let (_, times) = try drawTimes(inputs) { renderer.draw(inputs, .light, into: $0) }
+        let p95 = times[113]
+        print("LaneRenderBenchmark butt joins: p50 \(times[60]), p95 \(p95)")
         expectWithinBudget(p95, Self.budget, "p95 \(p95)")
     }
 }
@@ -180,19 +139,14 @@ extension LaneRenderBenchmark {
         let inputs = LaneInputs(
             session: session, peaks: states, missingMedia: [:], selection: .none,
             scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: .standard)
-        let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
-        let pixels = windows.map { OwnedPixels($0) }
         let renderer = LaneRenderer()
+        let (pixels, times) = try drawTimes(inputs) {
+            TimelineDocumentView.drawLanes(renderer, inputs, .light, into: $0)
+        }
         var labels = 0
         pixels[0].draw { labels = ClipLabel.labels(inputs, live: nil, in: $0).count }
         #expect(labels >= 6 * 16, "labeled clips in view: \(labels)")
-        var times: [Duration] = []
-        for draw in 0..<120 {
-            let start = ContinuousClock.now
-            pixels[draw % 7].draw { TimelineDocumentView.drawLanes(renderer, inputs, .light, into: $0) }
-            times.append(ContinuousClock.now - start)
-        }
-        let p95 = times.sorted()[113]
+        let p95 = times[113]
         expectWithinBudget(p95, .milliseconds(16), "p95 \(p95)")
     }
 }
@@ -254,42 +208,57 @@ extension LaneRenderBenchmark {
                 [(0, 0.0), (frames / 4, -16), (frames / 2, -16), (3 * frames / 4, 0)].map {
                     GainEnvelope.Point(frame: Frames($0.0), gain: Gain(dB: $0.1)!)
                 }))
-        var session = Session(sampleRate: 48_000)
-        var states: [FileID: PeakState] = [:]
-        var rides: [ClipID: GainEnvelope] = [:]
-        for n in 1...6 {
-            let file = FileID("f\(n)")
-            try session.addFile(AudioFile(id: file, path: "f\(n).wav", layout: .mono, length: Frames(frames)))
-            try session.addTrack(TrackID("t\(n)"), name: "T\(n)", layout: .mono)
-            try session.place(
-                Clip(id: ClipID("c\(n)"), file: file, start: 0, offset: 0, length: Frames(frames), envelope: duck),
-                on: TrackID("t\(n)"))
-            rides[ClipID("c\(n)")] = ride
-            states[file] = .ready(peaks)
-        }
-        try session.setRides(rides)
+        let (ducked, states) = try sixLanes(peaks, frames: frames, envelope: duck)
+        var session = ducked
+        try session.setRides(Dictionary(uniqueKeysWithValues: (1...6).map { (ClipID("c\($0)"), ride) }))
         let renderer = LaneRenderer()
         for range in WaveformRange.allCases {
             for (zoom, framesPerPoint) in [("fit", Double(frames) / 1440), ("closest", 128.0)] {
                 let inputs = LaneInputs(
                     session: session, peaks: states, missingMedia: [:], selection: .none,
                     scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: 100, range: range)
-                let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
-                let pixels = windows.map { OwnedPixels($0) }
-                var times: [Duration] = []
-                for draw in 0..<120 {
-                    let start = ContinuousClock.now
-                    pixels[draw % 7].draw { renderer.draw(inputs, .light, into: $0) }
-                    times.append(ContinuousClock.now - start)
-                }
-                let p95 = times.sorted()[113]
-                print(
-                    "LaneRenderBenchmark ridden clips, \(range.rawValue) dB, \(zoom): p50 \(times.sorted()[60]), p95 \(p95)"
-                )
+                let (_, times) = try drawTimes(inputs) { renderer.draw(inputs, .light, into: $0) }
+                let p95 = times[113]
+                print("LaneRenderBenchmark ridden clips, \(range.rawValue) dB, \(zoom): p50 \(times[60]), p95 \(p95)")
                 expectWithinBudget(p95, Self.budget, "\(range.rawValue) dB, \(zoom): p95 \(p95)")
             }
         }
     }
+}
+
+/// Six mono lanes, each with one clip of `frames` with `envelope` on its own file, and the ready
+/// `peaks` of each file.
+private func sixLanes(_ peaks: Peaks, frames: Int, envelope: GainEnvelope = .empty) throws
+    -> (Session, [FileID: PeakState])
+{
+    var session = Session(sampleRate: 48_000)
+    var states: [FileID: PeakState] = [:]
+    for n in 1...6 {
+        let file = FileID("f\(n)")
+        try session.addFile(AudioFile(id: file, path: "f\(n).wav", layout: .mono, length: Frames(frames)))
+        try session.addTrack(TrackID("t\(n)"), name: "T\(n)", layout: .mono)
+        try session.place(
+            Clip(id: ClipID("c\(n)"), file: file, start: 0, offset: 0, length: Frames(frames), envelope: envelope),
+            on: TrackID("t\(n)"))
+        states[file] = .ready(peaks)
+    }
+    return (session, states)
+}
+
+/// The pixels of seven windows of `inputs`, 1440 pt wide at scale 2, and the sorted times of 120
+/// draws with `draw` into them in turn.
+private func drawTimes(_ inputs: LaneInputs, _ draw: (borrowing PixelRegion) -> Void) throws
+    -> ([OwnedPixels], [Duration])
+{
+    let windows = try (0..<7).map { try #require(laneWindow(inputs, x: Double($0), width: 1440, scale: 2)) }
+    let pixels = windows.map { OwnedPixels($0) }
+    var times: [Duration] = []
+    for index in 0..<120 {
+        let start = ContinuousClock.now
+        pixels[index % 7].draw { draw($0) }
+        times.append(ContinuousClock.now - start)
+    }
+    return (pixels, times.sorted())
 }
 
 /// SplitMix64, so the benchmark draws the same peaks on each run.

@@ -60,10 +60,7 @@ extension ConsentTests {
         #expect(model.agentRecord.grant?.secondsLeft == 7200 - 0.3, "the length left")
         #expect(model.consent == nil && model.window?.attachedSheet == nil, "no sheet")
         #expect(studio.transport == .recording(take: 2))
-        guard case .result(let text, false) = answer.reply(package: "p") else {
-            Issue.record("an error")
-            return
-        }
+        let text = try replyText(answer, isError: false)
         #expect(text.hasPrefix("Take 2 records on Host for 0.3 s with no sheet: a window grant of the user covers"))
         #expect(text.contains("with 119 min of takes left. A cancel of a call or a new agent session makes a new"))
         await model.stop()
@@ -71,7 +68,7 @@ extension ConsentTests {
     }
 
     enum GrantCase: String, CaseIterable {
-        case otherConnection, subset, superset, recordOver, otherDevice, otherChannels, appRoute, readded
+        case subset, superset, recordOver, otherDevice, otherChannels, appRoute, readded
         case tooLong, lengthLeft, expired, beforeEnd
 
         /// True when the grant still covers the request: the passing side of a threshold pair.
@@ -86,14 +83,13 @@ extension ConsentTests {
         var now = ContinuousClock.now
         model.agentRecord.now = { now }
         try await giveGrant(model, studio, change == .subset ? ["t1", "t2"] : ["t1"])
-        var (armed, seconds, connection) = ([TrackID("t1")], 0.3, Self.seven)
+        var (armed, seconds) = ([TrackID("t1")], 0.3)
         func route(_ route: Route, _ layout: ChannelLayout = .mono) throws {
             try studio.edit(ripple: false) { s throws(SessionError) in
                 try s.setLayout(layout, route: route, track: "t1")
             }
         }
         switch change {
-        case .otherConnection: connection = AgentConnection(serial: 8)
         case .subset: break
         case .superset: armed = ["t1", "t2"]
         case .recordOver:
@@ -117,7 +113,7 @@ extension ConsentTests {
         case .beforeEnd: now += .seconds(3599)
         }
 
-        let answer = ask(model, armed, seconds: seconds, connection: connection)
+        let answer = ask(model, armed, seconds: seconds, connection: Self.seven)
 
         if change.covers {
             let value = await answer.value
@@ -134,6 +130,13 @@ extension ConsentTests {
     func isGrantTake(_ answer: RecordAnswer) -> Bool {
         if case .started(_, _, _, _, let grant?) = answer { return grant.noSheet }
         return false
+    }
+
+    /// The reply text of `answer`. Its error flag must be `isError`.
+    func replyText(_ answer: RecordAnswer, _ package: String = "p", isError: Bool) throws -> String {
+        var text: String?
+        if case .result(let value, let flag) = answer.reply(package: package), flag == isError { text = value }
+        return try #require(text, "no reply text with the error flag \(isError)")
     }
 
     /// C3: a route change of a grant track during the microphone prompt starts no take.
@@ -153,10 +156,7 @@ extension ConsentTests {
         let value = await answer.value
         #expect(value == .grantChanged, "\(value)")
         #expect(studio.transport == .idle && model.consent == nil)
-        guard case .result(let text, true) = value.reply(package: "p") else {
-            Issue.record("not an error")
-            return
-        }
+        let text = try replyText(value, isError: true)
         #expect(text == "A track route changed during the start. Ask again: the sheet shows.")
         await model.close()
     }

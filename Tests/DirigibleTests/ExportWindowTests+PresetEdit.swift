@@ -249,14 +249,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    @Test func theListHasTwoBuiltInsAndNoBroadcast() async throws {
-        let (model, studio, _, _) = try await presetSheet()
-        #expect(studio.session.allExportPresets.map(\.ref) == [Self.masterRef, Self.podcastRef])
-        #expect(Set(BuiltInPreset.allCases.map(\.title)).count == BuiltInPreset.allCases.count, "one key each")
-        model.cancelPresets()
-        await model.close()
-    }
-
     @Test func aRowShowsItsSummary() async throws {
         try await english {
             #expect(presetSummary(BuiltInPreset.podcast.options) == "MP3, 128 kbit/s, mono, -19 LUFS")

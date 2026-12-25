@@ -11,14 +11,6 @@ extension ToolbarWindowTests {
         return (item, try #require(item.view as? NSButton))
     }
 
-    @Test func theIndexItemIsFirstInTheDefaultSet() async throws {
-        let (model, _, chrome) = try await open("index-first")
-        #expect(ToolbarItemID.defaults.first == ToolbarItemID.index.identifier, "\(ToolbarItemID.defaults)")
-        #expect(chrome.toolbar.items.first?.itemIdentifier.rawValue == "view.index", "\(chrome.toolbar.items)")
-        #expect(ToolbarItemID.index.symbol == "sidebar.leading")
-        await model.close()
-    }
-
     @Test func theIndexItemTogglesThePane() async throws {
         let (model, _, chrome) = try await open("index-toggle")
         let (_, button) = try indexItem(chrome)

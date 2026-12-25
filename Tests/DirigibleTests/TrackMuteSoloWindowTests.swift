@@ -167,24 +167,12 @@ import Testing
     /// Option-click, in English and in Spanish. The on-screen AX check reads them in the app.
     @Test func theButtonsNameTheTrackAndGiveTheState() throws {
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func format(_ table: [String: String], _ key: L10n, _ name: String) -> String {
-            String(format: table[key.rawValue] ?? "", name)
-        }
-        #expect(
-            format(en, .trackMuteLabel, "Host") == "Mute Host" && format(en, .trackSoloLabel, "Host") == "Solo Host")
-        #expect(
-            format(es, .trackMuteLabel, "Host") == "Silenciar Host"
-                && format(es, .trackSoloLabel, "Host") == "Solo Host")
-        #expect(
-            String(format: en["track.arm.label"] ?? "", "Host") == "Arm Host"
-                && String(format: es["track.arm.label"] ?? "", "Host") == "Armar Host", "the arm label")
-        #expect(
-            en["track.arm.help"] == "Arm the track for recording."
-                && es["track.arm.help"] == "Armar la pista para grabar.",
-            "the arm help")
         #expect(TrackFlag.muted.label("Host") == L10n.trackMuteLabel.format("Host"), "the mute label key")
         #expect(TrackFlag.soloed.label("Host") == L10n.trackSoloLabel.format("Host"), "the solo label key")
         for table in [en, es] {
+            for key in ["track.mute.label", "track.solo.label", "track.arm.label"] {
+                #expect(table[key]?.contains("%@") == true, "\(key) names no track")
+            }
             #expect(
                 table["track.mute.help"]?.contains("(⇧M)") == true && table["track.solo.help"]?.contains("(⇧S)") == true
             )

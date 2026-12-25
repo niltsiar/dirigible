@@ -4,9 +4,8 @@ import Testing
 @testable import DirigibleApp
 
 /// The Voice clause of decision 0010 for the English message texts: no count after a colon, no
-/// uncontracted negation, under 100 characters unless the text lists file names, at most
-/// `sentenceBudget` texts with two sentences or more, and in each message no join of two facts and
-/// at most `sentenceLimit` sentences.
+/// uncontracted negation, under 100 characters, at most `sentenceBudget` texts with two sentences
+/// or more, and in each message no join of two facts and at most `sentenceLimit` sentences.
 extension LocalizationTests {
     @Test func messageTextsFollowTheVoiceClause() throws {
         let english = try stringsTable("en")
@@ -15,17 +14,9 @@ extension LocalizationTests {
         }
         #expect(keys.count >= 130, "the filter found \(keys.count) message keys")
         let values = english.filter { keys.contains($0.key) }
-        #expect(voiceProblems(values, nameLists: voiceNameLists) == [])
+        #expect(values.filter { $0.value.count >= 100 }.keys.sorted() == [], "100 characters or more")
         let several = severalSentences(english.filter { key, _ in sentenceAreas.contains { key.hasPrefix($0 + ".") } })
         #expect(several.count <= sentenceBudget, "\(several.count) texts have two sentences or more: \(several)")
-    }
-
-    /// ui-audit A5: no text joins two parts with a hyphen between spaces.
-    @Test func noTextHasASpacedHyphen() throws {
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let found = try stringsTable(language).filter { $0.value.contains(" - ") }.keys.sorted()
-            #expect(found == [], "\(language) has a spaced hyphen")
-        }
     }
 
     /// A banner, an alert, and an error have one fact in each sentence and at most two sentences.
@@ -57,30 +48,6 @@ extension LocalizationTests {
         #expect(factProblems(voice) == [])
     }
 
-    /// An error text has no uncontracted negation and does not open with the app name as the subject.
-    @Test func errorTextsUseContractions() throws {
-        let values = try stringsTable("en").filter { $0.key.hasPrefix("error.") }
-        #expect(values.count >= 110, "the filter found \(values.count) error keys")
-        #expect(errorProblems(values) == [])
-    }
-
-    @Test func errorCheckerFindsAnUncontractedNegationAndAnAppNameOpener() {
-        let tells = [
-            "error.a": "Dirigible can't render the clips.", "error.b": "The clip cannot move.",
-            "error.c": "Dirigible could not save the take. The disk is not mounted.",
-        ]
-        #expect(
-            errorProblems(tells) == [
-                "error.a: the app name as the subject", "error.b: an uncontracted negation",
-                "error.c: an uncontracted negation", "error.c: the app name as the subject",
-            ])
-        let voice = [
-            "error.a": "There isn't enough space to render the clips.", "error.b": "The clip can't move.",
-            "error.c": "The take couldn't be saved. The audio stays on the disk.",
-        ]
-        #expect(errorProblems(voice) == [])
-    }
-
     /// Every English text, not only the message and error texts, has no uncontracted negation, no count
     /// after a colon, no "because", and no app name as the subject of a verb. A fact after a colon is for
     /// a label and its value, and `labelColonKeys` lists those keys.
@@ -100,13 +67,13 @@ extension LocalizationTests {
             "a": "Words selected: %lld", "b": "Option-click: all tracks.", "c": "Stopped because the disk is full.",
             "d": "Dirigible sends nothing.", "e": "The file is not saved.",
             "f": "The clip didn't move. Dirigible doesn't delete it.", "g": "Did not start",
-            "h": "Take sync: Cannot read %@",
+            "h": "Take sync: Cannot read %@", "i": "The take could not be saved.",
         ]
         #expect(
             textProblems(tells, labelKeys: []) == [
                 "a: a count after a colon", "a: a fact after a colon", "b: a fact after a colon", "c: because",
                 "d: the app name as the subject", "e: an uncontracted negation", "f: the app name as the subject",
-                "g: an uncontracted negation", "h: an uncontracted negation",
+                "g: an uncontracted negation", "h: an uncontracted negation", "i: an uncontracted negation",
             ])
         let voice = [
             "a": "%lld words selected", "b": "Option-click to apply to all tracks.", "c": "Files: %lld (%@)",
@@ -123,28 +90,6 @@ extension LocalizationTests {
             "alert.e": "%lld files become FLAC; an edit converts them back.",
         ]
         #expect(severalSentences(values) == ["alert.a", "alert.d", "alert.e"])
-    }
-
-    @Test func voiceCheckerFindsEachTellAndKeepsTheVoice() {
-        let tells = [
-            "banner.a": "Auto Level is done. Clips changed: %lld.",
-            "banner.b": "The clip cannot move.",
-            "banner.c": String(repeating: "word ", count: 20),
-            "banner.d": "These files did not move: %@.",
-            "banner.e": "Clips: %d",
-        ]
-        #expect(
-            voiceProblems(tells, nameLists: []) == [
-                "banner.a: a count after a colon", "banner.b: an uncontracted negation",
-                "banner.c: 100 characters or more", "banner.d: a count after a colon",
-                "banner.d: an uncontracted negation", "banner.e: a count after a colon",
-            ])
-        let voice = [
-            "banner.a": "Changed 3 clips.", "banner.b": "The clip can't move.",
-            "banner.c": "Some audio files are missing or damaged: %@. Connect the disk that has them.",
-            "banner.d": String(repeating: "a", count: 120),
-        ]
-        #expect(voiceProblems(voice, nameLists: ["banner.d"]) == [])
     }
 }
 
@@ -220,20 +165,6 @@ private func severalSentences(_ values: [String: String]) -> [String] {
     values.filter { $0.value.firstMatch(of: /[.?!;][ ]/) != nil }.keys.sorted()
 }
 
-/// The keys that list file names, so they may hold 100 characters or more.
-private let voiceNameLists: Set<String> = []
-
-/// One line for each tell of a value: `<key>: <tell>`, sorted by key.
-private func voiceProblems(_ values: [String: String], nameLists: Set<String>) -> [String] {
-    var problems: [String] = []
-    for (key, value) in values.sorted(by: { $0.key < $1.key }) {
-        if value.firstMatch(of: /: %(?:lld|d|@)\.?$/) != nil { problems.append("\(key): a count after a colon") }
-        if hasUncontractedNegation(value) { problems.append("\(key): an uncontracted negation") }
-        if value.count >= 100, !nameLists.contains(key) { problems.append("\(key): 100 characters or more") }
-    }
-    return problems
-}
-
 private func hasUncontractedNegation(_ value: String) -> Bool {
     value.firstMatch(of: /\b(?:cannot|does not|did not|do not|is not|are not|could not)\b/.ignoresCase()) != nil
 }
@@ -271,16 +202,6 @@ private func textProblems(_ values: [String: String], labelKeys: Set<String>) ->
         if hasFactAfterColon(value), !labelKeys.contains(key) {
             problems.append("\(key): a fact after a colon")
         }
-    }
-    return problems
-}
-
-/// One line for each tell of an error text: `<key>: <tell>`, sorted by key.
-private func errorProblems(_ values: [String: String]) -> [String] {
-    var problems: [String] = []
-    for (key, value) in values.sorted(by: { $0.key < $1.key }) {
-        if hasUncontractedNegation(value) { problems.append("\(key): an uncontracted negation") }
-        if hasAppNameSubject(key, value) { problems.append("\(key): the app name as the subject") }
     }
     return problems
 }

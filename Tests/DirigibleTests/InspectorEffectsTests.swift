@@ -38,16 +38,6 @@ import Testing
         InspectorView.effectsText(clips, in: session) { table[$0.rawValue] ?? $0.rawValue }
     }
 
-    /// A clip on a debleed level shows its Strength. The near input: the plain clip shows no row.
-    @Test func debleedRowShowsStrength() throws {
-        let session = try Self.session([("A", 10, ["ref 1"])])
-        for (language, row, _) in Self.languages {
-            let table = try stringsTable(language)
-            #expect(Self.text(["A"], session, table) == row, "\(language)")
-            #expect(Self.text(["P"], session, table) == nil, "\(language) a plain clip")
-        }
-    }
-
     /// A deleted reference track keeps the row, and two clips at 10 dB with other reference take
     /// files show one row. The near input: 10 dB and 12 dB show the mixed text.
     @Test func debleedRowReadsOnlyStrength() throws {

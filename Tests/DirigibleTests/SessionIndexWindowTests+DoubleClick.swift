@@ -71,7 +71,7 @@ extension SessionIndexWindowTests {
     /// The action Play from Here and the row menu item do what a double click does.
     @Test func playFromHereActsAsADoubleClick() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
-        let (model, studio, window, table) = try await openRows()
+        let (model, studio, _, table) = try await openRows()
         func action(row n: Int) throws -> NSAccessibilityCustomAction {
             try #require(table.clientAction(row: n, .indexActionPlayFromHere))
         }
@@ -82,12 +82,7 @@ extension SessionIndexWindowTests {
         #expect(model.timeline.selectedRows == [.clip("c")])
         await studio.perform(.playStop)
 
-        let rect = table.rect(ofRow: 2)
-        let point = table.convert(NSPoint(x: rect.minX + 30, y: rect.midY), to: nil)
-        let right = try #require(
-            NSEvent.mouseEvent(
-                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let right = try rightClick(row: 2, of: table)
         let item = try #require(table.menu(for: right)?.items.first { $0.title == L10n.indexMenuPlayFromHere.text })
         _ = item.target?.perform(item.action, with: item)
         await model.settleTransport()
@@ -96,4 +91,26 @@ extension SessionIndexWindowTests {
         await studio.perform(.playStop)
         await model.close()
     }
+}
+
+extension SessionIndexWindowTests {
+    /// The rows window with the list focused, the app route, and a counter of beeps.
+    func list(routed: Bool = false) async throws -> (SessionWindow, Studio, NSWindow, IndexTableView, () -> Int) {
+        let (model, studio, window, _) = try await openRows(routed: routed)
+        app.key = model
+        var beeps = 0
+        model.beep = { beeps += 1 }
+        return (model, studio, window, try #require(model.leadingPane.table), { beeps })
+    }
+}
+
+/// A right-click in row `row` of `table`, 30 pt from the left edge of the row.
+@MainActor func rightClick(row: Int, of table: NSTableView) throws -> NSEvent {
+    let rect = table.rect(ofRow: row)
+    let window = try #require(table.window)
+    return try #require(
+        NSEvent.mouseEvent(
+            with: .rightMouseDown, location: table.convert(NSPoint(x: rect.minX + 30, y: rect.midY), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1))
 }

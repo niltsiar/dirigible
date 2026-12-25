@@ -3,7 +3,6 @@ import DirigibleCore
 import DirigibleTimeline
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleApp
 @testable import DirigibleAudio
@@ -65,17 +64,6 @@ import os
         }
     }
 
-    /// Counts the autosaves of `studio`.
-    func countSaves(_ studio: Studio) -> OSAllocatedUnfairLock<Int> {
-        let saves = OSAllocatedUnfairLock(initialState: 0)
-        let save = studio.environment.saveSession
-        studio.environment.saveSession = { [saves] session, lock throws(SessionFileError) in
-            saves.withLock { $0 += 1 }
-            return try await save(session, lock)
-        }
-        return saves
-    }
-
     /// A play with no sound: the offline output.
     func play(_ studio: Studio) async {
         await studio.perform(.seek(.start))
@@ -85,7 +73,7 @@ import os
 
     @Test func aDragPreviewsThenMakesOneEdit() async throws {
         let (model, studio) = try await model()
-        let saves = countSaves(studio)
+        let saves = SaveCounter(studio)
         await play(studio)
         let (window, view) = fader(model, studio)
         let slider = view.slider
@@ -106,8 +94,7 @@ import os
         #expect(studio.session.track("t1")?.gain == .zero, "C7: undo gives the old gain")
         await untilPlayed(studio, 0, "code gate 1: the undo reaches the Player after the drag")
         try studio.redo()
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(saves.withLock { $0 } >= 1, "C7: an autosave after the edit")
+        await until("C7: an autosave after the edit") { saves.writes >= 1 }
         await studio.perform(.playStop)
         window.close()
         await model.close()
@@ -135,8 +122,7 @@ import os
     /// test sends real events.
     @Test func aDoubleClickAndAnOptionClickResetToZero() async throws {
         let (model, studio) = try await model()
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setGain(Gain(dB: -6)!, track: "t1")
-        }
+        try setGain(studio, -6)
         let (window, view) = fader(model, studio)
         view.update(model: model, track: "t1", name: "T1", dB: -6, enabled: true)
         func click(count: Int, flags: NSEvent.ModifierFlags) throws {

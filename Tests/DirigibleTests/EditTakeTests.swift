@@ -42,9 +42,7 @@ import os
     /// clip with frames. Controls: an edit with no idle check shows the `.busy` alert; a clipboard
     /// set before the edit changes on the refused Cut.
     @Test func editsDoNothingDuringATake() async throws {
-        let model = await app.open(try await package())
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        studio.environment = hal.environment
+        let (model, studio) = try await openWithHAL()
         model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
         model.run(.copy)
         let copied = try #require(model.clipboard)
@@ -136,9 +134,7 @@ import os
     /// A marker name typed in the Marker pane saves at the take start, as a typed track name
     /// (`commitDrafts`). Control: a record that does not commit the drafts fails.
     @Test func aTypedMarkerNameSavesAtTheTakeStart() async throws {
-        let model = await app.open(try await package())
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        studio.environment = hal.environment
+        let (model, studio) = try await openWithHAL()
         model.run(.addMarker)
         let marker = try #require(model.timeline.marker)
         model.run(.markerInfo)
@@ -157,9 +153,7 @@ import os
     /// rename with no typed text ends the rename. The take form removes the name field, so its
     /// focus change cannot end it. After the stop, a click on the header of the track selects it.
     @Test func aTakeEndsATrackRename() async throws {
-        let model = await app.open(try await package())
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        studio.environment = hal.environment
+        let (model, studio) = try await openWithHAL()
         model.startRename("t1")
         #expect(model.renamingTrack == "t1")
 

@@ -228,9 +228,7 @@ import Testing
         let (model, _, window, view) = try await open()
         window.appearance = NSAppearance(named: .aqua)
         func rowPixels() async throws -> [UInt32] {
-            drawNow(window)
-            try await Task.sleep(for: .milliseconds(200))
-            let capture = try await TimelineColorTests.capture(window)
+            let capture = try await settledCapture(window)
             return try (0..<2).map { row in
                 let point = try rowPoint(row, in: view)
                 return try #require(

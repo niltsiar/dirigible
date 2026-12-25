@@ -39,23 +39,6 @@ import Testing
         return (model, view)
     }
 
-    func handle(_ type: NSEvent.EventType, _ x: Double, _ view: TimelineScrollView, clicks: Int = 1) throws {
-        let window = try #require(view.window)
-        let location = view.headers.convert(NSPoint(x: x, y: view.headers.bounds.midY), to: nil)
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
-        switch type {
-        case .leftMouseDown:
-            drawNow(window)
-            try #require(window.contentView?.superview?.hitTest(location) === view.headers.handle, "the handle at \(x)")
-            view.headers.handle.mouseDown(with: event)
-        case .leftMouseDragged: view.headers.handle.mouseDragged(with: event)
-        default: view.headers.handle.mouseUp(with: event)
-        }
-    }
-
     @Test func theWidthSavesAtTheMouseUpOnly() async throws {
         let (model, view) = try await open()
         try handle(.leftMouseDown, 357, view)
@@ -80,13 +63,6 @@ import Testing
         #expect(stored as? Double == 340, "saved at a double-click")
         _ = view.headers.handle.accessibilityPerformIncrement()
         #expect(stored as? Double == 360, "saved at an AX step")
-        await end(model)
-    }
-
-    @Test func aNewWindowReadsTheSavedWidth() async throws {
-        defaults.set(260.0, forKey: HeaderWidth.defaultsKey)
-        let (model, view) = try await open()
-        #expect(view.headers.ruleThickness == 280, "read at open")
         await end(model)
     }
 

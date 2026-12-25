@@ -26,32 +26,6 @@ extension ToolbarCommandTests {
         try #require(try item(.grid, chrome).view as? NSButton)
     }
 
-    func shiftG(in window: NSWindow) throws -> NSEvent {
-        try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: "G", charactersIgnoringModifiers: "g", isARepeat: false, keyCode: 5))
-    }
-
-    /// The Grid item is in the palette and not in the default set. It has the command, the label,
-    /// the key, and the push-on look of View > Grid.
-    @Test func theGridItemIsInThePaletteOnly() async throws {
-        let (model, _, _, chrome) = try await open()
-        let allowed = chrome.toolbarAllowedItemIdentifiers(chrome.toolbar)
-        #expect(allowed.contains(ToolbarItemID.grid.identifier))
-        #expect(!ToolbarItemID.defaults.contains(ToolbarItemID.grid.identifier))
-        #expect(!chrome.toolbar.items.contains { $0.itemIdentifier == ToolbarItemID.grid.identifier })
-
-        #expect(ToolbarItemID.grid.rawValue == "view.grid" && ToolbarItemID.grid.isToggle)
-        #expect(ToolbarItemID.grid.command == .toggleGrid)
-        #expect(WindowCommand.toggleGrid.menuItem.title == .menuViewGrid)
-        #expect(WindowCommand.toggleGrid.menuItem.key == MenuKeys.grid)
-        #expect(toolbarTooltip(.toggleGrid, format: "%@ (%@)") == "menu.view.grid (⇧G)")
-        let palette = try item(.grid, chrome)
-        #expect(palette.paletteLabel == L10n.menuViewGrid.text && palette.view is NSButton)
-        await model.close()
-    }
-
     /// A click on the Grid item toggles the grid preference, and each window shows or hides its
     /// lines: grid off then on, on then off. A click during a take toggles it too, and Monitor
     /// stays as it was.

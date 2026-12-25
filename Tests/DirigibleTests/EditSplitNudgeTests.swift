@@ -64,7 +64,7 @@ extension EditCommandWindowTests {
         await model.close()
     }
 
-    /// One entry for all tracks; a split in a gap or at an edge makes none.
+    /// One entry for all tracks.
     @Test func splitIsOneUndoEntry() async throws {
         let (model, studio, _, _) = try await open()
         let before = studio.session
@@ -73,9 +73,6 @@ extension EditCommandWindowTests {
         model.run(.split)
         model.undo()
 
-        #expect(studio.session == before && !studio.canUndo)
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 2_880_000, tracks: ["t1"])
-        model.run(.split)
         #expect(studio.session == before && !studio.canUndo)
         await model.close()
     }

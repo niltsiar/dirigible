@@ -62,7 +62,6 @@ extension TranscriptPaneTests {
         model.importTranscript(from: folder.url.appending(path: "gone.json"), track: "t1")
         await finishImport(model)
         #expect(model.alert == .transcriptImport(L10n.alertTranscriptUnreadable.format("gone.json", "")))
-        #expect(model.alert != .transcriptImport(L10n.alertTranscriptBadFile.format("gone.json")))
         #expect(studio.session == before && !studio.canUndo)
         await model.close()
     }
@@ -74,7 +73,6 @@ extension TranscriptPaneTests {
         studio.isStarting = true
         await finishImport(model)
         #expect(model.alert == .transcriptImport(L10n.alertTranscriptBusy.text))
-        #expect(model.alert != .transcriptImport(L10n.alertTranscriptTake.text))
         studio.isStarting = false
         #expect(studio.session.transcriptNames.isEmpty, "nothing imported")
         await model.close()

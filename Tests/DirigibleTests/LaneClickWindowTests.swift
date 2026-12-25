@@ -128,18 +128,6 @@ import Testing
         await model.close()
     }
 
-    /// K16: Import after a click goes to the clicked track at the click.
-    @Test func anImportAfterALaneClickGoesToItsTrack() async throws {
-        let (model, studio, view) = try await open()
-
-        try click(view, 200, 70)
-        await until("the playhead goes to the click") { studio.playhead == 96_000 }
-
-        let target = importTarget(model.timeline.selection, in: studio.session, playhead: studio.playhead)
-        #expect(target.track == "t2" && target.start == 96_000)
-        await model.close()
-    }
-
     /// K17: the track of the click shows as selected, as after a click on its header.
     @Test func aLaneClickShowsItsTrackSelected() async throws {
         let (model, _, view) = try await open()

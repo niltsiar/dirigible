@@ -152,9 +152,7 @@ import Testing
         /// The red pixels right of the arm boxes in each row, top row first.
         func red() async throws -> [Int] {
             window.orderFront(nil)
-            drawNow(window)
-            try await Task.sleep(for: .milliseconds(200))
-            let capture = try await TimelineColorTests.capture(window)
+            let capture = try await settledCapture(window)
             let arms = try headerBoxRows(in: view).map { $0[0] }
             try #require(arms.count == 2, "2 rows of boxes: \(arms)")
             let host = view.headers.host.convert(view.headers.host.bounds, to: nil)

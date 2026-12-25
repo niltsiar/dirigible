@@ -11,6 +11,18 @@ import os
     /// (C19 (g), C25): the model of the new choice, and the stops of the sheet check by a Language
     /// change and by a take start of the window.
     extension TranscribeWindowTests {
+        /// A helper that writes its PID to `pidFile` and then sleeps.
+        static func sleeping(_ folder: URL, pidFile: URL) throws -> URL {
+            let pid = pidFile.path
+            return try stub("echo $$ > '\(pid)'.tmp; mv '\(pid)'.tmp '\(pid)'; exec sleep 3600", in: folder)
+        }
+
+        /// Waits for the helper to write its PID, and gives it.
+        func helperPID(_ pidFile: URL) async throws -> pid_t {
+            await until("the helper wrote its PID") { FileManager.default.fileExists(atPath: pidFile.path) }
+            return try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+        }
+
         /// The kept file `url` of `language`, with the status of the file, so no sheet hash runs.
         func keepFile(_ url: URL, for language: WhisperLanguage, in window: FileWindow) throws {
             KeptModelFile(
@@ -55,12 +67,7 @@ import os
         @Test func aLanguageChangeDuringTheSheetCheckStopsTheCheck() async throws {
             let pidFile = folder.url.appending(path: "pid-\(UUID().uuidString)")
             let picks = Picks([])
-            let window = try await openFile(
-                {
-                    try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
-                        in: $0)
-                }, picks: picks)
+            let window = try await openFile({ try Self.sleeping($0, pidFile: pidFile) }, picks: picks)
             let german = window.folder.appending(path: "german.bin")
             try Data("abcd".utf8).write(to: german)
             try keepFile(german, for: .code("de"), in: window)
@@ -69,10 +76,7 @@ import os
             picks.urls = [window.file]
             _ = try sheet(window)
             window.model.selectModel(.choose)
-            await until("the helper wrote its PID") {
-                FileManager.default.fileExists(atPath: pidFile.path)
-            }
-            let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            let pid = try await helperPID(pidFile)
             defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
 
             window.model.selectLanguage(.code("de"))
@@ -124,11 +128,7 @@ import os
             let pidFile = folder.url.appending(path: "pid-\(UUID().uuidString)")
             let picks = Picks([])
             let window = try await openFile(
-                {
-                    try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
-                        in: $0)
-                }, picks: picks, device: "duo")
+                { try Self.sleeping($0, pidFile: pidFile) }, picks: picks, device: "duo")
             let (hal, gate) = (CountingHAL(), OSAllocatedUnfairLock(initialState: false))
             defer { gate.withLock { $0 = true } }
             let check = window.studio.environment.checkModelFile
@@ -142,10 +142,7 @@ import os
             let model = window.model
             let before = try sheet(window).model
             model.selectModel(.choose)
-            await until("the helper wrote its PID") {
-                FileManager.default.fileExists(atPath: pidFile.path)
-            }
-            let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            let pid = try await helperPID(pidFile)
             defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
             let task = model.transcribe.checkTask
 

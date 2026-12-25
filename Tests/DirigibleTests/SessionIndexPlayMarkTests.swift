@@ -196,12 +196,7 @@ import Testing
         let (model, _, view, table) = try await open(markers: true)
         let clip = try #require(table.enclosingScrollView?.contentView)
         let top = clip.bounds.minY
-        let rect = table.rect(ofRow: 2)
-        let click = NSEvent.mouseEvent(
-            with: .rightMouseDown, location: table.convert(NSPoint(x: rect.minX + 30, y: rect.midY), to: nil),
-            modifierFlags: [], timestamp: 0, windowNumber: try #require(table.window).windowNumber, context: nil,
-            eventNumber: 0, clickCount: 1, pressure: 1)!
-        let menu = try #require(table.menu(for: click), "a marker row has a menu")
+        let menu = try #require(table.menu(for: try rightClick(row: 2, of: table)), "a marker row has a menu")
         let delegate = try #require(menu.delegate)
         at(0, view)
         run(view, from: 1, to: 2)

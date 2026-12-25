@@ -214,26 +214,6 @@ import Testing
         return capture
     }
 
-    /// A mouse event at the ruler x `x` of the header handle, at the middle height, sent to the
-    /// hit view (the handle) for a mouse-down.
-    func handle(_ type: NSEvent.EventType, _ x: Double, _ view: TimelineScrollView) throws {
-        let window = try #require(view.window)
-        let location = view.headers.convert(NSPoint(x: x, y: view.headers.bounds.midY), to: nil)
-        let event = try #require(
-            NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        switch type {
-        case .leftMouseDown:
-            drawNow(window)
-            let hit = window.contentView?.superview?.hitTest(location)
-            try #require(hit === view.headers.handle, "the handle takes the mouse-down at x \(x)")
-            view.headers.handle.mouseDown(with: event)
-        case .leftMouseDragged: view.headers.handle.mouseDragged(with: event)
-        default: view.headers.handle.mouseUp(with: event)
-        }
-    }
-
     @Test func noLanePixelShowsUnderOrOverTheHeaders() async throws {
         let started = ContinuousClock.now
         let package = try await timelinePackage(in: folder.url, tracks: 10, seconds: 20, noise: true)

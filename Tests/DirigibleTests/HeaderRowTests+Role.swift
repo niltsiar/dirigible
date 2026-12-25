@@ -34,9 +34,7 @@ extension HeaderRowTests {
             let appearance = try #require(NSAppearance(named: name))
             window.appearance = appearance
             window.orderFront(nil)
-            drawNow(window)
-            try await Task.sleep(for: .milliseconds(200))
-            let capture = try await TimelineColorTests.capture(window)
+            let capture = try await settledCapture(window)
             func pixels(_ row: Int, _ x: Range<Double>) throws -> [UInt32] {
                 // 2 pt off the row edges: the separator line is at the bottom.
                 let rect = NSRect(

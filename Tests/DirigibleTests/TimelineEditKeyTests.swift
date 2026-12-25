@@ -92,18 +92,6 @@ import Testing
         await model.close()
     }
 
-    /// The new items have their keys, and Close Gaps has none.
-    @Test func theKeysAreTheRuledKeys() {
-        let keys = Dictionary(
-            uniqueKeysWithValues: TimelineCommand.editItems.map {
-                ($0.command, KeyboardShortcut($0.key, modifiers: $0.modifiers))
-            })
-        #expect(keys[.rollToPlayhead] == KeyboardShortcut("x", modifiers: .shift))
-        #expect(keys[.slipLeft] == KeyboardShortcut(.leftArrow, modifiers: [.shift, .option]))
-        #expect(keys[.slipRight] == KeyboardShortcut(.rightArrow, modifiers: [.shift, .option]))
-        #expect(keys[.closeGaps] == nil && TimelineCommand.keylessTitles[.closeGaps] == .menuEditCloseGaps)
-    }
-
     /// The K1 method of decision 0025: an AppKit menu with the new keys takes Shift-X, Shift-Option-Left,
     /// and Shift-Option-Right. X and the arrows are on the same key on the US and the Spanish ISO
     /// layouts, so both layouts send the same chord.

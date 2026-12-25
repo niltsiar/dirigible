@@ -12,7 +12,7 @@ import Testing
 extension SessionIndexRenameTests {
     @Test func noRenameDuringATake() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await open(routed: true)
+        let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         await model.record()
         try #require(!studio.isIdle, "the take runs")
@@ -28,7 +28,7 @@ extension SessionIndexRenameTests {
     /// The take starts in the Studio, so no commit of the window ends the field first.
     @Test func returnWithABusyStudioBeepsAndKeepsTheTypedName() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await open(routed: true)
+        let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -51,7 +51,7 @@ extension SessionIndexRenameTests {
     /// follows the playhead, and the typed name is saved when the studio is idle again.
     @Test func aFocusLossWithABusyStudioEndsTheFieldAndSavesTheNameWhenIdle() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await open(routed: true)
+        let (model, studio, window, table, beeps) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -82,7 +82,7 @@ extension SessionIndexRenameTests {
     /// An agent job commits the open field first, as a take start does.
     @Test func anAgentJobCommitsTheField() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await open()
+        let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
         let target = try #require(windows.app.agentTargets().first { $0.studio === studio })
@@ -98,7 +98,7 @@ extension SessionIndexRenameTests {
 
     @Test func aTakeStartCommitsTheField() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await open(routed: true)
+        let (model, studio, window, table, _) = try await windows.list(routed: true)
         studio.environment = windows.hal.environment
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
@@ -112,7 +112,7 @@ extension SessionIndexRenameTests {
 
     @Test func aCloseCommitsTheField() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await open()
+        let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Breath 2", in: window)
         await model.close()

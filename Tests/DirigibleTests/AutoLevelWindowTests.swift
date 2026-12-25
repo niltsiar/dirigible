@@ -238,13 +238,6 @@ import Testing
         await model.close()
     }
 
-    /// 12e. With no key window, the command does nothing.
-    @Test func noKeyWindowDoesNothing() async throws {
-        app.key = nil
-        app.timeline(.autoLevel, event: nil, in: nil)
-        app.timeline(.autoLevelPerTrack, event: nil, in: nil)
-    }
-
     /// 12f. With the focus in a track name field and a typed name, Command-L saves the name first,
     /// as Record does, then levels. Code gate 1 K1: the level made the field read-only, and the name
     /// went with no alert.

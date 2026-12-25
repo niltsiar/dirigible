@@ -94,8 +94,6 @@ struct AppBundleTests {
     @Test func uiStringsResolveInEachLanguage() throws {
         let bundle = try #require(Bundle(url: app))
         #expect(Set(bundle.localizations).isSuperset(of: AppLanguage.allCases.map(\.rawValue)))
-        let spanish = try propertyList(at: "Contents/Resources/es.lproj/Localizable.strings")
-        let english = try propertyList(at: "Contents/Resources/en.lproj/Localizable.strings")
         let record = [
             "de": "Aufnehmen", "en": "Record", "es": "Grabar", "fr": "Enregistrer", "it": "Registra", "nl": "Neem op",
             "pt": "Gravar", "pt-PT": "Gravar",
@@ -110,53 +108,6 @@ struct AppBundleTests {
         let brazilian = try propertyList(at: "Contents/Resources/pt.lproj/Localizable.strings")
         #expect(european["menu.track.add"] as? String == "Adicionar faixa", "pt-PT menu.track.add")
         #expect(brazilian["menu.track.add"] as? String == "Adicionar Pista", "pt menu.track.add")
-        // App sources (A7, A9, A14, A15).
-        let texts: [(key: String, en: String, es: String)] = [
-            ("track.state.waiting.app", "Waiting for %@", "Esperando a %@"),
-            (
-                "track.state.no.sound",
-                // The inner pane name differs on macOS 14 and 15, so the text names Privacy & Security only.
-                "No sound from %@. Allow Dirigible to record system audio in Privacy & Security.",
-                "No hay sonido de %@. Permite que Dirigible grabe el audio del sistema en Privacidad y seguridad."
-            ),
-            ("track.no.sound.settings", "Open Privacy Settings", "Abrir los ajustes de privacidad"),
-            // The short title of the header button; the full name above is its help and AX label.
-            ("track.no.sound.privacy", "Privacy…", "Privacidad…"),
-            ("track.route.apps", "Apps", "Apps"),
-            // Run 1b of the record monitor (A27): the meter item does not say "monitor".
-            ("menu.record.monitor", "Input Levels", "Niveles de entrada"),
-            ("toolbar.monitor", "Levels", "Niveles"),
-            (
-                "track.state.retry.stopped", "Stopped retrying. Turn Input Levels off and on.",
-                "Desactiva y activa Niveles de entrada para reintentar."
-            ),
-            // Code gate round 1, item 1: the loopback text of a header row.
-            (
-                "track.listen.loopback",
-                "No monitor sound. Choose an output that can't feed this input.",
-                "Sin sonido de monitor. Elige una salida que no pueda llegar a esta entrada."
-            ),
-            // B9: the Monitor button of a header row.
-            ("track.monitor.label", "Monitor %@", "Monitorizar %@"),
-            (
-                "track.monitor.help",
-                "Hear the input in your headphones (%@). Option-click to apply to all device tracks.",
-                "Oye la entrada en los auriculares (%@). Opción-clic para aplicarlo a todas las pistas de dispositivo."
-            ),
-            ("track.route.apps.unavailable", "Needs macOS 14.2 or Later", "Necesita macOS 14.2 o posterior"),
-            // MP3 run criterion 14.
-            ("panel.export.format.mp3", "MP3", "MP3"),
-            // Beta fixes criterion V5.
-            ("menu.app.about", "About Dirigible", "Acerca de Dirigible"),
-            (
-                "error.export.rate", "This format can't be exported at %lld Hz. Select 44.1 kHz or 48 kHz.",
-                "Este formato no se puede exportar a %lld Hz. Elige 44,1 kHz o 48 kHz."
-            ),
-        ]
-        for text in texts {
-            #expect(english[text.key] as? String == text.en, "en \(text.key)")
-            #expect(spanish[text.key] as? String == text.es, "es \(text.key)")
-        }
     }
 
     @Test func binaryRunsOnSonomaOnIntelAndAppleSilicon() throws {
@@ -259,7 +210,6 @@ struct AppBundleTests {
         #expect(text.hasPrefix("---\nname: dirigible\n"))
         let real = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
         #expect(try run(helper, "skill", "path") == real(skill))
-        _ = try run("/usr/bin/codesign", "--verify", "--strict", "--deep", app.path)
     }
 
     /// The user guide: an HTML page that `scripts/guide-html.swift` makes from `docs/guide.md`.

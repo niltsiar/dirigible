@@ -27,7 +27,7 @@ extension MouseEventBenchmark {
         for (n, name) in ["clip", "wide clip"].enumerated() {
             let package = folder.url.appending(path: "\(n)")
             try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
+            let (window, view, model, _) = try await Self.lanesAndInputs(
                 session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
             view.viewWillMove(toWindow: nil)
             try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")

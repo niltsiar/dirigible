@@ -52,23 +52,12 @@ import Testing
             + view.subviews.flatMap { dragTargets(under: $0) }
     }
 
-    /// Enters, drops, and ends a drag of `urls` on `host`, as AppKit does after an accepted drop,
-    /// then waits for the import. False when the drag or the drop is refused.
-    func drop(_ urls: [URL], on host: NSView, _ model: SessionWindow) async -> Bool {
-        let drag = fileDrag(urls)
-        guard host.draggingEntered(drag) == .copy, host.performDragOperation(drag) else { return false }
-        host.concludeDragOperation(drag)
-        host.draggingEnded(drag)
-        await until("the import ends") { model.importJob == nil }
-        return true
-    }
-
     /// D1: one mono file makes one mono track at frame 0, and the lanes show.
     @Test func aDropOnAnEmptySessionMakesATrack() async throws {
         let (model, studio, window) = try await openEmpty()
         let host = try await host(in: window)
 
-        #expect(await drop([try wav("Host.wav")], on: host, model))
+        #expect(await drop(fileDrag([try wav("Host.wav")]), on: host, model))
 
         let track = try #require(studio.session.tracks.first)
         #expect(studio.session.tracks.count == 1 && track.name == "Host" && track.layout == .mono, "one mono track")
@@ -85,7 +74,7 @@ import Testing
         let (model, studio, window) = try await openEmpty()
         let host = try await host(in: window)
 
-        #expect(await drop([try wav("b.wav"), try wav("a.wav"), try wav("c.wav")], on: host, model))
+        #expect(await drop(fileDrag([try wav("b.wav"), try wav("a.wav"), try wav("c.wav")]), on: host, model))
 
         #expect(studio.session.tracks.map(\.name) == ["b", "a", "c"], "the drag order")
         #expect(["b", "a", "c"].allSatisfy { studio.session.clip(ClipID($0))?.clip.start == 0 }, "each clip at 0")
@@ -104,7 +93,7 @@ import Testing
         let (model, studio, window) = try await openEmpty()
         let host = try await host(in: window)
 
-        #expect(await drop([try wav("m.wav"), try wav("s.wav", channels: 2)], on: host, model))
+        #expect(await drop(fileDrag([try wav("m.wav"), try wav("s.wav", channels: 2)]), on: host, model))
 
         #expect(studio.session.tracks.map(\.layout) == [.mono, .stereo])
         await model.close()
@@ -115,7 +104,7 @@ import Testing
         let (model, studio, window) = try await openEmpty()
         let host = try await host(in: window)
 
-        #expect(await drop([try wav("low.wav", rate: 44_100), try wav("high.wav")], on: host, model))
+        #expect(await drop(fileDrag([try wav("low.wav", rate: 44_100), try wav("high.wav")]), on: host, model))
 
         for name in ["low", "high"] {
             let length = try #require(studio.session.clip(ClipID(name))?.clip.length.count)
@@ -166,7 +155,7 @@ import Testing
         let host = try await host(in: window)
         let files = [try wav("a.wav"), try wav("x.wav", channels: 3), try wav("c.wav")]
 
-        #expect(await drop(files, on: host, model))
+        #expect(await drop(fileDrag(files), on: host, model))
 
         #expect(studio.session.tracks.map(\.name) == ["a", "c"], "files 1 and 3 import")
         #expect(

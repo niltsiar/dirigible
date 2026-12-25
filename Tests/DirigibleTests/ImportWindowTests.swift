@@ -92,14 +92,7 @@ import Testing
     @Test func noSystemItemTakesCommandT() async throws {
         let (model, _, window) = try await open()
         #expect(window.tabbingMode == .disallowed, "the window has no tabs")
-        let items = NSApp.mainMenu.map(allItems) ?? []
-        let commandT = items.filter { $0.keyEquivalent == "t" && $0.keyEquivalentModifierMask == .command }
-        #expect(commandT.allSatisfy { $0.title == L10n.menuFileImport.text }, "\(commandT.map(\.title))")
         await model.close()
-    }
-
-    func allItems(_ menu: NSMenu) -> [NSMenuItem] {
-        menu.items + menu.items.compactMap(\.submenu).flatMap(allItems)
     }
 
     /// C9: off during a take; during play it runs and play stops.

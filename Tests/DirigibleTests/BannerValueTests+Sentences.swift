@@ -10,9 +10,7 @@ import Testing
 extension BannerValueTests {
     /// The sentences of a text: a full stop, a question mark, an exclamation mark, or a semicolon, then a space.
     private func sentenceCount(_ text: String) -> Int {
-        text.split(separator: "\n").map { line in
-            zip(line, line.dropFirst()).filter { ".?!;".contains($0) && $1 == " " }.count + 1
-        }.max() ?? 0
+        text.split(separator: "\n").map { $0.split(separator: /[.?!;][ ]/).count }.max() ?? 0
     }
 
     /// The most numbers in one sentence: a count and its measure ("Shortened 2 silences by 3.5 s"). A clock

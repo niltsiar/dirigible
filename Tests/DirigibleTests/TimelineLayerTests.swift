@@ -67,6 +67,16 @@ import Testing
         return inputs
     }
 
+    /// Update `n` with new Marks on t2, and its draw.
+    func update(
+        _ n: inout Int, _ model: SessionWindow, _ studio: Studio, _ view: TimelineScrollView, _ window: NSWindow
+    ) {
+        n += 1
+        model.timeline.marks = Marks(inPoint: Frames(n * 5_120), outPoint: Frames(n * 5_120 + 51_200), tracks: ["t2"])
+        view.update(inputs(model, studio))
+        drawNow(window)
+    }
+
     /// Criterion 4: no update writes a surface that the window server uses. 4 updates back to back,
     /// then 10 pairs of updates 1 ms apart every 20 ms, in a window on screen. Then the surfaces that
     /// are not the layer contents are held on screen, and 3 more updates come. No write reaches a
@@ -74,22 +84,15 @@ import Testing
     @Test func anUpdateNeverWritesASurfaceInUse() async throws {
         let (model, studio, window, view) = try await lanes(onScreen: true)
         var n = 0
-        func update() {
-            n += 1
-            model.timeline.marks = Marks(
-                inPoint: Frames(n * 5_120), outPoint: Frames(n * 5_120 + 51_200), tracks: ["t2"])
-            view.update(inputs(model, studio))
-            drawNow(window)
-        }
-        for _ in 0..<4 { update() }
+        for _ in 0..<4 { update(&n, model, studio, view, window) }
         for _ in 0..<10 {
-            update()
+            update(&n, model, studio, view, window)
             try await Task.sleep(for: .milliseconds(1))
-            update()
+            update(&n, model, studio, view, window)
             try await Task.sleep(for: .milliseconds(20))
         }
         let held = try await Self.holdOnScreen(view, window)
-        for _ in 0..<3 { update() }
+        for _ in 0..<3 { update(&n, model, studio, view, window) }
 
         let surfaces = view.lanes.surfaces
         #expect(surfaces.writesInUse == 0, "writesInUse \(surfaces.writesInUse)")
@@ -109,21 +112,14 @@ import Testing
     @Test func twoUpdatesPerFrameReuseTheirSurfaces() async throws {
         let (model, studio, window, view) = try await lanes(onScreen: true)
         var n = 0
-        func update() {
-            n += 1
-            model.timeline.marks = Marks(
-                inPoint: Frames(n * 5_120), outPoint: Frames(n * 5_120 + 51_200), tracks: ["t2"])
-            view.update(inputs(model, studio))
-            drawNow(window)
-        }
-        for _ in 0..<3 { update() }
+        for _ in 0..<3 { update(&n, model, studio, view, window) }
         try await Task.sleep(for: .milliseconds(40))
         let made = view.lanes.surfaces.made
 
         for _ in 0..<10 {
-            update()
+            update(&n, model, studio, view, window)
             try await Task.sleep(for: .milliseconds(1))
-            update()
+            update(&n, model, studio, view, window)
             try await Task.sleep(for: .milliseconds(20))
         }
 

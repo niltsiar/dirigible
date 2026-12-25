@@ -331,6 +331,7 @@ good; printf 'Clean the room.\n' >> "$tmp/README.md"; expect pass 'the two words
 good; printf 'a clean room\n' > "$tmp/scripts/check-docs.sh"; printf 'a clean room\n' > "$tmp/scripts/check-docs.test.sh"; expect pass 'the words in the two check-docs scripts'
 good; mkdir -p "$tmp/.build" "$tmp/build" "$tmp/.scratchpads"; for d in .build build .scratchpads; do printf 'a clean room\n' > "$tmp/$d/x.txt"; done
 expect pass 'a clean room claim in a build folder and a scratch folder'
+good; mkdir -p "$tmp/.claude/worktrees/w/scripts"; printf 'a clean room\n' > "$tmp/.claude/worktrees/w/scripts/check-docs.sh"; expect pass 'the words in a worktree under .claude/worktrees'
 good; printf 'a clean room\0' > "$tmp/docs/images/x.png"; expect pass 'a clean room string in a binary file'
 
 good; printf 'x\n' > "$tmp/Support/Resources/x-LICENSE.txt"; expect fail 'a file of Support/Resources that NOTICE does not name' 'NOTICE: no line names Support/Resources/x-LICENSE.txt'

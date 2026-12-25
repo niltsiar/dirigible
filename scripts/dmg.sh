@@ -18,7 +18,8 @@ detach() {
 }
 
 # mount prints the real path (/private/var), so the trap compares with the real path.
-work="$(cd "$(mktemp -d)" && pwd -P)"
+work="$(mktemp -d)" || exit 1
+work="$(cd "$work" && pwd -P)" || exit 1
 mnt="$work/mnt"
 cleanup() {
     if mount | grep -qF " on $mnt "; then

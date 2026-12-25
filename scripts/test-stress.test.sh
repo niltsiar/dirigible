@@ -17,7 +17,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 pids=""
 trap 'kill $pids 2>/dev/null; pkill -f "$tmp/" 2>/dev/null; rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE DIRIGIBLE_BUILD_LOCK DIRIGIBLE_LOCKED_SCRIPT WITH_LOCK_MAX_WAIT WITH_LOCK_MAX_HOLD TEST_SHARD_LIMIT WAIT_LIMIT

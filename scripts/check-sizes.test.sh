@@ -5,7 +5,7 @@
 set -uo pipefail
 check="$(cd "$(dirname "$0")" && pwd)/check-sizes.sh"
 failures=0
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
 # A new tree in $tmp with Sources/A, Tests/B, and an empty allow file.

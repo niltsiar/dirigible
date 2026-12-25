@@ -45,7 +45,8 @@ rm -f "$user_tmp"
 
 # A refused folder that does not exist is not made. A ".." in the missing part cannot leave the
 # allowed roots. The mktemp folder is in /private/var/folders, outside the allowed roots.
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 trap 'rm -rf "$root" "$tmp" "/private/tmp/probe-test-missing.$$"' EXIT
 "$probe" "$tmp/refused/sub" /usr/bin/true 2>/dev/null
 [[ $? -eq 2 ]] || fail "a missing folder outside the allowed roots was accepted"
@@ -56,7 +57,8 @@ trap 'rm -rf "$root" "$tmp" "/private/tmp/probe-test-missing.$$"' EXIT
 
 # In a git worktree, a folder in .scratchpads/ of the main checkout is accepted; a folder outside
 # both is still refused.
-repo="$(cd "$(mktemp -d)" && pwd -P)"
+repo="$(mktemp -d)" || exit 1
+repo="$(cd "$repo" && pwd -P)" || exit 1
 trap 'rm -rf "$root" "$tmp" "/private/tmp/probe-test-missing.$$" "$repo"' EXIT
 mkdir -p "$repo/main/scripts"
 cp "$probe" "$repo/main/scripts/"

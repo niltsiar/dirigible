@@ -16,7 +16,8 @@ dmg="$(pwd -P)/${dmgs[0]}"
 hdiutil verify -quiet "$dmg"
 
 # mount prints the real path (/private/var), so the trap compares with the real path.
-mnt="$(cd "$(mktemp -d)" && pwd -P)"
+mnt="$(mktemp -d)" || exit 1
+mnt="$(cd "$mnt" && pwd -P)" || exit 1
 cleanup() {
     if mount | grep -qF " on $mnt "; then
         hdiutil detach -quiet "$mnt" || { sleep 1; hdiutil detach -quiet "$mnt"; } \

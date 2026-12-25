@@ -85,20 +85,14 @@ extension ListenerTests {
         _ = await listener.counts()
         let loud = DeviceSignal(channels: [eighthNoise(16 * 512, seed: 5).map { 4 * $0 }], layout: [1])
         var played = Played()
-        for start in stride(from: 0, to: loud.frames, by: 512) {
-            sendListen(loud, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(loud, to: input)
         listener.post(.rate(96_000), from: input)
         await until("a rate change restarts the output") { output.starts.count == 2 }
         _ = await listener.counts()
         let noise = eighthNoise(32 * 512, seed: 6).map { 2 * $0 }
         let signal = DeviceSignal(channels: [noise], layout: [1])
         played = Played()
-        for start in stride(from: 0, to: noise.count, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, to: input)
         func matches(rate: Int) throws -> Bool {
             let gains = try (0..<3).map { try Self.coldGains(noise, from: $0 * 512, amount: 100, rate: rate) }
             return (-1024...2048).contains { delay in
@@ -125,12 +119,8 @@ extension ListenerTests {
         let input = try #require(await input(after: [.playing]))
         listener.setMix([try Self.compressed(100)])
         _ = await listener.counts()
-        var levels: [Double] = []
-        for (rate, starts) in [(192_000.0, 2), (384_000.0, 3)] {
-            listener.post(.rate(rate), from: input)
-            await until("a rate change restarts the output") { output.starts.count == starts }
-            _ = await listener.counts()
-            levels.append(ToneFeed(rate: rate).play(input, blocks: 64).decibels)
+        let levels = await atAndOverTheRateLimit(listener, input) {
+            ToneFeed(rate: $0).play(input, blocks: 64).decibels
         }
         let wanted = try Self.compressedDecibels(100, power: 0.28125)
         #expect(abs(levels[0] - wanted) <= 0.01, "C7 e: at 192 kHz the track plays 5 kHz at \(levels[0]) dB")

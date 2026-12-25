@@ -29,12 +29,7 @@ func measure(_ channels: [[Float]], rate: Int = 48_000, block: Int = 65_536) thr
     var start = 0
     while start < channels[0].count {
         let count = min(block, channels[0].count - start)
-        for (index, samples) in channels.enumerated() {
-            samples.withUnsafeBufferPointer {
-                buffer.floatChannelData![index].update(from: $0.baseAddress! + start, count: count)
-            }
-        }
-        buffer.frameLength = AVAudioFrameCount(count)
+        fill(buffer, from: channels, start: start, count: count)
         meter.feed(buffer)
         start += count
     }

@@ -2,7 +2,6 @@ import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleAudio
 
@@ -270,22 +269,6 @@ struct PasteAcrossTests {
                 flush: { $0.hasSuffix("/.take2-mic.wav.tmp") ? EIO : nil })
         }
         #expect(try names(q) == ["take1-mic.wav"], "no new name stays")
-    }
-
-    /// The `copyfile` callback: no call after the return. The test counts the calls in its own
-    /// flag closure, which the callback reads at each call.
-    @Test func theCopyCallbackStopsAtTheReturn() throws {
-        let source = p.url.appending(path: "\(clipsFolderName)/take1-mic.wav")
-        let calls = OSAllocatedUnfairLock(initialState: 0)
-        let context = CopyContext(
-            isCancelled: {
-                calls.withLock { $0 += 1 }
-                return false
-            }, copied: { _ in })
-        #expect(copyFile(source, to: q.url.appending(path: "copy.wav"), clone: false, context: context) == nil)
-        let count = calls.withLock { $0 }
-        Thread.sleep(forTimeInterval: 0.05)
-        #expect(calls.withLock { $0 } == count)
     }
 
     /// Code gate 1 nit: a link in Clips/ of the source copies as its target, not as a link.

@@ -21,43 +21,34 @@ extension DebleedLevelTests {
     }()
 
     static func renderClip(
-        _ request: ClipRenderRequest, of session: Session, in package: URL
+        _ request: ClipRenderRequest, _ clips: [ClipID] = ["take1-1-1"], of session: Session, in package: URL
     ) throws(ClipRenderError) -> ClipRenderOutcome {
         try renderRequest(
-            ["take1-1-1"], request: request, of: session, in: package, freeBytes: { .max },
-            isDownloaded: { _ in true })
+            clips, request: request, of: session, in: package, freeBytes: { .max }, isDownloaded: { _ in true })
     }
 
     /// Plan gate 2 item 1: the run input is the take file, with the run span of each clip on a
     /// declip level read from its stored declip file. The near input: with no clip on a declip
     /// level, no stitched mic is made, and the run reads the take file.
     @Test func stitchedMicTakesDeclipSpans() throws {
-        var fixture = try Fixture()
+        var (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
         let frames = Self.bleed.mic.count
-        try fixture.add(take: 1, arm: 1, frames: frames, uid: "usb", on: "mic")
-        try fixture.add(take: 1, arm: 2, frames: frames, uid: Fixture.tap, on: "call")
         let declipped = vDSP.multiply(0.5, Array(Self.bleed.mic[0..<40 * Self.rate]))
-        let origin = RenderOrigin(
-            source: "take1-1-1", offset: 0, treatment: Treatment(.declip(.standard)), addedGain: .zero)
-        try fixture.session.addFile(
-            AudioFile(id: "mic DC", path: "mic DC.wav", layout: .mono, length: Frames(40 * Self.rate), origin: origin))
+        try Self.addDeclip("mic DC", offset: 0, declipped, to: &fixture.session, in: package)
         try fixture.session.removeClips(["take1-1-1"])
         let seconds = { (count: Double) in Frames(Int(count * Double(Self.rate))) }
         try fixture.session.place(Clip(id: "a", file: "mic DC", start: 0, offset: 0, length: seconds(30)), on: "mic")
         try fixture.session.place(
             Clip(id: "b", file: "take1-1-1", start: seconds(60), offset: seconds(60), length: seconds(39.9)), on: "mic")
-        let package = try fixture.package([
-            "take1-1-1": Self.bleed.mic, "take1-2-1": Self.bleed.reference, "mic DC": declipped,
-        ])
         let runs = try fixture.session.clipRuns(of: ["a", "b"])
-        let path = { (name: String) in package.appending(path: name).path }
 
         let stitched = try #require(
             try DebleedReference.stitchedMic(
-                "take1-1-1", runs: runs, channel: 0, of: fixture.session, in: package, path: path("mic.f32")))
+                "take1-1-1", runs: runs, channel: 0, of: fixture.session, in: package,
+                path: package.appending(path: "mic.f32").path))
         let plain = try DebleedReference.stitchedMic(
             "take1-1-1", runs: runs.filter { $0.file == "take1-1-1" }, channel: 0, of: fixture.session, in: package,
-            path: path("plain.f32"))
+            path: package.appending(path: "plain.f32").path)
 
         var input = [Float](repeating: 0, count: frames)
         input.withUnsafeMutableBufferPointer { stitched.read(0..<frames, into: $0) }
@@ -71,23 +62,15 @@ extension DebleedLevelTests {
     /// A plain clip that starts in the handle span of a clip on a declip level reads the take file
     /// in its own span. The near input: the declip clip span reads its declip file.
     @Test func plainClipBesideDeclipReadsTakeFile() throws {
-        var fixture = try Fixture()
+        var (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
         let frames = Self.bleed.mic.count
-        try fixture.add(take: 1, arm: 1, frames: frames, uid: "usb", on: "mic")
-        try fixture.add(take: 1, arm: 2, frames: frames, uid: Fixture.tap, on: "call")
         let declipped = vDSP.multiply(0.5, Array(Self.bleed.mic[0..<40 * Self.rate]))
-        let origin = RenderOrigin(
-            source: "take1-1-1", offset: 0, treatment: Treatment(.declip(.standard)), addedGain: .zero)
-        try fixture.session.addFile(
-            AudioFile(id: "mic DC", path: "mic DC.wav", layout: .mono, length: Frames(40 * Self.rate), origin: origin))
+        try Self.addDeclip("mic DC", offset: 0, declipped, to: &fixture.session, in: package)
         try fixture.session.removeClips(["take1-1-1"])
         let seconds = { (count: Int) in Frames(count * Self.rate) }
         try fixture.session.place(Clip(id: "a", file: "mic DC", start: 0, offset: 0, length: seconds(30)), on: "mic")
         try fixture.session.place(
             Clip(id: "b", file: "take1-1-1", start: seconds(30), offset: seconds(30), length: seconds(30)), on: "mic")
-        let package = try fixture.package([
-            "take1-1-1": Self.bleed.mic, "take1-2-1": Self.bleed.reference, "mic DC": declipped,
-        ])
 
         let stitched = try #require(
             try DebleedReference.stitchedMic(

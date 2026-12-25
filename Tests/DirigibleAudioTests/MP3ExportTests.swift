@@ -106,7 +106,7 @@ struct MP3ExportTests {
         let out = try ExportTests.read(ExportTests.export(package, 0..<480_000, Self.mp3(bitRate), to: "mix.mp3"))
 
         for channel in out.channels {
-            let level = ExportTests.rmsDB(channel)
+            let level = rmsDecibels(channel)
             #expect(abs(level - (-20 + offset)) <= 0.1, "\(level) dB at \(bitRate.rawValue) kbit/s")
         }
     }
@@ -160,7 +160,7 @@ struct MP3ExportTests {
     @Test func anMP3PodcastExportReportsTheDecodedFile() throws {
         let options = ExportOptions(format: .mp3(.k128), layout: .stereo, rate: .session, loudness: .podcast)
 
-        let export = try ExportLoudnessTests.export(tone([(20, -30)]), options, to: "mix.mp3")
+        let export = try SearchedExportTests.export(tone([(20, -30)]), options, to: "mix.mp3")
 
         let report = try #require(export.result.loudness)
         let loudness = try measure(ExportTests.read(export.url).channels)
@@ -208,7 +208,7 @@ struct MP3ExportTests {
 
         let out = try ExportTests.read(ExportTests.export(package, 0..<192_000, Self.mp3(), to: "mix.mp3"))
 
-        let peak = ExportTests.peak(out.channels[0])
+        let peak = largest(out.channels[0])
         #expect(peak > 0.5, "a held 100 decodes with a peak of \(peak)")
     }
 

@@ -66,20 +66,12 @@ struct DebleedLevelTests {
     }
 
     /// The call fixture of `DebleedRequestTests` with the mic clip on a stored debleed level of
-    /// `debleed`, and its package with the take anchors.
-    static func debleeded(_ debleed: Debleed = call) throws -> (fixture: DebleedRequestTests.Fixture, package: URL) {
+    /// `call`, and its package with the take anchors.
+    static func debleeded() throws -> (fixture: DebleedRequestTests.Fixture, package: URL) {
         var fixture = try DebleedRequestTests.Fixture.call()
-        let origin = RenderOrigin(
-            source: "take1-1-1", offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
-        let length = Frames(DebleedRequestTests.Fixture.length)
-        try fixture.session.addFile(
-            AudioFile(id: "mic RB", path: "mic RB.wav", layout: .mono, length: length, origin: origin))
-        try fixture.session.removeClips(["take1-1-1"])
-        try fixture.session.place(Clip(id: "take1-1-1", file: "mic RB", start: 0, offset: 0, length: length), on: "mic")
+        try store(Treatment(.debleed(call)), on: "take1-1-1", in: &fixture.session)
         let package = try fixture.package([:])
-        try FileManager.default.createDirectory(
-            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
-        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        try fixture.writeAnchors(in: package)
         return (fixture, package)
     }
 

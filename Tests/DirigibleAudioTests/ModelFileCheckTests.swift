@@ -31,15 +31,6 @@ struct ModelFileCheckTests {
         #expect(await check(helper) == .failure(.helperStopped(signal: SIGABRT)))
     }
 
-    @Test func aHelperThatPrintsTheHashGivesACheckedModel() async throws {
-        let helper = try stub("echo '\(Self.passLine)'")
-
-        let result = await check(helper)
-
-        let record = PassedModelFile(sha256: Self.abc, facts: Self.facts)
-        #expect(result.map(\.source) == .success(.file(record)))
-    }
-
     @Test func aHelperThatPrintsAnotherHashIsRefused() async throws {
         let other = String(repeating: "0", count: 64)
         let helper = try stub("echo 'sha256=\(other) audio_layers=4 text_layers=4 n_mels=80 multilingual=yes'")
@@ -240,8 +231,8 @@ struct ModelFileCheckTests {
     }
 
     /// `ModelFileCheck.run` on a GCD thread, as the job runs it.
-    private static func run(
-        _ url: URL, helper: URL, passed: PassedModelFile? = nil, stop: @escaping @Sendable () -> Bool
+    static func run(
+        _ url: URL, helper: URL, passed: PassedModelFile? = nil, stop: @escaping @Sendable () -> Bool = { false }
     ) async -> Result<CheckedModel, ModelFileCheckError> {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

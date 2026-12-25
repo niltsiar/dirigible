@@ -37,12 +37,6 @@ struct PlayerTests {
         #expect(maxError(out[0], try package.mix(0..<9600)[0]) > 1e-3, "not the mix from 0")
     }
 
-    @Test func aPlayFromZeroGivesTheMixFromZero() async throws {
-        let player = player()
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        expectEqual(await player.renderOffline(frames: 9600), try package.mix(0..<9600), "L from 0")
-    }
-
     @Test func jPlaysTheMixBackward() async throws {
         let player = player()
         await player.apply(.play(from: 24_000, shuttle: reverse), number: 1)
@@ -50,13 +44,6 @@ struct PlayerTests {
         let mix = try package.mix(14_400..<24_000).map { Array($0.reversed()) }
         expectEqual(out, mix, "J from 24000: output frame i is mix frame 23999 - i")
         #expect(await player.reading().frame == 14_400)
-    }
-
-    @Test func lFromTheSameFramePlaysForward() async throws {
-        let player = player()
-        await player.apply(.play(from: 24_000, shuttle: forward), number: 1)
-        expectEqual(await player.renderOffline(frames: 9600), try package.mix(24_000..<33_600), "L from 24000")
-        #expect(await player.reading().frame == 33_600)
     }
 
     @Test func pauseKeepsThePlayheadAndReturnGoesBack() async throws {

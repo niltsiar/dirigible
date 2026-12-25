@@ -33,10 +33,6 @@ struct StudioSpeedTests {
         return studio
     }
 
-    func reading(_ studio: Studio) async throws -> Player.Reading {
-        try #require(await studio.play.player?.reading())
-    }
-
     /// V4: the playhead after a change is within one chunk x the speed of the playhead before it,
     /// and the play goes on at the new speed. A change from 1.5 to 2 starts no new play.
     @Test func changeDuringPlayKeepsThePlayhead() async throws {

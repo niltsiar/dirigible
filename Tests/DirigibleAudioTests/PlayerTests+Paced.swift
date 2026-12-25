@@ -39,22 +39,14 @@ extension PlayerTests {
         return Player(package: { url }, output: .paced, session: long.session, now: now)
     }
 
-    @Test func pacedPlayMovesWithNoPull() async throws {
-        let long = try longPackage(seconds: 10)
-        defer { withExtendedLifetime(long) {} }
-        let player = pacedPlayer(long)
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let moved = await untilHolds("the position reaches 0.3 s") { await player.reading().frame >= 14_400 }
-        #expect(moved, "the position reached 0.3 s with no pull of the test")
-    }
-
     @Test func pacedPlayFollowsTheHostClock() async throws {
         let long = try longPackage(seconds: 10)
         defer { withExtendedLifetime(long) {} }
         let player = pacedPlayer(long)
         let start = ContinuousClock.now
         await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        #expect(await untilHolds("the play moves") { await player.reading().frame > 0 }, "the play moved")
+        let moved = await untilHolds("the position reaches 0.3 s") { await player.reading().frame >= 14_400 }
+        #expect(moved, "the position reached 0.3 s with no pull of the test")
         try await Task.sleep(for: .milliseconds(500))
         let frame = await player.reading().frame.count
         let elapsed = (ContinuousClock.now - start) / .seconds(1)

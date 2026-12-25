@@ -7,17 +7,26 @@ import Testing
 /// The recording of a mic clip is never its own reference (decision 0087 D3 and D7): the render, the
 /// Preview, and the stored level, criterion C1 d to f, i, k, and l of run 2026-12-23-release-9-hardening.
 extension DebleedLevelTests {
-    /// Puts `clip` on a stored debleed level that names `files`. No WAV: a render reads the source.
-    static func store(_ files: [FileID], on clip: ClipID, in session: inout Session) throws {
+    /// Puts `clip`, which plays its whole take file, on a stored level of `treatment`, from the take
+    /// file frame `first` to its end. No WAV: a render reads the source.
+    static func store(
+        _ treatment: Treatment, on clip: ClipID, from first: Frames = .zero, in session: inout Session
+    ) throws {
         let placed = try #require(session.clip(clip)?.clip)
-        let debleed = try #require(Debleed(reference: "call", decibels: 10, files: files))
         let id = FileID("\(clip.rawValue) stored")
-        let origin = RenderOrigin(
-            source: placed.file, offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
+        let origin = RenderOrigin(source: placed.file, offset: 0, treatment: treatment, addedGain: .zero)
         try session.addFile(
             AudioFile(id: id, path: "\(id.rawValue).wav", layout: .mono, length: placed.length, origin: origin))
         try session.removeClips([clip])
-        try session.place(Clip(id: clip, file: id, start: placed.start, offset: 0, length: placed.length), on: "mic")
+        try session.place(
+            Clip(id: clip, file: id, start: placed.start + first, offset: first, length: placed.length - first),
+            on: "mic")
+    }
+
+    /// Puts `clip` on a stored debleed level that names `files`.
+    static func store(_ files: [FileID], decibels: Int = 10, on clip: ClipID, in session: inout Session) throws {
+        let debleed = try #require(Debleed(reference: "call", decibels: decibels, files: files))
+        try store(Treatment(.debleed(debleed)), on: clip, in: &session)
     }
 
     /// The reference files of the top level of `clip`, or nil when that level is no debleed.
@@ -106,9 +115,7 @@ extension DebleedLevelTests {
         let package = try fixture.package([
             "take1-1-1": first.mic, "take1-1-2": second, "take1-2-1": first.reference + first.reference,
         ])
-        try FileManager.default.createDirectory(
-            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
-        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        try fixture.writeAnchors(in: package)
         try store(["take1-1-1", "take1-2-1"], on: "take1-1-1", in: &fixture.session)
         return (fixture.session, package)
     }

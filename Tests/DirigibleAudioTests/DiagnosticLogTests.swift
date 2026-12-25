@@ -54,9 +54,7 @@ struct DiagnosticLogTests {
     /// the file, so it sees each line that the drains before it wrote.
     @Test func oneDrainWritesEachLineThatWaits() throws {
         let queue = DispatchQueue(label: "test.journal.held")
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: queue)
+        let log = startLog(in: folder.url, queue: queue)
         let file = try #require(journalFiles(in: folder.url).first)
         let seen = OSAllocatedUnfairLock<Int?>(initialState: nil)
         queue.suspend()
@@ -148,9 +146,7 @@ struct DiagnosticLogTests {
             (nil, nil),
         ] as [(String?, [String]?)])
     func aSetAudioOutputWritesOneLaunchLine(value: String?, line: [String]?) throws {
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: Journal.makeQueue())
+        let log = startLog(in: folder.url)
         log.noteAudioOutput(AudioOutputSetting(environment: value.map { ["DIRIGIBLE_AUDIO_OUTPUT": $0] } ?? [:]))
         log.drain()
 
@@ -172,10 +168,11 @@ struct DiagnosticLogTests {
 }
 
 /// A start of `kind` in `folder` at `time` (ISO 8601), with set build facts.
-func startLog(_ kind: DiagnosticLog.Kind = .app, in folder: URL, at time: String = "2026-10-16T19:20:00Z")
-    -> DiagnosticLog
-{
-    DiagnosticLog.start(kind, folder: folder, version: "0.4.9", commit: "abc1234", now: date(time))
+func startLog(
+    _ kind: DiagnosticLog.Kind = .app, in folder: URL, at time: String = "2026-10-16T19:20:00Z",
+    queue: DispatchQueue = Journal.makeQueue()
+) -> DiagnosticLog {
+    DiagnosticLog.start(kind, folder: folder, version: "0.4.9", commit: "abc1234", now: date(time), queue: queue)
 }
 
 func date(_ iso: String) -> Date { try! Date(iso, strategy: .iso8601) }

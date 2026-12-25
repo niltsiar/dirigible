@@ -24,7 +24,7 @@ extension StudioListenTests {
     // MARK: C14
 
     @Test func aTakeStartWaitsForTheBufferToSettle() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let gate = AsyncGate()
@@ -42,11 +42,10 @@ extension StudioListenTests {
         #expect(hal.calls.contains("attach duo"), "C14: the take writer attaches after the wait")
         try await studio.stopRecording()
         await studio.settle()
-        _ = folder
     }
 
     @Test func aTakeStartLongAfterAWriteDoesNotWait() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let studio = try await open(url, hal, buffers: fake.registry())
@@ -57,14 +56,13 @@ extension StudioListenTests {
         #expect(hal.calls.contains("attach duo"))
         try await studio.stopRecording()
         await studio.settle()
-        _ = folder
     }
 
     // MARK: C5
 
     /// A listen in a take plays at the current size. After the take, the same listen writes.
     @Test func aListenInATakeWritesNoBuffer() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let studio = try await open(url, hal, buffers: fake.registry())
@@ -79,7 +77,6 @@ extension StudioListenTests {
         _ = try #require(await input(hal, "duo", attach: 2))
         #expect(fake.writes == ["1 128"], "C5 control: the listen after the take writes")
         await studio.settle()
-        _ = folder
     }
 
     /// A pre-roll take start is held after its play fixed H_T and before its save: the transport
@@ -116,7 +113,7 @@ extension StudioListenTests {
 
     /// A listen off in a take restores only after the finalize, when the transport is idle.
     @Test func aReleaseInATakeRestoresAfterIt() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let registry = fake.registry()
@@ -139,13 +136,12 @@ extension StudioListenTests {
         registry.queue.sync {}
         #expect(fake.writes == ["1 128", "1 512"], "C6: the restore after the take end")
         await studio.settle()
-        _ = folder
     }
 
     /// A stop that leaves an unfinished writer (decision 0030) keeps the restore until Retry
     /// Finalize ends that writer.
     @Test func anUnfinishedWriterHoldsTheRestore() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let registry = fake.registry()
@@ -167,13 +163,12 @@ extension StudioListenTests {
         registry.queue.sync {}
         #expect(fake.writes == ["1 128", "1 512"], "C6: the restore after Retry Finalize")
         await studio.settle()
-        _ = folder
     }
 
     /// A Studio that is released with an unfinished writer makes no take end: a later request of
     /// the registry writes nothing.
     @Test func aReleasedStudioWithAnUnfinishedWriterKeepsTheTake() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let registry = fake.registry()
@@ -190,14 +185,13 @@ extension StudioListenTests {
         await until("the studio is released") { released == nil }
         #expect(registry.request(9, rate: 48_000) == nil)
         #expect(fake.writes == [], "C6: the take count stays raised after the release")
-        _ = folder
     }
 
     // MARK: C7
 
     /// A listen on the take device through the take keeps its size: no restore and no new request.
     @Test func aMonitorThroughATakeKeepsItsBuffer() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         let fake = BufferFake()
         let registry = fake.registry()
@@ -210,6 +204,5 @@ extension StudioListenTests {
         try await studio.listen(to: [])
         #expect(fake.writes == ["1 128", "1 512"])
         await studio.settle()
-        _ = folder
     }
 }

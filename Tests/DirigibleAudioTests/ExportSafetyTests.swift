@@ -35,7 +35,7 @@ struct ExportSafetyTests {
     func expectTheExport() throws {
         let out = try ExportTests.read(url)
         #expect(out.length == 96_000)
-        #expect(abs(ExportTests.rmsDB(out.channels[0]) - -20) <= 0.01)
+        #expect(abs(rmsDecibels(out.channels[0]) - -20) <= 0.01)
     }
 
     @Test func progressGoesUpToOne() throws {
@@ -176,7 +176,7 @@ struct ExportSafetyTests {
 
         #expect(current == moved)
         let out = try ExportTests.read(url)
-        #expect(abs(ExportTests.rmsDB(Array(out.channels[0][96_000...])) - -20) <= 0.01)
+        #expect(abs(rmsDecibels(Array(out.channels[0][96_000...])) - -20) <= 0.01)
     }
 
     /// The package source throws at chunk 2: the lock lost the package.

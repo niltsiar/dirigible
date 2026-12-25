@@ -220,36 +220,15 @@ struct MixReaderNoiseGateTests {
         let package = try MixPackage()
         try package.addFile("m", channels: [samples, samples.map { $0 * 0.7 }])
         try package.addTrack("t1", layout: .stereo, clip: "A", file: "m", start: 4_800, offset: 0, length: 96_000)
-        let points = [(0, 0.0), (24_000, 0), (28_800, -12), (67_200, -12), (72_000, 0)]
-        func decibels(_ frame: Int) -> Double {
-            let file = frame - 4_800
-            guard let next = points.firstIndex(where: { $0.0 > file }) else { return points[points.count - 1].1 }
-            guard next > 0 else { return points[0].1 }
-            let (a, b) = (points[next - 1], points[next])
-            return a.1 + (b.1 - a.1) * Double(file - a.0) / Double(b.0 - a.0)
-        }
-        var duck: [GainEnvelope.Point] = []
-        for (frame, dB) in points { duck.append(.init(frame: Frames(frame), gain: try #require(Gain(dB: dB)))) }
+        let duck = try MixTests.envelope([(0, 0), (24_000, 0), (28_800, -12), (67_200, -12), (72_000, 0)])
         let range = Frames(0)..<Frames(105_600)
         let dry = try package.mix(range)
         for compressor in [nil, try MixReaderCompressorTests.compressor(100)] {
             let session = Self.with(try Self.gate(), compressor: compressor, package.session, tracks: ["t1"])
             let flat = try package.mix(range, session: session)
             if compressor == nil { #expect(maxError(flat[0], dry[0]) > 1e-3, "the noise gate plays") }
-            var moved = session
-            try moved.setPan(try TrackPan(-50), track: "t1")
-            try moved.setEnvelopes(["A": #require(GainEnvelope(duck))])
-            let played = try package.mix(range, session: moved)
-            let pan = try #require(moved.track("t1")?.panFactors)
-            for (channel, side) in [(0, pan.left), (1, pan.right)] {
-                let expected = flat[channel].enumerated().map {
-                    side * pow(10, decibels($0.offset) / 20) * Double($0.element)
-                }
-                let error = maxError(played[channel], expected)
-                #expect(
-                    error <= 1e-6,
-                    "channel \(channel), compressor \(compressor != nil): \(error) from the factors after the stage")
-            }
+            try MixReaderDeEssTests.expectPanAndDuckFactors(
+                package, session, flat, duck, "compressor \(compressor != nil)")
         }
     }
 

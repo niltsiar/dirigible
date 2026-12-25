@@ -159,17 +159,7 @@ extension DebleedLevelTests {
         var session = made.fixture.session
         let strengths: [(clip: ClipID, decibels: Int)] = [("take1-1-1", 10), ("take2-1-1", 14)]
         for (clip, decibels) in strengths {
-            let placed = try #require(session.clip(clip)?.clip)
-            let debleed = try #require(
-                Debleed(reference: "call", decibels: decibels, files: ["take1-2-1", "take2-2-1"]))
-            let file = FileID("\(clip.rawValue) RB")
-            let origin = RenderOrigin(
-                source: placed.file, offset: 0, treatment: Treatment(.debleed(debleed)), addedGain: .zero)
-            try session.addFile(
-                AudioFile(id: file, path: "\(file.rawValue).wav", layout: .mono, length: placed.length, origin: origin))
-            try session.removeClips([clip])
-            try session.place(
-                Clip(id: clip, file: file, start: placed.start, offset: 0, length: placed.length), on: "mic")
+            try Self.store(["take1-2-1", "take2-2-1"], decibels: decibels, on: clip, in: &session)
         }
 
         let outcome = try renderRequest(

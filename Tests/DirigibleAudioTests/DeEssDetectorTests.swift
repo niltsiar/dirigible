@@ -45,13 +45,13 @@ struct DeEssDetectorTests {
                 var differ = 0
                 for seek in seeks {
                     let expected = Array(whole[seek..<(seek + chunk)])
-                    differ += mismatches(coldStart(from: seek - memory, seek: seek), expected)
+                    differ += Shared.mismatches(coldStart(from: seek - memory, seek: seek), expected)
                 }
                 #expect(differ == 0, "\(rate) Hz, \(hertz) Hz: \(differ) gains differ after a cold start at M_d")
                 // The cold start of the near input is after the burst end, and the release of the burst
                 // goes on past the seek.
                 let seek = burstEnd + memory / 2 + 3
-                let nearDiffer = mismatches(
+                let nearDiffer = Shared.mismatches(
                     coldStart(from: seek - memory / 2, seek: seek), Array(whole[seek..<(seek + chunk)]))
                 #expect(nearDiffer > 0, "\(rate) Hz, \(hertz) Hz: a cold start M_d / 2 before gives the same gains")
             }
@@ -73,7 +73,8 @@ struct DeEssDetectorTests {
             let runner = Runner(parameters, rate: rate)
             for size in 1...DeEssDetector.blockLimit {
                 runner.detector.reset(phase: phase)
-                if mismatches(runner.run(signal, range, pieces: [size]).gains, expected) > 0 { differing.append(size) }
+                let gains = runner.run(signal, range, pieces: [size]).gains
+                if Shared.mismatches(gains, expected) > 0 { differing.append(size) }
             }
             let sizes = differing.count
             #expect(sizes == 0, "phase \(phase): block sizes differ, the first: \(differing.prefix(5))")
@@ -136,8 +137,8 @@ struct DeEssDetectorTests {
             let run = played(value)
             let finite = run.gains.allSatisfy { $0.isFinite }
             #expect(finite, "\(value): finite gains")
-            #expect(mismatches(run.gains, silent.gains) == 0, "\(value) counts as power 0")
-            #expect(mismatches(run.output.right, silent.output.right) == 0, "\(value): the right channel")
+            #expect(Shared.mismatches(run.gains, silent.gains) == 0, "\(value) counts as power 0")
+            #expect(Shared.mismatches(run.output.right, silent.output.right) == 0, "\(value): the right channel")
             let after = marks.flatMap { ($0 / piece + 1) * piece..<($0 / piece + 2) * piece }
             let cleared = after.allSatisfy { run.output.left[$0] == 0 }
             #expect(cleared, "\(value): the left channel is 0 from the next piece")
@@ -146,7 +147,7 @@ struct DeEssDetectorTests {
         let finite = huge.gains.allSatisfy { $0.isFinite }
         #expect(finite, "the largest Float: finite gains")
         #expect(CompressorDetector.power(9, 0.5) == CompressorDetector.power(8, 0.5), "9.0 counts as 8.0")
-        #expect(mismatches(played(9).gains, silent.gains) > 0, "9.0 does not count as 0")
+        #expect(Shared.mismatches(played(9).gains, silent.gains) > 0, "9.0 does not count as 0")
     }
 
     /// C2 d: the four-frame power pass of the split gives `CompressorDetector.power` of each frame, at
@@ -265,17 +266,8 @@ struct DeEssDetectorTests {
     }
 }
 
-private struct Stereo {
-    var left: [Float]
-    var right: [Float]
-    var count: Int { left.count }
-}
-
-/// The frames whose values differ in bits.
-private func mismatches(_ played: [Float], _ expected: [Float]) -> Int {
-    guard played.count == expected.count else { return max(played.count, expected.count) }
-    return zip(played, expected).count { $0.bitPattern != $1.bitPattern }
-}
+private typealias Shared = CompressorDetectorTests
+private typealias Stereo = CompressorDetectorTests.Stereo
 
 /// A detector with its own scratch, over arrays.
 private final class Runner {

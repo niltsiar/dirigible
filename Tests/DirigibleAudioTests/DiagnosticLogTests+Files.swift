@@ -121,14 +121,14 @@ extension DiagnosticLogTests {
         helper.standardInput = input
         try helper.run()
         defer { if helper.isRunning { helper.terminate() } }
-        try await poll("the helper did not lock the journal") { isLocked(file) }
+        try #require(await untilHolds("the helper did not lock the journal") { isLocked(file) })
 
         let during = startLog(in: folder.url, at: "2026-10-16T19:20:00Z")
         during.drain()
         // The journal of `during` stays locked by this process, so the next start reads the fixture.
         try FileManager.default.removeItem(at: folder.url.appending(path: "2026-10-16-192000-app-\(getpid()).tsv"))
         try input.fileHandleForWriting.close()
-        try await poll("the helper did not end") { !helper.isRunning }
+        try #require(await untilHolds("the helper did not end") { !helper.isRunning })
         let after = startLog(in: folder.url, at: "2026-10-16T19:21:00Z")
         after.drain()
 
@@ -146,9 +146,7 @@ extension DiagnosticLogTests {
         // The release of a suspended queue traps, so each exit resumes it.
         var resumed = false
         defer { if !resumed { queue.resume() } }
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: queue)
+        let log = startLog(in: folder.url, queue: queue)
         let preamble = try journalLines(of: folder.url.appending(path: "2026-10-16-192000-app-\(getpid()).tsv"))
         let salted = FileManager.default.fileExists(atPath: folder.url.appending(path: "salt").path)
         let earlier = try FileHandle(forWritingTo: folder.url.appending(path: "\(fixtureStem("app", 0)).tsv"))
@@ -214,9 +212,7 @@ extension DiagnosticLogTests {
     /// C7: a journal queue that does not run (a stalled disk) holds `quit()` for its 1 s bound only.
     @Test func aStalledQueueEndsQuitWithinTheBound() async throws {
         let queue = DispatchQueue(label: "test.journal.stalled")
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: queue)
+        let log = startLog(in: folder.url, queue: queue)
         queue.suspend()
         // The release of a suspended queue traps, so each exit resumes it.
         defer { queue.resume() }
@@ -226,27 +222,11 @@ extension DiagnosticLogTests {
             returned.withLock { $0 = true }
         }.start()
 
-        try await poll("quit() did not return") { returned.withLock { $0 } }
+        try #require(await untilHolds("quit() did not return") { returned.withLock { $0 } })
 
         let lines = try journalLines(of: try #require(journalFiles(in: folder.url).first))
         #expect(!lines.contains { $0.hasSuffix("\tapp\tquit") }, "lines: \(lines)")
     }
-}
-
-/// Returns when `condition` holds; throws at the hang bound.
-func poll(_ message: String, _ condition: () -> Bool) async throws {
-    var wait = BoundedWait("poll", message)
-    defer { wait.end() }
-    while !condition() {
-        guard !wait.isPastBound else { throw PollTimeout(message: "\(message) (hang bound \(wait.bound))") }
-        wait.report()
-        try await Task.sleep(for: .milliseconds(5))
-    }
-}
-
-struct PollTimeout: Error, CustomStringConvertible {
-    let message: String
-    var description: String { message }
 }
 
 /// A new descriptor of `file` with an exclusive lock, as a live launch holds on its journal.

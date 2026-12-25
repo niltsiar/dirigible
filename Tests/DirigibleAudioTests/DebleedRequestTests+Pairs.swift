@@ -85,8 +85,10 @@ extension DebleedRequestTests {
         let both = try fixture.package(["take1-1-1": silence, "take1-2-1": silence])
         let micOnly = try fixture.package(["take1-1-1": silence])
 
-        #expect(Self.alignRefusal(fixture, package: both) == .noBleed)
-        #expect(Self.alignRefusal(fixture, package: micOnly) == .media(file: "take1-2-1", fault: .missing))
+        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.align(package: both) } == .noBleed)
+        #expect(
+            Self.refusal { () throws(ClipRenderError) in try fixture.align(package: micOnly) }
+                == .media(file: "take1-2-1", fault: .missing))
     }
 
     /// C22: after a device change, the second mic take file starts at 70 s, after the end of the 60 s
@@ -154,17 +156,6 @@ extension DebleedRequestTests {
         #expect(file.frames == frames && file.readFault == nil)
         return samples
     }
-
-    static func alignRefusal(_ fixture: Fixture, package: URL) -> DebleedRefusal? {
-        do throws(ClipRenderError) {
-            _ = try fixture.align(package: package)
-            return nil
-        } catch {
-            if case .debleed(let refusal) = error { return refusal }
-            Issue.record("not a debleed refusal: \(error)")
-            return nil
-        }
-    }
 }
 
 extension DebleedRequestTests.Fixture {
@@ -183,6 +174,13 @@ extension DebleedRequestTests.Fixture {
             try file.write(from: try pcmBuffer([frames]))
         }
         return package
+    }
+
+    /// Writes the anchor of each take to the capture folder of `package`.
+    func writeAnchors(in package: URL) throws {
+        try FileManager.default.createDirectory(
+            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
+        for case .success(let recording) in anchors.values { try TakeAnchor.write(recording, in: package) }
     }
 
     /// The segment pairs of the take 1 mic clip, with the package as the scratch folder.

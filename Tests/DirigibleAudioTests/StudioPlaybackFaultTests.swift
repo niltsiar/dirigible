@@ -11,11 +11,6 @@ import Testing
 extension StudioPlaybackTests {
     var wav: URL { package.url.appending(path: "Clips/f1.wav") }
 
-    func expectMix(_ out: [[Float]], _ mix: [[Float]], tolerance: Float = 1e-6, _ comment: Comment) {
-        #expect(out.count == 2, comment)
-        for (a, b) in zip(out, mix) { #expect(maxError(a, b) <= tolerance, comment) }
-    }
-
     /// Sets the clip gain of `c1` to -6.0206 dB (0.5).
     func halve(_ studio: Studio) throws {
         try studio.edit(ripple: false) { session throws(SessionError) in

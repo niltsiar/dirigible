@@ -19,10 +19,7 @@ extension ListenerTests {
         let noise = DeviceSignal(channels: [MixReaderNoiseGateTests.noise(-70, frames: 64 * 512)], layout: [1])
         func cut(after blocks: Int) -> Float? {
             var played = Played()
-            for start in stride(from: 0, to: blocks * 512, by: 512) {
-                sendListen(noise, start..<start + 512, to: input)
-                played.pull(input.ring, frames: 512)
-            }
+            played.pump(noise, frames: blocks * 512, to: input)
             return listener.gateReductions()["t1"]
         }
         listener.setMix([ListenTrack(id: "t1", channels: .mono(1), gain: 1)])
@@ -31,13 +28,8 @@ extension ListenerTests {
         #expect(off == nil, "near input: the noise gate off gives \(String(describing: off)) dB")
         listener.setMix([ListenTrack(id: "t1", channels: .mono(1), gain: 1, noiseGate: .standard)])
         _ = await listener.counts()
-        var cuts = [cut(after: 20)]
-        for (rate, starts) in [(192_000.0, 2), (384_000.0, 3)] {
-            listener.post(.rate(rate), from: input)
-            await until("a rate change restarts the output") { output.starts.count == starts }
-            _ = await listener.counts()
-            cuts.append(cut(after: 64))
-        }
+        let at48 = cut(after: 20)
+        let cuts = [at48] + (await atAndOverTheRateLimit(listener, input) { _ in cut(after: 64) })
         for (rate, value) in zip(["48 kHz", "192 kHz"], cuts) {
             #expect(value.map { $0 >= 19 } == true, "C8 f: at \(rate) the cut is \(String(describing: value)) dB")
         }

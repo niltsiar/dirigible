@@ -26,13 +26,9 @@ extension SessionImportTests {
         let bypassed = TrackDeEss(value, isBypassed: true)
         try source.session.setDeEss(["t1": over, "t2": near, "t3": bypassed])
         try source.session.write(to: source.url)
-        let excerpt = try source.session.excerpt(of: 0..<Frames(frames), on: ["t1", "t2", "t3"])
 
         let imported = try run(source.url, into: target)
-        let pasted = try pasteClipboard(
-            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
-            into: self.target.session, in: self.target.url, identity: PackageID(lockFileOf: self.target.url),
-            mode: .over(at: 0), on: .unselected, freeBytes: { .max })
+        let pasted = try paste(source, Frames(frames), on: ["t1", "t2", "t3"])
 
         #expect(imported.tracks.map { imported.session.track($0)?.deess } == [over, near, bypassed], "C11: import")
         #expect(pasted.tracks.map { pasted.session.track($0)?.deess } == [.off, .off, .off], "C11: a paste")

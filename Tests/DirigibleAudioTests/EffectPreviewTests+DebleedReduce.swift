@@ -70,7 +70,7 @@ extension EffectPreviewTests {
         await gate.entered()
         preview.supersede(2)
         let removal = Task { await preview.removeAnalysis(2) }
-        #expect(await Self.until { await preview.debleed?.key == nil })
+        try #require(await untilHolds("the close did not start") { await preview.debleed?.key == nil })
         gate.open()
         await removal.value
         let folders = try Level.scratchFolders(package)

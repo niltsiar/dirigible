@@ -12,8 +12,8 @@ struct ExportStemsFolderTests {
         let package = try MixPackage()
         try package.addFile("n1", channels: [ExportStemsTests.noise(frames, peak: 0.2, seed: 1)])
         try package.addFile("n2", channels: [ExportStemsTests.noise(frames, peak: 0.2, seed: 2)])
-        try package.addTrack("t1", clip: "a", file: "n1", start: 0, offset: 0, length: frames)
-        try package.addTrack("t2", clip: "b", file: "n2", start: 0, offset: 0, length: frames)
+        try package.addTrack("t1", clip: "a", file: "n1", start: 0, offset: 0, length: Frames(frames))
+        try package.addTrack("t2", clip: "b", file: "n2", start: 0, offset: 0, length: Frames(frames))
         return package
     }
 

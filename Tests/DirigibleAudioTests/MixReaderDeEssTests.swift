@@ -228,34 +228,31 @@ struct MixReaderDeEssTests {
         let vowel = (0..<100_000).map { Float(0.1 * sin(2 * Double.pi * 200 * Double($0) / 48_000)) }
         try package.addFile("m", channels: [Self.sibilant(100_000, seed: 1, burst: 21_000), vowel])
         try package.addTrack("t1", layout: .stereo, clip: "A", file: "m", start: 4_800, offset: 0, length: 86_400)
-        let points = [(0, 0.0), (19_200, 0), (24_000, -12), (62_400, -12), (67_200, 0)]
-        func decibels(_ frame: Int) -> Double {
-            let file = frame - 4_800
-            guard let next = points.firstIndex(where: { $0.0 > file }) else { return points[points.count - 1].1 }
-            guard next > 0 else { return points[0].1 }
-            let (a, b) = (points[next - 1], points[next])
-            return a.1 + (b.1 - a.1) * Double(file - a.0) / Double(b.0 - a.0)
-        }
-        var duck: [GainEnvelope.Point] = []
-        for (frame, dB) in points { duck.append(.init(frame: Frames(frame), gain: try #require(Gain(dB: dB)))) }
+        let duck = try MixTests.envelope([(0, 0), (19_200, 0), (24_000, -12), (62_400, -12), (67_200, 0)])
         let range = Frames(0)..<Frames(100_000)
         for compressor in [nil, try MixReaderCompressorTests.compressor(100)] {
             let session = Self.with(try Self.deess(2_000, 40), compressor: compressor, package.session, tracks: ["t1"])
             let flat = try package.mix(range, session: session)
-            var moved = session
-            try moved.setPan(try TrackPan(-50), track: "t1")
-            try moved.setEnvelopes(["A": #require(GainEnvelope(duck))])
-            let played = try package.mix(range, session: moved)
-            let pan = try #require(moved.track("t1")?.panFactors)
-            for (channel, side) in [(0, pan.left), (1, pan.right)] {
-                let expected = flat[channel].enumerated().map {
-                    side * pow(10, decibels($0.offset) / 20) * Double($0.element)
-                }
-                let error = maxError(played[channel], expected)
-                #expect(
-                    error <= 1e-6,
-                    "channel \(channel), compressor \(compressor != nil): \(error) from the factors after the stage")
+            try Self.expectPanAndDuckFactors(package, session, flat, duck, "compressor \(compressor != nil)")
+        }
+    }
+
+    /// Expects that `session` with a pan of 50 % left on t1 and `duck` on its clip A, which starts at
+    /// 4,800, plays `flat` times the pan factor and the duck factor within 1e-6 at each frame.
+    static func expectPanAndDuckFactors(
+        _ package: MixPackage, _ session: Session, _ flat: [[Float]], _ duck: GainEnvelope, _ label: String
+    ) throws {
+        var moved = session
+        try moved.setPan(try TrackPan(-50), track: "t1")
+        try moved.setEnvelopes(["A": duck])
+        let played = try package.mix(0..<Frames(flat[0].count), session: moved)
+        let pan = try #require(moved.track("t1")?.panFactors)
+        for (channel, side) in [(0, pan.left), (1, pan.right)] {
+            let expected = flat[channel].enumerated().map { frame, sample in
+                side * pow(10, MixTests.decibels(duck.points, at: frame - 4_800) / 20) * Double(sample)
             }
+            let error = maxError(played[channel], expected)
+            #expect(error <= 1e-6, "channel \(channel), \(label): \(error) from the factors after the stage")
         }
     }
 

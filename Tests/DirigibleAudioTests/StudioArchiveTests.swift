@@ -51,11 +51,6 @@ struct ArchiveStudioFixture {
     func stored() throws -> Session { try Session(contentsOf: url) }
 }
 
-extension Studio {
-    /// A write job that no list of the gate names: it calls `checkIdle()` as each write job does.
-    func jobThatTheTestAdds() throws(StudioError) { try checkIdle() }
-}
-
 /// The studio archive job and the write gate of decision 0072 (run criteria C7, C14, C16, C19,
 /// C21 (e), and C23 (window part)).
 @MainActor
@@ -80,7 +75,7 @@ struct StudioArchiveTests {
         }
         #expect(throws: StudioError.archived, "undo") { try studio.undo() }
         #expect(throws: StudioError.archived, "redo") { try studio.redo() }
-        #expect(throws: StudioError.archived, "a job that no list names") { try studio.jobThatTheTestAdds() }
+        #expect(throws: StudioError.archived, "a job that no list names") { try studio.checkIdle() }
         await #expect(throws: StudioError.archived, "an import") {
             try await studio.importAudio(source, to: ImportTarget(track: nil, start: 0)) { _ in }
         }
@@ -98,7 +93,7 @@ struct StudioArchiveTests {
         _ = try await studio.unarchive { _ in }
 
         #expect(!studio.isArchived)
-        try studio.jobThatTheTestAdds()
+        try studio.checkIdle()
         try studio.edit(ripple: false) { session throws(SessionError) in try session.setGain(gain, track: "t1") }
         #expect(studio.session.track("t1")?.gain == gain)
     }

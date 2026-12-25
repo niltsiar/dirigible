@@ -159,7 +159,7 @@ extension EffectPreviewTests {
         let stop = try #require(await preview.debleed?.stop)
         preview.supersede(2)
         let removal = Task { await preview.removeAnalysis(2) }
-        #expect(await Self.until { stop.withLock { $0 } })
+        try #require(await untilHolds("the Cancel did not stop the job") { stop.withLock { $0 } })
         gate.open()
         await removal.value
         let dropped = try await play.value

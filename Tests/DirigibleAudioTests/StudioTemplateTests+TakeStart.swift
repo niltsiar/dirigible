@@ -28,10 +28,7 @@ extension StudioTemplateTests {
         try await start.value
         #expect(studio.exportStop == .take)
         #expect(try names(fixture) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.25, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart))
-        await input.wait()
-        try await studio.stopRecording()
+        try await StudioExportTests().recordAndStop(studio, hal, from: takeStart)
     }
 
     /// T7: a take start ends the copy inside one file. The file is 34.56 MB and does not clone,

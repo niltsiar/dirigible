@@ -9,8 +9,6 @@ import Testing
 /// `rawGain` (decision 0071, C2d): the conversion gain of a segment with no finalize record, from
 /// its WAV peak first and else from one converter pass of its CAF.
 extension RawRemovalGateTests {
-    static let segment = SegmentName(stem: "take1-1-1")!
-
     /// The peak magnitude of the WAV of `package` as a 24-bit code.
     static func wavCode(_ package: TakePackage) throws -> Int {
         let samples = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
@@ -37,8 +35,8 @@ extension RawRemovalGateTests {
     static func gain(_ package: TakePackage) async throws -> (gain: Gain?, cafPasses: Int) {
         let reads = StepCounter()
         let gain = try rawGain(
-            of: segment, in: package.url, isCancelled: { false },
-            readFault: ReadFault(stem: segment.stem, block: 0) { _ = reads.next() })
+            of: first, in: package.url, isCancelled: { false },
+            readFault: ReadFault(stem: first.stem, block: 0) { _ = reads.next() })
         return (gain?.gain, reads.calls)
     }
 
@@ -124,7 +122,7 @@ extension RawRemovalGateTests {
 
         let value = await valueWithNoWriter(of: wav) {
             Result { () throws(RawRemovalError) in
-                try rawGain(of: Self.segment, in: url, isCancelled: { false }).map { $0.gain }
+                try rawGain(of: Self.first, in: url, isCancelled: { false }).map { $0.gain }
             }
         }
         let result = try #require(value)

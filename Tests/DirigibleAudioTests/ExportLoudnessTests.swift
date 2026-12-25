@@ -29,19 +29,6 @@ struct ExportLoudnessTests {
         return [samples, samples]
     }
 
-    static func export(
-        _ channels: [[Float]], _ options: ExportOptions, to name: String = "mix.wav", chunk: Int = 48_000,
-        progress: (Double) -> Void = { _ in }, isCancelled: () -> Bool = { false }
-    ) throws -> (url: URL, result: ExportResult, package: MixPackage) {
-        let package = try ExportTests.package(channels)
-        let url = package.folder.url.appending(path: name)
-        let source = try #require(ExportSource(range: 0..<Frames(channels[0].count)))
-        let result = try exportMix(
-            package.session, source: source, options: options, to: url, package: { package.url }, progress: progress,
-            isCancelled: isCancelled, chunk: chunk)
-        return (url, result, package)
-    }
-
     static func options(_ loudness: LoudnessTarget?, _ layout: ChannelLayout = .stereo, bits: BitDepth = .bits24)
         -> ExportOptions
     { ExportOptions(format: .wav(bits), layout: layout, rate: .session, loudness: loudness) }
@@ -55,7 +42,7 @@ struct ExportLoudnessTests {
 
     /// I = -30.0 LUFS, so the gain is +14.0 dB.
     @Test func aQuietMixReachesTheTarget() throws {
-        let export = try Self.export(tone([(20, -30)]), Self.options(.podcast))
+        let export = try SearchedExportTests.export(tone([(20, -30)]), Self.options(.podcast))
 
         let report = try #require(export.result.loudness)
         expectLUFS(report.target, -16, tolerance: 0, "the target")
@@ -71,7 +58,8 @@ struct ExportLoudnessTests {
     /// The fold is 0.5 x L: -34 dBFS, I = -37.0 LUFS. The mono target is -19, so the gain is +18.
     @Test func aMonoExportMeasuresTheFold() throws {
         let left = tone([(20, -28)])[0]
-        let export = try Self.export([left, [Float](repeating: 0, count: left.count)], Self.options(.podcast, .mono))
+        let export = try SearchedExportTests.export(
+            [left, [Float](repeating: 0, count: left.count)], Self.options(.podcast, .mono))
 
         let report = try #require(export.result.loudness)
         expectLUFS(report.measured, -37, "the measured fold")
@@ -85,7 +73,7 @@ struct ExportLoudnessTests {
     /// the ceiling and no lower than -1.3 dBTP. It loses 0.13 LU, so the search raises the gain to
     /// +3.99 dB (probe P5).
     @Test func theLimiterHoldsTheCeiling() throws {
-        let export = try Self.export(Self.bursts(), Self.options(.podcast))
+        let export = try SearchedExportTests.export(Self.bursts(), Self.options(.podcast))
 
         let report = try #require(export.result.loudness)
         expectLUFS(report.measured, -19.85, "the measured bursts")
@@ -98,7 +86,7 @@ struct ExportLoudnessTests {
     /// With no limiting, each sample is the mix sample x the gain, at the same frame. The mix
     /// reads the clip from a 24-bit file, so it is the input.
     @Test func theLimiterIsTransparentUnderTheCeiling() throws {
-        let export = try Self.export(tone([(20, -30)]), Self.options(.podcast))
+        let export = try SearchedExportTests.export(tone([(20, -30)]), Self.options(.podcast))
         let input = try export.package.mix(0..<960_000)
 
         let gain = Float(pow(10, try #require(export.result.loudness).gain.dB / 20))
@@ -113,7 +101,7 @@ struct ExportLoudnessTests {
 
     /// 300 ms to 500 ms after each burst, the carrier has the level it had before the burst.
     @Test func theLimiterReleases() throws {
-        let export = try Self.export(Self.bursts(), Self.options(.podcast))
+        let export = try SearchedExportTests.export(Self.bursts(), Self.options(.podcast))
         let back = try ExportTests.read(export.url).channels[0]
         withExtendedLifetime(export.package) {}
 
@@ -121,7 +109,7 @@ struct ExportLoudnessTests {
             let before = Array(back[(second * 48_000 - 24_000)..<(second * 48_000 - 14_400)])
             let end = second * 48_000 + 48
             let after = Array(back[(end + 14_400)..<(end + 24_000)])
-            let loss = ExportTests.rmsDB(after) - ExportTests.rmsDB(before)
+            let loss = rmsDecibels(after) - rmsDecibels(before)
             #expect(abs(loss) <= 0.1, "\(second) s: the carrier after the burst is \(loss) dB off")
         }
     }
@@ -140,7 +128,7 @@ struct ExportLoudnessTests {
         #expect(report.measured == nil && report.gain == .zero, "measured \(String(describing: report.measured))")
         #expect(target.trials == 0 && target.writes == 1, "\(target.steps)")
         guard case .wav = format else { return }
-        let plain = try Self.export(
+        let plain = try SearchedExportTests.export(
             channels, ExportOptions(format: format, layout: .stereo, rate: .session), to: "plain.wav")
         #expect(plain.result.loudness == nil)
         let same = try Data(contentsOf: target.url) == Data(contentsOf: plain.url)
@@ -151,7 +139,8 @@ struct ExportLoudnessTests {
     /// counter.
     @Test func progressSpansBothPasses() throws {
         var values: [Double] = []
-        _ = try Self.export(tone([(20, -30)]), Self.options(.podcast), chunk: 4_800, progress: { values.append($0) })
+        _ = try SearchedExportTests.export(
+            tone([(20, -30)]), Self.options(.podcast), chunk: 4_800, progress: { values.append($0) })
 
         #expect(values.count <= 101, "\(values.count) calls")
         #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 }, "the values go down")
@@ -187,8 +176,10 @@ struct ExportLoudnessTests {
     /// A slow test: 5.1 s alone in a debug build, over the 5 s of a fast test.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aLargeGainIsMarked() throws {
-        let quiet = try #require(try Self.export(tone([(20, -60)]), Self.options(.podcast)).result.loudness)
-        let plain = try #require(try Self.export(tone([(20, -30)]), Self.options(.podcast)).result.loudness)
+        let quiet = try #require(
+            try SearchedExportTests.export(tone([(20, -60)]), Self.options(.podcast)).result.loudness)
+        let plain = try #require(
+            try SearchedExportTests.export(tone([(20, -30)]), Self.options(.podcast)).result.loudness)
 
         #expect(quiet.exceedsLevelLimit, "gain \(quiet.gain.dB) dB is not marked")
         #expect(!plain.exceedsLevelLimit, "gain \(plain.gain.dB) dB is marked")
@@ -215,7 +206,7 @@ struct ExportLoudnessTests {
     /// TPDF dither keeps a level under 1 LSB: the mean of the integers is 0.25 LSB. With no
     /// dither the converter rounds each sample to 0 (probe D1).
     @Test func aWAV16HasTPDFDither() throws {
-        let export = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16))
+        let export = try SearchedExportTests.export(Self.quarterLSB, Self.options(nil, bits: .bits16))
         let back = try ExportTests.read(export.url)
         withExtendedLifetime(export.package) {}
 
@@ -230,9 +221,9 @@ struct ExportLoudnessTests {
     /// The seed is fixed, so two exports are equal. A 24-bit export has no dither.
     @Test func ditherIsRepeatableAndOnlyFor16Bit() throws {
         // Each export keeps its package, so its folder stays until the end.
-        let first = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "a.wav")
-        let second = try Self.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "b.wav")
-        let third = try Self.export(Self.quarterLSB, Self.options(nil), to: "c.wav")
+        let first = try SearchedExportTests.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "a.wav")
+        let second = try SearchedExportTests.export(Self.quarterLSB, Self.options(nil, bits: .bits16), to: "b.wav")
+        let third = try SearchedExportTests.export(Self.quarterLSB, Self.options(nil), to: "c.wav")
         let deep = try ExportTests.read(third.url)
         withExtendedLifetime(third.package) {}
 

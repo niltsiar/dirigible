@@ -5,16 +5,18 @@ import os
 @testable import DirigibleAudio
 @testable import DirigibleCore
 
+/// A request for the standard noise reduction, 12 dB.
+let twelve = ClipRenderRequest(Treatment(.noise(.standard)))
+
+/// A request for a noise reduction of `decibels`.
+func amount(_ decibels: Int) -> ClipRenderRequest {
+    ClipRenderRequest(Treatment(.noise(NoiseReduction(decibels: decibels)!)))
+}
+
 /// The render plan of a request (decision 0057): a change renders from the source of its level,
 /// an equal request renders nothing, and the levels share one space check, one progress, and one
 /// cleanup. Each render runs AUSoundIsolation.
 struct ClipRenderPlanTests {
-    let twelve = ClipRenderRequest(Treatment(.noise(.standard)))
-
-    func amount(_ decibels: Int) -> ClipRenderRequest {
-        ClipRenderRequest(Treatment(.noise(NoiseReduction(decibels: decibels)!)))
-    }
-
     /// The 26 s mono noise file "f1" and the clip "c1" of 1 s at 12 s on "t1". Its run is 2 s to
     /// 23 s, so the file has 3 s past the rendered file on the right.
     func fixture() throws -> RenderFixture {

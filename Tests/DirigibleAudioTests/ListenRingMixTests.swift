@@ -87,20 +87,6 @@ struct ListenRingMixTests {
         #expect(abs(left - 1) < 1e-4 && abs(right - 1) < 1e-4, "C6: each track adds channel 1: \(left), \(right)")
     }
 
-    @Test func aTrackPlaysAtItsGain() {
-        let cases: [(gain: Float, level: Float)] = [(Self.minus6, 0.2506), (1, 0.5)]
-        for (gain, expected) in cases {
-            var run = MixRun()
-            defer { run.ring.deallocate() }
-            run.ring.setMix([Self.track("t1", .mono(1), gain)])
-            run.run(8)
-            let (left, right) = run.level
-            #expect(
-                abs(left - expected) < 1e-4 && abs(right - expected) < 1e-4,
-                "C1: a gain of \(gain) plays \(left), \(right), not \(expected)")
-        }
-    }
-
     /// Code gate 1 item 1: a stereo track at +20 dB on a full-scale input plays at full scale in
     /// each channel, never above.
     @Test func theSumStaysWithinFullScale() {

@@ -34,14 +34,10 @@ extension MixReaderMatchBenchmark {
             gate, deess: deess, compressor: loudest, eq: eq, package.session, tracks: all)
         var gateOnly = MixReaderNoiseGateTests.with(gate, package.session, tracks: all)
         try gateOnly.removeMatch(tracks: Array(all))
-        let cases = [
-            ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
-            ("4x crossfade", 4, true, 35.0),
-        ]
         for (label, session) in [
             ("match, EQ, de-ess, compressor, and noise gate ", chained), ("noise gate ", gateOnly),
         ] {
-            try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
+            try Self.timeChunks(package, session, rate: rate, label: label, cases: Self.detectorCases) {
                 MixReaderNoiseGateTests.gated(
                     try MixReaderNoiseGateTests.gate(-55 - $0 % 25), session, tracks: ["t0"])
             }

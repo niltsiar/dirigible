@@ -59,15 +59,8 @@ struct PlayerNoiseGateMeterTests {
         let package = try MixPackage()
         try package.addFile("p", channels: Self.pause(seconds: 3))
         try package.addTrack("t1", layout: .stereo, clip: "c1", file: "p", start: 0, offset: 0, length: 192_000)
-        try package.session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            session.tracks[0].noiseGate = TrackNoiseGate(.standard)
-        }
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 96_000)
+        package.session = MixReaderNoiseGateTests.with(TrackNoiseGate(.standard), package.session, tracks: ["t1"])
+        let studio = try await studioInPlay(package)
         await until("the studio reads 19.0 dB or more of the Player in play") {
             (studio.gateReductions["t1"] ?? 0) >= 19.0
         }

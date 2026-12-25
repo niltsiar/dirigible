@@ -39,10 +39,7 @@ extension ListenerTests {
         let noise = eighthNoise(32 * 512, seed: 7)
         let signal = DeviceSignal(channels: [noise], layout: [1])
         var played = Played()
-        for start in stride(from: 0, to: noise.count, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, to: input)
         let oracle = sectionsRun(voice.sections(rate: 48_000), noise)
         let delay = (0...2048).first { delay in
             (16 * 512..<noise.count).allSatisfy { frame in

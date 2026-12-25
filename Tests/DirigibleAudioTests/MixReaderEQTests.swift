@@ -5,7 +5,7 @@ import Testing
 @testable import DirigibleCore
 
 /// `session` with `eq` on each track of `tracks`.
-private func equalized(_ session: Session, _ eq: TrackEQ, tracks: Set<TrackID>) -> Session {
+func equalized(_ session: Session, _ eq: TrackEQ, tracks: Set<TrackID>) -> Session {
     var session = session
     for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
         session.tracks[index].eq = eq
@@ -91,10 +91,7 @@ struct MixReaderEQTests {
             try package.addFile("s", channels: [sine])
             try package.addTrack("t1", clip: "A", file: "s", start: 0, offset: 0, length: 72_000)
             let played = try package.mix(0..<72_000, session: equalized(package.session, spec.eq(), tracks: ["t1"]))
-            func rms(_ samples: ArraySlice<Float>) -> Double {
-                (samples.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(samples.count)).squareRoot()
-            }
-            let heard = 20 * log10(rms(played[0][24_000..<72_000]) / rms(sine[24_000..<72_000]))
+            let heard = rmsDecibels(played[0], from: 24_000) - rmsDecibels(sine, from: 24_000)
             #expect(abs(heard - gain) <= 0.05, "a sine at \(frequency) Hz gets \(heard) dB for \(gain) dB")
         }
     }
@@ -119,13 +116,6 @@ struct MixReaderEQTests {
             ("4,800 every 4,800", 4_800, 4_800), ("4,801 every 4,799", 4_801, 4_799),
             ("48,000 every 48,000", 48_000, 48_000),
         ]
-        /// The largest difference of `part` from `whole` at `start`, over both channels.
-        func error(_ part: [[Float]], _ whole: [[Float]], at start: Int) -> Float {
-            let count = part[0].count
-            return max(
-                maxError(part[0], Array(whole[0][start..<start + count])),
-                maxError(part[1], Array(whole[1][start..<start + count])))
-        }
         for track: TrackID in ["t1", "t2"] {
             func newReader() -> MixReader { MixReader(package: package.url, session: package.session, tracks: [track]) }
             let whole = try package.render(newReader(), 0..<Frames(length))
@@ -133,20 +123,15 @@ struct MixReaderEQTests {
                 MixReader(package: package.url, session: plain, tracks: [track]), 0..<Frames(length))
             #expect(maxError(whole[0], dry[0]) > 1e-3, "\(track): the EQ plays")
             for (name, size, step) in patterns {
-                let reader = newReader()
-                var (start, largest) = (0, Float(0))
-                while start + size <= length {
-                    let part = try package.render(reader, Frames(start)..<Frames(start + size))
-                    largest = max(largest, error(part, whole, at: start))
-                    start += step
-                }
+                let largest = try MixReaderCompressorTests.chunkError(
+                    package, newReader(), whole, size: size, step: step, from: 0, to: length)
                 #expect(largest <= 1e-5, "\(track): \(name) chunks are \(largest) from one render")
             }
             let backward = newReader()
             var (start, largest) = (length - 4_801, Float(0))
             while start >= 0 {
                 let part = try package.render(backward, Frames(start)..<Frames(start + 4_801))
-                largest = max(largest, error(part, whole, at: start))
+                largest = max(largest, MixReaderCompressorTests.error(part, whole, at: start))
                 start -= 4_801
             }
             #expect(largest <= 1e-5, "\(track): 4,801-frame chunks in falling order are \(largest) from one render")

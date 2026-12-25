@@ -54,8 +54,7 @@ struct MixLevelsTests {
     @Test func anEnvelopeDipIsASilence() throws {
         let package = try MixPackage()
         try package.addFile("f1", channels: [SpeechActivityTests.tone([(5, -20)])])
-        let points: [(Int, Double)] = [(95_999, 0), (96_000, -60), (143_999, -60), (144_000, 0)]
-        let envelope = try #require(GainEnvelope(points.map { .init(frame: Frames($0.0), gain: Gain(dB: $0.1)!) }))
+        let envelope = try MixTests.envelope([(95_999, 0), (96_000, -60), (143_999, -60), (144_000, 0)])
         try package.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 240_000, envelope: envelope)
         let found = try Self.silences(package, 0..<240_000)
         #expect(found == [Self.seconds(2, 3)], "\(found)")

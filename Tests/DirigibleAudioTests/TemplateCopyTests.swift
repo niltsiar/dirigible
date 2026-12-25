@@ -4,6 +4,15 @@ import Testing
 
 @testable import DirigibleAudio
 
+/// Each file under `url`, as a relative path, sorted.
+func filePaths(under url: URL) -> [String] {
+    (FileManager.default.subpaths(atPath: url.path) ?? []).filter { path in
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.appending(path: path).path, isDirectory: &isFolder)
+            && !isFolder.boolValue
+    }.sorted()
+}
+
 /// A template package `Show.dirigible` with three referenced clip files (`Clips/a.wav`,
 /// `Clips/c.wav`, `Clips/sub/b.wav`), the episode artwork and a marker image in `Artwork/`, and
 /// one item of each kind that must not copy: an unused clip file, an unused artwork file, a
@@ -76,20 +85,7 @@ final class TemplateFixture {
     /// The names in the folder of the template and the target.
     var parentNames: [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted()) ?? [] }
 
-    /// Each file under `url`, as a relative path.
-    func files(under url: URL) -> [String] {
-        let enumerator = FileManager.default.enumerator(atPath: url.path)
-        var paths: [String] = []
-        while let path = enumerator?.nextObject() as? String {
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: url.appending(path: path).path, isDirectory: &isFolder),
-                !isFolder.boolValue
-            {
-                paths.append(path)
-            }
-        }
-        return paths.sorted()
-    }
+    func files(under url: URL) -> [String] { filePaths(under: url) }
 
     /// Replaces the file at `path` with a new file of other bytes, through a rename.
     func replace(_ path: String) {
@@ -263,43 +259,17 @@ struct TemplateCopyTests {
 
     // MARK: T12
 
-    @Test func aLinkInArtworkMakesNothing() throws {
+    /// A link at a referenced file, or at a folder of one.
+    @Test(arguments: [
+        (TemplateFixture.copied[3], TemplateFixture.copied[3]), ("Clips/c.wav", "Clips/c.wav"),
+        ("Artwork", TemplateFixture.copied[3]), ("Clips/sub", "Clips/sub/b.wav"),
+    ])
+    func aLinkMakesNothing(link: String, refused: String) throws {
         let fixture = try TemplateFixture()
-        try fixture.link(TemplateFixture.copied[3])
+        try fixture.link(link)
         let flushes = Flushes()
 
-        #expect(throws: TemplateError.notRegularFile(TemplateFixture.copied[3])) {
-            try fixture.copy(seams: seams(flushes))
-        }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    @Test func aLinkInClipsMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        try fixture.link("Clips/c.wav")
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.notRegularFile("Clips/c.wav")) { try fixture.copy(seams: seams(flushes)) }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    @Test func aLinkedArtworkFolderMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        try fixture.link("Artwork")
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.notRegularFile(TemplateFixture.copied[3])) {
-            try fixture.copy(seams: seams(flushes))
-        }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    @Test func aLinkedClipsSubfolderMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        try fixture.link("Clips/sub")
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.notRegularFile("Clips/sub/b.wav")) { try fixture.copy(seams: seams(flushes)) }
+        #expect(throws: TemplateError.notRegularFile(refused)) { try fixture.copy(seams: seams(flushes)) }
         #expect(madeNothing(fixture) && flushes.paths.isEmpty)
     }
 

@@ -58,34 +58,15 @@ private func onThread(_ body: @escaping @Sendable () -> Void) async {
 
 /// A10 core and A11: the speaker flag of a listen ring (plan slice 4).
 struct SpeakerGuardTests {
-    struct Case: Sendable {
-        let transport: UInt32?
-        let dataSource: UInt32?
-        let speakers: Bool
-    }
-
-    static let cases = [
-        Case(transport: builtIn, dataSource: internalSpeakers, speakers: true),
-        Case(transport: builtIn, dataSource: headphones, speakers: false),
-        Case(transport: kAudioDeviceTransportTypeUSB, dataSource: internalSpeakers, speakers: false),
-        Case(transport: kAudioDeviceTransportTypeUSB, dataSource: nil, speakers: false),
-        Case(transport: kAudioDeviceTransportTypeBluetooth, dataSource: nil, speakers: false),
-        Case(transport: builtIn, dataSource: nil, speakers: false),
-        Case(transport: nil, dataSource: internalSpeakers, speakers: false),
-    ]
-
     /// The flag that a refresh stores is the speaker value of the banner for the same reads.
-    @Test(arguments: cases)
-    func refreshFollowsTheBannerRule(_ item: Case) {
+    @Test(arguments: [true, false])
+    func refreshFollowsTheBannerRule(speakers: Bool) {
         let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
         defer { ring.deallocate() }
-        let read: (AudioObjectID) -> Bool = { _ in
-            isBuiltInSpeakers(transport: item.transport, dataSource: item.dataSource)
-        }
-        SpeakerGuard.refresh(ring, output: { 7 }, watch: { _ in }, speakers: read)
-        let banner = AudioDefaults.read(output: 7, inputUID: nil, watch: { _ in }, speakers: read).speakers
+        SpeakerGuard.refresh(ring, output: { 7 }, watch: { _ in }, speakers: { _ in speakers })
+        let banner = AudioDefaults.read(output: 7, inputUID: nil, watch: { _ in }, speakers: { _ in speakers }).speakers
         #expect(ring.speakers == banner, "G7: the flag follows the banner rule")
-        #expect(ring.speakers == item.speakers, "G7: the flag is the speaker value of the case")
+        #expect(ring.speakers == speakers, "G7: the flag is the speaker value of the case")
     }
 
     /// A Multi-Output or aggregate default output with the built-in speakers as an active

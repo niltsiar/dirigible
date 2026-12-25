@@ -145,9 +145,7 @@ extension EffectPreviewTests {
         let package = try fixture.package([
             "take1-1-1": Level.bleed.mic, "take1-2-1": Level.bleed.reference, "take1-3-1": Level.bleed.reference,
         ])
-        try FileManager.default.createDirectory(
-            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
-        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        try fixture.writeAnchors(in: package)
         return (fixture.session, package)
     }
 

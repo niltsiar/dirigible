@@ -7,7 +7,7 @@ extension StudioListenTests {
     /// The monitor request and the listen request are read at the monitor turn, so an older
     /// request of a window cannot meter a track that is not listened now.
     @Test func aListenedTrackGetsAMeter() async throws {
-        let (folder, url) = try await package()
+        let url = try await package()
         let hal = TestHAL([duo, usb])
         hal.setApp(Self.zoom, AppTakeTests.found())
         let studio = try await open(url, hal)
@@ -25,6 +25,5 @@ extension StudioListenTests {
         #expect(studio.monitorWriter("duo") == nil, "a track that is not listened keeps its meter")
         #expect(studio.liveTracks["t1"] == nil, "a track that is not listened keeps its meter")
         await studio.settle()
-        _ = folder
     }
 }

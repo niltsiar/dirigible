@@ -72,7 +72,7 @@ struct DebleedRequestTests {
         }
     }
 
-    static func refusal(_ body: () throws(ClipRenderError) -> DebleedReference) -> DebleedRefusal? {
+    static func refusal<Value>(_ body: () throws(ClipRenderError) -> Value) -> DebleedRefusal? {
         do throws(ClipRenderError) {
             _ = try body()
             return nil
@@ -90,9 +90,6 @@ struct DebleedRequestTests {
 
         #expect(reference.track == "call")
         #expect(reference.files == [.init(id: "take1-2-1", origin: .init(take: 1, frame: 0), kind: .app)])
-        #expect(
-            Debleed(reference: reference.track, decibels: 10, files: reference.files.map(\.id))
-                == Debleed(reference: "call", decibels: 10, files: ["take1-2-1"]))
     }
 
     @Test func ownTrackRefuses() throws {

@@ -41,34 +41,13 @@ struct HangRuleTests {
         #expect(rule.tick(now: at(1250)) == .ping)
     }
 
-    /// watchdog-hangs C2: a hang of 1.5 s gets one start with a burst and one end.
-    @Test func aHangOf1Point5SecondsGetsABurst() {
+    /// watchdog-hangs C1: a ping 999 ms late gives no step, and its answer gives none.
+    /// `aBlockPastTheLimitGivesOneStartAndOneEnd` has the start at 1000 ms.
+    @Test func aPing999MillisecondsLateGivesNoStep() {
         var rule = HangRule(limits: HangLimits())
 
-        let steps = ticks(&rule, Array(stride(from: 0, through: 1250, by: 250)))
-
-        #expect(
-            steps == [
-                .ping, nil, nil, nil, .hangStart(late: .milliseconds(1000), tickGap: .milliseconds(250), burst: true),
-                nil,
-            ])
-        #expect(
-            rule.answered(now: at(1500))
-                == .hangEnd(blocked: .milliseconds(1500), slept: .zero, tickGap: .milliseconds(250)))
-    }
-
-    /// watchdog-hangs C1: a ping 1000 ms late gives the start with a burst. A ping 999 ms late
-    /// gives no step, and its answer gives none.
-    @Test func aPing1SecondLateGivesTheStartAndTheBurst() {
-        var late = HangRule(limits: HangLimits())
-        var early = HangRule(limits: HangLimits())
-
-        #expect(
-            ticks(&late, [0, 250, 500, 750, 1000]) == [
-                .ping, nil, nil, nil, .hangStart(late: .milliseconds(1000), tickGap: .milliseconds(250), burst: true),
-            ])
-        #expect(ticks(&early, [0, 250, 500, 750, 999]) == [.ping, nil, nil, nil, nil])
-        #expect(early.answered(now: at(999)) == nil)
+        #expect(ticks(&rule, [0, 250, 500, 750, 999]) == [.ping, nil, nil, nil, nil])
+        #expect(rule.answered(now: at(999)) == nil)
     }
 
     /// C9: an answer before the late limit ends the ping with no line, and the next tick pings again.
@@ -192,32 +171,23 @@ struct HangRuleTests {
 
     /// watchdog-hangs C9: the start gives the longest gap between two ticks from the ping.
     @Test func theStartGivesTheLongestTickGap() {
-        var late = HangRule(limits: HangLimits())
-        var even = HangRule(limits: HangLimits())
+        var rule = HangRule(limits: HangLimits())
 
         #expect(
-            ticks(&late, [0, 250, 1662]) == [
+            ticks(&rule, [0, 250, 1662]) == [
                 .ping, nil, .hangStart(late: .milliseconds(1662), tickGap: .milliseconds(1412), burst: true),
             ])
-        #expect(
-            ticks(&even, [0, 250, 500, 750, 1000]).last
-                == .hangStart(late: .milliseconds(1000), tickGap: .milliseconds(250), burst: true))
     }
 
     /// watchdog-hangs C10: the end gives the longest gap between two ticks of the hang, with the
     /// answer as the last tick.
     @Test func theEndGivesTheLongestTickGapUpToTheAnswer() {
-        var stalled = HangRule(limits: HangLimits())
-        var even = HangRule(limits: HangLimits())
-        _ = ticks(&stalled, [0, 250, 500, 750, 1000])
-        _ = ticks(&even, [0, 250, 500, 750, 1000, 1250])
+        var rule = HangRule(limits: HangLimits())
+        _ = ticks(&rule, [0, 250, 500, 750, 1000])
 
         #expect(
-            stalled.answered(now: at(3950))
+            rule.answered(now: at(3950))
                 == .hangEnd(blocked: .milliseconds(3950), slept: .zero, tickGap: .milliseconds(2950)))
-        #expect(
-            even.answered(now: at(1300))
-                == .hangEnd(blocked: .milliseconds(1300), slept: .zero, tickGap: .milliseconds(250)))
     }
 
     /// watchdog-hangs C4: hangs that start at 0, 10, 20, and 30 min get a burst in the first

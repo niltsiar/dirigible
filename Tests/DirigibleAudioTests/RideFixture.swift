@@ -83,8 +83,14 @@ func heardSteps(_ samples: [Float], gain: (Frames) -> Double) throws -> [Double]
         if frame % 48 == 0 { factor = Float(pow(10, gain(Frames(frame)) / 20)) }
         scaled[frame] *= factor
     }
-    var meter = try #require(LoudnessMeter(sampleRate: 48_000, layout: .mono, keepsSteps: true))
-    meter.feed(try pcmBuffer([scaled]))
+    return try meterSteps([scaled])
+}
+
+/// The step mean squares of `channels` through a meter that keeps its steps.
+func meterSteps(_ channels: [[Float]]) throws -> [Double] {
+    let layout: ChannelLayout = channels.count == 1 ? .mono : .stereo
+    var meter = try #require(LoudnessMeter(sampleRate: 48_000, layout: layout, keepsSteps: true))
+    meter.feed(try pcmBuffer(channels))
     return try #require(meter.stepMeanSquares)
 }
 
@@ -105,8 +111,10 @@ func sourceRide(_ samples: [Float]) throws -> (dB: [Double], layer: GainEnvelope
     return (dB, GainEnvelope.decimated(dB: dB, first: .zero, stepFrames: rideStepFrames, tolerance: 0.1))
 }
 
-/// The file frame of the centre of step `step` of a group that starts at frame 0.
-func stepCentre(_ step: Int) -> Frames { Frames((2 * step + 1) * rideStepFrames / 2) }
+/// The file frame of the centre of step `step` of a group that starts at `first`, rounded down.
+func stepCentre(_ step: Int, first: Int = 0, stepFrames: Int = rideStepFrames) -> Frames {
+    Frames(first + (2 * step + 1) * stepFrames / 2)
+}
 
 /// A mono 48 kHz WAV of 32-bit float samples.
 private func writeFloat(_ samples: [Float], to url: URL) throws {

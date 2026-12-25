@@ -9,18 +9,10 @@ import Testing
 /// run 2026-12-23-release-9-hardening.
 extension DebleedLevelTests {
     /// Puts `clip`, which plays its whole take file, on a stored level of declip and rumble, from the
-    /// take file frame `first` to its end. No WAV: a render reads the source.
+    /// take file frame `first` to its end.
     static func storeRepair(on clip: ClipID, from first: Frames = .zero, in session: inout Session) throws {
-        let placed = try #require(session.clip(clip)?.clip)
         let both = try #require(Treatment([.declip(.standard), .rumble(.standard)]))
-        let id = FileID("\(clip.rawValue) stored")
-        let origin = RenderOrigin(source: placed.file, offset: 0, treatment: both, addedGain: .zero)
-        try session.addFile(
-            AudioFile(id: id, path: "\(id.rawValue).wav", layout: .mono, length: placed.length, origin: origin))
-        try session.removeClips([clip])
-        try session.place(
-            Clip(id: clip, file: id, start: placed.start + first, offset: first, length: placed.length - first),
-            on: "mic")
+        try store(both, on: clip, from: first, in: &session)
     }
 
     /// C11 a: the one clip starts after the end of the reference, so it meets no pair, and the pair of
@@ -112,7 +104,7 @@ extension DebleedLevelTests {
         try fixture.session.addFile(AudioFile(id: "import", path: "import.wav", layout: .mono, length: 48_000))
         let package = try fixture.package(["take1-1-1": Array(Self.bleed.mic[0..<Fixture.length])])
 
-        let outcome = try Self.declipRender(["take1-1-1", "b"], of: fixture.session, in: package)
+        let outcome = try Self.renderClip(Self.declip, ["take1-1-1", "b"], of: fixture.session, in: package)
 
         #expect(outcome.skipped == ["take1-1-1": .noPair] && outcome.clips.map(\.clip) == ["b"])
         #expect(outcome.session.files["import"] != nil, "the import left the pool")

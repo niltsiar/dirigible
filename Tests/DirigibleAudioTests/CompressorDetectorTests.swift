@@ -34,22 +34,18 @@ struct CompressorDetectorTests {
             #expect(abs((whole.min() ?? 0) - capGain) < 1e-4, "\(rate) Hz: the burst reaches the cap")
 
             let runner = Runner(parameters, rate: rate)
-            func coldStart(from first: Int, seek: Int) -> [Float] {
-                runner.detector.reset(phase: 0)
-                let start = min((first + grid - 1) / grid * grid, seek)
-                _ = runner.run(signal, start..<seek, keep: false)
-                return runner.run(signal, seek..<(seek + chunk))
-            }
             let lowest = memory + grid
             var (differ, nearDiffer, seeks) = (0, 0, 0)
             for index in 0..<200 {
                 var seek = lowest + index * (signal.count - chunk - lowest) / 200
                 if seek % grid == 0 { seek += 3 }
                 seeks += 1
-                let expected = Array(whole[seek..<(seek + chunk)])
-                differ += Self.mismatches(coldStart(from: seek - memory, seek: seek), expected)
+                let frames = seek..<(seek + chunk)
+                let expected = Array(whole[frames])
+                differ += Self.mismatches(runner.coldStart(signal, frames, from: seek - memory), expected)
                 if seek >= burstEnd {
-                    nearDiffer += Self.mismatches(coldStart(from: seek - 2 * parameters.box, seek: seek), expected)
+                    let near = runner.coldStart(signal, frames, from: seek - 2 * parameters.box)
+                    nearDiffer += Self.mismatches(near, expected)
                 }
             }
             #expect(differ == 0, "\(rate) Hz: \(differ) of \(seeks * chunk) gains differ after a cold start at M + G")
@@ -239,6 +235,15 @@ extension CompressorDetectorTests {
                 }
             }
             return gains
+        }
+
+        /// The gains of `range` after a reset at the first grid frame from `first`.
+        func coldStart(_ signal: Stereo, _ range: Range<Int>, from first: Int) -> [Float] {
+            detector.reset(phase: 0)
+            let grid = CompressorDetector.grid
+            let start = min((first + grid - 1) / grid * grid, range.lowerBound)
+            _ = run(signal, start..<range.lowerBound, keep: false)
+            return run(signal, range)
         }
     }
 

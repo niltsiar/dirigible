@@ -123,6 +123,12 @@ func maxError(_ a: [Float], _ b: [Float]) -> Float {
     return zip(a, b).map { abs($0 - $1) }.max() ?? 0
 }
 
+/// Checks that `out` is the stereo mix `mix` within `tolerance` per sample.
+func expectMix(_ out: [[Float]], _ mix: [[Float]], tolerance: Float = 1e-6, _ comment: Comment) {
+    #expect(out.count == 2 && mix.count == 2, comment)
+    for (a, b) in zip(out, mix) { #expect(maxError(a, b) <= tolerance, comment) }
+}
+
 /// The frames `range` of each channel.
 func slice(_ channels: [[Float]], _ range: Range<Int>) -> [[Float]] {
     channels.map { Array($0[range]) }

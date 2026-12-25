@@ -222,7 +222,7 @@ struct StudioPeaksTests {
         #expect(studio.peaks["f1"] == .ready(peaks))
 
         try studio.undo()
-        try await Task.sleep(for: .milliseconds(200))
+        await until("the pass of the undo did not end") { studio.peakLoad.pass == nil }
 
         #expect(studio.peaks["f1"] == .ready(peaks))
         #expect(blocks.calls == 3)
@@ -264,11 +264,12 @@ struct StudioPeaksTests {
         let blocks = StepCounter()
         let studio = try await fixture.studio { _ = blocks.next() }
         _ = await waitForPeaks(studio)
+        await until("the pass of the open did not end") { studio.peakLoad.pass == nil }
         try fixture.rewrite("f1")
 
         try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Host") }
-        try await Task.sleep(for: .milliseconds(300))
 
+        #expect(studio.peakLoad.pass == nil, "the edit started a pass")
         #expect(blocks.calls == 3)
     }
 
@@ -280,8 +281,8 @@ struct StudioPeaksTests {
         try studio.edit(ripple: false) { session throws(SessionError) in try session.removeFile("f2") }
         try studio.undo()
         studio.loadPeaks()
-        try await Task.sleep(for: .milliseconds(300))
 
+        #expect(studio.peakLoad.pass == nil, "a pass started")
         #expect(studio.peaks == [:])
         #expect(blocks.calls == 0)
         #expect(!FileManager.default.fileExists(atPath: fixture.cache.path))

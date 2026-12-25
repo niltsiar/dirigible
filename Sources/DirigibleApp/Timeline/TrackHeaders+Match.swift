@@ -121,7 +121,7 @@ struct MatchSection: View {
         }
     }
 
-    private var items: MatchItems { MatchItems(model: model, tracks: { [track.id] }) }
+    var items: MatchItems { MatchItems(model: model, tracks: { [track.id] }, home: track.id) }
 
     /// A move of the Amount keeps the bypass, in the preview and in the edit. An edit ends the Details
     /// edit of the EQ first (`endDetailsEdit`).
@@ -151,11 +151,14 @@ struct MatchItems: View {
     let model: SessionWindow
     /// The tracks that the items act on. This body calls it, so a range drag runs no row body.
     let tracks: @MainActor () -> [TrackID]
+    /// The track of the popover, whose menu takes a voice reference only from a clip of it. The header menu
+    /// needs none: it selects its header first (`showHeaderMenu`), so no clip of another track is selected.
+    var home: TrackID?
 
     var body: some View {
         let tracks = self.tracks()
         Button(L10n.menuTrackMatchReference.key) { model.run(.useAsVoiceReference) }
-            .disabled(!model.isOn(.useAsVoiceReference))
+            .disabled(!model.canUseAsVoiceReference(on: home))
         if let reference = model.activeVoiceReference {
             Button(L10n.menuTrackMatchTo.format(reference.name)) { Task { await model.matchVoice(tracks: tracks) } }
                 .disabled(!model.canMatchVoice(tracks: tracks))

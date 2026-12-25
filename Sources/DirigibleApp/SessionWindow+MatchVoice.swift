@@ -85,9 +85,12 @@ extension SessionWindow {
         return voiceReference
     }
 
-    var canUseAsVoiceReference: Bool {
-        importJob == nil && !dialogShowing
-            && idleStudio.flatMap { VoiceReference(timeline.selection, in: $0.session) } != nil
+    /// `home` is the track of a menu that takes only a clip of that track. Nil takes a clip of each track.
+    func canUseAsVoiceReference(on home: TrackID?) -> Bool {
+        guard importJob == nil, !dialogShowing, let session = idleStudio?.session,
+            let reference = VoiceReference(timeline.selection, in: session)
+        else { return false }
+        return home == nil || session.clip(reference.clip)?.track == home
     }
 
     /// Match Voice to the reference needs a reference, a target track of `MatchPlan.targets`, and a
@@ -146,12 +149,14 @@ extension SessionWindow {
 
     /// One edit for the tracks that have a match: a track with no match stays as it is.
     func setMatchBypassed(_ on: Bool, tracks: [TrackID]) {
+        for track in tracks { endDetailsEdit(track) }
         let held = tracks.filter { studio?.session.track($0)?.match != nil }
         guard !held.isEmpty else { return }
         edit(ripple: false) { session throws(SessionError) in try session.setMatchBypassed(on, tracks: held) }
     }
 
     func removeMatch(tracks: [TrackID]) {
+        for track in tracks { endDetailsEdit(track) }
         edit(ripple: false) { session throws(SessionError) in try session.removeMatch(tracks: tracks) }
     }
 
@@ -174,19 +179,11 @@ extension SessionWindow {
         } != nil
     }
 
-    /// Sets the default amount and keeps the bypass. With the `revision` of the edit that the first
-    /// click of a double-click made, the reset joins that edit. After another edit, it is an edit of
-    /// its own.
+    /// Sets the default amount and keeps the bypass (`resetEffect`). The first click of a double-click
+    /// changes only the amount, so the reset needs no match of before that click.
     func resetMatchAmount(_ track: TrackID, joining revision: Int?) {
-        let amount = VoiceMatch.defaultAmount
-        guard let studio = idleStudio, studio.sessionRevision == revision else {
-            edit(ripple: false) { session throws(SessionError) in try session.setMatchAmount(amount, tracks: [track]) }
-            return
-        }
-        do throws(StudioError) {
-            try studio.amend { session throws(SessionError) in try session.setMatchAmount(amount, tracks: [track]) }
-        } catch {
-            alert = .error(error)
+        resetEffect(\.id, track: track, joining: revision, before: track) { session, id throws(SessionError) in
+            try session.setMatchAmount(VoiceMatch.defaultAmount, tracks: [id])
         }
     }
 }

@@ -20,10 +20,6 @@ struct NoiseGateSection: View {
     /// The value that the sliders show: the stored value, else the start value of the power switch.
     private var shown: NoiseGate { track.noiseGate.value ?? .standard }
 
-    /// The noise gate at the time of a slider edit. An agent edit is in the session before `track`
-    /// has it.
-    private var sessionGate: TrackNoiseGate { model.studio?.session.track(track.id)?.noiseGate ?? track.noiseGate }
-
     var body: some View {
         let enabled = model.canChangeNoiseGate(track.id)
         VStack(alignment: .leading, spacing: 8) {
@@ -68,23 +64,12 @@ struct NoiseGateSection: View {
             drag: $rangeDrag)
     }
 
-    /// Each edit ends the Details edit of the EQ first (`endDetailsEdit`).
     private func edits(
         _ slide: @escaping (TrackNoiseGate, Int) -> TrackNoiseGate, reset: @escaping (Int?) -> Void
     ) -> EffectSliderEdits {
-        EffectSliderEdits(
-            preview: { value in
-                model.endDetailsEdit(track.id)
-                model.previewNoiseGate(slide(sessionGate, value), track: track.id)
-            },
-            commit: { value in
-                model.endDetailsEdit(track.id)
-                let old = sessionGate
-                before = old
-                guard model.commitNoiseGate(slide(old, value), track: track.id) else { return nil }
-                return model.studio?.sessionRevision
-            },
-            reset: reset)
+        model.sliderEdits(
+            \.noiseGate, track: track.id, before: $before, slide: slide, preview: model.previewNoiseGate(_:track:),
+            commit: model.commitNoiseGate(_:track:), reset: reset)
     }
 
     private var playing: Binding<Bool> {

@@ -48,24 +48,14 @@ extension SessionWindow {
         return setNoiseGate(gate, track: track)
     }
 
-    /// Sets the given value and keeps the other one and the power state: an off noise gate stays off. A
-    /// reset joins the edit of `revision` as `resetEQGain` does.
+    /// Sets the given value and keeps the other one and the power state: an off noise gate stays off
+    /// (`resetEffect`).
     func resetNoiseGate(
         threshold: Int? = nil, range: Int? = nil, track: TrackID, joining revision: Int?, before: TrackNoiseGate?
     ) {
-        endDetailsEdit(track)
-        guard let studio = idleStudio, let current = studio.session.track(track)?.noiseGate else { return }
-        func reset(_ old: TrackNoiseGate) -> TrackNoiseGate {
-            old == .off ? .off : old.changed(threshold: threshold, range: range) ?? old
-        }
-        guard let before, studio.sessionRevision == revision else {
-            setNoiseGate(reset(current), track: track)
-            return
-        }
-        do throws(StudioError) {
-            try studio.amend { session throws(SessionError) in try session.setNoiseGate([track: reset(before)]) }
-        } catch {
-            alert = .error(error)
+        resetEffect(\.noiseGate, track: track, joining: revision, before: before) { session, old throws(SessionError) in
+            let new: TrackNoiseGate = old == .off ? .off : old.changed(threshold: threshold, range: range) ?? old
+            try session.setNoiseGate([track: new])
         }
     }
 

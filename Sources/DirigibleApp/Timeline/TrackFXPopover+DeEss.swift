@@ -26,9 +26,6 @@ struct DeEssSection: View {
         DeEss.hertzTop(sampleRate: sampleRate).flatMap { $0 > DeEss.hertzRange.lowerBound ? $0 : nil }
     }
 
-    /// The de-ess at the time of a slider edit. An agent edit is in the session before `track` has it.
-    private var sessionDeEss: TrackDeEss { model.studio?.session.track(track.id)?.deess ?? track.deess }
-
     var body: some View {
         let enabled = model.canChangeDeEss(track.id) && top != nil
         VStack(alignment: .leading, spacing: 8) {
@@ -77,23 +74,12 @@ struct DeEssSection: View {
             drag: $frequencyDrag)
     }
 
-    /// Each edit ends the Details edit of the EQ first (`endDetailsEdit`).
     private func edits(
         _ slide: @escaping (TrackDeEss, Int) -> TrackDeEss, reset: @escaping (Int?) -> Void
     ) -> EffectSliderEdits {
-        EffectSliderEdits(
-            preview: { value in
-                model.endDetailsEdit(track.id)
-                model.previewDeEss(slide(sessionDeEss, value), track: track.id)
-            },
-            commit: { value in
-                model.endDetailsEdit(track.id)
-                let old = sessionDeEss
-                before = old
-                guard model.commitDeEss(slide(old, value), track: track.id) else { return nil }
-                return model.studio?.sessionRevision
-            },
-            reset: reset)
+        model.sliderEdits(
+            \.deess, track: track.id, before: $before, slide: slide, preview: model.previewDeEss(_:track:),
+            commit: model.commitDeEss(_:track:), reset: reset)
     }
 
     private var playing: Binding<Bool> {

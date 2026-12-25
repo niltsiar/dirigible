@@ -214,21 +214,10 @@ extension SessionWindow {
         return setEQ(eq, track: track)
     }
 
-    /// Sets the gain of `band` to 0 dB and keeps the bypass. With the `revision` of the edit that the
-    /// first click of a double-click made, the reset joins that edit and starts from `before`, the EQ of
-    /// before that click. After another edit, it is an edit of its own on the session EQ.
+    /// Sets the gain of `band` to 0 dB and keeps the bypass (`resetEffect`).
     func resetEQGain(of band: EQBand, track: TrackID, joining revision: Int?, before: TrackEQ?) {
-        endDetailsEdit(track)
-        guard let studio = idleStudio, let current = studio.session.track(track)?.eq else { return }
-        func reset(_ eq: TrackEQ) -> TrackEQ { eq.setting(.zero, of: band).bypassed(eq.isBypassed) }
-        guard let before, studio.sessionRevision == revision else {
-            setEQ(reset(current), track: track)
-            return
-        }
-        do throws(StudioError) {
-            try studio.amend { session throws(SessionError) in try session.setEQ([track: reset(before)]) }
-        } catch {
-            alert = .error(error)
+        resetEffect(\.eq, track: track, joining: revision, before: before) { session, old throws(SessionError) in
+            try session.setEQ([track: old.setting(.zero, of: band).bypassed(old.isBypassed)])
         }
     }
 

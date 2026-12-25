@@ -121,7 +121,7 @@ extension SessionWindow {
             !dialogShowing && canImport
                 && idleStudio.map { !removeRideTarget(in: $0.session).clips.isEmpty } == true
         case .transcribe: canTranscribe
-        case .useAsVoiceReference: canUseAsVoiceReference
+        case .useAsVoiceReference: canUseAsVoiceReference(on: nil)
         // Also during a take: the popover shows with its controls off.
         case .showEffects: !roleMenuTracks.isEmpty
         case .restoreOriginal:

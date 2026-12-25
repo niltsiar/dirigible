@@ -13,11 +13,6 @@ struct CompressorSection: View {
     /// The session compressor just before the last dial edit, for the reset of a double-click.
     @State private var before: TrackCompressor?
 
-    /// The compressor at the time of a dial edit. An agent edit is in the session before `track` has it.
-    private var sessionCompressor: TrackCompressor {
-        model.studio?.session.track(track.id)?.compressor ?? track.compressor
-    }
-
     private var plays: Bool { track.compressor.playedAmount != nil }
 
     var body: some View {
@@ -42,20 +37,10 @@ struct CompressorSection: View {
             text: { String($0) }, spokenText: { L10n.compressorValue(.dial(Double($0))) }, edits: edits, drag: $drag)
     }
 
-    /// Each edit ends the Details edit of the EQ first (`endDetailsEdit`).
     private var edits: EffectSliderEdits {
-        EffectSliderEdits(
-            preview: { value in
-                model.endDetailsEdit(track.id)
-                model.previewCompressor(sessionCompressor.sliding(to: value), track: track.id)
-            },
-            commit: { value in
-                model.endDetailsEdit(track.id)
-                let old = sessionCompressor
-                before = old
-                guard model.commitCompressor(old.sliding(to: value), track: track.id) else { return nil }
-                return model.studio?.sessionRevision
-            },
+        model.sliderEdits(
+            \.compressor, track: track.id, before: $before, slide: { $0.sliding(to: $1) },
+            preview: model.previewCompressor(_:track:), commit: model.commitCompressor(_:track:),
             reset: { model.resetCompressor(track.id, joining: $0, before: before) })
     }
 

@@ -208,37 +208,30 @@ join_lines() {
 joined="$(join_lines "$SINK_CUT")"
 # Make each run of tabs and spaces one space, so the patterns match `git<TAB>push` and `git  push`
 # too. Drop git global options (-C <path>, -c <key=value>) so `git -C repo reset` reads as `git reset`.
-# join_text <text> [<ERE of an option value>]
-join_text() { tr -s '\t ' '  ' <<< "$(join_lines "$1")" | sed -E "s/git( +-[Cc] +${2:-[^ ]+})+/git/g"; }
-# commands_of <text>: each command of join_text on its own line. A value with a quoted or escaped space
-# (git -C "a b" reset) gives the lines of a second reading too, with the value read as one shell word. The
-# first reading stays, because in quoted data the second one can take a separator into the value.
-shell_word="([^ '\"\\]|\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")+"
-commands_of() {
-  local text words
-  text="$(join_text "$1")" || exit 3
-  words="$(join_text "$1" "$shell_word")" || exit 3
-  split_chain "$text"
-  [[ "$words" == "$text" ]] || split_chain "$words"
-}
+join_text() { tr -s '\t ' '  ' <<< "$(join_lines "$1")" | sed -E 's/git( +-[Cc] +[^ ]+)+/git/g'; }
 # Put each command of a chain (&&, ||, ;, |) on its own line. grep matches one line at a time,
 # so a pattern cannot match a word of the next command, for example `--base main` of gh.
 split_chain() { awk '{ gsub(/&&|\|\||;|\|/, "\n"); print }' <<< "$1"; }
 UNSPLIT="$(join_text "$SINK_CUT")"
-NORMALIZED="$(commands_of "$SINK_CUT")" || exit 3
+NORMALIZED="$(split_chain "$UNSPLIT")"
 # The push rules read the text with the data body of an interpreter cut too (DATA_CUT).
-if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then PUSH_TEXT="$NORMALIZED"; else PUSH_TEXT="$(commands_of "$DATA_CUT")" || exit 3; fi
+if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then PUSH_TEXT="$NORMALIZED"; else PUSH_TEXT="$(split_chain "$(join_text "$DATA_CUT")")"; fi
+# The patterns above cannot read shell quotes, so shell-words.pl gives a second reading: WORDS, with each
+# quoted value as one word and git before its subcommand. GIT_LINES: each git command of it on its own line,
+# with no redirect. The letters of git can have quote marks between them.
+WORDS="" GIT_LINES=""
+if [[ "$SINK_CUT" == *g*i*t* ]]; then
+  WORDS="$(/usr/bin/perl "$(dirname "$0")/shell-words.pl" <<< "$SINK_CUT")" || exit 3
+  GIT_LINES="$(LC_ALL=C tr ';&|()\f' '\n\n\n\n\n\n' <<< "$WORDS" | LC_ALL=C sed -n -e '/git /!d' -e 's/ [<>].*//' -e p)" || exit 3
+fi
 
 PUSH_PATTERNS=(
   'git push( .*)? (--force|-[a-zA-Z]*f|\+)'
   "git push .*[ :/'\"]main([^[:alnum:]_./-]|\$)"
 )
-# -n in a cluster of short options (-nm, -anm) skips the hooks too. git_words: words before it, each
-# quoted value whole, so -on in a quoted message is no option.
-git_words="( ([^ '\"]|'[^']*'|\"[^\"]*\")+)*"
 DANGEROUS_PATTERNS=(
-  'git reset( .*)? --h(a(r(d)?)?)?([^[:alnum:]_-]|$)'
-  'git clean( .*)? (-[a-zA-Z]*f|--f(o(r(c(e)?)?)?)?([^[:alnum:]_-]|$))'
+  'git reset --hard'
+  'git clean -[a-z]*f'
   'git branch .*(-D|--delete --force|-d -f|-d --force|-f )'
   'git switch .*(--discard-changes|-f( |$)|--force)'
   'git checkout( [^ ]+)* (-[ac-zAC-Z]*f[A-Za-z]*|--f(o(r(c(e)?)?)?)?)([^[:alnum:]_./-]|$)'
@@ -247,8 +240,17 @@ DANGEROUS_PATTERNS=(
   '--no-verify'
   '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|$)'
   'git commit( .*)? -n( |$)'
-  "git commit$git_words -[apseiovqz]*n[apseiovqzn]*([mFCctuS][^ ]*)?( |\$)"
-  "git am$git_words -[skuciq3]*n[skuciq3n]*([CpS][^ ]*)?( |\$)"
+)
+# An option at any place, in a cluster (-nm, -df), or as a prefix that git takes. These read only GIT_LINES,
+# where a quoted message is one word.
+OPTION_PATTERNS=(
+  'git reset( .*)? --h(a(r(d)?)?)?( |$)'
+  'git clean( .*)? (-[a-df-zA-Z]*f[a-zA-Z]*|--f(o(r(c(e)?)?)?)?)( |$)'
+  'git branch( .*)? (-[dDrqvaifMmCc]*[Df][dDrqvaifMmCc]*|--forc(e)?)( |$)'
+  'git switch( .*)? (-[qdtm]*f[a-zA-Z]*|--(di(s(c(a(r(d(-[a-z]*)?)?)?)?)?)?|forc(e)?))( |$)'
+  'git worktree remove( .*)? (-f+|--f(o(r(c(e)?)?)?)?)( |$)'
+  'git commit( .*)? -[apseiovqz]*n[apseiovqzn]*([mFCctuS][^ ]*)?( |$)'
+  'git am( .*)? -[bikmcqrsu3]*n[bikmcqrsu3n]*([CpS][^ ]*)?( |$)'
 )
 
 # The only allowed change to the hooks path is the one `make setup` makes. A read with no value
@@ -321,6 +323,11 @@ chain_text() {
 }
 chained="$(chain_text "$SINK_CUT")"
 if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then chained_data="$chained"; else chained_data="$(chain_text "$DATA_CUT")"; fi
+# chains: the texts that the three chain rules read. Each part of WORDS is read alone, because a new shell runs it.
+chains=("$chained_data")
+while IFS= read -r -d $'\f' chain; do
+  [[ "$chain" == *git\ commit* || "$chain" == *log-decision.sh* ]] && chains+=("$chain")
+done <<< "$WORDS"$'\f'
 
 # Put $1 without && and the redirects (2>&1, &>, >&), which are not background jobs, in $stripped.
 # The x keeps a new line at the end, which $(...) drops.
@@ -333,12 +340,13 @@ drop_safe_joins() {
 # && may join them. After `;`, `||`, a pipe, a background `&`, or a new line, a red check still commits.
 # After a scripts/detach.sh launch of the check, no join is safe (the detach chain rule below).
 # The text read keeps the body of an interpreter heredoc only when it names a process call.
-if [[ "$chained_data" =~ make\ check(.*)git\ commit ]]; then
+for chain in "${chains[@]}"; do
+  [[ "$chain" =~ make\ check(.*)git\ commit ]] || continue
   drop_safe_joins "${BASH_REMATCH[1]}"
   if [[ "$stripped" =~ [\;\|\&]|$'\n' ]]; then
     block "runs git commit after make check without && (a red check still commits)"
   fi
-fi
+done
 
 word="('[^']*'|\"[^\"]*\"|[^[:space:]]+)"
 
@@ -925,8 +933,9 @@ sys.stdout.write("".join(out))
 # wrapper word (nice, nohup, caffeinate, xcrun) or after a quote character is not blocked.
 start="(^|[;|&(]|"$'\n'") ?(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |bash |[^[:space:]]*with-lock\.sh |[^[:space:]]*detach\.sh $word |[^[:space:]]*probe\.sh $word )*"
 log_row_re="$start(git commit|make|swift)([[:space:]].*)?$start[^[:space:]]*log-decision\.sh"
-if [[ "$chained_data" =~ $log_row_re ]]; then
-  log_masked="$(mask_quoted_data <<< "$chained_data")" || exit 2
+for chain in "${chains[@]}"; do
+  [[ "$chain" =~ $log_row_re ]] || continue
+  log_masked="$(mask_quoted_data <<< "$chain")" || exit 2
   if [[ "$log_masked" =~ $log_row_re ]]; then
     # start holds five groups. Group 7 is optional, so the start before log-decision.sh can take a
     # new line right after make. Group 8 is that separator: it stays in the test below.
@@ -937,18 +946,19 @@ if [[ "$chained_data" =~ $log_row_re ]]; then
       block "logs a decisions.tsv row after git commit, make, or swift joined by ;, a new line, a pipe, or & (the row can come before the status). Run log-decision.sh in its own command after you read the status"
     fi
   fi
-fi
+done
 
 # A scripts/detach.sh launch exits 0 at once, so no join after it waits for the job: a log-decision.sh
 # row or a git commit after the launch comes before the status of the job with each join, && and ||
 # too. The match is read again on the text of mask_quoted_data, so a row or a commit in the quoted
 # command of the job passes.
-if [[ "$chained_data" == *detach.sh* ]]; then
-  detach_launch="$start[^[:space:]]*detach\.sh[[:space:]]"
-  detach_row_re="$detach_launch.*$start[^[:space:]]*log-decision\.sh"
-  detach_commit_re="$detach_launch.*${start}git commit"
-  if [[ "$chained_data" =~ $detach_row_re || "$chained_data" =~ $detach_commit_re ]]; then
-    detach_masked="$(mask_quoted_data <<< "$chained_data")" || exit 2
+detach_launch="$start[^[:space:]]*detach\.sh[[:space:]]"
+detach_row_re="$detach_launch.*$start[^[:space:]]*log-decision\.sh"
+detach_commit_re="$detach_launch.*${start}git commit"
+for chain in "${chains[@]}"; do
+  [[ "$chain" == *detach.sh* ]] || continue
+  if [[ "$chain" =~ $detach_row_re || "$chain" =~ $detach_commit_re ]]; then
+    detach_masked="$(mask_quoted_data <<< "$chain")" || exit 2
     if [[ "$detach_masked" =~ $detach_row_re ]]; then
       block "logs a decisions.tsv row after a scripts/detach.sh launch (the launch exits 0 at once, so the row comes before the status of the job)" "Run log-decision.sh in its own command after the wait line of the launch prints the exit status."
     fi
@@ -956,7 +966,7 @@ if [[ "$chained_data" == *detach.sh* ]]; then
       block "runs git commit after a scripts/detach.sh launch (the launch exits 0 at once, so the commit comes before the status of the job)" "Run git commit in its own command after the wait line of the launch prints exit 0."
     fi
   fi
-fi
+done
 
 # A background lock job with a Bash timeout under 7200000 blocks: the Bash tool stops a background
 # call at 30 min by default and the result of a land, a push check, or a mutation pass is lost. The
@@ -1558,15 +1568,24 @@ release_words() {
     "$fn" "$@"
   )
 }
-# release_words_of <text>: set rw to the words of the text with the quote marks removed. It goes word by
-# word, because it runs for each segment: a replacement in a long text is slow, and so is a tr for each.
+# plain_word <word>: set plain to the word with no quote marks, and marks to its quote marks. A replacement
+# is fast on a short word, and a tr for each word is not. A long word (JSON) needs the tr. There, sed also drops
+# the runs of marks that leave the state (no quote, in ', in ") as it was: a pair, and three pairs of "'.
+plain_word() {
+  if ((${#1} > 300)); then
+    plain="$(no_quotes "$1")" && marks="$(LC_ALL=C tr -cd "'\"" <<< "$1" | sed -E -e :a -e "s/(\"\")+|('')+|(\"'\"'\"')+//g" -e ta)" || exit 3
+  else
+    plain="${1//[\"\']/}" marks="${1//[!\"\']/}"
+  fi
+}
+# release_words_of <text>: set rw to the words of the text with the quote marks removed.
 release_words_of() {
   local ws=() w
   rw=()
   read -ra ws <<< "$1"
   for w in ${ws[@]+"${ws[@]}"}; do
-    w="${w//[\"\']/}"
-    [[ -z "$w" ]] || rw+=("$w")
+    plain_word "$w"
+    [[ -z "$plain" ]] || rw+=("$plain")
   done
 }
 # release_env <text>: set renv to the BASE, MAKEFLAGS, and DIRIGIBLE_HOOKS_ALL words of the text, quotes removed.
@@ -1576,8 +1595,8 @@ release_env() {
   local ws=()
   read -ra ws <<< "$1"
   for w in ${ws[@]+"${ws[@]}"}; do
-    w="${w//[\"\']/}"
-    [[ "$w" =~ ^(BASE|MAKEFLAGS|DIRIGIBLE_HOOKS_ALL)= ]] && renv+=("$w")
+    plain_word "$w"
+    [[ "$plain" =~ ^(BASE|MAKEFLAGS|DIRIGIBLE_HOOKS_ALL)= ]] && renv+=("$plain")
   done
 }
 # release_cmd <text>: set rcmd to the shell words of the text up to a redirect, a ) or }, with the
@@ -1585,7 +1604,7 @@ release_env() {
 # argument (options before it, no -c) gives the words from the file on. The parts of an open quote
 # join with one space. One read -ra pass: a regex match per word is quadratic in bash 3.2.
 release_cmd() {
-  local t="${1%%[<>)\}]*}" ws=() w part="" open="" q i
+  local t="${1%%[<>)\}]*}" ws=() w part="" open="" i
   [[ "$t" =~ ^(.*[[:space:]])[0-9]+$ ]] && t="${BASH_REMATCH[1]}"
   rcmd=()
   read -ra ws <<< "$t"
@@ -1594,10 +1613,10 @@ release_cmd() {
       rcmd+=("$w")
       continue
     fi
-    [[ -n "$open" ]] && part+=" ${w//[\"\']/}" || part="${w//[\"\']/}"
-    q="${w//[!\"\']/}"
-    for ((i = 0; i < ${#q}; i++)); do
-      if [[ -z "$open" ]]; then open="${q:i:1}"; elif [[ "$open" == "${q:i:1}" ]]; then open=""; fi
+    plain_word "$w"
+    [[ -n "$open" ]] && part+=" $plain" || part="$plain"
+    for ((i = 0; i < ${#marks}; i++)); do
+      if [[ -z "$open" ]]; then open="${marks:i:1}"; elif [[ "$open" == "${marks:i:1}" ]]; then open=""; fi
     done
     [[ -n "$open" ]] && continue
     rcmd+=("$part")
@@ -1698,7 +1717,8 @@ release_segments() {
     if [[ "$seg" =~ ^[[:space:]]*export[[:space:]]+(.*)$ ]]; then
       read -ra rcmd <<< "${BASH_REMATCH[1]}"
       for w in ${rcmd[@]+"${rcmd[@]}"}; do
-        w="${w//[\"\']/}"
+        plain_word "$w"
+        w="$plain"
         [[ "$w" =~ ^(BASE|MAKEFLAGS|DIRIGIBLE_HOOKS_ALL)=. ]] && release_exports+=("$w")
         [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && rvars+=("${w%%=*}=$(release_expand "${w#*=}")")
       done
@@ -1998,7 +2018,7 @@ fi
 commit_files() {
   awk -v brief=0 -f "$(dirname "$0")/commit-files.awk"
 }
-if [[ "$NORMALIZED" == *"git commit"* ]]; then
+if [[ "$NORMALIZED$GIT_LINES" == *"git commit"* ]]; then
   masked="$(mask_quoted_data <<< "$UNSPLIT")" || exit 2
   while IFS= read -r file; do
     if [[ "$file" == $'\001' ]]; then
@@ -2016,7 +2036,7 @@ if [[ "$NORMALIZED" == *"git commit"* ]]; then
       block "reads a commit message file other than .scratchpads/commit-msg.txt, which can be the file of another work tree" \
         "Write .scratchpads/commit-msg.txt in the work tree that commits and pass that relative path (git commit -F .scratchpads/commit-msg.txt), or pass the message on stdin (git commit -F - with a heredoc)."
     fi
-  done < <(commit_files <<< "$masked")
+  done < <(commit_files <<< "$masked"; commit_files <<< "$WORDS")
 fi
 
 # tccutil_user_id <text>: 0 when a line with tccutil reset still names the app ID of the user after
@@ -2063,12 +2083,17 @@ if [[ "$NORMALIZED" == *tccutil* ]]; then
 fi
 
 for pattern in "${PUSH_PATTERNS[@]}"; do
-  if matches "$pattern" "$PUSH_TEXT"; then
+  if matches "$pattern" "$PUSH_TEXT" || matches "$pattern" "$GIT_LINES"; then
     block "matches '$pattern'"
   fi
 done
 for pattern in "${DANGEROUS_PATTERNS[@]}"; do
-  if matches "$pattern" "$NORMALIZED"; then
+  if matches "$pattern" "$NORMALIZED" || matches "$pattern" "$GIT_LINES"; then
+    block "matches '$pattern'"
+  fi
+done
+for pattern in "${OPTION_PATTERNS[@]}"; do
+  if matches "$pattern" "$GIT_LINES"; then
     block "matches '$pattern'"
   fi
 done
@@ -2104,7 +2129,8 @@ if [[ "$sign_flat" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$sign_flat" == *--no-g*
 fi
 # A '.' or './' path after any unquoted words resets each file of the tree. Misses: the pathspec :/, a
 # glob, .., a quoted word before the '.', and a '.' before ) or a lone &.
-if matches "git (checkout|restore)( [^ '\"]+)* \\./?( |\$)" "$NORMALIZED"; then
+dot_re="git (checkout|restore)( [^ '\"]+)* \\./?( |\$)"
+if matches "$dot_re" "$NORMALIZED" || matches "$dot_re" "$GIT_LINES"; then
   block "resets each file of the tree (the path '.')" "Name each file: git restore --staged <path> unstages it, and git checkout HEAD -- <path> resets it."
 fi
 # All worktrees share one stash list, and no agent can drop an entry (drop and clear block above), so
@@ -2117,7 +2143,7 @@ stash_route="To check the base, use the base argument of the script or a detache
 # above, the rule matches quoted text too, and a quoted subcommand (git stash "pop"). It also reads
 # the chain text, which keeps a quoted -C path whole (git -C "/a b" stash pop).
 stash_apply_re="$stash_git [\"']?(pop|apply|branch)([^A-Za-z0-9_-]|\$)"
-if matches "$stash_apply_re" "$NORMALIZED" || matches "$stash_apply_re" "$chained"; then
+if matches "$stash_apply_re" "$NORMALIZED" || matches "$stash_apply_re" "$chained" || matches "$stash_apply_re" "$GIT_LINES"; then
   block "applies a stash entry, and all worktrees share one stash list" "$stash_route"
 fi
 # A form makes an entry when stash ends the command or comes before a flag, a redirect, or push, save,
@@ -2159,7 +2185,7 @@ stash_key="([Rr][Ee][Bb][Aa][Ss][Ee]|[Mm][Ee][Rr][Gg][Ee]|[Pp][Uu][Ll][Ll])\.[Aa
 stash_true="([Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]|1)"
 stash_au="--au(t(o(s(t(a(s(h)?)?)?)?)?)?)?([^A-Za-z0-9_-]|\$)"
 autostash_re="(^|[^[:alnum:]_.-])git([[:space:]].*)?[[:space:]](--autost(a(s(h)?)?)?([^A-Za-z0-9_-]|\$)|(merge|pull)([[:space:]].*)?[[:space:]]$stash_au|-c[[:space:]]+$stash_key(=$stash_true)?([[:space:]]|\$)|config([[:space:]]+(set|(-f|--file)[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+$stash_key[[:space:]]+$stash_true([[:space:]]|\$))"
-if [[ "$chained" == *stash* ]] && stash_makes_entry "$chained"; then
+if [[ "$chained" == *stash* ]] && { stash_makes_entry "$chained" || matches "$stash_entry_re" "$GIT_LINES"; }; then
   block "makes a stash entry that no agent can drop, and all worktrees share one stash list" "$stash_route"
 fi
 auto_hint="--[Aa][Uu]|[Aa][Uu][Tt][Oo][Ss]"
@@ -2320,7 +2346,7 @@ while IFS= read -r line; do
   if [[ "$line" =~ $tag_push_re ]]; then
     block "pushes a tag by hand" "$tag_way"
   fi
-done <<< "$NORMALIZED"
+done <<< "$NORMALIZED"$'\n'"$(LC_ALL=C sed -nE '/git (tag|push)/p' <<< "$GIT_LINES")"
 
 # A note of the release rule reaches the model only as additionalContext: stderr at exit 0 does not.
 if [[ -n "$release_note" ]]; then

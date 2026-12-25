@@ -4,11 +4,13 @@ import DirigibleCore
 import Foundation
 import Testing
 
-/// All the frames of the audio file at `url`. An empty file gives a buffer of no frame.
-func readBuffer(_ url: URL) throws -> AVAudioPCMBuffer {
+/// All the frames of the audio file at `url`. A file with no frame is a failure.
+func readBuffer(_ url: URL, sourceLocation: SourceLocation = #_sourceLocation) throws -> AVAudioPCMBuffer {
     let file = try AVAudioFile(forReading: url)
+    try #require(file.length > 0, "\(url.lastPathComponent) has no frame", sourceLocation: sourceLocation)
     let buffer = try #require(
-        AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(max(1, file.length))))
+        AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+        sourceLocation: sourceLocation)
     try file.read(into: buffer)
     return buffer
 }

@@ -37,6 +37,7 @@ extension ExportWindowTests {
 
     @Test func cancelInTheSheetShowsTheCountBanner() async throws {
         let (model, studio, nsWindow, hold, task) = try await heldSet()
+        defer { hold.open() }
         let sheet = try #require(nsWindow.attachedSheet)
         try #require(sheetButton(cancel: true, in: sheet)).performClick(nil)
         hold.open()
@@ -51,6 +52,7 @@ extension ExportWindowTests {
 
     @Test func aTakeInAnotherWindowShowsTheCountBanner() async throws {
         let (model, studio, _, hold, task) = try await heldSet()
+        defer { hold.open() }
         let end = Task { await studio.endExport(.take, yielding: true) }
         await until("the stop reached the job") { studio.exportStop == .take }
         hold.open()
@@ -65,6 +67,7 @@ extension ExportWindowTests {
 
     @Test func aFailedPartShowsItsErrorAndTheCount() async throws {
         let (model, studio, _, hold, task) = try await heldSet()
+        defer { hold.open() }
         chmod(folder.url.path, 0o500)
         defer { chmod(folder.url.path, 0o755) }
         hold.open()

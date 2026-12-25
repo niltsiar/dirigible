@@ -40,7 +40,7 @@ Use the **deliver** skill for every feature, requirement, or bug. The principles
 - Keep recordings of real voices in `.scratchpads/`, never in git.
 - Run every probe with `scripts/probe.sh <folder> <command>`, in a new folder under `.scratchpads/` or `/private/tmp`. Read its header first: the Swift build flags, and the app rule (never quit an app by name).
 - Set `CLAUDE_CODE_SHELL` in your user settings to bash 4 or later: zsh and bash 3.2 refuse valid commands. A committed script runs on bash 3.2. macOS has no `timeout`: use the Bash tool timeout.
-- Hooks refuse `rg -r` and a typed dash, curly quote, or ellipsis: write `rg --replace='$1'` and `rg '\x{2014}'`, and copy exact UI text by script from its source file.
+- User hooks refuse `rg -r` and a typed dash, curly quote, or ellipsis: write `rg --replace='$1'` and `rg '\x{2014}'`, and copy exact UI text by script from its source file.
 
 ## Git
 

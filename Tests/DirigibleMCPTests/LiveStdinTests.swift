@@ -135,13 +135,15 @@ struct LiveStdinTests {
         #expect(left == ["tone.wav"], "a cancelled import left \(left)")
     }
 
-    /// The export of 3 s has three chunks; the cancel comes after the first one. No file stays.
-    @Test func aLiveCancelEndsTheExport() async throws {
+    /// The export or the render of 3 s has three chunks; the cancel comes after the first one. No
+    /// file stays.
+    @Test(arguments: [("export", "mix.wav"), ("render", "mix.caf")])
+    func aLiveCancelEndsTheExport(tool: String, name: String) async throws {
         let package = try package()
-        let out = package.folder.appending(path: "mix.wav")
-        _ = try await cancelled("export", ["package": package.path, "out": out.path])
+        let out = package.folder.appending(path: name)
+        _ = try await cancelled(tool, ["package": package.path, "out": out.path])
         let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
-        #expect(left == ["Show.dirigible"], "a cancelled export left a file: \(left)")
+        #expect(left == ["Show.dirigible"], "a cancelled \(tool) left a file: \(left)")
     }
 
     /// Only `t1` has a clip, so one stem. The cancel comes at its first progress line.

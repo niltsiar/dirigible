@@ -127,6 +127,20 @@ struct SessionDriftTests {
         }
     }
 
+    /// A clip on the drift-corrected file keeps its source. The unrelated file "u" is the one item,
+    /// and the prune moves only it.
+    @Test func removeUnusedFilesKeepsADriftSource() throws {
+        var session = try Self.chain("guest drift", of: "guest", placed: true, others: [("u", "u.wav")])
+        for name in ["guest.wav", "guest drift.wav", "u.wav"] { try unused.plant(name) }
+
+        let scan = try unused.scan(session)
+        let report = try scan.prune(&session, save: unused.save, trash: UnusedFilesTests.fakeTrashURL)
+
+        #expect(UnusedFilesTests.paths(scan) == ["u.wav"])
+        #expect(report.moved.map(\.item.path) == ["u.wav"] && report.failed.isEmpty)
+        #expect(session.files["guest"] != nil && session.files["guest drift"]?.drift?.source == "guest")
+    }
+
     /// A clip on a render of the drift-corrected file (clip, "guest drift NR", "guest drift",
     /// "guest") keeps the whole chain. Only "u" goes.
     @Test func removeUnusedFilesKeepsTheSourceUnderARender() throws {

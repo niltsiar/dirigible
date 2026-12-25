@@ -251,6 +251,19 @@ struct AgentManualTests {
         }
     }
 
+    /// The skill table gives each of these tools its own command (decision 0051).
+    @Test func theSkillTableNamesTheTimelineEditTools() {
+        let skill = AgentManual.skill
+        for (tool, command) in [
+            ("clip_close_gaps", "clip close-gaps"), ("clip_roll", "clip roll"), ("clip_slip", "clip slip"),
+            ("track_follow", "track follow"), ("clip_shuffle", "clip shuffle"), ("clip_duplicate", "clip duplicate"),
+            ("clip_duplicate_clips", "clip duplicate-clips"), ("clip_debleed", "clip debleed"),
+            ("track_match_voice", "track match-voice"),
+        ] {
+            #expect(skill.contains("| \(tool) | dirigible \(command) |"), "the skill table does not name \(tool)")
+        }
+    }
+
     /// The preset tools are in the tool list and the skill only (decision 0051): the skill table names
     /// each, and one skill line gives the `preset` argument of `export` and the name rule. The core
     /// and the recipes do not change.

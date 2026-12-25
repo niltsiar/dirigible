@@ -1,3 +1,4 @@
+import DirigibleCore
 import Testing
 
 @testable import DirigibleMCP
@@ -89,7 +90,8 @@ struct BatchRoleTests {
     }
 
     /// A batch refuses a step whose work is not an edit, so each track effect tool gives one for its
-    /// valid arguments (decisions 0083 to 0088, C8 and C10). The arguments do not need the file.
+    /// valid arguments (decisions 0083 to 0088, C8 and C10), and the step sets the value on each
+    /// named track. The arguments do not need the file.
     @Test(
         arguments: [
             ("track_compressor", ["tracks": ["t1", "t2"], "amount": "70", "bypass": true]),
@@ -101,8 +103,31 @@ struct BatchRoleTests {
     func aTrackEffectCallIsAStepOfABatch(tool: String, arguments: [String: any Sendable]) throws {
         let call: [String: any Sendable] = ["tool": tool, "arguments": arguments]
         let calls = try BatchWork.parse([call])
+        var session = Session(sampleRate: 48_000)
+        for id: TrackID in ["t1", "t2"] { try session.addTrack(id, name: id.rawValue, layout: .stereo) }
 
-        #expect(throws: Never.self, "\(tool)") { try BatchWork.check(calls, package: "/x.dirigible") }
+        let work = try BatchWork.check(calls, package: "/x.dirigible")
+        _ = try work.run(&session, canRipple: { _ in true })
+
+        let named: [TrackID] = tool == "track_pan" ? ["t2"] : ["t1", "t2"]
+        for id in named {
+            let track = try #require(session.track(id))
+            switch tool {
+            case "track_compressor":
+                let amount = try TrackCompressor.Amount(70)
+                #expect(track.compressor == TrackCompressor(amount: amount, isBypassed: true), "\(id)")
+            case "track_deess":
+                #expect(track.deess == TrackDeEss(DeEss(hertz: 4_000, decibels: 10), isBypassed: true), "\(id)")
+            case "track_eq":
+                let gains = [track.eq.low.gain.tenths, track.eq.mid.gain.tenths, track.eq.high.gain.tenths]
+                #expect(track.eq.highPass?.hertz == 60 && gains == [30, -15, -20], "\(id)")
+            case "track_gate":
+                let gate = NoiseGate(threshold: -55, range: 8)
+                #expect(track.noiseGate == TrackNoiseGate(gate, isBypassed: true), "\(id)")
+            default:
+                #expect(track.pan.position == 100, "\(id)")
+            }
+        }
     }
 
     @Test func eachToolHasItsBatchRole() {

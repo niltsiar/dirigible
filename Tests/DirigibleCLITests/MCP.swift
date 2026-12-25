@@ -90,7 +90,7 @@ func result(_ answer: Answer) -> [String: Any] { answer["result"] as? [String: A
 /// The tools of one `tools/list`.
 func listedTools() async throws -> [[String: Any]] {
     let answers = try await mcp([modernRequest(1, "tools/list")])
-    return result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+    return try #require(result(answer(answers, id: 1))["tools"] as? [[String: Any]])
 }
 
 /// One call of `tool` with `arguments` on `package`, in its own server, and its result.

@@ -119,6 +119,26 @@ struct MixReaderCompressorTests {
         }
     }
 
+    /// C3: a 4x read (19,202 frames, the span of the Player) of a track with the match, the EQ of the
+    /// largest L, and a compressor renders the samples of one whole render within 1e-5, on the grid
+    /// and off it. `scripts/sanitize.sh address` runs this case.
+    @Test func aFourTimesReadFitsTheStageBuffers() throws {
+        let package = try MixPackage()
+        try package.addFile("n", channels: [Self.bursts(240_000, seed: 3), Self.bursts(240_000, seed: 4)])
+        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 6_000, offset: 0, length: 220_000)
+        try package.session.setMatch(["t1": MixReaderMatchTests.match()])
+        package.session = Self.with(
+            try Self.compressor(100), eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t1"])
+        let (length, span) = (230_000, 19_202)
+        let whole = try package.render(
+            MixReader(package: package.url, session: package.session, span: length), 0..<Frames(length))
+        for first in [0, 7] {
+            let reader = MixReader(package: package.url, session: package.session, span: span)
+            let largest = try Self.chunkError(package, reader, whole, size: span, step: span, from: first, to: length)
+            #expect(largest <= 1e-5, "4x chunks from frame \(first) are \(largest) from one render")
+        }
+    }
+
     /// C4: a compressor-only track renders, within 1e-4 at each frame, the file samples times the
     /// gain of record 0084 D2 in Double from frame 0. A 1 kHz sine at -10 dBFS RMS with amount 100
     /// plays at -10 - 19.5 + 6.0 = -23.5 dBFS RMS within 0.05 dB. Near input: amount 99.

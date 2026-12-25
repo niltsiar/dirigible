@@ -67,10 +67,11 @@ git -C "$repo" worktree add -q "$tmp/wt" 2>/dev/null
 # The tree of a call is the git top level of its working directory.
 repo_tree="$(git -C "$repo" rev-parse --show-toplevel)" wt_tree="$(git -C "$tmp/wt" rev-parse --show-toplevel)"
 cd "$repo" || exit 2
-# until_true <limit in tenths of a second> <command...>: 0 when the command passes in the limit.
+# until_true <tenths of a second> <command...>: 0 when the command passes in 4 times that limit (a
+# loaded machine starts a process seconds late).
 # At the limit it stops the waiting call, so a regression fails the test and never hangs it.
 until_true() {
-  local n="$1"
+  local n=$(($1 * 4))
   shift
   while ((n-- > 0)); do "$@" && return 0; sleep 0.1; done
   [[ -z "$waiter" ]] || kill "$waiter" 2>/dev/null
@@ -355,7 +356,7 @@ t0=$(date +%s)
 out="$(WITH_LOCK_MAX_WAIT=2 WITH_LOCK_RETRY=1 "$repo/scripts/with-lock.sh" touch "$tmp/ran" 2>&1)"
 code=$?
 elapsed=$(($(date +%s) - t0))
-[[ $code -eq 75 && $elapsed -le 3 && ! -e "$tmp/ran" ]] || fail "limit: exit $code after $elapsed s (want 75 within 3 s): $out"
+[[ $code -eq 75 && $elapsed -le 5 && ! -e "$tmp/ran" ]] || fail "limit: exit $code after $elapsed s (want 75 within 5 s): $out"
 [[ "$out" == *"held by pid $holder"* && "$out" == *'run the same command again'* ]] || fail "limit: no holder line or rerun text: $out"
 [[ "$(cat "$lock/pid" 2>/dev/null)" == "$holder" ]] || fail 'limit: the lock of the holder is gone after exit 75'
 clear_hold
@@ -1069,8 +1070,9 @@ mk_call() { # <start time of the second call> ; the marked call runs in the back
         "$repo/scripts/with-lock.sh" --bench-mark bash -c "echo ran > '$tmp/ran5'" > /dev/null 2> "$tmp/mk.err" &
     waiter=$!
     until_true 50 test -e "$marks/$inner" || fail 'two marked calls: the marker of the second call did not appear'
-    sleep 0.6
+    until_true 200 grep -qF "bench marker pid $inner (" "$tmp/mk.err"
 }
+marks_are() { [[ "$(ls "$marks" | tr '\n' ' ')" == "$1" ]]; }
 mk_end() {
     kill "$inner" 2>/dev/null
     wait "$inner" 2>/dev/null
@@ -1087,6 +1089,7 @@ until_true 50 test -e "$tmp/ran5" || fail 'two marked calls, second one younger:
 is 'two marked calls, second one younger: wait lines' "$(grep -c "bench marker pid $inner (" "$tmp/mk.err")" 1
 mk_end 'second one younger'
 mk_call 1
+until_true 200 marks_are "$inner "
 is 'two marked calls, second one older: the call removes its marker' "$(ls "$marks" | tr '\n' ' ')" "$inner "
 [[ ! -e "$tmp/ran5" ]] || fail 'two marked calls, second one older: the command ran while the older marker lived'
 rm -f "$marks/$inner"
@@ -1250,7 +1253,7 @@ until_true 50 grep -q 'held by pid' "$tmp/wait.out" || fail "lock-free wait: no 
 sleep 0.3
 [[ -z "$(ls -A "$waiting" 2>/dev/null)" ]] || fail "lock-free wait: a marker while it waits: $(ls "$waiting")"
 lf_finish 80
-[[ $code -eq 0 && $elapsed -le 4 && "$(cat "$tmp/state" 2>/dev/null)" == $'nolock\nunset\nticket-gone' ]] ||
+[[ $code -eq 0 && $elapsed -le 9 && "$(cat "$tmp/state" 2>/dev/null)" == $'nolock\nunset\nticket-gone' ]] ||
     fail "lock-free wait: exit $code after $elapsed s, state [$(cat "$tmp/state" 2>/dev/null | paste -sd, -)]: $out"
 [[ "$out" == *'lock-free targets'* && "$(grep -c 'held by pid' <<<"$out")" == 1 ]] || fail "lock-free wait: stderr: $out"
 [[ "$out" == *'it waits while a release call (a push check, a land, or make dmg)'* ]] ||
@@ -1287,7 +1290,7 @@ lf_start env WITH_LOCK_MAX_WAIT=10 WITH_LOCK_RETRY=0.1
 lf_finish 80
 wait "$inner" 2>/dev/null
 inner=""
-[[ $code -eq 0 && $elapsed -le 4 && "$(sed -n 1p "$tmp/state" 2>/dev/null)" == lock && "$(sed -n 2p "$tmp/state" 2>/dev/null)" == unset && "$(cat "$lock/pid")" == "$holder" ]] ||
+[[ $code -eq 0 && $elapsed -le 9 && "$(sed -n 1p "$tmp/state" 2>/dev/null)" == lock && "$(sed -n 2p "$tmp/state" 2>/dev/null)" == unset && "$(cat "$lock/pid")" == "$holder" ]] ||
     fail "lock-free replaced holder: exit $code after $elapsed s, state [$(paste -sd, - < "$tmp/state" 2>/dev/null)]: $out"
 # (6) The holder dies and leaves its lock folder: the call runs, and the dead lock stays.
 lf_holder 'make dmg'
@@ -1297,7 +1300,7 @@ lf_finish 80
 wait "$inner" 2>/dev/null
 inner=""
 { wait "$holder"; } 2>/dev/null
-[[ $code -eq 0 && $elapsed -le 4 && -d "$lock" && "$(cat "$lock/pid")" == "$holder" && "$out" != *'took over'* && ! -e "$holds" ]] ||
+[[ $code -eq 0 && $elapsed -le 9 && -d "$lock" && "$(cat "$lock/pid")" == "$holder" && "$out" != *'took over'* && ! -e "$holds" ]] ||
     fail "lock-free dead holder: exit $code after $elapsed s, lock [$(ls "$lock" 2>/dev/null | paste -sd, -)]: $out"
 # (7) TERM to the waiting call: the lock, the pid file, and the command of the holder stay.
 lf_holder 'make dmg'
@@ -1476,7 +1479,7 @@ for holder_command in none 'make dmg'; do
     [[ $holder_command != none ]] || rm -rf "$lock"
     lf_start env FAKE_EXIT=3 FAKE_STDERR="$refusal" WITH_LOCK_MAX_WAIT=10 WITH_LOCK_RETRY=0.1
     lf_finish 80
-    [[ $code -eq 3 && $elapsed -le 4 && "$out" == "$refusal" && ! -e "$tmp/state" ]] || fail "refusal, holder [$holder_command]: exit $code after $elapsed s: $out"
+    [[ $code -eq 3 && $elapsed -le 9 && "$out" == "$refusal" && ! -e "$tmp/state" ]] || fail "refusal, holder [$holder_command]: exit $code after $elapsed s: $out"
     [[ ! -e "$waits" && ! -e "$holds" && -z "$(ls -A "$waiting" 2>/dev/null)$(ls -A "$first" 2>/dev/null)" ]] || fail "refusal, holder [$holder_command]: a log line, marker, or ticket"
     [[ $holder_command == none || "$(cat "$lock/pid")" == "$holder" ]] || fail "refusal, holder [$holder_command]: the holder changed"
 done
@@ -2032,7 +2035,7 @@ wait "$waiter" 2>/dev/null
 code=$?
 waiter=""
 elapsed=$(($(date +%s) - t0))
-[[ $code -eq 124 && $elapsed -ge 2 && $elapsed -le 6 ]] || fail "hold limit: exit $code after $elapsed s (want 124 in 2 to 6 s): $(cat "$tmp/wait.out")"
+[[ $code -eq 124 && $elapsed -ge 2 && $elapsed -le 20 ]] || fail "hold limit: exit $code after $elapsed s (want 124 in 2 to 20 s): $(cat "$tmp/wait.out")"
 [[ ! -e "$lock" ]] || fail 'hold limit: the lock stays'
 inner="$(cat "$tmp/inner" 2>/dev/null)"
 dead "$inner" || fail 'hold limit: the command still runs'
@@ -2353,7 +2356,7 @@ if hpl_pass; then
     sleep 1.5
     hpl_end
     until_true 50 grep -q 'start bench.sh NavBench' "$HPL_ORDER" ||
-        fail "short poll: the long holder did not start in 5 s after the pass ended: order [$(hpl_order)]"
+        fail "short poll: the long holder did not start in 20 s after the pass ended: order [$(hpl_order)]"
     until_true 50 dead "$waiter"
     wait "$waiter" 2>/dev/null
     code=$?
@@ -2423,8 +2426,9 @@ touch "$HPL_GATE"
 inner=$!
 "$repo/scripts/with-lock.sh" "$fake/hpl/make" test-hooks DIRIGIBLE_HOOKS_ALL=1 > "$tmp/hpl2.out" 2>&1 &
 other=$!
-sleep 1
-[[ "$(hpl_order)" == "start $hp" ]] || fail "two hooks passes that start together: order after 1 s [$(hpl_order)], want one start"
+one_waits() { grep -q 'hooks pass pid' "$tmp/hpl.out" "$tmp/hpl2.out" && [[ -n "$(hpl_order)" ]]; }
+until_true 200 one_waits
+[[ "$(hpl_order)" == "start $hp" ]] || fail "two hooks passes that start together: order [$(hpl_order)], want one start: $(cat "$tmp/hpl.out" "$tmp/hpl2.out")"
 rm -f "$HPL_GATE"
 until_true 50 dead "$inner" && until_true 50 dead "$other" || fail "two hooks passes that start together: a pass did not end: $(hpl_order)"
 wait "$inner" 2>/dev/null

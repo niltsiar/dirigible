@@ -32,6 +32,17 @@ struct SessionImportTests {
             isDownloaded: isDownloaded)
     }
 
+    /// Pastes the first `frames` of `tracks` of `source` over frame 0 of the target.
+    func paste(
+        _ source: MixPackage, _ frames: Frames = 48_000, on tracks: [TrackID] = ["t1", "t2"]
+    ) throws -> (session: Session, clips: [ClipID], tracks: [TrackID]) {
+        let excerpt = try source.session.excerpt(of: 0..<frames, on: tracks)
+        return try pasteClipboard(
+            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
+            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
+            on: .unselected, freeBytes: { .max })
+    }
+
     func clips(_ session: Session, _ track: TrackID) -> [Clip] { session.track(track).map { Array($0.clips) } ?? [] }
 
     /// The clips of new track `index` of `result`; none when it has no such track.
@@ -160,13 +171,9 @@ struct SessionImportTests {
             highPass: voice.highPass, low: voice.low, mid: voice.mid, high: voice.high, isBypassed: true)
         try source.session.setEQ(["t1": eq])
         try source.session.write(to: source.url)
-        let excerpt = try source.session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
 
         let imported = try run(source.url)
-        let pasted = try pasteClipboard(
-            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
-            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
-            on: .unselected, freeBytes: { .max })
+        let pasted = try paste(source)
 
         let importedEQs = imported.tracks.compactMap { imported.session.track($0)?.eq }
         let pastedEQs = pasted.tracks.compactMap { pasted.session.track($0)?.eq }
@@ -184,13 +191,9 @@ struct SessionImportTests {
         let compressor = TrackCompressor(amount: try TrackCompressor.Amount(80), isBypassed: true)
         try source.session.setCompressor(["t1": compressor])
         try source.session.write(to: source.url)
-        let excerpt = try source.session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
 
         let imported = try run(source.url)
-        let pasted = try pasteClipboard(
-            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
-            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
-            on: .unselected, freeBytes: { .max })
+        let pasted = try paste(source)
 
         #expect(imported.tracks.map { imported.session.track($0)?.compressor } == [compressor, .off], "C11: import")
         #expect(pasted.tracks.map { pasted.session.track($0)?.compressor } == [.off, .off], "C11: a paste")

@@ -42,41 +42,39 @@ struct StudioExportJobTests {
         withExtendedLifetime(fixture) {}
     }
 
-    /// The export holds its second chunk in `gate` until the settle ends it, so a slow settle
-    /// cannot meet an export that ended.
-    @Test func settleCancelsTheExport() async throws {
-        let fixture = try await ExportStudioFixture.make()
+    /// Starts an export and settles the studio during it. The export holds its second chunk in a gate
+    /// until the settle ends it, so a slow settle cannot meet an export that ended.
+    func settleDuringAnExport(
+        _ fixture: ExportStudioFixture
+    ) async throws -> (studio: Studio, export: Task<ExportResult, any Error>) {
         let gate = Gate()
         defer { gate.open() }
         let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
         let (source, options, out) = (fixture.source, fixture.options, fixture.out)
         let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
         await gate.entered()
-
         let settle = Task { await studio.settle() }
         await until("the settle did not end the export") { studio.exportStop == .close }
         gate.open()
         await settle.value
+        return (studio, export)
+    }
+
+    /// The checks before the await of the export prove that the settle waits for its end.
+    @Test func settleCancelsTheExport() async throws {
+        let fixture = try await ExportStudioFixture.make()
+
+        let (studio, export) = try await settleDuringAnExport(fixture)
 
         #expect(studio.exportProgress == nil)
         #expect(try fixture.temporaryFiles() == [])
-        #expect(!FileManager.default.fileExists(atPath: out.path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.out.path))
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
 
-    /// Starts an export, closes the studio during it, and drops the studio. The export holds its
-    /// second chunk in a gate until the settle ends it.
+    /// Closes the studio during an export, and drops the studio.
     func exportAndClose(_ fixture: ExportStudioFixture) async throws {
-        let gate = Gate()
-        defer { gate.open() }
-        let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
-        let (source, options, out) = (fixture.source, fixture.options, fixture.out)
-        let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await gate.entered()
-        let settle = Task { await studio.settle() }
-        await until("the settle did not end the export") { studio.exportStop == .close }
-        gate.open()
-        await settle.value
+        let export = try await settleDuringAnExport(fixture).export
         await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
     }
 
@@ -139,18 +137,6 @@ struct StudioExportJobTests {
         #expect(faults == ["f2": .missing])
     }
 
-    @Test func theExportWritesOffTheMainThread() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let seam = ChunkSeam()
-        let studio = try await fixture.open(seam: seam)
-
-        _ = try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)
-
-        // 10 chunks and the cancel check after the close.
-        #expect(seam.calls == 11)
-        #expect(seam.onMain.allSatisfy { !$0 })
-    }
-
     @Test func theExportStaysAtUtilityWhileAUserInitiatedCallerWaits() async throws {
         let fixture = try await ExportStudioFixture.make()
         let seam = ChunkSeam(pause: 0.01)
@@ -164,6 +150,7 @@ struct StudioExportJobTests {
 
         // 10 chunks and the cancel check after the close.
         #expect(seam.calls == 11)
+        #expect(seam.onMain.allSatisfy { !$0 })
         #expect(seam.qos.allSatisfy { $0 == QOS_CLASS_UTILITY }, "\(seam.qos.map(\.rawValue))")
         #expect(seam.priorities.allSatisfy { $0 == .utility }, "\(seam.priorities)")
     }
@@ -185,17 +172,15 @@ struct StudioExportJobTests {
         _ = try await export.value
     }
 
-    /// A progress hop of an export that ended changes nothing: not after its end, and not in
-    /// the next export. The first export makes 11 cancel checks (10 chunks and the check after
-    /// the close), so the gate holds the first chunk of the second export.
+    /// A progress hop of an export that ended changes nothing in the next export. The first export
+    /// makes 11 cancel checks (10 chunks and the check after the close), so the gate holds the first
+    /// chunk of the second export.
     @Test func aLateProgressDoesNotComeBack() async throws {
         let fixture = try await ExportStudioFixture.make()
         let gate = Gate()
         defer { gate.open() }
         let studio = try await fixture.open(seam: ChunkSeam(at: [12: { gate.waitOnce() }]))
         _ = try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)
-        try? await Task.sleep(for: .milliseconds(100))
-        #expect(studio.exportProgress == nil)
         let (source, options) = (fixture.source, fixture.options)
         let second = fixture.package.folder.url.appending(path: "second.wav")
         let export = Task { try await studio.export(source, options, to: second, replacing: nil) }

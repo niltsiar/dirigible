@@ -42,9 +42,7 @@ extension DebleedLevelTests {
             samples[FileID("take1-2-\(segment)")] = Array(reference[frames])
         }
         let package = try fixture.package(samples)
-        try FileManager.default.createDirectory(
-            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
-        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        try fixture.writeAnchors(in: package)
         return (fixture, package)
     }
 

@@ -158,13 +158,13 @@ struct WhisperModelFileTests {
     /// C4: the token embedding of the largest bounds is the largest tensor, and it stays under 2^31
     /// elements and bytes in F32 (Invariant T of `Sources/CWhisper/README.dirigible`).
     @Test func theLargestTensorOfTheBoundsIsUnderTheLimit() throws {
-        let width = try #require(WhisperModelFile.headsOfWidth.keys.max()).asInt
-        let vocabulary = WhisperModelFile.vocabularySizes.upperBound.asInt
-        let mels = try #require(WhisperModelFile.melCounts.max()).asInt
+        let width = try Int(#require(WhisperModelFile.headsOfWidth.keys.max()))
+        let vocabulary = Int(WhisperModelFile.vocabularySizes.upperBound)
+        let mels = try Int(#require(WhisperModelFile.melCounts.max()))
         let tokenEmbedding = width * vocabulary
         let others = [
-            4 * width * width, 3 * width * width, width * WhisperModelFile.audioContext.asInt,
-            width * WhisperModelFile.textContext.asInt,
+            4 * width * width, 3 * width * width, width * Int(WhisperModelFile.audioContext),
+            width * Int(WhisperModelFile.textContext),
             3 * width * mels,
         ]
 
@@ -334,8 +334,4 @@ extension WhisperModelFileTests {
 
         #expect(Array(try reader.take(bytes.count)) == bytes)
     }
-}
-
-extension Int32 {
-    fileprivate var asInt: Int { Int(self) }
 }

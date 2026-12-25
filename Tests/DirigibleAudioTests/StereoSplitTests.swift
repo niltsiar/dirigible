@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Testing
 
@@ -8,7 +7,7 @@ import Testing
 /// A package with the stereo file "f1" at 48 kHz, a ramp on each side (`ramp(frames:channel:)`, so
 /// a swapped or shifted side shows), and the stereo track "t1" with `clips` (ID, offset, length),
 /// each at the timeline frame of its offset.
-struct SplitFixture {
+struct SplitFixture: ClipsFixture {
     let package: MixPackage
     let frames: Int
 
@@ -33,30 +32,8 @@ struct SplitFixture {
             progress: progress, isCancelled: isCancelled)
     }
 
-    /// The names in `Clips/`, temp files too.
-    func listing() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
-    }
-
     func has(_ name: String) -> Bool {
         FileManager.default.fileExists(atPath: package.url.appending(path: "\(clipsFolderName)/\(name)").path)
-    }
-
-    /// The SHA-256 of each item in `Clips/`, temp files too, by name.
-    func hashes() throws -> [String: SHA256.Digest] {
-        let clips = package.url.appending(path: clipsFolderName)
-        var hashes: [String: SHA256.Digest] = [:]
-        for name in try listing() {
-            hashes[name] = SHA256.hash(
-                data: FileManager.default.contents(atPath: clips.appending(path: name).path) ?? Data())
-        }
-        return hashes
-    }
-
-    /// The samples of the WAV of `file` in `session`.
-    func samples(_ file: FileID, in session: Session) throws -> [Float] {
-        let path = try #require(session.files[file]?.path)
-        return try readAudio(package.url.appending(path: "\(clipsFolderName)/\(path)")).samples
     }
 }
 

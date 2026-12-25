@@ -15,13 +15,9 @@ extension SessionImportTests {
         let pan = try TrackPan(-30)
         try source.session.setPan(pan, track: "t1")
         try source.session.write(to: source.url)
-        let excerpt = try source.session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
 
         let imported = try run(source.url)
-        let pasted = try pasteClipboard(
-            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
-            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
-            on: .unselected, freeBytes: { .max })
+        let pasted = try paste(source)
 
         #expect(imported.tracks.map { imported.session.track($0)?.pan } == [pan, .center], "C9: import")
         #expect(pasted.tracks.map { pasted.session.track($0)?.pan } == [.center, .center], "C9: a paste")

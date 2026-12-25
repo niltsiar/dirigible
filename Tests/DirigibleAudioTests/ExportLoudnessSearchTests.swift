@@ -367,7 +367,7 @@ struct SearchedExportTests {
     }
 
     /// A 48 kHz session exports to 44.1 kHz: the converter can raise the true peak (0.3 dB in 0032),
-    /// so the file is read back. The line has the passes of case (e) of the time table.
+    /// so the file is read back.
     @Test func anExportAtAnotherRateKeepsTheCeiling() throws {
         let options = ExportOptions(format: .wav(.bits24), layout: .stereo, rate: .hz44100, loudness: .podcast)
 
@@ -375,9 +375,6 @@ struct SearchedExportTests {
 
         let back = try ExportTests.read(export.url)
         let peak = try #require(try truePeak(back.channels))
-        print(
-            "anExportAtAnotherRateKeepsTheCeiling: \(1 + export.trials + export.writes) renders, "
-                + "\(export.trials) trial passes, \(export.writes) writes, \(export.readBacks) read-backs")
         #expect(back.rate == 44_100)
         #expect(peak <= -1.0, "the read-back true peak: \(peak) dBTP")
         expectLUFS(try measure(back.channels, rate: 44_100).integrated, -16, tolerance: 0.2, "the read-back")

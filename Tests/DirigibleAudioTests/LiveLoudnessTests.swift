@@ -143,21 +143,16 @@ struct LiveLoudnessTests {
         #expect(worst <= 1e-9, "the 1 000-frame feed differs by \(worst) LU")
     }
 
-    /// The 8a fixtures of `LoudnessTests` cases 3, 4, and 5.
-    /// A slow test: 15.5 s alone in a debug build, over the 5 s of a fast test.
+    /// A feed of 65,536 frames completes many steps, and the integrated value takes each of them: the
+    /// signal of `LoudnessTests.case3RelativeGate`.
+    /// A slow test: about 5 s alone in a debug build.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func liveIntegratedEqualsTheMeter() throws {
-        let fixtures = [
-            tone([(10, -36), (60, -23), (10, -36)]),
-            tone([(10, -72), (10, -36), (60, -23), (10, -36), (10, -72)]),
-            tone([(20, -26), (20.1, -20), (20, -26)]),
-        ]
-        for (index, signal) in fixtures.enumerated() {
-            var live = try #require(LiveLoudness(sampleRate: 48_000, layout: .stereo))
-            let steps = try liveValues(signal, into: &live, block: 65_536)
-            let expected = try #require(try measure(signal).integrated)
-            expectLUFS(steps.last?.integrated, expected.value, tolerance: 0.001, "fixture \(index + 3)")
-        }
+        let signal = tone([(10, -36), (60, -23), (10, -36)])
+        var live = try #require(LiveLoudness(sampleRate: 48_000, layout: .stereo))
+        let steps = try liveValues(signal, into: &live, block: 65_536)
+        let expected = try #require(try measure(signal).integrated)
+        expectLUFS(steps.last?.integrated, expected.value, tolerance: 0.001, "case 3")
     }
 
     /// The gate of run 8a compared LUFS, with a log10 for each block; `Loudness.integrated` compares

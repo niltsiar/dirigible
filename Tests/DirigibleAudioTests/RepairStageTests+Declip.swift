@@ -6,21 +6,6 @@ import Testing
 /// The de-clip stage (decision 0064 D4; C2 to C4), on the U5g vowels and steady tones of
 /// `RepairFixtures.swift`.
 extension RepairStageTests {
-    /// The runs of 3 or more frames in a row at full scale of `samples`.
-    static func clipRuns(_ samples: [Float]) -> [Range<Int>] {
-        var runs: [Range<Int>] = []
-        var start: Int?
-        for index in 0...samples.count {
-            let flat = index < samples.count && abs(samples[index]) >= 1
-            if flat, start == nil { start = index }
-            if !flat, let first = start {
-                if index - first >= 3 { runs.append(first..<index) }
-                start = nil
-            }
-        }
-        return runs
-    }
-
     /// A de-clip stage at the standard 99 % for one channel of peak `peak`.
     static func declip(peak: Float, bits: Int = 24, rate: Double = 48_000) -> DeclipStage {
         DeclipStage(percent: 99, peaks: [peak], carriedBits: bits, rate: rate)
@@ -185,7 +170,7 @@ extension RepairStageTests {
     /// runs between them get their fills. Fail: a fill from zero padding.
     @Test func declipLeavesRunsAtTheSpanEdges() throws {
         let vowel = clipped(swingVowel(120), over: 2).clipped
-        let runs = Self.clipRuns(vowel).filter { $0.count >= 6 }
+        let runs = frameRanges(vowel.count) { abs(vowel[$0]) >= 1 }.filter { $0.count >= 6 }
         try #require(runs.count >= 10)
         let (first, last) = (runs[2], runs[8])
 

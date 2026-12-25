@@ -5,6 +5,11 @@ import Testing
 
 @testable import DirigibleAudio
 
+/// The reading of the Player of `studio`.
+@MainActor func reading(_ studio: Studio) async throws -> Player.Reading {
+    try #require(await studio.play.player?.reading())
+}
+
 /// The Studio transport of decision 0016 (timeline-playback criteria 11, 12, 13, 17, and 21):
 /// the playhead, seeks, the end of the material, record at the playhead, and the busy rules. The
 /// Player renders offline (`CaptureEnvironment.test`). Tolerance: ± 1e-6 per sample (no gain).
@@ -28,10 +33,6 @@ struct StudioPlaybackTests {
         let studio = try await Studio.open(package.url)
         studio.environment = .test(hal ?? TestHAL([mic]))
         return studio
-    }
-
-    func reading(_ studio: Studio) async throws -> Player.Reading {
-        try #require(await studio.play.player?.reading())
     }
 
     // MARK: Criteria 17 and 21

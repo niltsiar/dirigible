@@ -68,10 +68,7 @@ struct StudioSplitTests {
 
         #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == before)
         #expect(studio.transport == .recording(take: 1), "the take goes on")
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.25, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart))
-        await input.wait()
-        try await studio.stopRecording()
+        try await StudioExportTests().recordAndStop(studio, hal, from: takeStart)
     }
 
     /// C7: a source clip with no WAV refuses and writes nothing.
@@ -135,7 +132,7 @@ struct StudioSplitTests {
         let (stereoAfter, monoAfter) = (try await export("s2.wav", .stereo), try await export("m2.wav", .mono))
         withExtendedLifetime(fixture) {}
         #expect(maxError(stereoBefore[0], stereoAfter[0]) <= 1e-6, "the left channel is the same")
-        let rise = ExportTests.rmsDB(monoAfter[0]) - ExportTests.rmsDB(monoBefore[0])
+        let rise = rmsDecibels(monoAfter[0]) - rmsDecibels(monoBefore[0])
         #expect(abs(rise - 6.02) <= 0.01, "the mono export rises \(rise) dB")
         await studio.settle()
     }

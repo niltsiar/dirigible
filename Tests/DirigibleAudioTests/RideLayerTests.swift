@@ -4,19 +4,6 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// The frame of the centre of step `step` of a group that starts at `first`, rounded down.
-private func centre(_ step: Int, first: Int = 0, stepFrames: Int = rideStepFrames) -> Int {
-    first + (2 * step + 1) * stepFrames / 2
-}
-
-/// The step mean squares of `samples` (one channel each) through a meter that keeps its steps.
-private func meterSteps(_ channels: [[Float]]) throws -> [Double] {
-    let layout: ChannelLayout = channels.count == 1 ? .mono : .stereo
-    var meter = try #require(LoudnessMeter(sampleRate: 48_000, layout: layout, keepsSteps: true))
-    meter.feed(try pcmBuffer(channels))
-    return try #require(meter.stepMeanSquares)
-}
-
 /// Noise with a level in dB at second t: speech has 0.3 s words and 0.1 s gaps at -60 dB.
 private func noise(seconds: Int, speech: Bool, seed: UInt64 = 11, level: (Double) -> Double) -> [Float] {
     var generator = SeededGenerator(seed: seed)
@@ -167,7 +154,7 @@ struct RideLayerTests {
             }
             let source = try meterSteps([fixture.samples])
             let enveloped = try meterSteps([zip(fixture.samples, factors).map(*)])
-            let gains = source.indices.map { fixture.envelope.gain(at: Frames(centre($0))) }
+            let gains = source.indices.map { fixture.envelope.gain(at: stepCentre($0)) }
             let floor = LevelRide.modeBlockGain(gains) - 0.25
             let a = try #require(LevelRide.standard.heardGains(stepMeanSquares: source, envelopeDB: gains)).dB
             let read = try #require(LevelRide.standard.gains(enveloped, counting: gains.map { $0 >= floor })).dB
@@ -192,7 +179,7 @@ struct RideLayerTests {
         let first = 1_234_567
         let layer = GainEnvelope.decimated(dB: walk, first: Frames(first), stepFrames: stepFrames, tolerance: 0.1)
         let errors = walk.indices.map {
-            abs(layer.gain(at: Frames(centre($0, first: first, stepFrames: stepFrames))) - walk[$0])
+            abs(layer.gain(at: stepCentre($0, first: first, stepFrames: stepFrames)) - walk[$0])
         }
         #expect(errors.max()! <= 0.1 + 1e-12, "seed \(seed): an error of \(errors.max()!) dB")
         let onGrid = layer.points.allSatisfy { abs($0.gain.dB * 100 - ($0.gain.dB * 100).rounded()) <= 1e-9 }

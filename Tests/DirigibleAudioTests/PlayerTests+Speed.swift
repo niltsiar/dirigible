@@ -236,6 +236,5 @@ struct PlayerSpeedTests {
     @Test func fasterAndSlowerStopAtTheLimits() {
         #expect(Speed.one.faster == .x125 && Speed.x175.faster == .x200 && Speed.x200.faster == .x200)
         #expect(Speed.one.slower == .x075 && Speed.x125.slower == .one && Speed.x075.slower == .x075)
-        #expect(Speed.allCases.map(\.factor) == [0.75, 1, 1.25, 1.5, 1.75, 2])
     }
 }

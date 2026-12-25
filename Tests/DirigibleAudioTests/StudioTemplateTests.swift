@@ -229,37 +229,20 @@ struct StudioTemplateCreateTests {
         return package
     }
 
-    /// The files under `url`, as relative paths.
-    func files(under url: URL) -> [String] {
-        (FileManager.default.subpaths(atPath: url.path) ?? []).filter { path in
-            var folder: ObjCBool = false
-            FileManager.default.fileExists(atPath: url.appending(path: path).path, isDirectory: &folder)
-            return !folder.boolValue
-        }
-    }
-
-    /// T6: the new session has the rate of the template, not 48000 Hz.
-    @Test func aSessionFromATemplateHasTheTemplateRate() async throws {
-        let package = try template()
-        let target = package.folder.url.appending(path: "New.dirigible")
-
-        let studio = try await Studio.create(target, source: .template(package.url))
-
-        #expect(studio.session.sampleRate == 44_100)
-        #expect(try Session(contentsOf: target).sampleRate == 44_100)
-    }
-
-    /// T13: `Studio.create` applies the template rule: no transcript and no capture copy.
+    /// T13: `Studio.create` applies the template rule: no transcript and no capture copy. T6: the new
+    /// session has the rate of the template, not 48000 Hz.
     @Test func studioCreateDropsTheTranscript() async throws {
         let package = try template()
-        try #require(files(under: package.url).contains { $0.hasPrefix("Transcripts/") })
+        try #require(filePaths(under: package.url).contains { $0.hasPrefix("Transcripts/") })
         let target = package.folder.url.appending(path: "New.dirigible")
 
         let studio = try await Studio.create(target, source: .template(package.url))
 
-        #expect(!files(under: target).contains { $0.hasPrefix("Transcripts/") })
+        #expect(!filePaths(under: target).contains { $0.hasPrefix("Transcripts/") })
         #expect(!FileManager.default.fileExists(atPath: target.appending(path: "Capture/take1.caf").path))
         #expect(studio.session == (try Session(contentsOf: package.url).newEpisode().session))
+        #expect(studio.session.sampleRate == 44_100)
+        #expect(try Session(contentsOf: target).sampleRate == 44_100)
     }
 
     /// A session package that went away under the save is a failure of the source, not a read failure of a template.

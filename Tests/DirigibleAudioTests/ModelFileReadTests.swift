@@ -63,7 +63,7 @@ struct ModelFileReadTests {
         let reads = OSAllocatedUnfairLock(initialState: 0)
         let passed = PassedModelFile(sha256: Check.abc, facts: Check.facts)
 
-        let result = await Self.run(big, helper: folder.url.appending(path: "no-helper"), passed: passed) {
+        let result = await Check.run(big, helper: folder.url.appending(path: "no-helper"), passed: passed) {
             reads.withLock {
                 $0 += 1
                 return $0 >= 3
@@ -82,7 +82,7 @@ struct ModelFileReadTests {
             "echo \"$@\" > '\(arguments.path)'; if [ \"$3\" = - ]; then cat > '\(input.path)'; fi; "
                 + "echo '\(Check.passLine)'")
 
-        let result = await Self.run(model, helper: helper)
+        let result = await Check.run(model, helper: helper)
 
         #expect(result.map(\.source) == .success(.file(PassedModelFile(sha256: Check.abc, facts: Check.facts))))
         #expect(try String(contentsOf: arguments, encoding: .utf8) == "model check -\n")
@@ -96,7 +96,7 @@ struct ModelFileReadTests {
         let helper = try stub("touch '\(ran.path)'; echo '\(Check.passLine)'")
         let old = PassedModelFile(sha256: Check.abc, facts: Check.facts, check: ModelFileCheck.version - 1)
 
-        let result = await Self.run(model, helper: helper, passed: old)
+        let result = await Check.run(model, helper: helper, passed: old)
 
         #expect(result.map(\.source) == .success(.file(PassedModelFile(sha256: Check.abc, facts: Check.facts))))
         #expect(FileManager.default.fileExists(atPath: ran.path))
@@ -126,7 +126,8 @@ struct ModelFileReadTests {
         }
         parentWait.end()
         let ended = !process.isRunning
-        let written = pidFile.pid()
+        let line = try? String(contentsOf: pidFile, encoding: .utf8)
+        let written = line.flatMap { pid_t($0.trimmingCharacters(in: .newlines)) }
         defer { if let written { kill(written, SIGKILL) } }
         try #require(ended && process.terminationStatus == 0, "the helper printed no hold line")
         let pid = try #require(written, "the parent wrote no process ID")
@@ -149,40 +150,11 @@ struct ModelFileReadTests {
             let helper = try stub("cat > /dev/null; echo '\(Check.passLine)'")
             let record = PassedModelFile(sha256: Check.abc, facts: Check.facts)
 
-            let result = await Self.run(model, helper: helper, passed: kept ? record : nil)
+            let result = await Check.run(model, helper: helper, passed: kept ? record : nil)
 
             #expect(try result.get().file?.bytesRead == 3)
         }
     #endif
 
     private func stub(_ body: String) throws -> URL { try Check.stub(body, in: folder.url) }
-
-    /// `ModelFileCheck.run` on a GCD thread, as the job runs it.
-    private static func run(
-        _ url: URL, helper: URL, passed: PassedModelFile? = nil, stop: @escaping @Sendable () -> Bool = { false }
-    ) async -> Result<CheckedModel, ModelFileCheckError> {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(
-                    returning: Result { () throws(ModelFileCheckError) in
-                        try ModelFileCheck.run(url, helper: helper, passed: passed, stop: stop)
-                    })
-            }
-        }
-    }
-}
-
-extension URL {
-    /// The process ID that a shell wrote to this file, once the line is complete.
-    fileprivate func pid() -> pid_t? {
-        for _ in 0..<100 {
-            if let text = try? String(contentsOf: self, encoding: .utf8), text.hasSuffix("\n"),
-                let pid = pid_t(text.trimmingCharacters(in: .newlines))
-            {
-                return pid
-            }
-            usleep(50_000)
-        }
-        return nil
-    }
 }

@@ -232,11 +232,12 @@ final class TestHAL: @unchecked Sendable {
     func holdListenRetries() { lock.withLock { listenRetryGate = DispatchSemaphore(value: 0) } }
 
     /// Lets the held listen attaches go on, and stops holding new ones.
-    func releaseListenRetries() {
-        let gate = lock.withLock {
-            defer { listenRetryGate = nil }
-            return listenRetryGate
-        }
+    func releaseListenRetries() { release { $0.listenRetryGate.take() } }
+
+    /// Takes a gate out under the lock and signals it. More signals than waiters do no harm: the
+    /// gate is not used again.
+    private func release(_ take: (TestHAL) -> DispatchSemaphore?) {
+        let gate = lock.withLock { take(self) }
         for _ in 0..<8 { gate?.signal() }
     }
 
@@ -283,13 +284,7 @@ final class TestHAL: @unchecked Sendable {
     func holdTaps() { lock.withLock { tapGate = DispatchSemaphore(value: 0) } }
 
     /// Lets the held taps go on, and stops holding new ones.
-    func releaseTaps() {
-        let gate = lock.withLock {
-            defer { tapGate = nil }
-            return tapGate
-        }
-        for _ in 0..<8 { gate?.signal() }
-    }
+    func releaseTaps() { release { $0.tapGate.take() } }
 
     /// Each attach of `uid` waits `delay` first: a device that is slow to start.
     func delayAttach(_ uid: String, by delay: Duration) { lock.withLock { attachDelays[uid] = delay } }
@@ -299,10 +294,7 @@ final class TestHAL: @unchecked Sendable {
     func holdAttach(_ uid: String) { lock.withLock { deviceGates[uid] = DispatchSemaphore(value: 0) } }
 
     /// Lets the held attaches of `uid` go on, and stops holding new ones.
-    func releaseAttach(_ uid: String) {
-        let gate = lock.withLock { deviceGates.removeValue(forKey: uid) }
-        for _ in 0..<8 { gate?.signal() }
-    }
+    func releaseAttach(_ uid: String) { release { $0.deviceGates.removeValue(forKey: uid) } }
 
     /// The attach calls of `uid` that waited in its hold.
     func heldAttachCount(_ uid: String) -> Int { lock.withLock { heldAttaches[uid] ?? 0 } }
@@ -338,14 +330,7 @@ final class TestHAL: @unchecked Sendable {
     func holdAttaches() { lock.withLock { attachGate = DispatchSemaphore(value: 0) } }
 
     /// Lets the held attaches go on, and stops holding new ones.
-    func releaseAttaches() {
-        let gate = lock.withLock {
-            defer { attachGate = nil }
-            return attachGate
-        }
-        // More signals than waiters do no harm: the gate is not used again.
-        for _ in 0..<8 { gate?.signal() }
-    }
+    func releaseAttaches() { release { $0.attachGate.take() } }
 
     /// The next detach waits in `gate` (`Gate.waitOnce`) before it runs.
     func holdNextDetach(in gate: Gate) { lock.withLock { detachGate = gate } }

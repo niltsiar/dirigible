@@ -200,19 +200,6 @@ struct PlayerTakeTests {
     /// A take started at H0 + 0.1 s from frame 2400 runs dry, and the refill reads H0 + 1 s: the
     /// restart starts at H0 + 1.1 s, at the frame due then, 2400 + 1.0 s x 48 kHz. A second
     /// underrun at H0 + 1.5 s counts from the take start too: 74400, not 50400 + 1.5 s x 48 kHz.
-    @Test func underrunKeepsTheHostMap() async throws {
-        let clock = HostClock(h0)
-        let player = player(host: clock)
-        await player.apply(take(span: 96_000), number: 1)
-        clock.set(h0 + 1_000_000_000)
-        _ = await player.renderOffline(frames: 4 * 4800, starve: true)
-        await player.refill()
-        #expect(await player.feedAnchor == 50_400)
-        #expect(starts.withLock { $0 } == [h0 + 100_000_000, h0 + 1_100_000_000])
-        let out = await player.renderOffline(frames: 4800)
-        #expect(maxError(out[0], try package.mix(50_400..<55_200)[0]) <= 1e-6, "the frames due at the restart")
-    }
-
     @Test func secondUnderrunKeepsTheBase() async throws {
         let clock = HostClock(h0)
         let player = player(host: clock)
@@ -222,7 +209,9 @@ struct PlayerTakeTests {
             _ = await player.renderOffline(frames: 5 * 4800, starve: true)
             await player.refill()
             #expect(await player.feedAnchor == anchor)
-            _ = await player.renderOffline(frames: 4800)
+            let out = await player.renderOffline(frames: 4800)
+            let due = try package.mix(anchor..<anchor + 4800)[0]
+            #expect(maxError(out[0], due) <= 1e-6, "the frames due at the restart")
         }
         #expect(starts.withLock { $0 } == [h0 + 100_000_000, h0 + 1_100_000_000, h0 + 1_600_000_000])
     }

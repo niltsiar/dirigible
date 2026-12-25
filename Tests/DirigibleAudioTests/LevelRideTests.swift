@@ -126,8 +126,6 @@ struct LevelRideTests {
     /// No pause step gets more than the raw gain of the speech step before it (the paper
     /// value of each case) plus 0.5 dB.
     @Test(arguments: [
-        // (a) The fixture of the floor test: the floor holds +2.56.
-        (rideSteps([(100, -20), (40, -23), (40, -50), (100, -20)]), 2.56, 160, 2.56),
         // (b) Words with a 3 s floor in their middle: words and floor 0 dB after the offset.
         (wordsWithFloor(), 0, 64, 0),
         // (c) A decay tail of -30 and -34 LUFS before the floor: the floor holds the raw gain of

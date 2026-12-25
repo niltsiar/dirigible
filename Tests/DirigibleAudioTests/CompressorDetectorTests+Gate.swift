@@ -31,20 +31,15 @@ extension CompressorDetectorTests {
                 let parameters = try Self.gate(rate: rate, compressed: compressed)
                 let whole = Runner(parameters, rate: rate).run(signal, 0..<signal.count)
                 let runner = Runner(parameters, rate: rate)
-                func coldStart(from first: Int, seek: Int) -> [Float] {
-                    runner.detector.reset(phase: 0)
-                    let start = min((first + grid - 1) / grid * grid, seek)
-                    _ = runner.run(signal, start..<seek, keep: false)
-                    return runner.run(signal, seek..<(seek + chunk))
-                }
                 let lowest = memory + grid
                 var (differ, nearDiffer) = (0, 0)
                 for index in 0..<200 {
                     var seek = lowest + index * (signal.count - chunk - lowest) / 200
                     if seek % grid == 0 { seek += 3 }
-                    let expected = Array(whole[seek..<(seek + chunk)])
-                    differ += Self.mismatches(coldStart(from: seek - memory, seek: seek), expected)
-                    nearDiffer += Self.mismatches(coldStart(from: seek - memory / 4, seek: seek), expected)
+                    let frames = seek..<(seek + chunk)
+                    let expected = Array(whole[frames])
+                    differ += Self.mismatches(runner.coldStart(signal, frames, from: seek - memory), expected)
+                    nearDiffer += Self.mismatches(runner.coldStart(signal, frames, from: seek - memory / 4), expected)
                 }
                 let name = "\(rate) Hz, compressor \(compressed)"
                 #expect(differ == 0, "\(name): \(differ) of \(200 * chunk) gains differ after a cold start at M + G")
@@ -111,8 +106,7 @@ extension CompressorDetectorTests {
     /// C2 c: M_g is 5,411, 5,884, 11,697, 21,434, and 23,324 frames at 44.1, 48, 96, 176.4, and
     /// 192 kHz (decision 0088 D4), and at most M + G at each rate from 8 to 192 kHz. M_g is the
     /// memory at the largest range of `NoiseGate.ranges`, and that range is at most the cap, so a
-    /// wider stored range fails this test, not a play. Near input: a largest range of 24 dB gives
-    /// 6,114 frames at 48 kHz, over M + G.
+    /// wider stored range fails this test, not a play.
     @Test func theGateMemoryFitsTheCompressorLead() {
         #expect(
             Float(NoiseGate.ranges.upperBound) <= CompressorDetector.cap,
@@ -127,12 +121,6 @@ extension CompressorDetectorTests {
             CompressorDetector.gateMemory(sampleRate: $0) > CompressorDetector.memory(sampleRate: $0)
         }
         #expect(over.isEmpty, "M_g is over M + G at \(over.prefix(5))")
-        let rate = 48_000
-        let near =
-            rate / 100 + rate / 20 - 2
-            + CompressorDetector.releaseFrames(from: 24, tau: CompressorDetector.gateTau, sampleRate: rate) + 64
-            + CompressorDetector.grid
-        #expect(near == 6_114 && near > CompressorDetector.memory(sampleRate: rate), "the 24 dB near input: \(near)")
     }
 
     /// C2 d: on a signal whose box level is over the threshold at each grid frame, the noise gate

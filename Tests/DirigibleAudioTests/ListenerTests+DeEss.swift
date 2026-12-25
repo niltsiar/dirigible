@@ -98,20 +98,14 @@ extension ListenerTests {
         _ = await listener.counts()
         let loud = DeviceSignal(channels: [eighthNoise(16 * 512, seed: 5).map { 4 * $0 }], layout: [1])
         var played = Played()
-        for start in stride(from: 0, to: loud.frames, by: 512) {
-            sendListen(loud, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(loud, to: input)
         listener.post(.rate(96_000), from: input)
         await until("a rate change restarts the output") { output.starts.count == 2 }
         _ = await listener.counts()
         let noise = eighthNoise(32 * 512, seed: 6).map { 2 * $0 }
         let signal = DeviceSignal(channels: [noise], layout: [1])
         played = Played()
-        for start in stride(from: 0, to: noise.count, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, to: input)
         func matches(rate: Int) throws -> Bool {
             let outputs = try (0..<3).map {
                 try Self.coldDeEss(noise, from: $0 * 512, hertz: 2_000, decibels: 40, rate: rate)
@@ -140,12 +134,8 @@ extension ListenerTests {
         let input = try #require(await input(after: [.playing]))
         listener.setMix([try Self.deessed(2_000, 40)])
         _ = await listener.counts()
-        var levels: [Double] = []
-        for (rate, starts) in [(192_000.0, 2), (384_000.0, 3)] {
-            listener.post(.rate(rate), from: input)
-            await until("a rate change restarts the output") { output.starts.count == starts }
-            _ = await listener.counts()
-            levels.append(ToneFeed(rate: rate).play(input, blocks: 64).decibels)
+        let levels = await atAndOverTheRateLimit(listener, input) {
+            ToneFeed(rate: $0).play(input, blocks: 64).decibels
         }
         let wanted = toneFeedDeEss(rate: 192_000, hertz: 2_000, decibels: 40).level
         #expect(abs(levels[0] - wanted) <= 0.02, "C8 e: at 192 kHz 5 kHz plays at \(levels[0]) dB, not \(wanted)")
@@ -170,10 +160,7 @@ extension ListenerTests {
                 listener.setMix([try Self.deessed(corner, 40)])
                 _ = await listener.counts()
                 var played = Played()
-                for start in stride(from: 0, to: tone.count, by: 512) {
-                    sendListen(signal, start..<start + 512, to: input)
-                    played.pull(input.ring, frames: 512)
-                }
+                played.pump(signal, to: input)
                 let name = "\(corner) Hz at \(rate) Hz"
                 #expect(played.left.allSatisfy { $0.isFinite }, "C8 g: \(name) plays a frame that is not finite")
                 if corner == limit {
@@ -199,10 +186,7 @@ extension ListenerTests {
         listener.setMix([try Self.deessed(6_000, 10), ListenTrack(id: "t2", channels: .mono(1), gain: 1)])
         _ = await listener.counts()
         var played = Played()
-        for start in stride(from: 0, to: tone.count, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, to: input)
         #expect(played.left.allSatisfy { $0.isFinite }, "C8 h: the monitor plays a frame that is not finite")
         let reductions = listener.deessReductions()
         let cut = try #require(reductions["t1"], "C8 h: the de-essed track has a value: \(reductions)")

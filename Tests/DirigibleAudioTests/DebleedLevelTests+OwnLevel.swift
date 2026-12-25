@@ -18,20 +18,13 @@ extension DebleedLevelTests {
         return (session, made.package)
     }
 
-    static func declipRender(
-        _ clips: [ClipID], of session: Session, in package: URL
-    ) throws(ClipRenderError) -> ClipRenderOutcome {
-        try renderRequest(
-            clips, request: declip, of: session, in: package, freeBytes: { .max }, isDownloaded: { _ in true })
-    }
-
     /// C1 m: the level of the first clip names only its own recording. The near input: the first clip
     /// alone gives the input session and no file.
     @Test func aDeclipKeepsAClipWhoseLevelNamesOnlyItself() throws {
         let (session, package) = try Self.damaged(["take1-1-1"])
 
-        let outcome = try Self.declipRender(["take1-1-1", "take2-1-1"], of: session, in: package)
-        let alone = try Self.declipRender(["take1-1-1"], of: session, in: package)
+        let outcome = try Self.renderClip(Self.declip, ["take1-1-1", "take2-1-1"], of: session, in: package)
+        let alone = try Self.renderClip(Self.declip, of: session, in: package)
 
         #expect(outcome.skipped == ["take1-1-1": .noPair] && outcome.clips.map(\.clip) == ["take2-1-1"])
         #expect(outcome.session.clip("take1-1-1")?.clip == session.clip("take1-1-1")?.clip)
@@ -47,7 +40,7 @@ extension DebleedLevelTests {
         for files in [["take1-1-1", "take1-2-1"], ["take1-1-1", "take2-2-1"]] as [[FileID]] {
             let (session, package) = try Self.damaged(files, first: Self.bleed.host)
 
-            let outcome = try Self.declipRender(["take1-1-1", "take2-1-1"], of: session, in: package)
+            let outcome = try Self.renderClip(Self.declip, ["take1-1-1", "take2-1-1"], of: session, in: package)
 
             #expect(
                 outcome.skipped == ["take1-1-1": .noPair] && outcome.clips.map(\.clip) == ["take2-1-1"], "\(files)")

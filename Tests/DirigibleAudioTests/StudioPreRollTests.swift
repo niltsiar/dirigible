@@ -43,10 +43,6 @@ struct StudioPreRollTests {
         return studio
     }
 
-    func reading(_ studio: Studio) async throws -> Player.Reading {
-        try #require(await studio.play.player?.reading())
-    }
-
     /// Plays `seconds` of input on `mic` from `offset` nanoseconds after H_T, then waits for it.
     func input(from offset: Int64, seconds: Double) async {
         let input = SyntheticInput(hal, "mic")
@@ -62,11 +58,6 @@ struct StudioPreRollTests {
         var cut = package.session
         try cut.clear(0..<192_000, on: ["t1"])
         return try package.mix(range, session: cut)
-    }
-
-    func expectMix(_ out: [[Float]], _ mix: [[Float]], _ comment: Comment) {
-        #expect(out.map(\.count) == mix.map(\.count), comment)
-        for (a, b) in zip(out, mix) { #expect(maxError(a, b) <= 1e-6, comment) }
     }
 
     func takeClip(_ studio: Studio) -> Clip? { studio.session.track("t1")?.clips.first { $0.id == "take1-1-1" } }
@@ -141,7 +132,8 @@ struct StudioPreRollTests {
 
     // MARK: P5 and P6
 
-    /// Input from H_T - 0.9 s to H_T - 0.4 s, then Stop: no take clip, and the playhead is T.
+    /// Input from H_T - 0.9 s to H_T - 0.4 s, then Stop: no take clip, the playhead is T, and the
+    /// segment is in the pool, not unplaced.
     @Test func stopBeforeTGivesNoClip() async throws {
         let studio = try await studio()
         try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
@@ -151,14 +143,6 @@ struct StudioPreRollTests {
         #expect(studio.session.track("t1")?.clips.map(\.id) == ["c1"])
         #expect(studio.playhead == 96_000)
         #expect(try await !reading(studio).running)
-    }
-
-    @Test func stopBeforeTLeavesNoUnplacedSegment() async throws {
-        let studio = try await studio()
-        try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
-        await input(from: -900_000_000, seconds: 0.5)
-        try await studio.stopRecording()
-
         #expect(studio.session.files["take1-1-1"]?.capture == "take1-1-1")
         #expect(studio.unplacedSegments.isEmpty && studio.canRipple)
         #expect(studio.session.recording == nil)
@@ -324,13 +308,10 @@ struct StudioPreRollTests {
         return anchor - Self.hostNow
     }
 
-    /// T = 0.2 s and 3 s of pre-roll: S = 0, so `play(at:)` waits 0.3 s.
-    @Test func shortPreRollKeepsTheLead() async throws {
-        #expect(try await leadOfTake(at: 9_600) == 518_583_333)
-    }
-
-    @Test func preRollAtZeroKeepsTheLead() async throws {
-        #expect(try await leadOfTake(at: 0) == 518_583_333)
+    /// T = 0.2 s and 3 s of pre-roll: S = 0, so `play(at:)` waits 0.3 s. T = 0: S = T.
+    @Test(arguments: [9_600, 0] as [Frames])
+    func shortPreRollKeepsTheLead(playhead: Frames) async throws {
+        #expect(try await leadOfTake(at: playhead) == 518_583_333)
     }
 
     // MARK: P21

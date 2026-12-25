@@ -30,11 +30,6 @@ struct StudioPlayRangeTests {
         return studio
     }
 
-    func expectMix(_ out: [[Float]], _ mix: [[Float]], _ comment: Comment) {
-        #expect(out.count == 2 && mix.count == 2, comment)
-        for (a, b) in zip(out, mix) { #expect(maxError(a, b) <= 1e-6, comment) }
-    }
-
     func expectSilence(_ out: [[Float]], _ comment: Comment) {
         #expect(out.allSatisfy { $0.allSatisfy { $0 == 0 } }, comment)
     }

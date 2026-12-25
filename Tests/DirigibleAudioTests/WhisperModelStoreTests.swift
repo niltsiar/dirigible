@@ -98,6 +98,7 @@ struct WhisperModelStoreTests {
         #expect(try fileNames(folder.url) == [])
     }
 
+    /// The file also stays out of the backup.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aGoodFileLandsAtItsCatalogName() async throws {
         let fixture = try WhisperFixture.model(.tinyQ51)
@@ -109,18 +110,7 @@ struct WhisperModelStoreTests {
 
         #expect(try fileNames(folder) == ["ggml-tiny-q5_1.bin"])
         #expect(WhisperModel.tinyQ51.checked(in: folder) != nil)
-    }
-
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func theModelFileIsExcludedFromBackup() async throws {
-        let fixture = try WhisperFixture.model(.tinyQ51)
-        let folder = try TemporaryFolder()
-        let store = WhisperModelStore(
-            folder: folder.url, load: FileLoader([WhisperModel.tinyQ51.url: fixture.url]).load)
-
-        try await store.download(.tinyQ51, stop: { false })
-
-        let model = folder.url.appending(path: "ggml-tiny-q5_1.bin")
+        let model = folder.appending(path: "ggml-tiny-q5_1.bin")
         #expect(try model.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 

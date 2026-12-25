@@ -23,11 +23,7 @@ extension MixReaderCompressorTests {
             ("A", "t1", 20_000, 40_000, [(0, -40)]), ("B", "t2", 10_000, 40_000, [(0, 0), (20_000, -40)]),
         ]
         var envelopes: [ClipID: GainEnvelope] = [:]
-        for (clip, _, _, _, points) in cases {
-            let gains = try points.map { GainEnvelope.Point(frame: Frames($0.0), gain: try #require(Gain(dB: $0.1))) }
-            let envelope = try #require(GainEnvelope(gains))
-            envelopes[clip] = envelope
-        }
+        for (clip, _, _, _, points) in cases { envelopes[clip] = try MixTests.envelope(points) }
         try package.session.setEnvelopes(envelopes)
         let range = 0..<70_000
         for (_, track, start, length, points) in cases {

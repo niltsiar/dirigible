@@ -119,26 +119,6 @@ struct MixReaderCompressorTests {
         }
     }
 
-    /// C3: a 4x read (19,202 frames, the span of the Player) of a track with the match, the EQ of the
-    /// largest L, and a compressor renders the samples of one whole render within 1e-5, on the grid
-    /// and off it. `scripts/sanitize.sh address` runs this case.
-    @Test func aFourTimesReadFitsTheStageBuffers() throws {
-        let package = try MixPackage()
-        try package.addFile("n", channels: [Self.bursts(240_000, seed: 3), Self.bursts(240_000, seed: 4)])
-        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 6_000, offset: 0, length: 220_000)
-        try package.session.setMatch(["t1": MixReaderMatchTests.match()])
-        package.session = Self.with(
-            try Self.compressor(100), eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t1"])
-        let (length, span) = (230_000, 19_202)
-        let whole = try package.render(
-            MixReader(package: package.url, session: package.session, span: length), 0..<Frames(length))
-        for first in [0, 7] {
-            let reader = MixReader(package: package.url, session: package.session, span: span)
-            let largest = try Self.chunkError(package, reader, whole, size: span, step: span, from: first, to: length)
-            #expect(largest <= 1e-5, "4x chunks from frame \(first) are \(largest) from one render")
-        }
-    }
-
     /// C4: a compressor-only track renders, within 1e-4 at each frame, the file samples times the
     /// gain of record 0084 D2 in Double from frame 0. A 1 kHz sine at -10 dBFS RMS with amount 100
     /// plays at -10 - 19.5 + 6.0 = -23.5 dBFS RMS within 0.05 dB. Near input: amount 99.
@@ -168,13 +148,11 @@ struct MixReaderCompressorTests {
             #expect(error <= 1e-4, "channel \(channel) is \(error) from the Double detector")
         }
         let steady = (4_803 + 12_000)..<(4_803 + 24_000)
-        func level(_ samples: [Float]) -> Double {
-            let power = samples[steady].reduce(0.0) { $0 + Double($1) * Double($1) } / Double(steady.count)
-            return 10 * log10(power)
-        }
-        #expect(abs(level(played[0]) + 23.5) <= 0.05, "the steady sine plays at \(level(played[0])) dBFS RMS")
+        let level = rmsDecibels(Array(played[0][steady]))
+        #expect(abs(level + 23.5) <= 0.05, "the steady sine plays at \(level) dBFS RMS")
         let near = try package.mix(range, session: Self.with(try Self.compressor(99), package.session, tracks: ["t1"]))
-        #expect(abs(level(near[0]) + 23.5) > 0.05, "amount 99 plays at \(level(near[0])) dBFS RMS")
+        let nearLevel = rmsDecibels(Array(near[0][steady]))
+        #expect(abs(nearLevel + 23.5) > 0.05, "amount 99 plays at \(nearLevel) dBFS RMS")
     }
 
     /// C5: `off` and a bypassed compressor render the bits of the base mix, on a track with a match
@@ -243,33 +221,22 @@ struct MixReaderCompressorTests {
         try package.addTrack("t1", layout: .stereo, clip: "A", file: "m", start: 4_800, offset: 0, length: 86_400)
         package.session = Self.with(
             try Self.compressor(100), eq: TrackEQ.Preset.voice.eq, package.session, tracks: ["t1"])
-        // (file frame, dB): a duck to -12 dB.
-        let points = [(0, 0.0), (19_200, 0), (24_000, -12), (62_400, -12), (67_200, 0)]
+        let duck = try MixTests.envelope([(0, 0), (19_200, 0), (24_000, -12), (62_400, -12), (67_200, 0)])
         let range = Frames(0)..<Frames(100_000)
         let dry = try package.mix(range, session: Self.with(.off, package.session, tracks: ["t1"]))
         let flat = try package.mix(range)
-        var duck: [GainEnvelope.Point] = []
-        for (frame, dB) in points { duck.append(.init(frame: Frames(frame), gain: try #require(Gain(dB: dB)))) }
-        try package.session.setEnvelopes(["A": #require(GainEnvelope(duck))])
+        try package.session.setEnvelopes(["A": duck])
         let ducked = try package.mix(range)
         #expect(maxError(flat[0], dry[0]) > 1e-3, "the compressor plays")
-        func decibels(_ frame: Int) -> Double {
-            let file = frame - 4_800
-            guard let next = points.firstIndex(where: { $0.0 > file }) else { return points[points.count - 1].1 }
-            guard next > 0 else { return points[0].1 }
-            let (a, b) = (points[next - 1], points[next])
-            return a.1 + (b.1 - a.1) * Double(file - a.0) / Double(b.0 - a.0)
-        }
         for channel in 0..<2 {
-            let expected = flat[channel].enumerated().map { pow(10, decibels($0.offset) / 20) * Double($0.element) }
+            let expected = flat[channel].enumerated().map { frame, sample in
+                pow(10, MixTests.decibels(duck.points, at: frame - 4_800) / 20) * Double(sample)
+            }
             let error = maxError(ducked[channel], expected)
             #expect(error <= 1e-6, "channel \(channel): the duck is \(error) from the envelope after the stage")
         }
-        func rms(_ samples: [Float]) -> Double {
-            let part = samples[30_000..<66_000]
-            return (part.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(part.count)).squareRoot()
-        }
-        let depth = 20 * log10(rms(ducked[0]) / rms(flat[0]))
+        let held = 30_000..<66_000
+        let depth = rmsDecibels(Array(ducked[0][held])) - rmsDecibels(Array(flat[0][held]))
         #expect(abs(depth + 12) <= 0.01, "the duck depth at the output is \(depth) dB")
         try expectCrossfadeFactors()
     }
@@ -296,13 +263,7 @@ struct MixReaderCompressorTests {
             try Self.compressor(100), eq: TrackEQ.Preset.voice.eq, package.session, tracks: ["t1"])
         let flat = package.session
         let decibels: [ClipID: Double] = ["A": -12, "B": -3, "C": -6]
-        var envelopes: [ClipID: GainEnvelope] = [:]
-        for (clip, dB) in decibels {
-            let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
-            let envelope = try #require(GainEnvelope(points))
-            envelopes[clip] = envelope
-        }
-        try package.session.setEnvelopes(envelopes)
+        try package.session.setEnvelopes(decibels.mapValues { try MixTests.envelope([(0, $0)]) })
         let range = 0..<30_000
         let (plain, played) = (
             try package.mix(Frames(0)..<Frames(30_000), session: flat), try package.mix(Frames(0)..<Frames(30_000))

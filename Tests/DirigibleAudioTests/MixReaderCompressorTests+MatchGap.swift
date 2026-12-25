@@ -46,11 +46,10 @@ extension MixReaderCompressorTests {
             ("B", Frames(60_000 + gap.frames), Fades(fadeIn: gap.fadeIn, fadeOut: 0), decibels.1),
         ]
         for (id, start, fades, dB) in clips {
-            let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
             try session.place(
                 Clip(
                     id: id, file: id == silent ? "z" : "n", start: start, offset: 0, length: 50_000,
-                    gain: #require(Gain(dB: -30)), fades: #require(fades), envelope: #require(GainEnvelope(points))),
+                    gain: #require(Gain(dB: -30)), fades: #require(fades), envelope: MixTests.envelope([(0, dB)])),
                 on: "t1")
         }
         try session.setMatch(["t1": MixReaderMatchTests.match()])
@@ -72,12 +71,11 @@ extension MixReaderCompressorTests {
         var session = package.session
         try session.addTrack("t1", name: "t1", layout: .stereo)
         for clip in clips {
-            let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: clip.decibels)))]
             let fades = try #require(Fades(fadeIn: clip.fadeIn, fadeOut: clip.fadeOut))
             try session.place(
                 Clip(
                     id: clip.id, file: "n", start: Frames(clip.start), offset: 0, length: Frames(clip.length),
-                    gain: #require(Gain(dB: -30)), fades: fades, envelope: #require(GainEnvelope(points))),
+                    gain: #require(Gain(dB: -30)), fades: fades, envelope: MixTests.envelope([(0, clip.decibels)])),
                 on: "t1")
         }
         try session.setMatch(["t1": MixReaderMatchTests.match()])

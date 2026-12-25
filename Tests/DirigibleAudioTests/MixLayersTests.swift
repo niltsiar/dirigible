@@ -52,28 +52,13 @@ struct MixLayersTests {
             ])
             let expected = try MixTests.envelopedMix(package.session, range)
 
-            let reader = package.reader()
-            var parts: [[Float]] = [[], []]
-            var start = range.lowerBound
-            while start < range.upperBound {
-                let end = min(range.upperBound, start + .random(in: 1...6_000, using: &random))
-                let part = try package.render(reader, Frames(start)..<Frames(end))
-                for channel in 0..<2 { parts[channel] += part[channel] }
-                start = end
-            }
+            let (parts, played) = try await MixTests.partsAndPlay(package, range, using: &random)
             for channel in 0..<2 {
                 let error = Self.relativeError(parts[channel], expected[channel])
                 #expect(error.error <= 1e-5, "seed \(seed), channel \(channel): \(error.error) at frame \(error.frame)")
-            }
-
-            let url = package.url
-            let player = Player(package: { url }, output: .offline, session: package.session)
-            await player.apply(.play(from: 1_000, shuttle: Shuttle(direction: .forward, rate: .one)), number: 1)
-            let played = await player.renderOffline(frames: 19_200)
-            for channel in 0..<2 {
-                let error = Self.relativeError(played[channel], Array(expected[channel][1_000..<20_200]))
+                let heard = Self.relativeError(played[channel], Array(expected[channel][1_000..<20_200]))
                 #expect(
-                    error.error <= 1e-5, "seed \(seed), channel \(channel) played: \(error.error) at \(error.frame)")
+                    heard.error <= 1e-5, "seed \(seed), channel \(channel) played: \(heard.error) at \(heard.frame)")
             }
         }
     }

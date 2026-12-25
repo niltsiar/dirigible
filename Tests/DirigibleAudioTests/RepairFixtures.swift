@@ -22,19 +22,24 @@ func render<Stage: RenderStage>(_ stage: inout Stage, _ input: [[Float]], blocks
 /// The largest magnitude of `samples`.
 func largest(_ samples: [Float]) -> Float { samples.map(abs).max() ?? 0 }
 
-/// The ranges of the frames where `output` differs from `input`.
-func changedRanges(_ input: [Float], _ output: [Float]) -> [Range<Int>] {
+/// The ranges of the frames under `count` where `holds` is true.
+func frameRanges(_ count: Int, where holds: (Int) -> Bool) -> [Range<Int>] {
     var ranges: [Range<Int>] = []
     var start: Int?
-    for index in 0...input.count {
-        let changed = index < input.count && input[index] != output[index]
-        if changed, start == nil { start = index }
-        if !changed, let first = start {
+    for index in 0...count {
+        let inside = index < count && holds(index)
+        if inside, start == nil { start = index }
+        if !inside, let first = start {
             ranges.append(first..<index)
             start = nil
         }
     }
     return ranges
+}
+
+/// The ranges of the frames where `output` differs from `input`.
+func changedRanges(_ input: [Float], _ output: [Float]) -> [Range<Int>] {
+    frameRanges(input.count) { input[$0] != output[$0] }
 }
 
 /// The vowel of the de-clip tests at 48 kHz: 12 harmonics of `f0` at 1/h^2 with phase h, with a
@@ -93,12 +98,14 @@ func steadyTone(_ hertz: Double, rate: Double, offset: Double) -> [Double] {
     return (0..<Int(rate)).map { sin(2 * .pi * hertz * Double($0) / rate + phase) }
 }
 
-/// The RBJ high-pass at `hertz`, Q 0.70711, in Double: the reference of the stage filters.
-func highPassed(_ samples: [Double], hertz: Double, rate: Double = 48_000) -> [Double] {
+/// The RBJ high-pass, or with `low` the low-pass, at `hertz`, Q 0.70711, in Double: the reference of
+/// the stage filters.
+func rbjPassed(_ samples: [Double], low: Bool = false, hertz: Double, rate: Double = 48_000) -> [Double] {
     let omega = 2 * .pi * hertz / rate
     let (alpha, cosine) = (sin(omega) / (2 * 0.70711), cos(omega))
     let a0 = 1 + alpha
-    let (b0, b1, a1, a2) = ((1 + cosine) / 2 / a0, -(1 + cosine) / a0, -2 * cosine / a0, (1 - alpha) / a0)
+    let b1 = (low ? 1 - cosine : -(1 + cosine)) / a0
+    let (b0, a1, a2) = (abs(b1) / 2, -2 * cosine / a0, (1 - alpha) / a0)
     var (x1, x2, y1, y2) = (0.0, 0.0, 0.0, 0.0)
     return samples.map { x in
         let y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2
@@ -123,7 +130,7 @@ func sibilantVowel(frames: Int, start: Int) -> [Double] {
 func sibilantBurst() -> [Double] {
     var generator = SeededGenerator(seed: 7)
     let noise = (0..<7_200).map { _ in -0.2 + 0.4 * Double(generator.next() >> 11) * 0x1p-53 }
-    return highPassed(highPassed(noise, hertz: 5_000), hertz: 5_000)
+    return rbjPassed(rbjPassed(noise, hertz: 5_000), hertz: 5_000)
 }
 
 /// A vowel of 500 ms, the "s" of 150 ms (frames 24,000 to 31,200), and the vowel again (C5).
@@ -132,42 +139,31 @@ func sibilantSpeech() -> [Float] {
         .map { Float($0) }
 }
 
-/// The RBJ low-pass at `hertz`, Q 0.70711, in Double: the low half of the de-ess split.
-func lowPassed(_ samples: [Double], hertz: Double, rate: Double = 48_000) -> [Double] {
-    let omega = 2 * .pi * hertz / rate
-    let (alpha, cosine) = (sin(omega) / (2 * 0.70711), cos(omega))
-    let a0 = 1 + alpha
-    let (b0, b1, a1, a2) = ((1 - cosine) / 2 / a0, (1 - cosine) / a0, -2 * cosine / a0, (1 - alpha) / a0)
-    var (x1, x2, y1, y2) = (0.0, 0.0, 0.0, 0.0)
-    return samples.map { x in
-        let y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2
-        (x2, x1, y2, y1) = (x1, x, y1, y)
-        return y
-    }
-}
-
 /// The de-ess output with no cut at `hertz`: the sum of the two Linkwitz-Riley bands (each band two
 /// RBJ filters), an allpass of `samples`.
 func splitSum(_ samples: [Float], hertz: Double = 6_000) -> [Float] {
     let input = samples.map(Double.init)
-    let low = lowPassed(lowPassed(input, hertz: hertz), hertz: hertz)
-    let high = highPassed(highPassed(input, hertz: hertz), hertz: hertz)
+    let low = rbjPassed(rbjPassed(input, low: true, hertz: hertz), low: true, hertz: hertz)
+    let high = rbjPassed(rbjPassed(input, hertz: hertz), hertz: hertz)
     return zip(low, high).map { Float($0 + $1) }
+}
+
+/// The amplitude of the sine of `step` radians a frame in the frames `frames` of `samples`, a whole
+/// number of its periods: one DFT bin.
+func binAmplitude<Sample: BinaryFloatingPoint>(_ samples: [Sample], _ frames: Range<Int>, step: Double) -> Double {
+    var (real, imaginary) = (0.0, 0.0)
+    for frame in frames {
+        real += Double(samples[frame]) * cos(step * Double(frame))
+        imaginary += Double(samples[frame]) * sin(step * Double(frame))
+    }
+    return 2 * (real * real + imaginary * imaginary).squareRoot() / Double(frames.count)
 }
 
 /// The level in dB of `output` over `input` at `hertz`, from one DFT bin over `frames` (a whole
 /// number of cycles at 48 kHz for a whole `hertz` and 48,000 frames).
 func binGain(_ input: [Float], _ output: [Float], hertz: Double, frames: Range<Int>) -> Double {
-    func magnitude(_ samples: [Float]) -> Double {
-        var (real, imaginary) = (0.0, 0.0)
-        for frame in frames {
-            let angle = 2 * .pi * hertz * Double(frame) / 48_000
-            real += Double(samples[frame]) * cos(angle)
-            imaginary += Double(samples[frame]) * sin(angle)
-        }
-        return (real * real + imaginary * imaginary).squareRoot()
-    }
-    return 20 * log10(magnitude(output) / magnitude(input))
+    let step = 2 * .pi * hertz / 48_000
+    return 20 * log10(binAmplitude(output, frames, step: step) / binAmplitude(input, frames, step: step))
 }
 
 /// The RMS of `output` over `input` in the frames `frames`, in dB.

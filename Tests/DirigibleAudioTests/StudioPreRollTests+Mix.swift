@@ -15,10 +15,8 @@ extension StudioPreRollTests {
 
         try studio.changeMix(.muted(true, tracks: ["t2"]))
 
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
-        while await studio.play.player?.session.track("t2")?.isMuted != true, clock.now < end {
-            try await Task.sleep(for: .milliseconds(10))
+        await untilHolds("C11: the Player has no mute") {
+            await studio.play.player?.session.track("t2")?.isMuted == true
         }
         let played = try #require(await studio.play.player?.session)
         #expect(played.track("t2")?.isMuted == true, "C11: the Player has the mute")

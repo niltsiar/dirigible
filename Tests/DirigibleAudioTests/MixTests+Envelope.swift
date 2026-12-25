@@ -70,6 +70,26 @@ extension MixTests {
         }
     }
 
+    /// The mix of `range` from one reader in parts of seeded sizes, and the frames 1,000 ..< 20,200
+    /// from the offline Player.
+    static func partsAndPlay(
+        _ package: MixPackage, _ range: Range<Int>, using random: inout SeededGenerator
+    ) async throws -> (parts: [[Float]], played: [[Float]]) {
+        let reader = package.reader()
+        var parts: [[Float]] = [[], []]
+        var start = range.lowerBound
+        while start < range.upperBound {
+            let end = min(range.upperBound, start + .random(in: 1...6_000, using: &random))
+            let part = try package.render(reader, Frames(start)..<Frames(end))
+            for channel in 0..<2 { parts[channel] += part[channel] }
+            start = end
+        }
+        let url = package.url
+        let player = Player(package: { url }, output: .offline, session: package.session)
+        await player.apply(.play(from: 1_000, shuttle: Shuttle(direction: .forward, rate: .one)), number: 1)
+        return (parts, await player.renderOffline(frames: 19_200))
+    }
+
     /// The largest error in dB of `out` against `expected`, and its frame. A frame where the
     /// expected gain is 0 must be 0.
     static func decibelError(_ out: [Float], _ expected: [Double]) -> (dB: Double, frame: Int) {
@@ -89,14 +109,11 @@ extension MixTests {
         let range = 0..<22_000
         for seed in [1, 2, 3] as [UInt64] {
             var random = SeededGenerator(seed: seed)
-            func randomEnvelope(_ counts: ClosedRange<Int>) throws -> GainEnvelope {
-                let frames = Set(
-                    (0..<Int.random(in: counts, using: &random)).map { _ in Int.random(in: 0...30_000, using: &random) }
-                )
-                return try Self.envelope(frames.sorted().map { ($0, Double.random(in: -30...12, using: &random)) })
-            }
             let package = try Self.envelopedPackage(
-                envelopes: (randomEnvelope(1...8), randomEnvelope(0...8)),
+                envelopes: (
+                    MixLayersTests.randomLayer(1...8, dB: -30...12, using: &random),
+                    MixLayersTests.randomLayer(0...8, dB: -30...12, using: &random)
+                ),
                 gains: (
                     #require(Gain(dB: .random(in: -12...6, using: &random))),
                     #require(Gain(dB: .random(in: -12...6, using: &random)))
@@ -106,28 +123,13 @@ extension MixTests {
                 track: #require(Gain(dB: .random(in: -6...6, using: &random))))
             let expected = try Self.envelopedMix(package.session, range)
 
-            let reader = package.reader()
-            var parts: [[Float]] = [[], []]
-            var start = range.lowerBound
-            while start < range.upperBound {
-                let end = min(range.upperBound, start + .random(in: 1...6_000, using: &random))
-                let part = try package.render(reader, Frames(start)..<Frames(end))
-                for channel in 0..<2 { parts[channel] += part[channel] }
-                start = end
-            }
+            let (parts, played) = try await Self.partsAndPlay(package, range, using: &random)
             for channel in 0..<2 {
                 let error = Self.decibelError(parts[channel], expected[channel])
                 #expect(error.dB <= 1e-4, "seed \(seed), channel \(channel): \(error.dB) dB at frame \(error.frame)")
-            }
-
-            let url = package.url
-            let player = Player(package: { url }, output: .offline, session: package.session)
-            await player.apply(.play(from: 1_000, shuttle: Shuttle(direction: .forward, rate: .one)), number: 1)
-            let played = await player.renderOffline(frames: 19_200)
-            for channel in 0..<2 {
-                let error = Self.decibelError(played[channel], Array(expected[channel][1_000..<20_200]))
+                let heard = Self.decibelError(played[channel], Array(expected[channel][1_000..<20_200]))
                 #expect(
-                    error.dB <= 1e-4, "seed \(seed), channel \(channel) played: \(error.dB) dB at frame \(error.frame)")
+                    heard.dB <= 1e-4, "seed \(seed), channel \(channel) played: \(heard.dB) dB at frame \(heard.frame)")
             }
         }
 

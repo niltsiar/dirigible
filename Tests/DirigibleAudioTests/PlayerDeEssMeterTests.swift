@@ -56,15 +56,8 @@ struct PlayerDeEssMeterTests {
         let package = try MixPackage()
         try package.addFile("tone", channels: Self.tone(seconds: 4))
         try package.addTrack("t1", layout: .stereo, clip: "c1", file: "tone", start: 0, offset: 0, length: 192_000)
-        try package.session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            session.tracks[0].deess = TrackDeEss(.standard)
-        }
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 96_000)
+        package.session = MixReaderDeEssTests.with(TrackDeEss(.standard), package.session, tracks: ["t1"])
+        let studio = try await studioInPlay(package)
         await until("the studio reads 9.0 dB or more of the Player in play") {
             (studio.deessReductions["t1"] ?? 0) >= 9.0
         }

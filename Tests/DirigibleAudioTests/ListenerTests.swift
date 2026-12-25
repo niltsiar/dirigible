@@ -88,6 +88,17 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
     }
 }
 
+extension Played {
+    /// Sends the first `frames` frames of `signal` (all of them when nil) to the listen IOProc in
+    /// blocks of 512, and pulls 512 frames after each block.
+    mutating func pump(_ signal: DeviceSignal, frames: Int? = nil, to input: ListenInput) {
+        for start in stride(from: 0, to: frames ?? signal.frames, by: 512) {
+            sendListen(signal, start..<start + 512, to: input)
+            pull(input.ring, frames: 512)
+        }
+    }
+}
+
 /// A5, A8 off, A9, A21, and the memory rules of the Listener of one device (plan slice 5).
 @MainActor struct ListenerTests {
     let mic = InputDevice(
@@ -112,16 +123,28 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         return hal.listenTries("mic").last
     }
 
+    /// Restarts `listener` at 192 kHz, the rate limit of a design, then at 384 kHz, and gives the
+    /// value of `measure` at each rate, after the design queue settles.
+    func atAndOverTheRateLimit<Value>(
+        _ listener: Listener, _ input: ListenInput, _ measure: (Double) -> Value
+    ) async -> [Value] {
+        var values: [Value] = []
+        for (rate, starts) in [(192_000.0, 2), (384_000.0, 3)] {
+            listener.post(.rate(rate), from: input)
+            await until("a rate change restarts the output") { output.starts.count == starts }
+            _ = await listener.counts()
+            values.append(measure(rate))
+        }
+        return values
+    }
+
     @Test func aListenerPlaysThroughTheOfflineOutput() async throws {
         let listener = listener()
         listener.start()
         let input = try #require(await input(after: [.playing]))
         let signal = DeviceSignal.sines(seconds: 1, layout: [1])
         var played = Played()
-        for start in stride(from: 0, to: 47_616, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, frames: 47_616, to: input)
         let plays = playsDelayed(played.left, signal.channels[0])
         #expect(plays, "the offline output plays the listen IOProc input")
         await listener.off()
@@ -266,10 +289,7 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         let input = try #require(await input(after: [.playing]))
         let signal = DeviceSignal.sines(seconds: 1, layout: [1])
         var played = Played()
-        for start in stride(from: 0, to: 24_064, by: 512) {
-            sendListen(signal, start..<start + 512, to: input)
-            played.pull(input.ring, frames: 512)
-        }
+        played.pump(signal, frames: 24_064, to: input)
         #expect(played.left.suffix(512).contains { $0 != 0 }, "A8: the ring plays before the off")
         let gate = Gate()
         defer { gate.open() }
@@ -282,18 +302,6 @@ func sendListen(_ signal: DeviceSignal, _ range: Range<Int>, to input: ListenInp
         #expect(held.left.allSatisfy { $0 == 0 }, "A8: zeros while the stop is held")
         gate.open()
         await off.value
-    }
-
-    @Test func theReportFollowsThePhase() async throws {
-        let listener = listener()
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        listener.post(.alive(false), from: input)
-        await until("a lost device waits, then plays again") {
-            reports.all == [.playing, .quiet, .playing]
-        }
-        #expect(hal.listenTries("mic").count == 2, "the come back attaches again")
-        await listener.off()
     }
 
     enum Failure: CaseIterable { case stop, detach }

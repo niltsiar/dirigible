@@ -154,15 +154,9 @@ extension ListenerTests {
             next += 512
         }
         let count = Int(rate) / 100
-        let w = 2 * Double.pi * 5000 / rate
-        var (real, imaginary, sum) = (0.0, 0.0, 0.0)
-        for (k, value) in played.left.suffix(count).enumerated() {
-            real += Double(value) * cos(w * Double(k))
-            imaginary += Double(value) * sin(w * Double(k))
-            sum += Double(value)
-        }
-        let amplitude = 2 * (real * real + imaginary * imaginary).squareRoot() / Double(count)
-        return (20 * log10(amplitude / 0.25), sum / Double(count))
+        let tail = Array(played.left.suffix(count))
+        let amplitude = binAmplitude(tail, tail.indices, step: 2 * Double.pi * 5000 / rate)
+        return (20 * log10(amplitude / 0.25), tail.reduce(0) { $0 + Double($1) } / Double(count))
     }
 }
 

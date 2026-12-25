@@ -59,18 +59,6 @@ extension EffectPreviewTests {
         return (try Level.samples(of: file, in: outcome.session, package: package), outcome.analyses)
     }
 
-    /// Yields until `condition` holds, up to the hang bound of the run (`DIRIGIBLE_WAIT_LIMIT`
-    /// seconds, else 600). True when it holds.
-    static func until(_ condition: () async -> Bool) async -> Bool {
-        let end = Date.now.addingTimeInterval(
-            TimeInterval(ProcessInfo.processInfo.environment["DIRIGIBLE_WAIT_LIMIT"].flatMap { Int($0) } ?? 600))
-        while !(await condition()) {
-            guard Date.now < end else { return false }
-            await Task.yield()
-        }
-        return true
-    }
-
     /// C15, plan gate 2 item 2: two Preview windows of one key run one analysis. The near input: a
     /// window of another key (the clip over 20 s of the take file) runs a second one.
     @Test func oneAnalysisServesEachWindow() async throws {
@@ -126,7 +114,7 @@ extension EffectPreviewTests {
 
         preview.supersede(1)
         async let first = preview.play(ten, of: session, listen: .result, number: 1)
-        #expect(await Self.until { await preview.analyses == 1 })
+        try #require(await untilHolds("the analysis did not start") { await preview.analyses == 1 })
         preview.supersede(2)
         async let second = preview.play(twelve, of: session, listen: .result, number: 2)
         let (dropped, shown) = try await (first, second)

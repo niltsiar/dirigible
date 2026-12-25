@@ -16,20 +16,20 @@ func loudnessPlayer(_ parts: [(seconds: Double, dBFS: Double)]) throws -> (playe
     return (Player(package: { url }, output: .offline, session: package.session), package)
 }
 
+/// The reading of an offline `player` after each of `chunks` pulls of one chunk.
+func readings(_ player: Player, chunks: Int) async -> [Player.Reading] {
+    var readings: [Player.Reading] = []
+    for _ in 0..<chunks {
+        _ = await player.renderOffline(frames: 4_800)
+        readings.append(await player.reading())
+    }
+    return readings
+}
+
 /// Run 9b criteria 9, 10, 11, and 20: the Player meters the heard mix of a 1x forward play.
 /// The Player renders offline; one pull is one chunk of 4 800 frames (0.1 s).
 struct PlayerLoudnessTests {
     let forward = Shuttle(direction: .forward, rate: .one)
-
-    /// The reading after each of `chunks` pulls of one chunk.
-    func readings(_ player: Player, chunks: Int) async -> [Player.Reading] {
-        var readings: [Player.Reading] = []
-        for _ in 0..<chunks {
-            _ = await player.renderOffline(frames: 4_800)
-            readings.append(await player.reading())
-        }
-        return readings
-    }
 
     /// Mute and solo C6: with every track muted, the meter of a play reads no level.
     @Test func aMutedMixMetersSilence() async throws {

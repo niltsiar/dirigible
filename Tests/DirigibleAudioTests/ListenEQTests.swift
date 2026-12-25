@@ -135,12 +135,7 @@ struct ListenEQTests {
                 var left = (0..<settle + read).map { sin(w * Double($0)) }
                 var right: [Double]? = nil
                 CascadeRun(cascade).run(&left, &right, chunk: 512)
-                var (real, imaginary) = (0.0, 0.0)
-                for frame in settle..<settle + read {
-                    real += left[frame] * cos(w * Double(frame))
-                    imaginary += left[frame] * sin(w * Double(frame))
-                }
-                let played = 20 * log10(2 * (real * real + imaginary * imaginary).squareRoot() / Double(read))
+                let played = 20 * log10(binAmplitude(left, settle..<settle + read, step: w))
                 let error = played - gains.decibels[band]
                 if abs(error) > 0.5 {
                     errors.append("\(rate) Hz, \(ThirdOctave.centers[band]) Hz: \(String(format: "%+.3f", error)) dB")
@@ -277,15 +272,8 @@ struct ListenEQTests {
         let rate = 48_000.0
         let run = CascadeRun(
             MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 100), sampleRate: rate))
-        let noise = { (seed: UInt64) in
-            var value = seed
-            return (0..<4800).map { _ in
-                value = (1_103_515_245 * value + 12345) % (1 << 31)
-                return 0.3 * (2 * Double(value) / Double(1 << 31) - 1)
-            }
-        }
-        var left = noise(12345)
-        var right: [Double]? = noise(54321)
+        var left = lcgNoise(4_800, seed: 12345)
+        var right: [Double]? = lcgNoise(4_800, seed: 54321)
         run.run(&left, &right, chunk: 480)
         // The cascade runs in place, so each chunk gets new zeros.
         let silence = { (chunks: Range<Int>) in
@@ -367,7 +355,7 @@ struct ListenEQTests {
     }
 }
 
-/// `frames` values of the noise of `aSilentTrackLeavesNoSubnormalState`, from -0.3 to 0.3.
+/// `frames` values of seeded noise from -0.3 to 0.3.
 private func lcgNoise(_ frames: Int, seed: UInt64) -> [Double] {
     var value = seed
     return (0..<frames).map { _ in

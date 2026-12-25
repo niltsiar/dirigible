@@ -11,9 +11,7 @@ extension DiagnosticLogTests {
     /// the queue reads the priority of its thread until it rises or `quit()` returns.
     @Test func quitRaisesThePriorityOfTheQueuedLines() async throws {
         let queue = DispatchQueue(label: "test.journal.utility", qos: .utility)
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: queue)
+        let log = startLog(in: folder.url, queue: queue)
         let drain = OSAllocatedUnfairLock(initialState: (started: false, raised: false, returned: false))
         queue.async {
             let start = threadPriority()
@@ -25,14 +23,14 @@ extension DiagnosticLogTests {
             }
             drain.withLock { [raised] in $0.raised = raised }
         }
-        try await poll("the line block did not start") { drain.withLock { $0.started } }
+        try #require(await untilHolds("the line block did not start") { drain.withLock { $0.started } })
         let quitter = Thread {
             log.quit()
             drain.withLock { $0.returned = true }
         }
         quitter.qualityOfService = .userInitiated
         quitter.start()
-        try await poll("quit() did not return") { drain.withLock { $0.returned } }
+        try #require(await untilHolds("quit() did not return") { drain.withLock { $0.returned } })
 
         #expect(drain.withLock { $0.raised }, "the queued lines drained at .utility while quit() waited")
     }
@@ -43,9 +41,7 @@ extension DiagnosticLogTests {
     /// read after the queued line sees the raise, so a slow test task cannot end the reads first.
     @Test(arguments: [false, true]) func aHangOrFaultLineRaisesThePriorityOfTheQueuedLines(fault: Bool) async throws {
         let queue = DispatchQueue(label: "test.journal.utility", qos: .utility)
-        let log = DiagnosticLog.start(
-            .app, folder: folder.url, version: "0.4.9", commit: "abc1234", now: date("2026-10-16T19:20:00Z"),
-            queue: queue)
+        let log = startLog(in: folder.url, queue: queue)
         let drain = OSAllocatedUnfairLock(
             initialState: (started: false, noted: false, stopped: false, raised: false, done: false))
         defer { drain.withLock { $0.stopped = true } }
@@ -64,7 +60,7 @@ extension DiagnosticLogTests {
                 $0.done = true
             }
         }
-        try await poll("the line block did not start") { drain.withLock { $0.started } }
+        try #require(await untilHolds("the line block did not start") { drain.withLock { $0.started } })
         log.note(.take, "start-request")
         // The watchdog queue is user-interactive, and the main thread notes the fault lines.
         let noter = Thread {
@@ -73,7 +69,7 @@ extension DiagnosticLogTests {
         }
         noter.qualityOfService = .userInteractive
         noter.start()
-        try await poll("the line block did not end") { drain.withLock { $0.done } }
+        try #require(await untilHolds("the line block did not end") { drain.withLock { $0.done } })
         log.drain()
 
         let line = fault ? "fault" : "hang"

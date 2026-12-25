@@ -1,5 +1,4 @@
 import AVFoundation
-import Accelerate
 import DirigibleCore
 import Foundation
 import Testing
@@ -49,14 +48,6 @@ struct ExportTests {
         return (0..<frames).map { _ in Float(Int.random(in: -2_000_000...2_000_000, using: &generator)) / 8_388_608 }
     }
 
-    static func rmsDB(_ samples: [Float]) -> Double {
-        var rms: Float = 0
-        vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
-        return 20 * log10(Double(rms))
-    }
-
-    static func peak(_ samples: [Float]) -> Float { samples.map(abs).max() ?? 0 }
-
     /// A package with one track `t1` and one clip of `channels` at 0.
     static func package(_ channels: [[Float]], rate: Int = 48_000) throws -> MixPackage {
         let package = try MixPackage(sampleRate: rate)
@@ -92,7 +83,7 @@ struct ExportTests {
         #expect(out.format.mBitsPerChannel == 24)
         #expect(out.rate == 48_000)
         #expect(out.length == 96_000)
-        for channel in out.channels { #expect(abs(Self.rmsDB(channel) - -20) <= 0.01) }
+        for channel in out.channels { #expect(abs(rmsDecibels(channel) - -20) <= 0.01) }
     }
 
     /// Two mono tracks with the same file sum to twice each sample, so the mix reaches 1.5. The
@@ -143,7 +134,7 @@ struct ExportTests {
         #expect(out.format.mChannelsPerFrame == 2)
         #expect(out.rate == 48_000)
         #expect(out.length == 192_000)
-        for channel in out.channels { #expect(abs(Self.rmsDB(channel) - -20) <= 0.1) }
+        for channel in out.channels { #expect(abs(rmsDecibels(channel) - -20) <= 0.1) }
     }
 
     /// 20 s of stereo noise: the file at 256 kbit/s is more than 2.5 times the file at 64.
@@ -175,9 +166,9 @@ struct ExportTests {
 
             #expect(out.format.mChannelsPerFrame == 1, "\(name)")
             if let level {
-                #expect(abs(Self.rmsDB(out.channels[0]) - level) <= 0.01, "\(name)")
+                #expect(abs(rmsDecibels(out.channels[0]) - level) <= 0.01, "\(name)")
             } else {
-                #expect(Self.peak(out.channels[0]) == 0, "\(name)")
+                #expect(largest(out.channels[0]) == 0, "\(name)")
             }
         }
     }
@@ -197,7 +188,7 @@ struct ExportTests {
         let frequency = Double(crossings) / (Double(out.length) / 44_100)
         #expect(abs(frequency - 1000) <= 1, "\(frequency) Hz")
         let tolerance = if case .aac = format { 0.1 } else { 0.05 }
-        #expect(abs(Self.rmsDB(samples) - -20) <= tolerance, "\(Self.rmsDB(samples)) dB")
+        #expect(abs(rmsDecibels(samples) - -20) <= tolerance, "\(rmsDecibels(samples)) dB")
     }
 
     @Test func aacAbove48kHzIsRefused() throws {
@@ -222,8 +213,8 @@ struct ExportTests {
 
         #expect(out.length == 96_000)
         for channel in out.channels {
-            #expect(Self.peak(Array(channel[0..<48_000])) == 0)
-            #expect(abs(Self.rmsDB(Array(channel[48_000...])) - -20) <= 0.01)
+            #expect(largest(Array(channel[0..<48_000])) == 0)
+            #expect(abs(rmsDecibels(Array(channel[48_000...])) - -20) <= 0.01)
         }
     }
 
@@ -236,7 +227,7 @@ struct ExportTests {
             Self.export(package, 0..<package.session.end, Self.options(.wav(.bits24)), to: "mix.wav"))
 
         #expect(out.length == 150_001)
-        #expect(abs(Self.rmsDB(Array(out.channels[0][144_000...])) - -20) <= 0.01)
+        #expect(abs(rmsDecibels(Array(out.channels[0][144_000...])) - -20) <= 0.01)
     }
 
     /// Fades C13: a WAV 24-bit export with loudness Off has the fades of the play (C12 ties the

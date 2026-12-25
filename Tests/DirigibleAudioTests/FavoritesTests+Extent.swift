@@ -13,12 +13,7 @@ extension FavoritesTests {
     /// envelope points on A. The copy is the range from 0.1 s to 1.5 s, so A is cut at its start.
     static func extentSource(rate: Int) throws -> (MixPackage, Clipboard) {
         let source = try MixPackage(sampleRate: rate, name: "Show")
-        var state: UInt32 = 1
-        let noise = (0..<(10 * rate)).map { _ in
-            state = state &* 1_664_525 &+ 1_013_904_223
-            return Float(Int32(bitPattern: state)) / Float(Int32.max) * 0.25
-        }
-        try source.addFile("long", channels: [noise])
+        try source.addFile("long", channels: [ExportStemsTests.noise(10 * rate, peak: 0.25, seed: 1)])
         // Frames of `tenths` tenths of a second.
         func at(_ tenths: Int) -> Frames { Frames(rate * tenths / 10) }
         try source.addTrack("t1", clip: "A", file: "long", start: .zero, offset: at(20), length: at(10))

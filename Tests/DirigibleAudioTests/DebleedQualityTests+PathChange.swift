@@ -31,15 +31,7 @@ extension DebleedQualityTests {
     /// A 28 s run of one pair with 15.6 s of reference speech, double talk from 18 s.
     static let shortPair = linear.excerpt(62..<90)
 
-    @Test(arguments: BleedFixture.PathChange.allCases)
-    func pathChangeRecovers(change: BleedFixture.PathChange) {
-        let fixture = BleedFixture(change: change)
-        let output = Self.directions(mic: fixture.mic, reference: fixture.reference).output
-        let (changeSpan, nextSpan) = (fixture.erle(output, in: [120..<140]), fixture.erle(output, in: [160..<180]))
-        #expect(changeSpan >= 15, "\(change): ERLE \(changeSpan) dB in the 20 s from the change")
-        #expect(nextSpan >= 18, "\(change): ERLE \(nextSpan) dB in the next guest-only span")
-    }
-
+    /// The control of `pathChangeRecoversWithDriftPass`.
     @Test(arguments: BleedFixture.PathChange.allCases)
     func forwardOnlyMissesPathChange(change: BleedFixture.PathChange) {
         let fixture = BleedFixture(change: change)
@@ -75,13 +67,6 @@ extension DebleedQualityTests {
         #expect(strong >= 30, "ERLE \(strong) dB at Strength 10")
     }
 
-    @Test func twoDirectionsMeetLinearBars() {
-        let erle = Self.linear.erle(Self.linearBoth)
-        let doubleTalk = Self.linear.hostSISDR(Self.linearBoth, in: BleedFixture.doubleTalk)
-        #expect(erle >= 25, "ERLE \(erle) dB")
-        #expect(doubleTalk >= 35, "double-talk SI-SDR \(doubleTalk) dB")
-    }
-
     @Test func twoDirectionsKeepMicExactly() {
         let null = Self.linear.nullDecibels(Self.linearBoth)
         #expect(Self.linear.erle(Self.linearBoth) >= 25, "the same output cuts the bleed")
@@ -98,7 +83,8 @@ extension DebleedQualityTests {
         #expect(gain >= 10, "double-talk SI-SDR over the input \(gain) dB")
     }
 
-    /// A clip reads its span from the run output, so each 20 s span meets the C1 bars.
+    /// A clip reads its span from the run output, so each 20 s span meets the C1 bars. The double talk
+    /// spans together do too, so the host has one level in them.
     @Test func twentySecondSpansMeetBars() {
         for span in BleedFixture.guestOnly {
             let erle = Self.linear.erle(Self.linearBoth, in: [span])
@@ -108,6 +94,8 @@ extension DebleedQualityTests {
             let doubleTalk = Self.linear.hostSISDR(Self.linearBoth, in: [span])
             #expect(doubleTalk >= 35, "double-talk SI-SDR \(doubleTalk) dB in \(span) s")
         }
+        let whole = Self.linear.hostSISDR(Self.linearBoth, in: BleedFixture.doubleTalk)
+        #expect(whole >= 35, "double-talk SI-SDR \(whole) dB")
     }
 
     /// With a pure delay path, the backward estimate lines up with the forward estimate.

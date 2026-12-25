@@ -24,14 +24,8 @@ extension MixReaderCompressorTests {
     /// `session` with a constant envelope at `first` dB on clip A and at `second` dB on clip B.
     private static func enveloped(_ session: Session, _ first: Double = 0, _ second: Double = -40) throws -> Session {
         let decibels: [ClipID: Double] = ["A": first, "B": second]
-        var envelopes: [ClipID: GainEnvelope] = [:]
-        for (clip, dB) in decibels {
-            let points = [GainEnvelope.Point(frame: 0, gain: try #require(Gain(dB: dB)))]
-            let envelope = try #require(GainEnvelope(points))
-            envelopes[clip] = envelope
-        }
         var session = session
-        try session.setEnvelopes(envelopes)
+        try session.setEnvelopes(decibels.mapValues { try MixTests.envelope([(0, $0)]) })
         return session
     }
 

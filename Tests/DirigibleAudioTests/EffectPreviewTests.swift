@@ -13,20 +13,13 @@ extension EffectPreview {
 /// the loop of the Result or the Removed Sound, and the thread of the render. The engine renders
 /// offline, and each noise render runs AUSoundIsolation.
 struct EffectPreviewTests {
-    let twelve = ClipRenderRequest(Treatment(.noise(.standard)))
-
-    func amount(_ decibels: Int) -> ClipRenderRequest {
-        ClipRenderRequest(Treatment(.noise(NoiseReduction(decibels: decibels)!)))
-    }
-
     func request(_ effects: [Effect]) -> ClipRenderRequest { ClipRenderRequest(Treatment(effects)!) }
 
-    /// The 26 s mono noise file "f1" and the clip "c1" of 3 s at 12 s on "t1".
-    func fixture() throws -> RenderFixture {
+    /// The 26 s mono noise file "f1" and the clip "c1" on "t1", by default of 3 s at 12 s.
+    func fixture(offset: Int = 576_000, length: Int = 144_000) throws -> RenderFixture {
         let fixture = try RenderFixture()
         try fixture.add(
-            "f1", [seededNoise(frames: 1_248_000, level: 0.05, seed: 7)], track: "t1",
-            clips: [("c1", 576_000, 144_000)])
+            "f1", [seededNoise(frames: 1_248_000, level: 0.05, seed: 7)], track: "t1", clips: [("c1", offset, length)])
         return fixture
     }
 
@@ -83,29 +76,16 @@ struct EffectPreviewTests {
         #expect(maxError(result[0], source) > 1e-3, "the Result is the source")
     }
 
-    /// C19: on a clip rendered at 12 dB, a request of 20 dB reads the origin source at the origin
-    /// offset, not the rendered file, so the preview does not stack.
-    @Test func previewReadsTheLevelSource() throws {
-        let fixture = try fixture()
-        let session = try rendered(fixture, [twelve])
-        try #require(session.clip("c1")?.clip.file != "f1")
-
-        let window = try previewWindow(of: "c1", among: ["c1"], request: amount(20), playhead: .zero, in: session)
-
-        #expect(
-            window
-                == PreviewWindow(
-                    file: "f1", span: 528_000..<720_000, leadIn: 48_000, tail: 0, levels: [amount(20)]))
-    }
-
-    /// C19, plan gate 4 item 10: a request equal to the stored setting reads the level source too;
-    /// a stored kind that the request does not name stays in the window levels; and two levels
-    /// render through two chains.
+    /// C19, plan gate 4 item 10: on a rendered clip, a request of another amount or of the stored
+    /// amount reads the origin source at the origin offset, not the rendered file, so the preview does
+    /// not stack; a stored kind that the request does not name stays in the window levels; and two
+    /// levels render through two chains.
     @Test func previewAtTheStoredAmountReadsTheLevelSource() throws {
         let hum50 = request([.hum(.hz50)])
         let hum60 = request([.hum(.hz60)])
         let both = request([.hum(.hz60), .noise(NoiseReduction(decibels: 20)!)])
         let cases: [(stored: [ClipRenderRequest], request: ClipRenderRequest, levels: [ClipRenderRequest])] = [
+            ([twelve], amount(20), [amount(20)]),
             ([amount(20)], amount(20), [amount(20)]),
             ([hum50], hum50, [hum50]),
             ([request([.hum(.hz60), .noise(.standard)])], amount(20), [both]),
@@ -114,6 +94,7 @@ struct EffectPreviewTests {
         for (stored, request, levels) in cases {
             let fixture = try fixture()
             let session = try rendered(fixture, stored)
+            try #require(session.clip("c1")?.clip.file != "f1")
 
             let window = try previewWindow(of: "c1", among: ["c1"], request: request, playhead: .zero, in: session)
 
@@ -129,19 +110,10 @@ struct EffectPreviewTests {
         }
     }
 
-    /// The 26 s mono noise file "f1" and the clip "c1" of 15 s at 2 s on "t1".
-    func longFixture() throws -> RenderFixture {
-        let fixture = try RenderFixture()
-        try fixture.add(
-            "f1", [seededNoise(frames: 1_248_000, level: 0.05, seed: 7)], track: "t1",
-            clips: [("c1", 96_000, 720_000)])
-        return fixture
-    }
-
     /// C19: the window starts at the playhead inside the clip, else at the clip start, and the
     /// Result drops the 1 s of lead-in.
     @Test func windowStartsAtThePlayhead() throws {
-        let fixture = try longFixture()
+        let fixture = try fixture(offset: 96_000, length: 720_000)
         let session = fixture.package.session
 
         let inside = try previewWindow(of: "c1", among: ["c1"], request: twelve, playhead: 192_000, in: session)
@@ -160,7 +132,7 @@ struct EffectPreviewTests {
     /// Code gate 2 item 5: a playhead 10 ms before the clip end moves the window back, so it holds
     /// 10 s of a long clip and the whole of a short clip (fail: a window of 10 ms).
     @Test func windowNearTheClipEndMovesBack() throws {
-        let longClip = try longFixture().package.session
+        let longClip = try fixture(offset: 96_000, length: 720_000).package.session
         let shortClip = try fixture().package.session
         let long = try previewWindow(of: "c1", among: ["c1"], request: twelve, playhead: 815_520, in: longClip)
         let short = try previewWindow(of: "c1", among: ["c1"], request: twelve, playhead: 719_520, in: shortClip)
@@ -229,10 +201,10 @@ struct EffectPreviewTests {
         armed.value = true
         preview.supersede(2)
 
-        var failed = false
-        do { _ = try await preview.play(windows[1], of: session, listen: .result, number: 2) } catch { failed = true }
+        await #expect(throws: StudioError.clipRender(.sourceUnreadable(file: "f1.wav", errno: EIO))) {
+            _ = try await preview.play(windows[1], of: session, listen: .result, number: 2)
+        }
 
-        #expect(failed, "the fault did not throw")
         let looped = await preview.renderOffline(frames: 48_000)
         #expect(looped.allSatisfy { $0.allSatisfy { $0 == 0 } }, "the old window loops on")
     }

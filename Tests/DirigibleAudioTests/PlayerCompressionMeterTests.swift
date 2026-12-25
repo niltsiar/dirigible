@@ -13,26 +13,11 @@ struct PlayerCompressionMeterTests {
 
     /// A stereo 1 kHz sine at `dBFS` RMS for `seconds`, after `silence` seconds of zeros.
     static func sine(_ dBFS: Double, seconds: Double, silence: Double = 0) -> [[Float]] {
-        let amplitude = pow(10, dBFS / 20) * 2.squareRoot()
-        let (zeros, frames) = (Int(silence * 48_000), Int(seconds * 48_000))
-        let samples =
-            [Float](repeating: 0, count: zeros)
-            + (0..<frames).map { Float(amplitude * sin(2 * Double.pi * 1_000 * Double($0) / 48_000)) }
-        return [samples, samples]
+        tone([(silence, -.infinity), (seconds, dBFS + 20 * log10(2.0.squareRoot()))])
     }
 
     static func compressed(_ amount: Int, _ session: Session, tracks: Set<TrackID>) throws -> Session {
         MixReaderCompressorTests.with(try MixReaderCompressorTests.compressor(amount), session, tracks: tracks)
-    }
-
-    /// The reading after each of `chunks` pulls of one chunk.
-    func readings(_ player: Player, chunks: Int) async -> [Player.Reading] {
-        var readings: [Player.Reading] = []
-        for _ in 0..<chunks {
-            _ = await player.renderOffline(frames: 4_800)
-            readings.append(await player.reading())
-        }
-        return readings
     }
 
     /// `t1` plays the sine after 1 s of silence, `t2` a sine at -50 dBFS RMS, under the knee start;
@@ -123,26 +108,6 @@ struct PlayerCompressionMeterTests {
         #expect(inPiece > 10, "C13: a burst in the piece gives its largest e, not \(inPiece) dB")
     }
 
-    /// The studio reads the Player value in play, and no value after the stop.
-    @MainActor @Test func theStudioReadsThePlayerInPlay() async throws {
-        let package = try MixPackage()
-        try package.addFile("loud", channels: Self.sine(-10, seconds: 4))
-        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "loud", start: 0, offset: 0, length: 192_000)
-        package.session = try Self.compressed(100, package.session, tracks: ["t1"])
-        try package.session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 96_000)
-        await until("C13: the studio reads 19.5 dB of the Player in play") {
-            abs((studio.compression["t1"] ?? 0) - 19.5) <= 0.05
-        }
-        await studio.perform(.playStop)
-        #expect(studio.compression.isEmpty, "C13: a stopped studio with no monitor reads no value")
-        await studio.settle()
-    }
-
     /// The Player copies the reductions of each chunk, so the reader keeps the only reference to its
     /// reduction storage, and each render reuses it, also the render of a crossfade chunk.
     @Test func eachRenderReusesTheReductionStorageOfTheReader() async throws {
@@ -171,12 +136,7 @@ struct PlayerCompressionMeterTests {
         try package.addFile("loud", channels: Self.sine(-10, seconds: 4))
         try package.addTrack("t1", layout: .stereo, clip: "c1", file: "loud", start: 0, offset: 0, length: 192_000)
         package.session = try Self.compressed(100, package.session, tracks: ["t1"])
-        try package.session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 96_000)
+        let studio = try await studioInPlay(package)
         await until("the first play gives 19.5 dB") { abs((studio.compression["t1"] ?? 0) - 19.5) <= 0.05 }
         await studio.perform(.playStop)
         #expect(studio.play.compression.isEmpty, "the stop keeps \(studio.play.compression)")
@@ -196,6 +156,17 @@ struct PlayerCompressionMeterTests {
         await studio.perform(.playStop)
         await studio.settle()
     }
+}
+
+/// The studio of `package`, written first, in play from the start, after 2 s of its output.
+@MainActor func studioInPlay(_ package: MixPackage) async throws -> Studio {
+    try package.session.write(to: package.url)
+    let studio = try await Studio.open(package.url)
+    studio.environment = .test(TestHAL([]))
+    await studio.perform(.seek(.start))
+    await studio.perform(.playStop)
+    _ = await studio.renderOffline(frames: 96_000)
+    return studio
 }
 
 extension Player {

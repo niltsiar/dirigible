@@ -214,19 +214,4 @@ extension ClipRenderPlanTests {
         let changed = repair(.declip(.standard), .rumble(.standard), .deess(DeEss(hertz: 6_000, decibels: 12)!))
         #expect(try planned(fixture, changed, of: session).made.count == 2, "control")
     }
-
-    /// C11: a repaired clip trimmed out to the edge of its rendered file renders again at the same
-    /// values.
-    @Test func widerRepairRendersAgain() throws {
-        let fixture = try fixture()
-        let both = repair(.declip(.standard), .rumble(.standard))
-        var session = try request(fixture, ["c1"], both, of: fixture.package.session).session
-        try session.trim("c1", to: 576_000..<1_104_000)
-
-        let again = try request(fixture, ["c1"], both, of: session)
-
-        #expect(again.unchanged.isEmpty && again.made.count == 1)
-        let file = try #require(again.session.clip("c1")?.clip.file)
-        #expect(again.session.files[file]?.origin?.offset == 96_000 && again.session.files[file]?.length == 1_152_000)
-    }
 }

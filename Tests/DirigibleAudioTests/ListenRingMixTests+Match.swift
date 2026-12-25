@@ -59,13 +59,7 @@ struct ListenRingMixMatchTests {
     /// The level in dB of the 5 kHz sine in the 192 frames (20 whole periods) from `start`,
     /// against an amplitude of 0.25. Whole periods take out the constant.
     static func fiveKilohertzDecibels(_ frames: [Float], from start: Int) -> Double {
-        let w = 2 * Double.pi * 5000 / 48_000
-        var (real, imaginary) = (0.0, 0.0)
-        for frame in start..<start + 192 {
-            real += Double(frames[frame]) * cos(w * Double(frame))
-            imaginary += Double(frames[frame]) * sin(w * Double(frame))
-        }
-        return 20 * log10(2 * (real * real + imaginary * imaginary).squareRoot() / 192 / 0.25)
+        20 * log10(binAmplitude(frames, start..<start + 192, step: 2 * Double.pi * 5000 / 48_000) / 0.25)
     }
 
     /// The played frame of input frame 0: the offset at which `played` equals `input` frame for

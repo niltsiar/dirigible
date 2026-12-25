@@ -74,23 +74,22 @@ extension StartLimitTests {
         await studio.settle()
     }
 
-    /// A session writer that misses the stop deadline: the stop gives its copy `unfinished`, so the
-    /// copy wait ends while the writer queue is still held and Quit no longer counts it. After its
-    /// release, the copy of the writer holds the same frames as the session.
-    @Test func theStopEndsTheCopyOfALateWriter() async throws {
-        let hal = hal()
-        defer { hal.releaseAttach("box") }
+    /// Records `mic` and `box` with a second copy, and stops the take while a come-back of `box` waits,
+    /// so its session writer misses the stop deadline. Returns the studio, the copy package, and the
+    /// inputs. The caller releases the attach of `box`.
+    private func stopWithALateWriter(
+        _ hal: TestHAL, writers: SecondCopyWriters? = nil
+    ) async throws -> (studio: Studio, package: URL, inputs: [SyntheticInput]) {
         let copies = folder.url.appending(path: "Copies")
         try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: false)
         let package = copies.appending(path: "Show take 1.dirigible")
         let capture = package.appending(path: "Capture")
         let studio = try await studio(hal, stop: limit)
         studio.secondCopyFolder = copies
-        let writers = SecondCopyWriters()
         studio.secondCopyWriters = writers
         let inputs = [play(hal, "mic"), play(hal, "box")]
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        #expect(writers.count == 2)
+        #expect(writers == nil || writers?.count == 2)
         await until("box wrote no copy segment") {
             (try? FileManager.default.contentsOfDirectory(atPath: capture.path))?.contains { $0.hasPrefix("take1-2-") }
                 == true
@@ -98,6 +97,17 @@ extension StartLimitTests {
         try await holdComeBack(studio.writer("box"), hal, "box")
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         #expect(error == .writerDidNotStop("Box"))
+        return (studio, package, inputs)
+    }
+
+    /// A session writer that misses the stop deadline: the stop gives its copy `unfinished`, so the
+    /// copy wait ends while the writer queue is still held and Quit no longer counts it. After its
+    /// release, the copy of the writer holds the same frames as the session.
+    @Test func theStopEndsTheCopyOfALateWriter() async throws {
+        let hal = hal()
+        defer { hal.releaseAttach("box") }
+        let writers = SecondCopyWriters()
+        let (studio, package, inputs) = try await stopWithALateWriter(hal, writers: writers)
         let late = try #require(studio.unfinishedWriters.first?.writer)
 
         await until("the copy of box did not end at the stop") { studio.secondCopyEnded }
@@ -113,7 +123,7 @@ extension StartLimitTests {
         await until("the copy of box did not end") { late.copy?.finished == true }
         #expect(writers.count == 0, "the copy of box left the Quit count twice")
         let box = { (samples: [String: Int]) in samples.filter { $0.key.hasPrefix("take1-2-") } }
-        let copied = box(try captureSamples(capture))
+        let copied = box(try captureSamples(package.appending(path: "Capture")))
         let session = box(try captureSamples(url.appending(path: "Capture")))
         #expect(!copied.isEmpty && copied == session, "\(copied)")
         #expect(studio.lastTake?.secondCopy == .incomplete(package, .unfinished))
@@ -128,21 +138,7 @@ extension StartLimitTests {
     @Test func theWaitForTheCopiesEndsWhileALateWriterIsHeld() async throws {
         let hal = hal()
         defer { hal.releaseAttach("box") }
-        let copies = folder.url.appending(path: "Copies")
-        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: false)
-        let package = copies.appending(path: "Show take 1.dirigible")
-        let capture = package.appending(path: "Capture")
-        let studio = try await studio(hal, stop: limit)
-        studio.secondCopyFolder = copies
-        let inputs = [play(hal, "mic"), play(hal, "box")]
-        try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        await until("box wrote no copy segment") {
-            (try? FileManager.default.contentsOfDirectory(atPath: capture.path))?.contains { $0.hasPrefix("take1-2-") }
-                == true
-        }
-        try await holdComeBack(studio.writer("box"), hal, "box")
-        let (error, _) = await stop(studio) { hal.releaseAttach("box") }
-        #expect(error == .writerDidNotStop("Box"))
+        let (studio, package, inputs) = try await stopWithALateWriter(hal)
 
         let returned = Done()
         let wait = Task { @MainActor in

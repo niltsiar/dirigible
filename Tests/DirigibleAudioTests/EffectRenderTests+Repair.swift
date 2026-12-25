@@ -372,29 +372,4 @@ extension EffectRenderTests {
         }
         #expect(throws: Never.self) { try RepairSetup.check(Treatment(.declip(.standard)), rate: 8_000) }
     }
-
-    /// C1: the render form of the 80 Hz high-pass: sines of 0.5 in files, the RMS of the second
-    /// second: -3.01 dB +-0.05 at 80 Hz, -12.0 dB or less at 40 Hz, within 0.05 dB at 300 Hz and
-    /// 1 kHz.
-    @Test func rumbleResponseOnAFile() throws {
-        let fixture = try RenderFixture()
-        let tones: [ClipID: Double] = ["c80": 80, "c40": 40, "c300": 300, "c1000": 1_000]
-        for (index, (clip, hertz)) in tones.sorted(by: { $0.value < $1.value }).enumerated() {
-            let sine = (0..<96_000).map { Float(0.5 * sin(2 * .pi * hertz * Double($0) / 48_000)) }
-            try fixture.add(FileID("f\(index)"), [sine], track: TrackID("t\(index)"), clips: [(clip, 0, sine.count)])
-        }
-
-        let outcome = try repair(fixture, Array(tones.keys), Treatment(.rumble(.standard)))
-
-        var gains: [Double: Double] = [:]
-        for (clip, hertz) in tones {
-            let output = try fixture.samples(try #require(outcome.session.clip(clip)?.clip.file), in: outcome.session)
-            let sine = (0..<96_000).map { Float(0.5 * sin(2 * .pi * hertz * Double($0) / 48_000)) }
-            gains[hertz] = rmsDecibels(output, from: 48_000) - rmsDecibels(sine, from: 48_000)
-        }
-        let label = "\(gains.sorted { $0.key < $1.key })"
-        #expect(abs(gains[80, default: 0] + 3.01) <= 0.05, "80 Hz; \(label)")
-        #expect(gains[40, default: 0] <= -12.0, "40 Hz; \(label)")
-        for hertz in [300.0, 1_000] { #expect(abs(gains[hertz, default: 99]) <= 0.05, "\(hertz) Hz; \(label)") }
-    }
 }

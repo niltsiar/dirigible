@@ -16,13 +16,9 @@ extension SessionImportTests {
         let gate = TrackNoiseGate(value, isBypassed: true)
         try source.session.setNoiseGate(["t1": gate])
         try source.session.write(to: source.url)
-        let excerpt = try source.session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
 
         let imported = try run(source.url)
-        let pasted = try pasteClipboard(
-            Clipboard(excerpt, package: source.url, origin: PackageID(lockFileOf: source.url)), from: source.url,
-            into: target.session, in: target.url, identity: PackageID(lockFileOf: target.url), mode: .over(at: 0),
-            on: .unselected, freeBytes: { .max })
+        let pasted = try paste(source)
 
         #expect(imported.tracks.map { imported.session.track($0)?.noiseGate } == [gate, .off], "C11: import")
         #expect(pasted.tracks.map { pasted.session.track($0)?.noiseGate } == [.off, .off], "C11: a paste")

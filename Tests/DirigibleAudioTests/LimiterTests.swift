@@ -114,7 +114,7 @@ struct LimiterTests {
         expectDBTP(try truePeak([out]), -1.05, above: 0.05, below: 0.5, "the burst")
         let end = 48_048
         let window = end + 14_400..<end + 24_000
-        let loss = ExportTests.rmsDB(Array(out[window])) - ExportTests.rmsDB(Array(signal[window]))
+        let loss = rmsDecibels(Array(out[window])) - rmsDecibels(Array(signal[window]))
         #expect(abs(loss) <= 0.1, "the gain 300 ms after the burst: \(loss) dB")
         #expect(Array(out[end + 72_000..<signal.count]) == Array(signal[end + 72_000..<signal.count]), "the tail")
     }

@@ -63,6 +63,7 @@ struct DeviceListTests {
         let cases: [(name: String, transport: UInt32?, dataSource: UInt32?, speakers: Bool)] = [
             ("bltn ispk", kAudioDeviceTransportTypeBuiltIn, speaker, true),
             ("bltn hdpn", kAudioDeviceTransportTypeBuiltIn, headphones, false),
+            ("usb ispk", kAudioDeviceTransportTypeUSB, speaker, false),
             ("usb nil", kAudioDeviceTransportTypeUSB, nil, false),
             ("blue nil", kAudioDeviceTransportTypeBluetooth, nil, false),
             ("bltn nil", kAudioDeviceTransportTypeBuiltIn, nil, false),

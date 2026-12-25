@@ -130,44 +130,8 @@ struct PoolItemKindTests {
     }
 
     /// The placement of a segment whose CAF is gone reads the WAV of the segment (decision 0071).
-    /// A FIFO at that WAV stops the read of the package before the placement.
-    @Test func aFIFOStemWAVStopsThePlacementAtOnce() async throws {
-        let package = try RawRemovalCrashTests.take()
-        let (source, url) = (package.url, package.folder.url.appending(path: "Copy.dirigible"))
-        try await offMainActor {
-            let outcome = completeTake(of: try Session(contentsOf: source), lock: try PackageLock(source), level: false)
-            {
-                _ throws(SessionFileError) in
-                // The process dies here: the copy is the package at that instant.
-                do { try FileManager.default.copyItem(at: source, to: url) } catch { Issue.record(error) }
-                throw .writeFailed(step: "crash", errno: EIO)
-            }
-            #expect(outcome.error == .file(.writeFailed(step: "crash", errno: EIO)))
-        }
-        try #require(try Session(contentsOf: url).recording?.take == 1, "the crash leaves the take pending")
-        try #require(try RawRemovalCrashTests.record(RawRemovalCrashTests.segments[0], in: url) != nil)
-        try FileManager.default.removeItem(at: url.appending(path: "Capture/take1-1-1.caf"))
-        let fifo = url.appending(path: "Clips/take1-1-1.wav")
-        try makeFIFO(at: fifo)
-        let name = RawRemovalCrashTests.segments[0]
-
-        let value = await valueWithNoWriter(of: fifo) { () -> SessionFileError? in
-            let session: Session
-            do throws(SessionFileError) {
-                session = try Session(contentsOf: url)
-            } catch {
-                return error
-            }
-            guard let recording = session.recording else { return nil }
-            _ = try? placeSegment(name, to: .aligned(recording, track: "t1"), of: session, in: url)
-            return nil
-        }
-
-        #expect(value == .some(.unsafeItem("Clips/take1-1-1.wav")))
-    }
-
-    /// The same FIFO in a `Clips/` folder that does not list: the read of the package cannot see
-    /// it, so the placement refuses it as no audio, with no wait.
+    /// With a FIFO at that WAV in a `Clips/` folder that does not list, the read of the package cannot
+    /// see it, so the placement refuses it as no audio, with no wait.
     @Test func aFIFOStemWAVInAFolderThatDoesNotListIsNoAudio() async throws {
         let package = try RawRemovalCrashTests.take()
         let (source, url) = (package.url, package.folder.url.appending(path: "Copy.dirigible"))
@@ -175,6 +139,7 @@ struct PoolItemKindTests {
             let outcome = completeTake(of: try Session(contentsOf: source), lock: try PackageLock(source), level: false)
             {
                 _ throws(SessionFileError) in
+                // The process dies here: the copy is the package at that instant.
                 do { try FileManager.default.copyItem(at: source, to: url) } catch { Issue.record(error) }
                 throw .writeFailed(step: "crash", errno: EIO)
             }

@@ -10,7 +10,7 @@ struct PeakFileTests {
     static let stamp = FileStamp(size: 1_036_804_096, seconds: 1_790_293_732, nanoseconds: 540_000_123)
 
     /// The peaks of 70,000 frames of a mono ramp at 48 kHz.
-    static func peaks() async throws -> Peaks {
+    static func peaks(stamp: FileStamp = stamp) async throws -> Peaks {
         let package = try MixPackage()
         try package.addFile("a", channels: [ramp(frames: 70_000)])
         let file = try AVAudioFile(forReading: package.url.appending(path: "Clips/a.wav"))
@@ -66,6 +66,7 @@ struct PeakFileTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: cache.path).sorted() == [oldName, newName])
         #expect(try Data(contentsOf: cache.appending(path: oldName)) == old)
         #expect(PeakFile.read(path: "a.wav", stamp: Self.stamp, channels: 1, rate: 48_000, in: cache) == peaks)
+        #expect(PeakFile.read(path: "b.wav", stamp: Self.stamp, channels: 1, rate: 48_000, in: cache) == nil)
     }
 
     /// Build values through the compute, encode, decode, and compare (the tdd writer and reader rule).
@@ -188,21 +189,6 @@ struct PeakFileTests {
         #expect(names[0] == "a%2D1.wav-1036804096-1790293732-540000123.v2.peaks")
     }
 
-    @Test func aWriteThenAReadGivesThePeaks() async throws {
-        let folder = try TemporaryFolder()
-        let cache = folder.url.appending(path: "Peaks")
-        let peaks = try await Self.peaks()
-
-        try PeakFile.write(peaks, path: "a.wav", in: cache)
-
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: cache.path) == [
-                PeakFile.name(path: "a.wav", stamp: Self.stamp)
-            ])
-        #expect(PeakFile.read(path: "a.wav", stamp: Self.stamp, channels: 1, rate: 48_000, in: cache) == peaks)
-        #expect(PeakFile.read(path: "b.wav", stamp: Self.stamp, channels: 1, rate: 48_000, in: cache) == nil)
-    }
-
     /// A rename that fails (a folder holds the name) leaves no temporary file.
     @Test func aFailedWriteLeavesNoTemporaryFile() async throws {
         let folder = try TemporaryFolder()
@@ -253,12 +239,7 @@ struct PeakFileTests {
         let cache = folder.url.appending(path: "Peaks")
         let peaks = try await Self.peaks()
         let other = FileStamp(size: 1, seconds: 2, nanoseconds: 3)
-        let otherPeaks = try await {
-            let package = try MixPackage()
-            try package.addFile("a", channels: [ramp(frames: 70_000)])
-            let file = try AVAudioFile(forReading: package.url.appending(path: "Clips/a.wav"))
-            return try await computePeaks(file, stamp: other) { .go }
-        }()
+        let otherPeaks = try await Self.peaks(stamp: other)
 
         try PeakFile.write(otherPeaks, path: "take1-1-1.wav", in: cache)
         try PeakFile.write(peaks, path: "take1-1-1.wav", in: cache)

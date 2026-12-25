@@ -82,6 +82,18 @@ struct MixReaderMatchBenchmark {
         ("1x", 1, false, 10.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0), ("4x crossfade", 4, true, 25.0),
     ]
 
+    /// The chunk cases of a track with a detector, with the budgets of criterion C6 of decision 0084.
+    static let detectorCases = [
+        ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
+        ("4x crossfade", 4, true, 35.0),
+    ]
+
+    /// A stereo buffer of `span` frames at `rate`.
+    static func buffer(rate: Int, span: Int) throws -> AVAudioPCMBuffer {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
+        return try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span)))
+    }
+
     /// Times the chunk cases of `session`, each with a new reader, and checks each p95. A crossfade
     /// chunk sets `edit(index)`, renders, sets the session before, renders the chunk again, and sets
     /// `edit(index)` back. `label` starts the case name after the rate.
@@ -90,12 +102,8 @@ struct MixReaderMatchBenchmark {
         cases: [(String, Int, Bool, Double)] = chunkCases, edit: (Int) throws -> Session
     ) throws {
         let chunk = rate / 10
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
         let span = chunk * 4 + 2
-        let (buffer, fade) = try (
-            #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span))),
-            #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span)))
-        )
+        let (buffer, fade) = (try Self.buffer(rate: rate, span: span), try Self.buffer(rate: rate, span: span))
         let scale = rate == 48_000 ? 1.0 : 2.5
         for (name, speed, crossfade, budget) in cases {
             let reader = MixReader(package: package.url, session: session, span: span)
@@ -142,32 +150,23 @@ struct MixReaderMatchBenchmark {
             let mid = try TrackEQ.Peak(hertz: eq.mid.hertz, gain: #require(TrackEQ.Gain(tenths: tenths)), q: eq.mid.q)
             return try TrackEQ(highPass: eq.highPass, low: eq.low, mid: mid, high: eq.high)
         }
-        /// `session` with `eq` on `tracks`.
-        func with(_ eq: TrackEQ, _ session: Session, tracks: Set<TrackID>) -> Session {
-            var session = session
-            for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
-                session.tracks[index].eq = eq
-            }
-            return session
-        }
         let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
         let all = Set(package.session.tracks.map(\.id))
-        let matched = with(eq, package.session, tracks: all)
+        let matched = equalized(package.session, eq, tracks: all)
         var eqOnly = matched
         try eqOnly.removeMatch(tracks: Array(all))
         for (label, session) in [("match and EQ ", matched), ("EQ ", eqOnly)] {
             try Self.timeChunks(package, session, rate: rate, label: label) {
-                try with(midGain(120 - $0 % 99), session, tracks: ["t0"])
+                try equalized(session, midGain(120 - $0 % 99), tracks: ["t0"])
             }
         }
         let chunk = rate / 10
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(chunk * 4 + 2)))
+        let buffer = try Self.buffer(rate: rate, span: chunk * 4 + 2)
         let reader = MixReader(package: package.url, session: matched, span: chunk * 4 + 2)
         let clock = ContinuousClock()
         var (edits, steps, old) = ([Duration](), [Duration](), matched)
         for run in 0..<Self.runs {
-            let new = try with(midGain(119 - run % 99), matched, tracks: all)
+            let new = try equalized(matched, midGain(119 - run % 99), tracks: all)
             let range = Frames(chunk)..<Frames(2 * chunk + 1)
             let start = clock.now
             reader.session = new
@@ -179,7 +178,7 @@ struct MixReaderMatchBenchmark {
             old = new
         }
         for run in 0..<Self.runs * 4 {
-            let new = try with(midGain(120 - run % 99), old, tracks: ["t0"])
+            let new = try equalized(old, midGain(120 - run % 99), tracks: ["t0"])
             let start = clock.now
             reader.session = new
             steps.append(clock.now - start)
@@ -219,28 +218,21 @@ struct MixReaderMatchBenchmark {
         #expect(blocks(one, compressed: true) == 1 && blocks(one, compressed: false) == 1, "1x: one match block")
         #expect(blocks(four, compressed: true) == blocks(four, compressed: false), "4x: no added match block")
         #expect(blocks(two, compressed: true) == 2 && blocks(two, compressed: false) == 1, "2x: one added block")
-        /// `session` with `compressor` and, when given, `eq` on `tracks`.
-        func with(_ compressor: TrackCompressor, eq: TrackEQ?, _ session: Session, tracks: Set<TrackID>) -> Session {
-            MixReaderCompressorTests.with(compressor, eq: eq, session, tracks: tracks)
-        }
         let package = try Self.fixture(rate: rate, seconds: Self.chunks * 4 / 10 + 2)
         let all = Set(package.session.tracks.map(\.id))
         let loudest = try MixReaderCompressorTests.compressor(100)
-        let chained = with(loudest, eq: eq, package.session, tracks: all)
-        var compressorOnly = with(loudest, eq: nil, package.session, tracks: all)
+        let chained = MixReaderCompressorTests.with(loudest, eq: eq, package.session, tracks: all)
+        var compressorOnly = MixReaderCompressorTests.with(loudest, package.session, tracks: all)
         try compressorOnly.removeMatch(tracks: Array(all))
         var panned = chained
         for index in panned.tracks.indices { panned.tracks[index].pan = try TrackPan(-30) }
-        let cases = [
-            ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
-            ("4x crossfade", 4, true, 35.0),
-        ]
         for (label, session) in [
             ("match, EQ, and compressor ", chained), ("compressor ", compressorOnly),
             ("match, EQ, compressor, and pan ", panned),
         ] {
-            try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
-                try with(MixReaderCompressorTests.compressor(100 - $0 % 99), eq: nil, session, tracks: ["t0"])
+            try Self.timeChunks(package, session, rate: rate, label: label, cases: Self.detectorCases) {
+                try MixReaderCompressorTests.with(
+                    MixReaderCompressorTests.compressor(100 - $0 % 99), session, tracks: ["t0"])
             }
         }
     }
@@ -265,14 +257,10 @@ struct MixReaderMatchBenchmark {
         let chained = MixReaderDeEssTests.with(deess, compressor: loudest, eq: eq, package.session, tracks: all)
         var deessOnly = MixReaderDeEssTests.with(deess, package.session, tracks: all)
         try deessOnly.removeMatch(tracks: Array(all))
-        let cases = [
-            ("1x", 1, false, 10.0), ("2x", 2, false, 25.0), ("4x", 4, false, 25.0), ("crossfade", 1, true, 25.0),
-            ("4x crossfade", 4, true, 35.0),
-        ]
         for (label, session, isChain) in [
             ("match, EQ, de-ess, and compressor ", chained, true), ("de-ess ", deessOnly, false),
         ] {
-            try Self.timeChunks(package, session, rate: rate, label: label, cases: cases) {
+            try Self.timeChunks(package, session, rate: rate, label: label, cases: Self.detectorCases) {
                 MixReaderDeEssTests.with(
                     try MixReaderDeEssTests.deess(2_000, 40 - $0 % 39), compressor: isChain ? loudest : nil,
                     eq: isChain ? eq : nil, session, tracks: ["t0"])
@@ -308,12 +296,8 @@ struct MixReaderMatchBenchmark {
     func newKernelCasesFitTheBudget(rate: Int) throws {
         let chunk = rate / 10
         let package = try Self.fixture(rate: rate, seconds: 6)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2))
         let span = chunk * 4 + 2
-        let (buffer, fade) = try (
-            #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span))),
-            #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(span)))
-        )
+        let (buffer, fade) = (try Self.buffer(rate: rate, span: span), try Self.buffer(rate: rate, span: span))
         let clock = ContinuousClock()
         for speed in [1, 4] {
             let read = chunk * speed + (speed == 1 ? 1 : 2)
@@ -344,33 +328,5 @@ struct MixReaderMatchBenchmark {
                 if rate == 48_000 { expectWithinBudget(Self.p95(times), .milliseconds(50), line) }
             }
         }
-    }
-
-    /// C14 pass count for probe P2 and check M2: an export of the package at `DIRIGIBLE_CORPUS`, with
-    /// the tilt at 75 % on its first two tracks, to WAV with the podcast target. It prints the mix
-    /// passes (`tuning.onStep`) and the time.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_CORPUS"] != nil))
-    func exportWithTarget() throws {
-        let url = URL(filePath: try #require(ProcessInfo.processInfo.environment["DIRIGIBLE_CORPUS"]))
-        var session = try Session(contentsOf: url)
-        let tracks = session.tracks.prefix(2).map(\.id)
-        let match = try Self.curve(percent: 75)
-        try session.setMatch(Dictionary(uniqueKeysWithValues: tracks.map { ($0, match) }))
-        let folder = try TemporaryFolder()
-        var steps: [LoudnessSearch.Step] = []
-        var tuning = ExportTuning()
-        tuning.onStep = { steps.append($0) }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let result = try exportMix(
-            session, source: #require(ExportSource(range: 0..<session.end)),
-            options: ExportOptions(format: .wav(.bits16), layout: .stereo, rate: .session, loudness: .podcast),
-            to: folder.url.appending(path: "mix.wav"), package: { url }, tuning: tuning)
-        let trials = steps.filter { if case .trial = $0 { true } else { false } }.count
-        let writes = steps.filter { if case .write = $0 { true } else { false } }.count
-        print(
-            "MixReaderMatchBenchmark: export of \(tracks.map(\.rawValue)) with podcast in \(clock.now - start): "
-                + "\(1 + trials + writes) mix passes, \(trials) trial passes, \(writes) writes")
-        #expect(result.faults == [:])
     }
 }

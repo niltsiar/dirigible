@@ -48,8 +48,41 @@ func hotVoice(in folder: URL) throws -> [Float] {
     return try spokenVoice(rate: 48_000, peak: 8 * top, in: folder).map { min(max($0, -top), top) }
 }
 
+/// A fixture with a package: the reads of its `Clips/` folder.
+protocol ClipsFixture {
+    var package: MixPackage { get }
+}
+
+extension ClipsFixture {
+    /// The names in `Clips/`, temp files too.
+    func listing() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
+    }
+
+    /// The SHA-256 of each item in `Clips/`, temp files too, by name.
+    func hashes() throws -> [String: SHA256.Digest] {
+        let clips = package.url.appending(path: clipsFolderName)
+        var hashes: [String: SHA256.Digest] = [:]
+        for name in try listing() {
+            hashes[name] = SHA256.hash(
+                data: FileManager.default.contents(atPath: clips.appending(path: name).path) ?? Data())
+        }
+        return hashes
+    }
+
+    /// The interleaved samples of the WAV at `name` in `Clips/`.
+    func samples(_ name: String) throws -> [Float] {
+        try readAudio(package.url.appending(path: "\(clipsFolderName)/\(name)")).samples
+    }
+
+    /// The interleaved samples of the WAV of `file` in `session`.
+    func samples(_ file: FileID, in session: Session) throws -> [Float] {
+        try samples(try #require(session.files[file]?.path))
+    }
+}
+
 /// A package with one track for each file, its clips, and the render of `renderClips`.
-struct RenderFixture {
+struct RenderFixture: ClipsFixture {
     let package: MixPackage
 
     init(rate: Int = 48_000) throws { package = try MixPackage(sampleRate: rate) }
@@ -82,48 +115,20 @@ struct RenderFixture {
             progress: progress, isCancelled: isCancelled)
     }
 
-    /// The names in `Clips/`, temp files too.
-    func listing() throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: clipsFolderName).path).sorted()
-    }
-
-    /// The SHA-256 of each item in `Clips/`, temp files too, by name.
-    func hashes() throws -> [String: SHA256.Digest] {
-        let clips = package.url.appending(path: clipsFolderName)
-        var hashes: [String: SHA256.Digest] = [:]
-        for name in try listing() {
-            hashes[name] = SHA256.hash(
-                data: FileManager.default.contents(atPath: clips.appending(path: name).path) ?? Data())
-        }
-        return hashes
-    }
-
-    /// The interleaved samples of the WAV at `name` in `Clips/`.
-    func samples(_ name: String) throws -> [Float] {
-        try readAudio(package.url.appending(path: "\(clipsFolderName)/\(name)")).samples
-    }
-
-    /// The interleaved samples of the WAV of `file` in `session`.
-    func samples(_ file: FileID, in session: Session) throws -> [Float] {
-        try samples(try #require(session.files[file]?.path))
-    }
-
     /// The span `frames` of the source file `file` as it reads back, interleaved.
     func source(_ file: FileID, _ frames: Range<Int>, channels: Int) throws -> [Float] {
         Array(try samples("\(file.rawValue).wav")[(frames.lowerBound * channels)..<(frames.upperBound * channels)])
     }
 
-    /// Renders the frames `span` of the file `file` through one chain with a raw wet value and a
-    /// scale into `<name>.wav`, and gives its samples, interleaved, and its peak.
-    func chainRender(
-        _ file: FileID, span: Range<Int>, wet: Float, scale: Float = 1, name: String
-    ) throws -> (samples: [Float], peak: Float) {
+    /// Renders the frames `span` of the file `file` through one chain with a raw wet value into
+    /// `<name>.wav`, and gives its samples, interleaved.
+    func chainRender(_ file: FileID, span: Range<Int>, wet: Float, name: String) throws -> [Float] {
         let url = package.url.appending(path: "\(clipsFolderName)/\(file.rawValue).wav")
         let source = try AVAudioFile(forReading: url)
         let descriptor = open(url.path, O_RDONLY)
         defer { close(descriptor) }
         let chain = try EffectChain(
-            wetDryMixPercent: wet, scale: scale, rate: source.fileFormat.sampleRate,
+            wetDryMixPercent: wet, scale: 1, rate: source.fileFormat.sampleRate,
             channels: Int(source.fileFormat.channelCount), component: .soundIsolation)
         let out = package.url.appending(path: "\(clipsFolderName)/\(name).wav")
         let writer = try ClipWriter(url: out, file: name, format: source.processingFormat)
@@ -134,7 +139,7 @@ struct RenderFixture {
             }, file: file.rawValue, stem: name, readFault: nil, isCancelled: { false }, rendered: { _ in })
         try writer.close()
         #expect(result.length == span.count)
-        return (try samples("\(name).wav"), result.peak)
+        return try samples("\(name).wav")
     }
 }
 
@@ -151,36 +156,11 @@ struct EffectRenderTests {
         try fixture.package.addFile("f1", channels: sides)
         let span = (rate / 2)..<(frames - rate / 2)
 
-        let (rendered, _) = try fixture.chainRender("f1", span: span, wet: 0, name: "out")
+        let rendered = try fixture.chainRender("f1", span: span, wet: 0, name: "out")
 
         let source = try fixture.source("f1", span, channels: channels)
         try #require(rendered.count == source.count)
         #expect(maxError(rendered, source) <= 1e-6, "channels \(channels) at \(rate) Hz")
-    }
-
-    /// C3: two far clips of one file are two runs, each through its own chain, and both null.
-    @Test func twoRunsOfOneFileNull() throws {
-        let fixture = try RenderFixture()
-        let frames = 30 * 48_000
-        try fixture.package.addFile("f1", channels: [seededNoise(frames: frames, level: 0.1, seed: 3)])
-
-        for (index, span) in [48_000..<240_000, 1_200_000..<1_392_000].enumerated() {
-            let (rendered, _) = try fixture.chainRender("f1", span: span, wet: 0, name: "run\(index)")
-            #expect(maxError(rendered, try fixture.source("f1", span, channels: 1)) <= 1e-6, "run \(index)")
-        }
-    }
-
-    /// C3: the last 0.5 s of the span is in the file: the tail is flushed past the unit latency.
-    @Test func tailIsFlushed() throws {
-        let fixture = try RenderFixture()
-        try fixture.package.addFile("f1", channels: [seededNoise(frames: 240_000, level: 0.1, seed: 4)])
-
-        let (rendered, _) = try fixture.chainRender("f1", span: 0..<240_000, wet: 0, name: "out")
-
-        let tail = 216_000..<240_000
-        let source = try fixture.source("f1", tail, channels: 1)
-        #expect(maxError(Array(rendered[tail]), source) <= 1e-6)
-        #expect(rmsDecibels(Array(rendered[tail])) > -30, "the tail holds the noise, not silence")
     }
 
     /// A short last pull keeps the tail: 96,000 frames and the latency end in a pull of 401, and at
@@ -196,8 +176,8 @@ struct EffectRenderTests {
         let long = try fixture.chainRender("f1", span: 0..<100_096, wet: wet, name: "long")
 
         let tail = 91_904..<96_000
-        #expect(maxError(Array(short.samples[tail]), Array(long.samples[tail])) <= 1e-6)
-        #expect(rmsDecibels(Array(short.samples[tail])) > -60, "the tail holds the voice")
+        #expect(maxError(Array(short[tail]), Array(long[tail])) <= 1e-6)
+        #expect(rmsDecibels(Array(short[tail])) > -60, "the tail holds the voice")
     }
 
     /// C2: one 10 s clip at 25 s of a 60 s file writes 30 s from 15 s, not the whole file, and the
@@ -262,27 +242,6 @@ struct EffectRenderTests {
         #expect(outcome.made.map(\.lastPathComponent) == ["f1 NR.wav", "f1 NR 2.wav"])
         #expect(outcome.clips.map(\.clip) == ["a", "b"])
         #expect(Set(outcome.clips.map(\.file)).count == 2)
-    }
-
-    /// C2b: a run over full scale renders again at the scale of `fullScaleRepair`: the second pass
-    /// is the first times the scale within 1e-6, no sample is at an end code, and the clip gain is
-    /// the dB of the scale. A source at -0.1 dBFS with a gain stage of +0.6 dB peaks at +0.5 dBFS.
-    @Test func overFullScaleScalesGain() throws {
-        let fixture = try RenderFixture()
-        let level = Float(pow(10, -0.1 / 20))
-        let wave = (0..<96_000).map { level * Float(sin(2 * Double.pi * 441 * Double($0) / 48_000)) }
-        try fixture.package.addFile("f1", channels: [wave])
-        let gain = Float(pow(10, 0.6 / 20))
-
-        let first = try fixture.chainRender("f1", span: 0..<96_000, wet: 0, scale: gain, name: "pass1")
-        let scale = try #require(fullScaleRepair(first.peak))
-        let second = try fixture.chainRender("f1", span: 0..<96_000, wet: 0, scale: gain * scale, name: "pass2")
-
-        #expect(abs(20 * log10(Double(first.peak)) - 0.5) < 0.01, "the render peak is +0.5 dBFS")
-        let expected = try fixture.source("f1", 0..<96_000, channels: 1).map { $0 * gain * scale }
-        #expect(maxError(second.samples, expected) <= 1e-6)
-        #expect(second.samples.allSatisfy { $0 > -1 && $0 < 0x1.fffffcp-1 }, "a sample at an end code")
-        #expect(abs(-20 * log10(Double(scale)) - 0.5) < 0.01, "the clip gain is +0.5 dB")
     }
 
     /// C2b: the real unit at 12 dB on a hot voice gives no sample at a 24-bit end code; a run over

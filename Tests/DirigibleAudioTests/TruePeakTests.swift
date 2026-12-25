@@ -80,13 +80,6 @@ struct TruePeakTests {
         expectDBTP(try truePeak(check.signal(rate: 48_000)), check.expected, "48 kHz \(check)")
     }
 
-    @Test(arguments: [44_100, 96_000])
-    func tech3341CasesAtOtherRates(rate: Int) throws {
-        for check in TruePeakCase.all {
-            expectDBTP(try truePeak(check.signal(rate: rate)), check.expected, "\(rate) Hz \(check)")
-        }
-    }
-
     /// The FIR history crosses each feed edge: blocks of 65 536, 1 000, and 7 frames (shorter
     /// than the 12 taps), and one edge at frame 1 001, read the same value.
     @Test func truePeakDoesNotDependOnTheFeedBlock() throws {

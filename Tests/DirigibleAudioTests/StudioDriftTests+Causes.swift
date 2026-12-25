@@ -10,7 +10,7 @@ extension StudioDriftTests {
     /// A clip on a take file, a clip on a rendered file, and a clip with points in 2 cells of 5 (no
     /// fit). Each clip "T" on track "t" plays a copy of the 5 min drift clip.
     @Test func eachCauseMovesTheClipAndWritesNoFile() async throws {
-        let voice = DriftSignal(seed: 1, seconds: 30 + 300 * 1.01 + 60)
+        let voice = Self.voice
         let cases: [(String, DriftCause, (DriftPackage) throws -> Void, DriftPackage.Make?)] = [
             ("take file", .takeFile, { try Self.addCopy("take", of: $0, capture: "take") }, nil),
             (
@@ -23,13 +23,7 @@ extension StudioDriftTests {
             ),
             (
                 "no fit", .noFit(.tooFewPoints), { try Self.addCopy("quiet", of: $0) },
-                { drift, range in
-                    var samples = voice.clip(drift, range)
-                    for frame in (60 * drift.rate..<240 * drift.rate).clamped(to: range) {
-                        samples[frame - range.lowerBound] = 0
-                    }
-                    return samples
-                }
+                Self.silentMiddle(voice)
             ),
         ]
         for (name, cause, edit, clip) in cases {
@@ -84,16 +78,8 @@ extension StudioDriftTests {
     /// A cancel that comes after the last cancel read of the measure, on a clip with points in 2
     /// cells of 5 (no fit), saves no move.
     @Test func aCancelAfterTheMeasureOfANoFitClipThrows() async throws {
-        let voice = DriftSignal(seed: 1, seconds: 30 + 300 * 1.01 + 60)
-        let drift = try await DriftPackage.make(
-            seconds: 300, voice: voice,
-            clip: { drift, range in
-                var samples = voice.clip(drift, range)
-                for frame in (60 * drift.rate..<240 * drift.rate).clamped(to: range) {
-                    samples[frame - range.lowerBound] = 0
-                }
-                return samples
-            })
+        let voice = Self.voice
+        let drift = try await DriftPackage.make(seconds: 300, voice: voice, clip: Self.silentMiddle(voice))
         let (session, url) = (drift.package.session, drift.package.url)
         try await offMainActor {
             final class Flag { var on = false }
@@ -150,6 +136,20 @@ extension StudioDriftTests {
 }
 
 extension StudioDriftTests {
+    /// The voice of the 5 min clip.
+    static let voice = DriftSignal(seed: 1, seconds: 30 + 300 * 1.01 + 60)
+
+    /// The 5 min clip of `voice` with silence from 60 s to 240 s: it has points in 2 cells of 5 (no fit).
+    static func silentMiddle(_ voice: DriftSignal) -> DriftPackage.Make {
+        { drift, range in
+            var samples = voice.clip(drift, range)
+            for frame in (60 * drift.rate..<240 * drift.rate).clamped(to: range) {
+                samples[frame - range.lowerBound] = 0
+            }
+            return samples
+        }
+    }
+
     /// The fix of `clip` on the package of `drift` names `cause`, moves the clip by the lag of
     /// `syncLag`, writes no file in `Clips/`, and saves the move as one undo entry.
     static func expectMovedByTheLag(

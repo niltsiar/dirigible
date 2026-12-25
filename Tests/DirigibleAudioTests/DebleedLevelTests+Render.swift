@@ -49,9 +49,7 @@ extension DebleedLevelTests {
                 settings: settings)
             try file.write(from: try pcmBuffer([left, right]))
         }
-        try FileManager.default.createDirectory(
-            at: package.appending(path: captureFolderName), withIntermediateDirectories: true)
-        for case .success(let recording) in fixture.anchors.values { try TakeAnchor.write(recording, in: package) }
+        try fixture.writeAnchors(in: package)
         return (fixture, package)
     }
 
@@ -162,16 +160,7 @@ extension DebleedLevelTests {
             (Self.bleed.mic, Self.bleed.reference), (Self.bleed.host, Self.bleed.reference),
         ])
         var session = made.fixture.session
-        let both = try #require(Treatment([.declip(.standard), .rumble(.standard)]))
-        for take in [1, 2] {
-            let (id, file) = (ClipID("take\(take)-1-1"), FileID("take\(take) DR"))
-            let clip = try #require(session.clip(id)?.clip)
-            let origin = RenderOrigin(source: FileID(id.rawValue), offset: 0, treatment: both, addedGain: .zero)
-            try session.addFile(
-                AudioFile(id: file, path: "\(file.rawValue).wav", layout: .mono, length: clip.length, origin: origin))
-            try session.removeClips([id])
-            try session.place(Clip(id: id, file: file, start: clip.start, offset: 0, length: clip.length), on: "mic")
-        }
+        for clip in ["take1-1-1", "take2-1-1"] as [ClipID] { try Self.storeRepair(on: clip, in: &session) }
 
         let outcome = try Self.render(["take1-1-1", "take2-1-1"], of: session, in: made.package)
 

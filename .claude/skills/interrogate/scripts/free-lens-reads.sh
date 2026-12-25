@@ -16,7 +16,8 @@
 # - A shell search that skips .gitignore (rg -uu, rg --no-ignore), a recursive grep with no path,
 #   and an rg or recursive grep of /, ~, $HOME, .., or a folder that holds the main checkout. The
 #   check reads the shell text of a command and the shell text in Code Mode code, quotes removed.
-# The database is OPENCODE_DB, else the opencode.db of the XDG data folder (OpenCode v2.0.29).
+# The database is OPENCODE_DB, else the opencode.db of the XDG data folder (the tool parts of its
+# session_part table).
 # The --t3 mode audits a T3 thread (an Antigravity child) from the output of t3_thread_read with
 # view "activity" and maxCharsPerItem 50000, saved whole. It reads two item types: a dynamic_tool
 # item (its text is JSON with toolName and input) and a command_execution item (its text is
@@ -36,7 +37,8 @@
 # trailing \r, so line 2 of a real item looks like it, and a rule on line 2 voids real files.
 # Exit 0: each path is allowed. Exit 1: it prints each failure. Exit 2: usage, no sqlite3, no
 # database, no main checkout, a title that is not <run>/<gate>/<lens>, no session, or two sessions
-# for a title. In the --t3 mode, exit 2 is also no python3, no file, or no thread object.
+# for a title, a query that fails, a session with no part, or a tool part with no input.
+# In the --t3 mode, exit 2 is also no python3, no file, or no thread object.
 set -euo pipefail
 
 die() { echo "free-lens-reads: $1" >&2; exit 2; }
@@ -119,7 +121,9 @@ search_word() {
         return
     fi
     if [[ "$tool" == rg ]]; then
-        if [[ "$w" =~ ^-[A-Za-z]+$ ]]; then u="${w//[^u]/}"; uu=$((uu + ${#u})); fi
+        # A flag that takes a value ends the flags of a word: -uuC3 counts 2, and -gqueue counts 0.
+        if [[ "$w" == -[!-]* ]]; then u="${w%%[ABCEGMTdefgjmrt]*}" u="${u//[^u]/}"; uu=$((uu + ${#u})); fi
+        [[ "$w" != --unrestricted ]] || uu=$((uu + 1))
         [[ "$w" == --no-ignore* ]] && deny "rg --no-ignore searches the ignored .scratchpads/ folder"
         [[ "$w" == --hidden || "$w" == "-." ]] && hidden=1
         [[ "$w" != -* ]] && reaches_main "$w" && roots+=" $w"
@@ -377,23 +381,32 @@ for s in $sessions; do
     dir="$(sqlite3 -readonly "$db" "select directory from session_v2 where id = '$s';")"
     dir="${dir%/}"
     [[ "$dir" == "$main" ]] && deny "the session starts in the main checkout $main, not in its isolation worktree"
+    # Each query ends before its loop starts: a loop over < <(sqlite3 ...) hides a failed query.
+    parts="$(sqlite3 -readonly "$db" "select count(*), count(case type when 'tool' then 1 end) from session_part
+        where session_id = '$s';")" || die "the part query of $s failed"
+    [[ "$parts" != 0* ]] || die "the session $s has no part to audit: the job failed, or OpenCode stores it in another table"
     # One line per tool input: the JSON text keeps a newline of a command as \n.
+    rows="$(sqlite3 -readonly "$db" "select json_extract(data, '$.state.input') from session_part
+        where session_id = '$s' and type = 'tool';")" || die "the input query of $s failed"
     while IFS= read -r input; do
+        [[ -n "$input" ]] || continue
         calls=$((calls + 1))
         check_input "$input"
-    done < <(sqlite3 -readonly "$db" "select json_extract(p.value, '$.state.input') from session_message m, json_each(m.data, '$.content') p
-        where m.session_id = '$s' and m.type = 'assistant' and json_extract(p.value, '$.type') = 'tool';")
+    done <<< "$rows"
+    [[ $calls -eq ${parts#*|} ]] || die "the session $s has a tool part with no input"
     # One line per shell command or Code Mode code; a newline separates two commands.
+    rows="$(sqlite3 -readonly "$db" "select replace(json_extract(data, '$.state.input.command'), char(10), ' ; ') from session_part
+        where session_id = '$s' and type = 'tool'
+        and json_extract(data, '$.state.input.command') is not null;")" || die "the command query of $s failed"
     while IFS= read -r command; do
         search_failures "$command"
-    done < <(sqlite3 -readonly "$db" "select replace(json_extract(p.value, '$.state.input.command'), char(10), ' ; ') from session_message m, json_each(m.data, '$.content') p
-        where m.session_id = '$s' and m.type = 'assistant' and json_extract(p.value, '$.type') = 'tool'
-        and json_extract(p.value, '$.state.input.command') is not null;")
+    done <<< "$rows"
+    rows="$(sqlite3 -readonly "$db" "select replace(json_extract(data, '$.state.input.code'), char(10), ' ; ') from session_part
+        where session_id = '$s' and type = 'tool'
+        and json_extract(data, '$.state.input.code') is not null;")" || die "the code query of $s failed"
     while IFS= read -r code; do
         search_failures "$code" code
-    done < <(sqlite3 -readonly "$db" "select replace(json_extract(p.value, '$.state.input.code'), char(10), ' ; ') from session_message m, json_each(m.data, '$.content') p
-        where m.session_id = '$s' and m.type = 'assistant' and json_extract(p.value, '$.type') = 'tool'
-        and json_extract(p.value, '$.state.input.code') is not null;")
+    done <<< "$rows"
     [[ $found -eq 0 ]] && echo "free-lens-reads: $s: clean ($calls tool calls)"
 done
 exit "$bad"

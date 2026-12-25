@@ -4,8 +4,8 @@
 # cd or a search of the folder, a workdir, Code Mode code); audits the one session of a
 # <run>/<gate>/<lens> title; and exits 2 for a session id or another bad title, two rows with a
 # title (in one directory, in two, or one in the main checkout), no session, or no database. The
-# fixture database copies the opencode.db shape of OpenCode v2.0.29: session_v2 and
-# session_message, with tool parts in the content of assistant rows. A session that starts in the
+# fixture database copies the opencode.db shape: session_v2, and session_part with one row for each
+# tool part of an assistant message. A session that starts in the
 # main checkout, names its path, or runs a search that skips .gitignore (rg -uu, rg --no-ignore),
 # a recursive grep with no path, or an rg or recursive grep of a root, home, or parent folder also
 # fails, also when quoted or in Code Mode code. The --t3 mode reads a saved activity view of a T3
@@ -20,7 +20,7 @@ fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
 db="$tmp/opencode.db"
 sqlite3 "$db" "create table session_v2 (id text primary key, title text, directory text not null);
-  create table session_message (id text primary key, session_id text not null, type text not null, seq integer not null, data text not null);"
+  create table session_part (message_id text not null, session_id text not null, ordinal integer not null, type text not null, data text not null);"
 scratch=/repo/.scratchpads
 n=0
 sq="'"
@@ -30,9 +30,9 @@ session() { sqlite3 "$db" "insert into session_v2 values ('$1', '$2', '${3:-/rep
 tool() {
   n=$((n + 1))
   local data
-  data="{\"content\":[{\"type\":\"text\",\"text\":\"step\"},{\"type\":\"tool\",\"name\":\"$2\",\"state\":{\"status\":\"completed\",\"input\":$3,\"content\":[{\"type\":\"text\",\"text\":\"${4:-ok}\"}]}}]}"
+  data="{\"type\":\"tool\",\"name\":\"$2\",\"state\":{\"status\":\"completed\",\"input\":$3,\"content\":[{\"type\":\"text\",\"text\":\"${4:-ok}\"}]}}"
   data="${data//$sq/$sq$sq}"
-  sqlite3 "$db" "insert into session_message values ('m$n', '$1', 'assistant', $n, '$data');"
+  sqlite3 "$db" "insert into session_part values ('m$n', '$1', 0, 'text', '{\"type\":\"text\",\"text\":\"step\"}'), ('m$n', '$1', 1, 'tool', '$data');"
 }
 run() { OPENCODE_DB="$db" FREE_LENS_MAIN="${MAIN:-/main}" "$audit" "$@" > "$tmp/out" 2>&1; code=$?; }
 
@@ -41,7 +41,7 @@ tool ses_ok read "{\"path\":\"$scratch/runs/r/brief.txt\"}"
 tool ses_ok shell '{"command":"cat .scratchpads/runs/r/brief.txt\nls Sources"}'
 tool ses_ok read '{"path":"/repo/Sources/A.swift"}' "see $scratch/runs/old/review-diff-1.md for the key"
 tool ses_ok write "{\"path\":\"$scratch/runs/r/answer.md\",\"content\":\"x\"}"
-tool ses_ok shell '{"command":"rg --hidden stopGrace Sources && grep -rn stopGrace Sources Tests && rg -u foo && ls /repo-two"}'
+tool ses_ok shell '{"command":"rg --hidden stopGrace Sources && grep -rn stopGrace Sources Tests && rg -u foo -gqueue*.swift -Gunused*.swift && ls /repo-two"}'
 tool ses_ok shell '{"command":"rg \"a b\" ./Sources /repo/Tests; rg --files Sources; grep -rn \"/\" Sources; grep -rn -e .. Sources; rg \"x|y; z\" Sources"}'
 run r/g/ok runs/r/brief.txt "$scratch/runs/r/answer.md"
 [[ $code -eq 0 ]] || fail "allowed reads, a quote in output: exit $code: $(cat "$tmp/out")"
@@ -98,6 +98,8 @@ deny() {
 }
 deny uu 'rg -uu review' 'rg -uu'
 deny uuu 'cd Sources && rg -uuu review' 'rg -uu'
+deny uuvalue 'rg -uuC3 review' 'rg -uu'
+deny unrestricted 'rg --unrestricted --unrestricted review' 'rg -uu'
 deny noign 'rg --no-ignore review' 'rg --no-ignore'
 deny hidroot 'rg --hidden review /' 'rg --hidden with a root path'
 deny hidhome 'rg --hidden review ~' 'rg --hidden with a root path'
@@ -166,6 +168,23 @@ session ses_loose loose
 run loose runs/r/brief.txt
 [[ $code -eq 2 ]] || fail "a title not in the run/gate/lens form: expected exit 2, got $code"
 grep -q 'run>/<gate>/<lens' "$tmp/out" || fail "a title not in the run/gate/lens form: no form hint: $(cat "$tmp/out")"
+
+session ses_empty r/g/empty
+run r/g/empty runs/r/brief.txt
+[[ $code -eq 2 ]] || fail "a session with no part: expected exit 2, got $code"
+grep -q 'no part to audit' "$tmp/out" || fail "a session with no part: no reason: $(cat "$tmp/out")"
+
+session ses_noinput r/g/noinput
+tool ses_noinput read null
+run r/g/noinput runs/r/brief.txt
+[[ $code -eq 2 ]] || fail "a tool part with no input: expected exit 2, got $code: $(cat "$tmp/out")"
+
+session ses_json r/g/json
+sqlite3 "$db" "insert into session_part values ('mjson', 'ses_json', 0, 'tool', '{bad');"
+tool ses_json read "{\"path\":\"$scratch/runs/old/review-diff-1.md\"}"
+run r/g/json runs/r/brief.txt
+[[ $code -eq 2 ]] || fail "a row that is no JSON before a forbidden read: expected exit 2, got $code"
+grep -q 'query of ses_json failed' "$tmp/out" || fail "a row that is no JSON: no reason: $(cat "$tmp/out")"
 
 run r/g/none runs/r/brief.txt
 [[ $code -eq 2 ]] || fail "no session: expected exit 2, got $code"

@@ -66,6 +66,12 @@ flake-stats: 1 logs, 1 reruns, 1 flake lines, 3 flake names, 0 red, 0 lost
 flake-stats: idle 1 logs, median slowest shard 120 s
 flake-stats: loaded 0 logs, median slowest shard - s" a.log
 
+# Two batches in the section of shard 2: its time is the sum of both, 130.4 s, over the 100.5 s of shard 1.
+mklog batches.log 1.50 2.00 40 130 100.5 70.2 90
+awk '{ print } /after 70.2 seconds/ { print "✔ Test run with 5 tests in 1 suite passed after 60.2 seconds." }' batches.log > b2.log && mv b2.log batches.log
+touch -t 202611010830 batches.log
+row_of 'two batches of a shard' "$(row batches.log 40 130 130 1.50 2.00 idle 0 0 0 0 0)" batches.log
+
 # A log that is red after its reruns: red 1 and no flake line.
 mklog b.log 1.00 1.00 40 130 100 100 100 100
 printf 'run-checks: rerun 1 of 1: ATests\nrun-checks: red after 1 reruns: ATests\n' >> b.log

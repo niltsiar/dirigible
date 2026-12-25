@@ -35,6 +35,11 @@
 #   whole, in list order, after "test-hooks: <test> <passed|FAILED> in <s> s". The last line is
 #   "test-hooks: <N> tests in <s> s, <J> jobs". TERM or INT prints "test-hooks: stopped while
 #   <test> ran" and the last 20 lines of the log of each running test, and stops each of them.
+# Parts: a test with `# Part: <label pattern>` lines in its header comment runs as one job for each
+#   line, with the pattern in HOOK_CASES. The test itself must fail when a case block is in no part or
+#   in two. The parts count as one test: the status line has the sum of their times, each part has the
+#   line "test-hooks: part <k> of <n> <passed|FAILED> in <s> s: <pattern>" above its output, and the pass
+#   is recorded when each part passed. With HOOK_CASES set, the test runs once.
 # The key is the tree of the work tree with no Sources/, Tests/, docs/, or README.md, plus the
 # existence of each floor path of scripts/check-changed.sh --floor, the sorted test list, the tool
 # versions, and the date: a pass is good for one day. With --stamped or DIRIGIBLE_PUSH_CHECK=1, the
@@ -66,10 +71,10 @@
 # HOOK_CASES=<label pattern> reaches the test, which runs only the case blocks that match (the
 # header of .claude/hooks/git-guardrails.test.sh). With DIRIGIBLE_PUSH_CHECK=1 or
 # DIRIGIBLE_HOOKS_ALL=1 the script prints a message that names HOOK_CASES and exits 1, before the
-# key: a push check or a hooks pass runs every case, or fails. When the pattern does not match the
-# label guardrails-rules, and the work tree differs from the merge base of HEAD and origin/main in
+# key: a push check or a hooks pass runs every case, or fails. When the pattern does not match each
+# guardrails-rules label, and the work tree differs from the merge base of HEAD and origin/main in
 # .claude/hooks/git-guardrails.sh or scripts/lock-words.sh (the hook sources it), or there is no
-# merge base, the script adds |guardrails-rules to the pattern and prints that it did.
+# merge base, the script adds |guardrails-rules.* to the pattern and prints that it did.
 # A test counts as failed when its output has a line that ends in ": command not found", also when
 # it exits 0. The summary names the test and the first such line.
 # scripts/test-hooks.test.sh tests it.
@@ -136,11 +141,12 @@ if [[ $stamped == no && -n ${HOOK_CASES:-} && ( ${DIRIGIBLE_PUSH_CHECK:-} == 1 |
     exit 1
 fi
 
-# A narrow run must still run the case block that the hook change can break: the block that tests
-# the rules that use lock-words.sh. A pattern that already matches the label is left as it is.
+# A narrow run must still run the case blocks that the hook change can break: the blocks that test
+# the rules that use lock-words.sh. guardrails-rules-any stands for each of their labels: a pattern that
+# matches it is left as it is.
 if [[ $stamped == no && -n ${HOOK_CASES:-} ]]; then
     cases_pattern="^(${HOOK_CASES})\$"
-    if ! [[ guardrails-rules =~ $cases_pattern ]]; then
+    if ! [[ guardrails-rules-any =~ $cases_pattern ]]; then
         add_label=no
         if base_commit="$(git merge-base HEAD origin/main 2>/dev/null)"; then
             # No grep -q: it ends at the first match, and pipefail then gives the SIGPIPE status of git.
@@ -150,7 +156,7 @@ if [[ $stamped == no && -n ${HOOK_CASES:-} ]]; then
             add_label=yes
         fi
         if [[ $add_label == yes ]]; then
-            HOOK_CASES="$HOOK_CASES|guardrails-rules"
+            HOOK_CASES="$HOOK_CASES|guardrails-rules.*"
             export HOOK_CASES
             echo "test-hooks: HOOK_CASES is now $HOOK_CASES: git-guardrails.sh or lock-words.sh changed, or HEAD has no merge base with origin/main"
         fi
@@ -262,8 +268,25 @@ if [[ $total -eq 0 ]]; then
     exit 0
 fi
 echo "test-hooks: $total tests, $njobs jobs"
-# One clone for each job slot, so two tests that run at once never share a work tree or a git dir.
-slots=$((njobs < total ? njobs : total))
+# The jobs, in list order: one for each test, or one for each part of a test. first_job has the first
+# job of each test, and one more entry for the end.
+job_name=() job_cases=() first_job=()
+for t in "${tests[@]}"; do
+    first_job+=("${#job_name[@]}")
+    parts=()
+    if [[ -z ${HOOK_CASES:-} ]]; then
+        while IFS= read -r part; do parts+=("$part"); done < <(awk '!/^#/ { exit } sub(/^# Part: /, "")' <(git show "$tree:$t"))
+    fi
+    if [[ ${#parts[@]} -eq 0 ]]; then
+        job_name+=("$t") job_cases+=("")
+    else
+        for i in "${!parts[@]}"; do job_name+=("$t, part $((i + 1)) of ${#parts[@]}") job_cases+=("${parts[i]}"); done
+    fi
+done
+job_total=${#job_name[@]}
+first_job+=("$job_total")
+# One clone for each job slot, so two jobs that run at once never share a work tree or a git dir.
+slots=$((njobs < job_total ? njobs : job_total))
 [[ $slots -ge 1 ]] || slots=1
 for s in $(seq "$slots"); do
     git clone -q --shared --no-checkout "$common" "$work/tree$s" \
@@ -280,7 +303,7 @@ mkdir "$work/bin" && printf '#!/bin/sh\nexec /bin/bash "$@"\n' > "$work/bin/bash
 export PATH="$work/bin:$PATH"
 command -v perl > /dev/null || { echo "test-hooks: perl is missing; the runner needs it to start each test with SIGINT at its default" >&2; exit 1; }
 
-# The output of each test goes to a file of its own, and the runner prints it whole in list order.
+# The output of each job goes to a file of its own, and the runner prints it whole in list order.
 logs="$(mktemp -d)" || exit 1
 trap 'rm -rf "$logs" "$work"' EXIT
 # The free job slots: a finished job writes its slot number to this fifo, and the runner reads one
@@ -292,17 +315,19 @@ kill_tree() {
     for child in $(pgrep -P "$1" 2> /dev/null); do kill_tree "$child"; done
     kill -TERM "$1" 2> /dev/null
 }
-# launch <test index> <slot>: start one test in the clone of the slot, in the process group of the
+# launch <job index> <slot>: start one job in the clone of the slot, in the process group of the
 # runner, so a TERM or a KILL to the group reaches it. A job that the shell starts in the
 # background gets SIGINT ignored, and a test would inherit that: perl puts the default back.
 launch() {
     local i=$1 slot=$2
-    echo "test-hooks: start ${tests[i]}"
+    local t="${job_name[i]%%, part *}"
+    echo "test-hooks: start ${job_name[i]}"
     : > "$logs/$i.log"
     (
         begin=$SECONDS status=0
+        [[ -z ${job_cases[i]} ]] || export HOOK_CASES="${job_cases[i]}"
         cd "$work/tree$slot" \
-            && perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die "exec $ARGV[0]: $!\n"' "${tests[i]}" \
+            && perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$t" \
                 > "$logs/$i.log" 2>&1 9>&- || status=$?
         echo $((SECONDS - begin)) > "$logs/$i.time.new" && mv "$logs/$i.time.new" "$logs/$i.time"
         echo "$status" > "$logs/$i.status.new" && mv "$logs/$i.status.new" "$logs/$i.status"
@@ -310,19 +335,46 @@ launch() {
     ) &
     pids[i]=$!
 }
-# A signal: name each test that still runs, show the end of its log, and stop it.
+# A signal: name each job that still runs, show the end of its log, and stop it.
 stop() {
     trap '' INT TERM
     local i
     for ((i = 0; i < next; i++)); do
         [[ -e "$logs/$i.status" ]] && continue
-        echo "test-hooks: stopped while ${tests[i]} ran"
+        echo "test-hooks: stopped while ${job_name[i]} ran"
         tail -n 20 "$logs/$i.log"
         kill_tree "${pids[i]}"
     done
     exit "$1"
 }
-failed=() next=0 printed=0
+# print_test <test index>: the status line and the output of a test whose jobs ended. A job is red when
+# its status is not 0 or its output has a command not found line.
+failed=() names=()
+print_test() {
+    local t="${tests[$1]}" first=${first_job[$1]} end=${first_job[$1 + 1]} word=passed i s sum=0 words=()
+    for ((i = first; i < end; i++)); do
+        read -r s < "$logs/$i.time"
+        sum=$((sum + s)) words[i]=passed
+        if [[ "$(cat "$logs/$i.status")" != 0 ]] || grep -qE ': command not found$' "$logs/$i.log"; then
+            failed+=("$i")
+            words[i]=FAILED word=FAILED
+        fi
+    done
+    if [[ $word == FAILED ]]; then names+=("$t"); elif [[ $record == yes ]]; then record_pass "$t"; fi
+    echo "test-hooks: $t $word in $sum s"
+    for ((i = first; i < end; i++)); do
+        if [[ -n ${job_cases[i]} ]]; then
+            echo "test-hooks: part $((i - first + 1)) of $((end - first)) ${words[i]} in $(cat "$logs/$i.time") s: ${job_cases[i]}"
+        fi
+        cat "$logs/$i.log"
+    done
+}
+# test_ended <test index>: true when each job of the test has its status.
+test_ended() {
+    local i
+    for ((i = first_job[$1]; i < first_job[$1 + 1]; i++)); do [[ -e "$logs/$i.status" ]] || return 1; done
+}
+next=0 printed=0
 run_start=$SECONDS
 for s in $(seq "$slots"); do echo "$s" >&9; done
 signaled=0
@@ -335,20 +387,12 @@ while [[ $printed -lt $total ]]; do
     got=1
     read -r -t 1 -u 9 slot || got=0
     [[ $signaled -eq 0 ]] || stop "$signaled"
-    if [[ $got -eq 1 && $next -lt $total ]]; then
+    if [[ $got -eq 1 && $next -lt $job_total ]]; then
         launch "$next" "$slot"
         next=$((next + 1))
     fi
-    while [[ $printed -lt $total && -e "$logs/$printed.status" ]]; do
-        word=passed
-        if [[ "$(cat "$logs/$printed.status")" != 0 ]] || grep -qE ': command not found$' "$logs/$printed.log"; then
-            failed+=("$printed")
-            word=FAILED
-        elif [[ $record == yes ]]; then
-            record_pass "${tests[printed]}"
-        fi
-        echo "test-hooks: ${tests[printed]} $word in $(cat "$logs/$printed.time") s"
-        cat "$logs/$printed.log"
+    while [[ $printed -lt $total ]] && test_ended "$printed"; do
+        print_test "$printed"
         printed=$((printed + 1))
     done
 done
@@ -356,13 +400,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 time_line="test-hooks: $total tests in $((SECONDS - run_start)) s, $njobs jobs"
 if [[ ${#failed[@]} -gt 0 ]]; then
-    names=()
-    for i in "${failed[@]}"; do names+=("${tests[i]}"); done
-    echo "test-hooks: ${#failed[@]} of $total failed: ${names[*]}"
+    echo "test-hooks: ${#names[@]} of $total failed: ${names[*]}"
     for i in "${failed[@]}"; do
         line="$(grep -m1 -E ': command not found$' "$logs/$i.log" || true)"
-        [[ -z $line ]] || echo "test-hooks: ${tests[i]} printed a command not found line: $line"
-        echo "test-hooks: the last 40 lines of ${tests[i]}:"
+        [[ -z $line ]] || echo "test-hooks: ${job_name[i]} printed a command not found line: $line"
+        echo "test-hooks: the last 40 lines of ${job_name[i]}:"
         tail -n 40 "$logs/$i.log"
     done
     echo "$time_line"

@@ -227,6 +227,9 @@ expect_cases 'only a doc and another script changed' 'release-wait' release-wait
 label_repo with-origin
 mkdir -p "$repo/.claude/hooks" && echo x >> "$repo/.claude/hooks/git-guardrails.sh"
 expect_cases 'an uncommitted hook change' 'release-wait|guardrails-rules' release-wait
+# The list of untracked files is larger than a pipe holds, so git still writes it after the match.
+(cd "$repo" && printf "untracked-%0200d\n" {1..700} | xargs touch)
+expect_cases 'a hook change beside many untracked files' 'release-wait|guardrails-rules' release-wait
 label_repo with-origin
 printf 'u\n' > "$repo/scripts/lock-words.sh"
 expect_cases 'an untracked lock-words.sh' 'release-wait|guardrails-rules' release-wait

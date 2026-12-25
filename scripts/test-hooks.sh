@@ -143,8 +143,9 @@ if [[ $stamped == no && -n ${HOOK_CASES:-} ]]; then
     if ! [[ guardrails-rules =~ $cases_pattern ]]; then
         add_label=no
         if base_commit="$(git merge-base HEAD origin/main 2>/dev/null)"; then
+            # No grep -q: it ends at the first match, and pipefail then gives the SIGPIPE status of git.
             { git diff --name-only "$base_commit" --; git ls-files --others --exclude-standard; } \
-                | grep -qxE '\.claude/hooks/git-guardrails\.sh|scripts/lock-words\.sh' && add_label=yes
+                | grep -xE '\.claude/hooks/git-guardrails\.sh|scripts/lock-words\.sh' > /dev/null && add_label=yes
         else
             add_label=yes
         fi

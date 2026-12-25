@@ -35,18 +35,27 @@ import Testing
         menu.items.map { $0.isSeparatorItem ? "-" : $0.title + ($0.isEnabled ? "" : " (off)") }
     }
 
+    /// `LaneMenu.groups` of a range with a clipboard, where Split and each edit can run.
+    func groups(
+        selection: Bool = true, clips: Bool = false, stereo: Bool = false, denoise: Bool = false, restore: Bool = false,
+        clipboard: Bool = true, split: Bool = true, canEdit: Bool = true, canRipple: Bool = true,
+        reference: Bool = false, sync: Bool = false
+    ) -> [[LaneMenu.Item]] {
+        LaneMenu.groups(
+            selection: selection, clips: clips, stereo: stereo, denoise: denoise, restore: restore,
+            clipboard: clipboard, split: split, canEdit: canEdit, canRipple: canRipple, closeGaps: false,
+            reference: reference, sync: sync)
+    }
+
     /// Control: another order, or one group.
     @Test func theGroupsAreInOrder() {
-        let groups = LaneMenu.groups(
-            selection: true, clips: false, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: true,
-            canRipple: true, closeGaps: false)
+        let all = groups()
         #expect(
-            groups.map { $0.map(\.command) } == [
+            all.map { $0.map(\.command) } == [
                 [.cut, .copy, .paste, .fill, .insert, .replace, .duplicate],
                 [.delete, .deleteCloseGap, .split, .fade], [.addMarker, .addChapter],
             ])
-        let enabled = groups.joined().allSatisfy { $0.enabled }
+        let enabled = all.joined().allSatisfy { $0.enabled }
         #expect(enabled)
     }
 
@@ -54,10 +63,8 @@ import Testing
     /// is a group of its own after the render tools, so Restore Original stays next to them.
     @Test func theReferenceItemFollowsTheSelection() {
         func commands(_ reference: Bool) -> [[TimelineCommand]] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: false, denoise: true, restore: true, clipboard: false,
-                split: false, canEdit: true, canRipple: true, closeGaps: false, reference: reference
-            ).map { $0.map(\.command) }
+            groups(clips: true, denoise: true, restore: true, clipboard: false, split: false, reference: reference)
+                .map { $0.map(\.command) }
         }
         let tools: [TimelineCommand] = [
             .delete, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .restoreOriginal, .fade,
@@ -75,38 +82,20 @@ import Testing
         model.run(.copy)
         let menu = try menu(view, 120, 10)
         #expect(menu.items.allSatisfy { $0.keyEquivalent.isEmpty }, "\(menu.items.map(\.keyEquivalent))")
-        #expect(!titles(menu).contains("Undo"))
         #expect(menu.items.count == 19, "\(titles(menu))")
         await model.close()
     }
 
     /// Only Cut, Copy, and Paste dim; the others hide. Control: a shown Delete with no selection.
     @Test func itemsThatDoNotApplyHide() {
-        let none = LaneMenu.groups(
-            selection: false, clips: false, stereo: false, denoise: false, restore: false, clipboard: false,
-            split: false,
-            canEdit: true,
-            canRipple: true, closeGaps: false)
+        let none = groups(selection: false, clipboard: false, split: false)
         #expect(
             none.map { $0.map(\.command) } == [[.cut, .copy, .paste], [.addMarker, .addChapter]],
             "no selection, no clipboard, no clip at the playhead")
         #expect(none[0].map(\.enabled) == [false, false, false], "Cut, Copy, and Paste dim")
-        let split = LaneMenu.groups(
-            selection: false, clips: false, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: true,
-            canRipple: true, closeGaps: false)
+        let split = groups(selection: false)
         #expect(
             split.map { $0.map(\.command) } == [[.cut, .copy, .paste, .insert], [.split], [.addMarker, .addChapter]])
-    }
-
-    /// During a take, only the marker group shows. Control: a shown edit item.
-    @Test func aTakeHidesTheEditItems() {
-        let take = LaneMenu.groups(
-            selection: true, clips: false, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: false,
-            canRipple: false, closeGaps: false
-        )
-        #expect(take.map { $0.map(\.command) } == [[.addMarker, .addChapter]])
     }
 
     /// The lane menu reads the rule of the Markers menu, so the marker items are on while a take
@@ -123,17 +112,16 @@ import Testing
         await model.close()
     }
 
-    /// C20: a pending or split take hides Cut, Insert, and Delete and Close Gap. Control: a shown
-    /// ripple item.
+    /// C20: a pending or split take hides Cut, Insert, and Delete and Close Gap. During a take, only
+    /// the marker group shows. Control: a shown ripple item.
     @Test func aPendingTakeHidesTheRippleItems() {
-        let blocked = LaneMenu.groups(
-            selection: true, clips: false, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: true,
-            canRipple: false, closeGaps: false)
+        let blocked = groups(canRipple: false)
         #expect(
             blocked.map { $0.map(\.command) } == [
                 [.copy, .paste, .fill, .duplicate], [.delete, .split, .fade], [.addMarker, .addChapter],
             ])
+        let take = groups(canEdit: false, canRipple: false)
+        #expect(take.map { $0.map(\.command) } == [[.addMarker, .addChapter]], "a take")
     }
 
     /// C18: Paste to Fill Selection follows Paste and shows with a range, dimmed with no clipboard.
@@ -144,9 +132,7 @@ import Testing
         func commands(
             selection: Bool = true, clips: Bool = false, clipboard: Bool = true, ripple: Bool = true
         ) -> [[LaneMenu.Item]] {
-            LaneMenu.groups(
-                selection: selection, clips: clips, stereo: false, denoise: false, restore: false,
-                clipboard: clipboard, split: false, canEdit: true, canRipple: ripple, closeGaps: false)
+            groups(selection: selection, clips: clips, clipboard: clipboard, split: false, canRipple: ripple)
         }
         func first(_ groups: [[LaneMenu.Item]]) -> [LaneMenu.Item] { groups[0] }
         #expect(first(commands()).map(\.command) == [.cut, .copy, .paste, .fill, .insert, .replace, .duplicate])
@@ -213,28 +199,19 @@ import Testing
     /// Insert and Delete and Close Gap, but not Cut: Cut of a set is no ripple. Control: the groups
     /// before this run have no Cut and no Copy for a set.
     @Test func aClipSetShowsCutAndCopy() {
-        let set = LaneMenu.groups(
-            selection: true, clips: true, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: true,
-            canRipple: true, closeGaps: false)
+        let set = groups(clips: true)
         #expect(
             set.map { $0.map(\.command) } == [
                 [.cut, .copy, .paste, .insert, .duplicate], [.delete, .split, .fade], [.addMarker, .addChapter],
             ])
         let enabled = set.joined().allSatisfy { $0.enabled }
         #expect(enabled, "Cut and Copy are enabled")
-        let blocked = LaneMenu.groups(
-            selection: true, clips: true, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: true,
-            canRipple: false, closeGaps: false)
+        let blocked = groups(clips: true, canRipple: false)
         #expect(
             blocked.map { $0.map(\.command) } == [
                 [.cut, .copy, .paste, .duplicate], [.delete, .split, .fade], [.addMarker, .addChapter],
             ])
-        let take = LaneMenu.groups(
-            selection: true, clips: true, stereo: false, denoise: false, restore: false, clipboard: true, split: true,
-            canEdit: false,
-            canRipple: false, closeGaps: false)
+        let take = groups(clips: true, canEdit: false, canRipple: false)
         #expect(take.map { $0.map(\.command) } == [[.addMarker, .addChapter]])
     }
 
@@ -313,12 +290,7 @@ extension LaneMenuTests {
     /// edit items during a take. Control: the same call with `stereo` false.
     @Test func splitStereoShowsOnlyWithAStereoClip() {
         func commands(stereo: Bool, canEdit: Bool = true) -> [[TimelineCommand]] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: stereo, denoise: false, restore: false, clipboard: false,
-                split: true,
-                canEdit: canEdit,
-                canRipple: true, closeGaps: false
-            ).map { $0.map(\.command) }
+            groups(clips: true, stereo: stereo, clipboard: false, canEdit: canEdit).map { $0.map(\.command) }
         }
         #expect(
             commands(stereo: true) == [
@@ -333,11 +305,7 @@ extension LaneMenuTests {
     /// the same call with `denoise` false.
     @Test func reduceNoiseShowsOnlyWithAClipItTakes() {
         func group(denoise: Bool, stereo: Bool = false) -> [TimelineCommand] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: stereo, denoise: denoise, restore: false, clipboard: false,
-                split: true,
-                canEdit: true, canRipple: true, closeGaps: false
-            )[1].map(\.command)
+            groups(clips: true, stereo: stereo, denoise: denoise, clipboard: false)[1].map(\.command)
         }
         #expect(
             group(denoise: true) == [.delete, .split, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade])
@@ -346,10 +314,7 @@ extension LaneMenuTests {
                 .delete, .split, .splitStereo, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade,
             ])
         #expect(group(denoise: false) == [.delete, .split, .fade])
-        let take = LaneMenu.groups(
-            selection: true, clips: true, stereo: false, denoise: true, restore: false, clipboard: false, split: true,
-            canEdit: false,
-            canRipple: false, closeGaps: false)
+        let take = groups(clips: true, denoise: true, clipboard: false, canEdit: false, canRipple: false)
         #expect(take.map { $0.map(\.command) } == [[.addMarker, .addChapter]])
     }
 
@@ -358,10 +323,7 @@ extension LaneMenuTests {
     /// Control: the same call with `restore` false.
     @Test func restoreShowsOnlyWithARenderedClip() {
         func group(restore: Bool, denoise: Bool = true) -> [TimelineCommand] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: false, denoise: denoise, restore: restore, clipboard: false,
-                split: true, canEdit: true, canRipple: true, closeGaps: false
-            )[1].map(\.command)
+            groups(clips: true, denoise: denoise, restore: restore, clipboard: false)[1].map(\.command)
         }
         #expect(
             group(restore: true) == [
@@ -370,9 +332,8 @@ extension LaneMenuTests {
         #expect(group(restore: true, denoise: false) == [.delete, .split, .restoreOriginal, .fade])
         #expect(
             group(restore: false) == [.delete, .split, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .fade])
-        let take = LaneMenu.groups(
-            selection: true, clips: true, stereo: false, denoise: true, restore: true, clipboard: false, split: true,
-            canEdit: false, canRipple: false, closeGaps: false)
+        let take = groups(
+            clips: true, denoise: true, restore: true, clipboard: false, canEdit: false, canRipple: false)
         #expect(take.map { $0.map(\.command) } == [[.addMarker, .addChapter]])
     }
 

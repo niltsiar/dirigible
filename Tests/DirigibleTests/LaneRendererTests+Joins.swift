@@ -41,9 +41,7 @@ struct LaneRendererJoinTests {
     static func render(_ inputs: LaneInputs, _ palette: LanePalette, scale: Double, width: Double = 220) throws
         -> OwnedPixels
     {
-        let pixels = OwnedPixels(try #require(laneWindow(inputs, width: width, scale: scale)))
-        pixels.draw { LaneRenderer().draw(inputs, palette, into: $0) }
-        return pixels
+        try LaneRendererTests.render(inputs, palette, width: width, scale: scale)
     }
 
     /// Whether every row of `lane` in `columns` has `color`.

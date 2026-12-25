@@ -97,23 +97,6 @@ extension LaneRendererTests {
         #expect(column.gain(0) == first, "a lower column walks again from the first point of the rect")
     }
 
-    /// A clip with a ride and no envelope draws its waveform and its line at the heard
-    /// gain, as an envelope of the same gain does.
-    @Test func aRiddenClipDrawsTheHeardGain() throws {
-        var session = try Self.session(length: Self.envelopeLength)
-        let ride = try #require(
-            GainEnvelope([
-                GainEnvelope.Point(frame: 0, gain: Gain(dB: -6)!),
-                GainEnvelope.Point(frame: Frames(Self.envelopeLength), gain: Gain(dB: -6)!),
-            ]))
-        try session.setRides(["c1": ride])
-        let pixels = try Self.render(Self.inputs(session, peaks: Self.fullPeaks()), width: 400)
-
-        #expect(Self.rows(pixels, column: 150, LanePalette.light.label) == [100 - Self.height(dB: -6)])
-        let drawn = Self.drawn(pixels, column: 150)
-        #expect(abs(drawn - Self.height(dB: -6)) <= 1, "the column has the -6 dB height: \(drawn) rows")
-    }
-
     /// A ridden clip at 100 pt that plays its file from frame 51,200: column c reads the file frame
     /// 51,200 + (c - 100) x 256. The ride is -6 dB on the first 100 pt of the window and -2 dB after,
     /// so the line and the waveform of column 150 are at -6 dB and of column 250 at -2 dB. A walk

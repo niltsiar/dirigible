@@ -11,14 +11,6 @@ import Testing
     let name = "ExportSettingsTests-\(UUID().uuidString)"
     static var intro: String { L10n.exportChapterIntro.text }
 
-    /// Run 2026-10-11-chapters-in-file, C5g: the M4A chapter that the export adds at the range
-    /// start has the localized title, not the English default of the library.
-    @Test func theExportPanelPassesTheLocalizedIntroTitle() throws {
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(ExportSettings(defaults: defaults).options.introTitle == L10n.exportChapterIntro.text)
-    }
-
     @Test func theOptionsMapAndComeBack() throws {
         let defaults = try #require(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }

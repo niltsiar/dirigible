@@ -61,9 +61,7 @@ final class ArchiveHold: @unchecked Sendable {
 
     /// Presses the button of the confirm sheet with `title`.
     func press(_ title: L10n, in window: NSWindow) async throws {
-        await until("the confirm sheet shows") { window.attachedSheet != nil }
-        let sheet = try #require(window.attachedSheet)
-        try #require(buttons(sheet.contentView).first { $0.title == title.text }).performClick(nil)
+        try await confirm(in: window, title: title)
         await until("the confirm sheet closes") { window.attachedSheet == nil }
     }
 

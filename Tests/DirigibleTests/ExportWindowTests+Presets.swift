@@ -146,6 +146,8 @@ extension ExportWindowTests {
         #expect(sheet.target == nil && sheet.checked == [Self.podcastRef])
         #expect(sheet.caption(in: studio.session) == .exportPresetsCaptionFolder)
         #expect(!sheet.canExport(in: studio.session))
+        model.runPresets()
+        #expect(model.presetSheet === sheet && model.exportStep == .choosing, "Export does nothing")
         model.cancelPresets()
         await model.close()
     }
@@ -246,15 +248,6 @@ extension ExportWindowTests {
         await until("the set ends") { model.exportStep == nil && model.studio?.exportProgress == nil }
         #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "show.wav").path))
         #expect(model.exportSet?.files.map(\.lastPathComponent) == ["show.wav"] && model.alert == nil)
-        await model.close()
-    }
-
-    @Test func returnDoesNothingWhenExportIsOff() async throws {
-        let (model, _, _, sheet) = try await presetSheet()
-        sheet.checked = [Self.masterRef]
-        model.runPresets()
-        #expect(model.presetSheet === sheet && model.exportStep == .choosing)
-        model.cancelPresets()
         await model.close()
     }
 

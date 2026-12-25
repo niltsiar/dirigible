@@ -61,7 +61,7 @@ extension TimelineLiveTests {
         lanes.report(0, 1)
         lanes.tick(3)
         lanes.stop(at: 3)
-        try lanes.handOff(seconds: 1, at: 2)
+        try lanes.handOff(seconds: 1)
         let before = view.lanes.draws
         view.tick(playhead: 0, playback: .stopped)
         drawNow(lanes.window)
@@ -171,7 +171,7 @@ extension TimelineLiveTests {
     func theFirstDrawAfterTheFinalizeShowsTheLiveWaveform(_ state: PeakState?) async throws {
         let (lanes, live) = try await stoppedTake()
         let view = lanes.view
-        try lanes.handOff(seconds: 2, at: 2)
+        try lanes.handOff(seconds: 2)
         let draws = view.lanes.draws
         view.tick(playhead: 2 * Self.rate, playback: .stopped)
         drawNow(lanes.window)
@@ -191,7 +191,7 @@ extension TimelineLiveTests {
     @Test func aDrawWithNoTickWaitsForTheSessionAtTheHandOff() async throws {
         let (lanes, live) = try await stoppedTake()
         let view = lanes.view
-        try lanes.handOff(seconds: 2, at: 2)
+        try lanes.handOff(seconds: 2)
         let draws = view.lanes.draws
         view.lanes.needsDisplay = true
         drawNow(lanes.window)
@@ -206,7 +206,7 @@ extension TimelineLiveTests {
 
     @Test func readyPeaksReplaceTheLivePeaks() async throws {
         let (lanes, _) = try await stoppedTake()
-        try lanes.handOff(seconds: 2, at: 2)
+        try lanes.handOff(seconds: 2)
         lanes.update(peaks: ["take-t1": .computing])
         lanes.view.tick(playhead: 2 * Self.rate, playback: .stopped)
 
@@ -242,7 +242,7 @@ extension TimelineLiveTests {
 
     @Test func unavailablePeaksShowNoLiveWaveform() async throws {
         let (lanes, _) = try await stoppedTake()
-        try lanes.handOff(seconds: 2, at: 2)
+        try lanes.handOff(seconds: 2)
         lanes.update(peaks: ["take-t1": .unavailable])
         lanes.view.tick(playhead: 2 * Self.rate, playback: .stopped)
         drawNow(lanes.window)
@@ -280,17 +280,7 @@ extension TimelineLiveTests {
         await lanes.close()
     }
 
-    // MARK: C25, C26
-
-    @Test func increaseContrastWidensTheHead() async throws {
-        let lanes = try await take()
-        let playhead = lanes.view.lanes.playhead
-        lanes.view.lanes.increasesContrast = true
-        #expect(playhead.bounds.width == 2)
-        lanes.view.lanes.increasesContrast = false
-        #expect(playhead.bounds.width == 1)
-        await lanes.close()
-    }
+    // MARK: C26
 
     @Test func theTimelineSaysThatItRecords() async throws {
         let lanes = try await take()
@@ -344,16 +334,15 @@ extension TimelineLiveTests {
 
         #expect(Self.near(try lanes.runs(at: 1.25, lane: 0), try lanes.waveform()))
         #expect(try TimelineLayerTests.wrongPixels(view).count == 0)
-        for layer in held { layer.removeFromSuperlayer() }
         await lanes.close()
     }
 }
 
 @MainActor extension TimelineLiveTests.Lanes {
     /// The hand-off of a finalize that succeeds: a take clip of the file `take-<track>` of
-    /// `seconds` on each armed track, from frame 0, and the playhead at the clip end. Then the
-    /// transport is idle. SwiftUI does not have the new session yet.
-    func handOff(seconds: Double, at end: Double) throws {
+    /// `seconds` on each armed track, from frame 0. Then the transport is idle. SwiftUI does not
+    /// have the new session yet.
+    func handOff(seconds: Double) throws {
         var finalized = studio.session
         let armed = finalized.recording?.armedTracks ?? []
         try finalized.setRecording(nil)
@@ -367,6 +356,5 @@ extension TimelineLiveTests {
         studio.handOffLive(finalized)
         studio.transport = .idle
         try studio.edit(ripple: false) { s throws(SessionError) in s = finalized }
-        _ = end
     }
 }

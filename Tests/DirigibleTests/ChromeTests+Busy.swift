@@ -42,12 +42,6 @@ extension ChromeTests {
             (view.linkProxy?.ticks ?? 0) - first.ticks >= 30 && studio.liveVersion - first.version >= 10
                 && chrome.turns - first.turns >= 5
         }
-        let started = probe.read()
-        print(
-            String(
-                format: "R2 start: heartbeat max %.1f ms, late %d of %d, longest pass %.1f ms",
-                started.maxLatency * 1000, started.late, started.beats, started.longestPass * 1000))
-
         for (name, from) in [("early", Duration.milliseconds(500)), ("late", .milliseconds(8_500))] {
             try? await Task.sleep(until: taken + from)
             let before = (

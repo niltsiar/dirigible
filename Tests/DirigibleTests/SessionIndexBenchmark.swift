@@ -28,8 +28,6 @@ import Testing
 
     /// The session of `MouseEventBenchmark.fixture` (6 tracks, 2,000 clips each) with 200 markers
     /// and 50 chapters. Every row name starts with "take", so the first four keys match 12,250 rows.
-    static func session() throws -> Session { try fixture().0 }
-
     static func fixture() throws -> (Session, [FileID: PeakState]) {
         let (base, peaks) = try MouseEventBenchmark.fixture()
         var session = base
@@ -60,7 +58,7 @@ import Testing
     /// of a key, so its budget is the budget of a whole key; `aSearchKeyFitsOneFrame` times the sum.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func theFilterOfASearchKeyFitsOneFrame() throws {
-        let session = try Self.session()
+        let session = try Self.fixture().0
         let clock = ContinuousClock()
         var built: SessionIndex?
         let build = clock.measure { built = SessionIndex(session: session) }
@@ -227,44 +225,20 @@ import Testing
         let (model, studio, window) = try await Self.openPane(app, folder: folder.url, shown: false)
         let ids = (0..<140).map { studio.session.tracks[$0 % 6].clips[500 + $0 / 6].id }
         var clips = studio.session.tracks.reduce(0) { $0 + $1.clips.count }
-        var times: [Bool: [Duration]] = [false: [], true: []]
-        var n = 0
-        for shown in [false, true, false, true] {
-            if model.leadingPane.shown != shown {
-                model.toggleIndex()
-                try await Self.showsRows(model, shown ? clips + 250 : nil)
+        try await Self.timeEdit("delete", model: model, studio: studio, window: window) { n in
+            model.timeline.selection = .clips(ClipSet(ids[n]))
+            clips -= 1
+            return {
+                let left = studio.session.tracks.reduce(0) { $0 + $1.clips.count }
+                try #require(left == clips, "delete \(n) removed no clip")
             }
-            let source = shown ? try #require(model.leadingPane.table?.dataSource as? IndexTableSource) : nil
-            for event in 0..<35 {
-                model.timeline.selection = .clips(ClipSet(ids[n]))
-                try await Task.sleep(for: .microseconds(16_700))
-                clips -= 1
-                let start = ContinuousClock.now
-                model.run(.delete)
-                let done = Self.spin(window) {
-                    let drawn = model.timelineView?.lanes.inputs?.session.tracks.reduce(0) { $0 + $1.clips.count }
-                    return drawn == clips && (!shown || source?.rows.count == clips + 250)
-                }
-                drawNow(window)
-                let time = ContinuousClock.now - start
-                try #require(done, "Delete \(n): the lanes or the list did not update, shown \(shown)")
-                try #require(
-                    studio.session.tracks.reduce(0) { $0 + $1.clips.count } == clips, "Delete \(n) removed no clip")
-                if event >= 5 { times[shown, default: []].append(time) }
-                n += 1
+        } run: { source in
+            model.run(.delete)
+            return {
+                let drawn = model.timelineView?.lanes.inputs?.session.tracks.reduce(0) { $0 + $1.clips.count }
+                return drawn == clips && (source.map { $0.rows.count == clips + 250 } ?? true)
             }
         }
-        let (hidden, shown) = (try #require(times[false]), try #require(times[true]))
-        let addedP50 = Self.p50(shown) - Self.p50(hidden)
-        print(
-            "SessionIndexBenchmark pane delete: hidden p50 \(Self.p50(hidden)) p95 \(Self.p95(hidden)), "
-                + "shown p50 \(Self.p50(shown)) p95 \(Self.p95(shown)), "
-                + "added p95 \(Self.p95(shown) - Self.p95(hidden)), added p50 \(addedP50), load \(Self.load)")
-        expectWithinBudget(addedP50, Self.addedBudget, "a Delete: added p50 \(addedP50)")
-        expectWithinBudget(
-            Self.p95(shown), Self.shownBudget, "a Delete: shown p95 \(Self.p95(shown))")
-        window.close()
-        await model.close()
     }
 
     /// Delete and Close Gap on the range of clip 500 of the first track, as
@@ -276,46 +250,69 @@ import Testing
         let folder = try TemporaryFolder()
         let app = AppDelegate(recordings: nil)
         let (model, studio, window) = try await Self.openPane(app, folder: folder.url, shown: false)
-        func rows() -> Int { studio.session.tracks.reduce(studio.session.markers.count) { $0 + $1.clips.count } }
+        try await Self.timeEdit("ripple delete", model: model, studio: studio, window: window) { n in
+            let clip = studio.session.tracks[0].clips[500]
+            let later = studio.session.tracks[0].clips[501]
+            let tracks = Set(studio.session.tracks.map(\.id))
+            model.timeline.selection = .range(
+                Marks(inPoint: clip.start, outPoint: clip.end, tracks: tracks, tracksByDefault: true))
+            return {
+                let moved = studio.session.tracks[0].clips.first { $0.id == later.id }
+                try #require(moved.map { $0.start < later.start } == true, "ripple delete \(n) closed no gap")
+            }
+        } run: { source in
+            model.run(.deleteCloseGap)
+            let (session, count) = (studio.session, Self.indexRows(studio.session))
+            return {
+                model.timelineView?.lanes.inputs?.session == session
+                    && (source.map { $0.rows.count == count } ?? true)
+            }
+        }
+    }
+
+    static func indexRows(_ session: Session) -> Int {
+        session.tracks.reduce(session.markers.count) { $0 + $1.clips.count }
+    }
+
+    /// Times one edit with the pane hidden and shown, in one run, then closes the window. Hidden and
+    /// shown alternate in blocks of 35 events (5 not timed), 60 timed each, so a drift of the load
+    /// shows in both. `prepare` selects the target of event n and gives the check of the edit. `run`
+    /// runs the command and gives the condition that ends the span: the lanes, and the list of
+    /// `source` when the pane shows.
+    static func timeEdit(
+        _ name: String, model: SessionWindow, studio: Studio, window: NSWindow,
+        prepare: (Int) -> () throws -> Void, run: (IndexTableSource?) -> () -> Bool
+    ) async throws {
         var times: [Bool: [Duration]] = [false: [], true: []]
         var n = 0
         for shown in [false, true, false, true] {
             if model.leadingPane.shown != shown {
                 model.toggleIndex()
-                try await Self.showsRows(model, shown ? rows() : nil)
+                try await showsRows(model, shown ? indexRows(studio.session) : nil)
             }
             let source = shown ? try #require(model.leadingPane.table?.dataSource as? IndexTableSource) : nil
             for event in 0..<35 {
-                let clip = studio.session.tracks[0].clips[500]
-                let later = studio.session.tracks[0].clips[501]
-                let tracks = Set(studio.session.tracks.map(\.id))
-                model.timeline.selection = .range(
-                    Marks(inPoint: clip.start, outPoint: clip.end, tracks: tracks, tracksByDefault: true))
+                let check = prepare(n)
                 try await Task.sleep(for: .microseconds(16_700))
                 let start = ContinuousClock.now
-                model.run(.deleteCloseGap)
-                let (session, count) = (studio.session, rows())
-                let done = Self.spin(window) {
-                    model.timelineView?.lanes.inputs?.session == session && (!shown || source?.rows.count == count)
-                }
+                let updated = run(source)
+                let done = spin(window, until: updated)
                 drawNow(window)
                 let time = ContinuousClock.now - start
-                try #require(done, "Ripple delete \(n): the lanes or the list did not update, shown \(shown)")
-                let moved = studio.session.tracks[0].clips.first { $0.id == later.id }
-                try #require(moved.map { $0.start < later.start } == true, "Ripple delete \(n) closed no gap")
+                try #require(done, "\(name) \(n): the lanes or the list did not update, shown \(shown)")
+                try check()
                 if event >= 5 { times[shown, default: []].append(time) }
                 n += 1
             }
         }
         let (hidden, shown) = (try #require(times[false]), try #require(times[true]))
-        let addedP50 = Self.p50(shown) - Self.p50(hidden)
+        let addedP50 = p50(shown) - p50(hidden)
         print(
-            "SessionIndexBenchmark pane ripple delete: hidden p50 \(Self.p50(hidden)) p95 \(Self.p95(hidden)), "
-                + "shown p50 \(Self.p50(shown)) p95 \(Self.p95(shown)), "
-                + "added p95 \(Self.p95(shown) - Self.p95(hidden)), added p50 \(addedP50), load \(Self.load)")
-        expectWithinBudget(addedP50, Self.addedBudget, "a ripple delete: added p50 \(addedP50)")
-        expectWithinBudget(
-            Self.p95(shown), Self.shownBudget, "a ripple delete: shown p95 \(Self.p95(shown))")
+            "SessionIndexBenchmark pane \(name): hidden p50 \(p50(hidden)) p95 \(p95(hidden)), "
+                + "shown p50 \(p50(shown)) p95 \(p95(shown)), "
+                + "added p95 \(p95(shown) - p95(hidden)), added p50 \(addedP50), load \(load)")
+        expectWithinBudget(addedP50, addedBudget, "a \(name): added p50 \(addedP50)")
+        expectWithinBudget(p95(shown), shownBudget, "a \(name): shown p95 \(p95(shown))")
         window.close()
         await model.close()
     }

@@ -42,8 +42,6 @@ import Testing
         return (model, studio, window)
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     /// C16: the item is on with a stereo clip in the selection and an idle studio. Control: only mono
     /// clips, a range that cuts the stereo clip, a take, a pending take, and an import run turn it off. A name field
     /// in focus does not stop the key.

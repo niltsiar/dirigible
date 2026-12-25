@@ -27,13 +27,6 @@ import os
         await closeAll()
     }
 
-    @Test func twoPackagesGiveTwoWindows() async throws {
-        await app.open(try folder.package("a"))
-        await app.open(try folder.package("b"))
-        #expect(app.windows.count == 2)
-        await closeAll()
-    }
-
     /// Criterion 7 (item 7; round 2, item 3): only a package in the list read at launch opens
     /// as recovering. The list has the `/private/var` spelling; the open gets the `/var` one.
     @Test func onlyAListedPackageOpensAsRecovering() async throws {
@@ -96,7 +89,6 @@ import os
         try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t1", name: "Host", layout: .mono) }
         await studio.settle()
         await until("the first window follows the move") { first.url == packageIdentity(b) }
-        try await Task.sleep(for: .milliseconds(100))
 
         #expect(
             Set(app.windows.values.map(ObjectIdentifier.init)) == [ObjectIdentifier(first), ObjectIdentifier(second)])

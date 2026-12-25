@@ -14,8 +14,6 @@ struct ReduceBleedSelectionTests {
 
     init() throws { session = try bleedSession() }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     func sheet(_ selection: Selection, in session: Session? = nil) -> ReduceBleedDraft? {
         let session = session ?? self.session
         return ReduceBleedDraft(selection: selection, in: session, map: TakeMap(session, recordings: [:]))

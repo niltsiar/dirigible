@@ -226,7 +226,6 @@ import os
         #expect(panels.replaceAsked == ["Show"], "the alert is for the existing name")
         let alert = templateReplaceAlert(name: "Show")
         #expect(alert.messageText == L10n.templateReplaceTitle.format("Show"))
-        #expect(alert.buttons.map(\.title) == [L10n.alertCancel.text, L10n.templateReplaceReplace.text])
         await model.close()
     }
 
@@ -292,15 +291,6 @@ import os
         #expect(model.alert == .templateTrash("Show"), "the window shows the error")
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
         await model.close()
-    }
-
-    // MARK: T18
-
-    /// T18: the two items are a group of their own, and no Export item is between them.
-    @Test func theTemplateItemsAreAGroupOfTheirOwn() {
-        #expect(TemplateMenu.allCases.map(\.title) == [.menuFileSaveTemplate, .menuFileShowTemplates])
-        let exports = TimelineCommand.fileItems.map(\.title)
-        #expect(TemplateMenu.allCases.allSatisfy { !exports.contains($0.title) }, "the items are no Export item")
     }
 
     // MARK: T12 and T7

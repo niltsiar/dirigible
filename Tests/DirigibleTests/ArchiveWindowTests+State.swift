@@ -11,12 +11,12 @@ import Testing
 /// C10, C12, C16, and C20 of run 2026-11-04-flac-archive: the menu item, the keys of the progress
 /// sheet, a partial state, and the result banners of a package job.
 extension ArchiveWindowTests {
-    /// Presses Archive in the confirm sheet and returns at once: the progress sheet can take the
-    /// sheet slot before a wait for an empty slot reads it.
-    func confirm(in window: NSWindow) async throws {
+    /// Presses `title` (Archive) in the confirm sheet and returns at once: the progress sheet can take
+    /// the sheet slot before a wait for an empty slot reads it.
+    func confirm(in window: NSWindow, title: L10n = .alertArchiveConfirm) async throws {
         await until("the confirm sheet shows") { window.attachedSheet != nil }
         let sheet = try #require(window.attachedSheet)
-        try #require(buttons(sheet.contentView).first { $0.title == L10n.alertArchiveConfirm.text }).performClick(nil)
+        try #require(buttons(sheet.contentView).first { $0.title == title.text }).performClick(nil)
     }
 
     /// The report banner with `key` after the job.

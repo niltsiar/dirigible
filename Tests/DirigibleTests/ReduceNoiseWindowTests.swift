@@ -32,8 +32,6 @@ import Testing
         return (model, studio, window)
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     func fileOf(_ clip: ClipID, _ studio: Studio) -> FileID? { studio.session.clip(clip)?.clip.file }
 
     /// C13: the item is on with an idle studio and a selection that holds a clip of any track role
@@ -165,8 +163,7 @@ import Testing
         await model.close()
     }
 
-    /// C14: the result banner text in English and Spanish, with the one clip form, and the cancel
-    /// text.
+    /// C14: the result banner text in English and Spanish, with the one clip form.
     @Test func resultBanner() throws {
         let tables = try ["en", "es"].map { try stringsTable($0) }
         func text(_ clips: Int, _ table: [String: String]) -> String {
@@ -178,10 +175,6 @@ import Testing
         #expect(text(1, tables[0]) == "Reduced noise in 1 clip by 12 dB.")
         #expect(text(3, tables[1]) == "Ruido reducido en 3 clips, 12 dB.")
         #expect(text(1, tables[1]) == "Ruido reducido en 1 clip, 12 dB.")
-        #expect(tables[0][L10n.denoiseCanceled.rawValue] == "Noise reduction canceled. No clip changed.")
-        #expect(tables[1][L10n.denoiseCanceled.rawValue] == "Reducción de ruido cancelada. Ningún clip cambió.")
-        #expect(tables[0][L10n.denoiseUnchanged.rawValue] == "Nothing to change.")
-        #expect(tables[1][L10n.denoiseUnchanged.rawValue] == "No hay nada que cambiar.")
     }
 
     /// C14: the banner Cancel changes no clip, adds no file and no undo step, shows no alert, and

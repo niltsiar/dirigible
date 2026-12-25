@@ -273,7 +273,7 @@ extension StartWindowTests {
             if case .failed = window.phase { true } else { false }
         }
         if case .failed(let error) = window.phase {
-            #expect("\(error)".contains("\(ENOENT)"), "the window shows the error of the open: \(error)")
+            #expect(error == .file(.readFailed(errno: ENOENT)), "the window shows the error of the open: \(error)")
         }
         #expect(app.start == nil, "a row open closes the start window")
         await closeAll(app)

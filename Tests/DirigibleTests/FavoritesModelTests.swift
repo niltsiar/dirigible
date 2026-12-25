@@ -15,10 +15,11 @@ import Testing
     init() throws {
         folder = try TemporaryFolder()
         store = folder.url.appending(path: "Favorites.dirigible")
-        try writeStore()
+        try Self.writeStore(at: store)
     }
 
-    func writeStore() throws {
+    /// Writes a store with one empty bin "Favorites" at `store`.
+    static func writeStore(at store: URL) throws {
         try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
         var session = Session(sampleRate: 48_000)
         _ = try session.addBin(named: "Favorites")
@@ -51,7 +52,7 @@ import Testing
         await model.reload()
         #expect(model.state == empty, "a folder with no session.xml is an empty store")
 
-        try writeStore()
+        try Self.writeStore(at: store)
         await model.reload()
         #expect(model.bins.count == 1)
         try FileManager.default.removeItem(at: store)
@@ -68,7 +69,7 @@ import Testing
         await model.reload()
 
         #expect(model.state == .fault(.favoritesDamaged(.malformedXML)) && model.bins.isEmpty)
-        try writeStore()
+        try Self.writeStore(at: store)
         await model.reload()
         #expect(model.bins.map(\.name) == ["Favorites"], "a later reload shows the list again")
     }

@@ -13,7 +13,6 @@ extension SessionIndexWindowTests {
     static let order: [SessionIndex.Pick] = [
         .clip("a"), .marker("h1"), .marker("m1"), .clip("b"), .clip("c"), .marker("m2"),
     ]
-    static let starts: [Frames] = [0, 48_000, 48_000, 48_000, 192_000, 240_000]
 
     /// The window with the list shown, its six rows loaded, and the list as first responder.
     func openRows(routed: Bool = false) async throws -> (SessionWindow, Studio, NSWindow, NSTableView) {
@@ -52,8 +51,6 @@ extension SessionIndexWindowTests {
                 charactersIgnoringModifiers: String(scalar), isARepeat: false, keyCode: down ? 125 : 126))
         window.sendEvent(event)
     }
-
-    func table(_ table: NSTableView, shows n: Int) -> Bool { table.selectedRow == n }
 
     /// The rows follow a lane edit and a row click.
     @Test func theRowsFollowEachEdit() async throws {
@@ -96,12 +93,7 @@ extension SessionIndexWindowTests {
         #expect(model.timeline.marker == "m2", "the current marker does not change")
 
         let lanes = try #require(model.timelineView)
-        lanes.navigate(.zoom(by: 0.02))
-        lanes.scroll(toFrame: 0)
-        await until("the lanes show the start only") {
-            drawNow(window)
-            return lanes.origin == 0 && lanes.visibleFrames < 192_000
-        }
+        await showStartOnly(lanes, in: window)
         try click(row: 3, table, in: window)
         await model.settleTransport()
         try click(row: 4, table, in: window)
@@ -136,12 +128,7 @@ extension SessionIndexWindowTests {
         try #require(!studio.isIdle, "the take runs")
         let head = studio.playhead
         let lanes = try #require(model.timelineView)
-        lanes.navigate(.zoom(by: 0.02))
-        lanes.scroll(toFrame: 0)
-        await until("the lanes show the start only") {
-            drawNow(window)
-            return lanes.origin == 0 && lanes.visibleFrames < 192_000
-        }
+        await showStartOnly(lanes, in: window)
         try click(row: 4, table, in: window)
         await model.settleTransport()
         drawNow(window)

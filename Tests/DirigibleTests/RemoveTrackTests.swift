@@ -142,6 +142,7 @@ extension EditTakeTests {
 
         #expect(model.alert == .confirmRemoveTracks(["t1", "t3"]))
         #expect(studio.session == before && !studio.canUndo)
+        #expect(model.timeline.marks == Marks(tracks: ["t3", "t1"]), "the selection stays")
         await model.close()
     }
 
@@ -158,22 +159,6 @@ extension EditTakeTests {
         model.confirmRemoveTracks(["t1", "t3"])
 
         #expect(studio.session.tracks.map(\.id) == ["t2"])
-        await model.close()
-    }
-
-    /// C3: Cancel closes the alert and changes nothing.
-    @Test func aCancelKeepsTheTracks() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 60))
-        let before = studio.session
-        model.timeline.marks = Marks(tracks: ["t1"])
-        model.run(.removeTrack)
-        try #require(model.alert == .confirmRemoveTracks(["t1"]))
-
-        model.alert = nil
-
-        #expect(studio.session == before && !studio.canUndo)
-        #expect(model.timeline.marks == Marks(tracks: ["t1"]), "the selection stays")
         await model.close()
     }
 

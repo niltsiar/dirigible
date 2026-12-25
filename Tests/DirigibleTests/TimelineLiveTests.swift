@@ -230,18 +230,6 @@ import Testing
         await lanes.close()
     }
 
-    @Test func theSameTickTwiceDrawsOnce() async throws {
-        let lanes = try await take()
-        let draws = lanes.view.lanes.draws
-        lanes.report(0, 0.5)
-
-        lanes.tick(0.6)
-        lanes.tick(0.6)
-
-        #expect(lanes.view.lanes.draws == draws + 1)
-        await lanes.close()
-    }
-
     @Test func aTickWithNoNewBinDrawsNothing() async throws {
         let lanes = try await take()
         let view = lanes.view

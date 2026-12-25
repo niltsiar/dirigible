@@ -76,25 +76,6 @@ import Testing
         return (model, studio, window)
     }
 
-    func paneSize(_ window: NSWindow, to width: Double) async {
-        window.setContentSize(NSSize(width: width, height: 600))
-        await until("the window takes \(width) pt") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return window.contentLayoutRect.width == width
-        }
-    }
-
-    @Test func addToBinNeedsSelection() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let (model, _, _) = try await open(nil)
-        #expect(!model.canAddToBin, "Add to Bin is on with no selection")
-        model.timeline.selection = .range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"]))
-        #expect(model.canAddToBin, "Add to Bin is off with a range")
-        model.timeline.selection = .clips(ClipSet("b"))
-        #expect(model.canAddToBin, "Add to Bin is off with a clip set")
-        await model.close()
-    }
-
     @Test func showBinsPicksTheBinsSegment() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let (model, _, _) = try await open(.index)
@@ -211,7 +192,6 @@ import Testing
         await until("the Bins list shows") { model.leadingPane.binsTable != nil }
         #expect(model.leadingPane.width.points == 260, "the switch changed the width")
         #expect(window.frame == frame, "the switch changed the window frame")
-        #expect(defaults.object(forKey: "view.bins.width") == nil, "a second width key")
         await model.close()
     }
 

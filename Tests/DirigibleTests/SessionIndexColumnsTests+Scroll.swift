@@ -101,7 +101,7 @@ extension SessionIndexColumnsTests {
         expectSound(g, "Duration shown while scrolled")
         try scrollSideways(g, to: g.maxOriginX, in: window)
         #expect(g.originX == g.maxOriginX && !g.nameInView, "the list scrolls to the end, \(g.text)")
-        await windows.paneSize(window, to: 1_000)
+        await paneSize(window, to: 1_000)
         model.leadingPane.width = IndexWidth(300)
         await until("the pane takes 300 pt") {
             settle(window)

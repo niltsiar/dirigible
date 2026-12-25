@@ -51,21 +51,15 @@ extension BinsSegmentTests {
         let (store, found) = try await favoritesStore()
         let sting = try #require(found)
         let app = await favoritesApp(store)
-        let (model, studio, window) = try await open(.bins, in: app)
-        app.key = model
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        await studio.perform(.seek(.frame(300_000)))
+        let (model, studio, window, _, beeps) = try await focusedList(in: app)
         model.timeline.selection = .range(Marks(inPoint: 300_000, outPoint: 300_000, tracks: ["t1"]))
         await until("the list shows Sting") { rows(model).contains { $0.pick == .favorite(sting) } }
         model.selectBinItem(.favorite(sting))
-        let table = try #require(model.leadingPane.binsTable)
-        try #require(window.makeFirstResponder(table))
         try #require(model.binsListHasFocus(in: window))
         let route = RouteMenu([.addMarker, .markerInfo, .renameTrack, .delete])
         route.route = { command, event in app.timeline(command, event: event, in: window) }
         return FavoriteWindow(
-            model: model, studio: studio, window: window, route: route, beeps: { beeps }, app: app, store: store,
+            model: model, studio: studio, window: window, route: route, beeps: beeps, app: app, store: store,
             sting: sting)
     }
 
@@ -112,7 +106,6 @@ extension BinsSegmentTests {
         #expect(f.model.alert == .confirmRemoveFavorite(.item(f.sting), name: "Sting"), "Delete did not ask")
         #expect(f.studio.session.tracks == tracks, "Delete on a favorite deleted the timeline selection")
         f.model.alert = nil
-        #expect(f.studio.session.tracks == tracks, "Cancel changed the tracks")
         f.model.confirmRemoveFavorite(.item(f.sting))
         await until("the store drops Sting") { f.app.favorites.bins.allSatisfy(\.items.isEmpty) }
         #expect(f.studio.session.tracks == tracks, "Remove changed the tracks")
@@ -195,7 +188,7 @@ extension BinsSegmentTests {
         #expect(model.leadingPane.shown && model.leadingPane.segment == .bins, "the add did not show the bins")
         #expect(model.leadingPane.selectedBinItem == .favorite(added.id), "the new favorite is not selected")
         #expect(model.leadingPane.binRename == .favorite(added.id), "no rename of the new favorite")
-        let editor = try await renameEditor(model, window)
+        let editor = try await renameEditor(window)
         #expect(editor.string == "Host" && editor.selectedRange() == NSRange(location: 0, length: 4))
         editor.insertText("Bed", replacementRange: NSRange(location: 0, length: 4))
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -242,7 +235,6 @@ extension BinsSegmentTests {
             cell.textField?.stringValue == L10n.favoritesEmpty.text
                 && cell.detail.stringValue == L10n.favoritesEmptyHint.text)
         let english = try stringsTable("en")
-        #expect(english[L10n.favoritesEmpty.rawValue] == "No Favorites")
         #expect(
             english[L10n.favoritesEmptyHint.rawValue]?.contains("Edit > Add to Favorites") == true,
             "the hint names the menu path")

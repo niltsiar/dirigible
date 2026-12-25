@@ -11,15 +11,11 @@ import Testing
 @Suite(.serialized) @MainActor struct SyncBannerTests {
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
-    static let english = Result { try stringsTable("en") }
-    static let us = Locale(identifier: "en_US")
 
     init() throws { folder = try TemporaryFolder() }
 
-    func englishText(_ key: L10n) -> String { (try? Self.english.get())?[key.rawValue] ?? key.rawValue }
-
-    func open(clipStart: Int = 5, unrelated: Bool = false) async throws -> (SessionWindow, Studio) {
-        let url = try await syncWindowPackage(in: folder.url, clipStart: clipStart, unrelated: unrelated)
+    func open(unrelated: Bool = false) async throws -> (SessionWindow, Studio) {
+        let url = try await syncWindowPackage(in: folder.url, unrelated: unrelated)
         let (model, studio, _, _) = try await openLanes(app, url)
         return (model, studio)
     }
@@ -30,13 +26,13 @@ import Testing
         SyncMoved(lag: Frames(lag), drift: drift, headCut: Frames(headCut), replaced: replaced, rate: 48_000)
     }
 
-    func bannerText(_ moved: SyncMoved) -> String { moved.text(text: englishText, locale: Self.us) }
+    func bannerText(_ moved: SyncMoved) -> String { moved.text(text: englishText, locale: usLocale) }
 
-    func cutText(_ moved: SyncMoved) -> String { moved.cutText(text: englishText, locale: Self.us) }
+    func cutText(_ moved: SyncMoved) -> String { moved.cutText(text: englishText, locale: usLocale) }
 
     /// The result sentences, then the sentences to check of both rows: the whole text of a sync.
     func text(_ moved: SyncMoved) -> String {
-        let done = moved.doneText(text: englishText, locale: Self.us)
+        let done = moved.doneText(text: englishText, locale: usLocale)
         let checks = [moved.notCorrected ? bannerText(moved) : nil, moved.cuts ? cutText(moved) : nil].compactMap { $0 }
         return checks.isEmpty ? done : done + " " + checks.joined(separator: " ")
     }

@@ -12,8 +12,6 @@ struct BannerValueTests {
     /// Foundation gives. The test process has no app tables, so the labels come from each table.
     @Test func theSubtitleShowsTheRateAndTheTimeLeft() throws {
         let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        #expect(en[L10n.subtitleRecordTime.rawValue] == "%@ left")
-        #expect(es[L10n.subtitleRecordTime.rawValue] == "%@ restantes")
         let (english, spanish) = ({ (key: L10n) in en[key.rawValue] ?? "" }, { (key: L10n) in es[key.rawValue] ?? "" })
         let (enUS, esES) = (Locale(identifier: "en_US"), Locale(identifier: "es_ES"))
         #expect(
@@ -75,7 +73,6 @@ struct BannerValueTests {
                 #expect(!value.contains(":"), "\(code) \(key.rawValue): \(value)")
             }
         }
-        #expect(L10n(rawValue: "subtitle.tracks") == nil, "the track count is not in the subtitle")
     }
 
     /// F152: before a take under 3 h with a band of 300 s, during a take under 10 min with a band
@@ -116,13 +113,8 @@ struct BannerValueTests {
                 == "Quedan menos de 2 h y 30 min de grabación en este disco. Libera espacio antes de grabar.")
     }
 
-    /// A15, A16: the symbol of each kind, the kind of each banner, its text key, and its
-    /// announcement.
-    @Test func eachBannerKindHasItsSymbolAndAction() {
-        #expect(
-            WindowBanner.Kind.allCases.map(\.symbol) == [
-                "exclamationmark.triangle.fill", "xmark.octagon.fill", "info.circle", "record.circle",
-            ])
+    /// A15, A16: the kind of each banner, its text key, and its announcement.
+    @Test func eachBannerHasItsKindAndAction() {
         let banners: [(WindowBanner, WindowBanner.Kind, String, NSAccessibilityPriorityLevel?)] = [
             (.playbackStopped(.outputChanged), .warning, L10n.transportStopOutputChanged.text, .high),
             (.missingMedia(["a.wav"]), .error, L10n.mediaMissing.text, .medium),

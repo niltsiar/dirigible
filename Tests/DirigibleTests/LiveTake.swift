@@ -42,13 +42,11 @@ import os
         var failures: [String]
     }
 
-    /// Starts take `take` at `start` with `tracks` armed and the clock at the take start.
-    init(window: NSWindow, view: TimelineScrollView, studio: Studio, tracks: [TrackID], at start: Frames, take: Int = 1)
-        throws
-    {
+    /// Starts take 1 at `start` with `tracks` armed and the clock at the take start.
+    init(window: NSWindow, view: TimelineScrollView, studio: Studio, tracks: [TrackID], at start: Frames) throws {
         (self.window, self.view, self.studio, self.tracks, self.start) = (window, view, studio, tracks, start)
         now = Self.host
-        try Self.begin(studio, tracks: tracks, at: start, take: take)
+        try Self.begin(studio, tracks: tracks, at: start, take: 1)
     }
 
     /// The store state of a take start, as `Studio.beginLive` sets it, with no device.

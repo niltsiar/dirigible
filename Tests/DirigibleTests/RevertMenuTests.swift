@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -16,11 +15,7 @@ import Testing
 
     init() throws {
         folder = try TemporaryFolder()
-        let source = folder.url.appending(path: "Voice.wav")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 192_000))
-        buffer.frameLength = 192_000
-        try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
+        let source = try voiceFile(in: folder.url)
         app.chooseImport = { _, done in done(source) }
     }
 
@@ -127,7 +122,6 @@ import Testing
         await until("the revert ends") { studio.session.files["f9"] != nil }
 
         await until("the missing file shows") { studio.missingMedia["f9"] != nil }
-        #expect(studio.missingMedia["f9"] != nil, "the missing file of the backup shows")
         await model.close()
     }
 

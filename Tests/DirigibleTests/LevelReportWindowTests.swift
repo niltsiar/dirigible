@@ -79,25 +79,28 @@ extension AutoLevelWindowTests {
         await model.close()
     }
 
-    /// One 3 s clip `c1` on t1 and a clip `q` on t2 whose file holds a sine of 0.002 peak (about
-    /// -57 dBFS). Auto Level needs more than 20 dB for `q`.
-    @concurrent nonisolated static func quietPackage(in folder: URL) async throws -> URL {
-        let url = try await timelinePackage(in: folder, tracks: 1, seconds: 3, noise: true)
+    /// `tracks` tracks of 3 s noise clips, and a 3 s clip `clip` on one more track whose file holds
+    /// a sine of `peak`. Auto Level needs more than 20 dB for the default peak (about -57 dBFS).
+    @concurrent nonisolated static func quietPackage(
+        in folder: URL, tracks: Int = 1, clip: ClipID = "q", peak: Float = 0.002
+    ) async throws -> URL {
+        let url = try await timelinePackage(in: folder, tracks: tracks, seconds: 3, noise: true)
         var session = try Session(contentsOf: url)
         let frames = 48_000 * 3
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
         buffer.frameLength = AVAudioFrameCount(frames)
         if let samples = buffer.floatChannelData?[0] {
-            for n in 0..<frames { samples[n] = 0.002 * Float(sin(Double(n) * 0.1)) }
+            for n in 0..<frames { samples[n] = peak * Float(sin(Double(n) * 0.1)) }
         }
         let writer = try ClipWriter(
             url: url.appending(path: "\(clipsFolderName)/f2.wav"), file: "f2.wav", format: format)
         try writer.write(buffer)
         try writer.close()
         try session.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: Frames(frames)))
-        try session.addTrack("t2", name: "T2", layout: .mono)
-        try session.place(Clip(id: "q", file: "f2", start: 0, offset: 0, length: Frames(frames)), on: "t2")
+        let track = TrackID("t\(tracks + 1)")
+        try session.addTrack(track, name: "T\(tracks + 1)", layout: .mono)
+        try session.place(Clip(id: clip, file: "f2", start: 0, offset: 0, length: Frames(frames)), on: track)
         try session.write(to: url)
         return url
     }
@@ -156,11 +159,7 @@ extension AutoLevelWindowTests {
         await model.level(.eachClip)
         await model.level(.eachClip)
         await until("the banner shows") { levelBanner(model) != nil }
-        let source = folder.url.appending(path: "Voice.wav")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
-        buffer.frameLength = 48_000
-        try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
+        let source = try voiceFile(in: folder.url, frames: 48_000)
         app.chooseImport = { _, done in done(source) }
         let hold = Gate()
         defer { hold.open() }

@@ -33,13 +33,7 @@ import Testing
     func send(_ type: NSEvent.EventType, _ view: TimelineScrollView, _ x: Double, _ y: Double, clicks: Int = 1)
         throws
     {
-        let event = try mouse(type, NSPoint(x: x, y: y), in: view, clicks: clicks)
-        switch type {
-        case .leftMouseDown: view.lanes.mouseDown(with: event)
-        case .leftMouseDragged: view.lanes.mouseDragged(with: event)
-        case .leftMouseUp: view.lanes.mouseUp(with: event)
-        default: view.lanes.mouseMoved(with: event)
-        }
+        try laneMouse(type, x, y, in: view, clicks: clicks)
     }
 
     /// The text of `readout` in the language of the app (the tables: `GainLineRendererTests`).

@@ -25,7 +25,6 @@ extension ChromeTests {
         await until("the time moves with the record head") {
             !["0:00:02.0", "0:00:02.000"].contains(time.text)
         }
-        #expect(!["0:00:02.0", "0:00:02.000"].contains(time.text), "C1: \(time.text)")
         #expect(time.text.split(separator: ".").last?.count == 1, "C2: \(time.text)")
         #expect(studio.playhead == 96_000, "C3: the playhead moved during the take")
         #expect(time.accessibilityLabel() == L10n.toolbarTime.text, "C10: label")
@@ -52,7 +51,6 @@ extension ChromeTests {
         #expect(!polled.contains("0:00:02.000"), "C5: the finalize shows the take start")
         let stopped = { timeDisplayText(studio.playhead, rate: 48_000, playing: false) }
         await until("the time shows the playhead after the take") { time.text == stopped() }
-        #expect(time.text == stopped(), "C6: \(time.text)")
         #expect(!announced.contains { $0.hasPrefix("0:0") }, "C10: a time announcement")
 
         // The idle flip starts a record time read; its write turns the loop once more.

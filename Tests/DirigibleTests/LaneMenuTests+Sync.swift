@@ -13,10 +13,8 @@ extension LaneMenuTests {
     /// with no `sync` argument has no item.
     @Test func theSyncItemShowsForOneClipWithAReference() async throws {
         func commands(_ sync: Bool) -> [[TimelineCommand]] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: false, denoise: true, restore: true, clipboard: false,
-                split: false, canEdit: true, canRipple: true, closeGaps: false, sync: sync
-            ).map { $0.map(\.command) }
+            groups(clips: true, denoise: true, restore: true, clipboard: false, split: false, sync: sync)
+                .map { $0.map(\.command) }
         }
         let tools: [TimelineCommand] = [
             .delete, .reduceNoise, .repairSound, .reduceBleed, .levelOverTime, .restoreOriginal,

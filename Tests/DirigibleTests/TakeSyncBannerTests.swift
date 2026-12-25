@@ -39,8 +39,8 @@ import Testing
     /// Tracks t1 and t2 on channels 1 and 2 of `duo`, with the clips of `takes`, the capture of each
     /// take file, and the anchor of each take from the real writer. The audio files are missing:
     /// the map reads no audio.
-    func package(_ takes: [Take], name: String = "sync") throws -> URL {
-        let url = folder.url.appending(path: "\(name).dirigible")
+    func package(_ takes: [Take]) throws -> URL {
+        let url = folder.url.appending(path: "sync.dirigible")
         try Session.create(at: url, sampleRate: 48_000)
         var session = Session(sampleRate: 48_000)
         for (n, channel) in [(1, 1), (2, 2)] {
@@ -117,10 +117,6 @@ import Testing
             }
         }
     }
-
-    static let english = Result { try stringsTable("en") }
-
-    func englishText(_ key: L10n) -> String { (try? Self.english.get())?[key.rawValue] ?? key.rawValue }
 
     /// The first state: a ripple delete of 1 s at 10 s on t1 only, from the app server, breaks
     /// take 1 from 0:00:10. The chrome loop shows one row with the agent name, and the text names

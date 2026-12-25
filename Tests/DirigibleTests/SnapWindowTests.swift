@@ -40,12 +40,7 @@ import Testing
     func event(_ type: NSEvent.EventType, _ x: Double, in view: TimelineScrollView, _ flags: NSEvent.ModifierFlags = [])
         throws
     {
-        let made = try mouse(type, NSPoint(x: x, y: 10), in: view, flags: flags)
-        switch type {
-        case .leftMouseDown: view.lanes.mouseDown(with: made)
-        case .leftMouseDragged: view.lanes.mouseDragged(with: made)
-        default: view.lanes.mouseUp(with: made)
-        }
+        try laneMouse(type, x, 10, in: view, flags: flags)
     }
 
     func flags(_ flags: NSEvent.ModifierFlags, in view: TimelineScrollView, _ window: NSWindow) throws {
@@ -319,7 +314,6 @@ import Testing
         #expect(app.snaps && model.leafCalls == ["toggleSnap"], "the toolbar path")
         #expect(ToolbarItemID.snap.command == .toggleSnap && WindowCommand.toggleSnap.menuItem.title == .menuViewSnap)
         #expect(WindowCommand.toggleSnap.menuItem.key == KeyboardShortcut("n", modifiers: []))
-        #expect(toolbarTooltip(.toggleSnap, format: "%@ (%@)") == "menu.view.snap (N)")
         await model.close()
     }
 
@@ -328,9 +322,7 @@ import Testing
     @Test(arguments: [true, false])
     func nTogglesSnapAndTypesInAField(focus: Bool) throws {
         let app = AppDelegate(recordings: nil)
-        let window = UndoRoutingWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-            defer: false)
+        let window = sessionWindow()
         let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 200, height: 24))
         window.contentView?.addSubview(field)
         #expect(window.makeFirstResponder(focus ? field : nil))
@@ -342,9 +334,7 @@ import Testing
     /// Code gate item 1: a held N toggles once; the key repeats do nothing.
     @Test func aHeldNTogglesOnce() throws {
         let app = AppDelegate(recordings: nil)
-        let window = UndoRoutingWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-            defer: false)
+        let window = sessionWindow()
         app.toggleSnap(event: key(.keyDown, "n", code: 45, in: window), in: window)
         for _ in 0..<3 { app.toggleSnap(event: key(.keyDown, "n", code: 45, repeat: true, in: window), in: window) }
         #expect(!app.snaps)

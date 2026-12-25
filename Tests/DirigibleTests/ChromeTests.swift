@@ -166,12 +166,10 @@ struct TimeTextTests {
         model.monitoring = true
 
         await until("Input Levels is on in the menu") { monitor.state == .on }
-        #expect(monitor.state == .on, "the overflow item of Input Levels has no on state")
         #expect(record.state == .off)
         #expect(chrome.validateMenuItem(record), "Record is off in the menu")
         model.monitoring = false
         await until("Input Levels is off in the menu again") { monitor.state == .off }
-        #expect(monitor.state == .off)
         let recordButton = try button(.record, chrome)
         model.armed = []
         await until("Record goes off with no armed track") { !recordButton.isEnabled }
@@ -272,7 +270,6 @@ struct TimeTextTests {
         #expect(model.shown.recordOver.reached.map(\.track) == [last])
         model.armed = ["t1"]
         await until("the warning goes for a lane in view") { model.shown.recordOver.isEmpty }
-        #expect(model.shown.recordOver.isEmpty)
         await model.close()
     }
 
@@ -322,7 +319,6 @@ struct TimeTextTests {
         #expect(time.text.split(separator: ".").last?.count == 3, "\(time.text)")
         await studio.perform(.seek(.frame(12_345)))
         await until("a seek while stopped changes the text") { time.text == "0:00:00.257" }
-        #expect(time.text == "0:00:00.257")
         await model.close()
     }
 

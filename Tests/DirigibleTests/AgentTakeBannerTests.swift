@@ -58,17 +58,6 @@ extension ConsentTests {
         )
     }
 
-    /// The control: a take of the person shows the row of today, with no agent text.
-    @Test func personTakeShowsNoAgentRow() async throws {
-        let (model, studio) = try await window()
-        model.armed = ["t1"]
-        await model.record()
-        #expect(studio.transport == .recording(take: 1))
-        #expect(model.agentRecord.take == nil, "no agent row")
-        await model.stop()
-        await model.close()
-    }
-
     /// Stop of the row ends the take; Always Ask Again ends the grant (C4).
     @Test func stopEndsTheTake() async throws {
         let (model, studio) = try await window()
@@ -113,6 +102,7 @@ extension ConsentTests {
             _ = try await clickTake(model)
         }
         #expect(studio.transport == .recording(take: 1))
+        #expect((model.agentRecord.take == nil) == (state == "person"), "the agent row")
         #expect(dock.bounces == (state == "background" ? 1 : 0), "\(state)")
         #expect(dock.badges == (state == "person" ? [] : [L10n.dockBadgeRecording.text]), "\(dock.badges)")
         #expect(dock.announced.filter { $0.1 == .high }.count == (state == "person" ? 0 : 1))

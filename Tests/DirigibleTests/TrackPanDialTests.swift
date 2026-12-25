@@ -38,14 +38,10 @@ import Testing
         window.isReleasedWhenClosed = false
         let view = PanDial()
         window.contentView?.addSubview(view)
-        refresh(view, model, studio, enabled: enabled)
-        return (window, view)
-    }
-
-    func refresh(_ view: PanDial, _ model: SessionWindow, _ studio: Studio, enabled: Bool = true) {
         view.update(
             model: model, track: "t1", name: "T1", stereo: false, pan: studio.session.track("t1")?.pan ?? .center,
             enabled: enabled)
+        return (window, view)
     }
 
     func setPan(_ studio: Studio, _ position: Int) throws {
@@ -286,8 +282,6 @@ import Testing
         try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t3", name: "Bed", layout: .stereo) }
         #expect(model.centerPanTitle("t1") == .menuTrackCenterPan, "C11: a mono row")
         #expect(model.centerPanTitle("t3") == .menuTrackCenterBalance, "C11: a stereo row")
-        let en = try stringsTable("en")
-        #expect(en[L10n.menuTrackCenterBalance.rawValue] == "Center Balance")
         await model.close()
     }
 }

@@ -209,22 +209,37 @@ join_lines() {
 joined="$(join_lines "$SINK_CUT")"
 # Make each run of tabs and spaces one space, so the patterns match `git<TAB>push` and `git  push`
 # too. Drop git global options (-C <path>, -c <key=value>) so `git -C repo reset` reads as `git reset`.
-join_text() { tr -s '\t ' '  ' <<< "$(join_lines "$1")" | sed -E 's/git( +-[Cc] +[^ ]+)+/git/g'; }
+# <value> is the ERE of an option value.
+join_text() { tr -s '\t ' '  ' <<< "$(join_lines "$1")" | sed -E "s/git( +-[Cc] +${2:-[^ ]+})+/git/g"; }
+# commands_of <text>: each command of join_text on its own line. A value with a quoted or escaped space
+# (git -C "a b" reset) gives the lines of a second reading too, with the value read as one shell word. The
+# first reading stays, because in quoted data the second one can take a separator into the value.
+shell_word="([^ '\"\\]|\\\\.|'[^']*'|\"([^\"\\]|\\\\.)*\")+"
+commands_of() {
+  local text words
+  text="$(join_text "$1")" || exit 3
+  words="$(join_text "$1" "$shell_word")" || exit 3
+  split_chain "$text"
+  [[ "$words" == "$text" ]] || split_chain "$words"
+}
 # Put each command of a chain (&&, ||, ;, |) on its own line. grep matches one line at a time,
 # so a pattern cannot match a word of the next command, for example `--base main` of gh.
 split_chain() { awk '{ gsub(/&&|\|\||;|\|/, "\n"); print }' <<< "$1"; }
 UNSPLIT="$(join_text "$SINK_CUT")"
-NORMALIZED="$(split_chain "$UNSPLIT")"
+NORMALIZED="$(commands_of "$SINK_CUT")" || exit 3
 # The push rules read the text with the data body of an interpreter cut too (DATA_CUT).
-if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then PUSH_TEXT="$NORMALIZED"; else PUSH_TEXT="$(split_chain "$(join_text "$DATA_CUT")")"; fi
+if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then PUSH_TEXT="$NORMALIZED"; else PUSH_TEXT="$(commands_of "$DATA_CUT")" || exit 3; fi
 
 PUSH_PATTERNS=(
   'git push( .*)? (--force|-[a-zA-Z]*f|\+)'
   "git push .*[ :/'\"]main([^[:alnum:]_./-]|\$)"
 )
+# -n in a cluster of short options (-nm, -anm) skips the hooks too. git_words: words before it, each
+# quoted value whole, so -on in a quoted message is no option.
+git_words="( ([^ '\"]|'[^']*'|\"[^\"]*\")+)*"
 DANGEROUS_PATTERNS=(
-  'git reset --hard'
-  'git clean -[a-z]*f'
+  'git reset( .*)? --h(a(r(d)?)?)?([^[:alnum:]_-]|$)'
+  'git clean( .*)? (-[a-zA-Z]*f|--f(o(r(c(e)?)?)?)?([^[:alnum:]_-]|$))'
   'git branch .*(-D|--delete --force|-d -f|-d --force|-f )'
   'git switch .*(--discard-changes|-f( |$)|--force)'
   'git checkout( [^ ]+)* (-[ac-zAC-Z]*f[A-Za-z]*|--f(o(r(c(e)?)?)?)?)([^[:alnum:]_./-]|$)'
@@ -233,6 +248,8 @@ DANGEROUS_PATTERNS=(
   '--no-verify'
   '(^|[^[:alnum:]_-])--no-v(e(r(i(fy?)?)?)?)?([^[:alnum:]_-]|$)'
   'git commit( .*)? -n( |$)'
+  "git commit$git_words -[apseiovqz]*n[apseiovqzn]*([mFCctuS][^ ]*)?( |\$)"
+  "git am$git_words -[skuciq3]*n[skuciq3n]*([CpS][^ ]*)?( |\$)"
 )
 
 # The only allowed change to the hooks path is the one `make setup` makes. A read with no value

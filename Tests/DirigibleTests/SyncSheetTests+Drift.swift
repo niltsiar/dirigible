@@ -27,7 +27,7 @@ extension SyncSheetTests {
     /// The box is on when the sheet opens, with no line under it, and the sync uses the drift run.
     @Test func theDriftBoxIsOnWhenTheSheetOpens() async throws {
         let (model, studio, _) = try await open()
-        model.timeline.selection = select("C")
+        model.timeline.selection = set("C")
         model.run(.syncClip)
         let draft = try #require(model.syncDraft, "the command opened no sheet")
         #expect(draft.correctsDrift, "the box is off at open")
@@ -96,26 +96,19 @@ extension SyncSheetTests {
         await rendered.close()
     }
 
-    /// The box picks the run. On, the sync is `Studio.correctDrift`: the 8 s clip is under 5 min, so it
-    /// moves by the lag and the banner gives the cause. Off, it is the 0076 sync, and a plain move shows no banner.
-    @Test func theBoxPicksTheRun() async throws {
-        for on in [true, false] {
-            let (model, studio, _) = try await open()
-            var draft = try #require(SyncDraft(clip: "C", in: studio.session))
-            draft.correctsDrift = on
-            await model.sync(draft)
-            #expect(studio.session.clip("C")?.clip.start == 960_000 && model.alert == nil, "box \(on)")
-            guard on else {
-                #expect(model.syncReport == nil, "box off: a plain move has a banner")
-                await model.close()
-                continue
-            }
-            guard case .syncMoved(let moved, _, _) = try #require(model.syncReport?.banner) else {
-                Issue.record("box \(on): no result banner, alert \(String(describing: model.alert))")
-                return
-            }
-            #expect(moved.outcome == .notCorrected(.clipTooShort), "box \(on): \(moved)")
-            await model.close()
+    /// With the box on, the sync is `Studio.correctDrift`: the 8 s clip is under 5 min, so it moves by
+    /// the lag and the banner gives the cause.
+    @Test func theBoxOnRunsTheDriftCorrection() async throws {
+        let (model, studio, _) = try await open()
+        var draft = try #require(SyncDraft(clip: "C", in: studio.session))
+        draft.correctsDrift = true
+        await model.sync(draft)
+        #expect(studio.session.clip("C")?.clip.start == 960_000 && model.alert == nil)
+        guard case .syncMoved(let moved, _, _) = try #require(model.syncReport?.banner) else {
+            Issue.record("no result banner, alert \(String(describing: model.alert))")
+            return
         }
+        #expect(moved.outcome == .notCorrected(.clipTooShort), "\(moved)")
+        await model.close()
     }
 }

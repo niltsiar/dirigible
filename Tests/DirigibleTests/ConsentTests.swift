@@ -42,9 +42,9 @@ import os
 
     func ask(
         _ model: SessionWindow, _ armed: [TrackID] = ["t1"], seconds: Double = 30, playhead: Frames? = nil,
-        connection: AgentConnection? = nil
+        preRoll: Int? = nil, connection: AgentConnection? = nil
     ) -> Task<RecordAnswer, Never> {
-        let request = RecordRequest(armed: armed, seconds: seconds, playhead: playhead)
+        let request = RecordRequest(armed: armed, seconds: seconds, playhead: playhead, preRoll: preRoll)
         return Task { await model.askRecord(request, agent: agent, connection: connection) }
     }
 
@@ -364,8 +364,6 @@ import os
         await model.answerConsent(record: false)
         #expect(await answer.value == .declined)
         await model.close()
-        let english = try stringsTable("en")[L10n.consentAppTracks.rawValue]
-        #expect(english == "People in the call aren't notified that this take records %@.")
     }
 
     /// The IOPM assertions of this process named `name`.

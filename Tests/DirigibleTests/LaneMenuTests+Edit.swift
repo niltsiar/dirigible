@@ -13,20 +13,18 @@ extension LaneMenuTests {
     /// ripple, so a pending or split take does not hide it, but no selection and a take do. Control:
     /// the same call with `selection` false.
     @Test func duplicateIsLastInTheFirstGroup() {
-        func groups(
+        func menu(
             selection: Bool = true, clips: Bool = false, ripple: Bool = true, canEdit: Bool = true
         ) -> [[LaneMenu.Item]] {
-            LaneMenu.groups(
-                selection: selection, clips: clips, stereo: false, denoise: false, restore: false, clipboard: true,
-                split: false, canEdit: canEdit, canRipple: ripple, closeGaps: false)
+            groups(selection: selection, clips: clips, split: false, canEdit: canEdit, canRipple: ripple)
         }
         func first(_ groups: [[LaneMenu.Item]]) -> [TimelineCommand] { groups[0].map(\.command) }
-        #expect(first(groups()) == [.cut, .copy, .paste, .fill, .insert, .replace, .duplicate], "a range")
-        #expect(first(groups(clips: true)) == [.cut, .copy, .paste, .insert, .duplicate], "a clip set")
-        #expect(first(groups(ripple: false)) == [.copy, .paste, .fill, .duplicate], "pending take, range")
-        #expect(first(groups(clips: true, ripple: false)) == [.cut, .copy, .paste, .duplicate], "pending take, set")
-        #expect(groups()[0].last == LaneMenu.Item(command: .duplicate, enabled: true))
-        #expect(first(groups(selection: false)) == [.cut, .copy, .paste, .insert], "no selection")
-        #expect(!groups(canEdit: false).joined().map(\.command).contains(.duplicate), "a take")
+        #expect(first(menu()) == [.cut, .copy, .paste, .fill, .insert, .replace, .duplicate], "a range")
+        #expect(first(menu(clips: true)) == [.cut, .copy, .paste, .insert, .duplicate], "a clip set")
+        #expect(first(menu(ripple: false)) == [.copy, .paste, .fill, .duplicate], "pending take, range")
+        #expect(first(menu(clips: true, ripple: false)) == [.cut, .copy, .paste, .duplicate], "pending take, set")
+        #expect(menu()[0].last == LaneMenu.Item(command: .duplicate, enabled: true))
+        #expect(first(menu(selection: false)) == [.cut, .copy, .paste, .insert], "no selection")
+        #expect(!menu(canEdit: false).joined().map(\.command).contains(.duplicate), "a take")
     }
 }

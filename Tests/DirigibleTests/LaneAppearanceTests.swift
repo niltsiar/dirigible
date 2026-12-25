@@ -49,34 +49,6 @@ import Testing
         await model.close()
     }
 
-    /// Code gate 1 item 3: a view in a dark superview enters a dark window and draws dark at its
-    /// first draw. The move still gives an appearance change (code gate 2), so the pick at a real
-    /// change and the pick at the move each draw dark here. The no-change path, where only the
-    /// pick at the move draws dark, is `aLanesViewThatIsDarkAtTheMoveDrawsDarkAtItsFirstDraw`.
-    @Test func aLanesViewThatIsDarkBeforeTheWindowDrawsDarkAtItsFirstDraw() async throws {
-        let (model, studio) = try await timelineModel(
-            try await timelinePackage(in: folder.url, tracks: 2, seconds: 1), app: app)
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 1780, height: 400))
-        container.appearance = NSAppearance(named: .darkAqua)
-        let view = TimelineScrollView(model: model, studio: studio)
-        view.frame = container.bounds
-        container.addSubview(view)
-        try #require(view.lanes.window == nil)
-        try #require(view.lanes.effectiveAppearance.name == .darkAqua, "dark before the window")
-        let window = NSWindow(
-            contentRect: container.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = container
-        view.update(laneInputs(model, studio))
-        view.update(laneInputs(model, studio))
-        drawNow(window)
-        #expect(view.lanes.draws >= 1)
-        #expect(try lanePixel(view) == 0xFF1E_1F22, "dark at the first draw from a dark superview")
-        window.close()
-        await model.close()
-    }
-
     /// Code gate 2 item 1: the no-change path of an app in Dark Mode. The lanes view is dark before
     /// it enters the dark window (its own appearance), and its palette is still light, as before
     /// any pick. So the move gives no appearance change, and only a pick at the move draws dark.

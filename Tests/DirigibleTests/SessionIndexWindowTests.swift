@@ -64,11 +64,13 @@ import Testing
 
     func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
 
-    func paneSize(_ window: NSWindow, to width: Double) async {
-        window.setContentSize(NSSize(width: width, height: 600))
-        await until("the window takes \(width) pt") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return window.contentLayoutRect.width == width
+    /// Zooms in, scrolls to 0, and waits until the lanes show the start only.
+    func showStartOnly(_ view: TimelineScrollView, in window: NSWindow) async {
+        view.navigate(.zoom(by: 0.02))
+        view.scroll(toFrame: 0)
+        await until("the lanes show the start only") {
+            drawNow(window)
+            return view.origin == 0 && view.visibleFrames < 192_000
         }
     }
 
@@ -159,7 +161,6 @@ import Testing
         #expect(model.leadingPane.builds == 0, "an edit with the pane hidden built rows")
         model.toggleIndex()
         await until("the pane builds its rows") { model.leadingPane.builds == 1 }
-        #expect(model.leadingPane.builds == 1, "the shown pane builds once")
         await model.close()
     }
 
@@ -206,7 +207,6 @@ import Testing
         let english = try stringsTable("en")
         let hint = SessionIndexView.hint { english[$0.rawValue] ?? $0.rawValue }
         #expect(hint == "Press ⌘↩ to add a marker.", "the key of Add Marker")
-        #expect(english[L10n.indexEmptySession.rawValue] == "No Clips, Markers, or Chapters")
     }
 
     @Test func aRowHasAnAccessibilityLabel() async throws {
@@ -346,12 +346,7 @@ import Testing
         let view = try #require(model.timelineView)
         view.linkProxy?.view = nil
         let table = try #require(model.leadingPane.table)
-        view.navigate(.zoom(by: 0.02))
-        view.scroll(toFrame: 0)
-        await until("the lanes show the start only") {
-            drawNow(window)
-            return view.origin == 0 && view.visibleFrames < 192_000
-        }
+        await showStartOnly(view, in: window)
         await runLoopPass()
         let base = counts(model, table)
         var written = Set<TimelineVisible?>()

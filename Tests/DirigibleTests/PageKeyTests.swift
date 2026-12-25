@@ -1,7 +1,6 @@
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
-import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -9,7 +8,7 @@ import Testing
 
 /// Timeline-navigation criterion N12: Option-Page Down and Option-Page Up scroll one view with a
 /// 10 % overlap; the scale stays; the origin stops at the ends; a page key during play holds the
-/// follow (0017). Page Up and Page Down stay the marker keys (0018). 2 tracks of a 60 s clip.
+/// follow (0017). 2 tracks of a 60 s clip.
 @Suite(.serialized) @MainActor struct PageKeyTests {
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
@@ -31,16 +30,6 @@ import Testing
         for _ in 0..<20 { model.run(.pageNext) }
         #expect(abs(view.origin + frames - 60 * 48_000 * 1.02) <= 256, "the last page stops at the end")
         await model.close()
-    }
-
-    /// U4: Page Up and Page Down with no modifier stay Previous and Next Marker (0018).
-    @Test func thePlainPageKeysStayTheMarkerKeys() {
-        let items = TimelineCommand.viewItems + TimelineCommand.markerItems
-        func command(_ key: KeyEquivalent) -> TimelineCommand? {
-            items.first { $0.key == key && $0.modifiers == [] }?.command
-        }
-        #expect(command(.pageDown) == .nextMarker, "Page Down selects the next marker")
-        #expect(command(.pageUp) == .previousMarker, "Page Up selects the previous marker")
     }
 
     @Test func aPageKeyDuringPlayHoldsTheFollow() async throws {

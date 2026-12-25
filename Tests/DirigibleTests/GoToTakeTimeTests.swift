@@ -186,7 +186,7 @@ import Testing
         try await go(model, "0:05", take: 2)
         #expect(studio.playhead == Frames(125 * Self.second))
         #expect(
-            String(format: sync.englishText(.sheetTakeTimeItem), 2) == "Take 2", "the popup names the take")
+            String(format: englishText(.sheetTakeTimeItem), 2) == "Take 2", "the popup names the take")
         await model.close()
     }
 

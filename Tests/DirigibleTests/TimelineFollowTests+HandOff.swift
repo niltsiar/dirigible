@@ -31,7 +31,7 @@ extension TimelineFollowTests {
             end: 480_000, rate: 48_000, scale: view.lanes.inputs!.scale, shown: Double(view.shown.width))
         #expect(Double(view.shown.maxX) > session, "the right edge is past the width of the session")
 
-        try lanes.handOff(seconds: 10, at: 10)
+        try lanes.handOff(seconds: 10)
         tick(lanes, 480_000, taking: false)
         lanes.update()
         tick(lanes, 480_000, taking: false)
@@ -49,7 +49,7 @@ extension TimelineFollowTests {
         recordAndStop(lanes, from: 480_800, seconds: 12)
         #expect(model.timeline.followHeld && view.origin == 0, "a hold at the stop")
 
-        try lanes.handOff(seconds: 12, at: 12)
+        try lanes.handOff(seconds: 12)
         tick(lanes, 576_512, taking: false)
         lanes.update()
         tick(lanes, 576_512, taking: false)
@@ -68,7 +68,7 @@ extension TimelineFollowTests {
         lanes.stop(at: 0.93 * frames / 48_000)
         tick(lanes, 0.93 * frames)
 
-        try lanes.handOff(seconds: 0.95 * frames / 48_000, at: 0)
+        try lanes.handOff(seconds: 0.95 * frames / 48_000)
         tick(lanes, 0.95 * frames, taking: false)
         lanes.update()
         tick(lanes, 0.95 * frames, taking: false)
@@ -121,7 +121,7 @@ extension TimelineFollowTests {
         let lanes = try await take()
         let view = lanes.view
         recordAndStop(lanes)
-        try lanes.handOff(seconds: 10, at: 10)
+        try lanes.handOff(seconds: 10)
         tick(lanes, 480_000, taking: false)
         lanes.update()
         try #require(view.origin > 0)

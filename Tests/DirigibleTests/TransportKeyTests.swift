@@ -33,9 +33,7 @@ import Testing
     /// and the helper gives the key to the transport.
     @Test(arguments: [true, false])
     func aPlainKeyGoesToTheFocusedTextField(focus: Bool) throws {
-        let window = UndoRoutingWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-            defer: false)
+        let window = sessionWindow()
         let field = try self.window(window, focus: focus)
 
         app.transport(.playStop, event: key(.keyDown, " ", code: 49, in: window), in: window)

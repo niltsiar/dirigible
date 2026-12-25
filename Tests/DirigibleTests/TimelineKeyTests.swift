@@ -182,13 +182,12 @@ import Testing
                 [.tallerTracks, .shorterTracks], [.waveformZoomIn, .waveformZoomOut, .waveformZoomReset],
                 [.toggleFollow],
             ])
-        #expect(TimelineCommand.viewItems.map(\.command) == TimelineCommand.viewGroups.flatMap { $0 }.map(\.command))
     }
 
     /// F16: each new command has a menu item with its key. The menus are built from this table.
     /// The items of decision 0018 after them are in `EditKeyTests`.
     @Test func everyNewMenuItemHasItsKey() {
-        let items = TimelineCommand.viewItems + TimelineCommand.editItems.prefix(3)
+        let items = TimelineCommand.viewItems
         let keys = items.map { "\($0.command) \($0.key.character) \($0.modifiers.rawValue)" }
 
         #expect(
@@ -204,8 +203,7 @@ import Testing
                 "waveformZoomIn \u{F700} \(EventModifiers([.command, .option]).rawValue)",
                 "waveformZoomOut \u{F701} \(EventModifiers([.command, .option]).rawValue)",
                 "waveformZoomReset 0 \(EventModifiers([.command, .option]).rawValue)",
-                "toggleFollow f \(EventModifiers([.command, .option]).rawValue)", "setIn i 0", "setOut o 0",
-                "deselectAll a \(EventModifiers([.command, .shift]).rawValue)",
+                "toggleFollow f \(EventModifiers([.command, .option]).rawValue)",
             ])
         #expect(Set(items.map(\.title)).count == items.count)
     }

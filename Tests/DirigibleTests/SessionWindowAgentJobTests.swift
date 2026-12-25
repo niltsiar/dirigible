@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import Foundation
@@ -70,13 +69,7 @@ import Testing
 extension SessionWindowAgentJobTests {
     /// Writes 4 s of a mono sine at 48 kHz beside the package: three blocks of the conversion.
     func source() throws -> URL {
-        let url = folder.url.appending(path: "Voice.wav")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 192_000))
-        buffer.frameLength = 192_000
-        for frame in 0..<192_000 { buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8)) }
-        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
-        return url
+        try voiceFile(in: folder.url) { Float(0.1 * sin(Double($0) / 8)) }
     }
 
     /// C16: an agent import has no import job in the window. The banner bar shows the progress of

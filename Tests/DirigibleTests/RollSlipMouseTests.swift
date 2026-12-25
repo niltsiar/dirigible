@@ -27,12 +27,7 @@ import Testing
     }
 
     func send(_ type: NSEvent.EventType, _ x: Double, _ y: Double, _ view: TimelineScrollView) throws {
-        let event = try mouse(type, NSPoint(x: x, y: y), in: view, flags: type == .leftMouseDown ? Self.flags : [])
-        switch type {
-        case .leftMouseDown: view.lanes.mouseDown(with: event)
-        case .leftMouseDragged: view.lanes.mouseDragged(with: event)
-        default: view.lanes.mouseUp(with: event)
-        }
+        try laneMouse(type, x, y, in: view, flags: type == .leftMouseDown ? Self.flags : [])
     }
 
     /// C20: during the drag the lanes draw the roll and the Studio keeps the session; the mouse-up

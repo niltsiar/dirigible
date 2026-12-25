@@ -107,14 +107,16 @@ extension InspectorTests {
         for step in ["show", "hide"] {
             let width = view.shown.width
             model.toggleInspector()
-            await until("\(step): the lanes take the new width") {
-                window.contentView?.layoutSubtreeIfNeeded()
-                drawNow(window)
-                return view.shown.width != width
-                    && view.lanes.drawnRect.contains(view.shown.intersection(view.lanes.bounds))
-            }
+            await until("\(step): the lanes take the new width") { lanesDrew(view, in: window, after: width) }
         }
         await model.close()
+    }
+
+    /// Draws `window` and says whether the lanes drew their whole view at a width that is not `width`.
+    func lanesDrew(_ view: TimelineScrollView, in window: NSWindow, after width: CGFloat) -> Bool {
+        window.contentView?.layoutSubtreeIfNeeded()
+        drawNow(window)
+        return view.shown.width != width && view.lanes.drawnRect.contains(view.shown.intersection(view.lanes.bounds))
     }
 
     // MARK: W3
@@ -172,13 +174,12 @@ extension InspectorTests {
     @Test func aHiddenPaneRunsNoBody() async throws {
         let (model, _, window, _) = try await open(try await package(), shown: false)
         try await Task.sleep(for: .milliseconds(200))
-        let (runs, bodies) = (model.inspectorRuns, model.bodyRuns)
+        let runs = model.inspectorRuns
         for n in 0..<10 { model.timeline.marks = Marks(inPoint: Frames(n * 1_000), outPoint: 200_000, tracks: ["t1"]) }
         model.edit(ripple: false) { s throws(SessionError) in try s.setGain(Gain(dB: -1)!, clip: "A") }
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         #expect(model.inspectorRuns == runs, "hidden: \(model.inspectorRuns - runs) inspector runs")
-        print("InspectorTests: 10 Marks changes and one edit, pane hidden: \(model.bodyRuns - bodies) window bodies")
 
         let hiddenBodies = model.bodyRuns
         model.timeline.marks = overB
@@ -186,18 +187,10 @@ extension InspectorTests {
         // The window content reads the timeline state for the marker rename alert, so a Marks change
         // runs its body once with the pane hidden too. The pane must add no run to that.
         let hiddenChange = model.bodyRuns - hiddenBodies
-        print("InspectorTests: one Marks change, pane hidden: \(hiddenChange) window bodies")
 
-        let shownBodies = model.bodyRuns
         model.toggleInspector()
         await until("the pane runs") { model.inspectorRuns > runs }
         try await Task.sleep(for: .milliseconds(200))
-        print("InspectorTests: Show Inspector: \(model.bodyRuns - shownBodies) window bodies")
-        let loudnessBodies = model.bodyRuns
-        model.toggleLoudness()
-        window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(200))
-        print("InspectorTests: Hide Loudness Meter: \(model.bodyRuns - loudnessBodies) window bodies")
 
         model.timeline.marks = overB
         _ = try await paneFields(window)

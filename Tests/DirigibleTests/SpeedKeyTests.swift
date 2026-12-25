@@ -36,14 +36,6 @@ import Testing
         await until("the speed is \(expected)") { studio.speed == expected }
     }
 
-    @Test func theSpeedItemsHaveTheirKeys() {
-        #expect(MenuKeys.variSpeed == KeyboardShortcut(".", modifiers: []))
-        #expect(MenuKeys.faster == KeyboardShortcut(">", modifiers: []))
-        #expect(MenuKeys.slower == KeyboardShortcut("<", modifiers: []))
-        #expect(SpeedMenu.items.map(\.change) == [.toggle, .faster, .slower])
-        #expect(SpeedMenu.items.map(\.key) == [MenuKeys.variSpeed, MenuKeys.faster, MenuKeys.slower])
-    }
-
     /// V8: Period switches between 1 and the last speed; Faster and Slower step and stop at a
     /// limit; Slower from 1 turns the speed on.
     @Test func eachChangeHasItsTarget() {
@@ -97,7 +89,7 @@ import Testing
         app.speed(.toggle, event: event(".", code: 47, in: window), in: window)
         await settle(studio, .x150)
         for _ in 0..<3 { app.speed(.toggle, event: event(".", code: 47, repeated: true, in: window), in: window) }
-        try await Task.sleep(for: .milliseconds(200))
+        await model.settleTransport()
         #expect(studio.speed == .x150, "a key repeat of Period toggled the speed")
         for _ in 0..<2 {
             app.speed(.faster, event: event(">", code: 47, shift: true, repeated: true, in: window), in: window)
@@ -117,7 +109,7 @@ import Testing
 
         // The field selects its whole text at focus, so the first key replaces it.
         #expect(editor.string == ".>", "the field got \(editor.string)")
-        try await Task.sleep(for: .milliseconds(200))
+        await model.settleTransport()
         #expect(studio.speed == .one)
         await model.close()
     }
@@ -131,7 +123,7 @@ import Testing
 
         model.speed(.toggle)
         model.speed(.faster)
-        try await Task.sleep(for: .milliseconds(200))
+        await model.settleTransport()
 
         #expect(studio.speed == .one)
         #expect(app.lastSpeed == .x150, "a refused change wrote the preference")
@@ -144,7 +136,7 @@ import Testing
             try await timelinePackage(in: folder.url, tracks: 1, seconds: 2), app: app)
         studio.environment.speedUnit = { nil }
         model.speed(.set(.x200))
-        try await Task.sleep(for: .milliseconds(200))
+        await model.settleTransport()
         #expect(studio.speed == .one && app.lastSpeed == .x150)
         await model.close()
     }
@@ -161,6 +153,7 @@ import Testing
         let menu = NSMenu()
         for item in SpeedMenu.items {
             let key = String(item.key.key.character)
+            #expect(item.key.modifiers.isEmpty, "\(item.change) takes no modifier key")
             let menuItem = NSMenuItem(title: "\(item.change)", action: #selector(Target.fire(_:)), keyEquivalent: key)
             menuItem.keyEquivalentModifierMask = []
             menuItem.target = target

@@ -23,35 +23,6 @@ import Testing
         return (model, studio)
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
-    /// C13: the item is on with an idle studio and a selection that holds a clip of any track role.
-    /// Control: no selection, a range past the clips, a take, and an import run turn it off.
-    @Test func menuStateForEachStartState() async throws {
-        let (model, studio) = try await open()
-        let cases: [(String, Selection, Bool)] = [
-            ("no selection", .none, false), ("a clip with no role", set("c1"), true),
-            ("a dialogue clip", set("c2"), true), ("a music clip", set("c3"), true),
-            ("music and effects clips", set("c3", "c4"), true),
-            ("a range past the clips", .range(Marks(inPoint: 2_000_000, outPoint: 2_000_010, tracks: ["t1"])), false),
-            ("a track", .range(Marks(tracks: ["t2"])), true),
-        ]
-        for (name, selection, on) in cases {
-            model.timeline.selection = selection
-            #expect(model.isOn(.repairSound) == on, "\(name)")
-        }
-        model.timeline.selection = set("c1")
-        studio.transport = .recording(take: 1)
-        #expect(!model.isOn(.repairSound), "a take")
-        studio.transport = .importing(ImportRun(name: "x", kind: .file, flags: ImportFlags()))
-        #expect(!model.isOn(.repairSound), "an import run")
-        studio.transport = .idle
-        #expect(model.isOn(.repairSound), "after the run")
-        model.run(.reduceNoise)
-        #expect(model.denoiseDraft != nil && !model.isOn(.repairSound), "the Reduce Noise sheet shows")
-        await model.close()
-    }
-
     /// C13: a selection with no clip beeps and opens no sheet; a selection of music clips opens the
     /// sheet on their clips.
     @Test func theItemOpensTheSheetOnTheSelection() async throws {

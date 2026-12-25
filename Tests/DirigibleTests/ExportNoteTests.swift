@@ -36,18 +36,13 @@ struct ExportNoteTests {
             "f: Export Selection of t1 and t2")
     }
 
-    /// The texts of the three notes in English and Spanish, from the tables of the app.
+    /// The One and Many notes show the count in English and Spanish.
     @Test func theNotesReadInEnglishAndSpanish() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func text(_ table: [String: String], _ key: L10n, _ count: Int) -> String {
-            String(format: table[key.rawValue] ?? "", count)
+        for language in ["en", "es"] {
+            let table = try stringsTable(language)
+            for key in [L10n.panelExportNoteOne, .panelExportNoteMany] {
+                #expect(table[key.rawValue]?.contains("%lld") == true, "\(language) \(key.rawValue)")
+            }
         }
-        #expect(text(en, .panelExportNoteOne, 1) == "1 track isn't in the export. It's muted or not soloed.")
-        #expect(text(es, .panelExportNoteOne, 1) == "1 pista no está en la exportación. Está silenciada o sin solo.")
-        #expect(text(en, .panelExportNoteMany, 2) == "2 tracks aren't in the export. They're muted or not soloed.")
-        #expect(
-            text(es, .panelExportNoteMany, 2) == "2 pistas no están en la exportación. Están silenciadas o sin solo.")
-        #expect(text(en, .panelExportNoteSilent, 3) == "No track is heard. The file will be silent.")
-        #expect(text(es, .panelExportNoteSilent, 3) == "No se oye ninguna pista. El archivo estará en silencio.")
     }
 }

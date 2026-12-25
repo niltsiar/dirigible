@@ -98,14 +98,15 @@ import Testing
         #expect(app.start == nil, "no session folder: a reopen shows no start window")
     }
 
-    /// Criterion C14 (plan gate, item 6): an open closes the start window, also the open of a
-    /// session that is already open.
+    /// Criteria C14 and C19: an open closes the start window, also the open of a session that is
+    /// already open. The start window shows while a session window is open, and that window stays.
     @Test(arguments: [false, true])
     func anOpenClosesTheStartWindow(existing: Bool) async throws {
         let package = try folder.package("a")
         if existing { await app.open(package) }
         app.showStart()
         #expect(app.start?.window?.isVisible == true)
+        #expect(app.windows.count == (existing ? 1 : 0), "Start Window keeps the session window")
 
         await app.open(package)
 
@@ -148,19 +149,6 @@ import Testing
             #expect(window.firstResponder is NSTableView, "the list keeps the focus after the plain keys")
             #expect(app.start != nil, "the plain keys open no row")
         }
-        await closeAll(app)
-    }
-
-    /// Criterion C19: Window > Start Window shows the start window while a session window is open,
-    /// and the session window stays.
-    @Test func theWindowMenuShowsTheStartWindowWithASession() async throws {
-        await app.open(try folder.package("a"))
-
-        app.showStart()
-
-        #expect(
-            app.start?.window?.isVisible == true, "Start Window shows the start window with a session open")
-        #expect(app.windows.count == 1)
         await closeAll(app)
     }
 

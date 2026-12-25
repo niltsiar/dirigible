@@ -326,13 +326,18 @@ extension ClipInspection {
 /// The pixels darker than 40% gray (the clip label color) of a draw of `rect` of `view`. The lane
 /// and clip colors are lighter.
 @MainActor func darkPixels(_ view: NSView, in rect: NSRect) throws -> Int {
+    try pixelCount(view, in: rect) { $0.redComponent + $0.greenComponent + $0.blueComponent < 1.2 }
+}
+
+/// The pixels of a draw of `rect` of `view` whose sRGB color passes `matches`.
+@MainActor func pixelCount(_ view: NSView, in rect: NSRect, where matches: (NSColor) -> Bool) throws -> Int {
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: rect))
     view.cacheDisplay(in: rect, to: bitmap)
     var count = 0
     for x in 0..<bitmap.pixelsWide {
         for y in 0..<bitmap.pixelsHigh {
             guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if color.redComponent + color.greenComponent + color.blueComponent < 1.2 { count += 1 }
+            if matches(color) { count += 1 }
         }
     }
     return count

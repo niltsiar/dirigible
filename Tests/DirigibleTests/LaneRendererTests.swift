@@ -46,9 +46,11 @@ struct LaneRendererTests {
     }
 
     /// The pixels of a draw of the document points 0 ..< `width` of all lanes at `scale`.
-    static func render(_ inputs: LaneInputs, width: Double, scale: Double = 1) throws -> OwnedPixels {
+    static func render(_ inputs: LaneInputs, _ palette: LanePalette = .light, width: Double, scale: Double = 1) throws
+        -> OwnedPixels
+    {
         let pixels = OwnedPixels(try #require(laneWindow(inputs, width: width, scale: scale)))
-        pixels.draw { LaneRenderer().draw(inputs, .light, into: $0) }
+        pixels.draw { LaneRenderer().draw(inputs, palette, into: $0) }
         return pixels
     }
 

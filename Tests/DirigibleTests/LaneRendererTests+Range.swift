@@ -36,15 +36,21 @@ extension LaneRendererTests {
         return Self.peakRows(try Self.render(inputs, width: 4, scale: 2))
     }
 
-    /// A column at -24.0 dBFS (4135 of 65535) draws (R - 24) / R of the 200 rows, and a column at
-    /// 0 dBFS draws all of them, at each range.
+    /// A column at -24.0 dBFS (4135 of 65535) draws (R - 24) / R of the 200 rows, a column at
+    /// -1.0 dBFS (58409) draws (R - 1) / R of them, and a column at 0 dBFS draws all of them, at
+    /// each range: the range reads a level and never adds a gain.
     @Test func theRangeSetsTheWaveformHeight() throws {
         let expected: [WaveformRange: Int] = [
             .db24: 0, .db36: 67, .db48: 100, .db60: 120, .db72: 133, .db84: 143, .db96: 150, .db120: 160,
             .db145: 167,
         ]
+        let loud: [WaveformRange: Int] = [
+            .db24: 192, .db36: 194, .db48: 196, .db60: 197, .db72: 197, .db84: 198, .db96: 198, .db120: 198,
+            .db145: 199,
+        ]
         for range in WaveformRange.allCases {
             #expect(try Self.drawn(4135, at: range) == expected[range], "-24 dBFS at \(range.rawValue) dB")
+            #expect(try Self.drawn(58409, at: range) == loud[range], "-1 dBFS at \(range.rawValue) dB")
             #expect(try Self.drawn(65535, at: range) == 200, "0 dBFS at \(range.rawValue) dB")
         }
     }
@@ -83,18 +89,6 @@ extension LaneRendererTests {
             ])
         #expect(peaks.levels[1][0].peak == 4_047_368_509 && peaks.levels[1][0].rms == 2_023_651_486)
         #expect(peaks.levels[2][0].peak == 4_286_250_874 && peaks.levels[2][0].rms == 2_143_125_437)
-    }
-
-    /// A column at -1.0 dBFS (58409) draws (R - 1) / R of the 200 rows: the range reads a level and
-    /// never adds a gain, so the top of a loud signal stays under the lane top.
-    @Test func theZoomNeverCutsTheTop() throws {
-        let expected: [WaveformRange: Int] = [
-            .db24: 192, .db36: 194, .db48: 196, .db60: 197, .db72: 197, .db84: 198, .db96: 198, .db120: 198,
-            .db145: 199,
-        ]
-        for range in WaveformRange.allCases {
-            #expect(try Self.drawn(58409, at: range) == expected[range], "-1 dBFS at \(range.rawValue) dB")
-        }
     }
 
     /// A clip at -6 dB with a 0 dBFS signal: the gain line is on the top row of the waveform, and

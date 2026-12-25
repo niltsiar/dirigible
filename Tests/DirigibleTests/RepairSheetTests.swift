@@ -13,19 +13,13 @@ struct RepairSheetTests {
         RepairDraft(clips: clips, sampleRate: rate, defaults: defaults)
     }
 
-    func defaults() throws -> UserDefaults {
-        let name = "RepairSheetTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     /// C13 and council D1: the first open has the two boxes off with the standard value; after a
     /// Repair press with boxes on, the next open has every box off and the last slider value. Fail:
     /// a box that starts on, and a slider value that the press forgot. The press stores no de-ess
     /// value (record 0086).
     @Test func defaultsAndLastValues() throws {
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("RepairSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         let first = draft(defaults: defaults)
         #expect(!first.declip && !first.rumble && first.rumbleHertz == 80, "\(first)")
 
@@ -77,7 +71,8 @@ struct RepairSheetTests {
             #expect(draft(rate: rate).rumbleMax == max, "rate \(rate)")
         }
         #expect(draft(rate: 44).rumbleMax == nil, "the rumble row is off at 44 Hz")
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("RepairSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         var last = draft()
         (last.rumble, last.rumbleHertz) = (true, 300)
         last.remember(in: defaults)

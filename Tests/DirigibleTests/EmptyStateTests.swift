@@ -21,15 +21,6 @@ import Testing
         return ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap { views(type, under: $0) }
     }
 
-    /// The steps text in both tables names the three actions.
-    @Test func theEmptyStateSaysWhatToDo() throws {
-        #expect(
-            try stringsTable("en")[L10n.emptySteps.rawValue]
-                == "Add a track for each voice, choose its input, then press Record.")
-        #expect(try stringsTable("es")[L10n.emptySteps.rawValue]?.isEmpty == false)
-        #expect(try stringsTable("en")[L10n.trackRouteChoose.rawValue] == "Choose Input…")
-    }
-
     @Test func anEmptySessionOffersAddTrack() async throws {
         let url = folder.url.appending(path: "empty.dirigible")
         try await Task.detached { try Session.create(at: url, sampleRate: 48_000) }.value

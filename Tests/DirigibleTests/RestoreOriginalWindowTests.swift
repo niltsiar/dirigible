@@ -45,8 +45,6 @@ import Testing
         return (model, studio)
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     /// C6: the item is on with an idle studio and a selection that holds a clip on a rendered file.
     /// Control: no selection, a plain clip, a range on the plain track, a take, and an import turn
     /// it off.

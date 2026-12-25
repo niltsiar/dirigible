@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleTimeline
 import Foundation
@@ -21,27 +20,6 @@ import Testing
         let package = try await ReduceNoiseWindowTests.rolesPackage(in: folder.url)
         let (model, studio, window, _) = try await openLanes(app, package)
         return (model, studio, window)
-    }
-
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
-    /// Two clips of `f1` (t1, t2) and a silent clip `s` of 3 s on its own file (t3).
-    @concurrent nonisolated static func silentPackage(in folder: URL) async throws -> URL {
-        let url = try await timelinePackage(in: folder, tracks: 2, seconds: 3, noise: true)
-        var session = try Session(contentsOf: url)
-        let frames = 48_000 * 3
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
-        let writer = try ClipWriter(
-            url: url.appending(path: "\(clipsFolderName)/f2.wav"), file: "f2.wav", format: format)
-        try writer.write(buffer)
-        try writer.close()
-        try session.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: Frames(frames)))
-        try session.addTrack("t3", name: "T3", layout: .mono)
-        try session.place(Clip(id: "s", file: "f2", start: 0, offset: 0, length: Frames(frames)), on: "t3")
-        try session.write(to: url)
-        return url
     }
 
     func ride(_ clip: ClipID, _ studio: Studio) -> GainEnvelope { studio.session.clip(clip)?.clip.ride ?? .empty }
@@ -183,8 +161,6 @@ import Testing
                 == "Nivelados 2 clips en el tiempo, hasta +5 dB.")
         #expect(
             text(RideResult(leveled: 2, unmeasured: 1, gain: 5), tables[1]) == "1 clip no tiene nivel que medir.")
-        #expect(tables[0][L10n.rideCanceled.rawValue] == "Level Over Time canceled. No clip changed.")
-        #expect(tables[1][L10n.rideCanceled.rawValue] == "Nivelación en el tiempo cancelada. Ningún clip cambió.")
     }
 
     /// A largest gain that rounds to 0 dB has no "up to" part. The
@@ -203,7 +179,8 @@ import Testing
     /// sentence for one unmeasured clip, and VoiceOver hears "Leveled 2 clips". A silent clip alone
     /// gives the banner, no "Leveled" sentence, and no undo entry.
     @Test func resultBannerFromARun() async throws {
-        let (model, studio, _, _) = try await openLanes(app, try await Self.silentPackage(in: folder.url))
+        let package = try await LevelReportWindowTests.quietPackage(in: folder.url, tracks: 2, clip: "s", peak: 0)
+        let (model, studio, _, _) = try await openLanes(app, package)
         var heard: [String] = []
         model.chrome?.announce = { text, _ in heard.append(text) }
 
@@ -261,7 +238,6 @@ import Testing
             #expect(table[L10n.takeRiding.rawValue] != table[L10n.takeLeveling.rawValue], "\(language)")
         }
         let english = try stringsTable("en")
-        #expect(english[L10n.takeRiding.rawValue] == "Leveling over time")
         let rows: [(String, L10n)] = [
             ("5", .errorRideRead), ("missing", .errorRideMissing), ("short", .errorRideShort),
             ("unreadable", .errorRideUnreadable),

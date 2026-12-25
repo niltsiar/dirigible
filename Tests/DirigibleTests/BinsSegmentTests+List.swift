@@ -132,7 +132,7 @@ extension BinsSegmentTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, [], in: window), in: window)
-        let editor = try await renameEditor(model, window)
+        let editor = try await renameEditor(window)
         editor.insertText("Theme", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
         route.press(chord("\r", code: 36, [], in: window), in: window)
         #expect(studio.session.bins.first?.items.first?.name == "Theme", "Return did not keep the typed name")
@@ -172,7 +172,7 @@ extension BinsSegmentTests {
         let item = try #require(studio.session.bins.first?.items.last)
         #expect(item.name == "Host 0:01", "the prefilled name")
         #expect(model.leadingPane.binRename == .item(item.id))
-        let editor = try await renameEditor(model, window)
+        let editor = try await renameEditor(window)
         #expect(editor.string == "Host 0:01" && editor.selectedRange() == NSRange(location: 0, length: 9))
         await model.close()
     }
@@ -182,7 +182,7 @@ extension BinsSegmentTests {
         let (model, studio, window) = try await open(nil)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
         model.addToBin("bin1")
-        let editor = try await renameEditor(model, window)
+        let editor = try await renameEditor(window)
         editor.insertText("Other", replacementRange: NSRange(location: 0, length: 9))
         editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
         #expect(model.leadingPane.binRename == nil, "Esc did not end the rename")
@@ -190,7 +190,7 @@ extension BinsSegmentTests {
 
         // An empty name after a trim keeps the name.
         model.beginBinRename(.item(try #require(studio.session.bins.first?.items.last?.id)))
-        let second = try await renameEditor(model, window)
+        let second = try await renameEditor(window)
         second.insertText("  ", replacementRange: NSRange(location: 0, length: 9))
         second.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         #expect(studio.session.bins.first?.items.last?.name == "Host 0:01", "an empty name replaced the name")
@@ -281,7 +281,7 @@ extension BinsSegmentTests {
     }
 
     /// The field editor of the open rename field.
-    func renameEditor(_ model: SessionWindow, _ window: NSWindow) async throws -> NSTextView {
+    func renameEditor(_ window: NSWindow) async throws -> NSTextView {
         await until("the rename field takes the focus") {
             window.contentView?.layoutSubtreeIfNeeded()
             return (window.firstResponder as? NSTextView)?.delegate is BinNameField

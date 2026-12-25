@@ -57,25 +57,32 @@ extension MouseEventBenchmark {
     /// `commandFLimits`. Each event must fade every clip. A debug run checks only the counts.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aCommandFOnSelectAllFitsThreeFrames() async throws {
-        let gapped = try Self.gappedFixture()
         let standard = try #require(Fades(fadeIn: 24_000, fadeOut: 24_000))
-        var faded: [Int] = []
-        let fade = try await NavigationKeyBenchmark.measure("fade", budget: 100_000, events: Self.commandFEvents) {
+        try await measureCommandF("fade", on: Self.gappedFixture(), expecting: 12_000) { $0.fades == standard }
+    }
+
+    /// Times Command-F on Select All of `fixture`, which is set again before each event. Each event
+    /// must leave `count` clips that pass `changed`.
+    private func measureCommandF(
+        _ name: String, on fixture: Session, expecting count: Int, changed: @escaping (Clip) -> Bool
+    ) async throws {
+        var counts: [Int] = []
+        let results = try await NavigationKeyBenchmark.measure(name, budget: 100_000, events: Self.commandFEvents) {
             model, event in
             if let studio = model.studio {
                 // The count of the last event, before the reset.
                 if event > 0 {
-                    faded.append(studio.session.tracks.reduce(0) { $0 + $1.clips.count { $0.fades == standard } })
+                    counts.append(studio.session.tracks.reduce(0) { $0 + $1.clips.count(where: changed) })
                 }
-                try? studio.edit(ripple: false) { s throws(SessionError) in s = gapped }
+                try? studio.edit(ripple: false) { s throws(SessionError) in s = fixture }
                 model.timeline.marks = Marks.all(in: studio.session)
             }
             return { model.run(.fade) }
         }
         #expect(
-            faded.count == Self.zooms.count * (Self.commandFEvents - 1) && faded.allSatisfy { $0 == 12_000 },
-            "each Command-F fades 12,000 clips: \(faded.count) events, \(Set(faded))")
-        Self.expectFitsThreeFrames(fade, "fade")
+            counts.count == Self.zooms.count * (Self.commandFEvents - 1) && counts.allSatisfy { $0 == count },
+            "\(name): each Command-F changes \(count) clips: \(counts.count) events, \(Set(counts))")
+        Self.expectFitsThreeFrames(results, name)
     }
 
     /// The fixture with no fades and two files on each track, which alternate: clip k of track n
@@ -116,23 +123,6 @@ extension MouseEventBenchmark {
     func aCommandFOnJoinsFitsThreeFrames() async throws {
         let joined = try Self.joinedFixture()
         #expect(joined.tracks.allSatisfy { $0.clips.count == 2000 && $0.clips.last?.end == Frames(Self.frames) })
-        var made: [Int] = []
-        let crossfade = try await NavigationKeyBenchmark.measure(
-            "crossfade", budget: 100_000, events: Self.commandFEvents
-        ) { model, event in
-            if let studio = model.studio {
-                // The count of the last event, before the reset.
-                if event > 0 {
-                    made.append(studio.session.tracks.reduce(0) { $0 + $1.clips.count { $0.crossfades.end != .zero } })
-                }
-                try? studio.edit(ripple: false) { s throws(SessionError) in s = joined }
-                model.timeline.marks = Marks.all(in: studio.session)
-            }
-            return { model.run(.fade) }
-        }
-        #expect(
-            made.count == Self.zooms.count * (Self.commandFEvents - 1) && made.allSatisfy { $0 == 11_994 },
-            "each Command-F makes 11,994 crossfades: \(made.count) events, \(Set(made))")
-        Self.expectFitsThreeFrames(crossfade, "crossfade")
+        try await measureCommandF("crossfade", on: joined, expecting: 11_994) { $0.crossfades.end != .zero }
     }
 }

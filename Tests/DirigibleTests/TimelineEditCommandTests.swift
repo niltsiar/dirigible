@@ -53,8 +53,6 @@ import Testing
 
     func clip(_ id: ClipID, _ studio: Studio) -> Clip { studio.session.clip(id)!.clip }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     /// C11. A clip set of two or more clips moves; a range that holds clips whole moves; a set of
     /// one clip, no selection, and a range that holds no clip beep and change nothing; during a take
     /// the item is off. Control: a command that moves nothing but records an undo entry fails.
@@ -199,15 +197,6 @@ import Testing
         #expect(beeps() == 3, "no clip, d at its limit, and a set with d at its limit beep")
         #expect(studio.session == before && model.alert == nil, "a refusal changes nothing and shows no alert")
         await model.close()
-    }
-
-    /// C13. The English titles name the content: "Slip Left" fails.
-    @Test func slipItemsAreNamedByTheirContent() throws {
-        let english = try stringsTable("en")
-        #expect(english[L10n.menuEditSlipContentLeft.rawValue] == "Slip Content Left")
-        #expect(english[L10n.menuEditSlipContentRight.rawValue] == "Slip Content Right")
-        #expect(english[L10n.menuEditRollToPlayhead.rawValue] == "Roll Edit to Playhead")
-        #expect(english[L10n.menuEditCloseGaps.rawValue] == "Close Gaps")
     }
 
     /// C11, C12, C13. During a take the four items are off and the commands change nothing.

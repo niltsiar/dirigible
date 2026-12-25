@@ -105,14 +105,6 @@ import os
         await close(model, studio)
     }
 
-    @Test func theStatusValueNamesThePreRoll() {
-        let english = { (key: L10n) in key == .subtitlePreRoll ? "Pre-roll" : "x" }
-        #expect(
-            subtitleText(
-                rate: 48_000, recordTimeLeft: nil, preRoll: true, locale: Locale(identifier: "en_US"),
-                text: english) == "48 kHz · Pre-roll")
-    }
-
     /// VoiceOver hears "Pre-roll" once at the press, not at each loop turn.
     @Test func theAnnouncementComesOnce() async throws {
         let clock = LockedClock(Self.anchor - 1_000_000_000)

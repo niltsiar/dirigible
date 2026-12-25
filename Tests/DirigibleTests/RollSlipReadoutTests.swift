@@ -67,13 +67,7 @@ import Testing
         try studio.edit(ripple: false) { s throws(SessionError) in _ = try s.splitClips(at: [460_800], on: ["t1"]) }
         let (window, view) = standaloneLanes(model, studio)
         func send(_ type: NSEvent.EventType, _ x: Double, _ y: Double) throws {
-            let event = try mouse(
-                type, NSPoint(x: x, y: y), in: view, flags: type == .leftMouseDown ? [.shift, .command] : [])
-            switch type {
-            case .leftMouseDown: view.lanes.mouseDown(with: event)
-            case .leftMouseDragged: view.lanes.mouseDragged(with: event)
-            default: view.lanes.mouseUp(with: event)
-            }
+            try laneMouse(type, x, y, in: view, flags: type == .leftMouseDown ? [.shift, .command] : [])
         }
         try send(.leftMouseDown, 898, 10)
         try send(.leftMouseDragged, 948, 10)

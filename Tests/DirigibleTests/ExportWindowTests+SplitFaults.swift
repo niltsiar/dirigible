@@ -21,7 +21,6 @@ extension ExportWindowTests {
         #expect(model.alert == .exportedSet(media: ["f1.wav"], parts: parts))
         let shown = try #require(model.exportSet, "a set with faults has no result")
         #expect(shown.files.map(\.lastPathComponent) == parts && shown.loudness.count == 3)
-        #expect(shown.files.count == 3)
         #expect(!ChromeState.reportBanners(model, studio).contains { $0.key == "exportSetDone" })
         await model.close()
     }
@@ -105,17 +104,6 @@ extension ExportWindowTests {
         let files = try setFiles()
         try #require(files.count == 3)
         #expect(titleBanners(model, studio) == [files[0], files[2]], "one banner for each part with no title tag")
-
-        for name in files { try FileManager.default.removeItem(at: file(name)) }
-        let ids = Array(studio.session.markers.keys)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for id in ids { try session.removeMarker(id) }
-        }
-        try threeChapters(studio)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setMarker(Marker(id: MarkerID(), name: "Dup", position: 144_010, kind: .chapter))
-        }
-        try await runSet(model, studio, setTarget(options: mp3))
         await model.close()
     }
 

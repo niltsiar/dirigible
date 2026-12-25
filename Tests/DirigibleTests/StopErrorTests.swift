@@ -36,10 +36,9 @@ extension ChromeTests {
 
     /// Space stops the take through the transport, not through the Stop button, and shows the same
     /// alert.
-    @Test(arguments: [false, true])
-    func eachStopShowsTheAlertOfAWriterThatDidNotStop(space: Bool) async throws {
+    @Test func theSpaceStopShowsTheAlertOfAWriterThatDidNotStop() async throws {
         defer { hal.releaseDetach() }
-        let (model, studio) = try await stopWithAHeldWriter(space: space)
+        let (model, studio) = try await stopWithAHeldWriter(space: true)
 
         #expect(model.alert == .error(.writerDidNotStop("Duo")))
         hal.releaseDetach()

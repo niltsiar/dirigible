@@ -13,8 +13,7 @@ extension ConsentTests {
     /// P14: Record of the sheet starts a pre-roll take, and the answer names the pre-roll.
     @Test func sheetTakeHasThePreRoll() async throws {
         let (model, studio) = try await window()
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: 48_000, preRoll: 1)
-        let answer = Task { await model.askRecord(request, agent: agent) }
+        let answer = ask(model, playhead: 48_000, preRoll: 1)
         try click(record: true, in: try await sheet(model))
 
         #expect(await answer.value == .started(take: 1, tracks: ["Host"], seconds: 30, preRoll: 1))
@@ -46,8 +45,7 @@ extension ConsentTests {
     @Test(arguments: [(48_000, 1), (72_000, 1), (0, nil)] as [(Int, Int?)])
     func preRollIsCutAtTheSessionStart(playhead: Int, played: Int?) async throws {
         let (model, studio) = try await window()
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: Frames(playhead), preRoll: 3)
-        let answer = Task { await model.askRecord(request, agent: agent) }
+        let answer = ask(model, playhead: Frames(playhead), preRoll: 3)
         let sheet = try await sheet(model)
         #expect(model.consent?.preRoll == played, "the sheet line")
         try click(record: true, in: sheet)
@@ -65,8 +63,7 @@ extension ConsentTests {
         let (model, studio) = try await window()
         // The offline Player plays the pre-roll at once; a paced one plays it in real time.
         studio.environment.playerOutput = .paced
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: 96_000, preRoll: 2)
-        let answer = Task { await model.askRecord(request, agent: agent) }
+        let answer = ask(model, playhead: 96_000, preRoll: 2)
         try click(record: true, in: try await sheet(model))
         _ = await answer.value
         let take = try #require(model.agentRecord.take)
@@ -100,8 +97,7 @@ extension ConsentTests {
         let (model, _) = try await window()
         var heights: [CGFloat] = []
         for preRoll in [nil, 3] {
-            let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: 48_000, preRoll: preRoll)
-            let answer = Task { await model.askRecord(request, agent: agent) }
+            let answer = ask(model, playhead: 48_000, preRoll: preRoll)
             heights.append(try await sheet(model).frame.height)
             await model.answerConsent(record: false)
             #expect(await answer.value == .declined)

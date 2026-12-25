@@ -30,8 +30,6 @@ import Testing
         try await openLanes(app, try await Self.package(in: folder.url))
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     /// C15: the item is on for a clip on a device track, and off for no clip, a clip on a music track,
     /// and a clip on an app track (an app track records no room). A selection with a clip that it takes
     /// and one that it does not take is on. Repair Sound is on for each clip, as the control.
@@ -96,7 +94,9 @@ import Testing
         try studio.edit(ripple: false) { s throws(SessionError) in try s.setRecording(nil) }
 
         model.run(.reduceNoise)
-        #expect(model.denoiseDraft != nil && !model.isOn(.reduceBleed), "the Reduce Noise sheet shows")
+        #expect(
+            model.denoiseDraft != nil && !model.isOn(.reduceBleed) && !model.isOn(.repairSound),
+            "the Reduce Noise sheet shows")
         model.denoiseDraft = nil
         model.run(.reduceBleed)
         #expect(model.debleedDraft != nil && !model.isOn(.reduceBleed) && !model.isOn(.repairSound), "its own sheet")

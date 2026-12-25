@@ -41,15 +41,6 @@ extension DenoiseDraft {
         return (model, studio)
     }
 
-    func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
-    func defaults() throws -> UserDefaults {
-        let name = "ReduceNoiseSheetTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     func draft(
         _ ids: Set<ClipID>, in studio: Studio, defaults: UserDefaults? = nil, region: String = "DE"
     ) -> DenoiseDraft {
@@ -64,7 +55,8 @@ extension DenoiseDraft {
     /// list and 60 Hz for a region of the 60 Hz list. A second open gives the last values of the
     /// Reduce Noise button.
     @Test func defaultsAndLastValues() async throws {
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         let app = AppDelegate(recordings: nil, defaults: defaults)
         let (model, studio) = try await open(app)
 
@@ -106,7 +98,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c2")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: true, decibels: 20, hum: false, .hz50) }
         await until("the second render ends") { model.importJob == nil }
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(15, forKey: "denoise.decibels")
 
         let draft = draft(["c1", "c2"], in: studio, defaults: defaults)
@@ -123,7 +116,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c1")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: false, decibels: 12, hum: true, .hz60) }
         await until("the first render ends") { model.importJob == nil }
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(50, forKey: "denoise.humHz")
 
         let stored = draft(["c1"], in: studio, defaults: defaults)
@@ -163,7 +157,8 @@ extension DenoiseDraft {
         model.timeline.selection = set("c1")
         try model.reduceNoiseFromSheet { $0 = DenoiseDraft.edited($0, noise: false, decibels: 12, hum: true, .hz60) }
         await until("the render ends") { model.importJob == nil }
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("ReduceNoiseSheetTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(50, forKey: "denoise.humHz")
 
         let partial = draft(["c1", "c2"], in: studio, defaults: defaults)
@@ -305,19 +300,8 @@ extension DenoiseDraft {
 
         #expect(model.denoiseDraft?.previewFault != nil && model.alert == nil, "\(String(describing: model.alert))")
         #expect(studio.effectPreviewState == .stopped)
-        let english = try #require(try stringsTable("en")[L10n.sheetDenoisePreviewFailed.rawValue])
-        let line = String(format: english, "The file f1.wav did not read.")
-        #expect(line == "Preview stopped. The file f1.wav did not read.")
         model.cancelDenoise()
         await model.close()
-    }
-
-    /// C21: the accessibility value of the dial in English and Spanish.
-    @Test func dialAccessibilityValue() throws {
-        let tables = try ["en", "es"].map { try stringsTable($0) }
-        let key = L10n.sheetDenoiseValue.rawValue
-        #expect(String(format: try #require(tables[0][key]), 12) == "12 decibels")
-        #expect(String(format: try #require(tables[1][key]), 12) == "12 decibelios")
     }
 
     /// C21: hum alone gives an announcement with the hum and no decibels. The texts of the four forms

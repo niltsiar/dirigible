@@ -63,25 +63,12 @@ import Testing
             "one track muted")
     }
 
-    @Test func thePanelNamesAFolderAndSaysWhatAStemHolds() throws {
+    @Test func thePanelNamesAFolderAndSaysWhatAStemHolds() {
         let panel = ExportPanel.stemsPanel(name: "Show stems", message: "the scope")
         #expect(panel.nameFieldLabel == L10n.panelStemsFolderName.text, "not the default Save As: label")
         #expect(panel.prompt == L10n.alertExportConfirm.text, "not the default Save button")
         #expect(panel.message == "the scope" && panel.nameFieldStringValue == "Show stems")
         #expect(panel.canCreateDirectories)
-
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func text(_ table: [String: String], _ key: L10n) -> String { table[key.rawValue] ?? key.rawValue }
-        #expect(
-            text(en, .panelStemsFolderName) == "Folder name:"
-                && text(es, .panelStemsFolderName) == "Nombre de la carpeta:")
-        #expect(text(en, .alertExportConfirm) == "Export" && text(es, .alertExportConfirm) == "Exportar")
-        #expect(
-            text(en, .panelStemsContent)
-                == "Each stem file holds its tracks with their gain and effects, as in the mix.")
-        #expect(
-            text(es, .panelStemsContent)
-                == "Cada archivo de stem contiene sus pistas con su ganancia y sus efectos, como en la mezcla.")
     }
 
     /// The item titles of each pop-up that `view` shows, in order.

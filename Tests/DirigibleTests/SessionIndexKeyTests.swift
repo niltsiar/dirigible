@@ -44,15 +44,8 @@ import Testing
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, studio, window) = try await open(shown: false)
         model.showEpisodeInfo()
-        var inspectorField: NSTextField?
-        await until("the inspector shows a field") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            inspectorField = windows.views(NSTextField.self, in: window.contentView).first {
-                $0.isEditable && windows.frame($0).minX > window.contentLayoutRect.width - 420
-            }
-            return inspectorField != nil
-        }
-        let shown = try #require(inspectorField).stringValue
+        let inspector = try await inspectorField(in: window)
+        let shown = inspector.stringValue
         let session = studio.session
         if paneBeforeFind {
             model.toggleIndex()
@@ -69,8 +62,21 @@ import Testing
 
         #expect(model.leadingPane.search == "q", "the key went to the index search")
         model.commitDrafts()
-        #expect(inspectorField?.stringValue == shown && studio.session == session, "the inspector field kept its text")
+        #expect(inspector.stringValue == shown && studio.session == session, "the inspector field kept its text")
         await model.close()
+    }
+
+    /// Waits for the first editable field of the inspector.
+    func inspectorField(in window: NSWindow) async throws -> NSTextField {
+        var field: NSTextField?
+        await until("the inspector shows a field") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            field = windows.views(NSTextField.self, in: window.contentView).first {
+                $0.isEditable && windows.frame($0).minX > window.contentLayoutRect.width - 420
+            }
+            return field != nil
+        }
+        return try #require(field)
     }
 
     func open(shown: Bool) async throws -> (SessionWindow, Studio, NSWindow) {
@@ -125,15 +131,8 @@ import Testing
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
         let (model, _, window) = try await open(shown: true)
         model.showEpisodeInfo()
-        var inspectorField: NSTextField?
-        await until("the inspector shows a field") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            inspectorField = windows.views(NSTextField.self, in: window.contentView).first {
-                $0.isEditable && windows.frame($0).minX > window.contentLayoutRect.width - 420
-            }
-            return inspectorField != nil
-        }
-        try #require(window.makeFirstResponder(inspectorField), "the inspector field has the focus")
+        let inspector = try await inspectorField(in: window)
+        try #require(window.makeFirstResponder(inspector), "the inspector field has the focus")
         try #require(!fieldHasFocus(model, window))
         await find(model, in: window)
         await model.close()

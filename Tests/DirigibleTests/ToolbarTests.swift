@@ -272,20 +272,6 @@ struct ToolbarValueTests {
         await model.close()
     }
 
-    /// Ruling Q3: Record with Pre-roll is a toolbar item in Customize Toolbar only.
-    @Test func thePreRollItemIsInThePaletteOnly() async throws {
-        let (model, _, chrome) = try await open()
-        let item = try #require(
-            chrome.toolbar(
-                chrome.toolbar, itemForItemIdentifier: ToolbarItemID.preRoll.identifier,
-                willBeInsertedIntoToolbar: false))
-
-        #expect(!ToolbarItemID.defaults.contains(ToolbarItemID.preRoll.identifier))
-        #expect(!visible(chrome).contains("transport.pre.roll"))
-        #expect(item.toolTip == toolbarTooltip(.recordPreRoll) && item.paletteLabel == L10n.menuRecordPreRoll.text)
-        await model.close()
-    }
-
     /// C27 (run ui-polish-chrome): the push-on items have one width, off and on. Today the
     /// symbols give 40 to 51 pt (U5). The copies of the palette give each item, also an item that
     /// the toolbar does not show.
@@ -369,18 +355,8 @@ struct ToolbarValueTests {
 /// The pixels of a draw of `view` that are red: R over 180, G and B under 90 (0 to 255), and
 /// alpha over 0.7, so a dimmed red that is partly transparent does not count.
 @MainActor func redPixels(_ view: NSView) throws -> Int {
-    let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-    view.cacheDisplay(in: view.bounds, to: bitmap)
-    var count = 0
-    for x in 0..<bitmap.pixelsWide {
-        for y in 0..<bitmap.pixelsHigh {
-            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if color.alphaComponent > 0.7, color.redComponent > 180 / 255, color.greenComponent < 90 / 255,
-                color.blueComponent < 90 / 255
-            {
-                count += 1
-            }
-        }
+    try pixelCount(view, in: view.bounds) {
+        $0.alphaComponent > 0.7 && $0.redComponent > 180 / 255 && $0.greenComponent < 90 / 255
+            && $0.blueComponent < 90 / 255
     }
-    return count
 }

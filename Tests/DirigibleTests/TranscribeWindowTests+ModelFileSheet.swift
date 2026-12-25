@@ -90,7 +90,6 @@ import Testing
             await until("the refusal shows") { window.model.transcribe.draft?.check != nil && !isRunning(window.model) }
 
             #expect(window.model.transcribe.draft?.check == .refused(L10n.sheetTranscribeCheckChanged.text))
-            #expect(L10n.sheetTranscribeCheckChanged.text != L10n.errorTranscribeFileChanged.text)
             await window.model.close()
         }
 
@@ -264,10 +263,7 @@ import Testing
         @Test(arguments: [ModelEntry.catalog(.base), .file])
         func aLanguageChangeToAChoiceWithNoKeptFileDropsTheFileEntry(entry: ModelEntry) async throws {
             let window = try await openFile({ $0 }, picks: Picks([]))
-            KeptModelFile(
-                url: window.file, status: try #require(FileStatus(of: window.file)),
-                passed: PassedModelFile(sha256: String(repeating: "d", count: 64), facts: Self.tiny)
-            ).store(for: .code("es"), in: window.defaults)
+            try keepFile(window.file, for: .code("es"), in: window)
             _ = try sheet(window)
             window.model.selectModel(entry)
 

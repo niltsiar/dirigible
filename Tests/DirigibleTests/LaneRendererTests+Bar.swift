@@ -39,9 +39,7 @@ import Testing
     static func plain(_ inputs: LaneInputs, _ palette: LanePalette, scale: Double, width: Double = 120) throws
         -> OwnedPixels
     {
-        let pixels = OwnedPixels(try #require(laneWindow(inputs, width: width, scale: scale)))
-        pixels.draw { LaneRenderer().draw(inputs, palette, into: $0) }
-        return pixels
+        try LaneRendererTests.render(inputs, palette, width: width, scale: scale)
     }
 
     /// The lane pixels as the view draws them, with the labels.

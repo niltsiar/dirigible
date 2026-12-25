@@ -47,12 +47,6 @@ import Testing
                 context: nil, characters: "G", charactersIgnoringModifiers: "g", isARepeat: repeating, keyCode: 5))
     }
 
-    func sessionWindow() -> UndoRoutingWindow {
-        UndoRoutingWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-            defer: false)
-    }
-
     /// With the focus in a field, Shift-G types "G" and toggles nothing. Control: with no text
     /// focus, it toggles.
     @Test(arguments: [true, false])
@@ -77,12 +71,7 @@ import Testing
     }
 
     func event(_ type: NSEvent.EventType, _ x: Double, in view: TimelineScrollView) throws {
-        let made = try mouse(type, NSPoint(x: x, y: 10), in: view)
-        switch type {
-        case .leftMouseDown: view.lanes.mouseDown(with: made)
-        case .leftMouseDragged: view.lanes.mouseDragged(with: made)
-        default: view.lanes.mouseUp(with: made)
-        }
+        try laneMouse(type, x, 10, in: view)
     }
 
     /// A toggle during a drag sends the drag again, so the clip takes the grid line with no mouse

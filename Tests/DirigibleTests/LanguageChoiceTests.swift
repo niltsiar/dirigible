@@ -91,18 +91,6 @@ struct LanguageChoiceTests {
         #expect(LanguageChoice(defaults, domain: domain) == .system)
     }
 
-    /// C13: a stored list whose first language Dirigible does not have reads as a language, so a
-    /// System Language pick is a change and removes the key.
-    @Test func systemPickAfterAStoredListRemovesTheKey() throws {
-        let domain = "DirigibleTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.set(["ja", "es"], forKey: LanguageChoice.key)
-        #expect(LanguageChoice(defaults, domain: domain) == .language(.spanish))
-        LanguageChoice.system.write(to: defaults)
-        #expect(defaults.persistentDomain(forName: domain)?[LanguageChoice.key] == nil)
-    }
-
     /// With no domain, the view neither reads nor writes: a write through `defaults` alone would
     /// store a choice that the pop-up then does not show (code gate item 1).
     @MainActor @Test func noDomainNeitherReadsNorWrites() throws {

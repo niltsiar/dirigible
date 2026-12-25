@@ -38,7 +38,7 @@ import Testing
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
             let package = try await timelinePackage(in: place, tracks: 1, seconds: 1)
             let (model, studio, window, view) = try await openLanes(app, package)
-            // The 2 h session and its peaks, and a save that does not write (`lanesOnScreen`).
+            // The 2 h session and its peaks, and a save that does not write (`lanesAndInputs`).
             let url = studio.url
             studio.environment.saveSession = { _, _ in url }
             try studio.edit(ripple: false) { s throws(SessionError) in s = session }
@@ -51,9 +51,9 @@ import Testing
             drawNow(window)
             try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
             try #require(model.inspectorWidth == .standard, "\(model.inspectorWidth)")
-            let handle = try #require(window.contentView.flatMap(Self.handle), "no inspector handle")
+            let handle = try paneHandle(.trailing, in: window)
             let x = Double(handle.convert(handle.bounds, to: nil).midX)
-            handle.mouseDown(with: try Self.event(.leftMouseDown, x, window))
+            handle.mouseDown(with: try paneMouse(.leftMouseDown, x, window))
 
             await Self.pass()
             let (inspectorRuns, contentRuns) = (model.inspectorRuns, model.bodyRuns)
@@ -62,7 +62,7 @@ import Testing
             for (event, width) in Self.path.enumerated() {
                 let draws = view.lanes.draws
                 let time = try await Self.timed(window) {
-                    handle.mouseDragged(with: try Self.event(.leftMouseDragged, x + 270 - width, window))
+                    handle.mouseDragged(with: try paneMouse(.leftMouseDragged, x + 270 - width, window))
                 }
                 // The first 10 events are not timed (the draws after the window shows).
                 if event >= 10 { times.append(time) }
@@ -77,11 +77,11 @@ import Testing
             let content = model.bodyRuns - contentRuns
             // The one-off event: the up at 400 pt lays out and draws the lanes at the new width.
             _ = try await Self.timed(window) {
-                handle.mouseDragged(with: try Self.event(.leftMouseDragged, x - 130, window))
+                handle.mouseDragged(with: try paneMouse(.leftMouseDragged, x - 130, window))
             }
             let draws = view.lanes.draws
             let up = try await Self.timed(window) {
-                handle.mouseUp(with: try Self.event(.leftMouseUp, x - 130, window))
+                handle.mouseUp(with: try paneMouse(.leftMouseUp, x - 130, window))
             }
             try #require(model.inspectorWidth.points == 400 && view.frame.width == lanesWidth - 130, "\(zoom): up")
             try #require(view.lanes.draws > draws, "\(zoom): the up drew no lanes")
@@ -100,19 +100,6 @@ import Testing
             window.close()
             await model.close()
         }
-    }
-
-    static func handle(_ view: NSView) -> PaneHandleView? {
-        if let handle = view as? PaneHandleView, handle.edge == .trailing { return handle }
-        return view.subviews.lazy.compactMap(handle).first
-    }
-
-    static func event(_ type: NSEvent.EventType, _ x: Double, _ window: NSWindow) throws -> NSEvent {
-        try #require(
-            NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: x, y: window.contentLayoutRect.midY), modifierFlags: [],
-                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: 1))
     }
 
     /// The time of `action`, one run loop pass, the layout, and the draw, after a sleep to the next

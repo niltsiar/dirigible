@@ -50,10 +50,7 @@ import Testing
     /// C6: each ripple is one undo entry. Control: a loop of single edits makes two entries.
     @Test func eachRippleIsOneUndoEntry() async throws {
         let (model, studio, _, _) = try await open()
-        let commands: [TimelineCommand] = [
-            .cut, .deleteCloseGap, .cutSelectedTracks, .deleteCloseGapSelectedTracks, .insert,
-        ]
-        for command in commands {
+        for command in rippleCommands {
             model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"])
             if command == .insert { model.run(.copy) }
             let before = studio.session

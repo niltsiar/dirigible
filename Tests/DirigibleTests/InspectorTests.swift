@@ -170,12 +170,7 @@ import Testing
         let scale = try #require(view.lanes.inputs?.scale.framesPerPoint)
         let x = 120_000 / scale
         for (type, y) in [(NSEvent.EventType.leftMouseDown, 3.0), (.leftMouseDragged, 13), (.leftMouseUp, 13)] {
-            let event = try mouse(type, NSPoint(x: x, y: y), in: view)
-            switch type {
-            case .leftMouseDown: view.lanes.mouseDown(with: event)
-            case .leftMouseDragged: view.lanes.mouseDragged(with: event)
-            default: view.lanes.mouseUp(with: event)
-            }
+            try laneMouse(type, x, y, in: view)
         }
 
         try await Task.sleep(for: .milliseconds(200))

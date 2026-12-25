@@ -40,7 +40,7 @@ extension BinsSegmentTests {
         let table = try #require(model.leadingPane.binsTable)
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
         model.addToBin("bin1")
-        let editor = try await renameEditor(model, window)
+        let editor = try await renameEditor(window)
         editor.insertText("Typed", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
         try studio.undo()
         await until("the list drops the new row") { table.numberOfRows == 4 }
@@ -61,7 +61,7 @@ extension BinsSegmentTests {
         model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
         model.addToBin("bin1")
         let added = try #require(studio.session.bins.first?.items.last?.id)
-        _ = try await renameEditor(model, window)
+        _ = try await renameEditor(window)
 
         #expect(model.leadingPane.selectedBinItem == .session(added), "the new item is not the selected item")
         #expect(table.selectedRow == 2, "the list selects row \(table.selectedRow)")
@@ -136,7 +136,7 @@ extension BinsSegmentTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let (model, studio, window, route, _) = try await focusedList()
         route.press(chord("\r", code: 36, [], in: window), in: window)
-        var editor = try await renameEditor(model, window)
+        var editor = try await renameEditor(window)
         editor.insertText("Theme", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
         model.selectSegment(.index)
 
@@ -146,7 +146,7 @@ extension BinsSegmentTests {
         model.selectSegment(.bins)
         await until("the Bins list shows") { model.leadingPane.binsTable?.window != nil }
         model.beginBinRename(.item("item1"))
-        editor = try await renameEditor(model, window)
+        editor = try await renameEditor(window)
         editor.insertText("Closed", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
         await model.close()
         #expect(studio.session.bins.first?.items.first?.name == "Closed", "the close lost the typed name")

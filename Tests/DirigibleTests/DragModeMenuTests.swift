@@ -13,15 +13,9 @@ import Testing
 
     init() throws { folder = try TemporaryFolder() }
 
-    func defaults() throws -> UserDefaults {
-        let name = "DragModeMenuTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
-
     @Test func theModeStaysAfterARestart() throws {
-        let defaults = try defaults()
+        let (defaults, suite) = try temporaryDefaults("DragModeMenuTests")
+        defer { defaults.removePersistentDomain(forName: suite) }
         #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .overwrite, "no value")
         AppDelegate(recordings: nil, defaults: defaults).dragMode = .shuffle
         #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .shuffle)

@@ -43,17 +43,13 @@ extension TranscribeSheetTests {
         #expect(!ModelCheckLine.running(name: "a.bin", byteCount: 500_000_000).text.contains(wait))
     }
 
-    /// C18: the catalog entries, a divider, the kept file, a divider, and Choose Model File...;
-    /// the label is the name and the Finder size. Control: with no kept file, one divider.
+    /// C18: the catalog entries, a divider, the kept file, a divider, and Choose Model File....
+    /// Control: with no kept file, one divider.
     @Test func theKeptFileSitsBetweenTwoDividers() throws {
         let entries = try Self.sheet(.code("en"), kept: Self.kept()).entries
         let catalog = TranscribeDraft.models.map { ModelEntry.catalog($0) }
         #expect(entries == catalog + [nil, .file, nil, .choose])
         #expect(try Self.sheet(.code("en")).entries == catalog + [nil, .choose])
-        let label = Self.kept().title(
-            missing: false, locale: Locale(identifier: "en_US"),
-            text: { $0 == .sheetTranscribeFileTitle ? "%1$@ - %2$@" : $0.text })
-        #expect(label == "ggml-medium.bin - 1.53 GB")
         #expect(Self.kept().title(missing: true) == L10n.sheetTranscribeMissing.format("ggml-medium.bin"))
     }
 

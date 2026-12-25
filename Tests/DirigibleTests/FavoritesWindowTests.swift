@@ -17,10 +17,7 @@ import Testing
     init() throws {
         folder = try TemporaryFolder()
         store = folder.url.appending(path: "Favorites.dirigible")
-        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
-        var session = Session(sampleRate: 48_000)
-        _ = try session.addBin(named: "Favorites")
-        try session.write(to: store)
+        try FavoritesModelTests.writeStore(at: store)
     }
 
     /// A key window of a package in `name` with tracks T1 and T2, and 0 to 1 s of T1 selected.

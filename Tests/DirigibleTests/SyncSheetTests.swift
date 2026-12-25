@@ -9,13 +9,13 @@ import Testing
 @testable import DirigibleAudio
 
 /// A package for the sync tests of the app, at 48 kHz: track t1 "Host" holds clip "C" (file `c`, 8 s) at
-/// `clipStart` s, and track t2 "Guest" holds clip "R" (file `r`, 40 s of stepped noise). The audio of
+/// 5 s, and track t2 "Guest" holds clip "R" (file `r`, 40 s of stepped noise). The audio of
 /// `c` is `r` from 20 s at half gain, so a sync moves C to 20 s. With `unrelated`, `r` is other noise
 /// and no sync matches. With `neighbor`, t1 also holds clip "N" (file `r`, 7 s) at 23 s. With `third`,
 /// track t3 "Music" holds clip "M" (file `r`, 40 s) at 0 s. Each track routes to channel 1 of `duo`.
 /// Each call makes a new package.
 @concurrent nonisolated func syncWindowPackage(
-    in folder: URL, clipStart: Int = 5, unrelated: Bool = false, neighbor: Bool = false, third: Bool = false
+    in folder: URL, unrelated: Bool = false, neighbor: Bool = false, third: Bool = false
 ) async throws -> URL {
     let rate = 48_000
     func noise(seed: UInt64, seconds: Int) -> [Float] {
@@ -50,7 +50,7 @@ import Testing
         try session.setRoute(Route.device(uid: "duo", channels: .mono(1)), track: TrackID(id))
     }
     try session.place(
-        Clip(id: "C", file: "c", start: Frames(clipStart * rate), offset: 0, length: Frames(8 * rate)), on: "t1")
+        Clip(id: "C", file: "c", start: Frames(5 * rate), offset: 0, length: Frames(8 * rate)), on: "t1")
     try session.place(Clip(id: "R", file: "r", start: 0, offset: 0, length: Frames(40 * rate)), on: "t2")
     if neighbor {
         try session.place(
@@ -67,18 +67,14 @@ import Testing
     let folder: TemporaryFolder
     let app = AppDelegate(recordings: nil)
     let hal = CountingHAL()
-    static let english = Result { try stringsTable("en") }
-    static let us = Locale(identifier: "en_US")
 
     init() throws { folder = try TemporaryFolder() }
 
-    func englishText(_ key: L10n) -> String { (try? Self.english.get())?[key.rawValue] ?? key.rawValue }
-
     /// Opens the package, with `edit` written to it before the open, so no undo entry has it.
     func open(
-        clipStart: Int = 5, edit: (inout Session) throws -> Void = { _ in }
+        edit: (inout Session) throws -> Void = { _ in }
     ) async throws -> (SessionWindow, Studio, TimelineScrollView) {
-        let url = try await syncWindowPackage(in: folder.url, clipStart: clipStart)
+        let url = try await syncWindowPackage(in: folder.url)
         var session = try Session(contentsOf: url)
         try edit(&session)
         try session.write(to: url)
@@ -86,38 +82,36 @@ import Testing
         return (model, studio, view)
     }
 
-    func select(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
-
     /// C13: the item is on only with one clip selected, another track with a clip in the default span,
     /// and an idle studio. Control: with no take guard a running take turns it on; with no clip check a
     /// range or two clips do.
     @Test func theItemIsOnOnlyWithOneClipAndAnotherTrack() async throws {
         let (model, _, _) = try await open()
-        model.timeline.selection = select("C")
+        model.timeline.selection = set("C")
         #expect(model.isOn(.syncClip), "one clip and another track with a clip")
         model.timeline.selection = .none
         #expect(!model.isOn(.syncClip), "no selection")
-        model.timeline.selection = select("C", "R")
+        model.timeline.selection = set("C", "R")
         #expect(!model.isOn(.syncClip), "two clips")
         model.timeline.selection = .range(Marks(inPoint: 240_000, outPoint: 480_000, tracks: ["t1"]))
         #expect(!model.isOn(.syncClip), "a range over the clip")
         await model.close()
 
         let (single, _, _) = try await open { try $0.removeTrack("t2") }
-        single.timeline.selection = select("C")
+        single.timeline.selection = set("C")
         #expect(!single.isOn(.syncClip), "one track only")
         await single.close()
 
         let (far, _, _) = try await open { session in
             try session.nudge(["R"], by: Frames(4_000 * 48_000))
         }
-        far.timeline.selection = select("C")
+        far.timeline.selection = set("C")
         #expect(!far.isOn(.syncClip), "the other track has no clip in the default span")
         await far.close()
 
         let (taking, running, _) = try await open()
         running.environment = hal.environment
-        taking.timeline.selection = select("C")
+        taking.timeline.selection = set("C")
         await taking.record()
         #expect(running.transport == .recording(take: 1))
         #expect(!taking.isOn(.syncClip), "a take runs")
@@ -132,7 +126,7 @@ import Testing
     /// C13: the command opens the sheet with the reference of `Session.defaultSyncReference(for:)`.
     @Test func theCommandOpensTheSheetWithTheDefaultReference() async throws {
         let (model, studio, _) = try await open()
-        model.timeline.selection = select("C")
+        model.timeline.selection = set("C")
         model.run(.syncClip)
         let draft = try #require(model.syncDraft, "the command opened no sheet")
         #expect(draft.clip == "C" && draft.reference == studio.session.defaultSyncReference(for: "C"))
@@ -158,7 +152,7 @@ import Testing
         let (model, studio, _) = try await open()
         let draft = try #require(SyncDraft(clip: "C", in: studio.session))
         #expect(
-            draft.spanLine(in: studio.session, locale: Self.us, text: englishText)
+            draft.spanLine(in: studio.session, locale: usLocale, text: englishText)
                 == "Searches 30 minutes before and after the clip.")
         await model.close()
 
@@ -175,7 +169,7 @@ import Testing
         }
         let clamped = try #require(SyncDraft(clip: "L", in: longStudio.session))
         #expect(
-            clamped.spanLine(in: longStudio.session, locale: Self.us, text: englishText)
+            clamped.spanLine(in: longStudio.session, locale: usLocale, text: englishText)
                 == "Searches 24 minutes before and after the clip.")
         await long.close()
     }
@@ -197,7 +191,7 @@ import Testing
         for (frames, english, spanishSpan) in cases {
             let within = Frames(frames)
             #expect(
-                syncSpanText(within: within, rate: rate, locale: Self.us, text: englishText)
+                syncSpanText(within: within, rate: rate, locale: usLocale, text: englishText)
                     == "Searches \(english) before and after the clip.")
             #expect(
                 syncSpanText(within: within, rate: rate, locale: Locale(identifier: "es_ES")) {
@@ -253,7 +247,7 @@ import Testing
     /// view scrolls to its new start. The selection and the playhead stay in both.
     @Test func theViewScrollsOnlyWhenTheClipLeavesIt() async throws {
         let (model, studio, view) = try await open()
-        model.timeline.selection = select("C")
+        model.timeline.selection = set("C")
         let origin = view.origin
         #expect(view.visibleFrames > 40 * 48_000.0 - 1, "the fit shows the 40 s session")
         let draft = try #require(SyncDraft(clip: "C", in: studio.session))
@@ -263,7 +257,7 @@ import Testing
         await model.close()
 
         let (far, farStudio, farView) = try await open()
-        far.timeline.selection = select("C")
+        far.timeline.selection = set("C")
         farView.navigate(.zoomTo(Zoom(scale: TimelineScale(framesPerPoint: 100), origin: 0), stroke: .changed))
         #expect(farView.origin == 0 && farView.visibleFrames < 5 * 48_000, "the zoom: \(farView.visibleFrames)")
         let farDraft = try #require(SyncDraft(clip: "C", in: farStudio.session))
@@ -278,7 +272,7 @@ import Testing
     /// C22: after a sync the clip stays selected and the playhead frame does not change.
     @Test func thePlayheadAndTheSelectionStay() async throws {
         let (model, studio, _) = try await open()
-        model.timeline.selection = select("C")
+        model.timeline.selection = set("C")
         await studio.perform(.seek(.frame(123_456)))
         let playhead = studio.playhead
         let selection = model.timeline.selection

@@ -921,8 +921,14 @@ release() {
         rm -rf "$lock"
     }
 }
+# end_group: waits until the process group of the command is empty. After the grace time, it sends KILL.
+end_group() {
+    local n=$((grace * 5))
+    while alive "-$child" && ((n-- > 0)); do /bin/sleep 0.2; done
+    ! alive "-$child" || kill -KILL -- "-$child" 2>/dev/null
+}
 # The TERM goes to the process group of the command: make sends it only to its recipe shell.
-stop() { stopped=1; [[ -z "$child" ]] || { kill -TERM -- "-$child" 2>/dev/null; wait "$child"; }; exit "$1"; }
+stop() { stopped=1; [[ -z "$child" ]] || { kill -TERM -- "-$child" 2>/dev/null; wait "$child"; end_group; }; exit "$1"; }
 trap 'fork_said; release' EXIT
 trap 'stop 130' INT
 trap 'stop 143' TERM
@@ -945,7 +951,7 @@ wait "$child"
 status=$?
 if [[ -e "$lock/limit" ]]; then
     echo "with-lock: the command ran past WITH_LOCK_MAX_HOLD ($maxhold s); its process group got TERM, then KILL" >&2
-    ! alive "-$child" || wait "$watcher"
+    end_group
     status=124
 fi
 exit "$status"

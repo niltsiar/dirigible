@@ -75,6 +75,12 @@ for path in scripts/a.test.sh .claude/skills/s/scripts/b.sh .githooks/pre-x; do
 done
 tree; mkdir -p "$tmp/scripts"; plant scripts/a.sh "cd $make"
 expect fail 'cd to an unquoted mktemp' 'scripts/a.sh:3: make the temp folder in its own step'
+for form in "cd -- \"$make\"" "cd  \"$make\"" "cd \"\$(TMPDIR=/x /usr/bin/${make#??}\"" "cd \"\`${make:2:9}\`\"" "pushd \"$make\""; do
+  tree; mkdir -p "$tmp/scripts"; plant scripts/a.sh "$form"
+  expect fail "the form $form" 'scripts/a.sh:3: make the temp folder in its own step'
+done
+tree; mkdir -p "$tmp/scripts"; plant scripts/a.sh "cd \"\$1\" && tmp=\"$make\" || exit 1"
+expect pass 'mktemp after a cd to another folder'
 tree; mkdir -p "$tmp/scripts"; plant scripts/a.sh "tmp=\"$make\" || exit 1; tmp=\"\$(cd \"\$tmp\" && pwd -P)\" || exit 1"
 expect pass 'mktemp and cd in two steps'
 

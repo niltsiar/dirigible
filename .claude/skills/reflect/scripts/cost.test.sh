@@ -12,7 +12,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 cost="$here/cost.sh"
 bench="$(cd "$here/../../../../scripts" && pwd)/bench.sh"
 failures=0
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE CHECK_LOAD_MAX
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 TZ=UTC

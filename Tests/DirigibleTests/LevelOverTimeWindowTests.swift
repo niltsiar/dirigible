@@ -181,7 +181,7 @@ import Testing
     /// sentence for one unmeasured clip, and VoiceOver hears "Leveled 2 clips". A silent clip alone
     /// gives the banner, no "Leveled" sentence, and no undo entry.
     @Test func resultBannerFromARun() async throws {
-        let package = try await LevelReportWindowTests.quietPackage(in: folder.url, tracks: 2, clip: "s", peak: 0)
+        let package = try await AutoLevelWindowTests.quietPackage(in: folder.url, tracks: 2, clip: "s", peak: 0)
         let (model, studio, _, _) = try await openLanes(app, package)
         var heard: [String] = []
         model.chrome?.announce = { text, _ in heard.append(text) }

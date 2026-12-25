@@ -13,15 +13,6 @@ import Testing
 
     init() throws { windows = try SessionIndexWindowTests() }
 
-    /// The window with the list focused, the app route, and a counter of beeps.
-    func list() async throws -> (SessionWindow, Studio, NSWindow, NSTableView, () -> Int) {
-        let (model, studio, window, table) = try await windows.openRows()
-        windows.app.key = model
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        return (model, studio, window, table, { beeps })
-    }
-
     func chord(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags, in window: NSWindow) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
@@ -41,7 +32,7 @@ import Testing
 
     @Test func shiftClickSelectsARange() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 1, table, in: window)
         await model.settleTransport()
         let head = studio.playhead
@@ -58,7 +49,7 @@ import Testing
 
     @Test func commandClickTogglesARow() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 0, table, in: window)
         await model.settleTransport()
         let head = studio.playhead
@@ -74,7 +65,7 @@ import Testing
 
     @Test func commandClickOnTheLastClipRowClearsTheLanes() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, _, window, table, _) = try await list()
+        let (model, _, window, table, _) = try await windows.list()
         try windows.click(row: 0, table, in: window)
         try #require(model.timeline.selection == .clips(ClipSet("a")))
         try windows.click(row: 2, table, in: window, flags: .command)
@@ -86,7 +77,7 @@ import Testing
 
     @Test func commandClickOnTheMarkerRowClearsTheCurrentMarker() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 2, table, in: window)
         try windows.click(row: 0, table, in: window, flags: .command)
         try #require(model.timeline.marker == "m1", "the rows still hold m1")
@@ -100,7 +91,7 @@ import Testing
 
     @Test func commandASelectsOnlyTheShownRows() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 2, table, in: window)
         await model.settleTransport()
         let head = studio.playhead
@@ -127,7 +118,7 @@ import Testing
 
     @Test func aFilterChangeDropsTheHiddenRows() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, _, window, table, _) = try await list()
+        let (model, _, window, table, _) = try await windows.list()
         try windows.click(row: 2, table, in: window)
         selectAll(in: window)
         try #require(model.timeline.selectedRows.count == 6 && model.timeline.marker == "m1")
@@ -140,7 +131,7 @@ import Testing
 
     @Test func aFilterThatHidesNoSelectedRowWritesNothing() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, _, window, table, _) = try await list()
+        let (model, _, window, table, _) = try await windows.list()
         model.leadingPane.search = "take"
         await until("the list shows 2 rows") { table.numberOfRows == 2 }
         selectAll(in: window)
@@ -156,7 +147,7 @@ import Testing
 
     @Test func aSecondDeselectAllKeepsTheCurrentMarker() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, _, window, table, _) = try await list()
+        let (model, _, window, table, _) = try await windows.list()
         try windows.click(row: 2, table, in: window)
         windows.app.timeline(.deselectAll, event: chord("a", code: 0, [.command, .shift], in: window), in: window)
         try #require(model.timeline.selectedRows.isEmpty)
@@ -169,7 +160,7 @@ import Testing
 
     @Test func shiftArrowsExtendWithNoSeek() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 0, table, in: window)
         await model.settleTransport()
         let head = studio.playhead
@@ -196,7 +187,7 @@ import Testing
 
     @Test func aShiftClickExtendsFromTheLaneAnchor() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         laneSelect(model, studio, "a", "c")
         try #require(model.timeline.anchorRow == .clip("c"))
         try windows.click(row: 5, table, in: window, flags: .shift)
@@ -209,7 +200,7 @@ import Testing
 
     @Test func aSelectionOfSeveralRowsThatAppKitMakesSeeksNowhere() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, _, table, _) = try await list()
+        let (model, studio, _, table, _) = try await windows.list()
         await model.settleTransport()
         let head = studio.playhead
         table.selectRowIndexes([1, 2, 3], byExtendingSelection: false)
@@ -225,7 +216,7 @@ import Testing
 
     @Test func deleteRemovesTheRowsInOneUndo() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         let before = studio.session
         try windows.click(row: 3, table, in: window)
         try windows.click(row: 2, table, in: window, flags: .command)
@@ -247,7 +238,7 @@ import Testing
 
     @Test func anIndexDeleteShowsNoBannerAndIsAnnounced() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         var posts: [String] = []
         model.leadingPane.announce = { posts.append($0) }
         try windows.click(row: 3, table, in: window)
@@ -263,7 +254,7 @@ import Testing
 
     @Test func deleteUsesOnlyTheSelectedRows() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         model.timeline.selection = .clips(ClipSet("a"))
         try windows.click(row: 2, table, in: window)
         try #require(model.timeline.selection == .clips(ClipSet("a")), "a plain click keeps the lane set")
@@ -275,7 +266,7 @@ import Testing
 
     @Test func theNextRowIsSelectedWithNoSeek() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         try windows.addMarkers(to: studio)
         await until("the list shows 46 rows") { table.numberOfRows == 46 }
         let shown = table.rows(in: table.visibleRect)
@@ -299,7 +290,7 @@ import Testing
 
     @Test func deleteRightAfterASearchKeyKeepsTheHiddenRows() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         model.leadingPane.search = "take"
         await until("the list shows 2 rows") { table.numberOfRows == 2 }
         selectAll(in: window)
@@ -329,7 +320,7 @@ import Testing
 
     @Test func eachBlockedCommandBeepsInTheList() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, beeps) = try await list()
+        let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 3, table, in: window)
         let (before, rows) = (studio.session, model.timeline.selectedRows)
         let blocked = TimelineCommand.allCases.filter { $0.indexFocus == .beep }
@@ -346,7 +337,7 @@ import Testing
 
     @Test func shiftDownScrollsToTheMovedEnd() async throws {
         defer { windows.defaults.removePersistentDomain(forName: windows.suite) }
-        let (model, studio, window, table, _) = try await list()
+        let (model, studio, window, table, _) = try await windows.list()
         try windows.addMarkers(to: studio)
         await until("the list shows 46 rows") { table.numberOfRows == 46 }
         try windows.click(row: 0, table, in: window)

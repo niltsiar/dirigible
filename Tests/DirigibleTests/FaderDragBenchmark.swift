@@ -25,7 +25,7 @@ import Testing
         let app = AppDelegate(recordings: nil)
         let (session, peaks) = try MouseEventBenchmark.fixture()
         let (zoom, framesPerPoint) = MouseEventBenchmark.zooms[0]
-        let (window, view, model) = try await MouseEventBenchmark.lanesOnScreen(
+        let (window, view, model, _) = try await MouseEventBenchmark.lanesAndInputs(
             session, peaks, framesPerPoint: framesPerPoint, app: app, folder: folder.url)
         let studio = try #require(model.studio)
         view.headers.host.rootView = AnyView(TrackHeaders(model: model, studio: studio, laneHeight: 100, selected: []))

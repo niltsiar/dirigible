@@ -44,21 +44,6 @@ extension HeaderRowTests {
         await model.close()
     }
 
-    /// C38: the header action calls `setFollowTrack(false, ...)` for its track. It clears that track
-    /// only, as one undo entry.
-    @Test func theHeaderActionTurnsOffOneTrack() async throws {
-        let (model, studio) = try await model(tracks: 2)
-        model.setFollowTrack(true, tracks: ["t1", "t2"])
-        let before = studio.session
-
-        model.setFollowTrack(false, tracks: ["t1"])
-
-        #expect(studio.session.tracks.map(\.isFollowTrack) == [false, true])
-        model.undo()
-        #expect(studio.session == before, "one undo")
-        await model.close()
-    }
-
     /// C38: Track > Follow in Ripples is checked when each header track follows, and a click sets or
     /// clears the flag of all of them in one entry. The near input is a mix: not checked.
     @Test func theFollowItemIsACheckmarkOnTheSelectedTracks() async throws {

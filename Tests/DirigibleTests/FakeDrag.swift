@@ -18,6 +18,16 @@ import Foundation
     return FakeDrag(dropBoard, at: point)
 }
 
+/// Enters, drops, and ends `drag` on `view`, as AppKit does after an accepted drop, then waits for
+/// the import. False when the drag or the drop is refused.
+@MainActor func drop(_ drag: FakeDrag, on view: NSView, _ model: SessionWindow) async -> Bool {
+    guard view.draggingEntered(drag) == .copy, view.performDragOperation(drag) else { return false }
+    view.concludeDragOperation(drag)
+    view.draggingEnded(drag)
+    await until("the import ends") { model.importJob == nil }
+    return true
+}
+
 /// A drag that AppKit would give, with a pasteboard and a window point only (probe P5).
 @MainActor final class FakeDrag: NSObject, @MainActor NSDraggingInfo {
     let draggingPasteboard: NSPasteboard

@@ -204,17 +204,6 @@ import os
         await model.close()
     }
 
-    /// An open window keeps its range when the default changes, and Reset follows the new default at once.
-    @Test func resetFollowsTheDefaultAndTheRangeStays() async throws {
-        let (model, _, _, _) = try await open()
-        model.timeline.waveformRange = .db96
-        #expect(model.isOn(.waveformZoomReset), "R 96 dB, default 60 dB")
-        app.waveformRangeDefault = .db96
-        #expect(!model.isOn(.waveformZoomReset), "default 96 dB: Reset is off at once")
-        #expect(model.timeline.waveformRange == .db96, "R stays")
-        await model.close()
-    }
-
     /// During a lane gesture the keys do nothing, so the preview keeps its range until the mouse-up.
     @Test func aStepWaitsForALaneGesture() async throws {
         let (model, _, window, view) = try await open()

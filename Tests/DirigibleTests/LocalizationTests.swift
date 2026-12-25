@@ -14,22 +14,6 @@ struct LocalizationTests {
         #expect(tableProblems(tables, keys: L10n.allCases.map(\.rawValue)) == [])
     }
 
-    /// T11: each key of the template texts is in each of the eight tables, with its value.
-    @Test(arguments: AppLanguage.allCases.map(\.rawValue))
-    func eachTemplateKeyHasAValue(language: String) throws {
-        let keys = [
-            "session.template.label", "session.template.none", "session.template.show.finder", "template.save.keeps",
-            "template.save.keeps.one", "template.save.keeps.none", "template.save.title", "template.save.button",
-            "template.replace.title", "template.replace.info", "template.replace.replace", "menu.file.save.template",
-            "menu.file.show.templates", "sheet.template.title", "start.template.copying", "error.template.pending",
-            "error.template.file", "error.template.changed", "error.template.missing", "error.template.download",
-            "error.template.space", "error.template.write", "error.template.exists", "error.template.trash",
-        ]
-        let table = try stringsTable(language)
-        #expect(keys.filter { table[$0]?.isEmpty != false } == [], "\(language) lacks a template text")
-        #expect(L10n.allCases.map(\.rawValue).filter { keys.contains($0) }.sorted() == keys.sorted())
-    }
-
     @Test func checkerFindsAMissingKeyInAnyLanguage() {
         let problems = tableProblems(
             [
@@ -90,11 +74,13 @@ struct LocalizationTests {
         #expect(problems == [])
     }
 
-    /// A doubled backslash in a table shows as a backslash and an n in the alert, not as a new line.
-    @Test func noValueHoldsABackslashBeforeN() throws {
+    /// ui-audit A5: no text joins two parts with a hyphen between spaces. A doubled backslash in a
+    /// table shows as a backslash and an n in the alert, not as a new line.
+    @Test(arguments: [" - ", "\\n"])
+    func noTableValueHolds(text: String) throws {
         for language in AppLanguage.allCases.map(\.rawValue) {
-            let broken = try stringsTable(language).filter { $0.value.contains("\\n") }.keys.sorted()
-            #expect(broken == [], "\(language) shows a backslash and n")
+            let found = try stringsTable(language).filter { $0.value.contains(text) }.keys.sorted()
+            #expect(found == [], "\(language) holds \(text.debugDescription)")
         }
     }
 
@@ -191,7 +177,7 @@ struct LocalizationTests {
     }
 
     /// D18: the texts that only the announcement of an Auto Level reads have `announce.` keys, one for 1
-    /// clip and one for more (decision 0010, **Voice**), and the table has no `banner.` copy of them.
+    /// clip and one for more (decision 0010, **Voice**).
     @Test func theLevelChangedAnnouncementHasATextForOneClip() throws {
         let texts = [
             "en": ["Changed 1 clip.", "Changed %lld clips."],
@@ -203,28 +189,7 @@ struct LocalizationTests {
             let many = try #require(table["announce.level.changed"], "\(language)")
             if let expected = texts[language] { #expect([one, many] == expected, "\(language)") }
             #expect(!one.contains("%lld") && many.contains("%lld"), "\(language): \(one) \(many)")
-            #expect(table["banner.level.changed"] == nil && table["banner.level.changed.one"] == nil, "\(language)")
         }
-    }
-
-    /// D18: the texts that only the announcement of an export set or a sync reads have `announce.` keys,
-    /// and the table has no `banner.` copy of them.
-    @Test func theSyncAndExportResultTextsHaveAnnounceKeys() throws {
-        let moved = [
-            "banner.export.set.loudness": "announce.export.set.loudness",
-            "banner.sync.earlier": "announce.sync.earlier",
-            "banner.sync.later": "announce.sync.later",
-            "banner.drift.corrected": "announce.drift.corrected",
-            "banner.drift.split": "announce.drift.split",
-        ]
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let table = try stringsTable(language)
-            for (old, new) in moved.sorted(by: { $0.key < $1.key }) {
-                #expect(table[new] != nil && table[old] == nil, "\(language): \(old) to \(new)")
-            }
-        }
-        let en = try stringsTable("en")
-        #expect(en["announce.sync.later"] == "Moved the clip %@ later.")
     }
 
     /// The announcement after Remove Unused Files has one text for 1 file and one for more, so 1 does

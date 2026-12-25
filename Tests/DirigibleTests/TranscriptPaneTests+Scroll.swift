@@ -167,31 +167,6 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    /// P18: the check mark of the View item equals the follow state after a user scroll, the
-    /// toggle, the item, a play start, and a seek. The check box of the pane reads the same
-    /// property; the on-screen check shows it.
-    @Test func followStateShowsInTheMenuAndThePane() async throws {
-        let (model, _, _, pane) = try await scrolling("shows")
-        app.key = model
-        let follow = model.transcriptFollow
-
-        func shown(_ step: String) {
-            #expect(app.transcriptFollowItem.checked == follow.isOn, "the item after \(step)")
-        }
-        shown("the start")
-
-        pane.scrollWheel(with: try scrollWheel(-5))
-        shown("a user scroll")
-        model.toggleTranscriptFollow()
-        shown("the toggle")
-        model.toggleTranscriptFollow()
-        shown("the toggle off")
-        model.transport(.playStop)
-        await model.settleTransport()
-        shown("a play start")
-        await model.close()
-    }
-
     /// P18: the item is on while the Transcript tab shows, with the follow on or off, and it is
     /// off with the tab hidden and with no session window. It flips the follow.
     @Test func followItemFromEachState() async throws {

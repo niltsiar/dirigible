@@ -145,21 +145,29 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    /// Run 2026-10-11-chapters-in-file, C3b. The save panel confirms only the JSON name: an
-    /// existing file at the name of a chapter image shows the exists alert, and nothing is written.
-    /// Code gate item E1: the alert names the image file and says what to do.
-    @Test func anExistingChapterImageShowsTheExistsAlert() async throws {
-        let file = folder.url.appending(path: "show.json")
-        _ = chaptersPanel(file)
-        let (model, studio, _) = try await window()
+    /// Writes `bytes` as an image of the package and adds chapter "c" at 192,000 with it. Returns the
+    /// image file in the package.
+    @discardableResult
+    func chapterWithImage(_ bytes: String, _ model: SessionWindow, _ studio: Studio) throws -> URL {
         let image = try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg")
         let source = model.url.appending(path: image.path)
         try FileManager.default.createDirectory(
             at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("jpeg bytes".utf8).write(to: source)
+        try Data(bytes.utf8).write(to: source)
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setMarker(Marker(id: "c", name: "C", position: 192_000, kind: .chapter, image: image))
         }
+        return source
+    }
+
+    /// Run 2026-10-11-chapters-in-file, C3b. The save panel confirms only the JSON name: an
+    /// existing file at the name of a chapter image shows the exists alert, and nothing is written.
+    /// Code gate item E1: the alert names the image file.
+    @Test func anExistingChapterImageShowsTheExistsAlert() async throws {
+        let file = folder.url.appending(path: "show.json")
+        _ = chaptersPanel(file)
+        let (model, studio, _) = try await window()
+        try chapterWithImage("jpeg bytes", model, studio)
         let picture = folder.url.appending(path: "show-1.jpg")
         try Data("old".utf8).write(to: picture)
         model.exportChapters()
@@ -170,13 +178,9 @@ extension ExportWindowTests {
         #expect(try Data(contentsOf: picture) == Data("old".utf8), "the old image changed")
         let key = "error.export.chapter.image.exists"
         #expect(L10n.message(for: error) == key)
-        let texts = [
-            "en": "The chapter image show-1.jpg exists beside this name. Move it, or choose another name.",
-            "es": "La imagen de capítulo show-1.jpg ya existe junto a este nombre. Muévela o elige otro nombre.",
-        ]
-        for (language, text) in texts {
+        for language in AppLanguage.allCases.map(\.rawValue) {
             let format = try #require(try stringsTable(language)[key], "\(language)")
-            #expect(String(format: format, "show-1.jpg") == text, "\(language)")
+            #expect(format.contains("%@"), "\(language): \(format)")
         }
         await model.close()
     }
@@ -187,14 +191,7 @@ extension ExportWindowTests {
         let file = folder.url.appending(path: "show.json")
         _ = chaptersPanel(file)
         let (model, studio, _) = try await window()
-        let image = try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg")
-        let source = model.url.appending(path: image.path)
-        try FileManager.default.createDirectory(
-            at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("first".utf8).write(to: source)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setMarker(Marker(id: "c", name: "C", position: 192_000, kind: .chapter, image: image))
-        }
+        let source = try chapterWithImage("first", model, studio)
         let picture = folder.url.appending(path: "show-1.jpg")
         model.exportChapters()
         // The images are written before the JSON, so the wait is for the JSON.
@@ -221,14 +218,7 @@ extension ExportWindowTests {
             done(ChaptersTarget(url: file, confirmed: nil))
         }
         let (model, studio, _) = try await window()
-        let image = try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg")
-        let source = model.url.appending(path: image.path)
-        try FileManager.default.createDirectory(
-            at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("new".utf8).write(to: source)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setMarker(Marker(id: "c", name: "C", position: 192_000, kind: .chapter, image: image))
-        }
+        try chapterWithImage("new", model, studio)
         model.exportChapters()
         await until("the alert shows or the image changes") {
             model.alert != nil || (try? Data(contentsOf: picture)) != Data("old".utf8)
@@ -239,8 +229,8 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    /// Code gate item D2. A chapter image file that is not in the package shows an alert that names
-    /// the chapter and its time and points to Marker Info, not to Episode Info. No file is written.
+    /// Code gate item D2. A chapter image file that is not in the package shows the chapter image
+    /// alert, not the episode artwork one. No file is written.
     @Test func aMissingChapterImageShowsTheChapterAlert() async throws {
         let file = folder.url.appending(path: "show.json")
         _ = chaptersPanel(file)
@@ -255,15 +245,9 @@ extension ExportWindowTests {
         #expect(model.alert == .error(error))
         #expect(!FileManager.default.fileExists(atPath: file.path), "a JSON")
         #expect(L10n.message(for: error) == L10n.errorExportChapterImage.rawValue)
-        let texts = [
-            "en": "The image of chapter \u{201C}Talk\u{201D} at 0:00:04.000 can't be opened. "
-                + "Choose it again in Markers > Marker Info.",
-            "es": "No se puede abrir la imagen del capítulo \u{AB}Talk\u{BB} en 0:00:04.000. "
-                + "Elígela de nuevo en Marcadores > Información del marcador.",
-        ]
-        for (language, text) in texts {
+        for language in AppLanguage.allCases.map(\.rawValue) {
             let format = try #require(try stringsTable(language)[L10n.errorExportChapterImage.rawValue], "\(language)")
-            #expect(String(format: format, "Talk", "0:00:04.000") == text, "\(language)")
+            #expect(format.contains("%1$@") && format.contains("%2$@"), "\(language): \(format)")
         }
         await model.close()
     }

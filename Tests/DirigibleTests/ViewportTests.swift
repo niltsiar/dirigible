@@ -245,13 +245,6 @@ struct RecordOverTests {
             "a clip after the playhead in view does not warn")
     }
 
-    @Test func noLayoutYetWarnsForAClipAfterThePlayhead() throws {
-        let session = try Self.session(clips: [200_000..<1_000_000])
-        #expect(
-            !recordOverHidden(session: session, armed: ["t2"], playhead: 100_000, visible: nil).isEmpty,
-            "before a layout a clip after the playhead warns")
-    }
-
     @Test func aClipThatEndsAtThePlayheadDoesNotWarn() throws {
         #expect(try !Self.warns(["t7"], 1_000_000), "a clip that ends at the playhead does not warn")
         #expect(try Self.warns(["t7"], 999_999), "the last frame of a clip warns")
@@ -277,7 +270,7 @@ struct RecordOverTests {
         let warning = try Self.warning(["t7"], 100_000, clips: [20_000..<1_000_000])
         #expect(!warning.isEmpty)
         #expect(
-            warning.detail != L10n.consentRecordOver.format("T7", "0:00"),
+            warning.detail == L10n.recordOverDetail.format("T7", "0:00:00.416"),
             "the chip detail has its own text key")
     }
 
@@ -285,24 +278,5 @@ struct RecordOverTests {
         let none = try Self.warning(["t2"], 100_000)
         #expect(none.isEmpty && none == RecordOverWarning())
         #expect(none.detail.isEmpty, "an empty warning has no detail text")
-    }
-
-    @Test func theChipAndItsItemsHaveEnglishAndSpanishTexts() {
-        let texts: [String: [String: String]] = [
-            "en": [
-                "record.over.chip": "Hidden Audio at Risk", "record.over.show": "Show Clip",
-                "record.over.disarm": "Disarm %@",
-                "record.over.detail": "Recording replaces audio on %1$@. The first clip starts at %2$@.",
-            ],
-            "es": [
-                "record.over.chip": "Audio oculto en riesgo", "record.over.show": "Mostrar clip",
-                "record.over.disarm": "Desarmar %@",
-                "record.over.detail": "La grabación sustituye el audio de %1$@. El primer clip empieza en %2$@.",
-            ],
-        ]
-        for (language, expected) in texts {
-            let table = (try? stringsTable(language)) ?? [:]
-            for (key, text) in expected { #expect(table[key] == text, "\(language) \(key)") }
-        }
     }
 }

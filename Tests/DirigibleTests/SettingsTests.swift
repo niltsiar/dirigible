@@ -106,19 +106,6 @@ import Testing
                 != nil)
     }
 
-    /// C14: the texts of the Undo item name the agent in both languages.
-    @Test func agentUndoTextsInBothLanguages() throws {
-        let en = try stringsTable("en")
-        let es = try stringsTable("es")
-        let name = "Claude Code"
-        #expect(String(format: try #require(en[L10n.undoAgent.rawValue]), name) == "Undo Claude Code Edit")
-        #expect(String(format: try #require(en[L10n.redoAgent.rawValue]), name) == "Redo Claude Code Edit")
-        #expect(
-            String(format: try #require(es[L10n.undoAgent.rawValue]), name) == "Deshacer edición de Claude Code")
-        #expect(
-            String(format: try #require(es[L10n.redoAgent.rawValue]), name) == "Rehacer edición de Claude Code")
-    }
-
     /// The Default waveform range pop-up has the nine ranges in order, shows the app default, and a
     /// pick sets the app default.
     @Test func theWaveformRangePopUpListsTheNineRanges() async throws {
@@ -135,7 +122,6 @@ import Testing
 
         try #require(popUp.menu).performActionForItem(at: 8)
         await until("the pick sets the default") { app.waveformRangeDefault == .db145 }
-        #expect(app.waveformRangeDefault == .db145)
     }
 }
 

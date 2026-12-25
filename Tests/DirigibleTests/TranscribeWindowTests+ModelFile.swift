@@ -131,6 +131,8 @@ import os
         /// selection is the file, VoiceOver gets the line, and the defaults keep the file.
         @Test func chooseModelFileWithAFileThatPassesSelectsTheFile() async throws {
             let gate = folder.url.appending(path: "gate-\(UUID().uuidString)")
+            // A test that stops before it writes the gate would leave the helper in its wait loop.
+            defer { try? Data().write(to: gate) }
             let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
             let picks = Picks([])
             let window = try await openFile({ try Self.passing($0, ran: ran, gate: gate) }, picks: picks)
@@ -328,20 +330,12 @@ import os
         @Test(arguments: CheckStop.allCases) func eachStopEndsTheSheetCheck(stop: CheckStop) async throws {
             let pidFile = folder.url.appending(path: "pid-\(UUID().uuidString)")
             let picks = Picks([])
-            let window = try await openFile(
-                {
-                    try Self.stub(
-                        "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
-                        in: $0)
-                }, picks: picks)
+            let window = try await openFile({ try Self.sleeping($0, pidFile: pidFile) }, picks: picks)
             picks.urls = [window.file]
             let model = window.model
             let before = try sheet(window).model
             model.selectModel(.choose)
-            await until("the helper wrote its PID") {
-                FileManager.default.fileExists(atPath: pidFile.path)
-            }
-            let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
+            let pid = try await helperPID(pidFile)
             defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
 
             switch stop {

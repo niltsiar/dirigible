@@ -8,10 +8,11 @@ import Testing
 /// The selection paths of the pane, the tint, and the clears of the pane selection (criteria P7,
 /// P9).
 extension TranscriptSelectionTests {
-    /// An arrow key with `flags`: 123 Left, 124 Right.
+    /// An arrow key with `flags`: 123 Left, 124 Right, 125 Down, 126 Up.
     func arrow(_ code: UInt16, _ flags: NSEvent.ModifierFlags, in window: NSWindow) -> NSEvent {
-        let text = String(
-            Character(UnicodeScalar(UInt16(code == 123 ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey))!))
+        let character = [123: NSLeftArrowFunctionKey, 124: NSRightArrowFunctionKey, 125: NSDownArrowFunctionKey][
+            Int(code), default: NSUpArrowFunctionKey]
+        let text = String(Character(UnicodeScalar(UInt16(character))!))
         return NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags.union([.numericPad, .function]), timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
@@ -72,26 +73,6 @@ extension TranscriptSelectionTests {
         await model.close()
     }
 
-    /// P9: a range from the lanes tints the words and keeps the caret of the pane, and the pane
-    /// writes no range of its own: the timeline range stays the lanes range.
-    @Test func tintDoesNotSelect() async throws {
-        let (model, _, window, _, pane) = try await shown()
-        let caret = NSRange(location: try range("Second", in: pane).location, length: 0)
-        pane.setSelectedRange(caret)
-        let lanes = Selection.range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
-
-        model.timeline.selection = lanes
-        await until("the pane shows the lanes range") {
-            settle(window)
-            return pane.shownSelection == lanes
-        }
-
-        #expect(pane.selectedRange() == caret, "the tint does not select")
-        #expect(model.timeline.selection == lanes, "the tint writes no range")
-        #expect(tinted(pane) == [try range("Second", "part", in: pane)])
-        await model.close()
-    }
-
     /// P9: Deselect All clears the range that the pane wrote, so the pane selection and the tint go.
     @Test func clearedRangeClearsThePane() async throws {
         let (model, _, window, _, pane) = try await shown()
@@ -149,12 +130,12 @@ extension TranscriptSelectionTests {
         pane.setAccessibilitySelectedTextRange(there)
         #expect(pane.announced == nil, "no count for a mouse or accessibility selection")
 
-        app.transport(.seek(.nextClip), event: shiftArrow(124, in: window), in: window)
+        app.transport(.seek(.nextClip), event: arrow(124, .shift, in: window), in: window)
         await model.settleTransport()
         #expect(pane.selectedRange() == (try range("there", "Second", in: pane)))
         #expect(pane.announced == 2, "Shift-Right: there and Second")
 
-        pane.keyDown(with: shiftArrow(125, in: window))
+        pane.keyDown(with: arrow(125, .shift, in: window))
         #expect(pane.selectedRange() == (try range("there", "part", in: pane)))
         #expect(pane.announced == 3, "Shift-Down: to the sentence end")
         await model.close()

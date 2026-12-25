@@ -247,7 +247,6 @@ import Testing
         model.setRoute(nil, device: nil, track: "t1")
         model.setAppRoute("us.zoom.xos", track: "t2")
         await until("no track stays listened") { model.listened.isEmpty }
-        #expect(model.listened.isEmpty, "Route > None and an app route end the monitor: \(model.listened)")
 
         model.setRoute(.mono(1), device: AppRouteMenuTests.duo, track: "t4")
         await until("t4 has a device route") {
@@ -257,7 +256,6 @@ import Testing
         await until("t4 monitors") { model.listened == ["t4"] && studio.listeners["duo"] != nil }
         model.undo()
         await until("the Undo ends the monitor of t4") { model.listened.isEmpty }
-        #expect(model.listened.isEmpty, "an Undo of the route ends the monitor: \(model.listened)")
         await model.close()
     }
 }

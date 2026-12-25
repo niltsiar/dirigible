@@ -62,6 +62,16 @@ extension InspectorTests {
         }
     }
 
+    /// Gives Link the focus and returns it.
+    func focusLink(_ window: NSWindow, _ model: SessionWindow) async throws -> NSTextField {
+        let link = try await markerFields(window)[1]
+        await until("Link has the focus") {
+            if focusedField(window) !== link { window.makeFirstResponder(link) }
+            return model.markerFocus == .url && focusedField(window) === link
+        }
+        return link
+    }
+
     /// Item 1398: Markers > Marker Info from Link puts the focus in Name also when the first focus
     /// move ends at once and the pane never sees Name.
     @Test func markerInfoKeepsItsFocusRequestUntilNameHasTheFocus() async throws {
@@ -70,11 +80,7 @@ extension InspectorTests {
         model.timeline.marker = "c1"
         model.run(.markerInfo)
         try await waitForNameFocus(model, window, "One")
-        let link = try await markerFields(window)[1]
-        await until("Link has the focus") {
-            if focusedField(window) !== link { window.makeFirstResponder(link) }
-            return model.markerFocus == .url
-        }
+        _ = try await focusLink(window, model)
 
         let (observation, ended) = endNextFieldEdit(in: window)
         try await waitForNameFocus(model, window, "One", editing: true) { model.run(.markerInfo) }
@@ -83,12 +89,12 @@ extension InspectorTests {
         await model.close()
     }
 
-    /// A square PNG of `side` x `height` px in the test folder.
-    func png(_ name: String, side: Int = 64, height: Int? = nil) throws -> URL {
+    /// A PNG of 64 x `height` px in the test folder.
+    func png(_ name: String, height: Int = 64) throws -> URL {
         let url = folder.url.appending(path: name)
         let context = try #require(
             CGContext(
-                data: nil, width: side, height: height ?? side, bitsPerComponent: 8, bytesPerRow: 0,
+                data: nil, width: 64, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let destination = try #require(
             CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
@@ -132,11 +138,7 @@ extension InspectorTests {
         #expect(model.inspectorTab == .marker, "from the Episode tab")
         try await waitForNameFocus(model, window, "One")
 
-        let link = try await markerFields(window)[1]
-        await until("Link has the focus") {
-            if focusedField(window) !== link { window.makeFirstResponder(link) }
-            return model.markerFocus == .url
-        }
+        _ = try await focusLink(window, model)
         model.run(.markerInfo)
         try await waitForNameFocus(model, window, "One")
 
@@ -184,8 +186,6 @@ extension InspectorTests {
     /// Esc puts back the text.
     @Test func aNameAndALinkCommitAreOneUndoEntryEach() async throws {
         let (model, studio, window, view) = try await open(try await package())
-        addMarkers(model)
-        _ = undoAll(model, studio)
         addMarkers(model)
         model.timeline.marker = "c1"
         model.run(.markerInfo)
@@ -238,11 +238,7 @@ extension InspectorTests {
         #expect(beeps == 3 && studio.session == before && model.alert == nil, "beeps: \(beeps)")
         #expect(MarkerInspector.refusal(.url) == .errorMarkerURL && MarkerInspector.refusal(.name) == .errorEpisodeLine)
 
-        let link = try await markerFields(window)[1]
-        await until("Link has the focus") {
-            if focusedField(window) !== link { window.makeFirstResponder(link) }
-            return model.markerFocus == .url && focusedField(window) === link
-        }
+        let link = try await focusLink(window, model)
         let editor = try #require(window.firstResponder as? NSTextView)
         editor.selectAll(nil)
         editor.insertText("ftp://a.b", replacementRange: editor.selectedRange())
@@ -272,7 +268,7 @@ extension InspectorTests {
         #expect(undoAll(model, studio) == 3, "the markers and one entry each")
 
         addMarkers(model)
-        model.setMarkerImage(try png("wide.png", side: 64, height: 32))
+        model.setMarkerImage(try png("wide.png", height: 32))
         await model.importJob?.task?.value
         #expect(model.alert != nil && studio.session.markers["c3"]?.image == nil, "the artwork alert")
         await model.close()
@@ -341,7 +337,9 @@ extension InspectorTests {
 
         await model.record()
         #expect(studio.transport == .recording(take: 1))
-        await until("a take turns the fields off") { shownFields(window).allSatisfy { !$0.isEnabled } }
+        await until("a take turns the fields off") {
+            shownFields(window).count == 2 && shownFields(window).allSatisfy { !$0.isEnabled }
+        }
         model.typeMarker("Typed", in: .name, of: "c1")
         #expect(model.markerDraft == nil, "no draft during a take")
         await hal.feed(seconds: 0.5)

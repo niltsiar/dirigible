@@ -1,6 +1,5 @@
 import AppKit
 import DirigibleCore
-import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -41,13 +40,6 @@ import Testing
         await model.stop()
         await until("the take ends") { studio.transport == .idle }
         await model.close()
-    }
-
-    @Test func theItemHasTheKeyP() {
-        #expect(MenuKeys.preRoll == KeyboardShortcut("p", modifiers: []))
-        #expect(MenuKeys.all.contains(MenuKeys.preRoll))
-        #expect(WindowCommand.recordPreRoll.menuItem.title == .menuRecordPreRoll)
-        #expect(WindowCommand.recordPreRoll.menuItem.key == MenuKeys.preRoll)
     }
 
     /// Idle with an armed track: the take starts at the playhead with the pre-roll of the preference.
@@ -161,12 +153,5 @@ import Testing
         try await Task.sleep(for: .milliseconds(300))
         #expect(studio.transport == .idle)
         await model.close()
-    }
-
-    /// No session window: the key does nothing, and the menu item has no window to start a take.
-    @Test func pWithNoSessionWindowDoesNothing() {
-        app.key = nil
-        app.recordPreRoll(event: event(), in: nil)
-        #expect(app.key == nil)
     }
 }

@@ -104,17 +104,6 @@ extension StartWindowTests {
         await closeAll(app)
     }
 
-    /// Criterion C9, the control: an empty folder gives the first number.
-    @Test func anEmptyFolderGivesEpisode1() async throws {
-        app.nameFormat = { "Episode \($0)" }
-        app.showStart()
-        let model = try #require(app.start?.model)
-        await model.scanTask?.value
-
-        #expect(model.name == "Episode 1", "an empty folder gives Episode 1")
-        await closeAll(app)
-    }
-
     /// A scan result after a user edit keeps the typed name. The folder text shows that the
     /// result came.
     @Test func aTypedNameIsNotReplacedByTheFreeName() async throws {

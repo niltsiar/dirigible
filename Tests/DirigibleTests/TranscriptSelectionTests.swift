@@ -81,17 +81,6 @@ import Testing
         return NSRange(location: pane.noticeLength + start, length: end - start)
     }
 
-    /// An arrow key with Shift: 123 Left, 124 Right, 125 Down, 126 Up.
-    func shiftArrow(_ code: UInt16, in window: NSWindow) -> NSEvent {
-        let character = [123: NSLeftArrowFunctionKey, 124: NSRightArrowFunctionKey, 125: NSDownArrowFunctionKey][
-            Int(code), default: NSUpArrowFunctionKey]
-        let text = String(Character(UnicodeScalar(UInt16(character))!))
-        return NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.shift, .numericPad, .function], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
-            isARepeat: false, keyCode: code)!
-    }
-
     /// The end of the last clip of each track.
     func ends(_ session: Session) -> [Frames] { session.tracks.map { $0.clips.map(\.end).max() ?? .zero } }
 
@@ -125,7 +114,7 @@ import Testing
         let helloThere = try range("Hello", "there", in: pane)
         pane.setSelectedRange(NSRange(location: hello.location, length: 0))
         func send(_ command: TransportCommand, _ code: UInt16) async {
-            app.transport(command, event: shiftArrow(code, in: window), in: window)
+            app.transport(command, event: arrow(code, .shift, in: window), in: window)
             await model.settleTransport()
         }
 
@@ -144,10 +133,10 @@ import Testing
         #expect(model.timeline.selection == .none, "and clears the range")
         #expect(studio.playhead == 100_000, "no Previous Clip or Next Clip in the pane")
 
-        pane.keyDown(with: shiftArrow(125, in: window))
+        pane.keyDown(with: arrow(125, .shift, in: window))
         #expect(pane.selectedRange() == helloThere, "Shift-Down: to the paragraph end")
         #expect(model.timeline.selection == Self.range(48_000, 96_000))
-        pane.keyDown(with: shiftArrow(126, in: window))
+        pane.keyDown(with: arrow(126, .shift, in: window))
         #expect(pane.selectedRange().length == 0, "Shift-Up: back to the start")
 
         // The lanes: Next Clip, and the pane selection and the range stay.
@@ -216,12 +205,14 @@ import Testing
         pane.setSelectedRange(caret)
 
         // "part" is 312 000 to 336 000: its midpoint is 324 000.
-        model.timeline.selection = .range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
+        let lanes = Selection.range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
+        model.timeline.selection = lanes
         await until("the tint shows Second part") {
             settle(window)
             return tinted(pane) == [secondPart]
         }
         #expect(pane.selectedRange() == caret, "the tint does not select")
+        #expect(model.timeline.selection == lanes, "the tint writes no range")
 
         model.timeline.selection = .range(Marks(inPoint: 280_000, outPoint: 324_000, tracks: ["t1"]))
         await until("a midpoint at the range end is out") {
@@ -282,9 +273,8 @@ import Testing
     /// nothing.
     @Test func cutCopiesAndRipples() async throws {
         let (model, studio, window, _, pane) = try await shown()
-        let board = NSPasteboard.withUniqueName()
+        let board = ownBoard(for: pane)
         defer { board.releaseGlobally() }
-        pane.pasteboard = board
         let before = studio.session
         let scope = try #require(
             Marks(inPoint: 288_000, outPoint: 336_000, tracks: Self.tracks).rippleScope(selectedOnly: false, in: before)

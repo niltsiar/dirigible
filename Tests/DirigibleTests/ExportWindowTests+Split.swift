@@ -149,24 +149,10 @@ extension ExportWindowTests {
         #expect(panel.allowedContentTypes == [settings.contentType])
     }
 
-    @Test func theLineNamesTheCountTheFirstFileAndTheStemFile() async throws {
-        var plan: ExportSplitPlan?
-        app.chooseExport = { _, _, _, given, _, _, done in
-            plan = given.plan
-            done(nil)
-        }
-        let (model, studio, _) = try await window()
-        try threeChapters(studio)
-        await model.export(.session)
-
-        let line = try #require(
-            plan?.line(.chapters, options: Self.options, prefix: "Episode 12", pathExtension: "wav"))
-
-        #expect(line == SplitLine(count: 3, first: "Episode 12-01-Intro.wav", prefixFile: "Episode 12.wav"))
+    @Test func theSplitPrefixDropsAnAudioExtensionOnly() {
         #expect(SplitTarget.prefix(of: "Episode 12.wav") == "Episode 12", "an extension of an old format goes")
         #expect(SplitTarget.prefix(of: "Ep 12.MP3") == "Ep 12")
         #expect(SplitTarget.prefix(of: "Ep 12.5") == "Ep 12.5", "a dot in the name stays")
-        await model.close()
     }
 
     @Test func theLoudnessNoteShowsWithASplitAndATarget() {

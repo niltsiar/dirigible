@@ -33,16 +33,18 @@ struct ToolbarMenuTests {
         #expect(WindowCommand.transport(.playStop).menuItem.title == .menuTransportPlay)
         #expect(WindowCommand.transport(.seek(.end)).menuItem.title == .menuTransportEnd)
         #expect(WindowCommand.stop.menuItem.title == .menuTransportStop)
+        #expect(WindowCommand.toggleGrid.menuItem.title == .menuViewGrid)
+        #expect(WindowCommand.recordPreRoll.menuItem.title == .menuRecordPreRoll)
     }
 
-    /// A6: Input Levels has Shift-Command-M, Show/Hide Toolbar has Option-Command-T, and no key
-    /// is on two items.
+    /// A6: the keys of Show/Hide Toolbar and Settings are the system's, and the app keys are in
+    /// `MenuKeys.all`, where `EditKeyTests` looks for a key on two items.
     @Test func theNewKeysAreFree() {
-        #expect(MenuKeys.monitor == KeyboardShortcut("m", modifiers: [.command, .shift]))
         #expect(MenuKeys.system.contains(KeyboardShortcut("t", modifiers: [.command, .option])))
         // The system Settings… item (C5), so no app item takes Command-comma.
         #expect(MenuKeys.system.contains(KeyboardShortcut(",")))
         #expect(MenuKeys.all.contains(MenuKeys.monitor))
+        #expect(MenuKeys.all.contains(MenuKeys.preRoll))
         let items = TransportMenu.groups.flatMap { $0 }
         #expect(
             items.map(\.command) == [
@@ -199,7 +201,6 @@ struct ToolbarMenuTests {
         #expect(studio.session.tracks.flatMap(\.clips).contains { $0.id.rawValue.hasPrefix("take1") }, "no take clip")
         #expect(studio.pendingTake == nil)
         await until("Stop goes off") { !model.shown.isRunning }
-        #expect(!model.shown.isRunning)
         await model.close()
     }
 
@@ -211,14 +212,12 @@ struct ToolbarMenuTests {
         _ = await studio.renderOffline(frames: 9_600)
         await until("the play moves") { studio.playhead > 48_000 }
         await until("Stop is on during the play") { model.shown.isRunning }
-        #expect(model.shown.isRunning)
 
         model.run(.stop)
 
         await until("the play stops") { studio.playback == .stopped }
         #expect(studio.playhead > 48_000, "Stop went back to \(studio.playhead)")
         await until("Stop goes off") { !model.shown.isRunning }
-        #expect(!model.shown.isRunning)
         await model.close()
     }
 

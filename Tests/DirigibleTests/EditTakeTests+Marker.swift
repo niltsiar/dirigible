@@ -46,10 +46,7 @@ extension EditTakeTests {
         ruler.needsDisplay = true
         drawNow(window)
         #expect(ruler.highlightDraws == outlines + 1, "a draw at 0.30 s drew the outline")
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
+        await stopAndClose(model, studio)
     }
 
     /// The ruler draws again at the highlight end with no outline. The test holds the wait of the
@@ -82,10 +79,7 @@ extension EditTakeTests {
 
         #expect(ruler.draws > draws, "no ruler draw after the highlight time")
         #expect(!ruler.highlights(lit) && ruler.highlightDraws == outlines, "a late draw lit the flag")
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
+        await stopAndClose(model, studio)
     }
 
     /// One key-down and its key repeat make one announcement: the name of the marker, at low
@@ -105,9 +99,6 @@ extension EditTakeTests {
         #expect(heard.map(\.0) == [L10n.markerDefaultName.format(1)] && heard.map(\.1) == [.low], "\(heard)")
         app.timeline(.addMarker, event: returnKey(in: window), in: window)
         #expect(heard.map(\.0) == [L10n.markerDefaultName.format(1), L10n.markerDefaultName.format(2)])
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
+        await stopAndClose(model, studio)
     }
 }

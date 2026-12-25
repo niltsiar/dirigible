@@ -195,9 +195,7 @@ import Testing
 /// Decision 0060: Duck Selection does nothing during a take, in every selection state, and the take goes on.
 extension EditTakeTests {
     @Test func duckSelectionDoesNothingDuringATake() async throws {
-        let model = await app.open(try await package())
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        studio.environment = hal.environment
+        let (model, studio) = try await openWithHAL()
         model.timeline.marks = Marks(inPoint: 96_000, outPoint: 192_000, tracks: ["t1"])
         let selections: [Selection] = [
             model.timeline.selection, .none, .clips(try #require(ClipSet(["c1"]))),
@@ -217,9 +215,6 @@ extension EditTakeTests {
         #expect(studio.session == before && studio.canUndo == undo, "no envelope changed")
         #expect(studio.session.clip("c1")?.clip.envelope.isEmpty == true && beeps == 0 && model.alert == nil)
         #expect(studio.transport == .recording(take: 1), "the take goes on")
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
+        await stopAndClose(model, studio)
     }
 }

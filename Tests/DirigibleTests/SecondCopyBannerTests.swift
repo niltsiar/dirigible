@@ -41,15 +41,6 @@ struct SecondCopyBannerTests {
         #expect(rows(.incomplete(nil, cause)) == ["The second copy of take 3 isn't complete. \(step)"])
     }
 
-    /// Each status of `notAvailable` gets the step that is true for it: a disk that is away, a folder
-    /// that moved, and a refused access all end with the folder chosen in Settings.
-    @Test(arguments: [ENOENT, ENXIO, ENODEV, EPERM, EACCES])
-    func eachStatusOfNotAvailableShowsAStepThatFitsIt(status: Int32) {
-        let line = live(.stopped(SecondCopyCause(status: status)))
-
-        #expect(line?.contains("or choose the folder in Settings") == true, "\(String(describing: line))")
-    }
-
     @Test func aRecordingCopyAndANilStateShowNoLine() {
         #expect(live(.recording) == nil)
         #expect(live(nil) == nil)

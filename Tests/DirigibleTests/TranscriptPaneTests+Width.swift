@@ -59,16 +59,6 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    @Test func dragThatNarrowsANarrowSavedWidthKeepsIt() async throws {
-        let (model, _) = try await wideTranscriptTab(saved: 240)
-        model.dragInspector(.down(x: 0, clicks: 1))
-        model.dragInspector(.drag(x: -70))
-        model.dragInspector(.up)
-        #expect(model.inspectorWidth.points == 240, "a drag to 250 keeps 240")
-        #expect(defaults.object(forKey: InspectorWidth.defaultsKey) == nil)
-        await model.close()
-    }
-
     /// The step uses the rule of the drag: from the shown width, saved by the same function.
     @Test func stepOnTheTranscriptTabFollowsTheWidthRule() async throws {
         let (model, _) = try await wideTranscriptTab(saved: 400)

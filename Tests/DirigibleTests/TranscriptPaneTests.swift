@@ -45,11 +45,8 @@ import Testing
                     custom ?? [
                         (1, 1.5, "Hello"), (1.5, 2, "there"), (6, 6.5, "Second"), (6.5, 7, "part"), (11, 11.5, "Third"),
                     ]
-                let json =
-                    #"{"words":["#
-                    + words.map { #"{"word":" \#($0.2)","start":\#($0.0),"end":\#($0.1)}"# }
-                    .joined(separator: ",") + "]}"
-                try session.importTranscript(TranscriptFile(data: Data(json.utf8)), name: "Host", track: "t1", at: 0)
+                let file = try TranscriptSelectionTests.transcript(words)
+                try session.importTranscript(file, name: "Host", track: "t1", at: 0)
             }
             try session.write(to: url)
         }.value

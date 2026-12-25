@@ -117,6 +117,10 @@ import Testing
         uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
         latency: 0)!
 
+    nonisolated static let zoomInput = InputDevice(
+        uid: appUID("us.zoom.xos"), name: "zoom.us", nominalRate: 48_000, availableRates: [],
+        channelsPerBuffer: [2], latency: 0)!
+
     /// The running apps by name, a divider, and No App; one disabled item with no app or no taps.
     @Test func callMenuListsAppsThenNoApp() {
         #expect(
@@ -245,12 +249,9 @@ import Testing
                 && tracks[3].route == .app(bundleID: "us.zoom.xos"))
         #expect(model.armed.contains(tracks[2].id) == hostArms, "Host arm wrong for \(armedRoute)")
         #expect(model.armed.contains(tracks[3].id) == guestArms, "Guest arm wrong for \(armedRoute)")
-        let zoom = InputDevice(
-            uid: appUID("us.zoom.xos"), name: "zoom.us", nominalRate: 48_000, availableRates: [],
-            channelsPerBuffer: [2], latency: 0)!
         let armed = tracks.map(\.id).filter(model.armed.contains)
         do {
-            _ = try checkRoutes(studio.session, armed: armed, devices: [Self.duo, zoom])
+            _ = try checkRoutes(studio.session, armed: armed, devices: [Self.duo, Self.zoomInput])
         } catch {
             Issue.record("Record would fail: \(error)")
         }
@@ -280,12 +281,10 @@ import Testing
         #expect(model.armed.contains("t1"), "the first owner arms")
         #expect(model.armed.contains("t2") == secondArms, "the arm of t2 is wrong for \(second)")
         #expect(studio.session.track("t2")?.route == second, "the route stays")
-        let zoom = InputDevice(
-            uid: appUID("us.zoom.xos"), name: "zoom.us", nominalRate: 48_000, availableRates: [],
-            channelsPerBuffer: [2], latency: 0)!
         do {
             _ = try checkRoutes(
-                studio.session, armed: ["t1", "t2"].filter(model.armed.contains), devices: [Self.duo, zoom])
+                studio.session, armed: ["t1", "t2"].filter(model.armed.contains),
+                devices: [Self.duo, Self.zoomInput])
         } catch {
             Issue.record("Record would fail: \(error)")
         }

@@ -33,6 +33,7 @@ extension ConsentTests {
         await model.record()
         #expect(studio.transport == .recording(take: 1))
         #expect(await ask(model).value == .busy(.task), "a take runs")
+        #expect(studio.transport == .recording(take: 1), "the take goes on")
         await model.stop()
         #expect(model.window?.attachedSheet == nil, "no sheet showed")
         await model.close()
@@ -241,10 +242,7 @@ extension ConsentTests {
 
         #expect(refused == .noRoom(minutes: 1), "\(refused)")
         #expect(model.consent == nil && model.window?.attachedSheet == nil, "no sheet")
-        guard case .result(let text, true) = refused.reply(package: "p.dirigible") else {
-            Issue.record("not an error")
-            return
-        }
+        let text = try replyText(refused, "p.dirigible", isError: true)
         #expect(text == "p.dirigible has room for 1 min of a take on these tracks. Free disk space, then try again.")
         let answer = ask(model, seconds: 59)
         _ = try await sheet(model)
@@ -323,10 +321,7 @@ extension ConsentTests {
         if after < 60 {
             let value = await answer.value
             #expect(value == .tooMany, "\(value)")
-            guard case .result(let text, true) = value.reply(package: "p") else {
-                Issue.record("not an error")
-                return
-            }
+            let text = try replyText(value, isError: true)
             #expect(
                 text == "Too many record requests: a window takes 3 requests in 1 minute at most. Wait, then ask again."
             )
@@ -336,18 +331,6 @@ extension ConsentTests {
             await model.answerConsent(record: false)
             #expect(await answer.value == .declined)
         }
-        await model.close()
-    }
-
-    /// C15: a `record` call during a take of the person is busy, and the take goes on.
-    @Test func recordDuringPersonTakeIsBusy() async throws {
-        let (model, studio) = try await window()
-        model.armed = ["t1"]
-        await model.record()
-        #expect(studio.transport == .recording(take: 1))
-        #expect(await ask(model).value == .busy(.task))
-        #expect(studio.transport == .recording(take: 1), "the take goes on")
-        await model.stop()
         await model.close()
     }
 }

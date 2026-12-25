@@ -15,10 +15,7 @@ import Testing
 /// clips are 20 pt at fit zoom (60 pt at the other zoom) and start at x 300 pt: a fixture clip is
 /// 0.72 pt at fit zoom, all range zone.
 @MainActor struct MouseEventGroupBenchmark {
-    static let zooms = [
-        ("fit", Double(MouseEventBenchmark.frames) / 1439.3),
-        ("60 pt boxes", Double(MouseEventBenchmark.frames / 2000) / 60),
-    ]
+    static let zooms = MouseEventDragModeBenchmark.zooms
 
     /// A path: the lanes of the selected clips, the frames from the first clip to each clip, and
     /// the lanes that each event moves (0 or 1, every second event).

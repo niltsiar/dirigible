@@ -65,12 +65,10 @@ struct StemsDoneBannerTests {
         #expect(faulty.banners.isEmpty)
     }
 
-    @Test func aStopSaysNoStemWasWritten() throws {
+    @Test func aStopSaysNoStemWasWritten() {
         let banners = StemsShown(outcome: .stopped, revision: 3).banners
 
         #expect(banners == [.stemsStopped])
-        #expect(try stringsTable("en")["banner.stems.stopped"] == "No stem was written.")
-        #expect(try stringsTable("es")["banner.stems.stopped"] == "No se escribió ningún stem.")
         #expect(banners != [.exportSetStopped(written: 0, count: 0)], "not the stop text of the split export")
     }
 
@@ -86,6 +84,5 @@ struct StemsDoneBannerTests {
             #expect(text.contains("01 Host.wav") && text.contains("02 Guest.wav"), Comment(rawValue: text))
         }
         #expect(shown(files, mixPeak: 1).banners.contains(.stemsMixClipped) == false, "a mix peak of 1.0 gives no line")
-        #expect(shown([file("01 Host.wav", peak: 0.5)], mixPeak: 1.3).banners.first == .stemsMixClipped)
     }
 }

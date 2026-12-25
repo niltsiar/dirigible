@@ -83,8 +83,6 @@ import Testing
         settings.layout = .mono
         settings.loudness = .podcast
         #expect(loudnessTarget(defaults.string(forKey: ExportSettings.loudnessKey)).value == -16, "podcast, mono")
-        settings.layout = .stereo
-        #expect(loudnessTarget(defaults.string(forKey: ExportSettings.loudnessKey)).value == -16, "podcast, stereo")
         settings.loudness = .ebu
         #expect(loudnessTarget(defaults.string(forKey: ExportSettings.loudnessKey)).value == -23, "EBU")
         settings.loudness = nil

@@ -27,15 +27,8 @@ extension MouseEventBenchmark {
     /// takes the end 1 pt right and to the other of lanes 1 and 2.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aRangeDragEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (session, peaks) = try Self.fixture()
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model, inputs) = try await Self.lanesAndInputs(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+        try await Self.eachZoom(peaks, session: session) { _, zoom, window, view, model, inputs in
             let down = NSPoint(x: 330, y: 80)
             view.lanes.mouseDown(with: try mouse(.leftMouseDown, down, in: view))
             let sorted = try await Self.pacedDrags(
@@ -48,8 +41,6 @@ extension MouseEventBenchmark {
             view.lanes.mouseUp(with: try mouse(.leftMouseUp, down, in: view))
             print("MouseEventBenchmark range, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -57,15 +48,9 @@ extension MouseEventBenchmark {
     /// on all tracks. Each event takes the in point 1 pt right.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aTriangleDragEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (session, peaks) = try Self.fixture()
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model, inputs) = try await Self.lanesAndInputs(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+        try await Self.eachZoom(peaks, session: session) { n, zoom, window, view, model, inputs in
+            let framesPerPoint = Self.zooms[n].1
             model.timeline.marks = Marks(
                 inPoint: Frames(Int(framesPerPoint * 300)), outPoint: Frames(Int(framesPerPoint * 900)),
                 tracks: Set(session.tracks.map(\.id)))
@@ -80,8 +65,6 @@ extension MouseEventBenchmark {
             view.ruler.mouseUp(with: try rulerMouse(.leftMouseUp, 300, 20, in: view))
             print("MouseEventBenchmark triangle, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -92,20 +75,17 @@ extension MouseEventBenchmark {
     /// the new width, not the redraw of a clip wider than the view.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func anEndClipMoveEventFitsOneFrameAtTwoHours() async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (fixture, peaks) = try Self.fixture()
         let end = Frames(Self.frames)
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
+        func ended(_: Int, framesPerPoint: Double) throws -> Session {
             var session = fixture
             let length = Frames(Int(framesPerPoint * 20))
             try session.place(
                 Clip(id: "end", file: "f2", start: end - length, offset: end - length, length: length), on: "t2")
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+            return session
+        }
+        try await Self.eachZoom(peaks, session: ended) { n, zoom, window, view, _, _ in
+            let framesPerPoint = Self.zooms[n].1
             view.scroll(toFrame: Double(Self.frames) - 1400 * framesPerPoint)
             drawNow(window)
             let box = try #require(view.lanes.clipFrame("end"))
@@ -121,8 +101,6 @@ extension MouseEventBenchmark {
             try #require(view.lanes.frame.width > width, "\(zoom): the up gives the new width")
             print("MouseEventBenchmark end move, \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 
@@ -132,23 +110,20 @@ extension MouseEventBenchmark {
     /// to the other of t2 and t3, so the event redraws the rows of both lanes. Each event takes it
     /// 1 pt right.
     func wideClipMoves(laneChange: Bool) async throws {
-        let folder = try TemporaryFolder()
-        let app = AppDelegate(recordings: nil)
         let (fixture, peaks) = try Self.fixture()
-        for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {
+        // The start and the width of "wide" at each zoom, in points.
+        let spans = [(start: 20.0, width: 1400.0), (start: 100.0, width: 2000.0)]
+        func widened(_ n: Int, framesPerPoint: Double) throws -> Session {
             var session = fixture
-            let (start, width) = n == 0 ? (20.0, 1400.0) : (100.0, 2000.0)
             let clip = Clip(
-                id: "wide", file: "f2", start: Frames(Int(framesPerPoint * start)), offset: 0,
-                length: Frames(Int(framesPerPoint * width)))
+                id: "wide", file: "f2", start: Frames(Int(framesPerPoint * spans[n].start)), offset: 0,
+                length: Frames(Int(framesPerPoint * spans[n].width)))
             try session.place(clip, on: "t2")
-            let package = folder.url.appending(path: "\(n)")
-            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await Self.lanesOnScreen(
-                session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package)
-            try #require(window.backingScaleFactor == 2, "this display has scale \(window.backingScaleFactor)")
+            return session
+        }
+        try await Self.eachZoom(peaks, session: widened) { n, zoom, window, view, _, _ in
             if n == 1 {
-                view.scroll(toFrame: framesPerPoint * (start - 10))
+                view.scroll(toFrame: Self.zooms[n].1 * (spans[n].start - 10))
                 drawNow(window)
             }
             let box = try #require(view.lanes.clipFrame("wide"))
@@ -163,8 +138,6 @@ extension MouseEventBenchmark {
             let name = laneChange ? "wide lane change" : "wide move"
             print("MouseEventBenchmark \(name), \(zoom): p50 \(sorted[60]), p95 \(sorted[113])")
             expectWithinBudget(sorted[113], Self.budget, "\(zoom): p95 \(sorted[113])")
-            window.close()
-            await model.close()
         }
     }
 

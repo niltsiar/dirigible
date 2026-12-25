@@ -45,7 +45,7 @@ import Testing
         for (n, (zoom, framesPerPoint)) in MouseEventBenchmark.zooms.enumerated() {
             let package = folder.url.appending(path: "\(n)")
             try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-            let (window, view, model) = try await MouseEventBenchmark.lanesOnScreen(
+            let (window, view, model, _) = try await MouseEventBenchmark.lanesAndInputs(
                 session, peaks, framesPerPoint: framesPerPoint, app: app, folder: package, laneHeight: laneHeight)
             let studio = try #require(model.studio)
             if live {

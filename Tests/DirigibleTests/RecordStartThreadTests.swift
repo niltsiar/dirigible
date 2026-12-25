@@ -157,18 +157,15 @@ private let zoomBundleID = "us.zoom.xos"
 
         let start = Task { await model.record() }
         // Off the main actor: when the held call blocks the main thread, this task still runs.
-        let seen = await Task.detached { () -> (canRecord: Bool, running: Bool, wait: Duration)? in
+        let seen = await Task.detached { () -> (canRecord: Bool, running: Bool)? in
             guard await hold.entered() else { return nil }
-            let before = ContinuousClock.now
             let window = await MainActor.run { (model.canRecord, model.isTakeRunning) }
-            let wait = ContinuousClock.now - before
             hold.release()
-            return (window.0, window.1, wait)
+            return (window.0, window.1)
         }.value
         await start.value
 
         let reached = try #require(seen, "the start never called \(held)")
-        print("R1 heartbeat \(held.rawValue): main-actor job ran \(reached.wait) after the hold")
         #expect(!hold.timedOut, "no main-actor job ran while \(held) was held: the main thread waits for it")
         #expect(!reached.canRecord && reached.running, "the window showed no start while \(held) was held")
         #expect(studio.transport == .recording(take: 1))

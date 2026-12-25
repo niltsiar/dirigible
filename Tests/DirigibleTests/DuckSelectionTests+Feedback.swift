@@ -8,17 +8,11 @@ import Testing
 @testable import DirigibleAudio
 
 /// Duck Selection on a held key and for VoiceOver (decision 0060). The test runner has no string table,
-/// so each announced text is the key of its L10n case, whatever its total. The tests check the text
-/// against `L10n.duckSelectionDone.format` with the expected total, and check the total itself on the
-/// gain that `PointGain` reads at the frame of the announcement. `LocalizationTests` checks that each
-/// table has the key and the same specifiers as English.
+/// so each announced text is the key of its L10n case, whatever its total. The tests compare the text
+/// with the key of `L10n.duckSelectionDone`, and check the total itself on the gain that `PointGain`
+/// reads at the frame of the announcement. `LocalizationTests` checks that each table has the key and
+/// the same specifiers as English.
 extension DuckSelectionTests {
-    /// The text of an announcement with a total of `dB`, as `announceGainPoint` builds it.
-    func said(_ dB: Double) -> String {
-        L10n.duckSelectionDone.format(
-            ReadoutLayer.decibels(dB, locale: .current) + " " + L10n.inspectorDecibels.text)
-    }
-
     /// The gain that the Gain at playhead field shows at `frame`, for the selection of `model`.
     func gain(_ model: SessionWindow, _ studio: Studio, at frame: Frames) -> ClipInspection.Shown<Double>? {
         PointGain(at: frame, selection: model.timeline.selection, session: studio.session)?.gain
@@ -74,7 +68,7 @@ extension DuckSelectionTests {
         press(window)
         #expect(gain(model, studio, at: 48_000) == .value(-32) && heard.count == 2, "press 2: \(heard)")
 
-        #expect(heard.map(\.0) == [said(-16), said(-32)], "\(heard)")
+        #expect(heard.map(\.0) == [L10n.duckSelectionDone.text, L10n.duckSelectionDone.text], "\(heard)")
         #expect(heard.map(\.1) == [.medium, .medium])
         await model.close()
     }
@@ -95,7 +89,7 @@ extension DuckSelectionTests {
 
         #expect(gain(model, studio, at: 48_000) == nil, "the range starts in a gap")
         #expect(gain(model, studio, at: 72_000) == .value(-16), "c1 plays 72 000 at -16 dB")
-        #expect(heard == [said(-16)], "\(heard)")
+        #expect(heard == [L10n.duckSelectionDone.text], "\(heard)")
         await model.close()
     }
 
@@ -112,7 +106,7 @@ extension DuckSelectionTests {
         press(window)
 
         #expect(gain(model, studio, at: 48_000) == .mixed, "t1 at -32 dB, t2 at -16 dB")
-        #expect(heard == [said(-16), L10n.duckSelectionDone.format(L10n.inspectorMixed.text)], "\(heard)")
+        #expect(heard == [L10n.duckSelectionDone.text, L10n.duckSelectionDone.text], "\(heard)")
         await model.close()
     }
 

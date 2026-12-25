@@ -48,8 +48,6 @@ import Testing
         )
         model.run(.zoomToSelection)
         #expect(zoom(view) == start, "H with no selection goes back")
-        #expect(try stringsTable("en")["menu.view.zoom.selection"] == "Zoom to Selection or Session")
-        #expect(try stringsTable("es")["menu.view.zoom.selection"] == "Ajustar a la selección o a la sesión")
         await model.close()
     }
 

@@ -7,6 +7,14 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
+/// The key of View > Grid as the window gets it.
+@MainActor func shiftG(repeating: Bool = false, in window: NSWindow) throws -> NSEvent {
+    try #require(
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "G", charactersIgnoringModifiers: "g", isARepeat: repeating, keyCode: 5))
+}
+
 /// Snap-to-grid run C10: View > Grid, its preference, its one writer, and the drag resend. The
 /// lanes are at 512 frames per point and 100 pt lanes (`standaloneLanes`), rate 48,000: a grid line
 /// is every 1,000 ms, which is 93.75 pt.
@@ -38,13 +46,6 @@ import Testing
         #expect(defaults.object(forKey: "timeline.grid") as? Bool == !grid)
         let other = AppDelegate(recordings: nil, defaults: defaults)
         #expect(other.showsGrid == !grid && other.snaps == snap, "a second delegate reads one value")
-    }
-
-    func shiftG(repeating: Bool = false, in window: NSWindow) throws -> NSEvent {
-        try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: "G", charactersIgnoringModifiers: "g", isARepeat: repeating, keyCode: 5))
     }
 
     /// With the focus in a field, Shift-G types "G" and toggles nothing. Control: with no text

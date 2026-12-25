@@ -46,16 +46,7 @@ extension BannerTests {
     /// Code gate 1 item 1: the chip is in the header corner of the ruler band, so a mouse-down on
     /// the ruler times goes through the window to the ruler and moves the playhead.
     @Test func aRulerClickUnderTheRecordOverOverlaySeeks() async throws {
-        let (model, studio, window, _) = try await open(tracks: TimelineViewTests.tracksThatDoNotFit, seconds: 20)
-        await until("the window shows the lanes") { model.timelineView?.window != nil }
-        let view = try #require(model.timelineView)
-        view.viewWillMove(toWindow: nil)
-        model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
-        await studio.perform(.seek(.frame(100_000)))
-        await until("the chip body shows the warning") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return !model.shown.recordOver.isEmpty && model.overlayShows > 0
-        }
+        let (model, studio, window, view) = try await chipWindow()
         let geometry = try #require(view.ruler.inputs?.geometry)
         let x = Double(view.shown.minX) + 100
         let target = geometry.frame(at: x)
@@ -69,7 +60,6 @@ extension BannerTests {
         hit.mouseUp(with: try rulerMouse(.leftMouseUp, x, 10, in: view))
 
         await until("the ruler click seeks") { studio.playhead == target }
-        #expect(studio.playhead == target, "the chip took the ruler click")
         await model.close()
     }
 
@@ -87,10 +77,9 @@ extension BannerTests {
         model.run(.zoomIn)
         func pixels(_ area: NSView) async throws -> [UInt32] {
             window.contentView?.layoutSubtreeIfNeeded()
-            drawNow(window)
-            try await Task.sleep(for: .milliseconds(200))
+            let image = try await settledCapture(window)
             let rect = area.convert(area.bounds, to: nil)
-            return try await TimelineRulerTests.pixels(of: rect, TimelineColorTests.capture(window), window)
+            return try TimelineRulerTests.pixels(of: rect, image, window)
         }
         let (stripBefore, rulerBefore) = (try await pixels(strip), try await pixels(view.ruler))
 
@@ -267,9 +256,7 @@ extension BannerTests {
             return top != nil
         }
         let row = try #require(top)
-        drawNow(window)
-        try await Task.sleep(for: .milliseconds(200))
-        let image = try await TimelineColorTests.capture(window)
+        let image = try await settledCapture(window)
         let width = window.contentLayoutRect.width
         func color(_ x: Double) throws -> [Int] {
             let pixel = try #require(
@@ -295,17 +282,8 @@ extension BannerTests {
         let rows = try rows(take, names: ["t1": "Host", "t2": "Guest"])
 
         #expect(rows.count == 2, "\(rows)")
-        #expect(rows[0].contains("“Host”") && rows[0].contains("misses the start of the take"), "\(rows[0])")
-        #expect(rows[1].contains("“Guest”") && rows[1].contains("misses the start of the take"), "\(rows[1])")
-    }
-
-    /// A track whose first record came after the stop is a late start with no audio: the row still
-    /// reads right. It says that the start of the take is missing, and makes no claim about audio.
-    @Test func aLateStartRowReadsRightForATrackWithNoAudio() throws {
-        let take = TakeResult(take: 1, end: .requested, gaps: [:], lateStarts: ["t1"], secondCopy: nil)
-        let row = try #require(try rows(take).last)
-
-        #expect(row == "Track “t1” misses the start of the take.")
+        #expect(rows[0] == "Track \u{201C}Host\u{201D} misses the start of the take.")
+        #expect(rows[1] == "Track \u{201C}Guest\u{201D} misses the start of the take.")
     }
 
     /// Negative control: a take with no late start has no such row, and a gap keeps its own row.
@@ -313,7 +291,7 @@ extension BannerTests {
         let take = TakeResult(take: 1, end: .requested, gaps: ["t1": .deviceLost], secondCopy: nil)
         let rows = try rows(take)
 
-        #expect(rows.count == 1 && !rows.contains { $0.contains("late") }, "\(rows)")
+        #expect(rows.count == 1 && !rows.contains { $0.contains("misses the start") }, "\(rows)")
     }
 
     // MARK: ui-audit A1 (run 2026-11-24-ui-design-audit)

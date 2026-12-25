@@ -143,9 +143,7 @@ extension BannerTests {
             return found != nil
         }
         let chip = shownFrame(try #require(found))
-        drawNow(window)
-        try await Task.sleep(for: .milliseconds(200))
-        let image = try await TimelineColorTests.capture(window)
+        let image = try await settledCapture(window)
         let orange = try TimelineRulerTests.pixels(of: chip, image, window).filter { pixel in
             let (red, green, blue) = ((pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF, pixel & 0xFF)
             return red >= 200 && (90...200).contains(green) && blue <= 90
@@ -196,7 +194,6 @@ extension BannerTests {
         await until("the playhead goes to the end and the warning goes") {
             studio.playhead == end && model.shown.recordOver.isEmpty
         }
-        #expect(studio.playhead == end && model.shown.recordOver.isEmpty)
         await model.close()
     }
 

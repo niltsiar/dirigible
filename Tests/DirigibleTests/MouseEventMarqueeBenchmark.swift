@@ -72,10 +72,10 @@ import Testing
                         .leftMouseDragged, NSPoint(x: Self.x(index, path, framesPerPoint: framesPerPoint), y: path.y),
                         in: view, flags: .shift)
                 }
-                let sorted =
-                    path.changesTheSet
-                    ? try await MouseEventBenchmark.pacedDrags(view, window, label, swiftUI: (model, inputs), event)
-                    : try await Self.steadyDrags(view, window, model, inputs, event)
+                // Without a new clip set, the live event (59 of 60 at the zoom of 60 pt boxes) can
+                // draw nothing.
+                let sorted = try await MouseEventBenchmark.pacedDrags(
+                    view, window, label, swiftUI: (model, inputs), requiresDraw: path.changesTheSet, event)
                 selections.append(model.timeline.selection)
                 view.lanes.mouseUp(with: try mouse(.leftMouseUp, path.down, in: view, flags: .shift))
                 if path.wide {
@@ -100,25 +100,5 @@ import Testing
                 await model.close()
             }
         }
-    }
-
-    /// `MouseEventBenchmark.pacedDrags` for events that change no drawn input: the live event, 59 of
-    /// 60 at the zoom of 60 pt boxes. The event, the SwiftUI update, and the draw are timed; no draw
-    /// is required.
-    static func steadyDrags(
-        _ view: TimelineScrollView, _ window: NSWindow, _ model: SessionWindow, _ inputs: LaneInputs,
-        _ event: (Int) throws -> NSEvent
-    ) async throws -> [Duration] {
-        var times: [Duration] = []
-        for n in 1...130 {
-            let drag = try event(n)
-            try await Task.sleep(for: .microseconds(16_700))
-            let start = ContinuousClock.now
-            view.lanes.mouseDragged(with: drag)
-            MouseEventBenchmark.swiftUIUpdate(view, model, inputs)
-            drawNow(window)
-            if n > 10 { times.append(ContinuousClock.now - start) }
-        }
-        return times.sorted()
     }
 }

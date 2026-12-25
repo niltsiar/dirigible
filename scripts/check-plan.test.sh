@@ -1877,6 +1877,8 @@ CHECK_PLAN_AT_PHASE7=1 pass 'a log of the run folder with 3 lines against head 3
 # A path that is gone counts as no match, so a deleted or renamed file cannot pass; a regex error is a note.
 gv 'rg -c foo nothere.txt' '(base 3, head no match)' 4
 CHECK_PLAN_AT_PHASE7=1 pass 'a grader on a missing file against head no match'
+printf '# Run\n\n- Branch: feat/none\n' > "$run/run.md"
+CHECK_PLAN_AT_PHASE7=1 refuse 'a grader with head no match and no worktree of the branch' "and no worktree holds the branch 'feat/none'"
 gv 'rg -c foo nothere.txt' '(base 0, head 3)' 4
 CHECK_PLAN_AT_PHASE7=1 refuse 'a grader on a missing file against head 3' 'which counts 0, and its head value is 3'
 gv 'rg -c foo a.txt nothere.txt' '(base 0, head 4)' 4

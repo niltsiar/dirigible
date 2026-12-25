@@ -28,6 +28,7 @@
 "menu.track.volume.up" = "Spurlautstärke erhöhen";
 "menu.track.volume.down" = "Spurlautstärke verringern";
 "menu.track.volume.reset" = "Spurlautstärke zurücksetzen";
+"menu.track.effects" = "Effekte \U2026";
 "menu.track.monitor" = "Spur-Monitoring";
 "menu.record" = "Aufnahme";
 "menu.record.start" = "Aufnehmen";

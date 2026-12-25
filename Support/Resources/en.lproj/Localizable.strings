@@ -28,6 +28,7 @@
 "menu.track.volume.up" = "Raise Track Volume";
 "menu.track.volume.down" = "Lower Track Volume";
 "menu.track.volume.reset" = "Reset Track Volume";
+"menu.track.effects" = "Effects\U2026";
 "menu.track.monitor" = "Monitor Track";
 "menu.record" = "Record";
 "menu.record.start" = "Record";

@@ -90,6 +90,8 @@ enum TimelineCommand: Hashable, CaseIterable {
     case restoreOriginal, transcribe
     /// Track > Match Voice > Use as Voice Reference and the same item of the clip menu (decision 0074).
     case useAsVoiceReference
+    /// Track > Effects... (decision 0083 D7): the effects popover of the first selected track.
+    case showEffects
     case findSilences
     /// Tools > Sync Clip to Track... and the same item of the clip menu (decision 0076).
     case syncClip
@@ -164,6 +166,8 @@ enum TimelineCommand: Hashable, CaseIterable {
         case .transcribe: false
         // Use as Voice Reference has no key: a rare command.
         case .useAsVoiceReference: false
+        // Effects... has Option-Command-B, which no text field uses.
+        case .showEffects: false
         // A text field types a symbol with Option-K, Option-;, and Option-'.
         case .addGainPoint, .previousGainPoint, .nextGainPoint: true
         // Probe K1: a focused track name field ignores Command-F, so Fade acts on the selection.
@@ -339,6 +343,10 @@ extension SessionWindow {
         case .muteTracks: toggleFlag(.muted)
         case .soloTracks: toggleFlag(.soloed)
         case .raiseVolume, .lowerVolume, .resetVolume: changeVolume(command, studio)
+        case .showEffects:
+            // As Rename Track: the first track that the headers show as selected.
+            guard let track = timeline.selection.headerTracks(in: studio.session).first else { return beep() }
+            showEffects(track)
         case .showInFinder: Task { await showClipsInFinder() }
         case .importAudio: chooseImport()
         case .importTranscript: chooseTranscriptImport()

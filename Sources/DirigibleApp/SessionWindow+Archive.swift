@@ -45,7 +45,7 @@ extension TimelineCommand {
         case .zoomIn, .zoomOut, .zoomToSession, .zoomToSelection, .zoomBack, .zoomForward, .pagePrevious, .pageNext,
             .toggleFollow, .tallerTracks, .shorterTracks, .fitTracks, .waveformZoomIn, .waveformZoomOut,
             .waveformZoomReset, .setIn, .setOut, .deselectAll, .selectAll, .previousMarker, .nextMarker,
-            .previousGainPoint, .nextGainPoint, .showInFinder:
+            .previousGainPoint, .nextGainPoint, .showInFinder, .showEffects:
             false
         case .cut, .copy, .paste, .delete, .deleteCloseGap, .insert, .cutSelectedTracks, .deleteCloseGapSelectedTracks,
             .replace, .fill, .split, .nudgeLeft, .nudgeRight, .fade, .heal, .closeGaps, .rollToPlayhead, .slipLeft,

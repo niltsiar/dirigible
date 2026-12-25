@@ -39,6 +39,7 @@ import Testing
             ])
         #expect(TimelineCommand.menuItems[.duckSelection]?.title == .menuEditDuckSelection)
         #expect(TimelineCommand.menuItems[.duplicate]?.title == .menuEditDuplicate)
+        #expect(TimelineCommand.menuItems[.showEffects]?.title == .menuTrackEffects)
         let shift = EventModifiers.shift.rawValue
         let control = EventModifiers.control.rawValue
         #expect(
@@ -53,7 +54,8 @@ import Testing
             } == [
                 "renameTrack \r 0", "removeTrack \u{8} \(EventModifiers([.command, .option]).rawValue)",
                 "muteTracks m \(shift)", "soloTracks s \(shift)", "raiseVolume = \(control)",
-                "lowerVolume - \(control)", "resetVolume 0 \(control)", "importAudio t \(command)",
+                "lowerVolume - \(control)", "resetVolume 0 \(control)",
+                "showEffects b \(EventModifiers([.command, .option]).rawValue)", "importAudio t \(command)",
                 "showInFinder r \(EventModifiers([.command, .shift]).rawValue)", "export e \(command)",
                 "exportSelection e \(EventModifiers([.command, .shift]).rawValue)",
                 "exportChapters e \(EventModifiers([.command, .option]).rawValue)",

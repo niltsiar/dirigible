@@ -28,6 +28,7 @@
 "menu.track.volume.up" = "Aumentar Volume da Pista";
 "menu.track.volume.down" = "Diminuir Volume da Pista";
 "menu.track.volume.reset" = "Redefinir Volume da Pista";
+"menu.track.effects" = "Efeitos\U2026";
 "menu.track.monitor" = "Monitorar Pista";
 "menu.record" = "Gravação";
 "menu.record.start" = "Gravar";

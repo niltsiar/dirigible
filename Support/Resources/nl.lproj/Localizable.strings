@@ -28,6 +28,7 @@
 "menu.track.volume.up" = "Verhoog spoorvolume";
 "menu.track.volume.down" = "Verlaag spoorvolume";
 "menu.track.volume.reset" = "Zet spoorvolume terug";
+"menu.track.effects" = "Effecten\U2026";
 "menu.track.monitor" = "Spoormonitor";
 "menu.record" = "Opname";
 "menu.record.start" = "Neem op";

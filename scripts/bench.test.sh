@@ -382,9 +382,10 @@ code=$?
 [[ $code -eq 2 && "$(cat "$tmp/out")" == *'Error 75'* && "$(cat "$tmp/out")" == *'do not run it again: hand it to the lead'* ]] ||
     fail "cold, make bench: exit $code: $(cat "$tmp/out")"
 # A bare cold call beside a holder of the lock refuses before the lock wait: no with-lock line.
+# The holder starts with no fd 3: a cat that holds the write end of its own fifo gets no end of file.
 mkfifo "$tmp/hold"
 exec 3<>"$tmp/hold"
-env -u WITH_LOCK_MAX_WAIT "$root/scripts/with-lock.sh" cat "$tmp/hold" > "$tmp/holder.out" 2>&1 &
+env -u WITH_LOCK_MAX_WAIT "$root/scripts/with-lock.sh" cat "$tmp/hold" > "$tmp/holder.out" 2>&1 3>&- &
 holder=$!
 held=""
 for _ in $(seq 100); do
@@ -397,6 +398,14 @@ bench=$!
 /bin/sleep 2
 echo release >&3
 exec 3>&-
+for _ in $(seq 100); do
+    kill -0 "$holder" 2>/dev/null || break
+    /bin/sleep 0.1
+done
+if kill -0 "$holder" 2>/dev/null; then
+    fail "cold, bare beside a lock holder: the holder is alive 10 s after the release"
+    kill -TERM "$holder"
+fi
 wait "$holder"
 wait "$bench"
 code=$?

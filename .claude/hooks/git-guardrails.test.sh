@@ -282,7 +282,7 @@ printf '{"hooks":{"PreToolUse":[{"matcher":"Agent|Workflow","hooks":[{"type":"co
 # HOOK_CASES=<ERE> runs only the case blocks whose label matches the whole value. The test wraps the
 # value as ^(<value>)$, so write it with no anchors: make drops a trailing $. A block prints its
 # label when it starts. A value that matches no label exits 1.
-labels=(guardrails guardrails-tag signing guardrails-rules test-rule release-wait red-limit corpus post-commit pre-commit commit-msg agent-guard usage-hook
+labels=(guardrails guardrails-tag signing guardrails-rules test-rule release-wait red-limit large-input corpus post-commit pre-commit commit-msg agent-guard usage-hook
   handback-guard agent-clock write-guard holdout-keys stop-guard pre-compact hook-cases)
 cases_pattern="^(${HOOK_CASES:-.*})\$"
 cases_hit=0
@@ -2806,6 +2806,80 @@ read -r rl_rule rl_start <<< "$rl_ms"
 [[ "$rl_rule" =~ ^-?[0-9]+$ && "$rl_start" =~ ^[0-9]+$ ]] && ((rl_rule < 4 * rl_start)) ||
   { echo "FAIL: the red-step rule adds '$rl_rule' ms to a 10 KB command (limit 4 python3 starts of '$rl_start' ms)"; failures=$((failures + 1)); }
 fi # red-limit
+
+# The hook gives its verdict on a long command in few CPU seconds. Each form has the words that start one
+# group of rules, and a rule that is slow on long text passes the bar or ends at the limit of the hook.
+if case_block large-input; then
+big_quotes="$(for i in {1..400}; do printf 'printf "%%s" '\''a%s'\'' "b"; ' "$i"; done)"
+big_lines="${big_quotes//; /$'\n'}"
+big_words="$(printf "'a word' %.0s" {1..1100})"
+big_plain="${big_words//\'/}"
+# expect_big <want> <name> <command> [<agent id>]: as expect, in 10 CPU seconds or less and with a verdict of a rule.
+expect_big() {
+  local code cpu TIMEFORMAT='%U %S'
+  hook_input "$3"
+  [[ -z "${4:-}" ]] || plutil -insert agent_id -string "$4" "$input"
+  { time "$hook" < "$input" > /dev/null 2> "$tmp/big.err"; } 2> "$tmp/big.time"
+  code=$?
+  cpu="$(awk '{ print int($1 + $2) }' "$tmp/big.time")"
+  [[ $code -eq $([[ "$1" == block ]] && echo 2 || echo 0) && "$cpu" -lt 10 ]] && ! grep -q 'ended with no verdict' "$tmp/big.err" ||
+    { echo "FAIL: large input, $2: expected $1, got exit $code in $cpu CPU s: $(tail -c 300 "$tmp/big.err")"; failures=$((failures + 1)); }
+}
+for big_form in \
+  "file write|cat > /x/a.txt <<'EOF'"$'\n'"$big_lines"$'\n'"EOF" \
+  "one line|$big_quotes" \
+  "one line with a heredoc word|$big_quotes cat <<EOF"$'\n'"x"$'\n'"EOF" \
+  "test and build words|rg -n 'x.test.sh' a; rg -n 'swift build' a; $big_quotes" \
+  "hooks path search|rg -n 'core.hooksPath' a"$'\n'"$big_lines" \
+  "signing search|rg -n 'commit[.]gpgsign' a"$'\n'"$big_lines"; do
+  expect_big allow "${big_form%%|*}" "${big_form#*|}"
+  expect_big block "${big_form%%|*}, then a forced push" "${big_form#*|}"$'\n'"git push --force"
+done
+expect_big allow 'a commit joined to a check by &&' "scripts/with-lock.sh make check-changed && $(printf 'echo step one two three four && %.0s' {1..300})git commit -m x"
+expect_big block 'a commit joined to a check by ;' "scripts/with-lock.sh make check-changed && echo $big_words; git commit -m x"
+expect_big block 'a tag with a long message' "git tag -a x -m \"$big_words\""
+expect_big block 'a decision row after a check and a long list' "scripts/with-lock.sh make check-changed; $(printf 'echo a || %.0s' {1..1000})scripts/log-decision.sh x"
+expect_big block 'a land of a subagent with a long title' "scripts/with-lock.sh scripts/land.sh \"$big_plain\" body.md" a1
+expect_big block 'a land of a subagent in a long shell body' "bash -c \"echo $big_plain; scripts/with-lock.sh scripts/land.sh t body.md\"" a1
+expect_big allow 'a read of the lock beside a long print' "cat .git/dirigible-build.lock/pid; echo $big_words"
+expect_big allow 'an eval call with many IDs' "scripts/eval/run.sh $(printf 'E%d ' {1..2000})--holdout-keys /x/holdout-keys.md"
+expect_big allow 'a land of the lead' "scripts/with-lock.sh scripts/land.sh $big_words body.md"
+expect_big block 'a land of a subagent' "scripts/with-lock.sh scripts/land.sh $big_words body.md" a1
+
+# big_copy <folder> <awk text>: a copy of the hook that the awk text changes, with a limit of 5 s, in $big_hook.
+big_copy() {
+  big_hook="$tmp/$1/.claude/hooks/git-guardrails.sh"
+  mkdir -p "${big_hook%/*}"
+  awk "/^hook_wall=/ { print \"hook_wall=5\"; next } $2 { print }" "$hook" > "$big_hook"
+  chmod +x "$big_hook"
+}
+# expect_stop <name>: $big_hook blocks ls with the way out in the message. The output goes through a
+# pipe, so a process of the check that stays alive holds the call, as it holds the harness.
+expect_stop() {
+  local out start=$SECONDS
+  hook_input 'ls'
+  out="$("$big_hook" < "$input" 2>&1; echo "exit $?")"
+  [[ "$out" == *'ended with no verdict'*'exit 2' ]] && ((SECONDS - start < 60)) ||
+    { echo "FAIL: a hook with $1 does not block in time ($((SECONDS - start)) s): $out"; failures=$((failures + 1)); }
+}
+big_copy big-main '/^SINK_CUT=/ { print "sleep 90" }'
+expect_stop 'a rule that does not end'
+big_copy big-stage '{ print } /^cut_bodies\(\) \{/ { print "  sleep 90" } { next }'
+expect_stop 'a $(...) stage that does not end'
+big_copy big-crash '/^SINK_CUT=/ { print "sleep 90 & kill -KILL $$" }'
+expect_stop 'a crash'
+big_copy big-stopped ''
+chmod -x "$big_hook"
+hook_input 'ls'
+bash "$big_hook" < "$input" > /dev/null 2>&1
+[[ $? -eq 2 ]] || { echo "FAIL: a hook that perl cannot start does not block"; failures=$((failures + 1)); }
+big_copy 'big space' ''
+for big_form in '0|ls' '2|git push --force'; do
+  hook_input "${big_form#*|}"
+  "$big_hook" < "$input" > /dev/null 2>&1
+  [[ $? -eq "${big_form%%|*}" ]] || { echo "FAIL: a hook in a folder with a space gives a wrong verdict on ${big_form#*|}"; failures=$((failures + 1)); }
+done
+fi # large-input
 
 # Real allowed commands (TDD-002). Each line of allowed-commands.txt is "<mode><TAB><command>", or a
 # comment that starts with #. The hook gets each command as a lead input with the cwd $cp_dir: with no

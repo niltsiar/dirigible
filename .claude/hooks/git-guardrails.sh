@@ -5,6 +5,31 @@
 # rule is still a rule, so the message tells the agent how to write text that is only data.
 # Exit 2 blocks the command and shows the message to the agent.
 
+# At the time limit of a hook (600 s) the harness runs the command with no check. So perl runs the rules
+# as a child in a process group of its own and kills the group at hook_wall and at a crash. Each end that is no verdict
+# (0 or 2) blocks. The limit is one for the group, not ulimit -t: that one counts for each process, so it
+# ends a single $(...), and the rules then read an empty text and pass the command.
+hook_wall=300
+if [[ "${GUARDRAILS_PARENT:-}" != "$PPID" ]]; then
+  shopt -s execfail
+  GUARDRAILS_PARENT=$$ exec /usr/bin/perl -e '
+    my ($wall, $hook) = @ARGV;
+    my $stopped = 0;
+    my $pid = fork;
+    if (defined $pid && !$pid) { setpgrp; exec { $hook } $hook; exit 3 }
+    if ($pid) {
+      $SIG{$_} = sub { $stopped = 1; kill "KILL", -$pid, $pid } for qw(ALRM TERM INT HUP);
+      alarm $wall;
+      waitpid $pid, 0;
+      kill "KILL", -$pid;
+      exit $? >> 8 if !$stopped && ($? == 0 || $? == 2 << 8);
+    }
+    print STDERR "BLOCKED by .claude/hooks/git-guardrails.sh: the check of this command ended with no verdict (the limit is $wall seconds). Write long text with the Write tool, and split a long command.\n";
+    exit 2' "$hook_wall" "$0"
+  echo "BLOCKED by .claude/hooks/git-guardrails.sh: /usr/bin/perl did not start, so no rule checked this command." >&2
+  exit 2
+fi
+
 # block <reason> [<way>]: with no way, the message names the deliver flow.
 block() {
   echo "BLOCKED by .claude/hooks/git-guardrails.sh: '$COMMAND' $1. ${2:-This command can discard work or bypass the checks. Use the deliver flow: push the run branch and merge through a pull request.}" >&2
@@ -56,6 +81,14 @@ if ! COMMAND="$(plutil -extract tool_input.command raw -o - "$input" 2>/dev/null
   block "cannot be checked"
 fi
 
+# ${text//<pattern>/...} in bash 3.2 takes minutes on a command of 10 KB, and at its time limit the
+# harness runs the command with no check. So a replacement in a whole command or a line of it uses tr.
+# LC_ALL=C: each character here is ASCII, and tr then takes text that is not valid UTF-8 too. A caller
+# adds || exit 3 (no verdict, so a block): with no text, a rule would pass each command.
+no_quotes() { LC_ALL=C tr -d "'\"" <<< "$1"; }
+no_quotes_or_backslashes() { LC_ALL=C tr -d "'\"\\\\" <<< "$1"; }
+split_segments() { LC_ALL=C tr ';&|(`' '\n\n\n\n\n' <<< "$1"; }
+
 # process_call_re: an ERE (bash and Python read it alike) for text that starts a process, so an
 # interpreter body that matches can run a command: subprocess, child_process, Open3; system, popen,
 # fork, a word that starts with exec or spawn, each before a (; system or exec before a space and a
@@ -98,7 +131,7 @@ cut_bodies() {
     out+="$line"$'\n'
     i=$((i + 1))
     [[ "$line" == *'<<'* ]] || continue
-    ones="${line//[^<]/}"
+    ones="$(LC_ALL=C tr -cd '<' <<< "$line")"
     if ((${#ones} != 2)) || ! [[ "$line" =~ $start_re ]]; then
       while ((i < n)); do out+="${lines[i]}"$'\n'; i=$((i + 1)); done
       break
@@ -246,7 +279,7 @@ command_lines() {
   fi
   tr -s '\t ' '  ' <<< "$1" | awk "$split"
 }
-hooks_unquoted="${joined//[\'\"]/}"
+hooks_unquoted="$(no_quotes "$joined")" || exit 3
 if [[ "$hooks_unquoted" != "$joined" && "$hooks_unquoted" =~ $hooks_key ]] &&
   (($(grep -oE "$hooks_key" <<< "$hooks_unquoted" | wc -l) > $(grep -oE "$hooks_key" <<< "$joined" | wc -l))); then
   block "changes core.hooksPath (the key is split by quotes)"
@@ -257,7 +290,10 @@ if [[ "$joined" =~ $hooks_key ]]; then
   hooks_searches=1
   [[ "$joined" =~ $hooks_pipe ]] && hooks_searches=0
   while IFS= read -r line; do
-    ((hooks_searches)) && [[ "$line" =~ $hooks_search && ! "${line//[\'\"\\]/}" =~ $hooks_pre ]] && continue
+    if ((hooks_searches)) && [[ "$line" =~ $hooks_search ]]; then
+      hooks_line="$(no_quotes_or_backslashes "$line")" || exit 3
+      [[ "$hooks_line" =~ $hooks_pre ]] || continue
+    fi
     [[ "$line" == *core.hookspath* && ! "$line" =~ $hooks_read && ! "$line" =~ $hooks_set ]] && block "changes core.hooksPath"
   done < <(command_lines "$(sed -E "s/$hooks_key/core.hookspath/g" <<< "$joined")")
 fi
@@ -271,12 +307,10 @@ chained="$(chain_text "$SINK_CUT")"
 if [[ "$DATA_CUT" == "$SINK_CUT" ]]; then chained_data="$chained"; else chained_data="$(chain_text "$DATA_CUT")"; fi
 
 # Put $1 without && and the redirects (2>&1, &>, >&), which are not background jobs, in $stripped.
-# A variable, not $(...): a command substitution drops a new line at the end.
+# The x keeps a new line at the end, which $(...) drops.
 drop_safe_joins() {
-  stripped="${1//&&/}"
-  stripped="${stripped//[0-9]>&[0-9]/}"
-  stripped="${stripped//&>/}"
-  stripped="${stripped//>&/}"
+  stripped="$(LC_ALL=C sed -E 's/&&//g; s/[0-9]>&[0-9]//g; s/&>//g; s/>&//g' <<< "$1" && echo x)" || exit 3
+  stripped="${stripped%$'\n'x}"
 }
 
 # A commit in the same command as a make check must run only when the check passed, so only
@@ -326,18 +360,18 @@ hk_listed_form() {
   [[ "$form" =~ $heads ]] && return 0
   if [[ "$form" =~ $run ]]; then
     rest="$form"
-    while [[ "$rest" =~ $pair ]]; do rest="${rest/"${BASH_REMATCH[0]}"/}"; done
+    while [[ "$rest" =~ $pair ]]; do rest="${rest%%"${BASH_REMATCH[0]}"*}${rest#*"${BASH_REMATCH[0]}"}"; done
     [[ "$rest" != *holdout-keys* ]]
     return
   fi
   [[ "$form" =~ $append && "${BASH_REMATCH[1]}" != *holdout-keys* ]] && return 0
   [[ "$form" =~ $move && "${BASH_REMATCH[2]}" != *holdout-keys* ]]
 }
-hk_text="${joined//[\'\"\\]/}"
+hk_text="$(no_quotes_or_backslashes "$joined")" || exit 3
 shopt -s nocasematch
 if [[ "$hk_text" == *holdout-keys.md* ]]; then
-  hk_sep='[;&|<>()`]'
-  IFS=$' \t\n' read -d '' -ra hk_words <<< "${hk_text//$hk_sep/ }"
+  hk_split="$(LC_ALL=C tr ';&|<>()`' '        ' <<< "$hk_text")" || exit 3
+  IFS=$' \t\n' read -d '' -ra hk_words <<< "$hk_split"
   hk_cwd="$(plutil -extract cwd raw -o - "$input" 2>/dev/null)"
   hk_bare=0
   [[ -n "$hk_cwd" && -e "$hk_cwd/holdout-keys.md" ]] && hk_bare=1
@@ -403,7 +437,7 @@ mask_quoted_pipes() {
 # into xargs. A path that starts with ../ or / and has no .git in it is a folder of that name (a
 # worktree), not the file. The read tools awk, sed, rg, sort, and git grep can run a program.
 reads_only() {
-  local name="$1" line first second token named any=0 i rest assigned sep=$'\002' bar=$'\003'
+  local name="$1" line first second token named any=0 i rest assigned split sep=$'\002'
   local redirect=">[>|]?[[:space:]]*[\"']?(\\\$\\([^)]*\\))?[^;&|[:space:]*[]*$1"
   local value="[\"']?(\\\$\\(git rev-parse [^()\`<>&;|]*\\))?[^][:space:]()\`\$<>&;|\"']*$1[^][:space:]()\`\$<>&;|\"']*[\"']?"
   local cd_form='^cd[[:space:]]+[^[:space:]<>]+$'
@@ -412,13 +446,12 @@ reads_only() {
   local -a segs=() kinds=()
   local name_re="[^[:space:]]*$name([^A-Za-z0-9_.-]|\$)" flag_o='(^|[[:space:]])-[a-zA-Z]*o' flag_i='(^|[[:space:]])-[a-zA-Z]*i' flag_n='(^|[[:space:]])-[a-zA-Z]*n'
   [[ "$MASKED" == *"${name%%.*}"* ]] || return 0
+  split="$(set -o pipefail; sed -E "s/\\\\\\|/ /g; s/&>/${sep}>/g; s/>&/>${sep}/g" <<< "$MASKED" | awk '{ gsub(/&&|\|\||;|\||&/, "\n"); print }' | LC_ALL=C tr '\002\003' '&|')" || exit 3
   while IFS= read -r line; do
-    line="${line//$sep/&}"
-    line="${line//$bar/|}"
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -n "$line" ]] && segs+=("$line")
-  done < <(sed -E "s/\\\\\\|/ /g; s/&>/${sep}>/g; s/>&/>${sep}/g" <<< "$MASKED" | awk '{ gsub(/&&|\|\||;|\||&/, "\n"); print }')
+  done <<< "$split"
   for line in "${segs[@]}"; do
     named=0
     rest="$line"
@@ -463,8 +496,7 @@ reads_only() {
         cat | ls | echo | test | '[' | wc | grep | head | tail | cut) ;;
         *) return 1 ;;
       esac
-      rest="${line//2>\/dev\/null/}"
-      rest="${rest//2>&1/}"
+      rest="$(LC_ALL=C sed -E 's/2>\/dev\/null//g; s/2>&1//g' <<< "$line")" || exit 3
       [[ "$rest" == *[\<\>]* ]] && return 1
     fi
   done
@@ -883,7 +915,8 @@ if [[ "$chained_data" =~ $log_row_re ]]; then
     # start holds five groups. Group 7 is optional, so the start before log-decision.sh can take a
     # new line right after make. Group 8 is that separator: it stays in the test below.
     middle="${BASH_REMATCH[7]}${BASH_REMATCH[8]}"
-    drop_safe_joins "${middle//||/}"
+    middle="$(LC_ALL=C sed 's/||//g' <<< "$middle" && echo x)" || exit 3
+    drop_safe_joins "${middle%$'\n'x}"
     if [[ "$stripped" =~ [\;\|\&]|$'\n' ]]; then
       block "logs a decisions.tsv row after git commit, make, or swift joined by ;, a new line, a pipe, or & (the row can come before the status). Run log-decision.sh in its own command after you read the status"
     fi
@@ -997,7 +1030,7 @@ bg_free() {
 # with one level of \ quoting removed, and body_len to the length of the string with its quote marks.
 # In double quotes, a quote mark inside $( ) does not end the string.
 bg_body() {
-  local text="$1" i=1 depth=0 c next part
+  local text="$1" i=1 depth=0 c next part stop='[\\"$)]*'
   body=""
   if [[ "${text:0:1}" == "'" ]]; then
     while :; do
@@ -1013,6 +1046,13 @@ bg_body() {
     return
   fi
   while ((i < ${#text})); do
+    part="${text:i}"
+    part="${part%%$stop}"
+    if [[ -n "$part" ]]; then
+      body+="$part"
+      i=$((i + ${#part}))
+      continue
+    fi
     c="${text:i:1}" next="${text:i+1:1}"
     if [[ "$c" == '\' ]]; then
       case "$next" in '$' | '`' | '"' | '\') body+="$next" ;; $'\n') ;; *) body+="$c$next" ;; esac
@@ -1045,7 +1085,7 @@ bg_count() {
       skip=$((quote + body_len))
       if [[ "$bg_prefix" != *with-lock.sh* ]]; then
         split="$(mask_quoted_data <<< "$body")" || exit 2
-        for sep in ';' '&' '|' '(' '`'; do split="${split//"$sep"/$'\n'}"; done
+        split="$(split_segments "$split")" || exit 3
         bg_count "$split" ""
         jobs=$((jobs + bg_jobs))
         continue
@@ -1064,8 +1104,7 @@ if [[ "$chained" =~ $bg_gate ]]; then
   [[ "$limit" =~ ^[0-9]+$ ]] || limit=0
   if [[ "$background" == true ]]; then
     bg_masked="$(mask_quoted_data <<< "$chained")" || exit 2
-    bg_segments="$bg_masked"
-    for sep in ';' '&' '|' '(' '`'; do bg_segments="${bg_segments//"$sep"/$'\n'}"; done
+    bg_segments="$(split_segments "$bg_masked")" || exit 3
     if ((10#$limit < 7200000)); then
       while IFS= read -r segment; do
         bg_lock_job "$segment" "$bg_pre"
@@ -1092,7 +1131,7 @@ test_pre="(\{ |! |if |then |do |else |while |[A-Za-z_][A-Za-z0-9_]*=$word |time 
 lock_way="The one form is scripts/with-lock.sh make test-hooks HOOK_TESTS='<names>', which takes no lock but waits while a long holder holds it (the header of scripts/with-lock.sh)."
 if [[ "$chained" == *.test.sh* || "$chained" == *test-hooks* ]]; then
   test_segments="$(mask_quoted_data <<< "$chained")" || exit 2
-  for sep in ';' '&' '|' '(' '`'; do test_segments="${test_segments//"$sep"/$'\n'}"; done
+  test_segments="$(split_segments "$test_segments")" || exit 3
   assign_kw="((export|declare|typeset|local|readonly)([[:space:]]+-[A-Za-z]+)*[[:space:]]+)?"
   assign_seg="^[[:space:]]*(\{ |! |if |then |do |else |while )*${assign_kw}([A-Za-z_][A-Za-z0-9_]*=($word)?[[:space:]]*)+\$"
   assign_word="(^|[[:space:]])(export|declare|typeset|local|readonly)(([[:space:]]+-[A-Za-z]+)*)[[:space:]]"
@@ -1195,8 +1234,7 @@ lock_masked=""
 if [[ "$chained" =~ $lock_gate ]]; then
   lock_pre="(\{ |! |if |then |do |else |elif |while |until |[A-Za-z_][A-Za-z0-9_]*=$word |time |env |command |[^[:space:]]*detach\.sh $word |[^[:space:]]*with-lock\.sh )*"
   lock_masked="$(mask_quoted_data <<< "$chained")" || exit 2
-  lock_segments="$lock_masked"
-  for sep in ';' '&' '|' '(' '`'; do lock_segments="${lock_segments//"$sep"/$'\n'}"; done
+  lock_segments="$(split_segments "$lock_masked")" || exit 3
   lock_words_file="$(dirname "$0")/../../scripts/lock-words.sh"
   make_opt_arg='-[A-Za-z]*[CfIoW]([[:space:]]+[^[:space:]]+)?|-[A-Za-z]*[jl]([[:space:]]+[0-9]+)?|--(directory|file|makefile|include-dir|old-file|assume-old|what-if|new-file|assume-new)(=[^[:space:]]+|[[:space:]]+[^[:space:]]+)'
   make_redirect='[0-9]*[<>]+[[:space:]]*[^[:space:]]*'
@@ -1504,6 +1542,17 @@ release_words() {
     "$fn" "$@"
   )
 }
+# release_words_of <text>: set rw to the words of the text with the quote marks removed. The marks go word
+# by word: a replacement in a long text is slow, and in a word it is not.
+release_words_of() {
+  local ws=() w
+  rw=()
+  read -ra ws <<< "$1"
+  for w in ${ws[@]+"${ws[@]}"}; do
+    w="${w//[\"\']/}"
+    [[ -z "$w" ]] || rw+=("$w")
+  done
+}
 # release_env <text>: set renv to the BASE, MAKEFLAGS, and DIRIGIBLE_HOOKS_ALL words of the text, quotes removed.
 release_env() {
   local w
@@ -1529,16 +1578,16 @@ release_cmd() {
       rcmd+=("$w")
       continue
     fi
-    [[ -n "$open" ]] && part+=" $w" || part="$w"
+    [[ -n "$open" ]] && part+=" ${w//[\"\']/}" || part="${w//[\"\']/}"
     q="${w//[!\"\']/}"
     for ((i = 0; i < ${#q}; i++)); do
       if [[ -z "$open" ]]; then open="${q:i:1}"; elif [[ "$open" == "${q:i:1}" ]]; then open=""; fi
     done
     [[ -n "$open" ]] && continue
-    rcmd+=("${part//[\"\']/}")
+    rcmd+=("$part")
     part=""
   done
-  [[ -z "$open" ]] || rcmd+=("${part//[\"\']/}")
+  [[ -z "$open" ]] || rcmd+=("$part")
   [[ "${rcmd[0]:-}" =~ $release_script_re ]] || return 0
   for ((i = 1; i < ${#rcmd[@]}; i++)); do
     [[ "${rcmd[i]}" == -* ]] || break
@@ -1612,7 +1661,7 @@ release_data_re="^[[:space:]]*((\"[^\"[:space:]]*|'[^'[:space:]]*)[[:space:]]|[A
 # a space in it is a list or array item (test data), and a segment that only sets NAME to a quoted
 # string is an assignment: neither is a command. In a script file, only a segment with a with-lock.sh,
 # land.sh, or export word is read, and, when release_long is set, a segment that long_text_re of
-# lock-words.sh matches. The split uses tr: ${text//;/...} is too slow in bash 3.2 for a long script file.
+# lock-words.sh matches.
 release_segments() {
   local text="$1" rdir="${2:-}" depth="${3:-0}" kept="${4:-}" seg prefix rest body head w i f fkept
   local release_exports=() rvars=() rw=() scripts="" off=0 start seg_long
@@ -1620,13 +1669,13 @@ release_segments() {
   # long-holder word from a regex match for each line (hook latency, item 1222).
   local long=""
   [[ -n "$release_long" ]] && release_load && [[ "$text" =~ $long_text_re ]] && long=1
-  text="$(tr ';&|(`' '\n\n\n\n\n' <<< "$text")"
+  text="$(split_segments "$text")" || exit 3
   while IFS= read -r seg; do
     start=$off off=$((off + ${#seg} + 1))
     ((depth == 0)) || [[ "$seg" == *with-lock.sh* || "$seg" == *land.sh* || "$seg" == *export* ]] ||
       { [[ -n "$long" ]] && [[ "$seg" =~ $long_text_re ]]; } || continue
     if [[ "$seg" =~ $release_assign_re ]]; then
-      read -ra rw <<< "${seg//[\"\']/}"
+      release_words_of "$seg"
       for w in ${rw[@]+"${rw[@]}"}; do rvars+=("${w%%=*}=$(release_expand "${w#*=}")"); done
       continue
     fi
@@ -1658,7 +1707,7 @@ release_segments() {
       seg_long=""
     fi
     [[ -n "$seg_long" ]] && release_long_cmd && printf 'long\t%s\n' "${rcmd[*]}"
-    read -ra rw <<< "${rest//[\"\']/}"
+    release_words_of "$rest"
     if [[ "${rw[0]:-}" == cd && -n "${rw[1]:-}" ]]; then
       rdir="$(sw_dir "$rdir" "$(release_expand "${rw[1]}")")"
     elif ((depth == 0)) && [[ "${rw[0]:-}" =~ $release_script_re ]]; then
@@ -1715,6 +1764,7 @@ if [[ "$chained" == *with-lock.sh* || "$chained" == *land.sh* || -n "$release_lo
   [[ -n "$release_masked" ]] || release_masked="$(mask_quoted_data <<< "$chained")" || exit 2
   # bg_kept: the keep mask that the background block sets when the text has a shell -c body.
   release_found="$(release_segments "$release_masked" "$(plutil -extract cwd raw -o - "$input" 2> /dev/null)" 0 "${bg_kept:-}")"
+  [[ $? -ne 3 ]] || exit 3
 fi
 # A hooks line is no release call: only the subagent rule reads it.
 hooks_found=""
@@ -2016,7 +2066,7 @@ done
 # section (a space or a redirect ends the option word). A prefix of --no-gpg-sign from --no-g on
 # blocks anywhere in the text, quoted data and heredoc bodies included.
 sign_raw="$(join_lines "$COMMAND" '')"
-sign_flat="${sign_raw//[\'\"\\]/}"
+sign_flat="$(no_quotes_or_backslashes "$sign_raw")" || exit 3
 if [[ "$sign_flat" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$sign_flat" == *--no-g* || "$sign_flat" == *-section* ]]; then
   sign_key='([Cc][Oo][Mm][Mm][Ii][Tt]|[Tt][Aa][Gg])\.[Gg][Pp][Gg][Ss][Ii][Gg][Nn]'
   sign_opt='(^|[^[:alnum:]_-])--no-g(p(g(-(s(i(g(n)?)?)?)?)?)?)?([^[:alnum:]_-]|$)'
@@ -2028,7 +2078,8 @@ if [[ "$sign_flat" == *[Gg][Pp][Gg][Ss][Ii][Gg][Nn]* || "$sign_flat" == *--no-g*
   sign_hit=0
   [[ "$sign_flat" =~ $sign_opt ]] && sign_hit=1
   while ((!sign_hit)) && IFS= read -r line; do
-    sign_line="${line//[\'\"\\]/}"
+    sign_line="$line"
+    if [[ "$line" == *[\'\"\\]* ]]; then sign_line="$(no_quotes_or_backslashes "$line")" || exit 3; fi
     ((sign_searches)) && [[ "$line" =~ $hooks_search && ! "$sign_line" =~ $hooks_pre ]] && continue
     [[ ( "$sign_line" =~ $sign_key && ! "$line" =~ $sign_read ) || "$sign_line" =~ $sign_section ]] && sign_hit=1
   done < <(command_lines "$(sed -E 's/[0-9]*>&[0-9-]*//g; s/(^|[^&])&>/\1>/g' <<< "$sign_raw")")
@@ -2098,7 +2149,8 @@ fi
 auto_hint="--[Aa][Uu]|[Aa][Uu][Tt][Oo][Ss]"
 if [[ "$joined" =~ $auto_hint ]]; then
   auto_text="$(split_chain "$(mask_quoted_data <<< "$(tr -s '\t ' '  ' <<< "$joined")")")"
-  if matches "$autostash_re" "${auto_text//[\'\"]/}"; then
+  auto_text="$(no_quotes "$auto_text")" || exit 3
+  if matches "$autostash_re" "$auto_text"; then
     block "makes a stash entry at a conflict (autostash) that no agent can drop, and all worktrees share one stash list" \
       "Commit or save the change first, then run the command again with no --autostash and no autoStash key. $stash_route"
   fi
@@ -2195,7 +2247,7 @@ route='^ *(\{ )?([A-Za-z_][A-Za-z0-9_]*=[^ ]+ |env |[^ ]*with-lock\.sh )*(\./)?(
 is_route() { [[ "$1" =~ $route && "$1" != *'$('* && "$1" != *'`'* && "$1" != *'<('* ]]; }
 merge_text=""
 while IFS= read -r line; do is_route "$line" || merge_text+="$line"$'\n'; done <<< "$NORMALIZED"
-flat="${UNSPLIT//$'\n'/ }"
+flat="$(printf '%s' "$UNSPLIT" | LC_ALL=C tr '\n' ' ')" || exit 3
 if [[ "$NORMALIZED" != *$'\n'* ]] && is_route "$UNSPLIT"; then flat=""; fi
 # Drop the repo flags of gh (-R <repo>, --repo <repo>) before or after pr, api, or alias, so
 # `gh -R o/r pr merge` reads as `gh pr merge`. One pass drops the flags of one position.
@@ -2245,7 +2297,7 @@ tag_push_re="(^|[ (])git push( .*)? (--tags|[^ ]*refs/tags/|[\"']?v[0-9])"
 while IFS= read -r line; do
   if [[ "$line" =~ (^|[ \(])git\ tag(\ |$)(.*) ]]; then
     rest="${BASH_REMATCH[3]}"
-    if [[ -n "${rest// /}" ]] && ! tag_reads "$rest"; then
+    if [[ "$rest" == *[!\ ]* ]] && ! tag_reads "$rest"; then
       block "makes, deletes, or moves a tag by hand" "$tag_way"
     fi
   fi

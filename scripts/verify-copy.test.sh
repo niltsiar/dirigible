@@ -22,8 +22,9 @@ real_id=com.delineas.dirigible
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 
-# A copy of /bin/sleep gets a SIGKILL (code signature), so compile a process named Dirigible.
-printf '#include <unistd.h>\nint main(void) { sleep(60); return 0; }\n' | cc -x c - -o "$tmp/Dirigible"
+# A copy of /bin/sleep gets a SIGKILL (code signature), so compile a process named Dirigible. It
+# writes one byte when its main runs.
+printf '#include <unistd.h>\nint main(void) { write(1, "x", 1); sleep(60); return 0; }\n' | cc -x c - -o "$tmp/Dirigible"
 
 # The fakes. Each one reads the state of the case from $FAKE_STATE and logs one line per call.
 mkdir -p "$tmp/bin" "$tmp/badpgrep"
@@ -42,9 +43,13 @@ while [[ $# -gt 0 ]]; do
     fi
     shift
 done
-"$app/Contents/MacOS/Dirigible" ${args[@]+"${args[@]}"} </dev/null >/dev/null 2>&1 &
+: >"$FAKE_STATE/ran"
+"$app/Contents/MacOS/Dirigible" ${args[@]+"${args[@]}"} </dev/null >"$FAKE_STATE/ran" 2>/dev/null &
 echo $! >>"$FAKE_STATE/pids"
 disown
+# Return when main has run, thus after the Gatekeeper check. A copy that is replaced during the check
+# is rejected, and macOS kills the next copy at that path too.
+for _ in $(seq 600); do [[ ! -s "$FAKE_STATE/ran" ]] || break; sleep 0.1; done
 exit 0
 FAKE
 cat >"$tmp/bin/tccutil" <<'FAKE'

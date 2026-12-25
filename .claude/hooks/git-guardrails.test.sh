@@ -214,7 +214,7 @@ release_out() {
   else grep -qF -- "$1" "$tmp/release.out" || { echo "FAIL: release-wait stdout lacks: $1"; failures=$((failures + 1)); }; fi
 }
 # hook_cost <command> <marker>: run the hook on hook_input of the command under /bin/bash -x, the shell
-# of its shebang. Each word of the hook and of lock-words.sh that type -P finds gets a PATH shim that
+# of its shebang. GUARDRAILS_PARENT starts the rules with no perl parent, so the trace holds them. Each word of the hook and of lock-words.sh that type -P finds gets a PATH shim that
 # logs its name and runs that path. It sets cost_bytes (xtrace bytes), cost_reads (xtrace lines of the
 # read builtin), cost_execs (shim log lines), cost_tr (shim log lines of tr), and cost_mark (1 when the
 # trace holds the marker, else 0).
@@ -229,7 +229,7 @@ hook_cost() {
   fi
   hook_input "$1"
   : > "$tmp/cost.log"
-  SHIM_LOG="$tmp/cost.log" PATH="$shim:$PATH" PS4='+ ' BASH_ENV= /bin/bash -x "$hook" < "$input" > /dev/null 2> "$tmp/cost.trace"
+  GUARDRAILS_PARENT=$$ SHIM_LOG="$tmp/cost.log" PATH="$shim:$PATH" PS4='+ ' BASH_ENV= /bin/bash -x "$hook" < "$input" > /dev/null 2> "$tmp/cost.trace"
   cost_bytes=$(($(wc -c < "$tmp/cost.trace"))) cost_execs=$(($(wc -l < "$tmp/cost.log")))
   cost_reads=$(grep -cE '^\++ read( |$)' "$tmp/cost.trace") cost_tr=$(grep -cx tr "$tmp/cost.log") cost_mark=0
   grep -qF -- "$2" "$tmp/cost.trace" && cost_mark=1

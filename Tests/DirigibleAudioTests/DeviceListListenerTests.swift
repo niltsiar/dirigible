@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import Testing
+import os
 
 @testable import DirigibleAudio
 
@@ -115,5 +116,35 @@ struct DeviceListListenerTests {
         #expect(calls.contains("watch 42"), "no data source listener on the default output")
         #expect(calls == ["watch 42", "read 42"], "the flag read comes before the data source install")
         #expect(defaults == AudioDefaults(inputUID: "mic", speakers: true))
+    }
+
+    // MARK: Pool health
+
+    /// As many reads as the concurrency pool is wide wait at the async read seam, and a pool hop
+    /// still ends at once: an async wait holds no pool thread. The test proves the hold after it:
+    /// every holder entered before the hop, and no holder ended before the hop.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    func anAsyncSeamHoldsNoPoolThread() async {
+        let count = ProcessInfo.processInfo.activeProcessorCount
+        let entered = StepCounter()
+        let ended = StepCounter()
+        let release = OSAllocatedUnfairLock(initialState: false)
+        defer { release.withLock { $0 = true } }
+        for _ in 0..<count {
+            _ = DeviceList {
+                _ = entered.next()
+                while !release.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+                _ = ended.next()
+                return []
+            }
+        }
+        await until("a holder did not enter") { entered.calls == count }
+        let hop = ContinuousClock.now
+        await Task.detached {}.value
+        let (elapsed, endedAtHop) = (ContinuousClock.now - hop, ended.calls)
+        release.withLock { $0 = true }
+        await until("a hold did not end") { ended.calls == count }
+        #expect(elapsed < .seconds(5), "the pool hop waited \(elapsed)")
+        #expect(endedAtHop == 0, "a hold ended before the hop")
     }
 }

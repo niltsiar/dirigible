@@ -18,6 +18,12 @@ extension StudioPlaybackTests {
 
     @Test func aPreviewReachesThePlayerWithNoEdit() async throws {
         let studio = try await studio()
+        let saves = StepCounter()
+        let save = studio.environment.saveSession
+        studio.environment.saveSession = { session, lock throws(SessionFileError) in
+            _ = saves.next()
+            return try await save(session, lock)
+        }
         await studio.perform(.seek(.start))
         await studio.perform(.playStop)
         await untilPlayed(studio, 0, "the play feed runs")
@@ -28,6 +34,7 @@ extension StudioPlaybackTests {
         await untilPlayed(studio, -6, "C6: the Player mixes the preview gain")
         #expect(!studio.canUndo, "C6: no undo entry")
         #expect(studio.session.track("t1")?.gain == .zero, "C6: the session keeps its gain")
+        #expect(saves.calls == 0, "C6: no autosave")
         await studio.perform(.playStop)
     }
 

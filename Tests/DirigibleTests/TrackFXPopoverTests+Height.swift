@@ -28,11 +28,7 @@ extension TrackFXPopoverTests {
     /// keeps the content height, with no scroll.
     @Test func aPopoverOverTheCapScrollsAtTheCap() async throws {
         let (model, studio) = try await model()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for value in EffectValue.allCases {
-                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
-            }
-        }
+        try turnOnEachEffect(studio)
         let full = try await shown(model, cap: .infinity)
         let capped = try await shown(model, cap: 300)
         let under = try await shown(model, cap: full.height + 100)
@@ -55,11 +51,7 @@ extension TrackFXPopoverTests {
     /// ui-polish-release-9): the sections scroll under them, and the popover keeps the cap.
     @Test func theHeaderStaysAtTheEndOfTheSections() async throws {
         let (model, studio) = try await model()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for value in EffectValue.allCases {
-                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
-            }
-        }
+        try turnOnEachEffect(studio)
         let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1", maxHeight: 300))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 2_000), styleMask: .borderless, backing: .buffered,

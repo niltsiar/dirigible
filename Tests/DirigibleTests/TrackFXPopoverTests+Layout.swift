@@ -1,6 +1,5 @@
 import AppKit
 import DirigibleCore
-import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -8,29 +7,27 @@ import Testing
 
 /// The columns of the effects popover (criterion C8 of run ui-polish-release-9).
 extension TrackFXPopoverTests {
-    /// Each slider and each meter starts at the same x and ends at the same x, before a readout column
-    /// of 58 pt that ends at the edge of the content. Each meter is full here, so its orange bar shows
-    /// both ends.
-    @Test func eachSliderStartsAtOneX() async throws {
-        let (model, studio) = try await model()
+    /// Turns on each effect of track `t1`.
+    func turnOnEachEffect(_ studio: Studio) throws {
         try studio.edit(ripple: false) { session throws(SessionError) in
             for value in EffectValue.allCases {
                 try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
             }
         }
+    }
+
+    /// Each slider and each meter starts at the same x and ends at the same x, before a readout column
+    /// of 58 pt that ends at the edge of the content. Each meter is full here, so its orange bar shows
+    /// both ends.
+    @Test func eachSliderStartsAtOneX() async throws {
+        let (model, studio) = try await model()
+        try turnOnEachEffect(studio)
         model.shown.isRunning = true
         studio.play.playback = .playing(Shuttle(direction: .forward, rate: .one))
         studio.play.compression = ["t1": 20]
         studio.play.deess = ["t1": 40]
         studio.play.gate = ["t1": 20]
-        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.orderFront(nil)
-        await settle(window)
+        let (window, host) = await hosted(model, onScreen: true)
         drawNow(window)
 
         let sliders = Self.views(host).compactMap { $0 as? EffectSliderView }
@@ -83,18 +80,8 @@ extension TrackFXPopoverTests {
     /// Frequency and Range show in their sections with no Details (criterion C11).
     @Test func frequencyAndRangeShowInTheirSections() async throws {
         let (model, studio) = try await model()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for value in EffectValue.allCases {
-                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
-            }
-        }
-        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        await settle(window)
+        try turnOnEachEffect(studio)
+        let (window, host) = await hosted(model)
 
         let labels = Self.views(host).compactMap { ($0 as? EffectSliderView)?.accessibilityLabel() }
 
@@ -109,17 +96,8 @@ extension TrackFXPopoverTests {
     /// popover has one height on, bypassed, on again, and with the meters in play.
     @Test func theSwitchOfAnOpenSectionMovesNothing() async throws {
         let (model, studio) = try await model()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for value in EffectValue.allCases {
-                try value.set(value.numbers.from, other: value.other?.used ?? 0, bypassed: false, in: &session)
-            }
-        }
-        let host = NSHostingView(rootView: TrackFXPopover(model: model, track: "t1"))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 320, height: 1_000), styleMask: .borderless, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
+        try turnOnEachEffect(studio)
+        let (window, host) = await hosted(model)
         func height() async -> Double {
             await settle(window)
             return host.fittingSize.height

@@ -145,13 +145,13 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 struct TrackFXPopover: View {
     let model: SessionWindow
     let track: TrackID
-    var detached: Bool
+    var detached = false
     /// The sections scroll in a height of at most this (`FXPopoverAnchorView.cap`).
     var maxHeight: CGFloat
     @State private var folds: EffectFolds
 
-    init(model: SessionWindow, track: TrackID, detached: Bool = false, maxHeight: CGFloat = .infinity) {
-        (self.model, self.track, self.detached, self.maxHeight) = (model, track, detached, maxHeight)
+    init(model: SessionWindow, track: TrackID, maxHeight: CGFloat = .infinity) {
+        (self.model, self.track, self.maxHeight) = (model, track, maxHeight)
         let used = model.studio?.session.track(track).map(TrackEffect.used(on:)) ?? []
         _folds = State(initialValue: EffectFolds(used: used))
     }

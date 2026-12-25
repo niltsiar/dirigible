@@ -84,7 +84,6 @@ struct ReductionRow: View {
     let model: SessionWindow
     let track: TrackID
     let source: ReductionSource
-    /// The effect of the row plays.
     let plays: Bool
 
     /// Sound runs through an effect that plays: the monitor plays the input of the track, or a play

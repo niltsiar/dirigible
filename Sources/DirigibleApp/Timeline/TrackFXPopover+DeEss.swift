@@ -52,7 +52,7 @@ struct DeEssSection: View {
     private var amount: EffectSlider {
         EffectSlider(
             scale: .deessAmount, value: track.deess.shown(top: top).decibels, used: track.deess != .off,
-            plays: track.deess.plays(sampleRate: sampleRate), label: L10n.trackDeEssAmountLabel.text,
+            plays: plays, label: L10n.trackDeEssAmountLabel.text,
             text: { L10n.deessAmount($0) },
             edits: edits(
                 { $0.sliding(decibels: $1, top: top) },
@@ -66,7 +66,7 @@ struct DeEssSection: View {
     private func frequency(_ scale: EffectScale) -> EffectSlider {
         EffectSlider(
             scale: scale, value: track.deess.shown(top: top).hertz, used: track.deess != .off,
-            plays: track.deess.plays(sampleRate: sampleRate), label: L10n.trackDeEssFrequencyLabel.text,
+            plays: plays, label: L10n.trackDeEssFrequencyLabel.text,
             text: { L10n.deessFrequency($0) },
             edits: edits(
                 { $0.sliding(hertz: $1, top: top) },
@@ -83,6 +83,6 @@ struct DeEssSection: View {
     }
 
     private var playing: Binding<Bool> {
-        Binding(get: { track.deess.plays(sampleRate: sampleRate) }, set: { model.setDeEssPower($0, track: track.id) })
+        Binding(get: { plays }, set: { model.setDeEssPower($0, track: track.id) })
     }
 }

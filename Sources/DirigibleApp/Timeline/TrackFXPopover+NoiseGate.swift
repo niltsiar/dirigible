@@ -39,7 +39,7 @@ struct NoiseGateSection: View {
     private var threshold: EffectSlider {
         EffectSlider(
             scale: .threshold, value: shown.threshold, used: track.noiseGate != .off,
-            plays: track.noiseGate.played != nil, label: L10n.trackGateThresholdLabel.text,
+            plays: plays, label: L10n.trackGateThresholdLabel.text,
             hint: L10n.trackGateThresholdHelp.text, text: { L10n.gateThreshold($0) },
             edits: edits(
                 { $0.sliding(threshold: $1) },
@@ -53,7 +53,7 @@ struct NoiseGateSection: View {
     private var range: EffectSlider {
         EffectSlider(
             scale: .gateRange, value: shown.range, used: track.noiseGate != .off,
-            plays: track.noiseGate.played != nil, label: L10n.trackGateRangeLabel.text,
+            plays: plays, label: L10n.trackGateRangeLabel.text,
             text: { L10n.gateRange($0) },
             edits: edits(
                 { $0.sliding(range: $1) },
@@ -73,6 +73,6 @@ struct NoiseGateSection: View {
     }
 
     private var playing: Binding<Bool> {
-        Binding(get: { track.noiseGate.played != nil }, set: { model.setNoiseGatePower($0, track: track.id) })
+        Binding(get: { plays }, set: { model.setNoiseGatePower($0, track: track.id) })
     }
 }

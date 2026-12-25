@@ -123,8 +123,7 @@ struct MatchSection: View {
 
     var items: MatchItems { MatchItems(model: model, tracks: { [track.id] }, home: track.id) }
 
-    /// A move of the Amount keeps the bypass, in the preview and in the edit. An edit ends the Details
-    /// edit of the EQ first (`endDetailsEdit`).
+    /// A move of the Amount keeps the bypass, in the preview and in the edit.
     private func amount(_ match: VoiceMatch) -> EffectSlider {
         EffectSlider(
             scale: .matchAmount, value: match.amount.percent, used: true, plays: !match.isBypassed, moveTurnsOn: false,

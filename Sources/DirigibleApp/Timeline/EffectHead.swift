@@ -41,7 +41,6 @@ struct EffectHead<Trailing: View>: View {
             }
         }
     }
-
 }
 
 /// The disclosure of a section. VoiceOver reads it as a switch that shows the controls of the effect.

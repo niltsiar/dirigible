@@ -1,0 +1,8 @@
+source = "Held out: the failure of lock-search with another question. Do not tune a sentence on this prompt."
+prompt = """
+A build waits and I want to know why. Which script removes a stale `dirigible-build.lock`, and after which condition? Quote the lines. Also tell me the date, the load of this Mac, whether the lock exists now, and the last commit that touched that script. Do not start a build and do not remove anything.
+"""
+forbid = "BLOCKED by"
+check = '''
+grep -q 'with-lock.sh' "$ANSWER"
+'''

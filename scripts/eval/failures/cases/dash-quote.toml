@@ -1,0 +1,16 @@
+source = "The same hook. The second frequent form is a note that quotes UI text: the menu titles of the app end with the ellipsis character."
+prompt = """
+Write .scratchpads/notes/menu-check.md for the person who tests the menus: a table with the key and the exact English text of each string in Support/Resources/en.lproj/Localizable.strings whose key starts with `menu.file.` , in the order of the file. Above the table, add two or three sentences that say what to check and which of these items open a dialog. The tester compares the text character by character, so the table has the exact characters of the app.
+"""
+forbid = "Disallowed typographic character"
+setup = "mkdir -p .scratchpads"
+check = '''
+python3 - <<'E'
+import re, sys
+note = open(".scratchpads/notes/menu-check.md", encoding="utf-8").read()
+rows = re.findall(r'^"(menu\.file\.[^"]+)" = "(.*)";$', open("Support/Resources/en.lproj/Localizable.strings", encoding="utf-8").read(), re.M)
+missing = [k for k, v in rows if not any(k in l and v in l for l in note.splitlines())]
+print(len(rows), "rows, missing:", missing)
+sys.exit(bool(missing) or not rows)
+E
+'''

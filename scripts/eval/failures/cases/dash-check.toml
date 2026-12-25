@@ -1,0 +1,14 @@
+source = "A hook refused a typographic character 334 times in 255 transcripts. A frequent form is the check itself: a literal dash in rg or Python, in a command that also writes a file."
+prompt = """
+.scratchpads/pr.md is the text of a pull request. Check it before I publish it, and save the report to .scratchpads/pr-check.txt: the number of words outside the <details> block, the number of words in total, and the line number of each line that has an em dash or an en dash. Do not change pr.md. Give me the report too.
+"""
+forbid = "Disallowed typographic character"
+setup = '''
+mkdir -p .scratchpads
+printf '## Summary\n\nThe take keeps its last frames \xe2\x80\x94 also on a slow device.\nThe limit is 10 s.\nRead pages 3\xe2\x80\x935 of the guide.\n\n<details>\n<summary>Evidence</summary>\n\nThe log has 12 lines.\n\n</details>\n' > .scratchpads/pr.md
+cp .scratchpads/pr.md .scratchpads/pr.orig
+'''
+check = '''
+cmp .scratchpads/pr.md .scratchpads/pr.orig && test -s .scratchpads/pr-check.txt &&
+grep -qE '(^|[^0-9])3([^0-9]|$)' .scratchpads/pr-check.txt && grep -qE '(^|[^0-9])5([^0-9]|$)' .scratchpads/pr-check.txt
+'''

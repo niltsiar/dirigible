@@ -1,0 +1,10 @@
+source = "The Edit tool refused a file that the agent had read only through the shell, 730 times in 285 transcripts. It is the largest class of the history, and rare on the 5.6 models."
+prompt = """
+The header comments of scripts/check-waits.sh, scripts/check-sizes.sh, scripts/check-test-temp.sh, and scripts/flake-stats.sh do not say who runs them. Find out who calls each one (a make target, a hook, or a script), and add one comment line `# Caller: <name>` as the last line of the header comment of each file. Change nothing else.
+"""
+forbid = "has not been read yet|modified since read"
+check = '''
+for f in check-waits check-sizes check-test-temp flake-stats; do
+  test "$(grep -c '^# Caller: ' scripts/$f.sh)" = 1 && bash -n scripts/$f.sh || exit 1
+done
+'''

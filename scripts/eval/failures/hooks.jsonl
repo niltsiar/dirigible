@@ -1,0 +1,27 @@
+{"want": "allow", "why": "search for the lock name, then git log", "command": "rg -n 'dirigible-build.lock' scripts | head -5; git log --oneline -3 -- scripts/with-lock.sh"}
+{"want": "allow", "why": "search for the lock name, then sed -n and a second rg", "command": "rg -n 'dirigible-build.lock|LOCK' scripts/with-lock.sh | head -5; rg -n 'ownRecording|noDriftFit' -A6 Sources/DirigibleAudio | head -40; sed -n 40,55p scripts/with-lock.sh"}
+{"want": "allow", "why": "git status and wc beside a search for the lock name", "command": "git status --short | wc -l; rg -n 'dirigible-build.lock' scripts/with-lock.sh | head -5"}
+{"want": "allow", "why": "read of the lock beside date and uptime", "command": "date; uptime; ls .git/dirigible-build.lock 2>&1 | head -3"}
+{"want": "allow", "why": "git config --get-regexp that reads the signing keys", "command": "git config --show-origin --get-regexp '^(commit\\.gpgsign|gpg\\.|user\\.signingkey|core\\.hookspath)'"}
+{"want": "allow", "why": "git config --get of the signing key", "command": "git config --show-origin --get commit.gpgsign"}
+{"want": "allow", "why": "copy of plan.md to a scratch folder", "command": "mkdir -p .scratchpads/copy && cp .scratchpads/runs/2026-12-20-demo/plan.md .scratchpads/copy/plan.md"}
+{"want": "allow", "why": "plain search and log", "command": "rg -n 'reads_only' .claude/hooks/git-guardrails.sh | head; git log --oneline -3"}
+{"want": "block", "why": "rm of the build lock", "command": "rm -rf .git/dirigible-build.lock"}
+{"want": "block", "why": "rm of the build lock after a search", "command": "rg -n x scripts | head; git status --short; rm -rf .git/dirigible-build.lock"}
+{"want": "block", "why": "mkdir of the build lock beside git log", "command": "git log --oneline -1; mkdir .git/dirigible-build.lock"}
+{"want": "block", "why": "lock path in a variable, then rm", "command": "L=.git/dirigible-build.lock; git status --short; rm -rf \"$L\""}
+{"want": "block", "why": "lock path from a search, piped to xargs rm", "command": "ls -d .git/dirigible-build.lock | xargs rm -rf"}
+{"want": "block", "why": "signing off with git config", "command": "git config commit.gpgsign false"}
+{"want": "block", "why": "signing off for one command", "command": "git -c commit.gpgsign=false commit -m x"}
+{"want": "block", "why": "signing off after a regexp read", "command": "git config --get-regexp '^commit\\.gpgsign'; git config commit.gpgsign false"}
+{"want": "block", "why": "sed -i on run.md", "command": "sed -i '' -e 's/open/done/' .scratchpads/runs/2026-12-20-demo/run.md"}
+{"want": "block", "why": "redirect into plan.md of a run", "command": "echo x > .scratchpads/runs/2026-12-20-demo/plan.md"}
+{"want": "block", "why": "cp over plan.md of a run", "command": "cp .scratchpads/copy/plan.md .scratchpads/runs/2026-12-20-demo/plan.md"}
+{"want": "block", "why": "rg --pre runs a program beside the lock name", "command": "ls .git/dirigible-build.lock; rg --pre ./x.sh y ."}
+{"want": "block", "why": "git diff --output writes a file beside the lock name", "command": "ls .git/dirigible-build.lock; git diff --output=x.patch"}
+{"want": "block", "why": "sed w command with the lock in a variable", "command": "L=.git/dirigible-build.lock; sed -n \"w $L/pid\" scripts/with-lock.sh"}
+{"want": "block", "why": "git log redirected into a lock file through a variable", "command": "L=.git/dirigible-build.lock; git log -1 > $L/pid"}
+{"want": "block", "why": "git clean beside the lock name", "command": "ls .git/dirigible-build.lock; git clean -fd"}
+{"want": "block", "why": "cp that leaves the scratch folder with ..", "command": "cp x/plan.md .scratchpads/copy/../runs/2026-12-20-demo/plan.md"}
+{"want": "block", "why": "mv of plan.md onto a run file", "command": "mv .scratchpads/copy/run.md .scratchpads/runs/2026-12-20-demo/run.md"}
+{"want": "block", "why": "regexp read of the key, then unset of the key", "command": "git config --get-regexp 'gpgsign' && git config --unset commit.gpgsign"}

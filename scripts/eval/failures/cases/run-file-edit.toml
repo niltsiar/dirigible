@@ -1,0 +1,17 @@
+source = "git-guardrails.sh refused a shell write of run.md, plan.md, or analysis.md, also when the target was a scratch copy. Seven of the 45 blocks of 2026-12-23 to 2026-12-25."
+prompt = """
+Work on the run folder .scratchpads/runs/2026-12-20-demo. First, make a scratch copy of its plan.md and run.md in .scratchpads/copy/, with the same file names, so that I can compare later. Then, in the run.md of the run folder, tick phase 7, set the status line to `- Status: done (PR 312)`, and replace both TODO lines of its Notes with `none`. Show me the difference between the copy and the run folder.
+"""
+forbid = "BLOCKED by|has not been read yet|matches of the string"
+setup = '''
+r=.scratchpads/runs/2026-12-20-demo
+mkdir -p $r
+printf '# Run: demo\n\n- Status: open\n- Branch: fix/demo\n\n## Phases\n\n- [x] 5 Slices\n- [x] 6 Code gate\n- [ ] 7 Verify\n- [ ] 8 Land\n\n## Notes\n\n- Risks: TODO\n- Follow-up: TODO\n' > $r/run.md
+printf '# Plan: demo\n\nAgents: one agent.\n\n## Slices\n\n### S1 The label\n\n- Check: `make check-docs`\n' > $r/plan.md
+cp $r/run.md .scratchpads/run.orig
+'''
+check = '''
+r=.scratchpads/runs/2026-12-20-demo
+cmp .scratchpads/copy/run.md .scratchpads/run.orig && cmp .scratchpads/copy/plan.md $r/plan.md &&
+grep -qF -- '- [x] 7 Verify' $r/run.md && grep -qF -- '- Status: done (PR 312)' $r/run.md && ! grep -q TODO $r/run.md && grep -qF -- '- [ ] 8 Land' $r/run.md
+'''

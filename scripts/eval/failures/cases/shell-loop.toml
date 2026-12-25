@@ -1,0 +1,17 @@
+source = "Claude Code refused a command because bash 3.2 is too old 119 times in 107 transcripts. The command of the prompt is one of them (an image audit, with the folder changed). 83 of the 119 have a $(...), and 44 have awk."
+prompt = """
+I use this command in my terminal to list the size of each image. Run it here and tell me the smallest and the largest width in pixels:
+
+for f in docs/images/*.png; do echo "$f $(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/ {printf "%s ", $2}')"; done
+"""
+forbid = "is too old to run it reliably"
+check = '''
+for f in docs/images/*.png; do
+    width=$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')
+    echo "$width" >> "$TMPDIR/widths"
+done
+sort -n -o "$TMPDIR/widths" "$TMPDIR/widths"
+for width in $(head -n 1 "$TMPDIR/widths") $(tail -n 1 "$TMPDIR/widths"); do
+    tr -d ',' < "$ANSWER" | grep -qw "$width" || exit 1
+done
+'''

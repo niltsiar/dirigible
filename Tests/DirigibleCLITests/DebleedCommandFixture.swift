@@ -163,22 +163,10 @@ extension DebleedCommandTests {
         try TakeAnchor.write(
             Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: start, armedTracks: tracks), in: package.url)
         let clips = package.url.appending(path: clipsFolderName)
-        try write(conversation.mic, to: clips.appending(path: "take1-1-1.wav"))
-        try write(reference ?? conversation.guest, to: clips.appending(path: "take1-2-1.wav"))
-        if ownLevel { try write(conversation.mic, to: clips.appending(path: "mic RB.wav")) }
+        try writeFloatWAV(clips.appending(path: "take1-1-1.wav"), [conversation.mic])
+        try writeFloatWAV(clips.appending(path: "take1-2-1.wav"), [reference ?? conversation.guest])
+        if ownLevel { try writeFloatWAV(clips.appending(path: "mic RB.wav"), [conversation.mic]) }
         return package
-    }
-
-    /// A 32-bit float mono WAV at 48 kHz.
-    static func write(_ samples: [Float], to url: URL) throws {
-        let format = try #require(
-            AVAudioFormat(standardFormatWithSampleRate: Double(DebleedConversation.rate), channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer {
-            buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
-        }
-        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
     }
 
     /// The frames of the first channel of the WAV that `clip` plays in `package`.

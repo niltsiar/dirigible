@@ -20,32 +20,23 @@ func sine(seconds: Double, rate: Double, channels: Int = 1, frequency: Double = 
     return samples
 }
 
-/// A unique temporary folder, removed at deinit off the calling thread.
-/// The deinit of a folder in a `@MainActor` suite runs on the main thread. A synchronous
-/// remove there held the main actor for a third of a full run (process sample, 2026-09-25).
-final class TemporaryFolder {
-    let url: URL
+/// Counts the calls of a test step and throws on the calls that `fails` names (1-based).
+final class StepCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    private let fails: @Sendable (Int) -> Bool
 
-    init() throws {
-        url = TestTemp.root.appending(path: "DirigibleAudioTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
+    init(fails: @escaping @Sendable (Int) -> Bool = { _ in false }) { self.fails = fails }
 
-    deinit { FolderRemovals.remove(url) }
-}
+    var calls: Int { lock.withLock { count } }
 
-/// SplitMix64: a small seeded generator, so a random test gives the same values on each run.
-struct SeededGenerator: RandomNumberGenerator {
-    var state: UInt64
-
-    init(seed: UInt64) { state = seed }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
+    /// Adds one call. True when this call must fail.
+    func next() -> Bool {
+        fails(
+            lock.withLock { () -> Int in
+                count += 1
+                return count
+            })
     }
 }
 
@@ -214,11 +205,6 @@ func meterTone(channels: Int) -> [InputRecord] {
     }
 }
 
-/// The silence and first-record limit of a test writer that no test reaches: one day. A loaded
-/// full suite holds a test for more than 60 s, and a watchdog that fires in a test gives a second
-/// attach that the test did not ask for. A watchdog test sets its own limit.
-let noWatchdog = Duration.seconds(86_400)
-
 /// Runs `body` off the main actor, so a slow child process or disk write does not hold the
 /// main-actor tests that measure time.
 @concurrent nonisolated func offMainActor(_ body: @Sendable () throws -> Void) async throws { try body() }
@@ -254,18 +240,3 @@ func passTakeTime(_ studio: Studio, seconds: Double) async throws {
 
 @MainActor
 func clips(_ studio: Studio, _ track: TrackID) -> [Clip] { studio.session.track(track).map { Array($0.clips) } ?? [] }
-
-/// Removes folders one at a time on a serial utility queue, so parallel deinits do not add
-/// threads that compete for the disk. The process waits for the removals at exit, so no folder
-/// stays in the temporary directory.
-enum FolderRemovals {
-    private static let queue = DispatchQueue(label: "FolderRemovals", qos: .utility)
-    private static let group: DispatchGroup = {
-        atexit { FolderRemovals.group.wait() }
-        return DispatchGroup()
-    }()
-
-    static func remove(_ url: URL) {
-        queue.async(group: group) { try? FileManager.default.removeItem(at: url) }
-    }
-}

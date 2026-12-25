@@ -182,15 +182,8 @@ struct ExportCommandTests {
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 9600), on: "t1")
         let package = try TemporaryPackage(session)
-        // The file closes at the end of the block, before the export reads it.
-        do {
-            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 96_000, channels: 1))
-            let file = try AVAudioFile(
-                forWriting: package.url.appending(path: "Clips/f1.wav"), settings: format.settings)
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 9600))
-            buffer.frameLength = 9600
-            try file.write(from: buffer)
-        }
+        try writeFloatWAV(
+            package.url.appending(path: "Clips/f1.wav"), [[Float](repeating: 0, count: 9600)], rate: 96_000)
         let target = package.folder.appending(path: "mix.m4a")
 
         let refused = try await package.run("export", "PKG", "--out", target.path)

@@ -154,15 +154,7 @@ struct StemsCommandTests {
 
     /// C15: a stem over 0 dBFS gets one warning line, and the mix line follows.
     @Test func aStemOverFullScaleGivesAWarningLine() async throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4))
-        buffer.frameLength = 4
-        for (index, value) in [Float(0), 1.5, -0.5, 0].enumerated() { buffer.floatChannelData![0][index] = value }
-        do {
-            let file = try AVAudioFile(
-                forWriting: package.url.appending(path: "Clips/loud.wav"), settings: format.settings)
-            try file.write(from: buffer)
-        }
+        try writeFloatWAV(package.url.appending(path: "Clips/loud.wav"), [[0, 1.5, -0.5, 0]])
         try package.edit { session in
             try session.addFile(AudioFile(id: "loud", path: "loud.wav", layout: .mono, length: 4))
             try session.addTrack("l", name: "Loud", layout: .mono)

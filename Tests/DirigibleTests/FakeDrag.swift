@@ -60,29 +60,6 @@ import Foundation
     func resetSpringLoading() {}
 }
 
-/// A 16-bit WAV of 1 s of silence at `rate` Hz with `channels` channels.
-func writeSilentWAV(_ url: URL, channels: Int, rate: Int = 48_000) throws {
-    var data = Data()
-    func append<T: FixedWidthInteger>(_ value: T) {
-        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
-    }
-    let bytes = rate * channels * 2
-    data.append(contentsOf: Array("RIFF".utf8))
-    append(UInt32(36 + bytes))
-    data.append(contentsOf: Array("WAVEfmt ".utf8))
-    append(UInt32(16))
-    append(UInt16(1))
-    append(UInt16(channels))
-    append(UInt32(rate))
-    append(UInt32(rate * channels * 2))
-    append(UInt16(channels * 2))
-    append(UInt16(16))
-    data.append(contentsOf: Array("data".utf8))
-    append(UInt32(bytes))
-    data.append(Data(count: bytes))
-    try data.write(to: url)
-}
-
 extension LaneDrop {
     /// No layer of the drop cue shows.
     var cueHidden: Bool { [tint, line, row, text].allSatisfy(\.isHidden) }

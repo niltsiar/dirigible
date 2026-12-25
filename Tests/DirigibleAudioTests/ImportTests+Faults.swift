@@ -309,27 +309,3 @@ struct ImportFaultTests {
         #expect(error == .writeFailed(file: "Clips/take1-1-1.wav", status: EFTYPE))
     }
 }
-
-/// A 16-bit PCM WAV of silence with `channels` channels at 48 kHz, written byte by byte, so a
-/// channel count with no standard layout is possible.
-func writePCM16WAV(_ url: URL, channels: Int, frames: Int) throws {
-    var data = Data()
-    func append<T: FixedWidthInteger>(_ value: T) {
-        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
-    }
-    let bytes = frames * channels * 2
-    data.append(contentsOf: Array("RIFF".utf8))
-    append(UInt32(36 + bytes))
-    data.append(contentsOf: Array("WAVEfmt ".utf8))
-    append(UInt32(16))
-    append(UInt16(1))
-    append(UInt16(channels))
-    append(UInt32(48_000))
-    append(UInt32(48_000 * channels * 2))
-    append(UInt16(channels * 2))
-    append(UInt16(16))
-    data.append(contentsOf: Array("data".utf8))
-    append(UInt32(bytes))
-    data.append(Data(count: bytes))
-    try data.write(to: url)
-}

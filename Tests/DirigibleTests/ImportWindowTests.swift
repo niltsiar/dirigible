@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
@@ -17,12 +16,7 @@ import Testing
 
     init() throws {
         folder = try TemporaryFolder()
-        source = folder.url.appending(path: "Voice.wav")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 192_000))
-        buffer.frameLength = 192_000
-        for n in 0..<192_000 { buffer.floatChannelData![0][n] = Float(0.25 * sin(Double(n) / 7.6)) }
-        try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
+        source = try voiceFile(in: folder.url) { Float(0.25 * sin(Double($0) / 7.6)) }
         let source = source
         app.chooseImport = { _, done in done(source) }
     }

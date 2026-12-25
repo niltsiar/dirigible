@@ -66,7 +66,7 @@ struct StemsLiveTests {
     /// gives no file for the track.
     @Test func aMuteDuringTheMediaCheckGivesNoFileForTheTrack() async throws {
         let studio = try await package.open()
-        let gate = Gate()
+        let gate = EventGate()
         defer { gate.open() }
         studio.environment.beforeMediaCheck = { await gate.wait() }
         let (server, folder) = try liveServer(studio)
@@ -202,7 +202,7 @@ struct StemsLiveTests {
     }
 
     /// Holds the write turn, so the autosave waits, then sets a track gain of -60 dB on `t1`.
-    static func unsavedEdit(_ studio: Studio) async throws -> (gate: Gate, task: Task<Void, Never>) {
+    static func unsavedEdit(_ studio: Studio) async throws -> (gate: EventGate, task: Task<Void, Never>) {
         let held = await holdWriteTurn(studio)
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setGain(Gain(dB: -60)!, track: "t1")

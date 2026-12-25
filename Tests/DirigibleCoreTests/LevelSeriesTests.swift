@@ -40,18 +40,11 @@ struct LevelSeriesTests {
     /// Seeded random series: with a minimum of one frame, the silences and the runs over the
     /// threshold tile the whole range and alternate.
     @Test func silencesAreTheComplementOfTheRuns() throws {
-        var state: UInt64 = 0x5EED_2026_1023
-        func next() -> UInt64 {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return z ^ (z >> 31)
-        }
+        var random = SplitMix(seed: 0x5EED_2026_1023)
         for _ in 0..<200 {
-            let count = Int(next() % 60) + 1
-            let dB = (0..<count).map { _ in next() % 3 == 0 ? -40 : -80 + Double(next() % 80) }
-            let levels = try Self.series(dB, start: Int(next() % 5))
+            let count = Int(random.next() % 60) + 1
+            let dB = (0..<count).map { _ in random.next() % 3 == 0 ? -40 : -80 + Double(random.next() % 80) }
+            let levels = try Self.series(dB, start: Int(random.next() % 5))
             let silences = levels.silences(threshold: Self.threshold, minLength: 1, in: levels.range)
             let runs = levels.runs(over: Self.threshold)
             let all = (silences + runs).sorted { $0.lowerBound < $1.lowerBound }

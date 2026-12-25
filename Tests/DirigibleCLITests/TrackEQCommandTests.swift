@@ -11,30 +11,6 @@ struct TrackEQCommandTests {
         return try TemporaryPackage(session)
     }
 
-    /// An EQ in steps: each band as (Hz, tenths of a dB, hundredths of a Q), with no Q for a shelf.
-    /// The defaults are the values of the flat EQ.
-    static func eq(
-        highPass: Int? = nil, low: (Int, Int, Int?) = (100, 0, nil), mid: (Int, Int, Int) = (1_000, 0, 100),
-        high: (Int, Int, Int?) = (8_000, 0, nil), bypassed: Bool = false
-    ) throws -> TrackEQ {
-        func band(_ value: (Int, Int, Int?)) throws -> TrackEQ.Band {
-            let gain = try #require(TrackEQ.Gain(tenths: value.1))
-            guard let hundredths = value.2 else { return TrackEQ.Band(hertz: value.0, gain: gain, shape: .shelf) }
-            let q = try #require(TrackEQ.Q(hundredths: hundredths))
-            return TrackEQ.Band(hertz: value.0, gain: gain, shape: .peak(q))
-        }
-        let gain = try #require(TrackEQ.Gain(tenths: mid.1))
-        let q = try #require(TrackEQ.Q(hundredths: mid.2))
-        var pass: TrackEQ.HighPass?
-        if let highPass {
-            let value = try #require(TrackEQ.HighPass(hertz: highPass))
-            pass = value
-        }
-        return try TrackEQ(
-            highPass: pass, low: band(low), mid: TrackEQ.Peak(hertz: mid.0, gain: gain, q: q), high: band(high),
-            isBypassed: bypassed)
-    }
-
     /// Each option sets its own value, and an option that is not given keeps its value. `t2` stays flat.
     @Test func eachOptionSetsItsValueAndKeepsTheOthers() async throws {
         let package = try Self.package()
@@ -42,12 +18,12 @@ struct TrackEQCommandTests {
         let mid = (2_500, 40, 140)
         let high = (9_000, -20, Int?.none)
         let steps: [(options: [String], expected: TrackEQ)] = [
-            (["--high-pass", "120"], try Self.eq(highPass: 120)),
-            (["--low", "peak:200:-3.5:0.70"], try Self.eq(highPass: 120, low: low)),
-            (["--mid", "2500:4:1.4"], try Self.eq(highPass: 120, low: low, mid: mid)),
-            (["--high", "shelf:9000:-2.0"], try Self.eq(highPass: 120, low: low, mid: mid, high: high)),
-            (["--bypass"], try Self.eq(highPass: 120, low: low, mid: mid, high: high, bypassed: true)),
-            (["--high-pass", "off", "--no-bypass"], try Self.eq(low: low, mid: mid, high: high)),
+            (["--high-pass", "120"], try trackEQ(highPass: 120)),
+            (["--low", "peak:200:-3.5:0.70"], try trackEQ(highPass: 120, low: low)),
+            (["--mid", "2500:4:1.4"], try trackEQ(highPass: 120, low: low, mid: mid)),
+            (["--high", "shelf:9000:-2.0"], try trackEQ(highPass: 120, low: low, mid: mid, high: high)),
+            (["--bypass"], try trackEQ(highPass: 120, low: low, mid: mid, high: high, bypassed: true)),
+            (["--high-pass", "off", "--no-bypass"], try trackEQ(low: low, mid: mid, high: high)),
         ]
         var last = CLIResult(status: -1, stdout: "", stderr: "")
         for (options, expected) in steps {
@@ -70,22 +46,22 @@ struct TrackEQCommandTests {
     /// high-pass and bypass go, and `--mid` replaces the mid band of the preset.
     @Test func aPresetAppliesBeforeTheOtherOptions() async throws {
         let package = try Self.package()
-        let old = try Self.eq(highPass: 200, mid: (1_000, 60, 100), bypassed: true)
+        let old = try trackEQ(highPass: 200, mid: (1_000, 60, 100), bypassed: true)
         try package.edit { session in try session.setEQ(["t1": old]) }
 
         let run = try await package.run("track", "eq", "PKG", "t1", "--mid", "2000:-3:2", "--preset", "voice")
         let eq = try package.read().track("t1")?.eq
 
         try #require(run.status == 0, "\(run)")
-        let voice = try Self.eq(highPass: 80, low: (200, -20, nil), mid: (2_000, -30, 200), high: (10_000, 20, nil))
+        let voice = try trackEQ(highPass: 80, low: (200, -20, nil), mid: (2_000, -30, 200), high: (10_000, 20, nil))
         #expect(eq == voice, "C12: the preset applies first, then --mid")
     }
 
     /// `--preset flat` removes the EQ: the track writes no `<eq>` element. The other track keeps its EQ.
     @Test func presetFlatRemovesTheEQ() async throws {
         let package = try Self.package()
-        let phone = try Self.eq(highPass: 300, mid: (1_500, 40, 70), high: (3_400, -120, nil))
-        try package.edit { session in try session.setEQ(["t1": try Self.eq(highPass: 80), "t2": phone]) }
+        let phone = try trackEQ(highPass: 300, mid: (1_500, 40, 70), high: (3_400, -120, nil))
+        try package.edit { session in try session.setEQ(["t1": try trackEQ(highPass: 80), "t2": phone]) }
 
         let run = try await package.run("track", "eq", "PKG", "t1", "--preset", "flat")
         let session = try package.read()

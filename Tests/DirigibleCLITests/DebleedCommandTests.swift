@@ -197,7 +197,7 @@ struct DebleedCommandTests {
         switch fault {
         case "missing": try FileManager.default.removeItem(at: call)
         case "unreadable": try Data(repeating: 7, count: 4_096).write(to: call)
-        default: try Self.write(Array(DebleedConversation.standard.guest.prefix(DebleedConversation.rate)), to: call)
+        default: try writeFloatWAV(call, [Array(DebleedConversation.standard.guest.prefix(DebleedConversation.rate))])
         }
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
 

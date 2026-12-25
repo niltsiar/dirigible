@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import Testing
 
@@ -165,11 +164,6 @@ extension LivePackage {
         try session.write(to: url)
         let clips = url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: clips.appending(path: "tone.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000))
-        buffer.frameLength = 144_000
-        for frame in 0..<144_000 { buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8)) }
-        try file.write(from: buffer)
+        try writeFloatWAV(clips.appending(path: "tone.wav"), [quietTone(144_000)])
     }
 }

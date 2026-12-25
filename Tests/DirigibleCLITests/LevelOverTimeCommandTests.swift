@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -9,20 +8,14 @@ struct LevelOverTimeCommandTests {
 
     /// Writes `Clips/f1.wav` as mono 1 kHz tone, one level in dBFS for each second; nil is silence.
     static func writeF1(_ package: TemporaryPackage, dBFS: [Double?]) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
-        let buffer = try #require(
-            AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(dBFS.count * rate)))
-        buffer.frameLength = AVAudioFrameCount(dBFS.count * rate)
+        var samples: [Float] = []
         for (second, level) in dBFS.enumerated() {
             let amplitude = level.map { pow(10, $0 / 20) } ?? 0
             for frame in second * rate..<(second + 1) * rate {
-                buffer.floatChannelData![0][frame] = Float(
-                    amplitude * sin(2 * .pi * 1_000 * Double(frame) / Double(rate)))
+                samples.append(Float(amplitude * sin(2 * .pi * 1_000 * Double(frame) / Double(rate))))
             }
         }
-        // The file closes, and its header gets the length, at the end of this scope.
-        let file = try AVAudioFile(forWriting: package.url.appending(path: "Clips/f1.wav"), settings: format.settings)
-        try file.write(from: buffer)
+        try writeFloatWAV(package.url.appending(path: "Clips/f1.wav"), [samples])
     }
 
     /// `c1` and `c2` of 3 s each, one after the other, on the 6 s file `f1`: 3 s at -20 dBFS, then 3 s at

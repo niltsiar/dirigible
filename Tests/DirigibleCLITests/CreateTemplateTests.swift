@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -40,12 +39,7 @@ struct TemplateShow {
 
     /// One second of a 440 Hz tone at 44.1 kHz, mono.
     static func writeWAV(_ url: URL) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
-        buffer.frameLength = 44_100
-        for i in 0..<44_100 { buffer.floatChannelData![0][i] = 0.25 * Float(sin(Double(i) * 0.0626)) }
-        try file.write(from: buffer)
+        try writeFloatWAV(url, [(0..<44_100).map { 0.25 * Float(sin(Double($0) * 0.0626)) }], rate: 44_100)
     }
 
     /// The names in the folder of the template: no staging folder or lock file stays.

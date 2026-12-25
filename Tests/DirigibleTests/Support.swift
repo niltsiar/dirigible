@@ -32,25 +32,7 @@ import os
     await until("the main run loop ends a pass") { passed.withLock { $0 } }
 }
 
-/// The silence and first-record limit of a test writer that no test reaches: one day. A loaded
-/// full suite holds a test for more than 60 s, and a watchdog that fires in a test gives a second
-/// attach that the test did not ask for. A watchdog test sets its own limit. A copy of the
-/// constant of `DirigibleAudioTests`.
-let noWatchdog = Duration.seconds(86_400)
-
-/// A unique temporary folder under `parent`, removed at deinit off the calling thread.
-/// The deinit of a folder in a `@MainActor` suite runs on the main thread. A synchronous
-/// remove there held the main actor for a third of a full run (process sample, 2026-09-25).
-final class TemporaryFolder {
-    let url: URL
-
-    init(in parent: URL = TestTemp.root) throws {
-        url = parent.appending(path: "DirigibleTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    }
-
-    deinit { FolderRemovals.remove(url) }
-
+extension TemporaryFolder {
     /// A new session package in the folder.
     func package(_ name: String) throws -> URL {
         let url = url.appending(path: "\(name).dirigible")
@@ -341,19 +323,4 @@ extension ClipInspection {
         }
     }
     return count
-}
-
-/// Removes folders one at a time on a serial utility queue, so parallel deinits do not add
-/// threads that compete for the disk. The process waits for the removals at exit, so no folder
-/// stays in the temporary directory.
-enum FolderRemovals {
-    private static let queue = DispatchQueue(label: "FolderRemovals", qos: .utility)
-    private static let group: DispatchGroup = {
-        atexit { FolderRemovals.group.wait() }
-        return DispatchGroup()
-    }()
-
-    static func remove(_ url: URL) {
-        queue.async(group: group) { try? FileManager.default.removeItem(at: url) }
-    }
 }

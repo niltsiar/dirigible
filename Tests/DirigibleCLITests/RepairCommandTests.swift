@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -41,15 +40,10 @@ struct RepairCommandTests {
     /// clipped at 0.99, so the de-clip finds runs in `c1`.
     static func clippedPackage() throws -> TemporaryPackage {
         let package = try DenoiseCommandTests.package()
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: package.url.appending(path: "Clips/f1.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 192_000))
-        buffer.frameLength = 192_000
-        for frame in 0..<192_000 {
-            buffer.floatChannelData![0][frame] = Float(
-                max(-0.99, min(0.99, 1.4 * sin(2 * .pi * 440 * Double(frame) / 48_000))))
+        let samples = (0..<192_000).map {
+            Float(max(-0.99, min(0.99, 1.4 * sin(2 * .pi * 440 * Double($0) / 48_000))))
         }
-        try file.write(from: buffer)
+        try writeFloatWAV(package.url.appending(path: "Clips/f1.wav"), [samples])
         return package
     }
 

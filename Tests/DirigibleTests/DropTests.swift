@@ -18,7 +18,7 @@ import Testing
     /// A WAV of 1 s of silence at 48 kHz in the test folder.
     func wav(_ name: String, channels: Int = 1) throws -> URL {
         let url = folder.url.appending(path: name)
-        try writeSilentWAV(url, channels: channels)
+        try writePCM16WAV(url, channels: channels, frames: 48_000)
         return url
     }
 
@@ -348,7 +348,7 @@ extension EditTakeTests {
     @Test func aDragWithAPendingTakeGetsNoOperation() async throws {
         let (model, studio, _, view) = try await openLanes(app, try await package())
         let voice = folder.url.appending(path: "Voice.wav")
-        try writeSilentWAV(voice, channels: 1)
+        try writePCM16WAV(voice, channels: 1, frames: 48_000)
         let idle = fileDrag([voice], at: NSPoint(x: 100, y: 30), in: view)
         #expect(view.draggingEntered(idle) == .copy, "an idle window gets copy")
         view.draggingExited(idle)

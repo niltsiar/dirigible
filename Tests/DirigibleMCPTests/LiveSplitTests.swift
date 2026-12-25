@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -23,15 +22,8 @@ struct LiveSplitTests {
         try session.place(Clip(id: "s1", file: "st", start: 0, offset: 0, length: 144_000), on: "t3")
         try session.write(to: package.url)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
-        let file = try AVAudioFile(forWriting: clips.appending(path: "st.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000))
-        buffer.frameLength = 144_000
-        for frame in 0..<144_000 {
-            buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8))
-            buffer.floatChannelData![1][frame] = Float(0.1 * sin(Double(frame) / 5))
-        }
-        try file.write(from: buffer)
+        try writeFloatWAV(
+            clips.appending(path: "st.wav"), [quietTone(144_000), quietTone(144_000, framesPerRadian: 5)])
     }
 
     func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() }

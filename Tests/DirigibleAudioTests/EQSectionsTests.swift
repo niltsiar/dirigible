@@ -88,22 +88,7 @@ struct Spec: Sendable, CustomStringConvertible {
     }
 
     func eq() throws -> TrackEQ {
-        func band(_ value: (Int, Int, Int?)) throws -> TrackEQ.Band {
-            let gain = try #require(TrackEQ.Gain(tenths: value.1))
-            guard let hundredths = value.2 else { return TrackEQ.Band(hertz: value.0, gain: gain, shape: .shelf) }
-            let q = try #require(TrackEQ.Q(hundredths: hundredths))
-            return TrackEQ.Band(hertz: value.0, gain: gain, shape: .peak(q))
-        }
-        let gain = try #require(TrackEQ.Gain(tenths: mid.1))
-        let q = try #require(TrackEQ.Q(hundredths: mid.2))
-        var pass: TrackEQ.HighPass?
-        if let highPass {
-            let value = try #require(TrackEQ.HighPass(hertz: highPass))
-            pass = value
-        }
-        return try TrackEQ(
-            highPass: pass, low: band(low), mid: TrackEQ.Peak(hertz: mid.0, gain: gain, q: q), high: band(high),
-            isBypassed: bypassed)
+        try trackEQ(highPass: highPass, low: low, mid: mid, high: high, bypassed: bypassed)
     }
 
     /// The cookbook sections of each band, a band at 0 dB included (it is the identity), and none

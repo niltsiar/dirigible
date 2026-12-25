@@ -26,7 +26,7 @@ extension MouseEventBenchmark {
         let (session, peaks) = try Self.fixture()
         let files = try ["A.wav", "B.wav"].map { name in
             let url = folder.url.appending(path: name)
-            try writeSilentWAV(url, channels: 1)
+            try writePCM16WAV(url, channels: 1, frames: 48_000)
             return url
         }
         for (n, (zoom, framesPerPoint)) in Self.zooms.enumerated() {

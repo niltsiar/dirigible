@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleTimeline
 import Foundation
@@ -24,16 +23,8 @@ import Testing
         try session.addTrack("t3", name: "Voice", layout: .stereo)
         try session.place(Clip(id: "s1", file: "st", start: 0, offset: 0, length: 96_000), on: "t3")
         try session.write(to: url)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
-        let file = try AVAudioFile(
-            forWriting: url.appending(path: "\(clipsFolderName)/st.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 96_000))
-        buffer.frameLength = 96_000
-        for frame in 0..<96_000 {
-            buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8))
-            buffer.floatChannelData![1][frame] = Float(0.1 * sin(Double(frame) / 5))
-        }
-        try file.write(from: buffer)
+        let sides = [8.0, 5.0].map { side in (0..<96_000).map { Float(0.1 * sin(Double($0) / side)) } }
+        try writeFloatWAV(url.appending(path: "\(clipsFolderName)/st.wav"), sides)
         return url
     }
 

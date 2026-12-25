@@ -25,12 +25,7 @@ struct RenderCommandTests {
 
     /// A 32-bit float WAV, so the read gives the samples back exactly.
     static func writeWAV(_ url: URL, frames: Int) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
-        for i in 0..<frames { buffer.floatChannelData![0][i] = sample(i) }
-        try file.write(from: buffer)
+        try writeFloatWAV(url, [(0..<frames).map(sample)])
     }
 
     func addMissingTrack() throws {

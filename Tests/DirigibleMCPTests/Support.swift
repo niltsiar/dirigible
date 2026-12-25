@@ -81,6 +81,11 @@ final class LivePackage {
 
 let takeStart: UInt64 = 1_000_000_000_000
 
+/// `frames` frames of a sine at an amplitude of 0.1.
+func quietTone(_ frames: Int, framesPerRadian: Double = 8) -> [Float] {
+    (0..<frames).map { Float(0.1 * sin(Double($0) / framesPerRadian)) }
+}
+
 /// The agent of the test calls.
 let testClient = ClientInfo(title: "Test Agent", name: "test-agent")
 
@@ -114,8 +119,8 @@ func openListener(
 
 /// Holds the write turn of `studio`, so the autosave and `settle()` wait until `gate.open()`.
 @MainActor
-func holdWriteTurn(_ studio: Studio) async -> (gate: Gate, task: Task<Void, Never>) {
-    let gate = Gate()
+func holdWriteTurn(_ studio: Studio) async -> (gate: EventGate, task: Task<Void, Never>) {
+    let gate = EventGate()
     let task = Task { await studio.serialized { await gate.wait() } }
     await until("the write turn is not held") { gate.waiting }
     return (gate, task)
@@ -134,35 +139,6 @@ func liveServer(
     server.start()
     #expect(server.state == .listening)
     return (server, folder)
-}
-
-/// A gate that holds an async task until `open()`. `waiting` is true once a task waits.
-final class Gate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    var waiting: Bool { lock.withLock { !waiters.isEmpty } }
-
-    func wait() async {
-        await withCheckedContinuation { continuation in
-            let resume = lock.withLock {
-                if isOpen { return true }
-                waiters.append(continuation)
-                return false
-            }
-            if resume { continuation.resume() }
-        }
-    }
-
-    func open() {
-        let resumed = lock.withLock {
-            isOpen = true
-            defer { waiters = [] }
-            return waiters
-        }
-        for waiter in resumed { waiter.resume() }
-    }
 }
 
 /// A modern `tools/call` line with the client of the test calls in its `_meta`.

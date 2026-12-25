@@ -5,19 +5,6 @@ import Testing
 /// The seeds of each fuzz test of this target.
 let fuzzSeeds: [UInt64] = [20_261_117]
 
-/// SplitMix64, so each seed gives the same cases on each run.
-struct SplitMix: RandomNumberGenerator {
-    var state: UInt64
-    init(seed: UInt64) { state = seed }
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-}
-
 /// What a package folder holds: each entry by its relative path, with the kind of the entry
 /// (`lstat`), the bytes of a regular file, and the text of a link. It never opens a FIFO and never
 /// follows a link, so a hostile item cannot stop it.

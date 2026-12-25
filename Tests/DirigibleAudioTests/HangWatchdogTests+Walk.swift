@@ -1,5 +1,6 @@
 import CMainStack
 import Foundation
+import Testing
 import os
 
 /// One walk and its suspend window in `mach_absolute_time` ticks.

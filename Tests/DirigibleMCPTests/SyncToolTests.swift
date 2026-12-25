@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -27,12 +26,7 @@ struct SyncToolTests {
     static func write(_ samples: [Float], _ file: String, in package: LivePackage) throws {
         let clips = package.url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
-        try AVAudioFile(forWriting: clips.appending(path: "\(file).wav"), settings: format.settings)
-            .write(from: buffer)
+        try writeFloatWAV(clips.appending(path: "\(file).wav"), [samples])
     }
 
     /// Clip `C` of `clip` s at `start` s, and a reference of `reference` s that holds the seconds `copy` of

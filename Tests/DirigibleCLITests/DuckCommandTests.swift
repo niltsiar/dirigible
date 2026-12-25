@@ -28,20 +28,14 @@ struct DuckCommandTests {
     /// Writes a mono 48 kHz WAV: for each part, its seconds and the RMS level of a 1 kHz tone in
     /// dBFS, or silence for nil.
     static func write(_ url: URL, _ parts: [(seconds: Double, dBFS: Double?)]) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let frames = Int(parts.reduce(0) { $0 + $1.seconds } * 48_000)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
-        var frame = 0
+        var samples: [Float] = []
         for part in parts {
             let amplitude = part.dBFS.map { 2.0.squareRoot() * pow(10, $0 / 20) } ?? 0
             for _ in 0..<Int(part.seconds * 48_000) {
-                buffer.floatChannelData![0][frame] = Float(amplitude * sin(2 * .pi * 1000 * Double(frame) / 48_000))
-                frame += 1
+                samples.append(Float(amplitude * sin(2 * .pi * 1000 * Double(samples.count) / 48_000)))
             }
         }
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        try file.write(from: buffer)
+        try writeFloatWAV(url, [samples])
     }
 
     /// The RMS level in dB of the export `wav` in the seconds of `window`.

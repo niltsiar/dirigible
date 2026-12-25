@@ -57,23 +57,29 @@ let package = Package(
                 "DirigibleCore", "DirigibleAudio", "DirigibleMCP",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
-        .testTarget(name: "DirigibleCoreTests", dependencies: ["DirigibleCore"]),
+        // The waits, gates, temporary folders, and WAV writers that the test targets share.
+        .target(name: "TestSupport", dependencies: ["DirigibleCore"], path: "Tests/TestSupport"),
+        .testTarget(name: "DirigibleCoreTests", dependencies: ["DirigibleCore", "TestSupport"]),
         .testTarget(
             name: "DirigibleAudioTests",
             dependencies: [
-                "DirigibleAudio", "DirigibleCore", "CMainStack", "CWhisper",
+                "DirigibleAudio", "DirigibleCore", "CMainStack", "CWhisper", "TestSupport",
                 .product(name: "Atomics", package: "swift-atomics"),
             ],
             exclude: ["Fixtures"]),
         .testTarget(
             name: "DirigibleCLITests",
-            dependencies: ["DirigibleCLI", "DirigibleMCP", "DirigibleCore", "DirigibleAudio"],
+            dependencies: ["DirigibleCLI", "DirigibleMCP", "DirigibleCore", "DirigibleAudio", "TestSupport"],
             exclude: ["Fixtures"]),
-        .testTarget(name: "DirigibleMCPTests", dependencies: ["DirigibleMCP", "DirigibleAudio", "DirigibleCore"]),
-        .testTarget(name: "DirigibleTimelineTests", dependencies: ["DirigibleTimeline", "DirigibleCore"]),
+        .testTarget(
+            name: "DirigibleMCPTests", dependencies: ["DirigibleMCP", "DirigibleAudio", "DirigibleCore", "TestSupport"]),
+        .testTarget(
+            name: "DirigibleTimelineTests", dependencies: ["DirigibleTimeline", "DirigibleCore", "TestSupport"]),
         .testTarget(
             name: "DirigibleTests",
-            dependencies: ["DirigibleApp", "DirigibleAudio", "DirigibleCore", "DirigibleTimeline", "DirigibleMCP"]),
+            dependencies: [
+                "DirigibleApp", "DirigibleAudio", "DirigibleCore", "DirigibleTimeline", "DirigibleMCP", "TestSupport",
+            ]),
     ],
     cxxLanguageStandard: .cxx17
 )

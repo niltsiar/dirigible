@@ -6,10 +6,13 @@ SHA-256 of the tarball: ff1a9053feb509ff9d7729703355541ae9690073a6b1c40eb692c962
 License: MIT. The text is in LICENSE and in Support/Resources/whisper.cpp-LICENSE.txt.
 
 What this folder holds:
-- The files of a CPU build with Accelerate BLAS: src/whisper.cpp, src/whisper-arch.h,
-  src/aneforge/ (excluded from the target: its header stays for the types of whisper.cpp), the
-  ggml core of ggml/src, ggml/src/ggml-cpu (with amx/, tiled/, and arch/x86 and arch/arm),
+- The files of a CPU build with Accelerate BLAS: src/whisper.cpp, src/whisper-arch.h, the
+  ggml core of ggml/src, ggml/src/ggml-cpu (with amx/amx.h, tiled/, and arch/x86 and arch/arm),
   ggml/src/ggml-blas, and the public headers of include/ and ggml/include in include/.
+- Not in the copy, because no build of Dirigible reaches them: src/aneforge/, ggml/src/gguf.cpp,
+  ggml/src/ggml-opt.cpp and its header ggml-opt.h, hbm.cpp and hbm.h of ggml/src/ggml-cpu, and
+  each file of its amx/ except amx.h. The headers amx/amx.h and gguf.h stay: kept files include
+  them.
 - Files from Dirigible, not from whisper.cpp:
   - ggml/src/ggml-version.h: the version defines that CMake makes.
   - include/module.modulemap: the module CWhisper, with whisper.h and cwhisper_stop.h.
@@ -22,7 +25,7 @@ What this folder holds:
 
 Changed files. Each has a dated notice line at its top.
 
-1. Casts (530 -Wshorten-64-to-32 sites, which the XCBuild build of scripts/bundle.sh gives).
+1. Casts (528 -Wshorten-64-to-32 sites, which the XCBuild build of scripts/bundle.sh gives).
    Each cast wraps the whole converted expression in its target type, under the invariant of
    its group. No group needs a type change.
    Invariant T: CWhisper runs only the graphs of whisper.cpp for the catalog models
@@ -48,10 +51,9 @@ Changed files. Each has a dated notice line at its top.
      backends, a path under PATH_MAX): whisper.cpp 34, ggml-backend-meta.cpp 6, ggml-impl.h 2,
      ggml-backend-reg.cpp 1, ggml.c 1.
    - W7 thread and task counts, 3 sites (at most n_threads): ggml-cpu.c 3.
-   - W8 local value ranges, 18 sites (a local bound at each site, for example a ternary quant
+   - W8 local value ranges, 16 sites (a local bound at each site, for example a ternary quant
      value of 0 to 2, an index inside one block, or an hparam that the model file stores as
-     int32): whisper.cpp 5, ggml-quants.c 4, arch/arm/repack.cpp 3, ops.cpp 2, ggml.c 2,
-     ggml-opt.cpp 1, gguf.cpp 1.
+     int32): whisper.cpp 5, ggml-quants.c 4, arch/arm/repack.cpp 3, ops.cpp 2, ggml.c 2.
    - W9 expert counts of MUL_MAT_ID, 7 sites (T; whisper builds no MUL_MAT_ID): ggml-cpu.c 4,
      repack.cpp 3.
    - W10 head counts as uint32, 4 sites (T: at most 20 heads): ops.cpp 4.
@@ -59,15 +61,14 @@ Changed files. Each has a dated notice line at its top.
    the SDK macros and the ggml macros are both visible. MIN and MAX in ggml-impl.h, and the
    unguarded MAX of ggml-alloc.c, get the token text of the SDK macros. static_assert in
    ggml-impl.h and ggml-common.h is defined as _Static_assert, the SDK text. Same expansion.
-3. Pragmas: the 5 "#pragma GCC diagnostic" lines that ignore a warning, in amx/mmq.cpp (-Wpedantic,
-   -Wunused-local-typedefs) and in the three repack.cpp files (-Woverlength-strings) are
-   removed. The build enables none of these warnings, so the strict build proves that they hide
-   nothing.
+3. Pragmas: the 3 "#pragma GCC diagnostic" lines that ignore a warning (-Woverlength-strings), one
+   in each of the three repack.cpp files, are removed. The build does not enable this warning, so
+   the strict build proves that they hide nothing.
 4. No code path loads a library or starts a program from an environment variable:
-   - src/whisper.cpp: the ANEForge encoder is removed: the environment read and the init call in
-     whisper_init_state, the encode branch in whisper_encode_internal (the other branch stays),
-     and the free call in whisper_free_state. Package.swift excludes
-     src/aneforge/whisper-aneforge.cpp.
+   - src/whisper.cpp: the ANEForge encoder is removed: the include of its header, the ctx_aneforge
+     field of whisper_state, the environment read and the init call in whisper_init_state, the
+     use_aneforge test in whisper_encode_external, the encode branch in whisper_encode_internal
+     (the other branch stays), and the free call in whisper_free_state.
    - ggml/src/ggml-backend-reg.cpp: ggml_backend_load_all_from_path no longer reads a backend
      path from the environment.
    - ggml/src/ggml.c: on Apple, ggml_print_backtrace prints the native backtrace
@@ -79,8 +80,9 @@ Changed files. Each has a dated notice line at its top.
    windows. The mel frame loop checks it every 32 frames of thread 0, and get_signal_energy
    every 65,536 samples. Without these checks a stop waits for the running 30 s window.
 
-To update whisper.cpp: copy the same files from the new tarball. Apply the casts again: the
-clang source ranges of the warnings (-fdiagnostics-print-source-range-info) give the expression
-of each site, and each new site needs a group with an invariant. Apply changes 2 to 5 again.
+To update whisper.cpp: copy the same files from the new tarball, without the files that the list
+above leaves out. Apply the casts again: the clang source ranges of the warnings
+(-fdiagnostics-print-source-range-info) give the expression of each site, and each new site
+needs a group with an invariant. Apply changes 2 to 5 again.
 Check the define list of Package.swift against ggml/src/CMakeLists.txt. Build with
 `make build`, `swift build --arch arm64`, and `make app`: each build must give zero warnings.

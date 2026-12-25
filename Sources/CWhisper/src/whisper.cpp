@@ -11,8 +11,6 @@
 #include "coreml/whisper-encoder.h"
 #endif
 
-#include "aneforge/whisper-aneforge.h"
-
 #ifdef WHISPER_USE_OPENVINO
 #include "openvino/whisper-openvino-encoder.h"
 #endif
@@ -912,8 +910,6 @@ struct whisper_state {
 #ifdef WHISPER_USE_COREML
     whisper_coreml_context * ctx_coreml = nullptr;
 #endif
-
-    whisper_aneforge_context * ctx_aneforge = nullptr;
 
 #ifdef WHISPER_USE_OPENVINO
     whisper_openvino_context * ctx_openvino = nullptr;
@@ -2006,9 +2002,7 @@ static bool whisper_encode_external(const whisper_state & wstate) {
     const bool use_vitisai = wstate.ctx_vitisai != nullptr;
 #endif
 
-    const bool use_aneforge = wstate.ctx_aneforge != nullptr;
-
-    return use_coreml || use_openvino || use_vitisai || use_aneforge;
+    return use_coreml || use_openvino || use_vitisai;
 }
 
 static bool whisper_cross_external(const whisper_state & wstate) {

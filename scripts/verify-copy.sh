@@ -385,12 +385,12 @@ start() {
     env_args=(--env "DIRIGIBLE_MCP_SOCKET=$socket" --env "DIRIGIBLE_LOG_FOLDER=$root/build/verify/logs" --env "DIRIGIBLE_FAVORITES=$root/build/verify/Favorites.dirigible")
     [[ $audible -eq 1 ]] || env_args+=(--env DIRIGIBLE_AUDIO_OUTPUT=none)
     open -a "$copy" "${env_args[@]}" ${open_args[@]+"${open_args[@]}"}
-    for _ in $(seq 50); do
+    for _ in $(seq 150); do
         pid="$(copy_pids)"
         [[ -z "$pid" ]] || break
         sleep 0.2
     done
-    [[ -n "$pid" ]] || { echo "verify-copy.sh: the copy did not start in 10 s." >&2 && exit 1; }
+    [[ -n "$pid" ]] || { echo "verify-copy.sh: the copy did not start in 30 s." >&2 && exit 1; }
     pid="$(printf '%s\n' "$pid" | head -1)"
     echo "$pid" >"$screen/pid"
     trap - EXIT

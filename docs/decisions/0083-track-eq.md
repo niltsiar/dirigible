@@ -89,6 +89,7 @@ The slider rule of the popover (`EffectSlider`, with the steps of each value in 
 - The ranges are narrower than Logic Channel EQ (Q up to 100, 8 bands) and narrower than a stage with a warm-up read could allow: the D1 bounds come from L at most C.
 - The push budget of the monitor has less margin: 4 more sections for each track. The Voice and Warm presets run 4 EQ slots, and Phone runs 3, so the bench measures 4 slots, and the push runs a stereo section in one SIMD2 loop (D5).
 - A stage change dips the monitor through the dry input (D5): a 5 ms ramp down, dry frames to the end of that push (at most one push), and a 5 ms ramp up, so about 10 to 16 ms at 48 kHz with pushes of up to 512 frames. A gain slider drag that stops on 0 dB while the monitor plays takes the band out of the mask, and the next step puts it back: the headphones dip through the dry input at these changes. No on-screen check judged the dip by ear, so the guide has no line on it. An EQ edit and an EQ preview, as a match edit and a match preview, are refused during a take (0044), so during a take only a design that the `Listener` installs can make a dip.
+- The `FX` button of D7 takes 26 pt of each header row, at each header width (0039 **Header**). It is a box of 18 x 16 pt, as M and S. Off is a border, on an accent fill with a white glyph, and bypassed an accent border with a line through the box. So the state does not depend on a color alone.
 
 ## Alternatives considered
 

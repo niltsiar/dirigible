@@ -11,41 +11,7 @@ struct TrackHeaders: View {
     /// The tracks that `Selection.headerTracks` gives, not the selection: a range drag over the
     /// same tracks gives an equal input, so it runs no row body (ui-polish C16).
     let selected: [TrackID]
-    /// The header widths from which a row shows M and S, on one line and on two lines (decision
-    /// 0039): the narrowest widths where every view of a row with a full live state stays inside
-    /// the row (`HeaderRowTests.muteAndSoloShowOnlyWhereTheyFit`). Measure them again with a width
-    /// sweep when a control of the row changes. Under them the route and the state keep their
-    /// room; Shift-M and Shift-S still act.
-    static let muteSoloWidth = 328.0
-    static let muteSoloTwoLineWidth = 230.0
-    /// The header widths from which a row shows the Monitor box, on one line and on two lines:
-    /// measured as the M and S widths, with M and S hidden. Under them a row shows R only, and
-    /// Track > Monitor Track still acts.
-    static let monitorWidth = 284.0
-    static let monitorTwoLineWidth = 186.0
-    /// The header width from which a one-line row shows the layout text (`TrackRow.showsLayout`).
-    static let layoutWidth = 235.0
-    /// The header width from which a one-line row shows the short-term text: under it the text
-    /// pushes the dropped-frames symbol out of the row. The guide and `loudness.take.tip` give it.
-    static let compactLoudnessWidth = 262.0
-    /// The header width from which a two-line row shows the volume fader (F94): the narrowest
-    /// width where the route menu keeps `faderRouteWidth` and every view stays inside the row
-    /// (`HeaderRowTests.theFaderShowsOnlyWhereItFits`). Under it Track > Raise Track Volume and
-    /// the other volume items still act. A one-line row has no fader.
-    static let faderTwoLineWidth = 252.0
-    static let faderRouteWidth = 80.0
-    /// The header width from which a two-line row with a live state (a take or a monitor) shows
-    /// the fader after the meter: the narrowest width where every view of a row with a full live
-    /// state stays inside the row (`HeaderRowTests.aLiveRowShowsTheFaderFromItsGate`). Under it the
-    /// row keeps the meter and the state, and Track > Raise Track Volume still acts.
-    static let faderLiveWidth = 336.0
-    var followMatchGate = followMatchWidth
-
-    /// The boxes of a row of `width`: M and S from their gate, Monitor from its gate.
-    static func boxes(width: Double, twoLines: Bool) -> HeaderBoxes {
-        if width >= (twoLines ? muteSoloTwoLineWidth : muteSoloWidth) { return .all }
-        return width >= (twoLines ? monitorTwoLineWidth : monitorWidth) ? .armMonitor : .arm
-    }
+    var gates = HeaderGates()
 
     var body: some View {
         let _ = model.countHeaderRun(row: false)
@@ -59,14 +25,13 @@ struct TrackHeaders: View {
                     TrackRow(
                         model: model, studio: studio, track: track, selected: selected.contains(track.id),
                         secondLine: laneHeight >= 56, tall: laneHeight >= 80, taking: taking,
-                        showsLayout: laneHeight >= 56 || geometry.size.width >= Self.layoutWidth,
+                        showsLayout: geometry.size.width >= (laneHeight >= 56 ? gates.layoutTwoLines : gates.layout),
                         boxes: Self.boxes(width: geometry.size.width, twoLines: laneHeight >= 56),
                         showsCompactLoudness: geometry.size.width >= Self.compactLoudnessWidth,
                         showsFader: laneHeight >= 56 && geometry.size.width >= Self.faderTwoLineWidth,
                         showsFaderLive: laneHeight >= 56 && geometry.size.width >= Self.faderLiveWidth,
-                        showsFollowWithMatch: laneHeight >= 56 || geometry.size.width >= followMatchGate,
-                        showsFXOff: Self.showsFXOff(width: geometry.size.width, twoLines: laneHeight >= 56),
-                        showsPan: Self.showsPan(width: geometry.size.width, twoLines: laneHeight >= 56),
+                        showsFollowWithMatch: laneHeight >= 56 || geometry.size.width >= gates.follow,
+                        showsPan: laneHeight >= 56 || geometry.size.width >= gates.pan,
                         learning: matching.contains(track.id)
                     )
                     .frame(height: laneHeight, alignment: .leading).clipped()
@@ -96,8 +61,8 @@ private struct TrackRow: View {
     /// (run 2026-10-11-ui-polish-header C18). The transport changes at a take start and end, and also
     /// at a placement, a level, or an import; a level report of a take does not change it.
     let taking: Bool
-    /// The layout text, when the header width has room for it: at every width on two lines, from
-    /// `TrackHeaders.layoutWidth` on one line, so no control goes under the handle. The width
+    /// The layout text, when the header width has room for it: from `TrackHeaders.layoutWidth` on one
+    /// line and `TrackHeaders.layoutTwoLineWidth` on two, so no control goes under the handle. The width
     /// alone picks it, never the typed name. A Bool, not the width: a row whose inputs do not
     /// change is not drawn again (a width input made the one-off header events 2 to 3 times slower).
     let showsLayout: Bool
@@ -115,9 +80,8 @@ private struct TrackRow: View {
     /// The follow glyph next to the `FX` button, from `TrackHeaders.followMatchWidth` on one line. A
     /// Bool, as `showsLayout`.
     let showsFollowWithMatch: Bool
-    /// The `FX` button of a row with no stage, from `TrackHeaders.fxOffWidth`. A Bool, as `showsLayout`.
-    let showsFXOff: Bool
-    /// The pan dial after the `FX` button, from `TrackHeaders.panWidth`. A Bool, as `showsLayout`.
+    /// The pan dial after the `FX` button, from `TrackHeaders.panWidth` on one line. A Bool, as
+    /// `showsLayout`.
     let showsPan: Bool
     /// A Match Voice reads this track now. A Bool, as `showsLayout`.
     let learning: Bool
@@ -129,10 +93,7 @@ private struct TrackRow: View {
     private var renaming: Bool { model.renamingTrack == track.id }
     /// The glyphs and their spacing come out of the name, so the width gates hold with them.
     private var glyphs: HeaderGlyphs {
-        HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, fx: showsFX, pan: showsPan)
-    }
-    private var showsFX: Bool {
-        showsFXOff || learning || (studio?.session.sampleRate).map { FXState(track, sampleRate: $0) != .off } == true
+        HeaderGlyphs(track, secondLine: secondLine, followFits: showsFollowWithMatch, pan: showsPan)
     }
 
     var body: some View {
@@ -144,7 +105,7 @@ private struct TrackRow: View {
                 if glyphs.follow { FollowGlyph() }
                 if taking { takeName } else { nameField }
                 if let sampleRate = studio?.session.sampleRate {
-                    FXButton(model: model, track: track, sampleRate: sampleRate, learning: learning, shows: showsFX)
+                    FXButton(model: model, track: track, sampleRate: sampleRate, learning: learning)
                 }
                 if showsPan { TrackPanDial(model: model, track: track).fixedSize().disabled(!model.canMix) }
                 if showsLayout {

@@ -1,6 +1,7 @@
 import AppKit
 import DirigibleCore
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import DirigibleApp
@@ -215,26 +216,23 @@ extension HeaderRowTests {
     }
 
     /// The name of a row keeps a minimum width of 0 or more with each set of glyphs: a role, the
-    /// follow glyph, the `FX` button, and the pan dial, on one line or two. A row with no glyph keeps
-    /// 54 or 60 pt.
+    /// follow glyph, and the pan dial, on one line or two. The `FX` button takes 26 pt of the 54 or
+    /// 60 pt in each row.
     @Test func theNameMinimumIsNeverNegative() throws {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
         let plain = try #require(session.track("t1"))
         let lines = [false, true].map {
-            HeaderGlyphs(plain, secondLine: $0, followFits: true, fx: false, pan: false).nameMinWidth
+            HeaderGlyphs(plain, secondLine: $0, followFits: true, pan: false).nameMinWidth
         }
-        #expect(lines == [54, 60], "a row with no glyph")
+        #expect(lines == [28, 34], "a row with no glyph")
         try session.setRole(.dialogue, tracks: ["t1"])
         try session.setFollowTrack(true, tracks: ["t1"])
         let track = try #require(session.track("t1"))
         for secondLine in [false, true] {
-            for (followFits, fx) in [(false, false), (false, true), (true, false), (true, true)] {
-                for pan in [false, true] {
-                    let width = HeaderGlyphs(track, secondLine: secondLine, followFits: followFits, fx: fx, pan: pan)
-                        .nameMinWidth
-                    #expect(width >= 0, "two lines \(secondLine), follow fits \(followFits), FX \(fx), pan \(pan)")
-                }
+            for (followFits, pan) in [(false, false), (false, true), (true, false), (true, true)] {
+                let glyphs = HeaderGlyphs(track, secondLine: secondLine, followFits: followFits, pan: pan)
+                #expect(glyphs.nameMinWidth >= 0, "two lines \(secondLine), follow fits \(followFits), pan \(pan)")
             }
         }
     }
@@ -262,35 +260,122 @@ extension HeaderRowTests {
         await model.close()
     }
 
-    /// A row with no stage shows the off button from its gate. A row with an EQ shows the button at
-    /// each width, so under the gate its name is shorter, and from the gate the two names are equal.
-    /// On one line under the gate no layout text shows, so the difference is the button and its
-    /// spacing. On two lines the layout text takes a part of it. Control: on two lines, the button
-    /// under the gate cuts the name under 60 pt.
-    @Test func theOffButtonShowsFromItsGate() async throws {
-        let (model, studio) = try await model()
-        let eq = try midBoost()
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setEQ(["t2": eq]) }
-        // The button of 14 pt and the spacing of 8 pt.
-        let room = 22.0
-        for (lane, gate) in [(50.0, TrackHeaders.fxOffWidth), (100, TrackHeaders.fxOffTwoLineWidth)] {
-            let twoLines = lane >= 56
-            func names(_ width: Double) throws -> (plain: Double, eq: Double) {
-                let (window, host) = rows(model, studio, laneHeight: lane, width: width)
-                defer { window.close() }
-                let names = controls(host, in: host).filter { $0.kind == "name" }.map { Double($0.frame.width) }
-                try #require(names.count == 2, "a name in each row at \(width)")
-                return (names[0], names[1])
-            }
-            let under = try names(gate - 1)
-            let shorter = under.plain - under.eq
-            let shows = twoLines ? shorter > 1 : abs(shorter - room) <= 0.5
-            #expect(shows, "\(lane) pt lanes at \(gate - 1): the EQ row only has the button: \(under)")
-            if twoLines { #expect(under.eq < 60, "the button cuts the name under 60 pt at \(gate - 1): \(under)") }
-            let from = try names(gate)
-            #expect(abs(from.plain - from.eq) <= 0.5, "\(lane) pt lanes at \(gate): the off button shows: \(from)")
-            #expect(from.plain >= (twoLines ? 60 : 54), "the name keeps its minimum at \(gate): \(from)")
+    /// Ruling 9: each state has its own shape, so a state does not depend on a color. The off button
+    /// has the box of M and S, 18 x 16 pt. A bypassed box has a line through it, and a pressed one is
+    /// filled. The test reads the alpha of a box with no background.
+    @Test func eachStateHasItsOwnShape() throws {
+        func alpha(_ state: FXState, pressed: Bool = false) throws -> (NSSize, (Double, Double) -> Double) {
+            let renderer = ImageRenderer(content: FXBox(state: state, pressed: pressed) { Image(systemName: "fx") })
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            return (
+                NSSize(width: Double(bitmap.pixelsWide) / 2, height: Double(bitmap.pixelsHigh) / 2),
+                { x, y in Double(bitmap.colorAt(x: Int(x * 2), y: Int(y * 2))?.alphaComponent ?? 0) }
+            )
         }
+        let (size, off) = try alpha(.off)
+        #expect(size == NSSize(width: 18, height: 16), "the size of the box: \(size)")
+        // The middle of the left edge, the two ends of the line, and a free point over the glyph.
+        let (edge, line, free) = ((0.5, 8.0), [(3.5, 12.6), (14.5, 3.4)], (9.0, 2.5))
+        #expect(off(edge.0, edge.1) > 0.3, "off has a border: \(off(edge.0, edge.1))")
+        #expect(line.allSatisfy { off($0.0, $0.1) < 0.1 } && off(free.0, free.1) < 0.1, "off has no line and no fill")
+        let bypassed = try alpha(.bypassed).1
+        #expect(line.allSatisfy { bypassed($0.0, $0.1) > 0.5 }, "bypassed has a line from corner to corner")
+        #expect(bypassed(edge.0, edge.1) > 0.5 && bypassed(free.0, free.1) < 0.1, "bypassed has a border and no fill")
+        #expect(try alpha(.on).1(free.0, free.1) > 0.9, "on is filled")
+        #expect(try alpha(.off, pressed: true).1(free.0, free.1) > 0.1, "a pressed box has a fill")
+    }
+
+    /// C17: at each header width, on one line and on two, with and without a take, each row shows the
+    /// `FX` box of 18 x 16 pt after the boxes of its width: with no stage, with an EQ that plays, and with
+    /// a bypassed one. Between two gates only the free width of the name changes, so the widths are the
+    /// ends, each gate, and one point under it.
+    @Test func everyRowShowsTheFXButtonAtEachWidth() async throws {
+        let (model, studio) = try await model(tracks: 3)
+        let (on, bypassed) = (try midBoost(), try midBoost(bypassed: true))
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setEQ(["t2": on, "t3": bypassed])
+        }
+        let oneLine = [
+            TrackHeaders.followMatchWidth, TrackHeaders.panWidth, TrackHeaders.compactLoudnessWidth,
+            TrackHeaders.layoutWidth, TrackHeaders.monitorWidth, TrackHeaders.muteSoloWidth,
+        ]
+        let twoLines = [
+            TrackHeaders.monitorTwoLineWidth, TrackHeaders.muteSoloTwoLineWidth, TrackHeaders.faderTwoLineWidth,
+            TrackHeaders.layoutTwoLineWidth, TrackHeaders.faderLiveWidth,
+        ]
+        for (lane, gates, take) in [
+            (50.0, oneLine, false), (50, oneLine, true), (100, twoLines, false), (100, twoLines, true),
+        ] {
+            studio.transport = take ? .recording(take: 1) : .idle
+            studio.liveTracks = take ? ["t1": LiveTrack(state: .recording, droppedFrames: 0, peak: 0.1)] : [:]
+            var missing: [String] = []
+            for width in [180, 480] + gates + gates.map({ $0 - 1 }) {
+                let (window, host) = rows(model, studio, laneHeight: lane, width: width)
+                let boxes = viewFrames("FocusRingView", under: host, in: host)
+                let shown = TrackHeaders.boxes(width: width, twoLines: lane >= 56)
+                let flags = shown == .all ? 4 : shown == .armMonitor ? 2 : 1
+                for row in 0..<3 {
+                    let line = boxes.filter { Int($0.midY / lane) == row }.sorted { $0.minX < $1.minX }
+                    let isFX = line.count == flags + 1 && line.last?.size == NSSize(width: 18, height: 16)
+                    if !isFX || (line.last?.maxX ?? 0) > width - 8 { missing.append("row \(row) at \(width)") }
+                }
+                window.close()
+            }
+            #expect(missing.isEmpty, "\(lane) pt lanes, take \(take): no FX box: \(missing.joined(separator: ", "))")
+        }
+        studio.transport = .idle
         await model.close()
+    }
+
+    /// C17: the gates of the pan dial and of the layout text are the narrowest widths with room for the
+    /// part, so the layout text hides first, then the dial. One line: a row with a role, the follow
+    /// glyph, `FX`, and a fault state. Two lines: a plain row that keeps a name of 60 pt. The layout text
+    /// is its key in this process, so the test hides the text and reads its room from the name, which
+    /// takes the free width. The failure text has each measured width.
+    @Test func theLayoutTextHidesBeforeThePanDial() async throws {
+        // A small control draws its text at 11 pt.
+        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        var text = 0.0
+        for language in AppLanguage.allCases {
+            let table = try stringsTable(language.rawValue)
+            for key in [L10n.trackLayoutMono, .trackLayoutStereo] {
+                let title = NSString(string: try #require(table[key.rawValue]))
+                text = max(text, Double(title.size(withAttributes: [.font: font]).width))
+            }
+        }
+        func name(_ host: NSView) -> Double {
+            controls(host, in: host).first { $0.kind == "name" }.map { Double($0.frame.width) } ?? 0
+        }
+        let (model, studio) = try await model(tracks: 3)
+        /// The narrowest whole width from `start` to the Monitor gate of one line where `fits` is true, by
+        /// halves: no box changes in that range, so a wider row has more room.
+        func narrowest(
+            lane: Double, from start: Double, _ gates: HeaderGates, _ fits: (NSView, Double) -> Bool
+        ) -> Double {
+            var (low, high) = (start, TrackHeaders.monitorWidth)
+            while low < high {
+                let width = ((low + high) / 2).rounded(.down)
+                let (window, host) = rows(model, studio, laneHeight: lane, width: width, gates: gates)
+                if fits(host, width) { high = width } else { low = width + 1 }
+                window.close()
+            }
+            return low
+        }
+        let hidden = HeaderGates(layoutTwoLines: .infinity)
+        let twoLines = narrowest(lane: 100, from: TrackHeaders.muteSoloTwoLineWidth, hidden) { host, _ in
+            name(host) >= 60 + 8 + text
+        }
+        try addFourMarks(model, studio)
+        let forced = HeaderGates(follow: 0, pan: 0, layout: .infinity)
+        let dial = narrowest(lane: 50, from: 180, forced) { host, width in outside(host, width: width).isEmpty }
+        let oneLine = narrowest(lane: 50, from: 180, forced) { host, _ in name(host) >= 8 + text }
+        await model.close()
+
+        let measured = "pan dial \(dial), layout text \(oneLine) on one line and \(twoLines) on two (text \(text) pt)"
+        #expect(TrackHeaders.panWidth == dial, "narrowest measured widths: \(measured)")
+        #expect(TrackHeaders.layoutWidth == oneLine, "narrowest measured widths: \(measured)")
+        #expect(TrackHeaders.layoutTwoLineWidth == twoLines, "narrowest measured widths: \(measured)")
+        #expect(TrackHeaders.panWidth < TrackHeaders.layoutWidth, "the layout text hides first: \(measured)")
     }
 }

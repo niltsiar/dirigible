@@ -2,19 +2,6 @@ import AppKit
 import DirigibleCore
 import SwiftUI
 
-extension TrackHeaders {
-    /// The header widths from which row 1 shows the pan dial: the `FX` off gates plus the 26 pt of
-    /// the dial and its spacing, so the name of a plain row keeps its 54 or 60 pt next to both
-    /// (`HeaderRowTests.thePanDialShowsFromItsGate`). Under them the dial hides first and the other
-    /// gates of the row stay as measured. Center Pan of the header menu still acts.
-    static let panWidth = fxOffWidth + PanDial.size + 8
-    static let panTwoLineWidth = fxOffTwoLineWidth + PanDial.size + 8
-
-    static func showsPan(width: Double, twoLines: Bool) -> Bool {
-        width >= (twoLines ? panTwoLineWidth : panWidth)
-    }
-}
-
 /// The pan dial of a header row (decision 0085, pan panel verdict): a knob from L 100 to R 100. A
 /// drag plays its value at once with no edit, and the mouse-up makes one edit, as `TrackFader` does.
 struct TrackPanDial: NSViewRepresentable {

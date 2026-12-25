@@ -3,23 +3,6 @@ import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
-extension TrackHeaders {
-    /// The header width from which a one-line row shows the follow glyph next to the `FX` button: the
-    /// narrowest width where the four marks stay inside the row (`HeaderRowTests`, the sweep
-    /// `theFollowGlyphWithAMatchFitsFromTheGateOnAOneLineRow`). Only a test sets `followMatchGate`.
-    static let followMatchWidth = 191.0
-    /// The header widths from which a row with no stage shows the `FX` button. On one line: the
-    /// layout gate, as the layout text. On two lines: the narrowest width from which the name of a
-    /// plain row keeps its 60 pt next to the button (`HeaderRowTests.theOffButtonShowsFromItsGate`).
-    /// Under them a stage, a read, or an open popover still shows the button.
-    static let fxOffWidth = layoutWidth
-    static let fxOffTwoLineWidth = 252.0
-
-    static func showsFXOff(width: Double, twoLines: Bool) -> Bool {
-        width >= (twoLines ? fxOffTwoLineWidth : fxOffWidth)
-    }
-}
-
 /// What the `FX` button of a header row shows (decisions 0083 D7, 0084 D7, and 0086). A stage is the
 /// match, the EQ when it is not flat, the de-ess, the noise gate, and the compressor when they are not
 /// off: off with no stage, on with a stage that plays, bypassed when no stage plays. A de-ess over
@@ -87,41 +70,34 @@ enum FXState: Equatable {
     let follow: Bool
     let nameMinWidth: Double
 
-    init(_ track: Track, secondLine: Bool, followFits: Bool, fx: Bool, pan: Bool) {
-        follow = track.isFollowTrack && (followFits || !fx)
+    init(_ track: Track, secondLine: Bool, followFits: Bool, pan: Bool) {
+        follow = track.isFollowTrack && followFits
         let role: Double = track.role == nil ? 0 : RoleGlyph.size + 8
         let glyph: Double = follow ? FollowGlyph.size + 8 : 0
-        let room: Double = role + glyph + (fx ? FXButton.size + 8 : 0) + (pan ? PanDial.size + 8 : 0)
+        let room: Double = role + glyph + FXButton.size + 8 + (pan ? PanDial.size + 8 : 0)
         nameMinWidth = max(0, (secondLine ? 60 : 54) - room)
     }
 }
 
 /// The `FX` button of a header row, after the name (UI panel 4 and 6): a click opens the effects
 /// popover, and an Option-click bypasses or restores each stage (`SessionWindow.toggleFXBypass`).
-/// The width gates of the row (`followMatchWidth`, `fxOffWidth`) hold at its 14 pt. During a Match
-/// Voice read it shows a small progress wheel.
+/// Each row shows it at each header width, and the width gates of the row hold at its 18 pt. During a
+/// Match Voice read it shows a small progress wheel.
 struct FXButton: View {
-    static let size = 14.0
+    static let size = 18.0
     let model: SessionWindow
     let track: Track
     let sampleRate: Int
     let learning: Bool
-    /// From the row: false only for a track with no stage under `TrackHeaders.fxOffWidth`. An open
-    /// popover keeps the button, because the popover closes with its anchor.
-    let shows: Bool
     @State private var open = false
 
     var body: some View {
-        if shows || open { button }
-    }
-
-    @ViewBuilder private var button: some View {
         let state = FXState(track, sampleRate: sampleRate)
         let reading: String = MatchMarkState.learning.value()
         Button(action: click) {
             if learning { ProgressView().controlSize(.mini) } else { Image(systemName: "fx") }
         }
-        .buttonStyle(FXButtonStyle(state: learning ? .off : state, size: Self.size))
+        .buttonStyle(FXButtonStyle(state: learning ? .off : state))
         .disabled(learning)
         .help(Text(verbatim: learning ? reading : FXState.help(track, sampleRate: sampleRate)))
         .accessibilityLabel(Text(L10n.inspectorEffects.key))
@@ -140,21 +116,51 @@ struct FXButton: View {
     }
 }
 
-/// On: the glyph in white on an accent fill. Bypassed: an outline in the secondary color. Off: the
-/// glyph alone in the secondary color. So the state is the shape, not the hue only.
 private struct FXButtonStyle: ButtonStyle {
     let state: FXState
-    let size: Double
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        configuration.label
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(state == .on ? Color.white : Color.secondary)
-            .frame(width: size, height: size)
+        FXBox(state: state, pressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+/// The box of the `FX` button, with the size and the corners of the M and S boxes. Off: a border. On:
+/// an accent fill with a white glyph. Bypassed: an accent border with a line through the box. Pressed:
+/// a gray fill over the box. So the state is the shape, not the hue only.
+struct FXBox<Content: View>: View {
+    let state: FXState
+    let pressed: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4)
+        content
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(glyph)
+            .frame(width: FXButton.size, height: 16)
             .background { if state == .on { shape.fill(Color.accentColor) } }
-            .overlay { if state == .bypassed { shape.strokeBorder(Color.secondary, lineWidth: 1) } }
-            .contentShape(shape)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .overlay {
+                switch state {
+                case .off: shape.strokeBorder(Color.secondary)
+                case .on: EmptyView()
+                case .bypassed:
+                    shape.strokeBorder(Color.accentColor, lineWidth: 1.5)
+                    Path { path in
+                        path.move(to: CGPoint(x: 3, y: 13))
+                        path.addLine(to: CGPoint(x: 15, y: 3))
+                    }
+                    .stroke(Color.accentColor, lineWidth: 1.5)
+                }
+            }
+            .overlay { if pressed { shape.fill(Color.primary.opacity(0.25)) } }
+            .contentShape(Rectangle())
+    }
+
+    private var glyph: Color {
+        switch state {
+        case .off: .primary
+        case .on: .white
+        case .bypassed: .accentColor
+        }
     }
 }

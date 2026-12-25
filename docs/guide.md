@@ -798,7 +798,7 @@ Each track header has the buttons **M** (mute) and **S** (solo), after the arm b
 - During play, you hear the change after at most 0.3 s, with a short crossfade and no click.
 - The lanes of the tracks that you do not hear are dimmed.
 - Each change is one step of **Edit > Undo**, and the session saves it. During a take, a click changes the flag and the take goes on. The record monitor follows the change (see [Hear a track while you record](#hear-a-track-while-you-record)).
-- On a narrow header, the buttons hide, so the input and the track state keep their room. The menu items and the keys still work.
+- On a narrow header, the buttons hide, so the input and the track state keep their room. The menu items and the keys still work. The **FX** button shows on each header at each width.
 - A session with a muted or soloed track does not open in a version of Dirigible from before mute and solo.
 - In Terminal, `dirigible track mute <package> <track>...` and `dirigible track solo <package> <track>...` set the buttons, and `--off` clears them.
 
@@ -926,6 +926,7 @@ A track header with two lines has a volume slider and its value in dB at the end
 Each track has a pan: it moves the track to the left or to the right of the stereo mix. The pan of a new track is the center. The audio files do not change.
 
 - The pan dial is a round knob in the first line of the track header, after **FX** and before the layout text (**Mono** or **Stereo**). It shows also when the lane has one line. At the center, the knob has a tick at the top and no arc. Off the center, an arc in the accent color goes from the top to the position of the pan.
+- On a narrow header, the layout text hides first: under 268 pt in a lane with two lines, and under 270 pt in a lane with one line. In a lane with one line, the dial hides under 221 pt. **Center Pan** in the header menu still works.
 - The pan is a whole number from L 100 (left) to R 100 (right). The text is "L 30", "C", or "R 30". Hold the pointer on the knob to read it. The tooltip is "Pan: L 30. Double-click or Option-click to center." for a mono track, and "Balance: L 30. ..." for a stereo track.
 - A mono track pans with constant power: its loudness in a stereo file stays the same at each pan. At a hard pan, the track plays on one side only, 3 dB louder on that side. A stereo track gets a balance: the pan lowers the opposite side, and the track gets quieter as you move to a side. So when an empty track changes from mono to stereo, or from stereo to mono (for example, when you choose an input of the other layout), its pan goes back to the center.
 - Drag the knob up to move the pan toward R, and down to move it toward L. While you drag, a small label above the knob shows the value, and you hear the new pan in play and in the record monitor. The change is one step of **Edit > Undo** when you release the mouse button.

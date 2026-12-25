@@ -73,7 +73,7 @@ expect fail 'an allow entry with other text inside the line' "Sources/DirigibleC
 # The open sinks: each spelling in each guarded folder fails with no allow entry.
 for folder in Import Render Transcribe; do
   for sink in '    let audio = try AVAudioFile(forReading: url)' '    let fd = openat(folder, name, O_RDONLY)' \
-    '    let fd = open(url.path, O_RDONLY | O_CLOEXEC)' '    let opened = try openAudio(url)' \
+    '    let fd = open(url.path, O_RDONLY | O_CLOEXEC)' '    let fd = Darwin.open(url.path, O_RDONLY)' '    let opened = try openAudio(url)' \
     '    guard let reopened = try? openChecked(path, in: packageFD) else { throw .sourceChanged(path) }'; do
     tree; plant "Sources/DirigibleAudio/$folder/A.swift" "$sink"
     expect fail "an open sink in $folder: ${sink#    }" "Sources/DirigibleAudio/$folder/A.swift:3: an open sink with no allow entry: ${sink#    }"

@@ -5,7 +5,7 @@
 # - A clip path: a line with `\(clipsFolderName)` or `clips.appending(path:` fails, outside
 #   Sources/DirigibleCore/Session+Archive.swift (the resolver).
 # - An open sink: a line of Sources/DirigibleAudio/Import, Render, or Transcribe with
-#   `AVAudioFile(forReading:`, `openat(`, `open(` (no letter, `_`, or `.` before it),
+#   `AVAudioFile(forReading:`, `openat(`, `open(` or `Darwin.open(` (no letter, `_`, or `.` before it),
 #   `openChecked(`, or `openAudio(` fails. A sink that opens a pool file names its resolver
 #   variable in its reason; each other sink names what it opens.
 # scripts/check-clip-paths.allow lets a line pass: <path><TAB><trimmed line text><TAB><reason>, and
@@ -48,7 +48,7 @@ FILENAME == allow {
     kind = "a clip path built by hand"
   } else if (FILENAME ~ /^Sources\/DirigibleAudio\/(Import|Render|Transcribe)\// &&
       (index(t, "AVAudioFile(forReading:") || index(t, "openat(") || index(t, "openChecked(") ||
-       index(t, "openAudio(") || t ~ /(^|[^A-Za-z_.])open\(/)) {
+       index(t, "openAudio(") || t ~ /(^|[^A-Za-z_.])(Darwin\.)?open\(/)) {
     kind = "an open sink with no allow entry"
   }
   if (kind == "") next

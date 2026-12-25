@@ -410,6 +410,30 @@ expect block 'git status; git reset --hard'
 expect block 'env X=1 git push -f origin feat/x'
 expect block 'bash -c "git push -f origin feat/x"'
 expect block 'git commit -n -m x | cat'
+# -n in a cluster of short options skips the hooks too. A value (-m note) is no option.
+for value in 'commit -nm x' 'commit -anm x' 'commit -an -m x' 'commit -m x -qn' 'commit -m "a b" -nq' 'am -n x.patch' 'am -3n x.patch'; do
+  expect block "git $value"
+done
+for value in 'commit -m note' 'commit -am note' 'commit -mn' 'commit -S -m x' 'commit -m "x -open y"' 'am -3 x.patch'; do
+  expect allow "git $value"
+done
+# The flag that discards work blocks at each place of the command, also as a long option or a prefix of it.
+for value in 'reset HEAD^ --hard' 'reset -q --hard' 'reset -q --har HEAD^' 'clean -d -f' 'clean -x --force' 'clean --forc -d'; do
+  expect block "git $value"
+done
+for value in 'reset -q HEAD^' 'reset HEAD -- a--hard.txt' 'clean -n -d' 'clean -n -- my-file'; do
+  expect allow "git $value"
+done
+# A value of -C or -c with a quoted or escaped space is one value, so the subcommand after it is read. In
+# quoted data, a quote after -c does not take the next command into the value.
+for value in '-C "/a b"' "-C '/a b'" '-C /a\ b' '-C /"a b"/c' '-c user.name="A B"' "-c 'user.name=A B'" '-C "/a b" -c x=y'; do
+  for form in 'reset --hard' 'clean -fd' 'push --force' 'push origin main' 'tag v1' 'commit -nm x'; do
+    expect block "git $value $form"
+  done
+  expect allow "git $value reset --soft HEAD^"
+  expect allow "git $value status"
+done
+expect block "echo 'git -c x' ; git reset --hard; echo 'a'"
 # The message path is an allow list: only .scratchpads/commit-msg.txt and - (stdin) pass, in each
 # form of the option and with a -C, a cd, or no prefix. A path in the run folder, the temp folder,
 # or the tree of another run blocks (AGT-058, run flakes-2).

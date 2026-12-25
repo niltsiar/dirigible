@@ -203,13 +203,11 @@ struct StemsLiveTests {
 
     /// Holds the write turn, so the autosave waits, then sets a track gain of -60 dB on `t1`.
     static func unsavedEdit(_ studio: Studio) async throws -> (gate: Gate, task: Task<Void, Never>) {
-        let gate = Gate()
-        let task = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
+        let held = await holdWriteTurn(studio)
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setGain(Gain(dB: -60)!, track: "t1")
         }
-        return (gate, task)
+        return held
     }
 }
 

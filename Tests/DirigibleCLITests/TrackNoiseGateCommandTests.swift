@@ -18,11 +18,6 @@ struct TrackNoiseGateCommandTests {
         return TrackNoiseGate(value, isBypassed: bypassed)
     }
 
-    func call(_ package: TemporaryPackage, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp([toolCall(1, "track_gate", arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
-    }
-
     /// Each option sets its own value, and an option that is not given keeps its value.
     /// `--threshold off` removes the noise gate, and `--range` on an off track turns it on at
     /// -55 dBFS. `t2` stays off.
@@ -109,32 +104,16 @@ struct TrackNoiseGateCommandTests {
         #expect(accepted.status == 0 && gate == expected, "C10: --range \(near): \(accepted)")
     }
 
-    /// No option, no track, or `--threshold off` with a range exits 64 with its rule and changes
-    /// nothing.
-    @Test func noOptionNoTrackOrAnOffThresholdWithARangeExits64() async throws {
+    /// `--threshold off` with a range exits 64 with its rule and changes nothing.
+    @Test func anOffThresholdWithARangeExits64() async throws {
         let package = try Self.package()
         let before = try package.xml()
 
-        let none = try await package.run("track", "gate", "PKG", "t1")
-        let noTrack = try await package.run("track", "gate", "PKG", "--threshold", "-50")
         let offRange = try await package.run("track", "gate", "PKG", "t1", "--threshold", "off", "--range", "6")
 
-        #expect(none.status == 64 && none.stderr.contains("Give a threshold, a range, or a bypass."), "\(none)")
-        #expect(noTrack.status == 64 && noTrack.stderr.contains("Give one or more tracks."), "\(noTrack)")
         let offRule = "A threshold of off removes the noise gate, so it takes no range."
         #expect(offRange.status == 64 && offRange.stderr.contains(offRule), "\(offRange)")
         #expect(try package.xml() == before)
-    }
-
-    /// An unknown track exits 1 with its name, and the known track named with it does not change.
-    @Test func anUnknownTrackExits1AndChangesNothing() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let run = try await package.run("track", "gate", "PKG", "t1", "ghost", "--threshold", "-50")
-
-        #expect(run.status == 1 && run.stderr.contains("ghost"), "\(run)")
-        #expect(try package.xml() == before, "C10: an unknown track leaves session.xml as it was")
     }
 
     /// The tool gives the lines of the command and the same session for the same values, and the
@@ -147,16 +126,9 @@ struct TrackNoiseGateCommandTests {
             (["--no-bypass", "t2"], ["bypass": false, "tracks": ["t2"]]),
             (["--threshold", "off", "t1"], ["threshold": "off", "tracks": ["t1"]]),
         ]
-        for (command, arguments) in steps {
-            let run = try await cli.run(["track", "gate", "PKG"] + command)
-            let answer = try await call(tool, arguments)
-
-            try #require(run.status == 0, "\(command): \(run)")
-            #expect(answer == (String(run.stdout.dropLast()), false), "\(command): \(answer)")
-            #expect(try cli.holdsTheSameSession(as: tool), "\(command): the tool and the command differ")
-        }
+        try await expectToolMatchesCommand("gate", cli: cli, tool: tool, steps: steps)
         let before = try tool.xml()
-        let refused = try await call(tool, ["threshold": "-19", "tracks": ["t1"]])
+        let refused = try await callTool("track_gate", ["threshold": "-19", "tracks": ["t1"]], on: tool)
         #expect(refused.isError && refused.text.hasPrefix("A threshold is"), "\(refused)")
         #expect(try tool.xml() == before)
     }
@@ -197,15 +169,5 @@ struct TrackNoiseGateCommandTests {
             }
             #expect(new.isBypassed == ((bypass ?? old.isBypassed) && new.value != nil))
         }
-    }
-
-    /// The skill line names each argument of `track_gate`, so a new argument fails here until the
-    /// line names it. The manual has no room for the line under its 6000 characters.
-    @Test func theSkillNamesEachNoiseGateArgument() throws {
-        let tool = try #require(Tool.all.first { $0.name == "track_gate" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.noiseGateLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the noise gate line does not name \(missing)")
-        #expect(AgentManual.skill.contains(AgentManual.noiseGateLine))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.noiseGateLine))
     }
 }

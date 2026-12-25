@@ -82,7 +82,6 @@ struct PasteFromCommandTests {
 
     /// C15c: a source that is the target is the paste of today: no copy, no --onto needed.
     @Test func sourceOfTheSamePackageCopiesNothing() async throws {
-        _ = try await q.run("info", "PKG")
         let result = try await q.run(
             "clip", "paste", "PKG", "--source", q.path, "--track", "u1", "--from", "0", "--to", "24000", "--at",
             "48000")

@@ -23,8 +23,8 @@ struct FinalizeMemoryTests {
         let bench = FinalizeBenchmark()
         _ = try bench.writeSegment(seconds: 600, in: package.url)
 
-        let finalize = try await bench.measure(bench.dirigibleURL.path, ["take", "finalize", package.path])
-        let idle = try await bench.measure(bench.dirigibleURL.path, ["take", "finalize", package.path])
+        let finalize = try await bench.measure(dirigibleBinary.path, ["take", "finalize", package.path])
+        let idle = try await bench.measure(dirigibleBinary.path, ["take", "finalize", package.path])
         let control = try await bench.measure("/bin/dd", ["if=/dev/zero", "of=/dev/null", "bs=256m", "count=1"])
 
         #expect(finalize.status == 0 && idle.status == 0, "the finalize exits \(finalize.status), idle \(idle.status)")

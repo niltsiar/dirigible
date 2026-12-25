@@ -83,12 +83,15 @@ struct SyncToolTests {
     }
 
     /// The reply of `clip_sync` of `C` to `t2` on the files, off the main actor.
-    func closed(_ package: LivePackage, within: Int? = nil) async -> (text: String, isError: Bool) {
+    func closed(
+        _ package: LivePackage, within: Int? = nil, drift: Bool = false
+    ) async -> (text: String, isError: Bool) {
         let tool = Tool.all.first { $0.name == "clip_sync" }
         let path = package.path
         return await onThread {
             var json: [String: Any] = ["package": path, "clip": "C", "to": "t2"]
             json["within"] = within
+            if drift { json["drift"] = true }
             let control = CallControl(token: nil, interval: .zero, send: { _ in }, poll: { _ in false }, step: {})
             return tool?.call(json, control: control) ?? ("no tool clip_sync", true)
         }

@@ -69,18 +69,13 @@ struct MCPSplitTests {
         #expect(try package.xml() == before.0, "a cancelled split changed session.xml")
     }
 
-    /// C8: each text of the split names the split, and none is a text of an import.
+    /// C8: each text of the split names the split.
     @Test func eachSplitErrorNamesTheSplit() async throws {
         let cases: [SplitError] = [
             .space(needed: 9, free: 3), .write(file: "f1 L.wav", errno: ENOSPC),
             .sourceUnreadable(file: "f1.wav", errno: EIO), .sourceMissing(file: "f1.wav"), .cancelled,
         ]
         for error in cases { #expect(error.message.hasPrefix("the split "), "\(error.message)") }
-        let imports: [ImportError] = [
-            .space(file: "f1.wav", needed: 9, free: 3), .unreadable(file: "f1.wav", errno: EIO), .cancelled,
-        ]
-        let importTexts = Set(imports.map { ImportWork.message($0, file: "f1.wav", package: "p") })
-        #expect(importTexts.isDisjoint(with: cases.map(\.message)), "a split text is an import text")
         #expect(SplitError.session(.notStereo("m1")).message == SessionError.notStereo("m1").message)
 
         // The tool gives the text of the error, not a text of the import.

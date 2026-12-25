@@ -1,7 +1,6 @@
 import DirigibleCore
 import Foundation
 import Testing
-import os
 
 @testable import DirigibleAudio
 @testable import DirigibleMCP
@@ -41,11 +40,6 @@ extension LiveToolTests {
         #expect(
             root?["rawKept"] as? [[String: String]] == [["segment": "take1-1-1", "reason": "alignment 1.07 ms"]],
             "session_info: \(info)")
-        let settled = OSAllocatedUnfairLock(initialState: false)
-        Task {
-            await studio.settle()
-            settled.withLock { $0 = true }
-        }
-        await until("the settle of the studio ends") { settled.withLock { $0 } }
+        await studio.settle()
     }
 }

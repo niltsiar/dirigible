@@ -130,9 +130,6 @@ struct MCPImportSessionToolTests {
         func text(_ fault: PasteError) -> String {
             SessionImportError.paste(fault).message(source: "/s/Guest.dirigible", package: "/p/Host.dirigible")
         }
-        for fault in [PasteError.sourceMissing(file: "a.wav"), .space(needed: 2, free: 1), .cancelled] {
-            #expect(!text(fault).contains("paste"), "\(text(fault))")
-        }
         #expect(text(.space(needed: 2, free: 1)) == "the import needs 2 free bytes, and the disk has 1.")
         #expect(
             text(.sourceMissing(file: "a.wav"))

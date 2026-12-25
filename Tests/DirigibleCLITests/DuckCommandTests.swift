@@ -214,6 +214,5 @@ struct DuckCommandTests {
     @Test func aBadArgumentExits64() async throws {
         #expect(try await package.run("duck", "PKG", "--depth", "6").status == 64)
         #expect(try await package.run("duck", "PKG", "--from", "10").status == 64)
-        #expect(try await package.run("duck", "PKG", "--attack", "-1").status == 64)
     }
 }

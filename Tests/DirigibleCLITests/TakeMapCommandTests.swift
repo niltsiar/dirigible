@@ -119,30 +119,7 @@ struct TakeMapCommandTests {
     /// One 1 s clip on `t1` for each take of `starts`, at the playhead of its record start, with
     /// the anchor of each take from the real writer.
     static func takes(_ starts: [(take: Int, host: UInt64, playhead: Frames)]) throws -> TemporaryPackage {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.addTrack("t2", name: "Guest", layout: .mono)
-        for (take, host, playhead) in starts {
-            let id = "take\(take)-1-1"
-            try session.addCapture(
-                Capture(
-                    id: CaptureID(id), deviceUID: "usb-1", deviceName: "USB Mic", hostTimeNanos: host, sampleTime: 0,
-                    nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0, resampledFromRate: nil,
-                    driftCorrected: true))
-            try session.addFile(
-                AudioFile(id: FileID(id), path: "\(id).wav", layout: .mono, length: 48_000, capture: CaptureID(id)))
-            try session.place(
-                Clip(id: ClipID(id), file: FileID(id), start: playhead, offset: 0, length: 48_000), on: "t1")
-        }
-        let package = try TemporaryPackage(session)
-        try FileManager.default.createDirectory(
-            at: package.url.appending(path: "Capture"), withIntermediateDirectories: true)
-        for (take, host, playhead) in starts {
-            try TakeAnchor.write(
-                Recording(take: take, playheadFrame: playhead, takeStartHostTimeNanos: host, armedTracks: ["t1"]),
-                in: package.url)
-        }
-        return package
+        try TranscriptTakeImportTests.takes(starts.map { ($0.take, $0.host, $0.playhead, 48_000) })
     }
 
     @Test func twoTakesNeedTheTakeOption() async throws {

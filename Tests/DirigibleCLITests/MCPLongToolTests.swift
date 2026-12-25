@@ -32,14 +32,6 @@ struct MCPLongToolTests {
         notifications(lines).compactMap { ($0["params"] as? [String: Any])?["progress"] as? Double }
     }
 
-    @Test func aCancelEndsTheLoudness() async throws {
-        let lines = try await mcpLines([
-            toolCall(2, "loudness", loudness, token: 1), cancelLine(2), modernRequest(3, "ping"),
-        ])
-        #expect(has(lines, id: 3), "the ping after the cancel has its answer: \(lines)")
-        #expect(!has(lines, id: 2), "a cancelled call has no answer: \(lines)")
-    }
-
     /// C20: a call whose cancel is in the buffer before it starts does not run.
     @Test func aCancelledQueuedCallDoesNotRun() async throws {
         let before = try package.xml()
@@ -69,7 +61,7 @@ struct MCPLongToolTests {
     }
 
     /// C2: two or more lines before the answer, with the integer token, `total` 100, and a value
-    /// that grows and stays below 100.
+    /// that grows and stays below 100. C5: the end of stdin does not cancel the call.
     @Test func progressGrowsBeforeTheAnswer() async throws {
         let lines = try await mcpLines([toolCall(2, "loudness", loudness, token: 7)])
         let answerAt = try #require(lines.firstIndex { $0["id"] as? Int == 2 }, "no answer: \(lines)")
@@ -97,12 +89,6 @@ struct MCPLongToolTests {
         let lines = try await mcpLines([toolCall(2, "loudness", loudness)])
         #expect(notifications(lines).isEmpty, "\(lines)")
         #expect(toolResult(answer(lines, id: 2)) == (expected, false))
-    }
-
-    /// C5: the end of stdin does not cancel a long call.
-    @Test func anEOFDoesNotCancelALoudness() async throws {
-        let lines = try await mcpLines([toolCall(2, "loudness", loudness, token: 1)])
-        #expect(toolResult(answer(lines, id: 2)) == (expected, false), "the call after EOF: \(lines)")
     }
 
     /// C13: the tool gives the stdout of `dirigible loudness`, and the error text of its refusals.

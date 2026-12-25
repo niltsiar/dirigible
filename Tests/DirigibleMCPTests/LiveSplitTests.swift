@@ -64,9 +64,13 @@ struct LiveSplitTests {
         await studio.settle()
     }
 
-    /// The Cancel of the split banner ends an agent split with no track and no new WAV, and the
-    /// agent gets the text of the user cancel.
-    @Test func cancelAddsNoTrack() async throws {
+    /// The Cancel of the split banner and a take start in another studio end an agent split with no
+    /// track and no new WAV, and the agent gets the text of its cause.
+    @Test(arguments: [
+        (ExportStop.user, "The user cancelled the split in Dirigible. No track was added."),
+        (.take, "A take started in Dirigible, so the split stopped. No track was added."),
+    ])
+    func aStopEndsTheSplit(stop: ExportStop, text: String) async throws {
         let hold = ChunkHold(at: 2)
         defer { hold.release() }
         let studio = try await package.open()
@@ -77,36 +81,12 @@ struct LiveSplitTests {
         let call = Task { await send(socket, "clip_split_stereo", arguments) }
         await until("the split does not hold") { hold.isHeld }
 
-        studio.cancelImport()
+        if stop == .user { studio.cancelImport() } else { studio.endImport(.take) }
         hold.release()
         let outcome = await call.value
 
-        let text = "The user cancelled the split in Dirigible. No track was added."
         #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
         #expect(studio.session.tracks.count == 3 && studio.session.clip("s1") != nil && !studio.canUndo)
-        #expect(try names() == ["st.wav"], "a cancelled split left a file")
-        await studio.settle()
-    }
-
-    /// A take start in another studio ends the split with the take text.
-    @Test func takeStartStopsTheSplit() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-        let (socket, arguments) = (folder.socket, arguments)
-        let call = Task { await send(socket, "clip_split_stereo", arguments) }
-        await until("the split does not hold") { hold.isHeld }
-
-        studio.endImport(.take)
-        hold.release()
-        let outcome = await call.value
-
-        let text = "A take started in Dirigible, so the split stopped. No track was added."
-        #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
-        #expect(studio.session.tracks.count == 3 && !studio.canUndo)
         #expect(try names() == ["st.wav"], "a stopped split left a file")
         await studio.settle()
     }

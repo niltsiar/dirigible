@@ -200,6 +200,5 @@ struct TakeCommandTests {
     @Test func takeFinalizeHasHelp() async throws {
         let help = try await dirigible("take", "finalize", "--help").stdout
         #expect(help.contains("USAGE: dirigible take finalize <package> [--leave-unreadable]"))
-        #expect(help.contains("--leave-unreadable"))
     }
 }

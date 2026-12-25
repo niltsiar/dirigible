@@ -9,21 +9,13 @@ import os
 struct BridgeKeepAliveTests {
     let rename = ["package": "/x.dirigible", "track": "t1", "name": "A"]
 
-    func listener(keepAlive: Duration = .seconds(10), _ handle: @escaping AgentListener.Handle) throws -> (
-        AgentListener, SocketFolder
-    ) {
-        let folder = try SocketFolder()
-        let opening = AgentListener.open(socket: folder.socket, handle: handle, counted: { _ in }, keepAlive: keepAlive)
-        guard case .listening(let listener) = opening else { throw POSIXError(.EADDRINUSE) }
-        return (listener, folder)
-    }
-
     /// Item 2: a job that reports no new value still sends a frame in each keep-alive time, so the
     /// bridge limit does not end it. A repeated value sends no second notification to the client.
     /// The bridge limit is more than the 5 s write limit: a stalled write of another suite can hold
     /// the shared listener queue for that time.
     @Test func aSilentJobKeepsTheCallOpen() async throws {
-        let (listener, folder) = try listener(keepAlive: .milliseconds(300)) { _, _ in
+        let folder = try SocketFolder()
+        let listener = try openListener(folder.socket, keepAlive: .milliseconds(300)) { _, _ in
             try? await Task.sleep(for: .seconds(8))
             return .result(text: "done", isError: false)
         }
@@ -40,7 +32,8 @@ struct BridgeKeepAliveTests {
     /// Code gate 2 item 1: a short call sends no keep-alive frame, so a stalled app still gives
     /// the limit text at the bridge limit.
     @Test func aShortCallGetsTheLimitText() async throws {
-        let (listener, folder) = try listener(keepAlive: .milliseconds(300)) { _, _ in
+        let folder = try SocketFolder()
+        let listener = try openListener(folder.socket, keepAlive: .milliseconds(300)) { _, _ in
             try? await Task.sleep(for: .seconds(3))
             return .result(text: "done", isError: false)
         }
@@ -89,15 +82,6 @@ struct BridgeKeepAliveTests {
         #expect(toolText(answer) == (recordLimitText, true))
     }
 
-    /// C13: each tool gets its own limit text: `record` not the general one, another tool not the
-    /// `record` one.
-    @Test func recordGetsNoGeneralLimitText() async throws {
-        let record = try toolText(await limited("record", ["package": "/x.dirigible"]))
-        let other = try toolText(await limited("track_rename", rename))
-        #expect(record == (recordLimitText, true) && record.text != generalLimitText, "\(record)")
-        #expect(other == (generalLimitText, true) && other.text != recordLimitText, "\(other)")
-    }
-
     /// The answer of a call that gets no line for the 1 s limit of the bridge.
     private func limited(_ tool: String, _ arguments: [String: String]) async throws -> String? {
         let app = try FakeApp { _ in .script([(3, #"{"isError":false,"text":"late"}"#)]) }
@@ -112,7 +96,8 @@ struct BridgeKeepAliveTests {
     /// The client reads nothing, so the keep-alive frames of the long call fill the socket buffer.
     @Test func aFailedFrameWriteEndsTheConnection() async throws {
         let cancelled = OSAllocatedUnfairLock(initialState: false)
-        let (listener, folder) = try listener(keepAlive: .milliseconds(1)) { _, report in
+        let folder = try SocketFolder()
+        let listener = try openListener(folder.socket, keepAlive: .milliseconds(1)) { _, report in
             report(0.5)
             try? await Task.sleep(for: .seconds(120))
             cancelled.withLock { $0 = Task.isCancelled }

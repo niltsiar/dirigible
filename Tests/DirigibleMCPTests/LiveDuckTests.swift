@@ -71,27 +71,15 @@ struct LiveDuckTests {
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let stdin = try StdinPipe()
-        let (socket, fd, path) = (folder.socket, stdin.readFD, package.path)
-        stdin.put(progressCall("duck", ["package": path], id: 7))
-        let answers = Task {
-            await onThread { () -> [String?] in
-                let input = LineInput(fd: fd)
-                var server = MCPServer(
-                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
-                    pollCancel: input.pollCancel)
-                var answers: [String?] = []
-                while let line = input.next() { answers.append(server.answer(line)) }
-                return answers
-            }
-        }
+        stdin.put(progressCall("duck", ["package": package.path], id: 7))
+        let task = answers(folder.socket, stdin)
         await until("the duck does not hold") { hold.isHeld && server.connected == 1 }
-        stdin.put(
-            MCPServer.encode(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 7]]))
+        stdin.put(cancelLine(7))
         await until("the bridge did not close") { server.connected == 0 }
         hold.release()
         await until("the duck did not end") { studio.transport == .idle }
         stdin.closeWrite()
-        let all = await answers.value
+        let all = await task.value
         withExtendedLifetime(stdin) {}
 
         #expect(all.count == 2 && all.allSatisfy { $0 == nil }, "the cancelled duck got an answer: \(all)")

@@ -3,19 +3,22 @@ import DirigibleCore
 import Foundation
 import Testing
 
-/// `dirigible export --split` (decision 0067, criteria C9, C12, and C13). The package of
-/// `ExportCommandTests` with the chapters Intro at frame 0, Interview at 8000, and Outro at 15 000,
-/// so the prefix `Ep` gives `Ep-01-Intro`, `Ep-02-Interview`, and `Ep-03-Outro`.
-extension ExportCommandTests {
-    static let partNames = ["Ep-01-Intro", "Ep-02-Interview", "Ep-03-Outro"]
-
+extension TemporaryPackage {
+    /// The chapters Intro at frame 0, Interview at 8000, and Outro at 15 000.
     func addChapters() throws {
-        try package.edit { session in
+        try edit { session in
             try session.setMarker(Marker(id: "a", name: "Intro", position: 0, kind: .chapter))
             try session.setMarker(Marker(id: "b", name: "Interview", position: 8000, kind: .chapter))
             try session.setMarker(Marker(id: "c", name: "Outro", position: 15_000, kind: .chapter))
         }
     }
+}
+
+/// `dirigible export --split` (decision 0067, criteria C9, C12, and C13). The package of
+/// `ExportCommandTests` with `addChapters`, so the prefix `Ep` gives `Ep-01-Intro`,
+/// `Ep-02-Interview`, and `Ep-03-Outro`.
+extension ExportCommandTests {
+    static let partNames = ["Ep-01-Intro", "Ep-02-Interview", "Ep-03-Outro"]
 
     /// The names in the folder of the package, sorted.
     func names() throws -> [String] {
@@ -27,7 +30,7 @@ extension ExportCommandTests {
     }
 
     @Test func splitChaptersWritesOneFileForEachChapter() async throws {
-        try addChapters()
+        try package.addChapters()
 
         let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
 
@@ -41,7 +44,7 @@ extension ExportCommandTests {
     }
 
     @Test func anExistingPartFileExitsTwoAndWritesNothing() async throws {
-        try addChapters()
+        try package.addChapters()
         let old = out("Ep-02-Interview.mp3")
         try Data("keep".utf8).write(to: old)
 
@@ -54,7 +57,7 @@ extension ExportCommandTests {
     }
 
     @Test func replaceTakesEachExistingFile() async throws {
-        try addChapters()
+        try package.addChapters()
         let old = [out("Ep-02-Interview.mp3"), out("Ep-03-Outro.mp3")]
         for file in old { try Data("old".utf8).write(to: file) }
         try Data("prefix".utf8).write(to: out("Ep.mp3"))
@@ -74,7 +77,7 @@ extension ExportCommandTests {
 
     /// C12: file `gone` is missing in part 3 only. The set stops before part 1 is on disk.
     @Test func aMissingFileInPartThreeRefusesBeforePartOne() async throws {
-        try addChapters()
+        try package.addChapters()
         try package.edit { session in
             try session.place(Clip(id: "c2", file: "gone", start: 15_000, offset: 0, length: 5000), on: "t2")
         }
@@ -106,7 +109,7 @@ extension ExportCommandTests {
     }
 
     @Test func anUnknownSplitWordExitsSixtyFour() async throws {
-        try addChapters()
+        try package.addChapters()
 
         let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "sections")
 
@@ -192,7 +195,7 @@ extension ExportCommandTests {
 
     /// C7: an episode with no title and a set whose parts all have titles prints no title warning.
     @Test func aPartWithATitleHasNoTitleWarning() async throws {
-        try addChapters()
+        try package.addChapters()
         try package.edit { $0.setEpisode(Episode()) }
 
         let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
@@ -202,7 +205,7 @@ extension ExportCommandTests {
 
     /// Lead ruling 1b row 6: the older files of the prefix get one stderr line, also with no target before.
     @Test func oldFilesOfThePrefixGetOneStderrLine() async throws {
-        try addChapters()
+        try package.addChapters()
         let outro = out("Ep-05-Outro.mp3")
         try Data("old".utf8).write(to: outro)
 
@@ -225,7 +228,7 @@ extension ExportCommandTests {
     /// no file of its own and gets one warning. The MP3 of part 2 also leaves it out of its chapters,
     /// and that fact gets no second line, as the one banner row of the app.
     @Test func aDroppedSplitPointGetsOneWarning() async throws {
-        try addChapters()
+        try package.addChapters()
         try package.edit { try $0.setMarker(Marker(id: "d", name: "Dup", position: 8010, kind: .chapter)) }
 
         let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
@@ -240,7 +243,7 @@ extension ExportCommandTests {
     /// C12 (code gate 1 item 1): `bad.caf` passes the check and fails its reads in parts 1 and 3.
     /// Stdout lists each written part, and stderr names each part with faults; exit 2.
     @Test func aSetWithFaultsListsEachFileAndNamesEachPartWithFaults() async throws {
-        try addChapters()
+        try package.addChapters()
         try Self.writeDamagedFLAC(package.url.appending(path: "Clips/bad.caf"))
         try package.edit { session in
             try session.addFile(AudioFile(id: "bad", path: "bad.caf", layout: .mono, length: 20_000))
@@ -266,7 +269,7 @@ extension ExportCommandTests {
 
     /// With no `--split`, a package with chapters writes the one file.
     @Test func noSplitKeepsTheOutputOfToday() async throws {
-        try addChapters()
+        try package.addChapters()
 
         let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path)
 

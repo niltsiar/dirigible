@@ -49,23 +49,12 @@ extension SyncToolTests {
         return package
     }
 
-    /// The reply of `clip_sync` of `C` to `t2` with `drift` on the files, off the main actor.
-    func closedDrift(_ package: LivePackage) async -> (text: String, isError: Bool) {
-        let tool = Tool.all.first { $0.name == "clip_sync" }
-        let path = package.path
-        return await onThread {
-            let json: [String: Any] = ["package": path, "clip": "C", "to": "t2", "drift": true]
-            let control = CallControl(token: nil, interval: .zero, send: { _ in }, poll: { _ in false }, step: {})
-            return tool?.call(json, control: control) ?? ("no tool clip_sync", true)
-        }
-    }
-
     /// `drift` true on the files gives the lines of `dirigible clip sync --drift` and saves a session
     /// whose clip plays the new file.
     @Test func driftOnAClosedPackage() async throws {
         let package = try Self.driftPackage()
 
-        let answer = await closedDrift(package)
+        let answer = await closed(package, drift: true)
 
         let lines = answer.text.split(separator: "\n").map(String.init)
         #expect(!answer.isError && lines.count >= 2, "\(answer)")

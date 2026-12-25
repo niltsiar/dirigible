@@ -146,9 +146,7 @@ struct LiveToolTests {
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
-        let gate = Gate()
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
+        let (gate, held) = await holdWriteTurn(studio)
         let settled = Task { await studio.settle() }
         await until("settle did not start") { studio.settling }
 
@@ -172,9 +170,7 @@ struct LiveToolTests {
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
-        let gate = Gate()
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
+        let (gate, held) = await holdWriteTurn(studio)
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.renameTrack("t1", to: "Unsaved")
             var episode = session.episode
@@ -205,9 +201,7 @@ struct LiveToolTests {
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
-        let gate = Gate()
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
+        let (gate, held) = await holdWriteTurn(studio)
 
         let split = await send(folder.socket, "clip_split", ["package": package.path, "clip": "c1", "at": 48_000])
         let right = replyText(split)

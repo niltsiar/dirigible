@@ -72,7 +72,6 @@ struct ImportSessionCommandTests {
         #expect(run.stdout == session.tracks.dropFirst().map { "\($0.id)\n" }.joined())
         #expect(session.tracks.map(\.name) == ["Host", "Host (Guest)"])
         #expect(session.tracks.last.map { Array($0.clips).map(\.length) } == [48_000])
-        #expect(try await package.run("--help").stdout.contains("import-session"))
     }
 
     /// C9: each refusal exits with its code and its line, and `session.xml` does not change.

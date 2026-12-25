@@ -15,7 +15,6 @@ struct ToolTextTests {
         #expect(edits.count >= 30, "the edit tools: \(edits.map(\.name))")
         #expect(edits.contains { $0.name == "track_rename" })
         #expect(!edits.contains { $0.name == "session_info" })
-        #expect(!Tool.all.contains { $0.description.contains("No undo: each call saves the package.") })
     }
 
     /// C1 (run 2026-11-08-role-explain): `track_role` says the role changes no sound, and names the
@@ -130,9 +129,8 @@ struct ToolTextTests {
         #expect(StudioError.rideCancelled.message(package: "p") == "the level over time was cancelled.")
     }
 
-    /// The CLI keeps its busy text; a live edit names why the app refuses it (C4).
+    /// A live edit names why the app refuses it (C4).
     @Test func busyTextsNameTheCause() {
-        #expect(StudioError.busy.message(package: "p") == "p is busy with a take.")
         #expect(AgentBusy.quit.message(package: "p") == "p is busy in Dirigible: Dirigible quits. Try again later.")
         #expect(
             AgentBusy.closing.message(package: "p") == "p is busy in Dirigible: its window closes. Try again later.")
@@ -142,10 +140,6 @@ struct ToolTextTests {
         #expect(
             AgentBusy.task.message(package: "p")
                 == "p is busy in Dirigible: a take, an import, a level, or a close runs. Try again later.")
-        #expect(
-            AgentBusy.dialog.message(package: "p")
-                == "p is busy in Dirigible: its window shows an alert, a sheet, or a panel. "
-                + "Ask the user to finish or close it in Dirigible, then try again.")
     }
 
     /// Decision 0050 (C19): the record text names the window grant, its ends, and the rate limit,

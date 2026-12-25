@@ -113,29 +113,6 @@ struct RenderCommandTests {
         #expect(try temporaryFiles() == [])
     }
 
-    /// Starts `dirigible` with `arguments` and returns its process ID. The child inherits no
-    /// descriptor of the test process, and SIGINT has its default action and is not blocked, also
-    /// when the test runner ignores or blocks it.
-    func spawn(_ arguments: String...) throws -> pid_t {
-        let binary = Bundle(for: TemporaryPackage.self).bundleURL.deletingLastPathComponent().appending(
-            path: "dirigible")
-        var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
-        defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(
-            &attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
-        var signals = sigset_t()
-        sigemptyset(&signals)
-        posix_spawnattr_setsigmask(&attributes, &signals)
-        sigaddset(&signals, SIGINT)
-        posix_spawnattr_setsigdefault(&attributes, &signals)
-        var argv: [UnsafeMutablePointer<CChar>?] = ([binary.path] + arguments).map { strdup($0) } + [nil]
-        defer { for argument in argv { free(argument) } }
-        var pid = pid_t()
-        try #require(posix_spawn(&pid, binary.path, nil, &attributes, &argv, environ) == 0)
-        return pid
-    }
-
     /// A render that died leaves `.<name>.<UUID>.tmp`. The next render to the same output removes
     /// it. Control: a file of another output and a name with no UUID stay. Found by the code gate.
     @Test func renderRemovesTheLeftoversOfItsOutput() async throws {
@@ -155,26 +132,15 @@ struct RenderCommandTests {
     /// after the open of the temporary file and says so on stderr (`DIRIGIBLE_EXPORT_HOLD`), so the
     /// signal comes before the end of the render at any load. Found by the code gate.
     @Test func anInterruptedRenderLeavesNoTemporaryFile() async throws {
-        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible(
+        let stopped = try await interruptAtHold(
             "render", package.path, "--out", out.path, "--to", "9600", environment: ["DIRIGIBLE_EXPORT_HOLD": "1"],
-            output: (stdout, stderr))
-        var status: Int32 = 0
-        defer {
-            if waitpid(pid, &status, WNOHANG) == 0 {
-                kill(pid, SIGKILL)
-                waitpid(pid, &status, 0)
-            }
+            folder: package.folder, name: "render"
+        ) {
+            let held = try temporaryFiles()
+            #expect(held.count == 1, "the held render has no temporary file")
         }
-        guard await untilHolds("the render holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
-        else { return }
-        #expect(try temporaryFiles().count == 1, "the held render has no temporary file")
+        guard stopped else { return }
 
-        kill(pid, SIGINT)
-        guard await waitForExit(pid, &status, "the render stops") else { return }
-
-        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
-        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted render printed")
         #expect(try temporaryFiles() == [])
         #expect(!FileManager.default.fileExists(atPath: out.path))
     }
@@ -195,11 +161,10 @@ struct RenderCommandTests {
             }
         }
         for k in 0..<40 { try Self.writeWAV(package.url.appending(path: "Clips/m\(k).wav"), frames: 100) }
-        let binary = Bundle(for: TemporaryPackage.self).bundleURL.deletingLastPathComponent().appending(
-            path: "dirigible")
 
         let result = try await dirigible(
-            shell: "ulimit -n \(limit) && exec \"$0\" \"$@\"", binary.path, "render", package.path, "--out", out.path)
+            shell: "ulimit -n \(limit) && exec \"$0\" \"$@\"", dirigibleBinary.path, "render", package.path, "--out",
+            out.path)
 
         if limit == 20 {
             #expect(result.status == 2 && result.stdout == "")
@@ -217,7 +182,7 @@ struct RenderCommandTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aLongRenderKeepsMemoryBounded() async throws {
         try endSession(at: 48_000 * 600)
-        let pid = try spawn("render", package.path, "--out", out.path, "--to", "\(48_000 * 600)")
+        let pid = try spawnDirigible("render", package.path, "--out", out.path, "--to", "\(48_000 * 600)")
 
         var status: Int32 = 0
         var usage = rusage()

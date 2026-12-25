@@ -12,8 +12,7 @@ struct ReadToolTests {
     var path: String { fixture.package.path }
 
     @Test func theReadToolsAreListedReadOnly() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         for name in ["silences", "nearest_pause", "meter"] {
             let tool = tools.first { $0["name"] as? String == name }
             #expect((tool?["annotations"] as? [String: Bool])?["readOnlyHint"] == true, "\(name): \(tool ?? [:])")
@@ -24,8 +23,7 @@ struct ReadToolTests {
 
     /// Decision 0062: each text of a silence read gives the 60 s edge limit that its warning line reports.
     @Test func eachSilenceReadTextStatesTheEdgeLimit() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         var texts: [String: String] = [:]
         for name in ["silences", "nearest_pause"] {
             texts["tool \(name)"] = tools.first { $0["name"] as? String == name }?["description"] as? String
@@ -41,8 +39,7 @@ struct ReadToolTests {
 
     /// The work refuses a level of 0 dB and over, so the schema gives -96 up to under 0.
     @Test func theLevelArgumentsHaveASchemaUnderZero() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         for (name, key) in [
             ("silences", "threshold"), ("nearest_pause", "threshold"), ("duck", "threshold"), ("duck", "depth"),
         ] {

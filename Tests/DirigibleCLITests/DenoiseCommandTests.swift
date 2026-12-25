@@ -213,26 +213,14 @@ struct DenoiseCommandTests {
     @Test func interruptWritesNothing() async throws {
         let package = try Self.package()
         let before = (try package.xml(), Self.clips(package))
-        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible(
+        let stopped = try await interruptAtHold(
             "clip", "denoise", package.path, "c1", environment: ["DIRIGIBLE_CLIP_RENDER_HOLD": "1"],
-            output: (stdout, stderr))
-        var status: Int32 = 0
-        defer {
-            if waitpid(pid, &status, WNOHANG) == 0 {
-                kill(pid, SIGKILL)
-                waitpid(pid, &status, 0)
-            }
+            folder: package.folder, name: "render"
+        ) {
+            #expect(Self.clips(package) != before.1, "the held render wrote no file")
         }
-        guard await untilHolds("the render holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
-        else { return }
-        #expect(Self.clips(package) != before.1, "the held render wrote no file")
+        guard stopped else { return }
 
-        kill(pid, SIGINT)
-        guard await waitForExit(pid, &status, "the render stops") else { return }
-
-        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
-        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted render printed")
         #expect(Self.clips(package) == before.1, "\(Self.clips(package))")
         #expect(try package.xml() == before.0, "an interrupted render changed session.xml")
     }
@@ -244,6 +232,12 @@ struct DenoiseCommandTests {
 /// `environment` adds variables to those of the test process.
 func spawnDirigible(
     _ arguments: String..., environment: [String: String] = [:], output: (stdout: URL, stderr: URL)? = nil
+) throws -> pid_t {
+    try spawnDirigible(arguments, environment: environment, output: output)
+}
+
+func spawnDirigible(
+    _ arguments: [String], environment: [String: String] = [:], output: (stdout: URL, stderr: URL)? = nil
 ) throws -> pid_t {
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
@@ -270,4 +264,35 @@ func spawnDirigible(
     var pid = pid_t()
     try #require(posix_spawn(&pid, dirigibleBinary.path, &actions, &attributes, &argv, &envp) == 0)
     return pid
+}
+
+/// Spawns `dirigible` with its output in `folder`, waits until its stderr is `hold`, runs
+/// `whileHeld`, and sends SIGINT. The child must exit 128 + SIGINT with nothing on stdout. It
+/// returns false when a wait failed, after the failure.
+nonisolated(nonsending) func interruptAtHold(
+    _ arguments: String..., environment: [String: String], hold: String = "hold\n", folder: URL, name: String,
+    sourceLocation: SourceLocation = #_sourceLocation, whileHeld: () throws -> Void = {}
+) async throws -> Bool {
+    let (stdout, stderr) = (folder.appending(path: "stdout"), folder.appending(path: "stderr"))
+    let pid = try spawnDirigible(arguments, environment: environment, output: (stdout, stderr))
+    var status: Int32 = 0
+    defer {
+        if waitpid(pid, &status, WNOHANG) == 0 {
+            kill(pid, SIGKILL)
+            waitpid(pid, &status, 0)
+        }
+    }
+    guard await untilHolds("the \(name) holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == hold })
+    else { return false }
+    try whileHeld()
+
+    kill(pid, SIGINT)
+    guard await waitForExit(pid, &status, "the \(name) stops") else { return false }
+
+    #expect(
+        status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)", sourceLocation: sourceLocation)
+    #expect(
+        try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted \(name) printed",
+        sourceLocation: sourceLocation)
+    return true
 }

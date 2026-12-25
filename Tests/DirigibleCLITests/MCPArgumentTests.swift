@@ -19,8 +19,7 @@ extension MCPToolTests {
 
     /// Track fader C2b: the `db` schema of the gain tools carries the bound of `Gain.range`.
     @Test func theGainSchemaHasTheRange() async throws {
-        let listed = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(listed, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         for name in ["track_gain", "clip_gain"] {
             let tool = tools.first { $0["name"] as? String == name }
             let properties = (tool?["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]]
@@ -32,8 +31,7 @@ extension MCPToolTests {
 
     /// The `pre_roll` schema of `record` carries the range of `EditRules.preRollSeconds`.
     @Test func thePreRollSchemaHasTheRange() async throws {
-        let listed = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(listed, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         let tool = tools.first { $0["name"] as? String == "record" }
         let properties = (tool?["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]]
         let preRoll = properties?["pre_roll"] ?? [:]
@@ -66,8 +64,7 @@ extension MCPToolTests {
     }
 
     @Test func badArgumentsAreToolErrors() async throws {
-        let listed = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(listed, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         // (tool, arguments, a text that the error must have)
         var cases: [(String, [String: Any], String)] = []
         for tool in tools {

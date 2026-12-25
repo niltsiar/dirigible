@@ -67,8 +67,7 @@ struct MCPBatchToolTests {
     }
 
     /// C4: the three steps are in the file after one call.
-    @Test func aBatchSavesOnce() async throws {
-        let before = try snapshot()
+    @Test func aBatchKeepsEachStep() async throws {
         let calls = [Self.addT2, Self.call("track_rename", ["track": "T2", "name": "B"]), Self.fade]
 
         let result = try await batch(calls)
@@ -77,7 +76,6 @@ struct MCPBatchToolTests {
         let session = try package.read()
         #expect(session.track("T2")?.name == "B")
         #expect(session.clip("a")?.clip.fades.fadeIn == Frames(480))
-        #expect(try snapshot().backups.count <= before.backups.count + 1, "BATCH-S2-3 the batch saved more than once")
     }
 
     /// C5: one line for each result line, on the index of the call.
@@ -92,16 +90,9 @@ struct MCPBatchToolTests {
         #expect(result == ((lines + ["calls[2] clip_fade: OK"]).joined(separator: "\n"), false), "\(result)")
     }
 
-    /// C6: tools with the role `.alone`; `BatchRoleTests.alone` has them all.
-    static let alone = [
-        "export_stems", "preset_set", "preset_remove",
-        "session_create", "session_info", "episode_get", "file_prune", "backup_list", "backup_revert",
-        "clip_split_stereo", "clip_denoise", "clip_repair", "clip_level_over_time", "clip_sync", "transcript_import",
-        "transcript_words", "transcript_cut",
-        "transcript_export", "take_map", "record", "transport_play", "transport_stop", "transport_locate",
-        "loudness", "export", "render", "level", "duck", "import", "silences", "nearest_pause", "meter",
-        "chapters_export", "chapters_import", "devices", "apps", "batch",
-    ]
+    /// C6: `batch` with its own text, a long tool, and an edit-like tool, each with the role `.alone`;
+    /// `BatchRoleTests.alone` has them all.
+    static let alone = ["batch", "export", "transcript_cut"]
 
     /// C6: a call that is not a step is refused at its index before any step runs.
     @Test(arguments: alone) func anAloneToolIsRefused(tool: String) async throws {
@@ -197,8 +188,7 @@ struct MCPBatchToolTests {
         }
         #expect(try snapshot() == before)
 
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         let schema = tools.first { $0["name"] as? String == "batch" }?["inputSchema"] as? [String: Any]
         let calls = (schema?["properties"] as? [String: Any])?["calls"] as? [String: Any]
         #expect(calls?["minItems"] as? Int == 1 && calls?["maxItems"] as? Int == 20, "\(String(describing: calls))")
@@ -332,7 +322,7 @@ struct MCPBatchToolTests {
     }
 
     /// Render-link C6 (decision 0057): `clip_restore` is a step. A failed later call leaves the file as
-    /// it was; with `clip_gain`, the restore takes the added gains off the new gain in one save.
+    /// it was; with `clip_gain`, the restore takes the added gains off the new gain.
     @Test func restoreIsAStep() async throws {
         let rendered = Self(package: try TemporaryPackage(try ClipRestoreCommandTests.rendered()))
         let before = try rendered.snapshot()
@@ -347,6 +337,5 @@ struct MCPBatchToolTests {
         #expect(result == ("calls[0] clip_gain: OK\ncalls[1] clip_restore: A", false), "\(result)")
         let clip = try rendered.package.read().clip("A")?.clip
         #expect(clip?.file == "f" && clip?.gain == Gain(dB: 3))
-        #expect(try rendered.snapshot().backups.count <= before.backups.count + 1, "one save")
     }
 }

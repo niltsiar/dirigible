@@ -211,20 +211,13 @@ struct ImportCommandTests {
         #expect(after == before, "a refusal changes no byte and adds no file: \(after.keys.sorted())")
     }
 
-    /// The help gives the unit of `--offset` and `--length`.
-    @Test func helpGivesTheUnitOfTheRange() async throws {
-        let help = try await dirigible("import", "--help")
-        let text = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        for words in ["--id", "--offset", "--length", "--db", "--fade-in", "--fade-out", "frames of the made WAV"] {
-            #expect(text.contains(words), "help has no \(words)")
-        }
-    }
-
-    @Test func helpNamesTheOptions() async throws {
+    /// The help gives the unit of `--offset` and `--length`, and the formats of the source file.
+    @Test func helpGivesTheUnitAndTheFormats() async throws {
         let help = try await dirigible("import", "--help")
         #expect(help.status == 0)
-        for text in ["--track", "--at", "--no-level", "WAV, AIFF, FLAC, MP3, and M4A"] {
-            #expect(help.stdout.contains(text), "help has no \(text)")
+        let text = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for words in ["frames of the made WAV", "WAV, AIFF, FLAC, MP3, and M4A"] {
+            #expect(text.contains(words), "help has no \(words)")
         }
     }
 }

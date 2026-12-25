@@ -94,11 +94,7 @@ struct ModelCommandTests {
     }
 
     private static var tinyFixture: URL? {
-        let environment = ProcessInfo.processInfo.environment
-        let cache =
-            environment["XDG_CACHE_HOME"].map { URL(filePath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".cache")
-        let file = cache.appending(path: "dirigible/whisper/ggml-tiny-q5_1.bin")
+        let file = TranscribeCommandTests.fetched.appending(path: "ggml-tiny-q5_1.bin")
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
     }
 }

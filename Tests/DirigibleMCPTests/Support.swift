@@ -101,14 +101,35 @@ func onThread<T: Sendable>(_ body: @escaping @Sendable () -> T) async -> T {
     await withCheckedContinuation { continuation in Thread.detachNewThread { continuation.resume(returning: body()) } }
 }
 
+/// A listener of `handle` alone on `socket`, with no server.
+func openListener(
+    _ socket: URL, keepAlive: Duration = .seconds(10), counted: @escaping @Sendable (Int) -> Void = { _ in },
+    handle: @escaping AgentListener.Handle, sourceLocation: SourceLocation = #_sourceLocation
+) throws -> AgentListener {
+    var listener: AgentListener?
+    let opening = AgentListener.open(socket: socket, handle: handle, counted: counted, keepAlive: keepAlive)
+    if case .listening(let opened) = opening { listener = opened }
+    return try #require(listener, "the socket did not open", sourceLocation: sourceLocation)
+}
+
+/// Holds the write turn of `studio`, so the autosave and `settle()` wait until `gate.open()`.
+@MainActor
+func holdWriteTurn(_ studio: Studio) async -> (gate: Gate, task: Task<Void, Never>) {
+    let gate = Gate()
+    let task = Task { await studio.serialized { await gate.wait() } }
+    await until("the write turn is not held") { gate.waiting }
+    return (gate, task)
+}
+
 /// A server for one studio, on a new socket.
 @MainActor
 func liveServer(
-    _ studio: Studio, busy: AgentBusy? = nil, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }
+    _ studio: Studio, busy: AgentBusy? = nil, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil },
+    record: AgentTarget.Record? = nil
 ) throws -> (AgentServer, SocketFolder) {
     let folder = try SocketFolder()
     let server = AgentServer(socket: folder.socket) {
-        [AgentTarget(studio: studio, busy: busy, sheetCause: sheetCause)]
+        [AgentTarget(studio: studio, busy: busy, sheetCause: sheetCause, record: record)]
     }
     server.start()
     #expect(server.state == .listening)

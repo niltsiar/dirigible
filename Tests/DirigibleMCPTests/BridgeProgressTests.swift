@@ -11,15 +11,6 @@ import os
 struct BridgeProgressTests {
     let rename = ["package": "/x.dirigible", "track": "t1", "name": "A"]
 
-    /// A real listener whose handle is `handle`, on a new socket.
-    func listener(_ handle: @escaping AgentListener.Handle) throws -> (AgentListener, SocketFolder) {
-        let folder = try SocketFolder()
-        guard
-            case .listening(let listener) = AgentListener.open(socket: folder.socket, handle: handle, counted: { _ in })
-        else { throw POSIXError(.EADDRINUSE) }
-        return (listener, folder)
-    }
-
     /// C6: each progress line starts the reply limit again, and the control gets the values. The
     /// fake app has its own threads: the queue of the listeners is shared in the test process, and
     /// a stalled write of another test can hold it for seconds.
@@ -74,7 +65,8 @@ struct BridgeProgressTests {
     /// listener writes the frames of the running call.
     @Test func aLateFrameDoesNotReachTheNextCall() async throws {
         let calls = OSAllocatedUnfairLock(initialState: 0)
-        let (listener, folder) = try listener { _, report in
+        let folder = try SocketFolder()
+        let listener = try openListener(folder.socket) { _, report in
             if calls.withLock({ count in
                 count += 1
                 return count
@@ -104,7 +96,8 @@ struct BridgeProgressTests {
     @Test func aCancelLineCancelsTheAppCall() async throws {
         let (entered, cancelled) = (OSAllocatedUnfairLock(initialState: 0), OSAllocatedUnfairLock(initialState: false))
         let released = OSAllocatedUnfairLock(initialState: false)
-        let (listener, folder) = try listener { _, _ in
+        let folder = try SocketFolder()
+        let listener = try openListener(folder.socket) { _, _ in
             guard
                 entered.withLock({ count in
                     count += 1
@@ -119,26 +112,14 @@ struct BridgeProgressTests {
         defer { listener.stop() }
         defer { released.withLock { $0 = true } }
         let stdin = try StdinPipe()
-        let (socket, fd) = (folder.socket, stdin.readFD)
         stdin.put(progressCall("track_rename", rename, id: 7))
-        let answers = Task {
-            await onThread { () -> [String?] in
-                let input = LineInput(fd: fd)
-                var server = MCPServer(
-                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
-                    pollCancel: input.pollCancel)
-                var answers: [String?] = []
-                while let line = input.next() { answers.append(server.answer(line)) }
-                return answers
-            }
-        }
+        let task = answers(folder.socket, stdin)
         await until("the call did not reach the app") { entered.withLock { $0 } == 1 }
-        stdin.put(
-            MCPServer.encode(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 7]]))
+        stdin.put(cancelLine(7))
         await until("the app call was not cancelled") { cancelled.withLock { $0 } }
         stdin.put(progressCall("track_rename", rename, id: 8))
         stdin.closeWrite()
-        let all = await answers.value
+        let all = await task.value
         // The pipe closes its read end when it goes, so it lives until the server thread ends.
         withExtendedLifetime(stdin) {}
         // Three lines: the call, the cancel, and the next call. Only the next call has an answer.
@@ -193,6 +174,28 @@ final class Sent: @unchecked Sendable {
             return params["progress"] as? Double
         }
     }
+}
+
+/// The answer to each line of `stdin`, from a new server with the bridge on `socket`, on its own
+/// thread. A call with no answer gives nil.
+func answers(_ socket: URL, _ stdin: StdinPipe) -> Task<[String?], Never> {
+    let fd = stdin.readFD
+    return Task {
+        await onThread { () -> [String?] in
+            let input = LineInput(fd: fd)
+            var server = MCPServer(
+                route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
+                pollCancel: input.pollCancel)
+            var answers: [String?] = []
+            while let line = input.next() { answers.append(server.answer(line)) }
+            return answers
+        }
+    }
+}
+
+/// The notification that cancels the request `id`.
+func cancelLine(_ id: Int) -> String {
+    MCPServer.encode(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": id]])
 }
 
 /// A pipe for the stdin of a server. `put` writes one line.

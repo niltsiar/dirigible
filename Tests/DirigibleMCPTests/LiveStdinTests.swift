@@ -143,6 +143,15 @@ struct LiveStdinTests {
         let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
         #expect(left == ["Show.dirigible"], "a cancelled export left a file: \(left)")
     }
+
+    /// Only `t1` has a clip, so one stem. The cancel comes at its first progress line.
+    @Test func aLiveCancelEndsTheStems() async throws {
+        let package = try package()
+        let out = package.folder.appending(path: "stems")
+        _ = try await cancelled("export_stems", ["package": package.path, "out": out.path])
+        let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
+        #expect(left == ["Show.dirigible"], "a cancelled export_stems left \(left)")
+    }
 }
 
 extension LivePackage {

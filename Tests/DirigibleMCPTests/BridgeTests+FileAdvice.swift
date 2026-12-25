@@ -11,6 +11,8 @@ extension BridgeTests {
     @Test func eachLongFileToolGetsTheAdviceOfItsOutput() {
         let tools = Tool.all.filter { $0.output != nil }
         #expect(!tools.isEmpty)
+        // The loop skips a tool with no output, so `export_stems` must keep its folder mark.
+        #expect(Tool.output(of: "export_stems") == .folder)
         for tool in tools {
             let advice = tool.name == "export_stems" ? Self.folderAdvice : Self.fileAdvice
             #expect(limitMessage(tool: tool.name, seconds: 30).contains(advice), "\(tool.name)")
@@ -18,11 +20,5 @@ extension BridgeTests {
         }
         #expect(!limitMessage(tool: "track_rename", seconds: 30).contains(Self.fileAdvice))
         #expect(lostMessage(tool: "track_rename") == lostCallMessage)
-    }
-
-    @Test func exportStemsGetsTheFolderAdvice() {
-        #expect(Tool.output(of: "export_stems") == .folder)
-        #expect(lostMessage(tool: "export_stems").contains("The export_stems \(Self.folderAdvice)"))
-        #expect(!lostMessage(tool: "export_stems").contains("output file"))
     }
 }

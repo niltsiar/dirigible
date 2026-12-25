@@ -74,10 +74,7 @@ func line(_ object: Any) -> String {
 }
 
 /// The answer with `id`, or an empty answer and an issue.
-func answer(_ answers: [Answer], id: Int) -> Answer { answer(answers, id: id as AnyHashable) }
-func answer(_ answers: [Answer], id: String) -> Answer { answer(answers, id: id as AnyHashable) }
-
-private func answer(_ answers: [Answer], id: AnyHashable) -> Answer {
+func answer(_ answers: [Answer], id: AnyHashable) -> Answer {
     guard let found = answers.first(where: { ($0["id"] as? AnyHashable) == id }) else {
         Issue.record("no answer with id \(id) in \(answers)")
         return [:]
@@ -90,10 +87,31 @@ func errorCode(_ answer: Answer) -> Int? { (answer["error"] as? [String: Any])?[
 
 func result(_ answer: Answer) -> [String: Any] { answer["result"] as? [String: Any] ?? [:] }
 
-/// Starts `dirigible mcp` with a pipe on stdin, writes `line`, and waits for the first stdout
-/// line while stdin stays open. Then it closes stdin and waits for the exit. Each wait fails at the
-/// hang bound, so a server that holds its answer until EOF fails the test and does not hang it (C16).
-func mcpOverPipe(_ line: String) async throws -> (first: String?, status: Int32?) {
+/// The tools of one `tools/list`.
+func listedTools() async throws -> [[String: Any]] {
+    let answers = try await mcp([modernRequest(1, "tools/list")])
+    return result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+}
+
+/// One call of `tool` with `arguments` on `package`, in its own server, and its result.
+func callTool(_ tool: String, _ arguments: [String: Any], on package: TemporaryPackage) async throws -> (
+    text: String, isError: Bool
+) {
+    let answers = try await mcp([toolCall(1, tool, arguments.merging(["package": package.path]) { $1 })])
+    return toolResult(answer(answers, id: 1))
+}
+
+/// A new folder under /tmp, short enough for a socket path.
+func shortFolder() -> URL? {
+    var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
+    return mkdtemp(&template).map { URL(filePath: String(cString: $0)) }
+}
+
+/// Starts `dirigible mcp` with a pipe on stdin and its stdout in the file `output`, writes `line`,
+/// and runs `body`. It ends a server that still runs after `body`.
+func withPipedMCP<T>(
+    _ line: String, _ body: (_ output: URL, _ stdin: FileHandle, _ process: Process) async throws -> T
+) async throws -> T {
     let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -108,16 +126,24 @@ func mcpOverPipe(_ line: String) async throws -> (first: String?, status: Int32?
     try process.run()
     defer { if process.isRunning { process.terminate() } }
     stdin.fileHandleForWriting.write(Data((line + "\n").utf8))
+    return try await body(output, stdin.fileHandleForWriting, process)
+}
 
-    var first: String?
-    await untilHolds("the server writes its first line") {
-        let text = String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self)
-        first = text.firstIndex(of: "\n").map { String(text[..<$0]) }
-        return first != nil
+/// Starts `dirigible mcp` with a pipe on stdin, writes `line`, and waits for the first stdout
+/// line while stdin stays open. Then it closes stdin and waits for the exit. Each wait fails at the
+/// hang bound, so a server that holds its answer until EOF fails the test and does not hang it (C16).
+func mcpOverPipe(_ line: String) async throws -> (first: String?, status: Int32?) {
+    try await withPipedMCP(line) { output, stdin, process in
+        var first: String?
+        await untilHolds("the server writes its first line") {
+            let text = String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self)
+            first = text.firstIndex(of: "\n").map { String(text[..<$0]) }
+            return first != nil
+        }
+        try stdin.close()
+        await untilHolds("the server exits after stdin closes") { !process.isRunning }
+        return (first, process.isRunning ? nil : process.terminationStatus)
     }
-    try stdin.fileHandleForWriting.close()
-    await untilHolds("the server exits after stdin closes") { !process.isRunning }
-    return (first, process.isRunning ? nil : process.terminationStatus)
 }
 
 /// A modern `tools/call` request line. A `token` goes in `_meta.progressToken` (decision 0049).

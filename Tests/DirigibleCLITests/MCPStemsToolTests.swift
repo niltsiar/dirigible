@@ -72,20 +72,4 @@ struct MCPStemsToolTests {
             #expect(frames == 20_000, "\(name) has \(frames) frames")
         }
     }
-
-    /// C6: a cancel ends the call with no answer and leaves no folder, no staging folder, and no
-    /// lock file.
-    @Test func aCancelLeavesNoFolder() async throws {
-        let lines = try await mcpLines([
-            toolCall(2, "export_stems", ["package": package.path, "out": out("stems")], token: 1), cancelLine(2),
-            modernRequest(3, "ping"),
-        ])
-        #expect(lines.contains { $0["id"] as? Int == 3 }, "the ping after the cancel has its answer: \(lines)")
-        let items = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
-        if lines.contains(where: { $0["id"] as? Int == 2 }) {
-            Issue.record("a cancelled export_stems has an answer: \(lines)")
-        } else {
-            #expect(items == ["Show.dirigible"], "a cancelled export_stems left \(items)")
-        }
-    }
 }

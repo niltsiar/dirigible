@@ -57,9 +57,7 @@ struct MCPToolListTests {
         }
         #expect(NSArray(array: tools) == (result(answer(answers, id: 2))["tools"] as? NSArray), "two lists are equal")
         // The guide lists the tools by hand, so a new tool must also go there.
-        let guide = try String(
-            contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../docs/guide.md"),
-            encoding: .utf8)
+        let guide = try ParityTests.guideText()
         #expect(guide.contains("The \(tools.count) tools"), "the guide gives another count of tools")
         for name in tools.compactMap({ $0["name"] as? String }) where !guide.contains("`\(name)`") {
             Issue.record("docs/guide.md does not name the tool \(name)")

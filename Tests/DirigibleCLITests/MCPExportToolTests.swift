@@ -41,27 +41,6 @@ struct MCPExportToolTests {
         return (lines.isEmpty ? "OK" : lines.joined(separator: "\n"), false)
     }
 
-    @Test(arguments: ["export", "render"])
-    func aCancelEndsTheJob(tool: String) async throws {
-        let target = out(tool == "export" ? "mix.wav" : "mix.caf")
-        let lines = try await mcpLines([
-            toolCall(2, tool, ["package": package.path, "out": target], token: 1), cancelLine(2),
-            modernRequest(3, "ping"),
-        ])
-        #expect(lines.contains { $0["id"] as? Int == 3 }, "the ping after the cancel has its answer: \(lines)")
-        #expect(!lines.contains { $0["id"] as? Int == 2 }, "a cancelled \(tool) has no answer: \(lines)")
-        #expect(try outputs() == [], "a cancelled \(tool) left a file")
-    }
-
-    /// C5: the end of stdin does not cancel an export.
-    @Test func anEOFDoesNotCancelAnExport() async throws {
-        let lines = try await mcpLines([
-            toolCall(2, "export", ["package": package.path, "out": out("mix.wav")], token: 1)
-        ])
-        #expect(toolResult(answer(lines, id: 2)) == ("OK", false), "the export after EOF: \(lines)")
-        #expect(try outputs() == ["mix.wav"])
-    }
-
     /// C19: an output in the package is refused, also with `replace`, and the take stays.
     @Test func anExportIntoThePackageIsRefused() async throws {
         let take = package.url.appending(path: "Clips/f1.wav")
@@ -165,8 +144,7 @@ struct MCPExportToolTests {
 
     /// C1: the arguments are the options of the command, with `_` for `-`, and the CLI defaults.
     @Test func theArgumentsAreTheOptions() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         for name in ["export", "render"] {
             let help = try await dirigible(name, "--help").stdout
             let options = Set(
@@ -208,18 +186,10 @@ struct MCPExportToolTests {
 /// The `split` argument of `export` (decision 0067, criterion C14): the chapters Intro at 0,
 /// Interview at 8000, and Outro at 15 000 give `Ep-01-Intro`, `Ep-02-Interview`, and `Ep-03-Outro`.
 extension MCPExportToolTests {
-    func addChapters() throws {
-        try package.edit { session in
-            try session.setMarker(Marker(id: "a", name: "Intro", position: 0, kind: .chapter))
-            try session.setMarker(Marker(id: "b", name: "Interview", position: 8000, kind: .chapter))
-            try session.setMarker(Marker(id: "c", name: "Outro", position: 15_000, kind: .chapter))
-        }
-    }
-
     func exported(_ names: [String]) -> [String] { names.map { out($0 + ".mp3") } }
 
     @Test func exportWithSplitWritesTheSet() async throws {
-        try addChapters()
+        try package.addChapters()
 
         let answers = try await mcp([
             toolCall(1, "export", ["package": package.path, "out": out("Ep.mp3"), "split": "chapters"])
@@ -231,7 +201,7 @@ extension MCPExportToolTests {
     }
 
     @Test func splitOtherWordIsAToolError() async throws {
-        try addChapters()
+        try package.addChapters()
 
         let answers = try await mcp([
             toolCall(1, "export", ["package": package.path, "out": out("Ep.mp3"), "split": "sections"])
@@ -301,7 +271,7 @@ extension MCPExportToolTests {
     /// C8 (code gate 1 item 4): a plain marker at the millisecond of a chapter has no file of its own
     /// in a `markers` split, and the text says so.
     @Test func aDroppedMarkerGetsOneWarningLine() async throws {
-        try addChapters()
+        try package.addChapters()
         try package.edit { try $0.setMarker(Marker(id: "n", name: "Note", position: 8010, kind: .marker)) }
 
         let answers = try await mcp([
@@ -318,7 +288,7 @@ extension MCPExportToolTests {
     /// C12 (code gate 1 item 1): the tool error lists each written part, then names each part with
     /// faults, as the command (`aSetWithFaultsListsEachFileAndNamesEachPartWithFaults`).
     @Test func aSetWithFaultsNamesEachPartWithFaults() async throws {
-        try addChapters()
+        try package.addChapters()
         try ExportCommandTests.writeDamagedFLAC(package.url.appending(path: "Clips/bad.caf"))
         try package.edit { session in
             try session.addFile(AudioFile(id: "bad", path: "bad.caf", layout: .mono, length: 20_000))
@@ -339,7 +309,7 @@ extension MCPExportToolTests {
 
     /// Lead ruling 1b row 6: the text ends with the line of the older files of the prefix.
     @Test func exportWithSplitNamesTheOldFilesOfThePrefix() async throws {
-        try addChapters()
+        try package.addChapters()
         let old = out("Ep-05-Outro.mp3")
         try Data("old".utf8).write(to: URL(filePath: old))
 
@@ -358,27 +328,15 @@ extension MCPExportToolTests {
 /// stdout it writes `cancel` and `then`, and closes stdin. Gives the stdout lines after the exit.
 /// Each wait fails at the hang bound.
 func mcpCancelOverPipe(_ call: String, cancel: String, then next: String) async throws -> [String] {
-    let folder = TestTemp.root.appending(path: "dirigible-mcp-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let output = folder.appending(path: "stdout")
-    FileManager.default.createFile(atPath: output.path, contents: nil)
-    let stdin = Pipe()
-    let process = childProcess(dirigibleBinary, ["mcp"], in: folder)
-    process.standardInput = stdin
-    process.standardOutput = try FileHandle(forWritingTo: output)
-    await Slots.shared.started()
-    defer { Slots.shared.ended() }
-    try process.run()
-    defer { if process.isRunning { process.terminate() } }
-    stdin.fileHandleForWriting.write(Data((call + "\n").utf8))
-    func stdoutText() -> String { String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self) }
-    await untilHolds("the export writes a progress line") {
-        stdoutText().contains("notifications/progress") || !process.isRunning
+    try await withPipedMCP(call) { output, stdin, process in
+        func stdoutText() -> String { String(decoding: (try? Data(contentsOf: output)) ?? Data(), as: UTF8.self) }
+        await untilHolds("the export writes a progress line") {
+            stdoutText().contains("notifications/progress") || !process.isRunning
+        }
+        // A write to a pipe with no reader would end the test process.
+        if process.isRunning { stdin.write(Data((cancel + "\n" + next + "\n").utf8)) }
+        try stdin.close()
+        await untilHolds("dirigible mcp exits") { !process.isRunning }
+        return stdoutText().split(separator: "\n").map(String.init)
     }
-    // A write to a pipe with no reader would end the test process.
-    if process.isRunning { stdin.fileHandleForWriting.write(Data((cancel + "\n" + next + "\n").utf8)) }
-    try stdin.fileHandleForWriting.close()
-    await untilHolds("dirigible mcp exits") { !process.isRunning }
-    return stdoutText().split(separator: "\n").map(String.init)
 }

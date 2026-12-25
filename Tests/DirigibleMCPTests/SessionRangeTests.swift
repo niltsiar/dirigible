@@ -102,7 +102,6 @@ struct SessionRangeTests {
         }
         #expect(SessionRange.rangeMessage(end: 48_000, spelling: .cli) == cli)
         #expect(SessionRange.rangeMessage(end: 48_000, spelling: .tool) == tool)
-        #expect(!tool.contains("--") && !tool.contains("dirigible "))
     }
 
     /// The range checks run in this order: `from` under 0, `from` at or after the end, then `to` at

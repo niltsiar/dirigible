@@ -34,13 +34,7 @@ extension InfoCommandTests {
     @Test func deessJSON() async throws {
         let package = try Self.deessed()
 
-        let json = try await package.run("info", "PKG", "--json").stdout
-        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
-
-        for view in [json, toolResult(answer(answers, id: 1)).text] {
-            let tracks = try #require(
-                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
-                    as? [[String: Any]])
+        for (view, tracks) in try await Self.jsonViews(of: package) {
             let one = NSDictionary(dictionary: tracks[0]["deess"] as? [String: Any] ?? [:])
             let two = NSDictionary(dictionary: tracks[1]["deess"] as? [String: Any] ?? [:])
             #expect(one == ["hz": 6_000, "decibels": 10] as NSDictionary, "C10: \(view)")
@@ -78,19 +72,13 @@ extension InfoCommandTests {
         let package = try TemporaryPackage(session)
 
         let text = try await package.run("info", "PKG").stdout
-        let json = try await package.run("info", "PKG", "--json").stdout
-        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
-
         let lines = text.split(separator: "\n").map(String.init).filter { $0.hasPrefix("  deess") }
         #expect(
             lines == [
                 "  deess 40 dB at 16000 Hz, inactive: the session rate takes 9922 Hz at most",
                 "  deess 40 dB at 16000 Hz, bypassed", "  deess 40 dB at 9922 Hz",
             ], "C11: \(text)")
-        for view in [json, toolResult(answer(answers, id: 1)).text] {
-            let tracks = try #require(
-                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
-                    as? [[String: Any]])
+        for (view, tracks) in try await Self.jsonViews(of: package) {
             let inactive = tracks.map { ($0["deess"] as? [String: Any])?["inactive"] as? Bool }
             #expect(inactive == [true, nil, nil], "C11: \(view)")
         }

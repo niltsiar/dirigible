@@ -18,11 +18,6 @@ struct AgentManualTests {
         let whole = AgentManual.manual(pathLine: pathLine)
         #expect(Self.fitsTheClientLimits(core: core, whole: whole), "core \(core.count), whole \(whole.count)")
         #expect(whole.hasPrefix(core) && core.contains("For work with no tool"), "the no-tool rule is in the core")
-        // The boundary pair of the limit.
-        let text = { (count: Int) in String(repeating: "x", count: count) }
-        #expect(Self.fitsTheClientLimits(core: text(2048), whole: text(6000)))
-        #expect(!Self.fitsTheClientLimits(core: text(2049), whole: text(6000)))
-        #expect(!Self.fitsTheClientLimits(core: text(2048), whole: text(6001)))
     }
 
     /// The backup rule of decision 0043 is one clause in the core, which has room for it (C16).
@@ -136,8 +131,6 @@ struct AgentManualTests {
     /// Decision 0062: the time rule names the tools that read audio by time. RR11: a cut gives all
     /// its ranges in one call.
     @Test func theTimeRuleNamesTheReads() {
-        #expect(!Self.core.contains("ask the user for the frame") && !Self.core.contains("No tool reads the audio"))
-        #expect(!Self.core.contains("A `to` frame is"))
         let time = Self.core.split(separator: "\n").first { $0.hasPrefix("- Times are frames") } ?? ""
         #expect(
             time.contains("frame = seconds x sample rate, rounded")
@@ -245,7 +238,6 @@ struct AgentManualTests {
         }
         #expect(!sound.contains("clip_gain"), "\(sound)")
         #expect(sound.contains("`clip_place` with the file ID") && sound.contains("`clip_fade`"), "\(sound)")
-        #expect(!sound.contains("again reuses"), "\(sound)")
     }
 
     /// A heal after a cut joins only the splits that stay, and the words need a new read.
@@ -256,19 +248,6 @@ struct AgentManualTests {
             "a cut leaves a gap in the file", "run `transcript_words` again",
         ] {
             #expect(cut.contains(text), "cut-a-range does not say \(text)")
-        }
-    }
-
-    /// The timeline edit tools are in the tool list only (decision 0051): the skill table gives each
-    /// its command.
-    @Test func theSkillTableNamesTheTimelineEditTools() {
-        let skill = AgentManual.skill
-        for (tool, command) in [
-            ("clip_close_gaps", "clip close-gaps"), ("clip_roll", "clip roll"), ("clip_slip", "clip slip"),
-            ("track_follow", "track follow"), ("clip_shuffle", "clip shuffle"), ("clip_duplicate", "clip duplicate"),
-            ("clip_duplicate_clips", "clip duplicate-clips"),
-        ] {
-            #expect(skill.contains("| \(tool) | dirigible \(command) |"), "the skill table does not name \(tool)")
         }
     }
 

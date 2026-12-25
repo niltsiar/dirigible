@@ -226,6 +226,49 @@ struct LocalizationTests {
         }
     }
 
+    /// `tableProblems` allows a swap of two texts with the same specifiers, and of `%1$@` with `%2$@`.
+    /// Each key here has a near twin or two arguments of one type, so its text is literal.
+    @Test(
+        arguments: [
+            (.undoAgent, "Undo A Edit", "Deshacer edición de A"),
+            (.redoAgent, "Redo A Edit", "Rehacer edición de A"),
+            (.announceSyncEarlier, "Moved the clip A earlier.", "El clip se adelantó A."),
+            (.announceSyncLater, "Moved the clip A later.", "El clip se retrasó A."),
+            (.menuViewZoomFit, "Zoom to Session", "Ajustar a la sesión"),
+            (.menuViewZoomSelection, "Zoom to Selection or Session", "Ajustar a la selección o a la sesión"),
+            (.menuRecordMonitor, "Input Levels", "Niveles de entrada"),
+            (.toolbarMonitor, "Levels", "Niveles"),
+            (.trackStateWaitingForApp, "Waiting for A", "Esperando a A"),
+            (
+                .trackStateNoSound, "No sound from A. Allow Dirigible to record system audio in Privacy & Security.",
+                "No hay sonido de A. Permite que Dirigible grabe el audio del sistema en Privacidad y seguridad."
+            ),
+            (
+                .trackListenLoopback, "No monitor sound. Choose an output that can't feed this input.",
+                "Sin sonido de monitor. Elige una salida que no pueda llegar a esta entrada."
+            ),
+            (
+                .recordOverDetail, "Recording replaces audio on A. The first clip starts at B.",
+                "La grabación sustituye el audio de A. El primer clip empieza en B."
+            ),
+            (
+                .bannerExportChapterDropped, "A leaves out B. Give each chapter its own start inside the audio.",
+                "A omite B. Da a cada capítulo su propio inicio dentro del audio."
+            ),
+            (
+                .errorExportChapterImage,
+                "The image of chapter \u{201C}A\u{201D} at B can't be opened. Choose it again in Markers > Marker Info.",
+                "No se puede abrir la imagen del capítulo \u{AB}A\u{BB} en B. Elígela de nuevo en Marcadores > "
+                    + "Información del marcador."
+            ),
+        ] as [(L10n, String, String)])
+    func noTextOrValueIsSwappedWithItsTwin(key: L10n, english: String, spanish: String) throws {
+        for (language, text) in [("en", english), ("es", spanish)] {
+            let value = try #require(try stringsTable(language)[key.rawValue], "\(language)")
+            #expect(String(format: value, "A", "B") == text, "\(language)")
+        }
+    }
+
     @Test func checkerFindsAnEmptyValue() {
         #expect(tableProblems(["en": ["a": "A"], "es": ["a": ""]], keys: ["a"]) == ["es: no value for a"])
     }

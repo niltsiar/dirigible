@@ -140,7 +140,7 @@ import Testing
     }
 
     /// The replace renames a new file over the old one, so a failed write cannot cut the old file:
-    /// a hard link to the old file keeps its bytes.
+    /// a hard link to the old file keeps its bytes. The file then holds the whole transcript.
     @Test func aReplaceLeavesTheOldFileWhole() async throws {
         let (model, _, _) = try await window()
         let file = folder.url.appending(path: "chosen.srt")
@@ -152,6 +152,10 @@ import Testing
         try #require(panel.calls.first).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
         await until("the file is replaced") { (try? Data(contentsOf: file)) != old }
         #expect((try Data(contentsOf: link)) == old, "the old file is never written in place")
+        #expect(
+            String(decoding: try Data(contentsOf: file), as: UTF8.self)
+                == "1\n00:00:00,010 --> 00:00:00,020\none\n\n2\n00:00:00,110 --> 00:00:00,120\ntwo\n",
+            "the new file is not the transcript")
         await model.close()
     }
 

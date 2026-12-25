@@ -14,7 +14,7 @@ extension LocalizationTests {
         }
         #expect(keys.count >= 130, "the filter found \(keys.count) message keys")
         let values = english.filter { keys.contains($0.key) }
-        #expect(values.filter { $0.value.count >= 100 }.keys.sorted() == [], "100 characters or more")
+        #expect(longTexts(values) == [], "100 characters or more")
         let several = severalSentences(english.filter { key, _ in sentenceAreas.contains { key.hasPrefix($0 + ".") } })
         #expect(several.count <= sentenceBudget, "\(several.count) texts have two sentences or more: \(several)")
     }
@@ -67,13 +67,16 @@ extension LocalizationTests {
             "a": "Words selected: %lld", "b": "Option-click: all tracks.", "c": "Stopped because the disk is full.",
             "d": "Dirigible sends nothing.", "e": "The file is not saved.",
             "f": "The clip didn't move. Dirigible doesn't delete it.", "g": "Did not start",
-            "h": "Take sync: Cannot read %@", "i": "The take could not be saved.",
+            "h": "Take sync: Cannot read %@", "i": "The take could not be saved.", "j": "Clips: %d",
+            "k": "These files moved: %@.",
         ]
         #expect(
             textProblems(tells, labelKeys: []) == [
                 "a: a count after a colon", "a: a fact after a colon", "b: a fact after a colon", "c: because",
                 "d: the app name as the subject", "e: an uncontracted negation", "f: the app name as the subject",
                 "g: an uncontracted negation", "h: an uncontracted negation", "i: an uncontracted negation",
+                "j: a count after a colon", "j: a fact after a colon", "k: a count after a colon",
+                "k: a fact after a colon",
             ])
         let voice = [
             "a": "%lld words selected", "b": "Option-click to apply to all tracks.", "c": "Files: %lld (%@)",
@@ -90,6 +93,11 @@ extension LocalizationTests {
             "alert.e": "%lld files become FLAC; an edit converts them back.",
         ]
         #expect(severalSentences(values) == ["alert.a", "alert.d", "alert.e"])
+    }
+
+    @Test func lengthCheckerFindsATextOf100Characters() {
+        let values = ["banner.a": String(repeating: "a", count: 99), "banner.b": String(repeating: "b", count: 100)]
+        #expect(longTexts(values) == ["banner.b"])
     }
 }
 
@@ -163,6 +171,11 @@ private func joinsTwoFacts(_ sentence: Substring) -> Bool {
 /// The keys of `values` that have a second sentence, sorted. A semicolon and a space is a break too.
 private func severalSentences(_ values: [String: String]) -> [String] {
     values.filter { $0.value.firstMatch(of: /[.?!;][ ]/) != nil }.keys.sorted()
+}
+
+/// The keys of `values` that have 100 characters or more, sorted.
+private func longTexts(_ values: [String: String]) -> [String] {
+    values.filter { $0.value.count >= 100 }.keys.sorted()
 }
 
 private func hasUncontractedNegation(_ value: String) -> Bool {

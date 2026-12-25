@@ -885,6 +885,7 @@ enum L10n: String, CaseIterable {
     case sheetDebleedStepDirections = "sheet.debleed.step.directions"
     case sheetDebleedStepReduce = "sheet.debleed.step.reduce"
     case sheetDebleedCancelAnalysis = "sheet.debleed.cancel.analysis"
+    case debleedReducedNone = "debleed.reduced.none"
     case debleedReducedOne = "debleed.reduced.one"
     case debleedReducedMany = "debleed.reduced.many"
     case debleedNoGuestOne = "debleed.no.guest.one"

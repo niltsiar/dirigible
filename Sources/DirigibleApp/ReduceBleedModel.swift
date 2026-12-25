@@ -145,10 +145,10 @@ extension L10n {
         }
     }
 
-    /// The counts of a Reduce Bleed run: "Reduced bleed in 2 clips. 1 clip had no guest speech." The
-    /// reduced count shows also at 0; a skipped count of 0 has no sentence. With a nil `reduced`, for a
-    /// Repair Sound, only the skipped counts show. `text` gives the value of a key, so a test can read a
-    /// table.
+    /// The counts of a Reduce Bleed run: "Reduced bleed in 2 clips. 1 clip had no guest speech." A
+    /// reduced count of 0 reads "Nothing changed."; a skipped count of 0 has no sentence. With a nil
+    /// `reduced`, for a Repair Sound, only the skipped counts show. `text` gives the value of a key, so a
+    /// test can read a table.
     static func debleedResult(
         reduced: Int?, noGuest: Int, overlap: Int, drift: Int = 0, text: (L10n) -> String = { $0.text }
     ) -> String {
@@ -160,7 +160,12 @@ extension L10n {
             (drift, .debleedDriftOne, .debleedDriftMany),
         ]
         var lines: [String] = []
-        if let reduced { lines.append(sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany)) }
+        if let reduced {
+            lines.append(
+                reduced == 0
+                    ? text(.debleedReducedNone)
+                    : sentence(reduced, one: .debleedReducedOne, many: .debleedReducedMany))
+        }
         lines += skips.filter { $0.count > 0 }.map { sentence($0.count, one: $0.one, many: $0.many) }
         return lines.joined(separator: " ")
     }

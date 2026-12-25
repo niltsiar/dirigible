@@ -22,7 +22,7 @@ import Testing
     /// A WAV of 1 s of silence in the test folder.
     func wav(_ name: String, channels: Int = 1, rate: Int = 48_000) throws -> URL {
         let url = folder.url.appending(path: name)
-        try writeSilentWAV(url, channels: channels, rate: rate)
+        try writePCM16WAV(url, channels: channels, rate: rate, frames: rate)
         return url
     }
 

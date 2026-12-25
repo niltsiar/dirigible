@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-/// All test targets run in one test process, and each target has its own copy of `TestTemp`.
+/// Test processes run at the same time, and each one makes a root in the same temporary folder.
 struct TestTempTests {
-    /// The root that a second target makes keeps the fixtures under the root of the first.
+    /// A second root keeps the fixtures under the first.
     @Test func aSecondRootKeepsTheFixturesOfTheFirst() throws {
         let first = TestTemp.newRoot()
         defer { try? FileManager.default.removeItem(at: first) }

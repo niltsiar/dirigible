@@ -52,7 +52,7 @@ struct SessionEQFileTests: EditedTrackEffectFile {
     /// The EQ of the C2 example: highPass 80, low "shelf 120 -3.0", mid "3000 2.0 1.40", and high
     /// "peak 8000 2.0 0.70".
     static func example() throws -> TrackEQ {
-        try TrackEQTests.eq(highPass: 80, low: (120, -30, nil), mid: (3_000, 20, 140), high: (8_000, 20, 70))
+        try trackEQ(highPass: 80, low: (120, -30, nil), mid: (3_000, 20, 140), high: (8_000, 20, 70))
     }
 
     /// A random EQ in range, through the checked inits.
@@ -84,7 +84,7 @@ struct SessionEQFileTests: EditedTrackEffectFile {
         var session = try files.fullSession()
         try session.addTrack("t3", name: "Music", layout: .mono)
         let example = try Self.example()
-        let ends = try TrackEQTests.eq(
+        let ends = try trackEQ(
             low: (60, 120, 80), mid: (250, -120, 50), high: (16_000, -5, nil), bypassed: true)
         session = Self.with(example, Self.with(ends, session, tracks: ["t2"]), tracks: ["t1"])
 

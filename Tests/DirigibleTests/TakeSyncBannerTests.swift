@@ -308,7 +308,7 @@ import Testing
             Take(number: 1, playhead: 0, clips: [("t1", 0, 0, 60), ("t2", 0, 0, 60), ("t1", 70, 0, 1)])
         ])
         let source = folder.url.appending(path: "silence.wav")
-        try writeSilentWAV(source, channels: 1)
+        try writePCM16WAV(source, channels: 1, frames: 48_000)
         let (model, studio) = try await open(url)
         #expect(studio.takeMap.map.sync[1] == .inSync(offset: 0), "the cold open is a copy")
 

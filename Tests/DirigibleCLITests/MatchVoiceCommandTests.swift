@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -14,19 +13,15 @@ struct MatchVoiceCommandTests {
     /// low-pass at about 1 kHz takes the highs out.
     static func write(_ file: String, seconds: Double, dark: Bool, in package: TemporaryPackage) throws {
         let frames = Int((seconds * Double(rate)).rounded())
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
+        var samples: [Float] = []
         var (state, low) = (UInt64(7), 0.0)
-        for frame in 0..<frames {
+        for _ in 0..<frames {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             let noise = Double(state >> 11) / Double(1 << 53) * 2 - 1
             low += (noise - low) * 0.12
-            buffer.floatChannelData![0][frame] = Float(dark ? low * 1.5 : noise * 0.3)
+            samples.append(Float(dark ? low * 1.5 : noise * 0.3))
         }
-        let output = try AVAudioFile(
-            forWriting: package.url.appending(path: "Clips/\(file).wav"), settings: format.settings)
-        try output.write(from: buffer)
+        try writeFloatWAV(package.url.appending(path: "Clips/\(file).wav"), [samples])
     }
 
     /// The package: a reference of `reference` seconds, and a target of `targets[i]` seconds on

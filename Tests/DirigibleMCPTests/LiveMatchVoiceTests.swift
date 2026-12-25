@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -26,19 +25,16 @@ struct LiveMatchVoiceTests {
         }
         try session.write(to: package.url)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         for (file, dark) in [("r", false), ("v", true)] {
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 576_000))
-            buffer.frameLength = 576_000
+            var samples: [Float] = []
             var (state, low) = (UInt64(7), 0.0)
-            for frame in 0..<576_000 {
+            for _ in 0..<576_000 {
                 state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 let noise = Double(state >> 11) / Double(1 << 53) * 2 - 1
                 low += (noise - low) * 0.12
-                buffer.floatChannelData![0][frame] = Float(dark ? low * 1.5 : noise * 0.3)
+                samples.append(Float(dark ? low * 1.5 : noise * 0.3))
             }
-            try AVAudioFile(forWriting: clips.appending(path: "\(file).wav"), settings: format.settings)
-                .write(from: buffer)
+            try writeFloatWAV(clips.appending(path: "\(file).wav"), [samples])
         }
     }
 

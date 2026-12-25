@@ -177,7 +177,7 @@ struct ReadLiveTests {
 
     /// Sets a clip gain of -60 dB on `c1` while the write turn is held, so the files keep 0 dB
     /// until the gate opens.
-    static func unsavedEdit(_ studio: Studio) async throws -> (gate: Gate, task: Task<Void, Never>) {
+    static func unsavedEdit(_ studio: Studio) async throws -> (gate: EventGate, task: Task<Void, Never>) {
         let held = await holdWriteTurn(studio)
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setGain(Gain(dB: -60)!, clip: "c1")

@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -22,15 +21,11 @@ struct LiveLevelOverTimeTests {
         try session.place(Clip(id: "n1", file: "nv", start: 0, offset: 0, length: 144_000), on: "t3")
         try session.write(to: package.url)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: clips.appending(path: "nv.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000))
-        buffer.frameLength = 144_000
-        for frame in 0..<144_000 {
+        let samples = (0..<144_000).map { frame in
             let amplitude: Float = frame < 72_000 ? 0.2 : 0.05
-            buffer.floatChannelData![0][frame] = amplitude * Float(sin(2 * .pi * 1_000 * Double(frame) / 48_000))
+            return amplitude * Float(sin(2 * .pi * 1_000 * Double(frame) / 48_000))
         }
-        try file.write(from: buffer)
+        try writeFloatWAV(clips.appending(path: "nv.wav"), [samples])
     }
 
     func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() }

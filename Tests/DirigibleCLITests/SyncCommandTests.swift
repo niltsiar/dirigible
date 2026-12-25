@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleAudio
 import DirigibleCore
 import Foundation
@@ -26,27 +25,20 @@ struct SyncCommandTests {
         return samples
     }
 
-    static func write(_ samples: [Float], to url: URL) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: $0.count) }
-        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
-    }
-
     /// The reference files, written once: `r-full` holds all of `C` at 10 s at half gain, `r-first` holds
     /// its first 30 s (so 1 of the 3 excerpts matches), and `r-other` is noise with nothing of `C`.
     private static let audio: Result<URL, any Error> = Result {
         let folder = TestTemp.root.appending(path: "SyncCommandTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let clip = noise(seed: 1, seconds: clipSeconds, amplitude: 0.3)
-        try write(clip, to: folder.appending(path: "c.wav"))
+        try writeFloatWAV(folder.appending(path: "c.wav"), [clip])
         for (name, copied) in [("r-full", clip.count), ("r-first", 30 * rate)] {
             var reference = noise(seed: 2, seconds: referenceSeconds, amplitude: 0.1)
             for index in 0..<copied { reference[10 * rate + index] += 0.5 * clip[index] }
-            try write(reference, to: folder.appending(path: "\(name).wav"))
+            try writeFloatWAV(folder.appending(path: "\(name).wav"), [reference])
         }
-        try write(noise(seed: 3, seconds: referenceSeconds, amplitude: 0.3), to: folder.appending(path: "r-other.wav"))
+        try writeFloatWAV(
+            folder.appending(path: "r-other.wav"), [noise(seed: 3, seconds: referenceSeconds, amplitude: 0.3)])
         return folder
     }
 

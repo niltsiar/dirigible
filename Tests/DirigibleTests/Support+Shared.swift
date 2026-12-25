@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import DirigibleCore
 import DirigibleTimeline
@@ -41,13 +40,9 @@ func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?
 }
 
 /// Writes `Voice.wav` in `folder`: `frames` frames of mono 48 kHz audio, silent with no `sample`.
-func voiceFile(in folder: URL, frames: AVAudioFrameCount = 192_000, sample: ((Int) -> Float)? = nil) throws -> URL {
+func voiceFile(in folder: URL, frames: Int = 192_000, sample: (Int) -> Float = { _ in 0 }) throws -> URL {
     let url = folder.appending(path: "Voice.wav")
-    let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
-    buffer.frameLength = frames
-    if let sample { for frame in 0..<Int(frames) { buffer.floatChannelData![0][frame] = sample(frame) } }
-    try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+    try writeFloatWAV(url, [(0..<frames).map(sample)])
     return url
 }
 

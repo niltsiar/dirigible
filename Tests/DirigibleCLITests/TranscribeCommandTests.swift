@@ -109,16 +109,9 @@ struct TranscribeCommandTests {
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.place(Clip(id: "a", file: "a", start: 0, offset: 0, length: Frames(samples.count)), on: "t1")
         let package = try TemporaryPackage(session)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let clips = package.url.appending(path: "Clips")
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let file = try AVAudioFile(forWriting: clips.appending(path: "a.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)))
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer {
-            buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
-        }
-        try file.write(from: buffer)
+        try writeFloatWAV(clips.appending(path: "a.wav"), [samples])
         return package
     }
 

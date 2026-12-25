@@ -219,7 +219,7 @@ struct AgentServerTests {
     /// also when the app drops the listener at once (decision 0046 Life cycle).
     @Test func stopAnswersTheRunningCall() async throws {
         let folder = try SocketFolder()
-        let gate = Gate()
+        let gate = EventGate()
         var listener: AgentListener? = try openListener(folder.socket) { _, _ in
             await gate.wait()
             return .notOpen
@@ -241,7 +241,7 @@ struct AgentServerTests {
     /// request does not wait for an agent that is gone.
     @Test(arguments: [false, true]) func endCancelsTheRunningCall(stop: Bool) async throws {
         let folder = try SocketFolder()
-        let gate = Gate()
+        let gate = EventGate()
         let cancelled = OSAllocatedUnfairLock(initialState: false)
         let listener = try openListener(folder.socket) { _, _ in
             await withTaskCancellationHandler {
@@ -267,7 +267,7 @@ struct AgentServerTests {
     /// next connection, which gets the freed fd number.
     @Test func lateReplyNeverAnswersTheNextConnection() async throws {
         let folder = try SocketFolder()
-        let gate = Gate()
+        let gate = EventGate()
         let open = OSAllocatedUnfairLock(initialState: 0)
         let counted: @Sendable (Int) -> Void = { count in open.withLock { $0 = count } }
         let listener = try openListener(folder.socket, counted: counted) { call, _ in
@@ -296,7 +296,7 @@ struct AgentServerTests {
     /// Code gate 2: a client that sends its line and half-closes still gets its reply.
     @Test func halfCloseGetsTheReply() async throws {
         let folder = try SocketFolder()
-        let gate = Gate()
+        let gate = EventGate()
         let listener = try openListener(folder.socket) { _, _ in
             await gate.wait()
             return .notOpen

@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -73,12 +72,7 @@ struct LiveTakeSyncNoteTests {
     @Test func aLiveImportOverTheMovedClipGivesTheLine() async throws {
         let package = try LiveTakeMapTests.takePackage()
         let source = package.folder.appending(path: "Voice.wav")
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
-        buffer.frameLength = 48_000
-        for frame in 0..<48_000 { buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8)) }
-        // The file closes at the end of the block, so the import reads a whole WAV.
-        do { try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer) }
+        try writeFloatWAV(source, [quietTone(48_000)])
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }

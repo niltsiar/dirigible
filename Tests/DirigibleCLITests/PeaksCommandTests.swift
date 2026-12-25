@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleAudio
 import DirigibleCore
 import Foundation
@@ -32,12 +31,7 @@ struct PeaksCommandTests {
 
     /// 480,000 frames of `level` DC as a 32-bit float WAV.
     static func writeWAV(_ url: URL, level: Float) throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480_000))
-        buffer.frameLength = 480_000
-        buffer.floatChannelData![0].update(repeating: level, count: 480_000)
-        try file.write(from: buffer)
+        try writeFloatWAV(url, [[Float](repeating: level, count: 480_000)])
     }
 
     /// Opens a Studio with the cache folder and waits until the peaks of `f1` are ready. The

@@ -4,24 +4,25 @@ import Testing
 /// The hang bound of each wait in a test: the task-local `WaitSettings.bound`, else
 /// `DIRIGIBLE_WAIT_LIMIT` seconds (scripts/test-filter.sh and scripts/test-shards.sh set it), else
 /// 600 s. A wait fails only at this bound: under load a wait can take minutes and still pass.
-var waitBound: Duration { WaitSettings.bound ?? environmentWaitBound }
+public var waitBound: Duration { WaitSettings.bound ?? environmentWaitBound }
 
 /// The task-local settings of the waits, for the tests of the wait helpers.
-enum WaitSettings {
-    @TaskLocal static var bound: Duration?
+public enum WaitSettings {
+    @TaskLocal public static var bound: Duration?
     /// The age of an open wait at its first WAIT line. One more line follows every 300 s.
-    @TaskLocal static var reportAge = Duration.seconds(60)
+    @TaskLocal public static var reportAge = Duration.seconds(60)
     /// Takes the WAIT lines: stderr has no buffer, so the log of a killed test process holds them.
-    @TaskLocal static var sink: @Sendable (String) -> Void = {
+    @TaskLocal public static var sink: @Sendable (String) -> Void = {
         FileHandle.standardError.write(Data("\($0)\n".utf8))
     }
 }
 
 /// The bound of a `DIRIGIBLE_WAIT_LIMIT` value: 600 s for no value, else whole seconds over 0.
-func hangBound(_ value: String?) -> Duration {
+public func hangBound(_ value: String?, sourceLocation: SourceLocation = #_sourceLocation) -> Duration {
     guard let value else { return .seconds(600) }
     guard let seconds = Int(value), seconds > 0 else {
-        Issue.record("DIRIGIBLE_WAIT_LIMIT must be whole seconds over 0: \(value)")
+        Issue.record(
+            "DIRIGIBLE_WAIT_LIMIT must be whole seconds over 0: \(value)", sourceLocation: sourceLocation)
         return .seconds(600)
     }
     return .seconds(seconds)
@@ -31,23 +32,31 @@ private let environmentWaitBound = hangBound(ProcessInfo.processInfo.environment
 
 /// One wait of a test. While it is open, `report()` writes `<test> WAIT <helper> <seconds> s
 /// <message>` at the report age and every 300 s after it, so the log of a test process that a limit
-/// ends names the open wait. The test name comes from the task that makes the wait.
-struct BoundedWait {
-    let helper: String
-    let message: String
-    let bound = waitBound
+/// ends names the open wait. The test name and the bound come from the task that makes the wait,
+/// or from `parent` for a wait on a thread of the test, which has no task-local values.
+public struct BoundedWait: Sendable {
+    public let helper: String
+    public let message: String
+    public let bound: Duration
     private let start = ContinuousClock.now
-    private let test = Test.current?.name
+    private let test: String?
+    private let sourceLocation: SourceLocation
     private var nextLine = WaitSettings.reportAge
 
-    init(_ helper: String, _ message: String) {
+    public init(
+        _ helper: String, _ message: String, parent: BoundedWait? = nil,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
         self.helper = helper
         self.message = message
+        self.sourceLocation = sourceLocation
+        bound = parent?.bound ?? waitBound
+        test = parent.map(\.test) ?? Test.current?.name
     }
 
-    var isPastBound: Bool { ContinuousClock.now - start >= bound }
+    public var isPastBound: Bool { ContinuousClock.now - start >= bound }
 
-    mutating func report() {
+    public mutating func report() {
         let age = ContinuousClock.now - start
         guard age >= nextLine else { return }
         nextLine = age + .seconds(300)
@@ -55,17 +64,19 @@ struct BoundedWait {
     }
 
     /// Records the failure text of a wait at its bound: `<message> (hang bound <bound>)`.
-    func fail() { Issue.record("\(message) (hang bound \(bound))") }
+    public func fail() { Issue.record("\(message) (hang bound \(bound))", sourceLocation: sourceLocation) }
 
-    func end() { reportWait(helper, since: start, message) }
+    public func end() { reportWait(helper, since: start, message) }
 }
 
 /// Polls `condition` every 10 ms. At the hang bound it records the failure of `BoundedWait` and
 /// returns. It polls once more, 10 ms after the first poll past the bound. A stall can queue a
 /// main-queue job behind the poll, for example the retry of a refused draw. That job runs before
 /// the last poll.
-@MainActor func until(_ message: String, _ condition: () -> Bool) async {
-    var wait = BoundedWait("until", message)
+@MainActor public func until(
+    _ message: String, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool
+) async {
+    var wait = BoundedWait("until", message, sourceLocation: sourceLocation)
     defer { wait.end() }
     var expired = false
     while !condition() {
@@ -79,10 +90,11 @@ struct BoundedWait {
 /// `until` for a condition that awaits, on the actor of the caller. It returns true when the
 /// condition holds, false after the failure at the hang bound.
 @discardableResult
-nonisolated(nonsending) func untilHolds(
-    _ message: String, helper: String = "untilHolds", _ condition: () async -> Bool
+nonisolated(nonsending) public func untilHolds(
+    _ message: String, helper: String = "untilHolds", sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: () async -> Bool
 ) async -> Bool {
-    var wait = BoundedWait(helper, message)
+    var wait = BoundedWait(helper, message, sourceLocation: sourceLocation)
     defer { wait.end() }
     var expired = false
     while !(await condition()) {

@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -23,12 +22,7 @@ struct LiveDenoiseTests {
         try session.place(Clip(id: "n1", file: "nv", start: 0, offset: 0, length: 144_000), on: "t3")
         try session.write(to: package.url)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let file = try AVAudioFile(forWriting: clips.appending(path: "nv.wav"), settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000))
-        buffer.frameLength = 144_000
-        for frame in 0..<144_000 { buffer.floatChannelData![0][frame] = Float(0.1 * sin(Double(frame) / 8)) }
-        try file.write(from: buffer)
+        try writeFloatWAV(clips.appending(path: "nv.wav"), [quietTone(144_000)])
     }
 
     func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() }
@@ -60,18 +54,10 @@ struct LiveDenoiseTests {
     /// `clip_repair` with a de-clip in the Studio names the clipped runs and the level drop of the
     /// clip in its reply, as the command does. `nv.wav` holds a 440 Hz sine of 1.4 clipped at 0.99.
     @Test func repairNamesTheRunsInTheStudio() async throws {
-        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 144_000))
-        buffer.frameLength = 144_000
-        for frame in 0..<144_000 {
-            buffer.floatChannelData![0][frame] = Float(
-                max(-0.99, min(0.99, 1.4 * sin(2 * .pi * 440 * Double(frame) / 48_000))))
+        let samples = (0..<144_000).map {
+            Float(max(-0.99, min(0.99, 1.4 * sin(2 * .pi * 440 * Double($0) / 48_000))))
         }
-        // The file closes, and its header gets the length, at the end of this scope.
-        do {
-            let file = try AVAudioFile(forWriting: clips.appending(path: "nv.wav"), settings: format.settings)
-            try file.write(from: buffer)
-        }
+        try writeFloatWAV(clips.appending(path: "nv.wav"), [samples])
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }

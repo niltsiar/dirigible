@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -22,7 +21,7 @@ final class RideFixture {
         package = try MixPackage()
         self.samples = samples
         if float {
-            try writeFloat(samples, to: package.url.appending(path: "\(clipsFolderName)/f1.wav"))
+            try writeFloatWAV(package.url.appending(path: "\(clipsFolderName)/f1.wav"), [samples])
             try package.session.addFile(
                 AudioFile(id: "f1", path: "f1.wav", layout: .mono, length: Frames(samples.count)))
         } else {
@@ -114,14 +113,4 @@ func sourceRide(_ samples: [Float]) throws -> (dB: [Double], layer: GainEnvelope
 /// The file frame of the centre of step `step` of a group that starts at `first`, rounded down.
 func stepCentre(_ step: Int, first: Int = 0, stepFrames: Int = rideStepFrames) -> Frames {
     Frames(first + (2 * step + 1) * stepFrames / 2)
-}
-
-/// A mono 48 kHz WAV of 32-bit float samples.
-private func writeFloat(_ samples: [Float], to url: URL) throws {
-    let settings: [String: Any] = [
-        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
-        AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
-    ]
-    let file = try AVAudioFile(forWriting: url, settings: settings)
-    try file.write(from: try pcmBuffer([samples]))
 }

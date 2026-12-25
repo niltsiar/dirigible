@@ -10,20 +10,11 @@ struct LoudnessCommandTests {
     static func writeWAV(
         _ url: URL, seconds: Double, rate: Int = 48_000, channels: Int = 2, dBFS: Double = -23
     ) throws {
-        let frames = Int(seconds * Double(rate))
-        let format = try #require(
-            AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: AVAudioChannelCount(channels)))
-        let file = try AVAudioFile(forWriting: url, settings: format.settings)
-        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
-        buffer.frameLength = AVAudioFrameCount(frames)
         let amplitude = pow(10, dBFS / 20)
-        for channel in 0..<channels {
-            for frame in 0..<frames {
-                buffer.floatChannelData![channel][frame] = Float(
-                    amplitude * sin(2 * .pi * 1000 * Double(frame) / Double(rate)))
-            }
+        let samples = (0..<Int(seconds * Double(rate))).map {
+            Float(amplitude * sin(2 * .pi * 1000 * Double($0) / Double(rate)))
         }
-        try file.write(from: buffer)
+        try writeFloatWAV(url, [[Float]](repeating: samples, count: channels), rate: Double(rate))
     }
 
     /// Track `t1`: `loud` (+7 dB) and `plain` (0 dB) of `f1.wav`. Track `t2`: `cut` of `short.wav`,

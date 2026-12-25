@@ -1,4 +1,3 @@
-import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -16,20 +15,6 @@ func rideSteps(_ parts: [(steps: Int, lufs: Double)]) -> [Double] {
 /// The ride curve of one measure group that holds all of `steps`.
 func ride(_ steps: [Double]) throws -> [Double] {
     try #require(LevelRide.standard.gains(steps)).dB
-}
-
-/// A deinterleaved Float32 buffer of `channels`, all of one length.
-func pcmBuffer(_ channels: [[Float]]) throws -> AVAudioPCMBuffer {
-    let format = try #require(
-        AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: AVAudioChannelCount(channels.count)))
-    let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(channels[0].count)))
-    buffer.frameLength = AVAudioFrameCount(channels[0].count)
-    for (index, samples) in channels.enumerated() {
-        samples.withUnsafeBufferPointer {
-            buffer.floatChannelData![index].update(from: $0.baseAddress!, count: $0.count)
-        }
-    }
-    return buffer
 }
 
 /// The gated integrated loudness (BS.1770-5) of `steps` after `gains`: blocks of 4 steps, one at

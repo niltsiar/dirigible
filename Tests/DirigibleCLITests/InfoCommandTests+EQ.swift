@@ -10,9 +10,9 @@ extension InfoCommandTests {
     static func equalized() throws -> TemporaryPackage {
         var session = Session(sampleRate: 48_000)
         for track in ["t1", "t2", "t3"] { try session.addTrack(TrackID(track), name: track, layout: .mono) }
-        let voice = try TrackEQCommandTests.eq(
+        let voice = try trackEQ(
             highPass: 80, low: (200, -20, nil), mid: (3_000, 20, 100), high: (10_000, 20, nil))
-        let peaks = try TrackEQCommandTests.eq(
+        let peaks = try trackEQ(
             low: (60, 120, 50), mid: (8_000, -120, 300), high: (16_000, 5, 75), bypassed: true)
         try session.setEQ(["t1": voice, "t2": peaks])
         return try TemporaryPackage(session)

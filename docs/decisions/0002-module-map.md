@@ -78,7 +78,7 @@ Two designs were compared: few targets, and one target for each capability (capt
 
 Dependencies go one way: `DirigibleApp` to `DirigibleAudio` to `DirigibleCore`, `DirigibleAudio` to `CLame`, `CMainStack`, and `CWhisper`, `DirigibleApp` to `DirigibleTimeline` to `DirigibleCore`, and `DirigibleApp` to `DirigibleCore`. `DirigibleMCP` depends on `DirigibleCore` and `DirigibleAudio`. `DirigibleCLI` depends on `DirigibleCore`, `DirigibleAudio` (0012), and `DirigibleMCP` (0046). `DirigibleCore` depends on no target.
 
-Test targets: `DirigibleCoreTests`, `DirigibleAudioTests`, `DirigibleCLITests` (runs the `dirigible` binary), `DirigibleTimelineTests`, `DirigibleMCPTests` (the app server, the live tools, and the bridge, over a real socket), and `DirigibleTests` (bundle, localization, import rule).
+Test targets: `DirigibleCoreTests`, `DirigibleAudioTests`, `DirigibleCLITests` (runs the `dirigible` binary), `DirigibleTimelineTests`, `DirigibleMCPTests` (the app server, the live tools, and the bridge, over a real socket), and `DirigibleTests` (bundle, localization, import rule). They share the helpers of the target `TestSupport` (`Tests/TestSupport`): the waits, the gates, the temporary folders, the seeded generator, and the WAV writers. It holds no test, and no target in `Sources/` depends on it.
 
 Rules that come with the map:
 

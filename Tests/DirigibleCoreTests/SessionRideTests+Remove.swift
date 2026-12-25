@@ -26,7 +26,7 @@ extension SessionRideTests {
         let outside =
             stride(from: 0, through: 936_000, by: 1_009).map { Frames($0) }
             + stride(from: 1_464_000, to: 2_880_000, by: 1_009).map { Frames($0) } + [936_000, 1_464_000]
-        let worst = outside.map { abs(new.gain(at: $0) - old.gain(at: $0)) }.max()!
+        let worst = outside.map { abs(new.gain(at: $0) - old.gain(at: $0)) }.largestError()!
         #expect(worst <= 1e-9, "the ride outside the ramps moved by \(worst) dB")
     }
 

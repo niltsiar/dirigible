@@ -17,7 +17,7 @@ extension StudioMatchTests {
         try await fixture.matchVoice()
         let second = try fixture.match()
         let drift = zip(second.curve.decibels, first.curve.decibels).map { abs($0 - $1) }
-        #expect(drift.max()! <= 0.01, "the second match stacked: \(drift)")
+        #expect(drift.largestError()! <= 0.01, "the second match stacked: \(drift)")
         #expect(first.curve.decibels.map(abs).max()! >= 3, "the fixture has a curve")
     }
 

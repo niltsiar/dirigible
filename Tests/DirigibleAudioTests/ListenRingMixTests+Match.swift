@@ -116,7 +116,7 @@ struct ListenRingMixMatchTests {
         run.run(6)
         dry.run(6)
         let after = run.played.left.count - 1024
-        let difference = zip(run.played.left[after...], dry.played.left[after...]).map { abs($0 - $1) }.max()!
+        let difference = zip(run.played.left[after...], dry.played.left[after...]).map { abs($0 - $1) }.largestError()!
         #expect(difference <= 1e-6, "C7 d: a bypassed match plays \(difference) off its dry input")
     }
 
@@ -197,7 +197,8 @@ struct ListenRingMixMatchTests {
         // From any ring delay under 1024 frames, the played frames from here on come from pushes
         // after the leave.
         let from = 10 * 512
-        let difference = zip(reused.played.left[from...], fresh.played.left[from...]).map { abs($0 - $1) }.max()!
+        let difference = zip(reused.played.left[from...], fresh.played.left[from...]).map { abs($0 - $1) }
+            .largestError()!
         let loudest = fresh.played.left[from...].map(abs).max()!
         #expect(loudest > 0.01, "C7 e: the new track plays (\(loudest))")
         #expect(difference <= 1e-6, "C7 e: the new track at a reused index plays \(difference) off a fresh index")
@@ -222,7 +223,8 @@ struct ListenRingMixMatchTests {
         run.run(6)
         never.run(20)
         let after = run.played.left.count - 1024
-        let difference = zip(run.played.left[after...], never.played.left[after...]).map { abs($0 - $1) }.max()!
+        let difference = zip(run.played.left[after...], never.played.left[after...]).map { abs($0 - $1) }
+            .largestError()!
         #expect(difference <= 1e-6, "C20 b: after the unmute the track plays \(difference) off a cascade with no mute")
     }
 
@@ -244,7 +246,7 @@ struct ListenRingMixMatchTests {
         run.run(6)
         let loudest = run.played.right.map(abs).max()!
         let after = run.played.right.count - 1024
-        let ringOut = run.played.right[after...].map(abs).max()!
+        let ringOut = run.played.right[after...].map(abs).largestError()!
         #expect(loudest > 0.01, "control: the right chain plays the sine (\(loudest))")
         #expect(ringOut == 0, "C20 b: the right channel plays \(ringOut) of old audio after the mono period")
     }

@@ -198,7 +198,7 @@ struct HumRemovalTests {
                 both, scale: 1, rate: Double(rate), channels: 2, component: .soundIsolation, repair: .none
             ).latency
             let gaps = stride(from: 2 * latency, to: noiseOut.count, by: 2).map { abs(noiseOut[$0] - noiseOut[$0 + 1]) }
-            #expect((gaps.max() ?? 1) <= 1e-6, "L-R past the latency; \(label)")
+            #expect((gaps.largestError() ?? 1) <= 1e-6, "L-R past the latency; \(label)")
         }
     }
 }

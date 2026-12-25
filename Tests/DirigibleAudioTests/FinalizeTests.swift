@@ -42,7 +42,7 @@ struct FinalizeTests {
         #expect(wav.rate == 48_000)
         #expect(wav.bits == 24)
         #expect(wav.samples.count == 96_000)
-        let error = zip(wav.samples, samples).map { abs($0 - $1) }.max() ?? 1
+        let error = zip(wav.samples, samples).map { abs($0 - $1) }.largestError() ?? 1
         #expect(error <= 0x1p-22)
     }
 
@@ -234,7 +234,7 @@ struct FinalizeTests {
         let clean = noEndCode(wav)
         #expect(clean, "a sample at an end code")
         let factor = Float(pow(10, gain / 20))
-        let error = zip(wav, samples).map { abs($0 * factor - $1) }.max() ?? 1
+        let error = zip(wav, samples).map { abs($0 * factor - $1) }.largestError() ?? 1
         #expect(error <= 1.5 * 0x1p-23)
     }
 
@@ -252,7 +252,7 @@ struct FinalizeTests {
         #expect(try clip(session).gain == .zero)
         #expect(reads.calls == 1)
         let wav = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
-        let error = zip(wav, samples).map { abs($0 - $1) }.max() ?? 1
+        let error = zip(wav, samples).map { abs($0 - $1) }.largestError() ?? 1
         #expect(error <= 0x1p-23)
     }
 
@@ -303,7 +303,7 @@ struct FinalizeTests {
         let clean = noEndCode(wav)
         #expect(clean, "a sample at an end code")
         let factor = Float(pow(10, gain / 20))
-        let error = zip(wav, interleaved).map { abs($0 * factor - $1) }.max() ?? 1
+        let error = zip(wav, interleaved).map { abs($0 * factor - $1) }.largestError() ?? 1
         #expect(error <= 1.5 * 0x1p-23)
     }
 

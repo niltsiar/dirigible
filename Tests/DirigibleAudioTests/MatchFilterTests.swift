@@ -155,7 +155,7 @@ private let rates = [(44_100, 16_385), (48_000, 16_385), (96_000, 32_769)]
         let frames = 40_000
         let input = (0..<(frames + filter.taps - 1)).map { _ in Float.random(in: -1...1, using: &random) }
         let output = filtered(filter, kernel, input, frames: frames)
-        let largest = zip(output, input[filter.contextFrames...]).map { abs($0 - $1) }.max() ?? .infinity
+        let largest = zip(output, input[filter.contextFrames...]).map { abs($0 - $1) }.largestError() ?? .infinity
         #expect(largest <= 1e-6, "largest difference \(largest)")
     }
 

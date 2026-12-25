@@ -39,7 +39,9 @@ struct MixRun {
 }
 
 /// The largest difference of two adjacent frames.
-func largestStep(_ frames: [Float]) -> Float { zip(frames, frames.dropFirst()).map { abs($1 - $0) }.max() ?? 0 }
+func largestStep(_ frames: [Float]) -> Float {
+    zip(frames, frames.dropFirst()).map { abs($1 - $0) }.largestError() ?? 0
+}
 
 /// The bytes of each buffer header and each declared buffer of `list`.
 func listBytes(_ list: UnsafePointer<AudioBufferList>) -> [UInt8] {

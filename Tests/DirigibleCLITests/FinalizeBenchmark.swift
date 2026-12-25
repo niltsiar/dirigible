@@ -78,9 +78,16 @@ struct FinalizeBenchmark {
         #expect(standard.status == 0)
     }
 
+    @Test func aMeasuredChildThatASignalEndsDoesNotPass() async throws {
+        let trapped = try await measure("/bin/sh", ["-c", "kill -TRAP $$"])
+
+        #expect(trapped.status == 128 + SIGTRAP)
+    }
+
     /// Runs `path` as a child process and returns its exit status, its peak resident memory
-    /// (`ru_maxrss` from `wait4`, in bytes on macOS), and its wall time. A run over 300 s is
-    /// killed, so a hang cannot stop the suite. The child gets only standard input, output, and
+    /// (`ru_maxrss` from `wait4`, in bytes on macOS), and its wall time. The status is 128 plus the
+    /// signal for a child that a signal ends, as in a shell. A run over 300 s is killed, so a hang
+    /// cannot stop the suite. The child gets only standard input, output, and
     /// error. A copy of another descriptor keeps a file of a parallel test open: a deleted filler
     /// file keeps its space, and a volume does not detach.
     func measure(_ path: String, _ arguments: [String]) async throws -> (status: Int32, peakBytes: Int, seconds: Double)
@@ -113,6 +120,7 @@ struct FinalizeBenchmark {
         }
         let elapsed = ContinuousClock.now - start
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-        return ((status >> 8) & 0xff, Int(usage.ru_maxrss), seconds)
+        let signal = status & 0x7f
+        return (signal == 0 ? (status >> 8) & 0xff : 128 + signal, Int(usage.ru_maxrss), seconds)
     }
 }

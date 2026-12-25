@@ -156,7 +156,7 @@ extension MixTests {
             }
             let error = (0..<4_800).map { k in
                 abs(20 * log10(Double(factors[k])) - (-3 + Self.decibels(envelope.points, at: from + k)))
-            }.max()!
+            }.largestError()!
             #expect(error <= 1e-4, "a part from \(from): \(error) dB")
         }
     }

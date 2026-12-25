@@ -76,7 +76,7 @@ struct StudioRideTests {
         #expect(clip.envelope == envelope, "the ride changed the envelope")
         try await offMainActor {
             let source = try sourceRide(samples)
-            let over = (205..<395).map { clip.ride.gain(at: stepCentre($0)) - max(0, source.dB[$0]) }.max()!
+            let over = (205..<395).map { clip.ride.gain(at: stepCentre($0)) - max(0, source.dB[$0]) }.largestError()!
             let heard = try heardLoudness(samples, clip, 5, 15)
             let alone = heardLoudness(try heardSteps(samples) { whole + source.layer.gain(at: $0) }, 5, 15)
             let numbers = "depth \(depth), whole \(whole): dip ride - max(0, b) \(over), heard \(heard), alone \(alone)"

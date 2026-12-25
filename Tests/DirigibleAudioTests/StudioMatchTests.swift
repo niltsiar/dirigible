@@ -120,7 +120,7 @@ struct StudioMatchTests {
             try ranged.match().curve.decibels, try alone.match().curve.decibels, try whole.match().curve.decibels
         )
         let differences = zip(r, a).map { abs($0 - $1) }
-        #expect(differences.max()! <= 0.1, "\(differences)")
+        #expect(differences.largestError()! <= 0.1, "\(differences)")
         print(
             "StudioMatchTests: loudness of the halves \(difference) LU apart; 8 kHz: whole \(w[21]) dB, range \(r[21]) dB"
         )

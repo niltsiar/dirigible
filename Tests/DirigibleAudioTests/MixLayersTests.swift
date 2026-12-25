@@ -100,7 +100,7 @@ struct MixLayersTests {
         try package.session.setRides(["c1": ride])
 
         let out = try package.mix(0..<12_000)
-        let halves = zip(out[0], out[1]).map { abs($0 / 2 - $1) }.max()!
+        let halves = zip(out[0], out[1]).map { abs($0 / 2 - $1) }.largestError()!
         #expect(halves <= 1e-6, "the right channel is half the left channel: \(halves)")
         let expected = left.indices.map { k in
             Double(left[k])

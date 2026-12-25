@@ -115,7 +115,7 @@ extension RepairStageTests {
         for blocks in [split, random] {
             var stage = Self.declip(peak: 1)
             let output = render(&stage, [input], blocks: blocks)[0]
-            let difference = zip(expected, output).map { abs($0 - $1) }.max() ?? 1
+            let difference = zip(expected, output).map { abs($0 - $1) }.largestError() ?? 1
             #expect(output.count == input.count && difference <= 1e-6, "blocks \(blocks.prefix(4)): \(difference)")
         }
     }

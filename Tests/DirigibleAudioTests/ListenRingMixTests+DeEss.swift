@@ -64,10 +64,10 @@ struct ListenRingMixDeEssTests {
         var worst = 0.0
         for frame in first + 8 * 512..<first + 12 * 512 where abs(reference.played.left[frame]) > 0.1 {
             let ratio = Double(changed.played.left[frame]) / Double(reference.played.left[frame])
-            worst = max(worst, abs(20 * log10(ratio)))
+            worst = largerError(worst, abs(20 * log10(ratio)))
         }
         let after = first + 9 * 512..<changed.played.left.count
-        let kept = after.map { abs(changed.played.left[$0] - reference.played.left[$0]) }.max() ?? .infinity
+        let kept = after.map { abs(changed.played.left[$0] - reference.played.left[$0]) }.largestError() ?? .infinity
         let moved = after.map { abs(reference.played.left[$0] - dry.played.left[$0]) }.max() ?? 0
         #expect(moved > 0.01, "control: the de-ess at 39 dB moves the tones by only \(moved)")
         #expect(worst <= 0.5, "C8 c: after the cut change, a frame plays \(worst) dB off 39 dB")

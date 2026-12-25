@@ -30,8 +30,9 @@ final class CountingHAL: Sendable {
         environment.hal = DeviceHAL(
             lookUp: { $0 == duo.uid ? (7, duo) : nil },
             attach: { [counts, inputs, detachHold] input in
-                counts.withLock { $0.attaches += 1 }
+                // The count last: `feed` takes the last input as soon as the count changes.
                 inputs.withLock { $0.append(input) }
+                counts.withLock { $0.attaches += 1 }
                 return {
                     detachHold.withLock { $0 }?.wait()
                     counts.withLock { $0.cleanDetaches += 1 }

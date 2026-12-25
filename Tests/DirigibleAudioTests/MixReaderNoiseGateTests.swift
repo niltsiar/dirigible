@@ -205,7 +205,7 @@ struct MixReaderNoiseGateTests {
             }
             checked += 1
             if gb < 0.5 { cut = true }
-            largest = max(largest, abs(gc - ga * gb) / (ga * gb))
+            largest = largerError(largest, abs(gc - ga * gb) / (ga * gb))
         }
         #expect(checked > 1_000 && cut, "\(checked) grid frames, a cut \(cut)")
         #expect(largest <= 1e-5, "the gain of C is \(largest) from the gain of A times the gain of B")

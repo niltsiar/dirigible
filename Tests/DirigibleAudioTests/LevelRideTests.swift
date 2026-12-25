@@ -184,7 +184,7 @@ struct LevelRideTests {
     /// The gain changes by 1.5 dB or less between two steps, also at the 8 LU jump of the level test.
     @Test func gainMovesSmoothly() throws {
         let gains = try ride(c1)
-        let largest = zip(gains, gains.dropFirst()).map { abs($1 - $0) }.max()!
+        let largest = zip(gains, gains.dropFirst()).map { abs($1 - $0) }.largestError()!
         #expect(largest <= 1.5, "a change of \(largest) dB")
         let plain = plainClamp(c1)
         #expect(zip(plain, plain.dropFirst()).map { abs($1 - $0) }.max()! > 1.5, "control")

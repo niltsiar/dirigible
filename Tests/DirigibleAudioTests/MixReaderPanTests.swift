@@ -90,7 +90,7 @@ struct MixReaderPanTests {
         for (played, expected) in zip(played, expected) {
             let error =
                 expected == 0 ? (played == 0 ? 0 : Double.infinity) : abs(Double(played) - expected) / abs(expected)
-            largest = max(largest, error)
+            largest = largerError(largest, error)
         }
         return largest
     }

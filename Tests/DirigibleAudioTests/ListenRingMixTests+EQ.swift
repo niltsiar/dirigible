@@ -80,7 +80,7 @@ struct ListenRingMixEQTests {
                     value = (1 - weight) * dip.leaves.played.left[frame] + weight * dip.reaches.played.left[frame]
                 }
                 let bound: Float = dips[push] != nil && k < 240 ? 1e-4 : 1e-6
-                if abs(run.played.left[frame] - value) > bound { misses += 1 }
+                if !(abs(run.played.left[frame] - value) <= bound) { misses += 1 }
                 expected.append(value)
                 played.append(run.played.left[frame])
             }

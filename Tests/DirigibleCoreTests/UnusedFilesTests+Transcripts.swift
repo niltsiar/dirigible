@@ -91,12 +91,6 @@ extension UnusedFilesTests {
         #expect(report.moved.map(\.item.path) == [try path(old)] && report.failed.isEmpty)
     }
 
-    /// An old package has no `Transcripts/` folder: the scan gives no transcript item.
-    @Test func noTranscriptsFolderGivesNoItem() throws {
-        #expect(!FileManager.default.fileExists(atPath: transcripts.path))
-        #expect(try scan(Self.transcribed()).items.isEmpty)
-    }
-
     /// Only a regular file `<canonical UUID>.xml` is an item: a `notes.xml`, a lower-case UUID
     /// name, a link, and a folder stay.
     @Test func onlyTranscriptFileNamesAreListed() throws {

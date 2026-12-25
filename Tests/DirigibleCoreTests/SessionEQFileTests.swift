@@ -3,28 +3,57 @@ import Testing
 
 @testable import DirigibleCore
 
+/// A file suite of one track effect: the helpers that set the effect and read the saved bytes.
+protocol TrackEffectFile {
+    associatedtype Effect
+    static var effect: WritableKeyPath<Track, Effect> { get }
+}
+
+extension TrackEffectFile {
+    /// `session` with `value` on each track of `tracks`.
+    static func with(_ value: Effect, _ session: Session, tracks: Set<TrackID>) -> Session {
+        var session = session
+        for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
+            session.tracks[index][keyPath: effect] = value
+        }
+        return session
+    }
+
+    static func written(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+}
+
+/// A track effect suite that edits the saved text.
+protocol EditedTrackEffectFile: TrackEffectFile {
+    /// The value in the text that `edited` changes.
+    static var sample: Effect { get throws }
+}
+
+extension EditedTrackEffectFile {
+    /// The saved text of a session with `sample` on "t1", with `old` replaced by `new`.
+    func edited(_ old: String, _ new: String) throws -> Data {
+        var session = Session(sampleRate: 48_000)
+        try session.addTrack("t1", name: "Host", layout: .mono)
+        let saved = Self.written(try Self.with(try Self.sample, session, tracks: ["t1"]).checkedData())
+        let edited = saved.replacingOccurrences(of: old, with: new)
+        #expect(edited != saved || old == new, "the saved text has no \(old)")
+        return Data(edited.utf8)
+    }
+}
+
 /// The `<eq>` element of a track (decision 0083 D6, criterion C2): each field saves and reads back,
 /// a flat EQ writes no element (0024 P6), each bad value is refused with its attribute, and an
 /// archived session with an EQ takes the EQ version.
-struct SessionEQFileTests {
+struct SessionEQFileTests: EditedTrackEffectFile {
     let files = SessionFileTests()
+
+    static var effect: WritableKeyPath<Track, TrackEQ> { \.eq }
+    static var sample: TrackEQ { get throws { try example() } }
 
     /// The EQ of the C2 example: highPass 80, low "shelf 120 -3.0", mid "3000 2.0 1.40", and high
     /// "peak 8000 2.0 0.70".
     static func example() throws -> TrackEQ {
         try TrackEQTests.eq(highPass: 80, low: (120, -30, nil), mid: (3_000, 20, 140), high: (8_000, 20, 70))
     }
-
-    /// `session` with `eq` on each track of `tracks`.
-    static func with(_ eq: TrackEQ, _ session: Session, tracks: Set<TrackID>) -> Session {
-        var session = session
-        for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
-            session.tracks[index].eq = eq
-        }
-        return session
-    }
-
-    static func written(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
 
     /// A random EQ in range, through the checked inits.
     static func randomEQ(using random: inout SplitMix) throws -> TrackEQ {
@@ -47,16 +76,6 @@ struct SessionEQFileTests {
         let mid = TrackEQ.Peak(hertz: midHertz, gain: try gain(), q: try q(50...300))
         let high = try band(TrackEQ.highHertz, q: 50...300)
         return try TrackEQ(highPass: pass, low: low, mid: mid, high: high, isBypassed: Bool.random(using: &random))
-    }
-
-    /// The saved text of a session with the example EQ on "t1", with `old` replaced by `new`.
-    func edited(_ old: String, _ new: String) throws -> Data {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let saved = Self.written(try Self.with(try Self.example(), session, tracks: ["t1"]).checkedData())
-        let edited = saved.replacingOccurrences(of: old, with: new)
-        #expect(edited != saved || old == new, "the saved text has no \(old)")
-        return Data(edited.utf8)
     }
 
     /// C2: the example EQ on "t1", an EQ of range ends that is bypassed on "t2", and the flat EQ on

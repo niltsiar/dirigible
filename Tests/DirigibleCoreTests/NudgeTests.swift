@@ -4,7 +4,7 @@ import Testing
 
 /// Edit-commands criterion 6. Track "a" has "A" at 0..<10 000, "B" at 10 000..<20 000, and "N"
 /// at 20 000..<40 000. Track "b" has "W" at 0..<50 000 and "M" at 60 000..<70 000.
-struct NudgeTests {
+struct NudgeTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -14,10 +14,6 @@ struct NudgeTests {
         try session.place(Clip(id: "N", file: "f", start: 20_000, offset: 20_000, length: 20_000), on: "a")
         try session.place(Clip(id: "W", file: "f", start: 0, offset: 0, length: 50_000), on: "b")
         try session.place(Clip(id: "M", file: "f", start: 60_000, offset: 0, length: 10_000), on: "b")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// Control: a move of one clip at a time in start order cuts "B" with the moved "A".
@@ -78,7 +74,7 @@ struct NudgeTests {
 /// Multi-clip-selection criteria C7 to C9: a nudge with a lane offset. Tracks t1, t2, t3 (mono)
 /// and st (stereo); files f and h (mono). "A" (file f) and "B" (file h) join on t1 at 1 000 and
 /// 5 000; "W" is on t2 at 0..<10 000.
-struct NudgeLanesTests {
+struct NudgeLanesTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -92,8 +88,6 @@ struct NudgeLanesTests {
         try session.place(Clip(id: "B", file: "h", start: 5_000, offset: 1_000, length: 4_000), on: "t1")
         try session.place(Clip(id: "W", file: "h", start: 0, offset: 0, length: 10_000), on: "t2")
     }
-
-    func lane(_ track: TrackID) -> [Clip] { session.track(track).map { Array($0.clips) } ?? [] }
 
     /// C7: "A" goes to t2, where "W" also moves away to t3. Control: a loop that takes out and puts
     /// in one lane at a time cuts "W" with "A" before "W" moves.

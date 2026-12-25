@@ -27,7 +27,7 @@ struct InspectionTests {
     }
 
     func inspect(_ marks: Marks) throws -> ClipInspection {
-        try #require(ClipInspection(marks: marks, session: session))
+        try #require(ClipInspection(selection: .range(marks), session: session))
     }
 
     /// I5: one strict format per field, with no locale (probe P2).
@@ -51,9 +51,10 @@ struct InspectionTests {
 
     /// I1: no selection, or a selection with no clip, gives no inspection.
     @Test func noClipsGiveNoInspection() {
-        #expect(ClipInspection(marks: Marks(), session: session) == nil, "no Marks")
-        #expect(ClipInspection(marks: marks(0, 5, ["t2"]), session: session) == nil, "a range with no clip")
-        #expect(ClipInspection(marks: marks(1.2, 1.8), session: session) == nil, "a gap")
+        #expect(ClipInspection(selection: .range(Marks()), session: session) == nil, "no Marks")
+        let empty = marks(0, 5, ["t2"])
+        #expect(ClipInspection(selection: .range(empty), session: session) == nil, "a range with no clip")
+        #expect(ClipInspection(selection: .range(marks(1.2, 1.8)), session: session) == nil, "a gap")
     }
 
     /// I2: one clip shows its name and its values.

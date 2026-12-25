@@ -97,8 +97,8 @@ struct ShuffleGestureTests {
         let effects = [g.drag(170_000), g.drag(190_000)]
         #expect(effects == [[.beep], []])
         ModeGesture.expectSame(g.drawn, g.session)
-        let commits = ModeGesture.commits(g.up(190_000)).count
-        #expect(commits == 0)
+        let count = commits(g.up(190_000)).count
+        #expect(count == 0)
     }
 
     /// A clip may end past `Frames.limit`: its close throws `.frameOutOfRange`. The press ends with
@@ -119,8 +119,8 @@ struct ShuffleGestureTests {
         let effects = [g.drag(start + 12_000), g.drag(start)]
         #expect(effects == [[.beep], []])
         ModeGesture.expectSame(g.drawn, g.session)
-        let commits = ModeGesture.commits(g.up(start)).count
-        #expect(commits == 0)
+        let count = commits(g.up(start)).count
+        #expect(count == 0)
     }
 
     /// U14: a group move is no ripple, so it overwrites. Control: `.shuffle` reaches `nudge` with
@@ -194,8 +194,8 @@ struct ShuffleGestureTests {
         let effects = g.drag(119_000)
         #expect(effects == [.beep])
         ModeGesture.expectSame(g.drawn, g.session)
-        let commits = ModeGesture.commits(g.up(119_000)).count
-        #expect(commits == 0)
+        let count = commits(g.up(119_000)).count
+        #expect(count == 0)
     }
 
     /// C58: the hover over a trim zone with no key down. Control: the hover reads `option` only.

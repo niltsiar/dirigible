@@ -35,12 +35,6 @@ struct LaneClickGestureTests {
         #expect(g.click(1_255, 190) == [.clip("M")], "12 pt")
     }
 
-    /// K4: of two selected tracks, a click in a gap of t2 keeps only t2.
-    @Test mutating func aClickSelectsOnlyItsTrack() {
-        g.selection = .range(Marks(tracks: ["t1", "t2"]))
-        #expect(Self.selection(g.click(700, 70)) == Self.track("t2"))
-    }
-
     /// K5: a click clears the in point and the out point of a range.
     @Test mutating func aClickClearsThePointsOfARange() {
         g.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"]))

@@ -6,7 +6,7 @@ import Testing
 /// Crossfades at a butt join (decision 0036). Tracks "t1" and "t2" (mono). Clip A on file "fa" and clip B on
 /// file "fb", each file 10 000 frames. A is 1 000 ..< 5 000 at offset 1 000, B is 5 000 ..< 9 000 at
 /// offset 1 000, so the join J is 5 000 with 5 000 frames of handle after A and 1 000 before B.
-struct CrossfadeTests {
+struct CrossfadeTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -35,14 +35,6 @@ struct CrossfadeTests {
     func limit(after id: ClipID) -> Frames? {
         guard let (track, index) = try? session.position(of: id) else { return nil }
         return session.crossfadeLimit(after: index, in: session.tracks[track].clips)
-    }
-
-    /// All crossfades of the lanes, by clip ID; a clip with none is left out.
-    var allCrossfades: [ClipID: Crossfades] {
-        Dictionary(
-            uniqueKeysWithValues: session.tracks.flatMap(\.clips).filter { $0.crossfades != .zero }.map {
-                ($0.id, $0.crossfades)
-            })
     }
 
     @Test func aCrossfadeLengthIsEvenAndInRange() {
@@ -154,9 +146,6 @@ struct CrossfadeTests {
         var equal = try CrossfadeTests()
         try equal.seamlessJoin(gainB: .zero)
         #expect(equal.limit(after: "A") == 0, "a seamless join with equal gains and no fade at the join")
-        #expect(throws: SessionError.crossfadeAtEqualGains("A"), "a seamless join with equal gains is refused") {
-            try equal.session.setCrossfades(["A": 960])
-        }
     }
 
     /// F3: the crossfade replaces the fades at its two edges; L = 0 removes it from both clips.

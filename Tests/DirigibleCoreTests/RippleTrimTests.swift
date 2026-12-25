@@ -6,7 +6,7 @@ import Testing
 /// The ripple trim (decision 0037, criterion C11) on `editFixture()`. Track "a" has clip "A" at
 /// 48 000..<96 000 with offset 100 000 and clip "B" at 120 000..<144 000. Track "b" has clip "W"
 /// at 0..<200 000. File "f" has 480 000 frames. Each case moves an edge by d = 4 800.
-struct RippleTrimTests {
+struct RippleTrimTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -14,18 +14,6 @@ struct RippleTrimTests {
         try session.place(Clip(id: "A", file: "f", start: 48_000, offset: 100_000, length: 48_000), on: "a")
         try session.place(Clip(id: "B", file: "f", start: 120_000, offset: 0, length: 24_000), on: "a")
         try session.place(Clip(id: "W", file: "f", start: 0, offset: 0, length: 200_000), on: "b")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
-    }
-
-    /// All crossfades of the lanes, by clip ID; a clip with none is left out.
-    var allCrossfades: [ClipID: Crossfades] {
-        Dictionary(
-            uniqueKeysWithValues: session.tracks.flatMap(\.clips).filter { $0.crossfades != .zero }.map {
-                ($0.id, $0.crossfades)
-            })
     }
 
     /// C11 end shorter. Control: the plain `trim` moves no other clip.

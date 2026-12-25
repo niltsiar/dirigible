@@ -3,9 +3,10 @@ import Testing
 
 @testable import DirigibleCore
 
-/// The split of stereo clips into two mono clips on two new tracks (decision 0053). At 48 kHz the
-/// handle on each side of a clip is 10 s, 480 000 frames.
-struct SplitStereoTests {
+/// A suite that edits clips of one stereo file.
+protocol StereoClipSuite {}
+
+extension StereoClipSuite {
     /// A 48 kHz session with the stereo track "t" named "Host" and the stereo file "f" of `length`
     /// frames, with the clips (id, offset in "f", length) one after the other on "t".
     func session(length: Frames = 10_000_000, at first: Frames = .zero, clips: [(ClipID, Frames, Frames)]) throws
@@ -21,7 +22,11 @@ struct SplitStereoTests {
         }
         return session
     }
+}
 
+/// The split of stereo clips into two mono clips on two new tracks (decision 0053). At 48 kHz the
+/// handle on each side of a clip is 10 s, 480 000 frames.
+struct SplitStereoTests: StereoClipSuite {
     func pairs(_ session: Session, _ clips: [ClipID]) throws -> [MonoPair] {
         try session.clipRuns(of: clips).enumerated().map { index, run in
             let number = index == 0 ? "" : " \(index + 1)"
@@ -197,36 +202,35 @@ struct SplitStereoTests {
         #expect(session.tracks[0].route != nil, "the source track keeps its route")
     }
 
-    /// C13 of run track-eq: both new tracks copy the EQ of the source track, its bypass included
-    /// (decision 0083 D6). A source track with the flat EQ gives two flat tracks.
-    @Test func tracksCopyTheEQ() throws {
+    /// Both new tracks copy the EQ, compressor, de-ess, and noise gate of the source track, their
+    /// bypass included (decisions 0083 D6, 0084 D6, 0086, and 0088 D9). A source track with each
+    /// effect off gives two tracks with each effect off.
+    @Test func tracksCopyTheEffects() throws {
         let voice = TrackEQ.Preset.voice.eq
         let eq = try TrackEQ(
             highPass: voice.highPass, low: voice.low, mid: voice.mid, high: voice.high, isBypassed: true)
+        let compressor = TrackCompressor(amount: try TrackCompressor.Amount(35), isBypassed: true)
+        let deess = try SessionDeEssFileTests.deess(7_500, 30, bypassed: true)
+        let value: NoiseGate = try #require(NoiseGate(threshold: -48, range: 9))
+        let gate = TrackNoiseGate(value, isBypassed: true)
         var session = try session(clips: [("A", 1_000_000, 100_000)])
         try session.setEQ(["t": eq])
-        var plain = try self.session(clips: [("A", 1_000_000, 100_000)])
-
-        _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
-        _ = try plain.splitStereo(pairs(plain, ["A"]), names: ("L", "R"))
-
-        #expect(session.tracks.map(\.eq) == [eq, eq, eq], "C13: each mono track has the EQ of its source")
-        #expect(plain.tracks.map(\.eq) == [.flat, .flat, .flat])
-    }
-
-    /// C11 of run track-compressor: both new tracks copy the compressor of the source track, its
-    /// bypass included (decision 0084 D6). A source track with the compressor off gives two off tracks.
-    @Test func tracksCopyTheCompressor() throws {
-        let compressor = TrackCompressor(amount: try TrackCompressor.Amount(35), isBypassed: true)
-        var session = try session(clips: [("A", 1_000_000, 100_000)])
         try session.setCompressor(["t": compressor])
+        try session.setDeEss(["t": deess])
+        try session.setNoiseGate(["t": gate])
         var plain = try self.session(clips: [("A", 1_000_000, 100_000)])
 
         _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
         _ = try plain.splitStereo(pairs(plain, ["A"]), names: ("L", "R"))
 
-        #expect(session.tracks.map(\.compressor) == [compressor, compressor, compressor], "C11: each mono track")
+        #expect(session.tracks.map(\.eq) == [eq, eq, eq], "each mono track has the EQ of its source")
+        #expect(plain.tracks.map(\.eq) == [.flat, .flat, .flat])
+        #expect(session.tracks.map(\.compressor) == [compressor, compressor, compressor], "each mono track")
         #expect(plain.tracks.map(\.compressor) == [.off, .off, .off])
+        #expect(session.tracks.map(\.deess) == [deess, deess, deess], "each mono track")
+        #expect(plain.tracks.map(\.deess) == [.off, .off, .off])
+        #expect(session.tracks.map(\.noiseGate) == [gate, gate, gate], "each mono track")
+        #expect(plain.tracks.map(\.noiseGate) == [.off, .off, .off])
     }
 
     /// C9 of run track-pan: the pan of a stereo track is a balance, not a position of a mono track,
@@ -357,19 +361,13 @@ struct SplitStereoTests {
         #expect(session.clip("A L")?.track == "v", "the clip that held the ID stays")
     }
 
-    /// The session of `clips` with each clip rendered by `repoint` into "f NR", 1 dB added.
-    func rendered(clips: [(ClipID, Frames, Frames)]) throws -> Session {
-        var session = try session(clips: clips)
-        let runs = try session.clipRuns(of: clips.map(\.0)).map {
+    /// C11. A split to mono of a rendered stereo file gives files with no origin.
+    @Test func splitFilesHaveNoOrigin() throws {
+        var session = try self.session(clips: [("A", 1_000_000, 100_000)])
+        let runs = try session.clipRuns(of: ["A"]).map {
             RenderedRun(run: $0, stem: "f NR", treatment: Treatment(.noise(.standard)), addedGain: .zero)
         }
         _ = try session.repoint(runs)
-        return session
-    }
-
-    /// C11. A split to mono of a rendered stereo file gives files with no origin.
-    @Test func splitFilesHaveNoOrigin() throws {
-        var session = try rendered(clips: [("A", 1_000_000, 100_000)])
         #expect(session.files["f NR"]?.origin != nil)
 
         _ = try session.splitStereo(try pairs(session, ["A"]), names: ("L", "R"))

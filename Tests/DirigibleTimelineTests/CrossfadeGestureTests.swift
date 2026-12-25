@@ -8,7 +8,7 @@ import Testing
 /// (x 200 to 300) join at x 200. The crossfade of 19,200 frames has 20 pt on each side: A's handle
 /// is x 176 to 184, and B's handle is x 216 to 224, y 0 to 8. The limit is 96,000 (the room of
 /// each clip and the handles are 48,000).
-struct CrossfadeGestureTests {
+struct CrossfadeGestureTests: SoleEffectSuite {
     var session: Session
     var gesture = TimelineGesture()
 
@@ -40,13 +40,6 @@ struct CrossfadeGestureTests {
     var drawn: (a: Crossfades?, b: Crossfades?) {
         let session = gesture.drawn(session)
         return (session.clip("A")?.clip.crossfades, session.clip("B")?.clip.crossfades)
-    }
-
-    /// The session after the one commit of `effects`, or nil when there is none.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
     }
 
     /// G1: 10 pt left on A's handle adds 2 x 4,800 frames, in one commit. The drag is relative to

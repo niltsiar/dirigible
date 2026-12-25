@@ -20,10 +20,8 @@ struct SelectionClipEditTests {
         try session.place(Clip(id: "C", file: "fc", start: 48_000, offset: 48_000, length: 48_000), on: "t1")
         try session.place(Clip(id: "B", file: "fb", start: 96_000, offset: 0, length: 48_000), on: "t2")
         self.session = session
-        set = Self.clips(["A", "B"])
+        set = GroupGesture.clips(["A", "B"])
     }
-
-    static func clips(_ ids: Set<ClipID>) -> Selection { ClipSet(ids).map { .clips($0) } ?? .none }
 
     func ids(_ session: Session?) -> [ClipID] { session?.tracks.flatMap { $0.clips.map(\.id) } ?? [] }
 
@@ -45,10 +43,10 @@ struct SelectionClipEditTests {
         #expect(fadedAB.clip("A")?.clip.fades == Fades(fadeIn: 24_000, fadeOut: 0), "A joins C at its end")
         #expect(fadedAB.clip("B")?.clip.fades == Fades(fadeIn: 24_000, fadeOut: 24_000))
         #expect(fadedAB.clip("C")?.clip.fades == .zero)
-        let fadedABC = try #require(try Self.clips(["A", "B", "C"]).faded(session))
+        let fadedABC = try #require(try GroupGesture.clips(["A", "B", "C"]).faded(session))
         #expect(fadedABC.clip("A")?.clip.crossfades == Crossfades(start: 0, end: 960))
         #expect(fadedABC.clip("C")?.clip.fades.fadeOut == 24_000)
-        #expect(try Self.clips(["gone"]).faded(session) == nil)
+        #expect(try GroupGesture.clips(["gone"]).faded(session) == nil)
     }
 
     /// C11c: Auto Level and the inspector take exactly the set clips.
@@ -56,7 +54,7 @@ struct SelectionClipEditTests {
         var session = session
         try session.setGain(Gain(dB: -6)!, clip: "B")
         #expect(set.clipsToLevel(in: session) == ["A", "B"])
-        #expect(Self.clips(["gone"]).clipsToLevel(in: session) == [], "a stale set is a selection with no clip")
+        #expect(GroupGesture.clips(["gone"]).clipsToLevel(in: session) == [], "a stale set is a selection with no clip")
         let inspection = try #require(ClipInspection(selection: set, session: session))
         #expect(inspection.clips == ["A", "B"] && inspection.gain == .mixed)
     }
@@ -73,7 +71,7 @@ struct SelectionClipEditTests {
     @Test func pasteSplitAndZoomTargets() throws {
         let excerpt = try session.excerpt(of: 0..<48_000, on: ["t1", "t2"])
         #expect(set.pasteTracks(for: excerpt, in: session) == ["t1", "t2"])
-        #expect(Self.clips(["B"]).pasteTracks(for: excerpt, in: session) == ["t2", "t3"])
+        #expect(GroupGesture.clips(["B"]).pasteTracks(for: excerpt, in: session) == ["t2", "t3"])
         #expect(set.splitPoints(playhead: 24_000, in: session).tracks == ["t1"])
         #expect(set.splitPoints(playhead: 60_000, in: session).tracks == [], "C holds it; C is not in the set")
         #expect(set.span(in: session) == 0..<144_000)
@@ -95,7 +93,7 @@ struct SelectionClipEditTests {
 
     /// C11k (plan gate 1 item 1): a stale ID of the set never reaches Core.
     @Test func aPartlyStaleSetDeletesAndNudgesTheLiveClips() throws {
-        let stale = Self.clips(["A", "B", "gone"])
+        let stale = GroupGesture.clips(["A", "B", "gone"])
         #expect(ids(try stale.deleted(session)) == ["C"])
         #expect(stale.nudge(by: 480, in: session)?.clips == ["A", "B"])
     }
@@ -115,8 +113,8 @@ struct SelectionClipEditTests {
         let excerpt = try #require(try set.excerpt(in: session))
         #expect(excerpt == (try session.excerpt(of: ["A", "B"])) && excerpt.kind == .clips)
         #expect(excerpt.lanes.map { $0.clips.map(\.id) } == [["A"], ["B"]], "C is not copied")
-        #expect(try Self.clips(["A", "B", "gone"]).excerpt(in: session) == excerpt, "a stale ID drops")
-        #expect(try Self.clips(["gone"]).excerpt(in: session) == nil)
+        #expect(try GroupGesture.clips(["A", "B", "gone"]).excerpt(in: session) == excerpt, "a stale ID drops")
+        #expect(try GroupGesture.clips(["gone"]).excerpt(in: session) == nil)
         #expect(try Selection.none.excerpt(in: session) == nil)
         let range = Selection.range(Marks(inPoint: 0, outPoint: 144_000, tracks: ["t1", "t2"]))
         #expect(try range.excerpt(in: session) == (try session.excerpt(of: 0..<144_000, on: ["t1", "t2"])))
@@ -129,7 +127,7 @@ struct SelectionClipEditTests {
         let clips = try session.excerpt(of: ["A", "B"])
         #expect(
             Selection(pasted: ["A@500", "B@500"], of: clips, at: 500, on: ["t2", "t3"])
-                == Self.clips(["A@500", "B@500"]))
+                == GroupGesture.clips(["A@500", "B@500"]))
         let range = try session.excerpt(of: 0..<48_000, on: ["t1"])
         #expect(
             Selection(pasted: ["A@500"], of: range, at: 500, on: ["t3"])
@@ -145,13 +143,13 @@ struct SelectionClipEditTests {
         try session.addTrack("t4", name: "T4", layout: .stereo)
         try session.place(Clip(id: "S", file: "fs", start: 0, offset: 0, length: 48_000), on: "t4")
         let whole = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1", "t4"])
-        #expect(Self.clips(["S"]).stereoClips(in: session) == ["S"], "a click")
-        #expect(Self.clips(["A", "S", "B"]).stereoClips(in: session) == ["S"], "the mono clips drop out")
+        #expect(GroupGesture.clips(["S"]).stereoClips(in: session) == ["S"], "a click")
+        #expect(GroupGesture.clips(["A", "S", "B"]).stereoClips(in: session) == ["S"], "the mono clips drop out")
         #expect(Selection.range(whole).stereoClips(in: session) == ["S"], "a range that holds S whole")
         let cut = Marks(inPoint: 100, outPoint: 48_000, tracks: ["t4"])
         #expect(Selection.range(cut).stereoClips(in: session) == [], "a range that cuts S")
         #expect(set.stereoClips(in: session) == [], "a mono set")
-        #expect(Self.clips(["gone"]).stereoClips(in: session) == [], "a stale set")
+        #expect(GroupGesture.clips(["gone"]).stereoClips(in: session) == [], "a stale set")
     }
 
     /// C16: the range of Replace and Paste to Fill Selection is the range with a live track. A clip
@@ -192,13 +190,13 @@ struct SelectionClipEditTests {
         let copy = try clips.duplicate(&copied)
         #expect(copy.selectedClips(in: copied).map(\.clip.range) == [144_000..<192_000, 240_000..<288_000])
         #expect(copied.clip("C")?.clip.range == 48_000..<96_000, "a clip outside the set stays")
-        #expect(Self.clips(["A", "gone"]).copySource(in: session) == .clips(["A"]), "the live clips")
+        #expect(GroupGesture.clips(["A", "gone"]).copySource(in: session) == .clips(["A"]), "the live clips")
 
         let none: [(String, Selection)] = [
             ("no track", .range(Marks(inPoint: 0, outPoint: 96_000))),
             ("one point", .range(Marks(inPoint: 0, tracks: ["t1"]))),
             ("a stale track", .range(Marks(inPoint: 0, outPoint: 96_000, tracks: ["gone"]))),
-            ("a stale set", Self.clips(["gone"])), ("no selection", .none),
+            ("a stale set", GroupGesture.clips(["gone"])), ("no selection", .none),
         ]
         for (name, selection) in none { #expect(selection.copySource(in: session) == nil, "\(name)") }
     }
@@ -214,7 +212,7 @@ struct SelectionClipEditTests {
             ("I and O, t3 follows", .range(io)),
             ("a range on the follow lane", .range(Marks.drag(from: 0, to: 144_000, lanes: (2, 2), in: session))),
             ("a stale track", .range(Marks(inPoint: 0, outPoint: 96_000, tracks: ["t1", "gone"]))),
-            ("a clip set", set), ("a partly stale clip set", Self.clips(["A", "gone"])),
+            ("a clip set", set), ("a partly stale clip set", GroupGesture.clips(["A", "gone"])),
         ]
         for (name, selection) in selections {
             let copy = try #require(try selection.excerpt(in: session), "\(name): Copy takes it")

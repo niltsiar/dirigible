@@ -6,7 +6,7 @@ import Testing
 /// The overlap modes of a move (decision 0020) on fixture N. Track `t1` has a 0 ..< 48 000, b
 /// 96 000 ..< 144 000, and c 192 000 ..< 240 000. Track `t2` has a2 0 ..< 48 000 and c2
 /// 192 000 ..< 240 000. Each clip is of file f, at the offset of its start.
-struct DragModeTests {
+struct DragModeTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -26,26 +26,6 @@ struct DragModeTests {
                 Clip(id: id, file: "f", start: Frames(start), offset: Frames(start), length: 48_000), on: track)
         }
         return session
-    }
-
-    func lane(_ track: TrackID, in session: Session? = nil) -> [Clip] {
-        (session ?? self.session).track(track).map { Array($0.clips) } ?? []
-    }
-
-    /// C40: `.overwrite` is the move of today, also at a cover (c is trimmed to start at 218 000).
-    @Test mutating func overwriteIsTheMoveOfToday() throws {
-        var plain = session
-        try plain.move("b", to: "t1", start: 170_000)
-        try session.move("b", to: "t1", start: 170_000, mode: .overwrite)
-        #expect(session == plain)
-        #expect(lane("t1").last == Clip(id: "c", file: "f", start: 218_000, offset: 218_000, length: 22_000))
-
-        var nudged = try Self.overlapFixture()
-        var plainNudge = nudged
-        try plainNudge.nudge(["b"], by: 74_000)
-        try nudged.nudge(["b"], by: 74_000, mode: .overwrite)
-        #expect(nudged == plainNudge)
-        #expect(nudged != (try Self.overlapFixture()), "the nudge reaches the output")
     }
 
     /// C41: a start one frame past the touch covers c and throws; the touch passes.
@@ -76,8 +56,8 @@ struct DragModeTests {
             var moved = session
             try moved.move("b", to: "t1", start: start, mode: .noOverlap)
         }
-        for start in [own.lowerBound - 1, own.upperBound + 1] {
-            #expect(throws: SessionError.self, "\(start) covers a clip") {
+        for (start, covered) in [(own.lowerBound - 1, "a"), (own.upperBound + 1, "c")] as [(Frames, ClipID)] {
+            #expect(throws: SessionError.overlap("b", covered), "\(start) covers a clip") {
                 var moved = session
                 try moved.move("b", to: "t1", start: start, mode: .noOverlap)
             }

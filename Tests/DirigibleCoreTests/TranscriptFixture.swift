@@ -1,6 +1,21 @@
 import Foundation
+import Testing
 
 @testable import DirigibleCore
+
+/// `session` saved in a new package, with `old` replaced by `new` once in the file of transcript
+/// `id`, then opened.
+func openEdited(_ session: Session, replacing old: String, with new: String, in id: Int = 1) throws -> Session {
+    let package = TestTemp.root.appending(path: "Transcript-\(UUID())/E.dirigible")
+    defer { try? FileManager.default.removeItem(at: package.deletingLastPathComponent()) }
+    try session.write(to: package)
+    let name = try #require(session.transcripts[TranscriptID(id)]?.file)
+    let url = package.appending(path: "Transcripts/\(name).xml")
+    let text = try String(contentsOf: url, encoding: .utf8)
+    #expect(text.contains(old), "the fixture holds \(old)")
+    try Data(text.replacing(old, with: new, maxReplacements: 1).utf8).write(to: url)
+    return try Session(contentsOf: package)
+}
 
 /// A 48 kHz session with the mono tracks "host" and "guest" and the files "h" and "g" of 1 000 000
 /// frames each, and no clip.

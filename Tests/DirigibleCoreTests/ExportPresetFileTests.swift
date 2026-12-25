@@ -5,13 +5,6 @@ import Testing
 
 /// The `<exportPresets>` element of `session.xml` at `presetSessionVersion` (decision 0080, E4).
 struct ExportPresetFileTests {
-    func read(_ presets: String, version: Int = presetSessionVersion) throws(SessionFileError) -> Session {
-        let list = "<exportPresets>\(presets)</exportPresets>"
-        return try Session(xml: Data(document(version: String(version), recording: list).utf8))
-    }
-
-    func text(_ session: Session) throws -> String { String(decoding: try session.checkedData(), as: UTF8.self) }
-
     /// E4: presets of each format, layout, rate, and loudness read back equal and in their order.
     @Test func twoPresetsReadBackEqual() throws {
         var session = Session(sampleRate: 48_000)
@@ -29,7 +22,7 @@ struct ExportPresetFileTests {
 
         #expect(read == session)
         #expect(read.exportPresets.map(\.options) == options)
-        let written = try text(session)
+        let written = try session.xmlText()
         #expect(written.contains(#"version="\#(presetSessionVersion)""#), "\(written)")
         let first =
             #"<preset name="Feed &amp; &quot;Show&quot; 0" format="mp3" bitRate="96" channels="mono" rate="44100" "#
@@ -45,39 +38,33 @@ struct ExportPresetFileTests {
         try session.addTrack("t1", name: "Host", layout: .mono)
         try session.setRole(.dialogue, tracks: ["t1"])
         #expect(session.fileVersion == 11)
-        #expect(try !text(session).contains("exportPresets"))
+        #expect(try !session.xmlText().contains("exportPresets"))
 
         try session.setExportPreset(ExportPreset(name: PresetName("Show"), options: ExportPresetTests.mp3))
         #expect(session.fileVersion == presetSessionVersion)
         #expect(presetSessionVersion > driftSessionVersion)
-        #expect(try text(session).contains("<exportPresets>"))
+        #expect(try session.xmlText().contains("<exportPresets>"))
     }
 
     /// E4: a stored name that is the ID of a built-in reads back: the reader knows no built-in.
     @Test func aStoredPresetWithABuiltInIDReadsBack() throws {
-        let session = try read(ExportPresetTests.element("master") + ExportPresetTests.element("Podcast"))
+        let session = try ExportPresetTests.stored(
+            ExportPresetTests.element("master") + ExportPresetTests.element("Podcast"))
 
         #expect(ExportPresetTests.names(session) == ["master", "Podcast"])
         #expect(try Session(xml: session.checkedData()) == session)
     }
 
-    /// E4: two stored names of one key read back in their order: the reader never checks the key.
-    @Test func twoStoredPresetsOfOneKeyReadBack() throws {
-        let session = try read(ExportPresetTests.element("Show") + ExportPresetTests.element("show"))
-
-        #expect(ExportPresetTests.names(session) == ["Show", "show"])
-        #expect(try Session(xml: session.checkedData()) == session)
-    }
-
     /// E4: of two stored presets with one exact name (a hand edit), the reader keeps the first, so
-    /// each stored preset has its own `PresetRef`.
+    /// each stored preset has its own `PresetRef`. Two names of one key stay, in their order.
     @Test func aSecondStoredPresetOfOneExactNameIsDropped() throws {
         let wav = #"<preset name="Show" format="wav" bits="16" channels="stereo" rate="session"/>"#
-        let session = try read(
+        let session = try ExportPresetTests.stored(
             ExportPresetTests.element("Show") + wav + ExportPresetTests.element("show") + wav)
 
         #expect(ExportPresetTests.names(session) == ["Show", "show"])
         #expect(session.exportPresets.first?.options == ExportPresetTests.mp3)
+        #expect(try Session(xml: session.checkedData()) == session)
     }
 
     /// E4: the reader applies only the non-empty and storable rules to a name, so a name that the edit
@@ -85,7 +72,7 @@ struct ExportPresetFileTests {
     /// session.
     @Test func aStoredNameOverTheEditRulesReadsBack() throws {
         let long = String(repeating: "e\u{301}", count: 65)
-        let session = try read(
+        let session = try ExportPresetTests.stored(
             ExportPresetTests.element(long) + ExportPresetTests.element(" Show ")
                 + ExportPresetTests.element(String(repeating: "a", count: 70)))
 
@@ -97,7 +84,7 @@ struct ExportPresetFileTests {
     /// one before refuses the file as newer.
     @Test func aPresetInALowerVersionIsRefused() throws {
         #expect(throws: SessionFileError.invalidValue(element: "exportPresets", attribute: "version")) {
-            try read(ExportPresetTests.element("Show"), version: driftSessionVersion)
+            try ExportPresetTests.stored(ExportPresetTests.element("Show"), version: driftSessionVersion)
         }
         let file = try ExportPresetTests.stored(ExportPresetTests.element("Show")).checkedData()
         #expect(throws: SessionFileError.unsupportedVersion(presetSessionVersion)) {
@@ -117,7 +104,7 @@ struct ExportPresetFileTests {
     ])
     func aValueOutsideItsListIsRefused(attributes: String, refused: String) {
         #expect(throws: SessionFileError.invalidValue(element: "preset", attribute: refused)) {
-            try read(Self.preset(attributes))
+            try ExportPresetTests.stored(Self.preset(attributes))
         }
     }
 
@@ -125,7 +112,7 @@ struct ExportPresetFileTests {
     @Test(arguments: [(#"format="wav""#, "bits"), (#"format="mp3""#, "bitRate"), (#"bits="16""#, "format")])
     func aMissingValueIsRefused(attributes: String, missing: String) {
         #expect(throws: SessionFileError.missingAttribute(element: "preset", attribute: missing)) {
-            try read(Self.preset(attributes))
+            try ExportPresetTests.stored(Self.preset(attributes))
         }
     }
 

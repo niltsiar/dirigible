@@ -17,26 +17,24 @@ extension SessionFileTests {
         return session
     }
 
-    func xml(_ session: Session) throws -> String { String(decoding: try session.checkedData(), as: UTF8.self) }
-
     /// A session with a ride point writes `rideSessionVersion`, `<rides>` before `<tracks>`, and
     /// `ride="r1"`. With each ride point removed, it writes the version of its other features.
     @Test func rideWritesItsVersion() throws {
         var session = try Self.rideSession(envelope([(1_200, -1.37), (6_000, 2.5)]), points: envelope([(100, -6)]))
-        let text = try xml(session)
+        let text = try session.xmlText()
 
         #expect(session.fileVersion == rideSessionVersion && text.contains(#"version="\#(rideSessionVersion)""#))
         let rides = try #require(text.range(of: #"<ride id="r1">1200 -1.37 6000 2.5</ride>"#))
         #expect(rides.lowerBound < text.range(of: "<tracks>")!.lowerBound && text.contains(#"ride="r1""#))
 
         try session.setRides(["A": .empty])
-        let plain = try xml(session)
+        let plain = try session.xmlText()
         #expect(session.fileVersion == 10 && plain.contains(#"version="10""#) && !plain.contains("ride"))
     }
 
     /// A file one version below `rideSessionVersion` with `<rides>` or a `ride` attribute is refused.
     @Test func rideInAnOlderVersionRefused() throws {
-        let text = try xml(try Self.rideSession(envelope([(1_200, -1.37)])))
+        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
         let older = text.replacingOccurrences(
             of: #"version="\#(rideSessionVersion)""#, with: #"version="\#(rideSessionVersion - 1)""#)
         #expect(older != text)
@@ -57,7 +55,7 @@ extension SessionFileTests {
         "12345678901234567890 1", "\(Frames.limit.count + 1) 1", "-5 1", "10 1 5 2", "10 1 10 2", "0 1 x 2",
     ])
     func damagedRideListRefused(list: String) throws {
-        let text = try xml(try Self.rideSession(envelope([(1_200, -1.37)])))
+        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
         let damaged = text.replacingOccurrences(of: ">1200 -1.37<", with: ">\(list)<")
         #expect(damaged != text)
 
@@ -69,7 +67,7 @@ extension SessionFileTests {
     /// A ride gain past the ride limit, which Level Over Time never writes, is refused; a gain at
     /// the limit loads.
     @Test func rideGainPastTheLimitRefused() throws {
-        let text = try xml(try Self.rideSession(envelope([(1_200, -1.37)])))
+        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
         for list in ["0 6.01", "0 -6.01", "0 96", "0 1 10 6.5e+0"] {
             let crafted = text.replacingOccurrences(of: ">1200 -1.37<", with: ">\(list)<")
             #expect(throws: SessionFileError.invalidValue(element: "ride", attribute: "text"), "\(list)") {
@@ -83,7 +81,7 @@ extension SessionFileTests {
 
     /// Two lists with one ID, a `ride` that names no list, and a list that no clip names.
     @Test func damagedRideReferencesRefused() throws {
-        let text = try xml(try Self.rideSession(envelope([(1_200, -1.37)])))
+        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
         let list = #"<ride id="r1">1200 -1.37</ride>"#
         let cases: [(String, SessionFileError)] = [
             (list + list, .invalidValue(element: "ride", attribute: "id")),
@@ -139,7 +137,7 @@ extension SessionFileTests {
         try session.setRides(["A": SessionRideTests.ride(2_000)])
         try session.splitClips(at: (1..<200).map { Frames($0 * 1_728_000) }, on: ["t"])
 
-        let text = try xml(session)
+        let text = try session.xmlText()
         let read = try Session(xml: Data(text.utf8))
 
         #expect(text.components(separatedBy: "<ride id=").count == 2)

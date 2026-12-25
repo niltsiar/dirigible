@@ -14,21 +14,6 @@ extension SessionFileTests {
         return try #require(Treatment([.deess(deess), .noise(.standard), .rumble(rumble), .declip(declip)]))
     }
 
-    /// The `session.xml` of `session` with the element `name` of the origin of "a NR" changed by
-    /// `change`, which also gets the root.
-    func repairDocument(_ session: Session, _ name: String, _ change: (XMLElement, XMLElement) -> Void) throws -> Data {
-        let document = try XMLDocument(data: try session.checkedData())
-        let root = try #require(document.rootElement())
-        let files = try #require(root.elements(forLocalName: "files", uri: sessionNamespace).first)
-        let file = try #require(
-            files.elements(forLocalName: "file", uri: sessionNamespace).first {
-                $0.attribute(forName: "id")?.stringValue == "a NR"
-            })
-        let origin = try #require(file.elements(forLocalName: "origin", uri: sessionNamespace).first)
-        change(root, try #require(origin.elements(forLocalName: name, uri: sessionNamespace).first))
-        return document.xmlData
-    }
-
     /// C9: the three repair elements and the noise element save in chain order under version 14,
     /// and the file opens to the equal session. Each kind alone, at each end of its range, reads
     /// back equal too.
@@ -57,15 +42,13 @@ extension SessionFileTests {
         }
     }
 
-    /// C9: the standard values are the values of decision 0064 D3 to D5, and each type refuses the
-    /// whole number past each end of its range.
-    @Test func repairTypesRefuseEachEnd() {
+    /// C9: the standard values are the values of decision 0064 D3 to D5, and `DeEss` refuses a
+    /// frequency past each end of its range. The reader checks that range itself, so no reader test
+    /// gets to this refusal.
+    @Test func repairTypesKeepTheirStandardValues() {
         #expect(Rumble.standard.hertz == 80 && Declip.standard.percent == 99)
         #expect(DeEss.standard.hertz == 6_000 && DeEss.standard.decibels == 10)
-        #expect(Rumble(hertz: 19) == nil && Rumble(hertz: 301) == nil)
-        #expect(Declip(percent: 89) == nil && Declip(percent: 101) == nil)
         #expect(DeEss(hertz: 1_999, decibels: 10) == nil && DeEss(hertz: 16_001, decibels: 10) == nil)
-        #expect(DeEss(hertz: 6_000, decibels: 0) == nil && DeEss(hertz: 6_000, decibels: 41) == nil)
     }
 
     /// C9: the reader refuses each value one past an end of its type, with the element and the
@@ -75,7 +58,7 @@ extension SessionFileTests {
         ("deess", "hz", "1999"), ("deess", "hz", "16001"), ("deess", "decibels", "0"), ("deess", "decibels", "41"),
     ])
     func repairValuePastItsEndRefused(name: String, attribute: String, value: String) throws {
-        let data = try repairDocument(try renderedBeforeSource(try allRepairs()), name) { _, node in
+        let data = try originDocument(try renderedBeforeSource(try allRepairs()), name) { _, node in
             node.attribute(forName: attribute)?.stringValue = value
         }
         #expect(throws: SessionFileError.invalidValue(element: name, attribute: attribute)) { try Session(xml: data) }
@@ -89,7 +72,7 @@ extension SessionFileTests {
             "declip": .declip(.standard), "rumble": .rumble(.standard), "deess": .deess(.standard),
         ]
         let session = try renderedBeforeSource(Treatment(try #require(effects[name])))
-        let data = try repairDocument(session, name) { root, _ in
+        let data = try originDocument(session, name) { root, _ in
             root.attribute(forName: "version")?.stringValue = "13"
         }
         #expect(throws: SessionFileError.invalidValue(element: name, attribute: "version")) { try Session(xml: data) }

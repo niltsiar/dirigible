@@ -67,22 +67,6 @@ struct TranscriptParseTests {
         #expect(vtt.units.map(\.text) == ["none", "good"] && vtt.untimed == 2)
     }
 
-    /// T3. One word with a bad time keeps the file; a file with only bad times is refused.
-    @Test func oneBadTimeKeepsTheFile() throws {
-        #expect(
-            try parse(#"{"words":[{"word":"a","start":2,"end":1},{"word":"b","start":0,"end":1}]}"#).units.count == 1)
-        #expect(throws: TranscriptFileError.noTimedWord) {
-            try parse(#"{"words":[{"word":"a","start":2,"end":1}]}"#)
-        }
-    }
-
-    /// T21. The format comes from the content: WEBVTT after a byte order mark is WebVTT; other
-    /// text is JSON.
-    @Test func formatComesFromTheContent() throws {
-        #expect(try parse("\u{FEFF}WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n").units.map(\.text) == ["Hi"])
-        #expect(try parse("\u{FEFF}" + #"{"words":[{"word":"Hi","start":0,"end":1}]}"#).units.map(\.text) == ["Hi"])
-    }
-
     /// T2. One unit per cue: the tags go, the lines join, the cue settings and the cue ID are
     /// ignored, and the entities read.
     @Test func vttCues() throws {
@@ -116,7 +100,9 @@ struct TranscriptParseTests {
         for text in ["not a transcript", "[1, 2]", #"{"segments": 3}"#] {
             #expect(throws: TranscriptFileError.unreadable, "\(text)") { try parse(text) }
         }
-        for text in ["{}", #"{"segments":[]}"#, "WEBVTT\n", "WEBVTT\n\n00:00.000 --> 00:01.000\n<i></i>\n"] {
+        let onlyBadTimes = #"{"words":[{"word":"a","start":2,"end":1}]}"#
+        let empty = ["{}", #"{"segments":[]}"#, "WEBVTT\n", "WEBVTT\n\n00:00.000 --> 00:01.000\n<i></i>\n"]
+        for text in empty + [onlyBadTimes] {
             #expect(throws: TranscriptFileError.noTimedWord, "\(text)") { try parse(text) }
         }
         #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }

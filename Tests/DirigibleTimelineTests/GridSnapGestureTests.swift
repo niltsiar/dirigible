@@ -68,10 +68,13 @@ struct GridSnapGestureTests {
         _ = drag(445, 10)
         #expect(range("B") == Self.frame(395)..<Self.frame(495), "snap off")
         #expect(gesture.guide == nil)
+        snaps = true
+        _ = drag(445, 10)
+        #expect(range("B") == 192_000..<240_000, "grid and snap on again")
     }
 
     @Test mutating func aGroupMoveSnapsToAGridLine() {
-        selection = ClipSet(["A", "B"]).map { .clips($0) } ?? .none
+        selection = GroupGesture.clips(["A", "B"])
         down(350, 10)
         _ = drag(445, 10)
         #expect(range("B") == 192_000..<240_000 && range("A") == 96_000..<144_000)
@@ -131,8 +134,8 @@ struct GridSnapGestureTests {
         #expect(gesture.guide == nil)
     }
 
-    /// C15: the step, the reach, and the grid switch are the ones of each event. B is pressed at x 350
-    /// (frame 168,000) at 480 frames per point.
+    /// C15: the step and the reach are the ones of each event. B is pressed at x 350 (frame 168,000)
+    /// at 480 frames per point.
     @Test mutating func aZoomDuringADragSnapsToTheNewStep() {
         down(350, 10)
         _ = drag(445, 10)
@@ -142,18 +145,5 @@ struct GridSnapGestureTests {
         geometry = LaneGeometry(scale: TimelineScale(framesPerPoint: 240), laneHeight: 60, range: .standard)!
         _ = drag(805, 10)
         #expect(range("B") == 168_000..<216_000, "500 ms lines")
-    }
-
-    @Test mutating func aGridToggleDuringADragTakesEffectAtTheNextEvent() {
-        down(350, 10)
-        _ = drag(445, 10)
-        #expect(range("B") == 192_000..<240_000)
-        showsGrid = false
-        _ = drag(445, 10)
-        #expect(range("B") == 189_600..<237_600, "grid off at the same x")
-        #expect(gesture.guide == nil)
-        showsGrid = true
-        _ = drag(445, 10)
-        #expect(range("B") == 192_000..<240_000, "grid on again")
     }
 }

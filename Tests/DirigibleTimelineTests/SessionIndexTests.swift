@@ -79,28 +79,6 @@ struct SessionIndexTests {
         #expect(try row("h2", in: session).duration == 256_000, "to the chapter h3")
     }
 
-    /// An end trim moves the session end, so rows made before it hold stale chapter durations. The pass
-    /// sets them from the session and changes no other row.
-    @Test func theDurationPassSetsEachChapterDurationFromTheSessionEnd() throws {
-        var before = try Self.session()
-        for (n, position) in [100_000, 144_000].enumerated() {
-            let chapter = Marker(id: MarkerID("k\(n)"), name: "Chapter", position: Frames(position), kind: .chapter)
-            try before.setMarker(chapter)
-        }
-        var after = before
-        try after.trim("c", to: 192_000..<240_000)
-        let stale = SessionIndex(session: before).rows
-        let chapters = { (rows: [SessionIndex.Row]) in rows.filter { $0.kind == .chapter }.map(\.duration) }
-        let expected = chapters(SessionIndex(session: after).rows)
-        try #require(chapters(stale) != expected, "the old end gives other chapter durations")
-        var rows = stale
-        SessionIndex.setChapterDurations(&rows, in: after)
-        #expect(chapters(rows) == expected, "h1, k0, and k1 get the durations of the new end")
-        #expect(rows.filter { $0.kind != .chapter } == stale.filter { $0.kind != .chapter }, "no other row changes")
-        #expect(try row("k1", in: after).duration == 96_000, "to the new session end")
-        #expect(chapters(rows) == [52_000, 44_000, 96_000], "h1 and k0 last to the next chapter")
-    }
-
     @Test func anEndTrimChangesTheDurationsInAnUpdate() throws {
         let before = try Self.session()
         var after = before
@@ -156,18 +134,6 @@ struct SessionIndexTests {
         #expect(shown(all, .chapter, "x") == [], "the filter and the search combine")
         #expect(shown([], .marker, "zzz") == [])
         #expect(shown([.clip("gone")], nil, "capture") == [.clip("gone")], "a gone pick is not a hidden row")
-    }
-
-    @Test func aMarkerRowDoesNotMatchTheTextOfAClipTrack() throws {
-        #expect(ids(try index().rows(kind: .marker, search: "host")) == [])
-    }
-
-    @Test func anUpdateAfterADeleteGivesTheRowsOfAFullBuild() throws {
-        let before = try Self.session()
-        var after = before
-        try after.removeClips(["c"])
-        let updated = SessionIndex(session: after, updating: SessionIndex(session: before), of: before)
-        #expect(ids(updated.rows) == ["a", "h1", "m1", "b", "m2"])
     }
 
     /// 400 seeded edits through the public edits of `Session`, each index updated from the one

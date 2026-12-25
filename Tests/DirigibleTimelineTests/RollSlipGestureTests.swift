@@ -7,7 +7,7 @@ import Testing
 /// point, 60 pt lanes, the upper two thirds above y 40): fixture R adds clip R (file fb) to t1 at
 /// 96,000 ..< 144,000 with offset 48,000. A is x 100 to 200 pt, R is x 200 to 300 pt, and they join
 /// at x 200. Fixture R9 gives R the offset 9,600.
-struct RollSlipGestureTests {
+struct RollSlipGestureTests: OneCommitSuite {
     var session: Session
     var gesture = TimelineGesture()
     var snaps = false
@@ -39,17 +39,6 @@ struct RollSlipGestureTests {
     }
 
     var drawn: Session { gesture.drawn(session) }
-
-    func commits(_ effects: [GestureEffect]) -> [GestureCommit] {
-        effects.compactMap { if case .commit(let commit) = $0 { commit } else { nil } }
-    }
-
-    /// The result of the one commit of `effects`, or nil.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard let commit = commits(effects).first, commits(effects).count == 1 else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
-    }
 
     func isRange(_ effects: [GestureEffect]) -> Bool {
         guard case .selection(.range)? = effects.first else { return false }

@@ -5,33 +5,15 @@ import Testing
 
 /// The `<noisegate>` element of a track (decision 0088 D8, criterion C9): each field saves and reads
 /// back, `off` writes no element (0024 P6), and each bad value is refused with its attribute.
-struct SessionNoiseGateFileTests {
+struct SessionNoiseGateFileTests: EditedTrackEffectFile {
     let files = SessionFileTests()
+
+    static var effect: WritableKeyPath<Track, TrackNoiseGate> { \.noiseGate }
+    static var sample: TrackNoiseGate { get throws { try gate(-55, 20) } }
 
     static func gate(_ threshold: Int, _ range: Int, bypassed: Bool = false) throws -> TrackNoiseGate {
         let value: NoiseGate = try #require(NoiseGate(threshold: threshold, range: range))
         return TrackNoiseGate(value, isBypassed: bypassed)
-    }
-
-    /// `session` with `gate` on each track of `tracks`.
-    static func with(_ gate: TrackNoiseGate, _ session: Session, tracks: Set<TrackID>) -> Session {
-        var session = session
-        for index in session.tracks.indices where tracks.contains(session.tracks[index].id) {
-            session.tracks[index].noiseGate = gate
-        }
-        return session
-    }
-
-    static func written(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
-
-    /// The saved text of a session with -55 dBFS and 20 dB on "t1", with `old` replaced by `new`.
-    func edited(_ old: String, _ new: String) throws -> Data {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let saved = Self.written(try Self.with(try Self.gate(-55, 20), session, tracks: ["t1"]).checkedData())
-        let edited = saved.replacingOccurrences(of: old, with: new)
-        #expect(edited != saved || old == new, "the saved text has no \(old)")
-        return Data(edited.utf8)
     }
 
     /// -55 dBFS and 20 dB on "t1", -80 dBFS and 1 dB bypassed on "t2", and `off` on "t3" save and read
@@ -116,7 +98,7 @@ struct SessionNoiseGateFileTests {
         #expect(session.fileVersion == 11 && after == before, "the last noise gate goes off")
     }
 
-    /// Each bad value of record 0088 D8 is refused with its attribute, and its near value reads.
+    /// Each bad value of record 0088 D8 is refused with its attribute, and each near value reads.
     @Test func eachRefusalNamesItsAttribute() throws {
         let invalid = { (attribute: String) in
             SessionFileError.invalidValue(element: "noisegate", attribute: attribute)
@@ -124,36 +106,35 @@ struct SessionNoiseGateFileTests {
         let value = #"threshold="-55" range="20""#
         let threshold = { (text: String) in #"threshold="\#(text)" range="20""# }
         let range = { (text: String) in #"threshold="-55" range="\#(text)""# }
-        let cases: [(bad: String, good: String, error: SessionFileError)] = [
-            (threshold("-81"), threshold("-80"), invalid("threshold")),
-            (threshold("-19"), threshold("-20"), invalid("threshold")),
-            (threshold("-55.0"), value, invalid("threshold")),
-            (threshold("abc"), value, invalid("threshold")),
-            (threshold(""), value, invalid("threshold")),
-            (threshold("-"), value, invalid("threshold")),
-            (threshold(" -55"), value, invalid("threshold")),
-            (threshold("--55"), value, invalid("threshold")),
-            (threshold("55"), value, invalid("threshold")),
-            (threshold("-99999999999999999999"), threshold("-79"), invalid("threshold")),
-            (range("0"), range("1"), invalid("range")),
-            (range("21"), range("20"), invalid("range")),
-            (range("20.0"), value, invalid("range")),
-            (range("abc"), value, invalid("range")),
-            (range("+20"), value, invalid("range")),
-            (range("-20"), value, invalid("range")),
-            (#"range="20""#, value, SessionFileError.missingAttribute(element: "noisegate", attribute: "threshold")),
-            (#"threshold="-55""#, value, SessionFileError.missingAttribute(element: "noisegate", attribute: "range")),
-            (value + #" bypassed="yes""#, value + #" bypassed="false""#, invalid("bypassed")),
-            (value + #" bypassed="TRUE""#, value + #" bypassed="true""#, invalid("bypassed")),
+        let cases: [(bad: String, error: SessionFileError)] = [
+            (threshold("-81"), invalid("threshold")),
+            (threshold("-19"), invalid("threshold")),
+            (threshold("-55.0"), invalid("threshold")),
+            (threshold("abc"), invalid("threshold")),
+            (threshold(""), invalid("threshold")),
+            (threshold("-"), invalid("threshold")),
+            (threshold(" -55"), invalid("threshold")),
+            (threshold("--55"), invalid("threshold")),
+            (threshold("55"), invalid("threshold")),
+            (threshold("-99999999999999999999"), invalid("threshold")),
+            (range("0"), invalid("range")),
+            (range("21"), invalid("range")),
+            (range("20.0"), invalid("range")),
+            (range("abc"), invalid("range")),
+            (range("+20"), invalid("range")),
+            (range("-20"), invalid("range")),
+            (#"range="20""#, SessionFileError.missingAttribute(element: "noisegate", attribute: "threshold")),
+            (#"threshold="-55""#, SessionFileError.missingAttribute(element: "noisegate", attribute: "range")),
+            (value + #" bypassed="yes""#, invalid("bypassed")),
+            (value + #" bypassed="TRUE""#, invalid("bypassed")),
         ]
-        for (bad, good, error) in cases {
+        for (bad, error) in cases {
             #expect(throws: error, "\(bad)") { try Session(xml: try edited(value, bad)) }
-            #expect(try Session(xml: try edited(value, good)).track("t1")?.noiseGate != .off, "\(good)")
         }
         let near: [(String, TrackNoiseGate)] = [
             (threshold("-80"), try Self.gate(-80, 20)), (threshold("-20"), try Self.gate(-20, 20)),
             (range("1"), try Self.gate(-55, 1)), (range("20"), try Self.gate(-55, 20)),
-            (threshold("-055"), try Self.gate(-55, 20)),
+            (threshold("-055"), try Self.gate(-55, 20)), (threshold("-79"), try Self.gate(-79, 20)),
             (value + #" bypassed="false""#, try Self.gate(-55, 20)),
             (value + #" bypassed="true""#, try Self.gate(-55, 20, bypassed: true)),
         ]

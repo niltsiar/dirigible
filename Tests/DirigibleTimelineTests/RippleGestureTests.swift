@@ -6,7 +6,7 @@ import Testing
 /// The ripple trim gesture (decision 0037, criteria C6, C12, C15b, and C20) on the small fixture
 /// (480 frames per point): A is x 100 to 200 pt on lane 0, B is x 300 to 400 pt. Clip D (file fb)
 /// is on t2 at 120 000 ..< 144 000, and marker m is at 150 000.
-struct RippleGestureTests {
+struct RippleGestureTests: OneCommitSuite {
     var session: Session
     var gesture = TimelineGesture()
 
@@ -37,18 +37,6 @@ struct RippleGestureTests {
     }
 
     var drawn: Session { gesture.drawn(session) }
-
-    /// The commits of `effects`.
-    func commits(_ effects: [GestureEffect]) -> [GestureCommit] {
-        effects.compactMap { if case .commit(let commit) = $0 { commit } else { nil } }
-    }
-
-    /// The result of the one commit of `effects`, or nil.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard let commit = commits(effects).first, commits(effects).count == 1 else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
-    }
 
     /// C12. Control: a plain press that ripples moves B.
     @Test mutating func aPlainPressStopsAtTheNeighbor() {

@@ -6,13 +6,11 @@ import Testing
 /// The gain envelope in `session.xml` version 10 (decision 0060, C4).
 extension SessionFileTests {
     /// File "f1" of 1 000 frames; clip "c1" plays file frames 100 ..< 600.
-    func readEnvelope(_ version: String, _ points: String, newest: Int = sessionVersion) throws(SessionFileError)
-        -> Session
-    {
+    func readEnvelope(_ version: String, _ points: String) throws(SessionFileError) -> Session {
         let file = #"<file id="f1" path="a.wav" channels="1" length="1000"/>"#
         let track =
             #"<track id="t1" name="A" gain="0" layout="mono"><clip id="c1" file="f1" start="0" offset="100" length="500" gain="0"><envelope>\#(points)</envelope></clip></track>"#
-        return try Session(xml: Data(document(version: version, files: file, tracks: track).utf8), newest: newest)
+        return try Session(xml: Data(document(version: version, files: file, tracks: track).utf8))
     }
 
     static func envelopeSession(_ points: GainEnvelope) throws -> Session {

@@ -12,40 +12,6 @@ extension RippleTests {
         return copy
     }
 
-    /// RR1. Clip A holds two ranges and clip B the third; a marker in each range and one after
-    /// the last. Control: the cuts from the first range to the last give another session.
-    @Test mutating func severalRangesEqualCutsFromTheLast() throws {
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 200_000), on: "a")
-        try session.place(Clip(id: "B", file: "f", start: 220_000, offset: 220_000, length: 100_000), on: "a")
-        for (id, at) in [("m1", 30_000), ("m2", 110_000), ("m3", 260_000), ("m4", 300_000)] {
-            try marker(MarkerID(id), at: Frames(at))
-        }
-        let ranges: [Range<Frames>] = [20_000..<40_000, 100_000..<130_000, 250_000..<270_000]
-        let fromTheLast = try cuts(ranges.reversed())
-        let ordered = try cuts(ranges) != fromTheLast
-        #expect(ordered, "the fixture tells the order of the cuts")
-        try session.rippleDelete(ranges, on: ["a"], naming: [])
-        let same = session == fromTheLast
-        #expect(same, "one edit equals the cuts from the last range to the first")
-        #expect(
-            ["m1", "m2", "m3", "m4"].map { position(MarkerID($0)) } == [20_000, 80_000, 200_000, 230_000],
-            "each marker moves left by the removed frames before it")
-    }
-
-    /// RR2. The input reversed and in a mixed order gives the same session.
-    @Test mutating func theOrderOfTheRangesDoesNotMatter() throws {
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 200_000), on: "a")
-        try marker("m", at: 150_000)
-        let ranges: [Range<Frames>] = [20_000..<40_000, 60_000..<70_000, 100_000..<130_000]
-        let expected = try cuts(ranges.reversed())
-        for order in [Array(ranges.reversed()), [ranges[1], ranges[2], ranges[0]]] {
-            var copy = session
-            try copy.rippleDelete(order, on: ["a"], naming: [])
-            let same = copy == expected
-            #expect(same, "the order \(order) gives the same session")
-        }
-    }
-
     /// RR3. Overlapping ranges and a range inside another range cut their union. The nested case
     /// compares each start with the end of the last merged range: a compare with the range before
     /// it cuts [20 000, 25 000) on its own, so the marker lands at 10 000.

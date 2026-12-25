@@ -5,9 +5,9 @@ import Testing
 
 /// The track role in `session.xml` version 11 (decision 0060, C13).
 extension SessionFileTests {
-    func readRole(_ version: String, _ role: String, newest: Int = sessionVersion) throws(SessionFileError) -> Session {
+    func readRole(_ version: String, _ role: String) throws(SessionFileError) -> Session {
         let track = #"<track id="t1" name="Bed" gain="0" layout="stereo" role="\#(role)"/>"#
-        return try Session(xml: Data(document(version: version, tracks: track).utf8), newest: newest)
+        return try Session(xml: Data(document(version: version, tracks: track).utf8))
     }
 
     /// C13: a role reads, and a save writes it as version 11. A build whose newest version is 10

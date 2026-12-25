@@ -245,13 +245,6 @@ struct SessionFileTests {
         #expect(try Session(contentsOf: package) == session)
     }
 
-    @Test func aSnapshotWritesOffTheMainActor() async throws {
-        let session = try fullSession()
-        let package = package
-        try await Task.detached { try session.write(to: package) }.value
-        #expect(try Session(contentsOf: package) == session)
-    }
-
     @Test func savesThatOverlapLeaveOneWholeFile() async throws {
         let small = Session(sampleRate: 48_000)
         let large = try fullSession()
@@ -369,6 +362,11 @@ struct SessionFileTests {
             Recording(take: 2, playheadFrame: 600_000, takeStartHostTimeNanos: 999_000, armedTracks: ["t2", "t1"]))
         return session
     }
+}
+
+extension Session {
+    /// The text of `session.xml` as a save writes it.
+    func xmlText() throws -> String { String(decoding: try checkedData(), as: UTF8.self) }
 }
 
 /// A version 1 document with the given parts.

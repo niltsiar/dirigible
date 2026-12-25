@@ -7,7 +7,7 @@ import Testing
 /// resets on the small fixture (480 frames per point, 60 pt lanes, so 1 dB per pt; A is x 100 to
 /// 200 pt on lane 0; at 0 dB its gain band is y 0 to 6, and its handles are x 100 to 108 and 192
 /// to 200, y 0 to 8).
-struct ClipGainGestureTests {
+struct ClipGainGestureTests: SoleEffectSuite {
     var session: Session
     var gesture = TimelineGesture()
     /// The Marks of the clip range of A.
@@ -38,13 +38,6 @@ struct ClipGainGestureTests {
 
     var a: Clip { session.clip("A")!.clip }
     func drawnA() -> Clip { gesture.drawn(session).clip("A")!.clip }
-
-    /// The session after the one commit of `effects`, or nil when there is none.
-    func committed(_ effects: [GestureEffect]) -> Session? {
-        guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }
-        var result = session
-        return commit.apply(to: &result) ? result : nil
-    }
 
     func commitSelection(_ effects: [GestureEffect]) -> Selection? {
         guard effects.count == 1, case .commit(let commit) = effects[0] else { return nil }

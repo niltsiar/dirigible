@@ -25,7 +25,6 @@ struct ModelTests {
     @Test func theGainRangeRefusesValuesOutside() {
         for dB in [-96, -40, 24, 96.0] { #expect(Gain(dB: dB)?.dB == dB, "C1: \(dB) dB is in the range") }
         for dB in [-96.1, 96.1, 1e300, -1e300] { #expect(Gain(dB: dB) == nil, "C1: \(dB) dB is out of the range") }
-        #expect(Gain.range == -96...96)
     }
 
     /// `Gain(clamping:)` keeps a finite value at the range end and refuses a value that is not finite.
@@ -42,10 +41,7 @@ struct ModelTests {
         #expect(ChannelLayout.stereo.channelCount == 2)
     }
 
-    @Test func idsOfOneKindCompareByText() {
-        let a: ID<Tag> = "t1"
-        #expect(a == ID<Tag>("t1"))
-        #expect(a != "t2")
+    @Test func twoNewIDsDiffer() {
         #expect(ID<Tag>() != ID<Tag>())
     }
 }

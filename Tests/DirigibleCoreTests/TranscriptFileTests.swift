@@ -25,17 +25,6 @@ struct TranscriptFileTests {
         return try Session(xml: Data(text.replacing(old, with: new, maxReplacements: 1).utf8))
     }
 
-    /// `session` saved, with `old` replaced by `new` once in the file of transcript `id`, then opened.
-    func open(_ session: Session, replacing old: String, with new: String, in id: Int = 1) throws -> Session {
-        try session.write(to: package)
-        let name = try #require(session.transcripts[TranscriptID(id)]?.file)
-        let url = package.appending(path: "Transcripts/\(name).xml")
-        let text = try String(contentsOf: url, encoding: .utf8)
-        #expect(text.contains(old), "the fixture holds \(old)")
-        try Data(text.replacing(old, with: new, maxReplacements: 1).utf8).write(to: url)
-        return try Session(contentsOf: package)
-    }
-
     /// True when transcript `id` of `session` did not load, and the other transcript loaded.
     func onlyNotLoaded(_ id: Int, in session: Session) -> Bool {
         session.transcripts.mapValues { $0.words == nil } == [TranscriptID(id): true, TranscriptID(3 - id): false]
@@ -96,7 +85,7 @@ struct TranscriptFileTests {
     /// end loads.
     @Test func aWordPastTheFileEndIsNotLoaded() throws {
         for line in ["2 20000 1000001", "2 -1 30000", "2 30001 30000"] {
-            let opened = try open(transcribed(), replacing: "2 20000 30000", with: line)
+            let opened = try openEdited(transcribed(), replacing: "2 20000 30000", with: line)
             #expect(onlyNotLoaded(1, in: opened), "\(line)")
         }
     }
@@ -126,7 +115,7 @@ struct TranscriptFileTests {
     }
 
     @Test func aWordAtTheFileEndLoads() throws {
-        let read = try open(transcribed(), replacing: "2 20000 30000", with: "2 999000 1000000")
+        let read = try openEdited(transcribed(), replacing: "2 20000 30000", with: "2 999000 1000000")
         #expect(read.transcripts[TranscriptID(1)]?.words?["h"]?.all.last?.range == 999_000..<1_000_000)
     }
 
@@ -134,21 +123,21 @@ struct TranscriptFileTests {
     /// empty line does not load its transcript.
     @Test func malformedLineIsNotLoaded() throws {
         for line in ["2 20000 30000", "2 20000 x R&amp;B", "x 20000 30000 R&amp;B", "0 20000 30000 R", "\n"] {
-            let opened = try open(transcribed(), replacing: "2 20000 30000 R&amp;B &lt;now&gt;", with: line)
+            let opened = try openEdited(transcribed(), replacing: "2 20000 30000 R&amp;B &lt;now&gt;", with: line)
             #expect(onlyNotLoaded(1, in: opened), "\(line)")
         }
     }
 
     /// Two `<words>` of one file in one transcript file do not load.
     @Test func oneWordsElementPerFile() throws {
-        let opened = try open(
+        let opened = try openEdited(
             transcribed(), replacing: "</words>", with: "</words><words file=\"h\">3 60000 70000 more</words>")
         #expect(onlyNotLoaded(1, in: opened))
     }
 
     /// Code gate 1 item 7. A transcript file with no `<words>` does not load: no edit writes one.
     @Test func aTranscriptWithNoWordsIsNotLoaded() throws {
-        let opened = try open(
+        let opened = try openEdited(
             transcribed(), replacing: #"<words file="g">1 40000 50000 yes</words>"#, with: "", in: 2)
         #expect(onlyNotLoaded(2, in: opened))
     }
@@ -156,9 +145,10 @@ struct TranscriptFileTests {
     /// Two words of one number in one file and an empty text do not load their transcript. A
     /// transcript ID that is not a number of 1 or more, and two references of one ID, are refused.
     @Test func numbersAndIDsAreChecked() throws {
-        let duplicate = try open(transcribed(), replacing: "2 20000 30000", with: "1 20000 30000")
+        let duplicate = try openEdited(transcribed(), replacing: "2 20000 30000", with: "1 20000 30000")
         #expect(onlyNotLoaded(1, in: duplicate))
-        let empty = try open(transcribed(), replacing: "2 20000 30000 R&amp;B &lt;now&gt;", with: "2 20000 30000 ")
+        let empty = try openEdited(
+            transcribed(), replacing: "2 20000 30000 R&amp;B &lt;now&gt;", with: "2 20000 30000 ")
         #expect(onlyNotLoaded(1, in: empty))
         for id in ["0", "x"] {
             #expect(throws: SessionFileError.invalidValue(element: "transcript", attribute: "id")) {

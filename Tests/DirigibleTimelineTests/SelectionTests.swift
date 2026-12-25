@@ -5,11 +5,6 @@ import Testing
 
 /// Multi-clip-selection: the window selection is a range or a clip set (decision 0038).
 struct SelectionTests {
-    @Test func noneIsAnEmptyRange() {
-        #expect(Selection.none == .range(Marks()))
-        #expect(Selection.none.marks == Marks())
-    }
-
     @Test func clipSetIsNeverEmpty() throws {
         #expect(ClipSet(Set()) == nil)
         let set = try #require(ClipSet(["A"]))

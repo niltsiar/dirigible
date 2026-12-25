@@ -4,7 +4,7 @@ import Testing
 /// Edit-commands criteria 1 to 4, with literal frames. Tracks "a" and "b" are mono, "s" is stereo.
 /// File "f" is mono and "g" is stereo, 480 000 frames each. Clip "A" is on "a" at 0..<48 000,
 /// clip "C" is on "b" at 90 000..<150 000, and clip "G" is on "s" at 0..<48 000.
-struct ExcerptPasteTests {
+struct ExcerptPasteTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -12,10 +12,6 @@ struct ExcerptPasteTests {
         try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 48_000), on: "a")
         try session.place(Clip(id: "C", file: "f", start: 90_000, offset: 0, length: 60_000), on: "b")
         try session.place(Clip(id: "G", file: "g", start: 0, offset: 0, length: 48_000), on: "s")
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// Control: an excerpt that keeps the timeline start gives start 12 000.
@@ -231,15 +227,14 @@ extension ExcerptPasteTests {
     }
 
     /// C2. Control: a clear of the whole block removes D on t2 and all of E on t3.
-    @Test func aClipSetPasteOverwritesOnlyUnderItsClips() throws {
-        var session = try Self.setFixture()
+    @Test mutating func aClipSetPasteOverwritesOnlyUnderItsClips() throws {
+        session = try Self.setFixture()
         let excerpt = try session.excerpt(of: ["A", "C"])
         try session.place(Clip(id: "D", file: "f", start: 500_000, offset: 0, length: 100_000), on: "t2")
         try session.place(Clip(id: "E", file: "f", start: 560_000, offset: 0, length: 40_000), on: "t3")
 
         #expect(try session.paste(excerpt, at: 480_000, on: ["t1", "t2", "t3"]) == ["A@480000", "C@576000"])
 
-        func lane(_ track: TrackID) -> [Clip] { session.track(track).map { Array($0.clips) } ?? [] }
         #expect(lane("t1").map(\.id) == ["A", "B", "A@480000"])
         #expect(lane("t1").last == Clip(id: "A@480000", file: "f", start: 480_000, offset: 48_000, length: 48_000))
         #expect(lane("t2") == [Clip(id: "D", file: "f", start: 500_000, offset: 0, length: 100_000)], "D stays whole")

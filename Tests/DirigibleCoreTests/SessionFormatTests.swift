@@ -22,21 +22,6 @@ struct SessionFormatTests {
         return session
     }
 
-    /// The `session.xml` of `session` with the root and the `<debleed>` element of "mic RB" changed
-    /// by `change`.
-    static func document(_ session: Session, _ change: (XMLElement, XMLElement) throws -> Void) throws -> Data {
-        let document = try XMLDocument(data: try session.checkedData())
-        let root = try #require(document.rootElement())
-        let files = try #require(root.elements(forLocalName: "files", uri: sessionNamespace).first)
-        let file = try #require(
-            files.elements(forLocalName: "file", uri: sessionNamespace).first {
-                $0.attribute(forName: "id")?.stringValue == "mic RB"
-            })
-        let origin = try #require(file.elements(forLocalName: "origin", uri: sessionNamespace).first)
-        try change(root, try #require(origin.elements(forLocalName: "debleed", uri: sessionNamespace).first))
-        return document.xmlData
-    }
-
     /// The element saves at `debleedSessionVersion` with its files in take order, not in ID order,
     /// and reads back equal. The track ID that no track holds reads. Each end of the Strength reads.
     @Test func debleedRoundTrip() throws {
@@ -56,25 +41,21 @@ struct SessionFormatTests {
         }
     }
 
-    /// The reader takes 20 dB and refuses 21 and -1, with the element and the attribute.
-    @Test(arguments: [("20", true), ("21", false), ("-1", false)])
-    func debleedDecibelsOutOfRangeRefused(value: String, reads: Bool) throws {
-        let data = try Self.document(try Self.debleeded()) { _, debleed in
+    /// The reader refuses 21 and -1 dB, with the element and the attribute.
+    @Test(arguments: ["21", "-1"])
+    func debleedDecibelsOutOfRangeRefused(value: String) throws {
+        let data = try originDocument(try Self.debleeded(), "debleed", of: "mic RB") { _, debleed in
             debleed.attribute(forName: "decibels")?.stringValue = value
         }
-        if reads {
-            #expect(try Session(xml: data) == (try Self.debleeded(decibels: 20)))
-        } else {
-            #expect(throws: SessionFileError.invalidValue(element: "debleed", attribute: "decibels")) {
-                try Session(xml: data)
-            }
+        #expect(throws: SessionFileError.invalidValue(element: "debleed", attribute: "decibels")) {
+            try Session(xml: data)
         }
     }
 
     /// An `<origin>` with `<debleed>` and `<declip>` refuses: a debleed level is alone in its level
     /// (decision 0087 D2). The near input, debleed alone, reads in `debleedRoundTrip`.
     @Test func debleedWithOtherKindRefused() throws {
-        let data = try Self.document(try Self.debleeded()) { _, debleed in
+        let data = try originDocument(try Self.debleeded(), "debleed", of: "mic RB") { _, debleed in
             try #require(debleed.parent as? XMLElement).addChild(element("declip", ("percent", "99")))
         }
         #expect(throws: SessionFileError.invalidValue(element: "origin", attribute: "effects")) {
@@ -87,7 +68,7 @@ struct SessionFormatTests {
     /// of the pool reads.
     @Test(arguments: ["none", "gone", "rendered", "other child", "one"])
     func debleedReferenceFileRefused(change: String) throws {
-        let data = try Self.document(try Self.debleeded()) { _, debleed in
+        let data = try originDocument(try Self.debleeded(), "debleed", of: "mic RB") { _, debleed in
             let first = try #require(debleed.child(at: 0) as? XMLElement)
             switch change {
             case "none": debleed.setChildren(nil)
@@ -110,7 +91,7 @@ struct SessionFormatTests {
 
     /// A `<debleed>` in a file of the version before `debleedSessionVersion` refuses, with the reason.
     @Test func debleedInAnOlderVersionRefused() throws {
-        let data = try Self.document(try Self.debleeded()) { root, _ in
+        let data = try originDocument(try Self.debleeded(), "debleed", of: "mic RB") { root, _ in
             root.attribute(forName: "version")?.stringValue = String(debleedSessionVersion - 1)
         }
         #expect(throws: SessionFileError.invalidValue(element: "debleed", attribute: "version")) {

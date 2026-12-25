@@ -6,7 +6,7 @@ import Testing
 /// Replace (run replace-roomtone-split C10, C10b, C11; decision 0053) on `editFixture`: clip "A" on
 /// "a" at 0..<48 000 before the range, and clip "L" on "a" at 240 000..<288 000 after it. The
 /// clipboard comes from another session of the same pool: clip "K" of file "f" from frame 100 000.
-struct ReplaceTests {
+struct ReplaceTests: SessionSuite {
     var session: Session
 
     init() throws {
@@ -20,10 +20,6 @@ struct ReplaceTests {
         var source = try editFixture()
         try source.place(Clip(id: "K", file: "f", start: 0, offset: 100_000, length: length), on: "a")
         return try source.excerpt(of: 0..<length, on: ["a"])
-    }
-
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
     }
 
     /// C10: a 2 s range with a 3 s clipboard moves a later clip +1 s; a 3 s range with a 2 s

@@ -6,29 +6,17 @@ import Testing
 /// Ripple delete and ripple insert (decision 0037, criteria C1, C3, C4, C5, and C18). The fixture is
 /// `editFixture()`: tracks "a" and "b" (mono) and "s" (stereo), files "f" (mono) and "g" (stereo),
 /// 480 000 frames each. Each test places its own clips.
-struct RippleTests {
+struct RippleTests: SessionSuite {
     var session: Session
 
     init() throws {
         session = try editFixture()
     }
 
-    func lane(_ track: TrackID) -> [Clip] {
-        session.track(track).map { Array($0.clips) } ?? []
-    }
-
     func position(_ id: MarkerID) -> Frames? { session.markers[id]?.position }
 
     mutating func marker(_ id: MarkerID, at position: Frames) throws {
         try session.setMarker(Marker(id: id, name: id.rawValue, position: position, kind: .marker))
-    }
-
-    /// All crossfades of the lanes, by clip ID; a clip with none is left out.
-    var allCrossfades: [ClipID: Crossfades] {
-        Dictionary(
-            uniqueKeysWithValues: session.tracks.flatMap(\.clips).filter { $0.crossfades != .zero }.map {
-                ($0.id, $0.crossfades)
-            })
     }
 
     /// C1. Controls: a ripple with no move leaves "A@96000" at 96 000 (a gap); a ripple of every

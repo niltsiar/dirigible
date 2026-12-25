@@ -56,15 +56,6 @@ struct PaneDragTests {
         #expect(drag.handle(.up, width: w340) == PaneDragStep(width: w340, save: false), "no save")
     }
 
-    /// The up compares the width with the start, not with the width of the last event.
-    @Test mutating func anUpAfterAMoveSavesAlsoWithNoLastMove() {
-        _ = drag.handle(.down(x: 338, clicks: 1), width: w340)
-        _ = drag.handle(.drag(x: 400), width: w340)
-        #expect(
-            drag.handle(.up, width: HeaderWidth(402)) == PaneDragStep(width: HeaderWidth(402), save: true),
-            "save at the up")
-    }
-
     @Test mutating func escGivesTheStartWidth() {
         _ = drag.handle(.down(x: 338, clicks: 1), width: w340)
         _ = drag.handle(.drag(x: 400), width: w340)

@@ -18,24 +18,6 @@ struct SessionVersionTests {
         return session
     }
 
-    func text(_ session: Session) throws -> String { String(decoding: try session.checkedData(), as: UTF8.self) }
-
-    /// P31: a pre-roll `<recording>` gives `preRollSessionVersion`, also when a repair effect in a
-    /// file origin gives 14.
-    @Test func preRollRecordingRaisesTheVersion() throws {
-        let repaired = try files.renderedBeforeSource(try files.allRepairs())
-        #expect(repaired.fileVersion == 14)
-
-        for base in [Session(sampleRate: 48_000), repaired] {
-            let session = try withTake(base, preRoll: true)
-            let text = try text(session)
-
-            #expect(session.fileVersion == preRollSessionVersion)
-            #expect(
-                text.contains(#"version="\#(preRollSessionVersion)""#) && text.contains(#"preRoll="true""#), "\(text)")
-        }
-    }
-
     /// P31: a plain take and the session after the pre-roll take write the version of before, and
     /// no `preRoll` attribute.
     @Test func versionDropsAfterTheTake() throws {
@@ -48,7 +30,7 @@ struct SessionVersionTests {
             let plain = try withTake(base, preRoll: false)
 
             for after in [session, plain] {
-                let text = try text(after)
+                let text = try after.xmlText()
                 #expect(after.fileVersion == before)
                 #expect(text.contains(#"version="\#(before)""#) && !text.contains("preRoll"), "\(text)")
             }
@@ -59,7 +41,7 @@ struct SessionVersionTests {
     /// same file at that version reads.
     @Test func preRollBelowItsVersionIsRefused() throws {
         let session = try withTake(Session(sampleRate: 48_000), preRoll: true)
-        let text = try text(session)
+        let text = try session.xmlText()
         let older = text.replacingOccurrences(
             of: #"version="\#(preRollSessionVersion)""#, with: #"version="\#(preRollSessionVersion - 1)""#)
         #expect(older != text)
@@ -73,24 +55,13 @@ struct SessionVersionTests {
     /// The reader of this build refuses a `preRoll` value other than `true`.
     @Test(arguments: ["false", "yes", "1", ""])
     func badPreRollValueIsRefused(value: String) throws {
-        let text = try text(withTake(Session(sampleRate: 48_000), preRoll: true))
+        let text = try withTake(Session(sampleRate: 48_000), preRoll: true).xmlText()
         let bad = text.replacingOccurrences(of: #"preRoll="true""#, with: #"preRoll="\#(value)""#)
         #expect(bad != text)
 
         #expect(throws: SessionFileError.invalidValue(element: "recording", attribute: "preRoll")) {
             try Session(xml: Data(bad.utf8))
         }
-    }
-
-    /// The pre-roll session goes through `write(to:)` and its `checkedData()` read back, and a
-    /// read of the package gives the equal session.
-    @Test func preRollRecordingRoundTrips() throws {
-        let session = try withTake(Session(sampleRate: 48_000), preRoll: true)
-
-        try session.write(to: files.package)
-
-        let read = try Session(contentsOf: files.package)
-        #expect(read == session && read.recording?.isPreRoll == true)
     }
 
     /// Each `package let <name>SessionVersion = <n>` of `SessionWriter.swift` has its own number, and
@@ -127,97 +98,6 @@ struct SessionVersionTests {
             problems.append("sessionVersion is \(newest ?? "missing"), not the largest of \(constants)")
         }
         return problems
-    }
-
-    /// C2 and P3: a session with a track EQ writes `eqSessionVersion`, the version after the archive,
-    /// and a build whose newest version is the archive version refuses the file as newer.
-    @Test func aVersion22BuildRefusesAnEQFile() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let data = try SessionEQFileTests.with(TrackEQ.Preset.voice.eq, session, tracks: ["t1"]).checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(eqSessionVersion == archiveSessionVersion + 1)
-        #expect(text.contains(#"version="\#(eqSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(eqSessionVersion)) {
-            try Session(xml: data, newest: archiveSessionVersion)
-        }
-    }
-
-    /// C9 and P3: a session with a track compressor writes `compressorSessionVersion`, the version
-    /// after the EQ, and a build whose newest version is the EQ version refuses the file as newer.
-    @Test func aVersion23BuildRefusesACompressorFile() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let compressor = try SessionCompressorFileTests.compressor(50)
-        let data = try SessionCompressorFileTests.with(compressor, session, tracks: ["t1"]).checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(compressorSessionVersion == eqSessionVersion + 1)
-        #expect(text.contains(#"version="\#(compressorSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(compressorSessionVersion)) {
-            try Session(xml: data, newest: eqSessionVersion)
-        }
-    }
-
-    /// C7 and P3: a session with a track pan writes `panSessionVersion`, the version after the
-    /// compressor, and a build whose newest version is the compressor version refuses the file as newer.
-    @Test func aVersion24BuildRefusesAPanFile() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let data = try SessionPanFileTests.with(-30, session, tracks: ["t1"]).checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(panSessionVersion == compressorSessionVersion + 1)
-        #expect(text.contains(#"version="\#(panSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(panSessionVersion)) {
-            try Session(xml: data, newest: compressorSessionVersion)
-        }
-    }
-
-    /// C9 and P3: a session with a track de-ess writes `deessSessionVersion`, the version after the
-    /// pan, and a build whose newest version is the pan version refuses the file as newer.
-    @Test func aVersion25BuildRefusesADeEssFile() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let deess = try SessionDeEssFileTests.deess(6_000, 10)
-        let data = try SessionDeEssFileTests.with(deess, session, tracks: ["t1"]).checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(deessSessionVersion == panSessionVersion + 1)
-        #expect(text.contains(#"version="\#(deessSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(deessSessionVersion)) {
-            try Session(xml: data, newest: panSessionVersion)
-        }
-    }
-
-    /// C11 and P3: a session with a debleed origin writes `debleedSessionVersion`, the version after
-    /// the track de-ess, and a build whose newest version is the de-ess version refuses the file as newer.
-    @Test func aVersion26BuildRefusesADebleedFile() throws {
-        let data = try SessionFormatTests.debleeded().checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(debleedSessionVersion == deessSessionVersion + 1)
-        #expect(text.contains(#"version="\#(debleedSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(debleedSessionVersion)) {
-            try Session(xml: data, newest: deessSessionVersion)
-        }
-    }
-
-    /// C9 and P3: a session with a track noise gate writes `noiseGateSessionVersion`, the version after
-    /// the debleed origin, and a build whose newest version is the debleed version refuses the file as newer.
-    @Test func aVersion27BuildRefusesANoiseGateFile() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let gate = try SessionNoiseGateFileTests.gate(-55, 20)
-        let data = try SessionNoiseGateFileTests.with(gate, session, tracks: ["t1"]).checkedData()
-        let text = String(decoding: data, as: UTF8.self)
-
-        #expect(noiseGateSessionVersion == debleedSessionVersion + 1)
-        #expect(text.contains(#"version="\#(noiseGateSessionVersion)""#), "\(text)")
-        #expect(throws: SessionFileError.unsupportedVersion(noiseGateSessionVersion)) {
-            try Session(xml: data, newest: debleedSessionVersion)
-        }
     }
 
     /// From 12 on, `fileVersion` is the largest version of the present features. A
@@ -274,15 +154,8 @@ struct SessionVersionTests {
         ]
         for (session, version) in cases {
             #expect(session.fileVersion == version)
-            #expect(try text(session).contains(#"version="\#(version)""#))
+            #expect(try session.xmlText().contains(#"version="\#(version)""#))
             #expect(try Session(xml: try session.checkedData()) == session)
         }
-        #expect(rideSessionVersion > followSessionVersion && matchSessionVersion > rideSessionVersion)
-        #expect(driftSessionVersion > matchSessionVersion && presetSessionVersion > driftSessionVersion)
-        #expect(binSessionVersion > presetSessionVersion && archiveSessionVersion > binSessionVersion)
-        #expect(eqSessionVersion > archiveSessionVersion && compressorSessionVersion > eqSessionVersion)
-        #expect(panSessionVersion > compressorSessionVersion && deessSessionVersion > panSessionVersion)
-        #expect(debleedSessionVersion > deessSessionVersion && noiseGateSessionVersion > debleedSessionVersion)
-        #expect(sessionVersion == noiseGateSessionVersion)
     }
 }

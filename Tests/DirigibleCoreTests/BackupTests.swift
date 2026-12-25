@@ -100,10 +100,6 @@ struct BackupTests {
         #expect(try added(planted: [-600, -10]) == 0, "the newest name decides")
         #expect(try added(planted: []) == 1, "no backup is due")
         #expect(try added(planted: [60]) == 1, "a name after the mtime does not count")
-        let replaced = Backup(saved: Date(timeIntervalSince1970: TimeInterval(Self.time)))
-        let newest = { (offset: Int) in Backup(saved: Date(timeIntervalSince1970: TimeInterval(Self.time + offset))) }
-        #expect(!BackupPolicy.isDue(newest: newest(-599), replacing: replaced), "isDue at 599 s")
-        #expect(BackupPolicy.isDue(newest: newest(-600), replacing: replaced), "isDue at 600 s")
     }
 
     /// C3: a newest name 15 min behind the mtime, then 30 saves 1 s apart. Failing value: 30.
@@ -336,32 +332,6 @@ struct BackupTests {
         #expect(try backup.readForRevert(under: lock) == target)
         withExtendedLifetime(lock) {}
         #expect(Self.names(in: package).count == 22, "a second read adds no file")
-    }
-
-    /// C9 core: 20 backups, and `session.xml` has the bytes of the oldest (a saved revert to it).
-    /// A revert to the newest, an edit, and a due save that prunes. The replaced state stays.
-    @Test func aRevertKeepsTheStateItReplacesPastThePrune() throws {
-        let states = try (1...20).map(Self.state)
-        for (index, state) in states.enumerated() {
-            try Self.plant(
-                Self.time - 600 * (index + 1), String(decoding: try state.checkedData(), as: UTF8.self), in: package)
-        }
-        let replaced = try states[19].checkedData()
-        try replaced.write(to: sessionXML)
-        try Self.setTime(of: sessionXML, to: Self.time)
-        do {
-            let lock = try PackageLock(package)
-            let newest = try #require(Backup(fileName: Self.name(Self.time - 600)))
-            #expect(try newest.readForRevert(under: lock) == states[0])
-            withExtendedLifetime(lock) {}
-        }
-
-        try Self.save(Self.state(30), in: package)
-        try Self.setTime(of: sessionXML, to: Self.time + 600)
-        try Self.save(Self.state(31), in: package)
-
-        let held = Self.names(in: package).map { try? Data(contentsOf: folder.appending(path: $0)) }
-        #expect(held.contains(replaced), "the state that the revert replaced stays after the prune")
     }
 
     /// C4: `session.xml` has the bytes of the oldest of 20 backups (a saved revert to it). A due

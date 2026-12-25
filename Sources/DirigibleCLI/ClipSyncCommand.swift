@@ -54,7 +54,7 @@ extension ClipCommand {
         @Flag(help: "Write one line of JSON in place of the text.") var json = false
 
         func work() throws(ValidationError) -> SyncWork {
-            switch SyncWork.parse(clip: clip, to: to, within: within, drift: drift, front: .commandLine) {
+            switch SyncWork.parse(clip: clip, to: to, within: within, drift: drift, spelling: .cli) {
             case .success(let work): return work
             case .failure(let error): throw ValidationError(error.message)
             }

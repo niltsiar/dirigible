@@ -119,7 +119,7 @@ func parseSegment(_ text: String) throws -> SegmentName {
 /// Refuses a pending take before `Studio.open`, whose recovery would finalize it, then opens the
 /// package.
 @MainActor
-private func openStudio(_ package: PackageArgument, log: DiagnosticLog = .disabled) async throws(ExitCode) -> Studio {
+private func openStudio(_ package: PackageArgument, log: DiagnosticLog) async throws(ExitCode) -> Studio {
     guard try readPackage(package).recording == nil else {
         throw fail("\(package.path) has a take that is not finalized; open it in Dirigible first.", code: packageError)
     }
@@ -281,7 +281,9 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
         warn("the take stopped early because the disk is almost full.")
         codes.append(diskLowStop)
     }
-    if writeGaps(result?.gaps ?? [:], armed: armed) { codes.append(trackGap) }
+    let gaps = result?.gaps ?? [:]
+    for line in gapLines(gaps, armed: armed) { warn(line) }
+    if !gaps.isEmpty { codes.append(trackGap) }
     // The track has a clip, so a silence line adds no exit code (A9).
     for line in silenceWarnings(result?.silent ?? [:], armed: armed) { warn(line) }
     for line in lateStartWarnings(result?.lateStarts ?? [], armed: armed) { warn(line) }
@@ -292,12 +294,6 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
         }
     }
     return codes.min() ?? 0
-}
-
-/// One line for each armed track with a gap, in arm order. True when it wrote a line.
-private func writeGaps(_ gaps: [TrackID: TakeResult.Gap], armed: [TrackID]) -> Bool {
-    for line in gapLines(gaps, armed: armed) { warn(line) }
-    return !gaps.isEmpty
 }
 
 private func gapLines(_ gaps: [TrackID: TakeResult.Gap], armed: [TrackID]) -> [String] {

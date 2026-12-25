@@ -115,9 +115,8 @@ extension FileCommand {
                 throw fail(error.message(package: package.path), code: code)
             }
             for line in output.lines { print(line) }
-            var exit: ExitCode?
-            for line in output.failed { exit = fail(line, code: editRefused) }
-            if let exit { throw exit }
+            for line in output.failed { _ = fail(line, code: editRefused) }
+            if !output.failed.isEmpty { throw ExitCode(editRefused) }
         }
     }
 
@@ -164,7 +163,6 @@ private func runArchive(_ direction: ArchiveDirection, _ package: PackageArgumen
         throw fail(error.message(package: package.path), code: packageError)
     }
     for line in output.lines { print(line) }
-    var exit: ExitCode?
-    for line in output.failed { exit = fail(line, code: editRefused) }
-    if let exit { throw exit }
+    for line in output.failed { _ = fail(line, code: editRefused) }
+    if !output.failed.isEmpty { throw ExitCode(editRefused) }
 }

@@ -51,22 +51,19 @@ extension StudioError {
         case .clipRender(let error): error.message
         case .clipRenderYielded: "a take in another studio stopped the clip render."
         case .rippleBlocked: "a ripple cannot move the timeline under a pending or split take."
-        // No command sets the artwork through Studio; `episode set --artwork` calls `importArtwork`.
         case .artwork(let error): error.message
-        // `file prune` calls `UnusedFiles` with no Studio.
         case .unusedFiles(let error): error.message(package: package)
-        // No command levels through Studio; `dirigible level` calls `autoLevel`.
         case .levelCancelled: "the level was cancelled."
         case .duckCancelled: "the duck was cancelled."
-        // No command reads through Studio; the read commands call `ReadWork.read`.
         case .readYielded: "a take stopped the read."
         case .readClosed: "the close of the window stopped the read."
         case .transcription(let error): error.message
         case .transcriptionYielded: "a take stopped the transcription."
         case .transcriptionCancelled: "the transcription was cancelled."
-        case .duckRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
+        case .duckRead(let code), .rideRead(let code), .matchRead(let code), .syncRead(let code),
+            .silencesRead(let code), .loudnessRead(let code):
+            audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         case .rideCancelled: "the level over time was cancelled."
-        case .rideRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         case .rideFault(let file, let fault): "file \(file) \(ExportText.describe(fault)); no ride changed."
         case .tooLittleVoice(.reference, let seconds):
             "the reference clip has \(seconds) s of voice; Match Voice needs \(Studio.matchVoiceSeconds) s."
@@ -78,15 +75,11 @@ extension StudioError {
         case .rangeOutsideReference(let clip):
             "the range must lie inside the reference clip, frames \(clip.lowerBound) to \(clip.upperBound)."
         case .matchCancelled: "the voice match was cancelled."
-        case .matchRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         case .matchFault(let file, let fault): "file \(file) \(ExportText.describe(fault)); no track changed."
         case .syncNoMatch: "No match: the clip audio was not found on the track."
         case .syncFile(let file, let fault): "file \(file) \(ExportText.describe(fault)); no clip moved."
-        case .syncRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         case .syncCancelled: "the sync was cancelled."
-        // No command or tool scans through Studio; `silences` calls `ReadWork.read`.
         case .silencesCancelled: "the silence scan was cancelled."
-        case .silencesRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         case .silencesStale: "the tracks changed after the silence scan; scan again."
         case .silencesFaults(let faults):
             faults.sorted { $0.key < $1.key }.map { "file \($0.key) \(ExportText.describe($0.value))" }
@@ -103,7 +96,6 @@ extension StudioError {
         case .favoritesYielded: "a take in another studio stopped the add to Favorites."
         case .archive(let fault): fault.message(package: package)
         case .archived: "\(package) is archived as FLAC. Run `dirigible file unarchive` first."
-        case .loudnessRead(let code): audioReadMessage(POSIXError(POSIXErrorCode(rawValue: code) ?? .EMFILE))
         }
     }
 }

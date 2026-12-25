@@ -48,9 +48,7 @@ package struct MatchWork: Sendable {
     package static func parse(
         tracks: [String], reference: String?, from: Int?, to: Int?, amount: Int?, bypass: Bool?, remove: Bool
     ) -> Result<MatchWork, ToolError> {
-        guard !tracks.isEmpty else { return .failure(ToolError("Give one or more tracks.")) }
-        var seen = Set<TrackID>()
-        let ids = tracks.map { TrackID($0) }.filter { seen.insert($0).inserted }
+        guard let ids = uniqueTrackIDs(tracks) else { return .failure(ToolError("Give one or more tracks.")) }
         if remove {
             guard reference == nil, from == nil, to == nil, amount == nil, bypass == nil else {
                 return .failure(ToolError("remove does not go with reference, from, to, amount, or bypass."))

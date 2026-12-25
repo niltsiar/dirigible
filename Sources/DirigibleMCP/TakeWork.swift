@@ -114,8 +114,7 @@ package enum TakeWork {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        // `Answer` holds only strings and integers, so the encode does not fail.
-        let data = (try? encoder.encode(Answer(take: take, frames: rows))) ?? Data()
+        let data = try! encoder.encode(Answer(take: take, frames: rows))
         return String(decoding: data, as: UTF8.self) + "\n"
     }
 

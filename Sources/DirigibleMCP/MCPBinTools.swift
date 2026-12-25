@@ -101,10 +101,10 @@ let binTools = [
         "Paste a bin item at a frame over the clips there, as dirigible bin paste: the same clips as a Copy and "
             + "Paste of the item source. With insert, the later audio of all tracks moves first by the item length. "
             + "The clips go to the source tracks of the item, or to onto. Give the pasted IDs."
-            + Arg.pasteSourceNote,
-        [itemID, pasteAt, pasteInsert, Arg.pasteOnto, Arg.pasteSource], batch: .alone
+            + Arg.sourceNote,
+        [itemID, pasteAt, pasteInsert, Arg.onto, Arg.source], batch: .alone
     ) { a throws(ToolError) in
-        let (item, frame, onto) = (try a[itemID], Frames(try a[pasteAt]), try a[Arg.pasteOnto])
+        let (item, frame, onto) = (try a[itemID], Frames(try a[pasteAt]), try a[Arg.onto])
         let mode: PasteMode = try a[pasteInsert] ? .insert(at: frame) : .over(at: frame)
         if let work = try a.paste(.binItem(BinItemID(item)), mode: mode, onto: onto) { return .paste(work) }
         return .edit(ripple: RippleNeed { _ in mode.ripples }, BinWork.paste(item, mode: mode, onto: onto))

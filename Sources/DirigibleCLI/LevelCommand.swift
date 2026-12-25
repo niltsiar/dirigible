@@ -36,7 +36,7 @@ struct LevelCommand: ParsableCommand {
             try work.run(&session, package: package.url)
         }
         for line in lines { print(line) }
-        try? FileHandle.standardError.write(contentsOf: Data((report + "\n").utf8))
+        standardErrorLine(report)
     }
 
     /// The error line and the exit code of a level that changes nothing. The command has no cancel

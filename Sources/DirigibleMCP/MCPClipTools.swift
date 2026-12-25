@@ -14,18 +14,8 @@ private let at = Param.required("at", "The timeline frame.", .integer())
 private let ats = Param.required("at", "The timeline frames: one or more.", .integers(minItems: 1))
 private let rightID = Param<String?>.optional(
     "right_id", "The ID of the right part. The default is <clip>@<frame>.", .string)
-private let onto = Param.defaulted(
-    "onto", "A target track for each source track, in order. The default is the source tracks.", .strings(), [String]())
 private let targetAt = Param.required("at", "The first frame of the target range.", .integer())
 private let until = Param.required("until", "The frame after the last frame of the target range.", .integer())
-private let source = Param<String?>.optional(
-    "source",
-    "The absolute path of another session package to copy from. Its files are copied or converted into this "
-        + "package. Give onto.", .string)
-/// The note of a paste with `source` (decision 0042): the server answers each call in full.
-private let sourceNote =
-    " With source, the call copies or converts files; it runs to the end and saves, also when the client stops "
-    + "waiting. Read session_info before a retry."
 private let reduction = Param<NoiseReduction?>.optional(
     "reduction", "The noise reduction in dB, 1 to 30. The default is 12. Not with noise false.", .reduction)
 private let hum = Param<Hum?>.optional(
@@ -64,11 +54,19 @@ private let healFrom = Param<Int?>.optional(
 private let healTo = Param<Int?>.optional(
     "to", "Only the joins to this timeline frame, a join at this frame too. Give it with from.", .integer())
 
-/// The `onto` and `source` arguments of each paste tool (decision 0042), and the note of `source`.
+/// The arguments of each paste tool (decision 0042).
 extension Arg {
-    static let pasteOnto = onto
-    static let pasteSource = source
-    static let pasteSourceNote = sourceNote
+    static let onto = Param.defaulted(
+        "onto", "A target track for each source track, in order. The default is the source tracks.", .strings(),
+        [String]())
+    static let source = Param<String?>.optional(
+        "source",
+        "The absolute path of another session package to copy from. Its files are copied or converted into this "
+            + "package. Give onto.", .string)
+    /// The note of a paste with `source`: the server answers each call in full.
+    static let sourceNote =
+        " With source, the call copies or converts files; it runs to the end and saves, also when the client stops "
+        + "waiting. Read session_info before a retry."
 }
 
 extension Arguments {
@@ -77,7 +75,7 @@ extension Arguments {
     func paste(_ selection: PasteWork.Selection, mode: PasteMode, onto: [String]) throws(ToolError)
         -> PasteWork?
     {
-        guard let path = try self[source] else { return nil }
+        guard let path = try self[Arg.source] else { return nil }
         guard path.hasPrefix("/") else { throw ToolError("The argument \"source\" must be an absolute path.") }
         let url = URL(filePath: path)
         guard !EditRules.sourceNeedsOnto(source: url, target: URL(filePath: self.path), onto: onto) else {
@@ -93,11 +91,12 @@ extension Arguments {
         guard let target = EditRules.targetRange(at: try self[targetAt], until: try self[until]) else {
             throw ToolError("at must be less than until.")
         }
-        guard let targets = EditRules.pasteTargets(sources: sources, onto: try self[onto]) else {
+        let onto = try self[Arg.onto]
+        guard let targets = EditRules.pasteTargets(sources: sources, onto: onto) else {
             throw ToolError("Give one onto for each track, or none.")
         }
         let mode = mode(target)
-        if let work = try paste(.range(range, tracks: sources.map { TrackID($0) }), mode: mode, onto: try self[onto]) {
+        if let work = try paste(.range(range, tracks: sources.map { TrackID($0) }), mode: mode, onto: onto) {
             return .paste(work)
         }
         return .edit(ripple: RippleNeed { _ in mode.ripples }) { session throws(SessionError) in
@@ -177,15 +176,15 @@ let clipTools = [
     },
     Tool(
         "clip_paste",
-        "Copy a range of tracks and paste it at a frame over the clips there. Give the pasted IDs." + sourceNote,
-        [Arg.from, Arg.to, tracks, at, onto, source], batch: .step
+        "Copy a range of tracks and paste it at a frame over the clips there. Give the pasted IDs." + Arg.sourceNote,
+        [Arg.from, Arg.to, tracks, at, Arg.onto, Arg.source], batch: .step
     ) { a throws(ToolError) in
         let (range, sources, frame) = (try a.range(), try a[tracks], Frames(try a[at]))
-        guard let targets = EditRules.pasteTargets(sources: sources, onto: try a[onto]) else {
+        guard let targets = EditRules.pasteTargets(sources: sources, onto: try a[Arg.onto]) else {
             throw ToolError("Give one onto for each track, or none.")
         }
         if let work = try a.paste(
-            .range(range, tracks: sources.map { TrackID($0) }), mode: .over(at: frame), onto: try a[onto])
+            .range(range, tracks: sources.map { TrackID($0) }), mode: .over(at: frame), onto: try a[Arg.onto])
         {
             return .paste(work)
         }
@@ -197,10 +196,10 @@ let clipTools = [
     Tool(
         "clip_paste_clips",
         "Copy whole clips with their time and track offsets, and paste them at a frame over the clips under "
-            + "them. Give the pasted IDs." + sourceNote,
-        [clips, at, onto, source], batch: .step
+            + "them. Give the pasted IDs." + Arg.sourceNote,
+        [clips, at, Arg.onto, Arg.source], batch: .step
     ) { a throws(ToolError) in
-        let (ids, frame, targets) = (try a[clips].map { ClipID($0) }, Frames(try a[at]), try a[onto])
+        let (ids, frame, targets) = (try a[clips].map { ClipID($0) }, Frames(try a[at]), try a[Arg.onto])
         if let work = try a.paste(.clips(ids), mode: .over(at: frame), onto: targets) { return .paste(work) }
         return .edit(ripple: false) { session throws(SessionError) in
             let excerpt = try session.excerpt(of: ids)
@@ -212,15 +211,15 @@ let clipTools = [
         "clip_replace",
         "Copy a range of tracks and replace the range at to until with it. The range goes on every track, and the "
             + "later audio on every track moves by the copy length minus the range length. at must be less than "
-            + "until, else the call is refused. Give the pasted IDs." + sourceNote,
-        [Arg.from, Arg.to, tracks, targetAt, until, onto, source], batch: .step
+            + "until, else the call is refused. Give the pasted IDs." + Arg.sourceNote,
+        [Arg.from, Arg.to, tracks, targetAt, until, Arg.onto, Arg.source], batch: .step
     ) { a throws(ToolError) in try a.rangePaste { .replace($0) } },
     Tool(
         "clip_fill",
         "Copy a range of tracks and paste it again and again from at, with butt joins, and cut the last copy at "
             + "until. Nothing moves. at must be less than until, else the call is refused. More than "
-            + "\(Session.fillClipLimit) new clips are refused. Give the pasted IDs." + sourceNote,
-        [Arg.from, Arg.to, tracks, targetAt, until, onto, source], batch: .step
+            + "\(Session.fillClipLimit) new clips are refused. Give the pasted IDs." + Arg.sourceNote,
+        [Arg.from, Arg.to, tracks, targetAt, until, Arg.onto, Arg.source], batch: .step
     ) { a throws(ToolError) in try a.rangePaste { .fill($0) } },
     Tool(
         "clip_nudge",

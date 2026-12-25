@@ -8,7 +8,7 @@ set -uo pipefail
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE BASE
 check="$(cd "$(dirname "$0")" && pwd)/check-waits.sh"
 failures=0
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 1
 shims="$(mktemp -d)"
 trap 'rm -rf "$tmp" "$shims"' EXIT
 

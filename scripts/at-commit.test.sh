@@ -15,7 +15,8 @@
 set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/at-commit.sh"
 failures=0
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 pids=()
 # A held fixture that a failed case leaves is still a process: stop it.
 cleanup() {

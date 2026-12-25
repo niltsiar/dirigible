@@ -7,7 +7,8 @@ set -uo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 script="${WIKI_SCRIPT:-$repo/scripts/wiki.py}"
 failures=0
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 holders=()
 cleanup() {
     local p

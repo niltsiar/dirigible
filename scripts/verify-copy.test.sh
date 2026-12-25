@@ -7,7 +7,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 # A short root: TMPDIR is long, and the socket path of a copy may hold 103 bytes only.
-tmp="$(cd "$(mktemp -d /tmp/verify-copy.XXXXXX)" && pwd -P)"
+tmp="$(mktemp -d /tmp/verify-copy.XXXXXX)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 # Run from the temp folder, not from a repo: a script that finds the root in the working folder
 # then fails, and never acts on the real build/.
 cd "$tmp" || exit 1

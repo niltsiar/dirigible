@@ -17,7 +17,8 @@ set -uo pipefail
 script="$(cd "$(dirname "$0")" && pwd)/detach.sh"
 lock_script="${script%/*}/with-lock.sh"
 failures=0
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 started=()
 # A wrapper that a failed case leaves is still a detach.sh process: stop its process group.
 cleanup() {

@@ -9,6 +9,9 @@
 # that the test does not make. The TestTemp.swift copies, one for each test target, must also be
 # equal, because the targets share no code. The match is text, on one line: a use through another
 # name passes.
+# A committed shell script (*.sh or .githooks/) that runs mktemp inside the argument of cd fails too:
+# after a failed mktemp, bash 3.2 stays in the current folder, and the EXIT trap of the script then
+# deletes that folder.
 # Exit 1 with a `check-test-temp:` line for each problem; exit 2 when a pass fails to run.
 # Usage: scripts/check-test-temp.sh [root]. `make check-slow-gates` and the pre-commit hook run it.
 set -euo pipefail
@@ -33,6 +36,14 @@ if [[ -n "$hits" ]]; then
     gsub(/"\/tmp\/dmcp-\\\(getpid\(\)\)-/, "", text)
     if (text ~ /"\/tmp"|"\/tmp\/[^"]*\\\(/) print $1 ":" $2 ": a /tmp folder takes a dmcp-<pid>- name"
   }' <<<"$hits")"$'\n'
+fi
+
+status=0
+# Remove the flake-stats.test.sh exception when that file has the two steps.
+hits="$(git grep -nE 'cd "?\$\(mktemp' -- '*.sh' .githooks ':!scripts/flake-stats.test.sh')" || status=$?
+[[ $status -le 1 ]] || { echo "check-test-temp: git grep failed with status $status" >&2; exit 2; }
+if [[ -n "$hits" ]]; then
+  problems+="$(awk -F: '{ print $1 ":" $2 ": make the temp folder in its own step: tmp=\"$(mktemp -d)\" || exit 1" }' <<<"$hits")"$'\n'
 fi
 
 first=""

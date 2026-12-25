@@ -4,7 +4,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 failures=0
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
 

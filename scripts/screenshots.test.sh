@@ -3,7 +3,8 @@
 # stop that process. The case builds nothing and opens no window. Run by `make test-hooks`.
 set -uo pipefail
 shots="$(cd "$(dirname "$0")" && pwd -P)/screenshots.sh"
-tmp="$(cd "$(mktemp -d)" && pwd -P)"
+tmp="$(mktemp -d)" || exit 1
+tmp="$(cd "$tmp" && pwd -P)" || exit 1
 pid=""
 trap '[[ -z "$pid" ]] || kill "$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
 failures=0

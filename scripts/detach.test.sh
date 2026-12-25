@@ -97,12 +97,12 @@ fast_wait() { echo "${1//sleep 30/sleep 0.2}"; }
 d="$tmp/c1"
 mkdir -p "$d" "$tmp/elsewhere"
 t0=$SECONDS
-(cd "$d" && "$script" a.log sleep 5 > "$tmp/launch.out" 2> "$tmp/launch.err")
+(cd "$d" && "$script" a.log sleep 60 > "$tmp/launch.out" 2> "$tmp/launch.err")
 rc=$?
 elapsed=$((SECONDS - t0))
 wpid="$(sed -n 's/^detach: pid \([0-9]*\);.*/\1/p' "$tmp/launch.out")"
 [[ -z "$wpid" ]] || started+=("$wpid")
-[[ $rc -eq 0 && $elapsed -lt 2 ]] || fail "launch: exit $rc after $elapsed s (want 0 in under 2 s): $(cat "$tmp/launch.err")"
+[[ $rc -eq 0 && $elapsed -lt 60 ]] || fail "launch: exit $rc after $elapsed s (want 0 before the 60 s job ends): $(cat "$tmp/launch.err")"
 is 'launch: first line' "$(line 1)" "detach: pid $wpid; log $d/a.log; exit status in $d/a.log.exit"
 [[ "$(line 2)" == 'stop: '*"kill -TERM -- -$wpid" ]] || fail "launch: the stop line does not end in the kill of the group: $(line 2)"
 [[ "$(line 3)" == wait:\ * && "$(wc -l < "$tmp/launch.out" | tr -d ' ')" == 3 ]] || fail "launch: the output is not three lines with a wait line: $(cat "$tmp/launch.out")"

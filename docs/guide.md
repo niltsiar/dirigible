@@ -844,6 +844,7 @@ Match Voice moves the sound of one track toward the voice of a reference clip. H
 ### The effects of a track
 
 - Click the **FX** button after the track name to open the popover of the track. VoiceOver calls the button **Effects** (**Efectos**) and reads its state. The button has three states: off (the track has no match, no EQ, no de-ess, no noise gate, and no compressor), on, and bypassed. Option-click the button to bypass every effect that is on, or to play them again when all are bypassed. The switch **All Effects** (**Todos los efectos**) at the top of the popover does the same. The track name and this switch stay in view while you scroll the sections.
+- You can also open the popover from a menu. Choose **Track > Effects...** (**Efectos...**, Option-Command-B) to open it for the first selected track. Or Control-click a track header and choose **Effects...** for that track. A track outside the view scrolls into view. The popover opens also during a take, with its controls off.
 - The popover shows the sections in the order in which they play: **Match Voice** (see [Match a voice](#match-a-voice)), EQ (see [Set the EQ of a track](#set-the-eq-of-a-track)), De-ess (see [De-ess a track](#de-ess-a-track)), Noise Gate (see [Gate the noise of a track](#gate-the-noise-of-a-track)), and Compressor (see [Compress a track](#compress-a-track)).
 - An effect that the track does not use is folded to one row: its power switch, its name, and one line that says what it does. Turn on the switch to start the effect and unfold the section. The EQ row also has the **Preset** pop-up: choose a preset to start the EQ.
 - The popover opens with each used effect unfolded, also a bypassed one. Click the arrow at the end of a row, or the name, to fold or unfold a section. A fold changes no sound. A power switch that you turn off folds nothing.
@@ -1711,6 +1712,7 @@ The **Track** menu (**Pista**).
 | **Raise Track Volume** | **Subir volumen de pista** | Control-= |
 | **Lower Track Volume** | **Bajar volumen de pista** | Control-minus |
 | **Reset Track Volume** | **Restablecer volumen de pista** | Control-0 |
+| **Effects** | **Efectos** | Option-Command-B |
 | **Role** | **Función** | None |
 | **Follow in Ripples** | **Seguir el desplazamiento** | None |
 | **Match Voice** | **Igualar voz** | None |
@@ -1718,12 +1720,13 @@ The **Track** menu (**Pista**).
 
 ### Commands in the track header menu
 
-These commands are items of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** (on a mono track) or **Center Balance** (on a stereo track) shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks.
+These commands are items of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** (on a mono track) or **Center Balance** (on a stereo track) shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks. **Effects...** opens the effects popover of that track only.
 
 | Command | Spanish name | Key |
 |---|---|---|
 | **Center Pan** | **Centrar panorámica** | None |
 | **Center Balance** | **Centrar balance** | None |
+| **Effects** | **Efectos** | None |
 
 ### Record
 

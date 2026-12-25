@@ -54,6 +54,7 @@ enum L10n: String, CaseIterable {
     case menuTrackVolumeUp = "menu.track.volume.up"
     case menuTrackVolumeDown = "menu.track.volume.down"
     case menuTrackVolumeReset = "menu.track.volume.reset"
+    case menuTrackEffects = "menu.track.effects"
     case menuTrackMonitor = "menu.track.monitor"
     case menuRecord = "menu.record"
     case menuRecordStart = "menu.record.start"

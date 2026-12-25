@@ -171,6 +171,7 @@ extension SessionWindow {
             Task { @MainActor in
                 guard let self, let studio, self.studio === studio else { return }
                 timePart(self.leadingPane, "drop gone rows") { self.dropGoneRows(in: studio.session) }
+                self.dropGoneEffects(in: studio.session)
                 self.followRows(studio)
             }
         }

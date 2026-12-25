@@ -108,9 +108,9 @@ extension TimelineCommand {
         MenuItem(command: .nextMarker, title: .menuMarkersNext, key: .pageDown, modifiers: []),
     ]
 
-    /// The Rename Track, Remove Track, Mute Track, Solo Track, and track volume items of the Track
-    /// menu. The volume keys are the keys of Final Cut Pro. The Spanish Control-Shift-0 types "=",
-    /// so it reaches Raise Track Volume (`TrackVolumeKeyTests`).
+    /// The Rename Track, Remove Track, Mute Track, Solo Track, track volume, and Effects... items of
+    /// the Track menu. The volume keys are the keys of Final Cut Pro. The Spanish Control-Shift-0
+    /// types "=", so it reaches Raise Track Volume (`TrackVolumeKeyTests`).
     static let trackItems = [
         MenuItem(command: .renameTrack, title: .menuTrackRename, key: .return, modifiers: []),
         MenuItem(command: .removeTrack, title: .menuTrackRemove, key: .delete, modifiers: [.command, .option]),
@@ -119,6 +119,7 @@ extension TimelineCommand {
         MenuItem(command: .raiseVolume, title: .menuTrackVolumeUp, key: "=", modifiers: .control),
         MenuItem(command: .lowerVolume, title: .menuTrackVolumeDown, key: "-", modifiers: .control),
         MenuItem(command: .resetVolume, title: .menuTrackVolumeReset, key: "0", modifiers: .control),
+        MenuItem(command: .showEffects, title: .menuTrackEffects, key: "b", modifiers: [.command, .option]),
     ]
 
     /// The Tools items (decision 0031).

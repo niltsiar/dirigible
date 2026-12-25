@@ -100,6 +100,7 @@ struct HeaderMenu: View {
             Button(model.centerPanTitle(track).key) { model.setPan(.center, tracks: offCenter) }
                 .disabled(!model.canMix)
         }
+        Button(L10n.menuTrackEffects.key) { model.showEffects(track) }
         Divider()
         Button(L10n.menuToolsTranscribe.key) { model.transcribeTrack(track) }.disabled(!model.canTranscribe)
     }

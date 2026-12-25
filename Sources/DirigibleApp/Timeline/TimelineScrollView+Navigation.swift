@@ -88,10 +88,14 @@ extension TimelineScrollView {
         show(first.scale, origin: first.origin)
     }
 
-    /// Show Clip of the record-over chip: `frame` in the middle of the view, and the whole lane in
-    /// view with the least vertical scroll.
+    /// Show Clip of the record-over chip: `frame` in the middle of the view, and the lane in view.
     func reveal(frame: Frames, lane: Int) {
         navigate(.center(frame))
+        reveal(lane: lane)
+    }
+
+    /// The whole lane in view with the least vertical scroll. The playhead and the zoom stay.
+    func reveal(lane: Int) {
         guard let laneHeight = source?.laneHeight else { return }
         let (top, bottom, shown) = (Double(lane) * laneHeight, Double(lane + 1) * laneHeight, self.shown)
         let y = top < shown.minY ? top : bottom > shown.maxY ? max(top, bottom - shown.height) : shown.minY

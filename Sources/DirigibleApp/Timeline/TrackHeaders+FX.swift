@@ -79,6 +79,23 @@ enum FXState: Equatable {
     }
 }
 
+extension SessionWindow {
+    /// Effects... of the Track menu and of the header menu: the lane of `track` scrolls into view, with
+    /// no change of the playhead or the zoom, and its `FX` button opens the popover.
+    func showEffects(_ track: TrackID) {
+        guard let lane = studio?.session.tracks.firstIndex(where: { $0.id == track }) else { return }
+        timelineView?.reveal(lane: lane)
+        openEffects.insert(track)
+    }
+
+    /// A removed track takes its popover with it, so an Undo of the remove opens none. An edit that
+    /// removes no open track writes nothing, so it runs no `FX` button body.
+    func dropGoneEffects(in session: Session) {
+        let gone = openEffects.filter { session.track($0) == nil }
+        if !gone.isEmpty { openEffects.subtract(gone) }
+    }
+}
+
 /// The `FX` button of a header row, after the name (UI panel 4 and 6): a click opens the effects
 /// popover, and an Option-click bypasses or restores each stage (`SessionWindow.toggleFXBypass`).
 /// Each row shows it at each header width, and the width gates of the row hold at its 18 pt. During a
@@ -89,9 +106,10 @@ struct FXButton: View {
     let track: Track
     let sampleRate: Int
     let learning: Bool
-    @State private var open = false
 
     var body: some View {
+        // Read here, not in a row, so an open or a close runs no row body.
+        let open = model.openEffects.contains(track.id)
         let state = FXState(track, sampleRate: sampleRate)
         let reading: String = MatchMarkState.learning.value()
         Button(action: click) {
@@ -103,7 +121,9 @@ struct FXButton: View {
         .accessibilityLabel(Text(L10n.inspectorEffects.key))
         .accessibilityValue(Text(verbatim: learning ? reading : state.value()))
         .background {
-            if open { FXPopoverAnchor(model: model, track: track.id, close: { open = false }) }
+            if open {
+                FXPopoverAnchor(model: model, track: track.id, close: { model.openEffects.remove(track.id) })
+            }
         }
     }
 
@@ -111,7 +131,7 @@ struct FXButton: View {
         if TrackToggles.isOptionClick(NSApp.currentEvent) {
             model.toggleFXBypass(track.id)
         } else {
-            open = true
+            model.openEffects.insert(track.id)
         }
     }
 }

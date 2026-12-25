@@ -49,6 +49,8 @@ import SwiftUI
     /// Track > Monitor Track (decision 0044): the tracks whose input plays in the default output.
     /// Off at open, not saved.
     var listened: Set<TrackID> = []
+    /// The tracks whose effects popover is open, attached or detached. Each `FX` button reads it.
+    var openEffects: Set<TrackID> = []
     /// The input devices of the menus, from the process device list.
     var devices: [InputDevice] { deviceList.devices }
     /// The marks, the zoom, Automatic Scroll, and the view of the timeline (decision 0017). Not

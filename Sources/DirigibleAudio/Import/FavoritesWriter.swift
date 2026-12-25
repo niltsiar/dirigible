@@ -21,7 +21,7 @@ package final class FavoritesWriter: Sendable {
     /// does not wait for the write ahead of it. An add whose turn comes after its Cancel writes
     /// nothing either.
     package func add(
-        _ clipboard: Clipboard, from source: URL, named name: String, bin: BinID?, log: DiagnosticLog,
+        _ clipboard: Clipboard, from source: URL, named name: String, log: DiagnosticLog,
         progress: @escaping @Sendable (Double) -> Void, isCancelled: @escaping @Sendable () -> Bool,
         whenCancelled: (@escaping @Sendable () -> Void) -> Void = { _ in }
     ) async -> Result<BinItemID, StudioError> {
@@ -32,7 +32,7 @@ package final class FavoritesWriter: Sendable {
             do throws(EditFailure<PasteError>) {
                 return .success(
                     try Favorites.add(
-                        clipboard, from: source, named: name, bin: bin, store: store, log: { log }, progress: progress,
+                        clipboard, from: source, named: name, bin: nil, store: store, log: { log }, progress: progress,
                         isCancelled: isCancelled))
             } catch {
                 return .failure(StudioError(favorites: error))

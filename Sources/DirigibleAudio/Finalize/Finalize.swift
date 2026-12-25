@@ -134,9 +134,8 @@ func segmentsWithAudio(in package: URL) -> [SegmentName] { scanSegments(in: pack
 /// `segmentsWithAudio`, and the segments whose CAF is not audio: they can never place, so they do
 /// not block a ripple (decision 0037). As `SegmentFinalize.place` tells them, a CAF that opens and
 /// reads whole but that AVAudioFile refuses is not audio (`badAudio`). A CAF that does not open
-/// (probe 2026-10-04: mode 000 gives open() EACCES and AVAudioFile -54) or that a read errno stops
-/// can place later, so it still blocks. A segment with audio is also a WAV-backed segment
-/// (`wavBackedSegments`).
+/// (mode 000 gives open() EACCES and AVAudioFile -54) or that a read errno stops can place later,
+/// so it still blocks. A segment with audio is also a WAV-backed segment (`wavBackedSegments`).
 func scanSegments(in package: URL) -> (withAudio: [SegmentName], notAudio: Set<SegmentName>) {
     var notAudio: Set<SegmentName> = []
     let withCAF = ((try? captureSegments(in: package)) ?? []).filter { name in
@@ -209,13 +208,10 @@ func rippleBlocked(segments: [SegmentName], session: Session) -> Bool {
     return unplacedSegments(segments, session: session).contains { placedTakes.contains($0.take) }
 }
 
-/// `rippleBlocked(segments:session:)` with the segments in `Capture/` of `package`. A segment
-/// whose CAF opens but is not audio can never place, so it does not block. It reads files, so
-/// call it off the main actor.
-public func rippleBlocked(in package: URL, session: Session) -> Bool { rippleBlocked(in: package)(session) }
-
-/// `rippleBlocked(in:session:)` with one scan of `Capture/` at the call: the rule that it gives
-/// reads no file, so a caller can ask it of many session values while `Capture/` cannot change.
+/// `rippleBlocked(segments:session:)` with the segments of one scan of `Capture/` at the call. A
+/// segment whose CAF opens but is not audio can never place, so it does not block. The scan reads
+/// files, so call it off the main actor. The returned rule reads no file, so a caller can ask it of
+/// many session values while `Capture/` cannot change.
 public func rippleBlocked(in package: URL) -> @Sendable (Session) -> Bool {
     let scan = scanSegments(in: package)
     let segments = scan.withAudio.filter { !scan.notAudio.contains($0) }
@@ -260,9 +256,9 @@ func openErrno(_ path: String) -> Int32? {
 }
 
 /// The errno of an I/O fault under an AVAudioFile error on the file at `descriptor`, or nil when
-/// the file is bad, not the disk. A real I/O fault reaches AVAudioFile with no errno (probe
-/// 2026-09-24, probe-read-error.swift: -40 on a block read, 'wht?' on an open), and an empty CAF
-/// also gives 'wht?'. So with no errno in the error, a POSIX read of every byte decides.
+/// the file is bad, not the disk. A real I/O fault reaches AVAudioFile with no errno (-40 on a block
+/// read, 'wht?' on an open), and an empty CAF also gives 'wht?'. So with no errno in the error, a
+/// POSIX read of every byte decides.
 func ioErrno(of error: any Error, file descriptor: Int32) -> Int32? {
     if let code = posixCode(of: error) { return code }
     var bytes = [UInt8](repeating: 0, count: 1 << 20)

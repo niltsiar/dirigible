@@ -30,7 +30,7 @@ struct StudioTakeSyncTests {
         #expect(first.pendingTake == nil && first.takeError == nil)
         #expect(Self.clips(first.session) == ["take1-1-1"])
         #expect(Self.clips(try opened.read()) == ["take1-1-1"])
-        #expect(first.takeSyncFault == Self.fault, "open: \(String(describing: first.takeSyncFault))")
+        #expect(first.takeMap.faults.first?.error == Self.fault, "open: \(first.takeMap.faults)")
         await first.settle()
 
         // The take end of a retry, after an open whose finalize failed on a read-only `Clips/`.
@@ -43,12 +43,12 @@ struct StudioTakeSyncTests {
         chmod(clipsFolder.path, 0o755)
         try #require(second.pendingTake?.take == 1)
         try Self.unreadableAnchor(in: retried)
-        #expect(second.takeSyncFault == nil, "the fault is there before the take end")
+        #expect(second.takeMap.faults.isEmpty, "the fault is there before the take end")
         try await second.retryFinalize()
         #expect(second.pendingTake == nil && second.takeError == nil)
         #expect(Self.clips(second.session) == ["take1-1-1"])
         #expect(Self.clips(try retried.read()) == ["take1-1-1"])
-        #expect(second.takeSyncFault == Self.fault, "take end: \(String(describing: second.takeSyncFault))")
+        #expect(second.takeMap.faults.first?.error == Self.fault, "take end: \(second.takeMap.faults)")
         await second.settle()
 
         // The placement of a segment that the take end left out.
@@ -58,12 +58,12 @@ struct StudioTakeSyncTests {
         try placed.segment(arm: 2, samples: sine(seconds: 1, rate: 48_000))
         let third = try await Studio.open(placed.url)
         try Self.unreadableAnchor(in: placed)
-        #expect(third.takeSyncFault == nil, "the fault is there before the placement")
+        #expect(third.takeMap.faults.isEmpty, "the fault is there before the placement")
         let clip = try await third.place(SegmentName(take: 1, arm: 2, segment: 1))
         #expect(clip == "take1-2-1")
         #expect(Self.clips(third.session) == ["take1-1-1", "take1-2-1"])
         #expect(Self.clips(try placed.read()) == ["take1-1-1", "take1-2-1"])
-        #expect(third.takeSyncFault == Self.fault, "placement: \(String(describing: third.takeSyncFault))")
+        #expect(third.takeMap.faults.first?.error == Self.fault, "placement: \(third.takeMap.faults)")
         await third.settle()
     }
 
@@ -81,7 +81,7 @@ struct StudioTakeSyncTests {
         chmod(clipsFolder.path, 0o500)
         let studio = try await Studio.open(package.url)
         chmod(clipsFolder.path, 0o755)
-        try #require(studio.pendingTake?.take == 2 && studio.takeSyncFault == nil)
+        try #require(studio.pendingTake?.take == 2 && studio.takeMap.faults.isEmpty)
         try Self.unreadableAnchor(in: package)
         chmod(package.url.path, 0o500)
         defer { chmod(package.url.path, 0o755) }
@@ -90,7 +90,7 @@ struct StudioTakeSyncTests {
 
         let anchor = package.capture.appending(path: "take2.anchor")
         #expect(FileManager.default.fileExists(atPath: anchor.path), "the take end did not write its anchor")
-        #expect(studio.takeSyncFault == Self.fault, "\(String(describing: studio.takeSyncFault))")
+        #expect(studio.takeMap.faults.first?.error == Self.fault, "\(studio.takeMap.faults)")
         chmod(package.url.path, 0o755)
         await studio.settle()
     }
@@ -169,7 +169,7 @@ struct StudioTakeSyncTests {
         var changes: [TakeSyncChange] = []
         func moveAndRead() async {
             for frame in 0..<200 { await studio.perform(.seek(.frame(Frames(frame * 100)))) }
-            for _ in 0..<5 { _ = (studio.takeMap, studio.takeSyncFault, studio.takeSyncChange) }
+            for _ in 0..<5 { _ = (studio.takeMap, studio.takeSyncChange) }
             changes.append(studio.takeSyncChange)
         }
 

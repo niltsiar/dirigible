@@ -48,9 +48,6 @@ extension Studio {
     /// for each revision, with the anchors of the open and of the last take outcome.
     public var takeMap: TakeMapRead { takeSyncState.map }
 
-    /// The first anchor read fault, in take order, or nil.
-    public var takeSyncFault: FinalizeError? { takeMap.faults.first?.error }
-
     /// The take sync change of the last revision of an edit, an undo, a redo, a take outcome, an
     /// import, or a prune. A level or a duck changes only gains and envelopes, so it makes none.
     public var takeSyncChange: TakeSyncChange { takeSyncState.change }

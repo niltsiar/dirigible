@@ -11,10 +11,8 @@ struct SilenceCheck {
 
     /// The zeros before the warning.
     static let limit: UInt64 = 5_000_000_000
-    /// The rebuilds after the warning.
-    static let rebuilds: [UInt64] = [atWarning, 10_000_000_000, 40_000_000_000]
-    /// The first rebuild comes with the warning.
-    static let atWarning: UInt64 = 0
+    /// The rebuilds after the warning. The first comes with the warning.
+    static let rebuilds: [UInt64] = [0, 10_000_000_000, 40_000_000_000]
     static let readInterval: UInt64 = 1_000_000_000
 
     let rule: Rule

@@ -108,8 +108,7 @@ public func importAudio(
     let shaped = Clip(
         id: clip, file: file, start: target.start, offset: target.offset,
         length: target.length.map { min($0, rest) } ?? rest,
-        gain: target.gain.map { Gain(dB: min(max(gain.dB + $0.dB, Gain.range.lowerBound), Gain.range.upperBound))! }
-            ?? gain,
+        gain: target.gain.map { Gain(clamping: gain.dB + $0.dB)! } ?? gain,
         fades: target.fades)
     var imported = session
     do throws(SessionError) {
@@ -191,10 +190,9 @@ func identicalPoolFile(
     return nil
 }
 
-/// Removes the files that a cancelled run made after their rename (decision 0049): the WAV of an
-/// import. A failed save, a flush fault, and Undo keep them (decision 0040). Each owner of the
-/// last cancel read of a run calls it: `importAudio`, the cancel branch of `blockingTurn`, and the
-/// work on the files of the `import` tool.
+/// Removes the files that a cancelled run made after their rename (decision 0049). A failed save, a
+/// flush fault, and Undo keep them (decision 0040). Each owner of the last cancel read of a run
+/// calls it.
 public func removeMadeFiles(_ files: [URL]) {
     for file in files { unlink(file.path) }
 }

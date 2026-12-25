@@ -164,19 +164,13 @@ extension Studio {
         return ended
     }
 
-    /// The progress hop of export `number`. A hop of another export changes nothing.
-    func exportProgressed(_ number: Int, _ fraction: Double) {
+    /// The progress hop of export `number`, with the part in hand of a set. A hop of another export
+    /// changes nothing.
+    func exportProgressed(_ number: Int, _ fraction: Double, file: ExportPartsProgress? = nil) {
         guard let job = exportJob, job.number == number else { return }
         exportJob?.progress = fraction
+        if let file { exportJob?.file = file }
         job.report(fraction)
-    }
-
-    /// The progress hop of split export `number`. A hop of another export changes nothing.
-    func exportPartProgressed(_ number: Int, _ file: ExportPartsProgress) {
-        guard let job = exportJob, job.number == number else { return }
-        exportJob?.progress = file.fraction
-        exportJob?.file = file
-        job.report(file.fraction)
     }
 
     /// The job: `work` (`exportMix` or `exportParts`) on a utility GCD thread. A Swift task that a
@@ -253,7 +247,7 @@ extension Studio {
         exportStop = nil
         let number = exportNumber
         let hop: @Sendable (ExportPartsProgress) -> Void = { [weak self] file in
-            Task { @MainActor in self?.exportPartProgressed(number, file) }
+            Task { @MainActor in self?.exportProgressed(number, file.fraction, file: file) }
         }
         let task = jobTask { package, isCancelled in
             Result { () throws(ExportPartsError) in

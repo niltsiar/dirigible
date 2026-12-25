@@ -66,14 +66,7 @@ struct MCPDenoiseTests {
             (["hum": 50, "noise": "no"], "The argument \"noise\" must be true or false."),
         ] as [([String: any Sendable], String)])
     func badHumArgumentRefused(extra: [String: any Sendable], text: String) async throws {
-        let package = try DenoiseCommandTests.package()
-        let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        let arguments: [String: any Sendable] = ["package": package.path, "clips": ["c1"]]
-
-        let answers = try await mcp([toolCall(1, "clip_denoise", arguments.merging(extra) { $1 })])
-
-        #expect(toolResult(answer(answers, id: 1)) == (text, true), "\(extra): \(answers)")
-        #expect(try package.xml() == before.0 && DenoiseCommandTests.clips(package) == before.1)
+        try await expectRefusal(of: "clip_denoise", extra: extra, text: text)
     }
 
     /// C5: the amount of the level again gives "Nothing to change." and writes no file and no
@@ -112,8 +105,7 @@ struct MCPDenoiseTests {
     /// The tool text and the command help limit the render again from the source to a clip that
     /// this version reduced: a clip that an older version reduced has no link (decision 0057).
     @Test func eachTextSaysThatAnOlderClipIsReducedAgain() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         let tool = tools.first { $0["name"] as? String == "clip_denoise" }?["description"] as? String ?? ""
         let help = try await dirigible("clip", "denoise", "--help")
         for (name, text) in ["tool": tool, "help": help.stdout] {
@@ -202,4 +194,21 @@ struct MCPDenoiseTests {
         #expect(DenoiseCommandTests.clips(package) == before.1)
         #expect(try package.xml() == before.0)
     }
+}
+
+/// `tool` on the Denoise package, with `extra` over its package and clip `c1`, gives the error
+/// `text` and changes nothing.
+func expectRefusal(
+    of tool: String, extra: [String: any Sendable], text: String, sourceLocation: SourceLocation = #_sourceLocation
+) async throws {
+    let package = try DenoiseCommandTests.package()
+    let before = (try package.xml(), DenoiseCommandTests.clips(package))
+    let arguments: [String: any Sendable] = ["package": package.path, "clips": ["c1"]]
+
+    let answers = try await mcp([toolCall(1, tool, arguments.merging(extra) { $1 })])
+
+    #expect(toolResult(answer(answers, id: 1)) == (text, true), "\(extra): \(answers)", sourceLocation: sourceLocation)
+    #expect(
+        try package.xml() == before.0 && DenoiseCommandTests.clips(package) == before.1,
+        sourceLocation: sourceLocation)
 }

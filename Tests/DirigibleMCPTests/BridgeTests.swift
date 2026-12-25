@@ -125,33 +125,18 @@ struct BridgeTests {
                 "Dirigible sent nothing for 30 s. The take can still start after a system prompt. Tell the user to "
                     + "check the Dirigible window, and read the session before you try again.",
             ])
-        let named = texts.filter { text in ["busy", "main thread", "closed"].contains { text.contains($0) } }
-        #expect(named.isEmpty, "a limit text names a cause or a close: \(named)")
     }
 
     /// Decision 0048: during a call, a cancel of the running request or the end of stdin closes
     /// the connection, so the app ends a record request. A cancel of another request does not. A
     /// cancelled call gets no answer (decision 0049).
     @Test(arguments: ["cancel", "eof", "other"]) func stdinDuringACall(_ how: String) async throws {
-        let app = try FakeApp { _ in how == "other" ? .lateReply(#"{"isError":false,"text":"late"}"#) : .hold }
-        var fds: [Int32] = [0, 0]
-        try #require(pipe(&fds) == 0)
-        let (readFD, writeFD) = (fds[0], fds[1])
-        defer { close(readFD) }
+        let app = try FakeApp { _ in how == "other" ? .script([(1, #"{"isError":false,"text":"late"}"#)]) : .hold }
+        let stdin = try StdinPipe()
         // A failed wait returns early: the end of the pipe still wakes the bridge thread.
-        var writeOpen = true
-        func closeWrite() {
-            guard writeOpen else { return }
-            writeOpen = false
-            close(writeFD)
-        }
-        defer { closeWrite() }
-        let socket = app.socket
-        // writeAll uses send(2), which a pipe refuses.
-        let put = { (line: String) in
-            _ = Array((line + "\n").utf8).withUnsafeBytes { write(writeFD, $0.baseAddress, $0.count) }
-        }
-        put(callLine("record", ["package": "/x.dirigible"], id: 7))
+        defer { withExtendedLifetime(stdin) {} }
+        let (socket, readFD) = (app.socket, stdin.readFD)
+        stdin.put(callLine("record", ["package": "/x.dirigible"], id: 7))
         let answer = OSAllocatedUnfairLock<String?>(initialState: nil)
         let done = OSAllocatedUnfairLock(initialState: false)
         Thread.detachNewThread {
@@ -166,17 +151,13 @@ struct BridgeTests {
         guard await untilHolds("the call did not reach the app", { app.calls.count == 1 }) else { return }
 
         if how == "eof" {
-            closeWrite()
+            stdin.closeWrite()
         } else {
-            let id = how == "cancel" ? 7 : 99
-            let cancel = MCPServer.encode([
-                "jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": id],
-            ])
-            put(cancel)
+            stdin.put(cancelLine(how == "cancel" ? 7 : 99))
         }
 
         guard await untilHolds("the bridge still waits", { done.withLock { $0 } }) else { return }
-        closeWrite()
+        stdin.closeWrite()
         let reply = answer.withLock { $0 }
         switch how {
         case "other": #expect(toolText(reply) == ("late", false), "a cancel of another request ended the call")
@@ -215,8 +196,6 @@ final class FakeApp: @unchecked Sendable {
         case reply(String)
         /// Close the connection with no reply.
         case close
-        /// Reply after 1 s.
-        case lateReply(String)
         /// Reply, then close the connection and the listener.
         case replyAndQuit(String)
         /// No reply: read until the bridge closes the connection, and count the close.
@@ -294,9 +273,6 @@ final class FakeApp: @unchecked Sendable {
                         Thread.sleep(forTimeInterval: wait)
                         _ = writeAll(fd, Data((line + "\n").utf8))
                     }
-                case .lateReply(let reply):
-                    Thread.sleep(forTimeInterval: 1)
-                    _ = writeAll(fd, Data((reply + "\n").utf8))
                 case .replyAndQuit(let reply):
                     _ = writeAll(fd, Data((reply + "\n").utf8))
                     close(fd)

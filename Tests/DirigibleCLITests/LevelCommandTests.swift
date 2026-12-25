@@ -74,10 +74,16 @@ struct LevelCommandTests {
     }
 
     /// C15: a second level of a leveled clip prints its gain and says that nothing changed.
+    /// C15b: it does not write `session.xml`. A write of the same session gives the same bytes, so
+    /// the test reads the modification date: the first level gets an old date, and a write gives a
+    /// new one.
     @Test func aSecondLevelSaysNoChange() async throws {
         let package = try Self.package()
+        let file = package.sessionXML.path
         let first = try await package.run("level", "PKG", "mono")
         #expect(first.stderr == "Clips changed: 1.\n", "first level: \(first)")
+        let old = Date(timeIntervalSince1970: 1_000_000_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file)
         let second = try await package.run("level", "PKG", "mono")
         #expect(
             second
@@ -85,6 +91,8 @@ struct LevelCommandTests {
                     status: 0, stdout: "mono\t+7.0 dB\n",
                     stderr: "No change: each clip already has its Auto Level gain.\n"),
             "second level: \(second)")
+        let date = try FileManager.default.attributesOfItem(atPath: file)[.modificationDate] as? Date
+        #expect(date == old, "second level wrote session.xml: date \(String(describing: date))")
     }
 
     /// Code gate F1: a second level of a clip at the 20 dB limit repeats the limit sentence. The
@@ -103,22 +111,6 @@ struct LevelCommandTests {
                     status: 0, stdout: "loud\t+20.0 dB\n",
                     stderr: "Clips changed: 0. Clips at the 20 dB limit: 1. Check that they have speech.\n"),
             "second level: \(second)")
-    }
-
-    /// C15b: a level that changes no gain does not write `session.xml`. The claim is "no write",
-    /// and a write of the same session gives the same bytes, so the test reads the modification
-    /// date: the first level gets an old date, and a write gives a new one.
-    @Test func aSecondLevelWritesNoSession() async throws {
-        let package = try Self.package()
-        let file = package.sessionXML.path
-        let first = try await package.run("level", "PKG", "mono")
-        #expect(first.status == 0, "first level: \(first)")
-        let old = Date(timeIntervalSince1970: 1_000_000_000)
-        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file)
-        let second = try await package.run("level", "PKG", "mono")
-        #expect(second.status == 0, "second level: \(second)")
-        let date = try FileManager.default.attributesOfItem(atPath: file)[.modificationDate] as? Date
-        #expect(date == old, "second level wrote session.xml: date \(String(describing: date))")
     }
 
     @Test func anUnknownClipExitsOne() async throws {

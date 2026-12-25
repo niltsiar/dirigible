@@ -72,35 +72,17 @@ struct RepairCommandTests {
         #expect(result == CLIResult(status: 0, stdout: "c1\t\(file.id)\n\(text)\n", stderr: ""), "\(result)")
     }
 
-    /// C12: no effect exits 64 and changes nothing. The de-ess options of the render are gone, so
-    /// next to a valid repair they are unknown options (decision 0086, C10 b).
+    /// C12: no effect, a value past its end, or one that is not a whole number exits 64, gives the
+    /// rule in the text, and changes nothing (fail: exit 0).
     @Test(arguments: [
         ([String](), "Give at least one repair: rumble or clipping."),
-        (["--clipping", "99", "--sibilance", "10"], "Unknown option '--sibilance'"),
-        (["--clipping", "99", "--sibilance-hz", "5000"], "Unknown option '--sibilance-hz'"),
-    ])
-    func noEffectExits64(options: [String], reason: String) async throws {
-        let package = try DenoiseCommandTests.package()
-        let before = (try package.xml(), DenoiseCommandTests.clips(package))
-
-        let result = try await package.run(["clip", "repair", "PKG", "c1"] + options)
-
-        #expect(result.status == 64 && result.stdout == "", "\(options): \(result)")
-        #expect(result.stderr.contains(reason), "\(options): \(result.stderr)")
-        let after = (try package.xml(), DenoiseCommandTests.clips(package))
-        #expect(after == before, "a refused call changed the package")
-    }
-
-    /// C12: a value past its end, or one that is not a whole number, exits 64, names the range in
-    /// the text, and changes nothing (fail: exit 0).
-    @Test(arguments: [
         (["--rumble", "301"], "A rumble is an integer from 20 to 300."),
         (["--rumble", "19"], "A rumble is an integer from 20 to 300."),
         (["--rumble", "abc"], "A rumble is an integer from 20 to 300."),
         (["--clipping", "89"], "A clipping is an integer from 90 to 100."),
         (["--clipping", "101"], "A clipping is an integer from 90 to 100."),
     ])
-    func valuePastItsEndExits64(options: [String], reason: String) async throws {
+    func noEffectExits64(options: [String], reason: String) async throws {
         let package = try DenoiseCommandTests.package()
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
 

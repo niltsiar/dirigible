@@ -13,14 +13,14 @@ struct TranscriptCommandTests {
 
     init() throws { package = try TemporaryPackage(Self.session()) }
 
-    /// Tracks "host" and "guest" with a clip each over 100 s of their own file.
-    static func session() throws -> Session {
+    /// Tracks "host" and "guest" with a clip each over `length` frames of their own file (100 s).
+    static func session(length: Frames = 4_800_000) throws -> Session {
         var session = Session(sampleRate: 48_000)
         for (track, file) in [("host", "h"), ("guest", "g")] {
             try session.addTrack(TrackID(track), name: track, layout: .mono)
-            try session.addFile(AudioFile(id: FileID(file), path: "\(file).wav", layout: .mono, length: 4_800_000))
+            try session.addFile(AudioFile(id: FileID(file), path: "\(file).wav", layout: .mono, length: length))
             try session.place(
-                Clip(id: ClipID(file.uppercased()), file: FileID(file), start: 0, offset: 0, length: 4_800_000),
+                Clip(id: ClipID(file.uppercased()), file: FileID(file), start: 0, offset: 0, length: length),
                 on: TrackID(track))
         }
         return session

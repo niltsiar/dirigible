@@ -16,8 +16,8 @@ struct MCPFuzzTests {
     /// child limit, so load alone does not stop it, and a hang that needs an earlier call does.
     static let replayLimit: Duration = .seconds(60)
 
-    /// The limit of the child of `tool`: the budget of the test (C16).
-    static func childLimit(_ tool: String) -> Duration { .seconds(20) }
+    /// The limit of the child of a tool: the budget of the test (C16).
+    static let childLimit: Duration = .seconds(20)
 
     /// The JSON type of a property of a tool, from its `inputSchema`.
     enum Shape {
@@ -25,8 +25,8 @@ struct MCPFuzzTests {
         case boolean
         case integer(minimum: Int?, maximum: Int?, words: [Int]?)
         case number(low: Double, high: Double, level: Bool, isGain: Bool)
-        case strings(minItems: Int)
-        case integers(minItems: Int, maxItems: Int?)
+        case strings
+        case integers(maxItems: Int?)
         case choice([String])
 
         init?(_ schema: [String: Any]) {
@@ -47,11 +47,10 @@ struct MCPFuzzTests {
                     level: schema["exclusiveMaximum"] != nil, isGain: schema["minimum"] != nil)
             case "array":
                 let items = (schema["items"] as? [String: Any])?["type"] as? String
-                let minItems = schema["minItems"] as? Int ?? 0
                 if items == "string" {
-                    self = .strings(minItems: minItems)
+                    self = .strings
                 } else if items == "integer" {
-                    self = .integers(minItems: minItems, maxItems: schema["maxItems"] as? Int)
+                    self = .integers(maxItems: schema["maxItems"] as? Int)
                 } else {
                     return nil
                 }
@@ -66,7 +65,7 @@ struct MCPFuzzTests {
         var family: String
         var text: String
         var line: String
-        var package: URL?
+        var package: URL
         /// The text that an error must hold (family S); nil for family V.
         var expected: String?
         /// The line is not JSON (the value `1e309`), so the server answers -32700 with a null `id`.
@@ -200,7 +199,7 @@ struct MCPFuzzTests {
             values: ["a", [String: Any](), [1, "a"], [NSNull()]]
         ) { _ in "an array" }
         try row(
-            "S6", key: pick { if case .integers(_, let maxItems) = $0 { maxItems == 2 } else { false } },
+            "S6", key: pick { if case .integers(let maxItems) = $0 { maxItems == 2 } else { false } },
             values: [[Int](), [1, 2, 3], [0], [1.5]]
         ) { "\($0)" == "[0]" ? nil : "" }
         if let key = pick({ if case .choice = $0 { true } else { false } }), case .choice(let words)? = shapes[key] {
@@ -267,12 +266,11 @@ struct MCPFuzzTests {
         if let expected = call.expected, !(isError && (expected.isEmpty || text.contains(expected))) {
             problems.append("isError \(isError), the text lacks \"\(expected)\": \(text.prefix(300))")
         }
-        guard let package = call.package else { return problems }
         if isError {
-            if let now = try? PackageSnapshot(of: package), now != run.baseline {
+            if let now = try? PackageSnapshot(of: call.package), now != run.baseline {
                 problems.append("an error changed the package: \(now.difference(from: run.baseline))")
             }
-        } else if (try? Session(contentsOf: package)) == nil {
+        } else if (try? Session(contentsOf: call.package)) == nil {
             problems.append("a call that gave no error left a package that does not read")
         }
         return problems
@@ -287,7 +285,7 @@ struct MCPFuzzTests {
         var problems: [String] = []
         do {
             let lines = calls.flatMap { [$0.line, request($0.id + 1, "ping")] }
-            let outcome = try await mcpChild(lines, limit: childLimit(tool))
+            let outcome = try await mcpChild(lines, limit: childLimit)
             problems += outcome.frameProblems.map { "seed \(run.seed) tool \(tool): \($0); the calls sent:\(sent)" }
             func answered(_ call: Call, _ outcome: MCPOutcome) -> Bool {
                 (call.isUnparseable || outcome.answer(id: call.id) != nil) && outcome.answer(id: call.id + 1) != nil
@@ -307,18 +305,18 @@ struct MCPFuzzTests {
                 problems += verify(call, outcome, run: run).map { "\(label(call)): \($0)" }
             }
             if outcome.timedOut {
-                for call in calls { if let package = call.package { try run.renew(package) } }
+                for call in calls { try run.renew(call.package) }
                 let again = try await mcpChild(lines, limit: replayLimit)
                 let left = calls.filter { !answered($0, again) }
                 if again.timedOut || again.endedBadly || !left.isEmpty {
                     problems.append(
-                        "seed \(run.seed) tool \(tool): the child ran past \(childLimit(tool).components.seconds) s, "
+                        "seed \(run.seed) tool \(tool): the child ran past \(childLimit.components.seconds) s, "
                             + "and a new child with the same calls ended \(again.end), timed out \(again.timedOut), "
                             + "\(left.count) calls with no answer; the calls sent:\(sent)")
                 }
             }
             for call in unanswered {
-                if let package = call.package { try run.renew(package) }
+                try run.renew(call.package)
                 let alone = try await mcpChild([call.line, request(call.id + 1, "ping")], limit: aloneLimit)
                 guard answered(call, alone), !alone.timedOut, !alone.endedBadly else {
                     problems.append(
@@ -337,8 +335,7 @@ struct MCPFuzzTests {
 
     /// C11 and C12 share the walk: the families S and V of each tool of `tools/list`.
     static func fuzz(test: String, seed: UInt64, families: Set<String>) async throws {
-        let listed = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(listed, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         let names = tools.compactMap { $0["name"] as? String }
         #expect(names.contains("track_rename"), "tools/list holds track_rename: \(names)")
         let keys = tools.flatMap {

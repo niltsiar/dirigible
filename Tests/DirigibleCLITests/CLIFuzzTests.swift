@@ -9,15 +9,6 @@ import Testing
 /// case, and the family.
 struct CLIFuzzTests {
 
-    /// The count of cases of each family, one line each, for the slice log.
-    static func tally(_ test: String, seed: UInt64, _ cases: [FuzzCase]) {
-        for (family, count) in Dictionary(grouping: cases, by: \.family).mapValues(\.count).sorted(by: {
-            $0.key < $1.key
-        }) {
-            print("\(test) seed \(seed) family \(family): \(count) cases")
-        }
-    }
-
     @Test func theSnapshotSeesOneChangedByte() throws {
         let run = try FuzzRun(test: "theSnapshotSeesOneChangedByte", seed: 0)
         defer { run.remove() }
@@ -73,7 +64,6 @@ struct CLIFuzzTests {
         let cases = leaves.flatMap { Self.structureCases($0, &random) }
         let run = try FuzzRun(test: "badArgumentStructureExits64", seed: seed)
         defer { run.remove() }
-        Self.tally("badArgumentStructureExits64", seed: seed, cases)
 
         for problem in await run.run(cases) { Issue.record(Comment(rawValue: problem)) }
     }
@@ -123,7 +113,6 @@ struct CLIFuzzTests {
         let cases = leaves.flatMap { Self.valueCases($0, &random) }
         let run = try FuzzRun(test: "stressValuesKeepThePackageOnRefusal", seed: seed)
         defer { run.remove() }
-        Self.tally("stressValuesKeepThePackageOnRefusal", seed: seed, cases)
 
         for problem in await run.run(cases) { Issue.record(Comment(rawValue: problem)) }
     }
@@ -177,7 +166,6 @@ struct CLIFuzzTests {
 
     @Test(arguments: fuzzSeeds)
     func damagedPackagesRefuseWithNoCrash(seed: UInt64) async throws {
-        _ = try await Leaf.tree()
         let run = try FuzzRun(test: "damagedPackagesRefuseWithNoCrash", seed: seed)
         defer { run.remove() }
         let size = try Data(contentsOf: run.fixture.appending(path: "session.xml")).count
@@ -213,7 +201,6 @@ struct CLIFuzzTests {
                     prepare: prepare))
         }
         cases += Self.pinnedCases()
-        Self.tally("damagedPackagesRefuseWithNoCrash", seed: seed, cases)
 
         for problem in await run.run(cases) { Issue.record(Comment(rawValue: problem)) }
     }

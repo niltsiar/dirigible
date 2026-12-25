@@ -76,27 +76,15 @@ struct LiveImportTests {
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let stdin = try StdinPipe()
-        let (socket, fd) = (folder.socket, stdin.readFD)
         stdin.put(progressCall("import", arguments(), id: 7))
-        let answers = Task {
-            await onThread { () -> [String?] in
-                let input = LineInput(fd: fd)
-                var server = MCPServer(
-                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
-                    pollCancel: input.pollCancel)
-                var answers: [String?] = []
-                while let line = input.next() { answers.append(server.answer(line)) }
-                return answers
-            }
-        }
+        let task = answers(folder.socket, stdin)
         await until("the import does not hold") { hold.isHeld && server.connected == 1 }
-        stdin.put(
-            MCPServer.encode(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 7]]))
+        stdin.put(cancelLine(7))
         await until("the bridge did not close") { server.connected == 0 }
         hold.release()
         await until("the import did not end") { studio.transport == .idle }
         stdin.closeWrite()
-        let all = await answers.value
+        let all = await task.value
         withExtendedLifetime(stdin) {}
 
         #expect(all.count == 2 && all.allSatisfy { $0 == nil }, "the cancelled import got an answer: \(all)")
@@ -106,8 +94,10 @@ struct LiveImportTests {
     }
 
     /// The Cancel of the import banner ends an agent import, and the agent gets the text of the
-    /// user cancel.
-    @Test func aWindowCancelGivesTheAgentTheCancelText() async throws {
+    /// user cancel. The first stop names the cause: a take in another studio after the banner
+    /// Cancel does not change the text (code gate 3 round 2 item 4).
+    @Test(arguments: [false, true])
+    func aWindowCancelGivesTheAgentTheCancelText(aTakeFollows: Bool) async throws {
         let hold = ChunkHold(at: 2)
         defer { hold.release() }
         let studio = try await package.open()
@@ -119,6 +109,7 @@ struct LiveImportTests {
         await until("the import does not hold") { hold.isHeld }
 
         studio.cancelImport()
+        if aTakeFollows { studio.endImport(.take) }
         hold.release()
         let outcome = await call.value
 
@@ -151,28 +142,5 @@ struct LiveImportTests {
         let text = "The session window closed, so the import stopped. No clip was added."
         #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
         #expect(try names() == ["tone.wav"], "a cancelled import left a file")
-    }
-
-    /// The first stop names the cause: a take in another studio after the banner Cancel does not
-    /// change the text of the user cancel (code gate 3 round 2 item 4).
-    @Test func aTakeAfterACancelKeepsTheCancelText() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-        let (socket, arguments) = (folder.socket, arguments())
-        let call = Task { await send(socket, "import", arguments) }
-        await until("the import does not hold") { hold.isHeld }
-
-        studio.cancelImport()
-        studio.endImport(.take)
-        hold.release()
-        let outcome = await call.value
-
-        let text = "The user cancelled the import in Dirigible. No clip was added."
-        #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
-        await studio.settle()
     }
 }

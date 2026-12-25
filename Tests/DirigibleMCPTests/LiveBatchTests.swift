@@ -122,18 +122,12 @@ struct LiveBatchTests {
         let package = try Self.package()
         let studio = try await package.open()
         var asked = 0
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio,
-                    record: { _, _, _ in
-                        asked += 1
-                        return .busy(.task)
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio,
+            record: { _, _, _ in
+                asked += 1
+                return .busy(.task)
+            })
         defer { server.stop() }
         let (before, revision) = (studio.session, studio.sessionRevision)
 
@@ -169,9 +163,7 @@ struct LiveBatchTests {
         let studio = try await package.open()
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
-        let gate = Gate()
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
+        let (gate, held) = await holdWriteTurn(studio)
         let settled = Task { await studio.settle() }
         await until("settle did not start") { studio.settling }
 

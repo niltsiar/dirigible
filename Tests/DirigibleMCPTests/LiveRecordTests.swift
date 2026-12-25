@@ -16,18 +16,12 @@ struct LiveRecordTests {
         let package = try LivePackage()
         let studio = try await package.open()
         var asked: [(RecordRequest, AgentName)] = []
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio,
-                    record: { request, agent, _ in
-                        asked.append((request, agent))
-                        return .started(take: 3, tracks: ["Host"], seconds: 1.5)
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio,
+            record: { request, agent, _ in
+                asked.append((request, agent))
+                return .started(take: 3, tracks: ["Host"], seconds: 1.5)
+            })
         defer { server.stop() }
 
         let outcome = await send(
@@ -47,18 +41,12 @@ struct LiveRecordTests {
         let package = try LivePackage()
         let studio = try await package.open()
         var connections: [AgentConnection] = []
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio,
-                    record: { _, _, connection in
-                        connections.append(connection)
-                        return .declined
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio,
+            record: { _, _, connection in
+                connections.append(connection)
+                return .declined
+            })
         defer { server.stop() }
 
         _ = await send(folder.socket, "record", ["package": package.path, "seconds": 1, "arm": ["t1"]])
@@ -74,18 +62,12 @@ struct LiveRecordTests {
         let package = try LivePackage()
         let studio = try await package.open()
         var asked = 0
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio, busy: .asking,
-                    record: { _, _, _ in
-                        asked += 1
-                        return .declined
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio, busy: .asking,
+            record: { _, _, _ in
+                asked += 1
+                return .declined
+            })
         defer { server.stop() }
 
         let outcome = await send(folder.socket, "record", ["package": package.path, "seconds": 1, "arm": ["t1"]])
@@ -114,18 +96,12 @@ struct LiveRecordTests {
         let package = try LivePackage()
         let studio = try await package.open()
         var asked: [RecordRequest] = []
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio,
-                    record: { request, _, _ in
-                        asked.append(request)
-                        return .declined
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio,
+            record: { request, _, _ in
+                asked.append(request)
+                return .declined
+            })
         defer { server.stop() }
         func call(_ preRoll: Int) async -> AgentBridge.Outcome {
             await send(

@@ -2,8 +2,6 @@ import DirigibleCore
 import Foundation
 import Testing
 
-@testable import DirigibleMCP
-
 /// `dirigible track pan` and the `track_pan` tool on the files (decision 0085 D8, C8). The package
 /// has the mono track `t1` and the stereo track `t2`, with no clip, each at the center.
 struct TrackPanCommandTests {
@@ -12,11 +10,6 @@ struct TrackPanCommandTests {
         try session.addTrack("t1", name: "t1", layout: .mono)
         try session.addTrack("t2", name: "t2", layout: .stereo)
         return try TemporaryPackage(session)
-    }
-
-    func call(_ package: TemporaryPackage, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp([toolCall(1, "track_pan", arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
     }
 
     /// The ends of the range set the pan of the named track only, on a mono and a stereo track. Back
@@ -71,7 +64,7 @@ struct TrackPanCommandTests {
         let (cli, tool) = (try Self.package(), try Self.package())
         for (track, position) in [("t1", -100), ("t2", 100), ("t1", 30)] {
             let run = try await cli.run("track", "pan", "PKG", track, "--position", "\(position)")
-            let answer = try await call(tool, ["track": track, "position": position])
+            let answer = try await callTool("track_pan", ["track": track, "position": position], on: tool)
 
             try #require(run.status == 0, "\(track) \(position): \(run)")
             #expect(!answer.isError, "C8: \(track) \(position): \(answer)")
@@ -79,21 +72,11 @@ struct TrackPanCommandTests {
         }
         let before = try tool.xml()
         for position in [101, -101] {
-            let refused = try await call(tool, ["track": "t1", "position": position])
+            let refused = try await callTool("track_pan", ["track": "t1", "position": position], on: tool)
             #expect(refused.isError && refused.text.contains("-100 to 100"), "C8: \(position): \(refused)")
         }
-        let unknown = try await call(tool, ["track": "ghost", "position": 10])
+        let unknown = try await callTool("track_pan", ["track": "ghost", "position": 10], on: tool)
         #expect(unknown.isError && unknown.text.contains("ghost"), "C8: \(unknown)")
         #expect(try tool.xml() == before)
-    }
-
-    /// The skill line names each argument of `track_pan`, so a new argument fails here until the line
-    /// names it. The manual has no room for the line under its 6000 characters.
-    @Test func theSkillNamesEachPanArgument() throws {
-        let tool = try #require(Tool.all.first { $0.name == "track_pan" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.panLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the pan line does not name \(missing)")
-        #expect(AgentManual.skill.contains(AgentManual.panLine))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.panLine))
     }
 }

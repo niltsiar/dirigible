@@ -86,24 +86,6 @@ struct ExportCommandTests {
         #expect(try peak(out("t2.wav")) == 0)
     }
 
-    /// Criterion 31: a usage error gives exit 64 and no file.
-    @Test(arguments: [
-        ["--out", "x.ogg"], ["--out", "x.m4a", "--bits", "16"], ["--out", "x.wav", "--bitrate", "96"],
-        ["--out", "x.mp3", "--bits", "16"], ["--out", "x.mp3", "--bitrate", "320"],
-        ["--out", "x.m4a", "--bitrate", "320"], ["--out", "x.wav", "--rate", "32000"],
-        ["--out", "x.wav", "--track", "t9"], ["--out", "x.wav", "--from", "5000", "--to", "5000"],
-    ])
-    func exportRefusals(arguments: [String]) async throws {
-        let name = try #require(arguments.firstIndex(of: "--out")).advanced(by: 1)
-        var arguments = arguments
-        arguments[name] = out(arguments[name]).path
-
-        let result = try await package.run(["export", "PKG"] + arguments)
-
-        #expect(result.status == 64, "\(result)")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: package.folder.path) == ["Show.dirigible"])
-    }
-
     /// Criterion 31: an existing output stays, unless `--replace`.
     @Test func exportReplace() async throws {
         let target = out("mix.wav")
@@ -270,12 +252,10 @@ struct ExportCommandTests {
         #expect(try await package.run("export", "PKG", "--out", full.path).status == 0)
         let size = try #require(try FileManager.default.attributesOfItem(atPath: full.path)[.size] as? Int)
         let target = package.folder.appending(path: "short.mp3")
-        let binary = Bundle(for: TemporaryPackage.self).bundleURL.deletingLastPathComponent().appending(
-            path: "dirigible")
 
         let result = try await dirigible(
             shell: #"trap "" XFSZ; ulimit -f "$1"; exec "$2" export "$3" --out "$4""#, "sh", String((size - 1) / 1024),
-            binary.path, package.path, target.path)
+            dirigibleBinary.path, package.path, target.path)
 
         #expect(result.status == 2 && result.stderr.contains("(status -40)"), "a short MP3 write gives \(result)")
         #expect(!FileManager.default.fileExists(atPath: target.path))

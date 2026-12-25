@@ -91,29 +91,14 @@ struct DebleedCommandTests {
     @Test(arguments: [DebleedStep.lag, .directions]) func cancelLeavesNoFile(step: DebleedStep) async throws {
         let package = try Self.package()
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible(
+        let stopped = try await interruptAtHold(
             "clip", "debleed", package.path, "take1-1-1", environment: ["DIRIGIBLE_DEBLEED_HOLD": "\(step)"],
-            output: (stdout, stderr))
-        var status: Int32 = 0
-        defer {
-            if waitpid(pid, &status, WNOHANG) == 0 {
-                kill(pid, SIGKILL)
-                waitpid(pid, &status, 0)
-            }
+            hold: "hold \(step)\n", folder: package.folder, name: "render in \(step)"
+        ) {
+            #expect(!Self.scratch(package).isEmpty, "the held render has no scratch folder")
         }
-        let hold = "hold \(step)\n"
-        guard
-            await untilHolds(
-                "the render holds in \(step)", { (try? String(contentsOf: stderr, encoding: .utf8)) == hold })
-        else { return }
-        #expect(!Self.scratch(package).isEmpty, "the held render has no scratch folder")
+        guard stopped else { return }
 
-        kill(pid, SIGINT)
-        guard await waitForExit(pid, &status, "the render stops") else { return }
-
-        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
-        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted render printed")
         #expect(DenoiseCommandTests.clips(package) == before.1, "\(DenoiseCommandTests.clips(package))")
         #expect(Self.scratch(package).isEmpty, "\(Self.scratch(package))")
         #expect(try package.xml() == before.0, "an interrupted render changed session.xml")

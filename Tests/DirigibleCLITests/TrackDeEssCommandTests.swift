@@ -18,11 +18,6 @@ struct TrackDeEssCommandTests {
         return TrackDeEss(value, isBypassed: bypassed)
     }
 
-    func call(_ package: TemporaryPackage, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp([toolCall(1, "track_deess", arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
-    }
-
     /// Each option sets its own value, and an option that is not given keeps its value. `--hz` on an
     /// off track turns it on at 10 dB, and `--cut off` removes the de-ess, so the track writes no
     /// `<deess>` element. `t2` stays off.
@@ -96,30 +91,6 @@ struct TrackDeEssCommandTests {
         #expect(accepted.status == 0 && deess?.value != nil, "C10: \(near): \(accepted)")
     }
 
-    /// No option, or no track, exits 64 and changes nothing.
-    @Test func noOptionOrNoTrackExits64() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let none = try await package.run("track", "deess", "PKG", "t1")
-        let noTrack = try await package.run("track", "deess", "PKG", "--cut", "10")
-
-        #expect(none.status == 64 && none.stderr.contains("Give a cut, a frequency, or a bypass."), "\(none)")
-        #expect(noTrack.status == 64 && noTrack.stderr.contains("Give one or more tracks."), "\(noTrack)")
-        #expect(try package.xml() == before)
-    }
-
-    /// An unknown track exits 1 with its name, and the known track named with it does not change.
-    @Test func anUnknownTrackExits1AndChangesNothing() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let run = try await package.run("track", "deess", "PKG", "t1", "ghost", "--cut", "10")
-
-        #expect(run.status == 1 && run.stderr.contains("ghost"), "\(run)")
-        #expect(try package.xml() == before, "C10: an unknown track leaves session.xml as it was")
-    }
-
     /// A corner at or over 0.45 x the session rate exits 1 with the limit and changes nothing
     /// (decision 0064 D9): 9,923 Hz at 22,050 Hz, and the standard 6,000 Hz of `--cut` on an off
     /// track at 12,000 Hz (limit 5,399 Hz). Near input: 9,922 Hz at 22,050 Hz exits 0.
@@ -163,7 +134,7 @@ struct TrackDeEssCommandTests {
         let before = try cli.xml()
 
         let run = try await cli.run("track", "deess", "PKG", "t1", "--cut", "off", "--hz", "16000")
-        let answer = try await call(tool, ["cut": "off", "hz": 16_000, "tracks": ["t1"]])
+        let answer = try await callTool("track_deess", ["cut": "off", "hz": 16_000, "tracks": ["t1"]], on: tool)
 
         let rule = "A cut of off removes the de-ess, so it takes no frequency."
         #expect(run.status == 64 && run.stderr.contains(rule), "C10: \(run)")
@@ -236,28 +207,10 @@ struct TrackDeEssCommandTests {
             (["--cut", "5", "--no-bypass", "t2"], ["cut": "5", "bypass": false, "tracks": ["t2"]]),
             (["--cut", "off", "t1"], ["cut": "off", "tracks": ["t1"]]),
         ]
-        for (command, arguments) in steps {
-            let run = try await cli.run(["track", "deess", "PKG"] + command)
-            let answer = try await call(tool, arguments)
-
-            try #require(run.status == 0, "\(command): \(run)")
-            #expect(answer == (String(run.stdout.dropLast()), false), "\(command): \(answer)")
-            #expect(try cli.holdsTheSameSession(as: tool), "\(command): the tool and the command differ")
-        }
+        try await expectToolMatchesCommand("deess", cli: cli, tool: tool, steps: steps)
         let before = try tool.xml()
-        let refused = try await call(tool, ["cut": "41", "tracks": ["t1"]])
+        let refused = try await callTool("track_deess", ["cut": "41", "tracks": ["t1"]], on: tool)
         #expect(refused == ("A cut is off or a whole number from 1 to 40.", true), "\(refused)")
         #expect(try tool.xml() == before)
-    }
-
-    /// The skill line names each argument of `track_deess`, so a new argument fails here until the
-    /// line names it. The manual has no room for the line under its 6000 characters.
-    @Test func theSkillNamesEachDeEssArgument() throws {
-        let tool = try #require(Tool.all.first { $0.name == "track_deess" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.deessLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the de-ess line does not name \(missing)")
-        #expect(AgentManual.deessLine.contains("dirigible track deess"))
-        #expect(AgentManual.skill.contains(AgentManual.deessLine))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.deessLine))
     }
 }

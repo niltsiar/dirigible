@@ -38,7 +38,7 @@ struct RecordCommandTests {
     }
 
     /// P14: a pre-roll outside 0 to 10 s is a usage error before the package opens. Control:
-    /// 3 s passes the parse and gets the device error of `aMissingDeviceExitsOne`.
+    /// 3 s passes the parse and gets the error of the missing device of `t1`.
     @Test func preRollOutOfRangeExits64() async throws {
         for value in ["11", "-1"] {
             let result = try await refused("record", "PKG", "--seconds", "1", "--arm", "t1", "--pre-roll", value)
@@ -51,12 +51,12 @@ struct RecordCommandTests {
     }
 
     /// C13: a second copy that is no existing folder is a usage error before the package opens.
-    /// Control: an existing folder passes the parse and gets the device error of
-    /// `aMissingDeviceExitsOne`.
+    /// Control: an existing folder passes the parse and gets the error of the missing device.
     @Test func aSecondCopyThatIsNoFolderExits64() async throws {
         let file = package.folder.appending(path: "notes.txt")
         try Data().write(to: file)
         let missing = package.folder.appending(path: "missing").path
+        #expect(try await dirigible("record", "--help").stdout.contains("--second-copy <folder>"))
         for value in [missing, file.path, ""] {
             let result = try await refused(
                 "record", "PKG", "--seconds", "1", "--arm", "t1", "--second-copy", value)
@@ -77,14 +77,8 @@ struct RecordCommandTests {
                 == CLIResult(status: 1, stdout: "", stderr: "Error: no track \"x\".\n"))
     }
 
-    @Test func aMissingDeviceExitsOne() async throws {
-        #expect(
-            try await refused("record", "PKG", "--seconds", "1", "--arm", "t1")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
-    }
-
-    /// C18: an armed app track gets a warning line before the take. A device track gets none
-    /// (`aMissingDeviceExitsOne` is the control).
+    /// C18: an armed app track gets a warning line before the take. A device track gets none: the
+    /// count of the warning lines is one.
     @Test func appTrackWarns() async throws {
         try package.edit { session in
             try session.addTrack("t2", name: "Guest", layout: .stereo)
@@ -118,16 +112,6 @@ struct RecordCommandTests {
                 == CLIResult(
                     status: 2, stdout: "",
                     stderr: "Error: \(package.path) has a take that is not finalized; open it in Dirigible first.\n"))
-    }
-
-    /// Control: the byte comparison of `refused` can fail.
-    @Test func aRouteEditChangesTheBytes() async throws {
-        let before = try package.xml()
-
-        #expect(
-            try await package.run("track", "route", "PKG", "t1", "--device", "other", "--channels", "1").status == 0)
-
-        #expect(try package.xml() != before)
     }
 
     /// F124: a take whose finalize failed still names its second copy. The take lines and a line
@@ -171,11 +155,5 @@ struct RecordCommandTests {
         written = []
         await endTake(["Error: x"], code: 2, copyEnded: true, wait: { nil }, write: { written.append($0) })
         #expect(written == ["Error: x"])
-    }
-
-    @Test func recordHasHelp() async throws {
-        let help = try await dirigible("record", "--help").stdout
-        #expect(help.contains("USAGE: dirigible record <package>"))
-        #expect(help.contains("--second-copy <folder>"), "\(help)")
     }
 }

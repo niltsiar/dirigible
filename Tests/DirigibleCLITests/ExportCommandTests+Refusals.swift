@@ -14,6 +14,11 @@ extension ExportCommandTests {
         (["export", "--out", "x.wav", "--rate", "96000"], "--rate must be 44100 or 48000."),
         (["export", "--out", "x.wav", "--loudness", "loud"], "--loudness must be podcast, speech, ebu, or atsc."),
         (["export", "--out", "x.wav", "--track", "t9"], "The session has no track t9."),
+        (["export", "--out", "x.mp3", "--bitrate", "320"], "--bitrate must be 64, 96, 128, 160, 192, or 256."),
+        (
+            ["export", "--out", "x.wav", "--from", "5000", "--to", "5000"],
+            "The range must be 0 or more, with --to more than --from; the session end is 21000."
+        ),
         (
             ["export", "--out", "x.wav", "--from", "21000"], "--from must be before the session end, frame 21000."
         ),
@@ -33,6 +38,7 @@ extension ExportCommandTests {
         #expect(result.status == 64, "the exit of \(arguments)")
         #expect(result.stderr.hasPrefix("Error: \(text)\n"), "the refusal text: \(result.stderr)")
         #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: package.folder.path) == ["Show.dirigible"])
     }
 
     /// C19: an output file inside the session package is refused before any write, also with

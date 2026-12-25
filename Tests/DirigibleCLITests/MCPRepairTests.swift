@@ -37,14 +37,7 @@ struct MCPRepairTests {
             (["rumble": "80"], "The argument \"rumble\" must be an integer from 20 to 300."),
         ] as [([String: any Sendable], String)])
     func badArgumentRefused(extra: [String: any Sendable], text: String) async throws {
-        let package = try DenoiseCommandTests.package()
-        let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        let arguments: [String: any Sendable] = ["package": package.path, "clips": ["c1"]]
-
-        let answers = try await mcp([toolCall(1, "clip_repair", arguments.merging(extra) { $1 })])
-
-        #expect(toolResult(answer(answers, id: 1)) == (text, true), "\(extra): \(answers)")
-        #expect(try package.xml() == before.0 && DenoiseCommandTests.clips(package) == before.1)
+        try await expectRefusal(of: "clip_repair", extra: extra, text: text)
     }
 
     /// The stop text of a long call names the repair, not the noise reduction, and the noise

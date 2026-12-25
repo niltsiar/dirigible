@@ -160,32 +160,29 @@ struct BinCommandTests {
     /// C10: the tools give the text of their commands and the same session.
     @Test func theToolsGiveTheResultsOfTheCommands() async throws {
         let tools = try Self.package(track: "t1")
-        func call(_ tool: String, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-            let answers = try await mcp([toolCall(1, tool, ["package": tools.path].merging(arguments) { $1 })])
-            return toolResult(answer(answers, id: 1))
-        }
-        #expect(try await call("bin_list", [:]) == ("No bins.", false))
-        let bin = try await call("bin_add", ["name": "Interviews"]).text
-        let item = try await call(
-            "bin_item_add", ["bin": bin, "name": "Good answer", "from": 6_000, "to": 30_000, "track": ["t1", "t2"]]
+        #expect(try await callTool("bin_list", [:], on: tools) == ("No bins.", false))
+        let bin = try await callTool("bin_add", ["name": "Interviews"], on: tools).text
+        let item = try await callTool(
+            "bin_item_add", ["bin": bin, "name": "Good answer", "from": 6_000, "to": 30_000, "track": ["t1", "t2"]],
+            on: tools
         ).text
-        let clips = try await call("bin_item_add", ["bin": bin, "name": "Sting", "clips": ["C"]]).text
-        let list = try await call("bin_list", [:])
+        let clips = try await callTool("bin_item_add", ["bin": bin, "name": "Sting", "clips": ["C"]], on: tools).text
+        let list = try await callTool("bin_list", [:], on: tools)
         #expect(
             list.text
                 == "bin \(bin) \"Interviews\"\nitem \(item) \"Good answer\" range length 24000 tracks t1,t2\n"
                 + "item \(clips) \"Sting\" clips length 24000 tracks t1", "\(list)")
-        let paste = try await call("bin_paste", ["item": item, "at": 0, "insert": true])
+        let paste = try await callTool("bin_paste", ["item": item, "at": 0, "insert": true], on: tools)
         #expect(paste.text.split(separator: "\n").sorted() == ["A@0", "B@6000", "C@18000"], "\(paste)")
-        #expect(try await call("bin_rename", ["bin": bin, "name": "Talk"]) == ("OK", false))
-        #expect(try await call("bin_item_rename", ["item": clips, "name": "Intro"]) == ("OK", false))
-        #expect(try await call("bin_move", ["bin": bin, "index": 0]) == ("OK", false))
-        #expect(try await call("bin_item_remove", ["item": item]) == ("OK", false))
+        #expect(try await callTool("bin_rename", ["bin": bin, "name": "Talk"], on: tools) == ("OK", false))
+        #expect(try await callTool("bin_item_rename", ["item": clips, "name": "Intro"], on: tools) == ("OK", false))
+        #expect(try await callTool("bin_move", ["bin": bin, "index": 0], on: tools) == ("OK", false))
+        #expect(try await callTool("bin_item_remove", ["item": item], on: tools) == ("OK", false))
         let saved = try tools.read()
         #expect(saved.bins.map(\.name) == ["Talk"] && saved.bins.first?.items.map(\.name) == ["Intro"])
         #expect(saved.clip("C")?.clip.start == 48_000, "the insert moved C by 24000")
-        #expect(try await call("bin_remove", ["bin": "ghost"]) == ("no bin \"ghost\".", true))
-        #expect(try await call("bin_remove", ["bin": bin]) == ("OK", false))
+        #expect(try await callTool("bin_remove", ["bin": "ghost"], on: tools) == ("no bin \"ghost\".", true))
+        #expect(try await callTool("bin_remove", ["bin": bin], on: tools) == ("OK", false))
         #expect(try tools.read().bins.isEmpty)
     }
 }

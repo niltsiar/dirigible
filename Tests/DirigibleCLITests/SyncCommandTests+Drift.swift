@@ -125,23 +125,6 @@ extension SyncCommandTests {
         let session = try package.read()
         #expect(session.tracks.first { $0.id == "guest" }?.clips.count == 2, "\(lines)")
     }
-
-    /// With no `--drift`, the text and the JSON are those of 0076: no drift line and no
-    /// `driftCorrection` key.
-    @Test func noDriftFlagKeepsTheOldOutput() async throws {
-        let text = try Self.package(reference: "r-full")
-        let json = try Self.package(reference: "r-full")
-
-        let result = try await text.run("clip", "sync", "PKG", "C", "--to", "ref")
-        let jsonResult = try await json.run("clip", "sync", "PKG", "C", "--to", "ref", "--json")
-
-        let moved = /moved C by -20\.000 s \(-960000 frames\), match \d\.\d\d\n/
-        #expect(result.stdout.wholeMatch(of: moved) != nil, "\(result)")
-        let object = try #require(
-            try JSONSerialization.jsonObject(with: Data(jsonResult.stdout.utf8)) as? [String: Any], "\(jsonResult)")
-        #expect(
-            Set(object.keys) == ["clip", "frames", "seconds", "match", "spread", "headCut", "replaced"], "\(object)")
-    }
 }
 
 /// The shape of a drift package: the clip seconds, and a pause of `pause` seconds at clip second

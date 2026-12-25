@@ -19,10 +19,8 @@ struct LiveTranscriptExportTests {
         let shown = OSAllocatedUnfairLock(initialState: true)
         let (server, folder) = try liveServer(studio, sheetCause: { shown.withLock { $0 } ? .dialog : nil })
         defer { server.stop() }
-        let gate = Gate()
+        let (gate, held) = await holdWriteTurn(studio)
         defer { gate.open() }
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
         let srt = "1\n00:00:02,100 --> 00:00:02,500\nHello\n"
         let imported = await send(
             folder.socket, "transcript_import", ["package": package.path, "text": srt, "track": "t1"])

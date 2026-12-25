@@ -7,13 +7,6 @@ import Testing
 /// (decision 0020, criteria C40, C46). The tests sit in this target because the compare runs the
 /// `dirigible` binary.
 struct DragModeToolTests {
-    private func call(_ tool: String, _ arguments: [String: Any], on package: TemporaryPackage) async throws -> (
-        text: String, isError: Bool
-    ) {
-        let answers = try await mcp([toolCall(1, tool, arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
-    }
-
     @Test func theToolsMatchTheCommands() async throws {
         let rows: [(tool: String, arguments: [String: Any], command: [String])] = [
             (
@@ -36,7 +29,7 @@ struct DragModeToolTests {
         for row in rows {
             let (tool, cli) = (try DragModeCommandLineTests.package(), try DragModeCommandLineTests.package())
             let before = try tool.xml()
-            let reply = try await call(row.tool, row.arguments, on: tool)
+            let reply = try await callTool(row.tool, row.arguments, on: tool)
             let result = try await cli.run(row.command)
             #expect(reply.text == "OK" && !reply.isError && result.status == 0, "\(row.tool): \(reply) \(result)")
             #expect(try tool.xml() == cli.xml(), "\(row.tool) gives the package of its command")
@@ -47,12 +40,12 @@ struct DragModeToolTests {
     @Test func aRefusalHasTheTextOfTheCommand() async throws {
         let package = try DragModeCommandLineTests.package()
         let before = try package.xml()
-        let reply = try await call(
+        let reply = try await callTool(
             "clip_move", ["clip": "b", "track": "t1", "start": 144_001, "mode": "no-overlap"], on: package)
         #expect(reply.isError && reply.text == "clip \"b\" overlaps clip \"c\".", "\(reply)")
         #expect(try package.xml() == before)
 
-        let shuffle = try await call(
+        let shuffle = try await callTool(
             "clip_move", ["clip": "b", "track": "t1", "start": 144_000, "mode": "shuffle"], on: package)
         #expect(shuffle.isError, "shuffle is no mode of a move: \(shuffle)")
         #expect(try package.xml() == before)

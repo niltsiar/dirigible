@@ -19,8 +19,8 @@ struct FinalizeBenchmark {
         let package = try TemporaryPackage(session)
         let frames = try writeSegment(seconds: 7200, in: package.url)
 
-        let finalize = try await measure(dirigibleURL.path, ["take", "finalize", package.path])
-        let idle = try await measure(dirigibleURL.path, ["take", "finalize", package.path])
+        let finalize = try await measure(dirigibleBinary.path, ["take", "finalize", package.path])
+        let idle = try await measure(dirigibleBinary.path, ["take", "finalize", package.path])
         let control = try await measure("/bin/dd", ["if=/dev/zero", "of=/dev/null", "bs=256m", "count=1"])
 
         #expect(finalize.status == 0)
@@ -63,10 +63,6 @@ struct FinalizeBenchmark {
         try checkpoint(frames - 1)
         try writer.close()
         return frames
-    }
-
-    var dirigibleURL: URL {
-        Bundle(for: TemporaryPackage.self).bundleURL.deletingLastPathComponent().appending(path: "dirigible")
     }
 
     /// The child of `measure` gets no descriptor but standard input, output, and error. Found

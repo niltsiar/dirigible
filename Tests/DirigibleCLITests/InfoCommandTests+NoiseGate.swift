@@ -35,13 +35,7 @@ extension InfoCommandTests {
     @Test func noiseGateJSON() async throws {
         let package = try Self.gated()
 
-        let json = try await package.run("info", "PKG", "--json").stdout
-        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
-
-        for view in [json, toolResult(answer(answers, id: 1)).text] {
-            let tracks = try #require(
-                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
-                    as? [[String: Any]])
+        for (view, tracks) in try await Self.jsonViews(of: package) {
             let one = NSDictionary(dictionary: tracks[0]["noiseGate"] as? [String: Any] ?? [:])
             let two = NSDictionary(dictionary: tracks[1]["noiseGate"] as? [String: Any] ?? [:])
             #expect(one == ["threshold": -40, "range": 6] as NSDictionary, "C10: \(view)")

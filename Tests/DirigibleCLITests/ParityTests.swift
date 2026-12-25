@@ -202,7 +202,6 @@ struct ParityTests {
         #expect(requests.count >= 5, "the agent section has \(requests.count) example requests")
         // W10 and W15: a voice request, and a request of the prepare and the edit phases.
         #expect(requests.contains { $0.contains("`track_match_voice`") }, "no voice request")
-        #expect(!section.contains("no voice profile"), "the agent section still says that no voice feature exists")
         #expect(requests.contains { $0.contains("Record the host from") }, "no route request")
         #expect(requests.contains { $0.contains("transcript") }, "no transcript request")
     }

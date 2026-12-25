@@ -179,25 +179,9 @@ struct MCPImportToolTests {
         #expect(clips(package).isEmpty, "a refused import made a file")
     }
 
-    /// A cancel leaves `session.xml` as it was and no new WAV in `Clips/`, and the call gets no
-    /// answer.
-    @Test func aCancelEndsTheImport() async throws {
-        let (package, source) = try fixture()
-        let before = try package.xml()
-        let lines = try await mcpLines([
-            toolCall(2, "import", ["package": package.path, "file": source.path], token: 1), cancelLine(2),
-            modernRequest(3, "ping"),
-        ])
-        #expect(lines.contains { $0["id"] as? Int == 3 }, "the ping after the cancel has its answer: \(lines)")
-        #expect(!lines.contains { $0["id"] as? Int == 2 }, "a cancelled import has no answer: \(lines)")
-        #expect(try package.xml() == before, "a cancelled import changed session.xml")
-        #expect(clips(package).isEmpty, "a cancelled import left \(clips(package))")
-    }
-
     /// C1: the arguments are the options of the command, with `_` for `-`, and the CLI defaults.
     @Test func theArgumentsAreTheOptions() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         let schema = tools.first { $0["name"] as? String == "import" }?["inputSchema"] as? [String: Any] ?? [:]
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
         #expect(

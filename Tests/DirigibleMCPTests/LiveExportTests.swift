@@ -67,28 +67,16 @@ struct LiveExportTests {
         let (studio, server, folder) = try await open(hold)
         defer { server.stop() }
         let stdin = try StdinPipe()
-        let (socket, fd) = (folder.socket, stdin.readFD)
         stdin.put(progressCall("export", arguments, id: 7))
-        let answers = Task {
-            await onThread { () -> [String?] in
-                let input = LineInput(fd: fd)
-                var server = MCPServer(
-                    route: AgentBridge(socket: socket, timeout: waitBound, input: input).route,
-                    pollCancel: input.pollCancel)
-                var answers: [String?] = []
-                while let line = input.next() { answers.append(server.answer(line)) }
-                return answers
-            }
-        }
+        let task = answers(folder.socket, stdin)
         await until("the export does not hold") { hold.isHeld && server.connected == 1 }
-        stdin.put(
-            MCPServer.encode(["jsonrpc": "2.0", "method": "notifications/cancelled", "params": ["requestId": 7]]))
+        stdin.put(cancelLine(7))
         // The listener cancels the call task before it counts the closed connection.
         await until("the bridge did not close") { server.connected == 0 }
         hold.release()
         await until("the export did not end") { studio.exportProgress == nil }
         stdin.closeWrite()
-        let all = await answers.value
+        let all = await task.value
         // The pipe closes its read end when it goes, so it lives until the server thread ends.
         withExtendedLifetime(stdin) {}
 
@@ -296,10 +284,8 @@ extension LiveExportTests {
         let shown = OSAllocatedUnfairLock(initialState: true)
         let (server, folder) = try liveServer(studio, sheetCause: { shown.withLock { $0 } ? .dialog : nil })
         defer { server.stop() }
-        let gate = Gate()
+        let (gate, held) = await holdWriteTurn(studio)
         defer { gate.open() }
-        let held = Task { await studio.serialized { await gate.wait() } }
-        await until("the write turn is not held") { gate.waiting }
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setMarker(Marker(id: "a", name: "Intro", position: 0, kind: .chapter))
         }

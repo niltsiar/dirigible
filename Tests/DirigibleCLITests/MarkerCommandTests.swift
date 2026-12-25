@@ -81,17 +81,6 @@ struct MarkerCommandTests {
         #expect(try package.read().markers["m1"] == expected, "the image is cleared")
     }
 
-    /// C8, G8. Control: a reset of the kind to `marker` on `--id` makes the chapter a marker.
-    @Test func setURLOnAChapterKeepsTheChapterKind() async throws {
-        try package.edit { try $0.setMarker(Marker(id: "c", name: "Part", position: 960, kind: .chapter)) }
-        #expect(
-            try await package.run("marker", "set", "PKG", "--id", "c", "--url", "https://example.com")
-                == CLIResult(status: 0, stdout: "c\n", stderr: ""))
-        #expect(
-            try package.read().markers["c"]
-                == Marker(id: "c", name: "Part", position: 960, kind: .chapter, url: try WebURL("https://example.com")))
-    }
-
     /// C8, G14. A new marker needs a name and a position: exit 64, and no change.
     @Test func aNewMarkerNeedsANameAndAPosition() async throws {
         let before = try package.xml()

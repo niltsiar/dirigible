@@ -151,25 +151,11 @@ struct LevelOverTimeCommandTests {
     @Test func interruptWritesNothing() async throws {
         let package = try Self.touching()
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible(
+        let stopped = try await interruptAtHold(
             "clip", "level-over-time", package.path, "c1", "c2", environment: ["DIRIGIBLE_RIDE_HOLD": "1"],
-            output: (stdout, stderr))
-        var status: Int32 = 0
-        defer {
-            if waitpid(pid, &status, WNOHANG) == 0 {
-                kill(pid, SIGKILL)
-                waitpid(pid, &status, 0)
-            }
-        }
-        guard await untilHolds("the command holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
-        else { return }
+            folder: package.folder, name: "ride")
+        guard stopped else { return }
 
-        kill(pid, SIGINT)
-        guard await waitForExit(pid, &status, "the ride stops") else { return }
-
-        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
-        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted ride printed")
         #expect(try package.xml() == before.0, "an interrupted ride changed session.xml")
         #expect(DenoiseCommandTests.clips(package) == before.1)
     }

@@ -27,11 +27,10 @@ struct TransportCommandTests {
     }
 
     /// The studio of the package at `path`, and a server for it on a short socket path.
-    func open(_ target: String? = nil) async throws -> (Studio, AgentServer, URL) {
-        let studio = try await Studio.open(URL(filePath: target ?? path))
+    func open() async throws -> (Studio, AgentServer, URL) {
+        let studio = try await Studio.open(URL(filePath: path))
         studio.environment.playerOutput = .offline
-        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
-        let folder = try #require(mkdtemp(&template).map { URL(filePath: String(cString: $0)) })
+        let folder = try #require(shortFolder())
         let server = AgentServer(socket: folder.appending(path: "mcp.sock")) { [AgentTarget(studio: studio)] }
         server.start()
         return (studio, server, folder)

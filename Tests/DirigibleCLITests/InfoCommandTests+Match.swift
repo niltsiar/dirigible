@@ -39,13 +39,7 @@ extension InfoCommandTests {
     @Test func matchJSON() async throws {
         let package = try Self.matched()
 
-        let json = try await package.run("info", "PKG", "--json").stdout
-        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
-
-        for view in [json, toolResult(answer(answers, id: 1)).text] {
-            let tracks = try #require(
-                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
-                    as? [[String: Any]])
+        for (view, tracks) in try await Self.jsonViews(of: package) {
             let (first, second, third) = (tracks[0]["match"], tracks[1]["match"], tracks[2]["match"])
             let one = try #require(first as? [String: Any])
             let gains = try #require(one["gains"] as? [Double])

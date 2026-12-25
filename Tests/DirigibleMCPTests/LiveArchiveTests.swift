@@ -108,18 +108,12 @@ struct LiveArchiveTests {
         let studio = try await archived()
         var archivedAtCall: [Bool] = []
         let started = RecordAnswer.started(take: 1, tracks: ["t1"], seconds: 1)
-        let folder = try SocketFolder()
-        let server = AgentServer(socket: folder.socket) {
-            [
-                AgentTarget(
-                    studio: studio,
-                    record: { _, _, _ in
-                        archivedAtCall.append(studio.isArchived)
-                        return studio.isArchived ? .refused(.archived) : started
-                    })
-            ]
-        }
-        server.start()
+        let (server, folder) = try liveServer(
+            studio,
+            record: { _, _, _ in
+                archivedAtCall.append(studio.isArchived)
+                return studio.isArchived ? .refused(.archived) : started
+            })
         defer { server.stop() }
 
         let outcome = await send(folder.socket, "record", ["package": package.path, "seconds": 1, "arm": ["t1"]])

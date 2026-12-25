@@ -355,25 +355,11 @@ struct MatchVoiceCommandTests {
     @Test func interruptWritesNothing() async throws {
         let package = try Self.package()
         let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        let (stdout, stderr) = (package.folder.appending(path: "stdout"), package.folder.appending(path: "stderr"))
-        let pid = try spawnDirigible(
-            "track", "match-voice", package.path, "--reference", "R", "t1", environment: ["DIRIGIBLE_MATCH_HOLD": "1"],
-            output: (stdout, stderr))
-        var status: Int32 = 0
-        defer {
-            if waitpid(pid, &status, WNOHANG) == 0 {
-                kill(pid, SIGKILL)
-                waitpid(pid, &status, 0)
-            }
-        }
-        guard await untilHolds("the command holds", { (try? String(contentsOf: stderr, encoding: .utf8)) == "hold\n" })
-        else { return }
+        let stopped = try await interruptAtHold(
+            "track", "match-voice", package.path, "--reference", "R", "t1",
+            environment: ["DIRIGIBLE_MATCH_HOLD": "1"], folder: package.folder, name: "match")
+        guard stopped else { return }
 
-        kill(pid, SIGINT)
-        guard await waitForExit(pid, &status, "the match stops") else { return }
-
-        #expect(status >> 8 == 128 + SIGINT && status & 0x7f == 0, "wait status \(status)")
-        #expect(try String(contentsOf: stdout, encoding: .utf8) == "", "an interrupted match printed")
         #expect(try package.xml() == before.0, "an interrupted match changed session.xml")
         #expect(DenoiseCommandTests.clips(package) == before.1)
     }

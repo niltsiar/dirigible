@@ -110,9 +110,13 @@ struct LiveDenoiseTests {
         await studio.settle()
     }
 
-    /// The Cancel of the banner ends an agent render with no clip changed and no new WAV, and the
-    /// agent gets the text of the user cancel.
-    @Test func cancelChangesNoClip() async throws {
+    /// The Cancel of the banner and a take start in another studio end an agent render with no
+    /// clip changed and no new WAV, and the agent gets the text of its cause.
+    @Test(arguments: [
+        (ExportStop.user, "The user cancelled the noise reduction in Dirigible. No clip changed."),
+        (.take, "A take started in Dirigible, so the noise reduction stopped. No clip changed."),
+    ])
+    func aStopEndsTheRender(stop: ExportStop, text: String) async throws {
         let hold = ChunkHold(at: 2)
         defer { hold.release() }
         let studio = try await package.open()
@@ -123,34 +127,10 @@ struct LiveDenoiseTests {
         let call = Task { await send(socket, "clip_denoise", arguments) }
         await until("the render does not hold") { hold.isHeld }
 
-        studio.cancelImport()
+        if stop == .user { studio.cancelImport() } else { studio.endImport(.take) }
         hold.release()
         let outcome = await call.value
 
-        let text = "The user cancelled the noise reduction in Dirigible. No clip changed."
-        #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
-        #expect(studio.session.clip("n1")?.clip.file == "nv" && !studio.canUndo)
-        #expect(try names() == ["nv.wav"], "a cancelled render left a file")
-        await studio.settle()
-    }
-
-    /// A take start in another studio ends the render with the take text.
-    @Test func takeStartStopsTheRender() async throws {
-        let hold = ChunkHold(at: 2)
-        defer { hold.release() }
-        let studio = try await package.open()
-        studio.environment.importStep = { hold.step() }
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-        let (socket, arguments) = (folder.socket, arguments)
-        let call = Task { await send(socket, "clip_denoise", arguments) }
-        await until("the render does not hold") { hold.isHeld }
-
-        studio.endImport(.take)
-        hold.release()
-        let outcome = await call.value
-
-        let text = "A take started in Dirigible, so the noise reduction stopped. No clip changed."
         #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
         #expect(studio.session.clip("n1")?.clip.file == "nv" && !studio.canUndo)
         #expect(try names() == ["nv.wav"], "a stopped render left a file")

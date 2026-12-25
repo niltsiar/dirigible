@@ -15,30 +15,27 @@ struct MCPPresetToolTests {
         package = try TemporaryPackage(session)
     }
 
-    private func call(_ tool: String, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp([toolCall(1, tool, ["package": package.path].merging(arguments) { $1 })])
-        return toolResult(answer(answers, id: 1))
-    }
-
     @Test func theToolsSetChangeRenameAndRemoveAPreset() async throws {
-        let add = try await call(
+        let add = try await callTool(
             "preset_set",
-            ["name": "Show", "format": "mp3", "bitrate": 96, "mono": true, "rate": 44_100, "loudness": "podcast"])
+            ["name": "Show", "format": "mp3", "bitrate": 96, "mono": true, "rate": 44_100, "loudness": "podcast"],
+            on: package)
         #expect(add == ("OK", false), "\(add)")
         let options = try PresetOptions(format: .mp3(.k96), layout: .mono, rate: .hz44100, loudness: .podcast)
         #expect(try package.read().exportPresets == [ExportPreset(name: try PresetName("Show"), options: options)])
 
-        let info = try await call("session_info", [:])
+        let info = try await callTool("session_info", [:], on: package)
         let key =
             #""exportPresets":[{"bitRate":96,"channels":"mono","format":"mp3","loudness":"podcast","name":"Show","rate":"44100"}]"#
         #expect(info.text.contains(key), "\(info.text)")
 
-        let rename = try await call("preset_set", ["name": "Intro", "format": "flac", "bits": 16, "rename": "Show"])
+        let rename = try await callTool(
+            "preset_set", ["name": "Intro", "format": "flac", "bits": 16, "rename": "Show"], on: package)
         #expect(rename == ("OK", false), "\(rename)")
         let renamed = try package.read().exportPresets
         #expect(renamed.map(\.name.text) == ["Intro"] && renamed.first?.options.format == .flac(.bits16))
 
-        #expect(try await call("preset_remove", ["name": "Intro"]) == ("OK", false))
+        #expect(try await callTool("preset_remove", ["name": "Intro"], on: package) == ("OK", false))
         #expect(try package.read().exportPresets.isEmpty)
     }
 
@@ -64,15 +61,15 @@ struct MCPPresetToolTests {
     func eachRefusalHasItsText(arguments: [String: any Sendable], message: String) async throws {
         let before = try package.xml()
 
-        let result = try await call("preset_set", arguments)
+        let result = try await callTool("preset_set", arguments, on: package)
 
         #expect(result == (message, true), "\(result)")
         #expect(try package.xml() == before)
     }
 
     @Test func anUnknownPresetIsRefused() async throws {
-        let remove = try await call("preset_remove", ["name": "ghost"])
-        let rename = try await call("preset_set", ["name": "New", "format": "wav", "rename": "ghost"])
+        let remove = try await callTool("preset_remove", ["name": "ghost"], on: package)
+        let rename = try await callTool("preset_set", ["name": "New", "format": "wav", "rename": "ghost"], on: package)
 
         #expect(remove == ("no preset \"ghost\".", true) && rename == ("no preset \"ghost\".", true))
     }
@@ -87,7 +84,8 @@ struct MCPPresetToolTests {
         try text.replacing(#"name="mine""#, with: #"name="master""#).write(
             to: package.sessionXML, atomically: true, encoding: .utf8)
 
-        let result = try await call("preset_set", ["name": "master", "format": "mp3", "bitrate": 96])
+        let result = try await callTool(
+            "preset_set", ["name": "master", "format": "mp3", "bitrate": 96], on: package)
 
         #expect(result == ("OK", false), "\(result)")
         #expect(try package.read().exportPresets.first?.options.format == .mp3(.k96))

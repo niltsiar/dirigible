@@ -39,13 +39,7 @@ extension InfoCommandTests {
     @Test func eqJSON() async throws {
         let package = try Self.equalized()
 
-        let json = try await package.run("info", "PKG", "--json").stdout
-        let answers = try await mcp([toolCall(1, "session_info", ["package": package.path])])
-
-        for view in [json, toolResult(answer(answers, id: 1)).text] {
-            let tracks = try #require(
-                (try JSONSerialization.jsonObject(with: Data(view.utf8)) as? [String: Any])?["tracks"]
-                    as? [[String: Any]])
+        for (view, tracks) in try await Self.jsonViews(of: package) {
             let one = try #require(tracks[0]["eq"] as? [String: Any], "\(view)")
             let two = try #require(tracks[1]["eq"] as? [String: Any], "\(view)")
             func band(_ eq: [String: Any], _ key: String) -> NSDictionary {

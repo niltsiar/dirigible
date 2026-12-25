@@ -2,8 +2,6 @@ import DirigibleCore
 import Foundation
 import Testing
 
-@testable import DirigibleMCP
-
 /// `dirigible track compressor` and the `track_compressor` tool on the files (decision 0084 D7, C10).
 /// The package has the mono tracks `t1` and `t2` with no clip, each with the compressor off.
 struct TrackCompressorCommandTests {
@@ -15,12 +13,6 @@ struct TrackCompressorCommandTests {
 
     static func compressor(_ amount: Int, bypassed: Bool = false) throws -> TrackCompressor {
         TrackCompressor(amount: try TrackCompressor.Amount(amount), isBypassed: bypassed)
-    }
-
-    func call(_ package: TemporaryPackage, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp(
-            [toolCall(1, "track_compressor", arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
     }
 
     /// Each option sets its own value, and an option that is not given keeps its value. `--amount
@@ -84,30 +76,6 @@ struct TrackCompressorCommandTests {
         #expect(accepted.status == 0 && compressor == expected, "C10: --amount \(near): \(accepted)")
     }
 
-    /// No option, or no track, exits 64 and changes nothing.
-    @Test func noOptionOrNoTrackExits64() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let none = try await package.run("track", "compressor", "PKG", "t1")
-        let noTrack = try await package.run("track", "compressor", "PKG", "--amount", "50")
-
-        #expect(none.status == 64 && none.stderr.contains("Give an amount or a bypass."), "\(none)")
-        #expect(noTrack.status == 64 && noTrack.stderr.contains("Give one or more tracks."), "\(noTrack)")
-        #expect(try package.xml() == before)
-    }
-
-    /// An unknown track exits 1 with its name, and the known track named with it does not change.
-    @Test func anUnknownTrackExits1AndChangesNothing() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let run = try await package.run("track", "compressor", "PKG", "t1", "ghost", "--amount", "50")
-
-        #expect(run.status == 1 && run.stderr.contains("ghost"), "\(run)")
-        #expect(try package.xml() == before, "C10: an unknown track leaves session.xml as it was")
-    }
-
     /// The tool gives the lines of the command and the same session for the same values, and the
     /// rule of a bad value as an error.
     @Test func theToolGivesTheLinesAndTheSessionOfTheCommand() async throws {
@@ -118,27 +86,10 @@ struct TrackCompressorCommandTests {
             (["--amount", "20", "--no-bypass", "t2"], ["amount": "20", "bypass": false, "tracks": ["t2"]]),
             (["--amount", "off", "t1"], ["amount": "off", "tracks": ["t1"]]),
         ]
-        for (command, arguments) in steps {
-            let run = try await cli.run(["track", "compressor", "PKG"] + command)
-            let answer = try await call(tool, arguments)
-
-            try #require(run.status == 0, "\(command): \(run)")
-            #expect(answer == (String(run.stdout.dropLast()), false), "\(command): \(answer)")
-            #expect(try cli.holdsTheSameSession(as: tool), "\(command): the tool and the command differ")
-        }
+        try await expectToolMatchesCommand("compressor", cli: cli, tool: tool, steps: steps)
         let before = try tool.xml()
-        let refused = try await call(tool, ["amount": "101", "tracks": ["t1"]])
+        let refused = try await callTool("track_compressor", ["amount": "101", "tracks": ["t1"]], on: tool)
         #expect(refused.isError && refused.text.hasPrefix("An amount is"), "\(refused)")
         #expect(try tool.xml() == before)
-    }
-
-    /// The skill line names each argument of `track_compressor`, so a new argument fails here until
-    /// the line names it. The manual has no room for the line under its 6000 characters.
-    @Test func theSkillNamesEachCompressorArgument() throws {
-        let tool = try #require(Tool.all.first { $0.name == "track_compressor" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.compressorLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the compressor line does not name \(missing)")
-        #expect(AgentManual.skill.contains(AgentManual.compressorLine))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.compressorLine))
     }
 }

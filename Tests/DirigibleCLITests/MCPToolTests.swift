@@ -382,8 +382,7 @@ struct MCPToolTests {
     /// C17: the read tools say that they change nothing; record gives its three hints; an edit
     /// tool has no annotations (the control).
     @Test func annotations() async throws {
-        let answers = try await mcp([modernRequest(1, "tools/list")])
-        let tools = result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []
+        let tools = try await listedTools()
         func annotations(_ name: String) -> [String: Bool]? {
             tools.first { $0["name"] as? String == name }?["annotations"] as? [String: Bool]
         }

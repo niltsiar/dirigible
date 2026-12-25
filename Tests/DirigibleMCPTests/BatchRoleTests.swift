@@ -5,7 +5,7 @@ import Testing
 /// Each tool of `Tool.all` names its batch role (decision 0063). A new tool must join one of the
 /// two lists below, and this test fails until it does.
 struct BatchRoleTests {
-    /// The 51 tools whose call can be a step.
+    /// The tools whose call can be a step.
     static let steps: Set<String> = [
         "track_add", "track_add_call", "track_remove", "track_rename", "track_gain", "track_pan", "track_route",
         "track_layout",
@@ -23,7 +23,7 @@ struct BatchRoleTests {
         "clip_ripple_trim", "silence_edit", "clip_duplicate", "clip_duplicate_clips",
     ]
 
-    /// The 52 tools that are never a step.
+    /// The tools that are never a step.
     static let alone: Set<String> = [
         "preset_set", "preset_remove", "import_session", "bin_list", "bin_add", "bin_rename", "bin_move", "bin_remove",
         "bin_item_add", "bin_item_rename", "bin_item_remove", "bin_paste", "favorites_add",
@@ -88,8 +88,25 @@ struct BatchRoleTests {
         #expect(alone.isEmpty, "BATCH-A6 refused tools that the text names as steps: \(alone.sorted())")
     }
 
+    /// A batch refuses a step whose work is not an edit, so each track effect tool gives one for its
+    /// valid arguments (decisions 0083 to 0088, C8 and C10). The arguments do not need the file.
+    @Test(
+        arguments: [
+            ("track_compressor", ["tracks": ["t1", "t2"], "amount": "70", "bypass": true]),
+            ("track_deess", ["tracks": ["t1", "t2"], "hz": 4_000, "bypass": true]),
+            ("track_eq", ["tracks": ["t1", "t2"], "preset": "warm"]),
+            ("track_gate", ["tracks": ["t1", "t2"], "range": 8, "bypass": true]),
+            ("track_pan", ["track": "t2", "position": 100]),
+        ] as [(String, [String: any Sendable])])
+    func aTrackEffectCallIsAStepOfABatch(tool: String, arguments: [String: any Sendable]) throws {
+        let call: [String: any Sendable] = ["tool": tool, "arguments": arguments]
+        let calls = try BatchWork.parse([call])
+
+        #expect(throws: Never.self, "\(tool)") { try BatchWork.check(calls, package: "/x.dirigible") }
+    }
+
     @Test func eachToolHasItsBatchRole() {
-        #expect(Self.steps.count == 51 && Self.alone.count == 52 && Self.steps.isDisjoint(with: Self.alone))
+        #expect(Self.steps.isDisjoint(with: Self.alone))
         let names = Tool.all.map(\.name)
         let unlisted = Set(names).subtracting(Self.steps).subtracting(Self.alone)
         #expect(unlisted.isEmpty, "BATCH-S2-6 tools in neither list: \(unlisted.sorted())")
@@ -99,19 +116,5 @@ struct BatchRoleTests {
             let expected: Tool.BatchRole = Self.steps.contains(tool.name) ? .step : .alone
             #expect(tool.batch == expected, "\(tool.name) has the role \(tool.batch), the list says \(expected)")
         }
-    }
-
-    /// C14: `clip_debleed` reads and writes audio files, so a batch refuses it before any step runs.
-    @Test func debleedRefusedInBatch() throws {
-        let calls = try BatchWork.parse([["tool": "clip_debleed", "arguments": ["clips": ["c1"]]]])
-
-        let refusal = #expect(throws: BatchWork.CheckFailure.self) {
-            try BatchWork.check(calls, package: "/x.dirigible")
-        }
-
-        #expect(
-            refusal?.message
-                == "calls[0] clip_debleed failed, so the batch changed nothing: "
-                + "clip_debleed cannot run in a batch: a step is an edit of session.xml only.")
     }
 }

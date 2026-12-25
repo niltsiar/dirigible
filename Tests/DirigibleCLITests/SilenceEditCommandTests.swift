@@ -9,19 +9,7 @@ import Testing
 struct SilenceEditCommandTests {
     let package: TemporaryPackage
 
-    static func session() throws -> Session {
-        var session = Session(sampleRate: 48_000)
-        for (track, file) in [("host", "h"), ("guest", "g")] {
-            try session.addTrack(TrackID(track), name: track, layout: .mono)
-            try session.addFile(AudioFile(id: FileID(file), path: "\(file).wav", layout: .mono, length: 480_000))
-            try session.place(
-                Clip(id: ClipID(file.uppercased()), file: FileID(file), start: 0, offset: 0, length: 480_000),
-                on: TrackID(track))
-        }
-        return session
-    }
-
-    init() throws { package = try TemporaryPackage(Self.session()) }
+    init() throws { package = try TemporaryPackage(TranscriptCommandTests.session(length: 480_000)) }
 
     static let shortenA = ["--from", "96000", "--to", "240000", "--action", "shorten"]
     static let markB = ["--from", "264000", "--to", "312000", "--action", "mark"]
@@ -60,7 +48,7 @@ struct SilenceEditCommandTests {
             result.stdout
                 == "shorten\t96000\t240000\t108000\t228000\nskipped\t400000\t424000\tshorten\nremoved 120000 frames\n")
         #expect(try ranges("host") == [0..<108_000, 108_000..<360_000])
-        let fresh = try TemporaryPackage(Self.session())
+        let fresh = try TemporaryPackage(TranscriptCommandTests.session(length: 480_000))
         let loose = try await fresh.run(["silence-edit", "PKG", "--keep", "23999"] + Self.keepSized)
         #expect(loose.stdout == "shorten\t400000\t424000\t411999\t412000\nremoved 1 frames\n", "\(loose)")
     }
@@ -161,7 +149,7 @@ struct SilenceEditCommandTests {
     /// C26. The tool on files prints the text of the command, the skipped line too, and edits the
     /// package as the command does. The marker ID is new in each run, so the test masks it.
     @Test func theToolOnFilesGivesTheTextOfTheCommand() async throws {
-        let other = try TemporaryPackage(Self.session())
+        let other = try TemporaryPackage(TranscriptCommandTests.session(length: 480_000))
         let cli = try await package.run(["silence-edit", "PKG"] + Self.shortenA + Self.markB + Self.keepSized)
         let answers = try await mcp([
             toolCall(

@@ -14,14 +14,12 @@ struct ReadWorkTests {
         "file tone \"tone.wav\" is missing; its clips would read as silence, so the read gives no silence or "
         + "pause. Restore the file, or read a range or tracks without it."
 
-    static func silences(
-        from: Int = 0, to: Int? = nil, tracks: [String] = [], threshold: Double? = nil, minLength: Int? = nil
-    ) throws -> ReadWork {
-        try ReadWork.silences(from: from, to: to, tracks: tracks, threshold: threshold, minLength: minLength).get()
+    static func silences(from: Int = 0, to: Int? = nil, tracks: [String] = []) throws -> ReadWork {
+        try ReadWork.silences(from: from, to: to, tracks: tracks, threshold: nil, minLength: nil).get()
     }
 
-    static func pause(at: Int, window: Int? = nil, threshold: Double? = nil, minLength: Int? = nil) throws -> ReadWork {
-        try ReadWork.nearestPause(at: at, window: window, tracks: [], threshold: threshold, minLength: minLength).get()
+    static func pause(at: Int) throws -> ReadWork {
+        try ReadWork.nearestPause(at: at, window: nil, tracks: [], threshold: nil, minLength: nil).get()
     }
 
     static func meter(from: Int = 0, to: Int? = nil, step: Int? = nil) throws -> ReadWork {

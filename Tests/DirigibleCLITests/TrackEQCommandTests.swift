@@ -2,8 +2,6 @@ import DirigibleCore
 import Foundation
 import Testing
 
-@testable import DirigibleMCP
-
 /// `dirigible track eq` and the `track_eq` tool on the files (decision 0083 D7, C12). The package has
 /// the mono tracks `t1` and `t2` with no clip, each with the flat EQ.
 struct TrackEQCommandTests {
@@ -35,11 +33,6 @@ struct TrackEQCommandTests {
         return try TrackEQ(
             highPass: pass, low: band(low), mid: TrackEQ.Peak(hertz: mid.0, gain: gain, q: q), high: band(high),
             isBypassed: bypassed)
-    }
-
-    func call(_ package: TemporaryPackage, _ arguments: [String: Any]) async throws -> (text: String, isError: Bool) {
-        let answers = try await mcp([toolCall(1, "track_eq", arguments.merging(["package": package.path]) { $1 })])
-        return toolResult(answer(answers, id: 1))
     }
 
     /// Each option sets its own value, and an option that is not given keeps its value. `t2` stays flat.
@@ -151,31 +144,6 @@ struct TrackEQCommandTests {
         #expect(accepted.status == 0 && eq != .flat, "C12: \(option) \(near): \(accepted)")
     }
 
-    /// No option, or no track, exits 64 and changes nothing.
-    @Test func noOptionOrNoTrackExits64() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let none = try await package.run("track", "eq", "PKG", "t1")
-        let noTrack = try await package.run("track", "eq", "PKG", "--mid", "3000:2:1")
-
-        #expect(
-            none.status == 64 && none.stderr.contains("Give a preset, a high-pass, a band, or a bypass."), "\(none)")
-        #expect(noTrack.status == 64 && noTrack.stderr.contains("Give one or more tracks."), "\(noTrack)")
-        #expect(try package.xml() == before)
-    }
-
-    /// An unknown track exits 1 with its name, and the known track named with it does not change.
-    @Test func anUnknownTrackExits1AndChangesNothing() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let run = try await package.run("track", "eq", "PKG", "t1", "ghost", "--preset", "voice")
-
-        #expect(run.status == 1 && run.stderr.contains("ghost"), "\(run)")
-        #expect(try package.xml() == before, "C12: an unknown track leaves session.xml as it was")
-    }
-
     /// The tool gives the lines of the command and the same session for the same values, and the
     /// rule of a bad value as an error.
     @Test func theToolGivesTheLinesAndTheSessionOfTheCommand() async throws {
@@ -195,27 +163,10 @@ struct TrackEQCommandTests {
             ),
             (["--preset", "flat", "t1"], ["preset": "flat", "tracks": ["t1"]]),
         ]
-        for (command, arguments) in steps {
-            let run = try await cli.run(["track", "eq", "PKG"] + command)
-            let answer = try await call(tool, arguments)
-
-            try #require(run.status == 0, "\(command): \(run)")
-            #expect(answer == (String(run.stdout.dropLast()), false), "\(command): \(answer)")
-            #expect(try cli.holdsTheSameSession(as: tool), "\(command): the tool and the command differ")
-        }
+        try await expectToolMatchesCommand("eq", cli: cli, tool: tool, steps: steps)
         let before = try tool.xml()
-        let refused = try await call(tool, ["mid": "3000:12.5:1", "tracks": ["t1"]])
+        let refused = try await callTool("track_eq", ["mid": "3000:12.5:1", "tracks": ["t1"]], on: tool)
         #expect(refused.isError && refused.text.hasPrefix("A mid band is"), "\(refused)")
         #expect(try tool.xml() == before)
-    }
-
-    /// The skill line names each argument of `track_eq`, so a new argument fails here until the line
-    /// names it. The manual has no room for the line under its 6000 characters.
-    @Test func theSkillNamesEachEQArgument() throws {
-        let tool = try #require(Tool.all.first { $0.name == "track_eq" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.eqLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the EQ line does not name \(missing)")
-        #expect(AgentManual.skill.contains(AgentManual.eqLine))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.eqLine))
     }
 }

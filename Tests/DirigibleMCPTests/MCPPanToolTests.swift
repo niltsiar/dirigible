@@ -6,7 +6,7 @@ import Testing
 @testable import DirigibleMCP
 
 /// `track_pan` on a package that the app has open (decision 0085 D8, C8): a call is one undo step of
-/// the window, a bad value changes nothing, and the call is a step of `batch`. Fixture:
+/// the window, and a bad value changes nothing. Fixture:
 /// `LivePackage` (`t1`, `t2`, each at the center).
 @MainActor
 struct MCPPanToolTests {
@@ -34,34 +34,5 @@ struct MCPPanToolTests {
         #expect(studio.sessionRevision == revision + 1, "C8: one call is one edit, and the refusal makes none")
         try studio.undo()
         #expect(studio.session == before, "C8: one undo gives back the center")
-    }
-
-    /// A batch of `track_pan` and `track_gain` is one edit, and one undo gives back both.
-    @Test func aPanCallIsAStepOfABatch() async throws {
-        let package = try LivePackage()
-        let studio = try await package.open()
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-        let (before, revision) = (studio.session, studio.sessionRevision)
-
-        let outcome = await send(
-            folder.socket, "batch",
-            [
-                "package": package.path,
-                "calls": [
-                    LiveBatchTests.call("track_pan", ["track": "t2", "position": 100]),
-                    LiveBatchTests.call("track_gain", ["track": "t1", "db": -3]),
-                ],
-            ])
-
-        guard case .reply(.result(_, false)) = outcome else {
-            Issue.record("C8: the batch was refused: \(outcome)")
-            return
-        }
-        #expect(studio.session.track("t2")?.pan.position == 100, "C8: the pan step")
-        #expect(studio.session.track("t1")?.gain == Gain(dB: -3), "the gain step runs after the pan step")
-        #expect(studio.sessionRevision == revision + 1, "C8: the batch is one edit")
-        try studio.undo()
-        #expect(studio.session == before, "C8: one undo gives back the pan and the gain")
     }
 }

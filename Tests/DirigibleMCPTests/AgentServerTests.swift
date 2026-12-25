@@ -162,14 +162,8 @@ struct AgentServerTests {
     /// SIGPIPE. The test opens the listener alone, so no SIGPIPE guard of `start()` hides it.
     @Test func peerClosedBeforeAcceptGetsNoSignal() async throws {
         let folder = try SocketFolder()
-        var listener: AgentListener?
-        if case .listening(let opened) = AgentListener.open(
-            socket: folder.socket, handle: { _, _ in .notOpen }, counted: { _ in })
-        {
-            listener = opened
-        }
-        try #require(listener != nil)
-        defer { listener?.stop() }
+        let listener = try openListener(folder.socket) { _, _ in .notOpen }
+        defer { listener.stop() }
 
         // Many short connections: the listener accepts most of them after their close.
         let socket = folder.socket
@@ -196,14 +190,8 @@ struct AgentServerTests {
     @Test func largeReplyArrivesWhole() async throws {
         let folder = try SocketFolder()
         let text = String(repeating: "0123456789", count: 10_000)
-        var listener: AgentListener?
-        if case .listening(let opened) = AgentListener.open(
-            socket: folder.socket, handle: { _, _ in .result(text: text, isError: false) }, counted: { _ in })
-        {
-            listener = opened
-        }
-        try #require(listener != nil)
-        defer { listener?.stop() }
+        let listener = try openListener(folder.socket) { _, _ in .result(text: text, isError: false) }
+        defer { listener.stop() }
 
         #expect(
             await probe(folder.socket) == .reply(.result(text: text, isError: false)), "C5: the large reply is lost")
@@ -214,19 +202,13 @@ struct AgentServerTests {
     @Test func stopDuringAStalledWriteReturnsAtOnce() async throws {
         let folder = try SocketFolder()
         let text = String(repeating: "0123456789", count: 100_000)
-        var listener: AgentListener?
-        if case .listening(let opened) = AgentListener.open(
-            socket: folder.socket, handle: { _, _ in .result(text: text, isError: false) }, counted: { _ in })
-        {
-            listener = opened
-        }
-        try #require(listener != nil)
+        let listener = try openListener(folder.socket) { _, _ in .result(text: text, isError: false) }
         let client = try #require(Client(folder.socket))
         client.send(#"{"tool":"session_info","arguments":{"package":"/tmp/none.dirigible"}}"#)
         await until("the reply write did not start") { client.hasData }
 
         let start = ContinuousClock.now
-        listener?.stop()
+        listener.stop()
         let waited = ContinuousClock.now - start
         // The close lets the write fail now, so the shared queue is free for the next test.
         client.close()
@@ -238,15 +220,10 @@ struct AgentServerTests {
     @Test func stopAnswersTheRunningCall() async throws {
         let folder = try SocketFolder()
         let gate = Gate()
-        var listener: AgentListener?
-        let handle: AgentListener.Handle = { _, _ in
+        var listener: AgentListener? = try openListener(folder.socket) { _, _ in
             await gate.wait()
             return .notOpen
         }
-        if case .listening(let opened) = AgentListener.open(socket: folder.socket, handle: handle, counted: { _ in }) {
-            listener = opened
-        }
-        try #require(listener != nil)
         let reply = Task { await send(folder.socket, "session_info", ["package": "/tmp/none.dirigible"]) }
         await until("the call did not start") { gate.waiting }
         listener?.stop()
@@ -266,8 +243,7 @@ struct AgentServerTests {
         let folder = try SocketFolder()
         let gate = Gate()
         let cancelled = OSAllocatedUnfairLock(initialState: false)
-        var listener: AgentListener?
-        let handle: AgentListener.Handle = { _, _ in
+        let listener = try openListener(folder.socket) { _, _ in
             await withTaskCancellationHandler {
                 await gate.wait()
             } onCancel: {
@@ -276,19 +252,15 @@ struct AgentServerTests {
             }
             return .notOpen
         }
-        if case .listening(let opened) = AgentListener.open(socket: folder.socket, handle: handle, counted: { _ in }) {
-            listener = opened
-        }
-        try #require(listener != nil)
         let client = try #require(Client(folder.socket))
         client.send(#"{"tool":"session_info","arguments":{"package":"/tmp/none.dirigible"}}"#)
         await until("the call did not start") { gate.waiting }
 
-        if stop { listener?.stop() } else { client.close() }
+        if stop { listener.stop() } else { client.close() }
 
         await until("the call is not cancelled") { cancelled.withLock { $0 } }
         gate.open()
-        listener?.stop()
+        listener.stop()
     }
 
     /// Code gate 2: the late reply of a call whose connection closed never answers a call of the
@@ -297,18 +269,12 @@ struct AgentServerTests {
         let folder = try SocketFolder()
         let gate = Gate()
         let open = OSAllocatedUnfairLock(initialState: 0)
-        var listener: AgentListener?
-        let handle: AgentListener.Handle = { call, _ in
+        let counted: @Sendable (Int) -> Void = { count in open.withLock { $0 = count } }
+        let listener = try openListener(folder.socket, counted: counted) { call, _ in
             guard call.path == "/tmp/first.dirigible" else { return .result(text: "second", isError: false) }
             await gate.wait()
             return .result(text: "late", isError: false)
         }
-        if case .listening(let opened) = AgentListener.open(
-            socket: folder.socket, handle: handle, counted: { count in open.withLock { $0 = count } })
-        {
-            listener = opened
-        }
-        try #require(listener != nil)
         let first = try #require(Client(folder.socket))
         first.send(#"{"tool":"session_info","arguments":{"package":"/tmp/first.dirigible"}}"#)
         await until("the first call did not start") { gate.waiting }
@@ -324,22 +290,17 @@ struct AgentServerTests {
         let reply = await second.readLine()
         #expect(reply.map { $0.contains("second") } == true, "\(reply ?? "no reply")")
         #expect(!second.hasData, "a second reply came")
-        listener?.stop()
+        listener.stop()
     }
 
     /// Code gate 2: a client that sends its line and half-closes still gets its reply.
     @Test func halfCloseGetsTheReply() async throws {
         let folder = try SocketFolder()
         let gate = Gate()
-        var listener: AgentListener?
-        let handle: AgentListener.Handle = { _, _ in
+        let listener = try openListener(folder.socket) { _, _ in
             await gate.wait()
             return .notOpen
         }
-        if case .listening(let opened) = AgentListener.open(socket: folder.socket, handle: handle, counted: { _ in }) {
-            listener = opened
-        }
-        try #require(listener != nil)
         let client = try #require(Client(folder.socket))
         client.send(#"{"tool":"session_info","arguments":{"package":"/tmp/none.dirigible"}}"#)
         await until("the call did not start") { gate.waiting }
@@ -351,7 +312,7 @@ struct AgentServerTests {
 
         let reply = await client.readLine()
         #expect(reply.map { $0.contains("notOpen") } == true, "\(reply ?? "no reply")")
-        listener?.stop()
+        listener.stop()
     }
 
     /// C16: a bridge that closes before its reply does not stop the server: the next connection

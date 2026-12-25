@@ -183,9 +183,9 @@ struct FuzzRun: Sendable {
         }
     }
 
-    /// Runs `cases` with at most `width` in flight, each child with `Slots.waitsLast`, and gives
-    /// the problems.
-    func run(_ cases: [FuzzCase], width: Int = 32) async -> [String] {
+    /// Runs `cases` with at most 32 in flight, each child with `Slots.waitsLast`, and gives the
+    /// problems.
+    func run(_ cases: [FuzzCase]) async -> [String] {
         var problems: [String] = []
         await Slots.$waitsLast.withValue(true) {
             await withTaskGroup(of: [String].self) { group in
@@ -196,7 +196,7 @@ struct FuzzRun: Sendable {
                     next += 1
                     group.addTask { await execute(fuzzCase, index: index) }
                 }
-                for _ in 0..<width { add() }
+                for _ in 0..<32 { add() }
                 for await found in group {
                     problems += found
                     add()

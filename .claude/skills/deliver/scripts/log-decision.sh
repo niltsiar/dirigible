@@ -225,17 +225,29 @@ if [[ "$(lower "$2 $3")" =~ $claim ]]; then
 fi
 
 # A decision, why, or result with the word killed or caught (not after `not`) claims a kill: no control log
-# (a path with controls/, absolute or from the run folder) that its evidence names ends in WRONG FAILURE.
+# (a path with controls/, absolute, from the run folder, or from the repo root, or a bare name after one) that its
+# evidence names ends in WRONG FAILURE. A glob counts the logs that it matches, and a range (`controls/m1.log to
+# m5.log`, `controls/m1..m5`) each log of its folder. The name of a folder alone counts none.
 text="$(lower "$2 $3 $5")"
 if [[ "$(sed -E 's/not (killed|caught)//g' <<<"$text")" =~ (^|[^a-z])(killed|caught)([^a-z]|$) ]]; then
-    while IFS= read -r control; do
-        control="${control%.}"
-        control="${control%%:*}"
-        [[ "$control" == /* ]] || control="${file%/*}/$control"
-        [[ "$control" == */controls/* && -f "$control" ]] || continue
-        [[ "$(sed -n '/^# result: /h; ${ x; p; }' "$control")" == '# result: WRONG FAILURE' ]] || continue
-        echo "the row calls a mutant killed or caught, and $control ends in WRONG FAILURE: run that mutant again with --expect set to the error text that the product guard printed, and name the new log" >&2
-        exit 2
+    run_dir="$(cd "${file%/*}" && pwd)" folder=""
+    while IFS= read -r word; do
+        word="${word%.}"
+        word="${word%%:*}"
+        case "$word" in
+            /*controls/*) ;;
+            .scratchpads/*controls/*) word="${run_dir%/.scratchpads/*}/$word" ;;
+            *controls/*) word="$run_dir/$word" ;;
+            */* | '') continue ;;
+            *) [[ -n "$folder" ]] || continue; word="$folder/$word" ;;
+        esac
+        folder="${word%/*}"
+        case "${word##*/}" in to | *..*) word="$folder/*.log" ;; esac
+        while IFS= read -r control; do
+            [[ -f "$control" && "$(sed -n '/^# result: /h; ${ x; p; }' "$control")" == '# result: WRONG FAILURE' ]] || continue
+            echo "the row calls a mutant killed or caught, and $control ends in WRONG FAILURE: run that mutant again with --expect set to the error text that the product guard printed. After the rerun, name only the new log in the evidence, and the old one in the why. A range counts each log of its folder: name each log instead" >&2
+            exit 2
+        done < <(compgen -G "$word")
     done < <(tr ',;() \t' '\n' <<<"$4")
 fi
 

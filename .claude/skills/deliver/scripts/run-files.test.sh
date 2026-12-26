@@ -352,6 +352,24 @@ again='run that mutant again with --expect'
 refused 'a caught mutant with a wrong failure' "$again" 7 'mutation pass: 2 of 2 caught' why 'logs/pass.log, controls/m1b.log; controls/m1.log.' done
 refused 'a killed mutant in the result' "$again" 7 'mutation pass' why "($run/controls/m1.log:3)" 'killed: m1'
 refused 'a wrong failure of another run' "$again" 7 'mutation pass' 'm4 is killed' "$tmp/other-run/controls/m4.log" done
+# A range counts each log of its folder, also one between the two ends, and a glob each log that it matches. A bare
+# name after a control log, and a path from the repo root, count too.
+mkdir -p "$run/controls/r" "$run/controls/ok" "$tmp/.scratchpads/runs/x/controls"
+for n in 1 2 3; do printf '# result: killed\n' | tee "$run/controls/r/m$n.log" > "$run/controls/ok/m$n.log"; done
+printf '# result: WRONG FAILURE\n' | tee "$run/controls/r/m2.log" > "$tmp/.scratchpads/runs/x/controls/m5.log"
+refused 'a wrong failure inside a range' 'name each log' 7 'mutation pass: 3 of 3 caught' why 'controls/r/m1.log to controls/r/m3.log' done
+refused 'a wrong failure inside a short range' 'name each log' 7 'mutation pass: 3 of 3 caught' why 'controls/r/m1 to m3' done
+refused 'a wrong failure under a glob' 'name each log' 7 'mutation pass: 3 of 3 caught' why 'controls/r/m*.log' done
+refused 'a wrong failure inside a dotted range' 'name each log' 7 'mutation pass: 3 of 3 caught' why 'controls/r/m1..m3' done
+refused 'a wrong failure by its bare name' "$again" 7 'mutation pass: 2 of 2 caught' why 'controls/r/m1.log, m2.log' done
+appended 'a glob of killed mutants beside a wrong failure' 7 'mutation pass: 1 of 1 caught' why 'controls/r/m3*.log' done
+appended 'a range of killed mutants' 7 'mutation pass: 3 of 3 caught' why 'controls/ok/m1.log to controls/ok/m3.log' done
+rooted="$tmp/.scratchpads/runs/y"
+mkdir -p "$rooted"
+head -1 "$run/decisions.tsv" > "$rooted/decisions.tsv"
+out="$("$log" "$rooted" 7 'mutation pass: m5 killed' why .scratchpads/runs/x/controls/m5.log done 2>&1)" &&
+  { echo "FAIL: a wrong failure by its path from the repo root: appended"; failures=$((failures + 1)); }
+[[ "$out" == *"$again"* ]] || { echo "FAIL: a wrong failure by its path from the repo root: $out"; failures=$((failures + 1)); }
 appended 'a mutant that ran again' 7 'mutation pass: m1 killed' why controls/m1b.log done
 appended 'a wrong failure with no kill claim' 7 'mutant m1 is not killed' 'it runs again' controls/m1.log failed
 appended 'a kill with no such log' 7 'mutation pass: m2 killed' why controls/m2.log done

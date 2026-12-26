@@ -343,6 +343,19 @@ appended 'a tree that is no red tree' 6 'the measured tree' 'a scored tree' revi
 appended 'a red-capable loop' 6 d 'no test without a red-capable loop' review-diff-2.md done
 appended 'the rule named by its key' 6 'apply the INR-030/claim rule of log-decision.sh' 'the key names the rule' review-diff-2.md done
 
+# A row that calls a mutant killed or caught names no control log whose last result is WRONG FAILURE,
+# in this run or another one. The rerun, a row with no such claim, and another log pass.
+mkdir -p "$run/controls" "$tmp/other-run/controls"
+printf '# result: WRONG FAILURE\n' | tee "$run/controls/m1.log" > "$tmp/other-run/controls/m4.log"
+printf '# result: WRONG FAILURE\n# result: killed\n' > "$run/controls/m1b.log"
+again='run that mutant again with --expect'
+refused 'a caught mutant with a wrong failure' "$again" 7 'mutation pass: 2 of 2 caught' why 'logs/pass.log, controls/m1b.log; controls/m1.log.' done
+refused 'a killed mutant in the result' "$again" 7 'mutation pass' why "($run/controls/m1.log:3)" 'killed: m1'
+refused 'a wrong failure of another run' "$again" 7 'mutation pass' 'm4 is killed' "$tmp/other-run/controls/m4.log" done
+appended 'a mutant that ran again' 7 'mutation pass: m1 killed' why controls/m1b.log done
+appended 'a wrong failure with no kill claim' 7 'mutant m1 is not killed' 'it runs again' controls/m1.log failed
+appended 'a kill with no such log' 7 'mutation pass: m2 killed' why controls/m2.log done
+
 # Each phase 4 row of a run with a plan.md runs scripts/check-plan.sh on the run folder: a plan
 # gate change with no Criteria: field, or a criterion with no criterion change row, refuses the
 # row, while a fix can still come before Phase 4. A run with no plan.md is not checked.

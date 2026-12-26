@@ -224,6 +224,21 @@ if [[ "$(lower "$2 $3")" =~ $claim ]]; then
     }
 fi
 
+# A decision, why, or result with the word killed or caught (not after `not`) claims a kill: no control log
+# (a path with controls/, absolute or from the run folder) that its evidence names ends in WRONG FAILURE.
+text="$(lower "$2 $3 $5")"
+if [[ "$(sed -E 's/not (killed|caught)//g' <<<"$text")" =~ (^|[^a-z])(killed|caught)([^a-z]|$) ]]; then
+    while IFS= read -r control; do
+        control="${control%.}"
+        control="${control%%:*}"
+        [[ "$control" == /* ]] || control="${file%/*}/$control"
+        [[ "$control" == */controls/* && -f "$control" ]] || continue
+        [[ "$(sed -n '/^# result: /h; ${ x; p; }' "$control")" == '# result: WRONG FAILURE' ]] || continue
+        echo "the row calls a mutant killed or caught, and $control ends in WRONG FAILURE: run that mutant again with --expect set to the error text that the product guard printed, and name the new log" >&2
+        exit 2
+    done < <(tr ',;() \t' '\n' <<<"$4")
+fi
+
 plan_check="$(cd "$(dirname "$0")/../../../.." && pwd)/scripts/check-plan.sh"
 # commit_slices <plan.md> <decision>: the slice IDs of a decision in the commit form, space separated, else nothing.
 # The form: the start, an optional `slice` or `slices` word, one or more IDs of `###` headings of the plan joined

@@ -75,8 +75,8 @@ package enum EditRules {
 
     package static func isPackagePath(_ url: URL) -> Bool { url.pathExtension == "dirigible" }
 
-    /// More than 0 Hz. `Session.init` traps on a rate that is not positive.
-    package static func sampleRate(_ rate: Int) -> Int? { rate > 0 ? rate : nil }
+    /// More than 0 Hz and 768000 Hz or less. `Session.init` traps on any other rate.
+    package static func sampleRate(_ rate: Int) -> Int? { Session.sampleRates.contains(rate) ? rate : nil }
 
     /// `from <= to`. `Range` traps when the lower bound is above the upper bound.
     package static func frameRange(from: Int, to: Int) -> Range<Frames>? {

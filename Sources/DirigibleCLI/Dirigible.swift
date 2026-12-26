@@ -81,7 +81,7 @@ struct Create: ParsableCommand {
             throw ValidationError("Give --sample-rate or --template, one of them.")
         }
         if let sampleRate, EditRules.sampleRate(sampleRate) == nil {
-            throw ValidationError("The sample rate must be more than 0.")
+            throw ValidationError("The sample rate must be more than 0 and 768000 or less.")
         }
     }
 

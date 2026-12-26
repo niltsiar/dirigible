@@ -85,4 +85,45 @@ extension TrackFXPopoverTests {
         let taken = takes(escape, in: panel, attachedTo: nil, dropDraft: { drops += 1 })
         #expect(taken && drops == 1 && field.stringValue == "120", "Esc of the panel ends the edit")
     }
+
+    /// The keys of a detached panel come with the window of the `FX` button. While a control of the panel
+    /// has the focus, the popover takes a Shift-arrow, and Esc in a field ends only the edit. After a
+    /// click in the lanes, each key is for the session.
+    @Test func aDetachedPanelTakesItsKeysFromTheWindowOfTheButton() throws {
+        let (slider, calls) = EffectSliderTests.slider(.eqGain, value: 0)
+        let field = NSTextField(frame: NSRect(x: 10, y: 40, width: 200, height: 24))
+        field.stringValue = "120"
+        let (panel, lanes) = (makePanel(with: slider), NSView())
+        panel.contentView?.addSubview(field)
+        let session = ParentWindow(
+            contentRect: panel.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        session.contentView?.addSubview(lanes)
+        func takesNow(_ event: NSEvent, dropDraft: () -> Void = {}) -> Bool {
+            let parent = FXPopoverAnchorView.keyParent(session, of: panel, detached: true)
+            return takes(event, in: panel, attachedTo: parent, dropDraft: dropDraft)
+        }
+
+        try #require(panel.makeFirstResponder(slider))
+        session.focus = slider
+        #expect(takesNow(arrowKey(.right, shift: true, in: session)) && calls.commits == [30], "a slider")
+        session.focus = lanes
+        #expect(!takesNow(arrowKey(.right, shift: true, in: session)) && calls.commits == [30], "the lanes")
+
+        try #require(panel.makeFirstResponder(field))
+        let editor = try #require(panel.firstResponder as? NSTextView)
+        editor.insertText("5000", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        let escape = key(.keyDown, "\u{1b}", code: 53, in: session)
+        var drops = 0
+        let inLanes = takesNow(escape, dropDraft: { drops += 1 })
+        #expect(!inLanes && drops == 0 && editor.string == "5000", "Esc in the lanes keeps the typed value")
+        session.focus = editor
+        let inField = takesNow(escape, dropDraft: { drops += 1 })
+        #expect(inField && drops == 1 && field.stringValue == "120", "Esc in the field ends the edit")
+    }
+}
+
+/// The window of the `FX` button, which has the focused control of its popover as its first responder.
+private final class ParentWindow: NSWindow {
+    var focus: NSResponder?
+    override var firstResponder: NSResponder? { focus }
 }

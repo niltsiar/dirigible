@@ -22,14 +22,14 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     private let track: TrackID
     private let close: () -> Void
     private let popover: NSPopover
-    private let host: NSHostingController<TrackFXPopover>
+    private let host: FXPopoverController
     private(set) var keyMonitor: Any?
     /// The popover shows once for each anchor. After a close, the button removes this view.
     private var shown = false
 
     init(model: SessionWindow, track: TrackID, close: @escaping () -> Void) {
         (self.model, self.track, self.close, popover) = (model, track, close, NSPopover())
-        host = NSHostingController(rootView: TrackFXPopover(model: model, track: track))
+        host = FXPopoverController(model: model, track: track)
         super.init(frame: .zero)
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
@@ -64,19 +64,27 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let panel = host.view.window else { return event }
             return Self.panelKey(
-                event, in: panel, attachedTo: popover.isDetached ? nil : window,
+                event, in: panel,
+                attachedTo: Self.keyParent(window, of: panel, detached: popover.isDetached),
                 play: { self.model.transport(.playStop) }, close: { self.popover.close() },
                 dropDraft: { self.model.dropDetailsEdit(self.track) })
         }
     }
 
-    /// Does what a plain key does while the popover shows, and gives back a key that it does not use. A
-    /// key counts only when it comes with `panel`, or with `parent`, the window of the `FX` button,
-    /// while attached: the monitor sees the keys of each window, and a window that is not key keeps its
-    /// first responder. A focused slider takes an arrow and a Shift-arrow, which is also a menu key. A
-    /// field that edits keeps Space and Return; Esc calls `dropDraft` before the focus goes, gives the
-    /// field its old value, and ends the edit. Else Space in the popover window plays and toggles no
-    /// control (UI panel 4), and Esc closes the popover, which does not close at Esc by itself.
+    /// `window`, the window of the `FX` button, while its keys are for the popover in `panel`; else nil.
+    /// A detached panel stays a child of that window, which keeps the keys and has the focused control of
+    /// the panel as its first responder.
+    static func keyParent(_ window: NSWindow, of panel: NSWindow, detached: Bool) -> NSWindow? {
+        !detached || (window.firstResponder as? NSView)?.window === panel ? window : nil
+    }
+
+    /// Does what a plain key does while the popover shows, and gives back a key that it does not use. A key
+    /// counts only when it comes with `panel` or with `parent` (`keyParent`): the monitor sees the keys of
+    /// each window, and a window that is not key keeps its first responder. A focused slider takes an arrow
+    /// and a Shift-arrow, which is also a menu key. A field that edits keeps Space and Return; Esc calls
+    /// `dropDraft` before the focus goes, gives the field its old value, and ends the edit. Else Space in
+    /// the popover window plays and toggles no control (UI panel 4), and Esc closes the popover, which does
+    /// not close at Esc by itself.
     static func panelKey(
         _ event: NSEvent, in panel: NSWindow, attachedTo parent: NSWindow?, play: () -> Void, close: () -> Void,
         dropDraft: () -> Void
@@ -137,6 +145,27 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
     }
+}
+
+/// Routes Undo and Redo of the popover to the session, as `UndoRoutingWindow` does. `NSWindow` answers
+/// `undo:` and `redo:` with its own `UndoManager`, so a focused control of the popover needs a responder
+/// before the popover window.
+final class FXPopoverController: NSHostingController<TrackFXPopover>, NSMenuItemValidation {
+    private let model: SessionWindow
+    private var route: UndoRoute { UndoRoute(firstResponder: view.window?.firstResponder, model: model) }
+
+    init(model: SessionWindow, track: TrackID) {
+        self.model = model
+        super.init(rootView: TrackFXPopover(model: model, track: track))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("FXPopoverController has no coder") }
+
+    @objc func undo(_ sender: Any?) { route.undo() }
+    @objc func redo(_ sender: Any?) { route.redo() }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { route.validate(menuItem) ?? true }
 }
 
 /// The effects popover of a track (UI panel 5): the track name and the switch of the whole chain,

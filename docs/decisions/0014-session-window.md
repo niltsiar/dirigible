@@ -13,6 +13,7 @@
 - Amended: 2026-10-09, run `2026-10-09-autosave-backups` (see 0043). Versions is decided: it takes no part. Backups are copies of `session.xml` in `Backups/` of the package, and File > Revert To restores one as one undo entry that keeps `<recording>`.
 - Amended: 2026-10-17, run `2026-10-16-observation-hang`. `Studio.liveStates` mirrors the states of `liveTracks` and changes only at a state change. The track rows and the live draw read it. Only the meter views observe `liveTracks`, so a meter report runs no row body; the display tick of the loudness strip reads it with no observation (see `docs/research/observation.md`).
 - Amended: 2026-12-07, run `2026-12-07-release-8-hardening`. **A moved package**: a moved or removed verdict needs two reads that agree, and a take also checks the path at each 5 s flush, where only a package that is gone is a fault. A segment file that is gone is a write error when the lock holds a descriptor.
+- Amended: 2026-12-26, run `2026-12-23-ui-polish-release-9`. **Keys**: Undo and Redo reach the session from the effects popover too.
 
 ## Context
 
@@ -51,7 +52,7 @@ Probes on 2026-09-24 (macOS 15.7.9, x86_64, APFS, Swift 6.2.4) and `docs/researc
 
 **Meters.** The drain computes the peak of each track from the samples that it copies anyway, and sends it with the dropped-frame count through the report closure, once per drain per device. `Studio.liveTracks` is stored and observable. The IOProc does not change. A meter shows during a take only; a meter before a take is the input-monitor run.
 
-**Keys.** Record is Command-R, Stop is Command-period, Retry Finalize is Option-Command-R, Add Track is Option-Command-N, New Session is Command-N. Control-Space belongs to macOS (P4). A plain letter would fire while a track name field has focus. Undo and Redo are the default Edit items (`undo:`, `redo:`), not a `CommandGroup` (P12). The window content controller routes them: a focused text field gets the text undo; otherwise `Studio` undoes a session edit.
+**Keys.** Record is Command-R, Stop is Command-period, Retry Finalize is Option-Command-R, Add Track is Option-Command-N, New Session is Command-N. Control-Space belongs to macOS (P4). A plain letter would fire while a track name field has focus. Undo and Redo are the default Edit items (`undo:`, `redo:`), not a `CommandGroup` (P12). `UndoRoute` routes them for the session window and for the effects popover (0083 D7): a focused text field gets the text undo; otherwise `Studio` undoes a session edit.
 
 **Close and Quit.** During a take, the window asks "Stop the recording and close the window?" (or "Stop the recording and quit?") and then stops, finalizes, and saves before it closes. A pending take does not block a close. When the last autosave failed and the write in `settle()` also fails, the window asks before it closes (or quits). Cancel keeps the window open with its `Studio`.
 

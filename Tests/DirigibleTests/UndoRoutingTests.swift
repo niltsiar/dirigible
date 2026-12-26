@@ -103,6 +103,73 @@ import Testing
         await model.close()
     }
 
+    /// The effects popover has its own window, and `NSWindow` answers `undo:` with an empty
+    /// `UndoManager`. With no focus in the popover, the chain starts in the session window.
+    @Test func undoInTheEffectsPopoverUndoesTheSession() async throws {
+        let (model, _) = try await openWithOneTrack()
+        let studio = try #require(model.studio)
+        try studio.edit(ripple: false, agent: AgentName(title: "Claude Code", clientName: "claude-code")) {
+            s throws(SessionError) in
+            try s.setEQ(["t1": TrackEQ.Preset.voice.eq])
+        }
+        let (controller, panel) = popover(model)
+        var slider: EffectSliderView?
+        await until("the popover shows its sliders") {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            slider = TrackFXPopoverTests.views(controller.view).lazy.compactMap { $0 as? EffectSliderView }.first
+            return slider != nil
+        }
+        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
+        let redo = NSMenuItem(title: "Redo", action: #selector(UndoRoutingWindow.redo(_:)), keyEquivalent: "Z")
+        let views: [(String, NSView?)] = [("a slider", slider), ("the content", controller.view)]
+        for (name, view) in views {
+            panel.makeFirstResponder(view)
+            #expect(try validate(undo, in: panel), "\(name): Undo is on")
+            #expect(undo.title == L10n.undoAgent.format("Claude Code"), "\(name): \(undo.title)")
+            #expect(panel.firstResponder?.tryToPerform(#selector(UndoRoutingWindow.undo(_:)), with: nil) == true)
+            #expect(studio.session.track("t1")?.eq == .flat, "\(name): Undo")
+            #expect(try validate(redo, in: panel), "\(name): Redo is on")
+            #expect(redo.title == L10n.redoAgent.format("Claude Code"), "\(name): \(redo.title)")
+            #expect(panel.firstResponder?.tryToPerform(#selector(UndoRoutingWindow.redo(_:)), with: nil) == true)
+            #expect(studio.session.track("t1")?.eq == TrackEQ.Preset.voice.eq, "\(name): Redo")
+        }
+        panel.close()
+        await model.close()
+    }
+
+    /// The control: a text of the popover keeps its own undo, and the session does not change.
+    @Test func undoInATextOfTheEffectsPopoverUndoesTheTyping() async throws {
+        let (model, _) = try await openWithOneTrack()
+        let (controller, panel) = popover(model)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        text.allowsUndo = true
+        controller.view.addSubview(text)
+        #expect(panel.makeFirstResponder(text))
+        text.insertText("3000", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
+
+        #expect(try validate(undo, in: panel))
+        #expect(text.tryToPerform(#selector(UndoRoutingWindow.undo(_:)), with: nil))
+        #expect(text.string == "" && model.studio?.session.tracks.count == 1, "the typing: \(text.string)")
+        panel.close()
+        await model.close()
+    }
+
+    private func popover(_ model: SessionWindow) -> (FXPopoverController, NSPanel) {
+        let controller = FXPopoverController(model: model, track: "t1")
+        let panel = NSPanel(contentViewController: controller)
+        panel.isReleasedWhenClosed = false
+        return (controller, panel)
+    }
+
+    /// The state of `item` as the menu gets it: from the first responder of the chain that has the action.
+    private func validate(_ item: NSMenuItem, in window: NSWindow) throws -> Bool {
+        let action = try #require(item.action)
+        let chain = sequence(first: window.firstResponder ?? window, next: \.nextResponder)
+        let target = try #require(chain.first { $0.responds(to: action) } as? any NSMenuItemValidation)
+        return target.validateMenuItem(item)
+    }
+
     @Test func aTextViewIsTheTextTargetAndAnythingElseTheSession() {
         #expect(undoTarget(firstResponder: NSTextView()) == .text)
         #expect(undoTarget(firstResponder: nil) == .session)

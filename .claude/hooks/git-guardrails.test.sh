@@ -35,7 +35,8 @@
 # before it reads the Runs words. When a hook or this test runs or reads a new repo file, add its
 # path; scripts/check-changed.test.sh fails on a missing script.
 # Runs: .claude/skills/deliver/scripts/usage-mode.sh Makefile
-# Runs: scripts/check-plan.sh scripts/check-sizes.sh scripts/check-test-temp.sh scripts/check-waits.sh
+# Runs: scripts/check-clip-paths.sh scripts/check-plan.sh scripts/check-sizes.sh scripts/check-string-swap.sh
+# Runs: scripts/check-test-temp.sh scripts/check-waits.sh scripts/swift-suites.sh
 # Runs: scripts/evals-for.sh scripts/lock-words.sh scripts/wiki.py scripts/with-lock.sh
 set -uo pipefail
 hook="$(dirname "$0")/git-guardrails.sh"
@@ -3080,17 +3081,22 @@ fi # post-commit
 if case_block pre-commit; then
 # The shipped pre-commit hook refuses a commit when core.hooksPath is not exactly .githooks: with an
 # absolute path, each worktree runs the hooks of the main checkout. With .githooks, the hook of the
-# worktree runs make lint, which fails here because the repo has no Makefile.
+# worktree runs make lint, whose recipe fails here.
 pre_fail() { echo "FAIL: pre-commit: $1"; failures=$((failures + 1)); }
 git init -q "$tmp/p"
 mkdir -p "$tmp/p/.githooks"
 cp "$(dirname "$0")/../../.githooks/pre-commit" "$tmp/p/.githooks/" || pre_fail 'no .githooks/pre-commit'
 mkdir -p "$tmp/p/scripts"
-cp "$(dirname "$0")/../../scripts/check-sizes.sh" "$(dirname "$0")/../../scripts/check-waits.sh" "$(dirname "$0")/../../scripts/check-test-temp.sh" "$tmp/p/scripts/" \
-  || pre_fail 'no scripts/check-sizes.sh, scripts/check-waits.sh, or scripts/check-test-temp.sh'
+for s in check-sizes check-waits check-clip-paths check-test-temp check-string-swap swift-suites; do
+  cp "$(dirname "$0")/../../scripts/$s.sh" "$tmp/p/scripts/" || pre_fail "no scripts/$s.sh"
+done
 : > "$tmp/p/scripts/check-sizes.allow"
 : > "$tmp/p/scripts/check-waits.allow"
-git -C "$tmp/p" add .githooks scripts
+: > "$tmp/p/scripts/string-swap.suites"
+# The shipped Makefile with a lint recipe that fails and no bench file names.
+awk '/^PUSH_(SKIP|TRIGGER) = / { print $1 " ="; next } { print } /^lint:/ { getline; print "\t@echo lint ran >&2; exit 1" }' \
+  "$(dirname "$0")/../../Makefile" > "$tmp/p/Makefile"
+git -C "$tmp/p" add .githooks scripts Makefile
 gc "$tmp/p" -m hook || pre_fail 'the commit of the hook failed'
 git -C "$tmp/p" worktree add -q "$tmp/pw" 2>/dev/null || pre_fail 'git worktree add failed'
 git -C "$tmp/p" config core.hooksPath "$tmp/p/.githooks"
@@ -3099,7 +3105,7 @@ grep -q 'make setup' "$tmp/err" || pre_fail 'the refusal does not name make setu
 git -C "$tmp/p" config core.hooksPath .githooks
 mkdir -p "$tmp/pw/Sources/M"
 echo '// a' > "$tmp/pw/Sources/M/A.swift"
-gc "$tmp/pw" -m relative 2>"$tmp/err" && pre_fail 'a commit with no Makefile passed'
+gc "$tmp/pw" -m relative 2>"$tmp/err" && pre_fail 'a commit with a red make lint passed'
 grep -q lint "$tmp/err" || pre_fail 'the hook of the worktree did not run make lint'
 grep -q 'make setup' "$tmp/err" && pre_fail 'the hook names make setup with the .githooks path'
 # A stamped make check-changed run marks its tree with the pid of run-checks.sh and its start time,
@@ -3120,8 +3126,8 @@ dead="$(bash -c 'echo $$')"
 echo 'Mon Jan  1 00:00:00 2001' > "$marks/$dead"
 gc "$tmp/pw" -m dead 2>"$tmp/err"
 grep -q lint "$tmp/err" || pre_fail "a dead pid did not reach make lint: $(cat "$tmp/err")"
-# Before make lint, the hook runs scripts/check-sizes.sh, scripts/check-waits.sh, and
-# scripts/check-test-temp.sh on the working tree. A Swift file of 401 lines under Sources/, a raw
+# Before make lint, the hook runs scripts/check-sizes.sh and make check-slow-gates on the working
+# tree. A Swift file of 401 lines under Sources/, a raw
 # .wait(timeout: under Tests/ with no allow entry, or a temporaryDirectory line under Tests/
 # refuses the commit before make lint. 400 lines, and a raw wait under Sources/, pass.
 mkdir -p "$tmp/pw/Sources/M" "$tmp/pw/Tests/T"
@@ -3146,22 +3152,50 @@ echo 'let d = FileManager.default.temporaryDirectory' > "$tmp/pw/Tests/T/T.swift
 gc "$tmp/pw" -m temp 2>"$tmp/err" && pre_fail 'a commit with temporaryDirectory under Tests/ passed'
 grep -qF 'check-test-temp: Tests/T/T.swift:1: use TestTemp.root' "$tmp/err" || pre_fail "temporaryDirectory under Tests/ gave no check-test-temp line: $(cat "$tmp/err")"
 grep -q lint "$tmp/err" && pre_fail 'make lint ran before the test temp gate'
-rm "$tmp/pw/Tests/T/T.swift"
+# One commit with a fault for each gate gets the line of each: a red gate does not hide the next.
+seq 401 | sed 's|^|// |' > "$tmp/pw/Sources/M/Big.swift"
+echo 'group.wait(timeout: .now() + 1)' > "$tmp/pw/Tests/T/W.swift"
+printf 'Sources/M/Gone.swift\tlet u = 1\ta reason\n' > "$tmp/pw/scripts/check-clip-paths.allow"
+printf 'struct SwapTests {\n    func a() { withStrings([:]) {} }\n}\n' > "$tmp/pw/Tests/T/S.swift"
+printf '@Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] != nil),\n      arguments: [1])\nfunc slow(n: Int) {}\n' > "$tmp/pw/Tests/T/Slow.swift"
+gc "$tmp/pw" -m gates 2>"$tmp/err" && pre_fail 'a commit with a fault for each gate passed'
+for line in 'check-sizes: Sources/M/Big.swift: 401 lines' 'check-waits: Tests/T/W.swift:1: a raw' \
+  'check-clip-paths: scripts/check-clip-paths.allow:1: an allow entry that matches no line' \
+  'check-test-temp: Tests/T/T.swift:1: use TestTemp.root' 'check-string-swap: Tests/T/S.swift:2: T.SwapTests calls withStrings' \
+  'check-slow-gates: put the func of each slow test on the line after its gate'; do
+  grep -qF "$line" "$tmp/err" || pre_fail "a fault for each gate: no line '$line': $(cat "$tmp/err")"
+done
+grep -q lint "$tmp/err" && pre_fail 'make lint ran after a red gate'
+rm "$tmp/pw/Tests/T"/*.swift "$tmp/pw/Sources/M/Big.swift" "$tmp/pw/scripts/check-clip-paths.allow"
 # make lint runs only when the working tree has a changed or new .swift path or a changed
-# .swift-format. A stub make records its calls: a change of only a doc makes none.
+# .swift-format, and make check-slow-gates only when a path that a gate reads differs. A stub make
+# records its calls: a change of only a doc makes none.
 mkdir -p "$tmp/bin"
 printf '#!/bin/bash\necho "$*" >> "%s"\n' "$tmp/make.calls" > "$tmp/bin/make"
 chmod +x "$tmp/bin/make"
 rm -rf "$tmp/pw/Sources" "$tmp/pw/Tests"
-lint_ran() { # <commit message>: commit in the worktree with the stub make; true when it ran make lint
+make_ran() { # <target> <commit message>: commit in the worktree with the stub make; true when it ran the target
   rm -f "$tmp/make.calls"
-  PATH="$tmp/bin:$PATH" gc "$tmp/pw" -m "$1" 2>"$tmp/err" || pre_fail "the commit $1 failed: $(cat "$tmp/err")"
-  [[ -s "$tmp/make.calls" ]]
+  PATH="$tmp/bin:$PATH" gc "$tmp/pw" -m "$2" 2>"$tmp/err" || pre_fail "the commit $2 failed: $(cat "$tmp/err")"
+  [[ -e "$tmp/make.calls" ]] && grep -q -- "$1" "$tmp/make.calls"
 }
+lint_ran() { make_ran lint "$1"; }
 settle() { git -C "$tmp/pw" add -A && lint_ran settle || true; }
+settle
 mkdir -p "$tmp/pw/docs"
 echo x > "$tmp/pw/docs/x.md"
 ! lint_ran doc-only || pre_fail 'a change of only docs/x.md ran make lint'
+[[ ! -e "$tmp/make.calls" ]] || pre_fail "a change of only docs/x.md ran make $(cat "$tmp/make.calls")"
+settle
+for path in Sources/M/G.swift Tests/T/G.swift scripts/check-waits.counts scripts/check-clip-paths.allow \
+  scripts/string-swap.suites .claude/hooks/g.test.sh .githooks/g Makefile; do
+  mkdir -p "$tmp/pw/$(dirname "$path")"
+  echo '# g' >> "$tmp/pw/$path"
+  make_ran check-slow-gates "$path" || pre_fail "a change of only $path did not run make check-slow-gates"
+  settle
+done
+git -C "$tmp/pw" rm -q Tests/T/G.swift
+make_ran check-slow-gates removed || pre_fail 'a removed file under Tests/ did not run make check-slow-gates'
 settle
 mkdir -p "$tmp/pw/Sources/M"
 echo '// a' > "$tmp/pw/Sources/M/T.swift"

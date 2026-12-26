@@ -78,7 +78,8 @@ until_true() {
   return 1
 }
 # A live holder: a sleep whose pid is in the lock.
-hold() { sleep 60 & holder=$!; mkdir "$lock" && echo "$holder" > "$lock/pid"; }
+live() { sleep 60 & holder=$!; }
+hold() { live; mkdir "$lock" && echo "$holder" > "$lock/pid"; }
 dead() { ! kill -0 "$1" 2>/dev/null; }
 
 # A free lock: the command runs with the lock held, and the lock is gone after.
@@ -373,13 +374,13 @@ stopped 'a failed unlink in the release' 0
 next_runs 'a failed unlink in the release'
 rm "$tmp/bin/rm"
 
-# The one step of the take is the perl call. This wrapper runs the text of ON_TAKE or ON_REAP in place
-# of it, and real makes the link.
+# The one step of the take is a perl call, and so is the one of the takeover, which loads Fcntl. This wrapper
+# runs the text of ON_TAKE or ON_REAP in place of it, and real makes the call.
 cat > "$tmp/bin/perl" << 'EOF'
 #!/bin/bash
 args=("$@")
 real() { /usr/bin/perl "${args[@]}"; }
-if [[ "${@: -1}" == *.reap ]]; then eval "${ON_REAP:-real}"; else eval "${ON_TAKE:-real}"; fi
+if [[ "$1" == -MFcntl* ]]; then eval "${ON_REAP:-real}"; else eval "${ON_TAKE:-real}"; fi
 EOF
 chmod +x "$tmp/bin/perl"
 for sig in KILL:137 TERM:143; do
@@ -469,7 +470,7 @@ ln -s "$tmp/kept" "$repo/.git/$dead_pid.8.dirigible-build.lock"
   fail "old private folders: $(state): kept [$(ls "$tmp/kept")]"
 clear_locks
 
-# Another call takes a dead lock over before this one has the reap link: this one leaves the new lock.
+# Another call takes a dead lock over before the step of this one: this one leaves the new lock.
 # A release also leaves a lock that names another folder.
 swap="/bin/rm '$lock'; ln -s $$.7.dirigible-build.lock '$lock'"
 new_lock "$dead_pid"
@@ -479,20 +480,67 @@ stopped 'takeover of a changed lock' 75 WITH_LOCK_MAX_WAIT=1 ON_REAP="$swap; rea
   fail "takeover of a changed lock: $(cat "$tmp/wait.out"): $(state)"
 rm "$lock"
 ln -s "$dead_pid.7.dirigible-build.lock" "$lock"
-# The holder writes the pid of its child, and then dies, after the first read of this call: it is held.
-stopped 'takeover with a late child' 75 WITH_LOCK_MAX_WAIT=1 ON_REAP="echo $$ > '$lock/child'; real"
-[[ "$(readlink "$lock")" == "$dead_pid.7.dirigible-build.lock" && ! -L "$lock.reap" ]] || fail "takeover with a late child: $(state)"
-rm -f "$lock/child"
 # A takeover removes its reap link before the command runs.
 "$repo/scripts/with-lock.sh" bash -c "[[ ! -L '$lock.reap' ]]" 2>/dev/null || fail 'a takeover: the reap link stays while the command runs'
 "$repo/scripts/with-lock.sh" bash -c "$swap" > /dev/null 2>&1
 [[ "$(readlink "$lock")" == "$$.7.dirigible-build.lock" && -s "$lock/pid" ]] || fail "release of a changed lock: $(state)"
 clear_locks
-# A TERM in a takeover leaves no reap link, so a later call takes the lock over.
+# A stop of a takeover, or the reap link of one that died in its step, does not block a later call.
+for sig in KILL:137 TERM:143; do
+  new_lock "$dead_pid"
+  stopped "${sig%:*} in a takeover" "${sig#*:}" ON_REAP="real; kill -${sig%:*} \$PPID"
+  next_runs "${sig%:*} in a takeover"
+done
 new_lock "$dead_pid"
-stopped 'TERM in a takeover' 143 ON_REAP='real; kill -TERM $PPID'
-[[ ! -L "$lock.reap" ]] || fail 'TERM in a takeover: the reap link stays'
-next_runs 'TERM in a takeover'
+ln -s "$dead_pid" "$lock.reap"
+next_runs 'the reap link of a dead takeover'
+# A takeover that runs, of this script (a kernel lock on the git dir) or of an older one (a folder), is waited for.
+new_lock "$dead_pid"
+mkdir "$lock.reap"
+held 'a takeover of an older call'
+rmdir "$lock.reap"
+/usr/bin/perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $g, ">", $ARGV[1]); sleep 3600' "$repo/.git" "$tmp/reaping" &
+other=$!
+until_true 50 test -e "$tmp/reaping" || fail 'the other takeover did not start'
+held 'a takeover of another call'
+kill "$other"
+wait "$other" 2>/dev/null
+other=""
+next_runs 'a takeover of another call that died'
+
+# The lock changes just after a read of the child: ON_CHILD runs after read number ON_READ of the call.
+cat > "$tmp/bin/cat" << 'EOF'
+#!/bin/bash
+/bin/cat "$@"
+[[ "${@: -1}" == */dirigible-build.lock/child ]] || exit
+echo >> "$READS"
+[[ "$(wc -l < "$READS")" -ne "$ON_READ" ]] || eval "$ON_CHILD"
+EOF
+chmod +x "$tmp/bin/cat"
+export READS="$tmp/reads"
+for n in 1 2 3 4; do
+  # The dead holder is gone, and a live call that has written no child yet has the lock.
+  rm -f "$READS" "$tmp/swapped"
+  new_lock "$dead_pid"
+  private $$
+  ON_READ=$n ON_CHILD="$swap; : > '$tmp/swapped'" WITH_LOCK_MAX_WAIT=1 PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" true > "$tmp/wait.out" 2>&1
+  [[ ! -e "$tmp/swapped" || "$(readlink "$lock")" == "$$.7.dirigible-build.lock" ]] ||
+    fail "a new holder at read $n: the call removed its lock: $(cat "$tmp/wait.out"): $(state)"
+  [[ $n -gt 1 || -e "$tmp/swapped" ]] || fail 'a new holder: the call did not read the child'
+  clear_locks
+  # The holder writes its child and dies.
+  rm -f "$READS"
+  live
+  new_lock "$holder"
+  stopped "a late child at read $n" 75 WITH_LOCK_MAX_WAIT=1 ON_READ=$n \
+    ON_CHILD="echo $$ > '$lock/child'; kill $holder; while kill -0 $holder 2>/dev/null; do sleep 0.05; done"
+  [[ "$(readlink "$lock")" == "$holder.7.dirigible-build.lock" ]] || fail "a late child at read $n: the lock of a live child went: $(state)"
+  kill "$holder" 2>/dev/null
+  wait "$holder" 2>/dev/null
+  holder=""
+  clear_locks
+done
+unset READS
 rm -r "$tmp/bin"
 rm -f "$waits"
 

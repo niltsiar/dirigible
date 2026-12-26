@@ -58,7 +58,7 @@ struct SilencesInspector: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 72)
+            .frame(maxHeight: min(72, CGFloat(studio.session.tracks.count) * 18))
             .help(L10n.silencesHelpTracks.text)
             Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 4) {
                 GridRow {
@@ -106,7 +106,7 @@ struct SilencesInspector: View {
     ) -> some View {
         let shown = SilenceReview.plain(value.wrappedValue)
         return Stepper(value: value, in: range, step: step) {
-            Text(verbatim: shown + " " + unit.text).monospacedDigit()
+            Text(verbatim: shown + " " + unit.text).monospacedDigit().frame(width: 60, alignment: .leading)
         }
         .accessibilityValue(Text(verbatim: shown + " " + unit.text))
         .help(help.text)

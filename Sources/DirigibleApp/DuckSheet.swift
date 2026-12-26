@@ -120,7 +120,7 @@ struct DuckSheet: View {
         return GridRow(alignment: .firstTextBaseline) {
             Text(title.key)
             Stepper(value: value, in: range, step: step) {
-                Text(verbatim: shown).monospacedDigit()
+                Text(verbatim: shown).monospacedDigit().frame(width: 60, alignment: .leading)
             }
             .accessibilityLabel(Text(title.key))
             .accessibilityValue(Text(verbatim: shown))

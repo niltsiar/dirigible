@@ -349,6 +349,7 @@ cat > "$tmp/bin/mkdir" << 'EOF'
 EOF
 for sig in KILL:137 TERM:143; do
   stopped "${sig%:*} after the mkdir" "${sig#*:}" STOP="${sig%:*}"
+  [[ $sig == KILL:* ]] || no_lock || fail "TERM after the mkdir: a part of the lock stays: $(state)"
   next_runs "${sig%:*} after the mkdir"
 done
 rm "$tmp/bin/mkdir"
@@ -365,6 +366,11 @@ EOF
 chmod +x "$tmp/bin/rm"
 stopped 'KILL in the release' 137
 next_runs 'KILL in the release'
+# The unlink of the release fails: the lock keeps its folder with the pid, so also an older call reads it.
+printf '#!/bin/bash\n[[ "${@: -1}" == */dirigible-build.lock ]] || exec /bin/rm "$@"\nexit 1\n' > "$tmp/bin/rm"
+stopped 'a failed unlink in the release' 0
+[[ -s "$lock/pid" ]] || fail "a failed unlink in the release: a lock with no pid: $(state)"
+next_runs 'a failed unlink in the release'
 rm "$tmp/bin/rm"
 
 # The one step of the take is the perl call. This wrapper runs the text of ON_TAKE or ON_REAP in place
@@ -378,6 +384,7 @@ EOF
 chmod +x "$tmp/bin/perl"
 for sig in KILL:137 TERM:143; do
   stopped "${sig%:*} before the link" "${sig#*:}" ON_TAKE="kill -${sig%:*} \$PPID"
+  [[ $sig == KILL:* ]] || no_lock || fail "TERM before the link: a part of the lock stays: $(state)"
   next_runs "${sig%:*} before the link"
   stopped "${sig%:*} after the link" "${sig#*:}" ON_TAKE="real; kill -${sig%:*} \$PPID"
   if [[ $sig == TERM:* ]]; then no_lock || fail "TERM after the link: a part of the lock stays: $(state)"
@@ -442,10 +449,12 @@ new_lock $$
 held 'a live holder with no child'
 clear_locks
 
-# The steps of an older with-lock.sh against this lock: its mkdir fails, and it reads a folder with a pid.
+# The steps of an older with-lock.sh against a real lock: its mkdir fails, and it reads a folder with a pid.
+"$repo/scripts/with-lock.sh" bash -c "! mkdir '$lock' 2>/dev/null && [[ -d '$lock' && \"\$(cat '$lock/pid')\" == \$DIRIGIBLE_BUILD_LOCK ]]" ||
+  fail 'an older call does not see the lock'
+no_lock || fail "the steps of an older call: a part of a lock stays: $(state)"
 # Its rm -rf, in a release or a takeover, leaves the private folder, which the next call removes.
 new_lock "$dead_pid"
-! mkdir "$lock" 2>/dev/null && [[ -d "$lock" && "$(cat "$lock/pid")" == "$dead_pid" ]] || fail "an older call does not see the lock: $(state)"
 rm -rf "$lock"
 [[ "$(privates)" == "$dead_pid.7.dirigible-build.lock" ]] || fail "rm -rf of an older call: $(state)"
 next_runs 'rm -rf of an older call'
@@ -469,6 +478,13 @@ stopped 'takeover of a changed lock' 75 WITH_LOCK_MAX_WAIT=1 ON_REAP="$swap; rea
 [[ "$(readlink "$lock")" == "$$.7.dirigible-build.lock" && ! -L "$lock.reap" && "$(cat "$tmp/wait.out")" != *'took over'* ]] ||
   fail "takeover of a changed lock: $(cat "$tmp/wait.out"): $(state)"
 rm "$lock"
+ln -s "$dead_pid.7.dirigible-build.lock" "$lock"
+# The holder writes the pid of its child, and then dies, after the first read of this call: it is held.
+stopped 'takeover with a late child' 75 WITH_LOCK_MAX_WAIT=1 ON_REAP="echo $$ > '$lock/child'; real"
+[[ "$(readlink "$lock")" == "$dead_pid.7.dirigible-build.lock" && ! -L "$lock.reap" ]] || fail "takeover with a late child: $(state)"
+rm -f "$lock/child"
+# A takeover removes its reap link before the command runs.
+"$repo/scripts/with-lock.sh" bash -c "[[ ! -L '$lock.reap' ]]" 2>/dev/null || fail 'a takeover: the reap link stays while the command runs'
 "$repo/scripts/with-lock.sh" bash -c "$swap" > /dev/null 2>&1
 [[ "$(readlink "$lock")" == "$$.7.dirigible-build.lock" && -s "$lock/pid" ]] || fail "release of a changed lock: $(state)"
 clear_locks

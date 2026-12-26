@@ -35,6 +35,9 @@ struct ClipLabel {
     /// The distance of the chip from the box start when the start handle is at rest (points).
     static let inset = LaneGeometry.handleSize + 2
 
+    /// The chip is this much wider than its text (points).
+    static let margin = 6.0
+
     /// The one width rule of the chip and the bar (points).
     static func hasChip(width: Double) -> Bool { width >= 60 }
 
@@ -62,7 +65,7 @@ struct ClipLabel {
         end: Double? = nil, discs: [NSRect] = []
     ) {
         let (start, end) = (start ?? box.minX + Self.inset, end ?? box.maxX)
-        let width = min(Self.width(of: text) + 6, end - start)
+        let width = min(Self.width(of: text) + Self.margin, end - start)
         (self.clip, self.lane, self.text, self.shown) = (clip, lane, text, shown)
         let chip = width > 0 ? NSRect(x: start, y: box.minY, width: width, height: Self.height) : .zero
         (self.chip, origin) = (chip, NSPoint(x: start + 3, y: box.minY))
@@ -109,8 +112,6 @@ struct ClipLabel {
                         return [left, right].filter { $0.width > 0 }
                     } ?? [box]
                 guard !shown.isEmpty else { continue }
-                let name = inputs.session.name(of: clip)
-                let text = TimelineDocumentView.labelText(name, gain: clip.gain, locale: .current)
                 // The chip lies between the fade handles and leaves the envelope discs free.
                 let index = track.clips.index(holding: clip.start)
                 let handles = index.map { geometry.fadeHandles(of: clip, at: $0, in: track.clips, lane: lane) }
@@ -120,10 +121,14 @@ struct ClipLabel {
                         geometry.envelopePoints(of: clip, at: $0, in: track.clips, trackGain: track.gain, lane: lane)
                             .map { NSRect(x: $0.x - reach, y: $0.y - reach, width: 2 * reach, height: 2 * reach) }
                     } ?? []
+                let start: Double = (handles?.start).map { max($0.maxX + 2, box.minX + inset) } ?? box.minX + inset
+                let end: Double = (handles?.end).map { $0.minX - 2 } ?? box.maxX
+                // A cut gain reads as another gain, so the label has all of it or only the name.
+                let name = inputs.session.name(of: clip)
+                let full = TimelineDocumentView.labelText(name, gain: clip.gain, locale: .current)
                 let label = ClipLabel(
-                    clip: clip.id, lane: lane, text: text, box: box, shown: shown,
-                    start: (handles?.start).map { max($0.maxX + 2, box.minX + inset) },
-                    end: (handles?.end).map { $0.minX - 2 }, discs: discs)
+                    clip: clip.id, lane: lane, text: width(of: full) + margin <= end - start ? full : name, box: box,
+                    shown: shown, start: start, end: end, discs: discs)
                 if label.chip.intersects(rect) { labels.append(label) }
             }
             if let region, let live, region.intersects(rect) {
@@ -138,5 +143,11 @@ struct ClipLabel {
         guard !chip.isEmpty else { return (0..<0, 0) }
         let columns = Int((chip.minX * scale).rounded(.down))..<Int((chip.maxX * scale).rounded(.up))
         return (columns, Int((chip.maxY * scale).rounded(.up)))
+    }
+
+    /// Whether the whole pixel column `column` is in a hole of the chip, where no text draws.
+    func hasHole(at column: Int, scale: Double) -> Bool {
+        let (left, right) = (Double(column) / scale, Double(column + 1) / scale)
+        return holes.contains { $0.minX <= left && right <= $0.maxX }
     }
 }

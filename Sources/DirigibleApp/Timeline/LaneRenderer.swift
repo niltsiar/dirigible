@@ -196,8 +196,8 @@ final class LaneRenderer {
         }
         crossfaded.removeAll(keepingCapacity: true)
         layerGains.removeAll(keepingCapacity: true)
-        var chips: [ClipID: (columns: Range<Int>, bottom: Int)] = [:]
-        for label in labels { if let clip = label.clip { chips[clip] = label.cut(scale: scale) } }
+        var names: [ClipID: ClipLabel] = [:]
+        for label in labels { if let clip = label.clip { names[clip] = label } }
         for lane in drawn {
             let track = tracks[lane]
             let bottom = window.rows(of: lane..<lane + 1).upperBound - 1
@@ -207,6 +207,7 @@ final class LaneRenderer {
             // under one column can hold none (at fit zoom, 2,000 clips per lane drew each column
             // about 1.7 times). Each part of a masked region draws as a region of its own columns.
             for clip in inView {
+                let chip = names[clip.id]?.cut(scale: scale)
                 let (left, right) = (column(clip.start).rounded(.up), column(clip.end).rounded(.up))
                 let columns = clamped(left)..<clamped(right)
                 // The layer gains of all the columns of the clip in the rect, as the gain line reads them.
@@ -219,7 +220,7 @@ final class LaneRenderer {
                 }
                 region.forEachPart(of: columns) { range in
                     let part = gains.map { $0.dropFirst(range.lowerBound - columns.lowerBound).prefix(range.count) }
-                    drawWaveform(clip, track, range, bottom: bottom, chip: chips[clip.id], layerGains: part)
+                    drawWaveform(clip, track, range, bottom: bottom, chip: chip, layerGains: part)
                 }
             }
         }
@@ -238,7 +239,9 @@ final class LaneRenderer {
             let track = tracks[lane]
             let inView = track.clips.clips(overlapping: visible)
             for clip in inView where geometry.box(of: clip, lane: lane).width >= LaneGeometry.controlsWidth {
-                drawControls(clip, track, lane, geometry, palette, layerGains: layerGains[clip.id], into: region)
+                drawControls(
+                    clip, track, lane, geometry, palette, layerGains: layerGains[clip.id], name: names[clip.id],
+                    into: region)
             }
             drawJoins(inView, of: track.clips, lane: lane, geometry, palette, into: region)
         }

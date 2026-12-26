@@ -145,9 +145,12 @@ struct ClipLabel {
         return (columns, Int((chip.maxY * scale).rounded(.up)))
     }
 
-    /// Whether the whole pixel column `column` is in a hole of the chip, where no text draws.
-    func hasHole(at column: Int, scale: Double) -> Bool {
+    /// The whole pixel rows of the hole that holds the whole pixel column `column`, where no text draws;
+    /// empty with no hole there.
+    func holeRows(at column: Int, scale: Double) -> Range<Int> {
         let (left, right) = (Double(column) / scale, Double(column + 1) / scale)
-        return holes.contains { $0.minX <= left && right <= $0.maxX }
+        guard let hole = holes.first(where: { $0.minX <= left && right <= $0.maxX }) else { return 0..<0 }
+        let top = Int((hole.minY * scale).rounded(.up))
+        return top..<max(top, Int((hole.maxY * scale).rounded(.down)))
     }
 }

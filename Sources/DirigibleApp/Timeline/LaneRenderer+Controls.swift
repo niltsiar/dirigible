@@ -118,11 +118,14 @@ extension LaneRenderer {
                     clamp: clamp)
                 // Over 0 dB the line is dashed, with no joint.
                 if columnGain <= 0 || (column / 3) % 2 == 0 {
-                    let floor =
-                        chip.columns.contains(column) && name?.hasHole(at: column, scale: scale) != true
-                        ? chip.bottom : 0
-                    let (top, bottom) = (min(row, previous ?? row), max(row, previous ?? row))
-                    region.span(palette.label, column: column, rows: max(top, floor)..<max(bottom + 1, floor))
+                    let line = min(row, previous ?? row)..<max(row, previous ?? row) + 1
+                    if let name, chip.columns.contains(column) {
+                        let hole = name.holeRows(at: column, scale: scale)
+                        region.span(palette.label, column: column, rows: line.clamped(to: hole))
+                        region.span(palette.label, column: column, rows: line.clamped(to: chip.bottom..<Int.max))
+                    } else {
+                        region.span(palette.label, column: column, rows: line)
+                    }
                 }
                 previous = columnGain <= 0 ? row : nil
             }

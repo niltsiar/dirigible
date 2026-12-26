@@ -261,7 +261,7 @@ extension HeaderRowTests {
     }
 
     /// Ruling 9: each state has its own shape, so a state does not depend on a color. The off button
-    /// has the box of M and S, 18 x 16 pt. A bypassed box has a line through it, and a pressed one is
+    /// has the box of M and S, 18 x 18 pt. A bypassed box has a line through it, and a pressed one is
     /// filled. The test reads the alpha of a box with no background.
     @Test func eachStateHasItsOwnShape() throws {
         func alpha(_ state: FXState, pressed: Bool = false) throws -> (NSSize, (Double, Double) -> Double) {
@@ -274,9 +274,9 @@ extension HeaderRowTests {
             )
         }
         let (size, off) = try alpha(.off)
-        #expect(size == NSSize(width: 18, height: 16), "the size of the box: \(size)")
+        #expect(size == NSSize(width: 18, height: 18), "the size of the box: \(size)")
         // The middle of the left edge, the two ends of the line, and a free point over the glyph.
-        let (edge, line, free) = ((0.5, 8.0), [(3.5, 12.6), (14.5, 3.4)], (9.0, 2.5))
+        let (edge, line, free) = ((0.5, 9.0), [(3.5, 14.6), (14.5, 3.4)], (9.0, 2.5))
         #expect(off(edge.0, edge.1) > 0.3, "off has a border: \(off(edge.0, edge.1))")
         #expect(line.allSatisfy { off($0.0, $0.1) < 0.1 } && off(free.0, free.1) < 0.1, "off has no line and no fill")
         let bypassed = try alpha(.bypassed).1
@@ -287,7 +287,7 @@ extension HeaderRowTests {
     }
 
     /// C17: at each header width, on one line and on two, with and without a take, each row shows the
-    /// `FX` box of 18 x 16 pt after the boxes of its width: with no stage, with an EQ that plays, and with
+    /// `FX` box of 18 x 18 pt after the boxes of its width: with no stage, with an EQ that plays, and with
     /// a bypassed one. Between two gates only the free width of the name changes, so the widths are the
     /// ends, each gate, and one point under it.
     @Test func everyRowShowsTheFXButtonAtEachWidth() async throws {
@@ -317,7 +317,7 @@ extension HeaderRowTests {
                 let flags = shown == .all ? 4 : shown == .armMonitor ? 2 : 1
                 for row in 0..<3 {
                     let line = boxes.filter { Int($0.midY / lane) == row }.sorted { $0.minX < $1.minX }
-                    let isFX = line.count == flags + 1 && line.last?.size == NSSize(width: 18, height: 16)
+                    let isFX = line.count == flags + 1 && line.last?.size == NSSize(width: 18, height: 18)
                     if !isFX || (line.last?.maxX ?? 0) > width - 8 { missing.append("row \(row) at \(width)") }
                 }
                 window.close()

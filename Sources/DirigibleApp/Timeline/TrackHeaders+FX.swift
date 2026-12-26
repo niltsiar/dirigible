@@ -101,6 +101,7 @@ extension SessionWindow {
 /// Each row shows it at each header width, and the width gates of the row hold at its 18 pt. During a
 /// Match Voice read it shows a small progress wheel.
 struct FXButton: View {
+    /// The width and the height of its box, of the arm, Monitor, M, and S boxes, and of a power switch.
     static let size = 18.0
     let model: SessionWindow
     let track: Track
@@ -145,8 +146,8 @@ private struct FXButtonStyle: ButtonStyle {
 }
 
 /// The box of the `FX` button, with the size and the corners of the M and S boxes. Off: a border. On:
-/// an accent fill with a white glyph. Bypassed: an accent border with a line through the box. Pressed:
-/// a gray fill over the box. So the state is the shape, not the hue only.
+/// an accent fill with a white glyph. Bypassed: an accent border with a line through the box, over a
+/// glyph in the label color. Pressed: a gray fill over the box. So the state is the shape, not the hue only.
 struct FXBox<Content: View>: View {
     let state: FXState
     let pressed: Bool
@@ -157,7 +158,7 @@ struct FXBox<Content: View>: View {
         content
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(glyph)
-            .frame(width: FXButton.size, height: 16)
+            .frame(width: FXButton.size, height: FXButton.size)
             .background { if state == .on { shape.fill(Color.accentColor) } }
             .overlay {
                 switch state {
@@ -166,7 +167,7 @@ struct FXBox<Content: View>: View {
                 case .bypassed:
                     shape.strokeBorder(Color.accentColor, lineWidth: 1.5)
                     Path { path in
-                        path.move(to: CGPoint(x: 3, y: 13))
+                        path.move(to: CGPoint(x: 3, y: 15))
                         path.addLine(to: CGPoint(x: 15, y: 3))
                     }
                     .stroke(Color.accentColor, lineWidth: 1.5)
@@ -178,9 +179,8 @@ struct FXBox<Content: View>: View {
 
     private var glyph: Color {
         switch state {
-        case .off: .primary
+        case .off, .bypassed: .primary
         case .on: .white
-        case .bypassed: .accentColor
         }
     }
 }

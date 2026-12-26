@@ -115,7 +115,7 @@ struct LocalizationTests {
         #expect(hits.isEmpty, "\(hits)")
     }
 
-    /// The Mute and Solo boxes of a track header are 18 x 16 pt (decision 0039).
+    /// The Mute and Solo boxes of a track header are 18 x 18 pt (decision 0083).
     @Test func eachHeaderLetterIsOneCharacter() throws {
         for language in AppLanguage.allCases.map(\.rawValue) {
             let table = try stringsTable(language)

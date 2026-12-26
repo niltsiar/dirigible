@@ -1,5 +1,6 @@
 import AppKit
 import DirigibleCore
+import DirigibleTimeline
 import Foundation
 import SwiftUI
 import Testing
@@ -77,6 +78,51 @@ import Testing
         short.close()
         tall.close()
         await model.close()
+    }
+
+    /// The arm, Monitor, M, S, and `FX` boxes are 18 x 18 pt, and a row cuts none of them: at the least
+    /// lane height, at 50 pt, and at 56 pt, the least height of a row with two lines.
+    @Test func noLaneHeightCutsABox() async throws {
+        let (model, studio) = try await model(tracks: 3)
+        for lane in [LaneHeight.steps[0], 50, 56] {
+            let (window, host) = rows(model, studio, laneHeight: lane, width: 340)
+            let boxes = viewFrames("FocusRingView", under: host, in: host)
+            #expect(boxes.count == 15, "five boxes in each row at \(lane) pt: \(boxes)")
+            for box in boxes {
+                let top = (box.midY / lane).rounded(.down) * lane
+                #expect(box.size == NSSize(width: 18, height: 18), "the size at \(lane) pt: \(box)")
+                // The separator has the last point of the row.
+                #expect(box.minY >= top && box.maxY <= top + lane - 1, "a cut box at \(lane) pt: \(box)")
+            }
+            window.close()
+        }
+        await model.close()
+    }
+
+    /// The `FX` button of a mono row is over the one of a stereo row, on one line and on two.
+    @Test func theFXButtonsMakeAColumn() async throws {
+        let (model, studio) = try await model(tracks: 1)
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.addTrack("t2", name: "T2", layout: .stereo)
+        }
+        for lane in [50.0, 100] {
+            // The widest header: a squeezed layout text has the same width in each row.
+            let (window, host) = rows(model, studio, laneHeight: lane, width: 480)
+            let starts = headerFXBoxes(under: host, in: host).map(\.minX)
+            #expect(starts.count == 2 && Set(starts).count == 1, "FX starts at \(starts) at \(lane) pt")
+            window.close()
+        }
+        await model.close()
+    }
+
+    /// The glyph of a bypassed `FX` box has the color of the off glyph, so it does not merge with the
+    /// accent line. The content here is a full rectangle, read at a point off the line and the border.
+    @Test func aBypassedFXGlyphHasTheLabelColor() throws {
+        func glyph(_ state: FXState) throws -> NSColor? {
+            let renderer = ImageRenderer(content: FXBox(state: state, pressed: false) { Rectangle() })
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage)).colorAt(x: 5, y: 5)
+        }
+        #expect(try glyph(.bypassed) == glyph(.off))
     }
 
     /// Code gate 3 item 1: the rows take the layout as a Bool, not the width, so a header width

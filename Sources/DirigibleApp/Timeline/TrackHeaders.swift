@@ -110,10 +110,14 @@ private struct TrackRow: View {
                 if showsPan { TrackPanDial(model: model, track: track).fixedSize().disabled(!model.canMix) }
                 if showsLayout {
                     // One line: a squeezed text wraps into the lane below. It is cut only after the
-                    // name is at its minimum, so the route and the state always show.
-                    Text(verbatim: track.layout == .mono ? L10n.trackLayoutMono.text : L10n.trackLayoutStereo.text)
-                        .foregroundStyle(Color(nsColor: .headerQuietText))
-                        .lineLimit(1)
+                    // name is at its minimum, so the route and the state always show. Each row has the
+                    // width of the wider word, so the FX buttons and the pan dials make columns.
+                    ZStack(alignment: .trailing) {
+                        layoutText(.mono, L10n.trackLayoutMono.text)
+                        layoutText(.stereo, L10n.trackLayoutStereo.text)
+                    }
+                    .foregroundStyle(Color(nsColor: .headerQuietText))
+                    .lineLimit(1)
                 }
                 if !secondLine {
                     // A lost device must show during a take at every lane height, so the route and
@@ -167,6 +171,11 @@ private struct TrackRow: View {
         .onTapGesture(perform: click)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { HeaderMenu(model: model, track: track.id) }
+    }
+
+    /// `text` in the room of the layout text, shown when `layout` is the layout of the track.
+    private func layoutText(_ layout: ChannelLayout, _ text: String) -> some View {
+        Text(verbatim: text).opacity(track.layout == layout ? 1 : 0).accessibilityHidden(track.layout != layout)
     }
 
     /// The name is the main text of the row: 13 pt, and it takes the free width. It reads as a

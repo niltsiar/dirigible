@@ -109,7 +109,7 @@ extension Session {
         try writeTranscriptFiles(in: package)
         try replaceDurably(package.appending(path: "session.xml"), with: data)
         // A new package is an entry in its parent folder, which a power loss can lose too.
-        if isNew { try flush(package.deletingLastPathComponent().path) }
+        if isNew { try openAndFlush(package.deletingLastPathComponent().path) }
     }
 
     /// Makes a new package with an empty session (decision 0014): `mkdir` of the package, the
@@ -209,19 +209,19 @@ extension Session {
 
 /// Replaces `target` so that a crash or a power loss leaves the old file or the new file, never
 /// a part: write a temporary file, flush it to the disk, rename it, then flush the folder.
-func replaceDurably(_ target: URL, with data: Data) throws(SessionFileError) {
+func replaceDurably(_ target: URL, with data: Data, flush: (Int32) -> Int32? = fullFlush) throws(SessionFileError) {
     let folder = target.deletingLastPathComponent()
     // One name per save, so two saves that overlap never write into the same file.
     let temporary = folder.appending(path: temporaryName(UUID()))
 
     do throws(SessionFileError) {
-        try writeAndFlush(data, to: temporary.path)
+        try writeAndFlush(data, to: temporary.path, flush: flush)
         guard rename(temporary.path, target.path) == 0 else { throw posixError("rename") }
     } catch {
         unlink(temporary.path)
         throw error
     }
-    try flush(folder.path)
+    try openAndFlush(folder.path, flush: flush)
 }
 
 private func temporaryName(_ uuid: UUID) -> String { ".session.xml.\(uuid.uuidString).tmp" }
@@ -241,7 +241,7 @@ private func isTemporaryName(_ name: String) -> Bool {
     return name == temporaryName(uuid)
 }
 
-private func writeAndFlush(_ data: Data, to path: String) throws(SessionFileError) {
+private func writeAndFlush(_ data: Data, to path: String, flush: (Int32) -> Int32?) throws(SessionFileError) {
     let descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
     guard descriptor >= 0 else { throw posixError("open") }
     defer { close(descriptor) }
@@ -259,18 +259,14 @@ private func writeAndFlush(_ data: Data, to path: String) throws(SessionFileErro
         return nil
     }
     if let failure { throw .writeFailed(step: "write", errno: failure) }
-    try flush(descriptor)
+    if let code = flush(descriptor) { throw .writeFailed(step: "fsync", errno: code) }
 }
 
-private func flush(_ path: String) throws(SessionFileError) {
+private func openAndFlush(_ path: String, flush: (Int32) -> Int32? = fullFlush) throws(SessionFileError) {
     let descriptor = open(path, O_RDONLY)
     guard descriptor >= 0 else { throw posixError("open") }
     defer { close(descriptor) }
-    try flush(descriptor)
-}
-
-private func flush(_ descriptor: Int32) throws(SessionFileError) {
-    if let code = fullFlush(descriptor) { throw .writeFailed(step: "fsync", errno: code) }
+    if let code = flush(descriptor) { throw .writeFailed(step: "fsync", errno: code) }
 }
 
 /// `F_FULLFSYNC` asks the drive to empty its cache. Some volumes (SMB, some external drives)

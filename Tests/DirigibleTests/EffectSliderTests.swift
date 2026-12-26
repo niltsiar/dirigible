@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 
 @testable import DirigibleApp
+@testable import DirigibleAudio
 
 /// The shared slider of the effect values (criteria C3, C5, and C7 of run ui-polish-release-9), with no
 /// SwiftUI host. The drag tracks the mouse in a loop that reads the event queue, so the tests call
@@ -196,39 +197,71 @@ import Testing
 
     /// C5: a slider that takes no input, as during a take, is dim. An effect that is off is not dim: a
     /// move turns it on.
-    @Test func onlyASliderThatTakesNoInputIsDim() {
-        let edits = EffectSliderEdits(preview: { _ in }, commit: { _ in nil }, reset: { _ in })
-        let slider = EffectSlider(
-            scale: .eqGain, value: 20, used: true, plays: false, moveTurnsOn: true, label: "Mid gain",
-            text: { "\($0)" }, edits: edits, drag: .constant(nil))
-        let view = EffectSliderView()
-        view.update(slider, enabled: true)
-        #expect(view.alphaValue == 1, "an effect that is off")
-        view.update(slider, enabled: false)
-        #expect(view.alphaValue == 0.5, "a take")
-        view.update(slider, enabled: true)
-        #expect(view.alphaValue == 1, "after the take")
+    @Test func onlyASliderThatTakesNoInputIsDim() async throws {
+        let (model, studio) = try await popover.model()
+        let (window, views) = try await sliders(LiveSection(model: model, value: .eqGain))
+        func opacities() async -> [Double] {
+            await popover.settle(window)
+            return views.map(TrackFXPopoverTests.opacity)
+        }
+        #expect(await opacities() == [1, 1, 1], "an effect that is off")
+        studio.transport = .recording(take: 1)
+        #expect(await opacities() == [0.5, 0.5, 0.5], "a take")
+        studio.transport = .idle
+        #expect(await opacities() == [1, 1, 1], "after the take")
+        window.close()
+        await model.close()
     }
 
-    /// C7: VoiceOver reads the label and the value with its unit, a step has the size of the table, and
-    /// Reset is an action. A reset of an unused effect does nothing. The value follows a drag.
-    @Test func eachSliderHasItsLabelValueStepAndReset() throws {
+    /// A slider that is off keeps a press and its drag, with no edit: the popover, which is behind it,
+    /// detaches at a drag.
+    @Test func aSliderThatIsOffKeepsADrag() throws {
+        final class Behind: NSView {
+            var events: [NSEvent.EventType] = []
+            override func mouseDown(with event: NSEvent) { events.append(event.type) }
+            override func mouseDragged(with event: NSEvent) { events.append(event.type) }
+        }
+        let (view, calls) = Self.slider(.eqGain, value: 20)
+        let behind = Behind(frame: view.frame)
+        behind.addSubview(view)
+        view.isEnabled = false
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged] {
+            let event = try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: 60, y: 9), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseDragged(with: event) }
+        }
+        #expect(behind.events == [] && calls.commits == [] && calls.previews == [])
+    }
+
+    /// The reset of an effect that is not used does nothing, but a reset that joins the edit of a first
+    /// click takes that edit back.
+    @Test func aResetOfAnUnusedEffectOnlyJoinsAClick() {
+        for used in [true, false] {
+            var resets: [Int?] = []
+            let slider = EffectSlider(
+                scale: .eqGain, value: 0, used: used, plays: used, label: "Mid gain", text: { "\($0)" },
+                edits: EffectSliderEdits(preview: { _ in }, commit: { _ in nil }, reset: { resets.append($0) }),
+                drag: .constant(nil))
+            slider.reset(joining: nil)
+            slider.reset(joining: 7)
+            #expect(resets == (used ? [nil, 7] : [7]), "used \(used)")
+        }
+    }
+
+    /// C7: VoiceOver reads the label and the value with its unit, and a step has the size of the table.
+    /// The value follows a drag.
+    @Test func eachSliderHasItsLabelValueAndStep() {
         let (view, calls) = Self.slider(.compression, value: 50)
         #expect(view.accessibilityLabel() == "Mid gain" && view.accessibilityValueDescription() == "50 steps")
         #expect(view.accessibilityPerformIncrement() && view.accessibilityPerformDecrement())
         #expect(calls.commits == [55, 50])
-        let action = try #require(view.accessibilityCustomActions()?.first)
-        #expect(action.name == "track.fx.reset" && action.handler?() == true)
-        #expect(calls.resets == [nil], "a reset that joins no click")
         view.beginDrag()
         view.follow(80)
         #expect(view.accessibilityValueDescription() == "80 steps" && calls.drag == 80)
         view.endDrag()
         #expect(calls.drag == nil && calls.commits == [55, 50, 80])
-
-        let (unused, idle) = Self.slider(.compression, value: 50, used: false, plays: false)
-        _ = unused.accessibilityCustomActions()?.first?.handler?()
-        #expect(idle.resets == [], "an unused effect")
     }
 }
 

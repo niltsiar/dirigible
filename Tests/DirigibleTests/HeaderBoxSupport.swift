@@ -22,11 +22,11 @@ import Testing
 }
 
 /// The arm, Monitor, M, and S boxes under `host`, in the coordinates of `root` (nil: the window).
-/// The boxes are SwiftUI shapes with hit views of 18 x 16 pt, as the `FX` box, which is left out.
+/// The boxes are SwiftUI shapes with hit views of 18 x 18 pt, as the `FX` box, which is left out.
 @MainActor func headerFlagBoxes(under host: NSView, in root: NSView?) -> [NSRect] {
     let fx = headerFXBoxes(under: host, in: root)
     return viewFrames("ShapeHitTesting", under: host, in: root).filter { box in
-        box.size == NSSize(width: 18, height: 16) && !fx.contains { $0.intersects(box) }
+        box.size == NSSize(width: 18, height: 18) && !fx.contains { $0.intersects(box) }
     }
 }
 

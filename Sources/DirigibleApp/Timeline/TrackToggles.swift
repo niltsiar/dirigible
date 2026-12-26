@@ -52,7 +52,7 @@ struct TrackToggles: View {
     /// with no route shows the box disabled.
     @ViewBuilder private var monitorSlot: some View {
         if case .app = track.route {
-            Color.clear.frame(width: 18, height: 16).accessibilityHidden(true)
+            Color.clear.frame(width: FXButton.size, height: FXButton.size).accessibilityHidden(true)
         } else {
             monitor.disabled(track.route == nil)
         }
@@ -120,7 +120,7 @@ private struct FlagBox: View {
             configuration.label
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(on ? letter : Color.primary)
-                .frame(width: 18, height: 16)
+                .frame(width: FXButton.size, height: FXButton.size)
                 .background(RoundedRectangle(cornerRadius: 4).fill(on ? fill : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(on ? Color.clear : Color.secondary))
                 .contentShape(Rectangle())

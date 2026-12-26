@@ -24,7 +24,7 @@ struct EffectHead<Trailing: View>: View {
                         .toggleStyle(PowerToggleStyle())
                         .disabled(!enabled)
                 } else {
-                    Color.clear.frame(width: 18, height: 16)
+                    Color.clear.frame(width: FXButton.size, height: FXButton.size)
                 }
                 Text(effect.title.key).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
                     .help(Text(effect.purpose.key))
@@ -55,7 +55,7 @@ private struct FoldButton: View {
             Image(systemName: folds.isFolded(effect) ? "chevron.right" : "chevron.down")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Color(nsColor: .popoverQuietText))
-                .frame(width: 12, height: 16)
+                .frame(width: 12, height: FXButton.size)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -96,7 +96,7 @@ struct PowerToggleStyle: ToggleStyle {
         } label: {
             Image(systemName: "power").font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(configuration.isOn ? Color.white : Color(nsColor: .popoverQuietText))
-                .frame(width: 18, height: 16)
+                .frame(width: FXButton.size, height: FXButton.size)
                 .background { if configuration.isOn { shape.fill(Color.accentColor) } }
                 .overlay { if !configuration.isOn { shape.strokeBorder(Color.secondary) } }
                 .contentShape(shape)

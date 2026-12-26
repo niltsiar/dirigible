@@ -51,8 +51,8 @@ extension TrackFXPopoverTests {
         func colors(plays: Bool) throws -> [NSColor] {
             let view = EQCurveView(curve: curve, plays: plays)
             let bitmap = NSBitmapImageRep(cgImage: try #require(ImageRenderer(content: view.frame(width: 300)).cgImage))
-            // The line of a flat curve, away from the labels and the lines of the frequencies.
-            return (150..<180).compactMap { bitmap.colorAt(x: $0, y: 36)?.usingColorSpace(.sRGB) }
+            // The line of a flat curve, away from the labels and between the lines of 1 kHz and 10 kHz.
+            return (200..<230).compactMap { bitmap.colorAt(x: $0, y: 36)?.usingColorSpace(.sRGB) }
         }
         let (on, off) = (try colors(plays: true), try colors(plays: false))
         #expect(on.count == 30 && zip(on, off).allSatisfy { $0 != $1 }, "the line changes its color")

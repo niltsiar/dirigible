@@ -159,15 +159,19 @@ extension TrackFXPopoverTests {
     @Test func theShapeMenusAreDimWhileTheEQIsOff() async throws {
         let (model, _) = try await model()
         let (panel, _) = try await details(model, field: "80")
-        func opacities(_ appearance: NSAppearance.Name, on: Bool) async -> [Double] {
-            panel.appearance = NSAppearance(named: appearance)
-            model.setEQPower(on, track: "t1")
-            await settle(panel)
-            return Self.views(panel.contentView ?? NSView()).filter { $0 is NSPopUpButton }.map(Self.opacity)
+        func untilOpacity(_ opacity: Double, _ message: String) async {
+            await until("the opacity is \(opacity): \(message)") {
+                panel.contentView?.layoutSubtreeIfNeeded()
+                let menus = Self.views(panel.contentView ?? NSView()).filter { $0 is NSPopUpButton }
+                return menus.map(Self.opacity) == [opacity, opacity]
+            }
         }
-        #expect(await opacities(.aqua, on: true) == [1, 1], "the EQ is on")
-        #expect(await opacities(.aqua, on: false) == [0.75, 0.75], "the EQ is off")
-        #expect(await opacities(.darkAqua, on: false) == [1, 1], "the EQ is off in Dark Mode")
+        panel.appearance = NSAppearance(named: .aqua)
+        await untilOpacity(1, "the EQ is on")
+        model.setEQPower(false, track: "t1")
+        await untilOpacity(0.75, "the EQ is off")
+        panel.appearance = NSAppearance(named: .darkAqua)
+        await untilOpacity(1, "the EQ is off in Dark Mode")
         await model.close()
     }
 

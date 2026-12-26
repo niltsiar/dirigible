@@ -10,8 +10,11 @@ extension InfoCommandTests {
     /// A package with take 1 finalized and placed, with no sweep: one 2.0 s mono segment on track
     /// `t<arm>` for each bow, made with the real writer. A bow adds that many seconds to the host
     /// time of the middle checkpoint, so 1.07 ms keeps the CAF for its alignment and 0 passes the gate.
-    /// With `finalized` false, take 1 stays the pending take.
-    static func rawPackage(bows: [Double], finalized: Bool = true) async throws -> TemporaryPackage {
+    /// With `finalized` false, take 1 stays the pending take. `samples` replaces the audio of each
+    /// segment.
+    static func rawPackage(
+        bows: [Double], finalized: Bool = true, samples: [Float]? = nil
+    ) async throws -> TemporaryPackage {
         var session = Session(sampleRate: 48_000)
         let tracks = bows.indices.map { TrackID("t\($0 + 1)") }
         for track in tracks { try session.addTrack(track, name: track.rawValue, layout: .mono) }
@@ -20,7 +23,8 @@ extension InfoCommandTests {
         let package = try TemporaryPackage(session)
         for (index, bow) in bows.enumerated() {
             let late = UInt64((bow * 1e9).rounded())
-            try package.writeSegment(arm: index + 1, checkpoints: [(0, 0), (48_000, late), (95_999, 0)])
+            try package.writeSegment(
+                arm: index + 1, checkpoints: [(0, 0), (48_000, late), (95_999, 0)], samples: samples)
         }
         guard finalized else { return package }
         let outcome = await completeTake(of: try package.read(), lock: try PackageLock(package.url))
@@ -114,6 +118,21 @@ extension InfoCommandTests {
         #expect(try await package.run("take", "finalize", "PKG") == CLIResult(status: 0, stdout: "", stderr: ""))
         let after = try await package.run("info", "PKG")
         #expect(Self.rawLines(after.stdout) == ["raw take1-1-1 kept: saturated WAV"], "\(after.stdout)")
+    }
+
+    /// One sample of 1e5 gives the WAV a gain of 96 dB, so the CAF stays, also after `take finalize`.
+    @Test func aCoarseWAVGivesItsRawLine() async throws {
+        var samples = [Float](repeating: 0.25, count: 96_000)
+        samples[48_000] = 1e5
+        let package = try await Self.rawPackage(bows: [0], samples: samples)
+
+        let before = try await package.run("info", "PKG")
+
+        #expect(Self.rawLines(before.stdout) == ["raw take1-1-1 kept: coarse WAV"], "\(before.stdout)")
+        #expect(try await package.run("take", "finalize", "PKG") == CLIResult(status: 0, stdout: "", stderr: ""))
+        let after = try await package.run("info", "PKG")
+        #expect(Self.rawLines(after.stdout) == ["raw take1-1-1 kept: coarse WAV"], "\(after.stdout)")
+        #expect(FileManager.default.fileExists(atPath: package.url.appending(path: "Capture/take1-1-1.caf").path))
     }
 
     /// C13: `info --json` and `session_info` have `rawKept` with the entries of the `raw` lines,

@@ -55,7 +55,17 @@ export SWEEP_USER_TEMP="$tmp/user-temp" SWEEP_SHORT_TEMP="$tmp/short-temp"
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE MAKEFLAGS MFLAGS MAKELEVEL BASE FILTER SINCE CHECK_STAMP CHECK_PARTIAL PUSH_RUN PUSH_ONLY
 
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+# A `date` that holds the day of the start for this test and for each script that it runs, so a run past
+# midnight reads one day. Each other form is the real one.
 today="$(date +%F)"
+mkdir "$tmp/day"
+cat > "$tmp/day/date" << EOF
+#!/bin/bash
+[[ "\$*" != +%F ]] || { echo $today; exit; }
+exec "$(command -v date)" "\$@"
+EOF
+chmod +x "$tmp/day/date"
+PATH="$tmp/day:$PATH"
 
 # The stdin cases run in a repo of their own, so the slow-run date of this clone does not change them.
 # It has a passed slow run today and one slow test.

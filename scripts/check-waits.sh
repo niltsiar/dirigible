@@ -10,7 +10,8 @@
 # one line: a call split over two lines passes.
 # In a git work tree, two more gates compare the Swift files with the reference: HEAD (the empty
 # tree before the first commit), or, with BASE set, the merge base of BASE and HEAD, the commit
-# that the rest of the push check compares with. No BASE and no merge base exits 2. The count gate:
+# that the rest of the push check compares with. No BASE and no merge base exits 2. With no BASE and no
+# Swift file that differs from HEAD, a line on stdout says that these gates compared nothing. The count gate:
 # a Swift file under Tests/ or Sources/ with more wall-clock lines (the terms r1 below, a comment
 # line counts) than at the reference, and over its cap in scripts/check-waits.counts, fails. A
 # counts line is `mode warn`, `mode fail`, or <path><TAB><cap><TAB><reason>. The first line that is
@@ -314,6 +315,8 @@ if [[ "$(git -C "$root" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]]
   fi
   swift_changed="$(git -C "$root" -c core.quotePath=false diff --no-renames --name-only "$ref" -- 'Sources/*.swift' 'Tests/*.swift' scripts/check-waits.sh)"
   swift_new="$(git -C "$root" -c core.quotePath=false ls-files --others --exclude-standard -- 'Sources/*.swift' 'Tests/*.swift' scripts/check-waits.sh)"
+  [[ "$label" != HEAD ]] || grep -q '\.swift$' <<<"$swift_changed"$'\n'"$swift_new" ||
+    echo "check-waits: no Swift file differs from HEAD, so the gates that compare Swift files with HEAD checked nothing; give BASE=<ref> to check a branch"
   mode=fail caps=""
   counts="$root/scripts/check-waits.counts"
   if [[ -f "$counts" ]]; then

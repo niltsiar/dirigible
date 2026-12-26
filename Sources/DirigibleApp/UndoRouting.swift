@@ -17,26 +17,68 @@ func undoTarget(firstResponder: NSResponder?) -> UndoTarget {
     firstResponder is NSText && !(firstResponder is TranscriptTextView) ? .text : .session
 }
 
-/// The session window. The default Undo and Redo items send `undo:` and `redo:` along the
-/// responder chain (P12), and the window is on that chain also when it is the first responder
-/// itself. The Studio history never enters an `UndoManager`, so a text undo and a session undo
+/// Undo and Redo for a window with `firstResponder`: the edits, and the state and the title of the
+/// two menu items. The Studio history never enters an `UndoManager`, so a text undo and a session undo
 /// cannot mix.
-final class UndoRoutingWindow: NSWindow {
-    weak var model: SessionWindow?
+@MainActor struct UndoRoute {
+    let firstResponder: NSResponder?
+    let model: SessionWindow?
 
-    @objc func undo(_ sender: Any?) {
+    func undo() {
         switch undoTarget(firstResponder: firstResponder) {
         case .text: firstResponder?.undoManager?.undo()
         case .session: model?.undo()
         }
     }
 
-    @objc func redo(_ sender: Any?) {
+    func redo() {
         switch undoTarget(firstResponder: firstResponder) {
         case .text: firstResponder?.undoManager?.redo()
         case .session: model?.redo()
         }
     }
+
+    /// Sets the title of the Undo or the Redo item and gives its state. Nil for each other item.
+    func validate(_ menuItem: NSMenuItem) -> Bool? {
+        let text = undoTarget(firstResponder: firstResponder) == .text
+        let studio = text ? nil : model?.studio
+        switch menuItem.action {
+        case #selector(UndoRoutingWindow.undo(_:)):
+            menuItem.title = title(studio?.undoAgent, studio?.undoName, redo: false)
+            // The SwiftUI item gives VoiceOver its own label, not the title: the label carries the title.
+            menuItem.setAccessibilityLabel(menuItem.title)
+            return text ? firstResponder?.undoManager?.canUndo == true : model?.canUndo == true
+        case #selector(UndoRoutingWindow.redo(_:)):
+            menuItem.title = title(studio?.redoAgent, studio?.redoName, redo: true)
+            menuItem.setAccessibilityLabel(menuItem.title)
+            return text ? firstResponder?.undoManager?.canRedo == true : model?.canRedo == true
+        default: return nil
+        }
+    }
+
+    /// "Undo <name> Edit" after an agent edit (C11), "Undo Agent Edit" for an agent with no valid
+    /// name, "Undo Import Session" after a window session import (decision 0075), else the plain
+    /// title of the system.
+    private func title(_ agent: AgentName?, _ name: History.Name?, redo: Bool) -> String {
+        switch (agent, agent?.name) {
+        case (nil, _) where name == .importSession: (redo ? L10n.redoImportSession : L10n.undoImportSession).text
+        case (nil, _): redo ? UndoManager().redoMenuItemTitle : UndoManager().undoMenuItemTitle
+        case (_, let name?): (redo ? L10n.redoAgent : L10n.undoAgent).format(name)
+        case (_, nil): (redo ? L10n.redoAgentUnnamed : L10n.undoAgentUnnamed).text
+        }
+    }
+}
+
+/// The session window. The default Undo and Redo items send `undo:` and `redo:` along the
+/// responder chain (P12), and the window is on that chain also when it is the first responder
+/// itself.
+final class UndoRoutingWindow: NSWindow {
+    weak var model: SessionWindow?
+
+    private var route: UndoRoute { UndoRoute(firstResponder: firstResponder, model: model) }
+
+    @objc func undo(_ sender: Any?) { route.undo() }
+    @objc func redo(_ sender: Any?) { route.redo() }
 
     /// Select All with no text focused: the whole session on every track (decision 0017). A focused
     /// text field takes `selectAll:` before the window on the responder chain.
@@ -82,33 +124,7 @@ final class UndoRoutingWindow: NSWindow {
     }
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        let text = undoTarget(firstResponder: firstResponder) == .text
-        switch menuItem.action {
-        case #selector(undo(_:)):
-            let studio = text ? nil : model?.studio
-            menuItem.title = undoTitle(studio?.undoAgent, studio?.undoName, redo: false)
-            // The SwiftUI item gives VoiceOver its own label, not the title: the label carries the title.
-            menuItem.setAccessibilityLabel(menuItem.title)
-            return text ? firstResponder?.undoManager?.canUndo == true : model?.canUndo == true
-        case #selector(redo(_:)):
-            let studio = text ? nil : model?.studio
-            menuItem.title = undoTitle(studio?.redoAgent, studio?.redoName, redo: true)
-            menuItem.setAccessibilityLabel(menuItem.title)
-            return text ? firstResponder?.undoManager?.canRedo == true : model?.canRedo == true
-        default: return super.validateMenuItem(menuItem)
-        }
-    }
-
-    /// "Undo <name> Edit" after an agent edit (C11), "Undo Agent Edit" for an agent with no valid
-    /// name, "Undo Import Session" after a window session import (decision 0075), else the plain
-    /// title of the system.
-    private func undoTitle(_ agent: AgentName?, _ name: History.Name?, redo: Bool) -> String {
-        switch (agent, agent?.name) {
-        case (nil, _) where name == .importSession: (redo ? L10n.redoImportSession : L10n.undoImportSession).text
-        case (nil, _): redo ? UndoManager().redoMenuItemTitle : UndoManager().undoMenuItemTitle
-        case (_, let name?): (redo ? L10n.redoAgent : L10n.undoAgent).format(name)
-        case (_, nil): (redo ? L10n.redoAgentUnnamed : L10n.undoAgentUnnamed).text
-        }
+        route.validate(menuItem) ?? super.validateMenuItem(menuItem)
     }
 }
 

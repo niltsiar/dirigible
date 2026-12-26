@@ -839,6 +839,13 @@ link_once() { perl -e 'exit(symlink($ARGV[0], $ARGV[1]) ? 0 : $!{EEXIST} ? 1 : 2
 # lock_id: the holder: the folder name of the link, which starts with the pid, or the pid of an older call.
 lock_id() { readlink "$lock" 2>/dev/null || cat "$lock/pid" 2>/dev/null; }
 lock_there() { [[ -e "$lock" || -L "$lock" ]]; }
+# holder_dead: reads the holder into pid, and succeeds when it, its child, and the group of the child are dead.
+holder_dead() {
+    local c
+    pid="$(lock_id)" c="$(cat "$lock/child" 2>/dev/null)"
+    pid="${pid%%.*}"
+    [[ -n "$pid" ]] && ! alive "$pid" && ! alive "$c" && ! alive "-$c"
+}
 # take_lock <command>...: 0 with the lock, 1 when another call has it, else another status.
 take_lock() {
     taken="$(date +%s)"
@@ -865,7 +872,8 @@ release() {
         printf '%s\t%s\t%s\t%s%s\n' "$(date -r "$taken" +%FT%T)" "$(($(date +%s) - taken))" "$cmdline" "$tree" "$extra" >> "$holds" 2>/dev/null
         rm -f "$lock"
     }
-    rm -rf "$private"
+    # After a failed unlink the lock keeps its folder, so it still names a dead pid.
+    [[ "$lock" -ef "$private" ]] || rm -rf "$private"
     [[ "$(readlink "$lock.reap" 2>/dev/null)" != $$ ]] || rm -f "$lock.reap"
 }
 # end_group: waits until the process group of the command is empty. After the grace time, it sends KILL.
@@ -907,13 +915,11 @@ while :; do
             *) echo "with-lock: cannot make $lock; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2 ;;
         esac
     fi
-    id="$(lock_id)" child_id="$(cat "$lock/child" 2>/dev/null)"
-    pid="${id%%.*}"
-    if [[ -n "$pid" ]] && ! alive "$pid" && ! alive "$child_id" && ! alive "-$child_id"; then
+    if holder_dead; then
         link_once $$ "$lock.reap"
         case $? in
             0)
-                if [[ "$(lock_id)" == "$id" ]]; then
+                if holder_dead; then
                     mv "$lock" "$private" || { echo "with-lock: cannot remove the dead lock $lock" >&2; exit 2; }
                     echo "with-lock: took over the lock of the dead pid $pid" >&2
                     rm -rf "$private"

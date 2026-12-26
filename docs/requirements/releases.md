@@ -258,20 +258,20 @@ Goal: snap clip and flag edges to a time grid, so an edit lands on an exact time
 
 Status: open
 
-Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compressor, pan, a live de-ess, and a gate, and remove the remote-guest bleed from the local microphone track.
+Goal: give each track the sound tools of Hindenburg PRO: EQ, a one-dial compressor, pan, a live de-ess, and a noise gate, and lower the remote-guest bleed in the local microphone track.
 
 | Requirement | What Release 9 gives |
 |---|---|
 | R7 | Part: EQ and a one-dial compressor for each track, and the pan of a track (F36, F150). |
 | R8 | Part: de-ess on the live track stage, and a noise gate (F175, F104). |
-| R14 | Remove the remote-guest bleed from the local microphone track, offline after the recording (F42). |
+| R14 | Lower the remote-guest bleed in the local microphone track, offline after the recording (F42). |
 
-1. **Track EQ (F36 landing 1).** A high-pass and three bands (low, mid, high) for each track on the live track stage of 0074, with presets and a bypass, in playback, export, and the record monitor (0044). It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 23 with a track EQ. Decision 0083. Research: `track-eq.md`. Run 1 lands it.
-2. **One-dial compressor (F36 landing 2).** One dial for each track, after the EQ. An architect run decides first how the compressor state stays the same in playback, export, and a seek.
-3. **Track pan (F150).** A pan control in the track header, in playback, a stereo export, and a stereo stem export. A mono export and a mono stem play each track at the center, so a pan never changes the level of a voice in a mono file (R15). Decision 0085.
-4. **Live de-ess (F175).** De-ess moves from a render to the live track stage, after the match and the EQ and before the compressor, in playback, export, and the record monitor. A session with a rendered de-ess still opens and plays. The de-ess has 0 latency. Decision 0086. Research: `live-deess.md`. Run 4 lands it.
-5. **Bleed removal (F42).** An offline step lowers the remote-guest audio in the local microphone track, with the call track as the reference. Some of it stays. Decision 0087 (accepted). Research: `bleed-removal.md`.
-6. **Noise gate (F104).** A downward expander for each track, in the detector of the compressor, after the de-ess, in playback, export, and the record monitor, with a Threshold and a Range. It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 28 with a track noise gate. Decision 0088. Research: `track-gate.md`. Run 6 lands it.
+1. **Track EQ (F36 landing 1).** A high-pass and three bands (low, mid, high) for each track on the live track stage of 0074, with presets and a bypass, in playback, export, and the record monitor (0044). It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 23 with a track EQ. Decision 0083. Research: `track-eq.md`. Runs 1 and 7 land it.
+2. **One-dial compressor (F36 landing 2).** One dial for each track, after the EQ and the de-ess, in playback, export, and the record monitor. It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 24 with a track compressor. Decision 0084. Research: `track-compressor.md`. Runs 2 and 7 land it.
+3. **Track pan (F150).** A pan control in the track header, in playback, a stereo export, and a stereo stem export. A mono export and a mono stem play each track at the center, so a pan never changes the level of a voice in a mono file (R15). `session.xml` is version 25 with a pan that is not the center. Decision 0085. Research: `track-pan.md`. Runs 3 and 7 land it.
+4. **Live de-ess (F175).** De-ess moves from a render to the live track stage, after the match and the EQ and before the compressor, in playback, export, and the record monitor. A session with a rendered de-ess still opens and plays. The de-ess has 0 latency. Decision 0086. Research: `live-deess.md`. Runs 4 and 7 land it.
+5. **Bleed removal (F42).** An offline step lowers the remote-guest audio in the local microphone track, with the call track as the reference. Some of it stays. Decision 0087. Research: `bleed-removal.md`. Runs 5 and 7 land it.
+6. **Noise gate (F104).** A downward expander for each track, in the detector of the compressor, after the de-ess, in playback, export, and the record monitor, with a Threshold and a Range. It gets a `dirigible` command and an MCP tool (0011, CLI parity). `session.xml` is version 28 with a track noise gate. Decision 0088. Research: `track-gate.md`. Runs 6 and 7 land it.
 
 ## Versions
 

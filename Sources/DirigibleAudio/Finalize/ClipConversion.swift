@@ -233,7 +233,9 @@ private final class BlockReader: @unchecked Sendable {
         do {
             if let fault, fault.block == block { try fault.before() }
             try input.read(
-                into: buffer, frameCount: min(buffer.frameCapacity, AVAudioFrameCount(span.upperBound - position)))
+                into: buffer,
+                frameCount: AVAudioFrameCount(
+                    min(AVAudioFramePosition(buffer.frameCapacity), span.upperBound - position)))
         } catch {
             if let code = ioErrno(of: error, file: descriptor) { failure = code } else { unreadable = true }
             return false

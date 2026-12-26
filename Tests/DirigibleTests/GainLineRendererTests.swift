@@ -102,6 +102,22 @@ struct GainLineRendererTests {
         #expect(Self.labelColumns(layered, row: 20) == line, "a gap at the chip \(columns), but not at the disc")
     }
 
+    /// A steep envelope line beside a disc at the bottom of the chip leaves the text over the disc free: in
+    /// the chip, each pixel of the line is in the hole of a disc.
+    @MainActor @Test func aSteepEnvelopeLineLeavesTheClipNameFree() throws {
+        let points = [(10_240, -7.0), (12_544, 3)].map { GainEnvelope.Point(frame: Frames($0), gain: Gain(dB: $1)!) }
+        let (pixels, label) = try Self.named(clipGain: -3, envelope: points)
+        let chip = label.cut(scale: 2)
+        let top = try #require(label.holes.map(\.minY).max()) * 2
+        #expect(top > 20 && Int(top) < chip.bottom, "a hole covers only the bottom of the chip: \(label.holes)")
+        for column in chip.columns {
+            for row in 0..<chip.bottom where pixels.pixel(column, row) == Self.label {
+                let pixel = NSRect(x: Double(column) / 2, y: Double(row) / 2, width: 0.5, height: 0.5)
+                #expect(label.holes.contains { $0.contains(pixel) }, "a line pixel in the text at \(column), \(row)")
+            }
+        }
+    }
+
     /// A gain that is cut in the middle reads as another gain, so a clip with no room for all of it
     /// shows its name only.
     @MainActor @Test func aNarrowClipShowsNoPartOfItsGain() throws {

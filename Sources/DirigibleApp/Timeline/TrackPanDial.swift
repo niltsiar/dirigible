@@ -4,7 +4,22 @@ import SwiftUI
 
 /// The pan dial of a header row (decision 0085, pan panel verdict): a knob from L 100 to R 100. A
 /// drag plays its value at once with no edit, and the mouse-up makes one edit, as `TrackFader` does.
-struct TrackPanDial: NSViewRepresentable {
+struct TrackPanDial: View {
+    let model: SessionWindow
+    let track: Track
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The list of SwiftUI replaces the custom actions of a hosted control, so the action is here and
+    /// not in `PanDial`.
+    var body: some View {
+        TrackPanDialControl(model: model, track: track)
+            .accessibilityAction(named: Text(L10n.trackPanReset.key)) {
+                if isEnabled { model.resetPan(track.id) }
+            }
+    }
+}
+
+private struct TrackPanDialControl: NSViewRepresentable {
     let model: SessionWindow
     let track: Track
 
@@ -219,16 +234,6 @@ final class PanDial: NSSlider {
             let whole = Int(exactly: position.rounded()), let pan = try? TrackPan(whole)
         else { return }
         model?.setPan(pan, tracks: [track])
-    }
-
-    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        [
-            NSAccessibilityCustomAction(name: L10n.trackPanReset.text) { [weak self] in
-                guard let self, isEnabled else { return false }
-                model?.resetPan(track)
-                return true
-            }
-        ]
     }
 
     // MARK: Text

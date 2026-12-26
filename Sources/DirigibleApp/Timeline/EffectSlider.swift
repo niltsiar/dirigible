@@ -16,7 +16,7 @@ struct EffectSliderEdits {
 /// The slider of one effect value of the popover (decision 0083 D7). A drag plays each step with no
 /// edit, and the release makes one. An arrow key, a Shift-arrow, and a VoiceOver step are one edit
 /// each. A double-click, an Option-click, and the VoiceOver action Reset set the start value.
-struct EffectSlider: NSViewRepresentable {
+struct EffectSlider: View {
     let scale: EffectScale
     /// The session value, or the start value for an effect that is not used.
     let value: Int
@@ -35,11 +35,29 @@ struct EffectSlider: NSViewRepresentable {
     let edits: EffectSliderEdits
     /// The value of a drag, for the readout and the curve; nil outside a drag.
     @Binding var drag: Int?
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// The list of SwiftUI replaces the custom actions of a hosted control, so the action is here and
+    /// not in `EffectSliderView`.
+    var body: some View {
+        EffectSliderControl(slider: self)
+            // The cell draws the slider, so the system does not dim it during a take.
+            .opacity(isEnabled ? 1 : 0.5)
+            .accessibilityAction(named: Text(L10n.trackFXReset.key)) { if isEnabled { reset(joining: nil) } }
+    }
+
+    func reset(joining revision: Int?) {
+        if revision != nil || used { edits.reset(revision) }
+    }
+}
+
+private struct EffectSliderControl: NSViewRepresentable {
+    let slider: EffectSlider
 
     func makeNSView(context: Context) -> EffectSliderView { EffectSliderView() }
 
     func updateNSView(_ view: EffectSliderView, context: Context) {
-        view.update(self, enabled: context.environment.isEnabled)
+        view.update(slider, enabled: context.environment.isEnabled)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: EffectSliderView, context: Context) -> CGSize? {
@@ -86,11 +104,7 @@ final class EffectSliderView: NSSlider {
         if maxValue != high { maxValue = high }
         let help = [slider.hint, L10n.trackFXSliderHelp.text].compactMap { $0 }.joined(separator: "\n")
         if toolTip != help { toolTip = help }
-        if isEnabled != enabled {
-            isEnabled = enabled
-            // The cell draws the slider, so the system does not dim it during a take.
-            alphaValue = enabled ? 1 : 0.5
-        }
+        if isEnabled != enabled { isEnabled = enabled }
         if drag == nil { show(slider.value) }
         showState()
     }
@@ -115,9 +129,10 @@ final class EffectSliderView: NSSlider {
     // MARK: Mouse
 
     /// `NSCell` tracks a press on the knob in a modal loop and returns at the mouse-up, so the drag is
-    /// the call of `super.mouseDown`.
+    /// the call of `super.mouseDown`. A slider that is off keeps the press and its drag: the popover
+    /// detaches at a drag that reaches it.
     override func mouseDown(with event: NSEvent) {
-        guard isEnabled else { return super.mouseDown(with: event) }
+        guard isEnabled else { return }
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
         if event.clickCount >= 2 || event.modifierFlags.contains(.option) {
             // The first click of a double-click off the knob moved the knob there and made an edit. The
@@ -127,7 +142,7 @@ final class EffectSliderView: NSSlider {
                 joins && event.timestamp - $0.time < NSEvent.doubleClickInterval ? $0.revision : nil
             }
             clickEdit = nil
-            reset(joining: click)
+            slider?.reset(joining: click)
             return
         }
         beginDrag()
@@ -138,6 +153,8 @@ final class EffectSliderView: NSSlider {
             trackFromTrack(from: event)
         }
     }
+
+    override func mouseDragged(with event: NSEvent) {}
 
     /// The press area is the system knob, which is wider than the drawn one.
     func onThumb(_ point: NSPoint) -> Bool {
@@ -211,11 +228,6 @@ final class EffectSliderView: NSSlider {
         if drag == nil { show(shown) } else { follow(doubleValue) }
     }
 
-    private func reset(joining revision: Int?) {
-        guard let slider, revision != nil || slider.used else { return }
-        slider.edits.reset(revision)
-    }
-
     /// The wheel scrolls the popover and never changes the value.
     override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
 
@@ -283,16 +295,6 @@ final class EffectSliderView: NSSlider {
             let value = Int(exactly: position.rounded())
         else { return }
         set(slider.scale.clamped(value))
-    }
-
-    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        [
-            NSAccessibilityCustomAction(name: L10n.trackFXReset.text) { [weak self] in
-                guard let self, isEnabled else { return false }
-                reset(joining: nil)
-                return true
-            }
-        ]
     }
 }
 

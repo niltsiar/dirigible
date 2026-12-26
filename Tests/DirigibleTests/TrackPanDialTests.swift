@@ -202,6 +202,8 @@ import Testing
         try setPan(studio, -30)
         studio.isStarting = true
         #expect(!model.canMix, "control: a take start refuses a mix change")
+        model.resetPan("t1")
+        #expect(studio.session.track("t1")?.pan == pan(-30), "a take start refuses the reset of VoiceOver")
         studio.isStarting = false
         let (window, view) = dial(model, studio, enabled: false)
         let revision = studio.sessionRevision
@@ -209,31 +211,21 @@ import Testing
         try click(view, window, count: 1, flags: .option)
         try click(view, window, count: 2)
         #expect(!view.accessibilityPerformIncrement(), "no increment")
-        let reset = view.accessibilityCustomActions()?.first?.handler?() ?? false
-        #expect(!reset, "no reset action")
 
         #expect(studio.sessionRevision == revision, "C11: a disabled dial changes nothing")
         window.close()
         await model.close()
     }
 
-    /// VoiceOver reads the label, the value, and has the action Reset to center, one undo step. The
-    /// slider role shows only in the AX tree of the built app, so the on-screen check reads it.
-    @Test func theVoiceOverActionResetsToCenter() async throws {
+    /// The slider role and the action Reset show only in the AX tree of the built app, so the on-screen
+    /// check reads them.
+    @Test func voiceOverReadsTheLabelAndTheValue() async throws {
         let (model, studio) = try await model()
         try setPan(studio, 30)
         let (window, view) = dial(model, studio)
         #expect(view.accessibilityLabel() == PanDial.label("T1", stereo: false) { $0.text }, "C11: the label")
         #expect(view.accessibilityValueDescription() == PanDial.spoken(pan(30)) { $0.text }, "C11: the value")
         #expect(view.toolTip == PanDial.help(pan(30), stereo: false) { $0.text }, "C11: the tooltip")
-        let entries = studio.history.entries.count
-
-        let action = try #require(view.accessibilityCustomActions()?.first)
-        #expect(action.name == L10n.trackPanReset.text, "C11: the action name")
-        #expect(action.handler?() == true, "C11: the action acts")
-
-        #expect(studio.session.track("t1")?.pan == .center, "C11: the action sets C")
-        #expect(studio.history.entries.count == entries + 1, "C11: one undo step")
         window.close()
         await model.close()
     }

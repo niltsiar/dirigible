@@ -281,7 +281,7 @@ extension EffectSliderTests {
             let before = try start(value, .on, on: studio)
             let (window, slider) = try await sectionSlider(value, model)
             model.detailsDrafts["t1"] = [.highPass: .highPass(hertz: hertz)]
-            _ = slider.accessibilityCustomActions()?.first?.handler?()
+            try click(slider, count: 1, flags: .option)
             let reset = try track(studio)
             try studio.undo()
             let typed = try track(studio)

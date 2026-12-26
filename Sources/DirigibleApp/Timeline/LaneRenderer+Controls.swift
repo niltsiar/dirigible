@@ -81,11 +81,14 @@ extension LaneRenderer {
     /// gain of the layers over its frames, at least `lineClamp` under the lane top and joined to the
     /// row of the column before it, and each shown point of the envelope is a disc. `layerGains`:
     /// the layer gain of each column of the box in the rect (`columnGains`), nil with no gain layer.
+    /// `name`: the label of the clip. The line leaves its text free: it has no pixel in the chip, except
+    /// on the top row, which is over the text, and in the holes of the discs, which have no text.
     func drawControls(
         _ clip: Clip, _ track: Track, _ lane: Int, _ geometry: LaneGeometry, _ palette: LanePalette,
-        layerGains: ArraySlice<Double>?, into region: borrowing PixelRegion
+        layerGains: ArraySlice<Double>?, name: ClipLabel?, into region: borrowing PixelRegion
     ) {
         let scale = region.window.scale
+        let chip = name?.cut(scale: scale) ?? (columns: 0..<0, bottom: 0)
         let (rows, pixelFrames) = (region.window.rows(of: lane..<lane + 1), geometry.scale.framesPerPoint / scale)
         let gain = clip.gain.dB + track.gain.dB
         let height = Int((geometry.range.fraction(dB: gain) * Double(rows.count)).rounded())
@@ -115,8 +118,11 @@ extension LaneRenderer {
                     clamp: clamp)
                 // Over 0 dB the line is dashed, with no joint.
                 if columnGain <= 0 || (column / 3) % 2 == 0 {
+                    let floor =
+                        chip.columns.contains(column) && name?.hasHole(at: column, scale: scale) != true
+                        ? chip.bottom : 0
                     let (top, bottom) = (min(row, previous ?? row), max(row, previous ?? row))
-                    region.span(palette.label, column: column, rows: top..<bottom + 1)
+                    region.span(palette.label, column: column, rows: max(top, floor)..<max(bottom + 1, floor))
                 }
                 previous = columnGain <= 0 ? row : nil
             }
@@ -128,7 +134,9 @@ extension LaneRenderer {
                     palette.label, x: point.x * scale, y: point.y * scale, radius: radius, within: box, into: region)
             }
         } else if gain <= 0 {
-            region.fill(palette.label, columns: low..<high, rows: row..<row + 1)
+            let cut = row > rows.lowerBound && row < chip.bottom ? chip.columns.clamped(to: low..<high) : low..<low
+            region.fill(palette.label, columns: low..<cut.lowerBound, rows: row..<row + 1)
+            region.fill(palette.label, columns: cut.upperBound..<high, rows: row..<row + 1)
         } else {
             for column in low..<high where (column / 3) % 2 == 0 {
                 region.span(palette.label, column: column, rows: row..<row + 1)

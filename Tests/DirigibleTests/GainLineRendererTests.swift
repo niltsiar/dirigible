@@ -62,6 +62,58 @@ struct GainLineRendererTests {
         #expect(Set(19..<200).isSubset(of: line) && !line.contains(5), "the line starts at the fade-in end")
     }
 
+    /// The pixels of a draw at scale 2 of a clip of `points` pt with its label, but not its text, and the
+    /// label. `envelope`: the gain points of the clip.
+    @MainActor static func named(points: Double = 100, clipGain: Double, envelope: [GainEnvelope.Point] = []) throws
+        -> (pixels: OwnedPixels, label: ClipLabel)
+    {
+        let frames = Int(points * 256)
+        var session = try LaneRendererTests.session(length: frames, clipGain: clipGain)
+        if !envelope.isEmpty { try session.setEnvelopes(["c1": #require(GainEnvelope(envelope))]) }
+        let inputs = LaneRendererTests.inputs(session, peaks: full(frames))
+        let pixels = OwnedPixels(try #require(laneWindow(inputs, width: 220, scale: 2)))
+        var labels: [ClipLabel] = []
+        pixels.draw { region in
+            labels = ClipLabel.labels(inputs, live: nil, in: region)
+            LaneRenderer().draw(inputs, .light, labels: labels, into: region)
+        }
+        return (pixels, try #require(labels.first { $0.clip == "c1" }))
+    }
+
+    /// A line that would go through the clip name has a gap at the chip of the name. A line on the top
+    /// row, over the text, and a line under the chip have none.
+    @MainActor @Test func theGainLineLeavesTheClipNameFree() throws {
+        // -6 dB is on row 20.
+        let (straight, label) = try Self.named(clipGain: -6)
+        let chip = label.cut(scale: 2)
+        #expect(chip.bottom > 20 && chip.columns.count > 80, "the line is in the rows of the chip: \(chip)")
+        let (before, after) = (Array(0..<chip.columns.lowerBound), Array(chip.columns.upperBound..<200))
+        #expect(Self.labelColumns(straight, row: 20) == before + after, "a gap at the chip \(chip)")
+        #expect(try Self.labelColumns(Self.named(clipGain: 0).pixels, row: 0) == Array(0..<200), "the top row")
+        #expect(try Self.labelColumns(Self.named(clipGain: -20).pixels, row: 67) == Array(0..<200), "under the chip")
+
+        // An envelope line on the same row, with a disc at 40 pt. The text leaves 4.5 pt free on each side
+        // of the center, and the line shows there.
+        let point = GainEnvelope.Point(frame: 10_240, gain: Gain(dB: -3)!)
+        let (layered, name) = try Self.named(clipGain: -3, envelope: [point])
+        let columns = name.cut(scale: 2).columns
+        let hole = Array(71..<89)
+        let line: [Int] = Array(0..<columns.lowerBound) + hole + Array(columns.upperBound..<200)
+        #expect(Self.labelColumns(layered, row: 20) == line, "a gap at the chip \(columns), but not at the disc")
+    }
+
+    /// A gain that is cut in the middle reads as another gain, so a clip with no room for all of it
+    /// shows its name only.
+    @MainActor @Test func aNarrowClipShowsNoPartOfItsGain() throws {
+        let full = TimelineDocumentView.labelText("f1", gain: Gain(dB: -12)!, locale: .current)
+        for (points, text) in [(100.0, full), (60, "f1")] {
+            let label = try Self.named(points: points, clipGain: -12).label
+            #expect(label.text == text, "a clip of \(points) pt")
+            let room = label.chip.width - ClipLabel.width(of: text) - 6
+            #expect(abs(room) < 0.01, "the chip holds all of the text: \(label.chip)")
+        }
+    }
+
     @Test func theHandlesDrawAtTheFadeEnds() throws {
         // At -20 dB the line is on row 67, under the handles (rows 2 to 13).
         let plain = try Self.render(points: 100, clipGain: -20)

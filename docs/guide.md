@@ -442,7 +442,7 @@ A new fade replaces the old fade of that edge. When the two fades are longer tha
 
 ### Change the gain and the fades with the mouse
 
-On a clip that is 40 pt wide or more on screen, a line shows the clip gain, and a small square at each top corner is a fade handle. The line is at the top of a full-scale signal with the gain. Above 0 dB, the line stays at the top of the clip and is dashed, and the clip name shows the gain.
+On a clip that is 40 pt wide or more on screen, a line shows the clip gain, and a small square at each top corner is a fade handle. The line is at the top of a full-scale signal with the gain. Above 0 dB, the line stays at the top of the clip and is dashed. Where the line meets the clip name, it leaves the name free, and you can still drag it there. A gain that is not 0 dB shows after the clip name. When the clip is too narrow for both, only the name shows.
 
 A clip with gain points has a line that follows them, and the waveform goes down where the gain is lower. The line stays 3 pt under the top of the clip. Each point is a disc of 6 pt. A disc does not show when another point or a fade handle is less than 8 pt away: you see only the line. You set the points with the mouse (below), or with `dirigible clip envelope` and `dirigible clip gain-range`.
 

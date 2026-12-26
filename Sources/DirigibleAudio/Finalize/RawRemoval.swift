@@ -24,6 +24,9 @@ public enum RawVerdict: Hashable, Sendable {
     /// Every clause holds, but the WAV of a build before the clip gain saturated where the CAF
     /// is over full scale, so only the CAF holds those samples (a saturated record in the sidecar).
     case saturated
+    /// Every clause holds, but the conversion gain is over 24 dB. The 24-bit steps of the WAV are
+    /// then too coarse for the quiet audio of the take, which only the CAF holds in full.
+    case coarse
     /// The clip file is the FLAC of an archived pool WAV (decision 0072). The gate reads no FLAC,
     /// so the CAF stays until an unarchive writes a WAV that it can check.
     case archived
@@ -61,7 +64,10 @@ func rawVerdict(
         let host = Double(nanos(from: header.firstHostTimeNanos, to: checkpoint.hostTimeNanos)) / 1e9
         return max(worst, abs(Double(checkpoint.fileFrame) / choice.source - host))
     }
-    return error <= 1e-3 ? .removable : .alignment(error)
+    guard error <= 1e-3 else { return .alignment(error) }
+    // At 24 dB, one step of the 24-bit WAV plays at about -114 dBFS.
+    if let gain = sidecar.finalized?.conversionGain, gain.dB > 24 { return .coarse }
+    return .removable
 }
 
 /// The verdict of each segment whose CAF is in `Capture/`. A segment is placed when it is not in
@@ -153,9 +159,10 @@ func oldTakeRecord(
 /// One removal of decision 0071 in a turn of the write chain, where `session` is the session on
 /// the disk: the gate again, the identity of the three files against `read`, then for `appends`
 /// the flush of the WAV and of `Clips/` and the append of the record, then the sidecar flush, its
-/// record against `read` and against the CAF header frames and the rate choice, the unlink of the
-/// CAF, and the flush of `Capture/`. False when the gate
-/// does not pass now; then no file changes. For `saturated`, it appends and flushes only the
+/// record against `read` and against the CAF header frames and the rate choice, for `appends` the
+/// gate on the new record, the unlink of the CAF, and the flush of `Capture/`. False when the
+/// first gate does not pass; then no file changes. False also when the gate on the new record does
+/// not pass; then the sidecar has that record. For `saturated`, it appends and flushes only the
 /// saturated record, and returns false. `flush` gives the errno of a flush. Call it off the main
 /// actor.
 func removeRawCapture(
@@ -189,6 +196,7 @@ func removeRawCapture(
         throw .writeFailed(file: sidecar, status: code)
     }
     guard recordMatches(read.record, of: name, in: package) else { throw .recordMismatch }
+    if read.appends, verdict(of: name, session: session, in: package) != .removable { return false }
     guard unlink(package.appending(path: "\(captureFolderName)/\(name.cafName)").path) == 0 else {
         throw .removeFailed(errno: errno)
     }

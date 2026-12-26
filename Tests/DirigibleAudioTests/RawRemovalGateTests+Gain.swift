@@ -110,6 +110,33 @@ extension RawRemovalGateTests {
         #expect(result.cafPasses == 1, "the CAF pass ran")
     }
 
+    /// One sample of 1e5 scales the whole WAV down by 100 dB, which `Gain` stores as 96 dB. Only the
+    /// CAF then has the sine at its full depth.
+    @Test func aTakeWithOneSampleOf1e5KeepsItsCAF() throws {
+        let package = try TakePackage()
+        var samples = sine(seconds: 4, rate: 48_000)
+        samples[96_000] = 1e5
+        try package.segment(samples: samples)
+
+        let session = try finalizeTake(of: package.read(), in: package.url)
+
+        #expect(session.track("t1")?.clips.first?.gain.dB == 96)
+        #expect(rawCaptures(of: session, in: package.url) == [Self.first: .coarse])
+    }
+
+    @Test(arguments: [(24.0, RawVerdict.removable), (24.1, RawVerdict.coarse)])
+    func aConversionGainOver24DecibelsKeepsTheCAF(dB: Double, verdict: RawVerdict) throws {
+        var sidecar = try Self.sidecar()
+        sidecar.finalized = FinalizeRecord(
+            cafFrames: 192_000, sourceRate: 48_000, conversionGain: try #require(Gain(dB: dB)))
+
+        let result = rawVerdict(
+            sidecar: sidecar, cafFrames: 192_000, wavFrames: 192_000, file: Self.file(length: 192_000),
+            capture: Self.capture(), sessionRate: 48_000)
+
+        #expect(result == verdict)
+    }
+
     /// C21: a stem WAV that is a FIFO is not audio, so it gives no gain, and its open does not
     /// wait for a writer.
     @Test func aFIFOStemWAVGivesNoGainAtOnce() async throws {

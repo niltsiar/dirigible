@@ -43,6 +43,7 @@ struct EffectSlider: View {
         EffectSliderControl(slider: self)
             // The cell draws the slider, so the system does not dim it during a take.
             .opacity(isEnabled ? 1 : 0.5)
+            .background { PressStop().environment(\.isEnabled, true) }
             .accessibilityAction(named: Text(L10n.trackFXReset.key)) { if isEnabled { reset(joining: nil) } }
     }
 
@@ -63,6 +64,19 @@ private struct EffectSliderControl: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: EffectSliderView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 120, height: EffectSliderView.height)
     }
+}
+
+/// Takes the press and the drag on a slider that is off, which SwiftUI gives to the view behind it: the
+/// popover detaches at a drag that reaches it.
+private struct PressStop: NSViewRepresentable {
+    final class StopView: NSView {
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseDragged(with event: NSEvent) {}
+    }
+
+    func makeNSView(context: Context) -> StopView { StopView() }
+    func updateNSView(_ view: StopView, context: Context) {}
 }
 
 /// The control of `EffectSlider`. Its value is a whole number of steps of the scale.
@@ -129,8 +143,7 @@ final class EffectSliderView: NSSlider {
     // MARK: Mouse
 
     /// `NSCell` tracks a press on the knob in a modal loop and returns at the mouse-up, so the drag is
-    /// the call of `super.mouseDown`. A slider that is off keeps the press and its drag: the popover
-    /// detaches at a drag that reaches it.
+    /// the call of `super.mouseDown`.
     override func mouseDown(with event: NSEvent) {
         guard isEnabled else { return }
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
@@ -153,8 +166,6 @@ final class EffectSliderView: NSSlider {
             trackFromTrack(from: event)
         }
     }
-
-    override func mouseDragged(with event: NSEvent) {}
 
     /// The press area is the system knob, which is wider than the drawn one.
     func onThumb(_ point: NSPoint) -> Bool {

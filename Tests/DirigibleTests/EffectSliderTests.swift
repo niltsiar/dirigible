@@ -200,39 +200,58 @@ import Testing
     @Test func onlyASliderThatTakesNoInputIsDim() async throws {
         let (model, studio) = try await popover.model()
         let (window, views) = try await sliders(LiveSection(model: model, value: .eqGain))
-        func opacities() async -> [Double] {
-            await popover.settle(window)
-            return views.map(TrackFXPopoverTests.opacity)
+        func untilOpacity(_ opacity: Double, _ message: String) async {
+            await until("the opacity is \(opacity): \(message)") {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return views.map(TrackFXPopoverTests.opacity) == [opacity, opacity, opacity]
+            }
         }
-        #expect(await opacities() == [1, 1, 1], "an effect that is off")
+        await untilOpacity(1, "an effect that is off")
         studio.transport = .recording(take: 1)
-        #expect(await opacities() == [0.5, 0.5, 0.5], "a take")
+        await untilOpacity(0.5, "a take")
         studio.transport = .idle
-        #expect(await opacities() == [1, 1, 1], "after the take")
+        await untilOpacity(1, "after the take")
         window.close()
         await model.close()
     }
 
-    /// A slider that is off keeps a press and its drag, with no edit: the popover, which is behind it,
-    /// detaches at a drag.
-    @Test func aSliderThatIsOffKeepsADrag() throws {
+    /// In a take, a press on a slider and its drag stop there, with no edit: the popover, which is behind
+    /// the content, detaches at a drag.
+    @Test func aSliderThatIsOffKeepsADrag() async throws {
         final class Behind: NSView {
             var events: [NSEvent.EventType] = []
             override func mouseDown(with event: NSEvent) { events.append(event.type) }
             override func mouseDragged(with event: NSEvent) { events.append(event.type) }
         }
-        let (view, calls) = Self.slider(.eqGain, value: 20)
-        let behind = Behind(frame: view.frame)
-        behind.addSubview(view)
-        view.isEnabled = false
+        let (model, studio) = try await popover.model()
+        let (window, views) = try await sliders(LiveSection(model: model, value: .eqGain))
+        let (host, mid) = (try #require(window.contentView), views[1])
+        let behind = Behind(frame: host.frame)
+        window.contentView = behind
+        host.frame = behind.bounds
+        behind.addSubview(host)
+        await popover.settle(window)
+        let point = mid.convert(NSPoint(x: mid.bounds.midX, y: mid.bounds.midY), to: nil)
+        #expect(behind.hitTest(point) === mid, "a slider that is on takes the press itself")
+
+        let revision = studio.sessionRevision
+        studio.transport = .recording(take: 1)
+        await until("the slider is off") {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return !mid.isEnabled
+        }
+        let hit = try #require(behind.hitTest(point))
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged] {
             let event = try #require(
                 NSEvent.mouseEvent(
-                    with: type, location: NSPoint(x: 60, y: 9), modifierFlags: [], timestamp: 0, windowNumber: 0,
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseDragged(with: event) }
+            if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.mouseDragged(with: event) }
         }
-        #expect(behind.events == [] && calls.commits == [] && calls.previews == [])
+        #expect(behind.events == [] && studio.sessionRevision == revision, "the press on \(hit)")
+        studio.transport = .idle
+        window.close()
+        await model.close()
     }
 
     /// The reset of an effect that is not used does nothing, but a reset that joins the edit of a first

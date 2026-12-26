@@ -51,6 +51,13 @@ extension TrackFXPopoverTests {
         return editor
     }
 
+    /// The opacity of `view` on the screen: SwiftUI can set it on a view or on a layer around the control.
+    static func opacity(of view: NSView) -> Double {
+        sequence(first: view, next: \.superview).reduce(1) { opacity, view in
+            opacity * min(Double(view.alphaValue), Double(view.layer?.opacity ?? 1))
+        }
+    }
+
     static func field(_ digits: String, in panel: NSWindow) -> NSTextField? {
         views(panel.contentView ?? NSView()).compactMap { $0 as? NSTextField }
             .first { $0.isEditable && $0.stringValue.filter(\.isNumber) == digits }
@@ -106,6 +113,61 @@ extension TrackFXPopoverTests {
         let kept = try eq(studio).highPass?.hertz
         #expect(kept == 80 && studio.sessionRevision == revision, "no edit after Esc")
         #expect(lowCut.stringValue.filter(\.isNumber) == "80", "the field shows 80 Hz")
+        await model.close()
+    }
+
+    /// A click on the word Details opens the group, as its arrow does, and a second click closes it.
+    @Test func aClickOnTheWordDetailsOpensAndClosesTheGroup() async throws {
+        let (model, _) = try await model()
+        model.applyEQPreset(.voice, track: "t1")
+        let section = LiveSection(model: model, value: .eqGain).frame(width: 600)
+        // The word is in the last line of the closed section, after the arrow. The section stays at the top of
+        // its room, so the word does not move when the group opens.
+        let top = NSHostingView(rootView: section).fittingSize.height - 8
+        let host = NSHostingView(rootView: section.frame(height: 600, alignment: .top))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFront(nil)
+        await settle(window)
+        func shows() -> Bool { Self.field("80", in: window) != nil }
+        try #require(!shows(), "the group is closed at the start")
+        for open in [true, false] {
+            let point = host.convert(NSPoint(x: 40, y: top), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+                await runLoopPass()
+            }
+            await until("the click \(open ? "opens" : "closes") the group") {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return shows() == open
+            }
+        }
+        window.close()
+        await model.close()
+    }
+
+    /// With the EQ off, the two shape menus are dim, as the text beside them is (0083 D7). In Dark Mode
+    /// the quiet text has the color of the label, so nothing is dim.
+    @Test func theShapeMenusAreDimWhileTheEQIsOff() async throws {
+        let (model, _) = try await model()
+        let (panel, _) = try await details(model, field: "80")
+        func opacities(_ appearance: NSAppearance.Name, on: Bool) async -> [Double] {
+            panel.appearance = NSAppearance(named: appearance)
+            model.setEQPower(on, track: "t1")
+            await settle(panel)
+            return Self.views(panel.contentView ?? NSView()).filter { $0 is NSPopUpButton }.map(Self.opacity)
+        }
+        #expect(await opacities(.aqua, on: true) == [1, 1], "the EQ is on")
+        #expect(await opacities(.aqua, on: false) == [0.75, 0.75], "the EQ is off")
+        #expect(await opacities(.darkAqua, on: false) == [1, 1], "the EQ is off in Dark Mode")
         await model.close()
     }
 

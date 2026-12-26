@@ -8,8 +8,8 @@
 # TERM to a holder (the command stops and the lock goes), a dead holder with a live child (the call
 # waits), a dead holder (the lock is taken over), a git dir with no write (exit 2, also with a dead
 # holder), a pid write that fails (exit 2, no lock), and the wait log (one line after a wait, none
-# with no wait), a lock folder that goes between a failed mkdir and the test for it (the call
-# tries again), and the wait limit WITH_LOCK_MAX_WAIT (exit 75, the calls with no limit, the
+# with no wait), a stop at each step of the take, the release, and the takeover (the next call runs),
+# two calls at one step, the lock of an older with-lock.sh, and the wait limit WITH_LOCK_MAX_WAIT (exit 75, the calls with no limit, the
 # default with a fake clock, run-checks.sh: no limit only for a push check, and a lock-free make check-changed FILTER call, which exits 75 with the real make, also with a test-app whose app step exits 75), scripts/bundle.sh
 # (it takes the lock itself after its path check, and keeps the wait limit and the cap), and --release-holder (a live
 # release holder or ticket gives exit 0, any other state exit 1, also inside a locked process tree), --long-holder (the same, plus a
@@ -306,42 +306,179 @@ chmod u+w "$repo/.git"
 [[ "$(cat "$lock/pid" 2>/dev/null)" == "$holder" ]] || fail 'dead holder, no write: the lock changed'
 rm -rf "$lock"
 
-# A pid write that fails (a full disk after the mkdir): exit 2, and the call removes its lock, so
-# later calls do not wait on a lock with no pid. A wrapper of mkdir makes the folder with no write.
+# A write that fails (a full disk): exit 2, and the call leaves no lock and no private folder. A
+# wrapper of mkdir makes the folder with no write.
 mkdir "$tmp/bin"
 printf '#!/bin/bash\n/bin/mkdir "$@" && chmod a-w "${@: -1}"\n' > "$tmp/bin/mkdir"
 chmod +x "$tmp/bin/mkdir"
+privates() { ls "$repo/.git" | grep -E '^[0-9]+\.[0-9]+\.dirigible-build\.lock$'; }
+no_lock() { [[ ! -e "$lock" && ! -L "$lock" && ! -e "$lock.reap" && ! -L "$lock.reap" && -z "$(privates)" ]]; }
+clear_locks() { rm -rf "$lock" "$lock.reap" "$repo"/.git/*.dirigible-build.lock; }
+state() { ls -ld "$lock" "$lock"/* "$lock.reap" "$repo"/.git/*.dirigible-build.lock 2>/dev/null; }
 out="$(PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" touch "$tmp/ran2" 2>&1)"
 code=$?
-chmod -R u+w "$lock" 2>/dev/null
-[[ $code -eq 2 && "$out" == *'cannot write the pid'* ]] || fail "pid write: exit $code: $out"
-[[ ! -e "$lock" && ! -e "$tmp/ran2" ]] || fail 'pid write: the lock stays or the command ran'
+[[ $code -eq 2 && "$out" == *'cannot make'* ]] || fail "pid write: exit $code: $out"
+no_lock && [[ ! -e "$tmp/ran2" ]] || fail "pid write: a part of the lock stays or the command ran: $(state)"
+clear_locks
 
-# The holder removes the lock between a failed mkdir and the test for the folder: a healthy call
-# tries again and runs, for an ordinary call and for a release call. A wrapper of mkdir fails the
-# first tries on the lock and leaves no folder, as that window does. When all tries fail with no
-# folder (the no-write case above), the call still exits 2.
-cat > "$tmp/bin/mkdir" << EOF
-#!/bin/bash
-if [[ "\${@: -1}" == *dirigible-build.lock ]]; then
-  n=\$(cat "$tmp/tries" 2>/dev/null || echo 0)
-  echo \$((n + 1)) > "$tmp/tries"
-  [[ \$n -ge \$FAIL_TRIES ]] || exit 1
-fi
-exec /bin/mkdir "\$@"
-EOF
-for words in "touch $tmp/ran3" "$fake/make check-changed BASE=x"; do
-  rm -f "$tmp/tries" "$tmp/ran3" "$tmp/order"
-  out="$(FAIL_TRIES=2 PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" $words 2>&1)"
+# next_runs <label>: a later call runs its command, and no part of a lock stays.
+next_runs() {
+  local out code
+  rm -f "$tmp/ran"
+  out="$(WITH_LOCK_MAX_WAIT=5 "$repo/scripts/with-lock.sh" touch "$tmp/ran" 2>&1)"
   code=$?
-  [[ $code -eq 0 && "$out" != *'cannot make'* ]] || fail "lock removed after a failed mkdir, $words: exit $code: $out"
-  [[ "$(cat "$tmp/tries" 2>/dev/null)" -ge 3 ]] || fail "lock removed after a failed mkdir, $words: no later try"
-  [[ ! -e "$lock" ]] || fail "lock removed after a failed mkdir, $words: the lock stays"
+  [[ $code -eq 0 && -e "$tmp/ran" ]] || fail "$1: the next call did not run: exit $code: $out"
+  no_lock || fail "$1: a part of a lock stays: $(state)"
+  clear_locks
+}
+# stopped <label> <exit> [<variable>=<value>]...: a call that a wrapper in $tmp/bin stops.
+stopped() {
+  local label="$1" want="$2" code
+  shift 2
+  env "$@" PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" true > "$tmp/wait.out" 2>&1 &
+  wait $! 2>/dev/null
+  code=$?
+  [[ $code -eq $want ]] || fail "$label: exit $code (want $want): $(cat "$tmp/wait.out")"
+}
+
+# A stop just after the first mkdir of the take: the next call runs.
+cat > "$tmp/bin/mkdir" << 'EOF'
+#!/bin/bash
+/bin/mkdir "$@"
+[[ "${@: -1}" != *dirigible-build.lock ]] || kill "-$STOP" $PPID
+EOF
+for sig in KILL:137 TERM:143; do
+  stopped "${sig%:*} after the mkdir" "${sig#*:}" STOP="${sig%:*}"
+  next_runs "${sig%:*} after the mkdir"
 done
-rm -f "$tmp/tries"
-FAIL_TRIES=99 PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" true > "$tmp/wait.out" 2>&1
-code=$?
-[[ $code -eq 2 && "$(cat "$tmp/wait.out")" == *'cannot make'* ]] || fail "mkdir fails with no folder: exit $code: $(cat "$tmp/wait.out")"
+rm "$tmp/bin/mkdir"
+
+# A KILL in the release: the wrapper removes only the first entry that rm removes, the link or the pid
+# file of a folder. The next call runs.
+cat > "$tmp/bin/rm" << 'EOF'
+#!/bin/bash
+last="${@: -1}"
+[[ "$last" == */dirigible-build.lock ]] || exec /bin/rm "$@"
+if [[ -L "$last" ]]; then /bin/rm "$last"; else /bin/rm -f "$last/pid"; fi
+kill -KILL $PPID
+EOF
+chmod +x "$tmp/bin/rm"
+stopped 'KILL in the release' 137
+next_runs 'KILL in the release'
+rm "$tmp/bin/rm"
+
+# The one step of the take is the perl call. This wrapper runs the text of ON_TAKE or ON_REAP in place
+# of it, and real makes the link.
+cat > "$tmp/bin/perl" << 'EOF'
+#!/bin/bash
+args=("$@")
+real() { /usr/bin/perl "${args[@]}"; }
+if [[ "${@: -1}" == *.reap ]]; then eval "${ON_REAP:-real}"; else eval "${ON_TAKE:-real}"; fi
+EOF
+chmod +x "$tmp/bin/perl"
+for sig in KILL:137 TERM:143; do
+  stopped "${sig%:*} before the link" "${sig#*:}" ON_TAKE="kill -${sig%:*} \$PPID"
+  next_runs "${sig%:*} before the link"
+  stopped "${sig%:*} after the link" "${sig#*:}" ON_TAKE="real; kill -${sig%:*} \$PPID"
+  if [[ $sig == TERM:* ]]; then no_lock || fail "TERM after the link: a part of the lock stays: $(state)"
+  else [[ -s "$lock/pid" ]] || fail "KILL after the link: a lock with no pid: $(state)"; fi
+  next_runs "${sig%:*} after the link"
+done
+stopped 'no perl' 2 ON_TAKE='exit 127'
+[[ "$(cat "$tmp/wait.out")" == *'cannot make'* ]] && no_lock || fail "no perl: $(cat "$tmp/wait.out"): $(state)"
+
+# At the first moment that the lock is visible, another process reads each file, for an ordinary call
+# and for a release call.
+for words in "ls:command maxhold pid tree" "$fake/make check-changed BASE=x:command maxhold nocap pid release tree"; do
+  look="real; ls '$lock' | paste -sd' ' - > '$tmp/seen'"
+  look+="; [[ \"\$(cat '$lock/pid')\" == \$PPID && -s '$lock/command' && -s '$lock/tree' && -s '$lock/maxhold' ]] || echo empty >> '$tmp/seen'"
+  ON_TAKE="$look" PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" ${words%:*} > /dev/null 2>&1 || fail "first moment, ${words%:*}: exit $?"
+  [[ "$(cat "$tmp/seen")" == "${words#*:}" ]] || fail "first moment, ${words%:*}: the lock has [$(cat "$tmp/seen")]"
+done
+
+# Two calls reach the step together: one takes the lock, the other waits, and their commands never overlap.
+printf 'mkdir "$1/inside" || echo overlap >> "$1/overlap"\nsleep 0.3\nrmdir "$1/inside"\necho ran >> "$1/turns"\n' > "$tmp/turn.sh"
+meet=": > '$tmp/at.'\$PPID; for _ in \$(seq 200); do set -- '$tmp'/at.*; [[ \$# -lt 2 ]] || break; sleep 0.05; done; real"
+ON_TAKE="$meet" PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" bash "$tmp/turn.sh" "$tmp" > "$tmp/w1.out" 2>&1 &
+other=$!
+ON_TAKE="$meet" PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" bash "$tmp/turn.sh" "$tmp" > "$tmp/wait.out" 2>&1 &
+waiter=$!
+wait "$other" || fail "two calls: the first failed: $(cat "$tmp/w1.out")"
+wait "$waiter" || fail "two calls: the second failed: $(cat "$tmp/wait.out")"
+other="" waiter=""
+[[ "$(ls "$tmp"/at.* | wc -l | tr -d ' ')" == 2 && ! -e "$tmp/overlap" && "$(wc -l < "$tmp/turns" | tr -d ' ')" == 2 ]] ||
+  fail "two calls: $(ls "$tmp"/at.*), turns [$(cat "$tmp/turns" 2>/dev/null)], overlap [$(cat "$tmp/overlap" 2>/dev/null)]"
+no_lock || fail "two calls: a part of a lock stays: $(state)"
+
+# A call loses the step and the lock goes at once: it tries again with no wait, for an ordinary call and
+# for a release call.
+for words in "touch $tmp/ran3" "$fake/make check-changed BASE=x"; do
+  rm -f "$tmp/tries"
+  out="$(WITH_LOCK_RETRY=30 ON_TAKE="echo >> '$tmp/tries'; [[ \$(wc -l < '$tmp/tries') -gt 2 ]] || exit 1; real" PATH="$tmp/bin:$PATH" "$repo/scripts/with-lock.sh" $words 2>&1)"
+  code=$?
+  [[ $code -eq 0 && "$out" != *'retry each'* && "$(wc -l < "$tmp/tries" | tr -d ' ')" == 3 ]] || fail "lost step, $words: exit $code: $out"
+  no_lock || fail "lost step, $words: a part of a lock stays: $(state)"
+done
+
+# held <label>: a call waits for the lock and leaves it as it is.
+held() {
+  local before out code
+  before="$(ls -ldi "$lock"; ls -A "$lock")"
+  out="$(WITH_LOCK_MAX_WAIT=1 "$repo/scripts/with-lock.sh" touch "$tmp/ran4" 2>&1)"
+  code=$?
+  [[ $code -eq 75 && ! -e "$tmp/ran4" && "$(ls -ldi "$lock"; ls -A "$lock")" == "$before" ]] ||
+    fail "$1: exit $code: $out: $(state)"
+}
+# The pid of this shell is a live holder. An older with-lock.sh makes a folder and then writes its pid.
+mkdir "$lock"
+held 'an older call between its two steps'
+echo $$ > "$lock/pid"
+held 'an older call'
+clear_locks
+# private <pid>: the private folder of a call. new_lock <pid>: its lock, before it writes the pid of its child.
+private() { mkdir "$repo/.git/$1.7.dirigible-build.lock" && echo "$1" > "$repo/.git/$1.7.dirigible-build.lock/pid"; }
+new_lock() { private "$1" && ln -s "$1.7.dirigible-build.lock" "$lock"; }
+new_lock $$
+held 'a live holder with no child'
+clear_locks
+
+# The steps of an older with-lock.sh against this lock: its mkdir fails, and it reads a folder with a pid.
+# Its rm -rf, in a release or a takeover, leaves the private folder, which the next call removes.
+new_lock "$dead_pid"
+! mkdir "$lock" 2>/dev/null && [[ -d "$lock" && "$(cat "$lock/pid")" == "$dead_pid" ]] || fail "an older call does not see the lock: $(state)"
+rm -rf "$lock"
+[[ "$(privates)" == "$dead_pid.7.dirigible-build.lock" ]] || fail "rm -rf of an older call: $(state)"
+next_runs 'rm -rf of an older call'
+
+# A take removes only an entry with the full name form of a dead pid, and does not follow a link.
+private $$
+mkdir "$tmp/kept" "$repo/.git/x$dead_pid.7.dirigible-build.lock"
+: > "$tmp/kept/file"
+ln -s "$tmp/kept" "$repo/.git/$dead_pid.8.dirigible-build.lock"
+"$repo/scripts/with-lock.sh" true || fail "old private folders: exit $?"
+[[ -e "$tmp/kept/file" && -d "$repo/.git/x$dead_pid.7.dirigible-build.lock" && "$(privates)" == "$$.7.dirigible-build.lock" ]] ||
+  fail "old private folders: $(state): kept [$(ls "$tmp/kept")]"
+clear_locks
+
+# Another call takes a dead lock over before this one has the reap link: this one leaves the new lock.
+# A release also leaves a lock that names another folder.
+swap="/bin/rm '$lock'; ln -s $$.7.dirigible-build.lock '$lock'"
+new_lock "$dead_pid"
+private $$
+stopped 'takeover of a changed lock' 75 WITH_LOCK_MAX_WAIT=1 ON_REAP="$swap; real"
+[[ "$(readlink "$lock")" == "$$.7.dirigible-build.lock" && ! -L "$lock.reap" && "$(cat "$tmp/wait.out")" != *'took over'* ]] ||
+  fail "takeover of a changed lock: $(cat "$tmp/wait.out"): $(state)"
+rm "$lock"
+"$repo/scripts/with-lock.sh" bash -c "$swap" > /dev/null 2>&1
+[[ "$(readlink "$lock")" == "$$.7.dirigible-build.lock" && -s "$lock/pid" ]] || fail "release of a changed lock: $(state)"
+clear_locks
+# A TERM in a takeover leaves no reap link, so a later call takes the lock over.
+new_lock "$dead_pid"
+stopped 'TERM in a takeover' 143 ON_REAP='real; kill -TERM $PPID'
+[[ ! -L "$lock.reap" ]] || fail 'TERM in a takeover: the reap link stays'
+next_runs 'TERM in a takeover'
+rm -r "$tmp/bin"
+rm -f "$waits"
 
 # The wait limit WITH_LOCK_MAX_WAIT (default 120 s): a direct call that waits past it exits 75 and
 # leaves the lock of the holder. A release call, a call with the DIRIGIBLE_LOCKED_SCRIPT marker,

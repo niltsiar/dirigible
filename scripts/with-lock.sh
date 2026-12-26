@@ -2,9 +2,13 @@
 # Run a command while this call holds the shared build lock, so two worktrees never build, test,
 # or bench at the same time (a lock-free call, below, takes no lock).
 # Usage: scripts/with-lock.sh <command> [<argument>...]
-# The lock is the folder <git common dir>/dirigible-build.lock of the repo that holds this script,
-# so each worktree sees the same lock. The call takes it with mkdir, writes its pid, runs the
-# command as a child, and writes the pid of the child. The command gets each open fd of the caller
+# The lock is <git common dir>/dirigible-build.lock of the repo that holds this script,
+# so each worktree sees the same lock. The call fills a private folder
+# <pid>.<start time>.dirigible-build.lock beside it (pid, command, tree, maxhold), and takes the lock
+# in one step: the lock is a symlink to that folder, so no lock exists without the pid of its holder.
+# It then runs the command as a child, and writes the pid of the child. An older with-lock.sh takes the
+# lock as a real folder with mkdir; each form sees the other as held. Such a folder with no pid file
+# (that call stopped between its two steps) is held. The command gets each open fd of the caller
 # except the fds that its start uses: fd 19 at the locked start, fds 18 and 19 at the lock-free start.
 # The start forks with fd 2 on /dev/null, so no bash warning of the fork (setpgid, or the fork error
 # of a failed fork) reaches stderr; a failed fork prints the with-lock fork line. While another
@@ -90,15 +94,14 @@
 # ordinary call does not take the lock while a ticket of a live pid is there, so a release call
 # that starts later still runs first. A ticket of a dead pid does not block.
 # When the call, the child, and the process group of the child are all dead, one waiter at a time
-# (the folder <lock>.reap) reads the pid again and takes the lock over. A lock with no pid file is
-# held. A mkdir that fails with no lock folder (a sandbox, a full disk) three times in a row (a
-# holder that removes the folder just after one failed mkdir gets a new try), a reap mkdir that fails
-# in a git dir with no write (a dead holder seen from scripts/probe.sh), or a pid write that fails,
-# exits 2 and leaves no lock. Only after its own take does the call set the trap that removes the
-# lock, and the trap removes it only while the pid file holds this pid: a call that stops while it
-# waits never removes the lock of another process. INT, TERM, or HUP to a holder stops the process
-# group of the command first, gives the hold line the column limit, and the call exits 130, 143, or
-# 129.
+# (the link <lock>.reap, which names its pid) reads the holder again and takes the lock over. A private
+# folder or a link that cannot be made (a sandbox, a full disk, a git dir with no write) exits 2 and
+# leaves no lock. The exit trap unlinks the lock only while it names the folder of this call, so a call
+# that stops while it waits never removes the lock of another process. A release or a takeover moves the
+# lock away in one step and then deletes the folder: a stop in between leaves only a private folder,
+# which blocks no call, and the next take removes each one of a dead pid. INT, TERM, or HUP to a holder
+# stops the process group of the command first, gives the hold line the column limit, and the call exits
+# 130, 143, or 129.
 # Otherwise the call exits with the status of the command.
 # A lock-free call takes no lock and writes no hold line, and prints one stderr line
 # "with-lock: lock-free targets (<targets>): no lock; it waits while a release call (a push
@@ -826,100 +829,44 @@ long="" nocap=""
 [[ "${WITH_LOCK_NO_CAP:-}" != 1 ]] || nocap=1 uncapped=1
 [[ $max -ne 0 ]] || long=1
 hold_limit
-# cleanup_wait: the EXIT trap of a call that waits: it removes its waiting marker, its file in
-# $longdir, and its ticket.
-longmark="" hwait=""
-cleanup_wait() { rm -f ${marker:+"$marker"} ${longmark:+"$longmark"}; [[ -z "$ticket" ]] || rmdir "$ticket" 2>/dev/null; }
-# A long holder waits for the lock-free hooks pass before it takes the lock, so it never holds an
-# idle lock. It polls each second at most. Its file in $longdir keeps a new pass from starting until
-# it holds the lock.
-if release_call "$@" || long_words "$@"; then
-    if write_stamped "$longdir/$$" "$*"; then
-        longmark="$longdir/$$"
-    else
-        echo "with-lock: cannot write $longdir/$$; a new hooks pass can start while this call waits for the lock" >&2
-    fi
-    trap cleanup_wait EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    short="$(awk -v r="$retry" 'BEGIN { print (r < 1) ? r : 1 }')"
-    while free_busy hooks; do hwait=1; say_wait; pause "$@"; done
-    short=""
-fi
-# A release call takes its ticket after that wait, so an ordinary call runs during it.
-if release_call "$@" && mkdir -p "$first/$$" 2>/dev/null; then
-    ticket="$first/$$"
-    trap cleanup_wait EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-fi
-capsaid=""
-while :; do
-    blocked=""
-    [[ -n "$uncapped" ]] || ! capped || blocked=1
-    if [[ -z "$blocked" ]] && { [[ -n "$ticket" ]] || ! ahead; }; then
-        made="" busy=""
-        # A holder can remove the folder after the mkdir of this call failed: try again.
-        for _ in 1 2 3; do
-            mkdir "$lock" 2>/dev/null && { made=1; break; }
-            [[ ! -d "$lock" ]] || { busy=1; break; }
-        done
-        [[ -z "$made" ]] || break
-        [[ -n "$busy" ]] || { echo "with-lock: cannot make $lock; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2; }
-    fi
-    pid="$(cat "$lock/pid" 2>/dev/null)" child="$(cat "$lock/child" 2>/dev/null)"
-    if [[ -n "$pid" ]] && ! alive "$pid" && ! alive "$child" && ! alive "-$child"; then
-        if mkdir "$lock.reap" 2>/dev/null; then
-            if [[ "$(cat "$lock/pid" 2>/dev/null)" == "$pid" ]]; then
-                rm -rf "$lock" || { rmdir "$lock.reap"; echo "with-lock: cannot remove the dead lock $lock" >&2; exit 2; }
-                echo "with-lock: took over the lock of the dead pid $pid" >&2
-            fi
-            rmdir "$lock.reap"
-            continue
-        fi
-        [[ -w "${lock%/*}" ]] || { echo "with-lock: cannot reap the lock of the dead pid $pid; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2; }
-    fi
-    if [[ -z "$told" ]]; then
-        held="$(cat "$lock/command" 2>/dev/null)"
-        if [[ -d "$lock" ]]; then
-            echo "with-lock: $lock is held by pid ${pid:-unknown (no pid file)} ($held); retry each $retry s" >&2
-        elif [[ -z "$blocked" ]]; then
-            echo "with-lock: a push check, a land, or a DMG build takes $lock first; retry each $retry s" >&2
-        fi
-        told=1
-        if mkdir -p "$waiting" 2>/dev/null && echo "$tree" > "$waiting/$$" 2>/dev/null; then marker="$waiting/$$"; fi
-        trap cleanup_wait EXIT
-        trap 'exit 130' INT
-        trap 'exit 143' TERM
-        others="$(builders | grep -vxF -- "$tree")"
-        n="$(printf '%s\n' "$others" | awk 'NF' | wc -l | tr -d ' ')"
-        if [[ $n -ge 2 ]]; then
-            echo "with-lock: builders in the last $min min: $n ($(printf '%s\n' "$others" | paste -sd, - | sed 's/,/, /g')); the cap is 2 (long-runs.md)" >&2
-        fi
-    fi
-    if [[ -n "$blocked" && -z "$capsaid" ]]; then echo "$cap_line" >&2; capsaid=1; fi
-    pause "$@"
-done
-[[ -z "$ticket" ]] || rmdir "$ticket" 2>/dev/null
-rm -f ${marker:+"$marker"}
-# A pid write can fail after the mkdir (a full disk): remove the lock, so no call waits on it.
-{ echo $$ > "$lock/pid" && echo "$*" > "$lock/command" && echo "$tree" > "$lock/tree" && echo "$maxhold" > "$lock/maxhold" &&
-    { [[ -z "$nocap" ]] || : > "$lock/nocap"; } && { ! release_call "$@" || : > "$lock/release"; }; } 2>/dev/null ||
-    { rm -rf "$lock"; echo "with-lock: cannot write the pid into $lock; check the disk" >&2; exit 2; }
-rm -f ${longmark:+"$longmark"}
-taken="$(date +%s)" cmdline="$*"
-[[ -z "$told$hwait" ]] || printf '%s\t%s\t%s\t%s\t%s%s\n' "$(date -r "$start" +%FT%T)" "$((taken - start))" "$cmdline" "$held" "$tree" "${nocap:+$'\tnocap'}" \
-    >> "$waits" 2>/dev/null
-child="" stopped=""
+# end_wait removes the waiting marker of this call, its file in $longdir, and its ticket.
+longmark="" hwait="" cmdline="$*" child="" stopped="" private="${lock%/*}/$$.$start.dirigible-build.lock"
+end_wait() { rm -f ${marker:+"$marker"} ${longmark:+"$longmark"}; [[ -z "$ticket" ]] || rmdir "$ticket" 2>/dev/null; }
+# link_once <target> <name>: makes the symlink in one step. It exits 1 when an entry has that name (a
+# folder, a file, a link to nothing), and with another status when the link cannot be made. ln -s
+# and mv go inside a folder of that name.
+link_once() { perl -e 'exit(symlink($ARGV[0], $ARGV[1]) ? 0 : $!{EEXIST} ? 1 : 2)' "$1" "$2" 2>/dev/null; }
+# lock_id: the holder: the folder name of the link, which starts with the pid, or the pid of an older call.
+lock_id() { readlink "$lock" 2>/dev/null || cat "$lock/pid" 2>/dev/null; }
+lock_there() { [[ -e "$lock" || -L "$lock" ]]; }
+# take_lock <command>...: 0 with the lock, 1 when another call has it, else another status.
+take_lock() {
+    taken="$(date +%s)"
+    { mkdir "$private" && echo $$ > "$private/pid" && echo "$*" > "$private/command" && echo "$tree" > "$private/tree" &&
+        echo "$maxhold" > "$private/maxhold" && { [[ -z "$nocap" ]] || : > "$private/nocap"; } &&
+        { ! release_call "$@" || : > "$private/release"; }; } 2>/dev/null || return 2
+    link_once "${private##*/}" "$lock"
+}
+# sweep: removes each private folder of a dead pid. This call holds the lock, so the lock names none
+# of them. An entry can be a link (a takeover that stopped): rm without a slash at the end unlinks it.
+sweep() {
+    local d
+    for d in "${lock%/*}"/*.dirigible-build.lock; do
+        [[ "${d##*/}" =~ ^([0-9]+)\.[0-9]+\.dirigible-build\.lock$ ]] || continue
+        alive "${BASH_REMATCH[1]}" || rm -rf "$d"
+    done
+}
 release() {
     local extra=""
-    [[ "$(cat "$lock/pid" 2>/dev/null)" != $$ ]] || {
+    [[ "$(readlink "$lock" 2>/dev/null)" != "${private##*/}" ]] || {
         [[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null
         [[ -z "$stopped" && ! -e "$lock/limit" && ! -e "$lock/shard-limit" ]] || extra=$'\tlimit'
         [[ -z "$nocap" ]] || extra="${extra:-$'\t'}"$'\tnocap'
         printf '%s\t%s\t%s\t%s%s\n' "$(date -r "$taken" +%FT%T)" "$(($(date +%s) - taken))" "$cmdline" "$tree" "$extra" >> "$holds" 2>/dev/null
-        rm -rf "$lock"
+        rm -f "$lock"
     }
+    rm -rf "$private"
+    [[ "$(readlink "$lock.reap" 2>/dev/null)" != $$ ]] || rm -f "$lock.reap"
 }
 # end_group: waits until the process group of the command is empty. After the grace time, it sends KILL.
 end_group() {
@@ -929,10 +876,76 @@ end_group() {
 }
 # The TERM goes to the process group of the command: make sends it only to its recipe shell.
 stop() { stopped=1; [[ -z "$child" ]] || { kill -TERM -- "-$child" 2>/dev/null; wait "$child"; end_group; }; exit "$1"; }
-trap 'fork_said; release' EXIT
+trap 'fork_said; release; end_wait' EXIT
 trap 'stop 130' INT
 trap 'stop 143' TERM
 trap 'stop 129' HUP
+# A long holder waits for the lock-free hooks pass before it takes the lock, so it never holds an
+# idle lock. It polls each second at most. Its file in $longdir keeps a new pass from starting until
+# it holds the lock.
+if release_call "$@" || long_words "$@"; then
+    if write_stamped "$longdir/$$" "$*"; then
+        longmark="$longdir/$$"
+    else
+        echo "with-lock: cannot write $longdir/$$; a new hooks pass can start while this call waits for the lock" >&2
+    fi
+    short="$(awk -v r="$retry" 'BEGIN { print (r < 1) ? r : 1 }')"
+    while free_busy hooks; do hwait=1; say_wait; pause "$@"; done
+    short=""
+fi
+# A release call takes its ticket after that wait, so an ordinary call runs during it.
+if release_call "$@" && mkdir -p "$first/$$" 2>/dev/null; then ticket="$first/$$"; fi
+capsaid=""
+while :; do
+    blocked=""
+    [[ -n "$uncapped" ]] || ! capped || blocked=1
+    if [[ -z "$blocked" ]] && { [[ -n "$ticket" ]] || ! ahead; } && ! lock_there; then
+        take_lock "$@"
+        case $? in
+            0) break ;;
+            1) rm -rf "$private"; lock_there || continue ;;
+            *) echo "with-lock: cannot make $lock; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2 ;;
+        esac
+    fi
+    id="$(lock_id)" child_id="$(cat "$lock/child" 2>/dev/null)"
+    pid="${id%%.*}"
+    if [[ -n "$pid" ]] && ! alive "$pid" && ! alive "$child_id" && ! alive "-$child_id"; then
+        link_once $$ "$lock.reap"
+        case $? in
+            0)
+                if [[ "$(lock_id)" == "$id" ]]; then
+                    mv "$lock" "$private" || { echo "with-lock: cannot remove the dead lock $lock" >&2; exit 2; }
+                    echo "with-lock: took over the lock of the dead pid $pid" >&2
+                    rm -rf "$private"
+                fi
+                rm -f "$lock.reap"
+                continue ;;
+            1) ;;
+            *) echo "with-lock: cannot reap the lock of the dead pid $pid; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2 ;;
+        esac
+    fi
+    if [[ -z "$told" ]]; then
+        held="$(cat "$lock/command" 2>/dev/null)"
+        if lock_there; then
+            echo "with-lock: $lock is held by pid ${pid:-unknown (no pid file)} ($held); retry each $retry s" >&2
+        elif [[ -z "$blocked" ]]; then
+            echo "with-lock: a push check, a land, or a DMG build takes $lock first; retry each $retry s" >&2
+        fi
+        told=1
+        if mkdir -p "$waiting" 2>/dev/null && echo "$tree" > "$waiting/$$" 2>/dev/null; then marker="$waiting/$$"; fi
+        others="$(builders | grep -vxF -- "$tree")"
+        n="$(printf '%s\n' "$others" | awk 'NF' | wc -l | tr -d ' ')"
+        if [[ $n -ge 2 ]]; then
+            echo "with-lock: builders in the last $min min: $n ($(printf '%s\n' "$others" | paste -sd, - | sed 's/,/, /g')); the cap is 2 (long-runs.md)" >&2
+        fi
+    fi
+    if [[ -n "$blocked" && -z "$capsaid" ]]; then echo "$cap_line" >&2; capsaid=1; fi
+    pause "$@"
+done
+end_wait
+sweep
+[[ -z "$told$hwait" ]] || printf '%s\t%s\t%s\t%s\t%s%s\n' "$(date -r "$start" +%FT%T)" "$((taken - start))" "$cmdline" "$held" "$tree" "${nocap:+$'\tnocap'}" \
+    >> "$waits" 2>/dev/null
 export DIRIGIBLE_BUILD_LOCK=$$
 # A child in the background, so a signal reaches the trap while the command runs. Job control
 # (set -m) gives it its own process group, which a TERM and the takeover check can name.

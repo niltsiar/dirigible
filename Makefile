@@ -57,9 +57,9 @@ SLOW_TESTS = $(call slow_tests)
 # test-slow-push also runs the slow tests of those files.
 PUSH_SKIP = LoudnessExportBenchmark PeakyLoudnessExportBenchmark AutoLevelBenchmark LiveLoudnessBenchmark ExportBenchmark PeakComputeBenchmark LoudnessBenchmark InspectionBenchmark EditBenchmark NavigationKeyBenchmark LaneRenderBenchmark MouseEventBenchmark+CommandF FinalizeBenchmark MouseEventBenchmark MouseEventGainBenchmark MouseEventGroupBenchmark MouseEventCrossfadeBenchmark MouseEventRippleBenchmark MouseEventRollSlipBenchmark MouseEventRedrawBenchmark AutoscrollBenchmark FollowScrollBenchmark OverviewBenchmark HeaderDragBenchmark InspectorDragBenchmark LiveTakeBenchmark PlayTickBenchmark DropHighlightBenchmark SnapSearchBenchmark MouseEventSnapBenchmark ReadBenchmark WhisperEngineBenchmark TranscribeBenchmark MixReaderMatchBenchmark MixReaderMatchBenchmark+NoiseGate MouseEventDragModeBenchmark MouseEventMarqueeBenchmark SessionIndexBenchmark SessionIndexEditBenchmark SessionIndexEditBenchmark+Edits
 # One <benches>:<prefixes> word for each group, each list joined with commas. A push that changes a
-# path with a prefix runs the benches of the word: the prefixes are the sources that they measure.
+# path with a prefix runs the benches of the word: the prefixes are the main sources that they measure.
 # scripts/check-changed.sh reads this line.
-PUSH_TRIGGER = MixReaderMatchBenchmark,MixReaderMatchBenchmark+NoiseGate:Sources/DirigibleAudio/Render/,Sources/DirigibleAudio/DSP/ MouseEventDragModeBenchmark,MouseEventMarqueeBenchmark:Sources/DirigibleTimeline/,Sources/DirigibleApp/Timeline/ SessionIndexBenchmark,SessionIndexEditBenchmark,SessionIndexEditBenchmark+Edits:Sources/DirigibleTimeline/SessionIndex,Sources/DirigibleApp/SessionIndex,Sources/DirigibleApp/SessionWindow+Index
+PUSH_TRIGGER = MixReaderMatchBenchmark,MixReaderMatchBenchmark+NoiseGate:Sources/DirigibleAudio/Render/,Sources/DirigibleAudio/DSP/ MouseEventDragModeBenchmark,MouseEventMarqueeBenchmark:Sources/DirigibleTimeline/,Sources/DirigibleApp/Timeline/,Sources/DirigibleCore/Session+Shuffle,Sources/DirigibleCore/Session+Clips,Sources/DirigibleCore/OverlapMode SessionIndexBenchmark,SessionIndexEditBenchmark,SessionIndexEditBenchmark+Edits:Sources/DirigibleTimeline/SessionIndex,Sources/DirigibleApp/SessionIndex,Sources/DirigibleApp/SessionWindow+Index,Sources/DirigibleApp/Timeline/Timeline.swift
 PUSH_RUN ?=
 # PUSH_ONLY=<names>, joined with commas: test-slow-push runs the slow tests of these files only.
 # scripts/check-changed.sh gives it for the changed files after a red check, and for the benches of
@@ -119,8 +119,8 @@ bench:
 
 # Each slow-test gate has its func on the next line, so SLOW_TESTS finds every slow test.
 # make check runs this grep, because make check does not run the slow tests. Each PUSH_SKIP name
-# is a bench file under Tests/: its name has Benchmark. Each PUSH_TRIGGER bench is in PUSH_SKIP, and
-# each prefix starts a path. No test waits with a raw .wait(timeout:
+# is a bench file under Tests/: its name has Benchmark. Each PUSH_TRIGGER word has a bench of
+# PUSH_SKIP and a prefix, and each prefix starts a path. No test waits with a raw .wait(timeout:
 # outside the files of scripts/check-waits.allow: a hold of product work goes through Gate. No clip
 # path or open sink in Sources/ passes outside scripts/check-clip-paths.allow: a clip reader opens
 # the name of poolFileName. scripts/check-test-temp.sh fails a test that makes a fixture folder
@@ -135,6 +135,7 @@ check-slow-gates:
 		|| { echo "check-slow-gates: PUSH_SKIP names $$n, which has no file under Tests/"; exit 1; }; \
 		case $$n in *Benchmark*) ;; *) echo "check-slow-gates: PUSH_SKIP names $$n, which is not a Benchmark file"; exit 1;; esac; done
 	@for w in $(PUSH_TRIGGER); do \
+		case $$w in ?*:?*) ;; *) echo "check-slow-gates: the PUSH_TRIGGER word $$w needs a bench and a prefix"; exit 1;; esac; \
 		for n in $$(echo "$${w%%:*}" | tr , ' '); do case " $(PUSH_SKIP) " in *" $$n "*) ;; \
 			*) echo "check-slow-gates: PUSH_TRIGGER names $$n, which is not in PUSH_SKIP"; exit 1;; esac; done; \
 		for p in $$(echo "$${w#*:}" | tr , ' '); do ls -d "$$p"* >/dev/null 2>&1 \

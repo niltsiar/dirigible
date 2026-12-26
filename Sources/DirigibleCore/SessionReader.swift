@@ -31,7 +31,9 @@ extension Session {
         guard version <= newest else { throw .unsupportedVersion(version) }
         guard version >= 1 else { throw .invalidValue(element: "session", attribute: "version") }
         let sampleRate: Int = try root.value("sampleRate")
-        guard sampleRate > 0 else { throw .invalidValue(element: "session", attribute: "sampleRate") }
+        guard Self.sampleRates.contains(sampleRate) else {
+            throw .invalidValue(element: "session", attribute: "sampleRate")
+        }
         let archive = try root.optionalString("archive").map { value throws(SessionFileError) in
             guard version >= archiveSessionVersion, let archive = SessionArchive(rawValue: value) else {
                 throw .invalidValue(element: "session", attribute: "archive")

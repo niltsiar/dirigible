@@ -149,6 +149,21 @@ extension SessionFileTests {
         }
     }
 
+    /// Code that computes with a rate near `Int.max` traps, so such a file must not open.
+    @Test func theReaderRefusesASampleRateOver768000() throws {
+        func read(_ sampleRate: Int) throws(SessionFileError) -> Session {
+            try Session(xml: Data(document(sampleRate: "\(sampleRate)").utf8))
+        }
+        for rate in [768_001, Int.max] {
+            #expect(throws: SessionFileError.invalidValue(element: "session", attribute: "sampleRate"), "\(rate)") {
+                try read(rate)
+            }
+        }
+        for rate in [1, 768_000] {
+            #expect(try read(rate).sampleRate == rate)
+        }
+    }
+
     @Test(arguments: [
         ("<session", SessionFileError.malformedXML),
         (document(version: "\(sessionVersion + 1)"), .unsupportedVersion(sessionVersion + 1)),

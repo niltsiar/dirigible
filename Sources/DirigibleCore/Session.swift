@@ -3,6 +3,9 @@ import Foundation
 /// A recording session: the file pool, the tracks with their clips, and the markers.
 /// Every edit keeps the invariants. An edit that throws leaves the session unchanged.
 public struct Session: Hashable, Sendable {
+    /// The session rates in Hz. Code that multiplies or converts a rate near `Int.max` traps.
+    package static let sampleRates = 1...768_000
+
     public let sampleRate: Int
     public private(set) var captures: [CaptureID: Capture] = [:]
     public private(set) var files: [FileID: AudioFile] = [:]
@@ -25,7 +28,7 @@ public struct Session: Hashable, Sendable {
     public package(set) var archive: SessionArchive?
 
     public init(sampleRate: Int) {
-        precondition(sampleRate > 0, "A sample rate is positive")
+        precondition(Self.sampleRates.contains(sampleRate), "The sample rate is out of range")
         self.sampleRate = sampleRate
     }
 

@@ -30,10 +30,20 @@ struct SessionCommandTests {
         #expect(!FileManager.default.fileExists(atPath: path))
     }
 
-    @Test(arguments: ["0", "-48000"]) func createRefusesRateThatIsNotPositive(rate: String) async throws {
+    @Test(arguments: ["0", "-48000", "768001"]) func createRefusesARateOutOfRange(rate: String) async throws {
         let package = try TemporaryPackage()
-        #expect(try await dirigible("create", package.path, "--sample-rate", rate).status == 64)
+        let result = try await dirigible("create", package.path, "--sample-rate", rate)
+        #expect(result.status == 64)
+        #expect(result.stderr.contains("The sample rate must be more than 0 and 768000 or less."), "\(result)")
         #expect(!FileManager.default.fileExists(atPath: package.path))
+    }
+
+    @Test func createTakesARateOf768000() async throws {
+        let package = try TemporaryPackage()
+        #expect(
+            try await dirigible("create", package.path, "--sample-rate", "768000")
+                == CLIResult(status: 0, stdout: "", stderr: ""))
+        #expect(try package.read().sampleRate == 768_000)
     }
 
     @Test func infoRefusesMissingPackage() async throws {

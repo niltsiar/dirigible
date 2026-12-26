@@ -36,7 +36,8 @@ enum Arg {
 }
 
 private let sampleRate = Param<Int?>.optional(
-    "sample_rate", "The session sample rate in Hz, more than 0, for an empty session. Give this or template.",
+    "sample_rate",
+    "The session sample rate in Hz, more than 0 and 768000 or less, for an empty session. Give this or template.",
     .integer())
 private let template = Param<String?>.optional(
     "template",
@@ -66,7 +67,7 @@ let sessionTools = [
         switch (try a[sampleRate], try a[template]) {
         case (let rate?, nil):
             guard let rate = EditRules.sampleRate(rate) else {
-                throw ToolError("The sample rate must be more than 0.")
+                throw ToolError("The sample rate must be more than 0 and 768000 or less.")
             }
             return .create(.rate(rate))
         case (nil, let template?):

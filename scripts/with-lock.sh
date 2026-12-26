@@ -93,8 +93,12 @@
 # dirigible-build-first/<pid> of the git common dir while it waits, and its trap removes it. An
 # ordinary call does not take the lock while a ticket of a live pid is there, so a release call
 # that starts later still runs first. A ticket of a dead pid does not block.
-# When the call, the child, and the process group of the child are all dead, one waiter at a time
-# (the link <lock>.reap, which names its pid) reads the holder again and takes the lock over. A private
+# When the call, the child, and the process group of the child are all dead, a waiter takes the lock over:
+# one perl process holds a kernel lock (flock) on the git common dir, and moves the lock away only when it
+# still names that dead holder. The kernel drops the flock when the process ends in any way. The process also
+# makes <lock>.reap, the entry that an older with-lock.sh makes as a folder for its own takeover; a link that
+# a killed process left goes at the next takeover. The folder of an older call that was killed in its takeover
+# names no pid, so it stays, and no call takes a dead lock over: remove it when no with-lock.sh runs. A private
 # folder or a link that cannot be made (a sandbox, a full disk, a git dir with no write) exits 2 and
 # leaves no lock. The exit trap unlinks the lock only while it names the folder of this call, so a call
 # that stops while it waits never removes the lock of another process. A release or a takeover moves the
@@ -839,12 +843,30 @@ link_once() { perl -e 'exit(symlink($ARGV[0], $ARGV[1]) ? 0 : $!{EEXIST} ? 1 : 2
 # lock_id: the holder: the folder name of the link, which starts with the pid, or the pid of an older call.
 lock_id() { readlink "$lock" 2>/dev/null || cat "$lock/pid" 2>/dev/null; }
 lock_there() { [[ -e "$lock" || -L "$lock" ]]; }
-# holder_dead: reads the holder into pid, and succeeds when it, its child, and the group of the child are dead.
+# holder_dead: reads the holder and its pid, and succeeds when the pid, its child, and the group of the child are
+# dead. A dead holder writes no child, so the read of the child comes after the check of the pid.
 holder_dead() {
     local c
-    pid="$(lock_id)" c="$(cat "$lock/child" 2>/dev/null)"
-    pid="${pid%%.*}"
-    [[ -n "$pid" ]] && ! alive "$pid" && ! alive "$c" && ! alive "-$c"
+    holder="$(lock_id)" pid="${holder%%.*}"
+    [[ -n "$pid" ]] && ! alive "$pid" || return 1
+    c="$(cat "$lock/child" 2>/dev/null)"
+    ! alive "$c" && ! alive "-$c"
+}
+# take_over: moves the lock of the dead holder to the private folder of this call: 0 when it moved, 1 when another
+# takeover runs, 3 when the lock names another holder now, else another status. A holder name never comes back,
+# so what holder_dead read holds while the lock has that name.
+take_over() {
+    perl -MFcntl=:flock -e '
+        my ($dir, $lock, $holder, $to) = @ARGV;
+        open(my $f, "<", $dir) or exit 2;
+        flock($f, LOCK_EX | LOCK_NB) or exit($!{EWOULDBLOCK} ? 1 : 2);
+        unlink "$lock.reap" if -l "$lock.reap";
+        symlink($$, "$lock.reap") or exit($!{EEXIST} ? 1 : 2);
+        my $now = readlink $lock;
+        if (!defined $now && open(my $p, "<", "$lock/pid")) { chomp($now = <$p> // "") }
+        my $code = ($now // "") ne $holder ? 3 : rename($lock, $to) ? 0 : 2;
+        unlink "$lock.reap";
+        exit $code' "${lock%/*}" "$lock" "$holder" "$private" 2>/dev/null
 }
 # take_lock <command>...: 0 with the lock, 1 when another call has it, else another status.
 take_lock() {
@@ -874,7 +896,6 @@ release() {
     }
     # After a failed unlink the lock keeps its folder, so it still names a dead pid.
     [[ "$lock" -ef "$private" ]] || rm -rf "$private"
-    [[ "$(readlink "$lock.reap" 2>/dev/null)" != $$ ]] || rm -f "$lock.reap"
 }
 # end_group: waits until the process group of the command is empty. After the grace time, it sends KILL.
 end_group() {
@@ -916,18 +937,12 @@ while :; do
         esac
     fi
     if holder_dead; then
-        link_once $$ "$lock.reap"
+        take_over
         case $? in
-            0)
-                if holder_dead; then
-                    mv "$lock" "$private" || { echo "with-lock: cannot remove the dead lock $lock" >&2; exit 2; }
-                    echo "with-lock: took over the lock of the dead pid $pid" >&2
-                    rm -rf "$private"
-                fi
-                rm -f "$lock.reap"
-                continue ;;
+            0) echo "with-lock: took over the lock of the dead pid $pid" >&2; rm -rf "$private"; continue ;;
             1) ;;
-            *) echo "with-lock: cannot reap the lock of the dead pid $pid; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2 ;;
+            3) continue ;;
+            *) echo "with-lock: cannot take over the lock of the dead pid $pid; run with-lock.sh outside scripts/probe.sh, and check the disk" >&2; exit 2 ;;
         esac
     fi
     if [[ -z "$told" ]]; then

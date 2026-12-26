@@ -136,7 +136,8 @@ final class TimelineRuler: NSRulerView {
         let points = inputs.geometry.scale.framesPerPoint
         let rate = Double(max(1, inputs.rate))
         let grid = TimeGrid(scale: inputs.geometry.scale, rate: inputs.rate)
-        // A label starts 3 pt right of its tick, so the first tick is up to 80 pt left of the lanes.
+        // A label starts 7 pt right of its tick, clear of a playhead at the tick, so the first tick is up to
+        // 80 pt left of the lanes.
         let first = Frames(max(0, Int((Double(visible.minX) - 80) * points)))
         drawnTicks = []
         NSColor.separatorColor.setFill()
@@ -148,7 +149,7 @@ final class TimelineRuler: NSRulerView {
             let label = typeset(
                 rulerLabel(Double(frame.count) / rate, tenths: grid.step < 1000), color: .secondaryLabelColor,
                 font: .monospacedDigitSystemFont(ofSize: 10, weight: .regular))
-            draw(label, at: NSPoint(x: at + 3, y: 2))
+            draw(label, at: NSPoint(x: at + 7, y: 2))
         }
         // The current marker draws last, so its label is on top.
         let markers = inputs.markers.values.sorted {

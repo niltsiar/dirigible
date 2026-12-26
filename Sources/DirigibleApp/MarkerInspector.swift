@@ -99,7 +99,10 @@ struct MarkerInspector: View {
                 )
                 .disabled(!chapter)
             }
+            .padding(.horizontal, 4)
         }
+        // The scroll view clips its content, so the focus ring of a field needs room in it.
+        .padding(.horizontal, -4)
         .controlSize(.small)
         .font(.system(size: 11))
         .disabled(!model.canEdit)

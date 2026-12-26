@@ -48,6 +48,7 @@ struct ConsentSheet: View {
                     Text(verbatim: L10n.consentGrantHelp.format(hours.0, hours.1)).font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 20)
                 }
             }
             HStack {

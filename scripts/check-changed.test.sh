@@ -214,6 +214,8 @@ expect 'sources of the mix bench and the mouse benches' "$(out 'sources sources-
 expect 'an audio source with no bench' "$(out sources-risk 'check test-slow-push' yes)" --push <<<'Sources/DirigibleAudio/Capture/Tap.swift'
 expect 'an app source with no bench' "$(out sources check no)" --push <<<'Sources/DirigibleApp/SessionWindow+Menu.swift'
 expect 'a source of a bench in a local run' "$(out sources test no)" <<<'Sources/DirigibleApp/Timeline/ClipLabel.swift'
+expect 'the shuffle that the mouse benches time' "$(out sources "check test-slow-push PUSH_ONLY=$mouse" no)" --push <<<'Sources/DirigibleCore/Session+Shuffle.swift'
+expect 'the row selection of the index benches' "$(out sources "check test-slow-push PUSH_ONLY=$mouse,$index" no)" --push <<<'Sources/DirigibleApp/Timeline/Timeline.swift'
 # END TRIGGERS
 expect 'the Makefile and a PUSH_SKIP bench before the push' "$(out 'tests bundle' 'check test-slow-push test-dmg PUSH_RUN=LoudnessBenchmark' no)" --push \
   <<<$'Makefile\nTests/DirigibleAudioTests/LoudnessBenchmark.swift'
@@ -1031,14 +1033,16 @@ for f in Support UTests; do
   short_is "a deleted $f.swift" check
 done
 # A test that the suite parser gives to no suite keeps check: a suite inside #if (its lines are
-# indented), a test at the top level, and such a file with the slow gate. So does a suite whose tests
-# all have a gate that is not the slow one.
+# indented), a test at the top level, and such a file with the slow gate. So does a file with a gate
+# that is not the slow one, also beside other tests.
 indented() { sed 's/^/    /' <<<"$1"; }
 for text in "#if DEBUG
 $(indented "$(suite WTests wFast)")
 #endif" '@Test func wFast() {}' "#if DEBUG
 $(indented "$(suite WTests wSlow "($slow_trait)")")
-#endif" "$(suite WTests wFast '(.enabled(if: hasDevice))')"; do
+#endif" "$(suite WTests wFast '(.enabled(if: hasDevice))')" "$(suite WTests wFast)
+$(suite XTests xFast '(.enabled(if: hasDevice))')" "$(suite WTests wSlow "($slow_trait)")
+$(suite XTests xFast '(.enabled(if: hasDevice))')"; do
   short_case aFast ''
   put "$core/STests.swift" 'let more = 1'
   put "$core/WTests.swift" "$text"
@@ -1051,6 +1055,21 @@ short_is 'a changed slow test' "check-fast test-slow-push PUSH_ONLY=LTests+More 
 put "$core/LTests+More.swift" "$(suite LTests lFast '' extension)"
 put "$core/LTests+Other.swift" "$(suite LTests oSlow "($slow_trait)" extension)"
 short_is 'two changed files with slow tests, one with a fast test' "check-fast test-slow-push PUSH_ONLY=LTests+More,LTests+Other RERUN=$P:fast:aFast+slow:aSlow test-filter READERS=LTests"
+# A red fast test that gets the slow gate runs with PUSH_ONLY, so it leaves the fast part of the word.
+short_case uFast ''
+suite UTests uFast "($slow_trait)" > "$tmp/r/$core/UTests.swift"
+g commit -q -a -m gate
+short_is 'a red fast test that gets the slow gate' 'check-fast test-slow-push PUSH_ONLY=UTests'
+# On a sources-risk branch, each red name must be in a changed file: a red test that passes alone is a flake there.
+partial_case Sources/DirigibleAudio/A.swift
+put "$core/STests.swift" "$(suite STests sFast)"
+put "$core/UTests.swift" "$(suite UTests uFast)"
+P="$(g rev-parse HEAD)"
+partial_line "$P" main sFast ''
+put "$core/UTests.swift" 'let more = 1'
+partial_is 'short check: a sources-risk branch and a red name in another file' "stamp: partial $P" 'tests sources-risk' check yes
+put "$core/STests.swift" 'let more = 1'
+partial_is 'short check: a sources-risk branch and the red name in a changed file' "stamp: partial $P" 'tests sources-risk' 'check-fast test-filter READERS=STests,UTests' yes
 # test-filter skips the suites of AppBundleTests and DiskImageTests: a changed split file adds their target.
 short_case aFast ''
 put Tests/DirigibleTests/AppBundleTests+Icon.swift "$(suite AppBundleTests iFast '' extension)"
@@ -1535,7 +1554,6 @@ rm "$tmp/r/Tests/DirigibleAudioTests/FootprintBenchmark.swift"
 got="$(make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark NoSuchBench' 2>&1)" && fail 'a PUSH_SKIP name with no file: exit 0'
 [[ "$got" == *"PUSH_SKIP names NoSuchBench, which has no file under Tests/"* ]] || fail "a PUSH_SKIP name with no file: no reason: $got"
 make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP=LoudnessBenchmark > /dev/null 2>&1 || fail 'check-slow-gates with a PUSH_SKIP file: exit nonzero'
-# check-slow-gates fails on a PUSH_SKIP name that is not a bench file, also when the file exists.
 # check-slow-gates fails on a PUSH_TRIGGER word whose bench is not in PUSH_SKIP, or whose prefix no file has.
 trigger_gate() { make -s -C "$tmp/r" check-slow-gates PUSH_SKIP=LoudnessBenchmark PUSH_TRIGGER="$1" 2>&1; }
 got="$(trigger_gate LoudnessBenchmark:Sources/DirigibleCore/,Sources/DirigibleCore/SessionW)" || fail "a good PUSH_TRIGGER: exit nonzero: $got"
@@ -1543,6 +1561,9 @@ got="$(trigger_gate LoudnessBenchmark,EditBenchmark:Sources/DirigibleCore/)" && 
 [[ "$got" == *'PUSH_TRIGGER names EditBenchmark, which is not in PUSH_SKIP'* ]] || fail "a trigger with a bench outside PUSH_SKIP: no reason: $got"
 got="$(trigger_gate LoudnessBenchmark:Sources/DirigibleCore/,Sources/Gone/)" && fail 'a trigger with a prefix of no file: exit 0'
 [[ "$got" == *'PUSH_TRIGGER names Sources/Gone/, which starts no path'* ]] || fail "a trigger with a prefix of no file: no reason: $got"
+got="$(trigger_gate LoudnessBenchmark:)" && fail 'a trigger with no prefix: exit 0'
+[[ "$got" == *'the PUSH_TRIGGER word LoudnessBenchmark: needs a bench and a prefix'* ]] || fail "a trigger with no prefix: no reason: $got"
+# check-slow-gates fails on a PUSH_SKIP name that is not a bench file, also when the file exists.
 got="$(make -s -C "$tmp/r" check-slow-gates PUSH_TRIGGER= PUSH_SKIP='LoudnessBenchmark KeptTests' 2>&1)" && fail 'a PUSH_SKIP name with no Benchmark: exit 0'
 [[ "$got" == *"PUSH_SKIP names KeptTests, which is not a Benchmark file"* ]] || fail "a PUSH_SKIP name with no Benchmark: no reason: $got"
 

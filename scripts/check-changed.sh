@@ -746,35 +746,48 @@ reader_scan() {
 }
 reader_scan "$scan_paths"
 
+# tested <names> <files>: the names with a func in a file under Tests/ that is not in <files>.
+tested() {
+    local n left=""
+    for n in ${1//,/ }; do
+        [[ -z "$(grep -rlF --include='*.swift' "func $n(" Tests 2>/dev/null | grep -vxF -e "$2")" ]] || left+=",$n"
+    done
+    echo "${left#,}"
+}
+
 # short_check: true when the paths since P need only the tests of the changed files: each path is in
 # Tests/, none has class bundle, and at least one changed file has a test to run. It calls add_suites
-# for the suites of those files, and sets suite_files (the files with a suite) and slow_files (the files
-# with the slow gate). The full check stays for a deleted file, a changed file that P has and that has no
-# test (other test files can use it), a test that no suite name runs (loose_awk), and a file whose
-# tests all have a gate that is not the slow one. Risk that the user accepted (decision 0028): a
-# changed test can disturb a test of another file.
+# for the suites of those files, and sets slow_files (the files with the slow gate) and run_files (each
+# file with a test: all its tests run). The full check stays for a deleted file, a changed file that P
+# has and that has no test (other test files can use it), a test that no suite name runs (loose_awk),
+# and a file with a gate that is not the slow one. On a sources-risk branch, it also stays while a red
+# name of P is in another file: a pass of that test alone would be a flake of a risk branch. Risk that
+# the user accepted (decision 0028): a changed test can disturb a test of another file.
 short_check() {
-    local p s suites=""
-    suite_files="" slow_files=""
+    local p s suites="" slow_gate='environment["DIRIGIBLE_SLOW_TESTS"]'
+    slow_files="" run_files=""
     [[ $delta == partial && "$found" != *" bundle "* ]] || return 1
     ! grep -qvE '^(Tests/|$)' <<<"$scan_paths" || return 1
     while IFS= read -r p; do
         [[ -n $p ]] || continue
         [[ -f $p && -z "$(awk "$decl_awk $loose_awk" "$p")" ]] || return 1
+        [[ -z "$(grep -E '\.(enabled|disabled)[[:space:]]*[({]' "$p" | grep -vF "$slow_gate")" ]] || return 1
         s="$(awk -v gated=skip "$decl_awk $suite_awk" "$p")"
-        if grep -qF 'environment["DIRIGIBLE_SLOW_TESTS"]' "$p"; then
+        [[ -z $s ]] || suites+="$s"$'\n'
+        if grep -qF "$slow_gate" "$p"; then
             slow_files+="$p"$'\n'
         elif [[ -z $s ]]; then
-            [[ -z "$(awk "$decl_awk $suite_awk" "$p")" ]] || return 1
             ! git cat-file -e "$from:$p" 2>/dev/null || return 1
+            continue
         fi
-        [[ -z $s ]] || suites+="$s"$'\n' suite_files+="$p"$'\n'
+        run_files+="$p"$'\n'
     done <<<"$kept"
-    [[ -n "$suites$slow_files" ]] || return 1
+    [[ -n $run_files ]] || return 1
+    [[ " $classes " != *" sources-risk "* || -z "$(tested "$rerun_fast,$rerun_slow" "$run_files")" ]] || return 1
     [[ -z $suites ]] || add_suites "${suites%$'\n'}"
 }
 short=no
-if short_check; then short=yes wanted="${wanted/ check / check-fast }"; else suite_files="" slow_files=""; fi
+if short_check; then short=yes wanted="${wanted/ check / check-fast }"; else slow_files="" run_files=""; fi
 [[ $reader_test == no ]] || wanted+="test "
 [[ $reader_dmg == no ]] || wanted+="test-dmg "
 [[ $reader_app == no ]] || wanted+="test-app "
@@ -831,17 +844,9 @@ done
 # drops, and so does a name of a short check whose each such file runs in this check: a pass there is
 # the fix of the test, and a pass of the word is a flake. CHECK_PARTIAL=ignore and CHECK_STAMP=ignore
 # keep each name.
-# tested <names> <files>: the names with a func in a file under Tests/ that is not in <files>.
-tested() {
-    local n left=""
-    for n in ${1//,/ }; do
-        [[ -z "$(grep -rlF --include='*.swift' "func $n(" Tests 2>/dev/null | grep -vxF -e "$2")" ]] || left+=",$n"
-    done
-    echo "${left#,}"
-}
 if [[ -n $partial && "${CHECK_PARTIAL:-}" != ignore && "${CHECK_STAMP:-}" != ignore ]]; then
     [[ " $targets " != *" check "* && " $targets " != *" test "* ]] || rerun_fast=""
-    rerun_fast="$(tested "$rerun_fast" "$suite_files")" rerun_slow="$(tested "$rerun_slow" "$slow_files")"
+    rerun_fast="$(tested "$rerun_fast" "$run_files")" rerun_slow="$(tested "$rerun_slow" "$run_files")"
 fi
 [[ -z $partial || -z "$rerun_fast$rerun_slow" ]] || targets+=" RERUN=$partial:fast:$rerun_fast+slow:$rerun_slow"
 classes="${classes# }" targets="${targets# }"

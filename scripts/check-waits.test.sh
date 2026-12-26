@@ -84,6 +84,15 @@ repo() {
 more() { echo "$sleepline" >> "$tmp/Tests/B/b.swift"; }
 rise='wall-clock lines, 1 at HEAD; add Tests/B/b.swift<TAB>2<TAB><reason> to scripts/check-waits.counts'
 repo; expect pass 'a repo with no change'
+# With no BASE and no changed Swift file, a line on stdout says that the gate compared nothing. A
+# changed or new Swift file, or a BASE, gives no such line.
+nothing() { env BASE="$1" "$check" "$tmp" 2>&1 | grep -c 'no Swift file differs from HEAD'; }
+[[ "$(nothing '')" == 1 ]] || { echo 'FAIL: a clean tree with no BASE: no line'; failures=$((failures + 1)); }
+[[ "$(nothing main)" == 0 ]] || { echo 'FAIL: a clean tree with BASE: a line'; failures=$((failures + 1)); }
+echo note > "$tmp/a.md"
+[[ "$(nothing '')" == 1 ]] || { echo 'FAIL: a new doc with no BASE: no line'; failures=$((failures + 1)); }
+echo 'let c = 1' > "$tmp/Tests/B/c.swift"
+[[ "$(nothing '')" == 0 ]] || { echo 'FAIL: a new Swift file: a line'; failures=$((failures + 1)); }
 repo; more; expect fail 'a new wall-clock line in a committed test file' "Tests/B/b.swift: 2 $rise"
 repo; more; printf 'Tests/B/b.swift\t2\ta reason\n' >> "$tmp/scripts/check-waits.counts"
 expect pass 'a rise with a cap line of the new count'

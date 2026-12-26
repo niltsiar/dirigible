@@ -20,7 +20,11 @@ import Testing
     }
 
     func model() async throws -> (SessionWindow, Studio) {
-        try await timelineModel(try await timelinePackage(in: folder.url, tracks: 2, seconds: 1), app: app)
+        let (model, studio) = try await timelineModel(
+            try await timelinePackage(in: folder.url, tracks: 2, seconds: 1), app: app)
+        // Not the output of the Mac that runs the test: the speakers stop each monitored meter.
+        model.deviceList = DeviceList(read: { [] })
+        return (model, studio)
     }
 
     /// The compressor and noise gate bars run from 0 to 20 dB and the de-ess bar from 0 to 40 dB. A
@@ -129,12 +133,33 @@ import Testing
         await model.close()
     }
 
+    /// The monitor plays zeros on the built-in speakers (the banner Use Headphones), so a monitored meter
+    /// does not run and shows 0.0 dB. A play runs it.
+    @Test func aMonitorOnTheSpeakersRunsNoMeter() async throws {
+        let (model, studio) = try await model()
+        let row = ReductionRow(model: model, track: "t1", source: .compressor, plays: true)
+        for speakers in [true, false] {
+            let list = DeviceList(read: { [] }, defaults: { AudioDefaults(speakers: speakers) })
+            await until("the read of the output") { list.reads > 0 }
+            // No await before the end, so the window sends no listen request of its own.
+            (model.deviceList, model.listened, studio.listenRequest) = (list, ["t1"], ["t1"])
+            model.shown.isRunning = false
+            #expect(row.isLive == !speakers, "the monitor, speakers \(speakers)")
+            model.shown.isRunning = true
+            #expect(row.isLive, "a play, speakers \(speakers)")
+            model.shown.isRunning = false
+            (model.listened, studio.listenRequest) = ([], [])
+        }
+        await model.close()
+    }
+
     /// The compressor of each track plays, the de-ess of track t1 is bypassed, and its noise gate is
     /// unused. The device of the tracks is there, so a monitored track is not quiet.
     private func effects() async throws -> (SessionWindow, Studio) {
         let package = try await timelinePackage(in: folder.url, tracks: 2, seconds: 1, device: "duo")
         let (model, studio) = try await timelineModel(package, app: app)
         studio.environment = CountingHAL().environment
+        model.deviceList = DeviceList(read: { [] })
         let compressor = TrackCompressor(amount: try .init(50))
         let deess = TrackDeEss(DeEss(hertz: 6_000, decibels: 10), isBypassed: true)
         try studio.edit(ripple: false) { session throws(SessionError) in

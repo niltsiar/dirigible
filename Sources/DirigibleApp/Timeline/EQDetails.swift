@@ -10,6 +10,7 @@ struct EQDetails: View {
     let model: SessionWindow
     let track: Track
     @FocusState private var focus: Field?
+    @Environment(\.colorScheme) private var colorScheme
 
     enum Field: Hashable {
         case highPass
@@ -83,6 +84,8 @@ struct EQDetails: View {
             }
             .labelsHidden()
             .fixedSize()
+            // The pop-up does not take the color of `effectText`. As `popoverQuietText`, no dim in Dark Mode.
+            .opacity(track.eq.plays || colorScheme == .dark ? 1 : 0.75)
         } else {
             Text(L10n.trackEQShapePeak.key).fixedSize().foregroundStyle(Color(nsColor: .popoverQuietText))
         }

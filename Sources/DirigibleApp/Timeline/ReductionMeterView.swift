@@ -92,12 +92,12 @@ struct ReductionRow: View {
         plays && (monitored || (playing && !taking))
     }
 
-    /// A listened track with a quiet device or a loopback plays no monitor sound. No read of
-    /// `Studio.playback` here (decision 0023).
+    /// A listened track with a quiet device or a loopback plays no monitor sound, and no track does on
+    /// the built-in speakers. No read of `Studio.playback` here (decision 0023).
     var isLive: Bool {
         let monitored =
             model.listened.contains(track) && model.studio?.quietListens.contains(track) != true
-            && model.studio?.loopbackListens.contains(track) != true
+            && model.studio?.loopbackListens.contains(track) != true && !model.deviceList.defaults.speakers
         return Self.runs(plays: plays, playing: model.shown.isRunning, monitored: monitored, taking: model.canStop)
     }
 
@@ -138,5 +138,6 @@ struct ReductionRow: View {
                 .frame(width: EffectRow.readoutWidth, alignment: .trailing)
                 .accessibilityHidden(true)
         }
+        .frame(height: EffectSliderView.height)
     }
 }

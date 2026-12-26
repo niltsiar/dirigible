@@ -21,7 +21,9 @@ struct EQSection: View {
             header(enabled: enabled)
             if folds?.wrappedValue.isFolded(.eq) != true {
                 VStack(alignment: .leading, spacing: 8) {
-                    EQCurveView(curve: EQCurve(track: drawn, sampleRate: session.sampleRate))
+                    EQCurveView(
+                        curve: EQCurve(track: drawn, sampleRate: session.sampleRate),
+                        plays: drawn.eq.plays || drawn.match?.plays == true)
                     Toggle(isOn: highPass) { Text(L10n.trackEQHighPass.key) }.toggleStyle(.checkbox)
                     VStack(spacing: 4) {
                         ForEach(EQBand.allCases, id: \.self) { band in gainRow(band) }
@@ -30,6 +32,11 @@ struct EQSection: View {
                         EQDetails(model: model, track: track)
                     } label: {
                         Text(L10n.episodeDetails.key).accessibilityLabel(Text(L10n.trackEQDetailsLabel.key))
+                            // On its own view, so VoiceOver gets no second action on the disclosure.
+                            .overlay {
+                                Color.clear.contentShape(Rectangle()).onTapGesture { details.toggle() }
+                                    .accessibilityHidden(true)
+                            }
                     }
                 }
                 .effectText(plays: track.eq.plays)

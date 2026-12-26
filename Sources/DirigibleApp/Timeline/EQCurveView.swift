@@ -47,11 +47,13 @@ struct EQCurve: Equatable {
 struct EQCurveView: View {
     static let height = 72.0
     let curve: EQCurve
+    /// False draws the line gray, as the sliders of an effect that does not play.
+    let plays: Bool
 
     var body: some View {
         Canvas { context, size in
             context.stroke(grid(size), with: .color(.secondary.opacity(0.35)), lineWidth: 0.5)
-            context.stroke(line(size), with: .color(.accentColor), lineWidth: 1.5)
+            context.stroke(line(size), with: .color(plays ? .accentColor : .secondary), lineWidth: 1.5)
             labels(context, size)
         }
         .frame(height: Self.height)
@@ -76,7 +78,8 @@ struct EQCurveView: View {
         return path
     }
 
-    /// The labels of the three frequency lines and of the two outer gain lines, inside the curve.
+    /// The labels of the three frequency lines and of the two outer gain lines, inside the curve: under
+    /// the +12 dB line and over the -12 dB line, so no gain line goes through a text.
     nonisolated private func labels(_ context: GraphicsContext, _ size: CGSize) {
         let (width, height) = (Double(size.width), Double(size.height))
         func draw(_ text: String, at point: CGPoint, anchor: UnitPoint) {
@@ -84,14 +87,13 @@ struct EQCurveView: View {
                 .foregroundStyle(Color(nsColor: .popoverQuietText))
             context.draw(label, at: point, anchor: anchor)
         }
+        func y(_ decibels: Double) -> Double { (1 - EQCurve.y(decibels: decibels)) * height }
         for (text, hertz) in [("100", 100.0), ("1k", 1_000.0), ("10k", 10_000.0)] {
             let x: Double = EQCurve.x(hertz: hertz) * width
-            draw(text, at: CGPoint(x: x + 2, y: height), anchor: .bottomLeading)
+            draw(text, at: CGPoint(x: x + 2, y: y(-12)), anchor: .bottomLeading)
         }
-        for (text, decibels) in [("+12", 12.0), ("-12", -12.0)] {
-            let y: Double = (1 - EQCurve.y(decibels: decibels)) * height
-            draw(text, at: CGPoint(x: 2, y: y), anchor: .leading)
-        }
+        draw("+12", at: CGPoint(x: 2, y: y(12)), anchor: .topLeading)
+        draw("-12", at: CGPoint(x: 2, y: y(-12)), anchor: .bottomLeading)
     }
 
     nonisolated private func line(_ size: CGSize) -> Path {

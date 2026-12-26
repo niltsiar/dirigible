@@ -1,11 +1,9 @@
 #!/bin/bash
-# Refuse a commit that fails the size gate (scripts/check-sizes.sh), the wait gate
-# (scripts/check-waits.sh), the test temp gate (scripts/check-test-temp.sh), or the format check
-# (make lint). Each checks the working tree, not only the staged files. The gates take about 1 s on
-# a commit, and check-waits.sh reads all of Tests/
-# (about 1.4 s) when the commit changes that script or a Sources/ file with #if DEBUG, so a red gate
-# stops the commit, not a push check after the Swift tests. make lint runs only when a .swift path or .swift-format differs from
-# HEAD or is new, because it takes minutes and checks only Swift. `make setup` enables this hook.
+# Refuse a commit that fails the size gate (scripts/check-sizes.sh), a gate of make check-slow-gates,
+# or the format check (make lint). Each checks the working tree, not only the staged files. A red gate
+# stops the commit, not a push check after the Swift tests, and does not hide the next gate. The slow
+# gates and make lint take long, so each runs only when a path that it reads differs from HEAD or is
+# new: a .swift path or .swift-format for make lint. `make setup` enables this hook.
 # Tests run in the tdd loop and in the push check, not here.
 set -euo pipefail
 [[ "$(git config --get core.hooksPath)" == .githooks ]] ||
@@ -18,12 +16,15 @@ for f in "$(git rev-parse --path-format=absolute --git-dir)"/dirigible-check-run
   [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null && [[ "$(cat "$f")" == "$(ps -o lstart= -p "$pid")" ]] &&
     { echo "pre-commit: a make check-changed run (pid $pid: $(ps -p "$pid" -o command=)) checks this tree. Commit after it ends: a commit makes its pass stamp useless." >&2; exit 1; }
 done
-scripts/check-sizes.sh
-scripts/check-waits.sh
-scripts/check-test-temp.sh
 base="$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)"
 paths="$(git -c core.quotePath=false diff --no-renames --name-only "$base"
   git -c core.quotePath=false ls-files --others --exclude-standard)"
+red=0
+scripts/check-sizes.sh || red=1
+if grep -qE '^(Sources|Tests|scripts|\.githooks)/|^Makefile$|\.sh$' <<<"$paths"; then
+  make --no-print-directory check-slow-gates || red=1
+fi
+[[ $red -eq 0 ]] || exit 1
 if grep -qE '(\.swift|(^|/)\.swift-format)$' <<<"$paths"; then
   make --no-print-directory lint
 fi

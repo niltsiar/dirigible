@@ -11,7 +11,7 @@
 # after a failed mktemp, bash 3.2 stays in the current folder, and the EXIT trap of the script then
 # deletes that folder.
 # Exit 1 with a `check-test-temp:` line for each problem; exit 2 when a pass fails to run.
-# Usage: scripts/check-test-temp.sh [root]. `make check-slow-gates` and the pre-commit hook run it.
+# Usage: scripts/check-test-temp.sh [root]. `make check-slow-gates` runs it.
 set -euo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 [[ -d "$root/Tests" ]] || exit 0

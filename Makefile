@@ -125,23 +125,23 @@ bench:
 # path or open sink in Sources/ passes outside scripts/check-clip-paths.allow: a clip reader opens
 # the name of poolFileName. scripts/check-test-temp.sh fails a test that makes a fixture folder
 # outside TestTemp.root. scripts/check-string-swap.sh fails a withStrings call in a suite that
-# scripts/string-swap.suites does not name.
+# scripts/string-swap.suites does not name. Each gate runs also after a red one. The pre-commit
+# hook runs the target when a path that a gate reads changes: a new input needs its path there.
 check-slow-gates:
-	scripts/check-waits.sh
-	scripts/check-clip-paths.sh
-	scripts/check-test-temp.sh
-	scripts/check-string-swap.sh
-	@for n in $(PUSH_SKIP); do test -n "$$(find Tests -name "$$n.swift" 2>/dev/null)" \
-		|| { echo "check-slow-gates: PUSH_SKIP names $$n, which has no file under Tests/"; exit 1; }; \
-		case $$n in *Benchmark*) ;; *) echo "check-slow-gates: PUSH_SKIP names $$n, which is not a Benchmark file"; exit 1;; esac; done
-	@for w in $(PUSH_TRIGGER); do \
-		case $$w in ?*:?*) ;; *) echo "check-slow-gates: the PUSH_TRIGGER word $$w needs a bench and a prefix"; exit 1;; esac; \
+	@red=0; \
+	for g in check-waits check-clip-paths check-test-temp check-string-swap; do scripts/$$g.sh || red=1; done; \
+	for n in $(PUSH_SKIP); do test -n "$$(find Tests -name "$$n.swift" 2>/dev/null)" \
+		|| { echo "check-slow-gates: PUSH_SKIP names $$n, which has no file under Tests/"; red=1; }; \
+		case $$n in *Benchmark*) ;; *) echo "check-slow-gates: PUSH_SKIP names $$n, which is not a Benchmark file"; red=1;; esac; done; \
+	for w in $(PUSH_TRIGGER); do \
+		case $$w in ?*:?*) ;; *) echo "check-slow-gates: the PUSH_TRIGGER word $$w needs a bench and a prefix"; red=1; continue;; esac; \
 		for n in $$(echo "$${w%%:*}" | tr , ' '); do case " $(PUSH_SKIP) " in *" $$n "*) ;; \
-			*) echo "check-slow-gates: PUSH_TRIGGER names $$n, which is not in PUSH_SKIP"; exit 1;; esac; done; \
+			*) echo "check-slow-gates: PUSH_TRIGGER names $$n, which is not in PUSH_SKIP"; red=1;; esac; done; \
 		for p in $$(echo "$${w#*:}" | tr , ' '); do ls -d "$$p"* >/dev/null 2>&1 \
-			|| { echo "check-slow-gates: PUSH_TRIGGER names $$p, which starts no path"; exit 1; }; done; done
-	@test "$$(echo '$(SLOW_TESTS)' | tr '|' '\n' | grep -c .)" -eq "$$(grep -rF '$(SLOW_GATE)' Tests | wc -l | tr -d ' ')" \
-		|| { echo "check-slow-gates: put the func of each slow test on the line after its gate"; exit 1; }
+			|| { echo "check-slow-gates: PUSH_TRIGGER names $$p, which starts no path"; red=1; }; done; done; \
+	test "$$(echo '$(SLOW_TESTS)' | tr '|' '\n' | grep -c .)" -eq "$$(grep -rF '$(SLOW_GATE)' Tests | wc -l | tr -d ' ')" \
+		|| { echo "check-slow-gates: put the func of each slow test on the line after its gate"; red=1; }; \
+	exit $$red
 
 test-app: app
 	DIRIGIBLE_APP="$(CURDIR)/build/Dirigible.app" scripts/swift-test.sh --filter AppBundleTests

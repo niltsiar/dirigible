@@ -84,7 +84,10 @@ struct LiveStateContent: View {
     let openSettings: () -> Void
 
     var body: some View {
-        ProgressView(value: meterLevel(live)).frame(width: 60).inputLevelAccessibility(live)
+        // An input with no more retries has no level, and its text is the longest: the text gets the room.
+        if live.state != .retryStopped {
+            ProgressView(value: meterLevel(live)).frame(width: 60).inputLevelAccessibility(live)
+        }
         if let loudness = LoudnessText.header(live) { loudnessText(loudness) }
         switch live.state {
         case .recording, .monitoring: EmptyView()

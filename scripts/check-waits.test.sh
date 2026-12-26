@@ -91,6 +91,8 @@ nothing() { env BASE="$1" "$check" "$tmp" 2>&1 | grep -c 'no Swift file differs 
 [[ "$(nothing main)" == 0 ]] || { echo 'FAIL: a clean tree with BASE: a line'; failures=$((failures + 1)); }
 echo note > "$tmp/a.md"
 [[ "$(nothing '')" == 1 ]] || { echo 'FAIL: a new doc with no BASE: no line'; failures=$((failures + 1)); }
+# A commit hook has GIT_INDEX_FILE: it checks the commit, not a branch, so the line says nothing to it.
+[[ "$(GIT_INDEX_FILE="$tmp/.git/index" nothing '')" == 0 ]] || { echo 'FAIL: a commit hook: a line'; failures=$((failures + 1)); }
 echo 'let c = 1' > "$tmp/Tests/B/c.swift"
 [[ "$(nothing '')" == 0 ]] || { echo 'FAIL: a new Swift file: a line'; failures=$((failures + 1)); }
 repo; more; expect fail 'a new wall-clock line in a committed test file' "Tests/B/b.swift: 2 $rise"

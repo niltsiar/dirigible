@@ -1294,7 +1294,7 @@ These commands make and change the tracks, the clips, the markers, and the files
 - `dirigible track remove Demo.dirigible <track>` removes a track and its clips.
 - `dirigible track rename Demo.dirigible <track> "Ana"` renames a track.
 - `dirigible track layout Demo.dirigible <track> stereo` sets the layout and the route of a track in one edit.
-- `dirigible track match-voice`, `eq`, `deess`, `gate`, and `compressor` set the effects of tracks: see [The effects of a track](#the-effects-of-a-track), which links to the section of each one. `dirigible track gain`, `pan`, `mute`, `solo`, `role`, `follow`, and `route` set the other values of a track.
+- `dirigible track match-voice`, `eq`, `deess`, `gate`, and `compressor` set the effects of tracks: see [The effects of a track](#the-effects-of-a-track), which links to the section of each one. `dirigible track gain`, `pan`, `mute`, `solo`, `role`, `follow`, and `route` set other values of a track.
 - `dirigible clip place Demo.dirigible --track <track> --file <file> --start 0 --length 48000` places a clip and writes its ID. The clip overwrites the clips under it.
 - `dirigible clip clear Demo.dirigible --track <track> --from 48000 --to 96000` removes the frames of the range on each `--track` and leaves a gap, in one save.
 - `dirigible clip split Demo.dirigible --track <track> --at 48000` splits each clip that holds the frame and writes the IDs of the right parts.
@@ -1730,7 +1730,7 @@ The **Track** menu (**Pista**).
 
 ### Commands in the track header menu
 
-These commands are items of the menu that shows when you Control-click the header of a track, not of the menu bar. **Center Pan** (on a mono track) or **Center Balance** (on a stereo track) shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks. **Effects...** opens the effects popover of that track only.
+These commands are items of the menu that shows when you Control-click the header of a track. Most of them are also in the menu bar. **Center Pan** (on a mono track) or **Center Balance** (on a stereo track) shows when the pan of the track is not the center, and sets the center in one step of **Edit > Undo**. When the header is selected, it acts on all selected tracks. **Effects...** opens the effects popover of that track only.
 
 | Command | Spanish name | Key |
 |---|---|---|

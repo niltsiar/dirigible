@@ -61,6 +61,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
                 anchor: window.convertToScreen(convert(bounds, to: nil)), visible: screen.visibleFrame)
         }
         popover.show(relativeTo: bounds, of: self, preferredEdge: .minY)
+        host.holdFocus(beside: window)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let panel = host.view.window else { return event }
             return Self.panelKey(
@@ -73,9 +74,10 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 
     /// `window`, the window of the `FX` button, while its keys are for the popover in `panel`; else nil.
     /// A detached panel stays a child of that window, which keeps the keys and has the focused control of
-    /// the panel as its first responder.
+    /// the panel as its first responder. An attached popover leaves the keys of another popover.
     static func keyParent(_ window: NSWindow, of panel: NSWindow, detached: Bool) -> NSWindow? {
-        !detached || (window.firstResponder as? NSView)?.window === panel ? window : nil
+        let focus = (window.firstResponder as? NSView)?.window
+        return focus === panel || (!detached && (focus == nil || focus === window)) ? window : nil
     }
 
     /// Does what a plain key does while the popover shows, and gives back a key that it does not use. A key
@@ -129,7 +131,10 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
     func popoverShouldDetach(_ popover: NSPopover) -> Bool { true }
 
     /// The close button of the detached panel sits over the top of the content.
-    func popoverDidDetach(_ popover: NSPopover) { host.rootView.detached = true }
+    func popoverDidDetach(_ popover: NSPopover) {
+        host.rootView.detached = true
+        if let window { host.holdFocus(beside: window) }
+    }
 
     /// The button forgets the popover on the next turn of the main actor, after AppKit ends the
     /// close, and only while its row is in the window: a row that goes away already removed this view.
@@ -152,6 +157,7 @@ final class FXPopoverAnchorView: NSView, NSPopoverDelegate {
 /// before the popover window.
 final class FXPopoverController: NSHostingController<TrackFXPopover>, NSMenuItemValidation {
     private let model: SessionWindow
+    private var focusObservation: NSKeyValueObservation?
     private var route: UndoRoute { UndoRoute(firstResponder: view.window?.firstResponder, model: model) }
 
     init(model: SessionWindow, track: TrackID) {
@@ -161,6 +167,25 @@ final class FXPopoverController: NSHostingController<TrackFXPopover>, NSMenuItem
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("FXPopoverController has no coder") }
+
+    /// Keeps this controller on the responder chain of the popover window. The end of a field edit and a
+    /// focused slider that goes away make that window its own first responder: the content then takes the
+    /// focus, except while a view of `session`, the window of the `FX` button, has it.
+    func holdFocus(beside session: NSWindow) {
+        focusObservation = view.window?.observe(\.firstResponder) { [weak self, weak session] _, _ in
+            MainActor.assumeIsolated { self?.takeLostFocus(beside: session) }
+        }
+    }
+
+    /// Acts on the next turn of the main actor, after AppKit and SwiftUI end their own focus change.
+    private func takeLostFocus(beside session: NSWindow?) {
+        Task { [weak self, weak session] in
+            guard let self, let panel = view.window, panel.firstResponder === panel,
+                (session?.firstResponder as? NSView)?.window !== session
+            else { return }
+            panel.makeFirstResponder(view)
+        }
+    }
 
     @objc func undo(_ sender: Any?) { route.undo() }
     @objc func redo(_ sender: Any?) { route.redo() }

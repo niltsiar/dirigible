@@ -120,6 +120,26 @@ extension TrackFXPopoverTests {
         let inField = takesNow(escape, dropDraft: { drops += 1 })
         #expect(inField && drops == 1 && field.stringValue == "120", "Esc in the field ends the edit")
     }
+
+    /// While a control of a detached panel has the focus, an attached popover of another track takes no key
+    /// of the session window: Esc ends the edit in the panel and does not close the popover.
+    @Test func anAttachedPopoverLeavesTheKeysOfADetachedPanel() {
+        let (panel, attached, lanes) = (makePanel(with: NSView()), makePanel(with: NSView()), NSView())
+        let session = ParentWindow(
+            contentRect: panel.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        session.contentView?.addSubview(lanes)
+        func takesKeys() -> Bool {
+            FXPopoverAnchorView.keyParent(session, of: attached, detached: false) === session
+        }
+        session.focus = panel.contentView
+        #expect(!takesKeys(), "the focus is in the detached panel")
+        session.focus = attached.contentView
+        #expect(takesKeys(), "the focus is in the popover")
+        session.focus = lanes
+        #expect(takesKeys(), "the focus is in the lanes")
+        session.focus = session
+        #expect(takesKeys(), "no control has the focus")
+    }
 }
 
 /// The window of the `FX` button, which has the focused control of its popover as its first responder.

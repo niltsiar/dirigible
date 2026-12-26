@@ -65,7 +65,7 @@ Constraints of this repo:
 
 The header of the popover has the track name and the switch of the whole chain. It stays above the sections, which scroll. An on power switch is a white symbol on an accent fill, and an off one is the symbol in a box with no fill. The EQ switch of a flat EQ starts the Voice preset, as one edit. The EQ switch of a bypassed EQ plays its values again. While the EQ does not play, the two shape pop-ups of Details have an opacity of 0.75. In Dark Mode they do not dim, because there only the label color has 4.5:1 on the popover.
 
-Undo and Redo act on the session while a control of the popover has the focus, attached or detached, and their menu items have the state and the title of the session. In a text field they act on the text (0014 **Keys**). The content controller of the popover answers them (`FXPopoverController`), because `NSWindow` answers `undo:` with its own `UndoManager`. With no focus in the popover, the session window answers them.
+Undo and Redo act on the session while a control of the popover has the focus, attached or detached, and their menu items have the state and the title of the session. In a text field they act on the text (0014 **Keys**). The content controller of the popover answers them (`FXPopoverController`), because `NSWindow` answers `undo:` with its own `UndoManager`. When the focused control goes away or a field edit ends, the content of the popover takes the focus, so the popover window is not its own first responder. After a click in the lanes, the session window answers them.
 
 The fold rule of the popover (`EffectFolds`). A used effect is one that the track holds, on or bypassed (`TrackEffect`).
 

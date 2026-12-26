@@ -137,6 +137,35 @@ import Testing
         await model.close()
     }
 
+    /// The end of a field edit and a focused slider that goes away leave the popover window as its own first
+    /// responder, and the content takes the focus. A click in the lanes keeps the focus in the lanes.
+    @Test func undoWorksAfterTheFocusedControlOfTheEffectsPopoverGoesAway() async throws {
+        let (model, window) = try await openWithOneTrack()
+        let (controller, panel) = popover(model)
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        controller.view.addSubview(field)
+        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
+        try #require(window.makeFirstResponder(nil))
+        controller.holdFocus(beside: window)
+        let losses: [(String, () -> Void)] = [
+            ("the end of an edit", { panel.makeFirstResponder(nil) }),
+            ("a control that goes away", { field.removeFromSuperview() }),
+        ]
+        for (name, lose) in losses {
+            try #require(panel.makeFirstResponder(field))
+            lose()
+            await until("\(name): the content has the focus") { panel.firstResponder === controller.view }
+            #expect(try validate(undo, in: panel), "\(name): Undo is on")
+        }
+
+        try #require(window.makeFirstResponder(model.timelineView?.lanes))
+        panel.makeFirstResponder(nil)
+        for _ in 0..<20 { await Task.yield() }
+        #expect(panel.firstResponder === panel, "the lanes keep the focus")
+        panel.close()
+        await model.close()
+    }
+
     /// The control: a text of the popover keeps its own undo, and the session does not change.
     @Test func undoInATextOfTheEffectsPopoverUndoesTheTyping() async throws {
         let (model, _) = try await openWithOneTrack()

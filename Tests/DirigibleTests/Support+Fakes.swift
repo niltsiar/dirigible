@@ -21,7 +21,7 @@ final class CountingHAL: Sendable {
 
     /// The live environment with this HAL, the access granted, no free-space limit, the offline
     /// outputs, IO buffer requests with no HAL call, and a watchdog limit of 60 s, so a device with
-    /// no records is never lost in a test.
+    /// no records is never lost in a test. A stop has no tail.
     var environment: CaptureEnvironment {
         let duo = InputDevice(
             uid: "duo", name: "Duo", nominalRate: 48_000, availableRates: [48_000...48_000], channelsPerBuffer: [2],
@@ -47,6 +47,7 @@ final class CountingHAL: Sendable {
         environment.playerOutput = .offline
         environment.silenceLimit = noWatchdog
         environment.firstRecordLimit = noWatchdog
+        environment.inputTail = { _ in 0 }
         return environment
     }
 

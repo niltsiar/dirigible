@@ -37,11 +37,13 @@ struct StopTailStudioTests {
     /// The phase after the queue ran each call and each event before this one.
     func phase(_ writer: DeviceWriter) -> DeviceWriter.Phase { writer.queue.sync { writer.phase } }
 
-    /// The one clip of `t1` has the sound from the take start at `start` to the end of `writer`, and
-    /// at most one record of 480 frames more.
-    func expectClipToTheStop(_ studio: Studio, _ writer: DeviceWriter, start: UInt64) throws {
-        #expect(clips(studio, "t1").count == 1)
-        let clip = try #require(clips(studio, "t1").first)
+    /// The one clip of `track` has the sound from the take start at `start` to the end of `writer`,
+    /// and at most one record of 480 frames more.
+    func expectClipToTheStop(
+        _ studio: Studio, _ writer: DeviceWriter, track: TrackID = "t1", start: UInt64
+    ) throws {
+        #expect(clips(studio, track).count == 1)
+        let clip = try #require(clips(studio, track).first)
         let take = Double(writer.lifecycle.endHostNanos - start) * 48_000 / 1e9
         let length = Double(clip.length.count)
         #expect(clip.start == 0)
@@ -71,8 +73,9 @@ struct StopTailStudioTests {
         #expect(hal.tries("box").count == 1)
     }
 
-    /// The app has no latency, so its writer finishes at the stop and destroys its aggregate. The
-    /// destroy posts a device-list event to the writer of `box`, whose last frames did not come yet.
+    /// The app has no latency, and its last 100 ms are in flight at the stop. Its writer keeps them,
+    /// finishes, and destroys its aggregate. The destroy posts a device-list event to the writer of
+    /// `box`, whose last frames did not come yet.
     @Test func theEndOfAnAppDoesNotEndTheTailOfAMicrophone() async throws {
         let hal = TestHAL([box])
         hal.setApp(AppTakeTests.zoom, AppTakeTests.found(), name: "zoom.us")
@@ -95,7 +98,8 @@ struct StopTailStudioTests {
         appInput.play(first)
         await input.wait()
         await appInput.wait()
-        try await passTakeTime(studio, seconds: 0.5)
+        let attachedApp = try #require(hal.current(AppTakeTests.zoomUID))
+        try await passTakeTime(studio, seconds: 0.6)
 
         // The hold of the app writer puts its finish after the start of the tail.
         let held = Gate()
@@ -106,17 +110,22 @@ struct StopTailStudioTests {
         #expect(phase(writer) == .ending, "box has no tail")
         let before = lookUps.calls
         held.open()
+        // The rest of the frames up to the stop, and 100 ms more.
+        let end = Double(writer.lifecycle.endHostNanos - start) / 1e9
+        var appClock = clock
+        appInput.play(appClock.run(seconds: end + 0.1 - 0.5), into: attachedApp)
+        await appInput.wait()
         await until("the app writer did not finish") { app.finishRecord != nil }
         #expect(phase(writer) == .ending, "the end of the app ended the tail")
         #expect(lookUps.calls > before, "no device-list event came in the tail")
 
         // The rest of the frames up to the stop + the latency, and 100 ms more.
-        let end = Double(writer.lifecycle.endHostNanos - start) / 1e9
         input.play(clock.run(seconds: end + 0.3 + 0.1 - 0.5), into: attached)
         await input.wait()
         try await stop.value
 
         try expectClipToTheStop(studio, writer, start: start)
+        try expectClipToTheStop(studio, app, track: "t2", start: start)
         #expect(studio.lastTake?.gaps == [:])
         #expect(hal.tries("box").count == 1)
     }

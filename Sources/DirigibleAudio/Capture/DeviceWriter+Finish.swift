@@ -38,7 +38,7 @@ extension DeviceWriter {
     /// time is past: the stop of a timed take waited already.
     private func limitOfTail() -> UInt64? {
         let end = lifecycle.endHostNanos
-        guard end < .max, tracks.device.latency > 0 else { return nil }
+        guard end < .max else { return nil }
         drain()
         guard let lastRecord, !hasLastFrame else { return nil }
         let (sum, overflow) = end.addingReportingOverflow(inputTail(inputLatency(atRate: lastRecord.rate)))

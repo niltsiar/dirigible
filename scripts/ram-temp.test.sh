@@ -1,0 +1,54 @@
+#!/bin/bash
+# Check that ram-temp.sh gives its command a folder on a RAM disk with a Trash in DIRIGIBLE_TEST_TEMP, passes the
+# arguments and the exit code, removes the disk at the end and at a TERM, removes the disk of a dead
+# process, runs the command as it is with DIRIGIBLE_TEST_TEMP set, and falls back to the user temp
+# folder when hdiutil fails. It makes real RAM disks. make test-hooks runs it.
+set -uo pipefail
+script="$(cd "$(dirname "$0")" && pwd)/ram-temp.sh"
+failures=0
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+unset DIRIGIBLE_TEST_TEMP
+fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+mounted() { mount | grep -qF " on /private$1 ("; }
+
+out="$("$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP"; mount | grep -F " on /private$DIRIGIBLE_TEST_TEMP ("; echo "$1"; echo x > "$DIRIGIBLE_TEST_TEMP/file" || exit 9; [[ -d "$DIRIGIBLE_TEST_TEMP/.Trashes/$UID" ]] || exit 8; exit 7' _ 'two words' 2>&1)"
+code=$?
+at="$(head -n 1 <<<"$out")"
+[[ $code -eq 7 ]] || fail "exit $code, want 7: $out"
+[[ "$at" =~ ^"$(getconf DARWIN_USER_TEMP_DIR)"dirigible-ram-[0-9]+$ && "$out" == *"$at (apfs"*nobrowse* && "$out" == *'two words'* ]] || fail "no RAM disk or argument: $out"
+[[ ! -e "$at" ]] && ! mounted "$at" || fail "the disk stays: $at"
+
+"$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP" > "$1"; exec /bin/sleep 3600' _ "$tmp/at" &
+pid=$!
+for _ in $(seq 300); do [[ -s "$tmp/at" ]] && break; /bin/sleep 0.1; done
+at="$(cat "$tmp/at")"
+mounted "$at" || fail "TERM: no RAM disk at [$at]"
+kill -TERM "$pid"
+wait "$pid"
+code=$?
+[[ $code -eq 143 && ! -e "$at" ]] || fail "TERM: exit $code, want 143, or the disk stays"
+
+# A KILL leaves the disk, and the next call removes it.
+"$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP $$" > "$1"; exec /bin/sleep 3600' _ "$tmp/killed" 2>/dev/null &
+pid=$!
+for _ in $(seq 300); do [[ -s "$tmp/killed" ]] && break; /bin/sleep 0.1; done
+read -r at child < "$tmp/killed"
+kill -KILL "$pid" "$child"
+wait "$pid" 2>/dev/null
+mounted "$at" || fail "KILL: the disk is gone before the next call"
+"$script" true
+[[ ! -e "$at" ]] || fail "KILL: the next call left $at"
+
+out="$(DIRIGIBLE_TEST_TEMP="$tmp" "$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP"')"
+[[ "$out" == "$tmp" ]] || fail "a set DIRIGIBLE_TEST_TEMP: $out"
+
+mkdir "$tmp/bin"
+printf '#!/bin/bash\necho "hdiutil: no disk" >&2\nexit 1\n' > "$tmp/bin/hdiutil"
+chmod +x "$tmp/bin/hdiutil"
+out="$(PATH="$tmp/bin:$PATH" "$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP"; exit 3' 2>&1)"
+code=$?
+[[ $code -eq 3 && "$out" == *'ram-temp: no RAM disk'*"$(getconf DARWIN_USER_TEMP_DIR)" ]] || fail "no hdiutil: exit $code: $out"
+
+[[ $failures -eq 0 ]] || { echo "ram-temp.test.sh: $failures failures"; exit 1; }
+echo "ram-temp.test.sh: all passed"

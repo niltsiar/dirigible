@@ -148,16 +148,16 @@ func checkRoutes(_ session: Session, armed: [TrackID], devices: [InputDevice]) t
 }
 
 /// The file part of the 0004 start order in the package that `lock` holds now: `mkdir
-/// Capture/`, then save `session.xml` with `<recording>`. It resolves the package path once
-/// (decision 0014). A throw leaves `session.xml` unchanged. Off the main actor.
+/// Capture/`, then save `session.xml` with `<recording>`. `take` is the number that
+/// `SegmentName.nextTake` gave. It resolves the package path once (decision 0014). A throw leaves
+/// `session.xml` unchanged. Off the main actor.
 func saveTakeStart(
-    _ session: Session, lock: PackageLock, routes: [ArmedRoute], playhead: Frames, hostTimeNanos: UInt64,
+    _ session: Session, take: Int, lock: PackageLock, routes: [ArmedRoute], playhead: Frames, hostTimeNanos: UInt64,
     preRoll: Bool = false
 ) throws(StudioError) -> StartedTake {
     dispatchPrecondition(condition: .notOnQueue(.main))
     let package: URL
     do { package = try lock.package() } catch { throw .file(error) }
-    let take = SegmentName.nextTake(in: package, session: session)
     var started = session
     do throws(SessionError) {
         try started.setRecording(
@@ -186,7 +186,10 @@ func saveTakeStart(
     environment: CaptureEnvironment
 ) async throws(StudioError) -> StartedTake {
     await environment.beforeStartSave(#isolation)
-    return try saveTakeStart(session, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos)
+    let take: Int
+    do { take = try SegmentName.nextTake(in: lock.package(), session: session) } catch { throw .file(error) }
+    return try saveTakeStart(
+        session, take: take, lock: lock, routes: routes, playhead: playhead, hostTimeNanos: hostTimeNanos)
 }
 
 /// Steps 2 and 3 of the start order of decision 0013: the device lookup and the route checks,
@@ -236,11 +239,11 @@ func appChannels(_ layout: ChannelLayout) -> Route.Channels { layout == .mono ? 
 /// It returns a `Result`: a typed-throws function type needs the runtime of macOS 15.
 typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, StudioError>
 
-/// Steps 2 to 5 of the start order of decision 0013, off the main actor: `checkTake`, the disk
-/// check, and the save. Then the list entry, before the attach (decision 0004). `anchor`, the
-/// pre-roll step, runs after the disk check and gives the take start host time of the save
-/// (decision 0070); with none, it is the time of the save. `endExport` runs
-/// after the checks and before the disk check (decision 0019), so a refused start keeps the
+/// Steps 2 to 5 of the start order of decision 0013, off the main actor: `checkTake`, the take
+/// number, the disk check, and the save. Then the list entry, before the attach (decision 0004).
+/// `anchor`, the pre-roll step, runs after the disk check and gives the take start host time of the
+/// save (decision 0070); with none, it is the time of the save. `endExport` runs after the checks
+/// and the take number and before the disk check (decision 0019), so a refused start keeps the
 /// export and the disk check sees the space that the export frees. It is nil when no export
 /// runs, so the start makes no main-actor turn between its checks and its save. It also returns
 /// the free bytes of the disk check.
@@ -252,6 +255,8 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     dispatchPrecondition(condition: .notOnQueue(.main))
     await environment.beforeLookUp(#isolation)
     let routes = try checkTake(of: session, armed: armed, environment: environment)
+    let take: Int
+    do { take = try SegmentName.nextTake(in: lock.package(), session: session) } catch { throw .file(error) }
     if let endExport { await endExport() }
     let disk = environment.log.begin(.disk, "free-begin")
     let free = environment.freeBytes(lock)
@@ -261,7 +266,7 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     let save = environment.log.begin(.session, "save-begin")
     await environment.beforeTakeSave()
     let started = try saveTakeStart(
-        session, lock: lock, routes: routes, playhead: playhead,
+        session, take: take, lock: lock, routes: routes, playhead: playhead,
         hostTimeNanos: heard ?? hostNanosNow(), preRoll: heard != nil)
     save.end("save", ["take": .number(Int64(started.take))])
     recordings?.set(started.package, active: true)

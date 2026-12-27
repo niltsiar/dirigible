@@ -232,15 +232,20 @@ public func rippleBlocked(in package: URL) -> @Sendable (Session) -> Bool {
 
 /// The segment names of the CAFs in `Capture/`, in name order. A missing folder has none.
 func captureSegments(in package: URL) throws(FinalizeError) -> [SegmentName] {
+    let names = try captureNames(in: package) { FinalizeError.readFailed(file: captureFolderName, errno: $0) }
+    return names.filter { $0.hasSuffix(".caf") }.compactMap(SegmentName.init(fileName:)).sorted()
+}
+
+/// The file names in `Capture/`. A missing folder has none. A folder that exists and does not list
+/// throws `fault` of its errno.
+func captureNames<Fault: Error>(in package: URL, fault: (Int32) -> Fault) throws(Fault) -> [String] {
     let folder = package.appending(path: captureFolderName)
     if let code = openErrno(folder.path) {
         if code == ENOENT { return [] }
-        throw .readFailed(file: captureFolderName, errno: code)
+        throw fault(code)
     }
-    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
-        throw .readFailed(file: captureFolderName, errno: EIO)
-    }
-    return names.filter { $0.hasSuffix(".caf") }.compactMap(SegmentName.init(fileName:)).sorted()
+    guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { throw fault(EIO) }
+    return names
 }
 
 /// The bytes of the package file at `file` (package-relative). Nil when it is missing (ENOENT);

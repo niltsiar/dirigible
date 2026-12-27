@@ -119,4 +119,47 @@ struct StartRecordingTests {
         #expect(try Data(contentsOf: sessionXML) == before)
         #expect(!FileManager.default.fileExists(atPath: capture.path))
     }
+
+    // MARK: A folder that does not list
+
+    /// The mode changes after the open, which refuses such a `Capture/`. Control: with read access
+    /// again, the start gives take 2.
+    @Test func aCaptureFolderThatDoesNotListRefusesTheTakeAndChangesNothing() async throws {
+        let caf = capture.appending(path: "take1-1-1.caf")
+        let audio = Data("the audio of take 1".utf8)
+        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
+        try audio.write(to: caf)
+        let before = try Data(contentsOf: sessionXML)
+        let studio = try await studio(TestHAL([mic]))
+        try #require(chmod(capture.path, 0o300) == 0)
+        defer { chmod(capture.path, 0o755) }
+
+        await #expect(throws: StudioError.file(.unreadableItem("Capture", errno: EACCES))) {
+            try await studio.startRecording(armed: ["t1"], playhead: 0)
+        }
+        #expect(studio.transport == .idle)
+        #expect(try Data(contentsOf: sessionXML) == before)
+        #expect(try Data(contentsOf: caf) == audio)
+
+        try #require(chmod(capture.path, 0o755) == 0)
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        #expect(studio.transport == .recording(take: 2))
+        try await studio.stopRecording()
+    }
+
+    /// The take keeps its audio in `Capture/`, so only that folder refuses a start.
+    @Test func aClipsFolderThatDoesNotListStartsTheTake() async throws {
+        let clips = url.appending(path: "Clips")
+        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
+        let studio = try await studio(TestHAL([mic]))
+        try #require(chmod(clips.path, 0o300) == 0)
+        defer { chmod(clips.path, 0o755) }
+
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+
+        #expect(studio.transport == .recording(take: 1))
+        // The finalize opens `Clips/` to flush it.
+        try #require(chmod(clips.path, 0o755) == 0)
+        try await studio.stopRecording()
+    }
 }

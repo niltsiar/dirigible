@@ -9,7 +9,7 @@ import Testing
 /// refusal plays nothing; a save fault, a failed term read, and a failed engine start stop the
 /// Player, write no `<recording>`, and keep the playhead at T.
 extension StudioPreRollTests {
-    enum Refusal: CaseIterable { case route, access, disk }
+    enum Refusal: CaseIterable { case route, access, disk, capture }
 
     /// Asserts the end of a refused start after the take play began: the Player is stopped,
     /// `session.xml` has no `<recording>`, and the playhead is T = 96,000.
@@ -37,13 +37,24 @@ extension StudioPreRollTests {
         await studio.perform(.playStop)
         await studio.perform(.playStop)
         let before = try await reading(studio)
+        let capture = package.url.appending(path: "Capture")
+        defer { chmod(capture.path, 0o755) }
+        let expected: StudioError
         switch refusal {
-        case .route: hal.set("mic", id: nil)
-        case .access: break
-        case .disk: free.value = 0
+        case .route:
+            hal.set("mic", id: nil)
+            expected = .deviceMissing("t1")
+        case .access: expected = .microphoneAccess(.denied)
+        case .disk:
+            free.value = 0
+            expected = .diskLow
+        case .capture:
+            try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
+            try #require(chmod(capture.path, 0o300) == 0)
+            expected = .file(.unreadableItem("Capture", errno: EACCES))
         }
 
-        await #expect(throws: StudioError.self) {
+        await #expect(throws: expected) {
             try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
         }
 

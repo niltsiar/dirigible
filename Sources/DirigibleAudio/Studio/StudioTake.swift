@@ -129,9 +129,9 @@ extension Studio {
 
     /// `startRecording`, which also returns the take and the generation that it started. A stop
     /// can end that take before this call returns. With `length` (nanoseconds), each writer
-    /// writes no record at or after the take start + `length`, and `stop` is the host time of the
-    /// timed stop (`timedTakeStop`). The end is set before the hand-over waits, so no drain writes
-    /// past it. `beginRecording` writes its first and last line.
+    /// ends with the sound of the take start + `length` (`DeviceWriter.end`), and `stop` is the
+    /// host time of the timed stop (`timedTakeStop`). The end is set before the hand-over waits, so
+    /// no drain writes past it. `beginRecording` writes its first and last line.
     func startSteps(armed: [TrackID], playhead: Frames?, length: UInt64?, preRoll: Int?) async throws(StudioError) -> (
         take: Int, generation: Int, stop: UInt64?
     ) {

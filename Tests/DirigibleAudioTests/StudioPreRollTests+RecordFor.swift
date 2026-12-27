@@ -31,9 +31,9 @@ extension StudioPreRollTests {
     }
 
     /// A take of 2 s at T = 2 s on `mic` (`t1`, latency 0) and `box` (`t2`, latency 300 ms). Each
-    /// device delivers its records 100 ms after its latency, so `box` delivers 150 ms after the
-    /// margin of `mic` alone. The stop waits for the frames in flight of `box`. Each writer ends
-    /// at H_T + 2 s, so the clip of `box` ends 300 ms before T + 2 s on the timeline.
+    /// device delivers each record 100 ms after its host time. The sound of H_T + 2 s has the host
+    /// time H_T + 2.3 s on `box`, so its last record comes 140 ms after the margin of `mic` alone.
+    /// The stop waits for it, and each clip is the 2 s from T.
     @Test func timedTakeKeepsTheTailOfTheSlowestDevice() async throws {
         let box = try #require(
             InputDevice(
@@ -52,7 +52,7 @@ extension StudioPreRollTests {
                 records(
                     [sine(seconds: 3, rate: 48_000)], layout: [1], rate: 48_000, frames: 480,
                     hostStart: takeStart - 500_000_000 + latency),
-                pace: .lagging(nanos: latency + 100_000_000), takeStartIn: package.url)
+                pace: .lagging(nanos: 100_000_000), takeStartIn: package.url)
             return input
         }
 
@@ -63,7 +63,7 @@ extension StudioPreRollTests {
         let clip = try #require(takeClip(studio))
         #expect(clip.start == 96_000 && clip.offset == 24_000 && clip.length == 96_000, "\(clip)")
         let slow = try #require(studio.session.track("t2")?.clips.first { $0.id == "take1-2-1" })
-        #expect(slow.start == 96_000 && slow.offset == 24_000 && slow.length == 81_600, "\(slow)")
+        #expect(slow.start == 96_000 && slow.offset == 24_000 && slow.length == 96_000, "\(slow)")
     }
 
     /// A timed pre-roll take on a host clock in another base than `hostNanosNow`: the stop waits on

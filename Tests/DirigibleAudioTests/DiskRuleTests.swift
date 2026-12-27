@@ -136,6 +136,42 @@ struct DiskRuleTests {
         #expect((wav..<wav + 6).contains(writer.wavBytes), "\(writer.wavBytes) bytes for a WAV of \(wav)")
     }
 
+    /// Take 1 ends while its watcher reads the volume of an export of another studio. The read then
+    /// gives false, and the watcher of take 1 does not stop take 2.
+    @Test func theWatcherOfAnEndedTakeDoesNotStopTheNextTake() async throws {
+        let free = FreeBytes(2_000_000_000)
+        let studio = try await studio(TestHAL([mic]), free: free)
+        let read = EventGate()
+        defer { read.open() }
+        studio.environment.onVolume = { _, _ in
+            await read.wait()
+            return false
+        }
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let watcher = try #require(studio.diskWatcher)
+        // After the start, which ends each export of another studio.
+        let chunk = Gate()
+        defer { chunk.open() }
+        let (other, fixture, export) = try await StudioExportYieldTests().exportB(chunk)
+        studio.otherStudios = { [other] }
+        free.value = 0
+        await until("the watcher read no volume") { read.waiting }
+
+        try await studio.stopRecording()
+        other.cancelExport()
+        chunk.open()
+        await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
+        free.value = 2_000_000_000
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        read.open()
+        await watcher.value
+
+        #expect(studio.transport == .recording(take: 2))
+        try await studio.stopRecording()
+        #expect(studio.lastTake?.end == .requested)
+        withExtendedLifetime(fixture) {}
+    }
+
     /// F152: the take start gives the record time left from the free bytes of its start check, for
     /// the channels of the take, before the first disk check: 1 GB over the margin for 2 mono
     /// tracks is 1_000_000_000 / 672_000 s. `t2` needs a second device: `mic` has one channel.

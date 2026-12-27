@@ -93,7 +93,7 @@ extension SessionImportTests {
 
     /// C7c3: a source rate outside 8000...384000 Hz.
     @Test func aSourceRateOutsideTheRangeIsRefused() throws {
-        for rate in [7_999, 1 << 31] {
+        for rate in [7_999, 768_000] {
             let source = try Self.package("Rate", rate: rate)
             try source.session.addFile(AudioFile(id: "a", path: "a.wav", layout: .mono, length: 100))
             try source.session.addTrack("t1", name: "t1", layout: .mono)

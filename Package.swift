@@ -90,3 +90,19 @@ let package = Package(
 for target in package.targets {
     target.swiftSettings = (target.swiftSettings ?? []) + [.treatAllWarnings(as: .error)]
 }
+
+// The tests run signal code over minutes of audio, which takes 4 times as long with no optimizer. So a debug
+// build optimizes these targets too, and it keeps each `assert`.
+let optimizedSwift: Set = ["DirigibleCore", "DirigibleAudio", "DirigibleTimeline", "TestSupport"]
+let optimizedC: Set = ["CLame", "CWhisper"]
+for target in package.targets {
+    if optimizedSwift.contains(target.name) {
+        target.swiftSettings! += [
+            .unsafeFlags(["-O", "-Xfrontend", "-assert-config", "-Xfrontend", "Debug"], .when(configuration: .debug))
+        ]
+    }
+    if optimizedC.contains(target.name) {
+        target.cSettings! += [.unsafeFlags(["-O2"], .when(configuration: .debug))]
+        target.cxxSettings = (target.cxxSettings ?? []) + [.unsafeFlags(["-O2"], .when(configuration: .debug))]
+    }
+}

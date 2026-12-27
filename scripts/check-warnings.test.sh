@@ -38,6 +38,13 @@ manifest "$strict, .treatWarning(\"DeprecatedDeclaration\", as: .warning)" "$str
 expect fail 'an exception for one warning' 'A: the treatWarning setting'
 manifest "$strict, .treatAllWarnings(as: .warning)" "$strict"; expect fail 'a second setting back to warnings' 'A: the treatAllWarnings setting'
 manifest "$strict, .unsafeFlags([\"-suppress-warnings\"])" "$strict"; expect fail 'an unsafe flag' 'A: the unsafeFlags setting'
+optimizer='"-O", "-Xfrontend", "-assert-config", "-Xfrontend", "Debug"'
+manifest "$strict, .unsafeFlags([$optimizer], .when(configuration: .debug))" "$strict"
+expect pass 'the optimizer in a debug build'
+manifest "$strict, .unsafeFlags([$optimizer])" "$strict"
+expect fail 'the optimizer flags in each build' 'A: the unsafeFlags setting'
+manifest "$strict, .unsafeFlags([$optimizer, \"-suppress-warnings\"], .when(configuration: .debug))" "$strict"
+expect fail 'a flag beside the optimizer flags' 'A: the unsafeFlags setting'
 
 # A target with a .c file in its folder needs the setting for C too.
 mkdir -p "$tmp/Sources/A" && touch "$tmp/Sources/A/a.c"

@@ -48,10 +48,6 @@ final class TrackStage {
     private var eqDesigns: [TrackID: [(key: TrackEQ, value: MatchFilter.Kernel?)]] = [:]
     /// The same for the de-ess. Nil: the corner is over `cornerLimit(rate:)`.
     private var deessParameters: [TrackID: [(key: DeEss, value: DeEssDetector.Parameters?)]] = [:]
-    #if DEBUG
-        /// The de-ess parameters that `update(_:)` designed.
-        private(set) var deessDesigns = 0
-    #endif
     /// The gate ramp at a hard edge: 16 ms, one period of the 63 Hz band.
     let hardRamp: Int
     let left: UnsafeMutablePointer<Float>
@@ -135,10 +131,7 @@ final class TrackStage {
                 sampleRate: filter.sampleRate)
             let deess = track.deess.played.flatMap { played in
                 cached(played, in: &deessParameters[track.id, default: []]) {
-                    #if DEBUG
-                        deessDesigns += 1
-                    #endif
-                    return DeEssDetector.Parameters(
+                    DeEssDetector.Parameters(
                         hertz: played.hertz, decibels: played.decibels, sampleRate: filter.sampleRate)
                 }
             }

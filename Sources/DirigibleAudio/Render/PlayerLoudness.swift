@@ -18,9 +18,6 @@ struct PlayerLoudness {
     /// No meter under 3 364 Hz: the values stay `.none`.
     init(sampleRate: Int) { meter = LiveLoudness(sampleRate: sampleRate, layout: .stereo) }
 
-    /// Tests only: the chunks in the queue.
-    var queued: Int { chunks.count }
-
     /// M and S are nil while no 1x forward play runs. I and TP hold.
     var values: LoudnessValues {
         guard var values = meter?.values else { return .none }

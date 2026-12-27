@@ -59,8 +59,6 @@ final class LaneRenderer {
     /// stay, each with its columns in the rect and at most one window width more on each side:
     /// about 3 window widths of `Double` per lane of that window.
     var layerColumns: [ClipID: LayerColumns] = [:]
-    /// The layer walks of `columnGains`, for the tests.
-    var walks = 0
     /// The display event of the draws, the count of `layerColumns` entries that it read or walked,
     /// and whether a `display` is open.
     private(set) var event = 0

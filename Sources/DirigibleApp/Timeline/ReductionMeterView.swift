@@ -61,19 +61,6 @@ struct ReductionMeterReading: Equatable {
     }
 }
 
-/// The Reduction row of one section of one track.
-struct MeterID: Hashable {
-    let track: TrackID
-    let source: ReductionSource
-}
-
-extension SessionWindow {
-    /// Counts a body run of a Reduction row or of its `TimelineView`, for the tests.
-    func countMeterRun(_ track: TrackID, _ source: ReductionSource) {
-        meterRuns[MeterID(track: track, source: source), default: 0] += 1
-    }
-}
-
 /// The Reduction row of a section, in the columns of `EffectRow`. While its effect does not play, it
 /// is blank and keeps its room, so the power switch moves no control. It reads the reduction 15
 /// times a second only while sound runs through the effect (`runs`), so a popover at rest costs no
@@ -102,11 +89,9 @@ struct ReductionRow: View {
     }
 
     var body: some View {
-        let _ = model.countMeterRun(track, source)
         Group {
             if isLive {
                 TimelineView(.periodic(from: .now, by: Self.interval)) { _ in
-                    let _ = model.countMeterRun(track, source)
                     meter(ReductionMeterReading(model.studio, track: track, source: source))
                 }
             } else {

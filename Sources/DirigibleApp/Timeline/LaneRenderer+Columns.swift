@@ -188,7 +188,6 @@ extension LaneRenderer {
         let walked =
             kept == nil ? columns : (columns.lowerBound - margin..<columns.upperBound + margin).clamped(to: clipColumns)
         let base = clip.offset - clip.start
-        walks += 1
         var envelope = ColumnEnvelope(
             layers: [clip.envelope, clip.ride], first: Double(base.count), step: pixelFrames, from: walked.lowerBound)
         let entry = LayerColumns(

@@ -327,9 +327,16 @@ import Observation
         (saveError, savedRevision) = (nil, sessionRevision)
     }
 
-    /// Runs `body` after every package write that started before this call. `body` runs in the
-    /// task of the caller, so no actor hop comes between its end and the caller.
-    func serialized<T>(_ body: () async -> T) async -> T { await writes.run(body) }
+    /// Runs `body` after every package write that started before this call, or before the caller
+    /// took `ticket` with `writeTicket()`. `body` runs in the task of the caller, so no actor hop
+    /// comes between its end and the caller.
+    func serialized<T>(ticket: Int? = nil, _ body: () async -> T) async -> T {
+        await writes.run(ticket: ticket, body)
+    }
+
+    /// Takes the next turn of the package writes now, for a later `serialized(ticket:)`. Each later
+    /// write waits for that turn, so the caller must always run it.
+    func writeTicket() -> Int { writes.ticket() }
 
     /// Tests only: the calls that wait for their turn of the package writes.
     var writesWaiting: Int { writes.waiters }

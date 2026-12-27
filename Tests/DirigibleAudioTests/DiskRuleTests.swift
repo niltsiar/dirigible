@@ -108,8 +108,8 @@ struct DiskRuleTests {
         #expect(studio.lastTake?.end == (low ? .diskLow : .requested))
     }
 
-    /// The live count of a take is the audio bytes of its finalized WAV, or up to 2 frames more, for
-    /// a device under and over the session rate. A 100 ms jump of the sample time gets silence,
+    /// The live count of a take is the audio bytes of its finalized WAV, or 1 frame more, for a
+    /// device under and over the session rate. A 100 ms jump of the sample time gets silence,
     /// which the WAV holds too.
     @Test(arguments: [24_000.0, 44_100, 96_000])
     func theLiveCountIsTheSizeOfTheFinalizedWAV(rate: Double) async throws {

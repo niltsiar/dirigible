@@ -289,9 +289,9 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
 }
 
 /// The WAV bytes that the finalize of `segments` needs: 3 for each 4 CAF bytes, times `sampleRate`,
-/// the session rate, over the nominal rate in the sidecar (decision 0013). The CAF header counts
-/// as audio. A CAF that does not give its size counts 0, and a sidecar that does not read gives
-/// the session rate.
+/// the session rate, over the nominal rate that `RateChoice` gives the finalize (decision 0013). The
+/// CAF header counts as audio. A CAF that does not give its size counts 0, and a sidecar that does
+/// not read gives the session rate.
 func wavBytes(of segments: [SegmentName], in package: URL, sampleRate: Int) -> Int64 {
     let capture = package.appending(path: captureFolderName)
     let bytes = segments.reduce(Int64(0)) { sum, name in
@@ -301,7 +301,9 @@ func wavBytes(of segments: [SegmentName], in package: URL, sampleRate: Int) -> I
         guard let data = try? readPackageFile("\(captureFolderName)/\(name.sidecarName)", in: package),
             let sidecar = try? Sidecar.decode(data)
         else { return sum + caf }
-        return sum + Int64((Double(caf) * Double(sampleRate) / sidecar.header.nominalRate).rounded(.up))
+        // The frame count changes only the source rate, not the nominal rate.
+        let rate = RateChoice(header: sidecar.header, checkpoints: sidecar.checkpoints, frames: 0).nominal
+        return sum + Int64((Double(caf) * Double(sampleRate) / rate).rounded(.up))
     }
     return bytes * 3 / 4
 }

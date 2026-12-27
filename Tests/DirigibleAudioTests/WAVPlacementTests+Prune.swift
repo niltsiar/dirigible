@@ -35,9 +35,8 @@ extension WAVPlacementTests {
     }
 
     /// A revert to the backup before the take leaves both WAVs with no pool entry. After a close
-    /// and an open, no undo entry and no backup names them. Fail value: the scan of decision 0047
-    /// lists each as a stray WAV.
-    @Test func aRevertBeforeTheTakeListsNoUnusedFile() async throws {
+    /// and an open, no undo entry and no backup names them.
+    func revertBeforeTheTake() async throws {
         try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
         let before = "session-20261009T081530.250Z.xml"
         try Data(contentsOf: url.appending(path: "session.xml")).write(to: backups.appending(path: before))
@@ -46,6 +45,11 @@ extension WAVPlacementTests {
             try await studio.revert(to: backup)
         }
         try deleteBackups()
+    }
+
+    /// Fail value: the scan of decision 0047 lists each WAV of `revertBeforeTheTake` as a stray WAV.
+    @Test func aRevertBeforeTheTakeListsNoUnusedFile() async throws {
+        try await revertBeforeTheTake()
 
         let studio = try await reopen()
         let scan = try await studio.unusedFiles()
@@ -53,6 +57,24 @@ extension WAVPlacementTests {
         #expect(scan.items.isEmpty, "\(scan.items)")
         #expect(scan.kept.count == 0 && scan.kept.bytes == 0)
         #expect(studio.unplacedSegments == Self.segments)
+        await studio.settle()
+    }
+
+    /// C6: `Capture/` does not list, and `take1-1-1` has no CAF and no sidecar. At mode 000, no
+    /// capture file opens, so the scan lists no WAV. At mode 0300, the files open by name: the scan
+    /// lists only the WAV of `take1-1-1`. Fail value: it lists both WAVs at each mode.
+    @Test(arguments: [mode_t(0o000), 0o300]) func aCaptureFolderThatDoesNotListKeepsTheOnlyCopy(mode: mode_t)
+        async throws
+    {
+        try await revertBeforeTheTake()
+        try FileManager.default.removeItem(at: capture.appending(path: Self.segments[0].sidecarName))
+        let studio = try await reopen()
+        try #require(chmod(capture.path, mode) == 0)
+        defer { chmod(capture.path, 0o755) }
+
+        let scan = try await studio.unusedFiles()
+
+        #expect(scan.items.map(\.path) == (mode == 0 ? [] : ["take1-1-1.wav"]))
         await studio.settle()
     }
 

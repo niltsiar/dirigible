@@ -7,9 +7,9 @@ import Foundation
 /// keepers that the caller gives (the undo and redo entries, the clipboard files). Also each
 /// transcript file in `Transcripts/` that the session and these holders do not name
 /// (decision 0055), and with `listingCaptureFiles`, the capture files of each free capture. A
-/// stem WAV whose CAF is gone is the only copy of its take audio (decision 0071): it is never a
-/// stray WAV. An unused pool entry of it is a pool item, so its WAV and then its sidecar move, as
-/// the files of a free capture do. The scan is the one place of this rule.
+/// stem WAV that can be the only copy of its take audio (decision 0071) is never a stray WAV. An
+/// unused pool entry of it is a pool item, so its WAV and then its sidecar move, as the files of a
+/// free capture do. The scan is the one place of this rule.
 public struct UnusedFiles: Hashable, Sendable {
     public struct Item: Hashable, Sendable {
         public enum Kind: Hashable, Sendable {
@@ -54,7 +54,7 @@ public struct UnusedFiles: Hashable, Sendable {
     /// not a folder (a link too) or does not read, for an unreadable `session.xml`, and for a backup
     /// of a newer version or with a read errno other than ENOENT: the scan cannot know its clips. A
     /// backup that is gone keeps nothing.
-    /// `soleCopies` are the `Clips/` paths of the stem WAVs whose CAF is gone (decision 0071).
+    /// `soleCopies` are the `Clips/` paths of the stem WAVs that can be the only copy (decision 0071).
     public init(
         scanning session: Session, keptBy keepers: [Session], keptFiles: [String] = [], soleCopies: Set<String>,
         in package: URL

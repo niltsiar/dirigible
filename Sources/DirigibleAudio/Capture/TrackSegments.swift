@@ -32,6 +32,7 @@ struct TrackSegments {
     private var segments = 0
     /// The device frames of the take that the writer handled: records and silence.
     private var deviceFrames: Int64 = 0
+    private var wavFrames = 0.0  // `deviceFrames` at the session rate.
     /// The cause of the first gap of each arm.
     var gaps: [Int: TakeResult.Gap] = [:]
     /// The journal of the `disk write-failed` lines (decision 0059).
@@ -63,10 +64,10 @@ struct TrackSegments {
     /// The take number of the reports: 0 for a monitor.
     var take: Int { files?.take ?? 0 }
 
-    /// The 24-bit WAV bytes of every track for the device frames so far. ponytail: it counts
-    /// a track with an error too, so the disk rule stops a little early.
+    /// The 24-bit WAV bytes of every track at the session rate so far. ponytail: it counts a track
+    /// with an error too, so the disk rule stops a little early.
     var wavBytes: Int64 {
-        wavFileBytes(frames: deviceFrames, channels: outputs.reduce(0) { $0 + $1.channels.count })
+        wavFileBytes(frames: Int64(wavFrames.rounded(.up)), channels: outputs.reduce(0) { $0 + $1.channels.count })
     }
 
     func hasRoutedChannels(_ device: InputDevice) -> Bool {
@@ -173,6 +174,7 @@ struct TrackSegments {
         }
         current.fileFrame += Int64(record.frameCount)
         deviceFrames += Int64(record.frameCount)
+        wavFrames += Double(gap + record.frameCount) * (files?.sampleRate ?? current.rate) / current.rate
         current.nextSampleTime = record.sampleTime + Double(record.frameCount)
         current.remember(record)
         if current.fileFrame >= current.nextFlush {

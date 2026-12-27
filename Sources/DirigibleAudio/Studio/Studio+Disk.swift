@@ -41,11 +41,14 @@ extension Studio {
         }
     }
 
-    /// The WAV bytes that the finalize of the pending take needs (3 for each 4 CAF bytes, decision
-    /// 0013) and the free bytes of the volume now. Nil with no pending take.
+    /// The WAV bytes that the finalize of the pending take needs (`wavBytes(of:in:sampleRate:)`) and
+    /// the free bytes of the volume now. Nil with no pending take.
     public func pendingSpace() async -> (needed: Int64, free: Int64)? {
         guard let take = pendingTake?.take else { return nil }
-        return (await pendingWAVBytes(take: take, of: lock), await freeBytes(of: lock, environment))
+        return (
+            await pendingWAVBytes(take: take, of: lock, sampleRate: session.sampleRate),
+            await freeBytes(of: lock, environment)
+        )
     }
 
     /// The record time that the free space gives the armed tracks: 7 bytes for each sample and
@@ -61,7 +64,9 @@ extension Studio {
         guard channels > 0 else { return nil }
         let free = await freeBytes(of: lock, environment)
         var pending: Int64 = 0
-        if let take = pendingTake?.take { pending = await pendingWAVBytes(take: take, of: lock) }
+        if let take = pendingTake?.take {
+            pending = await pendingWAVBytes(take: take, of: lock, sampleRate: session.sampleRate)
+        }
         return DirigibleAudio.remainingRecordTime(
             free: free, wav: pending, channels: channels, rate: session.sampleRate)
     }

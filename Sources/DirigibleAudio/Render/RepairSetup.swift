@@ -39,7 +39,7 @@ struct RepairSetup {
     let peaks: [Float]
     /// The bit depth that the span samples carry (decision 0064 D4).
     let carriedBits: Int
-    /// The stages before the player node, in chain order: the de-clip, then the high-pass.
+    /// The stages before the source node, in chain order: the de-clip, then the high-pass.
     let pre: [any RenderStage]
     /// The stages after the engine output, each with latency 0: the de-ess. The render adds its
     /// test seam `addedStage` here.

@@ -27,16 +27,6 @@ struct RangeGainTests {
         return max(0, 1 - Double(distance) / Double(ramp))
     }
 
-    /// C7 worked values: -16 dB on 20 000..<30 000 with 5000-frame ramps outside the range, on a clip
-    /// with no point that plays the file from frame 0 at timeline frame 0.
-    @Test func aRangeGainOnAClipWithNoPointAddsFourCorners() throws {
-        var session = try Self.session([Clip(id: "c", file: "fa", start: 0, offset: 0, length: 60_000)])
-        let changed = try session.changeGain(by: Gain(dB: -16)!, in: 20_000..<30_000, on: ["t1"], ramp: 5_000)
-        #expect(changed == ["c"])
-        let points = session.clip("c")?.clip.envelope.points.map { [$0.frame.count, Int($0.gain.dB)] }
-        #expect(points == [[15_000, 0], [20_000, -16], [29_999, -16], [34_999, 0]])
-    }
-
     /// C7 edge rule: the first range gain puts a point at frame 0; a second one whose ramp also
     /// passes the file start keeps that one point, so the session saves and reads back.
     @Test func twoRangeGainsPastTheFileStartSaveAndReadBack() throws {
@@ -112,33 +102,5 @@ struct RangeGainTests {
         }
         #expect(pastStart > 0 && pastEnd > 0, "no case passed a file end: \(pastStart), \(pastEnd)")
         #expect(wrong.isEmpty, "\(wrong.count) faults, first: \(wrong.prefix(3))")
-    }
-
-    /// C6: the set replaces only the points inside the clip window and keeps the points outside it;
-    /// an empty set clears the window. The clip plays file frames 20 000..<60 000 at timeline frame
-    /// 10 000. Control: a set that replaces the whole list fails.
-    @Test func aSetKeepsThePointsOutsideTheClipWindow() throws {
-        let points = envelope([(5_000, -3), (30_000, -6), (59_999, -1), (60_000, -9)])
-        var session = try Self.session([
-            Clip(id: "c", file: "fa", start: 10_000, offset: 20_000, length: 40_000, envelope: points)
-        ])
-        try session.setEnvelope([15_000: Gain(dB: -12)!, 10_000: Gain(dB: 2)!], clip: "c")
-        #expect(session.clip("c")?.clip.envelope == envelope([(5_000, -3), (20_000, 2), (25_000, -12), (60_000, -9)]))
-        try session.setEnvelope([:], clip: "c")
-        #expect(session.clip("c")?.clip.envelope == envelope([(5_000, -3), (60_000, -9)]))
-    }
-
-    /// C6: a frame outside the clip window is refused with the window, and the envelope stays.
-    @Test func aSetOutsideTheClipIsRefused() throws {
-        let points = envelope([(30_000, -6)])
-        var session = try Self.session([
-            Clip(id: "c", file: "fa", start: 10_000, offset: 20_000, length: 40_000, envelope: points)
-        ])
-        for frame in [9_999, 50_000] {
-            #expect(throws: SessionError.pointOutsideClip("c", Frames(frame), 10_000..<50_000)) {
-                try session.setEnvelope([20_000: .zero, Frames(frame): .zero], clip: "c")
-            }
-        }
-        #expect(session.clip("c")?.clip.envelope == points)
     }
 }

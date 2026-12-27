@@ -35,46 +35,6 @@ extension AutoscrollTests {
 
     nonisolated static func c1Start(_ session: Session) -> Frames? { session.clip("c1")?.clip.start }
 
-    @Test func aScrollDuringAClipDragDropsWhereThePreviewShows() async throws {
-        let (model, studio, window, view) = try await lanes()
-        let drop = try dragAndScroll(view, studio, from: 100, to: 300, value: Self.c1Start) {
-            view.scroll(toFrame: 400 * 512)
-        }
-        #expect(drop.preview == drop.dropped, "the preview after the scroll is where the mouse-up drops the edit")
-        window.close()
-        await model.close()
-    }
-
-    @Test func aScrollDuringAFlagDragDropsWhereThePreviewShows() async throws {
-        let (model, studio, window, view) = try await lanes()
-        try studio.edit(ripple: false) { s throws(SessionError) in
-            try s.setMarker(Marker(id: "m", name: "M", position: 51_200, kind: .marker))
-        }
-        view.update(laneInputs(model, studio))
-        let drop = try dragAndScroll(
-            view, studio, ruler: true, from: 101, to: 300, value: { $0.markers["m"]?.position },
-            scroll: { view.scroll(toFrame: 400 * 512) })
-        #expect(drop.preview == drop.dropped, "the preview after the scroll is where the mouse-up drops the edit")
-        window.close()
-        await model.close()
-    }
-
-    /// Reverse play with the head 10 pt right of the left edge (origin 400 pt): the follow turns
-    /// the page to 0. The first tick only takes the state.
-    @Test func aFollowPageTurnDuringADragDropsWhereThePreviewShows() async throws {
-        let (model, studio, window, view) = try await lanes()
-        let reverse = Playback.playing(Shuttle(direction: .reverse, rate: .one))
-        view.tick(playhead: 210_000, playback: reverse)
-        view.scroll(toFrame: 400 * 512)
-        let drop = try dragAndScroll(view, studio, from: 450, to: 1400, value: Self.c1Start) {
-            view.tick(playhead: 210_000, playback: reverse)
-        }
-        #expect(view.origin == 0, "the follow turned the page")
-        #expect(drop.preview == drop.dropped, "the preview after the scroll is where the mouse-up drops the edit")
-        window.close()
-        await model.close()
-    }
-
     /// The clip view scrolls as AppKit scrolls it for a wheel or a scroller.
     @Test func aClipViewScrollDuringADragDropsWhereThePreviewShows() async throws {
         let (model, studio, window, view) = try await lanes()

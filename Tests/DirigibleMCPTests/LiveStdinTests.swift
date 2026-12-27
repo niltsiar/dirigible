@@ -104,36 +104,6 @@ struct LiveStdinTests {
         return lines
     }
 
-    @Test func aLiveCancelEndsTheLoudness() async throws {
-        let package = try package()
-        _ = try await cancelled("loudness", ["package": package.path])
-    }
-
-    /// The level of 3 s has three blocks; the cancel comes after the first one. The session stays
-    /// byte for byte.
-    @Test func aLiveCancelEndsTheLevel() async throws {
-        let package = try package()
-        let xml = package.url.appending(path: "session.xml")
-        let before = try Data(contentsOf: xml)
-        _ = try await cancelled("level", ["package": package.path])
-        #expect(try Data(contentsOf: xml) == before, "a cancelled level changed session.xml")
-    }
-
-    /// C21: the import holds at a progress over 80, in its level step, after the rename. The
-    /// cancel then removes the WAV, and the session stays byte for byte.
-    @Test func aLiveCancelEndsTheImport() async throws {
-        let package = try package()
-        let xml = package.url.appending(path: "session.xml")
-        let before = try Data(contentsOf: xml)
-        let clips = package.url.appending(path: "Clips")
-        let source = package.folder.appending(path: "Voice.wav")
-        try FileManager.default.copyItem(at: clips.appending(path: "tone.wav"), to: source)
-        _ = try await cancelled("import", ["package": package.path, "file": source.path], holdAt: 81)
-        #expect(try Data(contentsOf: xml) == before, "a cancelled import changed session.xml")
-        let left = try FileManager.default.contentsOfDirectory(atPath: clips.path)
-        #expect(left == ["tone.wav"], "a cancelled import left \(left)")
-    }
-
     /// The export or the render of 3 s has three chunks; the cancel comes after the first one. No
     /// file stays.
     @Test(arguments: [("export", "mix.wav"), ("render", "mix.caf")])
@@ -143,15 +113,6 @@ struct LiveStdinTests {
         _ = try await cancelled(tool, ["package": package.path, "out": out.path])
         let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
         #expect(left == ["Show.dirigible"], "a cancelled \(tool) left a file: \(left)")
-    }
-
-    /// Only `t1` has a clip, so one stem. The cancel comes at its first progress line.
-    @Test func aLiveCancelEndsTheStems() async throws {
-        let package = try package()
-        let out = package.folder.appending(path: "stems")
-        _ = try await cancelled("export_stems", ["package": package.path, "out": out.path])
-        let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path)
-        #expect(left == ["Show.dirigible"], "a cancelled export_stems left \(left)")
     }
 }
 

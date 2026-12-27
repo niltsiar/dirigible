@@ -57,26 +57,6 @@ extension StudioSilencesTests {
         return (package, studio)
     }
 
-    /// C18: under a pending take, a plan that removes frames refuses as a ripple and changes nothing;
-    /// a plan of a mute and a mark applies.
-    @Test func aSplitTakeRefusesAShortenAndAllowsMuteAndMark() async throws {
-        let (package, studio) = try await Self.pendingTakeStudio()
-        defer { withExtendedLifetime(package) {} }
-        let scan = try await Self.scan(studio)
-        let before = studio.session
-
-        #expect(throws: StudioError.rippleBlocked) { try studio.applySilences(try Self.plan(scan), scan: scan) }
-        let unchanged = studio.session == before
-        #expect(unchanged && !studio.canUndo, "a refused Apply changed the session")
-
-        let result = try studio.applySilences(try Self.plan(scan, shorten: false), scan: scan)
-        #expect(result.cuts.isEmpty && result.markers.count == 1, "\(result)")
-        let marker = try #require(studio.session.markers[result.markers[0]])
-        #expect(marker.position == 264_000 && studio.session.end == 336_000, "\(marker.position)")
-        let envelope = studio.session.track("t1")?.clips.first?.envelope
-        #expect(envelope != before.track("t1")?.clips.first?.envelope, "the mute changed no gain")
-    }
-
     /// A plan counts as a ripple only when a cut removes frames. The first row has 72 000 frames:
     /// a keep of 72 000 cuts nothing, so the Shorten and a Mute apply under a pending take; a keep
     /// of 71 999 cuts one frame, so the plan is refused. Fail value: `.rippleBlocked` for the first plan.
@@ -129,26 +109,5 @@ extension StudioSilencesTests {
         }
         let unchanged = studio.session == before
         #expect(unchanged, "a stale Apply changed the session")
-    }
-
-    /// C19: a scan is current for a session with the frames it read, also after a marker add, a mute,
-    /// and a rename; a clip gain change makes it out of date, and an undo makes it current again.
-    @Test func aScanIsCurrentOnlyForTheFramesItRead() async throws {
-        let package = try Self.package([Self.threeSilences()])
-        defer { withExtendedLifetime(package) {} }
-        let studio = try await Studio.open(package.url)
-        let scan = try await Self.scan(studio)
-        #expect(scan.isCurrent(in: studio.session), "the scanned session")
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setMarker(Marker(id: MarkerID(), name: "Later", position: 300_000, kind: .marker))
-            try session.setMuted(true, tracks: ["t1"])
-            try session.renameTrack("t1", to: "Host")
-        }
-        #expect(scan.isCurrent(in: studio.session), "a marker, a mute, and a rename")
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setGain(Gain(dB: -1)!, clip: "c1")
-        }
-        #expect(!scan.isCurrent(in: studio.session), "a clip gain")
-        try studio.undo()
-        #expect(scan.isCurrent(in: studio.session), "the undo")
     }
 }

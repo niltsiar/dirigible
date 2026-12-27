@@ -243,5 +243,16 @@ func passTakeTime(_ studio: Studio, seconds: Double) async throws {
     while hostNanosNow() < end { try await Task.sleep(for: .milliseconds(20)) }
 }
 
+/// Waits until the disk watch of `studio` starts two more checks, or until take 1 ends. `checks`
+/// counts the reads of the free space. The watch starts the second check only when the first one
+/// did not stop the take.
+@MainActor
+func untilTwoDiskChecks(_ studio: Studio, _ checks: StepCounter) async {
+    let seen = checks.calls
+    await until("the disk watch made no two checks") {
+        checks.calls >= seen + 2 || studio.transport != .recording(take: 1)
+    }
+}
+
 @MainActor
 func clips(_ studio: Studio, _ track: TrackID) -> [Clip] { studio.session.track(track).map { Array($0.clips) } ?? [] }

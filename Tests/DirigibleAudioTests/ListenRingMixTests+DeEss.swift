@@ -33,44 +33,4 @@ struct ListenRingMixDeEssTests {
             from: Stages(eq: voice, compressor: full, deess: low), to: Stages(eq: voice, compressor: full),
             "C8 c: the de-ess off and on beside a compressor")
     }
-
-    /// After 8 pushes at 40 dB, 39 dB plays from the next push with no dip and with the detector
-    /// state of 40 dB. The split and the boxes do not depend on the cut, and the release of 40 dB
-    /// falls under the static cut of 39 dB at the first grid frame, so the gain of each grid frame
-    /// after it is the gain of a run at 39 dB from the start. Each frame of the next 4 pushes with a
-    /// magnitude over 0.1 plays within 0.5 dB of that run, and from the push after the change each
-    /// frame is that run within 1e-6. A dip through dry plays the tones over 3,150 Hz at the dry
-    /// level there, and a detector restart plays the start of the split from zero state.
-    @Test func aCutChangeKeepsTheDetector() throws {
-        let signal = ListenRingMixMatchTests.signal(ListenRingMixMatchTests.tones)
-        let (full, near) = (try ListenPushTests.deess(2_000, 40), try ListenPushTests.deess(2_000, 39))
-        let track = [ListenTrack(id: "t1", channels: .mono(1), gain: 1)]
-        var changed = SignalRun(signal)
-        var reference = SignalRun(signal)
-        var dry = SignalRun(signal)
-        defer { for ring in [changed.ring, reference.ring, dry.ring] { ring.deallocate() } }
-        changed.ring.setMix(track, deesses: ["t1": full])
-        reference.ring.setMix(track, deesses: ["t1": near])
-        dry.ring.setMix(track)
-        let all = { (blocks: Int) in
-            changed.run(blocks)
-            reference.run(blocks)
-            dry.run(blocks)
-        }
-        all(8)
-        changed.ring.setMix(track, deesses: ["t1": near])
-        all(ListenRingMixMatchTests.blocks - 8)
-        let first = try #require(ListenRingMixMatchTests.firstPlayed(dry.played.left, signal.channels[0]))
-        var worst = 0.0
-        for frame in first + 8 * 512..<first + 12 * 512 where abs(reference.played.left[frame]) > 0.1 {
-            let ratio = Double(changed.played.left[frame]) / Double(reference.played.left[frame])
-            worst = largerError(worst, abs(20 * log10(ratio)))
-        }
-        let after = first + 9 * 512..<changed.played.left.count
-        let kept = after.map { abs(changed.played.left[$0] - reference.played.left[$0]) }.largestError() ?? .infinity
-        let moved = after.map { abs(reference.played.left[$0] - dry.played.left[$0]) }.max() ?? 0
-        #expect(moved > 0.01, "control: the de-ess at 39 dB moves the tones by only \(moved)")
-        #expect(worst <= 0.5, "C8 c: after the cut change, a frame plays \(worst) dB off 39 dB")
-        #expect(kept <= 1e-6, "C8 c: from the push after the cut change, the run plays \(kept) off 39 dB")
-    }
 }

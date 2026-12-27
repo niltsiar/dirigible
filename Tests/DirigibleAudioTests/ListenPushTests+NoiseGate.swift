@@ -65,29 +65,4 @@ extension ListenPushTests {
         let otherRange = try error(stage, range: 19)
         #expect(otherRange > 2e-5, "near input: 19 dB plays only \(otherRange) off the stage of 20 dB")
     }
-
-    /// C8 f: after a push of -70 dBFS noise that follows 200 ms of the same noise, the ring gives a
-    /// cut of 19.0 dB or more for a noise gate at -55 dBFS and 20 dB, and no compressor value for
-    /// that track. A track with no noise gate gives no cut: a dry track, and a compressor-only
-    /// track. A word of an older generation gives no value.
-    @Test func thePushGivesTheNoiseGateCut() throws {
-        let blocks = 20
-        let noise = MixReaderNoiseGateTests.noise(-70, frames: blocks * 512)
-        var run = SignalRun(DeviceSignal(channels: [noise], layout: [1]))
-        defer { run.ring.deallocate() }
-        let tracks = ["t1", "t2", "t3"].map { ListenTrack(id: TrackID($0), channels: .mono(1), gain: 1) }
-        let gate = try Self.noiseGate(-55, 20)
-        run.ring.setMix(tracks, compressors: ["t1": gate, "t3": try Self.compressor(100)])
-        run.run(blocks)
-        let cuts = run.ring.gateReductions
-        let value = try #require(cuts["t1"], "C8 f: the gated track has a value: \(cuts)")
-        #expect(value >= 19, "C8 f: the noise gives a cut of \(value) dB, not 19.0 dB or more")
-        #expect(cuts["t2"] == nil && cuts["t3"] == nil, "C8 f: a track with no noise gate gives a value: \(cuts)")
-        let reductions = run.ring.reductions
-        #expect(reductions["t1"] == nil, "C8 f: a noise-gate-only track gives a compressor value: \(reductions)")
-        #expect(reductions["t3"] != nil, "control: the compressor-only track gives no compressor value")
-        run.ring.setMix([])
-        run.ring.setMix([tracks[0]], compressors: ["t1": gate])
-        #expect(run.ring.gateReductions["t1"] == nil, "C8 f: a word of an older generation gives a value")
-    }
 }

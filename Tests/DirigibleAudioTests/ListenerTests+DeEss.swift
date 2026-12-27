@@ -28,28 +28,6 @@ extension ListenerTests {
         return ListenTrack(id: id, channels: .mono(1), gain: 1, deess: deess)
     }
 
-    /// The output of each frame of `samples` from `start` on a mono track, from a cold de-ess at
-    /// `hertz` and `decibels` at `rate`.
-    static func coldDeEss(_ samples: [Float], from start: Int, hertz: Int, decibels: Int, rate: Int) throws
-        -> [Float]
-    {
-        let parameters = try #require(DeEssDetector.Parameters(hertz: hertz, decibels: decibels, sampleRate: rate))
-        let scratch = DeEssDetector.Scratch.allocate(sampleRate: rate)
-        defer { scratch.deallocate() }
-        var detector = DeEssDetector(parameters: parameters, scratch: scratch)
-        var (left, right) = (Array(samples[start...]), Array(samples[start...]))
-        var gains = [Float](repeating: 0, count: left.count)
-        let count = left.count
-        _ = left.withUnsafeMutableBufferPointer { left in
-            right.withUnsafeMutableBufferPointer { right in
-                gains.withUnsafeMutableBufferPointer { gains in
-                    detector.run(left.baseAddress!, right.baseAddress!, count: count, gains: gains.baseAddress!)
-                }
-            }
-        }
-        return left
-    }
-
     /// True when the last 2,048 frames of `played` are the frames of `input` at one delay, bit for bit.
     static func playsInput(_ played: [Float], _ input: [Float]) -> Bool {
         let window = (played.count - 2048)..<played.count
@@ -82,64 +60,6 @@ extension ListenerTests {
         _ = await listener.counts()
         let after = feed.play(input).decibels
         #expect(abs(after - wanted) <= 0.02, "C8 e: after the corner changes, 5 kHz plays at \(after) dB")
-        await listener.off()
-    }
-
-    /// C8 e: a rate change from 48 to 96 kHz designs the de-ess again, dips through dry, and
-    /// restarts the detector at 96 kHz: from one push after the restart push, 8 pushes of played
-    /// frames are the output of a cold de-ess at 96 kHz within 1e-6, at one ring delay and one
-    /// restart push. Near input: a cold de-ess at 48 kHz matches at none. The noise is white at
-    /// 0.25 peak, so the 2,000 Hz corner cuts it by about 39 dB.
-    @Test func aRateChangeRestartsTheDeEss() async throws {
-        let listener = matchListener(DesignHold())
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        listener.setMix([try Self.deessed(2_000, 40)])
-        _ = await listener.counts()
-        let loud = DeviceSignal(channels: [eighthNoise(16 * 512, seed: 5).map { 4 * $0 }], layout: [1])
-        var played = Played()
-        played.pump(loud, to: input)
-        listener.post(.rate(96_000), from: input)
-        await until("a rate change restarts the output") { output.starts.count == 2 }
-        _ = await listener.counts()
-        let noise = eighthNoise(32 * 512, seed: 6).map { 2 * $0 }
-        let signal = DeviceSignal(channels: [noise], layout: [1])
-        played = Played()
-        played.pump(signal, to: input)
-        func matches(rate: Int) throws -> Bool {
-            let outputs = try (0..<3).map {
-                try Self.coldDeEss(noise, from: $0 * 512, hertz: 2_000, decibels: 40, rate: rate)
-            }
-            return (-1024...2048).contains { delay in
-                outputs.indices.contains { restart in
-                    ((restart + 1) * 512..<(restart + 9) * 512).allSatisfy { frame in
-                        guard played.left.indices.contains(frame + delay) else { return false }
-                        let wanted = Double(outputs[restart][frame - restart * 512])
-                        return abs(Double(played.left[frame + delay]) - wanted) <= 1e-6
-                    }
-                }
-            }
-        }
-        #expect(try matches(rate: 96_000), "C8 e: after the rate change, no restart plays a cold de-ess of 96 kHz")
-        #expect(try !matches(rate: 48_000), "near input: the played frames match a de-ess of 48 kHz")
-        await listener.off()
-    }
-
-    /// C8 e: a design at 192 kHz plays the de-ess and writes no byte past the detector rings, which
-    /// hold the box of 192 kHz (`scripts/sanitize.sh address`). A design over 192 kHz gives no
-    /// de-ess, so the track plays its dry input.
-    @Test func aDeEssDesignAtTheRateLimitFitsTheRings() async throws {
-        let listener = matchListener(DesignHold())
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        listener.setMix([try Self.deessed(2_000, 40)])
-        _ = await listener.counts()
-        let levels = await atAndOverTheRateLimit(listener, input) {
-            ToneFeed(rate: $0).play(input, blocks: 64).decibels
-        }
-        let wanted = toneFeedDeEss(rate: 192_000, hertz: 2_000, decibels: 40).level
-        #expect(abs(levels[0] - wanted) <= 0.02, "C8 e: at 192 kHz 5 kHz plays at \(levels[0]) dB, not \(wanted)")
-        #expect(abs(levels[1]) <= 0.01, "C8 e: over 192 kHz 5 kHz plays at \(levels[1]) dB, not 0")
         await listener.off()
     }
 

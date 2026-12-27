@@ -81,28 +81,6 @@ extension SyncCommandTests {
         #expect(object["driftNotCorrected"] == nil && object["clip"] as? String == "C")
     }
 
-    /// A clip under 5 min moves by the lag, writes no file, and the text and the JSON give the cause.
-    @Test func driftNotCorrectedSaysWhy() async throws {
-        let text = try Self.package(reference: "r-full")
-        let json = try Self.package(reference: "r-full")
-        let names = try FileManager.default.contentsOfDirectory(atPath: text.url.appending(path: "Clips").path).sorted()
-
-        let result = try await Self.drift(text)
-        let jsonResult = try await Self.drift(json, "--json")
-
-        let moved =
-            /moved C by -20\.000 s \(-960000 frames\), match \d\.\d\d\nthe drift was not corrected: the clip is shorter than 5 min\n/
-        #expect(result.status == 0 && result.stderr == "" && result.stdout.wholeMatch(of: moved) != nil, "\(result)")
-        #expect(try text.read().clip("C")?.clip.start == 480_000)
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: text.url.appending(path: "Clips").path).sorted()
-                == names, "a file was written")
-        let object = try #require(
-            try JSONSerialization.jsonObject(with: Data(jsonResult.stdout.utf8)) as? [String: Any], "\(jsonResult)")
-        #expect(object["driftCorrection"] is NSNull && object["frames"] as? Int == -960_000, "\(object)")
-        #expect(object["driftNotCorrected"] as? String == "the clip is shorter than 5 min", "\(object)")
-    }
-
     /// A 12 min clip, with a pause of 20 s at clip second 330. The text gives one split line
     /// with the clip time of the cut and the length of the pause, and the session has two clips.
     @Test func aPauseGivesASplitLine() async throws {

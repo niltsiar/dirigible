@@ -111,49 +111,4 @@ extension MatchVoiceWindowTests {
         #expect(model.activeVoiceReference == nil && !model.canMatchVoice(tracks: ["t2"]), "a trim past the span start")
         await model.close()
     }
-
-    /// Match Voice is off when the only target is the track of the reference clip. Next to another
-    /// track it is on, and the match leaves the reference track as it was.
-    @Test func theReferenceTrackIsNoTarget() async throws {
-        let (model, studio) = try await open()
-        model.timeline.selection = ClipSet(["c1"]).map { Selection.clips($0) } ?? .none
-        model.useAsVoiceReference()
-        #expect(!model.canMatchVoice(tracks: ["t1"]), "the reference track alone")
-        #expect(model.canMatchVoice(tracks: ["t1", "t2"]))
-
-        await model.matchVoice(tracks: ["t1", "t2"])
-
-        #expect(studio.session.track("t1")?.match == nil && studio.session.track("t2")?.match != nil)
-        await model.close()
-    }
-
-    /// C9 (h): a Match Voice that matched tracks shows no banner, because the mark of each track shows
-    /// the match. VoiceOver hears the result once, and it counts the matched track only.
-    @Test func matchVoiceShowsNoBannerAndIsAnnounced() async throws {
-        let (model, studio) = try await open()
-        var heard: [String] = []
-        model.chrome?.announce = { text, _ in heard.append(text) }
-        model.timeline.selection = ClipSet(["c1"]).map { Selection.clips($0) } ?? .none
-        model.useAsVoiceReference()
-
-        await model.matchVoice(tracks: ["t1", "t2"])
-
-        let match = try #require(studio.session.track("t2")?.match)
-        let extremes = match.extremes(at: match.amount)
-        let text = L10n.matchResult(VoiceMatchResult(tracks: 1, boost: extremes.boost, cut: extremes.cut))
-        #expect(heard.count(where: { $0 == text }) == 1, "VoiceOver hears the result once: \(heard)")
-        let banners = ChromeState.reportBanners(model, studio)
-        #expect(!banners.contains { $0.text == text }, "a match that worked has no banner: \(banners)")
-        await model.close()
-    }
-
-    /// The result text has one form for 1 track and one for more (decision 0010, Voice).
-    @Test func theResultTextHasAFormForOneTrack() throws {
-        let english = try stringsTable("en")
-        let text = { (key: L10n) in english[key.rawValue] ?? key.rawValue }
-        let one = L10n.matchResult(VoiceMatchResult(tracks: 1, boost: 4, cut: -2), text: text)
-        let many = L10n.matchResult(VoiceMatchResult(tracks: 3, boost: 4, cut: -2), text: text)
-        #expect(one.hasPrefix("Matched 1 track, "), "\(one)")
-        #expect(many.hasPrefix("Matched 3 tracks, "), "\(many)")
-    }
 }

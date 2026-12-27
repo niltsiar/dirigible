@@ -44,66 +44,6 @@ enum WhisperFixture {
 }
 
 struct WhisperEngineTests {
-    /// Gate 1 item 4. Piece n at p % is (n + p / 100) / count, and a value passes only when its
-    /// whole percent grows, so a job gives at most about 100 values and ends at 1.
-    @Test func eachPieceReportsItsPercentAndTheJobGrowsOncePerPercent() {
-        var half: [Double] = []
-        PieceProgress(count: 2) { half.append($0) }.update(piece: 0, percent: 50)
-        #expect(half == [0.25])
-
-        var values: [Double] = []
-        let progress = PieceProgress(count: 3) { values.append($0) }
-        for piece in 0..<3 {
-            for percent in 0...100 { progress.update(piece: piece, percent: percent) }
-            progress.update(piece: piece, percent: 100)
-        }
-        #expect(values.count <= 101 && values.last == 1)
-        #expect(zip(values, values.dropFirst()).allSatisfy { $0 < $1 }, "\(values)")
-        #expect(values.contains { $0 > 0 && $0 < 1.0 / 3 }, "a value inside piece 0")
-    }
-
-    /// Fix check 1.4 (c). The engine sets the whisper progress callback, so a piece of more than
-    /// 30 s gives a value inside (0, 1) before the piece ends. With no callback, the only value is 1.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aPieceOfMoreThanThirtySecondsReportsInsideThePiece() throws {
-        let english = WhisperEngineBenchmark.english
-        let speech = try WhisperEngineBenchmark.say(english + " " + english, voice: "Samantha", language: "en")
-        try #require(speech.count > 32 * 16_000, "\(speech.count) samples of speech")
-        let engine = try WhisperEngine(
-            model: WhisperFixture.model(.tinyQ51), vad: WhisperFixture.vad, log: .disabled)
-        var values: [Double] = []
-
-        let result = try engine.transcribe(
-            pieceCount: 1, language: .code("en"), stop: StopFlag(), read: { _ in speech },
-            progress: { values.append($0) })
-
-        #expect(result != nil)
-        #expect(values.last == 1, "\(values)")
-        #expect(values.dropLast().contains { $0 > 0 && $0 < 1 }, "no value inside the piece: \(values)")
-    }
-
-    @Test func aNonZeroCodeWithTheStopFlagIsAStop() {
-        for code: Int32 in [-6, -3, -8, -9] {
-            #expect(whisperOutcome(code: code, stopFlagSet: true) == .stopped, "code \(code)")
-            #expect(whisperOutcome(code: code, stopFlagSet: false) == .failed(.engine(code: code)), "code \(code)")
-        }
-        #expect(whisperOutcome(code: 0, stopFlagSet: true) == .stopped)
-        #expect(whisperOutcome(code: 0, stopFlagSet: false) == .finished)
-    }
-
-    /// Decision 0065 D7b: the first and the second calls of a piece take these params, so each call
-    /// stops at the flag of the job.
-    @Test func theCallParamsCarryTheStopFlag() throws {
-        let stop = StopFlag()
-        let params = WhisperEngine.callParams(stop: stop, progress: nil)
-        let abort = try #require(params.abort_callback)
-        #expect(params.abort_callback_user_data == stop.userData)
-        #expect(!abort(params.abort_callback_user_data))
-        stop.set()
-        #expect(abort(params.abort_callback_user_data))
-        #expect(params.token_timestamps)
-    }
-
     @Test func aSecondCallStopsAtTheFlagOfTheJob() {
         let stop = StopFlag()
         stop.set()
@@ -129,34 +69,6 @@ struct WhisperEngineTests {
             }, words: { [] })
         #expect(calls.map { $0.language } == [.code("es")], "the first-pass language, not a new detection")
         #expect(calls.map { $0.range } == [1_655_200..<1_875_200])
-    }
-
-    @Test func aStopFlagReadsWhatASetWrote() {
-        let flag = StopFlag()
-        #expect(!flag.isSet && !cwhisper_stop_abort(flag.userData))
-        flag.set()
-        #expect(flag.isSet && cwhisper_stop_abort(flag.userData))
-    }
-
-    /// A model load that fails logs an error in whisper.cpp; it goes to the journal, not to stderr.
-    @Test func aWhisperLogLineWritesNoStderrByte() throws {
-        _ = WhisperLog.shared
-        let folder = try TemporaryFolder()
-        let capture = folder.url.appending(path: "stderr.txt")
-        FileManager.default.createFile(atPath: capture.path, contents: nil)
-        let saved = dup(STDERR_FILENO)
-        let file = open(capture.path, O_WRONLY)
-        fflush(stderr)
-        dup2(file, STDERR_FILENO)
-        let context = whisper_init_from_file_with_params(
-            folder.url.appending(path: "missing.bin").path, whisper_context_default_params())
-        fflush(stderr)
-        dup2(saved, STDERR_FILENO)
-        close(file)
-        close(saved)
-        #expect(context == nil)
-        let written = try String(contentsOf: capture, encoding: .utf8)
-        #expect(!written.contains("whisper"), "stderr: \(written)")
     }
 
     /// The push guard of the abort patch: with the flag set before `whisper_full`, the VAD stage

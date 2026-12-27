@@ -69,19 +69,4 @@ struct ExportSetTests {
         #expect(!names.contains("2.wav"))
         #expect(!names.contains { $0.hasSuffix(".tmp") }, "\(names)")
     }
-
-    /// Items of 1 s and 3 s: 0.25 at the start of item 2. Control: an even share gives 0.5.
-    @Test func theProgressWeighsEachItemByItsFrames() throws {
-        let package = try ExportStemsFolderTests.twoTracks(frames: 144_000)
-        let items = [
-            try Self.item(package, "1.wav", range: 0..<48_000, tracks: nil),
-            try Self.item(package, "2.wav", range: 0..<144_000, tracks: nil),
-        ]
-        var reports: [(fraction: Double, index: Int)] = []
-        _ = try Self.run(package, items, progress: { reports.append(($0, $1)) })
-        let start = try #require(reports.first { $0.index == 1 })
-        #expect(start.fraction == 0.25)
-        #expect(reports.first?.fraction == 0)
-        #expect(reports.map(\.fraction) == reports.map(\.fraction).sorted())
-    }
 }

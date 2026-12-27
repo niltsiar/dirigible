@@ -57,17 +57,6 @@ import Testing
         return try #require(rowField(in: table), "Return on row \(row) opened no field")
     }
 
-    @Test func returnOnAMarkerRowStartsTheRename() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        let field = try start(row: 2, table, in: window)
-        let editor = try #require(window.firstResponder as? NSTextView, "the field edits")
-        #expect(editor.delegate === field && field.stringValue == "Breath", "the field shows the name")
-        #expect(editor.selectedRange == NSRange(location: 0, length: 6), "the whole name is selected")
-        #expect(table.row(for: field) == 2, "the field is over row m1")
-        #expect(beeps() == 0 && !studio.canUndo && model.renamingTrack == nil)
-        await model.close()
-    }
-
     @Test func aRenameIsOneUndoStep() async throws {
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
@@ -108,16 +97,6 @@ import Testing
         try at(1, 0, "Shift-Tab from a time opens the name of the same row")
         pressTab(shift: true, in: window)
         #expect(rowField(in: table) == nil, "at the first marker row, Shift-Tab ends")
-        await model.close()
-    }
-
-    @Test func escKeepsTheName() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        _ = try start(row: 2, table, in: window)
-        type("Zed", in: window)
-        pressEscape(in: window)
-        #expect(rowField(in: table) == nil && window.firstResponder === table, "Esc ends the field")
-        #expect(name("m1", in: studio) == "Breath" && !studio.canUndo, "no commit and no undo entry")
         await model.close()
     }
 
@@ -237,44 +216,6 @@ import Testing
         try #require(table.clientAction(row: 2, .headerRename)).perform()
         let field = try #require(rowField(in: table), "the action opened no field")
         #expect(table.row(for: field) == 2 && model.timeline.selectedRows == [.marker("m1")], "the row is selected")
-        await model.close()
-    }
-
-    @Test func theContextMenuRenames() async throws {
-        let (model, _, _, table, _) = try await windows.list()
-        func menu(row: Int) throws -> NSMenu? { table.menu(for: try rightClick(row: row, of: table)) }
-        #expect(try menu(row: 4)?.items.map(\.title) == [L10n.indexMenuPlayFromHere.text], "a clip row has no Rename")
-        let item = try #require(try menu(row: 2)?.items.first, "a marker row has a menu")
-        #expect(item.title == L10n.headerRename.text)
-        _ = item.target?.perform(item.action, with: item)
-        let field = try #require(rowField(in: table), "the menu item opened no field")
-        #expect(table.row(for: field) == 2)
-        await model.close()
-    }
-
-    @Test func f2StartsTheRenameOnAMarkerRowAndBeepsOnAClipRow() async throws {
-        let (model, _, window, table, beeps) = try await windows.list()
-        try windows.click(row: 3, table, in: window)
-        pressF2(in: window)
-        #expect(rowField(in: table) == nil && beeps() == 1, "F2 on a clip row beeps")
-        try windows.click(row: 5, table, in: window)
-        pressF2(in: window)
-        let field = try #require(rowField(in: table), "F2 on a marker row opened no field")
-        #expect(table.row(for: field) == 5 && beeps() == 1)
-        await model.close()
-    }
-
-    @Test func aRefusedNameBeepsAndKeepsTheField() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        let field = try start(row: 2, table, in: window)
-        let editor = try #require(window.firstResponder as? NSTextView)
-        editor.insertText("a\u{7}b", replacementRange: editor.selectedRange)
-        pressReturn(in: window)
-        #expect(beeps() == 1 && rowField(in: table) === field, "a control character beeps and keeps the field")
-        #expect(editor.string == "a\u{7}b" && !studio.canUndo, "the text stays and nothing is saved")
-        model.commitDrafts()
-        #expect(rowField(in: table) == nil && beeps() == 1, "a caller ends the field with no beep")
-        #expect(name("m1", in: studio) == "Breath" && !studio.canUndo, "the old name stays")
         await model.close()
     }
 

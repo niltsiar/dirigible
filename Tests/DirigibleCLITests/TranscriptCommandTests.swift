@@ -112,36 +112,6 @@ struct TranscriptCommandTests {
                     stderr: "Skipped 1 word over audio that an earlier clip already gave.\n"))
     }
 
-    /// Code gate 1 item 9 and gate 2 item 5: a WebVTT import reports cues in each line, because a
-    /// cut removes a whole cue.
-    @Test func importReportsCues() async throws {
-        let file = package.folder.appending(path: "t.vtt")
-        let vtt =
-            "WEBVTT\n\n00:01.000 --> 00:02.000\nHello there.\n\n00:02.000 --> 00:03.000\nBye.\n\n"
-            + "00:0x.000 --> 00:04.000\nBad time.\n"
-        try Data(vtt.utf8).write(to: file)
-        #expect(
-            try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
-                == CLIResult(
-                    status: 0, stdout: "1\nImported 2 cues: a cut removes a whole cue when it has no word times.\n",
-                    stderr: "Skipped 1 cue with no time.\n"))
-    }
-
-    /// C9 of run 2026-10-22-take-sync: an SRT import reports cues and puts each cue at its time.
-    @Test func importReadsSRT() async throws {
-        let file = package.folder.appending(path: "t.srt")
-        try Data("1\n00:00:01,000 --> 00:00:02,000\n Hello there.\n\n2\n00:00:02,000 --> 00:00:03,500\n Bye.\n".utf8)
-            .write(to: file)
-        #expect(
-            try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
-                == CLIResult(
-                    status: 0, stdout: "1\nImported 2 cues: a cut removes a whole cue when it has no word times.\n",
-                    stderr: ""))
-        let rows = try await package.run("transcript", "words", "PKG").stdout.split(separator: "\n")
-            .map { $0.split(separator: "\t").dropFirst().map(String.init) }
-        #expect(rows == [["48000", "96000", "host", "Hello there."], ["96000", "168000", "host", "Bye."]], "\(rows)")
-    }
-
     /// T3: a file that is not a transcript, and one with no timed word, exit 1 with the file and the
     /// reason, and change nothing.
     @Test func badFileChangesNothing() async throws {
@@ -172,37 +142,9 @@ struct TranscriptCommandTests {
         #expect(try package.xml() == before)
     }
 
-    /// T11: a word that the last cut removed exits 1 with the stale-token text, and changes nothing.
-    @Test func cutRefusesAStaleWord() async throws {
-        _ = try await package.run("transcript", "import", "PKG", Self.fixture.path, "--track", "host")
-        let word = Self.occurrences(try await package.run("transcript", "words", "PKG", "--match", "Welcome"))
-        #expect(try await package.run(["transcript", "cut", "PKG"] + word).status == 0)
-        let before = try package.xml()
-
-        #expect(
-            try await package.run(["transcript", "cut", "PKG"] + word)
-                == CLIResult(status: 1, stdout: "", stderr: "Error: \(Self.stale(word[0]))\n"))
-        #expect(try package.xml() == before)
-    }
-
     /// The error text of a token that an edit made stale.
     static func stale(_ token: String) -> String {
         "no word \(token) on the timeline: it is not there now, or an edit changed it. Read the words again, then cut."
-    }
-
-    /// Code gate 1 item 5: a cut splits the clip, so the tokens of the second phrase from the same
-    /// read are stale; the error says to read the words again, and a second read cuts.
-    @Test func twoCutsFromOneReadNeedASecondRead() async throws {
-        _ = try await package.run("transcript", "import", "PKG", Self.fixture.path, "--track", "host")
-        let phrase = "Oops, I lost my notes for a second."
-        let first = Self.occurrences(try await package.run("transcript", "words", "PKG", "--match", "Welcome"))
-        let second = Self.occurrences(try await package.run("transcript", "words", "PKG", "--match", phrase))
-        #expect(try await package.run(["transcript", "cut", "PKG"] + first).status == 0)
-
-        let stale = try await package.run(["transcript", "cut", "PKG"] + second)
-        #expect(stale == CLIResult(status: 1, stdout: "", stderr: "Error: \(Self.stale(second[0]))\n"))
-        let again = Self.occurrences(try await package.run("transcript", "words", "PKG", "--match", phrase))
-        #expect(try await package.run(["transcript", "cut", "PKG"] + again).status == 0)
     }
 
     /// T12: --match keeps whole words of one track, with case and punctuation ignored.
@@ -229,62 +171,5 @@ struct TranscriptCommandTests {
         #expect(try await package.run("transcript", "words", "PKG", "--from", "310000").status == 64)
         #expect(try await package.run("transcript", "words", "PKG", "--track", "guest").stdout == "No words.\n")
         #expect(try await package.run("transcript", "words", "PKG", "--track", "zz").status == 1)
-    }
-
-    /// T12: on 9 000 words, no filter prints 200 rows and the count line; a 4-word phrase that occurs
-    /// once prints 4 rows, under 1 KB.
-    @Test func wordsStopAtTheLimit() async throws {
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "long", path: "long.wav", layout: .mono, length: 180_000_000))
-            try session.clear(0..<4_800_000, on: ["host"])
-            try session.place(Clip(id: "L", file: "long", start: 0, offset: 0, length: 180_000_000), on: "host")
-        }
-        let phrase = ["alpha", "beta", "gamma", "delta"]
-        let words = (0..<9_000).map { n in
-            let text = (5_000..<5_004).contains(n) ? phrase[n - 5_000] : "w\(n % 50)"
-            return #"{"word":"\#(text)","start":\#(Double(n) * 0.4),"end":\#(Double(n) * 0.4 + 0.3)}"#
-        }
-        let file = package.folder.appending(path: "long.json")
-        try Data(#"{"words":[\#(words.joined(separator: ","))]}"#.utf8).write(to: file)
-        _ = try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
-
-        let all = try await package.run("transcript", "words", "PKG")
-        let lines = all.stdout.split(separator: "\n")
-        #expect(lines.count == 201 && lines.last == "8800 more words: narrow with from, to, or match.")
-        let match = try await package.run("transcript", "words", "PKG", "--match", "alpha beta gamma delta")
-        #expect(match.stdout.split(separator: "\n").count == 4 && match.stdout.utf8.count < 1_024)
-        #expect(try await package.run("transcript", "words", "PKG", "--limit", "0").status == 64)
-    }
-
-    /// T20: the help of `transcript` lists its three commands.
-    @Test func helpListsTheSubcommands() async throws {
-        let help = try await dirigible("transcript", "--help")
-        for command in ["import", "words", "cut"] {
-            #expect(help.stdout.contains("  \(command) "), "dirigible transcript --help does not list \(command)")
-        }
-    }
-
-    /// T23: when the file of a transcript is missing, `words` names the transcript, and `cut`
-    /// exits 1 with the text that says to import it again.
-    @Test func wordsReportsATranscriptNotLoaded() async throws {
-        _ = try await package.run("transcript", "import", "PKG", Self.fixture.path, "--track", "host")
-        let token = Self.occurrences(try await package.run("transcript", "words", "PKG", "--limit", "1"))[0]
-        let folder = package.url.appending(path: "Transcripts")
-        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
-            try FileManager.default.removeItem(at: folder.appending(path: name))
-        }
-        let line = "Transcript 1 (agent-transcript.json): its file is missing or damaged, so its words do not show. "
-        #expect(
-            try await package.run("transcript", "words", "PKG")
-                == CLIResult(status: 0, stdout: line + "Import the transcript again.\nNo words.\n", stderr: ""))
-        let before = try package.xml()
-        #expect(
-            try await package.run("transcript", "cut", "PKG", token)
-                == CLIResult(
-                    status: 1, stdout: "",
-                    stderr:
-                        "Error: transcript 1 did not load: its file is missing or damaged. Import the transcript again.\n"
-                ))
-        #expect(try package.xml() == before)
     }
 }

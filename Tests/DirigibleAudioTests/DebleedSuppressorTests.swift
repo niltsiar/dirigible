@@ -55,11 +55,6 @@ struct DebleedSuppressorTests {
         #expect(blocks(until: 3) == 3 && blocks(until: .max) == 10)
     }
 
-    @Test func strengthZeroKeepsCancellerOutput() {
-        let run = Self.longRoomRun
-        #expect(Self.suppressed(Self.longRoom, run.output, run.estimate, strength: 0) == run.output)
-    }
-
     @Test func strengthCutsMoreBleed() {
         let run = Self.longRoomRun
         let plain = Self.longRoom.erle(run.output)

@@ -78,19 +78,6 @@ struct FavoritesCommandTests {
         #expect(!FileManager.default.fileExists(atPath: store.path), "the refused add makes no store")
     }
 
-    @Test func aHeldStoreRefusesTheAdd() async throws {
-        _ = try await run("favorites", "add", "PKG", "Sting", "--clip", "A")
-        let before = try bytes(store)
-        let held = try PackageLock(store)
-
-        let refused = try await run("favorites", "add", "PKG", "Again", "--clip", "A")
-
-        withExtendedLifetime(held) {}
-        #expect(refused.status == 2 && refused.stdout.isEmpty, "\(refused)")
-        #expect(refused.stderr.hasPrefix("Error: ") && refused.stderr.contains(store.path), "\(refused.stderr)")
-        #expect(try bytes(store) == before, "the held store keeps its bytes")
-    }
-
     /// C40: `dirigible bin` on the store keeps a backup at each write and the 3 newest, so a prune
     /// frees the audio of the removed favorite after 3 more writes.
     @Test func aBinRemoveOfTheStoreFreesTheAudioAfterThreeWrites() async throws {

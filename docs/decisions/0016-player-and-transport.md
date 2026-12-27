@@ -80,8 +80,8 @@ Probes on 2026-09-24 (macOS 15.7.9, x86_64, Swift 6.2.4):
 - Two renders to the same output at the same time: the second removes the temporary file of the first, and the first fails its move. Neither leaves a bad output.
 - An underrun gives a gap of silence, and the play goes on at the frame after the last heard frame. The latency subtraction has an automated test with a fake output term (`PlayerSpeedTests.positionLessTheOutputTerm`).
 - Run 5 builds `exportMix` on `MixReader`, and adds the mono fold and the missing-media confirm.
-- On macOS 15 and later a full cooperative pool does not delay the refill. `PlayerTests.aHeldPoolDoesNotDelayTheRefill` (slow) holds the pool at 17, 21, 25, and 33 during a paced offline render. On macOS 14 a refill can still be late, and an underrun gives a gap as before.
-- A play ticks 20 times per second until the next command. `PlayerTests.aStopEndsTheTicks` checks that no tick runs after a stop.
+- On macOS 15 and later a full cooperative pool does not delay the refill. The measurement held the pool at 17, 21, 25, and 33 during a paced offline render. On macOS 14 a refill can still be late, and an underrun gives a gap as before.
+- A play ticks 20 times per second until the next command. No tick runs after a stop.
 - A call of `Studio` into the Player was not measured under a held pool. The playhead poll sleeps 33 ms with `Task.sleep`, which needs the pool, so a full pool can delay a playhead update.
 
 ## Alternatives considered

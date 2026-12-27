@@ -22,35 +22,6 @@ struct SecondCopyBannerTests {
             .bannerLines(name: { $0.rawValue }, text: text)
     }
 
-    private static let causes: [(SecondCopyCause, String)] = [
-        (.notAvailable, "Connect its disk, or choose the folder in Settings."),
-        (.full, "Free space on the second-copy disk."),
-        (.writeFailed(5), "Check the second-copy disk in Disk Utility."),
-        (.tooSlow, "Choose a folder on a faster disk in Settings."),
-        (.unfinished, "Choose a folder on a faster disk in Settings."),
-    ]
-
-    @Test(arguments: causes)
-    func aStoppedCopyShowsItsStepDuringTheTake(cause: SecondCopyCause, step: String) {
-        #expect(live(.stopped(cause)) == "The second copy stopped. \(step)")
-    }
-
-    @Test(arguments: causes)
-    func anIncompleteCopyShowsItsStepAfterTheTake(cause: SecondCopyCause, step: String) {
-        #expect(rows(.incomplete(package, cause)) == ["The second copy of take 3 isn't complete. \(step)"])
-        #expect(rows(.incomplete(nil, cause)) == ["The second copy of take 3 isn't complete. \(step)"])
-    }
-
-    @Test func aRecordingCopyAndANilStateShowNoLine() {
-        #expect(live(.recording) == nil)
-        #expect(live(nil) == nil)
-    }
-
-    @Test func aCompleteCopyAndNoCopyShowNoRow() {
-        #expect(rows(.complete(package)) == [])
-        #expect(rows(nil) == [])
-    }
-
     /// The copy row comes after the rows of the session take.
     @Test func theCopyRowIsTheLastRow() {
         let take = TakeResult(

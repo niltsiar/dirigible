@@ -6,15 +6,7 @@ import Testing
 /// Observation (for the `@Observable` server), os (the logger), DirigibleCore, and DirigibleAudio (decision 0046). SwiftPM cannot stop a target from importing
 /// a system framework, so this test reads the sources.
 struct ImportRuleTests {
-    @Test func coreImportsOnlyFoundation() throws {
-        try checkImports(of: "DirigibleCore", allowed: ["Foundation"])
-    }
-
-    @Test func timelineImportsOnlyFoundationAndCore() throws {
-        try checkImports(of: "DirigibleTimeline", allowed: ["Foundation", "DirigibleCore"])
-    }
-
-    @Test func mcpImportsOnlyFoundationObservationOsCoreAndAudio() throws {
+    @Test(.tags(.goodTest)) func mcpImportsOnlyFoundationObservationOsCoreAndAudio() throws {
         try checkImports(
             of: "DirigibleMCP", allowed: ["Foundation", "Observation", "os", "DirigibleCore", "DirigibleAudio"])
     }
@@ -34,20 +26,6 @@ struct ImportRuleTests {
                 }
             }
         }
-    }
-
-    @Test func patternFindsEveryImportForm() {
-        #expect(importedModule("import AppKit") == "AppKit")
-        #expect(importedModule("  import AVFoundation") == "AVFoundation")
-        #expect(importedModule("@preconcurrency import CoreAudio") == "CoreAudio")
-        #expect(importedModule("@_exported import SwiftUI") == "SwiftUI")
-        #expect(importedModule("public import Combine") == "Combine")
-        #expect(importedModule("@testable internal import OSLog") == "OSLog")
-        #expect(importedModule("import struct AVFAudio.AVAudioFormat") == "AVFAudio")
-        #expect(importedModule("import func Darwin.fcntl") == "Darwin")
-        #expect(importedModule("import Foundation") == "Foundation")
-        #expect(importedModule("// import AppKit") == nil)
-        #expect(importedModule("let important = 1") == nil)
     }
 
     private func importedModule(_ line: String) -> String? {

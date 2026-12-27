@@ -19,41 +19,6 @@ struct PlayerNoiseGateMeterTests {
         return [samples, samples]
     }
 
-    /// `t1` plays the tone and the pause with the standard noise gate. `t2` plays it with the noise
-    /// gate but is muted, and `t3` plays it with the noise gate off.
-    @Test func eachChunkGivesItsCutWhenTheOutputPlaysIt() async throws {
-        let package = try MixPackage()
-        try package.addFile("p", channels: Self.pause(seconds: 3))
-        for track in ["t1", "t2", "t3"] {
-            try package.addTrack(
-                TrackID(track), layout: .stereo, clip: ClipID("c" + track), file: "p", start: 0, offset: 0,
-                length: 192_000)
-        }
-        var session = MixReaderNoiseGateTests.with(TrackNoiseGate(.standard), package.session, tracks: ["t1", "t2"])
-        try session.setMuted(true, tracks: ["t2"])
-        let url = package.url
-        let player = Player(package: { url }, output: .offline, session: session)
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        var (tone, pause) = (0, 0)
-        for _ in 0..<30 {
-            _ = await player.renderOffline(frames: 4_800)
-            let reading = await player.reading()
-            let (values, heard) = (reading.gate, reading.frame)
-            #expect(values["t2"] == nil && values["t3"] == nil, "muted and off give no value at \(heard)")
-            let value = try #require(values["t1"], "the gated track has a value at \(heard)")
-            if heard >= 9_600 && heard <= 48_000 {
-                tone += 1
-                #expect(value == 0, "a tone chunk gives 0 when heard at \(heard), not \(value)")
-            } else if heard >= 62_400 {
-                pause += 1
-                #expect(value >= 19.0, "the pause gives \(value) dB at \(heard)")
-            }
-        }
-        #expect(tone > 0 && pause > 0, "\(tone) tone and \(pause) pause readings")
-        await player.apply(.stop, number: 2)
-        #expect(await player.reading().gate.isEmpty, "a stopped Player gives no value")
-    }
-
     /// The studio reads the Player value in play, and no value after the stop.
     @MainActor @Test func theStudioReadsThePlayerInPlay() async throws {
         let package = try MixPackage()

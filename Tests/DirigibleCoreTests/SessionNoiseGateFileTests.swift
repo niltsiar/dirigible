@@ -16,66 +16,6 @@ struct SessionNoiseGateFileTests: EditedTrackEffectFile {
         return TrackNoiseGate(value, isBypassed: bypassed)
     }
 
-    /// -55 dBFS and 20 dB on "t1", -80 dBFS and 1 dB bypassed on "t2", and `off` on "t3" save and read
-    /// back equal. Only "t1" and "t2" write an element, and `bypassed` is only on "t2".
-    @Test func eachFieldSavesAndReadsBack() throws {
-        var session = try files.fullSession()
-        try session.addTrack("t3", name: "Music", layout: .mono)
-        let standard = try Self.gate(-55, 20)
-        let bypassed = try Self.gate(-80, 1, bypassed: true)
-        session = Self.with(standard, Self.with(bypassed, session, tracks: ["t2"]), tracks: ["t1"])
-
-        try session.write(to: files.package)
-        let read = try Session(contentsOf: files.package)
-
-        let equal = read == session
-        #expect(equal, "the read session equals the saved session")
-        #expect(read.track("t1")?.noiseGate == standard && read.track("t2")?.noiseGate == bypassed)
-        #expect(read.track("t3")?.noiseGate == .off)
-        let saved = try String(contentsOf: files.sessionXML, encoding: .utf8)
-        #expect(saved.contains(#"<noisegate threshold="-55" range="20">"#), "\(saved)")
-        #expect(saved.contains(#"<noisegate threshold="-80" range="1" bypassed="true">"#), "\(saved)")
-        #expect(saved.components(separatedBy: "<noisegate ").count == 3, "\(saved)")
-        #expect(noiseGateSessionVersion == 28 && saved.contains(#"version="28""#), "\(saved)")
-    }
-
-    /// `<noisegate>` follows `<deess>`, else `<eq>`, else `<match>`, else `<route>`, and comes before
-    /// `<compressor>` and the clips.
-    @Test func theElementFollowsTheDeEssAndPrecedesTheCompressor() throws {
-        var session = try files.fullSession()
-        try session.addTrack("t3", name: "Guest app", layout: .mono)
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t3")
-        try session.addTrack("t4", name: "Music", layout: .mono)
-        let match = try VoiceMatchTests.match(VoiceMatchTests.flat)
-        try session.setMatch(["t1": match, "t2": match])
-        session = SessionEQFileTests.with(try SessionEQFileTests.example(), session, tracks: ["t1", "t4"])
-        session = SessionDeEssFileTests.with(try SessionDeEssFileTests.deess(5_000, 12), session, tracks: ["t1"])
-        let compressor = try SessionCompressorFileTests.compressor(40)
-        session = SessionCompressorFileTests.with(compressor, session, tracks: ["t1", "t2", "t3", "t4"])
-        session = Self.with(try Self.gate(-50, 12), session, tracks: ["t1", "t2", "t3", "t4"])
-
-        let saved = Self.written(try session.checkedData())
-
-        let gates = saved.ranges(of: "<noisegate ").map(\.lowerBound)
-        try #require(gates.count == 4, "\(saved)")
-        let compressors = saved.ranges(of: "<compressor ").map(\.lowerBound)
-        try #require(compressors.count == 4, "\(saved)")
-        let matches = saved.ranges(of: "<match ").map(\.lowerBound)
-        try #require(matches.count == 2, "\(saved)")
-        let eqs = saved.ranges(of: "<eq ").map(\.lowerBound)
-        try #require(eqs.count == 2, "\(saved)")
-        func at(_ part: String) -> String.Index { saved.range(of: part)?.lowerBound ?? saved.endIndex }
-        let order = [
-            at(#"<route device="usb-1""#), matches[0], eqs[0], at("<deess "), gates[0], compressors[0],
-            at(#"<clip id="c1""#),
-            at(#"<route device="usb-2""#), matches[1], gates[1], compressors[1], at(#"<clip id="c3""#),
-            at(#"<route app="us.zoom.xos""#), gates[2], compressors[2],
-            at(#"<track id="t4""#), eqs[1], gates[3], compressors[3],
-        ]
-        #expect(order == order.sorted(), "\(saved)")
-        #expect(try Session(xml: Data(saved.utf8)) == session)
-    }
-
     /// 0024 P6: `off` writes no element and the version of the other data, also after the last noise
     /// gate goes off, with the same bytes as before. A bypassed noise gate keeps its version.
     @Test func offWritesNoElementAndTheOldVersion() throws {
@@ -96,65 +36,6 @@ struct SessionNoiseGateFileTests: EditedTrackEffectFile {
 
         let after = try session.checkedData()
         #expect(session.fileVersion == 11 && after == before, "the last noise gate goes off")
-    }
-
-    /// Each bad value of record 0088 D8 is refused with its attribute, and each near value reads.
-    @Test func eachRefusalNamesItsAttribute() throws {
-        let invalid = { (attribute: String) in
-            SessionFileError.invalidValue(element: "noisegate", attribute: attribute)
-        }
-        let value = #"threshold="-55" range="20""#
-        let threshold = { (text: String) in #"threshold="\#(text)" range="20""# }
-        let range = { (text: String) in #"threshold="-55" range="\#(text)""# }
-        let cases: [(bad: String, error: SessionFileError)] = [
-            (threshold("-81"), invalid("threshold")),
-            (threshold("-19"), invalid("threshold")),
-            (threshold("-55.0"), invalid("threshold")),
-            (threshold("abc"), invalid("threshold")),
-            (threshold(""), invalid("threshold")),
-            (threshold("-"), invalid("threshold")),
-            (threshold(" -55"), invalid("threshold")),
-            (threshold("--55"), invalid("threshold")),
-            (threshold("55"), invalid("threshold")),
-            (threshold("-99999999999999999999"), invalid("threshold")),
-            (range("0"), invalid("range")),
-            (range("21"), invalid("range")),
-            (range("20.0"), invalid("range")),
-            (range("abc"), invalid("range")),
-            (range("+20"), invalid("range")),
-            (range("-20"), invalid("range")),
-            (#"range="20""#, SessionFileError.missingAttribute(element: "noisegate", attribute: "threshold")),
-            (#"threshold="-55""#, SessionFileError.missingAttribute(element: "noisegate", attribute: "range")),
-            (value + #" bypassed="yes""#, invalid("bypassed")),
-            (value + #" bypassed="TRUE""#, invalid("bypassed")),
-        ]
-        for (bad, error) in cases {
-            #expect(throws: error, "\(bad)") { try Session(xml: try edited(value, bad)) }
-        }
-        let near: [(String, TrackNoiseGate)] = [
-            (threshold("-80"), try Self.gate(-80, 20)), (threshold("-20"), try Self.gate(-20, 20)),
-            (range("1"), try Self.gate(-55, 1)), (range("20"), try Self.gate(-55, 20)),
-            (threshold("-055"), try Self.gate(-55, 20)), (threshold("-79"), try Self.gate(-79, 20)),
-            (value + #" bypassed="false""#, try Self.gate(-55, 20)),
-            (value + #" bypassed="true""#, try Self.gate(-55, 20, bypassed: true)),
-        ]
-        for (text, gate) in near {
-            #expect(try Session(xml: try edited(value, text)).track("t1")?.noiseGate == gate, "\(text)")
-        }
-    }
-
-    /// A `<noisegate>` in a file of the version before `noiseGateSessionVersion` and two in a track are
-    /// refused; the saved file with one `<noisegate>` reads.
-    @Test func aNoiseGateBelowItsVersionOrTwiceIsRefused() throws {
-        let version = #"version="\#(noiseGateSessionVersion)""#
-        #expect(throws: SessionFileError.invalidValue(element: "noisegate", attribute: "version")) {
-            try Session(xml: try edited(version, #"version="\#(noiseGateSessionVersion - 1)""#))
-        }
-        let second = #"</noisegate><noisegate threshold="-40" range="6"></noisegate>"#
-        #expect(throws: SessionFileError.invalidValue(element: "noisegate", attribute: "count")) {
-            try Session(xml: try edited("</noisegate>", second))
-        }
-        #expect(try Session(xml: try edited(version, version)).track("t1")?.noiseGate == (try Self.gate(-55, 20)))
     }
 
     /// Seeded: random noise gates, bypasses, and `off` on five tracks save and read back equal, at

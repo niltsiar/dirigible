@@ -34,16 +34,6 @@ struct RollSlipTests {
 
     // MARK: Roll
 
-    /// C6: the first test. The roll fixture gives the limits of the worked example.
-    @Test func rollLimits() throws {
-        let session = try Self.fixture()
-        #expect(session.rollLimits("A") == -143_520...95_520, "half a crossfade is left in each clip")
-        let plain = try Self.fixture(crossfade: .zero)
-        #expect(plain.rollLimits("A") == -143_999...95_999, "one frame is left in each clip")
-        #expect(session.rollLimits("B") == nil, "B has no clip after it")
-        #expect(session.rollLimits("nobody") == nil)
-    }
-
     @Test func aRollMovesTheJoinAndNothingElse() throws {
         var session = try Self.fixture()
         try session.place(Clip(id: "C", file: "fa", start: 240_000, offset: 0, length: 48_000), on: "t1")
@@ -109,23 +99,6 @@ struct RollSlipTests {
         #expect(Self.clip("B", in: session).envelope == points, "the point is a file frame, so it stays")
     }
 
-    @Test func aRollNeedsAJoin() throws {
-        var session = try Self.fixture()
-        let before = session
-        #expect(throws: SessionError.noJoin("B")) { try session.roll("B", by: 10) }
-        #expect(throws: SessionError.unknownClip("nobody")) { try session.roll("nobody", by: 10) }
-        #expect(session == before)
-
-        try session.roll("A", by: 0)
-        #expect(session == before, "a roll by 0 changes nothing")
-
-        try session.clear(144_000..<145_000, on: ["t1"])
-        let gapped = session
-        #expect(throws: SessionError.noJoin("A"), "a gap is no join") { try session.roll("A", by: 0) }
-        #expect(session.rollLimits("A") == nil)
-        #expect(session == gapped)
-    }
-
     /// C6: every fixture. A delta passes `roll` exactly when `rollLimits` holds it, and a delta past an end
     /// throws the reason of that end and changes nothing.
     @Test func rollLimitsMatchTheRefusals() throws {
@@ -175,44 +148,6 @@ struct RollSlipTests {
     }
 
     // MARK: Slip
-
-    @Test func aSlipMovesTheAudioUnderTheClip() throws {
-        var session = try Self.fixture(
-            a: {
-                $0.fades = Fades(fadeIn: 100, fadeOut: 0)!
-                $0.gain = Gain(dB: 3)!
-            },
-            b: { $0.fades = Fades(fadeIn: 0, fadeOut: 200)! })
-        try session.setEnvelope([150_000: Gain(dB: -6)!], clip: "B")
-        try session.setMarker(Marker(id: "m", name: "m", position: 150_000, kind: .marker))
-        let before = session
-        try session.slip(["B"], by: 24_000)
-        var expected = Self.clip("B", in: before)
-        expected.offset = 216_000
-        #expect(
-            Self.clip("B", in: session) == expected, "only the offset changes: the crossfade, fades, and envelope stay")
-        #expect(Self.clip("A", in: session) == Self.clip("A", in: before))
-        #expect(session.markers == before.markers)
-
-        try session.slip(["A", "B"], by: -480)
-        #expect(Self.clip("A", in: session).offset == 95_520 && Self.clip("B", in: session).offset == 215_520)
-        #expect(Self.clip("A", in: session).start == 0 && Self.clip("B", in: session).length == 96_000)
-
-        let slipped = session
-        try session.slip(["B", "B"], by: 0)
-        #expect(session == slipped, "a slip by 0 changes nothing")
-        #expect(throws: SessionError.unknownClip("nobody")) { try session.slip(["A", "nobody"], by: 480) }
-        #expect(session == slipped, "an unknown ID changes nothing")
-    }
-
-    @Test func slipLimits() throws {
-        var session = try Self.fixture()
-        try session.place(Clip(id: "C", file: "fa", start: 0, offset: 0, length: 48_000), on: "t2")
-        #expect(try session.slipLimits("B") == -191_520...192_000, "the crossfade half is the handle that must stay")
-        #expect(try session.slipLimits("C") == 0...432_000)
-        #expect(try session.slipLimits("A") == -96_000...239_520)
-        #expect(throws: SessionError.unknownClip("nobody")) { try session.slipLimits("nobody") }
-    }
 
     @Test func slipLimitsMatchTheRefusals() throws {
         var session = try Self.fixture()

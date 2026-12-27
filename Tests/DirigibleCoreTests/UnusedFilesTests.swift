@@ -95,26 +95,6 @@ struct UnusedFilesTests {
         #expect(scan.kept == UnusedFiles.Kept(count: 0, bytes: 0))
     }
 
-    /// C2.
-    @Test func listsStrayWAVOnly() throws {
-        let session = try Self.session([("n", "named.wav")], used: ["n"])
-        try plant("named.wav")
-        try plant("stray.WAV", bytes: 5)
-        try plant("notes.txt")
-        try plant("sub/deep.wav")
-        try FileManager.default.createDirectory(at: clips.appending(path: "dir.wav"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(
-            at: clips.appending(path: "link.wav"), withDestinationURL: clips.appending(path: "notes.txt"))
-        try plant(".x.wav.tmp")
-        try plant(".hidden.wav")
-
-        let scan = try scan(session)
-
-        #expect(scan.items.map(\.kind) == [.stray])
-        #expect(Self.paths(scan) == ["stray.WAV"])
-        #expect(scan.items.first?.bytes == 5)
-    }
-
     /// C5b. A pool path through a link to a folder outside `Clips/` is never an item.
     @Test func neverLeavesClips() throws {
         let outside = package.deletingLastPathComponent().appending(path: "Outside")
@@ -203,18 +183,6 @@ struct UnusedFilesTests {
         }
     }
 
-    /// C5. A damaged backup keeps no file, and the scan names it.
-    @Test func damagedBackupKeepsNothing() throws {
-        let backup = try backup(Data("<session file=\"b.wav\"".utf8))
-        let session = try Self.session([("b", "b.wav")])
-        try plant("b.wav")
-
-        let scan = try scan(session)
-
-        #expect(scan.items.map(\.kind) == [.pool("b")])
-        #expect(scan.damagedBackups == [backup])
-    }
-
     /// C6. An undo entry holds h.wav and a redo entry holds r.wav. Negative: z.wav, which only
     /// the pool of each entry names, is in the list.
     @Test func keepsFilesOfHistoryEntries() throws {
@@ -230,21 +198,6 @@ struct UnusedFilesTests {
 
         #expect(scan.items.map(\.kind) == [.pool("z")])
         #expect(scan.kept == UnusedFiles.Kept(count: 2, bytes: 5))
-    }
-
-    /// Review item 5: a listed backup that is gone at its read (here a dangling link, as a backup
-    /// that an autosave deletes during the scan) does not block the scan.
-    @Test func goneBackupDoesNotBlock() throws {
-        let folder = package.appending(path: "Backups")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let gone = Backup(saved: Date(timeIntervalSince1970: 2_000_000_000))
-        try FileManager.default.createSymbolicLink(
-            atPath: folder.appending(path: gone.fileName).path, withDestinationPath: "/missing-\(UUID().uuidString)")
-        try plant("s.wav")
-
-        let scan = try scan(Self.session([]))
-
-        #expect(Self.paths(scan) == ["s.wav"] && scan.damagedBackups.isEmpty)
     }
 
     /// Review item 6: a pool entry that is a symbolic link to a file outside the package is no

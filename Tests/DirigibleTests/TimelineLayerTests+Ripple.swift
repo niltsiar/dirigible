@@ -19,7 +19,7 @@ extension TimelineLayerTests {
     static let previewTolerance = 0.01
 
     /// At 512 frames per point the preview is exact. At 511.3, see `previewTolerance`.
-    @Test(arguments: [512.0, 511.3])
+    @Test(.tags(.goodTest), arguments: [512.0, 511.3])
     func aRippleDragEqualsAFullRender(framesPerPoint: Double) async throws {
         let (model, studio, window, view) = try await lanes(onScreen: true)
         try studio.edit(ripple: false) { session throws(SessionError) in

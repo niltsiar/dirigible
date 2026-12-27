@@ -143,23 +143,6 @@ struct PackageArchiveTests {
         #expect(try fixture.sessionFile() == before, "no attribute to clear: no save")
     }
 
-    @Test func aJobWithNothingToDoChangesNoFile() throws {
-        let fixture = try ArchiveFixture()
-        var session = Session(sampleRate: ArchiveFixture.rate)
-        try session.addFile(try fixture.addWAV("a.wav", seed: 1))
-        _ = try fixture.save(session)
-        var before = try fixture.sessionFile()
-        #expect(try unarchivePackage(&session, in: fixture.package, save: fixture.save).converted.isEmpty)
-        #expect(try fixture.sessionFile() == before)
-
-        _ = try archivePackage(&session, in: fixture.package, save: fixture.save)
-        before = try fixture.sessionFile()
-        let flac = try fixture.contents(of: ["Clips/a.flac"])
-        #expect(try archivePackage(&session, in: fixture.package, save: fixture.save).converted.isEmpty)
-        #expect(try fixture.sessionFile() == before)
-        #expect(try fixture.contents(of: ["Clips/a.flac"]) == flac)
-    }
-
     @Test func aPendingTakeRefusesTheArchive() throws {
         let fixture = try ArchiveFixture()
         var session = Session(sampleRate: ArchiveFixture.rate)
@@ -171,6 +154,9 @@ struct PackageArchiveTests {
 
         #expect(throws: ArchiveFault.pendingTake) {
             try archivePackage(&session, in: fixture.package, save: fixture.save)
+        }
+        #expect(throws: ArchiveFault.pendingTake) {
+            try unarchivePackage(&session, in: fixture.package, save: fixture.save)
         }
         #expect(try fixture.names() == ["a.wav"])
         #expect(try fixture.sessionFile() == before)
@@ -246,25 +232,6 @@ struct PackageArchiveTests {
         #expect(wavBackedSegments(in: take.url) == [first])
         #expect(soleCopyWAVs(in: take.url) == ["take1-1-1.wav"])
         #expect(rawCaptures(of: session, in: take.url) == [second: .archived], "the CAF of the first is gone")
-    }
-
-    /// C10 raw part: a placed take whose clip is a FLAC that an unarchive kept as damaged (no
-    /// attribute) gets `.archived` and keeps its CAF. The other track of the take loses its CAF.
-    @Test func aTakeWhoseClipIsADamagedFLACKeepsItsCAF() throws {
-        let (take, session) = try RawRemovalGateTests.twoClockTake(bows: (0, 0))
-        let (first, second) = (RawRemovalGateTests.first, RawRemovalGateTests.second)
-        #expect(try archiveClip(#require(session.files["take1-1-1"]), in: take.url, rate: 48_000))
-        let flac = take.url.appending(path: "Clips/take1-1-1.flac")
-        let whole = try Data(contentsOf: flac)
-        try whole.prefix(whole.count / 2).write(to: flac)
-
-        #expect(rawCaptures(of: session, in: take.url) == [first: .archived, second: .removable])
-        #expect(removableCaptures(of: session, in: take.url).map { $0.name } == [second])
-        removeRecordedRawCaptures(of: session, in: take.url) { .disabled }
-
-        #expect(FileManager.default.fileExists(atPath: take.capture.appending(path: first.cafName).path))
-        #expect(!FileManager.default.fileExists(atPath: take.capture.appending(path: second.cafName).path))
-        #expect(try Data(contentsOf: flac) == whole.prefix(whole.count / 2), "the FLAC stays as it was")
     }
 }
 

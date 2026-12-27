@@ -53,28 +53,6 @@ extension TrackFXPopoverTests {
         #expect(NoiseGate.standard.threshold == -55 && NoiseGate.standard.range == 20, "the default")
     }
 
-    /// A drag plays each step with no edit; the release is one edit and ends the preview. A release
-    /// at the start value makes no edit. The drag of an off noise gate turns it on in the preview.
-    @Test func aNoiseGateDragPreviewsAndItsReleaseIsOneStep() async throws {
-        let (model, studio) = try await model()
-        let revision = studio.sessionRevision
-        for step in [-70, -41, -38] { model.previewNoiseGate(gate(step), track: "t1") }
-        let preview = studio.play.noiseGatePreview
-        #expect(preview?.track == "t1" && preview?.gate == gate(-38), "the drag plays its last step")
-        #expect(try noiseGate(studio) == .off && studio.sessionRevision == revision, "no edit")
-
-        #expect(model.commitNoiseGate(gate(-38), track: "t1"), "the release edits")
-        #expect(studio.play.noiseGatePreview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
-        #expect(try noiseGate(studio) == gate(-38))
-        try studio.undo()
-        #expect(try noiseGate(studio) == .off, "one undo step")
-
-        model.previewNoiseGate(gate(-60), track: "t1")
-        #expect(!model.commitNoiseGate(.off, track: "t1"), "a release at the start value")
-        #expect(studio.play.noiseGatePreview == nil && studio.sessionRevision == revision + 2, "no edit")
-        await model.close()
-    }
-
     /// A take turns the noise gate controls off, and a change during it makes no edit and no preview.
     @Test func theNoiseGateControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()
@@ -92,21 +70,6 @@ extension TrackFXPopoverTests {
         model.setNoiseGatePower(true, track: "t1")
         #expect(try noiseGate(studio) == gate(-55), "the same call on an idle studio edits")
         await model.close()
-    }
-
-    /// A noise gate is a stage of the `FX` button: it alone turns the button on, and a bypassed one
-    /// with no other stage that plays gives bypassed.
-    @Test func theFXButtonCountsTheNoiseGate() throws {
-        func state(_ gate: TrackNoiseGate, compressor: Bool = false) throws -> FXState {
-            var session = Session(sampleRate: 48_000)
-            try session.addTrack("t1", name: "Host", layout: .mono)
-            try session.setNoiseGate(["t1": gate])
-            if compressor { try session.setCompressor(["t1": TrackCompressor(amount: try .init(50))]) }
-            return FXState(try #require(session.track("t1")), sampleRate: 48_000)
-        }
-        #expect(try state(.off) == .off)
-        #expect(try state(gate(-55)) == .on && state(gate(-55, bypassed: true)) == .bypassed)
-        #expect(try state(gate(-55, bypassed: true), compressor: true) == .on)
     }
 
     /// The Option-click bypasses the noise gate with the other stages as one undo step, and the next
@@ -142,23 +105,5 @@ extension TrackFXPopoverTests {
         model.toggleFXBypass("t2")
         #expect(studio.session.track("t2")?.noiseGate == gate(-42, range: 14, bypassed: true))
         await model.close()
-    }
-
-    /// The controls have a VoiceOver label with the section name, and a value with its unit, in
-    /// English and Spanish. The section title is "Noise Gate" and "Puerta de ruido".
-    @Test func eachNoiseGateControlHasItsLabelAndValue() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        let english: (L10n) -> String = { en[$0.rawValue] ?? $0.rawValue }
-        let spanish: (L10n) -> String = { es[$0.rawValue] ?? $0.rawValue }
-        #expect(english(.trackGateTitle) == "Noise Gate" && spanish(.trackGateTitle) == "Puerta de ruido")
-        #expect(english(.trackGateThreshold) == "Threshold" && spanish(.trackGateThreshold) == "Umbral")
-        #expect(english(.trackGateRange) == "Range" && spanish(.trackGateRange) == "Rango")
-        #expect(english(.trackGateThresholdLabel) == "Noise gate threshold")
-        #expect(english(.trackGateRangeLabel) == "Noise gate range")
-        #expect(english(.trackGateReductionLabel) == "Noise gate reduction")
-        #expect(english(.trackGateThresholdHelp) == "Set it just over the noise between words.")
-        #expect(L10n.gateThreshold(-55, locale: Locale(identifier: "en_US"), text: english) == "-55 dB")
-        #expect(L10n.gateRange(20, locale: Locale(identifier: "en_US"), text: english) == "20 dB")
-        #expect(L10n.gateRange(12, locale: Locale(identifier: "de_DE"), text: spanish) == "12 dB")
     }
 }

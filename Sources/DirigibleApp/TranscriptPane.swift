@@ -36,7 +36,6 @@ final class TranscriptTextView: NSTextView {
     private var queue = TranscriptBuilds()
     /// The observers that the pane added while it shows in a window.
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
-    var observerCount: Int { observers.count }
     /// The first apply of a pane puts the scroll position of the last pane back (P4).
     var scrollRestored = false
     /// The underline layers of the current units (P4): one for each line fragment of a unit.

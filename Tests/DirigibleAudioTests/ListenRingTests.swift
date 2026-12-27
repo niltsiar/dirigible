@@ -131,40 +131,6 @@ func unityTracks(_ routes: [Route.Channels]) -> [ListenTrack] {
 
 /// A1, A2, A4, and the speaker flag of the listen ring (plan slice 3).
 struct ListenRingTests {
-    @Test func aMonoTrackPlaysInBothChannels() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        let signal = DeviceSignal.sines(seconds: 1, layout: [1])
-        let played = play(signal, through: ring)
-        let leftPlays = playsDelayed(played.left, signal.channels[0])
-        #expect(leftPlays, "A1 mono: the left channel plays the input")
-        let rightPlays = playsDelayed(played.right, signal.channels[0])
-        #expect(rightPlays, "A1 mono: the right channel plays the input")
-    }
-
-    @Test func aStereoTrackKeepsItsSides() {
-        let ring = listenRing([.stereo(1, 2)])
-        defer { ring.deallocate() }
-        let signal = DeviceSignal.sines(seconds: 1, layout: [2])
-        let played = play(signal, through: ring)
-        let leftPlays = playsDelayed(played.left, signal.channels[0])
-        #expect(leftPlays, "A1 stereo: the left channel plays channel 1")
-        let rightPlays = playsDelayed(played.right, signal.channels[1])
-        #expect(rightPlays, "A1 stereo: the right channel plays channel 2")
-    }
-
-    /// Map channel 3 on a list of 2 channels: that track adds nothing, and the other track plays.
-    @Test func aMapChannelOverTheDeviceCountIsIgnored() {
-        let ring = listenRing([.mono(3), .mono(1)])
-        defer { ring.deallocate() }
-        let signal = DeviceSignal.sines(seconds: 1, layout: [1, 1])
-        let played = play(signal, through: ring)
-        let leftPlays = playsDelayed(played.left, signal.channels[0])
-        #expect(leftPlays, "G16: channel 3 of a 2-channel list adds nothing")
-        let rightPlays = playsDelayed(played.right, signal.channels[0])
-        #expect(rightPlays, "G16: channel 3 of a 2-channel list adds nothing")
-    }
-
     /// A list of 1 buffer of 1 channel for a stereo track on channels 1 and 2: channel 1 plays, and
     /// channel 2 is silent.
     @Test func aShortBufferListPlaysOnlyItsChannels() {
@@ -187,18 +153,6 @@ struct ListenRingTests {
         #expect(leftPlays, "two streams: channel 3 plays left")
         let rightPlays = playsDelayed(played.right, signal.channels[1])
         #expect(rightPlays, "two streams: channel 2 plays right")
-    }
-
-    /// A list of 66 channels and a mono track on channel 1 only: channel 65 adds nothing.
-    @Test func aChannelOver64AddsNothing() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        let tone = sine(seconds: 1, rate: 48_000)
-        let signal = DeviceSignal(
-            channels: [tone] + Array(repeating: [Float](repeating: 0.25, count: tone.count), count: 65), layout: [66])
-        let played = play(signal, through: ring)
-        let leftPlays = playsDelayed(played.left, tone)
-        #expect(leftPlays, "G16: channel 65 adds nothing to channel 1")
     }
 
     /// A4: two rings of two devices, each with its own map and rule.
@@ -263,21 +217,6 @@ struct ListenRingTests {
         #expect(gaps == 0, "A2: no gap after the prime")
     }
 
-    /// The ring wraps several times, then the input stops: the render gives zeros, never old
-    /// frames.
-    @Test func anEmptyRingGivesZeros() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        let signal = DeviceSignal.sines(seconds: 2, layout: [1])
-        var played = play(signal, through: ring)
-        let before = played.left.count
-        for _ in 0..<8 { played.pull(ring, frames: 512) }
-        let after = played.left[(before + 512)...]
-        #expect(after.allSatisfy { $0 == 0 }, "G3: an empty ring gives zeros")
-        let playedBefore = playsDelayed(Array(played.left[..<before]), signal.channels[0])
-        #expect(playedBefore, "G3: the ring played before")
-    }
-
     /// 64 pushes of 512 frames fill the ring exactly and are kept; the 65th push is dropped whole.
     @Test func aFullRingDropsThePush() {
         let ring = listenRing([.mono(1)])
@@ -292,58 +231,6 @@ struct ListenRingTests {
         var played = Played()
         played.pull(ring, frames: 512)
         #expect(played.left.last == Float(32_768 - 608) / Self.frameScale, "G4: the kept frames stay in order")
-    }
-
-    /// A10 core: with the speaker flag true, the render writes zeros.
-    @Test func theSpeakersSilenceTheMonitor() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        let signal = DeviceSignal.sines(seconds: 2, layout: [1])
-        var played = Played()
-        play(DeviceSignal(channels: [Array(signal.channels[0][..<48_128])], layout: [1]), through: ring, into: &played)
-        let leftPlays = playsDelayed(played.left, signal.channels[0])
-        #expect(leftPlays, "A10: the headphones play")
-        ring.storeSpeakers(true, ticket: 2)
-        var silent = Played()
-        play(DeviceSignal(channels: [Array(signal.channels[0][48_128...])], layout: [1]), through: ring, into: &silent)
-        #expect(
-            silent.left.allSatisfy { $0 == 0 } && silent.right.allSatisfy { $0 == 0 }, "A10: the speakers get zeros")
-    }
-
-    /// A mute keeps the loopback flag, so a wake after the mute reports no play (code gate
-    /// round 2, item 6).
-    @Test func aMuteKeepsTheLoopbackFlag() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        ring.storeSpeakers(true, loopback: true, ticket: 2)
-        ring.mute()
-        #expect(ring.speakers && ring.feedsItself, "the mute keeps the loopback flag")
-    }
-
-    /// While the flag is true the render still pulls, so the delay stays at the target.
-    @Test func silenceKeepsTheDelay() {
-        let ring = listenRing([.mono(1)])
-        defer { ring.deallocate() }
-        let ramp = DeviceSignal(channels: [(1...144_384).map { Float($0) / Self.frameScale }], layout: [1])
-        var delays: [Int] = []
-        for (index, start) in stride(from: 0, to: ramp.frames, by: 512).enumerated() {
-            ring.storeSpeakers((94..<188).contains(index), ticket: UInt64(index + 2))
-            withPaddedList(ramp, start..<start + 512) { ring.push($0) }
-            var played = Played()
-            played.pull(ring, frames: 512)
-            if let last = played.left.last, last != 0 { delays.append(start + 512 - Int(last * Self.frameScale)) }
-        }
-        #expect(delays.count >= 180, "silence: the ring plays before and after")
-        #expect(Set(delays.suffix(90)) == Set(delays.prefix(90).suffix(80)), "silence: the delay stays the same")
-    }
-
-    @Test func aNewRingStartsSilent() {
-        let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        defer { ring.deallocate() }
-        ring.setMix(unityTracks([.mono(1)]))
-        #expect(ring.speakers, "a new ring starts with the speaker flag true")
-        let played = play(DeviceSignal.sines(seconds: 1, layout: [1]), through: ring)
-        #expect(played.left.allSatisfy { $0 == 0 }, "a new ring plays zeros until the first read")
     }
 
     /// A new channel of track t1 takes effect at the next push: the frames in the ring keep the

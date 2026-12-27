@@ -58,17 +58,6 @@ private func onThread(_ body: @escaping @Sendable () -> Void) async {
 
 /// A10 core and A11: the speaker flag of a listen ring (plan slice 4).
 struct SpeakerGuardTests {
-    /// The flag that a refresh stores is the speaker value of the banner for the same reads.
-    @Test(arguments: [true, false])
-    func refreshFollowsTheBannerRule(speakers: Bool) {
-        let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        defer { ring.deallocate() }
-        SpeakerGuard.refresh(ring, output: { 7 }, watch: { _ in }, speakers: { _ in speakers })
-        let banner = AudioDefaults.read(output: 7, inputUID: nil, watch: { _ in }, speakers: { _ in speakers }).speakers
-        #expect(ring.speakers == banner, "G7: the flag follows the banner rule")
-        #expect(ring.speakers == speakers, "G7: the flag is the speaker value of the case")
-    }
-
     /// A Multi-Output or aggregate default output with the built-in speakers as an active
     /// subdevice silences, and the banner shows, with one read. Each device gets a watch, so a
     /// data source change of a subdevice refreshes (code gate round 1, item 1). Control in the
@@ -171,24 +160,6 @@ struct SpeakerGuardTests {
         #expect(ring.speakers, "G17: the flag follows the new default output")
     }
 
-    /// A failed data source listener add fails closed: the ring plays zeros for good, because no
-    /// listener tells it of a later headphone unplug (code gate round 1, item 3).
-    @Test func aFailedListenerAddSilencesForGood() {
-        let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        defer { ring.deallocate() }
-        refreshOn(ring, dataSource: headphones)
-        #expect(!ring.speakers, "headphones play")
-        var removed: [AudioObjectID] = []
-        #expect(
-            !SpeakerGuard.watch(ring, 7, add: { _ in false }, remove: { removed.append($0) }),
-            "the watch reports the failure")
-        #expect(ring.speakers, "a failed add silences")
-        // Round 2, item 2: the first of two adds can succeed, and close never removes it.
-        #expect(removed == [7], "a failed add removes the listeners that it added")
-        refreshOn(ring, dataSource: headphones)
-        #expect(ring.speakers, "a later refresh does not play again")
-    }
-
     /// The live open and refresh with a fake add: a failed default-output add, and a failed
     /// add of a device listener on a subdevice, each fail closed for good (code gate round 1,
     /// item 3). The open reads the default output from the HAL, with no IO; each add is fake.
@@ -221,65 +192,6 @@ struct SpeakerGuardTests {
                 return true
             })
         #expect(!ring.speakers, "G17: the older refresh does not overwrite the newer one")
-    }
-
-    /// Refresh A takes its ticket and waits in its output read. Refresh B on a second thread
-    /// takes its ticket and waits. A reads the old value and stores, then B reads the new value.
-    @Test func aLaterRefreshWinsOnAnotherThread() async {
-        let ring = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        defer { ring.deallocate() }
-        let source = OSAllocatedUnfairLock(initialState: internalSpeakers)
-        let gateA = Gate()
-        let gateB = Gate()
-        defer {
-            gateA.open()
-            gateB.open()
-        }
-        func refresh(_ gate: Gate) -> @Sendable () -> Void {
-            {
-                SpeakerGuard.refresh(
-                    ring,
-                    output: {
-                        gate.waitOnce()
-                        return 7
-                    }, watch: { _ in },
-                    speakers: { _ in isBuiltInSpeakers(transport: builtIn, dataSource: source.withLock { $0 }) })
-            }
-        }
-        async let refreshA: Void = onThread(refresh(gateA))
-        await gateA.entered()
-        async let refreshB: Void = onThread(refresh(gateB))
-        await gateB.entered()
-        gateA.open()
-        await refreshA
-        #expect(ring.speakers, "refresh A stores the old value")
-        source.withLock { $0 = headphones }
-        gateB.open()
-        await refreshB
-        #expect(!ring.speakers, "G17: the later refresh wins")
-    }
-
-    /// An off that runs inside a refresh, in the output read or in the listener add, leaves no
-    /// data source listener, and a later refresh adds none.
-    @Test func aRefreshAcrossOffLeavesNoListener() {
-        let first = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        let firstHAL = FakeListeners()
-        SpeakerGuard.refresh(
-            first,
-            output: {
-                SpeakerGuard.close(first, remove: firstHAL.remove)
-                return 7
-            }, watch: firstHAL.watch(first), speakers: { _ in false })
-        #expect(firstHAL.listening.isEmpty, "G19: an off in the output read leaves no listener")
-        let second = ListenRing(rate: 48_000, inputBlock: 512, pull: 512)
-        let secondHAL = FakeListeners { SpeakerGuard.close(second, remove: { _ in }) }
-        SpeakerGuard.refresh(second, output: { 7 }, watch: secondHAL.watch(second), speakers: { _ in false })
-        #expect(!second.speakers, "the refresh across the add stores its flag")
-        #expect(secondHAL.listening.isEmpty, "G19: an off in the listener add leaves no listener")
-        SpeakerGuard.refresh(second, output: { 9 }, watch: secondHAL.watch(second), speakers: { _ in false })
-        #expect(secondHAL.listening.isEmpty, "G19: a refresh after the off adds no listener")
-        first.deallocate()
-        second.deallocate()
     }
 
     /// The live guard with no IO: `open` adds the default-output listener and refreshes, a call

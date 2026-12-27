@@ -65,6 +65,7 @@ struct BridgeProgressTests {
     /// listener writes the frames of the running call.
     @Test func aLateFrameDoesNotReachTheNextCall() async throws {
         let calls = OSAllocatedUnfairLock(initialState: 0)
+        let (secondRuns, lateReport) = (EventGate(), EventGate())
         let folder = try SocketFolder()
         let listener = try openListener(folder.socket) { _, report in
             if calls.withLock({ count in
@@ -72,13 +73,16 @@ struct BridgeProgressTests {
                 return count
             }) == 1 {
                 Task {
-                    try? await Task.sleep(for: .milliseconds(300))
+                    await secondRuns.wait()
                     report(0.9)
+                    lateReport.open()
                 }
                 return .result(text: "first", isError: false)
             }
             report(0.05)
-            try? await Task.sleep(for: .milliseconds(800))
+            secondRuns.open()
+            // The queue of the listener is serial: the late hop runs before the reply of this call.
+            await lateReport.wait()
             return .result(text: "second", isError: false)
         }
         defer { listener.stop() }
@@ -126,28 +130,6 @@ struct BridgeProgressTests {
         let answered = all.compactMap { $0 }
         #expect(all.count == 3 && answered.count == 1, "the cancelled call got an answer: \(all)")
         #expect(toolText(answered.first) == ("second", false))
-    }
-
-    /// C8: with stdin at EOF, a wait for the app leaves stdin out of the poll set.
-    @Test func aWaitAtEOFDoesNotSpin() async throws {
-        let app = try FakeApp { _ in .script([(1.5, #"{"isError":false,"text":"slow"}"#)]) }
-        let stdin = try StdinPipe()
-        stdin.put(progressCall("track_rename", rename))
-        stdin.closeWrite()
-        let (socket, fd) = (app.socket, stdin.readFD)
-        let (answer, cpu) = await onThread { () -> (String?, UInt64) in
-            let input = LineInput(fd: fd)
-            var server = MCPServer(
-                route: AgentBridge(socket: socket, timeout: waitBound, input: input).route, pollCancel: input.pollCancel
-            )
-            guard let line = input.next() else { return (nil, 0) }
-            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            let answer = server.answer(line)
-            return (answer, clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
-        }
-        withExtendedLifetime(stdin) {}
-        #expect(toolText(answer) == ("slow", false))
-        #expect(cpu < 200_000_000, "the wait at EOF used \(cpu / 1_000_000) ms of CPU")
     }
 }
 

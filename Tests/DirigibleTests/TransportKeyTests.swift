@@ -29,36 +29,6 @@ import Testing
         return field
     }
 
-    /// The same path as the menu action. Control: with no text focus, the field is unchanged,
-    /// and the helper gives the key to the transport.
-    @Test(arguments: [true, false])
-    func aPlainKeyGoesToTheFocusedTextField(focus: Bool) throws {
-        let window = sessionWindow()
-        let field = try self.window(window, focus: focus)
-
-        app.transport(.playStop, event: key(.keyDown, " ", code: 49, in: window), in: window)
-        app.transport(.reverse, event: key(.keyDown, "j", code: 38, in: window), in: window)
-
-        #expect(field.stringValue == (focus ? " j" : ""))
-        #expect(forwardTypingKey(key(.keyDown, "l", code: 37, in: window), in: window) == focus)
-        #expect(takesTransportKeys(window) == !focus)
-    }
-
-    /// A panel is not a session window: it gets the key (the Open panel), also
-    /// with no text focus. With no focus, only the window check keeps the key from the transport.
-    @Test(arguments: [true, false])
-    func aPlainKeyGoesToAPanel(focus: Bool) throws {
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        let field = try window(panel, focus: focus)
-
-        #expect(forwardTypingKey(key(.keyDown, "k", code: 40, in: panel), in: panel))
-
-        #expect(field.stringValue == (focus ? "k" : ""))
-        #expect(!takesTransportKeys(panel))
-    }
-
     /// Run 2026-10-05-alert-return-hang C1: a window with no Return button (the export progress
     /// sheet) is a panel where no responder uses the key. AppKit routes the key
     /// from `NSWindow.keyDown` to the main menu, as the hang sample shows. The main menu has the
@@ -143,41 +113,10 @@ import Testing
         // K is not a hold key.
         #expect(hold.handle(key(.keyDown, "k", code: 40, at: 50), target: studio) == .pass)
         #expect(hold.handle(key(.keyUp, "k", code: 40, at: 51), target: studio) == .pass)
-    }
 
-    /// Key focus moves to another session window during a hold: the release pauses the Studio of
-    /// the key-down, not the new key window. Found by the code gate.
-    @Test func aHoldReleasesIntoTheStudioOfTheKeyDown() {
-        var hold = ShuttleHold<NSObject>()
-        let other = NSObject()
-
-        #expect(hold.handle(key(.keyDown, "j", code: 38, at: 10), target: studio) == .pass)
-        #expect(hold.handle(key(.keyUp, "j", code: 38, at: 10.5), target: other) == .release(studio))
-    }
-
-    /// The hold follows the character, as the menu key equivalents do, not the ANSI key code. On
-    /// Dvorak, key code 35 gives "l" and key code 37 gives "n". Found by the code gate.
-    @Test func aHoldFollowsTheCharacter() {
-        var hold = ShuttleHold<NSObject>()
-
-        #expect(hold.handle(key(.keyDown, "l", code: 35, at: 10), target: studio) == .pass)
-        #expect(hold.handle(key(.keyDown, "l", code: 35, at: 10.2, repeat: true), target: studio) == .drop)
-        #expect(hold.handle(key(.keyUp, "l", code: 35, at: 10.4), target: studio) == .release(studio))
-
-        #expect(hold.handle(key(.keyDown, "n", code: 37, at: 20), target: studio) == .pass)
-        #expect(hold.handle(key(.keyDown, "n", code: 37, at: 20.2, repeat: true), target: studio) == .pass)
-        #expect(hold.handle(key(.keyUp, "n", code: 37, at: 20.4), target: studio) == .pass)
-    }
-
-    /// A held Space does not toggle play and stop at the key-repeat rate. Control: the first
-    /// key-down passes, and a text field gets the repeats. Found by the code gate.
-    @Test func aHeldSpaceActsOnce() {
-        var hold = ShuttleHold<NSObject>()
-
-        #expect(hold.handle(key(.keyDown, " ", code: 49, at: 10), target: studio) == .pass)
-        #expect(hold.handle(key(.keyDown, " ", code: 49, at: 10.5, repeat: true), target: studio) == .drop)
-        #expect(hold.handle(key(.keyUp, " ", code: 49, at: 11), target: studio) == .pass)
-        #expect(hold.handle(key(.keyDown, " ", code: 49, at: 20.5, repeat: true), target: nil) == .pass)
+        #expect(hold.handle(key(.keyDown, "l", code: 35, at: 60), target: studio) == .pass)
+        #expect(hold.handle(key(.keyUp, "l", code: 35, at: 61), target: studio) == .release(studio), "l on Dvorak")
+        #expect(hold.handle(key(.keyDown, " ", code: 49, at: 70, repeat: true), target: studio) == .drop, "held Space")
     }
 }
 

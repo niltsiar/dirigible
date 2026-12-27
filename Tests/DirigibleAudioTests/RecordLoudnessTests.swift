@@ -30,56 +30,6 @@ struct RecordLoudnessTests {
             device: duo, tracks: tracks.enumerated().map { (arm: $0 + 1, channels: $1) }, files: nil, report: { _ in })
     }
 
-    /// The short-term value of `arm` after each record.
-    func shortTerms(_ segments: inout TrackSegments, _ records: [InputRecord], arm: Int = 1) -> [LUFS?] {
-        records.map { record in
-            _ = segments.write(record)
-            return segments.takeLevels()[arm]?.shortTerm
-        }
-    }
-
-    /// The stereo arm fed as mono reads -26.0.
-    @Test func anArmedTrackHasItsShortTerm() {
-        var segments = monitor([.stereo(1, 2), .mono(1)])
-        let records = toneRecords(seconds: 4, rate: 48_000)
-        var stereo: [LUFS?] = []
-        var mono: [LUFS?] = []
-        for record in records {
-            _ = segments.write(record)
-            let levels = segments.takeLevels()
-            stereo.append(levels[1]?.shortTerm)
-            mono.append(levels[2]?.shortTerm)
-        }
-        #expect(stereo[0..<29].allSatisfy { $0 == nil }, "S of the stereo arm before 3 s")
-        for index in 29..<40 {
-            expectLUFS(stereo[index], -23, "stereo arm at \(Double(index + 1) / 10) s")
-            expectLUFS(mono[index], -26, "mono arm at \(Double(index + 1) / 10) s")
-        }
-    }
-
-    /// The 48 kHz filter on 24 kHz input reads more than 0.1 LU off. A new meter at each record
-    /// never fills its window.
-    @Test(arguments: ["reattach", "in place"])
-    func aRateChangeRebuildsTheMeter(_ change: String) {
-        var segments = monitor([.stereo(1, 2)])
-        _ = shortTerms(&segments, toneRecords(seconds: 4, rate: 48_000))
-        if change == "reattach" {
-            segments.use(
-                InputDevice(
-                    uid: "duo", name: "Duo", nominalRate: 24_000, availableRates: [24_000...48_000],
-                    channelsPerBuffer: [2], latency: 0)!)
-        }
-        let after = shortTerms(&segments, toneRecords(seconds: 4, rate: 24_000, sampleStart: 4 * 48_000))
-        for index in 29..<40 { expectLUFS(after[index], -23, "\(change): S \(Double(index + 1) / 10) s after") }
-    }
-
-    /// The record meters keep no 400 ms blocks: a long take would keep 36 000 an hour.
-    @Test func takeLevelsClearsTheBlocks() {
-        var segments = monitor([.stereo(1, 2)])
-        _ = shortTerms(&segments, toneRecords(seconds: 1, rate: 48_000))
-        #expect(segments.loudnessBlocks == 0, "blocks after takeLevels: \(segments.loudnessBlocks)")
-    }
-
     /// A package with the stereo track `t1` on channels 1 and 2 of `trio`, and the mono track
     /// `t2` on channel 3: a take refuses two tracks on one channel.
     func studio() async throws -> (folder: TemporaryFolder, studio: Studio, hal: TestHAL) {

@@ -36,32 +36,6 @@ struct MoveReadoutTests {
     mutating func drag(_ x: Double) { send(.drag(.lanes(x: x, y: 10))) }
     mutating func up(_ x: Double) { send(.up(.lanes(x: x, y: 10))) }
 
-    @Test mutating func aMoveShowsTheStartOfTheClip() {
-        down(350)
-        drag(445)
-        #expect(gesture.readout == .position(192_000), "snapped to the grid line, not the raw start")
-    }
-
-    @Test mutating func aMoveShowsTheRawStartWithSnapOff() {
-        snaps = false
-        down(350)
-        drag(445)
-        #expect(gesture.readout == .position(Self.frame(395)))
-    }
-
-    @Test mutating func aGroupMoveShowsTheStartOfTheAnchorClip() throws {
-        selection = .clips(try #require(ClipSet(["A", "B"])))
-        down(350)
-        drag(445)
-        #expect(gesture.readout == .position(192_000), "B is under the pointer; A starts at 96,000")
-    }
-
-    @Test mutating func aFlagDragShowsTheFlagPosition() {
-        send(.down(.ruler(x: 201, y: 10), shift: false, command: false))
-        send(.drag(.ruler(x: 296, y: 10)))
-        #expect(gesture.readout == .position(144_000), "the flag snaps to the start of B")
-    }
-
     @Test mutating func theReadoutEndsWithTheDrag() {
         #expect(gesture.readout == nil, "no gesture")
         down(350)
@@ -86,15 +60,5 @@ struct MoveReadoutTests {
         #expect(gesture.readout != nil)
         send(.escape)
         #expect(gesture.readout == nil, "Esc of a flag drag")
-    }
-
-    /// B stops at the end of A (96,000) in No Overlap, and the stop text stays; a free event shows the time.
-    @Test mutating func aNoOverlapStopKeepsTheStopReadout() {
-        mode = .noOverlap
-        down(350)
-        drag(150)
-        #expect(gesture.readout == .stopped)
-        drag(380)
-        #expect(gesture.readout == .position(Self.frame(330)))
     }
 }

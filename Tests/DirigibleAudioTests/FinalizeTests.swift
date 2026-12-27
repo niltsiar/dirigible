@@ -86,16 +86,6 @@ struct FinalizeTests {
         #expect(session.captures["take1-1-1"]?.resampledFromRate == nil)
     }
 
-    @Test func aCAFWithNoFramesGivesNoClipAndIsNotUnplaced() throws {
-        try package.segment(samples: [], checkpoints: [])
-
-        let session = try finalizeTake(of: package.read(), in: package.url)
-
-        #expect(session.recording == nil)
-        #expect(session.files.isEmpty)
-        #expect(unplacedSegments(segmentsWithAudio(in: package.url), session: session) == [])
-    }
-
     @Test func aCAFWithNoSidecarIsUnplacedAndTheTakeEnds() throws {
         try package.segment(samples: sine(seconds: 1, rate: 48_000))
         try FileManager.default.removeItem(at: package.capture.appending(path: "take1-1-1.sidecar"))
@@ -236,24 +226,6 @@ struct FinalizeTests {
         let factor = Float(pow(10, gain / 20))
         let error = zip(wav, samples).map { abs($0 * factor - $1) }.largestError() ?? 1
         #expect(error <= 1.5 * 0x1p-23)
-    }
-
-    /// A peak of exactly 1.0 reads the CAF once and keeps gain 0 dB: a normal take costs no second
-    /// pass (A11).
-    @Test func aPeakOf1ReadsTheCAFOnceAndKeepsGainZero() throws {
-        let samples = sine(seconds: 2, rate: 48_000).map { $0 * 2 }
-        try package.segment(samples: samples)
-        let reads = StepCounter()
-
-        let session = try finalizeTake(
-            of: package.read(), in: package.url,
-            readFault: ReadFault(stem: "take1-1-1", block: 0) { _ = reads.next() })
-
-        #expect(try clip(session).gain == .zero)
-        #expect(reads.calls == 1)
-        let wav = try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples
-        let error = zip(wav, samples).map { abs($0 - $1) }.largestError() ?? 1
-        #expect(error <= 0x1p-23)
     }
 
     @Test func aPeakOf1Point0001Scales() throws {

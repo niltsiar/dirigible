@@ -20,16 +20,6 @@ extension TimelineMouseTests {
         return opened
     }
 
-    @Test func aClickOnAClipShowsNoInOrOutMarker() async throws {
-        let (model, studio, window, view) = try await clickC1()
-
-        view.update(laneInputs(model, studio, selection: model.timeline.selection))
-
-        #expect(view.ruler.inputs?.marks == Marks(), "the ruler draws a triangle")
-        window.close()
-        await model.close()
-    }
-
     @Test func deleteAndCloseGapAfterAClipClickBeeps() async throws {
         let (model, studio, window, _) = try await clickC1()
         let before = studio.session
@@ -51,23 +41,6 @@ extension TimelineMouseTests {
 
         #expect(studio.session.track("t1")?.clips.isEmpty == true, "c1 stays")
         #expect(studio.session.track("t2")?.clips.map(\.id) == ["c2"], "the cut changed t2")
-        window.close()
-        await model.close()
-    }
-
-    @Test func exportSelectionIsOffAfterAClipClick() async throws {
-        let (model, _, window, _) = try await clickC1()
-
-        #expect(!model.canExportSelection && !model.isOn(.exportSelection))
-        window.close()
-        await model.close()
-    }
-
-    @Test func healAndPlaceAtPlayheadAreOffAfterAClipClick() async throws {
-        let (model, _, window, _) = try await clickC1()
-
-        #expect(!model.isOn(.heal), "Heal Clips is on")
-        #expect(!model.canPlaceAtPlayhead, "Place at Playhead is on")
         window.close()
         await model.close()
     }

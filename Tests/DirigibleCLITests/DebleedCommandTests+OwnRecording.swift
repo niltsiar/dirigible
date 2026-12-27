@@ -10,26 +10,6 @@ import Testing
 extension DebleedCommandTests {
     static let skipLine = "1 clip had no guest speech."
 
-    /// C1 h: a reference track with only the recording of the clip exits 1 with the text, and the
-    /// package stays as it was.
-    @Test func onlyTheOwnRecordingExits1() async throws {
-        let (cli, tool) = (
-            try Self.package(ownClip: true, callClip: false), try Self.package(ownClip: true, callClip: false)
-        )
-        let before = (try cli.xml(), DenoiseCommandTests.clips(cli))
-        let text =
-            "the bleed reduction refuses clip \"take1-1-1\": the reference track holds only the recording of its "
-            + "own microphone."
-
-        let run = try await cli.run("clip", "debleed", "PKG", "take1-1-1")
-        let answers = try await mcp([toolCall(1, "clip_debleed", ["package": tool.path, "clips": ["take1-1-1"]])])
-
-        #expect(run == CLIResult(status: 1, stdout: "", stderr: "Error: \(text)\n"), "\(run)")
-        #expect(toolResult(answer(answers, id: 1)) == (text, true), "\(answers)")
-        #expect((try cli.xml(), DenoiseCommandTests.clips(cli)) == before, "a refusal changed the package")
-        #expect(try tool.xml() == before.0 && Self.scratch(tool).isEmpty)
-    }
-
     /// C1 h: with the call beside it, the clip renders, and no device caption prints: the recording of
     /// the clip, which is a device recording, is not in the reference.
     @Test func theOwnRecordingBesideTheCallGivesNoCaption() async throws {

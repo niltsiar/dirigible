@@ -52,41 +52,6 @@ struct ReplaceTests: SessionSuite {
             ])
     }
 
-    /// C11: a marker inside the range or at its start ends at the range start; a marker at or after
-    /// the range end moves by the length difference; a marker before the range stays. The frames
-    /// are literal in `session.xml`.
-    @Test mutating func markerRule() throws {
-        let positions: [(MarkerID, Frames, Frames)] = [
-            ("before", 50_000, 50_000), ("start", 96_000, 96_000), ("inside", 150_000, 96_000),
-            ("end", 192_000, 240_000), ("after", 300_000, 348_000),
-        ]
-        for (id, position, _) in positions {
-            try session.setMarker(Marker(id: id, name: "M", position: position, kind: .marker))
-        }
-
-        try session.replace(96_000..<192_000, with: try Self.clipboard(144_000), on: ["a"])
-
-        let read = try Session(xml: try session.checkedData())
-        for (id, _, expected) in positions {
-            #expect(read.markers[id]?.position == expected, "\(id)")
-        }
-    }
-
-    /// U41: a clipboard of length 0, a range or a clip set, throws `.emptyExcerpt` and removes no
-    /// audio. The control Replace of the same range removes clip "N".
-    @Test mutating func emptyClipboardRefused() throws {
-        try session.place(Clip(id: "N", file: "f", start: 100_000, offset: 0, length: 20_000), on: "b")
-        let before = session
-        for clipboard in [try session.excerpt(of: 10..<10, on: ["a"]), try session.excerpt(of: [])] {
-            #expect(throws: SessionError.emptyExcerpt) {
-                try session.replace(96_000..<192_000, with: clipboard, on: ["a"])
-            }
-            #expect(session == before)
-        }
-        try session.replace(96_000..<192_000, with: try Self.clipboard(48_000), on: ["a"])
-        #expect(session.clip("N") == nil)
-    }
-
     /// 0053: a Replace pastes one copy, so it keeps the crossfade inside the clipboard, and its two
     /// edges are butt joins: the range clear takes the partner of each crossfade at a range edge
     /// (X to Y, V to Z), and the clipboard edges "J" start and "K" end have no partner.

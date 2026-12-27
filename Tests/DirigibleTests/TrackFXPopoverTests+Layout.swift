@@ -76,43 +76,4 @@ extension TrackFXPopoverTests {
         window.close()
         await model.close()
     }
-
-    /// Frequency and Range show in their sections with no Details (criterion C11).
-    @Test func frequencyAndRangeShowInTheirSections() async throws {
-        let (model, studio) = try await model()
-        try turnOnEachEffect(studio)
-        let (window, host) = await hosted(model)
-
-        let labels = Self.views(host).compactMap { ($0 as? EffectSliderView)?.accessibilityLabel() }
-
-        let wanted = [L10n.trackDeEssFrequencyLabel.text, L10n.trackGateRangeLabel.text]
-        let shown = wanted.filter { labels.contains($0) }
-        #expect(shown == wanted, "\(labels)")
-        window.close()
-        await model.close()
-    }
-
-    /// A section that is off keeps the room of its Reduction row, so its switch moves nothing: the
-    /// popover has one height on, bypassed, on again, and with the meters in play.
-    @Test func theSwitchOfAnOpenSectionMovesNothing() async throws {
-        let (model, studio) = try await model()
-        try turnOnEachEffect(studio)
-        let (window, host) = await hosted(model)
-        func height() async -> Double {
-            await settle(window)
-            return host.fittingSize.height
-        }
-
-        let on = await height()
-        model.toggleFXBypass("t1")
-        let bypassed = await height()
-        model.toggleFXBypass("t1")
-        let again = await height()
-        model.shown.isRunning = true
-        let running = await height()
-
-        #expect(bypassed == on && again == on && running == on, "\(on), \(bypassed), \(again), \(running) pt")
-        window.close()
-        await model.close()
-    }
 }

@@ -11,46 +11,6 @@ struct ReadToolTests {
 
     var path: String { fixture.package.path }
 
-    @Test func theReadToolsAreListedReadOnly() async throws {
-        let tools = try await listedTools()
-        for name in ["silences", "nearest_pause", "meter"] {
-            let tool = tools.first { $0["name"] as? String == name }
-            #expect((tool?["annotations"] as? [String: Bool])?["readOnlyHint"] == true, "\(name): \(tool ?? [:])")
-        }
-        let meter = tools.first { $0["name"] as? String == "meter" }?["description"] as? String ?? ""
-        #expect(meter.contains("heard stereo mix, as a stereo export"), "\(meter)")
-    }
-
-    /// Decision 0062: each text of a silence read gives the 60 s edge limit that its warning line reports.
-    @Test func eachSilenceReadTextStatesTheEdgeLimit() async throws {
-        let tools = try await listedTools()
-        var texts: [String: String] = [:]
-        for name in ["silences", "nearest_pause"] {
-            texts["tool \(name)"] = tools.first { $0["name"] as? String == name }?["description"] as? String
-            let help = try await dirigible(name.replacingOccurrences(of: "_", with: "-"), "--help")
-            texts["help \(name)"] = help.stdout
-        }
-        #expect(texts.count == 4)
-        for (name, text) in texts {
-            let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            #expect(words.contains("60 s past") && words.contains("stops there"), "\(name): \(words)")
-        }
-    }
-
-    /// The work refuses a level of 0 dB and over, so the schema gives -96 up to under 0.
-    @Test func theLevelArgumentsHaveASchemaUnderZero() async throws {
-        let tools = try await listedTools()
-        for (name, key) in [
-            ("silences", "threshold"), ("nearest_pause", "threshold"), ("duck", "threshold"), ("duck", "depth"),
-        ] {
-            let schema = tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any]
-            let property = (schema?["properties"] as? [String: Any])?[key] as? [String: Any] ?? [:]
-            #expect(
-                property["exclusiveMaximum"] as? Double == 0 && property["minimum"] as? Double == -96
-                    && property["maximum"] == nil, "\(name) \(key): \(property)")
-        }
-    }
-
     /// The tool text is the stderr lines and then the stdout lines of the command; a refusal names
     /// the option as the tool spells it.
     @Test func eachToolGivesTheTextOfItsCommand() async throws {

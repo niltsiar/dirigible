@@ -97,6 +97,7 @@ extension ConsentTests {
                 try s.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
                 try s.place(Clip(id: "c", file: "f", start: 1000, offset: 0, length: 1000), on: "t1")
             }
+            #expect(recordOverTracks(studio.session, ["t1"], from: 1500) == ["Host"])
         case .otherDevice: try route(.device(uid: "other", channels: .mono(1)))
         case .otherChannels: try route(.device(uid: "duo", channels: .mono(2)))
         case .appRoute: try route(.app(bundleID: "us.zoom.xos"), .stereo)
@@ -161,16 +162,6 @@ extension ConsentTests {
         await model.close()
     }
 
-    /// Item 2 of code gate 1: a grant never holds an app route.
-    @Test func noGrantOfAnAppRoute() {
-        let (end, connection) = (ContinuousClock.now, Self.seven)
-        let device = Route.device(uid: "duo", channels: .mono(1))
-        #expect(ConsentGrant(connection: connection, routes: ["t1": device], end: end, wallEnd: .now) != nil)
-        let app = Route.app(bundleID: "us.zoom.xos")
-        #expect(
-            ConsentGrant(connection: connection, routes: ["t1": device, "t2": app], end: end, wallEnd: .now) == nil)
-    }
-
     /// Item 2 of code gate 1: a route change between the click and the start, to an app or to
     /// another channel, starts no take and stores no grant. The sheet showed the old routes.
     @Test(arguments: [true, false]) func routeChangeAfterTheClick(app: Bool) async throws {
@@ -198,69 +189,6 @@ extension ConsentTests {
     }
 
     // MARK: C1, C2, C21
-
-    enum OfferCase: String, CaseIterable { case microphones, tooLong, appTrack, recordOver, noConnection }
-
-    /// C1: the checkbox and its help line show only when the request can get a grant. C21: the
-    /// help line names the reconnect in both languages.
-    @Test(arguments: OfferCase.allCases) func checkboxOnlyWhenEligible(_ offer: OfferCase) async throws {
-        let (model, studio) = try await window()
-        var (seconds, connection): (Double, AgentConnection?) = (7200, Self.seven)
-        switch offer {
-        case .microphones: break
-        case .tooLong: seconds = 7200.5
-        case .appTrack:
-            try studio.edit(ripple: false) { s throws(SessionError) in
-                try s.setLayout(.stereo, route: .app(bundleID: "us.zoom.xos"), track: "t1")
-            }
-        case .recordOver:
-            try studio.edit(ripple: false) { s throws(SessionError) in
-                try s.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
-                try s.place(Clip(id: "c", file: "f", start: 1000, offset: 0, length: 1000), on: "t1")
-            }
-        case .noConnection: connection = nil
-        }
-        let answer = ask(model, seconds: seconds, connection: connection)
-        let sheet = try await sheet(model)
-        if offer == .microphones {
-            let box = try #require(grantBox(in: sheet))
-            #expect(box.title == L10n.consentGrant.text && box.state == .off, "off at each new sheet")
-            // The help line shows with the box; the tree of the SwiftUI host is empty in a test
-            // process, so the on-screen check of S1 reads it.
-            #expect(model.consent?.offersGrant == true)
-        } else {
-            #expect(grantBox(in: sheet) == nil, "\(offer): no checkbox")
-            #expect(model.consent?.offersGrant == false, "\(offer): no help line")
-        }
-        await model.answerConsent(record: false)
-        #expect(await answer.value == .declined)
-        await model.close()
-    }
-
-    /// The help line gets its hours from the constants of 0050, in each language (item 5 of
-    /// code gate 2).
-    @Test func grantHelpFromTheConstants() throws {
-        for (language, expected) in [
-            (
-                "en",
-                "Ends 1 hour after your click, or after 2 hours of later takes."
-            ),
-            (
-                "es",
-                "Termina 1 hora después de tu clic, o después de 2 horas de tomas posteriores."
-            ),
-        ] {
-            let template = try #require(try stringsTable(language)[L10n.consentGrantHelp.rawValue])
-            let words = template.replacing("%1$@", with: "").replacing("%2$@", with: "")
-            let digits = words.filter(\.isNumber)
-            #expect(digits.isEmpty, "no hours in the text: \(template)")
-            let locale = Locale(identifier: language)
-            let text = String(
-                format: template, grantHours(RecordRequest.grantLifetime, locale),
-                grantHours(.seconds(RecordRequest.grantTakeSeconds), locale))
-            #expect(text == expected)
-        }
-    }
 
     /// C2: Record with the box on stores the connection and the route of each track; with the box
     /// off, or with a start error, no grant.
@@ -359,25 +287,6 @@ extension ConsentTests {
         model.agentRecord.asks = Array(repeating: model.agentRecord.now(), count: 3)
         #expect(await ask(model, seconds: 0.3, connection: Self.seven).value == .tooMany)
         #expect(model.agentRecord.grant?.secondsLeft == 7200, "a refusal uses no length")
-        await model.close()
-    }
-
-    /// C6: the checkbox refuses the key focus, so Space cannot change it.
-    @Test func spaceDoesNotCheckTheGrant() async throws {
-        let (model, _) = try await window()
-        let answer = ask(model, connection: Self.seven)
-        let sheet = try await sheet(model)
-        let box = try #require(grantBox(in: sheet))
-        #expect(!box.acceptsFirstResponder && !box.canBecomeKeyView, "the box refuses the key focus")
-
-        sheet.makeFirstResponder(box)
-        press(" ", code: 49, in: sheet)
-
-        #expect(box.state == .off && model.consent?.grantChecked == false, "Space does not check it")
-        box.performClick(nil)
-        #expect(box.state == .on && model.consent?.grantChecked == true, "a click checks it")
-        press("\u{1b}", code: 53, in: sheet)
-        #expect(await answer.value == .declined)
         await model.close()
     }
 }

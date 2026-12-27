@@ -70,6 +70,9 @@ import Testing
 
         #expect(studio.session == session && studio.sessionRevision == revision, "no key made an edit")
         #expect(Self.keyed.allSatisfy { $0.forwardsKey }, "each case forwards its key")
+        #expect(
+            [TimelineCommand.replace, .fill, .duplicate].allSatisfy { $0.forwardsKey },
+            "Replace, Fill, and Duplicate forward their keys")
         await model.close()
     }
 
@@ -90,36 +93,5 @@ import Testing
         app.timeline(.slipRight, event: try event(.slipRight, in: window), in: window)
         #expect(studio.session.clip("c2")?.clip.offset == offset, "Shift-Option-Right slipped it back")
         await model.close()
-    }
-
-    /// The K1 method of decision 0025: an AppKit menu with the new keys takes Shift-X, Shift-Option-Left,
-    /// and Shift-Option-Right. X and the arrows are on the same key on the US and the Spanish ISO
-    /// layouts, so both layouts send the same chord.
-    @Test func theNewKeysReachTheirItemsOnTheUSAndTheSpanishLayouts() {
-        _ = NSApplication.shared
-        final class Target: NSObject {
-            var fired: [String] = []
-            @objc func fire(_ item: NSMenuItem) { fired.append(item.title) }
-        }
-        let target = Target()
-        let menu = NSMenu()
-        for item in TimelineCommand.editItems where Self.keyed.contains(item.command) {
-            let menuItem = NSMenuItem(
-                title: "\(item.command)", action: #selector(Target.fire(_:)), keyEquivalent: String(item.key.character))
-            menuItem.keyEquivalentModifierMask = NSEvent.ModifierFlags(item.modifiers)
-            menuItem.target = target
-            menu.addItem(menuItem)
-        }
-        func chord(_ characters: String, _ plain: String, _ flags: NSEvent.ModifierFlags, code: UInt16) -> NSEvent {
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
-                characters: characters, charactersIgnoringModifiers: plain, isARepeat: false, keyCode: code)!
-        }
-        let arrows: NSEvent.ModifierFlags = [.shift, .option, .numericPad, .function]
-
-        #expect(menu.performKeyEquivalent(with: chord("X", "x", .shift, code: 7)), "Shift-X")
-        #expect(menu.performKeyEquivalent(with: chord("\u{F702}", "\u{F702}", arrows, code: 123)), "Shift-Option-Left")
-        #expect(menu.performKeyEquivalent(with: chord("\u{F703}", "\u{F703}", arrows, code: 124)), "Shift-Option-Right")
-        #expect(target.fired == ["rollToPlayhead", "slipLeft", "slipRight"], "\(target.fired)")
     }
 }

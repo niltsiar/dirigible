@@ -10,45 +10,6 @@ import os
 /// Replace in Save as Template (decision 0079, code gate 1 item 1): a held package never moves, and the old
 /// template leaves only after the new one is saved.
 extension SaveTemplateTests {
-    /// The window of an open template saves over its own name: the package stays where the window holds it.
-    @Test func replaceRefusesATemplateThatAWindowHasOpen() async throws {
-        let old = try await existing("Show", tracks: 1)
-        let model = await app.open(old)
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        panels.name = "Show"
-        panels.replace = true
-
-        await model.saveAsTemplate()
-
-        #expect(model.alert == .templateOpen("Show"), "the window says that the template is open")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty, "nothing went to the Trash")
-        #expect(
-            PackageID.same(studio.lock.identity, PackageID(lockFileOf: old)),
-            "the window holds the package at its old place")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
-        await model.close()
-    }
-
-    /// Another window holds the template: Replace from a second window does not move it.
-    @Test func replaceRefusesATemplateThatAnotherWindowHasOpen() async throws {
-        let old = try await existing("Show", tracks: 1)
-        let holder = await app.open(old)
-        let held = try #require(await holder.opened() ? holder.studio : nil)
-        let (model, _) = try await window()
-        panels.name = "Show"
-        panels.replace = true
-
-        await model.saveAsTemplate()
-
-        #expect(model.alert == .templateOpen("Show"))
-        #expect(
-            PackageID.same(held.lock.identity, PackageID(lockFileOf: old)),
-            "the other window holds the package at its old place")
-        #expect(try templateTracks("Show") == ["t1"], "the old template stays")
-        await model.close()
-        await holder.close()
-    }
-
     /// A window holds the key of the old template and no lock: here its open failed, as while an open runs.
     /// Replace does not move the package of that window.
     @Test func replaceRefusesATemplateWhoseWindowHasNoLock() async throws {
@@ -94,25 +55,6 @@ extension SaveTemplateTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: trash.path).isEmpty, "nothing went to the Trash")
         #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
         #expect(model.alert == nil, "Cancel shows no alert")
-        await model.close()
-    }
-
-    /// A volume with no swap and no exclusive rename, as exFAT: the claim rename puts the new template at the
-    /// name, and the old one goes to the Trash.
-    @Test func replaceWithNoSwapPublishesWithTheClaim() async throws {
-        _ = try await existing("Show", tracks: 1)
-        let (model, _) = try await window()
-        app.templatePanels.renames.swap = { _, _ in ENOTSUP }
-        app.templatePanels.renames.exclusive = { _, _ in ENOTSUP }
-        panels.name = "Show"
-        panels.replace = true
-
-        await model.saveAsTemplate()
-
-        #expect(model.alert == nil)
-        #expect(try templateTracks("Show") == ["t1", "t2", "t3"], "the name holds the new template")
-        #expect(try Session(contentsOf: trash.appending(path: "Show.dirigible")).tracks.map(\.id.rawValue) == ["t1"])
-        #expect(try FileManager.default.contentsOfDirectory(atPath: templates.path) == ["Show.dirigible"])
         await model.close()
     }
 

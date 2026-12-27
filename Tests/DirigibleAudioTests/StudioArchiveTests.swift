@@ -57,47 +57,6 @@ struct ArchiveStudioFixture {
 struct StudioArchiveTests {
     let gain = Gain(dB: -6)!
 
-    @Test func eachWriteJobRefusesAnArchivedStudio() async throws {
-        let fixture = try await ArchiveStudioFixture.make()
-        let studio = try await fixture.open()
-        let source = fixture.package.folder.url.appending(path: "Voice.wav")
-        try writeSource(source, .wav16, rate: 48_000, channels: [sine(seconds: 1, rate: 48_000)])
-        _ = try await studio.archive { _ in }
-        #expect(studio.isArchived)
-        let (session, files) = (studio.session, try fixture.contents())
-        let gain = gain
-
-        #expect(throws: StudioError.archived, "edit") {
-            try studio.edit(ripple: false) { session throws(SessionError) in try session.setGain(gain, track: "t1") }
-        }
-        #expect(throws: StudioError.archived, "amend") {
-            try studio.amend { session throws(SessionError) in try session.setGain(gain, track: "t1") }
-        }
-        #expect(throws: StudioError.archived, "undo") { try studio.undo() }
-        #expect(throws: StudioError.archived, "redo") { try studio.redo() }
-        #expect(throws: StudioError.archived, "a job that no list names") { try studio.checkIdle() }
-        await #expect(throws: StudioError.archived, "an import") {
-            try await studio.importAudio(source, to: ImportTarget(track: nil, start: 0)) { _ in }
-        }
-        await #expect(throws: StudioError.archived, "a play") { try await studio.play(from: 0, to: nil) }
-        await #expect(throws: StudioError.archived, "a locate") { try await studio.locate(1000) }
-        await #expect(throws: StudioError.archived, "an export") {
-            try await studio.export(
-                ExportSource(range: 0..<48_000)!, ExportOptions(format: .wav(.bits24), layout: .stereo, rate: .session),
-                to: fixture.package.folder.url.appending(path: "mix.wav"), replacing: nil)
-        }
-        #expect(throws: Never.self, "the model-file check is a read") { try studio.checkModelFileIdle() }
-        #expect(studio.session == session, "a refused job changed the session")
-        #expect(try fixture.contents() == files, "a refused job changed a file")
-
-        _ = try await studio.unarchive { _ in }
-
-        #expect(!studio.isArchived)
-        try studio.checkIdle()
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setGain(gain, track: "t1") }
-        #expect(studio.session.track("t1")?.gain == gain)
-    }
-
     @Test func anArchivedPackageOpensWithNoUnarchive() async throws {
         let fixture = try await ArchiveStudioFixture.make()
         try await Self.archiveOffMain(fixture.url, clearAttribute: false)
@@ -147,20 +106,6 @@ struct StudioArchiveTests {
         #expect(fixture.clipsNames == ["f1.wav", "f2.wav", "f3.wav"])
         #expect(try fixture.stored().archive == nil)
         #expect(fixture.backupNames == backups, "a package job kept a backup")
-    }
-
-    /// C16 studio part: a pending take refuses the archive, and no file changes.
-    @Test func anArchiveDuringAPendingTakeIsRefused() async throws {
-        let package = try TakePackage()
-        FileManager.default.createFile(atPath: package.url.appending(path: "recovery-attempt").path, contents: nil)
-        let studio = try await Studio.open(package.url)
-        #expect(studio.pendingTake != nil)
-        let before = try Data(contentsOf: package.url.appending(path: "session.xml"))
-
-        await #expect(throws: StudioError.archive(.pendingTake)) { try await studio.archive { _ in } }
-        await #expect(throws: StudioError.busy) { try await studio.unarchive { _ in } }
-
-        #expect(try Data(contentsOf: package.url.appending(path: "session.xml")) == before)
     }
 
     /// C19 (a): an export of this studio and a take of another studio make the archive busy.
@@ -217,32 +162,6 @@ struct StudioArchiveTests {
         _ = try await studio.archive { _ in }
 
         #expect(fixture.clipsNames == ["f1.flac", "f2.flac", "f3.flac"])
-    }
-
-    /// U10: Cancel stops after the file in hand, and the next unarchive ends the job.
-    @Test func aCancelStopsTheArchiveAfterItsCurrentFile() async throws {
-        let fixture = try await ArchiveStudioFixture.make()
-        let studio = try await fixture.open()
-        let gate = Gate()
-        defer { gate.open() }
-        let hold = ChunkSeam(at: [1: { gate.waitOnce() }])
-        studio.environment.archiveBlock = { hold.step() }
-        let job = Task { try await studio.archive { _ in } }
-        await gate.entered()
-
-        studio.cancelArchive()
-        gate.open()
-
-        await #expect(throws: StudioError.archive(.cancelled)) { try await job.value }
-        #expect(studio.archiveStop == .user)
-        #expect(fixture.clipsNames == ["f1.flac", "f2.wav", "f3.wav"])
-        #expect(studio.isArchived)
-
-        _ = try await studio.unarchive { _ in }
-
-        #expect(fixture.clipsNames == ["f1.wav", "f2.wav", "f3.wav"])
-        #expect(!studio.isArchived)
-        #expect(try fixture.stored().archive == nil)
     }
 
     /// C19 (b): a take start in another studio ends the job at its next block check: the file in

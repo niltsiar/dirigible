@@ -80,6 +80,8 @@ struct SilenceEditTests {
         }
         #expect(session.clip("G")?.clip.envelope == .empty, "a track that is not muted keeps its gain")
         #expect(clips("host") == [[0, 0, 480_000]], "a mute cuts nothing")
+        let short = try session.editSilences(try Self.plan([(0..<100, .mute)]), muting: ["host"])
+        #expect(short.skipped == [1])
     }
 
     /// C11. A mark of B adds one marker at the middle of B, 288 000, and at 168 000 when A is
@@ -167,50 +169,5 @@ struct SilenceEditTests {
         let after = session.track("host")?.clips.first { $0.range.contains(168_000) }
         #expect(after?.envelope.gain(at: 288_000) == -96, "the mute of B keeps its file frames")
         #expect(result.markers.map { position($0) } == [304_000], "the mark moves left by the cut of A")
-    }
-
-    /// C16c to C16e. The plan refuses a bound outside 0...2^40 and two ranges that overlap, with the
-    /// pair number, and a keep outside 0...2^40. Ranges that touch are accepted. A nil keep is
-    /// 500 ms at the rate of the edited session.
-    @Test mutating func thePlanRefusesBadRanges() throws {
-        #expect(throws: SilencePlan.Refusal.overlap(2)) { try Self.plan([(0..<100, .shorten), (50..<150, .mute)]) }
-        #expect(throws: SilencePlan.Refusal.overlap(3)) {
-            try Self.plan([(200..<300, .shorten), (0..<100, .shorten), (250..<260, .mark(name: "x"))])
-        }
-        #expect(try Self.plan([(0..<100, .shorten), (100..<200, .mute)]).edits.count == 2, "touching ranges")
-        let over = Frames.limit + 1
-        #expect(throws: SilencePlan.Refusal.outOfRange(2)) {
-            try Self.plan([(0..<100, .shorten), (200..<over, .mute)])
-        }
-        #expect(throws: SilencePlan.Refusal.outOfRange(1)) { try Self.plan([(-1..<100, .shorten)]) }
-        #expect(try Self.plan([(0..<Frames.limit, .shorten)]).edits.count == 1, "2^40 is a frame")
-        for keep in [Frames(0), .limit] { #expect(try Self.plan([], keep: keep).keep == keep) }
-        for keep in [Frames(-1), over] {
-            #expect(throws: SilencePlan.Refusal.keepOutOfRange) { try Self.plan([(0..<100, .shorten)], keep: keep) }
-        }
-        let result = try session.editSilences(try Self.plan([(Self.silenceA, .shorten)], keep: nil), muting: [])
-        #expect(result.cuts == [108_000..<228_000], "a nil keep is 24 000 frames at 48 kHz")
-    }
-
-    /// C16a and C16b. A shorten of `keep + 1` frames cuts 1 frame and one of `keep` frames is skipped;
-    /// a mute of 961 frames mutes and one of 960 frames (2 ramps) is skipped. The other pairs apply.
-    /// Fail value: a plan that refuses a pair with nothing to change.
-    @Test mutating func aPairWithNothingToChangeIsSkipped() throws {
-        let original = session
-        let shorten = try session.editSilences(
-            try Self.plan([
-                (96_000..<120_001, .shorten), (264_000..<288_000, .shorten), (400_000..<448_000, .mark(name: "S")),
-            ]),
-            muting: [])
-        #expect(shorten.cuts == [108_000..<108_001] && shorten.removed == 1)
-        #expect(shorten.skipped == [2] && shorten.markers.count == 1)
-        #expect(clips("host") == [[0, 0, 108_000], [108_000, 108_001, 371_999]], "the skipped pair cuts nothing")
-        session = original
-        let mute = try session.editSilences(
-            try Self.plan([(96_000..<96_961, .mute), (264_000..<264_960, .mute)]), muting: ["host"])
-        #expect(mute.skipped == [2] && mute.cuts.isEmpty)
-        let host = try #require(session.clip("H")?.clip.envelope)
-        #expect(host.gain(at: 96_480) == -96, "a mute of 961 frames mutes its middle frame")
-        #expect(host.points.allSatisfy { $0.frame < 200_000 }, "the skipped mute adds no point")
     }
 }

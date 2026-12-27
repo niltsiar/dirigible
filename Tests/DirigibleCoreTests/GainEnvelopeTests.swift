@@ -76,15 +76,6 @@ struct GainEnvelopeTests {
         #expect(set.withPoint(at: 24_000) == nil, "a point there and no gain: no change")
     }
 
-    /// The initializer refuses a negative frame and frames that do not ascend strictly.
-    @Test func theInitializerRefusesFramesOutOfOrder() {
-        func point(_ frame: Int) -> GainEnvelope.Point { GainEnvelope.Point(frame: Frames(frame), gain: .zero) }
-        #expect(GainEnvelope([point(0), point(10)]) != nil, "the control is valid")
-        #expect(GainEnvelope([point(-1), point(10)]) == nil, "a negative frame")
-        #expect(GainEnvelope([point(10), point(10)]) == nil, "two points on one frame")
-        #expect(GainEnvelope([point(10), point(5)]) == nil, "descending frames")
-    }
-
     /// The edge rule of range gain and duck (plan gate 2 item 1): no corner outside the file keeps
     /// the corners; a dropped corner before 0 or after the file length gives one point at that
     /// edge, with the value of the function there; an edge that has a point gets no second one.

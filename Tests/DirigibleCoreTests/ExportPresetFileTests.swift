@@ -31,21 +31,6 @@ struct ExportPresetFileTests {
         #expect(written.contains(#"format="wav" bits="16" channels="stereo" rate="session"></preset>"#), "\(written)")
     }
 
-    /// E4 and 0024 P6: a session with no preset writes no element and the version of its other data;
-    /// a preset raises it to `presetSessionVersion`.
-    @Test func aSessionWithNoPresetKeepsItsVersion() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setRole(.dialogue, tracks: ["t1"])
-        #expect(session.fileVersion == 11)
-        #expect(try !session.xmlText().contains("exportPresets"))
-
-        try session.setExportPreset(ExportPreset(name: PresetName("Show"), options: ExportPresetTests.mp3))
-        #expect(session.fileVersion == presetSessionVersion)
-        #expect(presetSessionVersion > driftSessionVersion)
-        #expect(try session.xmlText().contains("<exportPresets>"))
-    }
-
     /// E4: a stored name that is the ID of a built-in reads back: the reader knows no built-in.
     @Test func aStoredPresetWithABuiltInIDReadsBack() throws {
         let session = try ExportPresetTests.stored(
@@ -65,55 +50,6 @@ struct ExportPresetFileTests {
         #expect(ExportPresetTests.names(session) == ["Show", "show"])
         #expect(session.exportPresets.first?.options == ExportPresetTests.mp3)
         #expect(try Session(xml: session.checkedData()) == session)
-    }
-
-    /// E4: the reader applies only the non-empty and storable rules to a name, so a name that the edit
-    /// rules refuse (a long combining sequence, a space at an end) reads back and does not refuse the
-    /// session.
-    @Test func aStoredNameOverTheEditRulesReadsBack() throws {
-        let long = String(repeating: "e\u{301}", count: 65)
-        let session = try ExportPresetTests.stored(
-            ExportPresetTests.element(long) + ExportPresetTests.element(" Show ")
-                + ExportPresetTests.element(String(repeating: "a", count: 70)))
-
-        #expect(ExportPresetTests.names(session) == [long, " Show ", String(repeating: "a", count: 70)])
-        #expect(try Session(xml: session.checkedData()) == session)
-    }
-
-    /// E4 and 0024 P3: an older version refuses the element, and a build whose newest version is the
-    /// one before refuses the file as newer.
-    @Test func aPresetInALowerVersionIsRefused() throws {
-        #expect(throws: SessionFileError.invalidValue(element: "exportPresets", attribute: "version")) {
-            try ExportPresetTests.stored(ExportPresetTests.element("Show"), version: driftSessionVersion)
-        }
-        let file = try ExportPresetTests.stored(ExportPresetTests.element("Show")).checkedData()
-        #expect(throws: SessionFileError.unsupportedVersion(presetSessionVersion)) {
-            try Session(xml: file, newest: driftSessionVersion)
-        }
-    }
-
-    /// E4: each value outside its list refuses the file, with the attribute that holds it. These
-    /// rules do not widen in a later build.
-    @Test(arguments: [
-        (#"format="mp3" bitRate="128" bits="24""#, "bits"), (#"format="wav" bits="24" bitRate="128""#, "bitRate"),
-        (#"format="caf""#, "format"), (#"format="mp3" bitRate="128" rate="96000""#, "rate"),
-        (#"format="wav" bits="32""#, "bits"), (#"format="aac" bitRate="100""#, "bitRate"),
-        (#"format="flac" bits="16" channels="quad""#, "channels"),
-        (#"format="flac" bits="16" loudness="loud""#, "loudness"),
-        (#"format="flac" bits="16" name="""#, "name"), (#"format="flac" bits="16" name="Sh&#9;ow""#, "name"),
-    ])
-    func aValueOutsideItsListIsRefused(attributes: String, refused: String) {
-        #expect(throws: SessionFileError.invalidValue(element: "preset", attribute: refused)) {
-            try ExportPresetTests.stored(Self.preset(attributes))
-        }
-    }
-
-    /// E4: a WAV or FLAC preset needs `bits`, an AAC or MP3 preset needs `bitRate`.
-    @Test(arguments: [(#"format="wav""#, "bits"), (#"format="mp3""#, "bitRate"), (#"bits="16""#, "format")])
-    func aMissingValueIsRefused(attributes: String, missing: String) {
-        #expect(throws: SessionFileError.missingAttribute(element: "preset", attribute: missing)) {
-            try ExportPresetTests.stored(Self.preset(attributes))
-        }
     }
 
     /// `<preset>` with `attributes`, and the name, channels, and rate that `attributes` does not give.

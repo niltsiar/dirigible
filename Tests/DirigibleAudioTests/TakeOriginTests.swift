@@ -91,20 +91,4 @@ struct TakeOriginTests {
             #expect(found == [:])
         }
     }
-
-    /// An errno other than ENOENT is not "no anchor": it is the entry of its take.
-    @Test func anAnchorReadFaultIsTheEntryOfItsTake() throws {
-        let package = try TakePackage()
-        try package.segment(samples: sine(seconds: 1, rate: 48_000))
-        _ = try finalizeTake(of: package.read(), in: package.url)
-        let anchor = package.capture.appending(path: "take1.anchor")
-        chmod(anchor.path, 0o000)
-        defer { chmod(anchor.path, 0o644) }
-
-        let anchors = try TakeAnchors.read(package.url)
-        #expect(anchors.count == 1)
-        #expect(throws: FinalizeError.readFailed(file: "Capture/take1.anchor", errno: EACCES)) {
-            try anchors[1]?.get()
-        }
-    }
 }

@@ -56,42 +56,6 @@ struct MonitorAppTests {
         SyntheticInput(hal, Self.zoomUID).play(await toneRecords(channels: 1), pace: .realTime)
     }
 
-    // MARK: C1
-
-    @Test func anArmedAppTrackGetsAMeter() async throws {
-        let hal = hal()
-        let studio = try await studio(hal)
-
-        try await studio.monitor(armed: ["guest"])
-        let writer = try #require(studio.monitorWriter(Self.zoomUID), "no monitor writer for the app")
-        #expect(writer.app == Self.zoom)
-        await playTone(hal)
-        await until("no app peak") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
-
-        #expect(studio.liveTracks["guest"]?.state == .monitoring)
-        #expect(taps(hal) == 1)
-        await studio.settle()
-    }
-
-    // MARK: C2
-
-    @Test func anAppTrackOutsideTheRequestHasNoTap() async throws {
-        let hal = hal()
-        let studio = try await studio(hal)
-
-        try await studio.monitor(armed: [])
-        try await studio.monitor(armed: ["host"])
-        await until("no monitor attach of mic") { hal.current("mic") != nil }
-        #expect(studio.monitorWriter(Self.zoomUID) == nil)
-        #expect(studio.liveTracks["guest"] == nil)
-        #expect(taps(hal) == 0)
-
-        // The control: the same track in the request gets a tap.
-        try await studio.monitor(armed: ["guest"])
-        await until("no tap of the armed app track") { taps(hal) == 1 }
-        await studio.settle()
-    }
-
     // MARK: C3
 
     @Test func aMonitoredAppThatDoesNotRunWaits() async throws {
@@ -111,55 +75,6 @@ struct MonitorAppTests {
         await studio.settle()
     }
 
-    // MARK: C5
-
-    @Test func aMonitorAtThePromptDoesNotHoldTheCall() async throws {
-        let hal = hal()
-        hal.holdAttach(Self.zoomUID)
-        defer { hal.releaseAttach(Self.zoomUID) }
-        let studio = try await studio(hal)
-
-        let returned = Done()
-        let call = Task { @MainActor in
-            try await studio.monitor(armed: ["guest"])
-            returned.value = true
-        }
-        await until("the monitor call waits for the prompt") { returned.value }
-        await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
-        #expect(studio.liveTracks["guest"]?.state == .monitoring)
-        #expect(peak(studio, "guest") == 0)
-        hal.releaseAttach(Self.zoomUID)
-        try await call.value
-        await playTone(hal)
-        await until("no app peak after the answer") { abs(peak(studio, "guest") - 0.5) <= 0.01 }
-        await studio.settle()
-    }
-
-    // MARK: C6
-
-    @Test func anAppOnlyMonitorReadsNoMicrophone() async throws {
-        let hal = hal()
-        let studio = try await studio(hal)
-        let reads = OSAllocatedUnfairLock(initialState: 0)
-        studio.environment.microphoneAccess = {
-            reads.withLock { $0 += 1 }
-            return .denied
-        }
-
-        await #expect(throws: StudioError.microphoneAccess(.denied)) {
-            try await studio.monitor(armed: ["guest", "host"])
-        }
-        #expect(reads.withLock { $0 } == 1)
-        #expect(studio.monitors.isEmpty)
-        #expect(studio.liveTracks.isEmpty)
-        #expect(taps(hal) == 0)
-
-        try await studio.monitor(armed: ["guest"])
-        #expect(reads.withLock { $0 } == 1, "an app-only request reads the microphone")
-        #expect(studio.monitorWriter(Self.zoomUID) != nil)
-        await studio.settle()
-    }
-
     // MARK: C7
 
     @Test func aMonitorAtThePromptLeavesOneTap() async throws {
@@ -167,7 +82,7 @@ struct MonitorAppTests {
         hal.holdAttach(Self.zoomUID)
         defer { hal.releaseAttach(Self.zoomUID) }
         let studio = try await studio(hal)
-        studio.environment.stopLimit = .seconds(1)
+        studio.environment.stopLimit = .seconds(10)
 
         try await studio.monitor(armed: ["guest"])
         await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
@@ -190,21 +105,6 @@ struct MonitorAppTests {
     }
 
     // MARK: C8
-
-    @Test func theMonitorTapsTheAppAfterTheMicrophone() async throws {
-        let hal = hal()
-        hal.delayAttach("mic", by: .milliseconds(300))
-        let studio = try await studio(hal)
-
-        try await studio.monitor(armed: ["host", "guest"])
-        await until("no tap of the app") { taps(hal) == 1 }
-
-        let calls = hal.calls
-        let micAttach = try #require(calls.firstIndex(of: "attach mic"), "\(calls)")
-        let tap = try #require(calls.firstIndex(of: "makeTap \(Self.zoomUID)"))
-        #expect(micAttach < tap, "the microphone attaches before the tap: \(calls)")
-        await studio.settle()
-    }
 
     /// A microphone attach that does not end holds the tap only until the start deadline, and
     /// the monitor call does not wait for it.

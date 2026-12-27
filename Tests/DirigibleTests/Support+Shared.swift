@@ -17,13 +17,6 @@ func englishText(_ key: L10n) -> String { (try? englishStrings.get())?[key.rawVa
 /// The selection of the clips `ids`, or no selection with no ID.
 func set(_ ids: ClipID...) -> Selection { ClipSet(Set(ids)).map { .clips($0) } ?? .none }
 
-/// A titled 300 x 100 pt window of the class of a session window.
-@MainActor func sessionWindow() -> UndoRoutingWindow {
-    UndoRoutingWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered,
-        defer: false)
-}
-
 /// Sends a mouse event at the document point (`x`, `y`) of `view` to its lanes.
 @MainActor func laneMouse(
     _ type: NSEvent.EventType, _ x: Double, _ y: Double, in view: TimelineScrollView,

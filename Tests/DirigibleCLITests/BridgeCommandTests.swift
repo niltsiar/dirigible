@@ -13,15 +13,14 @@ struct BridgeCommandTests {
     @Test func forwardsThroughTheSocket() async throws {
         let package = try TemporaryPackage(try sessionWithHost())
         let studio = try await Studio.open(package.url)
-        let folder = try #require(shortFolder())
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let server = AgentServer(socket: folder.appending(path: "mcp.sock")) { [AgentTarget(studio: studio)] }
+        let folder = try SocketFolder()
+        let server = AgentServer(socket: folder.socket) { [AgentTarget(studio: studio)] }
         server.start()
         defer { server.stop() }
 
         let answers = try await mcp(
             [toolCall(1, "track_rename", ["package": package.url.path, "track": "t1", "name": "Guest"])],
-            socket: folder.appending(path: "mcp.sock"))
+            socket: folder.socket)
 
         #expect(toolResult(answer(answers, id: 1)) == ("OK", false))
         #expect(studio.session.track("t1")?.name == "Guest")

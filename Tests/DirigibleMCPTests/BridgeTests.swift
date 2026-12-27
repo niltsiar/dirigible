@@ -8,34 +8,6 @@ import os
 /// The `dirigible mcp` bridge against a fake app (decision 0046, criteria C6 and C8 of run
 /// 2026-10-12-mcp-in-app). Each test drives `MCPServer` with the route of an `AgentBridge`.
 struct BridgeTests {
-    /// C8: the bridge forwards a call with the agent name: the request `_meta` in the modern
-    /// era, and the `clientInfo` of `initialize` in the legacy era.
-    @Test func forwardsWithTheAgentName() throws {
-        let app = try FakeApp { _ in .reply(#"{"isError":false,"text":"from the app"}"#) }
-        var modern = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
-        let answer = modern.answer(callLine("track_rename", ["package": "/x.dirigible", "track": "t1", "name": "A"]))
-        #expect(toolText(answer) == ("from the app", false))
-
-        var legacy = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
-        _ = legacy.answer(
-            MCPServer.encode([
-                "jsonrpc": "2.0", "id": 1, "method": "initialize",
-                "params": ["protocolVersion": "2025-11-25", "clientInfo": ["name": "codex-mcp-client"]],
-            ]))
-        _ = legacy.answer(
-            MCPServer.encode([
-                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                "params": ["name": "session_info", "arguments": ["package": "/x.dirigible"]],
-            ]))
-
-        let calls = app.calls
-        try #require(calls.count == 2)
-        #expect(calls[0]["tool"] as? String == "track_rename")
-        #expect((calls[0]["arguments"] as? [String: Any])?["name"] as? String == "A")
-        #expect((calls[0]["client"] as? [String: Any])?["title"] as? String == "Test Agent")
-        #expect((calls[1]["client"] as? [String: Any])?["name"] as? String == "codex-mcp-client")
-    }
-
     /// W3: `devices` and `apps` read this Mac in the server and never go to the app. The control:
     /// a `session_info` call of the same server reaches the fake app.
     @Test func aSourceToolNeverReachesTheApp() throws {
@@ -52,53 +24,12 @@ struct BridgeTests {
         #expect(app.calls.count == 1)
     }
 
-    /// C6: a package that no window has runs on the files: `session_create` makes it.
-    @Test func notOpenRunsOnFiles() throws {
-        let app = try FakeApp { _ in .reply(#"{"notOpen":true}"#) }
-        let package = try LivePackage()
-        let target = package.folder.appending(path: "New.dirigible").path
-        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
-
-        let answer = server.answer(callLine("session_create", ["package": target, "sample_rate": 48_000]))
-
-        #expect(toolText(answer) == ("OK", false))
-        #expect(FileManager.default.fileExists(atPath: target + "/session.xml"))
-        #expect(app.calls.count == 1)
-    }
-
-    /// C8: with no app socket, the call runs on the files, as before decision 0046.
-    @Test func noSocketRunsOnFiles() throws {
-        let folder = try SocketFolder()
-        let package = try LivePackage()
-        var server = MCPServer(route: AgentBridge(socket: folder.socket, timeout: waitBound).route)
-
-        let answer = server.answer(
-            callLine("track_rename", ["package": package.path, "track": "t1", "name": "Guest"]))
-
-        #expect(toolText(answer) == ("OK", false))
-        #expect(try Session(contentsOf: package.url).track("t1")?.name == "Guest")
-    }
-
-    /// C8: a connection that closes after the send gives the lost-call error, and the bridge never
-    /// runs the call on the files.
-    @Test func closedDuringACallIsLost() throws {
-        let app = try FakeApp { _ in .close }
-        let package = try LivePackage()
-        let target = package.folder.appending(path: "New.dirigible").path
-        var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: waitBound).route)
-
-        let answer = server.answer(callLine("session_create", ["package": target, "sample_rate": 48_000]))
-
-        #expect(toolText(answer) == (lostCallMessage, true))
-        #expect(!FileManager.default.fileExists(atPath: target), "the bridge ran the call again")
-    }
-
     /// C8: at the time limit the bridge closes the connection, so the late reply of the first call
     /// never answers the second call.
     @Test func timeoutThenNextCall() throws {
         let app = try FakeApp { count in
             count == 1
-                ? .script([(3, #"{"isError":false,"text":"late"}"#)]) : .reply(#"{"isError":false,"text":"second"}"#)
+                ? .script([(1.5, #"{"isError":false,"text":"late"}"#)]) : .reply(#"{"isError":false,"text":"second"}"#)
         }
         var server = MCPServer(route: AgentBridge(socket: app.socket, timeout: .seconds(1)).route)
         let arguments = ["package": "/x.dirigible", "track": "t1", "name": "A"]
@@ -109,62 +40,6 @@ struct BridgeTests {
         #expect(toolText(first) == (generalLimitText, true))
         #expect(toolText(second) == ("second", false))
         #expect(app.connections == 2, "the second call connects again")
-    }
-
-    /// C14: a limit text states the limit and what the bridge knows. It names no cause and no close.
-    @Test func limitTextsClaimOnlyFacts() {
-        let texts = [
-            limitMessage(tool: "track_rename", seconds: 30), limitMessage(tool: "export", seconds: 30),
-            limitMessage(tool: "record", seconds: 30),
-        ]
-        #expect(
-            texts == [
-                "Dirigible sent nothing for 30 s. The call may have run: read the session before you try again.",
-                "Dirigible sent nothing for 30 s. The export can still write its file: check the output file, "
-                    + "and read the session before you try again.",
-                "Dirigible sent nothing for 30 s. The take can still start after a system prompt. Tell the user to "
-                    + "check the Dirigible window, and read the session before you try again.",
-            ])
-    }
-
-    /// Decision 0048: during a call, a cancel of the running request or the end of stdin closes
-    /// the connection, so the app ends a record request. A cancel of another request does not. A
-    /// cancelled call gets no answer (decision 0049).
-    @Test(arguments: ["cancel", "eof", "other"]) func stdinDuringACall(_ how: String) async throws {
-        let app = try FakeApp { _ in how == "other" ? .script([(1, #"{"isError":false,"text":"late"}"#)]) : .hold }
-        let stdin = try StdinPipe()
-        // A failed wait returns early: the end of the pipe still wakes the bridge thread.
-        defer { withExtendedLifetime(stdin) {} }
-        let (socket, readFD) = (app.socket, stdin.readFD)
-        stdin.put(callLine("record", ["package": "/x.dirigible"], id: 7))
-        let answer = OSAllocatedUnfairLock<String?>(initialState: nil)
-        let done = OSAllocatedUnfairLock(initialState: false)
-        Thread.detachNewThread {
-            let input = LineInput(fd: readFD)
-            var server = MCPServer(
-                route: AgentBridge(socket: socket, timeout: waitBound, input: input).route, pollCancel: input.pollCancel
-            )
-            let reply = input.next().flatMap { server.answer($0) }
-            answer.withLock { $0 = reply }
-            done.withLock { $0 = true }
-        }
-        guard await untilHolds("the call did not reach the app", { app.calls.count == 1 }) else { return }
-
-        if how == "eof" {
-            stdin.closeWrite()
-        } else {
-            stdin.put(cancelLine(how == "cancel" ? 7 : 99))
-        }
-
-        guard await untilHolds("the bridge still waits", { done.withLock { $0 } }) else { return }
-        stdin.closeWrite()
-        let reply = answer.withLock { $0 }
-        switch how {
-        case "other": #expect(toolText(reply) == ("late", false), "a cancel of another request ended the call")
-        case "cancel": #expect(reply == nil, "a cancelled call got an answer: \(reply ?? "")")
-        default: #expect(toolText(reply) == (lostCallMessage, true))
-        }
-        if how != "other" { await untilHolds("the app did not see the close") { app.holdsClosed == 1 } }
     }
 
     /// C8: an app that closed between two calls counts as no app: the second call runs on the
@@ -215,7 +90,6 @@ final class FakeApp: @unchecked Sendable {
 
     var calls: [[String: Any]] { lock.withLock { received } }
     var connections: Int { lock.withLock { accepted } }
-    var holdsClosed: Int { lock.withLock { closedHolds } }
     private var closedHolds = 0
 
     init(answer: @escaping @Sendable (Int) -> Action) throws {

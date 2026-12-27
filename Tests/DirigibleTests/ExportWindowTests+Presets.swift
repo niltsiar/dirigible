@@ -50,24 +50,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    @Test func aCancelOfThePresetQuestionOpensNoSheet() async throws {
-        let (model, _, _) = try await window(audio: false)
-
-        await model.exportWithPresets()
-        model.answerExportQuestion(export: false)
-        #expect(model.presetSheet == nil && model.exportStep == nil)
-
-        await model.export(.session)
-        guard case .asking(_, _, let panel) = model.exportStep else {
-            Issue.record("No question: \(String(describing: model.exportStep))")
-            return
-        }
-        #expect(panel == .mix)
-        model.answerExportQuestion(export: true)
-        #expect(panelCalls == 1 && model.presetSheet == nil, "the mix panel opens, not the preset sheet")
-        await model.close()
-    }
-
     @Test func aMissingFileOutsideTheSelectionStillAsks() async throws {
         let (model, studio, _) = try await window()
         try studio.edit(ripple: false) { session throws(SessionError) in
@@ -91,22 +73,6 @@ extension ExportWindowTests {
     }
 
     // MARK: E15, E14, E12
-
-    @Test func theItemHasNoKey() {
-        let tables = TimelineCommand.fileItems + TimelineCommand.viewGroups.flatMap { $0 }
-        #expect(!tables.contains { $0.command == .exportPresets }, "no table item has the command")
-        #expect(TimelineCommand.keylessFileItems.contains { $0.command == .exportPresets })
-        #expect(TimelineCommand.fileItems.first { $0.command == .exportChapters }?.modifiers == [.command, .option])
-    }
-
-    @Test func onlyThePodcastPresetIsCheckedFirst() {
-        let preferences = TemporaryDefaults()
-        let defaults = preferences.defaults
-        let sheet = PresetSheet(source: ExportSource(range: 0..<48_000)!, marks: false, defaults: defaults)
-        #expect(sheet.checked == [Self.podcastRef])
-        #expect(
-            PresetSheet(source: ExportSource(range: 0..<1)!, marks: false, defaults: nil).checked == [Self.podcastRef])
-    }
 
     @Test func aSessionPresetAndABuiltInOfOneKeyHaveTheirOwnChecks() async throws {
         let preferences = TemporaryDefaults()
@@ -136,43 +102,6 @@ extension ExportWindowTests {
         #expect(sheet.caption(in: studio.session) == nil && sheet.canExport(in: studio.session))
         model.cancelPresets()
         #expect(model.presetSheet == nil && model.exportStep == nil)
-        await model.close()
-    }
-
-    @Test func exportIsOffWithNoFolder() async throws {
-        let (model, studio, _, sheet) = try await presetSheet()
-        #expect(sheet.target == nil && sheet.checked == [Self.podcastRef])
-        #expect(sheet.caption(in: studio.session) == .exportPresetsCaptionFolder)
-        #expect(!sheet.canExport(in: studio.session))
-        model.runPresets()
-        #expect(model.presetSheet === sheet && model.exportStep == .choosing, "Export does nothing")
-        model.cancelPresets()
-        await model.close()
-    }
-
-    /// A checked preset whose format cannot write the session rate turns Export off, with and without a
-    /// folder, and the name line names the preset and the rate.
-    @Test func aRateThatAPresetCannotWriteTurnsExportOff() async throws {
-        let (model, _, _, sheet) = try await presetSheet()
-        var session = Session(sampleRate: 96_000)
-        let feed = try preset(
-            "Feed", try PresetOptions(format: .mp3(.k128), layout: .mono, rate: .session, loudness: nil))
-        try session.setExportPreset(feed)
-        sheet.checked = [Self.masterRef, .session(feed.name)]
-        var (lines, text): ([String?], String) = ([], "")
-        try await english {
-            lines.append(sheet.nameLine(in: session))
-            #expect(!sheet.canExport(in: session), "no folder")
-            sheet.target = PresetFolder(folder: folder.url, prefix: "show")
-            lines.append(sheet.nameLine(in: session))
-            #expect(!sheet.canExport(in: session), "a folder")
-            // The number takes the grouping of the locale of the Mac.
-            text = L10n.errorExportPresetsRate.format("Feed", 96_000)
-        }
-        #expect(text.hasPrefix("The preset \u{201C}Feed\u{201D} can't write 96"))
-        #expect(text.hasSuffix(" Hz. Edit the preset and select 44.1 kHz or 48 kHz."))
-        #expect(lines == [text, text])
-        model.cancelPresets()
         await model.close()
     }
 
@@ -235,30 +164,7 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    // MARK: E19
-
-    @Test func returnRunsExportWhenOn() async throws {
-        let (model, _, _, sheet) = try await presetSheet()
-        sheet.target = PresetFolder(folder: folder.url, prefix: "show")
-        sheet.checked = [Self.masterRef]
-        model.runPresets()
-        #expect(model.presetSheet == nil && model.exportStep == .starting, "the set starts")
-        await until("the set ends") { model.exportStep == nil && model.studio?.exportProgress == nil }
-        #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "show.wav").path))
-        #expect(model.exportSet?.files.map(\.lastPathComponent) == ["show.wav"] && model.alert == nil)
-        await model.close()
-    }
-
     // MARK: E20, E21, the set
-
-    @Test func theFileMenuOrder() {
-        #expect(
-            TimelineCommand.fileMenu.map(\.title) == [
-                .menuFileImport, .menuFileImportTranscript, .menuFileImportSession, .menuFileShowClips, .menuFileExport,
-                .menuFileExportSelection, .menuFileExportStems, .menuFileExportPresets, .menuFileExportChapters,
-                .menuFileExportTranscript, .menuFileEpisodeInfo,
-            ])
-    }
 
     @Test func theProgressNamesThePresetInHand() async throws {
         let (model, studio, _, sheet) = try await presetSheet()

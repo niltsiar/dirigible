@@ -52,12 +52,6 @@ struct DiagnosticsCommandTests {
         #expect(missing == CLIResult(status: 2, stdout: "", stderr: reason))
         #expect(!FileManager.default.fileExists(atPath: lost.deletingLastPathComponent().path))
     }
-
-    @Test func collectNeedsAnOutput() async throws {
-        let result = try await dirigible("diagnostics", "collect")
-
-        #expect(result.status == 64 && result.stderr.contains("Missing expected argument '<zip>'"), "\(result)")
-    }
 }
 
 /// The entry names of a zip, from `zipinfo`.

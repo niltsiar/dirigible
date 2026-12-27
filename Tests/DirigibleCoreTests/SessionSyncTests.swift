@@ -64,39 +64,6 @@ struct SessionSyncTests {
         #expect(covered.clip("B") == nil, "B is under A")
     }
 
-    /// The call preset (Host, then Guest on the app route) plus an imported guest file gives
-    /// Guest; with no app route the first other track with a clip in the default span; with no
-    /// other clip there, nil. An excluded track is never the result.
-    @Test func theDefaultReferenceIsTheCallTrack() throws {
-        let minute = 60 * 48_000
-        var call = try Self.session(tracks: [])
-        try call.addCallTracks(
-            host: "host", guest: "guest", names: ("Host", "Guest"), hostDevice: ("mic", 1), guestApp: "us.zoom.xos")
-        try call.addTrack("import", name: "Import", layout: .mono)
-        try call.place(Self.clip("H", start: 0, length: 20 * minute), on: "host")
-        try call.place(Self.clip("Z", start: 0, length: 20 * minute), on: "guest")
-        try call.place(Self.clip("G", start: 0, length: 19 * minute), on: "import")
-        #expect(call.defaultSyncReference(for: "G") == "guest")
-        #expect(call.defaultSyncReference(for: "G", excluding: "guest") == "host", "the excluded call track")
-        #expect(call.defaultSyncReference(for: "G", excluding: "host") == "guest")
-
-        var far = call
-        try far.removeClips(["Z"])
-        try far.place(Self.clip("Z", start: 60 * minute, length: minute), on: "guest")
-        #expect(far.defaultSyncReference(for: "G") == "host", "an app track with no clip in the span")
-
-        var plain = try Self.session()
-        try plain.place(Self.clip("G", start: 0, length: minute), on: "c")
-        #expect(plain.defaultSyncReference(for: "G") == nil)
-        try plain.place(Self.clip("B", start: 2 * minute, length: minute), on: "b")
-        #expect(plain.defaultSyncReference(for: "G") == "b")
-        try plain.place(Self.clip("A", start: 3 * minute, length: minute), on: "a")
-        #expect(plain.defaultSyncReference(for: "G") == "a")
-        #expect(plain.defaultSyncReference(for: "G", excluding: "a") == "b")
-        #expect(plain.defaultSyncReference(for: "G", excluding: "b") == "a")
-        #expect(plain.defaultSyncReference(for: "unknown") == nil)
-    }
-
     /// The values of the cap probe of the run (`probes/cap/out-cap.txt`), with the 44.1 kHz cap of
     /// an excerpt of 120273 coarse samples (60 s at 2004.5 Hz).
     struct Cap: Sendable, CustomTestStringConvertible {

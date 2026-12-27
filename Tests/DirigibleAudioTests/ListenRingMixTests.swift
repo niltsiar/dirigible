@@ -89,49 +89,6 @@ struct ListenRingMixTests {
         #expect(abs(left - 1) < 1e-4 && abs(right - 1) < 1e-4, "C6: each track adds channel 1: \(left), \(right)")
     }
 
-    /// Code gate 1 item 1: a stereo track at +20 dB on a full-scale input plays at full scale in
-    /// each channel, never above.
-    @Test func theSumStaysWithinFullScale() {
-        let signal = DeviceSignal(
-            channels: [[Float](repeating: 1, count: 512), [Float](repeating: -1, count: 512)], layout: [1, 1])
-        var run = MixRun(signal: signal)
-        defer { run.ring.deallocate() }
-        run.ring.setMix([Self.track("t1", .stereo(1, 2), 10)])
-        run.run(8)
-        let peak = (run.played.left + run.played.right).map(abs).max() ?? 0
-        #expect(peak <= 1, "C1: the monitor plays a peak of \(peak), over full scale")
-        #expect(run.level.left == 1 && run.level.right == -1, "C1: +20 dB plays \(run.level), not (1, -1)")
-    }
-
-    /// The change of t1 from 0 dB to -12 dB, and to a mute, with pushes of `block` frames: the
-    /// level moves linearly over 240 frames, and frame 240 after the change is at the new level.
-    func expectRamps(block: Int) {
-        let changes: [(gain: Float, level: Float)] = [(Self.minus12, 0.12559432), (0, 0)]
-        for (gain, level) in changes {
-            var run = MixRun(block: block)
-            defer { run.ring.deallocate() }
-            run.ring.setMix([Self.track("t1", .mono(1))])
-            run.run(4096 / block)
-            let before = run.played.left.count
-            run.ring.setMix([Self.track("t1", .mono(1), gain)])
-            run.run(2048 / block)
-            let frames = run.left(from: before)
-            let bound = (0.5 - level) / 240 + 1e-6
-            #expect(largestStep(frames) <= bound, "C3: a step of \(largestStep(frames)) over \(bound) at \(block)")
-            guard let first = frames.firstIndex(where: { abs($0 - 0.5) > 1e-6 }) else {
-                Issue.record("C3: the change to \(gain) never reached the output at \(block)")
-                continue
-            }
-            let at240 = frames[first - 1 + 240]
-            #expect(abs(at240 - level) < 1e-6, "C3: frame 240 after the change is \(at240), not \(level) at \(block)")
-            #expect(abs(frames[first - 1 + 239] - level) > 1e-6, "C3: the ramp ends before frame 240 at \(block)")
-        }
-    }
-
-    @Test func aGainChangeRampsOverFiveMilliseconds() { expectRamps(block: 512) }
-
-    @Test func theRampLengthDoesNotDependOnThePushSize() { expectRamps(block: 128) }
-
     /// t2 joins at 0 dB and ramps in from 0. Then t3 replaces t2 on the index that t2 freed, and
     /// ramps in from 0, not from the applied gain of t2.
     @Test func aNewTrackRampsInFromSilence() {

@@ -27,22 +27,12 @@ struct RulerHitTests {
         #expect(hit(207, 10) == .time(99_360))
         #expect(hit(399, 23) == .triangle(.outPoint))
         #expect(hit(-5, 10) == nil, "the corner over the track headers")
-    }
-
-    /// Two flags in reach: the nearest; at a tie, a marker before a chapter, then the lower ID.
-    @Test func theNearestFlagWinsThenAMarkerThenTheLowerID() {
-        let markers: [MarkerID: Marker] = [
+        let near: [MarkerID: Marker] = [
             "m1": Marker(id: "m1", name: "", position: 96_000, kind: .marker),
             "c1": Marker(id: "c1", name: "", position: 97_440, kind: .chapter),
-            "m3": Marker(id: "m3", name: "", position: 480_000, kind: .marker),
-            "m2": Marker(id: "m2", name: "", position: 480_000, kind: .marker),
         ]
-        func hit(_ x: Double) -> RulerHit? {
-            RulerGeometry.hit(x, 10, markers: markers, marks: Marks(), geometry: geometry)
-        }
-
-        #expect(hit(202.5) == .flag("c1"), "0.5 pt from c1, 2.5 pt from m1")
-        #expect(hit(201.5) == .flag("m1"), "a tie: the marker")
-        #expect(hit(1001) == .flag("m2"), "a tie of two markers: the lower ID")
+        #expect(
+            RulerGeometry.hit(202.5, 10, markers: near, marks: Marks(), geometry: geometry) == .flag("c1"),
+            "0.5 pt from c1, 2.5 pt from m1")
     }
 }

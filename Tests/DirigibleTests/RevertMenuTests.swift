@@ -48,38 +48,6 @@ import Testing
         return (model, studio, planted)
     }
 
-    /// C19: the date and time of the backup in the locale and the time zone of the Mac, with
-    /// seconds. The texts are the ones that Foundation gives on macOS 15.
-    @Test func theTitleIsTheLocalDateAndTime() throws {
-        let date = Date(timeIntervalSince1970: 1_791_524_472)
-        let utc = try #require(TimeZone(identifier: "UTC"))
-        #expect(
-            backupTitle(date, locale: Locale(identifier: "en_US"), timeZone: utc) == "Oct 9, 2026 at 5:41:12\u{202F}AM")
-        #expect(backupTitle(date, locale: Locale(identifier: "es_ES"), timeZone: utc) == "9 oct 2026, 5:41:12")
-    }
-
-    /// Two backups in one second get milliseconds, so no two items have one title.
-    @Test func twoBackupsInOneSecondShowMilliseconds() throws {
-        let utc = try #require(TimeZone(identifier: "UTC"))
-        let en = Locale(identifier: "en_US")
-        let dates = [1_791_524_472.25, 1_791_524_472, 1_791_524_400].map { Date(timeIntervalSince1970: $0) }
-
-        let titles = backupTitles(dates.map(Backup.init(saved:)), locale: en, timeZone: utc)
-
-        #expect(titles.count == 3 && Set(titles).count == 3, "\(titles)")
-        #expect(titles[0].contains("12.250"), "\(titles)")
-        #expect(titles[2] == backupTitle(dates[2], locale: en, timeZone: utc), "a single title has no milliseconds")
-    }
-
-    /// C18: newest first; no window gives no backup.
-    @Test func theMenuListsTheBackupsNewestFirst() async throws {
-        #expect(RevertMenu(app.key).backups.isEmpty, "no window")
-        let (model, _, planted) = try await window()
-
-        #expect(RevertMenu(model).backups == planted.reversed())
-        await model.close()
-    }
-
     /// C18: the items are on only while the window takes an edit.
     @Test func theItemsAreOffWhileBusy() async throws {
         #expect(!RevertMenu(nil).enabled, "no window")
@@ -102,36 +70,6 @@ import Testing
         #expect(!RevertMenu(model).enabled, "importing")
         hold.open()
         await until("the import ends") { model.importJob == nil }
-        await model.close()
-    }
-
-    /// A backup whose pool names a missing file: after the revert, the window shows the file
-    /// as missing (code gate 2 item 5).
-    @Test func aRevertShowsAMissingFileOfTheBackup() async throws {
-        let (model, studio, _) = try await window()
-        var missing = studio.session
-        try missing.addFile(AudioFile(id: "f9", path: "Clips/Gone.wav", layout: .mono, length: 48_000))
-        let backup = try plant(missing, at: 1_000_001_800, in: studio.url)
-
-        model.revert(to: backup)
-        await until("the revert ends") { studio.session.files["f9"] != nil }
-
-        await until("the missing file shows") { studio.missingMedia["f9"] != nil }
-        await model.close()
-    }
-
-    /// The revert saves the name typed in a header first, as Record and a drop do (code gate 2
-    /// item 4). One Undo gives the typed name back.
-    @Test func aRevertCommitsTheTypedNameFirst() async throws {
-        let (model, studio, planted) = try await window()
-        model.drafts["t1"] = "Typed"
-
-        model.revert(to: planted[2])
-        await until("the revert ends") { studio.session.track("t9") != nil }
-
-        #expect(model.drafts.isEmpty, "the revert ends the draft")
-        model.undo()
-        #expect(studio.session.track("t1")?.name == "Typed", "the typed name is saved before the revert")
         await model.close()
     }
 

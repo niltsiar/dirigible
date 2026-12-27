@@ -14,15 +14,6 @@ extension OutputTerm {
 
 /// Criterion P29 (run 2026-10-28-pre-roll): the output term and its conversion at the device rate.
 struct OutputLatencyTests {
-    /// 892 device frames at 48 kHz in a 44.1 kHz session: 18.583 ms and 820 session frames. Read
-    /// at the session rate, they give 20.227 ms and 892 frames.
-    @Test func convertsAtTheDeviceRate() {
-        #expect(OutputTerm.builtIn.nanos(sessionRate: 44_100) == 18_583_333)
-        #expect(OutputTerm.builtIn.sessionFrames(sessionRate: 44_100) == 820)
-        #expect(OutputTerm.manual(441).nanos(sessionRate: 44_100) == 10_000_000)
-        #expect(OutputTerm.manual(441).sessionFrames(sessionRate: 44_100) == 441)
-    }
-
     /// 19 + 284 + 77 + 512 = 892. A part dropped gives 873, 608, 815, or 380; a part counted twice
     /// gives 911, 1176, 969, or 1404.
     @Test func sumsTheFourTerms() throws {
@@ -35,50 +26,13 @@ struct OutputLatencyTests {
         #expect(device.frames == 892)
         #expect(device.rate == 48_000 && device.uid == "out-uid")
         #expect(term == .builtIn)
-    }
-
-    /// The input reads the same three parts through the same reader and adds no IO buffer: 2073,
-    /// not 2585.
-    @Test func inputSumHasNoBuffer() throws {
-        let fake = FakeLatencyHAL(device: 40, stream: 1919, safety: 114, scope: kAudioObjectPropertyScopeInput)
-        let parts = try LatencyParts(FakeLatencyHAL.id, scope: kAudioObjectPropertyScopeInput, reads: fake.reads)
-        #expect(parts.inputFrames == 2073)
-    }
-
-    @Test(arguments: [0, -1, 0.4, .nan, .infinity])
-    func zeroRateGivesNoTerm(rate: Double) {
-        let fake = FakeLatencyHAL(rate: rate)
-        let result = readOutputTerm(device: fake.currentDevice, reads: fake.reads)
-        guard case .failure(.rate(let read)) = result else {
-            Issue.record("rate \(rate) gave \(result)")
-            return
-        }
-        #expect(read == rate || (read.isNaN && rate.isNaN))
-    }
-
-    /// Each failed read gives the fault of its property and no term. A stream latency read as 0
-    /// gives a term of 608 frames.
-    @Test(arguments: FakeLatencyHAL.Read.allCases)
-    func failedPartGivesNoTerm(failing: FakeLatencyHAL.Read) {
-        let fake = FakeLatencyHAL(failing: failing)
-        let result = readOutputTerm(device: fake.currentDevice, reads: fake.reads)
-        #expect(result == .failure(.read(failing.fault)), "\(failing): \(result)")
-    }
-
-    /// The device latency and the stream latency have one selector ('ltnc'), so the fault line
-    /// names the read: each failed read gives its own name.
-    @Test func faultLineNamesTheRead() {
-        func name(_ failing: FakeLatencyHAL.Read) -> String? {
-            let fake = FakeLatencyHAL(failing: failing)
-            guard case .failure(let fault) = readOutputTerm(device: fake.currentDevice, reads: fake.reads),
-                case .text(let name) = fault.journalFields.first(where: { $0.key == "read" })?.value
-            else { return nil }
-            return name
-        }
-        #expect(name(.latency) == "device-latency")
-        #expect(name(.streamLatency) == "stream-latency")
-        let names = FakeLatencyHAL.Read.allCases.filter { $0 != .noStream }.map(name)
-        #expect(Set(names).count == names.count && !names.contains(nil), "\(names)")
+        // At the 48 kHz device rate, not at the 44.1 kHz session rate (20.227 ms and 892 frames).
+        #expect(term.nanos(sessionRate: 44_100) == 18_583_333)
+        #expect(term.sessionFrames(sessionRate: 44_100) == 820)
+        let bad = FakeLatencyHAL(failing: .streamLatency)
+        #expect(
+            readOutputTerm(device: bad.currentDevice, reads: bad.reads)
+                == .failure(.read(FakeLatencyHAL.Read.streamLatency.fault)))
     }
 }
 

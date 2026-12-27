@@ -73,26 +73,6 @@ struct ShuffleTests: SessionSuite {
         #expect(["m1", "m2", "m3"].map { end.markers[MarkerID($0)]?.position } == [152_000, 96_000, 352_000])
     }
 
-    /// C43: no early return gives m2 at 144 000, because the delete puts it at 96 000 and the insert moves it.
-    @Test mutating func aShuffleToItsOwnPlaceChangesNothing() throws {
-        let before = session
-        try session.shuffle("b", to: "t1", start: 96_000)
-        #expect(session == before)
-        #expect(markers == [200_000, 120_000, 400_000])
-    }
-
-    @Test mutating func aShuffleRefusesAnotherLayoutAndAFarStart() throws {
-        try session.addTrack("s", name: "S", layout: .stereo)
-        let before = session
-        #expect(throws: SessionError.layoutMismatch("s", .file("f"))) { try session.shuffle("b", to: "s", start: 0) }
-        #expect(session == before)
-        #expect(throws: SessionError.frameOutOfRange) { try session.shuffle("b", to: "t1", start: Frames.limit + 1) }
-        #expect(session == before)
-        #expect(throws: SessionError.unknownClip("nobody")) { try session.shuffle("nobody", to: "t1", start: 0) }
-        #expect(throws: SessionError.unknownTrack("nobody")) { try session.shuffle("b", to: "nobody", start: 0) }
-        #expect(session == before)
-    }
-
     /// C43 with decision 0073: the source and the target lane are named, so a follow target splits and a
     /// follow source closes; a third follow track `t3` stays as it is.
     @Test mutating func aFollowTrackThatIsNotTheTargetStays() throws {

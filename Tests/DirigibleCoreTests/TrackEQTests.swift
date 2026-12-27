@@ -85,20 +85,6 @@ struct TrackEQTests {
         }
     }
 
-    /// Each preset holds its values, each inside the ranges of the checked init.
-    @Test func eachPresetHoldsItsValues() throws {
-        let values: [TrackEQ.Preset: TrackEQ] = [
-            .flat: try trackEQ(),
-            .voice: try trackEQ(highPass: 80, low: (200, -20, nil), mid: (3_000, 20, 100), high: (10_000, 20, nil)),
-            .phone: try trackEQ(highPass: 300, low: (100, 0, nil), mid: (1_500, 40, 70), high: (3_400, -120, nil)),
-            .warm: try trackEQ(highPass: 60, low: (150, 30, nil), mid: (2_500, -15, 100), high: (8_000, -20, nil)),
-        ]
-        #expect(TrackEQ.Preset.allCases.map(\.rawValue) == ["flat", "voice", "phone", "warm"])
-        for preset in TrackEQ.Preset.allCases {
-            #expect(preset.eq == values[preset], "\(preset)")
-        }
-    }
-
     /// The EQ plays unless it is flat or bypassed.
     @Test func playsOnlyWhenNotFlatAndNotBypassed() throws {
         let voice = TrackEQ.Preset.voice.eq

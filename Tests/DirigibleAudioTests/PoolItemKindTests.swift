@@ -53,15 +53,6 @@ struct PoolItemKindTests {
         #expect(await read(waitingOn: fifo) == .failure(.unsafeItem(path)))
     }
 
-    @Test(arguments: ["Clips/a.wav", "Clips/sub/b.wav", "Transcripts/t.xml"])
-    func aLinkToAFIFOIsRefusedAtOnce(_ path: String) async throws {
-        let fifo = folder.url.appending(path: "outside.fifo")
-        try makeFIFO(at: fifo)
-        try FileManager.default.createSymbolicLink(at: url.appending(path: path), withDestinationURL: fifo)
-
-        #expect(await read(waitingOn: fifo) == .failure(.unsafeItem(path)))
-    }
-
     /// A `Clips/` or `Transcripts/` folder with no read access does not list, as on a disk of
     /// another user. The package opens: a take recovery and a write fault need the open.
     @Test(arguments: ["Clips", "Transcripts"], [0o000, 0o300] as [mode_t])

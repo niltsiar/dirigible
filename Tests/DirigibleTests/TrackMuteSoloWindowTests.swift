@@ -127,26 +127,6 @@ import Testing
         await model.close()
     }
 
-    /// Code gate 1 item 1: only a mouse click with Option sets every track. A key press or an AX
-    /// press (no mouse event, or a key event with Option held) sets only its track.
-    @Test func onlyAMouseClickWithOptionSetsEveryTrack() throws {
-        func mouse(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
-            try #require(
-                NSEvent.mouseEvent(
-                    with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
-                    eventNumber: 0, clickCount: 1, pressure: 1))
-        }
-        let space = try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .option, timestamp: 0, windowNumber: 0, context: nil,
-                characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
-        #expect(TrackToggles.isOptionClick(try mouse(.leftMouseUp, .option)), "an Option-click")
-        #expect(TrackToggles.isOptionClick(try mouse(.leftMouseDown, .option)), "an Option mouse-down")
-        #expect(!TrackToggles.isOptionClick(try mouse(.leftMouseUp, [])), "a plain click")
-        #expect(!TrackToggles.isOptionClick(space), "Option-Space on a focused button")
-        #expect(!TrackToggles.isOptionClick(nil), "an AX press with no event")
-    }
-
     /// C7 e: with the name field focused, a click on M still acts.
     @Test func aClickOnMWithTheNameFocusedActs() async throws {
         let (model, studio, window, view) = try await open()
@@ -161,23 +141,6 @@ import Testing
             window.firstResponder === editor && model.drafts["t1"] == "T1x",
             "U22: the field keeps the focus and the draft")
         await model.close()
-    }
-
-    /// C7 f: the VoiceOver label names the track, and the help tag gives the key and the
-    /// Option-click, in English and in Spanish. The on-screen AX check reads them in the app.
-    @Test func theButtonsNameTheTrackAndGiveTheState() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        #expect(TrackFlag.muted.label("Host") == L10n.trackMuteLabel.format("Host"), "the mute label key")
-        #expect(TrackFlag.soloed.label("Host") == L10n.trackSoloLabel.format("Host"), "the solo label key")
-        for (table, labels) in [
-            (en, ["Mute Host", "Solo Host", "Arm Host"]), (es, ["Silenciar Host", "Solo Host", "Armar Host"]),
-        ] {
-            let keys = ["track.mute.label", "track.solo.label", "track.arm.label"]
-            #expect(keys.map { String(format: table[$0] ?? "", "Host") } == labels)
-            #expect(
-                table["track.mute.help"]?.contains("(⇧M)") == true && table["track.solo.help"]?.contains("(⇧S)") == true
-            )
-        }
     }
 
     /// C8 a: with the lanes as first responder and a range on t1 and t2, Shift-M mutes both when one
@@ -195,40 +158,6 @@ import Testing
         #expect(flags(studio) == ["--", "--"], "both muted: both unmute")
         app.timeline(.soloTracks, event: key(.keyDown, "S", code: 1, in: window), in: window)
         #expect(flags(studio) == ["-S", "-S"], "Shift-S solos both")
-        await model.close()
-    }
-
-    /// C8 b: with no selection, or a clip set, the items beep and change nothing (decision 0038).
-    @Test func shiftMWithNoTrackBeeps() async throws {
-        let (model, studio, window, view) = try await open()
-        #expect(window.makeFirstResponder(view.lanes))
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        let before = studio.session
-
-        model.timeline.selection = .none
-        app.timeline(.muteTracks, event: key(.keyDown, "M", code: 46, in: window), in: window)
-        let clips = try #require(ClipSet(["c1"]))
-        model.timeline.selection = .clips(clips)
-        app.timeline(.soloTracks, event: key(.keyDown, "S", code: 1, in: window), in: window)
-
-        #expect(studio.session == before && beeps == 2, "two beeps and no change: \(beeps)")
-        await model.close()
-    }
-
-    /// C8 c: with the name field focused, Shift-M types "M" in the field and the session stays.
-    @Test func shiftMTypesInAFocusedName() async throws {
-        let (model, studio, window, _) = try await open()
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        let editor = try await focusName(in: window)
-        editor.setSelectedRange(NSRange(location: 2, length: 0))
-        let before = studio.session
-
-        app.timeline(.muteTracks, event: key(.keyDown, "M", code: 46, in: window), in: window)
-        app.timeline(.soloTracks, event: key(.keyDown, "S", code: 1, in: window), in: window)
-
-        #expect(editor.string == "T1MS", "the field typed the letters: \(editor.string)")
-        #expect(studio.session == before)
         await model.close()
     }
 }

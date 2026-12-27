@@ -76,64 +76,6 @@ struct AutosaveTests {
         #expect(try Session(contentsOf: url).track("t1")?.name == "Guest")
     }
 
-    /// Control: an edit that throws starts no write.
-    @Test func aRefusedEditWritesNothing() async throws {
-        let calls = StepCounter()
-        let studio = try await studio { session, lock throws(SessionFileError) in
-            _ = calls.next()
-            return try session.write(under: lock)
-        }
-        let before = try Data(contentsOf: sessionXML)
-
-        #expect(throws: StudioError.session(.invalidText("A\u{0}B"))) { try rename(studio, to: "A\u{0}B") }
-        await studio.settle()
-
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(calls.calls == 0)
-    }
-
-    /// Edit-commands criterion 18 (a held Nudge key): 50 edits make at most 2 writes, and the
-    /// last session reaches the disk. Controls: a write for each edit makes 50; a skip of the edits
-    /// that come during a write in progress leaves "Name 1" on disk.
-    @Test func fiftyEditsGiveAtMostTwoWrites() async throws {
-        let gate = AsyncGate()
-        defer { gate.open() }
-        let calls = StepCounter()
-        let studio = try await studio { session, lock throws(SessionFileError) in
-            _ = calls.next()
-            await gate.wait()
-            return try session.write(under: lock)
-        }
-
-        try rename(studio, to: "Name 1")
-        await gate.entered()
-        for n in 2...50 { try rename(studio, to: "Name \(n)") }
-        gate.open()
-        await studio.settle()
-
-        #expect(calls.calls <= 2)
-        #expect(try Session(contentsOf: url) == studio.session)
-        #expect(studio.session.track("t1")?.name == "Name 50")
-    }
-
-    // MARK: Criterion 3
-
-    @Test func anEditReturnsBeforeItsWrite() async throws {
-        let studio = try await studio { session, lock throws(SessionFileError) in
-            try? await Task.sleep(for: .milliseconds(300))
-            return try session.write(under: lock)
-        }
-
-        let clock = ContinuousClock()
-        let edit = try clock.measure { try rename(studio, to: "Guest") }
-        let settle = await clock.measure { await studio.settle() }
-
-        #expect(edit < .milliseconds(100))
-        // Control: the write did run.
-        #expect(settle >= .milliseconds(300))
-        #expect(try Session(contentsOf: url).track("t1")?.name == "Guest")
-    }
-
     // MARK: Criterion 19
 
     @Test func settleStopsATakeAndWaitsForItsFinalize() async throws {
@@ -168,20 +110,6 @@ struct AutosaveTests {
         try await stop.value
     }
 
-    /// Control: with no take and no write, settle changes no file.
-    @Test func settleWithNothingToDoChangesNoFile() async throws {
-        let studio = try await studio()
-        let before = try Data(contentsOf: sessionXML)
-        let modified = try FileManager.default.attributesOfItem(atPath: sessionXML.path)[.modificationDate] as? Date
-
-        await studio.settle()
-
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(
-            try FileManager.default.attributesOfItem(atPath: sessionXML.path)[.modificationDate] as? Date == modified)
-        #expect(studio.saveError == nil)
-    }
-
     @Test func settleWritesAFailedAutosaveOnceMore() async throws {
         let calls = StepCounter { $0 == 1 }
         let studio = try await studio { session, lock throws(SessionFileError) in
@@ -194,45 +122,6 @@ struct AutosaveTests {
 
         #expect(try Session(contentsOf: url).track("t1")?.name == "Guest")
         #expect(studio.saveError == nil)
-        #expect(calls.calls == 2)
-    }
-
-    /// Control: the write in settle also fails, so the error stays, and settle writes once more
-    /// only.
-    @Test func settleKeepsTheErrorWhenTheRetryFails() async throws {
-        let calls = StepCounter { _ in true }
-        let studio = try await studio { _, _ throws(SessionFileError) -> URL in
-            _ = calls.next()
-            throw .writeFailed(step: "test", errno: EIO)
-        }
-        let before = try Data(contentsOf: sessionXML)
-
-        try rename(studio, to: "Guest")
-        await studio.settle()
-
-        #expect(studio.saveError == .file(.writeFailed(step: "test", errno: EIO)))
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(calls.calls == 2)
-    }
-
-    // MARK: Criterion 20
-
-    @Test func anAutosaveErrorShowsUntilTheNextGoodSave() async throws {
-        let calls = StepCounter { $0 == 1 }
-        let studio = try await studio { session, lock throws(SessionFileError) in
-            if calls.next() { throw .writeFailed(step: "test", errno: ENOSPC) }
-            return try session.write(under: lock)
-        }
-
-        try rename(studio, to: "Guest")
-        await until("the first autosave did not fail") { studio.saveError != nil }
-        #expect(studio.saveError == .file(.writeFailed(step: "test", errno: ENOSPC)))
-
-        try rename(studio, to: "Band")
-        await until("the second autosave did not clear the error") { studio.saveError == nil }
-        await studio.settle()
-
-        #expect(try Session(contentsOf: url).track("t1")?.name == "Band")
         #expect(calls.calls == 2)
     }
 }

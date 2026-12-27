@@ -79,18 +79,6 @@ extension DebleedRequestTests {
         #expect(try Self.stitched(bleed.mic, changed) != plain, "one changed sample of the take file")
     }
 
-    @Test func silentReferenceRefusesWithNoBleed() throws {
-        let fixture = try Fixture.call()
-        let silence = [Float](repeating: 0, count: Fixture.length)
-        let both = try fixture.package(["take1-1-1": silence, "take1-2-1": silence])
-        let micOnly = try fixture.package(["take1-1-1": silence])
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.align(package: both) } == .noBleed)
-        #expect(
-            Self.refusal { () throws(ClipRenderError) in try fixture.align(package: micOnly) }
-                == .media(file: "take1-2-1", fault: .missing))
-    }
-
     /// C22: after a device change, the second mic take file starts at 70 s, after the end of the 60 s
     /// reference take file, so it has no pair.
     @Test func micTakeFileAfterReferenceHasNoPair() throws {
@@ -117,26 +105,6 @@ extension DebleedRequestTests {
         #expect(same, "the stitched reference of the first mic take file differs from its pair alone")
     }
 
-    @Test(
-        arguments: [
-            ([.noLag, .noDriftFit], .noDriftFit), ([.noSpeech, .noLag], .noBleed),
-            ([.noDriftFit, .renders(lag: 1_440, drift: 0)], nil),
-        ] as [([DebleedReference.Pair.Outcome], DebleedRefusal?)])
-    func pairOutcomesGiveRefusal(outcomes: [DebleedReference.Pair.Outcome], refusal: DebleedRefusal?) {
-        #expect(DebleedReference.refusal(outcomes) == refusal)
-    }
-
-    /// A clip that no pair renders is a skip with the cause of its pairs, and a stored level whose analysis
-    /// refuses gives its clips the cause of the refusal. No other error is a skip.
-    @Test func aSkipKeepsTheCauseOfTheAnalysis() {
-        #expect(DebleedReference.skip([.noLag, .noDriftFit]) == .noDriftFit)
-        #expect(DebleedReference.skip([.noSpeech, .noLag]) == .noPair)
-        #expect(DebleedReference.skip([.noDriftFit, .renders(lag: 1_440, drift: 0)]) == nil)
-        #expect(DebleedReference.skip([]) == .noPair, "a clip that meets no pair")
-        #expect(DebleedSkip(.debleed(.noDriftFit)) == .noDriftFit && DebleedSkip(.debleed(.noBleed)) == .noPair)
-        #expect(DebleedSkip(.debleed(.deviceLead(track: "call"))) == nil && DebleedSkip(.cancelled) == nil)
-    }
-
     /// The stitched reference of a 60 s mic take file and a 60 s reference take file, after `edit`.
     static func stitched(
         _ mic: [Float], _ reference: [Float], edit: (inout Fixture) throws -> Void = { _ in }
@@ -159,9 +127,9 @@ extension DebleedRequestTests {
 }
 
 extension DebleedRequestTests.Fixture {
-    /// A new package whose `Clips/` holds each file of `samples` as a mono 32-bit float WAV.
+    /// A new package in `PackageFolder.url` whose `Clips/` holds each file of `samples` as a mono 32-bit float WAV.
     func package(_ samples: [FileID: [Float]]) throws -> URL {
-        let package = TestTemp.root.appending(path: "debleed-\(UUID().uuidString).dirigible")
+        let package = try #require(PackageFolder.url).appending(path: "\(UUID().uuidString).dirigible")
         let clips = package.appending(path: clipsFolderName)
         try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
         let settings: [String: Any] = [

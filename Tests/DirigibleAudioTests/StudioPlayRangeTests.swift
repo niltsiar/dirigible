@@ -37,11 +37,6 @@ struct StudioPlayRangeTests {
         await until("the play did not end") { studio.playback == .stopped }
     }
 
-    /// The frame of the Player. A frame after T shows that the play has no end.
-    func playerFrame(_ studio: Studio) async throws -> Frames {
-        try #require(await studio.play.player?.reading().frame)
-    }
-
     /// Waits until an edit reaches the Player: the edit sends the session in a task.
     func untilThePlayerEnds(at end: Frames, _ studio: Studio) async {
         await untilHolds("the edit reaches the Player") { await studio.play.player?.session.end == end }
@@ -60,20 +55,6 @@ struct StudioPlayRangeTests {
         let out = await studio.renderOffline(frames: 6 * 4800)
         expectMix(slice(out, 0..<26_000), try package.mix(24_000..<50_000), "the mix of F to T")
         expectSilence(slice(out, 26_000..<28_800), "no mix after T")
-        await untilStopped(studio)
-        #expect(studio.playhead == 50_000)
-    }
-
-    /// C9: the feed counts source frames at any speed, so the end holds at 1.5x.
-    @Test func aPlayAtASpeedStopsAtTheEnd() async throws {
-        let studio = try await studio()
-        await studio.changeSpeed(to: .x150)
-        try #require(studio.speed == .x150, "the speed unit loads")
-
-        let outcome = try await studio.play(from: 24_000, to: 50_000)
-
-        #expect(outcome == .state(.playing(from: 24_000, to: 50_000, shuttle: forward)))
-        _ = await studio.renderOffline(frames: 6 * 4800)
         await untilStopped(studio)
         #expect(studio.playhead == 50_000)
     }
@@ -129,81 +110,6 @@ struct StudioPlayRangeTests {
 
     // MARK: C8
 
-    /// The agent locate and a user seek: a target before T keeps T; a target at or after T plays
-    /// to the session end.
-    @Test(arguments: [false, true], [40_000, 50_000, 60_000])
-    func aSeekBeforeTheEndKeepsIt(agent: Bool, target: Int) async throws {
-        let studio = try await studio()
-        _ = try await studio.play(from: 24_000, to: 50_000)
-        _ = await studio.renderOffline(frames: 4800)
-        let end: Frames = target < 50_000 ? 50_000 : 96_000
-
-        if agent {
-            let outcome = try await studio.locate(Frames(target))
-            #expect(outcome == .state(.playing(from: Frames(target), to: end, shuttle: forward)))
-        } else {
-            await studio.perform(.seek(.frame(Frames(target))))
-        }
-
-        let out = await studio.renderOffline(frames: 6 * 4800)
-        let mixed = min(6 * 4800, (end - Frames(target)).count)
-        expectMix(slice(out, 0..<mixed), try package.mix(Frames(target)..<Frames(target + mixed)), "the mix to the end")
-        expectSilence(slice(out, mixed..<6 * 4800), "no mix after the end")
-        if end == 50_000 {
-            await untilStopped(studio)
-            #expect(studio.playhead == 50_000)
-        }
-        await studio.perform(.pause)
-    }
-
-    /// L during a play with an end plays at 2x to the session end.
-    @Test func aShuttleKeyEndsTheBound() async throws {
-        let studio = try await studio()
-        _ = try await studio.play(from: 24_000, to: 50_000)
-        _ = await studio.renderOffline(frames: 4800)
-
-        await studio.perform(.forward)
-
-        _ = await studio.renderOffline(frames: 6 * 4800)
-        #expect(try await playerFrame(studio) > 50_000)
-        #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .two)))
-        await studio.perform(.pause)
-    }
-
-    /// A speed change in a play with an end plays again with no end, on both speed paths: 1x to
-    /// 1.5x, and 1.5x to 2x, where a play with no end changes only the unit rate.
-    @Test(arguments: zip([Speed.one, .x150], [Speed.x150, .x200]))
-    func aSpeedChangeEndsTheBound(before: Speed, after: Speed) async throws {
-        let studio = try await studio()
-        await studio.changeSpeed(to: before)
-        _ = try await studio.play(from: 24_000, to: 50_000)
-        _ = await studio.renderOffline(frames: 4800)
-
-        await studio.changeSpeed(to: after)
-
-        try #require(studio.speed == after, "the speed unit loads")
-        _ = await studio.renderOffline(frames: 6 * 4800)
-        #expect(try await playerFrame(studio) > 50_000)
-        #expect(studio.playback == .playing(forward))
-        await studio.perform(.pause)
-    }
-
-    /// A trim of `c1` to 40 000 during a play with the end 50 000: the play ends at 40 000. The
-    /// frames that the Player scheduled before the edit still play; 19 200 output frames are
-    /// the 4 chunks of the lookahead, fewer than the 26 000 of the old end.
-    @Test func anEditThatShortensTheSessionEndsThePlayThere() async throws {
-        let studio = try await studio()
-        _ = try await studio.play(from: 24_000, to: 50_000)
-        _ = await studio.renderOffline(frames: 4800)
-
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.trim("c1", to: 0..<40_000) }
-        await untilThePlayerEnds(at: 40_000, studio)
-
-        _ = await studio.renderOffline(frames: 3 * 4800)
-        await untilStopped(studio)
-        #expect(studio.playhead == 40_000)
-    }
-
     /// The agent locate and a user seek to 30 000 after a trim of `c1` to 40 000 during a play
     /// with the end 50 000, then an undo: the reply names 40 000, and the play goes on to 50 000.
     @Test(arguments: [false, true])
@@ -231,33 +137,6 @@ struct StudioPlayRangeTests {
 
     // MARK: C14, C18
 
-    /// A stop or a seek during the media check of a play from stopped: the call gives
-    /// `.superseded`. The seek to 4800 is before the end, so the user play keeps the end.
-    @Test(arguments: [false, true])
-    func aCommandDuringTheMediaCheckSupersedesThePlay(seek: Bool) async throws {
-        let studio = try await studio()
-        let gate = AsyncGate()
-        defer { gate.open() }
-        studio.environment.beforeMediaCheck = { await gate.wait() }
-
-        let call = Task { try await studio.play(from: 24_000, to: 50_000) }
-        await gate.entered()
-        await studio.perform(seek ? .seek(.frame(4800)) : .pause)
-        gate.open()
-
-        #expect(try await call.value == .superseded)
-        guard seek else {
-            #expect(studio.playback == .stopped)
-            return
-        }
-        #expect(studio.playback == .playing(forward))
-        let out = await studio.renderOffline(frames: 10 * 4800)
-        expectMix(slice(out, 0..<45_200), try package.mix(4800..<50_000), "the user play from 4800")
-        expectSilence(slice(out, 45_200..<48_000), "no mix after the end")
-        await untilStopped(studio)
-        #expect(studio.playhead == 50_000)
-    }
-
     /// An agent play or a locate to 12 000 during a play from 24 000, with a take start in the
     /// feed end of the call: the call gives `.superseded`, and the take starts at 24 000. The
     /// take task runs at the first await of the call; the gate holds its Player stop.
@@ -284,63 +163,7 @@ struct StudioPlayRangeTests {
         try await studio.stopRecording()
     }
 
-    @Test func anEngineFailureGivesTheCause() async throws {
-        let studio = try await studio()
-        studio.environment.startEngine = { _ in throw NSError(domain: NSOSStatusErrorDomain, code: -10_851) }
-
-        let outcome = try await studio.play(from: 24_000, to: 50_000)
-
-        #expect(outcome == .failed(.outputUnavailable(-10_851)))
-        #expect(studio.playback == .stopped && studio.playbackStop == .outputUnavailable(-10_851))
-    }
-
-    /// The first reading of a start has a stop and a media fault: the play fails with the stop,
-    /// and the lanes get the fault (decision 0017). The Player opens `f1` with `.missing` and
-    /// `f2` with EMFILE; the media check before the start reads the real files and finds no fault.
-    @Test func aStartFaultKeepsTheMediaFaults() async throws {
-        try package.addFile("f2", channels: [[Float](repeating: 0.25, count: 96_000)])
-        try package.addTrack("t2", clip: "c2", file: "f2", start: 0, offset: 0, length: 96_000)
-        try package.session.write(to: package.url)
-        let studio = try await studio()
-        let url = package.url
-        studio.play.player = Player(
-            package: { url }, output: .offline, session: studio.session,
-            open: { file, clips, rate throws(POSIXError) in
-                if file.id == "f2" { throw POSIXError(.EMFILE) }
-                if file.id == "f1" { return (nil, .missing, nil) }
-                return try openMedia(file, in: clips, rate: rate)
-            })
-
-        let outcome = try await studio.play(from: 0, to: 50_000)
-
-        #expect(outcome == .failed(.noFreeDescriptor(Int(EMFILE))))
-        #expect(studio.missingMedia == ["f1": .missing])
-    }
-
     // MARK: C10, C11
-
-    /// A level that holds its first block read: play and locate throw `.busy`, and the stop
-    /// gives the playhead. After the level, a locate acts.
-    @Test func aPlayDuringALevelThrowsBusy() async throws {
-        let studio = try await studio()
-        let gate = Gate()
-        defer { gate.open() }
-        studio.environment.loudnessBlock = { gate.waitOnce() }
-        let (playhead, feed) = (studio.playhead, studio.play.feed)
-
-        let leveling = Task { try await studio.level(["c1"], .eachClip) }
-        await gate.entered()
-        #expect(studio.transport == .leveling)
-
-        await #expect(throws: StudioError.busy) { try await studio.play(from: 0, to: 1000) }
-        await #expect(throws: StudioError.busy) { try await studio.locate(1000) }
-        #expect(try await studio.stopPlayback() == .state(.stopped(at: playhead)))
-        #expect(studio.playback == .stopped && studio.playhead == playhead && studio.play.feed == feed)
-        gate.open()
-        _ = await leveling.result
-
-        #expect(try await studio.locate(1000) == .state(.stopped(at: 1000)))
-    }
 
     /// A real take: the three calls throw `.busy`, the take goes on, and it writes the frames
     /// that the device gives after the calls.

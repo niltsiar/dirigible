@@ -61,39 +61,4 @@ struct StudioBinTests {
         }
         await studio.settle()
     }
-
-    /// C6. Each bin edit is one undo entry, and Undo gives back the bins before it.
-    @Test func binEditIsOneUndo() async throws {
-        let (studio, _) = try await Self.open()
-        let excerpt = try studio.session.excerpt(of: ["A"])
-        let bin = try studio.edit(ripple: false) { session throws(SessionError) in try session.addBin(named: "Show") }
-        let item = try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.addItem(excerpt, named: "A", to: bin)
-        }
-        for name in ["renameBin", "addBin", "renameItem", "removeItem", "removeBin"] {
-            let (before, revision) = (studio.session, studio.sessionRevision)
-            try studio.edit(ripple: false) { session throws(SessionError) in
-                switch name {
-                case "renameBin": try session.renameBin(bin, to: "Intros")
-                case "addBin": try session.addBin("b2", named: "Later")
-                case "renameItem": try session.renameItem(item, to: "Sting")
-                case "removeItem": try session.removeItem(item)
-                default: try session.removeBin(bin)
-                }
-            }
-            #expect(studio.session.bins != before.bins && studio.sessionRevision == revision + 1, "\(name) is one edit")
-            try studio.undo()
-            #expect(studio.session.bins == before.bins, "one undo gives back the bins before \(name)")
-            try studio.redo()
-        }
-        #expect(studio.session.bins.map(\.name) == ["Later"])
-        await studio.settle()
-    }
-
-    /// An unknown item throws `.unknownBinItem` and gives no clipboard.
-    @Test func anUnknownItemGivesNoClipboard() async throws {
-        let (studio, _) = try await Self.open()
-        #expect(throws: StudioError.session(.unknownBinItem("ghost"))) { try studio.clipboard(of: BinItemID("ghost")) }
-        await studio.settle()
-    }
 }

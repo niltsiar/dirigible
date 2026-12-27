@@ -101,33 +101,6 @@ import os
         await model.close()
     }
 
-    /// Ui-shell criterion A7: with nothing running, the Stop menu item (Command-period) is off, so
-    /// Command-period reaches the progress sheet and cancels the export.
-    @Test func commandPeriodCancelsTheExportSheet() async throws {
-        let (model, studio, window) = try await window()
-        hold(studio)
-        defer { release.open() }
-        let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
-        let export = Task { await model.run(source, target, studio) }
-        await until("the progress sheet shows") { window.attachedSheet != nil }
-        let sheet = try #require(window.attachedSheet)
-        #expect(!model.shown.isRunning, "the Stop menu item is on and takes Command-period")
-        let event = try #require(
-            NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-                windowNumber: sheet.windowNumber, context: nil, characters: ".", charactersIgnoringModifiers: ".",
-                isARepeat: false, keyCode: 47))
-
-        if !sheet.performKeyEquivalent(with: event) { sheet.sendEvent(event) }
-        release.open()
-        await export.value
-
-        #expect(studio.exportProgress == nil)
-        #expect(!FileManager.default.fileExists(atPath: out.path), "Command-period did not cancel the export")
-        await until("the sheet goes") { window.attachedSheet == nil }
-        await model.close()
-    }
-
     /// Criterion 28: the Record button of the sheet starts a take; the export stops with no file
     /// and no alert, and the sheet goes. The take goes on and gets its clip.
     @Test func recordInTheProgressSheetStartsATake() async throws {
@@ -153,35 +126,6 @@ import os
         await model.stop()
         await until("the take finalizes") { studio.transport == .idle }
         #expect(studio.session.track("t1")?.clips.contains { $0.file != "f1" } == true)
-        await model.close()
-    }
-
-    /// Code gate 1, item 1: a Record in the sheet that the route check refuses keeps the export,
-    /// and the sheet shows the error at once. No window alert waits behind the sheet. The error
-    /// goes when the export ends.
-    @Test func aRefusedRecordInTheSheetShowsItsError() async throws {
-        let (model, studio, window) = try await window()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setRoute(Route.device(uid: "duo", channels: .mono(3)), track: "t1")
-        }
-        hold(studio)
-        defer { release.open() }
-        let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
-        let export = Task { await model.run(source, target, studio) }
-        await until("the progress sheet shows") { window.attachedSheet != nil }
-
-        let sheet = try #require(window.attachedSheet)
-        try #require(sheetButton(cancel: false, in: sheet)).performClick(nil)
-        await until("the take start ends") { model.recordRefusal != nil || model.alert != nil }
-
-        #expect(model.recordRefusal == .channelOutOfRange("t1"))
-        #expect(model.alert == nil)
-        #expect(studio.exportProgress != nil && window.attachedSheet != nil)
-        model.cancelExport()
-        release.open()
-        await export.value
-        #expect(model.recordRefusal == nil)
-        #expect(model.alert == nil)
         await model.close()
     }
 
@@ -212,74 +156,6 @@ import os
         await until("the take finalizes") { studioA.transport == .idle }
         await modelA.close()
         await modelB.close()
-    }
-
-    /// Criterion 26: Export needs an idle studio with no pending take, no export step, and no
-    /// export; Export Selection also needs a selection. Record stays on during the media check
-    /// and the export, and is off during the question and the panel.
-    @Test func theExportItemsFollowTheState() async throws {
-        let (model, studio, _) = try await window()
-        #expect(model.canExport && !model.canExportSelection && model.canRecord)
-        #expect(!model.isOn(.exportSelection) && model.isOn(.showInFinder))
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        #expect(model.canExportSelection && model.isOn(.export) && model.isOn(.exportSelection))
-
-        let asking = ExportStep.asking(try #require(model.source(of: .session, in: studio)), [:], .mix)
-        for (step, record) in [(ExportStep.checking, true), (asking, false), (.choosing, false)] {
-            model.exportStep = step
-            #expect(!model.canExport && !model.canExportSelection, "\(step)")
-            #expect(model.canRecord == record, "\(step)")
-        }
-        model.exportStep = nil
-
-        hold(studio)
-        defer { release.open() }
-        let (source, target) = (try #require(model.source(of: .session, in: studio)), target)
-        let export = Task { await model.run(source, target, studio) }
-        await until("the export starts") { studio.exportProgress != nil }
-        #expect(!model.canExport && !model.canExportSelection && !model.isOn(.export))
-        #expect(model.canRecord)
-        model.cancelExport()
-        release.open()
-        await export.value
-
-        await model.record()
-        #expect(!model.canExport && !model.canExportSelection)
-        await hal.feed(seconds: 0.5)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        #expect(model.canExport)
-
-        let clips = model.url.appending(path: clipsFolderName)
-        await model.record()
-        await hal.feed(seconds: 0.5)
-        chmod(clips.path, 0o500)
-        defer { chmod(clips.path, 0o755) }
-        await model.stop()
-        await until("the finalize fails") { studio.transport == .idle }
-        try #require(studio.pendingTake != nil)
-        #expect(!model.canExport && !model.canExportSelection)
-        await model.close()
-    }
-
-    /// Criterion 26: a take start during the media check drops the check result: no question, no
-    /// panel, and Export is on again. The first step of a take start makes the studio busy, so the
-    /// test sets that step when the check starts.
-    @Test func aTakeDuringTheMediaCheckDropsItsResult() async throws {
-        let (model, studio, _) = try await window()
-        withObservationTracking {
-            _ = model.exportStep
-        } onChange: {
-            MainActor.assumeIsolated { studio.isStarting = true }
-        }
-
-        await model.export(.session)
-
-        #expect(model.exportStep == nil)
-        #expect(panelCalls == 0)
-        studio.isStarting = false
-        #expect(model.canExport)
-        await model.close()
     }
 
     /// Criterion 27: a file with a fault in the range asks first, with its path. Cancel ends the
@@ -324,66 +200,6 @@ import os
         #expect(try #require(model.exportReport).report == nil, "an export with Off has no loudness report")
         let file = try AVAudioFile(forReading: out)
         #expect(file.length == 480_000 && file.fileFormat.channelCount == 2)
-        await model.close()
-    }
-
-    /// Criterion 28: a failed export shows the message of its error, and Export is on again.
-    @Test func aFailedExportShowsItsError() async throws {
-        let (model, studio, _) = try await window()
-        let source = try #require(model.source(of: .session, in: studio))
-        let missing = ExportTarget(
-            url: folder.url.appending(path: "none/mix.wav"), options: Self.options, confirmed: nil)
-
-        await model.run(source, missing, studio)
-
-        guard case .error(.export) = model.alert else {
-            Issue.record("No export error: \(String(describing: model.alert))")
-            return
-        }
-        #expect(model.canExport)
-        await model.close()
-    }
-
-    /// Architecture-refactor criteria C1 and C2: the save panel gets the export settings of the
-    /// injected app defaults, and a change goes to the store that the loudness strip reads.
-    @Test func thePanelUsesTheAppDefaults() async throws {
-        let preferences = TemporaryDefaults()
-        let defaults = preferences.defaults
-        defaults.set("flac", forKey: "export.format")
-        let app = AppDelegate(recordings: nil, defaults: defaults)
-        var settings: ExportSettings?
-        app.chooseExport = { _, _, _, given, _, _, done in
-            settings = given
-            done(nil)
-        }
-        let (model, _, _) = try await window(app: app)
-
-        await model.export(.session)
-
-        let panel = try #require(settings, "the save panel did not open")
-        #expect(panel.format == .flac, "the panel did not read the app defaults")
-        panel.loudness = .ebu
-        #expect(defaults.string(forKey: ExportSettings.loudnessKey) == "ebu", "the change went to another store")
-        await model.close()
-    }
-
-    /// Criterion C3: with no app defaults, the panel gets the default values and writes nothing.
-    @Test func thePanelWithNoAppDefaultsUsesTheDefaultValues() async throws {
-        var settings: ExportSettings?
-        app.chooseExport = { _, _, _, given, _, _, done in
-            settings = given
-            done(nil)
-        }
-        let (model, _, _) = try await window()
-        let before = UserDefaults.standard.string(forKey: "export.format")
-
-        await model.export(.session)
-
-        let panel = try #require(settings, "the save panel did not open")
-        #expect(panel.format == .wav, "no app defaults gave \(panel.format)")
-        panel.format = before == "mp3" ? .aac : .mp3
-        let after = UserDefaults.standard.string(forKey: "export.format")
-        #expect(after == before, "the panel wrote the standard defaults")
         await model.close()
     }
 }

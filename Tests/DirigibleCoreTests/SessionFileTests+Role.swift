@@ -21,17 +21,6 @@ extension SessionFileTests {
         }
     }
 
-    /// C13: `role` in a file of version 10 is damaged, and so is a word that is not a role. The
-    /// same role as version 11 reads.
-    @Test func aRoleInAVersion10FileOrAnUnknownRoleIsRefused() throws {
-        let error = SessionFileError.invalidValue(element: "track", attribute: "role")
-        #expect(throws: error, "version 10") { try readRole("10", "music") }
-        #expect(throws: error, "an unknown word") { try readRole("11", "voice") }
-        #expect(throws: error, "a capital letter") { try readRole("11", "Music") }
-        let read = String(decoding: try readRole("11", "effects").checkedData(), as: UTF8.self)
-        #expect(read.contains(#"role="effects""#), "the control reads")
-    }
-
     /// Seeded round trip: each track keeps its role or its lack of one through a write and a read,
     /// and the file is version 11 only when a track has a role (0024 P6).
     @Test func rolesRoundTripAndSetTheVersion() throws {

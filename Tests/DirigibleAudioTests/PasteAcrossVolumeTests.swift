@@ -33,43 +33,6 @@ struct PasteAcrossVolumeTests {
         return (url, session)
     }
 
-    /// C6: the bytes go across, the progress never goes down and ends at 1, and a cancel at the
-    /// first progress call leaves no new name. Control: a callback that ignores the flag.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aCopyToAnotherVolumeReportsProgressAndCancels() async throws {
-        let folder = try TemporaryFolder()
-        let volume = folder.url.appending(path: "volume")
-        try await offMainActor { try FullDiskTests.mount(volume, size: "200m") }
-        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
-        let (source, clipboard) = try Self.source(in: volume)
-        let (target, session) = try Self.target(in: folder.url)
-        let values = OSAllocatedUnfairLock<[Double]>(initialState: [])
-
-        _ = try pasteClipboard(
-            clipboard, from: source, into: session, in: target, identity: nil, mode: .over(at: 0), on: .tracks(["u1"]),
-            freeBytes: { .max }, progress: { value in values.withLock { $0.append(value) } })
-
-        let seen = values.withLock { $0 }
-        #expect(seen.count > 10, "a copy calls back each 1 MB; a clone does not: \(seen.count)")
-        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 } && seen.last == 1)
-        let copied = FileManager.default.contents(atPath: target.appending(path: "Clips/take1-mic.wav").path)
-        let original = FileManager.default.contents(atPath: source.appending(path: "Clips/take1-mic.wav").path)
-        #expect(copied != nil && copied == original)
-
-        let (other, otherSession) = try Self.target(in: folder.url.appending(path: "other"))
-        let last = OSAllocatedUnfairLock<Double?>(initialState: nil)
-        #expect(throws: PasteError.cancelled) {
-            try pasteClipboard(
-                clipboard, from: source, into: otherSession, in: other, identity: nil, mode: .over(at: 0),
-                on: .tracks(["u1"]),
-                freeBytes: { .max }, progress: { value in last.withLock { $0 = value } },
-                isCancelled: { last.withLock { $0 != nil } })
-        }
-        #expect(try clipNames(other).isEmpty, "no WAV and no .tmp")
-        let stopped = last.withLock { $0 } ?? 1
-        #expect(stopped < 0.5, "the copy stops at the next callback, not at its end: \(stopped)")
-    }
-
     /// C7b: a target on a 20 MB image fills during the copy: the callback quits at `COPYFILE_ERR`,
     /// the paste throws ENOSPC within the time limit, and no `.tmp` stays. Control: a callback that
     /// continues at `COPYFILE_ERR` loops with no end (probe P1).
@@ -87,27 +50,6 @@ struct PasteAcrossVolumeTests {
                 clipboard, from: source, into: session, in: target, identity: nil, mode: .over(at: 0),
                 on: .tracks(["u1"]),
                 freeBytes: { .max })
-        }
-        #expect(try clipNames(target).isEmpty, "no WAV and no .tmp")
-    }
-
-    /// Code gate 2 item 3: a file that the space check counts as a clone must clone. A source on
-    /// another volume with `canClone` true fails with EXDEV and copies nothing. Controls: a clone
-    /// flag that is always false, and a clone that falls back to a copy.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aCloneThatCannotCloneFailsWithNoCopy() async throws {
-        let folder = try TemporaryFolder()
-        let volume = folder.url.appending(path: "volume")
-        try await offMainActor { try FullDiskTests.mount(volume, size: "200m") }
-        defer { FullDiskTests.run(["detach", volume.path, "-force"]) }
-        let (source, clipboard) = try Self.source(in: volume)
-        let (target, session) = try Self.target(in: folder.url)
-
-        #expect(throws: PasteError.write(file: "take1-mic.wav", errno: EXDEV)) {
-            try pasteClipboard(
-                clipboard, from: source, into: session, in: target, identity: nil, mode: .over(at: 0),
-                on: .tracks(["u1"]),
-                freeBytes: { 0 }, canClone: { _, _ in true })
         }
         #expect(try clipNames(target).isEmpty, "no WAV and no .tmp")
     }

@@ -23,7 +23,6 @@ final class TestHAL: @unchecked Sendable {
     private var failure: @Sendable (_ uid: String, _ try: Int) -> HALError? = { _, _ in nil }
     private var live: Set<String> = []
     private var lookUpGate: AsyncGate?
-    private var attachGate: DispatchSemaphore?
     private var detachGate: Gate?
     private var log: [String: [Event]] = [:]
     // App sources (decision 0030): the found app of each bundle ID, its name, the tap layout,
@@ -142,7 +141,6 @@ final class TestHAL: @unchecked Sendable {
     func beforeLookUp() async { await lock.withLock { lookUpGate }?.wait() }
 
     private func attach(_ input: DeviceInput) throws(HALError) -> Detach {
-        lock.withLock { attachGate }?.wait()
         let deviceGate = lock.withLock { () -> DispatchSemaphore? in
             let uid = present.first { $0.value.id == input.id }?.key ?? aggregates[input.id] ?? ""
             guard let gate = deviceGates[uid] else { return nil }
@@ -226,14 +224,6 @@ final class TestHAL: @unchecked Sendable {
         lock.withLock { listenFailure = rule }
     }
 
-    /// The listen attaches of a UID after its first wait until `releaseListenRetries`, with no
-    /// limit: each Listener makes one retry however long the test waits, so its keep limit cannot
-    /// end the retries. The test releases them in a `defer`.
-    func holdListenRetries() { lock.withLock { listenRetryGate = DispatchSemaphore(value: 0) } }
-
-    /// Lets the held listen attaches go on, and stops holding new ones.
-    func releaseListenRetries() { release { $0.listenRetryGate.take() } }
-
     /// Takes a gate out under the lock and signals it. More signals than waiters do no harm: the
     /// gate is not used again.
     private func release(_ take: (TestHAL) -> DispatchSemaphore?) {
@@ -245,8 +235,6 @@ final class TestHAL: @unchecked Sendable {
     func listenDetach(returns result: Bool) { lock.withLock { listenDetachResult = result } }
     /// The rate that the next listen attaches of `uid` read: a change after the lookup.
     func listenRate(_ uid: String, _ rate: Double) { lock.withLock { listenRates[uid] = rate } }
-    /// The transport type of `uid` is virtual (a loopback device).
-    func setVirtual(_ uid: String) { lock.withLock { _ = virtualDevices.insert(uid) } }
     /// `uid` is an aggregate of `subdevices`; the ones in `virtual` have a virtual transport.
     func setAggregate(_ uid: String, subdevices: [AudioObjectID], virtual: Set<AudioObjectID>) {
         lock.withLock { aggregateInputs[uid] = (subdevices, virtual) }
@@ -324,13 +312,6 @@ final class TestHAL: @unchecked Sendable {
     /// Returns when the held take start waits before its lookup. Other suites hold the main actor
     /// and the threads of the start for a long time.
     func lookUpHeld() async { await lock.withLock { lookUpGate }?.entered() }
-
-    /// The next attaches wait until `releaseAttaches`, with no limit. The test releases them in a
-    /// `defer`.
-    func holdAttaches() { lock.withLock { attachGate = DispatchSemaphore(value: 0) } }
-
-    /// Lets the held attaches go on, and stops holding new ones.
-    func releaseAttaches() { release { $0.attachGate.take() } }
 
     /// The next detach waits in `gate` (`Gate.waitOnce`) before it runs.
     func holdNextDetach(in gate: Gate) { lock.withLock { detachGate = gate } }

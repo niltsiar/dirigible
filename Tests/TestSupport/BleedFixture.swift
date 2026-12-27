@@ -6,20 +6,20 @@ import Foundation
 /// is a hash of a stream and an index, so the run-folder probe `fixture.py` makes the same signal.
 /// The room has its direct path at 30 ms, so the reference is aligned as the canceller reads it:
 /// 30 ms of filter span before the lag (0087 D5).
-struct BleedFixture {
-    static let rate = 48_000
+public struct BleedFixture: Sendable {
+    public static let rate = 48_000
     /// The spans in seconds: guest only 0 to 40 (the warm-up), host only 40 to 60, guest only 60 to
     /// 80, double talk 80 to 100, host only 100 to 120, guest only 120 to 140, double talk 140 to
     /// 160, and guest only 160 to 180.
-    static let seconds = 180
-    static let guestOnly = [60..<80, 120..<140, 160..<180]
-    static let hostOnly = [40..<60, 100..<120]
-    static let doubleTalk = [80..<100, 140..<160]
+    public static let seconds = 180
+    public static let guestOnly = [60..<80, 120..<140, 160..<180]
+    public static let hostOnly = [40..<60, 100..<120]
+    public static let doubleTalk = [80..<100, 140..<160]
     private static let hostSpans = hostOnly + doubleTalk
     private static let guestSpans = [0..<40] + guestOnly + doubleTalk
 
     /// The echo path changes of C6 at 120 s, the start of the second guest-only span.
-    enum PathChange: CaseIterable {
+    public enum PathChange: CaseIterable, Sendable {
         /// A room of seed 8 with a tail 2 dB over the direct path, 3 dB louder.
         case newRoom
         /// The bleed 6 dB louder.
@@ -29,27 +29,31 @@ struct BleedFixture {
     }
 
     /// A head move from `second` on: the bleed `milliseconds` later and `decibels` louder.
-    struct Move {
-        let second: Int
-        let milliseconds: Double
-        let decibels: Double
+    public struct Move: Sendable {
+        public let second: Int
+        public let milliseconds: Double
+        public let decibels: Double
+
+        public init(second: Int, milliseconds: Double, decibels: Double) {
+            (self.second, self.milliseconds, self.decibels) = (second, milliseconds, decibels)
+        }
     }
 
     /// The three head moves of the 720 s set of C17.
-    static let longMoves = [
+    public static let longMoves = [
         Move(second: 300, milliseconds: 0.5, decibels: 1), Move(second: 420, milliseconds: -0.3, decibels: -1),
         Move(second: 660, milliseconds: 0.4, decibels: 1),
     ]
 
-    let mic: [Float]
-    let reference: [Float]
-    let host: [Float]
+    public let mic: [Float]
+    public let reference: [Float]
+    public let host: [Float]
 
     /// `bleedDecibels`: the bleed under the host level. `softClip`: a tanh of drive 2 before the room.
     /// `drift`: the bleed lags the reference by this many ms more at the end than at the start, in a
     /// straight line. `directPath`: the direct path in ms after the reference frame. `burst`: the
     /// guest 23 dB louder from 122 to 124 s. `blocks`: the count of 180 s span patterns in a row.
-    init(
+    public init(
         bleedDecibels: Double = 20, rt60: Double = 0.3, softClip: Bool = false, change: PathChange? = nil,
         drift: Double = 0, directPath: Double = 30, burst: Bool = false, blocks: Int = 1, moves: [Move] = []
     ) {
@@ -103,13 +107,13 @@ struct BleedFixture {
     }
 
     /// The frames of `seconds` of each signal, as a run of their own.
-    func excerpt(_ seconds: Range<Int>) -> BleedFixture {
+    public func excerpt(_ seconds: Range<Int>) -> BleedFixture {
         let frames = seconds.lowerBound * Self.rate..<seconds.upperBound * Self.rate
         return BleedFixture(mic: Array(mic[frames]), reference: Array(reference[frames]), host: Array(host[frames]))
     }
 
     /// `spans` in each of `blocks` span patterns in a row.
-    static func repeated(_ spans: [Range<Int>], blocks: Int) -> [Range<Int>] {
+    public static func repeated(_ spans: [Range<Int>], blocks: Int) -> [Range<Int>] {
         (0..<blocks).flatMap { block in
             spans.map { $0.lowerBound + block * seconds..<$0.upperBound + block * seconds }
         }
@@ -133,7 +137,7 @@ struct BleedFixture {
     /// Gaussian noise through a high-pass at 100 Hz, a one-pole low-pass at 500 Hz, and a low-pass at
     /// 8 kHz, in syllables of 0.12 to 0.35 s at a gain of 0.4 to 1, each with 15 ms raised-cosine
     /// edges and a gap of 0.03 to 0.2 s, or of 0.3 to 0.8 s with a chance of 0.15.
-    static func voice(seed: UInt64, count: Int) -> [Double] {
+    public static func voice(seed: UInt64, count: Int) -> [Double] {
         var shaped = biquad(gauss(stream: seed, count: count), highPass: true, hertz: 100)
         let k = 1 - exp(-2 * Double.pi * 500 / Double(rate))
         shaped = filter(shaped, [k, 0, 0, -(1 - k), 0])
@@ -165,7 +169,7 @@ struct BleedFixture {
     /// 1.2 s: 1 at frame 0, 8 reflections at 1 to 20 ms, and a Gaussian tail of `tailDecibels` over
     /// the energy of the direct path that decays by 60 dB in `rt60`, from 3 ms; a high-pass at 150 Hz
     /// and a low-pass at 10 kHz; `delay` zero frames in front.
-    static func room(rt60: Double, seed: UInt64, delay: Int, tailDecibels: Double = 0) -> [Double] {
+    public static func room(rt60: Double, seed: UInt64, delay: Int, tailDecibels: Double = 0) -> [Double] {
         let length = Int(1.2 * Double(rate))
         var response = [Double](repeating: 0, count: length)
         response[0] = 1
@@ -218,7 +222,7 @@ struct BleedFixture {
         return mask
     }
 
-    static func cut<T>(_ samples: [T], _ spans: [Range<Int>]) -> [T] {
+    public static func cut<T>(_ samples: [T], _ spans: [Range<Int>]) -> [T] {
         spans.flatMap { samples[$0.lowerBound * rate..<min(samples.count, $0.upperBound * rate)] }
     }
 }
@@ -227,13 +231,13 @@ struct BleedFixture {
 
 extension BleedFixture {
     /// The cut of the output under the mic in `spans`, in dB.
-    func erle(_ output: [Float], in spans: [Range<Int>] = guestOnly) -> Double {
+    public func erle(_ output: [Float], in spans: [Range<Int>] = guestOnly) -> Double {
         let (input, cut) = (Self.cut(mic, spans), Self.cut(output, spans))
         return 10 * log10(vDSP.sumOfSquares(vDSP.floatToDouble(input)) / vDSP.sumOfSquares(vDSP.floatToDouble(cut)))
     }
 
     /// The SI-SDR of `signal` against the clean host in `spans`, in dB.
-    func hostSISDR(_ signal: [Float], in spans: [Range<Int>]) -> Double {
+    public func hostSISDR(_ signal: [Float], in spans: [Range<Int>]) -> Double {
         let estimate = vDSP.floatToDouble(Self.cut(signal, spans))
         let target = vDSP.floatToDouble(Self.cut(host, spans))
         let scale = vDSP.dot(estimate, target) / vDSP.sumOfSquares(target)
@@ -243,7 +247,7 @@ extension BleedFixture {
 
     /// The output minus the mic over the mic, in dB, in the host-only spans where the reference is
     /// silent over the whole filter span: from 0.3 s after each span start to 40 ms before its end.
-    func nullDecibels(_ output: [Float]) -> Double {
+    public func nullDecibels(_ output: [Float]) -> Double {
         var (difference, input) = (0.0, 0.0)
         for span in Self.hostOnly {
             let frames =
@@ -257,7 +261,7 @@ extension BleedFixture {
 }
 
 /// The RMS of the 50 ms windows over -50 dBFS.
-func activeRMS(_ samples: [Double]) -> Double {
+public func activeRMS(_ samples: [Double]) -> Double {
     let window = Int(0.05 * Double(BleedFixture.rate))
     let powers = (0..<samples.count / window).map { vDSP.meanSquare(samples[$0 * window..<($0 + 1) * window]) }
     let active = powers.filter { 10 * log10($0 + 1e-20) > -50 }
@@ -265,7 +269,7 @@ func activeRMS(_ samples: [Double]) -> Double {
 }
 
 /// splitmix64 of `stream << 40 + index`, in (0, 1).
-func uniform(stream: UInt64, index: Int) -> Double {
+public func uniform(stream: UInt64, index: Int) -> Double {
     var z = (stream << 40) &+ UInt64(index) &+ 0x9E37_79B9_7F4A_7C15
     z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
     z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
@@ -274,7 +278,7 @@ func uniform(stream: UInt64, index: Int) -> Double {
 }
 
 /// Box-Muller of the uniforms 2i and 2i + 1 of `stream`.
-func gauss(stream: UInt64, count: Int) -> [Double] {
+public func gauss(stream: UInt64, count: Int) -> [Double] {
     let first = (0..<count).map { uniform(stream: stream, index: 2 * $0) }
     let second = (0..<count).map { uniform(stream: stream, index: 2 * $0 + 1) }
     let radius = vForce.sqrt(vDSP.multiply(-2, vForce.log(first)))
@@ -301,7 +305,7 @@ private func filter(_ samples: [Double], _ coefficients: [Double]) -> [Double] {
 }
 
 /// The first `signal.count` frames of `signal` convolved with `kernel`, by FFT overlap-add.
-func convolve(_ signal: [Double], _ kernel: [Double]) -> [Double] {
+public func convolve(_ signal: [Double], _ kernel: [Double]) -> [Double] {
     let size = 1 << (Int.bitWidth - (2 * kernel.count - 1).leadingZeroBitCount)
     let (hop, half) = (size - kernel.count + 1, size / 2)
     guard let forward = vDSP_DFT_zrop_CreateSetupD(nil, vDSP_Length(size), .FORWARD),

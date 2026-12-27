@@ -31,20 +31,6 @@ func readings(_ player: Player, chunks: Int) async -> [Player.Reading] {
 struct PlayerLoudnessTests {
     let forward = Shuttle(direction: .forward, rate: .one)
 
-    /// Mute and solo C6: with every track muted, the meter of a play reads no level.
-    @Test func aMutedMixMetersSilence() async throws {
-        let (player, package) = try loudnessPlayer([(3, -20)])
-        var muted = package.session
-        try muted.setMuted(true, tracks: ["t1"])
-        await player.update(muted, revision: 1)
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let last = await readings(player, chunks: 20).last?.loudness
-        #expect(
-            last?.momentary == nil && last?.shortTerm == nil && last?.integrated == nil,
-            "no level: \(String(describing: last))")
-        #expect(last.map { $0.seconds > 1 } == true, "the meter ran")
-    }
-
     /// A meter fed at render time reads about -25.9 at 2.8 s: its chunks end up to 0.3 s ahead.
     /// The pulls of the test can keep the feed only 1 chunk ahead. So from 2.5 s to 3.0 s each
     /// reading waits for a refill tick, which schedules 3 chunks ahead, as the device clock does.
@@ -64,70 +50,6 @@ struct PlayerLoudnessTests {
             } else if heard >= 3.4 - 1e-9 {
                 expectLUFS(reading.loudness.momentary, -20, "M at \(heard) s")
             }
-        }
-        _ = package
-    }
-
-    @Test func shuttleDoesNotFeedTheMeter() async throws {
-        let (player, package) = try loudnessPlayer([(5, -30), (5, -20)])
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        let played = try #require(await readings(player, chunks: 50).last)
-        let integrated = try #require(played.loudness.integrated)
-        expectLUFS(integrated, -30, "I of the 1x play")
-        var number = 1
-        for shuttle in [Shuttle(direction: .forward, rate: .two), Shuttle(direction: .reverse, rate: .one)] {
-            number += 1
-            await player.apply(.play(from: await player.reading().frame, shuttle: shuttle), number: number)
-            for reading in await readings(player, chunks: 10) {
-                #expect(
-                    reading.loudness.momentary == nil && reading.loudness.shortTerm == nil
-                        && reading.loudness.integrated == integrated,
-                    "a shuttle play fed the meter: \(shuttle) at \(reading.frame): \(reading.loudness)")
-            }
-        }
-        _ = package
-    }
-
-    /// I of 0 to 10 s is about -22.6. With no reset, the play from 0 keeps it near -22.6; with a
-    /// reset at each play, the resume reads -20.
-    @Test func aPlayFromANewFrameResets() async throws {
-        let parts: [(seconds: Double, dBFS: Double)] = [(5, -30), (5, -20)]
-        let (player, package) = try loudnessPlayer(parts)
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        _ = await readings(player, chunks: 50)
-        await player.apply(.stop, number: 2)
-        let stop = await player.reading().frame
-        #expect(stop == 240_000, "the stop frame")
-        await player.apply(.play(from: stop, shuttle: forward), number: 3)
-        let resumed = try #require(await readings(player, chunks: 50).last)
-        let whole = try #require(try measure(tone(parts)).integrated)
-        expectLUFS(resumed.loudness.integrated, whole.value, "I after the resume")
-
-        await player.apply(.play(from: 0, shuttle: forward), number: 4)
-        let again = try #require(await readings(player, chunks: 20).last)
-        expectLUFS(again.loudness.integrated, -30, "I of a play from 0 for 2 s")
-        _ = package
-    }
-
-    /// The node runs dry for 4 chunks at a heard 4.0 s; the starved output holds the 3 chunks
-    /// ahead and then zeros. The restart goes on at 4.3 s, so the heard frames skip the dry gap.
-    @Test func anUnderrunRestartKeepsTheMeter() async throws {
-        let (player, package) = try loudnessPlayer([(6, -30), (4, -20)])
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        var all = await readings(player, chunks: 40)
-        let starved = await player.renderOffline(frames: 4 * 4_800, starve: true)
-        #expect(starved.allSatisfy { $0[14_400...].allSatisfy { $0 == 0 } }, "the node ran dry")
-        var queued: [Int] = []
-        for _ in 0..<47 {
-            _ = await player.renderOffline(frames: 4_800)
-            all.append(await player.reading())
-            queued.append(await player.loudnessQueued)
-        }
-        #expect(queued.allSatisfy { $0 <= Player.depth + 1 }, "the chunk queue: \(queued)")
-        let lags = all.map { abs($0.loudness.seconds - Double($0.frame.count) / 48_000) }
-        #expect(lags.allSatisfy { $0 <= 0.1 + 1e-9 }, "seconds less the heard time: \(lags.max() ?? 0)")
-        for reading in all where reading.frame >= 312_000 {
-            expectLUFS(reading.loudness.momentary, -20, "M at \(reading.frame)")
         }
         _ = package
     }

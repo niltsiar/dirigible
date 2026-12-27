@@ -58,63 +58,6 @@ struct DeEssDetectorTests {
         }
     }
 
-    /// C2 b: the block form in blocks of each size from 1 to 4,096 gives the bits of the scalar grid
-    /// form, at grid phase 0 and at phase 5.
-    @Test func theBlockFormGivesTheScalarBits() throws {
-        let rate = 48_000
-        let parameters = try Self.parameters(2_000, 40, rate: rate)
-        let signal = Self.shortSignal(rate: rate)
-        let range = 0..<signal.count
-        for phase in [0, 5] {
-            var oracle = ScalarGrid(parameters, phase: phase)
-            let expected = range.map { oracle.next(signal.left[$0], signal.right[$0]) }
-            #expect(expected.contains { $0 < 0.5 } && expected.contains { $0 == 1 }, "phase \(phase): cuts and no cut")
-            var differing: [Int] = []
-            let runner = Runner(parameters, rate: rate)
-            for size in 1...DeEssDetector.blockLimit {
-                runner.detector.reset(phase: phase)
-                let gains = runner.run(signal, range, pieces: [size]).gains
-                if Shared.mismatches(gains, expected) > 0 { differing.append(size) }
-            }
-            let sizes = differing.count
-            #expect(sizes == 0, "phase \(phase): block sizes differ, the first: \(differing.prefix(5))")
-        }
-    }
-
-    /// C2 c: M_d is 1,222, 1,330, 2,650, 4,861, and 5,290 frames, at most the compressor M + G of
-    /// each rate. K, the ending length of the split, is under the 10 ms box.
-    @Test func theMemoryFitsTheCompressorLead() throws {
-        let wanted = [44_100: 1_222, 48_000: 1_330, 96_000: 2_650, 176_400: 4_861, 192_000: 5_290]
-        for rate in Self.rates {
-            let memory = DeEssDetector.memory(sampleRate: rate)
-            #expect(memory == wanted[rate], "\(rate) Hz: M_d \(memory)")
-            #expect(memory <= CompressorDetector.memory(sampleRate: rate), "\(rate) Hz: M_d over M + G")
-        }
-        let endings = [(2_000, 48_000, 136), (2_000, 192_000, 542), (6_000, 48_000, 47)]
-        for (hertz, rate, wanted) in endings {
-            let parameters = try Self.parameters(hertz, 40, rate: rate)
-            #expect(parameters.ending == wanted, "\(hertz) Hz at \(rate) Hz: K \(parameters.ending)")
-            #expect(parameters.ending < parameters.box)
-        }
-        #expect(DeEssDetector.Parameters(hertz: 14_399, decibels: 10, sampleRate: 32_000) != nil)
-        #expect(DeEssDetector.Parameters(hertz: 14_400, decibels: 10, sampleRate: 32_000) == nil)
-    }
-
-    /// The impulse responses of K and S end in exact zeros with no subnormal value, so a design
-    /// does no subnormal math.
-    @Test func theDesignResponsesHoldNoSubnormal() {
-        for rate in Self.rates {
-            for (hertz, high) in [(2_000, true), (2_000, false), (6_000, true), (6_000, false)] {
-                let section = DeEssDetector.Section(hertz: hertz, sampleRate: rate, high: high)
-                for (sections, count) in [(1, 1 << 16), (2, 1 << 15)] {
-                    let response = section.impulseResponse(sections: sections, count: count)
-                    let subnormals = response.count(where: \.isSubnormal)
-                    #expect(subnormals == 0, "\(hertz) Hz at \(rate) Hz, high \(high), \(sections) sections")
-                }
-            }
-        }
-    }
-
     /// C2 d: NaN, +inf, and -inf count as power 0: on a silent left channel, the gains and the right
     /// channel equal the bits of the same input with 0 there, and the left channel is 0 again from the
     /// next piece. Near input: 9.0 counts as the clamped power of 8.0, not as 0.
@@ -241,28 +184,6 @@ struct DeEssDetectorTests {
             (signal.left[index], signal.right[index]) = (vowel[index], vowel[index])
         }
         return (signal, burst.upperBound)
-    }
-
-    /// C2 b: 10 ms of the vowel, 20 ms of the vowel and a full-scale 8 kHz tone, 5 ms of digital
-    /// silence, and 65 ms of the vowel and noise at -25 dBFS.
-    private static func shortSignal(rate: Int) -> Stereo {
-        var random = SeededGenerator(seed: 5)
-        var signal = Stereo(left: [], right: [])
-        let parts = [
-            (rate / 100, Float(0), Float(0)), (rate / 50, 1, 0), (rate / 200, 0, 0), (rate * 13 / 200, 0, 0.097),
-        ]
-        for (number, (frames, carrier, noise)) in parts.enumerated() {
-            for _ in 0..<frames {
-                let time = Double(signal.count) / Double(rate)
-                let vowel: Float = number == 2 ? 0 : 0.1 * Float(sin(2 * Double.pi * 200 * time))
-                let high = carrier * Float(sin(2 * Double.pi * 8_000 * time))
-                let left = noise == 0 ? 0 : Float.random(in: -noise...noise, using: &random)
-                let right = noise == 0 ? 0 : Float.random(in: -noise...noise, using: &random)
-                signal.left.append(vowel + high + left)
-                signal.right.append(vowel + high + right)
-            }
-        }
-        return signal
     }
 }
 

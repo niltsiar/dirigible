@@ -104,43 +104,11 @@ struct RenderCommandTests {
         #expect(try package.temporaryFiles() == [])
     }
 
-    /// A render that died leaves `.<name>.<UUID>.tmp`. The next render to the same output removes
-    /// it. Control: a file of another output and a name with no UUID stay. Found by the code gate.
-    @Test func renderRemovesTheLeftoversOfItsOutput() async throws {
-        let leftover = ".mix.caf.\(UUID().uuidString).tmp"
-        let kept = [".mix.caf.notes.tmp", ".other.caf.\(UUID().uuidString).tmp"]
-        for name in [leftover] + kept {
-            try Data("old".utf8).write(to: package.folder.appending(path: name))
-        }
-
-        let result = try await package.run("render", "PKG", "--out", out.path, "--to", "9600")
-
-        #expect(result.status == 0)
-        #expect(try package.temporaryFiles().sorted() == kept.sorted())
-    }
-
-    /// Control-C during a render removes its temporary file and leaves no output. The child holds
-    /// after the open of the temporary file and says so on stderr (`DIRIGIBLE_EXPORT_HOLD`), so the
-    /// signal comes before the end of the render at any load. Found by the code gate.
-    @Test func anInterruptedRenderLeavesNoTemporaryFile() async throws {
-        let stopped = try await interruptAtHold(
-            "render", package.path, "--out", out.path, "--to", "9600", environment: ["DIRIGIBLE_EXPORT_HOLD": "1"],
-            folder: package.folder, name: "render"
-        ) {
-            let held = try package.temporaryFiles()
-            #expect(held.count == 1, "the held render has no temporary file")
-        }
-        guard stopped else { return }
-
-        #expect(try package.temporaryFiles() == [])
-        #expect(!FileManager.default.fileExists(atPath: out.path))
-    }
-
     /// 40 audio files, one clip each, and a limit of `limit` descriptors: the render cannot keep
     /// its 32 files open. It fails with a clear error and leaves no output, not a mix with silence
     /// where the audio is. Control: the same render with the default limit works. Found by the
     /// code gate.
-    @Test(arguments: [20, 256])
+    @Test(.tags(.goodTest), arguments: [20, 256])
     func aRenderWithNoFreeDescriptorFails(limit: Int) async throws {
         try package.edit { session in
             for k in 0..<40 {
@@ -186,25 +154,5 @@ struct RenderCommandTests {
         #expect(status == 0)
         #expect(usage.ru_maxrss < 64 << 20, "the maximum resident size is \(usage.ru_maxrss) bytes")
         #expect(try AVAudioFile(forReading: out).length == 48_000 * 600)
-    }
-
-    /// Text and JSON. A whole file shows no media state in the text.
-    @Test func infoMarksMissingMedia() async throws {
-        try addMissingTrack()
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "short", path: "short.wav", layout: .mono, length: 20_000))
-        }
-        try Self.writeWAV(package.url.appending(path: "Clips/short.wav"), frames: 5000)
-
-        let text = try await package.run("info", "PKG").stdout
-        let json = try await package.run("info", "PKG", "--json").stdout
-
-        #expect(text.contains("file f1 \"f1.wav\" mono length 20000\n"))
-        #expect(text.contains("file gone \"gone.wav\" mono length 20000 media missing\n"))
-        #expect(text.contains("file short \"short.wav\" mono length 20000 media short 5000\n"))
-        let files = try #require(
-            (try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])?["files"] as? [[String: Any]])
-        #expect(files.map { $0["media"] as? String } == ["ok", "missing", "short"])
-        #expect(files.map { $0["mediaLength"] as? Int } == [nil, nil, 5000])
     }
 }

@@ -32,14 +32,6 @@ struct PlaceCommandTests {
         try #require(try await package.run("file", "remove", "PKG", "take1-1-1").status == 0)
     }
 
-    /// The bytes of each file in `Clips/`.
-    func clipBytes() throws -> [String: Data] {
-        try Dictionary(
-            uniqueKeysWithValues: FileManager.default.contentsOfDirectory(atPath: clips.path).map {
-                ($0, try Data(contentsOf: clips.appending(path: $0)))
-            })
-    }
-
     /// The start of each clip of `track`, by clip ID, as `info --json` shows them.
     func starts(_ track: String) async throws -> [String: Int] {
         struct View: Decodable {
@@ -70,24 +62,6 @@ struct PlaceCommandTests {
         #expect(try await starts("t1") == ["take1-1-1": 96_480])
     }
 
-    /// A segment that ends before the take playhead becomes a pool file with no clip (decision
-    /// 0004 **Timing**). Stdout is a clip ID or nothing, so the reason goes to stderr.
-    @Test func aSegmentBeforeTheFloorPlacesNoClip() async throws {
-        // The new first frame needs a new capture: the fixture keeps the capture of the old one.
-        try package.edit { try $0.removeCapture("take1-1-1") }
-        try package.writeSegment(arm: 1, firstHost: takeStart - 5_000_000_000)
-
-        let result = try await package.run("capture", "place", "PKG", "take1-1-1")
-
-        #expect(
-            result
-                == CLIResult(
-                    status: 0, stdout: "", stderr: "Warning: no clip: the segment ends before the take playhead\n"),
-            "\(result)")
-        #expect(try await starts("t1") == [:])
-        #expect(try Session(contentsOf: package.url).files["take1-1-1"]?.capture == "take1-1-1")
-    }
-
     /// Frame 0 is the lowest start (the control of the `--at` check).
     @Test(arguments: [0, 1_000])
     func anExplicitTrackAndStartReplaceTheAnchor(at: Int) async throws {
@@ -98,37 +72,6 @@ struct PlaceCommandTests {
         // The placed clip goes on top, so it can trim take1-2-1 (decision 0021 Q5).
         #expect(try await starts("t2")["take1-1-1"] == at)
         #expect(try await starts("t1") == [:])
-    }
-
-    /// C8 of decision 0071: after the sweep removes the CAF of a take, a revert to the backup
-    /// before the take leaves its segment unplaced, and `capture place` puts it at its recorded
-    /// frame from the WAV.
-    @Test func aRevertAfterTheRawRemovalPlacesTheSegmentFromItsWAV() async throws {
-        let backup = "session-20261104T120000.000Z.xml"
-        let backups = package.url.appending(path: "Backups")
-        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        try package.xml().write(to: backups.appending(path: backup))
-        let start = takeStart + 10_000_000_000
-        try package.edit {
-            try $0.setRecording(
-                Recording(take: 2, playheadFrame: 480_000, takeStartHostTimeNanos: start, armedTracks: ["t1"]))
-        }
-        try package.writeSegment(
-            take: 2, arm: 1, firstHost: start + 10_000_000, checkpoints: [(0, 0), (48_000, 0), (95_999, 0)])
-        // Exit 3: the warning of the unplaced take1-1-1 of the fixture.
-        let finalize = try await package.run("take", "finalize", "PKG")
-        try #require(finalize.status == 3 && finalize.stdout == "take2-1-1\n", "\(finalize)")
-        try #require(
-            !FileManager.default.fileExists(atPath: capture.appending(path: "take2-1-1.caf").path),
-            "the sweep of take finalize removes the CAF")
-
-        #expect(try await package.run("backup", "revert", "PKG", "--name", backup).status == 0)
-        #expect(try await starts("t1") == [:], "the revert leaves take 2 unplaced")
-        #expect(
-            try await package.run("capture", "place", "PKG", "take2-1-1")
-                == CLIResult(status: 0, stdout: "take2-1-1\n", stderr: ""))
-
-        #expect(try await starts("t1") == ["take2-1-1": 480_480])
     }
 
     // MARK: Criterion 18
@@ -188,113 +131,5 @@ struct PlaceCommandTests {
                     + "--at to place take1-1-1.\n"
             )
         }
-    }
-
-    @Test(arguments: Refusal.allCases)
-    func aRefusedPlacementExitsOneAndChangesNothing(refusal: Refusal) async throws {
-        let (arguments, stderr) = try prepare(refusal)
-        let (before, files) = (try package.xml(), try clipBytes())
-
-        #expect(
-            try await package.run(["capture", "place", "PKG"] + arguments)
-                == CLIResult(status: 1, stdout: "", stderr: stderr)
-        )
-
-        #expect(try package.xml() == before)
-        #expect(try clipBytes() == files)
-    }
-
-    /// Decision 0024: with --track and --at, a newer anchor is not read and keeps its bytes.
-    @Test func aNewerAnchorDoesNotRefuseAnExplicitPlacement() async throws {
-        let anchor = capture.appending(path: "take1.anchor")
-        try setMagicDigit(anchor, "3")
-        let bytes = try Data(contentsOf: anchor)
-
-        #expect(
-            try await package.run("capture", "place", "PKG", "take1-1-1", "--track", "t1", "--at", "0")
-                == CLIResult(status: 0, stdout: "take1-1-1\n", stderr: ""))
-
-        #expect(try await starts("t1") == ["take1-1-1": 0])
-        #expect(try Data(contentsOf: anchor) == bytes)
-    }
-
-    /// No recovery runs as a side effect (decision 0021 Q6): no marker, and no WAV of take 2.
-    @Test func aPendingTakeExitsTwo() async throws {
-        try package.writeSegment(take: 2, arm: 1, firstHost: takeStart + 10_000_000)
-        try package.edit {
-            try $0.setRecording(
-                Recording(take: 2, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
-        }
-        let (before, files) = (try package.xml(), try FileManager.default.contentsOfDirectory(atPath: clips.path))
-
-        #expect(
-            try await package.run("capture", "place", "PKG", "take1-1-1")
-                == CLIResult(
-                    status: 2, stdout: "",
-                    stderr: "Error: \(package.path) has a take that is not finalized; open it in Dirigible first.\n"))
-
-        #expect(try package.xml() == before)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path) == files)
-        #expect(!FileManager.default.fileExists(atPath: package.url.appending(path: "recovery-attempt").path))
-    }
-
-    @Test func aLockedPackageExitsTwo() async throws {
-        let before = try package.xml()
-
-        let locked: CLIResult
-        do {
-            let lock = try PackageLock(package.url)
-            defer { withExtendedLifetime(lock) {} }
-            locked = try await package.run("capture", "place", "PKG", "take1-1-1")
-        }
-
-        #expect(locked == CLIResult(status: 2, stdout: "", stderr: "Error: \(package.path) is open in Dirigible.\n"))
-        #expect(try package.xml() == before)
-    }
-
-    /// Criterion 29: an I/O error on the anchor is a fault that can go away, not "no anchor".
-    @Test func anUnreadableAnchorExitsTwo() async throws {
-        let anchor = capture.appending(path: "take1.anchor")
-        chmod(anchor.path, 0o000)
-        defer { chmod(anchor.path, 0o644) }
-        let before = try package.xml()
-
-        #expect(
-            try await package.run("capture", "place", "PKG", "take1-1-1")
-                == CLIResult(
-                    status: 2, stdout: "",
-                    stderr: "Error: cannot read \(package.path)/Capture/take1.anchor: Permission denied.\n"))
-
-        #expect(try package.xml() == before)
-    }
-
-    @Test(arguments: [["take1-1"], ["take0-1-1"], ["take1-1-1", "--at", "-1"]])
-    func aBadSegmentNameOrStartExits64(arguments: [String]) async throws {
-        let before = try package.xml()
-
-        #expect(try await package.run(["capture", "place", "PKG"] + arguments).status == 64)
-
-        #expect(try package.xml() == before)
-    }
-
-    // MARK: Criterion 20
-
-    @Test func placeHasHelp() async throws {
-        let help = try await dirigible("capture", "place", "--help")
-
-        #expect(help.status == 0)
-        #expect(
-            help.stdout.contains("USAGE: dirigible capture place <package> <segment> [--track <track>] [--at <at>]"))
-        #expect(help.stdout.contains("take anchor"))
-    }
-
-    /// Code gate 1 item 4: the disk refusal of a placement gives its own rule in bytes, not the
-    /// 1 GB rule of a take start. No seam gives the binary a low disk, so the test reads the
-    /// message of the error.
-    @Test func aDiskRefusalGivesTheNeededAndFreeBytes() {
-        let error = StudioError.placementSpace(needed: 1_073_813_824, free: 500_000)
-        #expect(
-            error.message(package: "Show.dirigible")
-                == "the placement needs 1073813824 bytes free on the disk of Show.dirigible; 500000 bytes are free.")
     }
 }

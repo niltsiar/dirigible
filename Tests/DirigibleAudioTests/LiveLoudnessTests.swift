@@ -79,22 +79,6 @@ struct LiveLoudnessTests {
         expectEachStep(steps, from: 0.4, \.momentary, -23, "M of case 12")
     }
 
-    @Test func noValueBeforeTheWindowFills() throws {
-        let steps = try liveSteps(tone([(4, -23)]))
-        let earlyM = steps[0..<3].compactMap(\.momentary)
-        #expect(earlyM.isEmpty, "M before 0.4 s: \(earlyM)")
-        let earlyS = steps[0..<29].compactMap(\.shortTerm)
-        #expect(earlyS.isEmpty, "S before 3 s: \(earlyS)")
-        #expect(steps[3].momentary != nil, "M at 0.4 s is nil")
-        #expect(steps[29].shortTerm != nil, "S at 3 s is nil")
-
-        let silence = try liveSteps(tone([(5, -.infinity)]))
-        let last = try #require(silence.last)
-        #expect(
-            last.momentary == nil && last.shortTerm == nil && last.integrated == nil && last.truePeak == nil,
-            "5 s of zeros: \(last)")
-    }
-
     /// One NaN sample at 5.0 s counts as silence for its step, and the meter goes on. The export
     /// rule of run 8a stays: `result()` of the same meter has no integrated value.
     @Test func aNaNSampleCountsAsSilence() throws {

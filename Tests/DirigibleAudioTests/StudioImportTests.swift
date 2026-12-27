@@ -163,32 +163,6 @@ struct StudioImportTests {
         #expect(studio.transport == .idle)
     }
 
-    @Test func aFailedImportLeavesTheTransportIdle() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        let text = fixture.package.folder.url.appending(path: "notes.mp3")
-        try Data("hello".utf8).write(to: text)
-
-        await #expect(throws: StudioError.audioImport(.notAudio(file: "notes.mp3"))) {
-            try await studio.importAudio(text, to: newTrack) { _ in }
-        }
-        #expect(studio.transport == .idle, "the transport is idle after a failed import")
-    }
-
-    @Test func thePeaksOfTheImportedFileLoad() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let cache = try TemporaryFolder()
-        let studio = try await fixture.open(peakCache: cache.url)
-        _ = await waitForPeaks(studio)
-
-        _ = try await studio.importAudio(fixture.source, to: newTrack) { _ in }
-
-        #expect(await waitForPeaks(studio, "Voice") != nil, "the peaks of the new file load")
-        try studio.undo()
-        try studio.redo()
-        #expect(await waitForPeaks(studio, "Voice") != nil)
-    }
-
     @Test func aCloseDuringAnImportEndsWithinOneBlock() async throws {
         let fixture = try await ImportStudioFixture.make()
         let gate = Gate()

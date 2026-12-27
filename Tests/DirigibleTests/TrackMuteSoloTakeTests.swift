@@ -27,6 +27,8 @@ extension EditTakeTests {
         model.timeline.selection = .range(Marks(tracks: ["t1"]))
         model.run(.muteTracks)
         #expect(studio.session.track("t1")?.isMuted == false, "Track > Mute Track turns M off during the take")
+        model.run(.raiseVolume)
+        #expect(studio.session.track("t1")?.gain.dB == 1, "Raise acts during the take")
         await hal.feed(seconds: 0.2)
         await model.stop()
         await until("the take finalizes") { studio.transport == .idle }

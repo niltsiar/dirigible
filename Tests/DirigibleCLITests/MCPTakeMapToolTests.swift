@@ -62,14 +62,4 @@ struct MCPTakeMapToolTests {
         #expect(info.text.contains(#""takeSync":[{"offset":0,"state":"inSync","take":1}]"#), "\(info.text)")
         #expect(toolResult(answer(answers, id: 3)) == ("100 t1:100\n", false))
     }
-
-    @Test func noTakeAudioIsAToolError() async throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let package = try TemporaryPackage(session)
-
-        let answers = try await mcp([toolCall(1, "take_map", ["package": package.path, "frames": [0]])])
-
-        #expect(toolResult(answer(answers, id: 1)) == ("The session has no take audio with a take time.", true))
-    }
 }

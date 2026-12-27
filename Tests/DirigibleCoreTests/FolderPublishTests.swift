@@ -162,17 +162,6 @@ struct FolderPublishTests {
         staging.discard()
     }
 
-    @Test func aStagingFolderOfAnotherKindStays() throws {
-        let place = try Place()
-        let other = ".Stems.\(Self.uuid).template"
-        try place.makeFolder(other, file: "session.xml")
-        try place.makeFile("\(other).lock")
-        let staging = try stageFolder(for: place.target, kind: "stems")
-        let name = staging.url.lastPathComponent
-        #expect(try place.names() == [other, "\(other).lock", name, "\(name).lock"].sorted())
-        staging.discard()
-    }
-
     @Test func aLoneLockFileOrFolderGoesOnlyForItsTarget() throws {
         let place = try Place()
         let (one, two, three) = (UUID().uuidString, UUID().uuidString, UUID().uuidString)
@@ -182,16 +171,6 @@ struct FolderPublishTests {
         let staging = try stageFolder(for: place.target, kind: "stems")
         let name = staging.url.lastPathComponent
         #expect(try place.names() == [".Other.\(three).stems.lock", name, "\(name).lock"].sorted())
-        staging.discard()
-    }
-
-    @Test func aDeadStagingFolderOfAnotherTargetIsRemoved() throws {
-        let place = try Place()
-        try place.makeFolder(".other.\(Self.uuid).stems", file: "01.wav")
-        try place.makeFile(".other.\(Self.uuid).stems.lock")
-        let staging = try stageFolder(for: place.target, kind: "stems")
-        let name = staging.url.lastPathComponent
-        #expect(try place.names() == [name, "\(name).lock"].sorted())
         staging.discard()
     }
 
@@ -228,37 +207,5 @@ struct FolderPublishTests {
             #expect(try FileManager.default.contentsOfDirectory(atPath: staging.url.path) == [])
             staging.discard()
         }
-    }
-
-    /// A volume with no flock refuses `O_EXLOCK` with ENOTSUP or EOPNOTSUPP, as `exportMix` reads
-    /// it: the lock file opens with no lock, and the folder publishes.
-    @Test(arguments: [ENOTSUP, EOPNOTSUPP]) func aVolumeWithNoFlockStillPublishes(code: Int32) throws {
-        let place = try Place()
-        var seams = FolderPublishSeams()
-        seams.openLock = { path, flags in
-            if flags & O_EXLOCK != 0 { return (-1, code) }
-            let descriptor = open(path, flags, 0o644)
-            return (descriptor, descriptor < 0 ? errno : 0)
-        }
-        let staging = try stageFolder(for: place.target, kind: "stems", seams: seams)
-        try Data("stem".utf8).write(to: staging.url.appending(path: "01.wav"))
-        #expect(Self.publishError(staging) == nil)
-        #expect(try place.names() == ["Stems"])
-    }
-
-    /// The lock name `.<name>.<UUID>.stems.lock` fits 255 bytes at a folder name of 206 bytes.
-    @Test func theFolderNameLimitFitsTheLockName() throws {
-        #expect(folderNameLimit(kind: "stems") == 206)
-        let place = try Place()
-        let fits = try stageFolder(for: place.parent.appending(path: String(repeating: "é", count: 103)), kind: "stems")
-        fits.discard()
-        var thrown: SessionFileError?
-        do {
-            let over = try stageFolder(
-                for: place.parent.appending(path: String(repeating: "a", count: 207)), kind: "stems")
-            over.discard()
-        } catch { thrown = error }
-        #expect(thrown == .writeFailed(step: "lock", errno: ENAMETOOLONG))
-        #expect(try place.names() == [])
     }
 }

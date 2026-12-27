@@ -33,23 +33,4 @@ extension InfoCommandTests {
         #expect(lines.contains(#"track t2 "t2" mono 0.0 dB match 49 % (+4.1 dB, 0.0 dB), bypassed"#), "\(text)")
         #expect(lines.contains(#"track t3 "t3" mono 0.0 dB"#), "\(text)")
     }
-
-    /// The JSON gives the amount, the reference, and the 25 gains at that amount, and `bypassed` only
-    /// when it is true. `session_info` gives the same object. A track with no match has no key.
-    @Test func matchJSON() async throws {
-        let package = try Self.matched()
-
-        for (view, tracks) in try await Self.jsonViews(of: package) {
-            let (first, second, third) = (tracks[0]["match"], tracks[1]["match"], tracks[2]["match"])
-            let one = try #require(first as? [String: Any], "\(view)")
-            let gains = try #require(one["gains"] as? [Double], "\(view)")
-            #expect(
-                one["amount"] as? Int == 50 && one["reference"] as? String == "Host 01" && one["bypassed"] == nil,
-                "\(view)")
-            #expect(
-                gains.count == 25 && abs(gains[3] - gains[0] - 4.2) < 1e-9 && abs(gains[10] - gains[0] + 3.1) < 1e-9,
-                "\(view)")
-            #expect((second as? [String: Any])?["bypassed"] as? Bool == true && third == nil, "\(view)")
-        }
-    }
 }

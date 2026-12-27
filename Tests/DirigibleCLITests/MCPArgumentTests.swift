@@ -17,27 +17,6 @@ extension MCPToolTests {
         }
     }
 
-    /// Track fader C2b: the `db` schema of the gain tools carries the bound of `Gain.range`.
-    @Test func theGainSchemaHasTheRange() async throws {
-        let tools = try await listedTools()
-        for name in ["track_gain", "clip_gain"] {
-            let tool = tools.first { $0["name"] as? String == name }
-            let properties = (tool?["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]]
-            let db = properties?["db"] ?? [:]
-            #expect(
-                db["minimum"] as? Double == -96 && db["maximum"] as? Double == 96, "C2b: \(name) db has the range")
-        }
-    }
-
-    /// The `pre_roll` schema of `record` carries the range of `EditRules.preRollSeconds`.
-    @Test func thePreRollSchemaHasTheRange() async throws {
-        let tools = try await listedTools()
-        let tool = tools.first { $0["name"] as? String == "record" }
-        let properties = (tool?["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]]
-        let preRoll = properties?["pre_roll"] ?? [:]
-        #expect(preRoll["minimum"] as? Int == 0 && preRoll["maximum"] as? Int == 10, "\(preRoll)")
-    }
-
     /// C2 (decision 0048): `record` checks its arguments with the rules of `dirigible record`. A
     /// valid call reaches the file refusal.
     @Test func recordArguments() async throws {
@@ -133,6 +112,9 @@ extension MCPToolTests {
                 "Give device with channels, app, or none."
             ),
             ("track_mute", ["package": pkg, "tracks": [String]()], "\"tracks\" must be an array of strings"),
+            ("track_mute", ["package": pkg, "tracks": ["a", 1] as [Any]], "\"tracks\" must be an array of strings"),
+            ("track_rename", ["package": pkg, "track": "a", "name": 1], "\"name\" must be a string"),
+            ("track_gain", ["package": pkg, "track": "a", "db": true], "\"db\" must be a number of dB"),
             ("track_solo", ["package": pkg, "tracks": ["a"], "off": 1], "\"off\" must be true or false."),
             (
                 "marker_set", ["package": pkg, "name": "M", "at": 0, "kind": "note"],

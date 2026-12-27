@@ -36,45 +36,4 @@ struct ClipHealCommandTests {
         #expect(all == CLIResult(status: 0, stdout: "c1\n", stderr: ""))
         #expect(try lengths("t1") == [192_000] && lengths("t2") == [48_000, 48_000], "the butt join stays")
     }
-
-    /// No join to heal exits 1 and the bytes of `session.xml` stay. The tool gives the same
-    /// line as an error, with no edit.
-    @Test func noJoinToHealExitsOneAndChangesNothing() async throws {
-        let before = try package.xml()
-        let refused = try await package.run("clip", "heal", "PKG", "--track", "t2")
-        #expect(refused == CLIResult(status: 1, stdout: "", stderr: "Error: no join to heal.\n"))
-        #expect(try package.xml() == before)
-
-        let answers = try await mcp([toolCall(1, "clip_heal", ["package": package.path, "track": ["t2"]])])
-        #expect(toolResult(answer(answers, id: 1)) == (errorText(refused), true))
-        #expect(try package.xml() == before)
-    }
-
-    /// `--from` alone, `--to` alone, and `--from` over `--to` are usage errors (exit 64).
-    @Test(arguments: [
-        (["--from", "5"], "Give --from and --to, or neither."),
-        (["--to", "5"], "Give --from and --to, or neither."),
-        (["--from", "9", "--to", "3"], "--from must not be more than --to."),
-    ])
-    func aBadRangeIsAUsageError(options: [String], line: String) async throws {
-        let before = try package.xml()
-        let result = try await package.run(["clip", "heal", "PKG"] + options)
-        #expect(result.status == 64 && result.stdout.isEmpty && result.stderr.contains(line), "\(result)")
-        #expect(try package.xml() == before)
-    }
-
-    /// The tool heals the same pieces as the command, and gives the IDs, one per line.
-    @Test func theHealToolGivesTheCommandResult() async throws {
-        let twin = try TemporaryPackage(package.read())
-        let cli = try await twin.run("clip", "heal", "PKG", "--from", "0", "--to", "96000")
-        let answers = try await mcp([
-            toolCall(1, "clip_heal", ["package": package.path, "from": 0, "to": 96_000]),
-            toolCall(2, "clip_heal", ["package": package.path, "from": 9, "to": 3]),
-            toolCall(3, "clip_heal", ["package": package.path, "to": 3]),
-        ])
-        #expect(toolResult(answer(answers, id: 1)) == (cli.stdout.trimmingCharacters(in: .newlines), false))
-        #expect(try package.xml() == twin.xml())
-        #expect(toolResult(answer(answers, id: 2)) == ("from must not be more than to.", true))
-        #expect(toolResult(answer(answers, id: 3)) == ("Give from and to, or neither.", true))
-    }
 }

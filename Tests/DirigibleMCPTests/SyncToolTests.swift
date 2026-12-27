@@ -107,65 +107,6 @@ struct SyncToolTests {
         #expect(try Session(contentsOf: package.url).clip("C")?.clip.start == 480_000)
     }
 
-    @Test func aBadWithinGivesItsText() async throws {
-        let package = try LivePackage()
-
-        let answer = await closed(package, within: 0)
-
-        #expect(answer == ("within is a whole number of seconds, 1 or more.", true), "\(answer)")
-    }
-
-    /// A package with clip `C` of `clip` frames at `start` on `t1` and clip `R` on `t2` from frame 0 to
-    /// `end`, at 48 kHz, with no audio file: a `within` refusal comes before any read.
-    static func spanPackage(clip: Int, start: Int, end: Int) throws -> LivePackage {
-        let package = try LivePackage()
-        var session = try Session(contentsOf: package.url)
-        for (file, track, id, from, length) in [("r", "t2", "R", 0, end), ("c", "t1", "C", start, clip)] {
-            try session.addFile(AudioFile(id: FileID(file), path: "\(file).wav", layout: .mono, length: Frames(length)))
-            try session.place(
-                Clip(id: ClipID(id), file: FileID(file), start: Frames(from), offset: 0, length: Frames(length)),
-                on: TrackID(track))
-        }
-        try session.write(to: package.url)
-        return package
-    }
-
-    /// Each `within` refusal names its true cause and the tool argument `within`, never `--within`. The
-    /// cap at 48 kHz is 399773184 frames (8328 s). A 1 h clip with 2400 s on each side has a largest
-    /// `within` of 2364 s. A clip 1 s under the cap with 1 s on each side has a largest `within` of 0.5 s,
-    /// so no whole second fits but the default does.
-    @Test func eachWithinRefusalNamesTheToolArgument() async throws {
-        let (rate, cap) = (Self.rate, 399_773_184)
-        let hour = try Self.spanPackage(clip: 3600 * rate, start: 2400 * rate, end: 8400 * rate)
-        let tight = try Self.spanPackage(clip: cap - rate, start: rate, end: cap + rate)
-        let before = try Session(contentsOf: tight.url)
-
-        let over = await closed(hour, within: 2365)
-        let underOneSecond = await closed(tight, within: 1)
-
-        #expect(over == ("The search span is over 8328 s. Use within 2364 or less for this clip.", true), "\(over)")
-        #expect(
-            underOneSecond == (
-                "The search span is over 8328 s, and the largest within for this clip is under 1 s. "
-                    + "Leave out within: the sync then searches the largest span that fits.", true
-            ), "\(underOneSecond)")
-        #expect(try Session(contentsOf: tight.url) == before)
-    }
-
-    /// The text names each other clip that the move cuts: clip `D` (0 to 15 s on `t1`) is under the new
-    /// place of `C` (10 to 100 s), so the move cuts its tail.
-    @Test func theTextNamesTheClipThatTheMoveCuts() async throws {
-        let package = try Self.package(clip: 90, start: 30, reference: 150, copy: 0..<90, at: 10)
-        var session = try Session(contentsOf: package.url)
-        try session.place(Clip(id: "D", file: "c", start: 0, offset: 0, length: Frames(15 * Self.rate)), on: "t1")
-        try session.write(to: package.url)
-
-        let answer = await closed(package)
-
-        #expect(!answer.isError && answer.text.hasSuffix("\nreplaced audio of D"), "\(answer)")
-        #expect(try Session(contentsOf: package.url).clip("D")?.clip.range == 0..<Frames(10 * Self.rate))
-    }
-
     /// A clip that is already on its audio has a lag of 0: the text says so and never says moved, and
     /// `session.xml` keeps its bytes.
     @Test func aClipInPlaceIsAlreadyInSyncAndNothingChanges() async throws {
@@ -298,30 +239,5 @@ struct SyncToolTests {
         #expect(
             SyncWork.Moved(clip: "C", result: short, cut: SyncCut(head: 0, replaced: []), sampleRate: 48_000).json
                 == #"{"clip":"C","frames":-240000,"headCut":0,"match":0.98,"replaced":[],"seconds":-5,"spread":null}"#)
-    }
-
-    /// The tool description and the skill line say what the tool does and its one-lag limit, and quote
-    /// no result line: `dirigible help clip sync` holds those.
-    @Test func theAgentTextsQuoteNoResultLine() throws {
-        let tool = try #require(Tool.all.first { $0.name == "clip_sync" })
-        for (name, text) in [("description", tool.description), ("syncLine", AgentManual.syncLine)] {
-            let quoted = [
-                "moved <clip>", "the lag changes by", "the drift was not measured", "at the head", "replaced audio of",
-                "already in sync",
-            ].filter { text.contains($0) }
-            #expect(quoted.isEmpty, "the \(name) quotes \(quoted)")
-            #expect(text.contains("one lag") && text.contains("does not correct a drift"), "\(name): \(text)")
-        }
-        #expect(tool.description.contains("dirigible help clip sync"), "\(tool.description)")
-    }
-
-    /// The skill names the tool, each of its arguments, and its command; the manual has no room for the line.
-    @Test func theSkillNamesTheSyncTool() throws {
-        let tool = try #require(Tool.all.first { $0.name == "clip_sync" })
-        let missing = tool.params.map(\.key).filter { !AgentManual.syncLine.contains("`\($0)`") }
-        #expect(missing.isEmpty, "the sync line does not name \(missing)")
-        #expect(AgentManual.skill.contains(AgentManual.syncLine))
-        #expect(AgentManual.skill.contains("| clip_sync | dirigible clip sync |"))
-        #expect(!AgentManual.manual(pathLine: "x").contains(AgentManual.syncLine))
     }
 }

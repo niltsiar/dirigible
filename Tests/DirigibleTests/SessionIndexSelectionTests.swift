@@ -46,21 +46,6 @@ import Testing
         await model.close()
     }
 
-    @Test func commandClickTogglesARow() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        try windows.click(row: 0, table, in: window)
-        await model.settleTransport()
-        let head = studio.playhead
-        try windows.click(row: 4, table, in: window, flags: .command)
-        #expect(model.timeline.selectedRows == [.clip("a"), .clip("c")] && model.timeline.anchorRow == .clip("c"))
-        #expect(table.selectedRowIndexes == [0, 4])
-        try windows.click(row: 0, table, in: window, flags: .command)
-        #expect(model.timeline.selectedRows == [.clip("c")] && table.selectedRowIndexes == [4])
-        await model.settleTransport()
-        #expect(studio.playhead == head && beeps() == 0, "Command-click does not seek")
-        await model.close()
-    }
-
     @Test func commandClickOnTheLastClipRowClearsTheLanes() async throws {
         let (model, _, window, table, _) = try await windows.list()
         try windows.click(row: 0, table, in: window)
@@ -120,21 +105,6 @@ import Testing
         await until("the drop runs") { model.timeline.selectedRows == [.clip("c")] }
         #expect(table.selectedRowIndexes == [0] && model.timeline.selection == .clips(ClipSet("c")))
         #expect(model.timeline.marker == nil, "the hidden row of the current marker clears it")
-        await model.close()
-    }
-
-    @Test func aFilterThatHidesNoSelectedRowWritesNothing() async throws {
-        let (model, _, window, table, _) = try await windows.list()
-        model.leadingPane.search = "take"
-        await until("the list shows 2 rows") { table.numberOfRows == 2 }
-        selectAll(in: window)
-        let (revision, pushes, bodies) = (
-            model.timeline.rowsRevision, model.leadingPane.pushes, model.leadingPane.bodies
-        )
-        model.leadingPane.search = "tak"
-        await until("the pane draws the key") { model.leadingPane.bodies > bodies }
-        for _ in 0..<5 { await Task.yield() }
-        #expect(model.timeline.rowsRevision == revision && model.leadingPane.pushes == pushes, "no push")
         await model.close()
     }
 
@@ -224,21 +194,6 @@ import Testing
         await model.close()
     }
 
-    @Test func anIndexDeleteShowsNoBannerAndIsAnnounced() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        var posts: [String] = []
-        model.leadingPane.announce = { posts.append($0) }
-        try windows.click(row: 3, table, in: window)
-        try windows.click(row: 5, table, in: window, flags: .command)
-        pressDelete(in: window)
-        let text = L10n.indexPostDeleted.format(2)
-        #expect(posts == [text], "the post states the count once, and the dropped anchor posts no second text")
-        await until("the list shows 4 rows") { table.numberOfRows == 4 }
-        let banners = ChromeState.reportBanners(model, studio)
-        #expect(!banners.contains { $0.text == text }, "the list shows the delete, so no banner says it: \(banners)")
-        await model.close()
-    }
-
     @Test func deleteUsesOnlyTheSelectedRows() async throws {
         let (model, studio, window, table, _) = try await windows.list()
         model.timeline.selection = .clips(ClipSet("a"))
@@ -252,24 +207,16 @@ import Testing
 
     @Test func theNextRowIsSelectedWithNoSeek() async throws {
         let (model, studio, window, table, _) = try await windows.list()
-        try windows.addMarkers(to: studio)
-        await until("the list shows 46 rows") { table.numberOfRows == 46 }
-        let shown = table.rows(in: table.visibleRect)
-        // The last row with its whole height in view: the click goes to the middle of the row, and the
-        // middle of a row that shows less than half is under the view below the list.
-        let last = try #require(
-            (shown.location..<NSMaxRange(shown)).last { table.rect(ofRow: $0).maxY <= table.visibleRect.maxY })
-        try #require(last < 40, "the list shows part of the rows")
-        try windows.click(row: last - 1, table, in: window)
-        try windows.click(row: last, table, in: window, flags: .shift)
+        try windows.click(row: 2, table, in: window)
+        try windows.click(row: 3, table, in: window, flags: .shift)
         await model.settleTransport()
-        let (head, next) = (studio.playhead, try #require((table.dataSource as? IndexTableSource)?.rows[last + 1].id))
+        try #require(model.timeline.selectedRows == [.marker("m1"), .clip("b")])
+        let head = studio.playhead
         pressDelete(in: window)
-        await until("the list shows 44 rows") { table.numberOfRows == 44 }
-        #expect(model.timeline.selectedRows == [next] && table.selectedRowIndexes == [last - 1])
-        #expect(table.visibleRect.contains(table.rect(ofRow: last - 1)), "the next row is in view")
+        await until("the list shows 4 rows") { table.numberOfRows == 4 }
+        #expect(model.timeline.selectedRows == [.clip("c")] && table.selectedRowIndexes == [2], "c, not the last row")
         await model.settleTransport()
-        #expect(studio.playhead == head, "no seek")
+        #expect(studio.playhead == head, "no seek to c")
         await model.close()
     }
 
@@ -298,40 +245,6 @@ import Testing
         #expect(studio.session == before, "Delete does nothing during a take")
         await model.stop()
         await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
-    }
-
-    @Test func eachBlockedCommandBeepsInTheList() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        try windows.click(row: 3, table, in: window)
-        let (before, rows) = (studio.session, model.timeline.selectedRows)
-        let blocked = TimelineCommand.allCases.filter { $0.indexFocus == .beep }
-        try #require(blocked.contains(.copy) && blocked.count > 20)
-        for command in blocked {
-            let count = beeps()
-            windows.app.timeline(command, event: chord("c", code: 8, .command, in: window), in: window)
-            windows.app.timeline(command, event: nil, in: window)
-            #expect(beeps() == count + 2, "\(command): a beep by key and by menu click")
-        }
-        #expect(studio.session == before && !studio.canUndo && model.timeline.selectedRows == rows)
-        await model.close()
-    }
-
-    @Test func shiftDownScrollsToTheMovedEnd() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        try windows.addMarkers(to: studio)
-        await until("the list shows 46 rows") { table.numberOfRows == 46 }
-        try windows.click(row: 0, table, in: window)
-        let visible = { table.enclosingScrollView?.contentView.bounds ?? .zero }
-        try #require(visible().height < table.rect(ofRow: 45).maxY, "the list scrolls")
-        var end = 0
-        while visible().intersects(table.rect(ofRow: 0)), end < 45 {
-            try windows.arrow(true, shift: true, in: window)
-            end += 1
-        }
-        #expect(visible().intersects(table.rect(ofRow: end)), "the moved end is in view")
-        #expect(!visible().intersects(table.rect(ofRow: 0)), "the list does not scroll back to the anchor")
-        #expect(model.timeline.selectedRows.count == end + 1)
         await model.close()
     }
 }

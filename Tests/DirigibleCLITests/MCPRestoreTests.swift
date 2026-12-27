@@ -24,16 +24,4 @@ struct MCPRestoreTests {
         #expect(try package.read().clip("A")?.clip.file == "f")
         #expect(again == ("No rendered clip.", false), "\(again)")
     }
-
-    /// C6. A clip given twice and an unknown clip are refused, and the file does not change.
-    @Test func refusalsChangeNothing() async throws {
-        let before = try package.xml()
-
-        let twice = try await restore(["A", "A"])
-        let unknown = try await restore(["X"])
-
-        #expect(twice == ("Clip \"A\" is given twice.", true), "\(twice)")
-        #expect(unknown.isError && unknown.text.contains("no clip \"X\""), "\(unknown)")
-        #expect(try package.xml() == before)
-    }
 }

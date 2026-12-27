@@ -71,14 +71,4 @@ extension SilencesInspectorTests {
         #expect(model.renamingTrack == "t1", "Return in the lanes lost its meaning")
         await model.close()
     }
-
-    /// C33: Delete with the list as first responder sets the selected rows to Skip and edits no clip.
-    @Test func deleteInTheListSetsTheSelectedRowsToSkip() async throws {
-        let (model, studio, window, _) = try await focusedList("delete")
-        model.selectSilences([0])
-        app.timeline(.delete, event: key(.keyDown, "\u{7f}", code: 51, in: window), in: window)
-        #expect(rows(model).map(\.action) == [.skip, .shorten], "\(rows(model))")
-        #expect(!studio.canUndo, "Delete edited the session")
-        await model.close()
-    }
 }

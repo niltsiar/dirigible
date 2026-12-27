@@ -18,7 +18,7 @@ This note gives the pt-PT terms that differ from the Brazilian Portuguese (`pt`)
 - A progress text is "A <infinitive>" ("A gravar", "A exportar"), not a gerund ("Gravando", "Exportando"). The word "gravando" has 0 hits in the `pt_PT` values and 12 in the `pt` values [1].
 - Titles are in sentence case: of 2985 English Title Case titles, 2498 end with a lower-case word in `pt_PT` ("Selecionar tudo", "Mostrar inspetor"), and 29 of 2987 in `pt` [1].
 - The spelling is the 1990 agreement ("efetuar", "atual", "Selecionar"). The Microsoft guide agrees [2].
-- `LocalizationTests.theEuropeanTableHasNoBrazilianWord` fails a pt-PT value with a word of the Brazil-only list. `LocalizationTests` also fails a value that loses the ellipsis of its English value.
+- `LocalizationTests` fails a value that loses the ellipsis of its English value. No test finds a word that only Brazil uses.
 
 ### Terms that differ from the pt table
 

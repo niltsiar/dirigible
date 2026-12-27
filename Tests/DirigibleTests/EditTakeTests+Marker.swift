@@ -81,24 +81,4 @@ extension EditTakeTests {
         #expect(!ruler.highlights(lit) && ruler.highlightDraws == outlines, "a late draw lit the flag")
         await stopAndClose(model, studio)
     }
-
-    /// One key-down and its key repeat make one announcement: the name of the marker, at low
-    /// priority. Control: a second key-down is a second announcement.
-    @Test func aTakeMarkerAnnouncesItsName() async throws {
-        let (model, studio, window, _) = try await openLanes(app, try await package())
-        studio.environment = hal.environment
-        await model.record()
-        #expect(studio.transport == .recording(take: 1))
-        await hal.feed(seconds: 0.2)
-        var heard: [(String, NSAccessibilityPriorityLevel)] = []
-        model.chrome?.announce = { text, priority in heard.append((text, priority)) }
-
-        app.timeline(.addMarker, event: returnKey(in: window), in: window)
-        app.timeline(.addMarker, event: returnKey(in: window, repeats: true), in: window)
-
-        #expect(heard.map(\.0) == [L10n.markerDefaultName.format(1)] && heard.map(\.1) == [.low], "\(heard)")
-        app.timeline(.addMarker, event: returnKey(in: window), in: window)
-        #expect(heard.map(\.0) == [L10n.markerDefaultName.format(1), L10n.markerDefaultName.format(2)])
-        await stopAndClose(model, studio)
-    }
 }

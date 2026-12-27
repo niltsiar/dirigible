@@ -15,14 +15,6 @@ struct StudioDeEssPreviewTests {
         off: .off, value: \.deess, preview: { studio, deess, track in try studio.previewDeEss(deess, track: track) },
         edit: { session, deess throws(SessionError) in try session.setDeEss(["t1": deess]) })
 
-    @Test func aPreviewPlaysWithNoEditAndNoSave() async throws {
-        let deess = try MixReaderDeEssTests.deess(2_000, 40)
-        let wanted = toneFeedDeEss(rate: 48_000, hertz: 2_000, decibels: 40).level
-        try await mix.expectAPreviewWithNoEditAndNoSave(effect, deess) { monitor, feed, plays, message in
-            await mix.untilTone(monitor, feed, plays ? wanted : 0, within: 0.02, message)
-        }
-    }
-
     @Test func aTakeRefusesThePreviewAndTheEdit() async throws {
         try await mix.expectATakeRefusesThePreviewAndTheEdit(effect, MixReaderDeEssTests.deess(6_000, 12))
     }

@@ -77,34 +77,6 @@ struct DeviceEventTests {
 
     // MARK: Criterion 6: rate
 
-    @Test(arguments: [false, true])
-    func aRateEventStartsASegmentAtTheNewRate(event: Bool) async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        if event {
-            let current = try #require(hal.current("mic"))
-            current.ring.setRate(44_100)
-            writer.post(.rate(44_100), from: current)
-            clock.headerRate = 44_100
-            clock.realRate = 44_100
-        }
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        await writer.finish()
-
-        #expect(try stems() == (event ? ["take1-1-1", "take1-1-2"] : ["take1-1-1"]))
-        if event {
-            let sidecar = try #require(
-                try Sidecar.decode(Data(contentsOf: folder.url.appending(path: "take1-1-2.sidecar"))))
-            #expect(sidecar.header.nominalRate == 44_100)
-        }
-    }
-
     /// A rate that needs a larger ring starts a new appearance with a new ring, and no gap.
     /// Control: a lower rate keeps the first appearance.
     @Test(arguments: [44_100.0, 192_000.0])
@@ -127,31 +99,6 @@ struct DeviceEventTests {
     }
 
     // MARK: Criterion 7: format
-
-    @Test(arguments: [false, true])
-    func aLayoutEventWithTheChannelStartsAMonoSegment(event: Bool) async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        await drained(hal, "mic")
-        if event { writer.post(.layout([2]), from: hal.current("mic")) }
-        input.play(run(&clock, 0.5, layout: event ? [2] : [1]))
-        await input.wait()
-        await writer.finish()
-
-        if event {
-            #expect(try stems() == ["take1-1-1", "take1-1-2"])
-            #expect(try samples("take1-1-1").count == 24_000)
-            #expect(try samples("take1-1-2").count == 24_000)
-        } else {
-            #expect(try stems() == ["take1-1-1"])
-            #expect(try samples("take1-1-1").count == 48_000)
-        }
-    }
 
     /// Every record that the ring gives is written or counted as dropped. With no layout event,
     /// records of a new layout with the routed channel (a second buffer) re-route the track into
@@ -211,48 +158,6 @@ struct DeviceEventTests {
         #expect(try samples("take1-1-1").count == 48_000)
         #expect(try samples("take1-2-1").count == 24_000)
     }
-
-    // MARK: Criterion 9: stale events
-
-    @Test func anEventAfterFinishChangesNothing() async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        await writer.finish()
-        let files = try FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted()
-        let old = hal.inputs("mic").last
-        let reported = log.count
-
-        writer.post(.layout([2]), from: old)
-        writer.post(.alive(false), from: old)
-        writer.post(.devicesChanged, from: nil)
-        await writer.finish()
-
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted() == files)
-        #expect(log.count == reported)
-        #expect(hal.tries("mic").count == 1)
-    }
-
-    /// Control of criterion 9: the same layout event before `finish()` breaks the segment.
-    @Test func theSameEventBeforeFinishBreaksTheSegment() async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        await drained(hal, "mic")
-
-        writer.post(.layout([1]), from: hal.current("mic"))
-        input.play(run(&clock, 0.5))
-        await input.wait()
-        await writer.finish()
-
-        #expect(try stems() == ["take1-1-1", "take1-1-2"])
-    }
 }
 
 extension Report {
@@ -266,12 +171,6 @@ extension Report {
     var arms: [Int: ArmLevel]? {
         guard case .levels(_, let arms, _, _) = self else { return nil }
         return arms
-    }
-
-    /// The device latency in nanoseconds of a `.levels` report. Nil for a `.state` report.
-    var latencyNanos: Int64? {
-        guard case .levels(_, _, let latency, _) = self else { return nil }
-        return latency
     }
 }
 

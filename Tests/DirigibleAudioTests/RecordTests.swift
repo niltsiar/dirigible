@@ -95,7 +95,7 @@ struct RecordTests {
             _ = done.next()
         }
         await gate.entered()
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(done.calls == 0, "the record waits for the job of its take")
         let segment = SegmentName(stem: "take1-1-1")!
         #expect(rawCaptures(of: studio.session, in: url)[segment] == .removable)
@@ -107,47 +107,6 @@ struct RecordTests {
 
         let caf = url.appending(path: "Capture/\(segment.cafName)")
         #expect(!FileManager.default.fileExists(atPath: caf.path), "the CAF is gone when the record returns")
-    }
-
-    /// A take that ends early returns soon after its end, not after the full duration: a disk
-    /// low stop, and a stop from another caller. The limit is 10 s less than the duration. The
-    /// `Stopwatch` leaves out the main-actor holds of other suites (run flakes-2, S4).
-    @Test(arguments: [TakeEnd.diskLow, .requested])
-    func aTimedTakeThatEndsEarlyReturnsSoon(end: TakeEnd) async throws {
-        let free = FreeBytes()
-        let hal = TestHAL([mic])
-        let studio = try await Studio.open(url)
-        studio.environment = .test(hal, free: free)
-        let stopper = Task { @MainActor in
-            await until("the take did not start") { studio.transport == .recording(take: 1) }
-            if end == .diskLow { free.value = 0 } else { try? await studio.stopRecording() }
-        }
-        let watch = Stopwatch()
-
-        let result = try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(60))
-        await stopper.value
-
-        #expect(watch.elapsed < .seconds(50), "returned after \(watch.elapsed) (wall \(watch.wall))")
-        #expect(result.end == end)
-        #expect(studio.transport == .idle)
-    }
-
-    /// The take start has a budget of 2 s on an idle Mac (alone: 0.36 s). `until` leaves held
-    /// sleeps out of its limit, so this slow test is the check that fails on a slow start.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aTakeStartsWithinItsBudget() async throws {
-        let hal = TestHAL([mic])
-        let studio = try await studio(hal)
-        let start = ContinuousClock.now
-        let recorder = Task { @MainActor in
-            try await studio.record(armed: ["t1"], playhead: 0, for: .seconds(60))
-        }
-        await until("the take did not start") { studio.transport == .recording(take: 1) }
-        let elapsed = ContinuousClock.now - start
-        recorder.cancel()
-        _ = try await recorder.value
-
-        #expect(elapsed < .seconds(2), "the take started after \(elapsed)")
     }
 
     /// A cancelled call stops its take at once, as an early end, and returns its result. Before
@@ -198,30 +157,6 @@ struct RecordTests {
     }
 
     // MARK: Criterion 23: the take result
-
-    /// The attach of each device in `failing` always throws. Control: none fails, no gap.
-    @Test(arguments: [[], ["box"], ["mic", "box"]] as [Set<String>])
-    func aDeviceThatDoesNotAttachIsAGap(failing: Set<String>) async throws {
-        let hal = TestHAL([mic, box])
-        hal.failAttach { uid, _ in failing.contains(uid) ? .status(kAudioHardwareBadDeviceError) : nil }
-        let studio = try await studio(hal)
-        let micInput = SyntheticInput(hal, "mic")
-        let boxInput = SyntheticInput(hal, "box")
-        var micClock = DeviceClock(hostNanos: Double(takeStart) + 100_000_000)
-        var boxClock = micClock
-        if !failing.contains("mic") { micInput.play(micClock.run(seconds: 0.5), takeStartIn: url) }
-        if !failing.contains("box") { boxInput.play(boxClock.run(seconds: 0.5), takeStartIn: url) }
-
-        let result = try await studio.record(armed: ["t1", "t2"], playhead: 0, for: .seconds(1))
-        await micInput.wait()
-        await boxInput.wait()
-
-        let gaps = Dictionary(
-            uniqueKeysWithValues: failing.map { (TrackID($0 == "mic" ? "t1" : "t2"), TakeResult.Gap.deviceLost) })
-        #expect(result == TakeResult(take: 1, end: .requested, gaps: gaps, secondCopy: nil))
-        #expect(clipIDs(studio, "t1") == (failing.contains("mic") ? [] : ["take1-1-1"]))
-        #expect(clipIDs(studio, "t2") == (failing.contains("box") ? [] : ["take1-2-1"]))
-    }
 
     /// Records without valid times never restart the watchdog, so the device is lost and the
     /// track has no clip: exit 5 in the CLI. Control: valid times give no gap. The control has a

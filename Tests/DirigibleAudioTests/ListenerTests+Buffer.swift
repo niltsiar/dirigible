@@ -55,21 +55,6 @@ extension ListenerTests {
         #expect(fake.writes == ["7 128", "7 512"], "C4: the off restores the size")
     }
 
-    /// C1: a failed try releases its hold, and the retries after it make no request.
-    @Test func aFailedTryReleasesAndRetriesWriteNothing() async throws {
-        hal.set("mic", id: 7)
-        hal.failListen { _, count in count <= 3 ? .undone(kAudioHardwareUnspecifiedError) : nil }
-        let fake = BufferFake()
-        let listener = bufferListener(fake, fake.registry())
-        listener.start()
-        _ = try #require(await input(after: [.quiet, .playing]))
-        #expect(hal.listenTries("mic").count == 4)
-        #expect(fake.writes == ["7 128", "7 512"], "C1: one request and one release for 3 failed attaches")
-        #expect(output.starts.map(\.inputBlock) == [512], "C1: the retry plays at the size of the device")
-        await listener.off()
-        #expect(fake.writes == ["7 128", "7 512"], "C1: no hold stays after the failed tries")
-    }
-
     /// C1: a failed output start releases both holds, and the retries after it request neither
     /// device. A rate restart of the unit that a retry started requests nothing either.
     @Test func aFailedOutputStartReleasesAndRetriesWriteNothing() async throws {

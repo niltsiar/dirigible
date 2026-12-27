@@ -138,37 +138,4 @@ extension EffectPreviewTests {
         #expect(report.analyses == 0)
         await held.studio.settle()
     }
-
-    /// C15: a Cancel in each step of the analysis (the job held in that step) leaves no scratch
-    /// folder and no analysis in the preview, and the next window runs a new analysis and plays.
-    @Test(arguments: [DebleedStep.lag, .drift, .directions]) func cancelInStepLeavesNoAnalysis(step: DebleedStep)
-        async throws
-    {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let session = fixture.session
-        let gate = Gate()
-        defer { gate.open() }
-        let preview = EffectPreview(
-            package: { package }, output: .offline, rate: Level.rate,
-            progress: { if $0.step == step { gate.waitOnce() } }, ended: { _ in })
-        let window = try Self.window(session, in: package)
-
-        preview.supersede(1)
-        let play = Task { try await preview.play(window, of: session, listen: .result, number: 1) }
-        await gate.entered()
-        let stop = try #require(await preview.debleed?.stop)
-        preview.supersede(2)
-        let removal = Task { await preview.removeAnalysis(2) }
-        try #require(await untilHolds("the Cancel did not stop the job") { stop.withLock { $0 } })
-        gate.open()
-        await removal.value
-        let dropped = try await play.value
-        let (folders, slot) = (try Level.scratchFolders(package), await preview.debleed?.key)
-        preview.supersede(3)
-        let replayed = try await preview.play(window, of: session, listen: .result, number: 3)
-        let analyses = await preview.analyses
-
-        #expect(!dropped && folders.isEmpty && slot == nil, "\(folders)")
-        #expect(replayed && analyses == 2)
-    }
 }

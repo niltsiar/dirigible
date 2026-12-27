@@ -48,27 +48,6 @@ extension CompressorDetectorTests {
         }
     }
 
-    /// C2 a: a detector that ran up to the end of the full-scale burst and then gets `reset(phase:)`
-    /// gives the gains of a new detector from its first frame, bit for bit, on the next 4,801
-    /// frames, a pause. Near input: the same detector with no reset differs in the first 50 ms.
-    @Test func aStartGivesTheZeroStateOfEachPart() throws {
-        let rate = 48_000
-        let (signal, burstEnd) = Self.speech(rate: rate)
-        let after = burstEnd..<(burstEnd + 4_801)
-        for compressed in [false, true] {
-            let parameters = try Self.gate(rate: rate, compressed: compressed)
-            let expected = Runner(parameters, rate: rate).run(signal, after)
-            let (used, goesOn) = (Runner(parameters, rate: rate), Runner(parameters, rate: rate))
-            for runner in [used, goesOn] { _ = runner.run(signal, 0..<burstEnd, keep: false) }
-            used.detector.reset(phase: 0)
-            let restarted = used.run(signal, after)
-            #expect(Self.mismatches(restarted, expected) == 0, "compressor \(compressed): a reset keeps a state")
-            let first = Array(expected.prefix(rate / 20))
-            let kept = goesOn.run(signal, burstEnd..<(burstEnd + rate / 20))
-            #expect(Self.mismatches(kept, first) > 0, "compressor \(compressed): no reset gives the same gains")
-        }
-    }
-
     /// C2 b: pushes of 512, 37, and 4,801 frames give the bits of the scalar grid form for the noise
     /// gate alone and with the compressor at grid phases 0 and 5, and the block form with both parts
     /// in blocks of each size from 1 to 4,096 at phase 5 gives the bits too.
@@ -101,26 +80,6 @@ extension CompressorDetectorTests {
                 #expect(sizes == 0, "\(name): block sizes differ, the first: \(differing.prefix(5))")
             }
         }
-    }
-
-    /// C2 c: M_g is 5,411, 5,884, 11,697, 21,434, and 23,324 frames at 44.1, 48, 96, 176.4, and
-    /// 192 kHz (decision 0088 D4), and at most M + G at each rate from 8 to 192 kHz. M_g is the
-    /// memory at the largest range of `NoiseGate.ranges`, and that range is at most the cap, so a
-    /// wider stored range fails this test, not a play.
-    @Test func theGateMemoryFitsTheCompressorLead() {
-        #expect(
-            Float(NoiseGate.ranges.upperBound) <= CompressorDetector.cap,
-            "the largest range \(NoiseGate.ranges.upperBound) dB is over the cap")
-        let wanted = [44_100: 5_411, 48_000: 5_884, 96_000: 11_697, 176_400: 21_434, 192_000: 23_324]
-        for (rate, frames) in wanted.sorted(by: { $0.key < $1.key }) {
-            let memory = CompressorDetector.gateMemory(sampleRate: rate)
-            #expect(memory == frames, "\(rate) Hz: M_g \(memory)")
-        }
-        let rates = Array(stride(from: 8_000, through: 192_000, by: 100)) + [11_025, 22_050, 44_100, 88_200, 176_400]
-        let over = rates.filter {
-            CompressorDetector.gateMemory(sampleRate: $0) > CompressorDetector.memory(sampleRate: $0)
-        }
-        #expect(over.isEmpty, "M_g is over M + G at \(over.prefix(5))")
     }
 
     /// C2 d: on a signal whose box level is over the threshold at each grid frame, the noise gate

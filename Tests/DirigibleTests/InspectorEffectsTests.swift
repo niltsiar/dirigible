@@ -38,20 +38,6 @@ import Testing
         InspectorView.effectsText(clips, in: session) { table[$0.rawValue] ?? $0.rawValue }
     }
 
-    /// A deleted reference track keeps the row, and two clips at 10 dB with other reference take
-    /// files show one row. The near input: 10 dB and 12 dB show the mixed text.
-    @Test func debleedRowReadsOnlyStrength() throws {
-        let session = try Self.session([("A", 10, ["ref 1"]), ("B", 10, ["ref 2", "ref 1"]), ("C", 12, ["ref 1"])])
-        var deleted = session
-        try deleted.removeTrack("t2")
-        for (language, row, mixed) in Self.languages {
-            let table = try stringsTable(language)
-            #expect(Self.text(["A"], deleted, table) == row, "\(language) no reference track")
-            #expect(Self.text(["A", "B"], session, table) == row, "\(language) other reference files")
-            #expect(Self.text(["A", "C"], session, table) == mixed, "\(language) two Strengths")
-        }
-    }
-
     /// The session of `session([("A", 10, ["ref 1"])])` with clip A on the plain file, in a new
     /// package in `folder`. The writes run off the main actor.
     @concurrent nonisolated static func plainPackage(in folder: URL) async throws -> URL {

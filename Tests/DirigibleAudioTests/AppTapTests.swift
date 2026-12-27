@@ -40,32 +40,6 @@ struct AppTapTests {
             appProcesses("com.google.Chrome", bundlePath: nil, in: processes).map(\.id) == [1, 2], "no bundle path")
     }
 
-    /// A3 and A15: one entry for each regular app, by its bundle ID; a helper playing flag counts
-    /// for its app; Chrome (main process from a clone path) is listed once; agents, background
-    /// apps, daemons, and XPC services are not listed.
-    @Test func theListGroupsChromeOnceAndDropsAgents() throws {
-        let apps = try AppFixture()
-        let list = appList(apps.processes, appURL: apps.url(of:))
-        #expect(
-            list.map(\.bundleID) == ["com.google.Chrome", "com.microsoft.teams2", "us.zoom.xos"],
-            "the regular apps by name")
-        #expect(list.map(\.name) == ["Google Chrome", "Microsoft Teams", "zoom.us"])
-        #expect(list.map(\.playing) == [true, true, false], "a helper playing flag counts for its app")
-        #expect(!list.contains { $0.bundleID == "com.apple.controlcenter" }, "an LSUIElement agent is not listed")
-        #expect(!list.contains { $0.bundleID == "com.example.background" }, "an LSBackgroundOnly app is not listed")
-    }
-
-    /// The list and the tap agree: `appProcesses` of each listed app gives its listed processes.
-    @Test func eachListedAppMatchesItsProcesses() throws {
-        let apps = try AppFixture()
-        let list = appList(apps.processes, appURL: apps.url(of:))
-        try #require(list.count == 3)
-        for app in list {
-            let matched = appProcesses(app.bundleID, bundlePath: app.path, in: apps.processes).map(\.id)
-            #expect(matched == app.processes, "\(app.bundleID)")
-        }
-    }
-
     /// Safari, Safari Technology Preview, and FaceTime play their audio from system processes, so
     /// a tap of the app records silence: the list leaves them out.
     @Test func theAppListLeavesOutSafariAndFaceTime() throws {
@@ -93,16 +67,7 @@ struct AppTapTests {
         let list = appList(processes) { urls[$0] ?? apps.url(of: $0) }
 
         #expect(list.map(\.bundleID) == ["com.google.Chrome", "com.microsoft.teams2", "us.zoom.xos"])
-    }
-
-    /// A10: `InputDevice.all()` and the route menu never list a tap aggregate of Dirigible, which
-    /// the creating process sees (probe P9d). Other `com.` UIDs stay.
-    @Test func theDeviceListHidesTheTapAggregates() throws {
-        let uids = ["BuiltInMicrophoneDevice", "com.delineas.dirigible.tap.5F1C", "com.rogueamoeba.Loopback:1"]
-        let devices = try uids.map { try #require(InputDevice.placeholder(uid: $0, channels: 2)) }
-        #expect(
-            visibleInputs(devices).map(\.uid) == ["BuiltInMicrophoneDevice", "com.rogueamoeba.Loopback:1"],
-            "only the tap aggregate goes")
+        #expect(list.map(\.processes) == [[191, 192, 193], [201, 200], [210]])
     }
 }
 

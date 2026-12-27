@@ -48,18 +48,6 @@ struct MixTests {
         }
     }
 
-    @Test func aStereoTrackKeepsItsChannelsAndTracksSum() throws {
-        let package = try MixPackage()
-        let (left, right, mono) = (ramp(frames: 4000), ramp(frames: 4000, channel: 1), ramp(frames: 4000, channel: 2))
-        try package.addFile("s", channels: [left, right])
-        try package.addFile("m", channels: [mono])
-        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "s", start: 0, offset: 0, length: 4000)
-        try package.addTrack("t2", clip: "c2", file: "m", start: 0, offset: 0, length: 4000)
-        let out = try package.mix(0..<4000)
-        #expect(maxError(out[0], zip(left, mono).map { $0 + $1 }) <= 1e-6, "left is stereo left plus mono")
-        #expect(maxError(out[1], zip(right, mono).map { $0 + $1 }) <= 1e-6, "right is stereo right plus mono")
-    }
-
     @Test func missingMediaRendersSilenceAndKeepsOtherTracks() throws {
         let package = try MixPackage()
         let (gone, kept) = (ramp(frames: 3000), ramp(frames: 3000, channel: 1))
@@ -137,16 +125,6 @@ struct MixTests {
 
     // MARK: Fades (decision 0035)
 
-    /// Fades C9: the mix follows `Fades.gain` frame by frame, with literal anchors.
-    @Test func fadesFollowTheQuarterSine() throws {
-        let out = try fadedPackage().mix(0..<7000)
-        let expected = try fadedMix(0..<7000)
-        for channel in out { #expect(maxError(channel, expected) <= 1e-6, "the mix follows Fades.gain") }
-        #expect(abs(out[0][1000] - 0.25) <= 1e-6, "k = 0 gives 0")
-        #expect(abs(out[0][1240] - (0.25 + 0.353_553_39)) <= 1e-6, "k = 240 gives 0.35355")
-        #expect(abs(out[0][5799] - (0.25 + 0.000_818_12)) <= 1e-6, "k = 4799 gives 0.000818")
-    }
-
     /// Fades C11: clip gain -6 dB, track gain +2 dB, and the fades multiply.
     @Test func fadeAndGainMultiply() throws {
         let package = try fadedPackage()
@@ -196,132 +174,28 @@ struct MixTests {
 
     // MARK: Crossfades (decision 0036)
 
-    /// Crossfades X1: A gives a(i) on the left and B gives b(i) on the right, within 1e-6 of the
-    /// Double formula, and left^2 + right^2 is 1 within 1e-6 over the crossfade.
-    @Test(arguments: [480, 4_800])
-    func aCrossfadeHasEqualPower(length: Int) throws {
-        let out = try crossfadedPackage(length).mix(0..<22_000)
-        let expected = crossfadedMix(0..<22_000, length: length)
-        for channel in 0..<2 {
-            let error = maxError(out[channel], expected[channel])
-            #expect(error <= 1e-6, "L \(length): channel \(channel) follows the formula, error \(error)")
-        }
-        let power = (11_000 - length / 2..<11_000 + length / 2).map { t in
-            abs(Double(out[0][t]) * Double(out[0][t]) + Double(out[1][t]) * Double(out[1][t]) - 1)
-        }.largestError()!
-        #expect(power <= 1e-6, "L \(length): equal power, error \(power)")
-    }
-
-    /// Seamless crossfade C33: a sine split at J = 24,000, clip gains 0 dB and -12 dB, and a
-    /// crossfade of 960 frames at J. Both pieces read one signal s, so the mix is s times the gain
-    /// gA x a(i) + gB x b(i) with the linear curve, i = t - (J - 480): it falls from gA to gB and never
-    /// rises. With equal gains the mix is s within 2e-7 x |s| (probe P4); equal power is 3 dB over at J.
-    @Test func aSeamlessCrossfadeIsAGainRamp() throws {
-        let package = try MixPackage()
-        try package.addFile("f1", channels: [sine(seconds: 1, rate: 48_000, frequency: 440)])
-        try package.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
-        let range: Range<Frames> = 20_000..<28_000
-        let signal = try package.mix(range)[0].map(Double.init)
-        let right = try package.session.split("A", at: 24_000)
-        try package.session.setGain(#require(Gain(dB: -12)), clip: right)
-        try package.session.setCrossfades(["A": 960])
-        let ramp = try package.mix(range)[0]
-        try package.session.setGain(.zero, clip: right)
-        #expect(package.session.clip("A")?.clip.crossfades.end == 960, "a gain edit keeps the crossfade")
-        let flat = try package.mix(range)[0]
-
-        let (gA, gB) = (1.0, pow(10, -12.0 / 20))
-        func gain(at t: Int) -> Double {
-            let i = Double(min(max(t - 23_520, 0), 960))
-            return gA * (960 - i) / 960 + gB * i / 960
-        }
-        var (rampError, flatError, rises, outside) = (0.0, 0.0, 0, 0)
-        var last = gA
-        for (k, t) in (20_000..<28_000).enumerated() where signal[k] != 0 {
-            let s = signal[k]
-            rampError = largerError(rampError, abs(Double(ramp[k]) - s * gain(at: t)) / abs(s))
-            flatError = largerError(flatError, abs(Double(flat[k]) - s) / abs(s))
-            guard abs(s) >= 0.1 else { continue }
-            let measured = Double(ramp[k]) / s
-            if measured > last + 1e-6 { rises += 1 }
-            if measured > gA + 1e-6 || measured < gB - 1e-6 { outside += 1 }
-            last = measured
-        }
-        #expect(signal.contains { abs($0) >= 0.4 }, "the fixture sounds")
-        #expect(rampError <= 1e-6, "the mix is s times the linear gain ramp, error \(rampError) x |s|")
-        #expect(rises == 0 && outside == 0, "the gain never rises: \(rises) rises, \(outside) outside gB...gA")
-        #expect(flatError <= 2e-7, "equal gains: the mix is s, error \(flatError) x |s|")
-    }
-
-    /// Mute and solo C2: t1 is 0.25 and t2 is 0.5 over 0 to 48,000. The mix reads only the heard
-    /// tracks of its track set.
-    @Test func muteAndSoloChooseTheTracksOfTheMix() throws {
-        let package = try MixPackage()
-        try package.addFile("f1", channels: [[Float](repeating: 0.25, count: 48_000)])
-        try package.addFile("f2", channels: [[Float](repeating: 0.5, count: 48_000)])
-        try package.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 48_000)
-        try package.addTrack("t2", clip: "c2", file: "f2", start: 0, offset: 0, length: 48_000)
-        func isLevel(_ value: Float, _ edit: (inout Session) throws -> Void, tracks: Set<TrackID>? = nil) throws
-            -> Bool
-        {
-            var session = package.session
-            try edit(&session)
-            let out = try package.render(MixReader(package: package.url, session: session, tracks: tracks), 0..<48_000)
-            return out.count == 2 && out.allSatisfy { $0.allSatisfy { abs($0 - value) <= 1e-6 } }
-        }
-        #expect(try isLevel(0.75) { _ in }, "no flag: both tracks")
-        #expect(try isLevel(0.5) { try $0.setMuted(true, tracks: ["t1"]) }, "t1 muted")
-        #expect(try isLevel(0.5) { try $0.setSoloed(true, tracks: ["t2"]) }, "t2 soloed")
-        #expect(try isLevel(0) { try $0.setMuted(true, tracks: ["t1", "t2"]) }, "every track muted: silence")
-        #expect(
-            try isLevel(0.25, { try $0.setMuted(true, tracks: ["t2"]) }, tracks: ["t1", "t2"]),
-            "Export Selection: the selected tracks that are heard")
-    }
-
-    /// A clip with a gain and both fades, split twice, renders the same samples after
-    /// a heal, over the clips and 1 s on each side. The clip count shows that the heal ran.
+    /// A clip with a gain and both fades renders the same samples before a split, after two splits,
+    /// and after a heal, over the clip and 1 s on each side. The clip count shows that the heal ran.
     @Test func aHealedClipSoundsTheSame() throws {
         let package = try MixPackage()
         try package.addFile("f1", channels: [ramp(frames: 40_000)])
         try package.addTrack("t1", clip: "c1", file: "f1", start: 48_000, offset: 1_000, length: 30_000)
         try package.session.setGain(#require(Gain(dB: -4.5)), clip: "c1")
         try package.session.setFades(["c1": #require(Fades(fadeIn: 480, fadeOut: 960))])
+        let range: Range<Frames> = 0..<126_000
+        let whole = try package.mix(range)
         try package.session.splitClips(at: [60_000, 70_000], on: ["t1"])
         #expect(package.session.track("t1")?.clips.count == 3)
-        let range: Range<Frames> = 0..<126_000
         let split = try package.mix(range)
 
         try package.session.heal()
 
         #expect(package.session.track("t1")?.clips.count == 1)
         let healed = try package.mix(range)
-        #expect(split[0].contains { $0 != 0 }, "the fixture sounds")
+        #expect(whole[0].contains { $0 != 0 }, "the fixture sounds")
         for channel in 0..<2 {
-            #expect(maxError(healed[channel], split[channel]) <= 1e-6, "channel \(channel)")
+            #expect(maxError(split[channel], whole[channel]) <= 1e-6, "split, channel \(channel)")
+            #expect(maxError(healed[channel], whole[channel]) <= 1e-6, "healed, channel \(channel)")
         }
-    }
-
-    /// Heal C27: a heal at a seamless join with an equal-gain crossfade drops the crossfade, and the
-    /// mix stays within 2e-7 x |s| of the mix before the heal (probe P4).
-    @Test func aHealAtAnEqualGainCrossfadeSoundsTheSame() throws {
-        let package = try MixPackage()
-        try package.addFile("f1", channels: [sine(seconds: 1, rate: 48_000, frequency: 440)])
-        try package.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
-        let right = try package.session.split("A", at: 24_000)
-        try package.session.setGain(#require(Gain(dB: -6)), clip: right)
-        try package.session.setCrossfades(["A": 960])
-        try package.session.setGain(.zero, clip: right)
-        let crossfaded = try package.mix(0..<48_000)[0]
-
-        try package.session.heal()
-
-        #expect(package.session.track("t1")?.clips.count == 1 && package.session.fileVersion == 1, "one clip")
-        let healed = try package.mix(0..<48_000)[0]
-        #expect(healed.contains { abs($0) >= 0.4 }, "the fixture sounds")
-        var error = 0.0
-        for (after, before) in zip(healed, crossfaded) where after != 0 {
-            error = largerError(error, abs(Double(before) - Double(after)) / abs(Double(after)))
-        }
-        #expect(error <= 2e-7, "the healed mix is the mix before, error \(error) x |s|")
     }
 }

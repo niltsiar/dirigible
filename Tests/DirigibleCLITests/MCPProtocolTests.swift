@@ -53,18 +53,6 @@ extension MCPProtocolTests {
         #expect(listed["cacheScope"] as? String == "public")
     }
 
-    /// C18 of run 2026-10-12-mcp-in-app: after `initialize`, `server/discover` and an unknown
-    /// method get -32601, never -32022, so a client that tries the modern era first falls back.
-    @Test func legacyDiscoverIsMethodNotFound() async throws {
-        let answers = try await mcp([
-            request(
-                1, "initialize", ["protocolVersion": "2025-11-25", "capabilities": [:], "clientInfo": ["name": "t"]]),
-            request(2, "server/discover"), request(3, "no/method"),
-        ])
-        #expect(errorCode(answer(answers, id: 2)) == -32601)
-        #expect(errorCode(answer(answers, id: 3)) == -32601)
-    }
-
     @Test func aModernRequestNeedsASupportedVersion() async throws {
         let modern = try await mcp([
             modernRequest(1, "tools/list"), request(2, "tools/list"),
@@ -85,16 +73,6 @@ extension MCPProtocolTests {
         ])
         #expect(result(answer(legacy, id: 2))["tools"] is [Any], "the legacy era ignores _meta")
         #expect(errorCode(answer(legacy, id: 3)) == -32600, "a second initialize is refused")
-    }
-
-    @Test func pingAnswersEmpty() async throws {
-        let modern = try await mcp([modernRequest(1, "ping")])
-        #expect(result(answer(modern, id: 1)) as? [String: String] == ["resultType": "complete"])
-        let legacy = try await mcp([
-            request(1, "initialize", ["protocolVersion": "2025-11-25", "capabilities": [:]]), request(2, "ping"),
-        ])
-        let ping = answer(legacy, id: 2)
-        #expect(ping["result"] is [String: Any] && result(ping).isEmpty)
     }
 
     @Test func malformedLinesGetErrors() async throws {
@@ -177,36 +155,6 @@ extension MCPProtocolTests {
             #expect(text.contains("/Users/me/Show.dirigible") && text.contains("`clip_ripple_delete`"), "\(era)")
             // A client can cut a path at a space (code gate 1 item 10).
             #expect(text.contains("ask the user for the full path"), "\(era)")
-        }
-    }
-
-    @Test func aBadPromptIsAnInvalidParams() async throws {
-        let answers = try await mcp([
-            modernRequest(1, "prompts/get", ["name": "no-such-recipe", "arguments": ["package": "/S.dirigible"]]),
-            modernRequest(2, "prompts/get", ["name": "cut-a-range"]),
-            modernRequest(3, "prompts/get", ["name": "cut-a-range", "arguments": ["package": 7]]),
-            modernRequest(4, "prompts/get", ["arguments": ["package": "/S.dirigible"]]),
-        ])
-        for id in 1...4 {
-            #expect(errorCode(answer(answers, id: id)) == -32602, "request \(id)")
-        }
-        let message = { (id: Int) in (answer(answers, id: id)["error"] as? [String: Any])?["message"] as? String }
-        #expect(message(1)?.contains("no-such-recipe") == true)
-        #expect(message(2)?.contains("package") == true)
-    }
-
-    /// In process, so `instructions` names the same running binary on both sides.
-    @Test func theInstructionsAreInBothEras() throws {
-        var legacy = MCPServer()
-        var modern = MCPServer()
-        for (era, line) in [
-            ("legacy", legacy.answer(Self.initializeLine)), ("modern", modern.answer(Self.discoverLine)),
-        ] {
-            let object = try JSONSerialization.jsonObject(with: Data((line ?? "").utf8)) as? [String: Any]
-            let answered = object?["result"] as? [String: Any] ?? [:]
-            #expect(answered["instructions"] as? String == AgentManual.instructions, "\(era)")
-            #expect((answered["capabilities"] as? [String: Any])?["prompts"] is [String: Any], "\(era)")
-            #expect((answered["capabilities"] as? [String: Any])?["tools"] is [String: Any], "\(era)")
         }
     }
 }

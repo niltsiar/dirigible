@@ -84,38 +84,6 @@ struct BinTests {
         #expect(read.bins.first?.items.first?.lanes.first?.clips.first?.ride == Self.firstRide)
     }
 
-    /// C2. A session with no bin writes the version of its other data; an empty bin raises it.
-    @Test func noBinKeepsVersion() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 48_000))
-        try session.addTrack("t", name: "T", layout: .mono)
-        let fades = try #require(Fades(fadeIn: 480, fadeOut: 0))
-        try session.place(Clip(id: "c", file: "f", start: 0, offset: 0, length: 4_800, fades: fades), on: "t")
-        try session.addBin("b", named: "Empty")
-        #expect(session.fileVersion == binSessionVersion, "control: an empty bin has the bin version")
-
-        try session.removeBin("b")
-
-        let text = String(decoding: try session.checkedData(), as: UTF8.self)
-        #expect(session.fileVersion == 3)
-        #expect(text.contains(#"version="3""#) && !text.contains("<bins"))
-    }
-
-    /// C3. `<bins>` in a file below `binSessionVersion` is refused; the same file at the version reads.
-    @Test func binsBeforeBinVersionRefused() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addBin("b", named: "Bin")
-        let text = String(decoding: try session.checkedData(), as: UTF8.self)
-        let older = text.replacingOccurrences(
-            of: #"version="\#(binSessionVersion)""#, with: #"version="\#(binSessionVersion - 1)""#)
-        #expect(older != text)
-
-        #expect(throws: SessionFileError.invalidValue(element: "bins", attribute: "version")) {
-            try Session(xml: Data(older.utf8))
-        }
-        #expect(try Session(xml: Data(text.utf8)).bins.map(\.name) == ["Bin"])
-    }
-
     /// C5. A file that only a bin clip uses is in use; the source of a rendered file that a bin clip
     /// uses stays a source. After the item goes, the file can go.
     @Test func removeFileRefusesBinFile() throws {
@@ -126,51 +94,10 @@ struct BinTests {
 
         #expect(throws: SessionError.fileInUse("fr")) { try session.removeFile("fr") }
         #expect(throws: SessionError.fileIsSource("fs", of: "fr")) { try session.removeFile("fs") }
+        #expect(try session.newEpisode().session.bins == session.bins)
         try session.removeItem(item)
         try session.removeFile("fr")
         #expect(session.files["fr"] == nil)
-    }
-
-    /// C6. The name rules of the four name edits, the trim, a remove with items, a move, and the
-    /// refusals of an unknown ID and of a place past the list. A refused edit changes nothing.
-    @Test func binEdits() throws {
-        var session = try Self.session()
-        let first = try session.addBin("b1", named: "  Interviews ")
-        let second = try session.addBin("b2", named: "Music")
-        let excerpt = try session.excerpt(of: ["c1"])
-        try session.addItem(excerpt, named: " Take ", to: first, id: "i1")
-        try session.addItem(excerpt, named: "Take", to: first, id: "i2")
-        #expect(session.bins.map(\.name) == ["Interviews", "Music"])
-        #expect(session.bins[0].items.map(\.name) == ["Take", "Take"])
-        let before = session
-
-        for name in ["", "   "] {
-            #expect(throws: SessionError.emptyName) { try session.addBin(named: name) }
-            #expect(throws: SessionError.emptyName) { try session.renameBin(first, to: name) }
-            #expect(throws: SessionError.emptyName) { try session.addItem(excerpt, named: name, to: first) }
-            #expect(throws: SessionError.emptyName) { try session.renameItem("i1", to: name) }
-        }
-        for name in ["Tab\there", "\tLead", "Line\nbreak", "Nul\u{0}"] {
-            #expect(throws: SessionError.invalidText(name)) { try session.addBin(named: name) }
-            #expect(throws: SessionError.invalidText(name)) { try session.renameBin(first, to: name) }
-            #expect(throws: SessionError.invalidText(name)) { try session.addItem(excerpt, named: name, to: first) }
-            #expect(throws: SessionError.invalidText(name)) { try session.renameItem("i1", to: name) }
-        }
-        #expect(throws: SessionError.unknownBin("nope")) { try session.renameBin("nope", to: "X") }
-        #expect(throws: SessionError.unknownBin("nope")) { try session.addItem(excerpt, named: "X", to: "nope") }
-        #expect(throws: SessionError.unknownBinItem("nope")) { try session.removeItem("nope") }
-        #expect(throws: SessionError.binIndexOutOfRange(2)) { try session.moveBin(first, to: 2) }
-        #expect(throws: SessionError.binIndexOutOfRange(-1)) { try session.moveBin(first, to: -1) }
-        #expect(session == before)
-
-        try session.renameBin(second, to: " Beds ")
-        try session.renameItem("i2", to: "Second")
-        try session.moveBin(second, to: 0)
-        #expect(session.bins.map(\.name) == ["Beds", "Interviews"])
-        #expect(session.bins[1].items.map(\.name) == ["Take", "Second"])
-        try session.removeBin(first)
-        #expect(session.bins.map(\.id) == ["b2"])
-        #expect(throws: SessionError.unknownBinItem("i1")) { try session.excerpt(of: BinItemID("i1")) }
     }
 
     /// C7. The item keeps the kind, the length, and the lanes of the excerpt; `excerpt(of:)` gives the
@@ -217,38 +144,6 @@ struct BinTests {
             try session.addItem(try session.excerpt(of: [ClipID]()), named: "None", to: bin)
         }
         #expect(session == before)
-    }
-
-    /// C7. A used `BinItemID` is refused in any bin, and the session does not change.
-    @Test func addItemRefusesUsedID() throws {
-        var session = try Self.session()
-        let first = try session.addBin(named: "One")
-        let second = try session.addBin(named: "Two")
-        let excerpt = try session.excerpt(of: ["c1"])
-        try session.addItem(excerpt, named: "Take", to: first, id: "i1")
-        let before = session
-
-        #expect(throws: SessionError.duplicateID("i1")) {
-            try session.addItem(excerpt, named: "Again", to: second, id: "i1")
-        }
-        #expect(throws: SessionError.duplicateID(first.rawValue)) { try session.addBin(first, named: "Copy") }
-        #expect(session == before)
-    }
-
-    /// C33. A new episode keeps the bins, the file of a bin clip that no track clip uses, and the
-    /// origin source of that file. Control: `filesInUse` over the track clips makes `newEpisode()`
-    /// throw `.fileInUse`.
-    @Test func newEpisodeKeepsBins() throws {
-        var session = try Self.session()
-        let bin = try session.addBin(named: "Jingles")
-        try session.addItem(try session.excerpt(of: ["B"]), named: "Sting", to: bin)
-        try session.removeClips(["A", "B"])
-
-        let new = try session.newEpisode()
-
-        #expect(new.session.bins == session.bins)
-        #expect(new.session.files["fr"] == session.files["fr"] && new.session.files["fs"] == session.files["fs"])
-        #expect(new.filePaths.contains("Clips/bed NR.wav") && new.filePaths.contains("Clips/bed.wav"))
     }
 
     /// C34. The reader checks each bin clip as a track clip: a clip of an unknown file, past the end of

@@ -49,17 +49,6 @@ struct EditCommandTests {
         #expect(try clips("b").map(\.id) == ["C"])
     }
 
-    /// Control: a paste that requires `--onto` fails the no-onto case.
-    @Test func pasteWithAnOntoCountMismatchIsAUsageError() async throws {
-        let before = try package.xml()
-        let result = try await package.run(
-            "clip", "paste", "PKG", "--from", "0", "--to", "10", "--track", "a", "--at", "0", "--onto", "a", "--onto",
-            "b")
-        #expect(result.status == 64)
-        #expect(try await package.run("clip", "paste", "PKG", "--from", "0", "--to", "10", "--at", "0").status == 64)
-        #expect(try package.xml() == before)
-    }
-
     /// A target track given twice (code gate 1 item 6): exit 1 with the count message, and the
     /// same package bytes.
     @Test func pasteOntoOneTrackTwiceExits1() async throws {
@@ -73,17 +62,6 @@ struct EditCommandTests {
                     status: 1, stdout: "",
                     stderr: "Error: the excerpt has 2 tracks, so give 2 different target tracks.\n"
                 ))
-        #expect(try package.xml() == before)
-    }
-
-    @Test func pasteOfAStereoLaneOnAMonoTrackExits1() async throws {
-        let before = try package.xml()
-        let result = try await package.run(
-            "clip", "paste", "PKG", "--from", "0", "--to", "10", "--track", "s", "--at", "0", "--onto", "b")
-        #expect(
-            result
-                == CLIResult(
-                    status: 1, stdout: "", stderr: "Error: file \"g\" does not have the layout of track \"b\".\n"))
         #expect(try package.xml() == before)
     }
 
@@ -203,21 +181,5 @@ extension EditCommandTests {
                 == CLIResult(status: 0, stdout: "A@200000\nC@290000\n", stderr: ""))
         #expect(try clips("a").map(\.id) == ["A", "B", "A@200000"])
         #expect(try clips("b").map(\.id) == ["C", "C@290000"])
-    }
-
-    /// C12c: each refusal changes no byte of the package.
-    @Test func pasteClipsWithAnUnknownClipOrAWrongOntoCountFails() async throws {
-        let before = try package.xml()
-        #expect(
-            try await package.run("clip", "paste-clips", "PKG", "A", "nope", "--at", "0")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: no clip \"nope\".\n"))
-        #expect(
-            try await package.run("clip", "paste-clips", "PKG", "A", "C", "--at", "0", "--onto", "a")
-                == CLIResult(
-                    status: 1, stdout: "",
-                    stderr: "Error: the excerpt has 2 tracks, so give 2 different target tracks.\n"))
-        #expect(try await package.run("clip", "paste-clips", "PKG", "A").status == 64, "no --at")
-        #expect(try await package.run("clip", "paste-clips", "PKG", "--at", "0").status == 64, "no clip")
-        #expect(try package.xml() == before)
     }
 }

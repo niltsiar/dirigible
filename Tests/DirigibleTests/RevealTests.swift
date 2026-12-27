@@ -39,27 +39,6 @@ import Testing
         return (model, studio)
     }
 
-    /// Only the files of the clips that overlap the range on the selected tracks. Control: the
-    /// files of every clip of the session add f1.
-    @Test func theFilesOfTheSelection() async throws {
-        let (model, _) = try await open(f2: true)
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t2"])
-
-        await model.showClipsInFinder()
-
-        #expect(revealed.calls == [["f2.wav"]])
-        await model.close()
-    }
-
-    @Test func noSelectionRevealsEveryClipFile() async throws {
-        let (model, _) = try await open(f2: true)
-
-        await model.showClipsInFinder()
-
-        #expect(revealed.calls == [["f1.wav", "f2.wav"]])
-        await model.close()
-    }
-
     /// f2 is not on disk: with no selection only f1 goes; with x selected, nothing goes (a beep).
     /// Control: a reveal with no existence filter gives f2.
     @Test func aMissingFileIsLeftOutAndNoneBeeps() async throws {

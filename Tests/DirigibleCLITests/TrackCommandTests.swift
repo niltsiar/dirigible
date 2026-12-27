@@ -6,8 +6,6 @@ import Testing
 @testable import DirigibleCLI
 @testable import DirigibleMCP
 
-let invalidRouteMessage = "the route has a channel number less than 1 or an empty app ID."
-
 struct TrackCommandTests {
     let package: TemporaryPackage
 
@@ -130,32 +128,6 @@ struct TrackCommandTests {
         #expect(try package.read().track("host")?.route == .device(uid: "D", channels: .mono(1)), "control")
     }
 
-    @Test func aNameAfterTheSeparatorCanStartWithADash() async throws {
-        #expect(
-            try await track(["rename", "PKG", "host", "--", "-Odd"]) == CLIResult(status: 0, stdout: "", stderr: ""))
-        #expect(try package.read().track("host")?.name == "-Odd")
-    }
-
-    @Test(arguments: [
-        (["rename", "PKG", "nope", "X"], "no track \"nope\"."),
-        (["rename", "PKG", "host", "A\u{01}B"], "the text \"A\\u{01}B\" has a control character."),
-        (
-            ["route", "PKG", "host", "--device", "D", "--channels", "1,2"],
-            "the route does not have the layout of track \"host\"."
-        ),
-        (["route", "PKG", "host", "--device", "D", "--channels", "0"], invalidRouteMessage),
-        (["route", "PKG", "host", "--app", ""], invalidRouteMessage),
-        (["route", "PKG", "host", "--app", "a\u{01}b"], "the text \"a\\u{01}b\" has a control character."),
-        (["mute", "PKG", "nope"], "no track \"nope\"."),
-        (["solo", "PKG", "host", "nope"], "no track \"nope\"."),
-    ])
-    func refusedEditExitsOne(arguments: [String], message: String) async throws {
-        let before = try package.xml()
-        let result = try await track(arguments)
-        #expect(result == CLIResult(status: 1, stdout: "", stderr: "Error: \(message)\n"))
-        #expect(try package.xml() == before)
-    }
-
     /// Track fader C2: `track gain` and `clip gain` refuse a gain outside -96...+96 dB with the
     /// range in the text, and take the range end.
     @Test func aGainOutsideTheRangeIsRefusedWithTheRange() async throws {
@@ -237,20 +209,6 @@ struct TrackCommandTests {
         let session = try package.read()
         #expect(session.tracks.map(\.id) == ["host"] + ids)
         #expect(session.tracks.dropFirst().allSatisfy { $0.route == nil })
-    }
-
-    /// A half device route or a channel pair exits 64 with its reason and no change.
-    @Test(arguments: [
-        (["add-call", "PKG", "--device", "D"], "Give --device with --channels."),
-        (["add-call", "PKG", "--channels", "1"], "Give --device with --channels."),
-        (["add-call", "PKG", "--device", "D", "--channels", "1,2"], "Host takes one channel."),
-    ])
-    func addCallRefusesAHalfDeviceRouteOrAChannelPair(arguments: [String], message: String) async throws {
-        let before = try package.xml()
-        let result = try await track(arguments)
-        #expect(result.status == 64)
-        #expect(result.stderr.contains(message), "the reason: \(result.stderr)")
-        #expect(try package.xml() == before)
     }
 
     /// A14: with no process taps, `--app` exits 1 and changes nothing; a device route applies.

@@ -182,6 +182,7 @@ struct StudioSplitTests {
         defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
 
         #expect(report.moved.map(\.item.path) == ["f1.wav"] && studio.session.files["f1"] == nil)
+        #expect(try Session(contentsOf: package.url).files["f1"] == nil, "session.xml has the prune")
         #expect(studio.unplacedSegments == [], "the take is not offered for Place")
         await studio.settle()
     }

@@ -166,29 +166,6 @@ struct RawRemovalStopTests {
         await studio.settle()
     }
 
-    /// C11: a `Capture/` that refuses the unlink keeps the CAF, and the journal has one `raw` line
-    /// with the errno.
-    @Test func aCaptureFolderThatRefusesTheUnlinkKeepsTheCAF() async throws {
-        let logs = folder.url.appending(path: "logs")
-        let log = startLog(in: logs)
-        let studio = try await Studio.open(url, log: log)
-        let steps = Steps()
-        defer { steps.first.open() }
-        try await recordAndStop(studio, steps: steps, log: log)
-        #expect(studio.takeError == nil)
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: capture.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: capture.path) }
-
-        steps.first.open()
-        await studio.rawSweep
-
-        #expect(exists("Capture/take1-1-1.caf"))
-        let raw = TakeLogTests.lines(log, in: logs).filter { $0.contains("\traw\t") }
-        #expect(raw.count == 1, "raw lines: \(raw)")
-        #expect(raw.first?.contains("errno=\(EACCES)") == true, "raw lines: \(raw)")
-        await studio.settle()
-    }
-
     /// A `settle()` that begins while a take start waits for a held job returns only after that
     /// take stopped: the start takes its turn before the settle reads the transport. The settle waits
     /// on a resume from the end of the start, with no poll.

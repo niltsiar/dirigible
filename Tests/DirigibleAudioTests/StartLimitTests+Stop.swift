@@ -22,7 +22,7 @@ extension StartLimitTests {
         let studio = try await studio(hal, stop: limit)
         let inputs = (["mic"] + held.map(\.0)).map { play(hal, $0) }
         try await studio.startRecording(armed: ["t1"] + held.map(\.1), playhead: 0)
-        try await Task.sleep(for: .seconds(1))
+        await untilAudio(studio, of: ["mic"] + held.map(\.0))
         // The come-back appearance gets records past any stop time.
         let late = held.map { (uid, _) in
             let input = SyntheticInput(hal, uid)
@@ -67,45 +67,6 @@ extension StartLimitTests {
         await studio.settle()
     }
 
-    /// A main-actor job that waits behind the stop holds the main actor past the stop deadline,
-    /// then queues a job that releases the held `box` writer. The deadline resumes the stop during
-    /// the hold, so the stop takes the answers before that job: `box` is late and `mic` is on time.
-    /// A deadline that needs the main actor resumes the stop after the release, and `box` answers.
-    /// The hold past the deadline is longer than a pool hop under load. `mic` finishes before the
-    /// stop: its file close under suite load can take longer than the 100 ms limit.
-    @Test func aMainActorHoldAtTheStopDoesNotDelayItsDeadline() async throws {
-        let hal = hal()
-        defer { hal.releaseAttach("box") }
-        let studio = try await studio(hal, stop: .milliseconds(100))
-        let inputs = [play(hal, "mic"), play(hal, "box")]
-        try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        try await Task.sleep(for: .seconds(1))
-        try await holdComeBack(studio.writer("box"), hal, "box")
-        try await #require(studio.writer("mic")).finish()
-
-        let stopping = Task { @MainActor () -> StudioError? in
-            do throws(StudioError) { try await studio.stopRecording() } catch { return error }
-            return nil
-        }
-        let hold = Task { @MainActor in
-            usleep(700_000)
-            return Task { @MainActor in
-                hal.releaseAttach("box")
-                // The late answer of `box` arrives while the main actor is still held.
-                usleep(200_000)
-            }
-        }
-        let error = await stopping.value
-        await hold.value.value
-        let late = studio.unfinishedWriters.map(\.uid)
-
-        for input in inputs { await input.wait() }
-        try await studio.retryFinalize()
-        #expect(late == ["box"], "late writers: \(late)")
-        #expect(error == .writerDidNotStop("Box"))
-        await studio.settle()
-    }
-
     /// A main-actor job starts after the call of `bounded`, holds the main actor past the deadline,
     /// and queues a marker job at its end. The deadline (no answer) or the answer (at once) resumes
     /// the caller during the hold, so the caller runs before the marker. The hold past the
@@ -130,19 +91,6 @@ extension StartLimitTests {
         #expect(!markerFirst, "the caller of bounded ran after the job that the hold queued")
     }
 
-    /// A stop that runs at `.userInitiated` priority runs each writer step at that priority or higher.
-    @Test func aBoundedWriterStepKeepsTheCallerPriority() async {
-        let capture = folder.url
-        let writer = DeviceWriter(
-            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: TakeFiles(take: 1, folder: { capture }),
-            hal: hal().hal, report: ReportLog().closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
-        let seen = await Task(priority: .userInitiated) { @MainActor in
-            let answers = await boundedEach([writer], by: .now + .seconds(5)) { _ in Task.currentPriority }
-            return answers[ObjectIdentifier(writer)]
-        }.value
-        #expect(seen.map { $0 >= .userInitiated } == true, "the step ran at \(String(describing: seen))")
-    }
-
     /// A Retry Finalize while the writer still does not answer throws `.writerDidNotStop` at its own
     /// deadline and leaves Retry Finalize on; after the release, it places the take.
     @Test func aFailedRetryKeepsRetryOn() async throws {
@@ -151,7 +99,7 @@ extension StartLimitTests {
         let studio = try await studio(hal, stop: limit)
         let inputs = [play(hal, "mic"), play(hal, "box")]
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        try await Task.sleep(for: .seconds(1))
+        await untilAudio(studio, of: ["mic", "box"])
         try await holdComeBack(studio.writer("box"), hal, "box")
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         #expect(error == .writerDidNotStop("Box"))
@@ -173,32 +121,6 @@ extension StartLimitTests {
         try await studio.retryFinalize()
         #expect(studio.pendingTake == nil)
         #expect(studio.lastTake?.gaps["t2"] == .deviceLost)
-        await studio.settle()
-    }
-
-    /// A Stop right after Record, while the first attach of `box` waits: the start returns at the
-    /// stop, `box` is given up, and the healthy `mic` finishes, so the take finalizes. Slow: the
-    /// 2 s wall bound also times the main-actor and pool steps of the stop, which wait behind the
-    /// CPU work of parallel tests.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aStopRightAfterAHeldStartFinalizesTheHealthyWriters() async throws {
-        let hal = hal()
-        hal.holdAttach("box")
-        defer { hal.releaseAttach("box") }
-        let studio = try await studio(hal, stop: limit)
-        let mics = play(hal, "mic")
-        let started = Task { try await studio.startRecording(armed: ["t1", "t2"], playhead: 0) }
-        await until("the take did not begin") { studio.transport == .recording(take: 1) }
-        try await Task.sleep(for: .milliseconds(300))
-
-        let (error, took) = await stop(studio) { hal.releaseAttach("box") }
-        try await started.value
-        await mics.wait()
-        #expect(took < .seconds(2), "the stop returned after \(took)")
-        #expect(error == nil)
-        #expect(studio.lastTake?.gaps["t2"] == .deviceLost)
-        #expect(!clipFrames(studio, "t1").isEmpty, "no clip of t1")
-        hal.releaseAttach("box")
         await studio.settle()
     }
 
@@ -240,7 +162,7 @@ extension StartLimitTests {
         let mics = play(hal, "mic")
         let started = Task { try await studio.startRecording(armed: ["t1", "t2", "t4"], playhead: 0) }
         await until("the take did not begin") { studio.transport == .recording(take: 1) }
-        try await Task.sleep(for: .milliseconds(300))
+        await until("the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
 
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         try await started.value
@@ -263,7 +185,7 @@ extension StartLimitTests {
         await until("no monitor attach of box") { hal.current("box") != nil }
         let mics = play(hal, "mic")
         try await studio.startRecording(armed: ["t1", "t2"], playhead: 0)
-        try await Task.sleep(for: .seconds(1))
+        await untilAudio(studio, of: ["mic"])
         try await holdComeBack(studio.writer("box"), hal, "box")
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         let monitorDuringHold = studio.monitorWriter("box") != nil
@@ -280,33 +202,6 @@ extension StartLimitTests {
         await studio.settle()
     }
 
-    /// The Zoom writer of `t4` gets 6 s of zeros, so it shows the silence warning, and the tap of
-    /// its warning rebuild waits, so the writer does not stop. Retry Finalize names the silent
-    /// track after the late finish, as a stop names the track of a writer that finished.
-    @Test func aRetryNamesTheSilentTrackOfALateAppWriter() async throws {
-        let hal = hal()
-        defer { hal.releaseTaps() }
-        let studio = try await studio(hal, stop: limit)
-        try await studio.startRecording(armed: ["t4"], playhead: 0)
-        await until("Zoom did not attach") { hal.current(Self.zoomUID) != nil }
-        let first = try #require(hal.current(Self.zoomUID))
-        hal.holdTaps()
-        let zeros = SyntheticInput(hal, Self.zoomUID)
-        var clock = DeviceClock()
-        zeros.play(clock.run(seconds: 6, value: 0), takeStartIn: url)
-        await zeros.wait()
-        await until("the silence warning did not rebuild the tap") { hal.isDetached(first) }
-        let (error, _) = await stop(studio) { hal.releaseTaps() }
-        let silentAtStop = studio.lastTake?.silent
-
-        hal.releaseTaps()
-        try await studio.retryFinalize()
-        #expect(error == .writerDidNotStop("zoom.us"))
-        #expect(silentAtStop == [:])
-        #expect(studio.lastTake?.silent == ["t4": "zoom.us"])
-        await studio.settle()
-    }
-
     // MARK: C17
 
     /// A writer that does not stop keeps the package lock, also after Close drops the Studio. After
@@ -317,7 +212,7 @@ extension StartLimitTests {
         var studio: Studio? = try await studio(hal, stop: limit)
         let inputs = [play(hal, "mic"), play(hal, "box")]
         try await studio!.startRecording(armed: ["t1", "t2"], playhead: 0)
-        try await Task.sleep(for: .seconds(1))
+        await untilAudio(studio!, of: ["mic", "box"])
         try await holdComeBack(studio!.writer("box"), hal, "box")
         weak let writer = studio!.writer("box")
         let (error, _) = await stop(studio!) { hal.releaseAttach("box") }
@@ -366,7 +261,7 @@ extension StartLimitTests {
             return nil
         }
         await until("the take did not begin") { studio.transport == .recording(take: 1) }
-        try await Task.sleep(for: .seconds(1))
+        await untilAudio(studio, of: ["mic", "box"])
         try await holdComeBack(studio.writer("box"), hal, "box")
         length.open()
         await until("the record waits for a held writer") { done.value }

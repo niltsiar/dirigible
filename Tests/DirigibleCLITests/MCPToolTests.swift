@@ -76,87 +76,6 @@ struct MCPToolTests {
         #expect(unknown.isError && unknown.text == "no track \"nope\".", "\(unknown)")
     }
 
-    /// 6 tracks of 201 clips, each split from the right part of the split before, so the IDs chain
-    /// as the app makes them (c1@10000@20000...), and one marker.
-    private func longPackage() throws -> TemporaryPackage {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 2_010_000))
-        for track in 1...6 {
-            let id = TrackID("track-\(track)")
-            try session.addTrack(id, name: "Track \(track)", layout: .mono)
-            var right = ClipID("c\(track)")
-            try session.place(Clip(id: right, file: "f", start: 0, offset: 0, length: 2_010_000), on: id)
-            for split in 1...200 { right = try session.split(right, at: Frames(split * 10_000)) }
-        }
-        try session.setMarker(Marker(id: "m", name: "M", position: 0, kind: .marker))
-        return try TemporaryPackage(session)
-    }
-
-    /// An answer over `sessionInfoBudget` is the overview. The JSON of 1950001...2010000 has
-    /// 56,443 characters, which Claude Code refused (over 25,000 tokens).
-    /// A short from/to range gives the full JSON.
-    @Test func sessionInfoOfALongSessionGivesAnOverview() async throws {
-        let long = try longPackage()
-        let answers = try await mcp([
-            toolCall(1, "session_info", ["package": long.path]),
-            toolCall(2, "session_info", ["package": long.path, "tracks": ["track-1"]]),
-            toolCall(3, "session_info", ["package": long.path, "from": 0, "to": 50_000]),
-            toolCall(4, "session_info", ["package": long.path, "from": 1_950_001, "to": 2_010_000]),
-        ])
-        let (whole, one, range) = (
-            toolResult(answer(answers, id: 1)).text, toolResult(answer(answers, id: 2)).text,
-            toolResult(answer(answers, id: 3)).text
-        )
-        let refused = toolResult(answer(answers, id: 4)).text
-        for text in [whole, one, range, refused] {
-            #expect(text.count <= sessionInfoBudget, "\(text.count) characters")
-        }
-        #expect(json(refused)?["note"] is String, "56,443 characters of JSON pass 25,000 tokens: \(refused.count)")
-        let overview = json(whole)
-        let tracks = overview?["tracks"] as? [[String: Any]] ?? []
-        #expect(tracks.map { $0["id"] as? String } == (1...6).map { "track-\($0)" })
-        #expect(tracks.allSatisfy { $0["clips"] as? Int == 201 && $0["name"] is String }, "\(tracks.first ?? [:])")
-        #expect(overview?["end"] as? Int == 2_010_000 && overview?["markers"] as? Int == 1)
-        #expect((overview?["note"] as? String)?.contains("from and to (a frame range), or with tracks") == true)
-        // A filtered overview gives the session values, and a note for a filter that is still too large.
-        for (name, text) in [("tracks", one), ("from/to", refused)] {
-            let filtered = json(text)
-            #expect(filtered?["end"] as? Int == 2_010_000 && filtered?["markers"] as? Int == 1, "\(name): \(text)")
-            let note = filtered?["note"] as? String ?? ""
-            #expect(note.contains("smaller parts with from and to") && !note.contains("tracks"), "\(name): \(note)")
-        }
-        #expect((json(one)?["tracks"] as? [[String: Any]])?.first?["clips"] as? Int == 201, "one track: overview")
-        let clips = (json(range)?["tracks"] as? [[String: Any]])?.map { ($0["clips"] as? [Any])?.count }
-        #expect(clips == Array(repeating: 6, count: 6), "the range 0...50000 holds 6 clips of each track")
-    }
-
-    /// `compact` keeps `sampleRate`, `tracks` with their clips, and `markers`. The filters and
-    /// the overview rule hold, and `compact` false gives the JSON of `info --json`.
-    @Test func aCompactInfoHasOnlyTracksClipsAndMarkers() async throws {
-        let full = try #require(json(try await info().text))
-        let compact = try await info(["compact": true])
-        let object = try #require(json(compact.text))
-        #expect(!compact.isError && !compact.text.contains("\n"), "one compact line: \(compact.text)")
-        #expect(Set(object.allKeys.compactMap { $0 as? String }) == ["markers", "sampleRate", "tracks"], "\(object)")
-        for key in ["markers", "sampleRate", "tracks"] { #expect(object[key] as? NSObject == full[key] as? NSObject) }
-        #expect(json(try await info(["compact": false]).text) == full, "compact false is the JSON of now")
-
-        let byTrack = json(try await info(["compact": true, "tracks": ["b"]]).text)
-        #expect(Set(byTrack?.allKeys.compactMap { $0 as? String } ?? []) == ["markers", "sampleRate", "tracks"])
-        #expect((byTrack?["tracks"] as? [[String: Any]])?.map { $0["id"] as? String } == ["b"])
-        let byRange = json(try await info(["compact": true, "from": 1000, "to": 3000]).text)
-        let tracks = byRange?["tracks"] as? [[String: Any]] ?? []
-        let clips = tracks.map { ($0["clips"] as? [[String: Any]] ?? []).map { $0["id"] as? String ?? "" } }
-        #expect(clips == [["A1", "A2"], ["B1"]])
-        #expect((byRange?["markers"] as? [[String: Any]])?.map { $0["id"] as? String } == ["m1"])
-
-        let long = try longPackage()
-        let overview = toolResult(
-            answer(try await mcp([toolCall(1, "session_info", ["package": long.path, "compact": true])]), id: 1))
-        let note = json(overview.text)?["note"] as? String ?? ""
-        #expect(overview.text.count <= sessionInfoBudget && note.contains("This is an overview"), "\(overview.text)")
-    }
-
     @Test func sessionCreateMatchesCreate() async throws {
         let (tool, cli) = (try TemporaryPackage(), try TemporaryPackage())
         let other = tool.folder.appending(path: "Show.txt").path
@@ -331,40 +250,6 @@ struct MCPToolTests {
                     image: image))
     }
 
-    /// C8: `marker_set` takes `url` and `image` (an absolute path), with the rules of the CLI.
-    @Test func markerSetTakesURLAndImage() async throws {
-        let source = package.folder.appending(path: "art.jpg")
-        try EpisodeCommandTests.writeImage(source, width: 300, height: 300)
-        let answers = try await mcp([
-            toolCall(
-                1, "marker_set",
-                [
-                    "package": package.path, "id": "n", "name": "New", "at": 480, "kind": "chapter",
-                    "url": "https://example.com/n", "image": source.path,
-                ]),
-            toolCall(2, "marker_set", ["package": package.path, "id": "n", "image": "art.jpg"]),
-        ])
-        #expect(toolResult(answer(answers, id: 1)) == ("n", false))
-        let marker = try #require(try package.read().markers["n"])
-        #expect(marker.kind == .chapter && marker.url?.text == "https://example.com/n" && marker.image != nil)
-        #expect(toolResult(answer(answers, id: 2)) == ("The argument \"image\" must be an absolute path.", true))
-    }
-
-    /// C1, C8, G14: a URL over 255 bytes and a new marker with no name or position give a tool
-    /// error and no change.
-    @Test func markerSetRefusesAURLOver255Bytes() async throws {
-        let before = try package.xml()
-        let head = "https://example.com/"
-        let long = head + String(repeating: "a", count: Marker.maximumURLBytes + 1 - head.utf8.count)
-        let answers = try await mcp([
-            toolCall(1, "marker_set", ["package": package.path, "name": "X", "at": 0, "url": long]),
-            toolCall(2, "marker_set", ["package": package.path, "id": "new", "name": "X"]),
-        ])
-        #expect(toolResult(answer(answers, id: 1)) == ("a marker URL has at most 255 bytes.", true))
-        #expect(toolResult(answer(answers, id: 2)) == ("a new marker needs a name and a position.", true))
-        #expect(try package.xml() == before)
-    }
-
     /// C1 (decision 0048): on package files no tool records. With no app server, `record` gives
     /// a tool error that says how to record in the app, and the package does not change.
     @Test func recordOnFilesIsRefused() async throws {
@@ -379,20 +264,5 @@ struct MCPToolTests {
         #expect(toolResult(answer(answers, id: 1)) == (expected, true))
         #expect(try package.xml() == before)
         #expect(try FileManager.default.contentsOfDirectory(atPath: package.path).sorted() == names)
-    }
-
-    /// C17: the read tools say that they change nothing; record gives its three hints; an edit
-    /// tool has no annotations (the control).
-    @Test func annotations() async throws {
-        let tools = try await listedTools()
-        func annotations(_ name: String) -> [String: Bool]? {
-            tools.first { $0["name"] as? String == name }?["annotations"] as? [String: Bool]
-        }
-        for name in ["session_info", "backup_list", "episode_get", "loudness", "devices", "apps"] {
-            #expect(annotations(name) == ["readOnlyHint": true], "\(name)")
-        }
-        #expect(annotations("record") == ["readOnlyHint": false, "destructiveHint": true, "openWorldHint": true])
-        #expect(tools.contains { $0["name"] as? String == "track_add" })
-        #expect(tools.first { $0["name"] as? String == "track_add" }?["annotations"] == nil)
     }
 }

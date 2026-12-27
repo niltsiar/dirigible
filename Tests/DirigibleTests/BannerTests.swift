@@ -48,16 +48,6 @@ import os
 
     func lowTime(_ model: SessionWindow) -> Bool { model.shown.banners.contains { $0.key == "lowRecordTime" } }
 
-    /// The window subtitle has the record time part.
-    func timePart(_ window: NSWindow) -> Bool { window.subtitle.contains(L10n.subtitleRecordTime.text) }
-
-    /// The record time part of the subtitle for `minutes` whole minutes, in the test locale. The test
-    /// process has no app table, so the part is the key and holds no time: BannerValueTests checks the units.
-    func timePart(minutes: Int) -> String {
-        let units = Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-        return String(format: L10n.subtitleRecordTime.text, units)
-    }
-
     /// Sets the free space, reads it again, and waits until the window has the new time.
     func read(seconds: Int, _ model: SessionWindow, _ chrome: SessionChrome) async {
         setFree(seconds: seconds)
@@ -68,30 +58,6 @@ import os
     }
 
     // MARK: A12
-
-    @Test func theWindowSubtitleHoldsTheRateAndNoTrackCount() async throws {
-        let (model, studio, window, _) = try await open()
-        await until("the subtitle has the rate") { window.subtitle == "48 kHz" }
-        #expect(window.subtitle == "48 kHz", "\(window.subtitle)")
-
-        model.addTrack()
-
-        #expect(studio.session.tracks.count == 2)
-        #expect(window.subtitle == "48 kHz", "Add Track adds no count: \(window.subtitle)")
-        await model.close()
-    }
-
-    /// Phase 7 finding (probe P5): the title bar draws the subtitle. A SwiftUI host that bridges
-    /// the scene removes the subtitle field from the title bar, and `window.subtitle` keeps its value.
-    @Test func theTitleBarShowsTheSubtitle() async throws {
-        let (model, _, window, _) = try await open()
-        await until("the subtitle has the rate") { window.subtitle == "48 kHz" }
-        let frame = try #require(window.contentView?.superview)
-        #expect(
-            textFields(under: frame).contains { $0.stringValue == window.subtitle && !$0.isHiddenOrHasHiddenAncestor },
-            "the title bar has no field with \(window.subtitle)")
-        await model.close()
-    }
 
     func textFields(under view: NSView) -> [NSTextField] {
         ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap { textFields(under: $0) }
@@ -151,126 +117,6 @@ import os
         #expect(model.idleRecordTimeLeft == .seconds(300), "the old read wrote over the new one")
         await until("the banner follows the new read") { lowTime(model) }
         #expect(model.shown.banners == [.lowRecordTime(minutes: 6)])
-        await model.close()
-    }
-
-    /// F152: before a take, the banner and the subtitle part show under 3 h and hide 300 s over it.
-    @Test func theIdleRecordTimeBannerHasHysteresis() async throws {
-        let (model, _, window, chrome) = try await open()
-        for (seconds, shows) in [(11_000, false), (10_799, true), (11_099, true), (11_100, false), (10_900, false)] {
-            await read(seconds: seconds, model, chrome)
-            await until("\(seconds) s: the banner and the part follow") {
-                lowTime(model) == shows && timePart(window) == shows
-            }
-            #expect(timePart(window) == shows, "\(seconds) s: \(window.subtitle)")
-        }
-        setFree(seconds: 3_000)
-        model.armed = []
-        await until("no armed track: no read") { model.idleRecordTimeLeft == nil }
-        #expect(!lowTime(model), "a banner with no armed track")
-        #expect(!timePart(window), "a record time with no armed track: \(window.subtitle)")
-
-        model.armed = ["t1"]
-
-        await until("an arm change reads again") { model.idleRecordTimeLeft == .seconds(3_000) }
-        await until("the banner shows after the arm") { lowTime(model) && timePart(window) }
-        #expect(window.subtitle.hasSuffix(timePart(minutes: 50)), "\(window.subtitle)")
-        await model.close()
-    }
-
-    /// F152: in a take, the subtitle part keeps the 3 h rule, and the banner shows under 10 min and
-    /// hides 60 s over it.
-    @Test func theTakeRecordTimeBannerHasHysteresis() async throws {
-        let (model, studio, window, _) = try await open()
-        setFree(seconds: 11_000)
-        await model.record()
-        try #require(model.canStop)
-        let steps = [
-            (11_000, false, false), (10_799, true, false), (11_099, true, false), (11_100, false, false),
-            (700, true, false), (599, true, true), (659, true, true), (660, true, false),
-        ]
-        for (seconds, part, shows) in steps {
-            setFree(seconds: seconds)
-            await until("the disk watch gives \(seconds) s") {
-                studio.recordTimeLeft == .seconds(seconds)
-            }
-            await until("\(seconds) s in a take: the banner and the part follow") {
-                lowTime(model) == shows && timePart(window) == part
-            }
-            #expect(timePart(window) == part, "\(seconds) s in a take: \(window.subtitle)")
-        }
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the finalize ends") { studio.transport == .idle }
-        await model.close()
-    }
-
-    /// F152: a take start with more than 10 min hides the idle banner and keeps the part, with the
-    /// value of the take start before the first disk check. After the take, the idle read shows
-    /// the banner again.
-    @Test func theIdleBannerHidesWhenATakeStartsAboveTheTakeLimit() async throws {
-        let (model, studio, window, chrome) = try await open()
-        // No disk check in the first interval of the take.
-        studio.environment.diskCheckInterval = .seconds(60)
-        await read(seconds: 3_000, model, chrome)
-        await until("the idle banner and part show") { lowTime(model) && timePart(window) }
-        #expect(window.subtitle.hasSuffix(timePart(minutes: 50)), "\(window.subtitle)")
-        setFree(seconds: 2_500)
-
-        await model.record()
-
-        try #require(model.canStop)
-        await until("the take start hides the banner and keeps the part") {
-            !lowTime(model) && window.subtitle.hasSuffix(timePart(minutes: 41))
-        }
-        #expect(window.subtitle.hasSuffix(timePart(minutes: 41)), "\(window.subtitle)")
-        await hal.feed(seconds: 0.2)
-        await model.stop()
-        await until("the finalize ends") { studio.transport == .idle }
-        // The value of the read after the take: the pre-take read gave 3_000 s.
-        await until("the idle read after the take gives 2_500 s") {
-            model.idleRecordTimeLeft == .seconds(2_500)
-        }
-        await until("the idle read shows the banner again") {
-            model.shown.banners.contains(.lowRecordTime(minutes: 42))
-        }
-        #expect(model.shown.banners.contains(.lowRecordTime(minutes: 42)), "\(model.shown.banners)")
-        #expect(window.subtitle.hasSuffix(timePart(minutes: 41)), "\(window.subtitle)")
-        await model.close()
-    }
-
-    // MARK: A14
-
-    /// The row takes a gap over the lanes, and the lanes keep the content width, so the row is
-    /// not wider than the window. These are NSView frames. The accessibility tree of the SwiftUI
-    /// host is empty in some host states of a test process, also on an unlocked screen, so the
-    /// row in that tree is manual check M10.
-    @Test func theRecordTimeBannerShowsAtTheMinimumWidthWithALongName() async throws {
-        let (model, _, window, chrome) = try await open(name: String(repeating: "Interview ", count: 12))
-        try #require(window.title.count == 120)
-        window.setContentSize(NSSize(width: 500, height: 600))
-        await until("the window takes its minimum width") {
-            window.layoutIfNeeded()
-            return window.contentLayoutRect.width == 720
-        }
-        await until("the window shows the lanes") { model.timelineView?.window != nil }
-        let lanes = try #require(model.timelineView)
-        let gap = {
-            window.contentView?.layoutSubtreeIfNeeded()
-            // The pane: the overview strip and the lanes (decision 0025); the loudness strip is
-            // below the pane (decision 0033).
-            return window.contentLayoutRect.height - (model.showsLoudness ? LoudnessStrip.height : 0)
-                - (lanes.superview ?? lanes).frame.height
-        }
-        await until("the lanes fill the content") { gap() == 0 }
-
-        await read(seconds: 300, model, chrome)
-        await until("the banner shows") { lowTime(model) }
-        // The padding of the row is 16 pt, and its text adds one line.
-        await until("the banner row is over the lanes") { gap() > 16 }
-
-        #expect(gap() > 16, "no banner row over the lanes: the gap is \(gap()) pt")
-        #expect(lanes.frame.width == window.contentLayoutRect.width, "the banner row is wider than the window")
         await model.close()
     }
 

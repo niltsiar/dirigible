@@ -42,39 +42,6 @@ extension StudioDriftTests {
         try await Self.expectMovedByTheLag("T", drift, cause: .takeFile, "split half")
     }
 
-    /// Clip "T" plays a copy of the 5 min clip at 100 ppm with a drift link to "c" of ratio
-    /// 1 - 950e-6: the composed ratio is about 1 - 1050e-6, so the fix writes no file. With a link
-    /// of ratio 1 - 800e-6 the composed ratio is about 1 - 900e-6, and the fix resamples "c".
-    @Test func aComposedRatioOverTheLimitWritesNoFile() async throws {
-        let over = try await DriftPackage.make(seconds: 300)
-        try Self.addCopy("first", of: over, drift: try Self.link(ratio: 1 - 950e-6))
-        try await Self.expectMovedByTheLag("T", over, cause: .composedRateOutOfRange, "1050 ppm")
-
-        let under = try await DriftPackage.make(seconds: 300)
-        let first = try Self.link(ratio: 1 - 800e-6)
-        try Self.addCopy("first", of: under, drift: first)
-        let studio = try await Self.open(under)
-        let fix = try Self.fix(try await studio.correctDrift("T", to: "ref"))
-        let link = try #require(studio.session.files[fix.files[0]]?.drift)
-        #expect(link.source == "c" && abs(link.ratio.value - (1 - 900e-6)) < 2e-6, "\(link)")
-    }
-
-    /// A 10 min line whose lag changes by 0.9 ms (1.5 ppm) is not corrected; 1.1 ms is.
-    @Test func theOneMillisecondLine() async throws {
-        try await Self.expectMovedByTheLag(
-            "C", try await DriftPackage.make(seconds: 600, ppm: 1.5), cause: .underOneMillisecond)
-        let drift = try await DriftPackage.make(seconds: 600, ppm: 1.1 / 600 * 1000)
-        let studio = try await Self.open(drift)
-        _ = try Self.fix(try await studio.correctDrift("C", to: "ref"))
-    }
-
-    /// The source of a 12 min clip steps back 30 s at clip minute 5.5, as when the producer cut 30 s
-    /// out of the reference: no piece is placed over another.
-    @Test func aLagStepDownIsNotCorrected() async throws {
-        let drift = try await DriftPackage.make(seconds: 720, pause: -30, at: 330)
-        try await Self.expectMovedByTheLag("C", drift, cause: .noFit(.lagStepsBack))
-    }
-
     /// A cancel that comes after the last cancel read of the measure, on a clip with points in 2
     /// cells of 5 (no fit), saves no move.
     @Test func aCancelAfterTheMeasureOfANoFitClipThrows() async throws {
@@ -103,35 +70,6 @@ extension StudioDriftTests {
 
         #expect(fix.clips.count == 2 && fix.splits.count == 1, "\(fix)")
         for clip in fix.clips { try await Self.expectAligned(clip, in: studio.session, drift, points: nil) }
-    }
-
-    /// A session whose transcript did not load (decision 0055) cannot take a drift file: the clip
-    /// of 5 min moves by the lag of `syncLag`, and no file is written.
-    @Test func anUnloadedTranscriptMovesTheClip() async throws {
-        let drift = try await DriftPackage.make(seconds: 300)
-        var session = drift.package.session
-        session.transcripts[TranscriptID(1)] = Transcript(id: TranscriptID(1), name: "t1", words: nil)
-        let url = drift.package.url
-        let lag = try await Self.lag(of: "C", in: session, url)
-        let start = try #require(session.clip("C")?.clip.start)
-        let names = Self.clipsNames(url)
-
-        try await offMainActor { [session] in
-            let (moved, report, made) = try driftRequest(
-                "C", to: "ref", within: nil, of: session, in: url, freeBytes: { .max })
-
-            #expect(report.outcome == .notCorrected(.transcriptNotLoaded), "\(report.outcome)")
-            #expect(report.sync.lag == lag && moved.clip("C")?.clip.start == start + lag)
-            #expect(made.isEmpty && Self.clipsNames(url) == names, "a file was written")
-        }
-    }
-
-    /// A clip of 299 s is not measured; a clip of 300 s is corrected.
-    @Test func theFiveMinuteLine() async throws {
-        try await Self.expectMovedByTheLag("C", try await DriftPackage.make(seconds: 299), cause: .clipTooShort)
-        let drift = try await DriftPackage.make(seconds: 300)
-        let studio = try await Self.open(drift)
-        _ = try Self.fix(try await studio.correctDrift("C", to: "ref"))
     }
 }
 

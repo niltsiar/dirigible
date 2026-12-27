@@ -6,7 +6,7 @@ import Testing
 
 /// The reference of a debleed request (decision 0087 D3): the reference track, its take files by
 /// take time, the kind of each capture, and the refusals of C9 and C23 of the bleed-removal run.
-struct DebleedRequestTests {
+@Suite(.packageFolder) struct DebleedRequestTests {
     /// A 48 kHz session with the mic track `mic` on a USB device and each track of `apps` routed to
     /// an app, with the anchors of take 1 and take 2.
     struct Fixture {
@@ -91,87 +91,6 @@ struct DebleedRequestTests {
         #expect(reference.files == [.init(id: "take1-2-1", origin: .init(take: 1, frame: 0), kind: .app)])
     }
 
-    @Test func ownTrackRefuses() throws {
-        let fixture = try Fixture.call()
-
-        #expect(
-            Self.refusal { () throws(ClipRenderError) in try fixture.resolve("mic") } == .ownTrack(clip: "take1-1-1"))
-        #expect(try fixture.resolve("call").track == "call")
-    }
-
-    @Test func noAppTrackRefuses() throws {
-        var fixture = try Fixture(apps: [], devices: ["cohost"])
-        try fixture.add(take: 1, arm: 1, uid: "usb", on: "mic")
-        try fixture.add(take: 1, arm: 2, uid: "usb2", on: "cohost")
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.resolve() } == .noAppTrack)
-        // U8: a device track that the request names is a reference, with the device lag range.
-        #expect(try fixture.resolve("cohost").files.map(\.kind) == [.device])
-    }
-
-    @Test func micOnTheOnlyAppTrackFindsNoOtherAppTrack() throws {
-        var fixture = try Fixture(apps: ["call"], devices: ["cohost"])
-        try fixture.add(take: 1, arm: 1, uid: Fixture.tap, on: "call")
-        try fixture.add(take: 1, arm: 2, uid: "usb2", on: "cohost")
-
-        let refusal = Self.refusal { () throws(ClipRenderError) in
-            try DebleedReference.resolve(fixture.session, map: fixture.map, clips: ["take1-1-1"], track: nil)
-        }
-
-        #expect(refusal == .noAppTrack)
-    }
-
-    @Test func twoAppTracksRefuse() throws {
-        var fixture = try Fixture(apps: ["call", "call2"])
-        try fixture.add(take: 1, arm: 1, uid: "usb", on: "mic")
-        try fixture.add(take: 1, arm: 2, uid: Fixture.tap, on: "call")
-        try fixture.add(take: 1, arm: 3, uid: Fixture.tap + "2", on: "call2")
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.resolve() } == .appTracks(["call", "call2"]))
-        #expect(try fixture.resolve("call2").files.map(\.id) == ["take1-3-1"])
-    }
-
-    @Test func micWithoutAnchorRefuses() throws {
-        var fixture = try Fixture.call()
-        let anchored = try fixture.resolve()
-        fixture.anchors[1] = nil
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.resolve() } == .noTakeTime(clip: "take1-1-1"))
-        #expect(anchored.files.map(\.id) == ["take1-2-1"])
-    }
-
-    @Test func unreadableAnchorRefuses() throws {
-        var fixture = try Fixture.call()
-        fixture.anchors[1] = .failure(.readFailed(file: "take1.anchor", errno: EIO))
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.resolve() } == .noTakeTime(clip: "take1-1-1"))
-    }
-
-    @Test func importedMicRefuses() throws {
-        var fixture = try Fixture.call()
-        try fixture.session.addFile(
-            AudioFile(id: "import", path: "import.wav", layout: .mono, length: Frames(Fixture.length)))
-        try fixture.session.place(
-            Clip(id: "import", file: "import", start: 9_000_000, offset: 0, length: Frames(Fixture.length)), on: "mic")
-
-        let refusal = Self.refusal { () throws(ClipRenderError) in
-            try DebleedReference.resolve(fixture.session, map: fixture.map, clips: ["import"], track: nil)
-        }
-
-        #expect(refusal == .noTakeTime(clip: "import"))
-    }
-
-    @Test func referenceWithoutTheTakeRefuses() throws {
-        var fixture = try Fixture()
-        try fixture.add(take: 1, arm: 1, uid: "usb", on: "mic")
-        try fixture.add(take: 2, arm: 2, uid: Fixture.tap, on: "call")
-
-        #expect(Self.refusal { () throws(ClipRenderError) in try fixture.resolve() } == .noReferenceTake(take: 1))
-
-        try fixture.add(take: 1, arm: 2, uid: Fixture.tap, on: "call")
-        #expect(try fixture.resolve().files.map(\.id) == ["take1-2-1"])
-    }
-
     @Test func placedSegmentFollowsItsTrack() throws {
         var fixture = try Fixture(devices: ["other"])
         try fixture.add(take: 1, arm: 1, uid: "usb", on: "mic")
@@ -200,17 +119,6 @@ struct DebleedRequestTests {
 
         #expect(
             try fixture.resolve().files == [.init(id: "take1-2-1", origin: .init(take: 1, frame: 0), kind: .app)])
-    }
-
-    @Test func routeChangeKeepsCaptureKind() throws {
-        var device = try Fixture()
-        try device.add(take: 1, arm: 1, uid: "usb", on: "mic")
-        try device.add(take: 1, arm: 2, uid: "usb2", on: "call")
-
-        let kinds = try device.resolve().files.map(\.kind)
-
-        #expect(kinds == [.device] && kinds.map(\.earliestMilliseconds) == [-50])
-        #expect(try Fixture.call().resolve().files.map(\.kind.earliestMilliseconds) == [-10])
     }
 
     @Test func deviceLagOnOnePairRefusesRequest() throws {

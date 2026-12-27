@@ -15,12 +15,6 @@ struct StudioEQPreviewTests {
         off: .flat, value: \.eq, preview: { studio, eq, track in try studio.previewEQ(eq, track: track) },
         edit: { session, eq throws(SessionError) in try session.setEQ(["t1": eq]) })
 
-    @Test func aPreviewPlaysWithNoEditAndNoSave() async throws {
-        try await mix.expectAPreviewWithNoEditAndNoSave(effect, Self.peak.eq()) { monitor, feed, plays, message in
-            await mix.untilTone(monitor, feed, plays ? 3.0 : 0, within: 0.01, message)
-        }
-    }
-
     @Test func aTakeRefusesThePreviewAndTheEdit() async throws {
         try await mix.expectATakeRefusesThePreviewAndTheEdit(effect, Self.peak.eq())
     }

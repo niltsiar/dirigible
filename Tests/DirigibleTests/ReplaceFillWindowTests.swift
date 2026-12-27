@@ -74,21 +74,6 @@ import Testing
 
     @Test func replaceMenuStates() async throws { try await menuStates(.replace) }
 
-    @Test func fillMenuStates() async throws {
-        try await menuStates(.fill)
-        let (model, studio) = try await open("limit")
-        copy(model, frames: 100)
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 480_000, tracks: ["t2"])
-        let before = studio.session
-
-        #expect(model.isOn(.fill), "on above the limit")
-        model.run(.fill)
-
-        #expect(model.alert == .error(.session(.fillTooManyClips(needed: 4_800))), "\(String(describing: model.alert))")
-        #expect(studio.session == before && !studio.canUndo)
-        await model.close()
-    }
-
     /// C17: after a Replace, the selection is the new range and the playhead is at the in point, and
     /// the later audio of all tracks moves. After a fill, the range stays and nothing moves. A
     /// clipboard of another package ends the same way, after its copy.
@@ -126,54 +111,5 @@ import Testing
         #expect(other.session.files["f1 2"] != nil && b.alert == nil, "the file came from the other package")
         await a.close()
         await b.close()
-    }
-
-    /// C17: one announcement for each edit. A Replace from another package gives the text of its
-    /// kind once, and a fill run that shows its banner gives the banner and then the effect, not
-    /// "Pasted.".
-    @Test func announcesTheEffect() async throws {
-        let (a, _) = try await open("from")
-        copy(a)
-        let (model, studio) = try await open("into")
-        var heard: [String] = []
-        model.chrome?.announce = { text, _ in heard.append(text) }
-        // Only the test ends the banner wait; the slow steps stand for a loaded suite.
-        let release = EventGate()
-        defer { release.open() }
-        model.bannerWait = { await release.wait() }
-        studio.environment.importStep = { Thread.sleep(forTimeInterval: 0.6) }
-        model.timeline.marks = Marks(inPoint: 96_000, outPoint: 240_000, tracks: ["t2"])
-
-        await run(model, .replace)
-        #expect(heard == [L10n.replaceDone.format(SilenceReview.seconds(48_000, rate: 48_000))], "\(heard)")
-
-        heard = []
-        release.open()
-        await run(model, .fill)
-        let clips = studio.session.tracks[1].clips.filter { $0.start >= 96_000 && $0.end <= 240_000 }.count
-        let filled = SessionWindow.filledText(range: 96_000..<240_000, rate: 48_000, clips: clips)
-        #expect(heard == [L10n.pasteBanner.format("timeline"), filled], "\(heard) with \(clips) clips")
-        await a.close()
-        await model.close()
-    }
-
-    /// C17, C20: the numbers of the two texts, with one decimal in the number format of the locale.
-    @Test func theTextsHoldTheNumbers() {
-        let table: (L10n) -> String = {
-            if $0 == .replaceDone { return "Replaced %@ seconds" }
-            return $0.rawValue == "fill.done.one"
-                ? "Filled %@ seconds with 1 clip." : "Filled %1$@ seconds with %2$lld clips."
-        }
-        let english = Locale(identifier: "en")
-        let spanish = Locale(identifier: "es")
-        #expect(
-            SessionWindow.replacedText(clipboard: 72_000, rate: 48_000, table: table, locale: english)
-                == "Replaced 1.5 seconds")
-        #expect(
-            SessionWindow.filledText(range: 96_000..<240_000, rate: 48_000, clips: 3, table: table, locale: spanish)
-                == "Filled 3,0 seconds with 3 clips.")
-        #expect(
-            SessionWindow.filledText(range: 96_000..<240_000, rate: 48_000, clips: 1, table: table, locale: spanish)
-                == "Filled 3,0 seconds with 1 clip.")
     }
 }

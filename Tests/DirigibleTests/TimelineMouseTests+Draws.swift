@@ -77,7 +77,7 @@ extension TimelineMouseTests {
 
     /// The `pacedDrags` assert of the drag benches (C1 of run 2026-10-08-bench-asserts): each of 3
     /// drag events of each kind draws the lanes exactly once and changes a drawn input.
-    @Test(arguments: DragKind.allCases)
+    @Test(.tags(.goodTest), arguments: DragKind.allCases)
     func eachDragEventDrawsTheLanesOnce(kind: DragKind) async throws {
         // The drags of the benches run with snap off; MouseEventSnapBenchmark has the snap paths.
         app.snaps = false

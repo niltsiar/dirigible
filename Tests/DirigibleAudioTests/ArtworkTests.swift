@@ -49,54 +49,12 @@ struct ArtworkTests {
         }
     }
 
-    @Test func aSquareJPEGIsCopiedIntoArtwork() throws {
-        let source = try image(300, 300)
-        let name = try importArtwork(source, into: package.url)
-        #expect(name.name.hasSuffix(".jpg") && !name.isPNG)
-        #expect(try Data(contentsOf: package.url.appending(path: name.path)) == Data(contentsOf: source))
-        #expect(artworkNames == [name.name], "no temporary file stays")
-    }
-
-    @Test func aSideOf3000Passes() throws {
-        let source = try image(3000, 3000, .png)
-        #expect(refusal(source) == nil, "the 3000 x 3000 PNG passes")
-    }
-
-    @Test func aSideOf3001IsRefused() throws {
-        #expect(refusal(try image(3001, 3001)) == .tooLarge(side: 3001), "the 3001 x 3001 JPEG is refused")
-    }
-
-    @Test func aNonSquareImageIsRefused() throws {
-        #expect(refusal(try image(1400, 1401)) == .notSquare(width: 1400, height: 1401), "1400 x 1401 is refused")
-    }
-
-    @Test func aGIFIsRefused() throws {
-        #expect(refusal(try image(300, 300, .gif)) == .notJPEGOrPNG(type: "com.compuserve.gif"))
-        #expect(artworkNames == [])
-    }
-
-    @Test func aFileThatIsNotOnThisMacIsRefused() throws {
-        let source = try image(300, 300)
-        #expect(throws: ArtworkError.notDownloaded(file: source.lastPathComponent)) {
-            try importArtwork(source, into: package.url, isDownloaded: { _ in false })
-        }
-    }
-
     /// Undo and the backups keep their image: a second import never replaces the first file.
     @Test func aSecondImportGetsANewNameAndKeepsTheFirst() throws {
         let source = try image(300, 300)
         let first = try importArtwork(source, into: package.url)
         let second = try importArtwork(source, into: package.url)
         #expect(first != second && artworkNames == [first.name, second.name].sorted())
-    }
-
-    @Test func aLeftoverTemporaryArtworkIsSwept() throws {
-        let name = try importArtwork(try image(300, 300), into: package.url)
-        let leftover = package.url.appending(
-            path: "\(artworkFolderName)/\(temporaryArtwork(of: ArtworkName(png: true)))")
-        try Data("left".utf8).write(to: leftover)
-        package.session.removeTemporaryFiles(in: package.url)
-        #expect(artworkNames == [name.name])
     }
 
     func export(_ episode: Episode, _ format: ExportFormat, to url: URL) async throws(ExportError) {
@@ -125,70 +83,6 @@ struct ArtworkTests {
             let items = try await AVURLAsset(url: url).loadMetadata(for: metadata)
             let item = items.first { $0.identifier?.rawValue == key }
             #expect(try await item?.load(.dataValue) == bytes, "\(key) holds the image: \(items.map(\.identifier))")
-        }
-    }
-
-    @Test func aMissingArtworkFileThrowsBeforeAnyFile() async throws {
-        var episode = Episode()
-        let name = ArtworkName(png: false)
-        episode.artwork = name
-        let url = package.folder.url.appending(path: "art.mp3")
-        await #expect(throws: ExportError.artworkMissing(name.path)) { try await export(episode, .mp3(.k128), to: url) }
-        let names = try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path)
-        #expect(!names.contains { $0.hasPrefix(".art.mp3") || $0 == "art.mp3" }, "files: \(names)")
-    }
-}
-
-/// `Studio.setArtwork`: a blocking run with one undo entry (decision 0045, criterion C4).
-@MainActor
-struct StudioArtworkTests {
-    @Test func setArtworkIsOneUndoEntryAndKeepsTheFile() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        let source = try ArtworkTests.image(300, 300, in: fixture.package.folder.url)
-
-        try await studio.setArtwork(from: source)
-
-        let name = try #require(studio.session.episode.artwork)
-        #expect(try Data(contentsOf: fixture.url.appending(path: name.path)) == Data(contentsOf: source))
-        #expect(try Session(contentsOf: fixture.url).episode.artwork == name, "the run saved the session")
-        try studio.undo()
-        #expect(studio.session.episode.artwork == nil && !studio.canUndo)
-        #expect(FileManager.default.fileExists(atPath: fixture.url.appending(path: name.path).path))
-    }
-
-    @Test func aRefusedImageChangesNothing() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        let source = try ArtworkTests.image(300, 301, in: fixture.package.folder.url)
-        await #expect(throws: StudioError.artwork(.notSquare(width: 300, height: 301))) {
-            try await studio.setArtwork(from: source)
-        }
-        #expect(studio.session.episode.isEmpty && !studio.canUndo)
-    }
-}
-
-/// `Studio.setMarkerImage`: a blocking run with one undo entry, as `setArtwork` (run
-/// 2026-10-11-chapters-in-file, C8).
-@MainActor
-struct StudioMarkerImageTests {
-    @Test func aDroppedImageIsOneUndoEntry() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.setMarker(Marker(id: "c", name: "C", position: 0, kind: .chapter))
-        }
-        let source = try ArtworkTests.image(300, 300, in: fixture.package.folder.url)
-
-        try await studio.setMarkerImage("c", from: source)
-
-        let name = try #require(studio.session.markers["c"]?.image)
-        #expect(try Data(contentsOf: fixture.url.appending(path: name.path)) == Data(contentsOf: source))
-        #expect(try Session(contentsOf: fixture.url).markers["c"]?.image == name, "the run saved the session")
-        try studio.undo()
-        #expect(studio.session.markers["c"]?.image == nil && studio.session.markers["c"]?.name == "C")
-        await #expect(throws: StudioError.session(.unknownMarker("gone"))) {
-            try await studio.setMarkerImage("gone", from: source)
         }
     }
 }

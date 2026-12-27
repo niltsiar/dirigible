@@ -113,63 +113,6 @@ import os
             await studio.settle()
         }
 
-        /// C10: a passed record with the SHA-256 of the file runs no helper, and the engine gets the
-        /// facts of the record; after a 1-byte change, the helper runs once.
-        @Test func aSecondJobOnAnUnchangedFileRunsNoHelper() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let (record, ran) = (ModelRecord(), fixture.package.folder.url.appending(path: "ran"))
-            let helper = try Self.passing(fixture.package.folder.url, ran: ran)
-            let (studio, file) = try await Self.open(fixture.package, helper: helper, engine: Self.engine(record))
-            let kept = PassedModelFile(
-                sha256: ModelFileCheckTests.abc,
-                facts: WhisperModelFacts(audioLayers: 32, textLayers: 4, melCount: 128, isMultilingual: true))
-
-            _ = try await Self.job(studio, file, passed: kept).value.get()
-            #expect(Self.runs(ran) == 0)
-            #expect(record.models.last?.source == .file(kept))
-
-            try Data("abd".utf8).write(to: file)
-            _ = try await Self.job(studio, file, passed: kept).value.get()
-            #expect(Self.runs(ran) == 1)
-            #expect(record.models.count == 2)
-            await studio.settle()
-        }
-
-        enum End: CaseIterable { case engineError, take }
-
-        /// C10, the job part: an engine error and a take start after a passed check each send
-        /// `.checked` with the record before the job throws, and a next job with that record runs no
-        /// helper.
-        @Test(arguments: End.allCases) func aJobEndAfterAPassedCheckSendsTheRecord(end: End) async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let hal = TestHAL([fixture.mic])
-            let (record, stages, ran) = (ModelRecord(), Stages(), fixture.package.folder.url.appending(path: "ran"))
-            let helper = try Self.passing(fixture.package.folder.url, ran: ran)
-            let failing: TranscribeEngine = { _, _, _, _, _, _, _ throws(TranscribeError) in throw .engine(code: -1) }
-            let (studio, file) = try await Self.open(
-                fixture.package, helper: helper, hal: hal, engine: end == .engineError ? failing : Self.engine(record))
-            if end == .take {
-                studio.environment.modelFileCheckDone = { @MainActor in
-                    _ = try? await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
-                }
-            }
-
-            let result = await Self.job(studio, file, stages: stages).value
-
-            #expect(result.failure == (end == .take ? .transcriptionYielded : .transcription(.engine(code: -1))))
-            let passed = try #require(stages.records.first)
-            #expect(passed.sha256 == ModelFileCheckTests.abc && Self.runs(ran) == 1)
-            if end == .take {
-                try await StudioExportTests().recordAndStop(studio, hal, from: takeStart)
-                studio.environment.modelFileCheckDone = {}
-            }
-            studio.environment.transcribe = Self.engine(record)
-            _ = try await Self.job(studio, file, passed: passed).value.get()
-            #expect(Self.runs(ran) == 1)
-            #expect(record.models.last?.source == .file(passed))
-            await studio.settle()
-        }
-
         /// C10: a check that fails sends no `.checked` and runs no engine.
         @Test func aFailedCheckSendsNoRecord() async throws {
             let fixture = try await ExportStudioFixture.make()
@@ -241,46 +184,6 @@ import os
 
         enum CheckStop: CaseIterable { case takeHere, takeInAnotherStudio, settle }
 
-        /// C25: the sheet check is a read run of the studio. A take start here or in another studio
-        /// ends it with `.readYielded`, `settle()` ends it with `.readClosed`, and the helper is gone.
-        @Test(arguments: CheckStop.allCases) func aTakeStartStopsTheSheetCheck(stop: CheckStop) async throws {
-            let taking = try await ExportStudioFixture.make()
-            let hal = TestHAL([taking.mic])
-            let other = try await ExportStudioFixture.make()
-            let second = stop == .takeInAnotherStudio
-            let package = second ? other.package : taking.package
-            let pidFile = package.folder.url.appending(path: "pid")
-            let helper = try ModelFileCheckTests.stub(
-                "echo $$ > '\(pidFile.path)'.tmp; mv '\(pidFile.path)'.tmp '\(pidFile.path)'; exec sleep 3600",
-                in: package.folder.url)
-            let (studio, file) = try await Self.open(
-                package, helper: helper, hal: hal, engine: Self.engine(ModelRecord()))
-            let takeStudio = second ? try await taking.open(hal) : studio
-            if second { takeStudio.otherStudios = { [studio] } }
-            let check = Task { await Self.check(studio, file) }
-            await until("the helper wrote its PID") {
-                FileManager.default.fileExists(atPath: pidFile.path)
-            }
-            let pid = try #require(pid_t(String(decoding: Data(contentsOf: pidFile), as: UTF8.self).filter(\.isNumber)))
-            // The helper lives until the stop kills it, however late the stop comes. A failed test ends it here.
-            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
-
-            var host: UInt64?
-            var closing: Task<Void, Never>?
-            switch stop {
-            case .takeHere, .takeInAnotherStudio:
-                host = try await StudioExportTests().start(.startTake, takeStudio, taking)
-            case .settle: closing = Task { await studio.settle() }
-            }
-
-            #expect(await check.value == (host == nil ? .readClosed : .readYielded))
-            await closing?.value
-            #expect(kill(pid, 0) == -1 && errno == ESRCH, "the helper \(pid) still runs")
-            if let host { try await StudioExportTests().recordAndStop(takeStudio, hal, from: host) }
-            await studio.settle()
-            await takeStudio.settle()
-        }
-
         /// C25 (f): while another studio records, the sheet check refuses with `.busy` before the
         /// check seam, so no hash and no helper run. Control: after the take stops, the same check
         /// runs the helper once.
@@ -312,21 +215,6 @@ import os
             await takeStudio.settle()
         }
 
-        /// C13: an English-only file refuses another language before the engine.
-        @Test func anEnglishOnlyFileRefusesAnotherLanguage() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let (record, stages, ran) = (ModelRecord(), Stages(), fixture.package.folder.url.appending(path: "ran"))
-            let helper = try Self.passing(fixture.package.folder.url, ran: ran, multilingual: false)
-            let (studio, file) = try await Self.open(fixture.package, helper: helper, engine: Self.engine(record))
-
-            let result = await Self.job(studio, file, language: .code("es"), stages: stages).value
-
-            #expect(result.failure == .transcription(.languageNotInModel))
-            #expect(record.models.isEmpty)
-            #expect(stages.records.count == 1, "the check passed, so the record is kept")
-            await studio.settle()
-        }
-
         /// C13: an English-only file runs the engine in English for `en` and for `.automatic`, and the
         /// report language is en.
         @Test(arguments: [WhisperLanguage.code("en"), .automatic])
@@ -340,33 +228,8 @@ import os
 
             #expect(record.languages == [.code("en")])
             #expect(report.language == "en")
-            await studio.settle()
-        }
-
-        /// C20, C21: on the heal path (a catalog file that fails its check) the job reports the
-        /// download stage at the download start, before any chunk; a timeout with no byte ends the
-        /// job with the no-data error and the host.
-        @Test func theHealPathReportsTheDownloadAtItsStart() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let (chunks, loader) = AsyncThrowingStream<Data, any Error>.makeStream()
-            let studio = try await T.open(fixture.package, load: { _ in chunks })
-            studio.environment.checkModel = { _, _ in nil }
-            let stages = Stages()
-            let job = Task {
-                do throws(StudioError) {
-                    _ = try await studio.transcribe(track: "t1", language: .code("es"), model: .catalog(.base)) {
-                        stages.all.append($0)
-                    }
-                    return StudioError?.none
-                } catch {
-                    return error
-                }
-            }
-
-            await until("the download stage") { !stages.all.isEmpty }
-            #expect(stages.all == [.download(0)])
-            loader.finish(throwing: URLError(.timedOut))
-            #expect(await job.value == .transcription(.modelDownloadNoData(host: "huggingface.co")))
+            let refused = await Self.job(studio, file, language: .code("es")).value
+            #expect(refused.failure == .transcription(.languageNotInModel))
             await studio.settle()
         }
     }

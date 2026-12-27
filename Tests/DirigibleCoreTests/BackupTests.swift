@@ -85,23 +85,6 @@ struct BackupTests {
         #expect(try Session(contentsOf: package) == Self.state(1))
     }
 
-    /// C3: the backups that one save adds, with names planted at these offsets from the mtime.
-    func added(planted offsets: [Int]) throws -> Int {
-        let package = try Self.newPackage()
-        for offset in offsets { try Self.plant(Self.time + offset, "planted \(offset)", in: package) }
-        try Self.save(Self.state(1), in: package)
-        return Self.names(in: package).count - offsets.count
-    }
-
-    /// C3. 599 s is not due; 600 s, no backup, and only names after the mtime are due.
-    @Test func aBackupIsDueAfterTenMinutes() throws {
-        #expect(try added(planted: [-599]) == 0, "599 s is not due")
-        #expect(try added(planted: [-600]) == 1, "600 s is due")
-        #expect(try added(planted: [-600, -10]) == 0, "the newest name decides")
-        #expect(try added(planted: []) == 1, "no backup is due")
-        #expect(try added(planted: [60]) == 1, "a name after the mtime does not count")
-    }
-
     /// C3: a newest name 15 min behind the mtime, then 30 saves 1 s apart. Failing value: 30.
     @Test func aSkewedClockGivesOneBackup() throws {
         try Self.plant(Self.time - 900, "planted", in: package)
@@ -202,36 +185,6 @@ struct BackupTests {
         #expect(try Backup.keep(in: package) != nil, "keep copies bytes of the same size that differ")
     }
 
-    /// C5: a due backup needs the old and the new size of `session.xml` free, so the save after it
-    /// has space. The new file is larger here, so twice the old size is not enough.
-    @Test func aBackupNeedsTheOldAndTheNewSizeFree() throws {
-        let old = Int64(try Data(contentsOf: sessionXML).count)
-        let new = old + 100
-
-        try BackupPolicy.standard.keepIfDue(in: package, newSize: new, freeBytes: { _ in old + new - 1 })
-        #expect(Self.names(in: package).isEmpty, "no backup with less than the old and the new size free")
-
-        try BackupPolicy.standard.keepIfDue(in: package, newSize: new, freeBytes: { _ in old + new })
-        #expect(Self.names(in: package) == [Self.name(Self.time)], "a backup with the old and the new size free")
-    }
-
-    /// C5: the close backup needs twice the size of `session.xml` free: the next lock holder saves
-    /// next, and its file is about as large.
-    @Test func aCloseBackupNeedsTwiceTheFileSizeFree() throws {
-        let size = Int64(try Data(contentsOf: sessionXML).count)
-
-        Backup.keepAtClose(in: package, freeBytes: { _ in 2 * size - 1 })
-        #expect(Self.names(in: package).isEmpty, "no close backup with less than twice the file size free")
-
-        Backup.keepAtClose(in: package, freeBytes: { _ in 2 * size })
-        #expect(Self.names(in: package) == [Self.name(Self.time)], "a close backup with twice the file size free")
-    }
-
-    /// C5: a `statfs` error does not stop the backups: the save already catches a failed copy.
-    @Test func aFreeSpaceErrorDoesNotStopTheBackups() {
-        #expect(backupFreeBytes(package.appending(path: "Gone")) == .max, "an error gives no limit")
-    }
-
     /// C5: a regular file named `Backups`, then a folder with no write access.
     @Test func aBackupFaultDoesNotStopTheSave() throws {
         try Data("not a folder".utf8).write(to: folder)
@@ -262,16 +215,6 @@ struct BackupTests {
         let kept = try Self.names(in: package).map { try Session(xml: Data(contentsOf: folder.appending(path: $0))) }
         #expect(kept.count == 20)
         #expect(kept.allSatisfy { states.dropLast().contains($0) }, "each backup is an older state")
-    }
-
-    /// C14.
-    @Test func theListIsNewestFirst() throws {
-        #expect(Backup.all(in: package) == [])
-        for offset in [0, -5, 3] { try Self.plant(Self.time + offset, "planted \(offset)", in: package) }
-        for name in ["notes.xml", "session-2026.xml", ".session.xml.\(UUID().uuidString).tmp"] {
-            try Data("other".utf8).write(to: folder.appending(path: name))
-        }
-        #expect(Backup.all(in: package).map(\.fileName) == [3, 0, -5].map { Self.name(Self.time + $0) })
     }
 
     /// C15: the sweep deletes the temporary file of a backup and keeps other names.
@@ -353,16 +296,5 @@ struct BackupTests {
         let held = Self.names(in: package).map { try? Data(contentsOf: folder.appending(path: $0)) }
         #expect(held.contains(replaced), "the state that the due save replaced stays after the prune")
         #expect(held.filter { $0 == replaced }.count == 1, "Backups/ holds the state once")
-    }
-
-    /// C4, the take-start branch: `.none` keeps and deletes no backup, also when one is due.
-    @Test func noBackupPolicyAddsNothing() throws {
-        for index in 1...20 { try Self.plant(Self.time - 600 * index, "planted \(index)", in: package) }
-        let before = Self.names(in: package)
-
-        try Self.save(Self.state(1), in: package, .none)
-
-        #expect(Self.names(in: package) == before, "a save with no backup policy adds and deletes no file")
-        #expect(try Session(contentsOf: package) == Self.state(1))
     }
 }

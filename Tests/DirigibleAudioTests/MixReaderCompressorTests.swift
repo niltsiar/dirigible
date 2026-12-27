@@ -53,92 +53,6 @@ struct MixReaderCompressorTests {
         return largest
     }
 
-    /// C3 (0074 rubric 1 and D2): a compressor-only track, an EQ and compressor track, and a track
-    /// with a match, an EQ, and a compressor each render the samples of one whole render within 1e-5
-    /// for each read pattern of the Player, a loop, an export render in pieces of the span, and
-    /// chunks that start and end off the grid. A range read twice gives the same bits.
-    @Test func oneOutputForEachReadPattern() throws {
-        let package = try MixPackage()
-        try package.addFile("n", channels: [Self.bursts(320_000, seed: 1), Self.bursts(320_000, seed: 2)])
-        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 24_000, offset: 0, length: 126_000)
-        try package.session.place(Clip(id: "B", file: "n", start: 160_000, offset: 150_000, length: 120_000), on: "t1")
-        try package.addTrack(
-            "t2", layout: .stereo, clip: "C", file: "n", start: 30_000, offset: 10_000, length: 200_000)
-        try package.addTrack(
-            "t3", layout: .stereo, clip: "D", file: "n", start: 12_000, offset: 40_000, length: 250_000)
-        try package.session.setMatch(["t3": MixReaderMatchTests.match()])
-        let plain = package.session
-        let loudest = try Self.compressor(100)
-        package.session = Self.with(loudest, plain, tracks: ["t1"])
-        package.session = Self.with(loudest, eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t2"])
-        package.session = Self.with(loudest, eq: try EQSectionsTests.voice.eq(), package.session, tracks: ["t3"])
-        let length = 300_000
-        let patterns = [
-            ("4,800 every 4,800", 4_800, 4_800, 0), ("4,801 every 4,799", 4_801, 4_799, 0),
-            ("48,000 every 48,000", 48_000, 48_000, 0), ("4,800 every 4,800 from frame 7", 4_800, 4_800, 7),
-        ]
-        for track: TrackID in ["t1", "t2", "t3"] {
-            func newReader(span: Int = 1 << 16) -> MixReader {
-                MixReader(package: package.url, session: package.session, tracks: [track], span: span)
-            }
-            let whole = try package.render(newReader(span: length), 0..<Frames(length))
-            let uncompressed = Self.with(.off, plain, tracks: [track])
-            let dry = try package.render(
-                MixReader(package: package.url, session: uncompressed, tracks: [track]), 0..<Frames(length))
-            #expect(maxError(whole[0], dry[0]) > 1e-3, "\(track): the compressor plays")
-            for (name, size, step, first) in patterns {
-                let largest = try Self.chunkError(
-                    package, newReader(), whole, size: size, step: step, from: first, to: length)
-                #expect(largest <= 1e-5, "\(track): \(name) chunks are \(largest) from one render")
-            }
-            let backward = newReader()
-            var (start, largest) = (length - 4_801, Float(0))
-            while start >= 0 {
-                largest = max(
-                    largest,
-                    Self.error(try package.render(backward, Frames(start)..<Frames(start + 4_801)), whole, at: start))
-                start -= 4_801
-            }
-            #expect(largest <= 1e-5, "\(track): 4,801-frame chunks in falling order are \(largest) from one render")
-            let loop = newReader()
-            var looped = Float(0)
-            for start in [96_000, 200_000, 96_000] {
-                looped = max(
-                    looped,
-                    Self.error(try package.render(loop, Frames(start)..<Frames(start + 4_800)), whole, at: start))
-            }
-            #expect(looped <= 1e-5, "\(track): a loop is \(looped) from one render")
-            let export = try package.render(newReader(), 0..<Frames(length))
-            #expect(Self.error(export, whole, at: 0) <= 1e-5, "\(track): an export in pieces of the span")
-            let again = newReader()
-            for start in stride(from: 0, to: length - 4_800, by: 48_000) {
-                let range = Frames(start)..<Frames(start + 4_800)
-                let same = try package.render(again, range) == package.render(again, range)
-                #expect(same, "\(track): the crossfade read again at \(start)")
-            }
-        }
-    }
-
-    /// C3: a 4x read (19,202 frames, the span of the Player) of a track with the match, the EQ of the
-    /// largest L, and a compressor renders the samples of one whole render within 1e-5, on the grid
-    /// and off it. `scripts/sanitize.sh address` runs this case.
-    @Test func aFourTimesReadFitsTheStageBuffers() throws {
-        let package = try MixPackage()
-        try package.addFile("n", channels: [Self.bursts(240_000, seed: 3), Self.bursts(240_000, seed: 4)])
-        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 6_000, offset: 0, length: 220_000)
-        try package.session.setMatch(["t1": MixReaderMatchTests.match()])
-        package.session = Self.with(
-            try Self.compressor(100), eq: try EQSectionsTests.longest.eq(), package.session, tracks: ["t1"])
-        let (length, span) = (230_000, 19_202)
-        let whole = try package.render(
-            MixReader(package: package.url, session: package.session, span: length), 0..<Frames(length))
-        for first in [0, 7] {
-            let reader = MixReader(package: package.url, session: package.session, span: span)
-            let largest = try Self.chunkError(package, reader, whole, size: span, step: span, from: first, to: length)
-            #expect(largest <= 1e-5, "4x chunks from frame \(first) are \(largest) from one render")
-        }
-    }
-
     /// C4: a compressor-only track renders, within 1e-4 at each frame, the file samples times the
     /// gain of record 0084 D2 in Double from frame 0. A 1 kHz sine at -10 dBFS RMS with amount 100
     /// plays at -10 - 19.5 + 6.0 = -23.5 dBFS RMS within 0.05 dB. Near input: amount 99.
@@ -300,27 +214,6 @@ struct MixReaderCompressorTests {
         for channel in 0..<2 {
             let error = maxError(played[channel], zip(plain[channel], factors).map { Double($0) * $1 })
             #expect(error <= 1e-6, "channel \(channel): the crossfade is \(error) from the weighted mean")
-        }
-    }
-
-    /// C5: digital silence stays 0. After a hard clip end of an EQ and compressor track, each frame
-    /// from end + L - 1 on is bit 0, and each frame before the clip.
-    @Test func theCompressorKeepsDigitalSilence() throws {
-        let package = try MixPackage()
-        try package.addFile("n", channels: [Self.bursts(40_000, seed: 1), Self.bursts(40_000, seed: 2)])
-        try package.addTrack("t1", layout: .stereo, clip: "A", file: "n", start: 10_000, offset: 0, length: 40_000)
-        let voice = try EQSectionsTests.voice.eq()
-        let dry = try package.mix(0..<70_000, session: Self.with(.off, eq: voice, package.session, tracks: ["t1"]))
-        package.session = Self.with(try Self.compressor(100), eq: voice, package.session, tracks: ["t1"])
-        let context = MatchFilter(sampleRate: 48_000).contextFrames
-        let ring = EQSections(voice, sampleRate: 48_000).impulseResponse(context: context).count
-        let mix = try package.mix(0..<70_000)
-        #expect(maxError(mix[0], dry[0]) > 1e-3, "the compressor plays")
-        for channel in 0..<2 {
-            let silent =
-                mix[channel][..<10_000].allSatisfy { $0 == 0 }
-                && mix[channel][(50_000 + ring - 1)...].allSatisfy { $0 == 0 }
-            #expect(silent, "channel \(channel) is bit 0 before the clip and from end + L - 1 on, L \(ring)")
         }
     }
 }

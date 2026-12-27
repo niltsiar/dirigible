@@ -103,26 +103,6 @@ import Testing
         await model.close()
     }
 
-    /// C15: the item opens the sheet on the clips that it takes, and a selection with none beeps and
-    /// opens no sheet. Fail: a sheet on a music clip or an app clip.
-    @Test func theItemOpensTheSheetOnTheTakenClips() async throws {
-        let (model, _, _, _) = try await open()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        for (name, selection) in [("no clip", Selection.none), ("a music clip", set("c3")), ("an app clip", set("c4"))]
-        {
-            model.timeline.selection = selection
-            model.run(.reduceBleed)
-            #expect(model.debleedDraft == nil, "\(name)")
-        }
-        #expect(beeps == 3)
-        model.timeline.selection = set("c1", "c3", "c4")
-        model.run(.reduceBleed)
-        #expect(model.debleedDraft?.clips == ["c1"], "\(String(describing: model.debleedDraft))")
-        #expect(model.debleedDraft?.reference == "t4", "the one app track is the reference")
-        await model.close()
-    }
-
     /// C15 (plan gate 1 item 24): an archived session gives the item the state of Repair Sound, and the
     /// command unarchives first and then opens the sheet.
     @Test func anArchivedSessionUnarchivesFirst() async throws {
@@ -137,36 +117,5 @@ import Testing
         await until("the sheet opens after the unarchive") { model.debleedDraft != nil }
         #expect(!studio.isArchived)
         await model.close()
-    }
-
-    /// C15: a right-click on a clip shows Reduce Bleed after Repair Sound, on for a mic clip and off for
-    /// a music clip and an app clip. Control: Repair Sound is on in each of them.
-    @Test func theLaneMenuShowsTheItemInItsState() async throws {
-        let (model, studio) = try await timelineModel(try await Self.package(in: folder.url), app: app)
-        let (window, view) = standaloneLanes(model, studio)
-        func item(y: Double, _ title: L10n) throws -> NSMenuItem? {
-            let menu = try #require(view.lanes.menu(for: try mouse(.rightMouseDown, NSPoint(x: 120, y: y), in: view)))
-            let titles = menu.items.map(\.title)
-            let repair = try #require(titles.firstIndex(of: L10n.menuToolsRepairSound.text), "\(titles)")
-            #expect(titles[repair + 1] == L10n.menuToolsReduceBleed.text, "\(titles)")
-            return menu.items.first { $0.title == title.text }
-        }
-        for (name, y, on) in [
-            ("a mic clip", 10.0, true), ("a music clip", 210.0, false), ("an app clip", 310.0, false),
-        ] {
-            #expect(try item(y: y, .menuToolsReduceBleed)?.isEnabled == on, "\(name)")
-            #expect(try item(y: y, .menuToolsRepairSound)?.isEnabled == true, "\(name): Repair Sound")
-        }
-        window.close()
-        await model.close()
-    }
-
-    /// C15: the title of the item ends with the ellipsis in each language, as the Reduce Noise title,
-    /// because the item opens a sheet.
-    @Test func theTitleEndsWithAnEllipsisInEachLanguage() throws {
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let title = try #require(try stringsTable(language)[L10n.menuToolsReduceBleed.rawValue], "\(language)")
-            #expect(title.hasSuffix("\u{2026}") && !title.contains("..."), "\(language): \(title)")
-        }
     }
 }

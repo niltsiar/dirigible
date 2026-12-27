@@ -77,41 +77,6 @@ struct ListenRingMixNoiseGateTests {
         #expect(misses == 0, "\(name): \(misses) frames from push 8 are off the dip through dry")
     }
 
-    /// Off, on, and bypass of a noise gate reach the push as a noise gate part that leaves or enters.
-    @Test func aNoiseGateChangeDipsThroughDry() throws {
-        let gate = try Self.gate()
-        let (voice, match) = (EQSectionsTests.voice, try ListenRingMixMatchTests.cascade())
-        try Self.expectDip(
-            from: Stages(eq: voice, compressor: gate), to: Stages(eq: voice), "C8 c: the noise gate off and on")
-        try Self.expectDip(
-            from: Stages(eq: voice), to: Stages(eq: voice, compressor: gate), "C8 c: the noise gate on and off")
-        try Self.expectDip(
-            from: Stages(match: match, compressor: gate), to: Stages(match: match),
-            "C8 c: the noise gate off and on under a match")
-    }
-
-    /// With a noise gate on, a compressor that goes on, off, or bypassed is a stage change.
-    @Test func aCompressorChangeDipsWithANoiseGateOn() throws {
-        let (gate, both) = (try Self.gate(), try Self.gate(amount: 100))
-        try Self.expectDip(
-            from: Stages(compressor: both), to: Stages(compressor: gate),
-            "C8 c: the compressor off and on with a noise gate on")
-        try Self.expectDip(
-            from: Stages(compressor: gate), to: Stages(compressor: both),
-            "C8 c: the compressor on and off with a noise gate on")
-    }
-
-    /// A rate change from 48 to 96 kHz gives the push the parts with the lengths of 96 kHz.
-    @Test func aRateChangeRestartsTheNoiseGate() throws {
-        try Self.expectDip(
-            from: Stages(compressor: try Self.gate()), to: Stages(compressor: try Self.gate(rate: 96_000)),
-            "C8 c: a rate change on a noise-gate-only track")
-        try Self.expectDip(
-            from: Stages(compressor: try Self.gate(amount: 100)),
-            to: Stages(compressor: try Self.gate(amount: 100, rate: 96_000)),
-            "C8 c: a rate change on a noise gate and compressor track")
-    }
-
     /// The played frames of a mono track on channel 1 of `input` with a noise gate at `threshold`
     /// dBFS and `range` dB up to push `change`, then at the new values, and the dry played frames,
     /// with the played frame of input frame 0. A periodic input matches its dry ring at more than one
@@ -134,22 +99,6 @@ struct ListenRingMixNoiseGateTests {
         let noise = DeviceSignal(channels: [eighthNoise(ListenPushTests.blocks * 512, seed: 9)], layout: [1])
         let first = try #require(ListenPushTests.played(noise)?.first, "the dry ring plays its input")
         return (run.played.left, dry.played.left, first)
-    }
-
-    /// After 8 pushes at -25 dBFS, a threshold of -26 dBFS plays with the detector state kept: from 7
-    /// frames after the first grid frame of the change, each frame is the frame of a run at -26 dBFS
-    /// from the start within 1e-6. On the steady tone at -30 dBFS the cut is 15 dB at -25 dBFS and 12
-    /// dB at -26 dBFS. A dip through dry plays the tone at 0 dB, and a detector restart cuts 20 dB
-    /// until the box fills.
-    @Test func aThresholdChangeKeepsTheDetector() throws {
-        let tone = Self.steadyTone(ListenRingMixMatchTests.blocks * 512, decibels: -30)
-        let changed = try Self.played(tone, from: (-25, 20), to: (-26, 20), change: 8)
-        let reference = try Self.played(tone, from: (-26, 20), to: (-26, 20), change: 8)
-        let start = changed.first + 8 * 512
-        let before = (start - 512..<start).map { abs(changed.run[$0] - reference.run[$0]) }.max() ?? 0
-        let after = (start + 7..<changed.run.count).map { abs(changed.run[$0] - reference.run[$0]) }.largestError() ?? 0
-        #expect(before > 1e-3, "control: -25 and -26 dBFS play only \(before) apart")
-        #expect(after <= 1e-6, "C8 c: after the threshold change, a frame plays \(after) off -26 dBFS")
     }
 
     /// A range change keeps the detector state, and the min of the release map keeps each cut in

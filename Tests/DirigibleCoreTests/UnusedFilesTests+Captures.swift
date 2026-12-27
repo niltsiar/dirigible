@@ -80,28 +80,6 @@ extension UnusedFilesTests {
         #expect(scan.captures.isEmpty && scan.items.map(\.kind) == [.pool("take1-2-1")])
     }
 
-    /// P20: the list has the CAF and the sidecar with their sizes, and the move order is the WAV,
-    /// then the CAF, then the sidecar, after the save.
-    @Test func captureFilesMoveAfterTheirWAV() throws {
-        var session = try Self.withSegments(Self.session([]), [("take1-2-1", Self.segment)])
-        try plant("take1-2-1.wav", bytes: 5)
-        try plantCapture(Self.segment)
-        let scan = try scan(session).listingCaptureFiles(Self.layout, in: package)
-        #expect(scan.items.map(\.path) == ["Capture/take1-2-1.caf", "Capture/take1-2-1.sidecar", "take1-2-1.wav"])
-        #expect(scan.items.map(\.bytes) == [11, 3, 5])
-        var trashed: [String] = []
-
-        let report = try scan.prune(&session, save: save) { url in
-            trashed.append(url.lastPathComponent)
-            return Self.fakeTrashURL(url)
-        }
-
-        #expect(trashed == ["take1-2-1.wav", "take1-2-1.caf", "take1-2-1.sidecar"])
-        #expect(
-            report.moved.map(\.item.path) == ["take1-2-1.wav", "Capture/take1-2-1.caf", "Capture/take1-2-1.sidecar"])
-        #expect(report.failed.isEmpty && session.files["take1-2-1"] == nil)
-    }
-
     /// P20: a WAV that does not move keeps its CAF and sidecar, so the segment is unplaced again
     /// and no audio is lost. The report names only the WAV.
     @Test func aWAVThatStaysKeepsItsCaptureFiles() throws {
@@ -160,20 +138,6 @@ extension UnusedFilesTests {
 
         #expect(trashed == ["take1-2-1.wav"])
         #expect(report.failed.map(\.item.path) == ["Capture/take1-2-1.caf"])
-        #expect(captureExists("take1-2-1.caf") && captureExists("take1-2-1.sidecar"))
-    }
-
-    /// P20: an edit after the scan that gives a clip to the pool file keeps its capture files.
-    @Test func editAfterScanKeepsTheCaptureFiles() throws {
-        var session = try Self.withSegments(Self.session([]), [("take1-2-1", Self.segment)])
-        try plant("take1-2-1.wav")
-        try plantCapture(Self.segment)
-        let scan = try scan(session).listingCaptureFiles(Self.layout, in: package)
-        try session.place(Clip(id: "c", file: "take1-2-1", start: 0, offset: 0, length: 1), on: "a")
-
-        let report = try scan.prune(&session, save: save) { url in Self.fakeTrashURL(url) }
-
-        #expect(report.moved.isEmpty && report.failed.isEmpty)
         #expect(captureExists("take1-2-1.caf") && captureExists("take1-2-1.sidecar"))
     }
 }

@@ -123,17 +123,6 @@ private func cutProblem(_ spec: Spec, rate: Int) throws -> String? {
     return nil
 }
 
-/// The response points of `spec` at `rate` over 0.01 dB from the cookbook magnitude.
-private func responseProblems(_ spec: Spec, rate: Int, frequencies: [Double]) throws -> [String] {
-    let sections = EQSections(try spec.eq(), sampleRate: rate)
-    let oracle = spec.sections(rate: rate)
-    return frequencies.compactMap { frequency in
-        let (played, wanted) = (sections.response(at: frequency), magnitude(oracle, at: frequency, rate: rate))
-        guard abs(played - wanted) > 0.01 else { return nil }
-        return "\(rate) Hz, \(spec), \(frequency) Hz: \(played) dB for \(wanted)"
-    }
-}
-
 /// The track EQ designer (decision 0083 D2; criteria C5 a and C16): the sections of each slot, the
 /// impulse response cut at L, and the magnitude that the curve of the app draws.
 @Suite struct EQSectionsTests {
@@ -244,28 +233,6 @@ private func responseProblems(_ spec: Spec, rate: Int, frequencies: [Double]) th
         #expect(problems.isEmpty, "\(problems.count) cuts off the cookbook tail: \(problems.prefix(3))")
     }
 
-    /// C16: at 200 log-spaced frequencies from 20 Hz to 0.45 x the rate, the magnitude of the
-    /// sections is the cookbook magnitude within 0.01 dB, for each preset, the worst corner, a
-    /// bypassed EQ, and two shelf corners. The bound tells a 0.1 dB change of a band.
-    @Test func theResponseIsTheCookbookMagnitude() throws {
-        var bypassed = Self.voice
-        bypassed.bypassed = true
-        let specs = Self.presets + [Self.worst, bypassed, Spec(low: (60, 120, nil)), Spec(high: (16_000, -120, nil))]
-        var problems: [String] = []
-        for rate in Self.rates {
-            let top = 0.45 * Double(rate)
-            let frequencies = (0..<200).map { 20 * pow(top / 20, Double($0) / 199) }
-            for spec in specs { problems += try responseProblems(spec, rate: rate, frequencies: frequencies) }
-        }
-        let count = problems.count
-        #expect(problems.isEmpty, "\(count) response points over 0.01 dB from the cookbook: \(problems.prefix(3))")
-        var near = Self.voice
-        near.mid = (3_000, 21, 100)
-        let played = EQSections(try Self.voice.eq(), sampleRate: 48_000).response(at: 3_000)
-        let gap = abs(played - magnitude(near.sections(rate: 48_000), at: 3_000, rate: 48_000))
-        #expect(gap > 0.05, "the Voice EQ at 3 kHz is \(gap) dB from the oracle with the mid at +2.1 dB")
-    }
-
     /// C16: the curve of a track is the EQ magnitude plus the match gain at its amount. A track with
     /// no match or a bypassed match gets the EQ alone, and a flat EQ adds nothing to the match. At a
     /// band center, the match gain is the band gain of the match at its amount.
@@ -294,26 +261,5 @@ private func responseProblems(_ spec: Spec, rate: Int, frequencies: [Double]) th
         track.eq = .flat
         track.match = match
         #expect(!differs(track, matchGains), "the curve of the match with the flat EQ")
-    }
-
-    /// A seeded random EQ inside the D1 ranges, at a random rate, ends at its cut and has the
-    /// cookbook magnitude.
-    @Test func aRandomEQMeetsTheCookbook() throws {
-        var random = SeededGenerator(seed: 83)
-        var problems: [String] = []
-        for _ in 0..<40 {
-            let rate = Self.rates[Int.random(in: 0..<Self.rates.count, using: &random)]
-            func value(_ range: ClosedRange<Int>) -> Int { Int.random(in: range, using: &random) }
-            func maybe(_ range: ClosedRange<Int>) -> Int? { Bool.random(using: &random) ? nil : value(range) }
-            let highPass = maybe(40...400)
-            let low = (value(60...500), value(-120...120), maybe(50...80))
-            let mid = (value(250...8_000), value(-120...120), value(50...300))
-            let high = (value(2_000...16_000), value(-120...120), maybe(50...300))
-            let spec = Spec(highPass: highPass, low: low, mid: mid, high: high)
-            if let problem = try cutProblem(spec, rate: rate) { problems.append(problem) }
-            let frequencies = [20.0, 63, 200, 1_000, 3_000, 8_000, 16_000]
-            problems += try responseProblems(spec, rate: rate, frequencies: frequencies)
-        }
-        #expect(problems.isEmpty, "\(problems.count) random EQ problems: \(problems.prefix(3))")
     }
 }

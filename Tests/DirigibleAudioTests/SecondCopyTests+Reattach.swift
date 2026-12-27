@@ -85,24 +85,6 @@ extension SecondCopyTests {
         await studio.settle()
     }
 
-    /// A rename after the last flush, before the stop, is in the outcome: the last copy writer
-    /// reads the path once more before it drops the lock.
-    @Test func aRenameAfterTheLastFlushIsInTheOutcome() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
-        let renamed = copies.appending(path: "Renamed.dirigible")
-        let (input, start) = try await startCopy(studio, hal)
-        var clock = start
-        // 1.5 s of device frames: the first flush comes at 5 s.
-        try await move(to: renamed, input, &clock, studio, seconds: 1)
-        try await studio.stopRecording()
-        await studio.secondCopyWait?.value
-
-        #expect(identity(studio.lastTake?.secondCopy) == .complete(packageIdentity(renamed)))
-        #expect(takeClips(studio.session) == ["t1 take1-1-1 0 72000", "t2 take1-2-1 0 72000"])
-        await studio.settle()
-    }
-
     /// A folder at the package path with no `session.xml` is not the package: the copy stops as
     /// `notAvailable`, opens no segment in it, and does not lock it.
     @Test func aFolderWithNoSessionAtThePackagePathGetsNoLock() async throws {

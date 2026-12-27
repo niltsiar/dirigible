@@ -22,7 +22,7 @@ struct TrackFader: NSViewRepresentable {
 
 /// The slider and the readout of `TrackFader`, side by side: 80 pt and `readoutWidth`.
 final class TrackFaderView: NSView {
-    /// The room of the widest readout, "-96.0 dB" (`TrackFaderTests.theReadoutInEachLanguage`).
+    /// The room of the widest readout, "-96.0 dB".
     static let readoutWidth = 56.0
     static let size = NSSize(width: 84 + readoutWidth, height: 16)
     let slider = FaderSlider(value: 0.75, minValue: 0, maxValue: 1, target: nil, action: nil)

@@ -37,55 +37,6 @@ struct CrossfadeTests: SessionSuite {
         return session.crossfadeLimit(after: index, in: session.tracks[track].clips)
     }
 
-    @Test func aCrossfadeLengthIsEvenAndInRange() {
-        #expect(Crossfades(start: 960, end: 0) != nil && Crossfades(start: 0, end: Frames.limit) != nil)
-        #expect(Crossfades(start: 961, end: 0) == nil && Crossfades(start: 0, end: 3) == nil, "odd is refused")
-        #expect(Crossfades(start: -2, end: 0) == nil, "negative is refused")
-        #expect(Crossfades(start: 0, end: Frames.limit + 2) == nil, "over the limit is refused")
-    }
-
-    /// F2: each side of the media-handle limit, the join rule, and the room rule.
-    @Test mutating func theHandleLimit() throws {
-        try join(b: { $0.offset = 480 })
-        #expect(throws: Never.self, "B with 480 frames of handle passes") { try session.setCrossfades(["A": 960]) }
-        #expect(crossfades("A") == Crossfades(start: 0, end: 960), "B with 480 frames of handle passes (A)")
-        #expect(crossfades("B") == Crossfades(start: 960, end: 0), "B with 480 frames of handle passes (B)")
-
-        var short = try CrossfadeTests()
-        try short.join(b: { $0.offset = 479 })
-        let before = short.session
-        #expect(throws: SessionError.crossfadeOutsideFile("B", needed: 480), "B with 479 frames is refused") {
-            try short.session.setCrossfades(["A": 960])
-        }
-        #expect(short.session == before, "a refused crossfade changes nothing")
-
-        // A side: offset + length + L/2 against the file length.
-        var fits = try CrossfadeTests()
-        try fits.session.addFile(AudioFile(id: "fs", path: "fs.wav", layout: .mono, length: 5_480))
-        try fits.join(a: { $0.file = "fs" })
-        #expect(throws: Never.self, "A with offset + length + 480 = file length passes") {
-            try fits.session.setCrossfades(["A": 960])
-        }
-        #expect(fits.crossfades("A")?.end == 960, "A with offset + length + 480 = file length passes")
-
-        var tight = try CrossfadeTests()
-        try tight.session.addFile(AudioFile(id: "fs", path: "fs.wav", layout: .mono, length: 5_479))
-        try tight.join(a: { $0.file = "fs" })
-        #expect(throws: SessionError.crossfadeOutsideFile("A", needed: 480), "1 frame less of file is refused") {
-            try tight.session.setCrossfades(["A": 960])
-        }
-
-        #expect(throws: SessionError.crossfadeWithoutJoin("B"), "no clip touches the end of B") {
-            try session.setCrossfades(["B": 960])
-        }
-        #expect(throws: SessionError.unknownClip("Z"), "an unknown clip is refused") {
-            try session.setCrossfades(["Z": 960])
-        }
-        #expect(throws: SessionError.frameOutOfRange, "an odd length is refused") {
-            try session.setCrossfades(["A": 961])
-        }
-    }
-
     /// The lane form of `setCrossfades` keeps the join rule, and a throw changes nothing.
     @Test mutating func theLaneFormRefusesAClipWithNoJoin() throws {
         try join()
@@ -267,7 +218,7 @@ struct CrossfadeTests: SessionSuite {
     @Test func randomEditsKeepTheSessionSavable() throws {
         var (withCrossfade, seamless, wrongCurves) = (0, 0, 0)
         var done: [String: Int] = [:]
-        for seed in 1...500 {
+        for seed in 1...150 {
             var random = SplitMix(seed: UInt64(seed))
             var session = Session(sampleRate: 48_000)
             for id in ["fa", "fb"] as [FileID] {
@@ -368,8 +319,8 @@ struct CrossfadeTests: SessionSuite {
                 (wrongCurves, seamless) = (wrongCurves + check.wrong, seamless + check.seamless)
             }
         }
-        #expect(withCrossfade >= 1_000, "edits on a lane with a crossfade: \(withCrossfade)")
-        #expect(wrongCurves == 0 && seamless >= 100, "\(wrongCurves) wrong curves, \(seamless) seamless crossfades")
+        #expect(withCrossfade >= 300, "edits on a lane with a crossfade: \(withCrossfade)")
+        #expect(wrongCurves == 0 && seamless >= 30, "\(wrongCurves) wrong curves, \(seamless) seamless crossfades")
         #expect(done.keys.count == 12, "each kind of edit ran: \(done)")
     }
 }

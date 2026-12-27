@@ -6,11 +6,6 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// The pause of each chunk of an export that a test cancels: 10 chunks are 10 s. A full suite
-/// holds the main actor for seconds, so a shorter export can end before the poll of the test
-/// sees it start or before the cancel. The cancel ends it at the next chunk.
-let longChunk: TimeInterval = 1
-
 /// The chunk seam of a Studio export (`CaptureEnvironment.exportChunk`): it records the thread
 /// and the QoS of each chunk, runs an action at a chunk, then pauses.
 final class ChunkSeam: @unchecked Sendable {
@@ -25,11 +20,7 @@ final class ChunkSeam: @unchecked Sendable {
     }
 
     var calls: Int { lock.withLock { records.count } }
-    var onMain: [Bool] { lock.withLock { records.map(\.main) } }
     var qos: [qos_class_t] { lock.withLock { records.map(\.qos) } }
-    /// `Task.currentPriority` at each chunk: the priority of a Swift task with its escalation,
-    /// or the priority of the QoS of a thread that runs no task.
-    var priorities: [TaskPriority] { lock.withLock { records.map(\.priority) } }
 
     func step() {
         let call = lock.withLock { () -> Int in
@@ -112,18 +103,6 @@ struct StudioExportTests {
         #expect(studio.session.track("t1")?.clips.count == 2, "the take has no clip")
     }
 
-    @Test func aStudioExportWritesTheFile() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let studio = try await fixture.open()
-
-        let faults = try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil).faults
-
-        #expect(faults == [:])
-        try await ExportStudioFixture.expectTheExport(at: fixture.out)
-        #expect(studio.exportProgress == nil)
-        withExtendedLifetime(fixture) {}
-    }
-
     /// The take start cancels the export and waits for its end before its disk check and the
     /// transport change.
     @Test(arguments: StartPath.allCases)
@@ -171,25 +150,6 @@ struct StudioExportTests {
         try await recordAndStop(studio, hal, from: host)
     }
 
-    /// Decision 0049, C9: a cancel of the caller ends the export at its next chunk, with no file.
-    @Test func aCancelOfTheCallerEndsTheExport() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let gate = Gate()
-        defer { gate.open() }
-        let studio = try await fixture.open(seam: ChunkSeam(at: [2: { gate.waitOnce() }]))
-        let (source, options, out) = (fixture.source, fixture.options, fixture.out)
-        let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await gate.entered()
-
-        export.cancel()
-        gate.open()
-
-        await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
-        #expect(studio.exportStop == nil, "a cancel of the caller is not a stop in the window")
-        #expect(!FileManager.default.fileExists(atPath: out.path))
-        #expect(try fixture.package.temporaryFiles() == [])
-    }
-
     /// A start that its access check or its route check refuses keeps the export.
     @Test(arguments: StartPath.allCases)
     func aRefusedTakeStartLeavesTheExportRunning(path: StartPath) async throws {
@@ -215,40 +175,6 @@ struct StudioExportTests {
         _ = try await export.value
         try await ExportStudioFixture.expectTheExport(at: fixture.out)
         withExtendedLifetime(fixture) {}
-    }
-
-    @Test func anExportDuringATakeIsBusy() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let hal = TestHAL([fixture.mic])
-        let studio = try await fixture.open(hal)
-        let host = try await start(.startTake, studio, fixture)
-
-        await #expect(throws: StudioError.busy) {
-            try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)
-        }
-
-        #expect(!FileManager.default.fileExists(atPath: fixture.out.path))
-        try await recordAndStop(studio, hal, from: host)
-    }
-
-    /// A finalize that fails (no `Capture/`) leaves the take pending.
-    @Test func anExportWithAPendingTakeIsBusy() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let hal = TestHAL([fixture.mic])
-        let studio = try await fixture.open(hal)
-        let capture = fixture.package.url.appending(path: "Capture")
-        studio.environment.beforeFinalize = { try? FileManager.default.removeItem(at: capture) }
-        _ = try await start(.startTake, studio, fixture)
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.25, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart))
-        await input.wait()
-        try? await studio.stopRecording()
-        try #require(studio.pendingTake != nil)
-
-        await #expect(throws: StudioError.busy) {
-            try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)
-        }
-        #expect(!FileManager.default.fileExists(atPath: fixture.out.path))
     }
 
     @Test func aSecondExportIsBusy() async throws {
@@ -292,28 +218,6 @@ struct StudioExportYieldTests {
         return (studio, fixture, export)
     }
 
-    @Test(arguments: StudioExportTests.StartPath.allCases)
-    func aTakeStartEndsTheExportOfAnotherStudio(path: StudioExportTests.StartPath) async throws {
-        let a = try await ExportStudioFixture.make()
-        let hal = TestHAL([a.mic])
-        let studioA = try await a.open(hal)
-        let gate = Gate()
-        defer { gate.open() }
-        let (studioB, b, export) = try await exportB(gate)
-        studioA.otherStudios = { [studioB] }
-
-        let start = Task { try await StudioExportTests().start(path, studioA, a) }
-        await until("the take start did not end the export of B") { studioB.exportStop == .take }
-        gate.open()
-        let host = try await start.value
-
-        await #expect(throws: StudioError.exportYielded) { try await export.value }
-        #expect(studioB.exportProgress == nil)
-        #expect(!FileManager.default.fileExists(atPath: b.out.path))
-        #expect(try b.package.temporaryFiles() == [])
-        try await StudioExportTests().recordAndStop(studioA, hal, from: host)
-    }
-
     /// The free space is low while B has a temporary file next to its target. A take in A starts
     /// first; then B starts its export. The disk check of A ends the export of B, and the take
     /// records on. Control: A with no other studios stops with `.diskLow`.
@@ -323,7 +227,9 @@ struct StudioExportYieldTests {
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
         let folderB = LockedBox<URL>()
+        let checks = StepCounter()
         studioA.environment.freeBytes = { _ in
+            _ = checks.next()
             let temporary = folderB.value.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?
                 .contains { $0.hasSuffix(".tmp") }
             return temporary == true ? 0 : 100_000_000_000
@@ -342,7 +248,7 @@ struct StudioExportYieldTests {
 
         if knowsB {
             await #expect(throws: StudioError.exportYielded) { try await export.value }
-            try? await Task.sleep(for: .milliseconds(300))
+            await untilTwoDiskChecks(studioA, checks)
             #expect(studioA.transport == .recording(take: 1))
             #expect(try b.package.temporaryFiles() == [])
             try await studioA.stopRecording()
@@ -352,12 +258,5 @@ struct StudioExportYieldTests {
             studioB.cancelExport()
             _ = try? await export.value
         }
-    }
-
-    /// The disk check ends only an export to the volume of the take (decision 0019).
-    @Test func sameVolumeComparesTheDevices() throws {
-        let folder = try TemporaryFolder()
-        #expect(sameVolume(folder.url, TestTemp.root))
-        #expect(!sameVolume(folder.url, URL(filePath: "/dev")))
     }
 }

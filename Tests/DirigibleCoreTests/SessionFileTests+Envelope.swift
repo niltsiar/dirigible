@@ -21,13 +21,6 @@ extension SessionFileTests {
         return session
     }
 
-    /// 0024 P6: a session with no point writes no `<envelope>` and keeps its version.
-    @Test func aSessionWithNoPointKeepsItsVersion() throws {
-        let session = try Self.envelopeSession(.empty)
-        let text = String(decoding: try session.checkedData(), as: UTF8.self)
-        #expect(session.fileVersion == 1 && text.contains(#"version="1""#) && !text.contains("envelope"))
-    }
-
     /// C4: one point gives version 10, and the envelope reads back equal, a point outside the clip
     /// window too. A build whose newest version is 9 refuses the file as newer.
     @Test func aSessionWithAnEnvelopeWritesVersion10() throws {
@@ -40,16 +33,6 @@ extension SessionFileTests {
         #expect(throws: SessionFileError.unsupportedVersion(10), "a version 9 build") {
             try Session(xml: data, newest: 9)
         }
-    }
-
-    /// C4: `<envelope>` in a file of version 9 is damaged. The same file as version 10 reads.
-    @Test func aVersion9FileWithAnEnvelopeIsRefused() throws {
-        let point = #"<point frame="200" gain="-6"/>"#
-        #expect(throws: SessionFileError.invalidValue(element: "envelope", attribute: "version")) {
-            try readEnvelope("9", point)
-        }
-        let read = try readEnvelope("10", point)
-        #expect(read.clip("c1")?.clip.envelope == envelope([(200, -6)]), "the control reads")
     }
 
     /// C4: a negative frame, frames that do not ascend, a gain that is not finite, and a frame

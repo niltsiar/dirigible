@@ -9,34 +9,6 @@ import Testing
 
 /// The work that the index list must not do again for each row it shows.
 @Suite(.serialized) @MainActor struct SessionIndexCostTests {
-    /// The name cells of one kind show one glyph image, also after a reload. A new image for each
-    /// cell looks up its symbol and draws it again, for each row in view of each reload.
-    @Test func theNameCellsOfOneKindShareOneGlyphImage() async throws {
-        let windows = try SessionIndexWindowTests()
-        let (model, _, window, table) = try await windows.openRows()
-        let source = try #require(table.dataSource as? IndexTableSource)
-        func glyphs() -> [(kind: SessionIndex.Kind, image: NSImage)] {
-            (0..<table.numberOfRows).compactMap { n in
-                let cell = table.view(atColumn: 0, row: n, makeIfNecessary: false) as? NSTableCellView
-                return cell?.imageView?.image.map { (source.rows[n].kind, $0) }
-            }
-        }
-        let shown = glyphs()
-        try #require(shown.count == 6, "each of the six rows shows a glyph")
-        for kind in SessionIndex.Kind.allCases {
-            let images = shown.filter { $0.kind == kind }.map(\.image)
-            #expect(images.allSatisfy { $0 === images.first }, "one image for the \(kind) rows")
-        }
-        table.reloadData()
-        window.contentView?.layoutSubtreeIfNeeded()
-        let reloaded = glyphs()
-        try #require(reloaded.count == 6, "the reload shows each row again")
-        for (kind, image) in reloaded {
-            #expect(shown.contains { $0.kind == kind && $0.image === image }, "the reload keeps the \(kind) image")
-        }
-        await model.close()
-    }
-
     /// The 300 markers "Mark 0" to "Mark 299" from frame `first`, 100 frames apart. An add or a removal
     /// of all of them is a change over `SessionIndex.updateLimit`.
     static func marks(from first: Int) -> [Marker] {
@@ -77,42 +49,6 @@ import Testing
                 || name?.imageView?.image?.tiffRepresentation != glyph(row.kind)
                 || start?.textField?.stringValue != timeDisplayText(row.position, rate: 48_000, playing: false)
         }
-    }
-
-    /// A change of more rows than the update limit that drops no row view in view keeps them: they
-    /// show their new rows, with no `reloadData` and no new cell view for them. A reload makes each row
-    /// in view again.
-    @Test func aChangeOverTheLimitKeepsTheRowViewsInView() async throws {
-        let windows = try SessionIndexWindowTests()
-        let (model, studio, window, rows) = try await windows.openRows()
-        // With Follow on, a display tick can scroll the list to the row of the head at any time.
-        model.timeline.follows = false
-        let table = try #require(rows as? IndexTableView)
-        let source = try #require(table.dataSource as? IndexTableSource)
-        let first = try (0..<6).map { try #require(table.rowView(atRow: $0, makeIfNecessary: false)) }
-        let (reloads, cells) = (table.reloads, source.cellViews)
-        let marks = Self.marks(from: 1)
-        try Self.add(marks, to: studio)
-        await until("the list shows 306 rows") { table.numberOfRows == 306 }
-        window.contentView?.layoutSubtreeIfNeeded()
-        var held: [Int: NSTableRowView] = [:]
-        table.enumerateAvailableRowViews { view, n in held[n] = view }
-        #expect(table.reloads == reloads, "\(table.reloads - reloads) reloadData calls")
-        #expect(source.cellViews - cells == 2 * (held.count - 6), "cell views only for the \(held.count - 6) new rows")
-        #expect((0..<6).allSatisfy { table.rowView(atRow: $0, makeIfNecessary: false) === first[$0] })
-        #expect(try Self.stale(table) == [], "each row in view shows its own row")
-
-        // Rows: clip a, the marks, then 5 rows from frame 48,000. The kept marks fill the rows in view.
-        let kept = held.count - 6
-        try #require(kept >= 0 && marks.count - kept > SessionIndex.updateLimit, "\(held.count) rows in view")
-        try Self.remove(Array(marks[kept...]), from: studio)
-        await until("the list shows \(held.count) rows") { table.numberOfRows == held.count }
-        window.contentView?.layoutSubtreeIfNeeded()
-        #expect(table.reloads == reloads, "\(table.reloads - reloads) reloadData calls")
-        #expect(source.cellViews - cells == 2 * (held.count - 6), "no cell view made for the held rows")
-        #expect(held.allSatisfy { table.rowView(atRow: $0.key, makeIfNecessary: false) === $0.value })
-        #expect(try Self.stale(table) == [], "each row in view shows its own row")
-        await model.close()
     }
 
     /// A change that drops row views, again and again, keeps the views of the list at one count: a

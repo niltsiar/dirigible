@@ -105,40 +105,6 @@ extension ArchiveResolverTests {
         #expect(try clipNames(source.url) == ["f1.flac"])
     }
 
-    /// C23: a job unlinks the WAV after the resolve, so the first pass takes the FLAC.
-    @Test func aPasteOpensTheFLACWhenAJobUnlinksTheWAVAfterTheResolve() throws {
-        let source = try CopySource()
-        let wav = source.url.appending(path: "Clips/f1.wav")
-        #expect(try !archiveClip(source.file(), in: source.url, rate: 48_000, after: { step, _ in step != .renamed }))
-        let target = try source.target()
-
-        try source.paste(
-            try source.clipboard, into: target,
-            at: { point in
-                if case .resolved = point { unlink(wav.path) }
-            })
-
-        #expect(try clipNames(target.url) == ["f1.wav"])
-        #expect(try source.samples(of: target.url) == source.samples)
-    }
-
-    /// C23: the source is archived between the two passes, by a copy and by a conversion.
-    @Test(arguments: [48_000, 44_100])
-    func aSourceArchivedBetweenThePassesThrowsSourceChanged(rate: Int) throws {
-        let source = try CopySource()
-        let file = try source.file()
-        let target = try source.target(rate: rate)
-
-        #expect(throws: PasteError.sourceChanged(file: "f1.wav")) {
-            try source.paste(
-                try source.clipboard, into: target,
-                at: { point in
-                    if point == .checked { _ = try? archiveClip(file, in: source.url, rate: 48_000) }
-                })
-        }
-        #expect(try clipNames(target.url).isEmpty, "no new file")
-    }
-
     /// C23: FLAC data at the WAV name clones, and the read-back refuses it.
     @Test func aWholeCopyOfFLACDataAtTheWAVNameThrowsSourceChanged() throws {
         let source = try CopySource()
@@ -187,120 +153,20 @@ extension ArchiveResolverTests {
         #expect(try source.samples(of: target.url) == source.samples)
     }
 
-    /// C23 (c): a session import of an archived source.
-    @Test func aSessionImportOfAnArchivedSourceWritesWAVs() throws {
-        let source = try CopySource()
-        try source.archive()
-        let before = try packageBytes(source.url)
-        let target = try source.target()
-
-        _ = try importSession(
-            from: source.url, into: target.session, in: target.url, identity: nil, at: 0, markers: false,
-            freeBytes: { .max })
-
-        #expect(try clipNames(target.url) == ["f1.wav"])
-        #expect(try source.samples(of: target.url) == source.samples)
-        #expect(try packageBytes(source.url) == before, "the source does not change")
-    }
-
-    /// C22 link case: a session import refuses a link at the FLAC name.
-    @Test func aSessionImportRefusesALinkAtTheFLACName() throws {
-        let source = try CopySource()
-        try source.archive()
-        try Self.linkFLAC(of: source)
-        let target = try source.target()
-
-        #expect(throws: SessionImportError.unsafeFile("f1.wav")) {
-            try importSession(
-                from: source.url, into: target.session, in: target.url, identity: nil, at: 0, markers: false,
-                freeBytes: { .max })
-        }
-        #expect(try clipNames(target.url).isEmpty)
-    }
-
-    /// C23 (d): a new session from an archived template gets WAVs and no `archive` attribute.
-    @Test func aTemplateCopyOfAnArchivedSessionWritesWAVsAndNoAttribute() throws {
-        let source = try CopySource()
-        try source.archive()
-        #expect(try Session(contentsOf: source.url).archive == .flac)
-        let before = try packageBytes(source.url)
-        let target = source.package.folder.url.appending(path: "New.dirigible")
-
-        try createSession(at: target, template: source.url, progress: { _ in }, isCancelled: { false })
-
-        #expect(try clipNames(target) == ["f1.wav"])
-        #expect(try source.samples(of: target) == source.samples)
-        #expect(try Session(contentsOf: target).archive == nil)
-        #expect(try packageBytes(source.url) == before, "the template does not change")
-    }
-
-    /// C23 (d): the disk need of a template copy counts an archived file as the bytes of its WAV,
-    /// not of its FLAC.
-    @Test func theTemplateDiskNeedCountsTheWAVBytesOfAnArchivedFile() throws {
-        let source = try CopySource()
-        try source.archive()
-        let target = source.package.folder.url.appending(path: "New.dirigible")
-        var seams = TemplateCopySeams()
-        seams.freeBytes = { _ in 0 }
-
-        #expect(throws: TemplateError.space(needed: wavFileBytes(frames: 48_000, channels: 1) + diskMargin, free: 0)) {
-            try createSession(
-                at: target, template: source.url, progress: { _ in }, isCancelled: { false }, seams: seams)
-        }
-        #expect(!FileManager.default.fileExists(atPath: target.path))
-    }
-
-    /// C22 link case: a template copy refuses a link at the FLAC name.
-    @Test func aTemplateCopyRefusesALinkAtTheFLACName() throws {
-        let source = try CopySource()
-        try source.archive()
-        try Self.linkFLAC(of: source)
-        let target = source.package.folder.url.appending(path: "New.dirigible")
-
-        #expect(throws: TemplateError.notRegularFile("Clips/f1.flac")) {
-            try createSession(at: target, template: source.url, progress: { _ in }, isCancelled: { false })
-        }
-        #expect(!FileManager.default.fileExists(atPath: target.path))
-    }
-
-    /// C23: a template file archived between the check pass and its copy.
-    @Test func aTemplateFileArchivedBetweenThePassesThrowsSourceChanged() throws {
-        let source = try CopySource(files: ["f1", "f2"])
-        let second = try source.file("f2")
-        let target = source.package.folder.url.appending(path: "New.dirigible")
-        var seams = TemplateCopySeams()
-        seams.flush = { path in
-            if path.hasSuffix("/Clips/f1.wav") { _ = try? archiveClip(second, in: source.url, rate: 48_000) }
-            return nil
-        }
-
-        #expect(throws: TemplateError.sourceChanged("Clips/f2.wav")) {
-            try createSession(
-                at: target, template: source.url, progress: { _ in }, isCancelled: { false }, seams: seams)
-        }
-        #expect(!FileManager.default.fileExists(atPath: target.path))
-    }
-
-    /// C23: a job unlinks the WAV of a template after the resolve, so the check pass takes the FLAC.
-    @Test func aTemplateCopyOpensTheFLACWhenAJobUnlinksTheWAVAfterTheResolve() throws {
+    /// C23: a job unlinks the WAV after the resolve, so the first pass takes the FLAC.
+    @Test func aPasteOpensTheFLACWhenAJobUnlinksTheWAVAfterTheResolve() throws {
         let source = try CopySource()
         let wav = source.url.appending(path: "Clips/f1.wav")
         #expect(try !archiveClip(source.file(), in: source.url, rate: 48_000, after: { step, _ in step != .renamed }))
-        let target = source.package.folder.url.appending(path: "New.dirigible")
-        var seams = TemplateCopySeams()
-        seams.resolved = { _ in unlink(wav.path) }
+        let target = try source.target()
 
-        try createSession(at: target, template: source.url, progress: { _ in }, isCancelled: { false }, seams: seams)
+        try source.paste(
+            try source.clipboard, into: target,
+            at: { point in
+                if case .resolved = point { unlink(wav.path) }
+            })
 
-        #expect(try clipNames(target) == ["f1.wav"])
-        #expect(try source.samples(of: target) == source.samples)
-    }
-
-    /// Moves `Clips/f1.flac` out of the package and puts a link to it at its name.
-    static func linkFLAC(of source: CopySource) throws {
-        let flac = source.url.appending(path: "Clips/f1.flac")
-        let outside = source.package.folder.url.appending(path: "f1.flac")
-        try FileManager.default.moveItem(at: flac, to: outside)
-        try FileManager.default.createSymbolicLink(at: flac, withDestinationURL: outside)
+        #expect(try clipNames(target.url) == ["f1.wav"])
+        #expect(try source.samples(of: target.url) == source.samples)
     }
 }

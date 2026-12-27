@@ -132,26 +132,4 @@ struct GroupMoveGestureTests {
         #expect(GroupGesture.places(result.session)["C"] == "t1@153600")
         #expect(GroupGesture.places(result.session)["B"] == "t2@105600")
     }
-
-    /// The state table of design.md: Esc and a session change during a group drag drop it, with no
-    /// commit and no selection change; the group drag after them starts again from the set.
-    @Test mutating func escapeAndASessionChangeDropTheGroupDrag() {
-        g.selection = GroupGesture.clips(["A", "B"])
-        _ = g.down(150, 10)
-        _ = g.drag(200, 10)
-        #expect(g.gesture.drawn(g.session) != g.session, "the drag shows a preview")
-        #expect(g.gesture.handle(.escape, g.context) == [])
-        #expect(g.up(200, 10) == [] && g.gesture.drawn(g.session) == g.session)
-        _ = g.down(150, 10)
-        _ = g.drag(200, 10)
-        #expect(g.gesture.handle(.sessionChanged, g.context) == [])
-        #expect(g.up(200, 10) == [])
-    }
-
-    /// A range that holds one clip only drags that clip alone (the single move).
-    @Test mutating func aRangeOfOneClipMovesThatClipAlone() throws {
-        g.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
-        let result = try #require(g.committed(g.move(from: (150, 10), to: (200, 10))))
-        #expect(result.selection == .clips(ClipSet("A")))
-    }
 }

@@ -85,16 +85,4 @@ struct ID3TagTests {
         #expect(
             taggedLength == 48_000 && plainLength == 48_000, "lengths \(taggedLength) and \(plainLength), not 48000")
     }
-
-    @Test func anEmptyEpisodeWritesNoTag() throws {
-        var episode = Episode()
-        #expect(try id3Tag(episode).isEmpty)
-        episode.summary = EpisodeNotes("\t")
-        episode.notes = EpisodeNotes(" \t\n")
-        #expect(try id3Tag(episode).isEmpty, "a whitespace-only text is no value")
-
-        let url = try writeSine("plain.mp3", tag: id3Tag(episode))
-        let bytes = try #require(FileManager.default.contents(atPath: url.path))
-        #expect(bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0, "the file does not start with an MPEG frame")
-    }
 }

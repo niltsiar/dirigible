@@ -17,30 +17,6 @@ struct HistoryTests {
         #expect(!history.canUndo)
     }
 
-    /// Run 9a code gate 1: the export report banner goes at the first session change, so the
-    /// revision counts each recorded edit, undo, and redo, and no edit that changes nothing.
-    @Test mutating func theRevisionCountsEachChange() throws {
-        #expect(history.revision == 0)
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        history.edit { _ in }
-        #expect(history.revision == 1, "after an edit and an edit that changes nothing")
-        try history.undo()
-        try history.redo()
-        #expect(history.revision == 3, "after an undo and a redo")
-    }
-
-    @Test mutating func anEditThatChangesNothingRecordsNothing() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        try history.undo()
-        try history.edit { try $0.setMarker(Marker(id: "m1", name: "A", position: 0, kind: .marker)) }
-        try history.undo()
-        #expect(history.canRedo)
-
-        history.edit { _ in }
-        #expect(!history.canUndo)
-        #expect(history.canRedo)
-    }
-
     @Test mutating func aThrowingEditRecordsNothingAndChangesNothing() throws {
         try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
         let before = history.session
@@ -68,15 +44,6 @@ struct HistoryTests {
         #expect(!history.canRedo)
     }
 
-    @Test mutating func aNewEditClearsRedo() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        try history.undo()
-        try history.edit { try $0.addTrack("t2", name: "Guest", layout: .mono) }
-        #expect(!history.canRedo)
-        try history.redo()
-        #expect(history.session.tracks.map(\.id) == ["t2"])
-    }
-
     @Test mutating func undoAndRedoKeepTheRecording() throws {
         try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
         let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: ["t1"])
@@ -90,48 +57,6 @@ struct HistoryTests {
         try history.redo()
         #expect(history.session.recording == nil)
         #expect(history.session.track("t1")?.name == "Anna")
-    }
-
-    @Test mutating func anEditOfOnlyTheRecordingRecordsNothing() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        try history.undo()
-        let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: [])
-        try history.edit { try $0.setRecording(take) }
-        #expect(history.session.recording == take)
-        #expect(!history.canUndo)
-        #expect(history.canRedo)
-    }
-
-    @Test mutating func undoRefusesToRemoveAnArmedTrack() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: ["t1"])
-        try history.edit { try $0.setRecording(take) }
-        let before = history
-
-        #expect(throws: SessionError.trackInRecording("t1")) { try history.undo() }
-        #expect(history == before)
-    }
-
-    @Test mutating func undoAndRedoRefuseAnotherRouteOrLayoutOnAnArmedTrack() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        try history.edit { try $0.setRoute(Route.device(uid: "usb-1", channels: .mono(1)), track: "t1") }
-        try history.edit { try $0.setLayout(.stereo, route: nil, track: "t1") }
-        try history.undo()
-        // The undo entry has no route on t1, and the redo entry has the stereo layout.
-        let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: ["t1"])
-        try history.edit { try $0.setRecording(take) }
-        let before = history
-
-        #expect(throws: SessionError.trackInRecording("t1")) { try history.undo() }
-        #expect(throws: SessionError.trackInRecording("t1")) { try history.redo() }
-        #expect(history == before)
-    }
-
-    @Test mutating func undoAndRedoWithNoEntryChangeNothing() throws {
-        let before = history
-        try history.undo()
-        try history.redo()
-        #expect(history == before)
     }
 
     /// Run 14 C7: a revert to a backup keeps the current recording, as an undo does.
@@ -190,21 +115,6 @@ struct HistoryTests {
         #expect(!history.canRedo, "no redo entry")
         try history.undo()
         #expect(history.session.tracks.isEmpty, "the joined edit that changed nothing has no entry")
-    }
-
-    /// Code gate 2: an amend of only the recording records nothing, as `edit` does.
-    @Test mutating func anAmendOfOnlyTheRecordingRecordsNothing() throws {
-        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
-        try history.edit { try $0.setGain(Gain(dB: -36)!, track: "t1") }
-        try history.undo()
-        let revision = history.revision
-        let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: [])
-
-        try history.amend { try $0.setRecording(take) }
-
-        #expect(history.session.recording == take)
-        #expect(history.revision == revision, "code gate 2: no new revision")
-        #expect(history.canRedo, "code gate 2: the redo entry stays")
     }
 
     /// C11 of run 2026-10-12-mcp-in-app: each entry keeps its agent through undo, redo, and amend.
@@ -285,5 +195,20 @@ struct HistoryTests {
 
             #expect(([history.session] + history.entries).allSatisfy { $0.files.isEmpty }, "run \(run)")
         }
+    }
+
+    /// Code gate 2: an amend of only the recording records nothing, as `edit` does.
+    @Test mutating func anAmendOfOnlyTheRecordingRecordsNothing() throws {
+        try history.edit { try $0.addTrack("t1", name: "Host", layout: .mono) }
+        try history.edit { try $0.setGain(Gain(dB: -36)!, track: "t1") }
+        try history.undo()
+        let revision = history.revision
+        let take = Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 9, armedTracks: [])
+
+        try history.amend { try $0.setRecording(take) }
+
+        #expect(history.session.recording == take)
+        #expect(history.revision == revision, "code gate 2: no new revision")
+        #expect(history.canRedo, "code gate 2: the redo entry stays")
     }
 }

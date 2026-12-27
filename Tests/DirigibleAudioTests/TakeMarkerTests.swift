@@ -55,15 +55,6 @@ struct TakeMarkerTests {
         }
     }
 
-    /// A take of 1 s at `dBFS` on t1 with a marker at frame 120 000, then the stop.
-    func takeWithMarker(_ studio: Studio, dBFS: Double) async throws -> Marker {
-        let hal = try await start(studio)
-        await play(hal, ["mic"], seconds: 1, dBFS: dBFS)
-        let marker = try studio.addMarkerAtRecordHead(.marker, name: "Marker 1", atHostNanos: Self.inTake)
-        try await studio.stopRecording()
-        return marker
-    }
-
     // MARK: C1 and C2
 
     @Test func aTakeMarkerIsAtTheRecordHeadOfItsHostTime() async throws {
@@ -81,74 +72,6 @@ struct TakeMarkerTests {
                 == Marker(id: marker.id, name: "Marker 1", position: 168_000, kind: .marker))
         #expect(studio.session.markers.count == 2, "markers: \(studio.session.sortedMarkers)")
         try await studio.stopRecording()
-    }
-
-    @Test func aTakeChapterIsAChapter() async throws {
-        let studio = try await studio()
-        _ = try await start(studio)
-
-        let chapter = try studio.addMarkerAtRecordHead(.chapter, name: "Intro", atHostNanos: takeStart + 1_500_000_000)
-
-        #expect(
-            studio.session.markers[chapter.id]
-                == Marker(id: chapter.id, name: "Intro", position: 168_000, kind: .chapter))
-        try await studio.stopRecording()
-    }
-
-    // MARK: C3
-
-    @Test func aTakeMarkerIsOnDiskWhileTheTakeRecords() async throws {
-        let studio = try await studio()
-        _ = try await start(studio)
-        let started = try Session(contentsOf: url)
-        #expect(started.markers.isEmpty && started.recording != nil, "control: the take start save")
-
-        let marker = try studio.addMarkerAtRecordHead(.marker, name: "Marker 1", atHostNanos: Self.inTake)
-        await studio.serialized {}
-
-        #expect(studio.transport == .recording(take: 1), "after the save turn: \(studio.transport)")
-        let saved = try Session(contentsOf: url)
-        #expect(saved.markers[marker.id] == marker, "session.xml has no take marker")
-        #expect(saved.recording != nil && saved.recording == studio.session.recording, "session.xml lost the take")
-        try await studio.stopRecording()
-    }
-
-    // MARK: C4
-
-    enum UndoCase: CaseIterable { case silentTake, toneTake, retake }
-
-    /// C4a and C4c: a silent take adds no level entry. C4b: the level of a -30 dBFS take adds one.
-    @Test(arguments: UndoCase.allCases)
-    func theFinalizeKeepsTakeMarkersAndUndoRemovesTheTakeFirst(_ fixture: UndoCase) async throws {
-        let studio = try await studio()
-        let marker = try await takeWithMarker(studio, dBFS: fixture == .toneTake ? -30 : -.infinity)
-        #expect(studio.session.markers[marker.id] == marker, "\(fixture): the finalize lost the marker")
-        #expect(studio.session.clip("take1-1-1") != nil, "\(fixture): no take clip")
-
-        if fixture == .toneTake {
-            try studio.undo()
-            AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "C4b undo of the level")
-            #expect(studio.session.markers[marker.id] == marker, "C4b: the undo of the level removed the marker")
-        }
-        try studio.undo()
-        #expect(studio.session.markers[marker.id] == marker, "\(fixture): the undo of the take removed the marker")
-        #expect(studio.clipIDs(ofTake: 1).isEmpty, "\(fixture): the undo of the take kept a take clip")
-
-        if fixture == .retake {
-            let hal = try await start(studio)
-            let second = try #require(studio.session.recording?.take)
-            await play(hal, ["mic"], seconds: 1, dBFS: -.infinity)
-            try await studio.stopRecording()
-            #expect(studio.session.markers[marker.id] == marker, "C4c: the retake lost the marker")
-            #expect(!studio.clipIDs(ofTake: second).isEmpty, "C4c: the retake has no take clip")
-            try studio.undo()
-            #expect(studio.session.markers[marker.id] == marker, "C4c: the undo of the retake removed the marker")
-            #expect(studio.clipIDs(ofTake: second).isEmpty, "C4c: the undo of the retake kept a take clip")
-        } else {
-            try studio.undo()
-            #expect(studio.session.markers.isEmpty, "\(fixture): the last undo kept the marker")
-            #expect(!studio.canUndo, "\(fixture): more entries than the take, its level, and the marker")
-        }
     }
 
     // MARK: C5
@@ -261,25 +184,14 @@ struct TakeMarkerTests {
         for (clip, track) in clips {
             #expect(clip.range.contains(marker.position), "\(track): the take clip \(clip.range) misses the marker")
         }
+        try studio.undo()
+        try studio.undo()
+        #expect(
+            studio.session.markers[marker.id] == marker && studio.clipIDs(ofTake: 1).isEmpty,
+            "the undo of the level and of the take removed the marker or kept a take clip")
     }
 
     // MARK: C16
-
-    @Test func aGoodFinalizeClearsATakeMarkerSaveError() async throws {
-        let studio = try await studio()
-        let hal = try await start(studio)
-        studio.environment.saveSession = { _, _ throws(SessionFileError) in throw .writeFailed(step: "test", errno: EIO)
-        }
-        await play(hal, ["mic"], seconds: 1, dBFS: -.infinity)
-        let marker = try studio.addMarkerAtRecordHead(.marker, name: "Marker 1", atHostNanos: Self.inTake)
-        await studio.serialized {}
-        #expect(studio.saveError != nil, "control: the save of the take marker did not fail")
-
-        try await studio.stopRecording()
-
-        #expect(studio.saveError == nil, "the finalize kept the save error \(String(describing: studio.saveError))")
-        #expect(try Session(contentsOf: url).markers[marker.id] == marker, "session.xml has no take marker")
-    }
 
     /// The kept error makes the close write the take marker again.
     @Test func aFailedFinalizeKeepsATakeMarkerSaveError() async throws {

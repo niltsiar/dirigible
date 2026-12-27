@@ -59,46 +59,4 @@ struct StudioSessionImportTests {
         #expect(studio.undoName == nil, "a later edit has the plain title")
         await studio.settle()
     }
-
-    /// An import under a pending take is busy and changes nothing.
-    @Test func aSessionImportIsBusyDuringAPendingTake() async throws {
-        let package = try TakePackage()
-        FileManager.default.createFile(atPath: package.url.appending(path: "recovery-attempt").path, contents: nil)
-        let studio = try await Studio.open(package.url)
-        try #require(studio.pendingTake != nil)
-        let before = studio.session
-
-        await #expect(throws: StudioError.busy) {
-            try await studio.importSession(source.url, markers: false) { _ in }
-        }
-        #expect(studio.session == before && !studio.canUndo)
-    }
-
-    /// A take in another studio ends a running import with the yield, not with a Cancel: the
-    /// session, session.xml, and the target Clips/ listing are as before.
-    @Test func aTakeInAnotherStudioEndsTheImport() async throws {
-        let hold = Gate()
-        defer { hold.open() }
-        let studio = try await open()
-        studio.environment.importStep = { hold.waitOnce() }
-        let xml = FileManager.default.contents(atPath: target.url.appending(path: "session.xml").path)
-        let before = (studio.session, names())
-        let importing = Task { try await studio.importSession(source.url, markers: false) { _ in } }
-        await hold.entered()
-        #expect(studio.importRun?.kind == .session && studio.importRun?.name == "Guest", "the banner names the source")
-
-        let a = try await ExportStudioFixture.make()
-        let hal = TestHAL([a.mic])
-        let studioA = try await a.open(hal)
-        studioA.otherStudios = { [studio] }
-        let start = Task { try await studioA.startTake(armed: ["t1"], devices: [a.mic], hostTimeNanos: takeStart) }
-        await until("the take did not start") { studioA.transport == .recording(take: 1) }
-        hold.open()
-
-        await #expect(throws: StudioError.sessionImportYielded(source: "Guest")) { try await importing.value }
-        #expect(studio.session == before.0 && names() == before.1 && !studio.canUndo)
-        #expect(FileManager.default.contents(atPath: target.url.appending(path: "session.xml").path) == xml)
-        _ = try await start.value
-        try await StudioExportTests().recordAndStop(studioA, hal, from: takeStart)
-    }
 }

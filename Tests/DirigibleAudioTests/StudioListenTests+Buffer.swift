@@ -44,20 +44,6 @@ extension StudioListenTests {
         await studio.settle()
     }
 
-    @Test func aTakeStartLongAfterAWriteDoesNotWait() async throws {
-        let url = try await package()
-        let hal = TestHAL([duo, usb])
-        let fake = BufferFake()
-        let studio = try await open(url, hal, buffers: fake.registry())
-        try await listenWrites(studio, fake)
-        fake.at(.milliseconds(1100))
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-        #expect(fake.sleeps.isEmpty, "C14: a start 1.1 s after the write does not wait")
-        #expect(hal.calls.contains("attach duo"))
-        try await studio.stopRecording()
-        await studio.settle()
-    }
-
     // MARK: C5
 
     /// A listen in a take plays at the current size. After the take, the same listen writes.

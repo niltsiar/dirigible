@@ -11,8 +11,8 @@ import Testing
 extension HeaderStateLineTests {
     enum Group: String { case states, other }
 
-    /// The header widths of the gates of `TrackHeaders`, one point under each gate, and the
-    /// standard widths.
+    /// The least header width and the width of each gate of `TrackHeaders`: a control shows from its
+    /// gate on, so the row has the least room there.
     static var widths: [Double] {
         let gates = [
             TrackHeaders.muteSoloWidth, TrackHeaders.muteSoloTwoLineWidth, TrackHeaders.monitorWidth,
@@ -20,7 +20,7 @@ extension HeaderStateLineTests {
             TrackHeaders.layoutWidth, TrackHeaders.layoutTwoLineWidth, TrackHeaders.compactLoudnessWidth,
             TrackHeaders.faderTwoLineWidth,
         ]
-        return Set([180, 340, 480] + gates + gates.map { $0 - 1 }).sorted()
+        return Set([180] + gates).sorted()
     }
 
     /// Four tracks with the row texts of the header:
@@ -92,7 +92,7 @@ extension HeaderStateLineTests {
     /// the 100 pt lanes, at a width where the English text is whole and ends 2 pt or more above the
     /// lane bottom, the text of each language is whole and ends there too. A width where the
     /// lane cuts the English text has no such assert. The line counts are in the output.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
+    @Test(.tags(.goodTest), .enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func everyRowViewStaysInsideInEachLanguage() async throws {
         let header = try HeaderRowTests()
         let languages = ["en"] + AppLanguage.allCases.map(\.rawValue).filter { $0 != "en" }

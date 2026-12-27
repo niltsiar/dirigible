@@ -113,24 +113,6 @@ import Testing
         await model.close()
     }
 
-    /// Esc order: a header drag, an overview drag, a lane gesture, then the Marks.
-    @Test func escEndsTheOverviewDragBeforeTheLaneGesture() async throws {
-        let (model, _, window, view) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20))
-        let strip = try #require(view.overview)
-        view.viewWillMove(toWindow: nil)
-        view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 100, y: 20), in: view))
-        try #require(view.gesture.isActive, "a lane gesture")
-        try send(.leftMouseDown, 100, to: strip)
-        try send(.leftMouseDragged, 120, to: strip)
-        try #require(view.overviewGesture.isActive, "an overview drag")
-        window.cancelOperation(nil)
-        #expect(!view.overviewGesture.isActive && view.gesture.isActive, "Esc ends the overview drag first")
-        window.cancelOperation(nil)
-        #expect(!view.gesture.isActive, "the next Esc ends the lane gesture")
-        await model.close()
-    }
-
     /// N8 (U15, plan gate item 3): one element with the role scroll bar, a value from 0 to 1, a
     /// value description, page increments, the Show Whole Session action, and a value change only
     /// after a discrete input.

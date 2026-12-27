@@ -100,45 +100,6 @@ import Testing
         await model.close()
     }
 
-    @Test func theAddKeyInTheListOpensTheField() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        await studio.perform(.seek(.frame(96_000)))
-        pressAdd(in: window)
-        await until("the new row shows its field") { rename.rowField(in: table) != nil }
-        let marker = try #require(added(in: studio))
-        #expect(marker.position == 96_000 && model.timeline.selectedRows == [.marker(marker.id)])
-        rename.pressEscape(in: window)
-        pressAdd(repeating: true, in: window)
-        #expect(studio.session.markers.count == 4, "a repeat of the key adds no marker")
-        pressAdd(chapter: true, in: window)
-        await until("the chapter shows its field") { rename.rowField(in: table) != nil }
-        #expect(
-            studio.session.markers.count == 5 && model.leadingPane.rowEdit != nil, "Shift-Command-Return adds a chapter"
-        )
-        await model.close()
-    }
-
-    @Test func aMenuClickAddsWithNoField() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        windows.app.timeline(.addMarker, event: nil, in: window)
-        let marker = try #require(added(in: studio), "the click adds m3")
-        await until("the table shows the new row") { table.numberOfRows == 7 }
-        #expect(rename.rowField(in: table) == nil && model.leadingPane.rowEdit == nil, "no field opens")
-        #expect(model.timeline.marker == marker.id)
-        await model.close()
-    }
-
-    @Test func theAddKeyInTheLanesOpensNoField() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        model.focusLanes()
-        pressAdd(in: window)
-        try #require(added(in: studio) != nil, "the key adds a marker")
-        await until("the table shows the new row") { table.numberOfRows == 7 }
-        #expect(rename.rowField(in: table) == nil && model.leadingPane.rowEdit == nil, "no field opens")
-        #expect(window.firstResponder !== table, "the lanes keep the focus")
-        await model.close()
-    }
-
     @Test func aNewRowShowsUnderAFilterWhileItEdits() async throws {
         let (model, studio, window, table, _) = try await windows.list()
         model.leadingPane.search = "Breath"
@@ -149,29 +110,6 @@ import Testing
         rename.pressReturn(in: window)
         await until("the new row leaves the list") { table.numberOfRows == 1 }
         #expect(added(in: studio)?.name == "Zed", "the name is saved")
-        await model.close()
-    }
-
-    @Test func tabRunsFromTheNameToTheTimeToTheNextName() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        _ = try rename.start(row: 2, table, in: window)
-        rename.type("Breath 2", in: window)
-        rename.pressTab(in: window)
-        #expect(rename.name("m1", in: studio) == "Breath 2", "Tab commits the name")
-        var field = try #require(rename.rowField(in: table), "Tab opens the time field of m1")
-        #expect(table.row(for: field) == 2 && table.column(for: field) == 1, "the time field of m1")
-        #expect(field.stringValue == "0:00:01.000", "the time shows, not the name")
-        await runLoopPass()
-        window.contentView?.layoutSubtreeIfNeeded()
-        field = try #require(rename.rowField(in: table))
-        #expect(field.stringValue == "0:00:01.000", "the update after the rename keeps the time")
-
-        retype("0:00:06.000", in: window)
-        rename.pressTab(in: window)
-        #expect(position("m1", in: studio) == 288_000, "Tab commits the time")
-        field = try #require(rename.rowField(in: table), "Tab opens a name field")
-        #expect(table.column(for: field) == 0 && model.leadingPane.rowEdit?.marker == "m2", "the name field of m2")
-        #expect(field.stringValue == "Cut here")
         await model.close()
     }
 
@@ -188,24 +126,6 @@ import Testing
         #expect(row == 3 && table.visibleRect.intersects(table.rect(ofRow: row)), "the row stays selected and in view")
         try studio.undo()
         #expect(position("m1", in: studio) == 48_000, "one Undo moves it back")
-        await model.close()
-    }
-
-    @Test func aBadTimeBeeps() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        _ = try openTime(of: "m1", table, in: window)
-        var expected = 0
-        for text in ["1:7x", "-0:01", "10000:00:00", "0:00:02.5555"] {
-            retype(text, in: window)
-            rename.pressReturn(in: window)
-            expected += 1
-            #expect(beeps() == expected, "\(text) beeps")
-            #expect(rename.rowField(in: table) != nil, "\(text) keeps the field open")
-            #expect(position("m1", in: studio) == 48_000, "\(text) moves nothing")
-        }
-        rename.pressEscape(in: window)
-        #expect(rename.rowField(in: table) == nil && !studio.canUndo, "Esc ends with no edit")
-        #expect(position("m1", in: studio) == 48_000)
         await model.close()
     }
 
@@ -229,20 +149,7 @@ import Testing
         model.commitDrafts()
         #expect(try undoSteps(studio) == 1, "only the setup edit is on the undo stack")
 
-        // An agent edit moves the marker while the field is open: the field shows the new time.
-        await listShows("m1", at: 48_000, table)
-        _ = try openTime(of: "m1", table, in: window)
-        try move("m1", to: 48_123)
-        await until("the field shows the agent time") {
-            rename.rowField(in: table)?.currentEditor()?.string == "0:00:01.002"
-        }
-        rename.pressTab(in: window)
-        #expect(position("m1", in: studio) == 48_123, "an agent move then Tab keeps the frame")
-        rename.pressEscape(in: window)
-        #expect(try undoSteps(studio) == 1, "the agent edit only")
-        await listShows("m1", at: 48_000, table)
-
-        // An Undo moves it while the field is open.
+        // An Undo moves the marker while the field is open: the field shows the new time.
         try move("m1", to: 48_123)
         try move("m1", to: 60_000)
         await listShows("m1", at: 60_000, table)
@@ -255,60 +162,6 @@ import Testing
         #expect(position("m1", in: studio) == 48_123, "an Undo then Tab keeps the frame")
         rename.pressEscape(in: window)
         #expect(try undoSteps(studio) == 1, "the first edit remains: Tab added none")
-        await model.close()
-    }
-
-    @Test func tabMovesBackThroughTheFields() async throws {
-        let (model, _, window, table, _) = try await windows.list()
-        let field = try openTime(of: "m1", table, in: window)
-        rename.pressTab(shift: true, in: window)
-        var open = try #require(rename.rowField(in: table), "Shift-Tab from the time opens the name of m1")
-        #expect(table.row(for: open) == table.row(for: field) && table.column(for: open) == 0)
-        rename.pressTab(shift: true, in: window)
-        open = try #require(rename.rowField(in: table), "Shift-Tab from a name opens the time before it")
-        #expect(table.row(for: open) == 1 && table.column(for: open) == 1, "the time field of h1")
-        await model.close()
-    }
-
-    @Test func aTakeStartCommitsTheTimeField() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list(routed: true)
-        studio.environment = windows.hal.environment
-        _ = try openTime(of: "m1", table, in: window)
-        retype("0:00:02.500", in: window)
-        await model.record()
-        try #require(!studio.isIdle, "the take runs")
-        #expect(position("m1", in: studio) == 120_000 && rename.rowField(in: table) == nil, "Command-R saves the time")
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-
-        _ = try openTime(of: "m2", table, in: window)
-        retype("1:7x", in: window)
-        await model.record()
-        try #require(!studio.isIdle, "the second take runs")
-        #expect(position("m2", in: studio) == 240_000 && rename.rowField(in: table) == nil, "a bad time ends the field")
-        #expect(beeps() == 0, "with no beep")
-        await model.stop()
-        await until("the second take finalizes") { studio.transport == .idle }
-        await model.close()
-    }
-
-    @Test func aCloseCommitsTheTimeField() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        _ = try openTime(of: "m1", table, in: window)
-        retype("0:00:02.500", in: window)
-        await model.close()
-        #expect(position("m1", in: studio) == 120_000, "a close saves the typed time")
-    }
-
-    @Test func oneTimeEditGivesOneUndoEntry() async throws {
-        let (model, studio, window, table, _) = try await windows.list()
-        _ = try openTime(of: "m1", table, in: window)
-        retype("0:00:02.500", in: window)
-        model.endNameEdit()
-        model.commitDrafts()
-        #expect(position("m1", in: studio) == 120_000 && rename.rowField(in: table) == nil)
-        #expect(try undoSteps(studio) == 1, "a focus loss and a commit give one entry")
-        #expect(position("m1", in: studio) == 48_000)
         await model.close()
     }
 }

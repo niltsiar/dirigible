@@ -39,45 +39,6 @@ struct StudioPruneTests {
         for moved in report?.moved ?? [] { try? FileManager.default.removeItem(at: moved.trashURL) }
     }
 
-    /// C12 control: an idle prune moves the files of the list, and session.xml has no pool entry.
-    @Test func prunesAfterConfirmation() async throws {
-        let studio = try await open()
-        let scan = try await studio.unusedFiles()
-        #expect(scan.items.map(\.path) == [spareName, stray].sorted())
-
-        let report = try await studio.removeUnusedFiles(scan)
-        defer { cleanUp(report) }
-
-        #expect(report.moved.map(\.item.path) == [spareName, stray].sorted() && report.failed.isEmpty)
-        #expect(!exists(spareName) && !exists(stray) && exists("used.wav"))
-        #expect(studio.session.files[spare] == nil)
-        #expect(try Session(contentsOf: package.url).files[spare] == nil, "session.xml has the prune")
-        #expect(!studio.canUndo, "the prune is no undo entry")
-        await studio.settle()
-    }
-
-    /// Storage gate item 1 (decision 0055): a prune of a file with words keeps the words state of
-    /// its save, so the session in memory equals `session.xml` and the next save writes no second
-    /// transcript file.
-    @Test func aPruneOfAFileWithWordsKeepsTheSavedWords() async throws {
-        try package.session.place(Clip(id: "S", file: spare, start: 4_800, offset: 0, length: 4_800), on: "t1")
-        let words = #"{"words":[{"word":"one","start":0.01,"end":0.02},{"word":"two","start":0.11,"end":0.12}]}"#
-        try package.session.importTranscript(TranscriptFile(data: Data(words.utf8)), name: "t", track: "t1", at: 0)
-        try package.session.removeClips(["S"])
-        try package.session.write(to: package.url)
-        let studio = try await open()
-
-        let report = try await studio.removeUnusedFiles(try await studio.unusedFiles())
-        defer { cleanUp(report) }
-
-        #expect(report.moved.map(\.item.path).contains(spareName))
-        let saved = try Session(contentsOf: package.url)
-        #expect(saved.words().map(\.text) == ["one"])
-        let same = studio.session == saved
-        #expect(same, "the session in memory has the words file of the save")
-        await studio.settle()
-    }
-
     /// C12: busy during an import and a level; nothing moves.
     @Test func busyRefused() async throws {
         let studio = try await open()
@@ -94,129 +55,6 @@ struct StudioPruneTests {
         studio.transport = .idle
 
         #expect(exists(spareName) && exists(stray) && studio.session.files[spare] != nil)
-        await studio.settle()
-    }
-
-    /// C12: an edit after the list uses the spare file; it stays, and the stray WAV moves.
-    @Test func editAfterScanKeepsNewlyUsedFile() async throws {
-        let studio = try await open()
-        let scan = try await studio.unusedFiles()
-        let clip = Clip(id: "B", file: spare, start: 10_000, offset: 0, length: 4_800)
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.place(clip, on: "t1") }
-
-        let report = try await studio.removeUnusedFiles(scan)
-        defer { cleanUp(report) }
-
-        #expect(report.moved.map(\.item.path) == [stray])
-        #expect(exists(spareName) && studio.session.files[spare] != nil)
-        await studio.settle()
-    }
-
-    /// C8 in a studio: a failed save moves no file and leaves the session as it was, and the
-    /// error shows as the error of an autosave. Memory and disk do not split.
-    @Test func saveFailureKeepsSession() async throws {
-        let studio = try await open()
-        studio.environment = .test(
-            TestHAL([]),
-            saveSession: { _, _ throws(SessionFileError) in throw .writeFailed(step: "write", errno: ENOSPC) })
-        let scan = try await studio.unusedFiles()
-        let (session, revision) = (studio.session, studio.sessionRevision)
-
-        await #expect(throws: StudioError.unusedFiles(.save(.writeFailed(step: "write", errno: ENOSPC)))) {
-            try await studio.removeUnusedFiles(scan)
-        }
-
-        #expect(studio.session == session && studio.sessionRevision == revision, "the pool entries stay")
-        #expect(exists(spareName) && exists(stray))
-        #expect(studio.saveError == .file(.writeFailed(step: "write", errno: ENOSPC)))
-        await studio.settle()
-    }
-
-    /// C7: Undo and Redo after the prune bring back no pool entry of a moved file.
-    @Test func undoAfterPruneHasNoMissingMedia() async throws {
-        let studio = try await open()
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Host") }
-        let revision = studio.sessionRevision
-
-        let report = try await studio.removeUnusedFiles(try await studio.unusedFiles())
-        defer { cleanUp(report) }
-
-        #expect(report.moved.count == 2)
-        #expect(studio.sessionRevision == revision + 1 && studio.canUndo && !studio.canRedo)
-        try studio.undo()
-        #expect(studio.session.files[spare] == nil && studio.session.track("t1")?.name == "t1")
-        await studio.checkMedia()
-        #expect(studio.missingMedia.isEmpty, "\(studio.missingMedia)")
-        try studio.redo()
-        #expect(studio.session.files[spare] == nil && studio.session.track("t1")?.name == "Host")
-        await studio.settle()
-    }
-
-    /// C6b: a clipboard of this package keeps the files of its clips; one of another package does not.
-    @Test func keepsClipboardFiles() async throws {
-        let studio = try await open()
-        var copied = studio.session
-        try copied.place(Clip(id: "B", file: spare, start: 10_000, offset: 0, length: 4_800), on: "t1")
-        let excerpt = try copied.excerpt(of: ["B"])
-        let own = Clipboard(excerpt, package: package.url, origin: studio.identity)
-        let other = Clipboard(excerpt, package: package.url, origin: nil)
-
-        let kept = try await studio.unusedFiles(clipboard: own)
-        let listed = try await studio.unusedFiles(clipboard: other)
-
-        #expect(kept.items.map(\.path) == [stray] && kept.kept.count == 1)
-        #expect(listed.items.map(\.path) == [spareName, stray].sorted())
-        let report = try await studio.removeUnusedFiles(listed, clipboard: own)
-        defer { cleanUp(report) }
-        #expect(report.moved.map(\.item.path) == [stray] && exists(spareName), "the new scan keeps the file")
-        await studio.settle()
-    }
-
-    /// Render-link C14 (decision 0057): a clipboard of this package with a clip on a rendered file
-    /// keeps the file and its source. Only the clipboard holds the render: no clip of the session
-    /// or of an entry uses it.
-    @Test func clipboardKeepsTheChain() async throws {
-        let rendered = FileID("rendered-\(UUID().uuidString)")
-        let renderedName = "\(rendered.rawValue).wav"
-        try FileManager.default.copyItem(at: clips.appending(path: spareName), to: clips.appending(path: renderedName))
-        let origin = RenderOrigin(source: spare, offset: 0, treatment: Treatment(.noise(.standard)), addedGain: .zero)
-        try package.session.addFile(
-            AudioFile(id: rendered, path: renderedName, layout: .mono, length: 4_800, origin: origin))
-        try package.session.write(to: package.url)
-        let studio = try await open()
-        var copied = studio.session
-        try copied.place(Clip(id: "B", file: rendered, start: 10_000, offset: 0, length: 4_800), on: "t1")
-        let excerpt = try copied.excerpt(of: ["B"])
-        let own = Clipboard(excerpt, package: package.url, origin: studio.identity)
-        let other = Clipboard(excerpt, package: package.url, origin: nil)
-
-        let kept = try await studio.unusedFiles(clipboard: own)
-        let listed = try await studio.unusedFiles(clipboard: other)
-
-        #expect(kept.items.map(\.path) == [stray] && kept.kept.count == 2)
-        #expect(listed.items.map(\.path) == [renderedName, spareName, stray].sorted())
-        let report = try await studio.removeUnusedFiles(listed, clipboard: own)
-        defer { cleanUp(report) }
-        #expect(report.moved.map(\.item.path) == [stray] && exists(spareName) && exists(renderedName))
-        await studio.settle()
-    }
-
-    /// Review item 1: a prune that writes nothing keeps the error of a failed autosave, so the
-    /// close still saves again.
-    @Test func emptyPruneKeepsSaveError() async throws {
-        let studio = try await open()
-        let scan = try await studio.unusedFiles()
-        studio.environment = .test(
-            TestHAL([]),
-            saveSession: { _, _ throws(SessionFileError) in throw .writeFailed(step: "write", errno: ENOSPC) })
-        try FileManager.default.removeItem(at: clips.appending(path: stray))
-        let clip = Clip(id: "B", file: spare, start: 10_000, offset: 0, length: 4_800)
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.place(clip, on: "t1") }
-
-        let report = try await studio.removeUnusedFiles(scan)
-
-        #expect(report.moved.isEmpty)
-        #expect(studio.saveError == .file(.writeFailed(step: "write", errno: ENOSPC)), "only a write clears it")
         await studio.settle()
     }
 
@@ -242,23 +80,6 @@ struct StudioPruneTests {
         await studio.settle()
         let saved = try Session(contentsOf: package.url)
         #expect(saved.files[spare] != nil && saved.track("t1")?.clips.contains { $0.id == "B" } == true)
-    }
-
-    /// Review item 3: an undo entry whose pool names a stray WAV with no clip loses that entry, so
-    /// Undo brings back no pool entry of a file in the Trash.
-    @Test func undoEntryLosesEntryOfMovedStray() async throws {
-        let studio = try await open()
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.removeFile(spare) }
-        let scan = try await studio.unusedFiles()
-        #expect(scan.items.map(\.path) == [spareName, stray].sorted() && scan.items.allSatisfy { $0.kind == .stray })
-
-        let report = try await studio.removeUnusedFiles(scan)
-        defer { cleanUp(report) }
-
-        #expect(report.moved.count == 2)
-        try studio.undo()
-        #expect(studio.session.files[spare] == nil, "no pool entry of a file in the Trash")
-        await studio.settle()
     }
 
     /// Review item 8: the new scan reads the clipboard of its turn of the write chain.

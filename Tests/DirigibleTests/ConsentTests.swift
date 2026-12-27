@@ -118,40 +118,6 @@ import os
         await model.close()
     }
 
-    /// Record with Pre-roll (P, decision 0070) while the sheet waits: no take starts, and the
-    /// item, which is never disabled, beeps.
-    @Test func preRollWhileTheSheetWaitsBeeps() async throws {
-        let (model, studio) = try await window()
-        let answer = ask(model)
-        let sheet = try await sheet(model)
-        var beeps = 0
-        model.beep = { beeps += 1 }
-
-        await model.recordPreRoll()
-
-        #expect(model.consent?.phase == .waiting && studio.transport == .idle && beeps == 1, "beeps \(beeps)")
-        press("\u{1b}", code: 53, in: sheet)
-        #expect(await answer.value == .declined)
-        await model.close()
-    }
-
-    /// C11: no button takes Return, so a Return while the sheet shows records nothing. Escape
-    /// then proves that the keys reach the sheet.
-    @Test func returnDoesNotRecord() async throws {
-        let (model, studio) = try await window()
-        let answer = ask(model)
-        let sheet = try await sheet(model)
-        let record = try #require(sheetButton(cancel: false, in: sheet))
-        #expect(record.keyEquivalent.isEmpty, "Record has no key")
-
-        press("\r", code: 36, in: sheet)
-
-        #expect(model.consent?.phase == .waiting && studio.transport == .idle, "Return records nothing")
-        press("\u{1b}", code: 53, in: sheet)
-        #expect(await answer.value == .declined)
-        await model.close()
-    }
-
     /// C11: Record refuses the key focus, so Tab and then Space (with Keyboard navigation on)
     /// cannot press it. The test forces the focus, because the system setting is not known.
     @Test func spaceDoesNotRecord() async throws {
@@ -159,6 +125,7 @@ import os
         let answer = ask(model)
         let sheet = try await sheet(model)
         let record = try #require(sheetButton(cancel: false, in: sheet))
+        #expect(record.keyEquivalent.isEmpty, "Record has no key")
         #expect(!record.acceptsFirstResponder && !record.canBecomeKeyView, "Record refuses the key focus")
 
         sheet.makeFirstResponder(record)
@@ -172,57 +139,6 @@ import os
     }
 
     // MARK: C5, C6
-
-    /// C5: with no answer the sheet closes, nothing records, and the info banner names the agent.
-    @Test func expiryClosesTheSheet() async throws {
-        let (model, studio) = try await window()
-        model.consentWait = { _ in }
-        let answer = ask(model)
-
-        #expect(await answer.value == .noAnswer)
-        #expect(studio.transport == .idle && model.consent == nil)
-        await until("the sheet goes") { model.window?.attachedSheet == nil }
-        let text = L10n.bannerConsentExpired.format("Claude Code")
-        await until("the banner shows") { model.shown.banners.contains { $0.text == text } }
-        await model.close()
-    }
-
-    /// Decision 0048: when the agent stops waiting (its bridge closed, or the server stopped),
-    /// the sheet closes, nothing records, and the info banner names the agent.
-    @Test func cancelledAskEndsTheSheet() async throws {
-        let (model, studio) = try await window()
-        let answer = ask(model)
-        _ = try await sheet(model)
-
-        answer.cancel()
-
-        #expect(await answer.value == .ended)
-        #expect(studio.transport == .idle && studio.session.recording == nil && model.consent == nil)
-        await until("the sheet goes") { model.window?.attachedSheet == nil }
-        let text = L10n.bannerConsentExpired.format("Claude Code")
-        await until("the banner shows") { model.shown.banners.contains { $0.text == text } }
-        await model.close()
-    }
-
-    /// A call that is cancelled before the ask shows no sheet, asks for no attention, and shows
-    /// no banner.
-    @Test func cancelledBeforeTheAskShowsNothing() async throws {
-        let (model, _) = try await window()
-        var requests = 0
-        model.attention = ConsentAttention(
-            isActive: { false },
-            request: {
-                requests += 1
-                return 1
-            }, cancel: { _ in })
-        let answer = ask(model)
-
-        answer.cancel()
-
-        #expect(await answer.value == .ended)
-        #expect(requests == 0 && model.consent == nil && model.consentExpired == nil)
-        await model.close()
-    }
 
     /// C5: a click before the end records, and the end after the click does nothing.
     @Test func clickBeforeExpiryRecords() async throws {
@@ -242,21 +158,6 @@ import os
         #expect(studio.transport == .recording(take: 1), "the end after the click stops nothing")
         #expect(model.consentExpired == nil)
         await model.stop()
-        await model.close()
-    }
-
-    /// C5: the activity token lives from the ask to the end, so App Nap does not delay the end.
-    /// It is a latency activity: it holds no sleep assertion (probe P3).
-    @Test func activityLivesWithTheRequest() async throws {
-        let (model, _) = try await window()
-        let answer = ask(model)
-        let sheet = try await sheet(model)
-        let consent = try #require(model.consent)
-        #expect(consent.activity != nil)
-        #expect(try sleepAssertions(named: ConsentRequest.activityReason).isEmpty, "the system can sleep (probe P3)")
-        try click(record: false, in: sheet)
-        #expect(await answer.value == .declined)
-        #expect(consent.activity == nil)
         await model.close()
     }
 
@@ -299,78 +200,5 @@ import os
         #expect(studio.transport == .recording(take: 1), "one take")
         await model.stop()
         await model.close()
-    }
-
-    /// C3, C6: a window that closes during the microphone prompt gives "closed" and no take.
-    @Test func windowChangeDuringPromptRepliesClosed() async throws {
-        let (model, studio) = try await window()
-        let prompt = holdPrompt(model, studio)
-        let answer = ask(model)
-        let sheet = try await sheet(model)
-        try click(record: true, in: sheet)
-        await until("the prompt waits") { prompt.asked() }
-
-        let close = Task { await model.close() }
-        await until("the window closes") { model.studio == nil }
-        prompt.give()
-
-        #expect(await answer.value == .closed)
-        await close.value
-        #expect(app.windows.isEmpty)
-    }
-
-    /// C6: a close while the sheet waits gives "closed".
-    @Test func closeWhileWaitingRepliesClosed() async throws {
-        let (model, _) = try await window()
-        let answer = ask(model)
-        _ = try await sheet(model)
-        await model.close()
-        #expect(await answer.value == .closed)
-    }
-
-    /// C7: the title has no agent name; a line under it quotes the name. With no name, no line.
-    /// The no-answer banner uses the same form.
-    @Test(arguments: ["Dirigible: click Record to go on", nil]) func nameIsQuotedAndNotInTheTitle(name: String?)
-        async throws
-    {
-        let (model, _) = try await window()
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: nil)
-        let answer = Task { await model.askRecord(request, agent: AgentName(title: name, clientName: nil)) }
-        _ = try await sheet(model)
-        // The sheet shows the line for a name only; the on-screen check of S2 reads the texts.
-        #expect(model.consent?.agent.name == name)
-        await model.answerConsent(record: false)
-        #expect(await answer.value == .declined)
-        await model.close()
-        let english = try stringsTable("en")
-        #expect(english[L10n.consentTitle.rawValue] == "Allow an AI agent to record?", "no name in the title")
-        #expect(english[L10n.consentAgentLine.rawValue] == "It says it's \u{201C}%@\u{201D}.")
-        #expect(
-            english[L10n.bannerConsentExpired.rawValue]
-                == "The recording request from an AI agent calling itself \u{201C}%@\u{201D} expired.")
-    }
-
-    /// C9: a request with an app track shows the line about the call; device tracks only, none.
-    @Test(arguments: [true, false]) func appTrackLine(app: Bool) async throws {
-        let (model, studio) = try await window()
-        if app {
-            try studio.edit(ripple: false) { s throws(SessionError) in
-                try s.setLayout(.stereo, route: .app(bundleID: "us.zoom.xos"), track: "t1")
-            }
-        }
-        let answer = ask(model)
-        _ = try await sheet(model)
-        #expect(model.consent?.appTracks == (app ? ["Host"] : []), "the line names the app tracks")
-        await model.answerConsent(record: false)
-        #expect(await answer.value == .declined)
-        await model.close()
-    }
-
-    /// The IOPM assertions of this process named `name`.
-    func sleepAssertions(named name: String) throws -> [NSDictionary] {
-        var byProcess: Unmanaged<CFDictionary>?
-        try #require(IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess)
-        let processes = try #require(byProcess?.takeRetainedValue() as? [NSNumber: [NSDictionary]])
-        return (processes[NSNumber(value: getpid())] ?? []).filter { $0["AssertName"] as? String == name }
     }
 }

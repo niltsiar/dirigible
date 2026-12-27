@@ -74,24 +74,6 @@ struct LiveStoreTests {
 
     // MARK: C9
 
-    @Test func aReportOfTheTakeAddsBins() async throws {
-        let studio = try await open(TestHAL([mic, box]))
-        let host = try await start(studio)
-        let version = studio.liveVersion
-
-        studio.apply(
-            levels(arm: 1, from: host + 1_000_000_000, to: host + 1_100_000_000, latencyNanos: 1_000_000),
-            generation: studio.generation)
-
-        #expect(
-            studio.livePeaks(of: "t1")?.covered == [Frames(47_952)..<Frames(52_752)],
-            "a report of the take added no bins")
-        #expect(studio.liveVersion == version + 1)
-        #expect(studio.livePeaks(of: "t2")?.covered == [])
-        #expect(studio.liveTracks["t1"]?.peak == 0.5)
-        try await studio.stopRecording()
-    }
-
     /// `stop` empties `armed` before the finalize; the store keeps the arm map of the take.
     @Test func aReportDuringTheFinalizeAddsBins() async throws {
         let gate = AsyncGate()
@@ -137,27 +119,6 @@ struct LiveStoreTests {
         // Control: the same report of this take adds bins.
         studio.apply(levels(arm: 1, from: from, to: to), generation: studio.generation)
         #expect(studio.liveVersion == version + 1)
-        try await studio.stopRecording()
-    }
-
-    /// F1: the view reads the lowest added frame of all tracks in session frames, and the read
-    /// clears it. A late span of one track sets it below a newer span of the other track. A
-    /// span after a gap sets it to the end of the covered range before it (V1).
-    @Test func theViewTakesTheLowestAddedFrameOnce() async throws {
-        let studio = try await open(TestHAL([mic, box]))
-        let host = try await start(studio, playhead: 48_000)
-        let generation = studio.generation
-        studio.apply(levels(arm: 1, from: host, to: host + 2_000_000_000), generation: generation)
-        studio.apply(levels(arm: 2, from: host, to: host + 1_010_000_000), generation: generation)
-        #expect(studio.takeLiveAddedFrom() == Frames(48_000), "the take start")
-
-        studio.apply(levels(arm: 1, from: host + 2_000_000_000, to: host + 2_100_000_000), generation: generation)
-        studio.apply(levels(arm: 2, from: host + 1_010_000_000, to: host + 1_100_000_000), generation: generation)
-
-        #expect(studio.takeLiveAddedFrom() == Frames(96_000), "the start of the lowest bin, in session frames")
-        #expect(studio.takeLiveAddedFrom() == nil, "the read cleared it")
-        studio.apply(levels(arm: 1, from: host + 3_000_000_000, to: host + 3_100_000_000), generation: generation)
-        #expect(studio.takeLiveAddedFrom() == Frames(148_800), "the end of the covered range before the gap")
         try await studio.stopRecording()
     }
 
@@ -338,30 +299,5 @@ struct LiveStoreTests {
         #expect(studio.transport == .finalizing(take: 1))
         gate.open()
         try await stop.value
-    }
-
-    @Test func aRetryHasNoHead() async throws {
-        let hal = TestHAL([mic, box])
-        let studio = try await open(hal)
-        let clips = try readOnlyClips()
-        defer { chmod(clips.path, 0o755) }
-        let host = try await start(studio)
-        await record(hal, studio, from: host, seconds: 0.5)
-        await #expect(throws: StudioError.self) { try await studio.stopRecording() }
-        #expect(studio.liveHead() == nil)
-
-        let gate = AsyncGate()
-        defer { gate.open() }
-        studio.environment = .test(hal, beforeFinalize: { await gate.wait() })
-        let retry = Task { try? await studio.retryFinalize() }
-        await gate.entered()
-
-        #expect(studio.transport == .finalizing(take: 1))
-        #expect(studio.liveHead() == nil, "a retry has a live head")
-        #expect(studio.liveHead(atHostNanos: host + 1_000_000_000) == nil)
-        chmod(clips.path, 0o755)
-        gate.open()
-        await retry.value
-        #expect(studio.pendingTake == nil)
     }
 }

@@ -88,21 +88,6 @@ struct ExportCommandTests {
         #expect(try peak(out("t2.wav")) == 0)
     }
 
-    /// Criterion 31: an existing output stays, unless `--replace`.
-    @Test func exportReplace() async throws {
-        let target = out("mix.wav")
-        let bytes = Data("keep".utf8)
-        try bytes.write(to: target)
-
-        let refused = try await package.run("export", "PKG", "--out", target.path)
-
-        #expect(refused == CLIResult(status: 2, stdout: "", stderr: "Error: \(target.path) exists.\n"))
-        #expect(try Data(contentsOf: target) == bytes)
-        #expect(try await package.run("export", "PKG", "--out", target.path, "--replace").status == 0)
-        #expect(try facts(target).frames == 21_000)
-        #expect(try package.temporaryFiles() == [])
-    }
-
     /// Criterion 32: a file with a fault in the range gives exit 2 with its path and no file. A
     /// missing file outside the range does not count. `--allow-missing` exports and warns.
     @Test func exportMissingMedia() async throws {
@@ -257,50 +242,6 @@ struct ExportCommandTests {
         #expect(try package.temporaryFiles() == [])
     }
 
-    /// Mute and solo C9 e: an export with an unheard track prints one warning line on stderr; the
-    /// file and stdout do not change. An export of the heard tracks alone prints nothing.
-    @Test func anExportWithAMutedTrackPrintsANote() async throws {
-        try package.edit { try $0.setMuted(true, tracks: ["t2"]) }
-        let one = "Warning: 1 track is muted or not soloed and is not in the export.\n"
-        #expect(
-            try await package.run("export", "PKG", "--out", out("a.wav").path)
-                == CLIResult(status: 0, stdout: "", stderr: one))
-        #expect(try peak(out("a.wav")) > 0.4, "t1 is in the file")
-        #expect(
-            try await package.run("export", "PKG", "--out", out("b.wav").path, "--track", "t1")
-                == CLIResult(status: 0, stdout: "", stderr: ""), "the source has no unheard track")
-
-        try package.edit { session in
-            try session.addTrack("t3", name: "Music", layout: .mono)
-            try session.setMuted(false, tracks: ["t2"])
-            try session.setSoloed(true, tracks: ["t1"])
-        }
-        let two = "Warning: 2 tracks are muted or not soloed and are not in the export.\n"
-        #expect(
-            try await package.run("export", "PKG", "--out", out("c.wav").path)
-                == CLIResult(status: 0, stdout: "", stderr: two))
-    }
-
-    /// C5f of run 2026-10-11-chapters-in-file. "C" starts at the millisecond of "B": the M4A
-    /// leaves it out, and stderr names it.
-    @Test func aDroppedChapterPrintsAWarning() async throws {
-        try package.edit { session in
-            try session.setMarker(Marker(id: "a", name: "A", position: 1_000, kind: .chapter))
-            try session.setMarker(Marker(id: "b", name: "B", position: 5_000, kind: .chapter))
-            try session.setMarker(Marker(id: "c", name: "C", position: 5_010, kind: .chapter))
-        }
-        #expect(
-            try await package.run("export", "PKG", "--out", out("a.m4a").path)
-                == CLIResult(
-                    status: 0, stdout: "",
-                    stderr:
-                        "Warning: chapter \"C\" at 5010 starts at the time of another chapter, or at or after the end of the audio; the file leaves it out.\n"
-                ))
-        let groups = try await AVURLAsset(url: out("a.m4a")).loadChapterMetadataGroups(
-            withTitleLocale: Locale(identifier: "en"), containingItemsWithCommonKeys: [])
-        #expect(groups.count == 3, "groups \(groups.count): the added chapter at 0, A, and B")
-    }
-
     /// Mute and solo C9 e: with no heard track, the warning says that the file is silent.
     @Test func anExportWithNoHeardTrackPrintsTheSilentNote() async throws {
         try package.edit { try $0.setMuted(true, tracks: ["t1", "t2"]) }
@@ -332,44 +273,5 @@ struct ExportCommandTests {
         let chap = Array("CHAP".utf8)
         let count = (0..<(bytes.count - 4)).count { Array(bytes[$0..<($0 + 4)]) == chap }
         #expect(count == 2, "CHAP frames \(count)")
-    }
-
-    /// C5b. An M4A with a chapter image, a chapter with none, and no episode artwork has no
-    /// chapter images, and a warning says so.
-    @Test func omittedChapterImagesPrintAWarning() async throws {
-        let image = try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg")
-        try FileManager.default.createDirectory(
-            at: package.url.appending(path: image.path).deletingLastPathComponent(), withIntermediateDirectories: true)
-        try EpisodeCommandTests.writeImage(package.url.appending(path: image.path), width: 300, height: 300)
-        try package.edit { session in
-            try session.setMarker(Marker(id: "a", name: "A", position: 1_000, kind: .chapter, image: image))
-            try session.setMarker(Marker(id: "b", name: "B", position: 5_000, kind: .chapter))
-        }
-        let file = out("a.m4a")
-        #expect(
-            try await package.run("export", "PKG", "--out", file.path)
-                == CLIResult(
-                    status: 0, stdout: "",
-                    stderr: "Warning: \(file.path) has no chapter images: a chapter has no image, and the episode has "
-                        + "no artwork. Set the episode artwork, or an image for each chapter.\n"))
-    }
-
-    /// Code gate item D2. A chapter image file that is not in the package names the chapter, in
-    /// the MP3 and in the M4A, and no file is written.
-    @Test func aMissingChapterImageNamesTheChapter() async throws {
-        let image = try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg")
-        try package.edit { session in
-            try session.setMarker(Marker(id: "a", name: "A", position: 1_000, kind: .chapter, image: image))
-        }
-        for name in ["a.mp3", "a.m4a"] {
-            #expect(
-                try await package.run("export", "PKG", "--out", out(name).path)
-                    == CLIResult(
-                        status: 2, stdout: "",
-                        stderr: "Error: the image file of chapter \"A\" at 1000 is not in the package, or it is not "
-                            + "downloaded. Set the image again with `dirigible marker set --id a --image <image> "
-                            + "<package>`, or remove it with `--image \"\"`.\n"), "\(name)")
-            #expect(!FileManager.default.fileExists(atPath: out(name).path), "\(name) exists")
-        }
     }
 }

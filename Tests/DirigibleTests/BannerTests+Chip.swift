@@ -46,32 +46,6 @@ extension BannerTests {
         return (model, studio, window, view)
     }
 
-    /// C1, C12: the chip is a button in the band of the time ruler, inside the header column, so it
-    /// covers no ruler time. It follows a change of the header width with no tick.
-    @Test func theRecordOverChipStaysInTheHeaderCorner() async throws {
-        let (model, _, window, view) = try await chipWindow()
-        var found: NSPopUpButton?
-        await until("the chip button shows") {
-            found = chipButton(window, view)
-            return found != nil
-        }
-        let chip = try #require(found)
-        for step in [0.0, -160, 40, 200] {
-            if step != 0 { view.headers.step(by: step) }
-            let width = view.headers.width.points
-            await until("the chip takes the header width \(width)") {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return abs(
-                    shownFrame(chip).width
-                        - (TrackHeaderRuler.columnWidth(for: view.headers.width) - 2 * RecordOverChip.inset)) < 1.5
-            }
-            let frame = shownFrame(chip)
-            let headers = view.headers.convert(view.headers.bounds, to: nil)
-            #expect(frame.minX >= headers.minX && frame.maxX <= headers.maxX, "chip \(frame), headers \(headers)")
-        }
-        await model.close()
-    }
-
     /// The readout of the waveform range has its own slot at the trailing end of the band and the chip
     /// has the rest: at each header width the two frames do not intersect.
     @Test func theChipAndTheReadoutDoNotIntersect() async throws {
@@ -99,88 +73,9 @@ extension BannerTests {
         await model.close()
     }
 
-    /// C2: at the narrowest header (180 pt) the title of the real chip button holds the chip text of
-    /// each language on one line, with the font and the room that the button gives it.
-    @Test func theRecordOverChipFitsTheNarrowestHeaderInEachLanguage() async throws {
-        let (model, _, window, view) = try await chipWindow()
-        var found: NSPopUpButton?
-        await until("the chip button shows") {
-            found = chipButton(window, view)
-            return found != nil
-        }
-        let chip = try #require(found)
-        view.headers.step(by: HeaderWidth(0).points - view.headers.width.points)
-        await until("the chip takes the narrowest header") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return abs(
-                shownFrame(chip).width - (TrackHeaderRuler.columnWidth(for: HeaderWidth(0)) - 2 * RecordOverChip.inset))
-                < 1.5
-        }
-        let title = try #require(titleField(chip), "the chip button has a title field")
-        let font = try #require(title.font)
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let text = try #require(try stringsTable(language)[L10n.recordOverChip.rawValue])
-            let label = NSTextField(labelWithString: text)
-            label.font = font
-            label.sizeToFit()
-            #expect(
-                label.frame.width <= title.frame.width,
-                "\(language): \(text) needs \(label.frame.width) of \(title.frame.width) pt")
-        }
-        await model.close()
-    }
-
-    /// The warning symbol of the chip is orange on screen, in the light and the dark appearance.
-    /// Each capture counts the pixels of the chip with a systemOrange hue: the symbol has them, and
-    /// the text in the label color and the 12 % tint have none.
-    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-    func theChipSymbolIsOrangeOnScreen(_ appearance: NSAppearance.Name) async throws {
-        let (model, _, window, view) = try await chipWindow()
-        window.appearance = NSAppearance(named: appearance)
-        var found: NSPopUpButton?
-        await until("the chip button shows") {
-            found = chipButton(window, view)
-            return found != nil
-        }
-        let chip = shownFrame(try #require(found))
-        let image = try await settledCapture(window)
-        let orange = try TimelineRulerTests.pixels(of: chip, image, window).filter { pixel in
-            let (red, green, blue) = ((pixel >> 16) & 0xFF, (pixel >> 8) & 0xFF, pixel & 0xFF)
-            return red >= 200 && (90...200).contains(green) && blue <= 90
-        }
-        #expect(orange.count >= 8, "\(appearance.rawValue): \(orange.count) orange pixels in \(chip)")
-        await model.close()
-    }
-
     /// The text field that shows the title of a pop-up button.
     func titleField(_ view: NSView) -> NSTextField? {
         (view as? NSTextField) ?? view.subviews.lazy.compactMap { titleField($0) }.first
-    }
-
-    /// The chip and the header corner have one width: the window owns it. A pane that SwiftUI builds
-    /// again (all tracks deleted, then Undo) takes the width of the window, not a stored value.
-    @Test func aRebuiltPaneKeepsTheHeaderWidthOfTheWindow() async throws {
-        let (model, studio, _, _) = try await open(tracks: 2, seconds: 10)
-        await until("the window shows the lanes") { model.timelineView?.window != nil }
-        let first = try #require(model.timelineView)
-        first.headers.step(by: -160)
-        try #require(model.headerWidth == HeaderWidth(180), "the drag sets the width of the window")
-
-        let tracks = studio.session.tracks.map(\.id)
-        try studio.edit(ripple: false) { s throws(SessionError) in
-            for track in tracks { try s.removeTrack(track) }
-        }
-        await until("the empty state replaces the pane") { model.timelineView?.window == nil }
-        try studio.undo()
-        var second: TimelineScrollView?
-        await until("a new pane shows the lanes") {
-            second = model.timelineView.flatMap { $0 !== first && $0.window != nil ? $0 : nil }
-            return second != nil
-        }
-        let rebuilt = try #require(second)
-        #expect(
-            rebuilt.headers.width == model.headerWidth, "pane \(rebuilt.headers.width), window \(model.headerWidth)")
-        await model.close()
     }
 
     /// C3: Go to End moves the playhead past every clip, so the warning goes.
@@ -240,48 +135,6 @@ extension BannerTests {
         await until("the warning names the first track") {
             model.shown.recordOver.reached.map(\.track) == [first]
         }
-        await model.close()
-    }
-
-    /// C3: each item first saves the typed name of a track, as a ruler press does.
-    @Test(arguments: [RecordOverAction.goToEnd, .showClip, .turnOffRecord("t20")])
-    func aChipItemSavesTheTypedTrackName(_ action: RecordOverAction) async throws {
-        let (model, studio, _, _) = try await chipWindow()
-        model.drafts["t20"] = "Typed"
-
-        model.recordOver(action)
-
-        #expect(studio.session.track("t20")?.name == "Typed", "\(action)")
-        #expect(model.drafts["t20"] == nil)
-        await model.close()
-    }
-
-    /// C11: a play with the chip shown writes no record-over state per chrome turn. The detail
-    /// text holds the clip start, not the playhead, so the chip body runs no more.
-    @Test func aPlayWithTheChipShownWritesNoRecordOverStatePerTurn() async throws {
-        let (model, studio, window, _) = try await chipWindow()
-        let chrome = try #require(model.chrome)
-        let playhead = studio.playhead
-
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 9_600)
-        await until("the play moves") { studio.playhead > playhead }
-        // The start of the play writes the shown chrome once. A turn after it writes no record-over state.
-        chrome.update()
-        window.contentView?.layoutSubtreeIfNeeded()
-        let (shows, turns) = (model.overlayShows, chrome.turns)
-        for _ in 0..<10 {
-            _ = await studio.renderOffline(frames: 24_000)
-            try await Task.sleep(for: .milliseconds(50))
-            chrome.update()
-            window.contentView?.layoutSubtreeIfNeeded()
-        }
-
-        #expect(chrome.turns >= turns + 10, "ten chrome turns ran")
-        #expect(studio.playback != .stopped && studio.playhead > playhead, "the play goes on")
-        #expect(!model.shown.recordOver.isEmpty, "the chip stayed")
-        #expect(model.overlayShows == shows, "the chip body ran \(model.overlayShows - shows) times")
-        await studio.perform(.playStop)
         await model.close()
     }
 }

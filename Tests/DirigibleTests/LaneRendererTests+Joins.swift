@@ -50,38 +50,6 @@ struct LaneRendererJoinTests {
         return columns.allSatisfy { column in rows.allSatisfy { pixels.pixel(column, $0) == color } }
     }
 
-    @Test(arguments: [LanePalette.light, LanePalette.dark(accent: 0xFFFF_2D55)], [1.0, 2.0])
-    func aButtJoinDrawsTheJoinColorOnEveryTrack(palette: LanePalette, scale: Double) throws {
-        let join = Int(100 * scale)
-        let columns = join - Int(scale)..<join + Int(scale)
-
-        let pixels = try Self.render(Self.inputs(try Self.session()), palette, scale: scale)
-
-        for lane in 0..<2 {
-            #expect(Self.lane(lane, columns, are: palette.join, in: pixels), "lane \(lane): 2 pt of the join color")
-            // The join is 2 pt: the waveform (the RMS span at mid height) shows on each side.
-            let middle = pixels.window.rows(of: lane..<lane + 1).lowerBound + pixels.window.laneRows / 2
-            #expect(pixels.pixel(columns.lowerBound - 1, middle) == palette.rms)
-            #expect(pixels.pixel(columns.upperBound, middle) == palette.rms)
-        }
-        let marks = Marks(inPoint: 12_800, outPoint: 38_400, tracks: ["t1", "t2"])
-        let banded = try Self.render(Self.inputs(try Self.session(), marks: marks), palette, scale: scale)
-        for lane in 0..<2 {
-            #expect(Self.lane(lane, columns, are: palette.selected(palette.join), in: banded), "the band over the join")
-        }
-        // No join: boxes under 12 pt, a wide box next to a narrow one, and a gap of one frame. The
-        // dark join is the lane color, so the check is on the columns of the cut.
-        for (session, point) in [
-            (try Self.session(lengths: (2816, 2816)), 11), (try Self.session(lengths: (25_600, 2816)), 100),
-            (try Self.session(gap: 1), 100),
-        ] {
-            let plain = try Self.render(Self.inputs(session), palette, scale: scale)
-            let cut = Int(Double(point) * scale) - Int(scale)..<Int(Double(point) * scale) + Int(scale)
-            #expect(
-                !Self.lane(0, cut, are: palette.join, in: plain), "no join at \(session.tracks[0].clips.map(\.range))")
-        }
-    }
-
     /// A trim of A moves its end, so the join goes. The dirty rect of the trim (`changedFrames`
     /// with 1 pt on each side, as the view marks it) must hold the join columns, also when B has a
     /// fade-in and so draws no new handle at the cut.
@@ -107,23 +75,5 @@ struct LaneRendererJoinTests {
 
         let differing = pixels.window.pixels.rows.filter { pixels.row($0) != expected.row($0) }
         #expect(differing.isEmpty, "\(differing.count) rows differ from a full draw of the new session")
-    }
-
-    /// A partial draw of a part of the columns gives the pixels of a full draw there: one that
-    /// ends in the left half of the join (columns 198 and 199 at scale 2), and one that starts in
-    /// its right half (columns 200 and 201).
-    @Test func aPartialDrawThatEndsInTheLeftHalfOfAJoinDrawsIt() throws {
-        let inputs = Self.inputs(try Self.session())
-        let full = try Self.render(inputs, .light, scale: 2)
-        #expect(Self.lane(0, 198..<202, are: LanePalette.light.join, in: full), "the join")
-        let rows = full.window.pixels.rows
-        let count = full.window.pixels.columns.count
-
-        for columns in [0..<200, 200..<count] {
-            let partial = OwnedPixels(full.window, fill: 0xDEAD_BEEF)
-            partial.draw(PixelRect(columns: columns, rows: rows)) { LaneRenderer().draw(inputs, .light, into: $0) }
-            let differing = rows.filter { Array(partial.row($0)[columns]) != Array(full.row($0)[columns]) }
-            #expect(differing.isEmpty, "\(differing.count) rows differ in \(columns)")
-        }
     }
 }

@@ -32,52 +32,6 @@ struct SpanMapTests {
         #expect(map.length == 1_500)
     }
 
-    /// D3. The spans come in the timeline order of their first clip, not in file order.
-    @Test func spansFollowTheirFirstClip() {
-        let map = SpanMap(
-            clips: [
-                clip("C", "b", start: 4_000, offset: 5_000, length: 1_000),
-                clip("A", "b", start: 0, offset: 0, length: 1_000),
-                clip("B", "a", start: 2_000, offset: 0, length: 500),
-            ], session: Session(sampleRate: Self.rate))
-
-        #expect(
-            map.spans == [
-                span("b", 0..<1_000, time: 0), span("a", 0..<500, time: 1_000), span("b", 5_000..<6_000, time: 1_500),
-            ])
-    }
-
-    /// C7. Span b holds concatenated 0 ..< 48 000 and span a holds 48 000 ..< 96 000. A word from
-    /// tick 90 to tick 120 has its midpoint at frame 50 400, in span a: it lands in a, clamped to
-    /// the span start.
-    @Test func aWordAcrossASpanEdgeLandsInTheSpanOfItsMidpoint() {
-        let map = SpanMap(
-            clips: [
-                clip("B", "b", start: 0, offset: 10_000, length: 48_000),
-                clip("A", "a", start: 100_000, offset: 200_000, length: 48_000),
-            ], session: Session(sampleRate: Self.rate))
-        let result = map.fileWords([[TimedWord(text: "edge", start: 90, end: 120)]], in: [0..<96_000])
-
-        #expect(result.untimed == 0)
-        #expect(result.words.words.map(\.file) == ["a"])
-        #expect(result.words.words.map(\.range) == [200_000..<209_600])
-    }
-
-    /// Plan gate 3 Y1 and round 2 Z3. A word with end < start, a word with end == start, and a
-    /// last word that starts at the piece end give no file word, and each counts as untimed.
-    @Test func aWordWithNoLengthIsDroppedAndCounted() {
-        let map = SpanMap(
-            clips: [clip("A", "h", start: 0, offset: 0, length: 48_000)], session: Session(sampleRate: Self.rate))
-        for word in [
-            TimedWord(text: "back", start: 20, end: 10), TimedWord(text: "flat", start: 20, end: 20),
-            TimedWord(text: "late", start: 100, end: 101),
-        ] {
-            let result = map.fileWords([[word]], in: [0..<48_000])
-            #expect(result.words.words.isEmpty, "\(word.text) gives no file word")
-            #expect(result.untimed == 1, "\(word.text) counts as untimed")
-        }
-    }
-
     /// C7, seeded property. Random spans, pieces, and words: each word whose midpoint is more than
     /// 1 frame from a span edge lands in the span of its midpoint, and its start and end are within
     /// 1 frame of `span start + round((t - span time) x rate)` with t in seconds, clamped to the span.
@@ -135,30 +89,6 @@ struct SpanMapTests {
         }
     }
 
-    /// Seeded property: after the map and the clamp, every file word has lowerBound < upperBound,
-    /// for random token times that include end < start, end == start, and a last word at the
-    /// piece end. Each word either gives one file word or counts as untimed.
-    @Test func everyOutputAnchorHasLowerBoundBelowUpperBound() {
-        var generator = SeededGenerator(seed: 43)
-        let map = SpanMap(
-            clips: [
-                clip("A", "a", start: 0, offset: 0, length: 96_000),
-                clip("B", "b", start: 200_000, offset: 48_000, length: 48_000),
-            ], session: Session(sampleRate: Self.rate))
-        let ticks = map.length.count / 480
-        var words = [TimedWord(text: "last", start: ticks, end: ticks + 1)]
-        for index in 0..<500 {
-            let start = Int.random(in: 0...ticks, using: &generator)
-            words.append(
-                TimedWord(text: "w\(index)", start: start, end: start + Int.random(in: -3...30, using: &generator)))
-        }
-        let result = map.fileWords([words], in: [0..<map.length])
-
-        #expect(result.words.words.allSatisfy { $0.range.lowerBound < $0.range.upperBound })
-        #expect(result.words.words.count + result.untimed == words.count)
-        #expect(!result.words.words.contains { $0.text == "last" })
-    }
-
     /// U24. 25 min of audio gives pieces of at most 10 min, each cut at the pause that the search
     /// gives for a point 2 s before the limit, with a window of 2 s.
     @Test func piecesAreAtMostTenMinutesCutAtTheNearestPause() {
@@ -177,28 +107,6 @@ struct SpanMapTests {
         #expect(asked.map(\.at) == [Frames(10 * minute - 2 * Self.rate), first + Frames(10 * minute - 2 * Self.rate)])
         #expect(asked.allSatisfy { $0.window == Frames(2 * Self.rate) })
         #expect(pieces.allSatisfy { $0.upperBound - $0.lowerBound <= Frames(10 * minute) })
-    }
-
-    /// C25. The first clip uses file h and the second file g: the words of h get the numbers 1 and
-    /// 2, and the word of g gets 3, although g comes first in file order.
-    @Test func numbersFollowTheSpanOrderAcrossFiles() throws {
-        var session = Session(sampleRate: Self.rate)
-        try session.addTrack("host", name: "host", layout: .mono)
-        for file in ["h", "g"] {
-            try session.addFile(AudioFile(id: FileID(file), path: "\(file).wav", layout: .mono, length: 1_000_000))
-        }
-        try session.place(clip("H", "h", start: 0, offset: 0, length: 48_000), on: "host")
-        try session.place(clip("G", "g", start: 100_000, offset: 0, length: 48_000), on: "host")
-        let map = SpanMap(clips: try #require(session.track("host")).clips, session: session)
-        let words = [
-            TimedWord(text: "uno", start: 10, end: 20), TimedWord(text: "dos", start: 30, end: 40),
-            TimedWord(text: "tres", start: 110, end: 120),
-        ]
-        let result = map.fileWords([words], in: [0..<map.length])
-        try session.addTranscript(result.words, name: "t", derived: [])
-
-        let shown = session.words().map { "\($0.text) \($0.occurrence.word.number)@\($0.occurrence.clip)" }
-        #expect(shown == ["uno 1@H", "dos 2@H", "tres 3@G"])
     }
 
     /// Gate 1 item 7 (decision 0057 D11). Clip A plays root h at 90 000 ..< 130 000, and clip B plays

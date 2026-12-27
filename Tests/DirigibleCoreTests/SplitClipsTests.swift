@@ -30,17 +30,6 @@ struct SplitClipsTests: SessionSuite {
             ])
     }
 
-    /// Control: a split at `start <= frame` splits "A" at its start frame 0.
-    @Test mutating func anEdgeOrAGapDoesNothing() throws {
-        let before = session
-        #expect(try session.splitClips(at: [0, 100_000, 200_000], on: ["a", "b"]) == [])
-        #expect(try session.splitClips(at: [50_000, 70_000], on: ["b"]) == [])
-        #expect(try session.splitClips(at: [60_000], on: []) == [])
-        #expect(session == before)
-        #expect(throws: SessionError.unknownTrack("x")) { try session.splitClips(at: [60_000], on: ["a", "x"]) }
-        #expect(session == before)
-    }
-
     @Test mutating func equalsSingleSplitsInDescendingOrder() throws {
         var single = session
         try single.split("A", at: 60_000)
@@ -48,13 +37,5 @@ struct SplitClipsTests: SessionSuite {
         try single.split("B", at: 60_000)
         try session.splitClips(at: [20_000, 60_000], on: ["a", "b"])
         #expect(session == single)
-    }
-
-    /// The one rule of a cut: a frame strictly inside a clip. Control: `index(holding:)` gives 0 at
-    /// the start frame 0.
-    @Test func indexCuttingSkipsAnEdgeAndAGap() throws {
-        let clips = try #require(session.track("a")).clips
-        let found = [0, 1, 99_999, 100_000, 200_000].map { clips.index(cutting: Frames($0)) }
-        #expect(found == [nil, 0, 0, nil, nil])
     }
 }

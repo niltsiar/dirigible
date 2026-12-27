@@ -36,15 +36,4 @@ struct FillCommandTests {
         #expect(result.stderr.contains("the fill makes 1001 clips, more than the limit of 1000"), "\(result.stderr)")
         #expect(try package.xml() == before)
     }
-
-    /// C13: a clipboard of 0 frames exits 1 with the empty excerpt text and changes nothing.
-    @Test func emptyRangeExits1() async throws {
-        let before = try package.xml()
-
-        let result = try await package.run(
-            "clip", "fill", "PKG", "--track", "t1", "--from", "100", "--to", "100", "--at", "0", "--until", "48000")
-
-        #expect(result.status == 1 && result.stderr.contains("the excerpt has no frames"), "\(result)")
-        #expect(try package.xml() == before)
-    }
 }

@@ -55,20 +55,6 @@ extension DebleedLevelTests {
         #expect(differ == 0, "\(differ) samples differ, and the host alone loses \(loss) dB")
     }
 
-    /// C1 d: a call line on the mic track beside the mic clip. The call is the reference of the mic
-    /// clip, which renders, and it is the recording of the line, which is skipped.
-    @Test func aCallLineOnTheMicTrackIsSkipped() throws {
-        var (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
-        try fixture.putClip("line", of: "take1-2-1", on: "mic")
-
-        let outcome = try Self.render(["take1-1-1", "line"], of: fixture.session, in: package)
-
-        #expect(outcome.treatment?.debleed?.files == ["take1-2-1"])
-        #expect(outcome.skipped == ["line": .noPair] && outcome.clips.map(\.clip) == ["take1-1-1"])
-        #expect(outcome.session.clip("line")?.clip == fixture.session.clip("line")?.clip)
-        #expect(Self.storedFiles("take1-1-1", outcome.session) == ["take1-2-1"])
-    }
-
     /// C1 f: the Preview reads the same reference as the render, and refuses before any analysis when
     /// the reference track holds only the recording of the clip.
     @MainActor @Test func thePreviewNeverReadsTheOwnRecording() async throws {

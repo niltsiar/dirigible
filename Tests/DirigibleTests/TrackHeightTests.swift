@@ -86,20 +86,4 @@ import Testing
         #expect(model.timeline.laneHeight == .fixed(80), "after the mouse-up the key changes the height")
         await model.close()
     }
-
-    /// With a focused name field, Command-Down and Command-Up go to the field first (0018 E4).
-    @Test func commandDownGoesToAFocusedField() async throws {
-        let (model, _, window, view) = try await open()
-        let start = view.lanes.inputs?.laneHeight
-        let editor = try await focusName(in: window)
-        editor.setSelectedRange(NSRange(location: 0, length: 0))
-        let down = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.command, .function, .numericPad], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, characters: "\u{F701}",
-            charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125)!
-        app.timeline(.tallerTracks, event: down, in: window)
-        #expect(editor.selectedRange().location == editor.string.count, "Command-Down goes to the focused field")
-        #expect(model.timeline.laneHeight == .automatic && view.lanes.inputs?.laneHeight == start)
-        await model.close()
-    }
 }

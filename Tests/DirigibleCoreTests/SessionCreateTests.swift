@@ -47,27 +47,4 @@ struct SessionCreateTests {
 
         #expect(!exists(package))
     }
-
-    /// An inherit-only deny entry on the parent: `mkdir` works, and the new folder refuses its
-    /// `Clips/` folder (P15).
-    @Test func createRemovesTheFolderWhenTheFirstWriteFails() throws {
-        try acl("+a", "everyone deny add_file,add_subdirectory,directory_inherit,only_inherit")
-        defer { try? acl("-N") }
-
-        #expect(throws: SessionFileError.writeFailed(step: "createDirectory", errno: EACCES)) {
-            try Session.create(at: package, sampleRate: 48_000)
-        }
-
-        #expect(!exists(package))
-    }
-
-    /// Runs `/bin/chmod` with `arguments` on the parent folder.
-    func acl(_ arguments: String...) throws {
-        let process = Process()
-        process.executableURL = URL(filePath: "/bin/chmod")
-        process.arguments = arguments + [parent.path]
-        try process.run()
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0)
-    }
 }

@@ -61,6 +61,4 @@ import Testing
 }
 
 extension LaneDrop {
-    /// No layer of the drop cue shows.
-    var cueHidden: Bool { [tint, line, row, text].allSatisfy(\.isHidden) }
 }

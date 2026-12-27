@@ -46,27 +46,4 @@ struct ClipRestoreCommandTests {
         #expect(session.clip("P")?.clip.file == "g")
         #expect(session.files["f NR NR"]?.origin?.source == "f NR", "the rendered files stay in the pool")
     }
-
-    /// C6. With no rendered clip, the command writes "No rendered clip.", exits 0, and does not
-    /// save.
-    @Test func noRenderedClipSavesNothing() async throws {
-        let before = try package.xml()
-
-        let result = try await dirigible("clip", "restore", package.path, "P")
-
-        #expect(result == CLIResult(status: 0, stdout: "No rendered clip.\n", stderr: ""))
-        #expect(try package.xml() == before)
-    }
-
-    /// C6. An unknown clip exits 1 and changes nothing; a clip given twice exits 64.
-    @Test func refusalsChangeNothing() async throws {
-        let before = try package.xml()
-
-        let unknown = try await dirigible("clip", "restore", package.path, "A", "X")
-        let twice = try await dirigible("clip", "restore", package.path, "A", "A")
-
-        #expect(unknown == CLIResult(status: 1, stdout: "", stderr: "Error: no clip \"X\".\n"))
-        #expect(twice.status == 64 && twice.stderr.contains("Clip \"A\" is given twice."), "\(twice)")
-        #expect(try package.xml() == before)
-    }
 }

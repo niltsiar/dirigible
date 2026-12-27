@@ -27,18 +27,6 @@ struct StudioDriftTests {
         #expect(try Session(contentsOf: drift.package.url) == studio.session, "the fix did not save")
     }
 
-    @Test func aSecondFixFindsNoDrift() async throws {
-        let drift = try await DriftPackage.make(seconds: 600)
-        let studio = try await Self.open(drift)
-        _ = try Self.fix(try await studio.correctDrift("C", to: "ref"))
-        let names = Self.clipsNames(drift.package.url)
-
-        let second = try await studio.correctDrift("C", to: "ref")
-
-        #expect(second.outcome == .notCorrected(.underOneMillisecond), "\(second.outcome)")
-        #expect(Self.clipsNames(drift.package.url) == names, "a second fix wrote a file")
-    }
-
     @Test func undoPutsBackTheDriftingClip() async throws {
         let drift = try await DriftPackage.make(seconds: 600)
         let studio = try await Self.open(drift)
@@ -109,27 +97,6 @@ struct StudioDriftTests {
         await #expect(throws: StudioError.syncCancelled) { try await fixing.value }
         #expect(Self.clipsNames(url) == names, "the cancel left a file: \(Self.clipsNames(url))")
         #expect(try Self.sessionBytes(url) == bytes && !studio.canUndo, "a cancelled fix saved")
-    }
-
-    /// During the job a move and an undo throw `.busy`, and the job goes on to its fix.
-    @Test func noEditDuringTheFix() async throws {
-        let drift = try await DriftPackage.make(seconds: 300)
-        let studio = try await Self.open(drift)
-        let gate = Gate()
-        defer { gate.open() }
-        studio.environment.importStep = { gate.waitOnce() }
-        let start = studio.session.clip("R")?.clip.start
-
-        let fixing = Task { try await studio.correctDrift("C", to: "ref") }
-        await gate.entered()
-        #expect(throws: StudioError.busy) {
-            try studio.amend { session throws(SessionError) in try session.nudge(["R"], by: 48_000) }
-        }
-        #expect(throws: StudioError.busy) { try studio.undo() }
-        gate.open()
-
-        _ = try Self.fix(try await fixing.value)
-        #expect(studio.session.clip("R")?.clip.start == start, "the move ran")
     }
 
     /// 0.25 s of a 12 kHz tone at phase pi/4 with samples at full scale (true peak

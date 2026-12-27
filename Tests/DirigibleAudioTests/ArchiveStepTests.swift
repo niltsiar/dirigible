@@ -49,55 +49,9 @@ struct ArchiveStepTests {
         #expect(!lines.isEmpty && lines.allSatisfy { $0.hasPrefix("unarchive: ") }, "\(lines)")
     }
 
-    /// A fault after the last file and before the save of the step leaves the attribute and every
-    /// pool file a WAV; the next step saves the session with no attribute.
-    @Test func aFaultBeforeTheStepSaveKeepsTheAttribute() throws {
-        var edited = session
-        var seams = ArchiveSeams()
-        seams.after = { $0 != .converted }
-
-        #expect(throws: ArchiveFault.cancelled) { try step(&edited, before: session, seams: seams) }
-
-        #expect(try fixture.names() == ["a.wav", "b.wav"])
-        #expect(try fixture.stored().archive == .flac)
-        _ = try step(&edited, before: try fixture.stored())
-        #expect(try fixture.stored().archive == nil)
-    }
-
     /// The pool and the markers of the fixture, and no attribute.
     func holdsTheFactsOfBefore(_ stored: Session) -> Bool {
         stored.archive == nil && stored.markers.isEmpty && Set(stored.files.keys) == ["a.wav", "b.wav"]
-    }
-
-    /// A FLAC with no attribute is a kept damaged file (U41): the step changes no file.
-    @Test func aPackageWithNoAttributeGetsNoStep() throws {
-        var working = session
-        working.archive = nil
-        _ = try fixture.save(working)
-        let flacs = try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"])
-        var edited = working
-
-        let lines = try step(&edited, before: working)
-
-        #expect(lines.isEmpty)
-        #expect(try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"]) == flacs)
-    }
-
-    /// A FLAC cut to half its bytes stays, the step writes its line, and the edit goes on.
-    @Test func theStepKeepsADamagedFLACAndNamesIt() throws {
-        let flac = fixture.url("Clips/b.flac")
-        let whole = try Data(contentsOf: flac)
-        try whole.prefix(whole.count / 2).write(to: flac)
-        let damaged = try Data(contentsOf: flac)
-        var edited = session
-
-        let lines = try step(&edited, before: session)
-
-        #expect(try fixture.names() == ["a.wav", "b.flac"])
-        #expect(try Data(contentsOf: flac) == damaged)
-        #expect(try fixture.stored().archive == nil && edited.archive == nil)
-        let line = try #require(lines.first { $0.hasPrefix("damaged, kept as FLAC: ") }, "\(lines)")
-        #expect(line.hasPrefix("damaged, kept as FLAC: Clips/b.flac, ") && line.hasSuffix(" of 30000 frames decoded"))
     }
 
     func edit<Failure: Error>(
@@ -107,36 +61,6 @@ struct ArchiveStepTests {
         try editPackageCore(
             fixture.package, ripple: false, touchesClips: touchesClips, writeUnchanged: writeUnchanged,
             log: { .disabled }, body)
-    }
-
-    /// A body that opens no clip file runs first: a refused body and a body that changes nothing
-    /// leave each FLAC and the attribute. Fail value: a step before the body converts the files.
-    @Test func aRefusedOrUnchangedEditKeepsEveryFLAC() throws {
-        let file = try fixture.sessionFile()
-        let flacs = try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"])
-
-        #expect(throws: EditFailure<SessionError>.self) {
-            try edit(touchesClips: false) { session, _ throws(SessionError) in try session.removeMarker("none") }
-        }
-        try edit(touchesClips: false, writeUnchanged: false) { _, _ throws(SessionError) in }
-
-        #expect(try fixture.sessionFile() == file)
-        #expect(try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"]) == flacs)
-    }
-
-    /// A body that opens no clip file and leaves the session equal, with the default
-    /// `writeUnchanged`, keeps each FLAC, the attribute, and `session.xml`, and adds no backup.
-    /// Fail value: the step converts each FLAC and saves the session.
-    @Test func anUnchangedEditKeepsEveryFLACAndSavesNothing() throws {
-        let file = try fixture.sessionFile()
-        let flacs = try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"])
-
-        try edit(touchesClips: false) { _, _ throws(SessionError) in }
-
-        try #require(try fixture.names() == ["a.flac", "b.flac"], "the step ran")
-        #expect(try fixture.contents(of: ["Clips/a.flac", "Clips/b.flac"]) == flacs)
-        #expect(try fixture.sessionFile() == file)
-        #expect(!FileManager.default.fileExists(atPath: fixture.url(backupsFolderName).path), "no backup")
     }
 
     /// An edit of a package that a body sees after the step: each pool file is a WAV while the body

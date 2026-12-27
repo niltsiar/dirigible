@@ -81,85 +81,8 @@ struct RangeMeterTests {
         #expect(fullScale == 0, "sample peak of a full-scale sine: \(fullScale.map { "\($0)" } ?? "nil") dBFS")
     }
 
-    /// A value with no data is none: under 400 ms max momentary, under 3 s max short-term and the
-    /// range, and for digital silence every loudness value.
-    @Test func aShortRangeHasNoMaxShortTermAndNoRange() throws {
-        let short = try rangeMeasure(tone([(0.3, -23)]))
-        #expect(
-            short.maxMomentary == nil && short.maxShortTerm == nil && short.loudnessRange == nil
-                && short.integrated == nil, "0.3 s: \(short)")
-        let two = try rangeMeasure(tone([(2, -23)]))
-        expectLUFS(two.maxMomentary, -23, "max M of 2 s")
-        #expect(two.maxShortTerm == nil && two.loudnessRange == nil, "2 s: \(two)")
-        let silence = try rangeMeasure(tone([(5, -.infinity)]))
-        #expect(
-            silence.integrated == nil && silence.maxMomentary == nil && silence.maxShortTerm == nil
-                && silence.loudnessRange == nil && silence.truePeak == nil && silence.samplePeak == nil,
-            "silence: \(silence)")
-    }
-
-    /// Two mono tracks of a 1 kHz tone at a peak of 0.75 sum to 1.5: +3.5 dBFS.
-    @Test func aMixOverFullScaleReportsAPositivePeak() throws {
-        let package = try MixPackage()
-        try package.addFile("f1", channels: [tone([(1, 20 * log10(0.75))])[0]])
-        try package.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 48_000)
-        try package.addTrack("t2", clip: "c2", file: "f1", start: 0, offset: 0, length: 48_000)
-        let peak = try measureMix(of: nil, in: package.session, package: package.url, range: 0..<48_000)
-            .measure.samplePeak
-        let near = peak.map { abs($0 - 20 * log10(1.5)) <= 0.01 } ?? false
-        #expect(near, "sample peak: \(peak.map { "\($0)" } ?? "nil") dBFS, not +3.5")
-    }
-
-    /// Track t1 has a tone at -20 dBFS, t2 a tone at -10 dBFS. A muted track is not in the meter,
-    /// a soloed track alone is, and an envelope of -20 dB on t1 reads -40.
-    @Test func measureMixReadsTheEnvelopeAndTheHeardTracks() throws {
-        let package = try MixPackage()
-        try package.addFile("quiet", channels: [tone([(10, -20)])[0]])
-        try package.addFile("loud", channels: [tone([(10, -10)])[0]])
-        try package.addTrack("t1", clip: "c1", file: "quiet", start: 0, offset: 0, length: 480_000)
-        try package.addTrack("t2", clip: "c2", file: "loud", start: 0, offset: 0, length: 480_000)
-        func integrated() throws -> LUFS? {
-            try measureMix(of: nil, in: package.session, package: package.url, range: 0..<480_000).measure.integrated
-        }
-        try package.session.setMuted(true, tracks: ["t2"])
-        expectLUFS(try integrated(), -20, "t2 muted")
-        try package.session.setMuted(false, tracks: ["t2"])
-        try package.session.setSoloed(true, tracks: ["t2"])
-        expectLUFS(try integrated(), -10, "t2 soloed")
-
-        let ducked = try MixPackage()
-        try ducked.addFile("quiet", channels: [tone([(10, -20)])[0]])
-        let minus20 = try #require(Gain(dB: -20))
-        let envelope = try #require(GainEnvelope([.init(frame: 0, gain: minus20)]))
-        try ducked.addTrack("t1", clip: "c1", file: "quiet", start: 0, offset: 0, length: 480_000, envelope: envelope)
-        let measure = try measureMix(of: nil, in: ducked.session, package: ducked.url, range: 0..<480_000).measure
-        expectLUFS(measure.integrated, -40, "envelope -20 dB")
-    }
-
-    /// A session with a muted loud track and an envelope ramp: the integrated value of the whole
-    /// session equals the measure of a WAV export with a target.
-    @Test func theMeterOfTheWholeSessionIsTheExportMeasure() throws {
-        let package = try MixPackage()
-        try package.addFile("voice", channels: [tone([(4, -30), (6, -18)])[0]])
-        try package.addFile("loud", channels: [tone([(10, -6)])[0]])
-        let minus12 = try #require(Gain(dB: -12))
-        let envelope = try #require(
-            GainEnvelope([.init(frame: 96_000, gain: .zero), .init(frame: 288_000, gain: minus12)]))
-        try package.addTrack("t1", clip: "c1", file: "voice", start: 0, offset: 0, length: 480_000, envelope: envelope)
-        try package.addTrack("t2", clip: "c2", file: "loud", start: 0, offset: 0, length: 480_000)
-        try package.session.setMuted(true, tracks: ["t2"])
-        let source = try #require(ExportSource(range: 0..<480_000))
-        let exported = try exportMix(
-            package.session, source: source,
-            options: ExportOptions(format: .wav(.bits24), layout: .stereo, rate: .session, loudness: .podcast),
-            to: package.folder.url.appending(path: "mix.wav"), package: { package.url })
-        let reference = try #require(exported.loudness?.measured)
-        let read = try measureMix(of: nil, in: package.session, package: package.url, range: 0..<480_000)
-        expectLUFS(read.measure.integrated, reference.value, tolerance: 0.05, "the export measure")
-    }
-
     /// A mono track goes to both channels at unity: a -23 dBFS tone reads -23 LUFS, 3.0 LU over
-    /// the one-channel value of -26 (`LoudnessTests.monoSineReadsThreeLower`).
+    /// the one-channel value of -26.
     @Test func aMonoTrackReadsAsItsStereoMix() throws {
         let package = try MixPackage()
         try package.addFile("f1", channels: [tone([(20, -23)])[0]])

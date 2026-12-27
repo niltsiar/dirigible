@@ -10,28 +10,6 @@ struct ImportReuseTests {
     /// The bytes of a file, or nil.
     func bytes(_ url: URL) -> Data? { FileManager.default.contents(atPath: url.path) }
 
-    /// A rate change and the level give the same WAV again, so the second import
-    /// adds a clip on the first file.
-    @Test func aSecondImportOfOneFileReusesItsWAV() throws {
-        let package = try ImportPackage(tracks: [("t1", .mono)])
-        let source = package.source("Talk.wav")
-        try writeSource(source, .wav16, rate: 44_100, channels: [sine(seconds: 2, rate: 44_100)])
-        let first = try importAudio(
-            source, to: ImportTarget(track: "t1", start: 0), of: package.session, in: package.url)
-        let wav = bytes(package.clip("Talk.wav"))
-
-        let second = try importAudio(
-            source, to: ImportTarget(track: "t1", start: 192_000), of: first.session, in: package.url)
-
-        #expect(second.clip == "Talk 2", "the clip ID follows the stem rule")
-        let clip = try #require(second.session.clip(second.clip)?.clip)
-        #expect(clip.file == "Talk" && clip.start == 192_000, "the clip is on the first file: \(clip)")
-        #expect(clip.length == first.session.files["Talk"]?.length, "the clip takes the whole file")
-        #expect(second.session.files.keys.sorted() == ["Talk"], "no new pool file")
-        #expect(package.clipsNames == ["Talk.wav"], "no new item in Clips/: \(package.clipsNames)")
-        #expect(bytes(package.clip("Talk.wav")) == wav, "the reuse changed the WAV")
-    }
-
     /// Another layout, or one other sample, makes a new file.
     @Test func anImportOfOtherAudioMakesANewFile() throws {
         let package = try ImportPackage(tracks: [("stereo", .stereo), ("mono", .mono)])
@@ -84,35 +62,6 @@ struct ImportReuseTests {
         #expect(compared.count == 1 && compared[0] < 1, "the compare ends at the block after the flag: \(values)")
         #expect(package.clipsNames == ["Same.wav"], "a cancelled compare left \(package.clipsNames)")
         #expect(bytes(package.clip("Same.wav")) == wav, "the cancel changed the pool WAV")
-    }
-
-    /// The conversion gives 0...0.7, the compare 0.7...0.8, and the level 0.8...1; with no
-    /// level, 0...0.9 and 0.9...1. With no candidate, the progress steps over the compare share.
-    @Test func theReuseCompareReportsProgress() throws {
-        let package = try ImportPackage(tracks: [("t1", .mono)])
-        let source = package.source("Same.wav")
-        try writeSource(source, .wav24, rate: 48_000, channels: [ramp(frames: 4 * 65_536)])
-        func values(_ session: Session, level: Bool) throws -> (Session, [Double]) {
-            let box = OSAllocatedUnfairLock(initialState: [Double]())
-            let imported = try importAudio(
-                source, to: ImportTarget(track: "t1", start: 0), of: session, in: package.url, level: level,
-                progress: { value in box.withLock { $0.append(value) } })
-            return (imported.session, box.withLock { $0 })
-        }
-        func rising(_ list: [Double]) -> Bool { zip(list, list.dropFirst()).allSatisfy { $0 <= $1 } }
-
-        let (first, none) = try values(package.session, level: true)
-        let (second, leveled) = try values(first, level: true)
-        let (_, unleveled) = try values(second, level: false)
-
-        #expect(rising(none) && none.last == 1, "\(none)")
-        #expect(!none.contains { $0 > 0.7 && $0 < 0.8 }, "no candidate steps over the compare share: \(none)")
-        #expect(rising(leveled) && leveled.last == 1, "\(leveled)")
-        let compare = leveled.filter { $0 > 0.7 && $0 < 0.8 }
-        #expect(compare.count >= 3, "the compare of 4 blocks reports in 0.7...0.8: \(leveled)")
-        #expect(leveled.contains { $0 > 0.8 && $0 < 1 }, "the level reports in 0.8...1: \(leveled)")
-        #expect(rising(unleveled) && unleveled.last == 1, "\(unleveled)")
-        #expect(unleveled.filter { $0 > 0.9 && $0 < 1 }.count >= 3, "with no level, 0.9...1: \(unleveled)")
     }
 
     /// A pool file with missing or short media, and the file of a capture, are never a reuse

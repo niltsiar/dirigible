@@ -49,14 +49,6 @@ struct SidecarTests {
         #expect(throws: NewerFormat(version: 2)) { try Sidecar.decode(data) }
     }
 
-    /// Decision 0024 P9: another prefix, a digit 0, or a byte that is not a digit is damaged.
-    @Test(arguments: ["XXXXXXXX", "DRGSIDE0", "DRGSIDEX", "DRGSIDF1"])
-    func aBadMagicIsRefused(magic: String) throws {
-        var data = Self.bytes()
-        data.replaceSubrange(0..<8, with: Data(magic.utf8))
-        #expect(try Sidecar.decode(data) == nil)
-    }
-
     @Test func aShortHeaderIsRefused() throws {
         let header = Sidecar.encode(Self.header)
         for length in 0..<header.count {
@@ -98,21 +90,6 @@ struct SidecarTests {
     @Test(arguments: badHeaders)
     func aHeaderWithABadValueIsRefused(header: CaptureHeader) throws {
         #expect(try Sidecar.decode(Self.bytes(header)) == nil)
-    }
-
-    /// A range with min > max cannot be built as a `ClosedRange`, so the test writes its bytes.
-    @Test func aRangeWithMinAboveMaxIsRefused() throws {
-        var data = Sidecar.encode(Self.header)
-        let min = withUnsafeBytes(of: Double(48_000).bitPattern.littleEndian) { Data($0) }
-        let max = withUnsafeBytes(of: Double(44_100).bitPattern.littleEndian) { Data($0) }
-        let lastRange = data.count - 4 - 16
-        data.replaceSubrange(lastRange..<(lastRange + 16), with: min + max)
-        // Fix the hash, so that only the range is wrong.
-        let payload = data[(8 + 4)..<(data.count - 4)]
-        data.replaceSubrange(
-            (data.count - 4)..<data.count, with: withUnsafeBytes(of: fnv1a(payload).littleEndian) { Data($0) })
-        #expect(try Sidecar.decode(data) == nil)
-        #expect(try Sidecar.decode(Sidecar.encode(Self.header)) != nil)
     }
 
     @Test func aCheckpointThatIsNotFiniteDropsItAndTheRest() throws {

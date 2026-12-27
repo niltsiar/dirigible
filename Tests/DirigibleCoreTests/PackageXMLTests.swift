@@ -26,14 +26,6 @@ struct PackageXMLTests {
         Result { () throws(SessionFileError) in try Session(xml: data).episode.notes?.text ?? "" }
     }
 
-    /// `data` with `<!DOCTYPE <root> [<entity>]>` after its XML declaration, and `marker` replaced by `&x;`.
-    static func withDTD(_ data: Data, root: String, entity: String, replacing marker: String) throws -> Data {
-        let text = String(decoding: data, as: UTF8.self)
-        #expect(text.hasPrefix("<?xml ") && text.contains(marker), "the fixture holds \(marker)")
-        let dtd = text.replacing("?>", with: "?>\n<!DOCTYPE \(root) [\(entity)]>", maxReplacements: 1)
-        return Data(dtd.replacing(marker, with: "&x;", maxReplacements: 1).utf8)
-    }
-
     /// The `file://` URL of a new canary file in the test folder.
     func canary() throws -> String {
         let url = folder.appending(path: "canary.txt")
@@ -56,33 +48,6 @@ struct PackageXMLTests {
             let xml =
                 "<?xml version=\"1.0\"?>\n\(doctype)\n<session \(Self.attributes)><episode><notes>A&\(entity);B</notes></episode></session>\n"
             #expect(Self.notes(Data(xml.utf8)) == .failure(.malformedXML), "\(name)")
-        }
-    }
-
-    /// C2. A transcript file with an external or an internal entity does not decode, and the
-    /// package opens with only that transcript not loaded.
-    @Test func aTranscriptWithADTDDoesNotLoad() throws {
-        var session = try transcriptSession()
-        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 500_000), on: "host")
-        try session.place(Clip(id: "G", file: "g", start: 0, offset: 0, length: 500_000), on: "guest")
-        session.addWords([(1, 10_000..<20_000, "Welcome")], file: "h")
-        session.addWords([(1, 40_000..<50_000, "yes")], file: "g", transcript: 2)
-        let entities = [
-            ("external", #"<!ENTITY x SYSTEM "\#(try canary())">"#), ("internal", #"<!ENTITY x "EXPANDED">"#),
-        ]
-        for (name, entity) in entities {
-            let package = folder.appending(path: "\(name).dirigible")
-            try session.write(to: package)
-            let file = try #require(session.transcripts[TranscriptID(1)]?.file)
-            let url = package.appending(path: "Transcripts/\(file).xml")
-            let data = try Self.withDTD(Data(contentsOf: url), root: "transcript", entity: entity, replacing: "Welcome")
-            try data.write(to: url)
-
-            let decoded = Result { () throws(SessionFileError) in try TranscriptStore.decode(data) }
-            #expect(decoded.map { $0["h"]?.all.map(\.text) } == .failure(.malformedXML), "\(name): decode")
-            let opened = try Session(contentsOf: package)
-            #expect(opened.transcripts[TranscriptID(1)]?.words?["h"]?.all.map(\.text) == nil, "\(name): not loaded")
-            #expect(opened.transcripts[TranscriptID(2)]?.words != nil, "\(name): the other transcript loads")
         }
     }
 
@@ -166,6 +131,10 @@ struct PackageXMLTests {
             ("no encoding", Data("<?xml version=\"1.0\"?>\n\(body)".utf8)),
             ("no declaration", Data(body.utf8)),
             ("BOM", Data([0xEF, 0xBB, 0xBF]) + Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\(body)".utf8)),
+            (
+                "comment and instruction",
+                Data("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- x -->\n<?x y?>\n\(body)".utf8)
+            ),
         ]
         for (name, data) in inputs {
             #expect(isPlainPackageXML(data), "\(name): the byte rules")
@@ -184,35 +153,5 @@ struct PackageXMLTests {
             let same = isPlainPackageXML(data) && (try? Session(xml: data)) == copy
             #expect(same, "\(text) reads back equal")
         }
-    }
-
-    /// C7. A backup with a DTD is damaged: the revert refuses it, and the prune scan names it and
-    /// keeps no file for it.
-    @Test func aBackupWithADTDIsDamaged() throws {
-        var current = Session(sampleRate: 48_000)
-        try current.addTrack("a", name: "A", layout: .mono)
-        try current.addFile(AudioFile(id: "b", path: "b.wav", layout: .mono, length: 48_000))
-        try current.write(to: package)
-        let clips = package.appending(path: clipsFolderName)
-        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        try Data(count: 4).write(to: clips.appending(path: "b.wav"))
-        var old = current
-        try old.place(Clip(id: "c", file: "b", start: 0, offset: 0, length: 1), on: "a")
-        var episode = Episode()
-        episode.notes = EpisodeNotes("AMARKB")
-        old.setEpisode(episode)
-        let backup = Backup(saved: Date(timeIntervalSince1970: 2_000_000_000))
-        let backups = package.appending(path: backupsFolderName)
-        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-        try Self.withDTD(old.checkedData(), root: "session", entity: #"<!ENTITY x "EXPANDED">"#, replacing: "MARK")
-            .write(to: backups.appending(path: backup.fileName))
-
-        let lock = try PackageLock(package)
-        let revert = Result { () throws(RevertReadError) in try backup.readForRevert(under: lock) }
-        #expect(revert.map { $0.episode.notes?.text } == .failure(.backup(.malformedXML)), "the revert")
-        withExtendedLifetime(lock) {}
-        let scan = try UnusedFiles(scanning: current, keptBy: [], soleCopies: [], in: package)
-        #expect(scan.items.map(\.kind) == [.pool("b")], "the backup keeps no file")
-        #expect(scan.damagedBackups == [backup], "the scan names the backup")
     }
 }

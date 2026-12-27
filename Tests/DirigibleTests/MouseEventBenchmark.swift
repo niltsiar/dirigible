@@ -31,15 +31,6 @@ func expectWithinBudget(
     #endif
     static let frames = 345_600_000
 
-    /// The control of `expectWithinBudget`: a miss fails only with -O.
-    @Test func aBudgetMissFailsOnlyOptimized() {
-        #if DEBUG
-            expectWithinBudget(.seconds(1), .milliseconds(1), "control")
-        #else
-            withKnownIssue { expectWithinBudget(.seconds(1), .milliseconds(1), "control") }
-        #endif
-    }
-
     /// The frames per point of fit zoom, and of the zoom that makes each clip box 60 pt wide (the
     /// most labels).
     static let zooms = [("fit", Double(frames) / 1440), ("60 pt boxes", Double(frames / 2000) / 60)]

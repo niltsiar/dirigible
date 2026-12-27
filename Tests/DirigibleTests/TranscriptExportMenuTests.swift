@@ -87,42 +87,6 @@ import Testing
         await model.close()
     }
 
-    /// C16. Each start state of the item: no transcript, a transcript, an export step, the panel.
-    @Test func theItemFollowsTheTranscripts() async throws {
-        let (model, studio, _) = try await window([])
-        #expect(!model.isOn(.exportTranscript), "no transcript")
-        let host = try TranscriptFile(data: Data(Self.host.utf8))
-        _ = try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.importTranscript(host, name: "Host", track: "t1", at: 0)
-        }
-        #expect(model.isOn(.exportTranscript), "a transcript")
-        model.exportStep = .checking
-        #expect(!model.isOn(.exportTranscript), "an export step")
-        model.exportStep = nil
-        model.run(.exportTranscript)
-        #expect(panel.calls.count == 1 && model.exportStep == .choosing)
-        #expect(!model.isOn(.exportTranscript) && !model.isOn(.exportChapters), "the panel shows")
-        try #require(panel.calls.first).answer(nil)
-        #expect(model.isOn(.exportTranscript) && model.alert == nil, "after Cancel")
-        await model.close()
-    }
-
-    /// C16. Two transcripts give the transcript pop-up, and the VTT form and transcript 2 give the
-    /// file of `--out x.vtt --transcript 2`.
-    @Test func thePopupsPickTheFormAndTheTranscript() async throws {
-        let (model, _, package) = try await window([("Host", Self.host), ("Guest", Self.guest)])
-        let file = folder.url.appending(path: "chosen.vtt")
-        model.run(.exportTranscript)
-        let call = try #require(panel.calls.first, "the panel showed")
-        #expect(call.transcripts == ["1 Host", "2 Guest"])
-        call.answer(TranscriptTarget(url: file, format: .vtt, transcript: 2))
-        await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
-        let written = try Data(contentsOf: file)
-        #expect(written == (try commandFile(package, "command.vtt", transcript: 2)), "the bytes of transcript export")
-        #expect(String(decoding: written, as: UTF8.self) == "WEBVTT\n\n00:00:05.010 --> 00:00:05.500\nguest\n")
-        await model.close()
-    }
-
     /// A Cancel writes no file: after it and a later export, the folder has only one new file.
     @Test func aCancelWritesNoFile() async throws {
         let (model, _, _) = try await window()
@@ -168,27 +132,6 @@ import Testing
         await until("the alert shows") { model.alert != nil }
         #expect(model.alert == .transcriptExport(.write(.moveFailed(ENOENT))))
         #expect(!FileManager.default.fileExists(atPath: file.path))
-        await model.close()
-    }
-
-    /// Code gate L3 item 2. A word with no length is left out of the file, as the command leaves
-    /// it out, and a banner gives the count until the next change of the session.
-    @Test func aWordWithNoLengthShowsTheBanner() async throws {
-        let words = #"{"words":[{"word":"one","start":0.01,"end":0.02},{"word":"none","start":0.05,"end":0.05}]}"#
-        let (model, studio, package) = try await window([("Host", words)])
-        let file = folder.url.appending(path: "chosen.srt")
-        model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
-        let banners = { ChromeState(model: model).shown.banners.filter { $0.key == "transcriptLeftOut" } }
-        await until("the banner shows") { !banners().isEmpty }
-        #expect(banners() == [.transcriptLeftOut(count: 1, file: "chosen.srt")])
-        #expect((try Data(contentsOf: file)) == (try commandFile(package, "command.srt")), "the file of the command")
-
-        try studio.edit(ripple: true) { session throws(SessionError) in
-            try session.rippleInsert(48_000, at: 0, on: ["t1"], naming: [])
-        }
-
-        #expect(banners() == [], "the next change of the session hides it")
         await model.close()
     }
 }

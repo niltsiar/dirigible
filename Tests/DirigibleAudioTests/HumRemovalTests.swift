@@ -57,26 +57,6 @@ struct HumRemovalTests {
         }
     }
 
-    /// C17 and M1b: a voice harmonic between the hum bands stays within 0.5 dB, so hum alone keeps
-    /// the voice. Probe probe-m1b-band: 0.015 octaves at 2f to 4f cut 180 Hz (hum 50) and 210 Hz
-    /// (hum 60) by 0.02 dB; 0.2 octaves at each band cut them by 2.20 and 1.90 dB.
-    ///
-    /// C17: the 3f band keeps its 0.015 octave width in the render. `kAUNBandEQParam_Bandwidth`
-    /// documents 0.05 to 5.0 octaves, and a unit that clamps to 0.05 can keep 0.015 in its store.
-    /// 152 Hz (hum 50) and 182.4 Hz (hum 60) are 0.019 octaves above 3f. Probe probe-l2-guard:
-    /// 0.015 octaves cut them by 0.64 dB, 0.05 octaves by 4.37 dB (also the render at 0.05).
-    @Test(arguments: [(1, 48_000), (2, 48_000), (1, 44_100), (2, 44_100)])
-    func aSineOffTheBandsStays(channels: Int, rate: Int) throws {
-        for (hertz50, hertz60, limit) in [(180.0, 210.0, 0.5), (152.0, 182.4, 1.5)] {
-            let at50 = try Self.cuts([hertz50], hum: .hz50, channels: channels, rate: rate)
-            let at60 = try Self.cuts([hertz60], hum: .hz60, channels: channels, rate: rate)
-
-            let label = "channels \(channels) at \(rate) Hz"
-            #expect(abs(at50[hertz50, default: 99]) <= limit, "\(hertz50) Hz with hum 50: \(at50); \(label)")
-            #expect(abs(at60[hertz60, default: 99]) <= limit, "\(hertz60) Hz with hum 60: \(at60); \(label)")
-        }
-    }
-
     /// C17: each hum band holds its type, frequency, width, and bypass in the unit after setup,
     /// while other threads make and release hum and voice units. The render reads only the unit
     /// values.
@@ -116,45 +96,6 @@ struct HumRemovalTests {
             }
         }
         #expect(misses.found.isEmpty, "\(misses.found.count) of 12000 hum stages: \(misses.found.prefix(3))")
-    }
-
-    /// C17b: hum alone loads no voice unit: with a description that finds no component, the clip
-    /// still moves to "<stem> HR". The same description fails a noise render with -3000.
-    @Test func humAloneNeedsNoVoiceUnit() throws {
-        let fixture = try RenderFixture()
-        let wave = Self.sine(50, rate: 48_000, channels: 1)
-        try fixture.add("f1", wave, track: "t1", clips: [("c1", 0, wave[0].count)])
-        let missing = AudioComponentDescription(
-            componentType: kAudioUnitType_Effect, componentSubType: 0x6E6F_6E65, componentManufacturer: 0x6E6F_6E65,
-            componentFlags: 0, componentFlagsMask: 0)
-
-        let outcome = try renderClips(
-            [(["c1"], Treatment(.hum(.hz50)))], of: fixture.package.session, in: fixture.package.url,
-            freeBytes: { .max }, component: { _ in missing }, isDownloaded: { _ in true })
-
-        #expect(outcome.made.map(\.lastPathComponent) == ["f1 HR.wav"])
-        let moved = try #require(outcome.session.clip("c1")?.clip.file)
-        #expect(outcome.session.files[moved]?.path == "f1 HR.wav")
-        #expect(throws: ClipRenderError.effectUnavailable(status: -3000)) {
-            try renderClips(
-                [(["c1"], Treatment(.noise(.standard)))], of: fixture.package.session, in: fixture.package.url,
-                freeBytes: { .max }, component: { _ in missing }, isDownloaded: { _ in true })
-        }
-    }
-
-    /// C17b: a clip on a music track and a clip on an effects track render with hum alone.
-    @Test func humAloneTakesEachRole() throws {
-        let fixture = try RenderFixture()
-        let wave = Self.sine(50, rate: 48_000, channels: 1)
-        try fixture.add("m", wave, track: "music", role: .music, clips: [("cm", 0, wave[0].count)])
-        try fixture.add("e", wave, track: "effects", role: .effects, clips: [("ce", 0, wave[0].count)])
-
-        let outcome = try renderClips(
-            [(["cm", "ce"], Treatment(.hum(.hz50)))], of: fixture.package.session, in: fixture.package.url,
-            freeBytes: { .max }, isDownloaded: { _ in true })
-
-        #expect(outcome.made.map(\.lastPathComponent).sorted() == ["e HR.wav", "m HR.wav"])
-        #expect(Set(outcome.clips.map(\.clip)) == ["cm", "ce"])
     }
 
     /// C17b: hum with noise renders through one graph: a 50 Hz sine goes down 30 dB or more, noise

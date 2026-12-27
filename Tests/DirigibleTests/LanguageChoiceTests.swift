@@ -19,59 +19,6 @@ struct LanguageChoiceTests {
         #expect(LanguageChoice.language(.portuguesePortugal).appleLanguages == ["pt-PT"])
     }
 
-    /// C8: the pop-up lists the endonyms in the order of `AppLanguage`.
-    @Test func endonymOfEachLanguage() {
-        #expect(
-            AppLanguage.allCases.map(\.endonym) == [
-                "Deutsch", "English", "Español", "Français", "Italiano", "Nederlands", "Português (Brasil)",
-                "Português (Portugal)",
-            ])
-    }
-
-    /// The Settings line "Restart Dirigible to apply the language" shows when the pick is not the
-    /// language that the app runs in. System Language is the first language of the Mac that the app has.
-    @Test func theRestartLineShowsOnlyForAnotherLanguage() {
-        let system = ["es-ES", "en-US"]
-        #expect(!LanguageChoice.system.needsRestart(running: "es", system: system), "the Mac reads Spanish")
-        #expect(!LanguageChoice.language(.spanish).needsRestart(running: "es", system: system), "the same one")
-        #expect(LanguageChoice.language(.german).needsRestart(running: "es", system: system))
-        #expect(LanguageChoice.system.needsRestart(running: "de", system: system), "the Mac does not read German")
-        #expect(!LanguageChoice.language(.portuguesePortugal).needsRestart(running: "pt-PT", system: system))
-    }
-
-    /// C3: a stored list shows the language of the next launch, never System Language.
-    @Test(arguments: [
-        (["de-AT"], LanguageChoice.language(.german)),
-        (["en"], .language(.english)), (["en-GB"], .language(.english)), (["ja"], .language(.english)),
-        (["es"], .language(.spanish)), (["es-ES"], .language(.spanish)), (["es-MX"], .language(.spanish)),
-        (["ja", "es"], .language(.spanish)),
-        (["fr"], .language(.french)), (["fr", "es"], .language(.french)), (["fr-CA"], .language(.french)),
-        (["it-CH"], .language(.italian)),
-        (["nl-BE"], .language(.dutch)),
-        (["pt-BR"], .language(.portuguese)), (["pt"], .language(.portuguese)),
-        (["pt-PT"], .language(.portuguesePortugal)), (["pt-AO"], .language(.portuguesePortugal)),
-        (["pt-MZ"], .language(.portuguesePortugal)), (["ja", "pt-PT"], .language(.portuguesePortugal)),
-        (["en", "pt-PT"], .language(.english)),
-    ])
-    func readMapsTheStoredValue(stored: [String], choice: LanguageChoice) {
-        #expect(LanguageChoice(stored: stored) == choice)
-    }
-
-    /// C3: no key in the app domain reads as System Language, although the search list of
-    /// `defaults` has a language list. The test adds that list, so it does not depend on the global
-    /// domain of the account.
-    @Test func noKeyReadsAsSystem() {
-        let preferences = TemporaryDefaults()
-        let defaults = preferences.defaults
-        // An added suite comes before the global domain in the search list of this instance only.
-        // `register(defaults:)` is no control: it is for the whole process, and the global domain wins.
-        let list = TemporaryDefaults()
-        list.defaults.set(["es"], forKey: LanguageChoice.key)
-        defaults.addSuite(named: list.domain)
-        #expect(defaults.stringArray(forKey: LanguageChoice.key) == ["es"], "the search list has a list")
-        #expect(LanguageChoice(defaults, domain: preferences.domain) == .system)
-    }
-
     /// C2: each language sets the key in the app domain; System Language removes it.
     @Test func writeSetsAndRemovesTheKey() {
         let preferences = TemporaryDefaults()

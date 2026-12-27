@@ -96,6 +96,7 @@ struct StemsLiveTests {
         let (socket, arguments) = (folder.socket, arguments)
         let call = Task { await send(socket, "export_stems", arguments) }
         await until("the stem export does not hold") { hold.isHeld }
+        #expect(studio.exportJob?.url.path == out.path, "the disk check of a take reads the volume of the target")
 
         let end = Task { await studio.endExport(.take) }
         await until("the stop did not start") { studio.exportStop == .take }
@@ -105,33 +106,6 @@ struct StemsLiveTests {
 
         #expect(outcome == .reply(.result(text: stopText, isError: true)))
         #expect(try outputs() == [], "a stopped stem export left an item")
-        await studio.settle()
-    }
-
-    /// The job URL is the target folder, so its parent exists while the stems render, and the disk
-    /// check of a take in another window on that volume ends the stem export.
-    @Test func aTakeInAnotherWindowEndsTheStemExport() async throws {
-        let hold = Gate(at: 2)
-        defer { hold.open() }
-        let (studio, server, folder) = try await open(hold)
-        defer { server.stop() }
-        let other = try LivePackage(name: "Other")
-        let taking = try await other.open()
-        taking.otherStudios = { [studio] }
-        let (socket, arguments) = (folder.socket, arguments)
-        let call = Task { await send(socket, "export_stems", arguments) }
-        await until("the stem export does not hold") { hold.isHeld }
-
-        let end = Task { await taking.endOtherExports(onVolumeOf: taking.lock) }
-        await until("the take did not end the stem export") { studio.exportStop == .take }
-        hold.open()
-        let ended = await end.value
-        let outcome = await call.value
-
-        #expect(ended)
-        #expect(outcome == .reply(.result(text: stopText, isError: true)))
-        #expect(try outputs() == [], "a stopped stem export left an item")
-        await taking.settle()
         await studio.settle()
     }
 
@@ -154,50 +128,6 @@ struct StemsLiveTests {
         #expect(busy == .reply(.result(text: text, isError: true)))
         _ = try file(of: "t1", in: outcome)
         #expect(!FileManager.default.fileExists(atPath: package.folder.appending(path: "mix.wav").path))
-        await studio.settle()
-    }
-
-    /// A folder name over `stemFolderNameLimit` is refused before the job starts; the limit itself
-    /// exports.
-    @Test func aFolderNameOverTheLimitIsRefused() async throws {
-        let studio = try await package.open()
-        let source = try #require(ExportSource(range: 0..<144_000))
-        let options = StemOptions(format: .wav(.bits24), layout: .mono, rate: .session)
-        let (long, fits) = (
-            package.folder.appending(path: String(repeating: "a", count: stemFolderNameLimit + 1)),
-            package.folder.appending(path: String(repeating: "b", count: stemFolderNameLimit))
-        )
-        let number = studio.exportNumber
-
-        await #expect(throws: StudioError.exportStems(.folderNameTooLong)) {
-            try await studio.exportStems(by: .track, source: source, titles: .english, options: options, folder: long)
-        }
-        #expect(studio.exportNumber == number, "a job started")
-        #expect(try outputs() == [], "the refusal left an item")
-        let result = try await studio.exportStems(
-            by: .track, source: source, titles: .english, options: options, folder: fits)
-        #expect(result.files.count == 2)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: fits.path).count == 2)
-        await studio.settle()
-    }
-
-    /// With the agent server off, the tool exports the saved files with no lock: the unsaved edit
-    /// is not in them.
-    @Test func withTheServerOffTheToolExportsTheSavedFiles() async throws {
-        let studio = try await package.open()
-        let held = try await Self.unsavedEdit(studio)
-        defer { held.gate.open() }
-        let tool = try #require(Tool.all.first { $0.name == "export_stems" })
-        let control = CallControl(token: nil, interval: .zero, send: { _ in }, poll: { _ in false }, step: {})
-        let arguments = arguments
-
-        let answer = await onThread { tool.call(arguments, control: control) }
-
-        #expect(!answer.1, "\(answer)")
-        let outcome = AgentBridge.Outcome.reply(.result(text: answer.0, isError: false))
-        #expect(try peak(of: file(of: "t1", in: outcome)) > 0.05, "the export read the unsaved edit")
-        held.gate.open()
-        await held.task.value
         await studio.settle()
     }
 

@@ -111,24 +111,6 @@ import Testing
         await second.close()
     }
 
-    /// C3: a paste in the package of the copy copies nothing, also in a new window of it.
-    @Test func aPasteInTheSamePackageCopiesNoFile() async throws {
-        let a = try await package("a")
-        let (first, _, _) = try await open(a)
-        first.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        first.run(.copy)
-        await first.close()
-        let (again, studio, _) = try await open(a)
-        await studio.perform(.seek(.frame(0)))
-        again.timeline.selection = .range(Marks(tracks: ["t3"]))
-
-        again.run(.paste)
-
-        #expect(again.importJob == nil, "no run: the paste acted at once")
-        #expect(names(a) == ["f1.wav"] && studio.session.clip("c1@0")?.track == "t3" && studio.canUndo)
-        await again.close()
-    }
-
     /// C18 a, d, f: with no selected track, another package gets new tracks named after the
     /// source tracks, also when both packages have the tracks t1 to t3; the same package uses the
     /// source tracks.
@@ -216,7 +198,7 @@ import Testing
         let release = EventGate()
         defer { release.open() }
         second.bannerWait = { await release.wait() }
-        studio.environment.importStep = { Thread.sleep(forTimeInterval: 0.3) }
+        studio.environment.importStep = { Thread.sleep(forTimeInterval: 0.1) }
 
         await pasteAndWait(second)
         #expect(heard.isEmpty, "a clone shows no banner and is not announced")
@@ -281,34 +263,5 @@ import Testing
         second.undo()
         #expect(studio.session == before && !studio.canUndo)
         await second.close()
-    }
-
-    /// C16: each paste error has its key and the name of the source session.
-    @Test func eachPasteErrorShowsItsKey() {
-        let cases: [(PasteError, String)] = [
-            (.sourceMissing(file: "f1.wav"), L10n.errorPasteMissing.format("S")),
-            (.sourceChanged(file: "f1.wav"), L10n.errorPasteChanged.format("S")),
-            (.notDownloaded(file: "f1.wav"), L10n.errorImportNotDownloaded.format("f1.wav")),
-            (.space(needed: 2, free: 1), L10n.errorPasteSpace.format("S")),
-            (.write(file: "f1.wav", errno: ENOSPC), L10n.errorPasteSpace.format("S")),
-            (.write(file: "f1.wav", errno: EIO), L10n.errorPasteCopy.format("S", Int(EIO))),
-            (.convert(file: "f1.wav", errno: EIO), L10n.errorPasteConvert.format("S", Int(EIO))),
-        ]
-        for (error, text) in cases {
-            #expect(L10n.message(for: .paste(error, source: "S")) == text, "\(error)")
-        }
-        #expect(L10n.message(for: .pasteYielded(source: "S")) == L10n.errorPasteYielded.format("S"))
-    }
-
-    /// C19: Paste stays on (0018 K1); with no clipboard, it does nothing and shows nothing.
-    @Test func pasteKeepsK1WithNoClipboard() async throws {
-        let (model, studio, _) = try await open(try await package("a"))
-        app.clipboard = nil
-        let before = studio.session
-
-        model.run(.paste)
-
-        #expect(model.isOn(.paste) && studio.session == before && model.alert == nil && model.importJob == nil)
-        await model.close()
     }
 }

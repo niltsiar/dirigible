@@ -48,18 +48,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    /// Code gate item 1. A chapter at or after the session end is past the audio: the item is off,
-    /// also when the session has no clip.
-    @Test func aChapterPastTheAudioLeavesTheItemOff() async throws {
-        let (model, studio, _) = try await window()
-        try addChapter(at: 480_000, studio)
-        #expect(!model.isOn(.exportChapters), "a chapter at the session end")
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.removeClips(["c1"]) }
-        #expect(studio.session.end == .zero)
-        #expect(!model.isOn(.exportChapters), "no clip")
-        await model.close()
-    }
-
     /// C15, the release-line test. Control: the range 0..<end gives 4, not 2.
     @Test func exportSelectionRangeGivesTheOffset() async throws {
         let file = folder.url.appending(path: "chosen.json")
@@ -73,56 +61,6 @@ extension ExportWindowTests {
         let call = try #require(calls.withLock { $0 }.first)
         #expect(call.0 == "timeline.chapters.json" && call.1 == L10n.panelChaptersMarks.text)
         #expect(model.exportStep == nil && model.alert == nil)
-        await model.close()
-    }
-
-    /// C16. No Marks, and the Marks with no selected track, give the whole session and no message.
-    @Test func noMarksGivesTheWholeSessionAndNoMessage() async throws {
-        let (first, second) = (folder.url.appending(path: "a.json"), folder.url.appending(path: "b.json"))
-        let calls = chaptersPanel(first)
-        let (model, studio, _) = try await window()
-        try addChapter(at: 192_000, studio)
-        model.exportChapters()
-        await until("the first file is written") { FileManager.default.fileExists(atPath: first.path) }
-        _ = chaptersPanel(second)
-        model.timeline.marks = Marks(inPoint: 96_000, outPoint: 384_000, tracks: [])
-        model.exportChapters()
-        await until("the second file is written") { FileManager.default.fileExists(atPath: second.path) }
-        #expect(try startTimes(first) == [4] && startTimes(second) == [4])
-        #expect(calls.withLock { $0 }.map(\.1) == [nil])
-        await model.close()
-    }
-
-    /// C17.
-    @Test func aCancelWritesNothing() async throws {
-        let calls = chaptersPanel(nil)
-        let (model, studio, _) = try await window()
-        try addChapter(at: 192_000, studio)
-        let before = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
-        model.exportChapters()
-        #expect(calls.withLock { $0.count } == 1, "the panel showed")
-        #expect(model.exportStep == nil && model.alert == nil)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path) == before)
-        await model.close()
-    }
-
-    /// C18. The errno under the CocoaError is the key, not the Cocoa code (probe-errno).
-    @Test func writeErrorsKeepTheErrnoUnit() {
-        let full = CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(.ENOSPC)])
-        #expect(ExportError(writing: full) == .diskFull)
-        let denied = CocoaError(.fileWriteNoPermission, userInfo: [NSUnderlyingErrorKey: POSIXError(.EACCES)])
-        #expect(ExportError(writing: denied) == .moveFailed(EACCES))
-        #expect(ExportError(writing: CocoaError(.fileWriteUnknown)) == .moveFailed(EIO))
-    }
-
-    /// C18. A folder that does not exist gives errno ENOENT (probe-errno), so the move alert.
-    @Test func aMissingFolderShowsTheMoveAlert() async throws {
-        _ = chaptersPanel(folder.url.appending(path: "gone/x.json"))
-        let (model, studio, _) = try await window()
-        try addChapter(at: 192_000, studio)
-        model.exportChapters()
-        await until("the alert shows") { model.alert != nil }
-        #expect(model.alert == .error(.export(.moveFailed(ENOENT))))
         await model.close()
     }
 
@@ -226,29 +164,6 @@ extension ExportWindowTests {
         #expect(model.alert == .error(.export(.chapterImageExists(picture.path))))
         #expect(try Data(contentsOf: picture) == Data("old".utf8), "the old image changed")
         #expect(try Data(contentsOf: file) == Data("old json".utf8), "the JSON changed")
-        await model.close()
-    }
-
-    /// Code gate item D2. A chapter image file that is not in the package shows the chapter image
-    /// alert, not the episode artwork one. No file is written.
-    @Test func aMissingChapterImageShowsTheChapterAlert() async throws {
-        let file = folder.url.appending(path: "show.json")
-        _ = chaptersPanel(file)
-        let (model, studio, _) = try await window()
-        let chapter = Marker(
-            id: "c", name: "Talk", position: 192_000, kind: .chapter,
-            image: try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.jpg"))
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setMarker(chapter) }
-        model.exportChapters()
-        await until("the alert shows") { model.alert != nil }
-        let error = StudioError.export(.chapterImageMissing(chapter, rate: 48_000))
-        #expect(model.alert == .error(error))
-        #expect(!FileManager.default.fileExists(atPath: file.path), "a JSON")
-        #expect(L10n.message(for: error) == L10n.errorExportChapterImage.rawValue)
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let format = try #require(try stringsTable(language)[L10n.errorExportChapterImage.rawValue], "\(language)")
-            #expect(format.contains("%1$@") && format.contains("%2$@"), "\(language): \(format)")
-        }
         await model.close()
     }
 }

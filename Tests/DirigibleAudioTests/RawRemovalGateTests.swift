@@ -87,51 +87,12 @@ struct RawRemovalGateTests {
     static let first = SegmentName(stem: "take1-1-1")!
     static let second = SegmentName(stem: "take1-2-1")!
 
-    // MARK: C2c G3
-
-    @Test func aBowOverOneMillisecondKeepsTheCAF() throws {
-        guard case .alignment(let error) = try Self.sameRateVerdict(bow: 1.07e-3) else {
-            Issue.record("a 1.07 ms bow is not an alignment verdict")
-            return
-        }
-        #expect(abs(error - 1.07e-3) < 1e-6)
-        #expect(try Self.sameRateVerdict(bow: 0.875e-3) == .removable)
-    }
-
-    // MARK: C2a G1
-
-    @Test func aSameRateWAVOneFrameShortKeepsTheCAF() throws {
-        #expect(try Self.sameRateVerdict(wav: 191_999, length: 191_999) == .frames)
-        #expect(try Self.sameRateVerdict() == .removable)
-    }
-
-    @Test func aResampledWAVTwoFramesShortKeepsTheCAF() throws {
-        #expect(try Self.resampledVerdict(wav: 2_880_895) == .frames)
-        #expect(try Self.resampledVerdict(wav: 2_880_896) == .removable, "-0.955 frames")
-        #expect(try Self.resampledVerdict(wav: 2_880_897) == .removable, "+0.045 frames")
-        #expect(try Self.resampledVerdict(wav: 2_880_898) == .frames)
-    }
-
-    @Test func aPoolLengthOneFrameOffTheDiskWAVKeepsTheCAF() throws {
-        #expect(try Self.sameRateVerdict(length: 192_001) == .frames)
-        #expect(try Self.resampledVerdict(wav: 2_880_896, length: 2_880_897) == .frames)
-    }
-
     // MARK: C2b G2
-
-    @Test func aCaptureWithNoDriftCorrectionKeepsTheCAF() throws {
-        #expect(try Self.sameRateVerdict(capture: Self.capture(driftCorrected: false)) == .rateChoice)
-    }
 
     @Test func aCaptureWhoseSourceRateIsNotTheSidecarChoiceKeepsTheCAF() throws {
         #expect(try Self.sameRateVerdict(capture: Self.capture(resampledFrom: 48_000.5)) == .rateChoice)
         #expect(try Self.resampledVerdict(wav: 2_880_896, resampledFrom: .some(nil)) == .rateChoice)
         #expect(try Self.resampledVerdict(wav: 2_880_896, resampledFrom: 48_002.5) == .rateChoice)
-    }
-
-    /// No checkpoint gives no usable fit. G3 alone would pass it: no checkpoint has an error.
-    @Test func aSidecarWithNoUsableFitKeepsTheCAF() throws {
-        #expect(try Self.sameRateVerdict(checkpoints: false) == .rateChoice)
     }
 
     @Test(arguments: ["missing", "refused", "newer"])

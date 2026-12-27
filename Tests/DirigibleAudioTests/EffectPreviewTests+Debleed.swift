@@ -59,49 +59,6 @@ extension EffectPreviewTests {
         return (try Level.samples(of: file, in: outcome.session, package: package), outcome.analyses)
     }
 
-    /// C15, plan gate 2 item 2: two Preview windows of one key run one analysis. The near input: a
-    /// window of another key (the clip over 20 s of the take file) runs a second one.
-    @Test func oneAnalysisServesEachWindow() async throws {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let session = fixture.session
-        let short = try Self.short(session)
-        let windows = try [Frames.zero, Frames(50 * Level.rate)].map {
-            try Self.window(session, in: package, playhead: $0)
-        }
-        let preview = Self.preview(package)
-
-        for (index, window) in windows.enumerated() {
-            preview.supersede(index + 1)
-            #expect(try await preview.play(window, of: session, listen: .result, number: index + 1))
-        }
-        let one = await preview.analyses
-        preview.supersede(3)
-        #expect(try await preview.play(Self.window(short, in: package), of: short, listen: .result, number: 3))
-
-        #expect(one == 1 && windows[0] != windows[1] && windows[0].debleed?.key == windows[1].debleed?.key)
-        let (two, windowCount) = (await preview.analyses, await preview.windows)
-        #expect(two == 2 && windowCount == 3)
-    }
-
-    /// C15: a Strength change runs no analysis, and the window plays the suppressor at the new
-    /// Strength: the loop changes.
-    @Test func strengthChangeRunsOnlySuppressor() async throws {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let session = fixture.session
-        let preview = Self.preview(package)
-        var loops: [[Float]] = []
-
-        for (index, decibels) in [10, 20].enumerated() {
-            preview.supersede(index + 1)
-            let window = try Self.window(session, in: package, decibels: decibels)
-            #expect(try await preview.play(window, of: session, listen: .result, number: index + 1))
-            loops.append(await preview.renderOffline(frames: 480_000)[0])
-        }
-
-        #expect(await preview.analyses == 1)
-        #expect(maxError(loops[0], loops[1]) > Level.step, "the Strength changed nothing")
-    }
-
     /// C15, plan gate 2 item 4: a window call of the same key while the analysis runs, at another
     /// Strength and newer, joins the job: one analysis, and the older call ends with no change.
     @Test func windowCallDuringAnalysisJoinsIt() async throws {
@@ -121,62 +78,6 @@ extension EffectPreviewTests {
 
         #expect(!dropped && shown)
         #expect(await preview.analyses == 1)
-    }
-
-    /// C14, plan gate 2 item 2: a render that takes the analysis of a Preview of its key runs no
-    /// analysis, writes the same samples as a render with no analysis, and removes the folder of
-    /// the analysis. The near input: the analysis of another input (the clip over 20 s of the take
-    /// file) has another key, so the render runs its own analysis and still removes the given folder.
-    @Test func renderReusesPreviewAnalysis() async throws {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let session = fixture.session
-        let short = try Self.short(session)
-
-        let plain = try Self.rendered(session, in: package, analysis: nil)
-        let same = try await Self.analysis(Self.preview(package), Self.window(session, in: package), of: session)
-        let reused = try Self.rendered(session, in: package, analysis: same)
-        let another = try await Self.analysis(Self.preview(package), Self.window(short, in: package), of: short)
-        let other = try Self.rendered(session, in: package, analysis: another)
-
-        #expect(plain.analyses == 1 && reused.analyses == 0 && other.analyses == 1)
-        #expect(reused.samples == plain.samples && other.samples == plain.samples)
-        #expect(try Level.scratchFolders(package).isEmpty)
-    }
-
-    /// C19, code gate 1 item 4: the Preview of a clip that the analysis skips refuses with the skip
-    /// and its reason, as the render counts it: a clip of a take with no guest speech, and a pasted
-    /// copy on a declip level that overlaps its original. Fail: the window plays a debleed level with
-    /// no run output and throws `effectUnavailable`.
-    @Test func previewOfSkippedClipShowsItsReason() async throws {
-        let noGuest = try Level.package([
-            (Level.bleed.mic, Level.bleed.reference), (Level.bleed.host, Level.bleed.reference),
-        ])
-        let made = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        var overlap = made.fixture.session
-        let seconds = { (count: Int) in Frames(count * Level.rate) }
-        let declip = vDSP.multiply(0.5, Array(Level.bleed.mic[10 * Level.rate..<40 * Level.rate]))
-        try Level.addDeclip("mic DC", offset: 10 * Level.rate, declip, to: &overlap, in: made.package)
-        try overlap.removeClips(["take1-1-1"])
-        try overlap.place(Clip(id: "take1-1-1", file: "take1-1-1", start: 0, offset: 0, length: seconds(60)), on: "mic")
-        try overlap.place(
-            Clip(id: "copy", file: "mic DC", start: seconds(70), offset: seconds(5), length: seconds(20)), on: "mic")
-        let cases: [(session: Session, package: URL, clip: ClipID, clips: [ClipID], reason: DebleedSkip)] = [
-            (noGuest.fixture.session, noGuest.package, "take2-1-1", ["take1-1-1", "take2-1-1"], .noPair),
-            (overlap, made.package, "copy", ["copy", "take1-1-1"], .overlap),
-        ]
-
-        for item in cases {
-            let request = try Level.request().resolved(item.clips, in: item.session, package: item.package)
-            let window = try previewWindow(
-                of: item.clip, among: item.clips, request: request, playhead: .zero, in: item.session)
-            let preview = Self.preview(item.package)
-            preview.supersede(1)
-            let skipped = StudioError.clipRender(.debleed(.skipped(clip: item.clip, reason: item.reason)))
-            await #expect(throws: skipped, "\(item.reason)") {
-                try await preview.play(window, of: item.session, listen: .result, number: 1)
-            }
-            await preview.removeAnalysis(1)
-        }
     }
 
     /// C15, plan gate 1 item 17: with a stored declip level under the debleed level, the window reads

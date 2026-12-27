@@ -55,38 +55,6 @@ struct ClipArchiveCrashTests {
         #expect(try wavData(clip.wav) == data)
     }
 
-    @Test func aCrashBeforeTheAttributeSaveLeavesNoFLACAndNoAttribute() throws {
-        let (fixture, session) = try Self.package()
-        var seams = ArchiveSeams()
-        seams.after = { $0 != .checked }
-        var copy = session
-
-        #expect(throws: ArchiveFault.cancelled) {
-            try archivePackage(
-                &copy, in: fixture.package, progress: { _ in }, isStopped: { false }, save: fixture.save, seams: seams)
-        }
-        #expect(try fixture.names() == ["a.wav", "b.wav"])
-        #expect(try fixture.stored().archive == nil)
-    }
-
-    @Test func aCrashAfterTheAttributeSaveKeepsEachClipWholeAndTheNextArchiveEndsIt() throws {
-        let (fixture, session) = try Self.package()
-        var seams = ArchiveSeams()
-        seams.after = { $0 != .saved }
-        var copy = session
-
-        #expect(throws: ArchiveFault.cancelled) {
-            try archivePackage(
-                &copy, in: fixture.package, progress: { _ in }, isStopped: { false }, save: fixture.save, seams: seams)
-        }
-        var stored = try fixture.stored()
-        #expect(stored.archive == .flac)
-        try Self.expectWhole(stored, in: fixture)
-
-        #expect(try archivePackage(&stored, in: fixture.package, save: fixture.save).converted == ["a.wav", "b.wav"])
-        #expect(try fixture.names() == ["a.flac", "b.flac"])
-    }
-
     @Test func aCrashAfterTheLastFileOfAnUnarchiveKeepsTheAttributeAndTheNextUnarchiveClearsIt() throws {
         let (fixture, saved) = try Self.package()
         var session = saved

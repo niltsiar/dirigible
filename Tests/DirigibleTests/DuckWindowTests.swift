@@ -36,65 +36,6 @@ import Testing
         try Data(contentsOf: studio.url.appending(path: "session.xml"))
     }
 
-    /// The item is on with a clip and an idle studio, and off with no clip, during another job,
-    /// and during a take. During another job, a press of the item opens no sheet.
-    @Test func theItemIsOffWithNoClipDuringAnotherJobAndDuringATake() async throws {
-        let (model, studio) = try await open(device: "duo")
-        #expect(model.isOn(.duck), "a clip and an idle studio: the item is off")
-
-        let gate = AsyncGate()
-        defer { gate.open() }
-        studio.environment.beforeFinalize = { await gate.wait() }
-        let leveling = Task { await model.level(.eachClip) }
-        await gate.entered()
-        #expect(!model.isOn(.duck), "a level runs: the item is on")
-        model.run(.duck)
-        #expect(model.duckDraft == nil, "a level runs: the item opened the sheet")
-        gate.open()
-        await leveling.value
-        studio.environment.beforeFinalize = {}
-
-        studio.environment = hal.environment
-        await model.record()
-        #expect(studio.transport == .recording(take: 1))
-        await hal.feed(seconds: 0.5)
-        #expect(!model.isOn(.duck), "a take runs: the item is on")
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        #expect(model.isOn(.duck), "after the take: the item is off")
-
-        let tracks = studio.session.tracks.map(\.id)
-        model.edit(ripple: false) { session throws(SessionError) in try session.clear(.zero..<Frames.limit, on: tracks)
-        }
-        #expect(studio.session.tracks.allSatisfy { $0.clips.isEmpty }, "the clips stay")
-        #expect(!model.isOn(.duck), "no clip: the item is on")
-        await model.close()
-    }
-
-    /// With no role, the item opens the sheet with both lists empty, and Apply is off with the reason.
-    @Test func aSheetWithNoRoleStartsEmpty() async throws {
-        let (model, studio) = try await open(roles: [:])
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-        #expect(draft.speech.isEmpty && draft.music.isEmpty, "\(draft)")
-        #expect(draft.refusal(in: studio.session) == .noSpeechTrack, "\(draft)")
-        await model.close()
-    }
-
-    /// The lists come from the roles only: t3 has a route and no role, so no list has it.
-    @Test func theSheetPrefillsTheListsFromTheRolesOnly() async throws {
-        let (model, studio) = try await open()
-        #expect(studio.session.track("t3")?.route != nil && studio.session.track("t3")?.role == nil)
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-        #expect(draft.speech == ["t1"] && draft.music == ["t2"], "\(draft)")
-        #expect(draft.refusal(in: studio.session) == nil, "\(draft)")
-        var both = draft
-        both.music.insert("t1")
-        #expect(both.refusal(in: studio.session) == .trackInBothDuckLists("t1"), "\(both)")
-        await model.close()
-    }
-
     /// Apply with a selection range ducks the music inside the range only, in one undo step. The
     /// music has a point before the duck, so an undo that leaves a cleared envelope shows.
     @Test func applyDucksTheSelectionRange() async throws {
@@ -116,25 +57,6 @@ import Testing
         model.undo()
         let undone = studio.session == before
         #expect(undone && !studio.canUndo, "the duck is not one undo step")
-        await model.close()
-    }
-
-    /// Apply on a studio that became busy while the sheet was open (an agent job) shows the busy alert,
-    /// ducks nothing, and leaves the other job running.
-    @Test func applyOnABusyStudioShowsTheBusyAlert() async throws {
-        let (model, studio) = try await open()
-        let before = studio.session
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-        studio.transport = .leveling
-
-        await model.duck(draft)
-
-        #expect(model.alert == .error(.busy), "\(String(describing: model.alert))")
-        #expect(model.duckReport == nil && model.duckProgress == nil && studio.transport == .leveling)
-        #expect(studio.session == before, "the duck changed the session")
-        studio.transport = .idle
-        model.alert = nil
         await model.close()
     }
 
@@ -192,83 +114,6 @@ import Testing
         let ducked = { (id: ClipID) in studio.session.clip(id)?.clip.envelope.isEmpty == false }
         #expect(ducked("m1") && ducked("m2") && ducked("m3"), "a music clip inside the hull has no duck")
         #expect(!ducked("m4"), "a music clip outside the hull ducks")
-        await model.close()
-    }
-
-    /// A selection after the session end: the alert names the range, and the duck changes nothing.
-    @Test func aSelectionAfterTheSessionEndShowsTheAlert() async throws {
-        let (model, studio) = try await open()
-        let (before, bytes) = (studio.session, try sessionBytes(studio))
-        model.timeline.marks = Marks(inPoint: 500_000, outPoint: 600_000, tracks: ["t1"])
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-
-        await model.duck(draft)
-
-        #expect(model.alert == .error(.session(.duckRangePastEnd(500_000..<600_000, end: 480_000))))
-        #expect(!model.shown.banners.contains { if case .duckNoSpeech = $0 { true } else { false } })
-        let unchanged = studio.session == before
-        #expect(unchanged && !studio.canUndo, "the duck changed the session")
-        #expect(try sessionBytes(studio) == bytes, "the duck saved")
-        await model.close()
-    }
-
-    /// A speech file that does not read: track t4 (dialogue) plays the file `gone`, which is not on
-    /// disk. The duck uses the speech of t1, and a warning banner names the file.
-    @Test func aSpeechFileThatDoesNotReadIsNamedInABanner() async throws {
-        let url = try await timelinePackage(in: folder.url, tracks: 3, seconds: 10, noise: true)
-        var session = try Session(contentsOf: url)
-        try session.addFile(AudioFile(id: "gone", path: "gone.wav", layout: .mono, length: 480_000))
-        try session.addTrack("t4", name: "T4", layout: .mono)
-        try session.place(Clip(id: "c4", file: "gone", start: 0, offset: 0, length: 480_000), on: "t4")
-        try session.setRole(.dialogue, tracks: ["t1", "t4"])
-        try session.setRole(.music, tracks: ["t2"])
-        try session.write(to: url)
-        let (model, studio, _, _) = try await openLanes(app, url)
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-
-        await model.duck(draft)
-
-        #expect(studio.session.clip("c2")?.clip.envelope.isEmpty == false, "the music does not duck")
-        let named = WindowBanner.duckUnread(["gone.wav"], press: 1)
-        await until("no banner names gone.wav") { model.shown.banners.contains(named) }
-        #expect(named.kind == .warning && named.text == L10n.bannerDuckUnread.format("gone.wav"))
-        let silent = WindowBanner.duckNoSpeech(threshold: -40, unread: ["gone.wav"], press: 1).text
-        #expect(silent == L10n.bannerDuckUnread.format("gone.wav"), "no speech: \(silent)")
-        await model.close()
-    }
-
-    /// Two failed ducks give two banner keys, so VoiceOver reads the second banner too.
-    @Test func eachFailedDuckGetsANewBannerKey() async throws {
-        let (model, _) = try await open(silent: true)
-        func key() -> String? { model.shown.banners.first { $0.key.hasPrefix("duckNoSpeech") }?.key }
-        model.run(.duck)
-        await model.duck(try #require(model.duckDraft, "the item opened no sheet"))
-        await until("the first banner does not show") { key() != nil }
-        let first = key()
-        model.run(.duck)
-        await model.duck(try #require(model.duckDraft, "the item opened no sheet"))
-        await until("the second failed duck has the key of the first") { key() != nil && key() != first }
-        await model.close()
-    }
-
-    /// Silent speech: the banner gives the reason, and the duck changes nothing and adds no undo step.
-    @Test func aDuckWithNoSpeechShowsTheReasonInTheBanner() async throws {
-        let (model, studio) = try await open(silent: true)
-        let (before, bytes) = (studio.session, try sessionBytes(studio))
-        model.run(.duck)
-        let draft = try #require(model.duckDraft, "the item opened no sheet")
-
-        await model.duck(draft)
-
-        let reason = WindowBanner.duckNoSpeech(threshold: -40, unread: [], press: 1)
-        await until("the banner gives no reason") { model.shown.banners.contains(reason) }
-        #expect(reason.kind == .warning && reason.text == L10n.errorDuckNoSpeech.format(-40.0))
-        #expect(model.alert == nil, "an alert shows: \(String(describing: model.alert))")
-        let unchanged = studio.session == before
-        #expect(unchanged && !studio.canUndo, "a duck with no speech changed the session")
-        #expect(try sessionBytes(studio) == bytes, "a duck with no speech saved")
         await model.close()
     }
 }

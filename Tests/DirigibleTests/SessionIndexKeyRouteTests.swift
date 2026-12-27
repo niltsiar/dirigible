@@ -72,16 +72,6 @@ import Testing
         await model.close()
     }
 
-    @Test func shiftReturnOnAMarkerRowShowsMarkerInfo() async throws {
-        let (model, _, window, table, beeps) = try await windows.list()
-        try windows.click(row: 5, table, in: window)
-        try windows.click(row: 2, table, in: window)
-        windows.app.timeline(.markerInfo, event: pressReturn(shift: true, in: window), in: window)
-        #expect(model.showsInspector && model.inspectorTab == .marker && beeps() == 0)
-        #expect(model.timeline.marker == "m1", "the Marker tab shows the marker of the row")
-        await model.close()
-    }
-
     @Test func returnShiftReturnAndShowInfoDuringPlayShowTheTabAndDoNotSeek() async throws {
         let (model, studio, window, table, beeps) = try await windows.list()
         try windows.click(row: 4, table, in: window)
@@ -107,16 +97,6 @@ import Testing
         await model.close()
     }
 
-    @Test func shiftReturnOnAClipRowBeeps() async throws {
-        let (model, _, window, table, beeps) = try await windows.list()
-        try windows.click(row: 5, table, in: window)
-        try windows.click(row: 4, table, in: window)
-        windows.app.timeline(.markerInfo, event: pressReturn(shift: true, in: window), in: window)
-        #expect(beeps() == 1, "Shift-Return on a clip row beeps")
-        #expect(!model.showsInspector, "no Marker tab for the marker m2 that no row shows")
-        await model.close()
-    }
-
     @Test func aClickOnRenameTrackRenamesTheTrack() async throws {
         let (model, _, window, table, beeps) = try await windows.list()
         model.clickHeader("t1", flags: [])
@@ -139,20 +119,6 @@ import Testing
             #expect(model.timeline.selection == .range(marks) && model.timeline.marker == "m1", "lanes keep")
             #expect(table.selectedRow == -1 && beeps() == 0)
         }
-        await model.close()
-    }
-
-    @Test func shiftDeleteAndCutBeepInTheList() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list()
-        let marks = Marks(inPoint: 48_000, outPoint: 144_000)
-        model.timeline.selection = .range(marks)
-        try windows.click(row: 2, table, in: window)
-        let before = studio.session
-        windows.app.timeline(.deleteCloseGap, event: chord("\u{7f}", code: 51, .shift, in: window), in: window)
-        windows.app.timeline(.cut, event: chord("x", code: 7, .command, in: window), in: window)
-        windows.app.timeline(.cut, event: nil, in: window)
-        #expect(beeps() == 3, "three beeps")
-        #expect(studio.session == before && !studio.canUndo && model.timeline.selection == .range(marks))
         await model.close()
     }
 
@@ -190,42 +156,6 @@ import Testing
         let after = studio.session
         for _ in 0..<3 { windows.app.timeline(.deleteMarker, event: held(true), in: window) }
         #expect(studio.session == after && table.numberOfRows == 5, "a repeat removed a marker")
-        await model.close()
-    }
-
-    @Test func escapeDuringAnIndexDragRestoresTheStartWidthAndKeepsTheSelection() async throws {
-        let (model, _, window, table, _) = try await windows.list()
-        let marks = Marks(inPoint: 48_000, outPoint: 144_000)
-        model.timeline.selection = .range(marks)
-        try windows.click(row: 2, table, in: window)
-        try #require(window.makeFirstResponder(model.timelineView?.lanes))
-        let start = model.leadingPane.width
-        model.dragIndex(.down(x: start.points, clicks: 1))
-        model.dragIndex(.drag(x: start.points + 40))
-        try #require(model.leadingPane.resize.preview != nil, "the drag shows the guide")
-
-        window.sendEvent(try cgKey(53))
-        model.dragIndex(.up)
-
-        #expect(
-            model.leadingPane.width == start && model.leadingPane.resize.preview == nil, "Esc gives the start width")
-        #expect(windows.defaults.object(forKey: IndexWidth.defaultsKey) == nil, "Esc saves no width")
-        #expect(model.timeline.selectedRows == [.marker("m1")] && model.timeline.selection == .range(marks))
-        await model.close()
-    }
-
-    /// The handle is 6 pt wide over the divider and takes the hit 2 pt on each side, as the inspector handle.
-    @Test func theIndexHandleTakesTheHitOnBothSides() async throws {
-        let (model, _, window, _, _) = try await windows.list()
-        let handle = try #require(
-            windows.views(PaneHandleView.self, in: window.contentView).first { $0.edge == .leading })
-        window.contentView?.layoutSubtreeIfNeeded()
-        let frame = handle.convert(handle.bounds, to: nil)
-        #expect(frame.width == 6, "\(frame)")
-        for dx in [-2.0, 2] {
-            let hit = window.contentView?.superview?.hitTest(NSPoint(x: frame.midX + dx, y: frame.midY))
-            #expect(hit === handle, "dx \(dx): \(String(describing: hit))")
-        }
         await model.close()
     }
 

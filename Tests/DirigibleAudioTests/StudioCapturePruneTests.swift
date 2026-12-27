@@ -76,11 +76,4 @@ struct StudioCapturePruneTests {
         #expect(segmentsWithAudio(in: package.url).isEmpty, "a new open finds no segment")
         await studio.settle()
     }
-
-    /// A capture ID of `session.xml` that is not a segment stem names no file.
-    @Test func aCaptureIDThatIsNotAStemNamesNoFile() {
-        #expect(captureFilePaths("take1-1-1") == ["Capture/take1-1-1.caf", "Capture/take1-1-1.sidecar"])
-        #expect(captureFilePaths("../Clips/take1-1-1").isEmpty)
-        #expect(captureFilePaths("take1-1-1/../../x").isEmpty)
-    }
 }

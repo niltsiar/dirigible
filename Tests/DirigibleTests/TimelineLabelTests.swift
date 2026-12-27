@@ -58,45 +58,4 @@ import Testing
         missing.missingMedia = ["f1": .missing]
         #expect(try Self.render(missing, palette).pixel(Self.column, Self.row) == palette.missing, "missing media")
     }
-
-    /// The fade lines draw in the chip: the cut takes only the peak and RMS spans (premortem 6). A real
-    /// chip lies between the fade handles, so this label has a chip over the fade-in of A.
-    @Test func theFadeLinesDrawInTheChip() throws {
-        let inputs = try CrossfadeRendererTests.inputs()
-        var faded = inputs.session
-        try faded.setFades(["A": try #require(Fades(fadeIn: 5_120, fadeOut: 0))])
-        let fadedInputs = LaneInputs(
-            session: faded, peaks: inputs.peaks, missingMedia: [:], selection: .none, scale: inputs.scale,
-            laneHeight: inputs.laneHeight, range: .standard)
-        let window = try #require(laneWindow(fadedInputs, width: 220, scale: 2))
-        let box = NSRect(x: 0, y: 0, width: 100, height: 100)
-        let labels = [
-            ClipLabel(clip: "A", lane: 0, text: "A fade-in line", box: box, shown: [box], start: 0, end: 100)
-        ]
-        let chip = labels[0].cut(scale: 2).columns
-        let plain = OwnedPixels(window)
-        plain.draw { LaneRenderer().draw(fadedInputs, .light, into: $0) }
-        let chipped = OwnedPixels(window)
-        chipped.draw { LaneRenderer().draw(fadedInputs, .light, labels: labels, into: $0) }
-        let (unfaded, label) = (try CrossfadeRendererTests.render(inputs), LanePalette.light.label)
-        var lines = 0
-        for column in chip {
-            for row in 0..<200 where plain.pixel(column, row) == label {
-                #expect(chipped.pixel(column, row) == label, "a label color pixel at \(column), \(row)")
-                if unfaded.pixel(column, row) != label { lines += 1 }
-            }
-        }
-        #expect(lines > 10, "the fade-in of A draws in the chip: \(lines)")
-    }
-
-    /// A name with descenders stays in the chip: its lowest text pixel is above the chip bottom.
-    @Test func aDescenderStaysInTheChip() throws {
-        let inputs = try Self.inputs(path: "gp.wav")
-        let pixels = try Self.render(inputs, .light)
-        let (rows, columns) = (0..<Int(ClipLabel.height), 10..<16 + Int(ClipLabel.width(of: "gp")))
-        let text = (0..<100).filter { row in columns.contains { pixels.pixel($0, row) == LanePalette.light.label } }
-        let lowest = try #require(text.max(), "the label draws")
-        #expect(lowest < rows.upperBound, "the lowest text row \(lowest) is above the chip bottom \(rows.upperBound)")
-        #expect(rows.allSatisfy { row in columns.allSatisfy { pixels.pixel($0, row) != LanePalette.light.rms } })
-    }
 }

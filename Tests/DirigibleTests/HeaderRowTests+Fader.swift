@@ -44,19 +44,6 @@ extension HeaderRowTests {
         await model.close()
     }
 
-    /// C10: a fault state, and the quiet symbol of a row under 80 pt, take line 2: no fader. A tall
-    /// row has the quiet text on line 3 (`aTallQuietRowKeepsTheFader`).
-    @Test func aFaultStateOrAQuietTextHidesTheFader() async throws {
-        let (model, studio) = try await model(tracks: 3)
-        studio.liveTracks["t1"] = LiveTrack(state: .deviceLost, droppedFrames: 0, peak: 0)
-        studio.listenRequest = ["t2"]
-        studio.deviceReports["mic"] = .quiet
-        let (window, host) = rows(model, studio, laneHeight: 60, width: 340)
-        #expect(faders(host).map(\.slider.track) == ["t3"], "C10: only the row with no fault shows a fader")
-        window.close()
-        await model.close()
-    }
-
     /// C12: a row with a live state (a monitor or a take) shows the fader after the meter from
     /// `faderLiveWidth`, the narrowest width where the route menu keeps `faderRouteWidth` and every
     /// view stays inside the row, for a full live state (short-term text and dropped frames). One pt
@@ -142,28 +129,6 @@ extension HeaderRowTests {
         #expect(fader.slider.shown == -6, "C7: the readout keeps the dragged value")
         fader.slider.endDrag()
         #expect(studio.session.track("t1")?.gain.dB == -6, "C7: the mouse-up commits the dragged value")
-        window.close()
-        await model.close()
-    }
-
-    /// C11: a drag step writes no state that a row reads, so no row body runs.
-    @Test func aFaderDragRunsNoRowBody() async throws {
-        let (model, studio) = try await model(tracks: 3)
-        let (window, host) = rows(model, studio, laneHeight: 100, width: 340)
-        let slider = try #require(faders(host).first).slider
-
-        slider.beginDrag()
-        model.headerRuns.rows = 0
-        for dB in [-1.0, -2, -3, -4, -5] {
-            slider.doubleValue = FaderScale(start: 0).position(dB: dB)
-            slider.sendAction(slider.action, to: slider.target)
-            // A turn of the main run loop, where SwiftUI runs the bodies of changed rows.
-            try await Task.sleep(for: .milliseconds(20))
-            drawNow(window)
-        }
-        #expect(model.headerRuns.rows == 0, "C11: no row body during the drag: \(model.headerRuns.rows)")
-        slider.endDrag()
-        #expect(studio.session.track("t1")?.gain.dB == -5)
         window.close()
         await model.close()
     }

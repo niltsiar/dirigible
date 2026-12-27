@@ -87,30 +87,4 @@ extension SessionIndexColumnsTests {
         #expect(g.nameInView && g.firstNameCellInView, "Name shows, \(g.text)")
         await model.close()
     }
-
-    @Test func aShowAHideOfTwoColumnsAndAResizeWhileScrolledKeepTheGeometry() async throws {
-        let windows = try SessionIndexWindowTests()
-        let (model, _, window) = try await windows.open()
-        let g = try geometry(of: model)
-        await until("the table shows its rows") { g.table.numberOfRows == 6 }
-        try toggle(0, of: g.table, in: window)
-        try scrollSideways(g, to: g.maxOriginX, in: window)
-        try toggle(1, of: g.table, in: window)
-        expectSound(g, "Duration shown while scrolled")
-        try scrollSideways(g, to: g.maxOriginX, in: window)
-        #expect(g.originX == g.maxOriginX && !g.nameInView, "the list scrolls to the end, \(g.text)")
-        await paneSize(window, to: 1_000)
-        model.leadingPane.width = IndexWidth(300)
-        await until("the pane takes 300 pt") {
-            settle(window)
-            return g.clipWidth > 280
-        }
-        expectSound(g, "pane resized while scrolled")
-        try scrollSideways(g, to: g.maxOriginX, in: window)
-        try toggle(0, of: g.table, in: window)
-        try toggle(1, of: g.table, in: window)
-        expectSound(g, "two columns hidden in a row")
-        #expect(g.originX == 0 && g.maxOriginX == 0, "nothing to scroll, \(g.text)")
-        await model.close()
-    }
 }

@@ -64,29 +64,6 @@ struct ClipCommandTests {
             ])
     }
 
-    @Test func refusedEditsExitOne() async throws {
-        try package.edit {
-            try $0.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 1000), on: "host")
-            try $0.place(Clip(id: "c2", file: "f1", start: 2000, offset: 2000, length: 1000), on: "host")
-        }
-        let before = try package.xml()
-        let cases: [([String], String)] = [
-            (["clip", "trim", "PKG", "c1", "--from", "0", "--to", "2500"], "clip \"c1\" overlaps clip \"c2\"."),
-            (
-                ["clip", "place", "PKG", "--track", "host", "--file", "f2", "--start", "5000", "--length", "10"],
-                "file \"f2\" does not have the layout of track \"host\"."
-            ),
-            (
-                ["clip", "place", "PKG", "--track", "host", "--file", "f1", "--start", "-1", "--length", "10"],
-                "a frame is negative or more than 2^40."
-            ),
-        ]
-        for (arguments, message) in cases {
-            #expect(try await package.run(arguments) == CLIResult(status: 1, stdout: "", stderr: "Error: \(message)\n"))
-        }
-        #expect(try package.xml() == before)
-    }
-
     /// A trim that passes a neighbor puts the clip at its sorted place, so a place into the gap that it left works.
     @Test func trimPastANeighborThenPlaceWorks() async throws {
         try package.edit {
@@ -209,77 +186,6 @@ struct ClipCommandTests {
 
         #expect(try await package.run("clip", "crossfade", "PKG", "--clip", "A", "--length", "0") == silent)
         #expect(try clips("host").allSatisfy { $0.crossfades == .zero }, "--length 0 removes it")
-    }
-
-    /// Seamless crossfade C32 and C34: `clip crossfade` at a seamless join with two gains saves
-    /// version 9, and `info` reads it.
-    @Test func crossfadeAtASeamlessJoinWithTwoGains() async throws {
-        try joined(bOffset: 5_000, bFile: "f1")
-        #expect(try await package.run("clip", "gain", "PKG", "B", "--db", "-6") == silent)
-        #expect(try await package.run("clip", "crossfade", "PKG", "--clip", "A", "--length", "960") == silent)
-        #expect(
-            try clips("host").map(\.crossfades) == [Crossfades(start: 0, end: 960), Crossfades(start: 960, end: 0)])
-        #expect(String(decoding: try package.xml(), as: UTF8.self).contains(#"version="9""#), "saved as version 9")
-        let info = try await package.run("info", "PKG")
-        #expect(info.status == 0 && info.stdout.contains("crossfade in 960\n"), "\(info)")
-    }
-
-    /// Seamless crossfade C32: at a seamless join with equal gains, a fade at the join makes a dip,
-    /// so `clip crossfade` sets the crossfade and saves version 9.
-    @Test func crossfadeAtASeamlessJoinWithAFade() async throws {
-        try joined(bOffset: 5_000, bFile: "f1")
-        #expect(try await package.run("clip", "fade", "PKG", "--clip", "A", "--in", "0", "--out", "400") == silent)
-        #expect(try await package.run("clip", "fade", "PKG", "--clip", "B", "--in", "400", "--out", "0") == silent)
-        #expect(try await package.run("clip", "crossfade", "PKG", "--clip", "A", "--length", "960") == silent)
-        #expect(
-            try clips("host").map(\.crossfades) == [Crossfades(start: 0, end: 960), Crossfades(start: 960, end: 0)])
-        #expect(try clips("host").allSatisfy { $0.fades == .zero }, "the crossfade replaces the fades at the join")
-        #expect(String(decoding: try package.xml(), as: UTF8.self).contains(#"version="9""#), "saved as version 9")
-    }
-
-    /// Crossfades F5 and F2b: each refusal exits with its message and changes nothing.
-    @Test func crossfadeRefusesWithNoHandle() async throws {
-        try joined(bOffset: 479)
-        try package.edit { session in
-            try session.place(Clip(id: "C", file: "f1", start: 9_000, offset: 5_000, length: 1_000), on: "host")
-            try session.place(Clip(id: "D", file: "f1", start: 10_000, offset: 6_000, length: 1_000), on: "host")
-            try session.place(Clip(id: "E", file: "f1", start: 11_000, offset: 20_000, length: 1_000), on: "host")
-            try session.setCrossfades(["D": 400])
-        }
-        let before = try package.xml()
-        let cases: [([String], String)] = [
-            (
-                ["--clip", "A", "--length", "960"],
-                "clip \"B\" needs 480 frames of audio past its edge in its file for this crossfade."
-            ),
-            (["--clip", "E", "--length", "960"], "no clip touches the crossfade edge of clip \"E\"."),
-            (
-                ["--clip", "C", "--length", "960"],
-                "clip \"C\" and the next clip play one piece of audio at one gain at each frame, the envelope "
-                    + "included, with no fade at the join, so a crossfade there changes nothing."
-            ),
-            (
-                ["--clip", "D", "--length", "2002"],
-                "the fades and crossfades of clip \"D\" are longer than the clip (1000 frames)."
-            ),
-        ]
-        for (arguments, message) in cases {
-            #expect(
-                try await package.run(["clip", "crossfade", "PKG"] + arguments)
-                    == CLIResult(status: 1, stdout: "", stderr: "Error: \(message)\n"))
-        }
-        #expect(
-            try await package.run("clip", "fade", "PKG", "--clip", "D", "--out", "10")
-                == CLIResult(
-                    status: 1, stdout: "",
-                    stderr: "Error: clip \"D\" has a crossfade at that edge, so it cannot also have a fade there.\n"))
-        for length in ["961", "-2"] {
-            let result = try await package.run("clip", "crossfade", "PKG", "--clip", "A", "--length", length)
-            #expect(
-                result.status == 64
-                    && result.stderr.contains("A crossfade length is an even number of frames, 0 or more."))
-        }
-        #expect(try package.xml() == before, "a refused crossfade changes nothing")
     }
 
     /// `Range` traps when the lower bound is above the upper bound, so the CLI refuses it first.

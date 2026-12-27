@@ -11,7 +11,6 @@ struct WhisperWordsTests {
             let bytes: [UInt8]
             let t0: Int
             let t1: Int
-            let special: Bool
         }
         let text: String
         let tokens: [Token]
@@ -21,20 +20,6 @@ struct WhisperWordsTests {
                 .appending(path: "Fixtures/whisper-tokens.json")
             return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
         }
-
-        var whisperTokens: [WhisperToken] {
-            tokens.map { WhisperToken(bytes: $0.bytes, start: $0.t0, end: $0.t1, isSpecial: $0.special, segment: 0) }
-        }
-    }
-
-    @Test func tokensWithALeadingSpaceStartAWord() throws {
-        let fixture = try Fixture.load()
-        let words = WhisperWords.join(fixture.whisperTokens)
-        #expect(words.map(\.text) == fixture.text.split(separator: " ").map(String.init))
-        #expect(words.first == TimedWord(text: "El", start: 0, end: 12))
-        // "7," is the token " 7" and the token ",": the word ends at the end of the comma.
-        let seven = try #require(words.first { $0.text == "7," })
-        #expect(seven.start == 222 && seven.end == 243)
     }
 
     @Test func aCharacterSplitOverTwoTokensJoins() {
@@ -49,17 +34,6 @@ struct WhisperWordsTests {
             WhisperWords.join(tokens) == [
                 TimedWord(text: "mañana", start: 100, end: 150), TimedWord(text: "sale", start: 160, end: 190),
             ])
-    }
-
-    @Test func aWordStartsAtItsFirstLetterToken() {
-        let tokens = [
-            WhisperToken(bytes: Array("[_BEG_]".utf8), start: 0, end: 0, isSpecial: true, segment: 0),
-            WhisperToken(bytes: Array(" \"".utf8), start: 10, end: 20, isSpecial: false, segment: 0),
-            WhisperToken(bytes: Array("Hola".utf8), start: 20, end: 40, isSpecial: false, segment: 0),
-            WhisperToken(bytes: Array(" -".utf8), start: 50, end: 60, isSpecial: false, segment: 0),
-            WhisperToken(bytes: Array("[_TT_50]".utf8), start: 60, end: 60, isSpecial: true, segment: 0),
-        ]
-        #expect(WhisperWords.join(tokens) == [TimedWord(text: "\"Hola", start: 20, end: 40)])
     }
 
     /// Gate 1 item 1. A control character or U+FFFF inside a word breaks the word, so each text

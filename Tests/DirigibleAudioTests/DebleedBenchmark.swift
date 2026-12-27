@@ -13,7 +13,7 @@ import os
 /// 20 ppm fast, so the drift passes have a drift to find. The time of a run is the median of 3, at
 /// 0.1 x real time or less. The peak footprint of the 60 min runs is at most 16 MiB over the peak of
 /// a 10 min run that comes first. A debug build runs 1 min and 3 min once and prints these two.
-struct DebleedBenchmark {
+@Suite(.packageFolder) struct DebleedBenchmark {
     #if DEBUG
         static let (short, long, runs) = (60, 180, 1)
     #else
@@ -24,7 +24,6 @@ struct DebleedBenchmark {
     func anHourRunFitsTheBounds() throws {
         let fixture = BleedFixture()
         let (first, take) = (try Take(fixture, seconds: Self.short), try Take(fixture, seconds: Self.long))
-        defer { for take in [first, take] { try? FileManager.default.removeItem(at: take.package) } }
         let base = try first.run().peak
         var (times, peak) = ([Duration](), UInt64(0))
         for _ in 0..<Self.runs {

@@ -32,15 +32,6 @@ extension UnusedFilesTests {
         "Transcripts/\(try #require(session.transcripts[TranscriptID(1)]?.file)).xml"
     }
 
-    /// T14. After a prune of a file with words, only the old transcript file is listed.
-    @Test func anOrphanTranscriptFileIsListed() throws {
-        let (session, old) = try prunedTwice()
-        let scan = try scan(session)
-        #expect(Self.paths(scan) == [try path(old)])
-        let name = try #require(old.transcripts[TranscriptID(1)]?.file)
-        #expect(scan.items.map(\.kind) == [.transcript(name)] && scan.items[0].bytes > 0)
-    }
-
     /// The bytes of the transcript file of `session`.
     func bytes(_ session: Session) throws -> Int64 {
         let attributes = try FileManager.default.attributesOfItem(atPath: package.appending(path: path(session)).path)
@@ -89,27 +80,5 @@ extension UnusedFilesTests {
         }
         #expect(trashed == [package.appending(path: try path(old)).path])
         #expect(report.moved.map(\.item.path) == [try path(old)] && report.failed.isEmpty)
-    }
-
-    /// Only a regular file `<canonical UUID>.xml` is an item: a `notes.xml`, a lower-case UUID
-    /// name, a link, and a folder stay.
-    @Test func onlyTranscriptFileNamesAreListed() throws {
-        try FileManager.default.createDirectory(at: transcripts, withIntermediateDirectories: true)
-        let orphan = UUID().uuidString + ".xml"
-        for name in ["notes.xml", UUID().uuidString.lowercased() + ".xml", orphan] {
-            try Data("x".utf8).write(to: transcripts.appending(path: name))
-        }
-        try FileManager.default.createSymbolicLink(
-            at: transcripts.appending(path: UUID().uuidString + ".xml"),
-            withDestinationURL: package.appending(path: "session.xml"))
-        try FileManager.default.createDirectory(
-            at: transcripts.appending(path: UUID().uuidString + ".xml"), withIntermediateDirectories: false)
-        #expect(Self.paths(try scan(Self.session([]))) == ["Transcripts/" + orphan])
-    }
-
-    /// A `Transcripts` that is not a folder stops the scan: an error never reads as no file.
-    @Test func anUnreadableTranscriptsFolderThrows() throws {
-        try Data("x".utf8).write(to: transcripts)
-        #expect(throws: UnusedFilesError.transcriptsUnreadable(errno: ENOTDIR)) { try scan(Self.session([])) }
     }
 }

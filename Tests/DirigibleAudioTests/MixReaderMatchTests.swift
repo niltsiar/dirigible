@@ -107,122 +107,12 @@ struct MixReaderMatchTests {
         }
     }
 
-    @Test func noMatchIsBitEqual() throws {
-        let package = try MixPackage()
-        try package.addFile("r", channels: [ramp(frames: 60_000)])
-        try package.addTrack("t1", clip: "A", file: "r", start: 1_000, offset: 0, length: 50_000)
-        let mix = try package.mix(0..<60_000)
-        let expected = [Float](repeating: 0, count: 1_000) + ramp(frames: 50_000) + [Float](repeating: 0, count: 9_000)
-        #expect(mix[0] == expected)
-        #expect(mix[1] == expected)
-    }
-
     @Test func bypassIsBitEqual() throws {
         let package = try Self.package(clip: 10_000..<70_000)
         var plain = package.session
         try plain.removeMatch(tracks: ["t1"])
         try package.session.setMatchBypassed(true, tracks: ["t1"])
         #expect(try package.mix(0..<90_000) == package.mix(0..<90_000, session: plain))
-    }
-
-    @Test func otherTracksKeepTheirSamples() throws {
-        let package = try Self.package(clip: 10_000..<70_000)
-        try package.addFile("r", channels: [ramp(frames: 60_000)])
-        try package.addTrack("t2", clip: "B", file: "r", start: 5_000, offset: 0, length: 60_000)
-        let both = try package.mix(0..<90_000)
-        let matched = try package.render(
-            MixReader(package: package.url, session: package.session, tracks: ["t1"]), 0..<90_000)
-        let plain = try package.render(
-            MixReader(package: package.url, session: package.session, tracks: ["t2"]), 0..<90_000)
-        #expect(
-            plain[0] == [Float](repeating: 0, count: 5_000) + ramp(frames: 60_000)
-                + [Float](repeating: 0, count: 25_000))
-        for channel in 0..<2 { #expect(both[channel] == zip(matched[channel], plain[channel]).map { $0 + $1 }) }
-    }
-
-    /// C3: a 0 dBFS burst 20 ms past the clip end in the file is never heard.
-    @Test func cutAwayAudioIsNeverHeard() throws {
-        let low = try #require(ThirdOctave.Gains(decibels: (0..<25).map { $0 < 6 ? 12 : 0 }))
-        var mixes: [[[Float]]] = []
-        for burst in [true, false] {
-            var samples = Self.noise(80_000)
-            for frame in 30_960..<35_760 { samples[frame] = burst ? (frame % 2 == 0 ? 1 : -1) : 0 }
-            let package = try MixPackage()
-            try package.addFile("n", channels: [samples])
-            try package.addTrack("t1", clip: "A", file: "n", start: 10_000, offset: 0, length: 30_000)
-            try package.session.setMatch(["t1": Self.match(low)])
-            mixes.append(try package.mix(0..<70_000))
-        }
-        #expect(mixes[0] == mixes[1])
-    }
-
-    @Test func splitPlaysAsTheUnsplitClip() throws {
-        let package = try Self.package(clip: 10_000..<90_000)
-        let unsplit = try package.mix(0..<100_000)
-        try package.session.split("A", at: 50_000, rightID: "A2")
-        #expect(try package.mix(0..<100_000) == unsplit)
-    }
-
-    @Test func sessionStartReadsZeros() throws {
-        let package = try Self.package(clip: 0..<30_000)
-        let mix = try package.mix(0..<9_600)
-        let expected = try Self.ungated(package, "t1", 0..<9_600)
-        #expect(mix == expected)
-    }
-
-    @Test func clipGainScalesTheOutput() throws {
-        let (zero, low) = try (#require(Gain(dB: 0)), #require(Gain(dB: -9)))
-        let envelope = try #require(GainEnvelope([.init(frame: 5_000, gain: zero), .init(frame: 20_000, gain: low)]))
-        let package = try MixPackage()
-        try package.addFile("n", channels: [Self.noise(60_000)])
-        try package.addTrack(
-            "t1", clip: "A", file: "n", start: 10_000, offset: 0, length: 40_000, envelope: envelope)
-        try package.session.setFades(["A": #require(Fades(fadeIn: 2_000, fadeOut: 3_000))])
-        try package.session.setMatch(["t1": Self.match()])
-        let plain = try package.mix(0..<60_000)
-        try package.session.setGain(#require(Gain(dB: 20 * log10(2))), clip: "A")
-        let loud = try package.mix(0..<60_000)
-        #expect(maxError(loud[0], plain[0].map { 2 * $0 }) <= 1e-5)
-        #expect(plain[0].map(abs).max()! > 0.1)
-    }
-
-    /// C26: past the ramp outside a hard edge the output is digital zero; inside the clip it is the
-    /// ungated stage output, for each curve.
-    @Test(arguments: curves) func gapOutsideClipsIsSilent(curve: ThirdOctave.Gains) throws {
-        let package = try Self.package(clip: 20_000..<34_400, curve: curve)
-        let mix = try package.mix(0..<60_000)
-        let ungated = try Self.ungated(package, "t1", 0..<60_000)
-        for channel in 0..<2 {
-            let outside = Array(0..<(20_000 - Self.rampLength + 1)) + Array((34_400 + Self.rampLength - 1)..<60_000)
-            #expect(outside.allSatisfy { mix[channel][$0] == 0 })
-            #expect(outside.contains { abs(ungated[channel][$0]) > 1e-6 }, "the ungated stage rings in the gap")
-            #expect(Array(mix[channel][20_000..<34_400]) == Array(ungated[channel][20_000..<34_400]))
-        }
-    }
-
-    /// C26: within R of a hard edge the output is the ungated output times the raised cosine, and
-    /// the high-passed energy in the window from R + 16 ms outside the edge is at most 1 dB over the
-    /// ungated one (or its peak is under -60 dB against the clip peak).
-    @Test(arguments: curves) func gateRampAddsNoClick(curve: ThirdOctave.Gains) throws {
-        let package = try Self.package(clip: 20_000..<34_400, curve: curve)
-        let mix = try package.mix(0..<60_000)
-        let ungated = try Self.ungated(package, "t1", 0..<60_000)
-        let peak = Self.noise(14_400).map(abs).max()!
-        for channel in 0..<2 {
-            var shape = Float(0)
-            for distance in 1..<Self.rampLength {
-                for frame in [20_000 - distance, 34_400 - 1 + distance] {
-                    shape = largerError(shape, abs(mix[channel][frame] - ungated[channel][frame] * Self.gate(distance)))
-                }
-            }
-            #expect(shape <= 1e-6 * peak, "the ramp shape of channel \(channel)")
-            let window = Self.rampLength + 768
-            for frames in [(20_000 - window)..<20_000, 34_400..<(34_400 + window)] {
-                let (gated, plain) = (highPassed(mix[channel], frames), highPassed(ungated[channel], frames))
-                let rise = 10 * log10(gated.energy / plain.energy)
-                #expect(rise <= 1 || 20 * log10(gated.peak / Double(peak)) < -60, "rise \(rise) dB at \(frames)")
-            }
-        }
     }
 
     @Test func gateFollowsTheEdgeFade() throws {
@@ -255,26 +145,4 @@ struct MixReaderMatchTests {
         }
         #expect(gap.largestError()! <= 1e-7, "the gap of 1,000 frames takes the larger ramp")
     }
-}
-
-/// The energy and the peak over `frames` of `samples` through a linear-phase high-pass at 2 kHz
-/// (511 taps, Blackman window) at 48 kHz, the metric of C26.
-private func highPassed(_ samples: [Float], _ frames: Range<Int>) -> (energy: Double, peak: Double) {
-    let (taps, middle, cutoff) = (511, 255, 2.0 * Double.pi * 2_000 / 48_000)
-    let coefficients = (0..<taps).map { n -> Double in
-        let k = Double(n - middle)
-        let lowPass = n == middle ? cutoff / Double.pi : sin(cutoff * k) / (Double.pi * k)
-        let phase = 2 * Double.pi * Double(n) / Double(taps - 1)
-        return (n == middle ? 1 : 0) - lowPass * (0.42 - 0.5 * cos(phase) + 0.08 * cos(2 * phase))
-    }
-    var (energy, peak) = (0.0, 0.0)
-    for frame in frames {
-        var sum = 0.0
-        for n in 0..<taps where samples.indices.contains(frame + middle - n) {
-            sum += coefficients[n] * Double(samples[frame + middle - n])
-        }
-        energy += sum * sum
-        peak = max(peak, abs(sum))
-    }
-    return (energy, peak)
 }

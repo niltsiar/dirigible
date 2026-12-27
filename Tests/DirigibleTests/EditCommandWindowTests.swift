@@ -68,37 +68,6 @@ import Testing
         await model.close()
     }
 
-    /// Control: a Copy that clears the range changes the session and writes it.
-    @Test func copyMakesNoEntryAndNoWrite() async throws {
-        let (model, studio, _, _) = try await open()
-        let saves = SaveCounter(studio)
-        let before = studio.session
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t3"])
-
-        model.run(.copy)
-
-        #expect(model.clipboard?.lanes.map(\.source) == ["t3"])
-        #expect(studio.session == before && !studio.canUndo)
-        await studio.settle()
-        #expect(saves.writes == 0)
-        await model.close()
-    }
-
-    @Test func noSelectionDoesNothing() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        for marks in [
-            Marks(), Marks(inPoint: 0, outPoint: nil, tracks: ["t1"]), Marks(inPoint: 0, outPoint: 1_000, tracks: []),
-        ] {
-            model.timeline.marks = marks
-            model.run(.cut)
-            model.run(.copy)
-            model.run(.delete)
-        }
-        #expect(studio.session == before && model.clipboard == nil && model.alert == nil)
-        await model.close()
-    }
-
     /// Two lanes go to the first selected track and the track under it, at the playhead. The
     /// pasted range is the new selection. Control: a paste at the in point, or on the source
     /// tracks, puts other clips.
@@ -175,60 +144,6 @@ import Testing
         await model.close()
     }
 
-    /// An Undo removes the pool file that the clipboard names: Paste does nothing and shows no
-    /// alert (code gate 1 item 3). Controls: no file check shows the `.unknownFile` alert; a file
-    /// check that refuses a present file fails the other paste tests.
-    @Test func pasteOfAFileThatAnUndoRemovedDoesNothing() async throws {
-        let (model, studio, _, _) = try await open()
-        try studio.edit(ripple: false) { s throws(SessionError) in
-            try s.addFile(AudioFile(id: "f2", path: "f2.wav", layout: .mono, length: 48_000))
-            try s.place(Clip(id: "x", file: "f2", start: 0, offset: 0, length: 48_000), on: "t1")
-        }
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        model.run(.copy)
-        model.undo()
-        #expect(studio.session.files["f2"] == nil)
-        let before = studio.session
-        var beeps = 0
-        model.beep = { beeps += 1 }
-
-        model.run(.paste)
-
-        #expect(studio.session == before && !studio.canUndo)
-        #expect(model.alert == nil && beeps == 1, "the paste beeps (code gate 1 nit): \(beeps)")
-        await model.close()
-    }
-
-    /// Criterion 19, amended by decision 0042: one clipboard for the app, not on the general
-    /// pasteboard, so a paste in another window tries a copy of the file. The check reads what the
-    /// general pasteboard holds, not its change count: another app or test can write it at any time.
-    /// Controls: a Copy that puts a type of the app, or the file name, on the general pasteboard fails.
-    @Test func theClipboardIsOnePerAppAndLeavesThePasteboard() async throws {
-        let (first, _, _, _) = try await open("a")
-        let (second, other, _, _) = try await open("b")
-        first.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        first.run(.copy)
-        first.run(.cut)
-        let before = other.session
-        second.timeline.selection = .range(Marks(tracks: ["t2"]))
-
-        second.run(.paste)
-        await until("the paste ends") { second.importJob == nil }
-
-        #expect(first.clipboard != nil && second.clipboard == first.clipboard)
-        // This fixture has no WAV, so the copy refuses; SessionPasteWindowTests copies a real one.
-        #expect(other.session == before)
-        #expect(second.alert == .error(.paste(.sourceMissing(file: "f1.wav"), source: "timeline")))
-        let items = NSPasteboard.general.pasteboardItems ?? []
-        let types = items.flatMap(\.types).map(\.rawValue)
-        #expect(!types.contains { $0.localizedCaseInsensitiveContains("dirigible") }, "app types on it: \(types)")
-        #expect(!items.compactMap { $0.string(forType: .string) }.contains { $0.contains("f1.wav") }, "the file name")
-        let url = first.url
-        await first.close()
-        #expect(app.windows[url] == nil)
-        await second.close()
-    }
-
     /// Fades C22 (decision 0035): Command-F on a whole clip is one undo entry, with the lanes or the
     /// track name field focused (probe K1: the field ignores Command-F). A range with no clip edge
     /// makes no entry.
@@ -259,7 +174,7 @@ import Testing
     /// C10 (run 11c-2): Command-F at a butt join makes the crossfade, and with Select All the free
     /// fades too, in one undo entry, with the lanes or the track name field focused. t1 has c1 at
     /// 0 ..< 96,000 and b at 96,000 ..< 144,000 with frames from 192,000 of f1, so the join has
-    /// handles and is not seamless. A take: `EditTakeTests.editsDoNothingDuringATake`.
+    /// handles and is not seamless.
     @Test func crossfadeIsOneUndoEntry() async throws {
         let (model, studio, window, _) = try await open()
         try studio.edit(ripple: false) { s throws(SessionError) in

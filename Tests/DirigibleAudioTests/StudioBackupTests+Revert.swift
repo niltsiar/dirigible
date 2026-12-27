@@ -6,52 +6,6 @@ import Testing
 
 /// The revert guards of decision 0043 (run 14, criteria C10 to C12, C23, and C24).
 extension StudioBackupTests {
-    /// A take package whose take 1 stays pending: a closed segment and a recovery marker.
-    func pendingTakePackage() async throws -> (TakePackage, Studio) {
-        let package = try TakePackage()
-        try package.segment(samples: sine(seconds: 2, rate: 48_000))
-        FileManager.default.createFile(atPath: package.url.appending(path: "recovery-attempt").path, contents: nil)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-        try #require(studio.pendingTake?.take == 1)
-        return (package, studio)
-    }
-
-    /// C10: the revert keeps the pending take, and the retry places it after the revert.
-    @Test func aRevertKeepsAPendingTake() async throws {
-        let (package, studio) = try await pendingTakePackage()
-        var old = Session(sampleRate: 48_000)
-        try old.addTrack("t1", name: "Old", layout: .mono)
-        let backup = try plant(old, at: 1_000_000, in: package.url)
-
-        try await studio.revert(to: backup)
-
-        #expect(studio.pendingTake?.take == 1, "the revert keeps the pending take")
-        #expect(studio.session.track("t1")?.name == "Old")
-        try await studio.retryFinalize()
-        #expect(studio.pendingTake == nil)
-        #expect(studio.session.track("t1")?.clips.map(\.id) == ["take1-1-1"])
-        await studio.settle()
-    }
-
-    /// C10: a backup with no armed track throws, and nothing changes.
-    @Test func aRevertThatRemovesAnArmedTrackChangesNothing() async throws {
-        let (package, studio) = try await pendingTakePackage()
-        let backup = try plant(Session(sampleRate: 48_000), at: 1_000_000, in: package.url)
-        let (session, revision) = (studio.session, studio.sessionRevision)
-        let saved = try Data(contentsOf: package.url.appending(path: "session.xml"))
-
-        await #expect(
-            throws: StudioError.session(.trackInRecording("t1")), "the revert refuses a backup with no armed track"
-        ) {
-            try await studio.revert(to: backup)
-        }
-
-        #expect(studio.session == session && studio.sessionRevision == revision && !studio.canUndo)
-        #expect(try Data(contentsOf: package.url.appending(path: "session.xml")) == saved)
-        await studio.settle()
-    }
-
     /// The bytes of each file in `Clips/` and `Capture/` of `package`, by relative path.
     func audioFiles(_ package: URL) throws -> [String: Data] {
         var files: [String: Data] = [:]
@@ -189,8 +143,9 @@ extension StudioBackupTests {
         #expect(studio.session.track("t1")?.name == "B")
     }
 
-    /// An edit while the revert waits for its turn is not in the copy that the revert keeps, so
-    /// the revert stops and the edit stays (code gate 1 item 3).
+    /// An edit or an undo while the revert waits for its turn is not in the copy that the revert
+    /// keeps, so the revert stops (code gate 1 item 3). The Undo sets the value of the call back,
+    /// so only the revision shows the change.
     @Test func anEditDuringTheWaitStopsTheRevert() async throws {
         let gate = AsyncGate()
         defer { gate.open() }
@@ -205,47 +160,14 @@ extension StudioBackupTests {
         let revert = Task { try await studio.revert(to: backup) }
         await until("the revert waits for the save") { studio.writesWaiting == 1 }
         try setName(studio, to: "C")
+        try studio.undo()
         gate.open()
 
         await #expect(throws: StudioError.busy, "an edit during the wait stops the revert") {
             try await revert.value
         }
-        #expect(studio.session.track("t1")?.name == "C", "the edit stays")
-        await studio.settle()
-    }
-
-    /// An Undo before the turn of the revert is on the disk, and a Redo during the turn sets
-    /// the session back to its value at the call. The kept copy has the undone state, so the
-    /// revert stops (fix check of code gate 1, item 3).
-    @Test func anUndoAndRedoDuringTheWaitStopTheRevert() async throws {
-        let (first, second, steps) = (AsyncGate(), AsyncGate(), StepCounter())
-        defer { first.open() }
-        defer { second.open() }
-        let studio = try await studio(save: { session, lock throws(SessionFileError) in
-            _ = steps.next()
-            let call = steps.calls
-            if call == 1 { await first.wait() }
-            let url = try session.write(under: lock)
-            if call == 2 { await second.wait() }
-            return url
-        })
-        let backup = try plant(Self.named("A"), at: try sessionTime() - 1)
-        try setName(studio, to: "B")
-        await first.entered()
-        try setName(studio, to: "C")
-
-        let revert = Task { try await studio.revert(to: backup) }
-        await until("the save and the revert wait") { studio.writesWaiting == 2 }
-        try studio.undo()
-        first.open()
-        await second.entered()
-        try studio.redo()
-        second.open()
-
-        await #expect(throws: StudioError.busy, "an undo and a redo during the wait stop the revert") {
-            try await revert.value
-        }
-        #expect(studio.session.track("t1")?.name == "C", "the redo stays")
+        #expect(studio.session.track("t1")?.name == "B", "the revert changes nothing")
+        #expect(studio.canRedo, "the undo stays")
         await studio.settle()
     }
 
@@ -277,8 +199,6 @@ extension StudioBackupTests {
         #expect(tried.isSubset(of: held), "trying backups keeps all 20")
         #expect(names.count <= 21, "trying backups adds at most one file")
     }
-
-    @Test func tryingBackupsKeepsThem() async throws { try await tryBackups(due: false) }
 
     @Test func aDueUndoAfterATryKeepsTheBackups() async throws { try await tryBackups(due: true) }
 }

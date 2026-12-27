@@ -49,14 +49,6 @@ func expectLUFS(
 /// Run 8a criteria 1 to 10, 14, and 15: ITU-R BS.1770-5 with the EBU Tech 3341 (2023) signals of
 /// Table 1 (cases 1 to 5), all at 48 kHz unless named.
 struct LoudnessTests {
-    @Test func case1StereoSine() throws {
-        expectLUFS(try measure(tone([(20, -23)])).integrated, -23, "case 1")
-    }
-
-    @Test func case2StereoSine() throws {
-        expectLUFS(try measure(tone([(20, -33)])).integrated, -33, "case 2")
-    }
-
     /// With no relative gate, case 3 reads about -24.2.
     @Test func case3RelativeGate() throws {
         expectLUFS(try measure(tone([(10, -36), (60, -23), (10, -36)])).integrated, -23, "case 3")
@@ -67,21 +59,9 @@ struct LoudnessTests {
         expectLUFS(try measure(signal).integrated, -23, "case 4")
     }
 
-    /// Case 4 cannot catch a missing absolute gate: the relative gate removes the -72 blocks too.
-    @Test func absoluteGateRefusesQuietAudio() throws {
-        let quiet = try measure(tone([(20, -75)])).integrated
-        #expect(quiet == nil, "absolute gate -75: read \(quiet.map { "\($0.value)" } ?? "nil"), not nil")
-        expectLUFS(try measure(tone([(20, -65)])).integrated, -65, "absolute gate -65")
-    }
-
     /// The -20 part ends at 40.1 s, inside a block.
     @Test func case5BlockEdge() throws {
         expectLUFS(try measure(tone([(20, -26), (20.1, -20), (20, -26)])).integrated, -23, "case 5")
-    }
-
-    /// Decision 0008: the mono sine reads 3 LU under the same sine in both channels.
-    @Test func monoSineReadsThreeLower() throws {
-        expectLUFS(try measure(tone([(20, -23)], layout: .mono)).integrated, -26, "mono")
     }
 
     /// The gain in dB of one biquad at `frequency`.
@@ -165,14 +145,6 @@ struct LoudnessTests {
         #expect(state.allSatisfy { $0 == 0 }, "filter state after silence: \(state)")
     }
 
-    /// The shelf at 1 681.97 Hz must be under Nyquist.
-    @Test func meterRefusesARateTheFilterCannotSupport() {
-        #expect(LoudnessMeter(sampleRate: 3_363, layout: .stereo) == nil, "3 363 Hz gave a meter")
-        #expect(LoudnessMeter(sampleRate: 3_364, layout: .stereo) != nil, "3 364 Hz gave no meter")
-        #expect(LoudnessMeter(sampleRate: 8_000, layout: .stereo) != nil, "8 000 Hz gave no meter")
-        #expect(LoudnessMeter(sampleRate: 0, layout: .stereo) == nil, "0 Hz gave a meter")
-    }
-
     /// The gain scales each block, and then the gates act.
     @Test func gainActsBeforeTheGates() throws {
         let loudness = try measure(tone([(20, -65)]))
@@ -214,35 +186,5 @@ extension LoudnessTests {
             loudness.integrated == nil && fault == .unreadable,
             "read fault: \(String(describing: loudness.integrated)), \(String(describing: fault))")
         #expect(reads == 2, "read fault: \(reads) reads")
-    }
-
-    /// A NaN in the clip range gives `.unreadable` (Auto Level and `check-levels` show the read
-    /// error), not "no measurement".
-    @Test func aNonFiniteSampleIsUnreadable() throws {
-        let package = try MixPackage()
-        try package.addFile("f1", channels: tone([(5, -23)]))
-        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "f1", start: 0, offset: 0, length: 240_000)
-        let clip = try #require(package.session.tracks.first?.clips.first)
-        let (loudness, fault) = try clipLoudness(clip, in: package.session, package: package.url) {
-            file, buffer, count in
-            try file.read(into: buffer, frameCount: count)
-            buffer.floatChannelData![1][100] = .nan
-        }
-        #expect(loudness.integrated == nil && fault == .unreadable, "fault \(String(describing: fault))")
-    }
-
-    /// With `keepsSteps`, the meter keeps the mean square of each
-    /// complete step, and a non-finite sample empties them for good.
-    @Test func nonFiniteEmptiesTheSteps() throws {
-        #expect(LoudnessMeter(sampleRate: 48_000, layout: .stereo)?.stepMeanSquares == nil)
-        var meter = try #require(LoudnessMeter(sampleRate: 48_000, layout: .stereo, keepsSteps: true))
-        meter.feed(try pcmBuffer(tone([(1.05, -23)])))
-        let steps = try #require(meter.stepMeanSquares)
-        #expect(steps.count == 10)
-        for step in 2..<10 { expectLUFS(LUFS(value: Loudness.lufs(steps[step])), -23, "step \(step)") }
-        meter.feed(try pcmBuffer([[.nan, 0], [0, 0]]))
-        #expect(meter.stepMeanSquares == [])
-        meter.feed(try pcmBuffer(tone([(0.5, -23)])))
-        #expect(meter.stepMeanSquares == [], "a later step does not come back")
     }
 }

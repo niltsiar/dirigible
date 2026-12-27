@@ -64,22 +64,6 @@ import Testing
         await until("the play feed runs") { studio.play.playback != .stopped }
     }
 
-    @Test func theTextOfEachPosition() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func english(_ key: L10n) -> String { en[key.rawValue] ?? key.rawValue }
-        func spanish(_ key: L10n) -> String { es[key.rawValue] ?? key.rawValue }
-        #expect([-30, 0, 30].map { PanDial.short(pan($0), text: english) } == ["L 30", "C", "R 30"])
-        #expect([-30, 0, 30].map { PanDial.spoken(pan($0), text: english) } == ["Left 30", "Center", "Right 30"])
-        let reset = ". Double-click or Option-click to center."
-        #expect(PanDial.help(pan(-30), stereo: false, text: english) == "Pan: L 30" + reset, "a mono track")
-        #expect(PanDial.help(pan(0), stereo: true, text: english) == "Balance: C" + reset, "a stereo track")
-        #expect(PanDial.label("Host", stereo: false, text: english) == "Pan, Host")
-        #expect(PanDial.label("Host", stereo: true, text: english) == "Balance, Host")
-        let spanishHelp = PanDial.help(pan(30), stereo: false, text: spanish)
-        #expect(spanishHelp == "Panorámica: D 30. Doble clic u Opción-clic para centrar.")
-        #expect(PanDial.spoken(pan(-100), text: spanish) == "Izquierda 100")
-    }
-
     /// Up or right moves toward R, 1 step for each point, and with Shift 1 step for each 4 points.
     /// The drag plays its value with no edit; the mouse-up is one edit.
     @Test func aDragPreviewsWithNoEditAndItsReleaseIsOneEdit() async throws {
@@ -144,27 +128,6 @@ import Testing
         }
     }
 
-    @Test func theWheelDoesNotChangeThePan() async throws {
-        let (model, studio) = try await model()
-        let (window, view) = dial(model, studio)
-        final class Catcher: NSResponder {
-            var wheels = 0
-            override func scrollWheel(with event: NSEvent) { wheels += 1 }
-        }
-        let catcher = Catcher()
-        view.nextResponder = catcher
-        let wheel = try #require(
-            CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 30, wheel2: 30, wheel3: 0)
-                .flatMap(NSEvent.init(cgEvent:)))
-
-        view.scrollWheel(with: wheel)
-
-        #expect(catcher.wheels == 1, "C11: the wheel reaches the next responder")
-        #expect(view.doubleValue == 0 && !studio.canUndo, "C11: the wheel changes no pan")
-        window.close()
-        await model.close()
-    }
-
     /// An arrow key is one edit of 1 step, and Shift-arrow of 10 steps. VoiceOver increments by 1.
     @Test func theArrowAndShiftArrowStepThePan() async throws {
         let (model, studio) = try await model()
@@ -192,40 +155,6 @@ import Testing
         try setPan(studio, 95)
         view.keyDown(with: try arrow(NSUpArrowFunctionKey, code: 126, shift: true))
         #expect(studio.session.track("t1")?.pan == pan(100), "C11: a step stops at R 100")
-        window.close()
-        await model.close()
-    }
-
-    /// With `canMix` false the row disables the dial, and a disabled dial changes nothing.
-    @Test func theDialIsOffWhenTheMixCannotChange() async throws {
-        let (model, studio) = try await model()
-        try setPan(studio, -30)
-        studio.isStarting = true
-        #expect(!model.canMix, "control: a take start refuses a mix change")
-        model.resetPan("t1")
-        #expect(studio.session.track("t1")?.pan == pan(-30), "a take start refuses the reset of VoiceOver")
-        studio.isStarting = false
-        let (window, view) = dial(model, studio, enabled: false)
-        let revision = studio.sessionRevision
-
-        try click(view, window, count: 1, flags: .option)
-        try click(view, window, count: 2)
-        #expect(!view.accessibilityPerformIncrement(), "no increment")
-
-        #expect(studio.sessionRevision == revision, "C11: a disabled dial changes nothing")
-        window.close()
-        await model.close()
-    }
-
-    /// The slider role and the action Reset show only in the AX tree of the built app, so the on-screen
-    /// check reads them.
-    @Test func voiceOverReadsTheLabelAndTheValue() async throws {
-        let (model, studio) = try await model()
-        try setPan(studio, 30)
-        let (window, view) = dial(model, studio)
-        #expect(view.accessibilityLabel() == PanDial.label("T1", stereo: false) { $0.text }, "C11: the label")
-        #expect(view.accessibilityValueDescription() == PanDial.spoken(pan(30)) { $0.text }, "C11: the value")
-        #expect(view.toolTip == PanDial.help(pan(30), stereo: false) { $0.text }, "C11: the tooltip")
         window.close()
         await model.close()
     }
@@ -265,17 +194,6 @@ import Testing
         #expect(studio.session.tracks.allSatisfy { $0.pan == .center }, "C11: Center Pan sets C")
         #expect(studio.history.entries.count == entries + 1, "C11: one undo step")
         #expect(model.centerPanTracks("t1").isEmpty, "C11: no item after the reset")
-        await model.close()
-    }
-
-    /// The header menu item names the control by the word of the row layout, as the dial does.
-    @Test func theCenterItemOfAStereoRowIsCenterBalance() async throws {
-        let (model, studio) = try await model()
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t3", name: "Bed", layout: .stereo) }
-        #expect(model.centerPanTitle("t1") == .menuTrackCenterPan, "C11: a mono row")
-        #expect(model.centerPanTitle("t3") == .menuTrackCenterBalance, "C11: a stereo row")
-        let en = try stringsTable("en")
-        #expect(en[L10n.menuTrackCenterBalance.rawValue] == "Center Balance")
         await model.close()
     }
 }

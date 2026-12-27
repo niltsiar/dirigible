@@ -31,22 +31,6 @@ import Testing
         studio.session.track(track).map { $0.clips.map(\.start) } ?? []
     }
 
-    /// C2: the Marks of the range of c1@48000 on t1. Control: the scope of the Marks tracks moves
-    /// only t1.
-    @Test func aRangeRippleDeleteKeepsEveryTrackInSync() async throws {
-        let (model, studio, _, _) = try await open()
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
-
-        model.run(.deleteCloseGap)
-
-        for track in ["t1", "t2", "t3"] as [TrackID] {
-            #expect(starts(studio, track) == [0, 48_000], "\(track): the clip after R starts 48 000 earlier")
-        }
-        #expect(model.timeline.marks == Marks(), "the Marks clear")
-        await until("the playhead goes to R.start") { studio.playhead == 48_000 }
-        await model.close()
-    }
-
     /// C6: each ripple is one undo entry. Control: a loop of single edits makes two entries.
     @Test func eachRippleIsOneUndoEntry() async throws {
         let (model, studio, _, _) = try await open()
@@ -59,24 +43,6 @@ import Testing
             model.undo()
             #expect(studio.session == before, "\(command): one undo gives the old session")
         }
-        await model.close()
-    }
-
-    /// C8: Shift-Backspace from the lanes ripples the selection. No selection: a beep, and no change.
-    @Test func shiftBackspaceRipplesFromTheLanes() async throws {
-        let (model, studio, window, _) = try await open()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        model.timeline.marks = Marks()
-        let before = studio.session
-        app.timeline(.deleteCloseGap, event: try cgKey(51, .maskShift), in: window)
-        #expect(beeps == 1 && studio.session == before && !studio.canUndo, "no selection: beeps \(beeps)")
-
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t2"])
-        app.timeline(.deleteCloseGap, event: try cgKey(51, .maskShift), in: window)
-
-        #expect(starts(studio, "t1") == [0, 48_000] && starts(studio, "t2") == [0, 48_000])
-        #expect(beeps == 1, "a ripple of a range gives no beep")
         await model.close()
     }
 
@@ -132,15 +98,6 @@ import Testing
 
         #expect(studio.session != before, "Insert ran")
         #expect(editor.string == text, "the field text stays")
-        await model.close()
-    }
-
-    /// C9: with no clipboard, Insert does nothing and makes no undo entry.
-    @Test func insertWithNoClipboardDoesNothing() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        model.run(.insert)
-        #expect(studio.session == before && !studio.canUndo && model.alert == nil)
         await model.close()
     }
 

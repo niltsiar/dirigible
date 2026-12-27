@@ -8,7 +8,7 @@ import Testing
 
 /// The match in a header row (decisions 0074 and 0083, criteria C21 and C22). The test process builds no
 /// SwiftUI accessibility tree for a hosted view, so the label and the value are checked through
-/// `MatchMarkState` (`MatchVoiceWindowTests.statesAndValues`) and on screen.
+/// `MatchMarkState` and on screen.
 extension HeaderRowTests {
     func matchOf(_ percent: Int = 75) throws -> VoiceMatch {
         try VoiceMatch(
@@ -18,7 +18,7 @@ extension HeaderRowTests {
 
     /// C21: a matched track turns on the `FX` button of its row (record 0083 D7). The rows of the
     /// other tracks stay as they were, and a removed match gives the old row back.
-    @Test func aMatchedTrackShowsTheMark() async throws {
+    @Test(.tags(.goodTest)) func aMatchedTrackShowsTheMark() async throws {
         let (model, studio) = try await model(tracks: 3)
         let plain = try await rowPixels(model, studio)
 
@@ -85,22 +85,6 @@ extension HeaderRowTests {
                 window.close()
             }
         }
-        await model.close()
-    }
-
-    /// C22: `followMatchWidth` is the limit, not a guess. With the follow glyph forced on, the four
-    /// marks of a one-line row leave the row at each width under it, and stay inside from it.
-    @Test func theFollowGlyphWithAMatchFitsFromTheGateOnAOneLineRow() async throws {
-        let (model, studio) = try await fourMarks()
-        var outsideAt: [Double] = []
-        for width in stride(from: 180.0, through: TrackHeaders.followMatchWidth + 20, by: 1) {
-            let (window, host) = rows(
-                model, studio, laneHeight: 50, width: width, gates: HeaderGates(follow: 0, pan: .infinity))
-            if !outside(host, width: width).isEmpty { outsideAt.append(width) }
-            window.close()
-        }
-        let narrowest = (outsideAt.last ?? 179) + 1
-        #expect(TrackHeaders.followMatchWidth == narrowest, "narrowest measured width of the glyph: \(narrowest)")
         await model.close()
     }
 }

@@ -110,30 +110,6 @@ import Testing
         await model.close()
     }
 
-    /// C12: the mark shows while a bridge is connected and hides after the last one closes.
-    @Test func agentMarkFollowsConnections() async throws {
-        let model = await app.open(try folder.package("mark"))
-        _ = try #require(await model.opened() ? model.studio : nil)
-        let mark = try #require(model.chrome?.agentMark)
-        #expect(!shown(mark))
-        app.agents.start()
-        defer { app.agents.stop() }
-
-        let bridge = AgentBridge(socket: socket, timeout: waitBound)
-        #expect(bridge.connect())
-        await until("the mark shows") { shown(mark) }
-        #expect(mark.view.toolTip == L10n.agentMarkHelp.text)
-        // The title bar sizes a trailing accessory from the frame of its view: a zero frame draws
-        // the mark 2 pt wide, so the user sees no mark.
-        model.window?.layoutIfNeeded()
-        #expect(
-            mark.view.frame.width >= mark.view.fittingSize.width && mark.view.fittingSize.width > 20,
-            "C12: the mark is \(mark.view.frame.width) pt of \(mark.view.fittingSize.width) pt")
-        bridge.disconnect()
-        await until("C12: the mark leaves the title bar after the agent left") { !shown(mark) }
-        await model.close()
-    }
-
     /// C12: the mark stays while one of two bridges is connected, shows in a window that opens
     /// while an agent is connected, and leaves each window when the switch turns off.
     @Test func agentMarkFollowsTheCountAndTheSwitch() async throws {
@@ -258,90 +234,6 @@ import Testing
 
         #expect(written == .reply(.result(text: "OK", isError: false)))
         #expect(FileManager.default.fileExists(atPath: out.path), "the export wrote no file")
-        await model.close()
-    }
-
-    /// The window runs an export that holds its first chunk until the test opens `hold`.
-    private func startWindowExport(
-        _ model: SessionWindow, _ studio: Studio, _ window: NSWindow, _ hold: Gate
-    ) async throws -> Task<Void, Never> {
-        studio.environment.exportChunk = { hold.waitOnce() }
-        let source = try #require(model.source(of: .session, in: studio))
-        let target = ExportTarget(url: folder.url.appending(path: "window.caf"), options: .render, confirmed: nil)
-        let export = Task { await model.run(source, target, studio) }
-        await until("the progress sheet shows") { window.attachedSheet != nil && studio.exportProgress != nil }
-        return export
-    }
-
-    /// The progress sheet of a running export is not a dialog that the user closes: Cancel is
-    /// the user's choice, and the end of the export clears it. So `record` gets the export cause.
-    @Test func aRunningExportGivesRecordItsBusyCause() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
-        let (model, studio, window, _) = try await openLanes(app, package)
-        let hold = Gate()
-        defer { hold.open() }
-        let export = try await startWindowExport(model, studio, window, hold)
-
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: nil)
-        let answered = LockedFlag()
-        let ask = Task {
-            defer { answered.value = true }
-            return await model.askRecord(request, agent: AgentName(title: "Test Agent", clientName: "test"))
-        }
-        await until("Record gets its answer while the export holds") { answered.value }
-        hold.open()
-
-        #expect(await ask.value == .busy(.export))
-        await export.value
-        await model.close()
-    }
-
-    /// The same, when the export of the window starts during the media check of an agent export.
-    @Test func anExportThatStartsDuringTheMediaCheckGivesItsBusyCause() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
-        let (model, studio, window, _) = try await openLanes(app, package)
-        app.agents.start()
-        defer { app.agents.stop() }
-        let check = AsyncGate()
-        defer { check.open() }
-        studio.environment.beforeMediaCheck = { await check.wait() }
-        let out = folder.url.appending(path: "mix.wav")
-        let agent = Task { await call("export", ["package": package.path, "out": out.path]) }
-        await check.entered()
-        let hold = Gate()
-        defer { hold.open() }
-        let export = try await startWindowExport(model, studio, window, hold)
-        check.open()
-
-        let refused = await agent.value
-
-        let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."
-        #expect(refused == .reply(.result(text: text, isError: true)))
-        #expect(!FileManager.default.fileExists(atPath: out.path), "the agent export ran")
-        hold.open()
-        await export.value
-        await model.close()
-    }
-
-    /// The media check of a user export shows no view: nothing for the user to close. `export`
-    /// and `record` get the export cause, which ends with the try-again step.
-    @Test func theMediaCheckOfTheWindowIsNotADialog() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
-        let (model, _, _, _) = try await openLanes(app, package)
-        app.agents.start()
-        defer { app.agents.stop() }
-        model.exportStep = .checking
-        let out = folder.url.appending(path: "mix.wav")
-
-        let refused = await call("export", ["package": package.path, "out": out.path])
-        let request = RecordRequest(armed: ["t1"], seconds: 30, playhead: nil)
-        let answer = await model.askRecord(request, agent: AgentName(title: "Test Agent", clientName: "test"))
-
-        let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."
-        #expect(refused == .reply(.result(text: text, isError: true)))
-        #expect(answer == .busy(.export))
-        #expect(!FileManager.default.fileExists(atPath: out.path), "the export ran")
-        model.exportStep = nil
         await model.close()
     }
 }

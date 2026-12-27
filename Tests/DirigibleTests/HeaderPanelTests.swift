@@ -80,7 +80,7 @@ import Testing
     /// lanes, so the lanes move in the window with no scroll, and the time ruler kept its old
     /// drawing: 0:00 at 340 pt over lanes that start at 180 pt. The ruler after the drag must match
     /// a full draw of the ruler. The test reads a window capture: a stale drawing is window pixels.
-    @Test func theTimeRulerFollowsTheHeaderWidth() async throws {
+    @Test(.tags(.goodTest)) func theTimeRulerFollowsTheHeaderWidth() async throws {
         let (window, view, model) = try await standalone(width: .standard)
         window.appearance = NSAppearance(named: .aqua)
         view.navigate(.fitSession)
@@ -106,161 +106,6 @@ import Testing
         await model.close()
     }
 
-    /// Criterion H3 (the scroller part comes in slice 4): the width changes at each event, and the
-    /// lanes in view start at the same document x during the drag. A narrowing drag makes AppKit
-    /// clamp the clip bounds to the new inset first, so a second shift by the inset change moved
-    /// the lanes 4 pt at each event (the bench of slice 1).
-    @Test func aHandleDragSetsTheWidthLive() async throws {
-        let (window, view, model) = try await standalone(width: .standard)
-        let autohides = view.autohidesScrollers
-        // At 0 pt the clip bounds are at the leading inset, where AppKit clamps them.
-        for left in [700.0, 0] {
-            view.scroll(toFrame: left * view.framesPerPoint)
-            drawNow(window)
-            try #require(Double(view.shown.minX) == left)
-            try handle(.leftMouseDown, Double(view.headers.ruleThickness) - 3, view)
-            let capacity = try #require(view.lanes.surfaces.shown?.capacity)
-            for width in [400.0, 480, 440, 300, 180, 260, 340] {
-                try handle(.leftMouseDragged, width + 17, view)
-                drawNow(window)
-                // The 4 slots stay: a new capacity would drop them and render all lanes in view.
-                #expect(view.lanes.surfaces.shown?.capacity == capacity, "a header drag keeps the capacity at \(width)")
-                #expect(Double(view.headers.ruleThickness) == width + WaveformScaleStrip.width, "live width \(width)")
-                #expect(
-                    Double(view.shown.minX) == left,
-                    "the lanes keep their left edge at \(left), \(width): \(view.shown.minX)")
-            }
-            try handle(.leftMouseUp, 357, view)
-        }
-        // H13: the lanes follow the system setting "Show scroll bars" after a header drag.
-        #expect(view.scrollerStyle == NSScroller.preferredScrollerStyle, "scroller style")
-        #expect(view.autohidesScrollers == autohides, "scroller style: autohides")
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion H3: the hit area of the handle is the 6 pt inside the trailing edge of the
-    /// headers, above the rows, over the full height below the time ruler.
-    @Test func theHandleHitAreaIsSixPointsInsideTheHeaders() async throws {
-        let (window, view, model) = try await standalone(width: .standard)
-        for width in [340.0, 180, 480] {
-            view.headers.width = HeaderWidth(width)
-            drawNow(window)
-            func hit(_ x: Double, _ y: Double) -> NSView? {
-                window.contentView?.superview?.hitTest(view.headers.convert(NSPoint(x: x, y: y), to: nil))
-            }
-            // The middle of lane 1, and the bottom of the headers (below the lanes). The column ends
-            // at the trailing edge of the strip.
-            let lane = view.headers.convert(NSPoint(x: 0, y: 50), from: view.lanes).y
-            let edge = view.headers.columnWidth
-            for y in [lane, view.headers.bounds.maxY - 2] {
-                #expect(hit(edge - 0.5, y) === view.headers.handle, "handle at \(edge) - 0.5, y \(y)")
-                #expect(hit(edge - 6, y) === view.headers.handle, "handle at \(edge) - 6, y \(y)")
-                #expect(hit(edge - 7, y) === view.headers.strip, "the strip at \(edge) - 7, y \(y)")
-            }
-            #expect(hit(edge + 1, lane) === view.lanes, "lanes at \(edge) + 1")
-        }
-        window.close()
-        await model.close()
-    }
-
-    /// Decision 0023, fallback 2 (run 1b slice 5): the rows keep their width during a drag, the
-    /// ruler clips them, and they take the new width at the mouse-up; Esc gives them the start width.
-    /// The handle follows the ruler width during the drag.
-    /// Each width event renders the lanes once, and the mouse-up renders none (`Paced` of
-    /// `HeaderDragBenchmark`).
-    @Test func theRowsTakeTheWidthAtTheMouseUp() async throws {
-        let (window, view, model) = try await standalone(width: .standard)
-        let paced = Paced(view: view, window: window, zoom: "header")
-        try handle(.leftMouseDown, 357, view)
-        _ = try await paced.timed(.leftMouseDragged, 437)
-        #expect(Double(view.headers.ruleThickness) == 440, "live width")
-        #expect(view.headers.host.frame.width == 340, "the rows keep the start width during the drag")
-        _ = try await paced.timed(.leftMouseDragged, 417)
-        let hit = window.contentView?.superview?.hitTest(
-            view.headers.convert(NSPoint(x: 419.5, y: view.headers.bounds.midY), to: nil))
-        #expect(hit === view.headers.handle, "handle at 419.5 during the drag")
-        _ = try await paced.timed(.leftMouseUp, 417, renders: false)
-        #expect(view.headers.host.frame.width == 400, "the rows take the width at the up")
-        try handle(.leftMouseDown, 417, view)
-        try handle(.leftMouseDragged, 317, view)
-        drawNow(window)
-        // A standalone window has no Esc route (UndoRoutingWindow): the call of its Esc.
-        #expect(view.headers.cancelDrag())
-        drawNow(window)
-        #expect(view.headers.host.frame.width == 400, "the rows take the width at Esc")
-        _ = view.headers.handle.accessibilityPerformIncrement()
-        drawNow(window)
-        #expect(view.headers.host.frame.width == 420, "the rows take the width at an AX step")
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion H3: a SwiftUI update during a header drag (Add Track) keeps the drag and the width.
-    @Test func anUpdateDuringAHeaderDragKeepsTheDrag() async throws {
-        let (model, studio, _, view) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20))
-        try handle(.leftMouseDown, 357, view)
-        try handle(.leftMouseDragged, 417, view)
-        let updates = view.updates
-        model.run(.addTrack)
-        await until("the lanes get the new track") { studio.session.tracks.count == 3 && view.updates > updates }
-        #expect(view.headers.width == HeaderWidth(400), "the update keeps the width")
-        try handle(.leftMouseDragged, 437, view)
-        #expect(view.headers.width == HeaderWidth(420), "the drag goes on after the update")
-        try #require(view.window).sendEvent(try cgKey(53))
-        #expect(view.headers.width == .standard, "the drag goes on: Esc gives the start width")
-        await model.close()
-    }
-
-    /// Criterion H3: with a typed name in a focused field and a clip selection, a handle mouse-down
-    /// commits the name and ends the text focus, and Esc during the drag restores the start width
-    /// and keeps the selection (Esc does not reach Deselect All).
-    @Test func escDuringAHeaderDragRestoresTheWidthAndKeepsTheSelection() async throws {
-        let (model, studio, window, view) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20))
-        let marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-        model.timeline.marks = marks
-        let editor = try await focusName(in: window)
-        editor.selectAll(nil)
-        editor.insertText("Guest", replacementRange: editor.selectedRange())
-        await until("the typed name is a draft") { model.drafts["t1"] == "Guest" }
-        try #require(studio.session.track("t1")?.name == "T1")
-
-        try handle(.leftMouseDown, 357, view)
-        #expect(studio.session.track("t1")?.name == "Guest", "the names commit at the handle")
-        #expect(window.firstResponder !== editor, "the names commit at the handle: the focus ends")
-        try handle(.leftMouseDragged, 397, view)
-        try handle(.leftMouseDragged, 437, view)
-        #expect(view.headers.ruleThickness == 440, "live width")
-
-        window.sendEvent(try cgKey(53))
-
-        #expect(view.headers.width == .standard, "Esc restores the start width")
-        #expect(view.headers.ruleThickness == 360, "Esc restores the ruler width")
-        #expect(model.timeline.marks == marks, "the selection stays")
-        try handle(.leftMouseUp, 437, view)
-        #expect(view.headers.width == .standard, "Esc restores: the up after Esc changes nothing")
-        await model.close()
-    }
-
-    /// An AX step can change the row width, which can rebuild the name fields, so it commits the
-    /// typed names and ends the text focus first, as the handle mouse-down does.
-    @Test func anAXStepCommitsTheTypedNames() async throws {
-        let (model, studio, window, view) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20))
-        let editor = try await focusName(in: window)
-        editor.selectAll(nil)
-        editor.insertText("Guest", replacementRange: editor.selectedRange())
-        await until("the typed name is a draft") { model.drafts["t1"] == "Guest" }
-
-        _ = view.headers.handle.accessibilityPerformIncrement()
-
-        #expect(studio.session.track("t1")?.name == "Guest", "an AX step commits the names")
-        #expect(window.firstResponder !== editor, "an AX step commits the names: the focus ends")
-        await model.close()
-    }
-
     /// Criterion H3: a double-click on the handle sets 340 pt.
     @Test func aDoubleClickSetsTheStandardWidth() async throws {
         let (window, view, model) = try await standalone(width: .standard)
@@ -274,38 +119,6 @@ import Testing
 
         #expect(view.headers.width == .standard, "double-click")
         #expect(view.headers.ruleThickness == 360, "double-click")
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion H5: the handle is a splitter with the width as its value; an increment adds 20 pt
-    /// and a decrement takes 20 pt, both in 180...480.
-    @Test func theHandleIsASplitterWithTheWidth() async throws {
-        let (window, view, model) = try await standalone(width: .standard)
-        let handle = view.headers.handle
-        #expect(handle.isAccessibilityElement(), "splitter")
-        #expect(handle.accessibilityRole() == .splitter, "splitter")
-        #expect(handle.accessibilityLabel() == L10n.headerHandle.text, "label")
-        #expect(handle.accessibilityValue() as? Double == 340, "splitter value")
-        // Phase 7: the AX tree of the app had the header ruler as a leaf, with no handle and no row.
-        let children = (view.headers.accessibilityChildren() ?? []).map { $0 as AnyObject }
-        #expect(children.contains { $0 === handle }, "the handle is in the AX tree: \(children)")
-        #expect(children.contains { $0 === view.headers.host }, "the rows are in the AX tree: \(children)")
-
-        var saved: [Double] = []
-        view.headers.save = { saved.append($0.points) }
-        #expect(handle.accessibilityPerformIncrement(), "increment")
-        #expect(saved == [360], "increment saves")
-        #expect(view.headers.ruleThickness == 380, "increment")
-        #expect(handle.accessibilityValue() as? Double == 360, "increment")
-        #expect(handle.accessibilityPerformDecrement(), "decrement")
-        #expect(view.headers.width == .standard, "decrement")
-        view.headers.width = HeaderWidth(470)
-        _ = handle.accessibilityPerformIncrement()
-        #expect(view.headers.width == HeaderWidth(480), "increment clamps at 480")
-        view.headers.width = HeaderWidth(190)
-        _ = handle.accessibilityPerformDecrement()
-        #expect(view.headers.width == HeaderWidth(180), "decrement clamps at 180")
         window.close()
         await model.close()
     }

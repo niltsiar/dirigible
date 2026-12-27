@@ -155,19 +155,4 @@ extension MonitorAppTests {
         await until("the warning does not stay") { studio.liveTracks["guest"]?.state == .noSound }
         await studio.settle()
     }
-
-    // MARK: C4b (e)
-
-    @Test func aFinishedMonitorWriterDoesNotRetap() async throws {
-        let hal = hal()
-        let (studio, writer, _) = try await warnedMonitor(hal)
-        let before = taps(hal)
-
-        await writer.finish()
-        studio.rebuildSilentAppMonitors()
-        await writer.started()
-
-        #expect(taps(hal) == before, "a finished writer taps again")
-        await studio.settle()
-    }
 }

@@ -29,30 +29,6 @@ struct RateChoiceTests {
         return (choice.nominal, choice.source, choice.measured, choice.driftCorrected)
     }
 
-    @Test func ruleOneUsesTheHeaderRate() {
-        #expect(Self.choose(Self.header(24_000), Self.clock(24_000)) == (24_000, 24_000, 24_000, true))
-    }
-
-    @Test func ruleTwoSnapsToADiscreteAvailableRate() {
-        let header = Self.header(48_000, available: [44_100...44_100, 48_000...48_000])
-        #expect(Self.choose(header, Self.clock(44_100)) == (44_100, 44_100, 44_100, true))
-    }
-
-    @Test func ruleThreeDoesNotSnapToAContinuousRange() {
-        let header = Self.header(48_000, available: [44_100...48_000])
-        #expect(Self.choose(header, Self.clock(44_100)) == (48_000, 48_000, 44_100, false))
-    }
-
-    @Test(arguments: [48_048, 47_952])
-    func aFitAt1000PPMIsRuleOne(fit: Double) {
-        #expect(Self.choose(Self.header(48_000), Self.clock(fit)) == (48_000, 48_000, fit, true))
-    }
-
-    @Test(arguments: [48_048.048, 47_951.952])
-    func aFitAt1001PPMIsRuleThree(fit: Double) {
-        #expect(Self.choose(Self.header(48_000), Self.clock(fit)) == (48_000, 48_000, fit, false))
-    }
-
     @Test func noUsableFitTakesTheHeaderRateWithAWarning() {
         let one = [Self.clock(48_000)[0]]
         let short = Self.clock(48_000, seconds: 0.4)

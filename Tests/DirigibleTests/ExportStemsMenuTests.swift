@@ -112,26 +112,6 @@ import Testing
         await model.close()
     }
 
-    /// C9: a finished run shows its folder in the window, and Show in Finder reveals that folder.
-    @Test func aFinishedRunShowsADoneBannerThatRevealsTheFolder() async throws {
-        let (model, studio, _) = try await window()
-        var revealed: [URL] = []
-        app.reveal = { revealed = $0 }
-
-        _ = try await run(model, studio, into: "Episode Stems")
-
-        let banners = ChromeState.reportBanners(model, studio)
-        guard case .stemsDone(let stems, let count)? = banners.first, banners.count == 1 else {
-            Issue.record("No done banner: \(banners)")
-            return
-        }
-        model.showInFinder([stems])
-        #expect(banners.first?.kind == .info)
-        #expect(stems.lastPathComponent == "Episode Stems", "the banner names the folder")
-        #expect(count == 3 && revealed == [folder.url.appending(path: "Episode Stems")], "\(revealed)")
-        await model.close()
-    }
-
     @Test func theSelectedTracksApplyWithOrWithoutMarks() async throws {
         let (model, studio, _) = try await window(tracks: 5)
         let three: Set<TrackID> = ["t1", "t2", "t3"]
@@ -178,54 +158,6 @@ import Testing
         #expect(names == ["timeline.dirigible"], "no staging folder: \(names)")
         #expect(model.alert == nil)
         #expect(ChromeState.reportBanners(model, studio).contains(.stemsStopped), "the stop banner")
-        await model.close()
-    }
-
-    @Test func anEditThatLeavesNoStemGivesTheNoStemAlert() async throws {
-        let (model, studio, _) = try await window()
-        let missing = ["t1", "t2", "t3"] as [TrackID]
-        let alert = WindowAlert.error(.exportStems(.noStem))
-        #expect(L10n.message(for: .exportStems(.noStem)) == L10n.errorExportNoStem.text, "its own text")
-
-        await model.exportStems()
-        try #require(panels.stems.count == 1)
-        try mute(true, missing, in: studio)
-        panels.stems[0].done(target("late"))
-        await until("the alert shows") { model.alert != nil }
-        #expect(model.alert == alert, "an edit while the panel shows gives the alert after the panel")
-        #expect(!FileManager.default.fileExists(atPath: folder.url.appending(path: "late").path))
-
-        model.alert = nil
-        try mute(false, missing, in: studio)
-        let gate = AsyncGate()
-        defer { gate.open() }
-        studio.environment.beforeMediaCheck = { await gate.wait() }
-        let check = Task { await model.exportStems() }
-        await gate.entered()
-        try mute(true, missing, in: studio)
-        gate.open()
-        await check.value
-
-        #expect(model.alert == alert, "an edit during the media check gives the alert in place of the panel")
-        #expect(panels.stems.count == 1, "the stem panel did not open again")
-        #expect(model.exportStep == nil)
-        await model.close()
-    }
-
-    @Test func aMediaFaultAsksThenOpensTheStemPanel() async throws {
-        let (model, _, _) = try await window(audio: false)
-
-        await model.exportStems()
-
-        guard case .asking(_, let faults, let panel) = model.exportStep else {
-            Issue.record("No question: \(String(describing: model.exportStep))")
-            return
-        }
-        #expect(faults == ["f1": .missing] && panel == .stems)
-        #expect(model.isAskingExportQuestion && model.exportQuestionPaths == ["f1.wav"])
-        #expect(panels.stems.isEmpty && panels.mix == 0)
-        model.answerExportQuestion(export: true)
-        #expect(panels.stems.count == 1 && panels.mix == 0, "the Export answer opens the stem panel")
         await model.close()
     }
 

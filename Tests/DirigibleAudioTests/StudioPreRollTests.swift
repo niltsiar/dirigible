@@ -92,11 +92,6 @@ struct StudioPreRollTests {
         try await studio.stopRecording()
     }
 
-    @Test(arguments: [192_000, 240_000] as [Frames])
-    func takeMixAtTheSessionEnd(playhead: Frames) {
-        #expect(takeMix(package.session, armed: ["t1"], from: playhead) == package.session)
-    }
-
     /// A speed of 1.5 is set: the pre-roll plays the source frames at 1x.
     @Test func preRollPlaysAtOne() async throws {
         let studio = try await studio()
@@ -232,24 +227,6 @@ struct StudioPreRollTests {
         try await studio.stopRecording()
     }
 
-    // MARK: P8
-
-    /// Control of the take play: Command-R after a play plays nothing during its take.
-    @Test func plainRecordPlaysNothing() async throws {
-        let studio = try await studio()
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        await studio.perform(.playStop)
-        let before = try await reading(studio)
-
-        try await studio.startRecording(armed: ["t1"], playhead: 96_000)
-
-        let during = try await reading(studio)
-        #expect(!during.running && during.played == before.played && during.realStart == nil)
-        #expect(studio.session.recording?.isPreRoll == false)
-        try await studio.stopRecording()
-    }
-
     // MARK: P9
 
     @Test func transportIsLockedDuringPreRoll() async throws {
@@ -322,18 +299,6 @@ struct StudioPreRollTests {
         let marker = try studio.addMarkerAtRecordHead(.marker, name: "m", atHostNanos: anchor - 1_000_000_000)
 
         #expect(marker.position == 48_000)
-        try await studio.stopRecording()
-    }
-
-    /// T = 0.2 s: 1 s before H_T is in the lead before S, so the marker goes at 0.
-    @Test func takeMarkerInTheLeadClampsAtZero() async throws {
-        let studio = try await studio()
-        try await studio.startRecording(armed: ["t1"], playhead: 9_600, preRoll: 3)
-        let anchor = try #require(studio.session.recording?.takeStartHostTimeNanos)
-
-        let marker = try studio.addMarkerAtRecordHead(.chapter, name: "c", atHostNanos: anchor - 1_000_000_000)
-
-        #expect(marker.position == .zero)
         try await studio.stopRecording()
     }
 

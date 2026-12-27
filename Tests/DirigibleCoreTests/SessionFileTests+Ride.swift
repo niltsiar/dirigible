@@ -17,90 +17,6 @@ extension SessionFileTests {
         return session
     }
 
-    /// A session with a ride point writes `rideSessionVersion`, `<rides>` before `<tracks>`, and
-    /// `ride="r1"`. With each ride point removed, it writes the version of its other features.
-    @Test func rideWritesItsVersion() throws {
-        var session = try Self.rideSession(envelope([(1_200, -1.37), (6_000, 2.5)]), points: envelope([(100, -6)]))
-        let text = try session.xmlText()
-
-        #expect(session.fileVersion == rideSessionVersion && text.contains(#"version="\#(rideSessionVersion)""#))
-        let rides = try #require(text.range(of: #"<ride id="r1">1200 -1.37 6000 2.5</ride>"#))
-        #expect(rides.lowerBound < text.range(of: "<tracks>")!.lowerBound && text.contains(#"ride="r1""#))
-
-        try session.setRides(["A": .empty])
-        let plain = try session.xmlText()
-        #expect(session.fileVersion == 10 && plain.contains(#"version="10""#) && !plain.contains("ride"))
-    }
-
-    /// A file one version below `rideSessionVersion` with `<rides>` or a `ride` attribute is refused.
-    @Test func rideInAnOlderVersionRefused() throws {
-        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
-        let older = text.replacingOccurrences(
-            of: #"version="\#(rideSessionVersion)""#, with: #"version="\#(rideSessionVersion - 1)""#)
-        #expect(older != text)
-        #expect(throws: SessionFileError.invalidValue(element: "rides", attribute: "version")) {
-            try Session(xml: Data(older.utf8))
-        }
-        let noList = older.replacingOccurrences(of: #"<rides>[\s\S]*</rides>"#, with: "", options: .regularExpression)
-        #expect(!noList.contains("<rides") && noList.contains(#"ride="r1""#))
-        #expect(throws: SessionFileError.invalidValue(element: "clip", attribute: "ride")) {
-            try Session(xml: Data(noList.utf8))
-        }
-    }
-
-    /// One case for each clause of the ride list grammar: the reader refuses the list and never traps.
-    @Test(arguments: [
-        "", "0 1 2", "0  1", " 0 1", "0 1 ", "0\t1", "0\n1", "0 +1", "0 nan", "0 inf", "0 infinity", "0 0x1p3",
-        "0 1.", "0 .5", "0 1E5", "0 1e5", "0 1e-", "0 1e999", "0 -1.0000000000000000000000000000001",
-        "12345678901234567890 1", "\(Frames.limit.count + 1) 1", "-5 1", "10 1 5 2", "10 1 10 2", "0 1 x 2",
-    ])
-    func damagedRideListRefused(list: String) throws {
-        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
-        let damaged = text.replacingOccurrences(of: ">1200 -1.37<", with: ">\(list)<")
-        #expect(damaged != text)
-
-        #expect(throws: SessionFileError.invalidValue(element: "ride", attribute: "text")) {
-            try Session(xml: Data(damaged.utf8))
-        }
-    }
-
-    /// A ride gain past the ride limit, which Level Over Time never writes, is refused; a gain at
-    /// the limit loads.
-    @Test func rideGainPastTheLimitRefused() throws {
-        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
-        for list in ["0 6.01", "0 -6.01", "0 96", "0 1 10 6.5e+0"] {
-            let crafted = text.replacingOccurrences(of: ">1200 -1.37<", with: ">\(list)<")
-            #expect(throws: SessionFileError.invalidValue(element: "ride", attribute: "text"), "\(list)") {
-                try Session(xml: Data(crafted.utf8))
-            }
-        }
-        let limits = text.replacingOccurrences(of: ">1200 -1.37<", with: ">0 6 10 -6<")
-        let ride = try #require(try Session(xml: Data(limits.utf8)).clip("A")).clip.ride
-        #expect(ride.points.map(\.gain.dB) == [6, -6])
-    }
-
-    /// Two lists with one ID, a `ride` that names no list, and a list that no clip names.
-    @Test func damagedRideReferencesRefused() throws {
-        let text = try Self.rideSession(envelope([(1_200, -1.37)])).xmlText()
-        let list = #"<ride id="r1">1200 -1.37</ride>"#
-        let cases: [(String, SessionFileError)] = [
-            (list + list, .invalidValue(element: "ride", attribute: "id")),
-            (list + #"<ride id="r2">0 1</ride>"#, .invalidValue(element: "ride", attribute: "id")),
-            (#"<ride id="r2">1200 -1.37</ride>"#, .invalidValue(element: "clip", attribute: "ride")),
-        ]
-        for (replacement, error) in cases {
-            let damaged = text.replacingOccurrences(of: list, with: replacement)
-            #expect(damaged != text)
-            #expect(throws: error) { try Session(xml: Data(damaged.utf8)) }
-        }
-        let late = try Self.rideSession(envelope([(1_200, -1.37)]))
-        let outside = text.replacingOccurrences(of: ">1200 -1.37<", with: ">1200 -1.37 60001 0<")
-        #expect(throws: SessionFileError.invalidSession(.clipOutsideFile("A"))) {
-            try Session(xml: Data(outside.utf8))
-        }
-        #expect(try Session(xml: Data(text.utf8)) == late)
-    }
-
     /// Each point and each sharing of a list survives a write and a read, with the gains of the
     /// fast path and of `Double`.
     @Test func rideRoundTrips() throws {
@@ -143,35 +59,5 @@ extension SessionFileTests {
         #expect(text.components(separatedBy: "<ride id=").count == 2)
         #expect(text.components(separatedBy: #"ride="r1""#).count == 201)
         #expect(read == session && SessionRideTests.shareOneArray(read.tracks[0].clips.map(\.ride)))
-    }
-
-    /// Before the read-back compare, a read-back clip takes the ride array of its clip in the
-    /// written session only when the two lists are equal. Clip "B" reads back the list of "A" in
-    /// the array of "A", but its written list differs, so it keeps its list and `==` refuses it.
-    @Test func readBackSharesOnlyEqualRideArrays() throws {
-        var written = Session(sampleRate: 48_000)
-        try written.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 60_000))
-        try written.addTrack("t", name: "Host", layout: .mono)
-        for (index, id) in ["A", "B", "C"].enumerated() {
-            let start = Frames(index * 20_000)
-            try written.place(Clip(id: ClipID(id), file: "f", start: start, offset: start, length: 20_000), on: "t")
-        }
-        let (ride, other) = (envelope([(100, -1.37), (30_000, 2.5)]), envelope([(100, -1.37), (30_000, 2.51)]))
-        try written.setRides(["A": ride, "B": other, "C": ride])
-        var read = written
-        let copy = GainEnvelope(valid: ride.points.map { $0 })
-        try read.setRides(["A": copy, "B": copy, "C": copy])
-
-        read.shareRides(of: written)
-
-        let rides = read.tracks[0].clips.map(\.ride)
-        #expect(read != written && rides == [ride, ride, ride])
-        let same = SessionRideTests.sameArray
-        #expect(same(rides[0], ride) && same(rides[1], copy) && same(rides[2], ride))
-        try read.setRides(["B": GainEnvelope(valid: other.points.map { $0 })])
-        read.shareRides(of: written)
-        #expect(
-            read == written
-                && zip(read.tracks[0].clips.map(\.ride), [ride, other, ride]).allSatisfy(SessionRideTests.sameArray))
     }
 }

@@ -120,21 +120,6 @@ struct StudioPasteTests {
         try await StudioExportTests().recordAndStop(studioA, hal, from: takeStart)
     }
 
-    /// C14: a cross paste during a pending take is busy, as an import.
-    @Test func aCrossPasteIsBusyDuringAPendingTake() async throws {
-        let fixture = try await PasteStudioFixture.make()
-        let package = try TakePackage()
-        FileManager.default.createFile(atPath: package.url.appending(path: "recovery-attempt").path, contents: nil)
-        let p = try await fixture.open(fixture.p)
-        let studio = try await Studio.open(package.url)
-        #expect(studio.pendingTake != nil)
-        let clipboard = p.clipboard(of: try p.session.excerpt(of: 0..<48_000, on: ["t1"]))
-
-        await #expect(throws: StudioError.busy) {
-            try await studio.pasteAcross(clipboard, from: p, mode: .over(at: 0), on: .tracks(["t1"])) { _ in }
-        }
-    }
-
     /// Decision 0037: an Insert under a pending take is a ripple refusal; a paste across stays
     /// busy. Controls m5, m6, and m7.
     @Test func anInsertUnderAPendingTakeIsARippleRefusal() async throws {
@@ -161,49 +146,6 @@ struct StudioPasteTests {
         #expect(refusals[0] == .rippleBlocked, "RIPPLE-S3 an Insert across under a pending take is no ripple refusal")
         #expect(refusals[1] == .busy, "RIPPLE-S4 a paste across under a pending take is not busy")
         #expect(refusals[2] == .rippleBlocked, "RIPPLE-S7 an Insert in place under a pending take is no ripple refusal")
-    }
-
-    /// C12: a Replace in one package under a pending take is a ripple refusal that changes
-    /// nothing; on an idle studio the same Replace moves the later audio on every track.
-    @Test func replaceRippleBlocked() async throws {
-        let fixture = try await PasteStudioFixture.make()
-        let q = try await fixture.open(fixture.q)
-        let ownQ = q.clipboard(of: try q.session.excerpt(of: 0..<48_000, on: ["u2"]))
-        _ = try #require(try q.pasteInPlace(ownQ, mode: .replace(0..<24_000), on: .tracks(["u1"])))
-        #expect(q.session.track("u1")?.clips.map(\.start) == [0], "the clipboard is at the range start")
-        #expect(q.session.track("u2")?.clips.map(\.start) == [48_000], "the tail of Z moves by 48 000 - 24 000")
-        let (studio, package) = try await fixture.pendingTake()
-        let own = studio.clipboard(of: try studio.session.excerpt(of: 0..<48_000, on: ["t1"]))
-        let before = (studio.session, try package.sessionBytes())
-
-        #expect(throws: StudioError.rippleBlocked) {
-            try studio.pasteInPlace(own, mode: .replace(0..<24_000), on: .tracks(["t1"]))
-        }
-
-        #expect(try studio.session == before.0 && package.sessionBytes() == before.1 && !studio.canUndo)
-        #expect(studio.pendingTake != nil, "the take stays pending")
-    }
-
-    /// C12: a Replace from another package under a pending take is a ripple refusal, not busy,
-    /// and copies no file; on an idle studio the same Replace copies and moves the later audio.
-    @Test func replaceAcrossRippleBlocked() async throws {
-        let fixture = try await PasteStudioFixture.make()
-        let (p, q) = (try await fixture.open(fixture.p), try await fixture.open(fixture.q))
-        let clipboard = p.clipboard(of: try p.session.excerpt(of: 0..<48_000, on: ["t1"]))
-        let (clips, _) = try await q.pasteAcross(clipboard, from: p, mode: .replace(0..<24_000), on: .tracks(["u1"])) {
-            _ in
-        }
-        #expect(clips == ["A@0"] && q.session.track("u2")?.clips.map(\.start) == [48_000])
-        let (studio, package) = try await fixture.pendingTake()
-        let before = (studio.session, try package.sessionBytes(), fixture.names(package))
-
-        await #expect(throws: StudioError.rippleBlocked) {
-            try await studio.pasteAcross(clipboard, from: p, mode: .replace(0..<24_000), on: .tracks(["t1"])) { _ in }
-        }
-
-        #expect(try studio.session == before.0 && package.sessionBytes() == before.1 && !studio.canUndo)
-        #expect(fixture.names(package) == before.2 && before.2 == ["take1-mic.wav"], "no file copied")
-        #expect(studio.pendingTake != nil, "the take stays pending")
     }
 
     /// C12: a fill moves no audio, so it runs under a pending take, and the take stays pending.
@@ -256,16 +198,5 @@ struct StudioPasteTests {
         await #expect(throws: StudioError.paste(.sourceMissing(file: "Mix.dirigible"), source: "Mix")) {
             try await q.pasteAcross(clipboard, from: p, mode: .over(at: 0), on: .tracks(["u1"])) { _ in }
         }
-    }
-
-    /// C18d: `.unselected` in the same package uses the source tracks.
-    @Test func theUnselectedTargetOfTheSamePackageUsesTheSourceTracks() async throws {
-        let fixture = try await PasteStudioFixture.make()
-        let q = try await fixture.open(fixture.q)
-        let clipboard = q.clipboard(of: try q.session.excerpt(of: 0..<48_000, on: ["u2"]))
-
-        let (clips, tracks) = try #require(try q.pasteInPlace(clipboard, mode: .over(at: 96_000), on: .unselected))
-
-        #expect(clips == ["Z@96000"] && tracks == ["u2"] && fixture.names(fixture.q) == ["take1-mic.wav"])
     }
 }

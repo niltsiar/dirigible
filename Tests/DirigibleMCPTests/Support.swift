@@ -5,20 +5,6 @@ import Testing
 @testable import DirigibleCore
 @testable import DirigibleMCP
 
-/// A new folder under /tmp, short enough for a socket path (`sun_path` holds 104 bytes).
-final class SocketFolder {
-    let url: URL
-    var socket: URL { url.appending(path: "mcp.sock") }
-
-    init() throws {
-        var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
-        guard let made = mkdtemp(&template) else { throw POSIXError(.EIO) }
-        url = URL(filePath: String(cString: made))
-    }
-
-    deinit { try? FileManager.default.removeItem(at: url) }
-}
-
 /// A package `Show.dirigible` with track `t1` "Host" and track `t2` "Music", in a new temporary
 /// folder.
 final class LivePackage {
@@ -216,15 +202,6 @@ final class Client: @unchecked Sendable {
     var hasData: Bool {
         var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
         return poll(&entry, 1, 0) == 1
-    }
-
-    /// True when a read gets EOF. The wait for a byte or an EOF fails at the hang bound, with false.
-    func readsEOF() async -> Bool {
-        guard await untilHolds("Client.readsEOF got no EOF", helper: "Client.readsEOF", { hasData }) else {
-            return false
-        }
-        var byte: UInt8 = 0
-        return read(fd, &byte, 1) == 0
     }
 
     func close() {

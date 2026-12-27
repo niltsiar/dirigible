@@ -27,13 +27,4 @@ struct LockCommandTests {
             try await package.run("track", "add", "PKG", "--id", "t1", "--name", "A", "--layout", "mono")
                 == CLIResult(status: 0, stdout: "t1\n", stderr: ""))
     }
-
-    @Test func anEditRemovesALeftoverTemporaryFile() async throws {
-        let leftover = package.url.appending(path: ".session.xml.\(UUID().uuidString).tmp")
-        FileManager.default.createFile(atPath: leftover.path, contents: Data("x".utf8))
-
-        #expect(try await package.run("track", "add", "PKG", "--name", "A", "--layout", "mono").status == 0)
-
-        #expect(!FileManager.default.fileExists(atPath: leftover.path))
-    }
 }

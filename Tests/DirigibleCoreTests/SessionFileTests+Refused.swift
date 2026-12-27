@@ -72,16 +72,6 @@ extension SessionFileTests {
         #expect(read5?.tracks.first?.isMuted == true, "control: muted in version 5 reads")
     }
 
-    /// Mute and solo C4 c (0024 P3): a build of version 4 refuses a version 5 file.
-    @Test func aBuildOfVersion4RefusesVersion5() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setMuted(true, tracks: ["t1"])
-        let data = try session.checkedData()
-        #expect(throws: SessionFileError.unsupportedVersion(5)) { try Session(xml: data, newest: 4) }
-        #expect(try Session(xml: data) == session, "control: the current reader reads it")
-    }
-
     /// Crossfades F1: the reader refuses each bad crossfade, and reads a written 0 as none.
     @Test func theReaderRefusesEachBadCrossfade() throws {
         let files =

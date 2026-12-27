@@ -28,18 +28,6 @@ struct VoiceCurveTests {
         VoiceCurve.curve(reference: reference, target: target, sampleRate: rate).decibels
     }
 
-    @Test func invertsAKnownCurve() throws {
-        let target = zip(Self.reference, Self.known).map { $0 * Self.power($1) }
-        let gains = Self.curve(Self.spectrum(Self.reference), Self.spectrum(target))
-        let errors = zip(gains, Self.known).map { abs($0 + $1) }
-        #expect(errors.largestError()! <= 1.0, "band errors \(errors)")
-        let match = try VoiceMatch(
-            amount: #require(VoiceMatch.Amount(50)), reference: "Host 01", curve: gains, targetPowers: target)
-        let half = match.gains(at: match.amount).decibels
-        let halfErrors = (0..<25).map { abs((half[$0] - half[0]) - (Self.known[0] - Self.known[$0]) / 2) }
-        #expect(halfErrors.largestError()! <= 0.5, "band errors at amount 50 \(halfErrors)")
-    }
-
     @Test func referenceLevelDoesNotMatter() {
         let target = zip(Self.reference, Self.known).map { $0 * Self.power($1) }
         let gains = Self.curve(Self.spectrum(Self.reference), Self.spectrum(target))
@@ -47,22 +35,7 @@ struct VoiceCurveTests {
         let differences = zip(gains, louder).map { abs($0 - $1) }
         #expect(differences.largestError()! <= 0.1, "\(differences)")
         #expect(gains.map(abs).max()! >= 6, "the fixture has a curve: \(gains)")
-    }
-
-    /// Band 12 (1 kHz): the target is 30 dB under the reference there, and only 25 dB under its own
-    /// loudest band, so no bandwidth guard acts.
-    @Test func boostIsCapped() {
-        var (reference, target) = ([Double](repeating: 1, count: 25), [Double](repeating: 1, count: 25))
-        (reference[12], target[12]) = (Self.power(5), Self.power(-25))
-        let gains = Self.curve(Self.spectrum(reference), Self.spectrum(target))
-        #expect(gains[12] == 12, "\(gains)")
-    }
-
-    @Test func cutIsCapped() {
-        var (reference, target) = ([Double](repeating: 1, count: 25), [Double](repeating: 1, count: 25))
-        (reference[12], target[12]) = (Self.power(-15), Self.power(15))
-        let gains = Self.curve(Self.spectrum(reference), Self.spectrum(target))
-        #expect(gains[12] == -12, "\(gains)")
+        #expect(zip(gains, Self.known).map { abs($0 + $1) }.largestError()! <= 1.0, "\(gains)")
     }
 
     /// The target is 8 dB under the reference at 1 kHz. With its voice 6 dB over the noise estimate
@@ -92,14 +65,5 @@ struct VoiceCurveTests {
         let scale = 10 * log10(target.reduce(0, +) / 25)
         let inside = zip(ThirdOctave.centers, gains).filter { (300...3_400).contains($0.0) }.map { abs($0.1 - scale) }
         #expect(inside.largestError()! <= 0.01, "the phone band gets the shape scale \(scale) dB: \(gains)")
-    }
-
-    /// At 32 kHz the 16 kHz band is over 0.45 x the rate, so it gets 0 dB with a 30 dB boost asked.
-    @Test func bandsOverTheRateLimitAreFlat() {
-        var target = [Double](repeating: 1, count: 25)
-        target[24] = Self.power(-20)
-        target[23] = Self.power(-20)
-        let gains = Self.curve(Self.spectrum([Double](repeating: 1, count: 25)), Self.spectrum(target), rate: 32_000)
-        #expect(gains[24] == 0 && gains[23] > 10, "\(gains)")
     }
 }

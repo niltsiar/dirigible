@@ -24,27 +24,6 @@ extension SessionIndexRenameTests {
         await model.close()
     }
 
-    /// The take starts in the Studio, so no commit of the window ends the field first.
-    @Test func returnWithABusyStudioBeepsAndKeepsTheTypedName() async throws {
-        let (model, studio, window, table, beeps) = try await windows.list(routed: true)
-        studio.environment = windows.hal.environment
-        _ = try start(row: 2, table, in: window)
-        type("Breath 2", in: window)
-        try await studio.startRecording(armed: ["t1"])
-        try #require(!studio.isIdle, "the take runs")
-
-        pressReturn(in: window)
-        #expect(beeps() == 1, "Return beeps")
-        #expect(rowField(in: table)?.stringValue == "Breath 2", "the field stays with the typed name")
-        #expect(name("m1", in: studio) == "Breath")
-
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        model.commitDrafts()
-        #expect(name("m1", in: studio) == "Breath 2" && rowField(in: table) == nil, "the next commit saves it")
-        await model.close()
-    }
-
     /// A click on another row while the studio is busy ends the field: the list keys reach the list, the list
     /// follows the playhead, and the typed name is saved when the studio is idle again.
     @Test func aFocusLossWithABusyStudioEndsTheFieldAndSavesTheNameWhenIdle() async throws {

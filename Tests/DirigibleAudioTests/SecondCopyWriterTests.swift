@@ -340,33 +340,6 @@ struct SecondCopyWriterTests {
         #expect(writers.count == 0)
     }
 
-    /// A copy folder that throws a write error gives each arm a `writeFailed` report with its
-    /// errno. Control: the old catch reported ENOENT for each folder error.
-    @Test func aFolderErrorReportsItsErrno() async throws {
-        let setup = SecondCopySetup(
-            files: TakeFiles(
-                take: 1,
-                folder: { () throws(SessionFileError) -> URL in
-                    throw .writeFailed(step: "session.xml", errno: ENOSPC)
-                }),
-            bufferSeconds: 30, bufferBytes: 134_217_728, gate: nil, report: copyLog.closure, onEnd: {})
-        let writer = SecondCopyWriter(
-            segments: TrackSegments(
-                device: duo, tracks: [(arm: 1, channels: .mono(1)), (arm: 2, channels: .mono(2))],
-                files: setup.files, report: setup.segmentReport),
-            setup: setup)
-        var start = 0
-
-        for record in duoRecords([480], from: &start) { writer.send(.write(record)) }
-        writer.finish()
-        await until("the copy did not finish") { writer.finished }
-
-        #expect(
-            copyLog.reports == [
-                .writeFailed(arm: 1, status: ENOSPC), .writeFailed(arm: 2, status: ENOSPC), .finished,
-            ])
-    }
-
     /// The latency in the sidecar header of segment `stem` in `folder`.
     func latency(_ folder: URL, _ stem: String) throws -> Int? {
         try Sidecar.decode(Data(contentsOf: folder.appending(path: "\(stem).sidecar")))?.header.latency

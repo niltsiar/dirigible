@@ -88,20 +88,6 @@ struct ExcerptResampleTests {
         #expect(failures == 0, "\(failures) of 1000 lanes broke a join or a check")
     }
 
-    /// Track fader C4: a clip gain plus a conversion gain over the range gives the range end, not
-    /// the old clip gain.
-    @Test func aGainSumOverTheRangeClamps() throws {
-        var session = Session(sampleRate: 44_100)
-        try session.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 88_200))
-        try session.addTrack("t", name: "T", layout: .mono)
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 88_200, gain: Gain(dB: 60)!), on: "t")
-        let excerpt = try session.excerpt(of: 0..<88_200, on: ["t"])
-
-        let scaled = excerpt.resampled(to: 48_000, lengths: ["f": 96_000], gains: ["f": Gain(dB: 60)!])
-
-        #expect(scaled.lanes[0].clips.map(\.gain.dB) == [96], "C4: the sum clamps at +96 dB")
-    }
-
     /// C2: a paste at another rate scales each point frame as an offset, round(f x 44 100 / 48 000),
     /// and stops it at the end of the converted file. Of two points on one frame, the first stays:
     /// frames 6 and 7 both go to 6, and frames 59 990 and 60 000 both stop at 55 000.

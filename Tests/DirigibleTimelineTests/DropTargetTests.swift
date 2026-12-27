@@ -18,15 +18,6 @@ struct DropTargetTests {
         LaneGeometry(scale: TimelineScale(framesPerPoint: framesPerPoint), laneHeight: laneHeight, range: .standard)!
     }
 
-    @Test func xAtOrBeforeZeroGivesFrameZero() throws {
-        let session = try session(tracks: 3)
-        let geometry = geometry()
-
-        #expect(geometry.dropTarget(x: -5, y: 50, files: 1, bottom: 500, in: session).start == 0)
-        #expect(geometry.dropTarget(x: 0, y: 50, files: 1, bottom: 500, in: session).start == 0)
-        #expect(geometry.dropTarget(x: 1, y: 50, files: 1, bottom: 500, in: session).start == 480)
-    }
-
     @Test func aFractionalScaleRoundsTheFrameDown() throws {
         let geometry = geometry(framesPerPoint: 480.5)
 

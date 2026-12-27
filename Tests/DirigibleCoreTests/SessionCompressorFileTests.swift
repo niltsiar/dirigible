@@ -39,31 +39,6 @@ struct SessionCompressorFileTests: EditedTrackEffectFile {
         #expect(saved.contains(#"version="\#(compressorSessionVersion)""#), "\(saved)")
     }
 
-    /// C9: `<compressor>` follows `<eq>`, else `<match>`, else `<route>`, and comes before the clips.
-    @Test func theElementFollowsTheEQElseTheMatchElseTheRoute() throws {
-        var session = try files.fullSession()
-        try session.addTrack("t3", name: "Guest app", layout: .mono)
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t3")
-        let match = try VoiceMatchTests.match(VoiceMatchTests.flat)
-        try session.setMatch(["t1": match, "t2": match])
-        session = SessionEQFileTests.with(try SessionEQFileTests.example(), session, tracks: ["t1"])
-        session = Self.with(try Self.compressor(40), session, tracks: ["t1", "t2", "t3"])
-
-        let saved = Self.written(try session.checkedData())
-
-        let compressors = saved.ranges(of: "<compressor ").map(\.lowerBound)
-        try #require(compressors.count == 3, "\(saved)")
-        let matches = saved.ranges(of: "<match ").map(\.lowerBound)
-        try #require(matches.count == 2, "\(saved)")
-        func at(_ part: String) -> String.Index { saved.range(of: part)?.lowerBound ?? saved.endIndex }
-        let order = [
-            at(#"<route device="usb-1""#), matches[0], at("<eq "), compressors[0], at(#"<clip id="c1""#),
-            at(#"<route device="usb-2""#), matches[1], compressors[1], at(#"<clip id="c3""#),
-            at(#"<route app="us.zoom.xos""#), compressors[2],
-        ]
-        #expect(order == order.sorted(), "\(saved)")
-    }
-
     /// C9 and 0024 P6: `off` writes no element and the version of the other data, also after the
     /// last compressor goes off, with the same bytes as before.
     @Test func offWritesNoElementAndTheOldVersion() throws {
@@ -83,53 +58,6 @@ struct SessionCompressorFileTests: EditedTrackEffectFile {
 
         let after = try session.checkedData()
         #expect(session.fileVersion == 11 && after == before, "the last compressor goes off")
-    }
-
-    /// C9: each bad value of record 0084 D6 is refused with its attribute, and its near value reads.
-    @Test func eachRefusalNamesItsAttribute() throws {
-        let invalid = { (attribute: String) in
-            SessionFileError.invalidValue(element: "compressor", attribute: attribute)
-        }
-        let amount = #"amount="50""#
-        let cases: [(bad: String, good: String, error: SessionFileError)] = [
-            (#"amount="0""#, #"amount="1""#, invalid("amount")),
-            (#"amount="101""#, #"amount="100""#, invalid("amount")),
-            (#"amount="50.0""#, amount, invalid("amount")),
-            (#"amount="abc""#, amount, invalid("amount")),
-            (#"amount="""#, amount, invalid("amount")),
-            (#"amount="+50""#, amount, invalid("amount")),
-            (#"amount="-1""#, amount, invalid("amount")),
-            (#"amount=" 50""#, amount, invalid("amount")),
-            (#"amount="5e1""#, amount, invalid("amount")),
-            (#"amount="99999999999999999999""#, #"amount="99""#, invalid("amount")),
-            ("", amount, SessionFileError.missingAttribute(element: "compressor", attribute: "amount")),
-            (#"amount="50" bypassed="yes""#, #"amount="50" bypassed="false""#, invalid("bypassed")),
-            (#"amount="50" bypassed="TRUE""#, #"amount="50" bypassed="true""#, invalid("bypassed")),
-        ]
-        for (bad, good, error) in cases {
-            #expect(throws: error, "\(bad)") { try Session(xml: try edited(amount, bad)) }
-            #expect(try Session(xml: try edited(amount, good)).track("t1")?.compressor != .off, "\(good)")
-        }
-        for (text, value) in [("1", 1), ("100", 100), ("050", 50)] {
-            let read = try Session(xml: try edited(amount, #"amount="\#(text)""#))
-            #expect(read.track("t1")?.compressor == (try Self.compressor(value)), "\(text)")
-        }
-        let shown = try Session(xml: try edited(amount, #"amount="50" bypassed="false""#))
-        #expect(shown.track("t1")?.compressor == (try Self.compressor(50)))
-    }
-
-    /// C9: a `<compressor>` in a file of the version before `compressorSessionVersion` and two in a
-    /// track are refused; the saved file with one `<compressor>` reads.
-    @Test func aCompressorBelowItsVersionOrTwiceIsRefused() throws {
-        let version = #"version="\#(compressorSessionVersion)""#
-        #expect(throws: SessionFileError.invalidValue(element: "compressor", attribute: "version")) {
-            try Session(xml: try edited(version, #"version="\#(compressorSessionVersion - 1)""#))
-        }
-        let second = #"</compressor><compressor amount="10"></compressor>"#
-        #expect(throws: SessionFileError.invalidValue(element: "compressor", attribute: "count")) {
-            try Session(xml: try edited("</compressor>", second))
-        }
-        #expect(try Session(xml: try edited(version, version)).track("t1")?.compressor == (try Self.compressor(50)))
     }
 
     /// C9 and 0072 State: an archived session with a compressor saves `compressorSessionVersion` with

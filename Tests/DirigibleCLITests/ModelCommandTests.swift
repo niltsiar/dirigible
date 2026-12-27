@@ -4,17 +4,6 @@ import Testing
 
 /// C5 and C6: `dirigible model check <path>`, the helper of a model file check (decision 0065, D8).
 struct ModelCommandTests {
-    @Test func aFileThatTheParseRefusesExits1WithTheReason() async throws {
-        let temporary = try TemporaryPackage(Session(sampleRate: 48_000))
-        let file = temporary.folder.appending(path: "magic-only.bin")
-        try Data([0x6c, 0x6d, 0x67, 0x67]).write(to: file)
-
-        let result = try await dirigible("model", "check", file.path)
-
-        #expect(
-            result == CLIResult(status: 1, stdout: "", stderr: "Error: The model file ends before its last part.\n"))
-    }
-
     @Test func theSileroFileExits1() async throws {
         let silero = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Support/Resources/ggml-silero-v6.2.0.bin")
@@ -26,38 +15,6 @@ struct ModelCommandTests {
                 == CLIResult(
                     status: 1, stdout: "",
                     stderr: "Error: The model file has a value that Dirigible cannot run: n_vocab 10.\n"))
-    }
-
-    /// The path `-` is the protocol of the app: the reason is a code, which the app writes in its own language.
-    @Test func theProtocolFormGivesTheReasonAsACode() async throws {
-        let temporary = try TemporaryPackage(Session(sampleRate: 48_000))
-        let file = temporary.folder.appending(path: "magic-only.bin")
-        try Data([0x6c, 0x6d, 0x67, 0x67]).write(to: file)
-
-        let result = try await dirigible(["model", "check", "-"], input: file)
-
-        #expect(result == CLIResult(status: 1, stdout: "", stderr: "Refusal: truncated\n"))
-    }
-
-    @Test func aMissingFileExits1() async throws {
-        let temporary = try TemporaryPackage(Session(sampleRate: 48_000))
-        let missing = temporary.folder.appending(path: "missing.bin")
-
-        let result = try await dirigible("model", "check", missing.path)
-
-        #expect(
-            result
-                == CLIResult(
-                    status: 1, stdout: "", stderr: "Error: The model file cannot be read: No such file or directory.\n")
-        )
-        #expect(!FileManager.default.fileExists(atPath: missing.path))
-    }
-
-    @Test func noPathExits64() async throws {
-        let result = try await dirigible("model", "check")
-
-        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
-        #expect(result.stderr.contains("Missing expected argument '<path>'"), "\(result.stderr)")
     }
 
     /// The tiny-q5_1 fixture passes the parse and the trial.

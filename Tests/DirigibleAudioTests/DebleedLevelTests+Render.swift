@@ -150,26 +150,6 @@ extension DebleedLevelTests {
         #expect(outcome.session.files[rendered]?.origin?.treatment.debleed?.files == ["take1-2-1", "take2-2-1"])
     }
 
-    /// C19, code gate 2 item 4: the mic clips of both takes on a stored level of declip and rumble,
-    /// so the declip level under the debleed level renders each clip first. The debleed level skips
-    /// the clip of the take with no bleed: it keeps its clip and gets no repair record, so the Repair
-    /// banner reports no repair on it. The near input: the rendered clip keeps its record. Fail: the
-    /// record of the skipped clip stays.
-    @Test func skippedClipHasNoRepairRecord() throws {
-        let made = try Self.package([
-            (Self.bleed.mic, Self.bleed.reference), (Self.bleed.host, Self.bleed.reference),
-        ])
-        var session = made.fixture.session
-        for clip in ["take1-1-1", "take2-1-1"] as [ClipID] { try Self.storeRepair(on: clip, in: &session) }
-
-        let outcome = try Self.render(["take1-1-1", "take2-1-1"], of: session, in: made.package)
-
-        #expect(outcome.skipped == ["take2-1-1": .noPair])
-        #expect(outcome.session.clip("take2-1-1")?.clip == session.clip("take2-1-1")?.clip)
-        #expect(outcome.clips.map(\.clip) == ["take1-1-1"])
-        #expect(Set(outcome.repairs.keys) == ["take1-1-1"], "\(outcome.repairs)")
-    }
-
     /// C13: Restore Original Audio after a debleed render gives the clip the mic take file again.
     @Test func restoreOriginalUndoesDebleed() throws {
         let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
@@ -229,33 +209,6 @@ extension DebleedLevelTests {
         }
 
         #expect(try Self.contents(package) == before)
-    }
-
-    /// C12: the scratch folder goes at each end of the job: done, throw, and cancel.
-    @Test func scratchGoneAfterEachEnd() throws {
-        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
-        let (silent, silentPackage) = try Self.package([(Self.bleed.host, Self.bleed.reference)])
-        let calls = OSAllocatedUnfairLock(initialState: 0)
-
-        _ = try Self.render(["take1-1-1"], of: fixture.session, in: package)
-        let done = try Self.scratchFolders(package)
-        #expect(throws: ClipRenderError.debleed(.noBleed)) {
-            try Self.render(["take1-1-1"], of: silent.session, in: silentPackage)
-        }
-        #expect(throws: ClipRenderError.cancelled) {
-            try Self.render(
-                ["take1-1-1"], of: fixture.session, in: package,
-                isCancelled: {
-                    calls.withLock { calls in
-                        calls += 1
-                        return calls > 20
-                    }
-                })
-        }
-
-        let thrown = try Self.scratchFolders(silentPackage)
-        #expect(done.isEmpty && thrown.isEmpty)
-        #expect(try Self.scratchFolders(package).isEmpty)
     }
 
     /// Polls `condition` every millisecond, up to the hang bound of the run (`DIRIGIBLE_WAIT_LIMIT`

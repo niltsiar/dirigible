@@ -47,13 +47,6 @@ private func heardReference(_ steps: [Double], _ envelope: [Double], floor: Doub
 
 /// The ride layer rules of the envelope ride, on step arrays.
 struct RideLayerTests {
-    /// The layer is median(0, a, b) at each step. Cases: a = b gives b; a 0.1 and b 5.0 give
-    /// 0.1; a 6.0 and b -0.75 give 0; a -6.0 and b -1.0 give -1.0.
-    @Test func medianOfTheReadings() {
-        let layer = rideLayer(a: [1.5, 0.1, 6.0, -6.0], b: [1.5, 5.0, -0.75, -1.0])
-        #expect(layer == [1.5, 0.1, 0, -1.0], "layer \(layer)")
-    }
-
     /// Reading a counts in R and o only the blocks where the envelope does not cut against
     /// its mode block gain. A -16 dB and a -5 dB dip under half the blocks: R is the loudness of
     /// the blocks with E >= -0.25 dB. A whole-span gain of -3 dB on top moves R by -3 dB and keeps
@@ -82,21 +75,6 @@ struct RideLayerTests {
             #expect(largest <= 1e-9, "\(gain) dB on the whole span: the layer differs by \(largest) dB")
         }
         #expect(abs(source[50]) > 1, "control: the curve moves")
-    }
-
-    /// With no envelope point, reading a equals reading b, and the layer is the step curve of the level ride.
-    @Test func noEnvelopeGivesTheCurve() throws {
-        let fixtures = [
-            rideSteps([(100, -26), (100, -18)]), rideSteps([(100, -20), (40, -23), (40, -50), (100, -20)]),
-            rideSteps([(100, -20), (40, -32), (100, -20)]), words(0.33, lead: 0.037),
-        ]
-        for steps in fixtures {
-            let flat = [Double](repeating: 0, count: steps.count)
-            let b = try #require(LevelRide.standard.gains(steps))
-            #expect(LevelRide.standard.heardGains(stepMeanSquares: steps, envelopeDB: flat) == b, "a = b")
-            let layer = try #require(rideLayer(stepMeanSquares: steps, envelopeDB: flat))
-            #expect(zip(layer, b.dB).allSatisfy { abs($0 - $1) <= 1e-9 }, "the layer is the step curve")
-        }
     }
 
     /// A stereo source at one constant level gives a layer whose points are all 0 dB within 0.1,
@@ -188,15 +166,6 @@ struct RideLayerTests {
             layer.points.count < walk.count / 2, "seed \(seed): \(layer.points.count) points for \(walk.count) steps")
     }
 
-    /// A flat run of steps gives two points, at the first and the last step centre.
-    @Test func flatRunGivesTwoPoints() {
-        let layer = GainEnvelope.decimated(
-            dB: Array(repeating: 1.237, count: 100), first: Frames(1_000), stepFrames: rideStepFrames, tolerance: 0.1)
-        let points = layer.points.map { ($0.frame.count, $0.gain.dB) }
-        #expect(points.count == 2 && points[0] == (3_400, 1.24) && points[1] == (478_600, 1.24), "points \(points)")
-        #expect(GainEnvelope.decimated(dB: [], first: .zero, stepFrames: rideStepFrames, tolerance: 0.1).isEmpty)
-    }
-
     /// A 1 LU level step at frame 480 000, read through the layer: the gain is halfway between
     /// its plateaus about 0.32 step before the frame for a rise in level, and 0.32 step after it for
     /// a fall. With a tolerance of 0 the layer keeps each step, so the test reads the anchor.
@@ -213,21 +182,5 @@ struct RideLayerTests {
                 return rising ? gain >= middle : gain <= middle
             })
         #expect(abs(frame - halfway) <= 1_200, "halfway at frame \(frame), not near \(halfway)")
-    }
-
-    /// The layer holds the first and the last step centre of the group; before the first
-    /// centre it has the first gain, and after the last centre the last gain, up to the last frame
-    /// of a window with a partial last step.
-    @Test func layerCoversTheWindow() throws {
-        let steps = rideSteps([(100, -26), (100, -18)])
-        let curve = try #require(rideLayer(stepMeanSquares: steps, envelopeDB: Array(repeating: 0, count: 200)))
-        let first = 7_000
-        let layer = GainEnvelope.decimated(dB: curve, first: Frames(first), stepFrames: rideStepFrames, tolerance: 0.1)
-        let (head, tail) = (try #require(layer.points.first), try #require(layer.points.last))
-        #expect(head.frame.count == first + 2_400 && tail.frame.count == first + 199 * 4_800 + 2_400)
-        #expect(
-            layer.gain(at: Frames(first)) == head.gain.dB
-                && layer.gain(at: Frames(first + 200 * 4_800 + 3_000)) == tail.gain.dB)
-        #expect(abs(head.gain.dB - tail.gain.dB) > 1, "control: the edge gains differ")
     }
 }

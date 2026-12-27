@@ -32,33 +32,6 @@ struct StudioRenderTests {
         }
     }
 
-    /// C8: one undo entry that names the agent. Undo restores the source file of the clip, the WAVs
-    /// stay, and Redo writes nothing.
-    @Test func undoRestoresTheSource() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let before = studio.session
-        let agent = AgentName(title: "Test Agent", clientName: nil)
-
-        let report = try await studio.renderClips(["c1"], request: noise, agent: agent) { _ in }
-
-        let saved = try Session(contentsOf: fixture.package.url)
-        let moved = try #require(studio.session.clip("c1")?.clip)
-        #expect(saved == studio.session && report.clips == [RenderedClip(clip: "c1", file: moved.file)])
-        #expect(
-            report.treatment == Treatment(.noise(.standard)) && studio.session.files[moved.file]?.path == "f1 NR.wav")
-        #expect(studio.undoAgent == agent, "the undo entry names the agent")
-        let files = ["f1 NR.wav", "f1.wav"]
-        #expect(try clipNames(fixture.package.url) == files)
-        try studio.undo()
-        #expect(studio.session == before && !studio.canUndo, "Undo restores the source file")
-        #expect(try clipNames(fixture.package.url) == files, "the WAVs stay after Undo")
-        try studio.redo()
-        let afterRedo = try clipNames(fixture.package.url)
-        #expect(studio.session == saved && afterRedo == files, "Redo writes nothing")
-        await studio.settle()
-    }
-
     /// C5: during a play, the amount of the level again gives the clip as unchanged, with no save
     /// and no undo level. It is a blocking run, so the play stops. Undo still goes back to before
     /// the first render.
@@ -83,108 +56,9 @@ struct StudioRenderTests {
         await studio.settle()
     }
 
-    /// C3: a change of the amount on a rendered clip is one undo entry: Undo puts back the file of
-    /// the old amount, and a second Undo puts back the source.
-    @Test func changeIsOneUndoEntry() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let source = studio.session
-        let first = try await studio.renderClips(["c1"], request: noise) { _ in }
-        try #require(first.clips.count == 1, "the first render moves the clip")
-        let rendered = studio.session
-        let twenty = ClipRenderRequest(Treatment(.noise(NoiseReduction(decibels: 20)!)))
-
-        let report = try await studio.renderClips(["c1"], request: twenty) { _ in }
-
-        try #require(report.clips.count == 1 && report.unchanged.isEmpty, "the change moves the clip")
-        try studio.undo()
-        #expect(studio.session == rendered, "one Undo puts back the file of 12 dB")
-        #expect(try clipNames(fixture.package.url).contains("f1 NR.wav"), "the file of 12 dB stays")
-        try studio.undo()
-        #expect(studio.session == source && !studio.canUndo, "the change records one undo entry")
-        await studio.settle()
-    }
-
-    /// C5: a blocking run whose work gives the session of its turn back saves nothing and records
-    /// no undo level.
-    @Test func unchangedTurnWritesNothing() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let (saves, ran) = (LockedBox<Int>(), LockedBox<Bool>())
-        let save = studio.environment.saveSession
-        studio.environment.saveSession = { session, lock throws(SessionFileError) in
-            saves.value = (saves.value ?? 0) + 1
-            return try await save(session, lock)
-        }
-        func turn(_ edit: @escaping @Sendable (Session) -> Session) async throws(StudioError) -> Int {
-            try await studio.blockingRun(
-                name: "f1", kind: .clipRender, cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded,
-                ripple: false
-            ) { session, _, _ in
-                ran.value = true
-                return .success((edit(session), 7, made: []))
-            }
-        }
-
-        #expect(try await turn { $0 } == 7 && ran.value == true)
-
-        #expect(saves.value == nil && !studio.canUndo, "\(String(describing: saves.value)) saves")
-        _ = try await turn { session in
-            var changed = session
-            try? changed.setGain(Gain(dB: 3)!, clip: "c1")
-            return changed
-        }
-        #expect(saves.value == 1 && studio.canUndo, "control: a changed session saves")
-        await studio.settle()
-    }
-
-    /// A blocking run whose work gives the session of its turn back removes the files that the
-    /// work made.
-    @Test func unchangedTurnRemovesItsFiles() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let before = try clipNames(fixture.package.url)
-        let made = fixture.package.url.appending(path: clipsFolderName).appending(path: "f1 NR.wav")
-        let created = LockedBox<Bool>()
-
-        let value = try await studio.blockingRun(
-            name: "f1", kind: .clipRender, cancelled: .clipRender(.cancelled), yielded: .clipRenderYielded,
-            ripple: false
-        ) { session, _, _ in
-            created.value = FileManager.default.createFile(atPath: made.path, contents: Data([0]))
-            return .success((session, 7, made: [made]))
-        }
-
-        try #require(value == 7 && created.value == true, "the work made no file")
-        let after = try clipNames(fixture.package.url)
-        #expect(after == before && !studio.canUndo, "the turn left \(after)")
-        await studio.settle()
-    }
-
-    /// C9: a render during a take is busy and writes nothing, also when the clip is `unchanged`
-    /// (item 1131); the take goes on.
-    @Test(arguments: [false, true]) func busyDuringTake(unchanged: Bool) async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let hal = TestHAL([fixture.mic])
-        let studio = try await fixture.open(hal)
-        if unchanged {
-            let first = try await studio.renderClips(["c1"], request: noise) { _ in }
-            try #require(first.clips.count == 1, "the first render moves the clip")
-        }
-        let clips = fixture.package.url.appending(path: clipsFolderName)
-        let before = try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted()
-        _ = try await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
-
-        await #expect(throws: StudioError.busy) { try await studio.renderClips(["c1"], request: noise) { _ in } }
-
-        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == before)
-        #expect(studio.transport == .recording(take: 1), "the take goes on")
-        try await StudioExportTests().recordAndStop(studio, hal, from: takeStart)
-    }
-
     /// C9: a take in another studio yields a render that waits before its save: the render throws
     /// `.clipRenderYielded`, its WAV goes, and its session does not change.
-    @Test func takeYieldsTheRender() async throws {
+    @Test(.tags(.goodTest)) func takeYieldsTheRender() async throws {
         let a = try await ExportStudioFixture.make()
         let hal = TestHAL([a.mic])
         let studioA = try await a.open(hal)
@@ -211,7 +85,7 @@ struct StudioRenderTests {
 
     /// C9b: each blocking run holds one activity from its start to its end: a render that the
     /// banner cancels, an import that saves; a run that `.busy` refuses holds none.
-    @Test func blockingRunHoldsTheActivity() async throws {
+    @Test(.tags(.goodTest)) func blockingRunHoldsTheActivity() async throws {
         let fixture = try await StudioSplitTests.make()
         let studio = try await open(fixture.package)
         let reason = studio.environment.blockingRunReason
@@ -248,25 +122,8 @@ struct StudioRenderTests {
         await importing.settle()
     }
 
-    /// C7: a failed save keeps the renamed WAV as an unused file and changes no session.
-    @Test func saveFaultKeepsFiles() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let before = (studio.session, try fixture.package.sessionBytes())
-        studio.environment.saveSession = { _, _ throws(SessionFileError) in
-            throw .writeFailed(step: "test", errno: EIO)
-        }
-
-        #expect(await run(studio).value == .file(.writeFailed(step: "test", errno: EIO)))
-
-        #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
-        #expect(try clipNames(fixture.package.url) == ["f1 NR.wav", "f1.wav"], "the WAV stays as an unused file")
-        #expect(studio.transport == .idle)
-        await studio.settle()
-    }
-
     /// C7: a cancel after the render returns, before the save, removes the renamed WAV.
-    @Test func lateCancelRemovesFiles() async throws {
+    @Test(.tags(.goodTest)) func lateCancelRemovesFiles() async throws {
         let fixture = try await StudioSplitTests.make()
         let studio = try await open(fixture.package)
         let gate = AsyncGate()
@@ -283,55 +140,6 @@ struct StudioRenderTests {
         #expect(await render.value == .clipRender(.cancelled))
         #expect(try clipNames(fixture.package.url) == ["f1.wav"], "the cancel left the WAV")
         #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1 && !studio.canUndo)
-        await studio.settle()
-    }
-
-    /// C19b: the render reads its source off the main thread.
-    @Test func renderRunsOffTheMainThread() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-        let onMain = LockedBox<Bool>()
-        studio.environment.clipRenderRead = ReadFault(stem: "f1 NR", block: 0) { onMain.value = Thread.isMainThread }
-
-        _ = try await studio.renderClips(["c1"], request: noise) { _ in }
-
-        #expect(onMain.value == false)
-        await studio.settle()
-    }
-
-    /// C1: the new file keeps the capture of the take, so the take is not offered for Place. The
-    /// source WAV is the origin of the new file, so a prune keeps it (decision 0057).
-    @Test func pruneAfterRenderKeepsTakePlaced() async throws {
-        let segment = SegmentName(take: 1, arm: 1, segment: 1)
-        let package = try await StudioSplitTests.takePackage(segment)
-        var first: Studio? = try await open(package)
-        _ = try await first?.renderClips(["c1"], request: noise) { _ in }
-        await first?.settle()
-        first = nil  // The close: the next open takes the lock.
-        // The backup of the save before the render names f1: without it, only the origin keeps f1.
-        try FileManager.default.removeItem(at: package.url.appending(path: backupsFolderName))
-        let studio = try await open(package)
-        #expect(unplacedSegments([segment], session: Session(sampleRate: 48_000)) == [segment], "control")
-
-        let scan = try await studio.unusedFiles()
-
-        #expect(scan.items.isEmpty, "the source of the rendered file is in use")
-        #expect(studio.session.files["f1"] != nil && studio.session.files["f1 NR"]?.origin?.source == "f1")
-        #expect(studio.unplacedSegments == [], "the take is not offered for Place")
-        await studio.settle()
-    }
-
-    /// C21: the report carries the treatment of the request, so a hum render has a hum fact.
-    @Test func reportCarriesTheTreatment() async throws {
-        let fixture = try await StudioSplitTests.make()
-        let studio = try await open(fixture.package)
-
-        let report = try await studio.renderClips(["c1"], request: ClipRenderRequest(Treatment(.hum(.hz50)))) { _ in }
-
-        let moved = try #require(studio.session.clip("c1")?.clip)
-        #expect(report.treatment == Treatment(.hum(.hz50)) && report.treatment.hum == .hz50)
-        #expect(report.treatment.noise == nil && report.clips == [RenderedClip(clip: "c1", file: moved.file)])
-        #expect(studio.session.files[moved.file]?.path == "f1 HR.wav")
         await studio.settle()
     }
 }

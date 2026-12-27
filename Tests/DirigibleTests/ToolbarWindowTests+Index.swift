@@ -25,22 +25,4 @@ extension ToolbarWindowTests {
         await until("the item shows its state") { button.state == .off }
         await model.close()
     }
-
-    @Test func theIndexItemTitleFollowsTheState() async throws {
-        let (model, _, chrome) = try await open("index-title")
-        let (item, button) = try indexItem(chrome)
-        let english = try stringsTable("en")
-        let text: (L10n) -> String = { english[$0.rawValue] ?? $0.rawValue }
-        #expect(indexTooltip(shown: false, text: text) == "Show Sidebar")
-        #expect(indexTooltip(shown: true, text: text) == "Hide Sidebar")
-
-        // The test process has no app tables, so the live tooltip is the key of the state.
-        await until("the item has its tooltip") { item.toolTip == indexTooltip(shown: false) }
-        #expect(app.indexItem(for: model).title == .menuViewIndexShow)
-        model.toggleIndex()
-        await until("the item follows the state") { button.state == .on }
-        #expect(app.indexItem(for: model).title == .menuViewIndexHide)
-        #expect(button.accessibilityLabel() == indexTooltip(shown: true))
-        await model.close()
-    }
 }

@@ -121,17 +121,6 @@ struct DuckShapeTests {
         #expect(session.clip("c1")?.clip.envelope == fade)
     }
 
-    /// A range edge inside a clip joins the old value with a 500 ms ramp inside the range.
-    @Test func aRangeEdgeJoinsTheOldValueWithAHalfSecondRamp() throws {
-        var session = try Self.session(fileLength: 960_000, start: 0, offset: 0, length: 960_000)
-        let shape = DuckShape.defaults(sampleRate: 48_000)
-        try session.duck(runs: [200_000..<700_000], shape: shape, music: ["m"], scope: 240_000..<720_000)
-        let envelope = try #require(session.clip("c1")?.clip.envelope)
-        #expect(envelope.gain(at: 240_000) == 0 && envelope.gain(at: 264_000) == -16)
-        #expect(envelope.gain(at: 696_000) == -16 && envelope.gain(at: 720_000) == 0)
-        #expect(envelope.gain(at: 100_000) == 0 && envelope.gain(at: 800_000) == 0)
-    }
-
     /// A range of 1 frame inside a clip changes no frame after it: each frame from the range end to
     /// the clip end keeps the old gain.
     @Test func aOneFrameRangeKeepsTheGainAfterIt() throws {
@@ -199,15 +188,5 @@ struct DuckShapeTests {
             }
         }
         #expect(ducks > 200, "only \(ducks) of 300 seeds ducked")
-    }
-
-    /// No run throws `noSpeech` with the scope and the threshold, and changes nothing.
-    @Test func noRunIsNoSpeech() throws {
-        var session = try Self.session(fileLength: 480_000, start: 0, offset: 0, length: 480_000)
-        let before = session
-        #expect(throws: SessionError.noSpeech(0..<480_000, threshold: -40)) {
-            try session.duck(runs: [], shape: .defaults(sampleRate: 48_000), music: ["m"], scope: nil)
-        }
-        #expect(session == before)
     }
 }

@@ -7,9 +7,6 @@ extension Player {
     /// cg1-rate-refuse), as a unit that refuses the rate would.
     func refuseRates() { rateParameter = 99 }
 
-    /// Tests only: the chunks that the loudness meter keeps.
-    var loudnessQueued: Int { loudness.queued }
-
     /// Tests only: pulls `frames` output frames from the offline engine, as two channel arrays.
     /// Before each pull it waits until the tick has scheduled the frames, as the device clock
     /// gives it time to, so the wait ends on the frames, and one budget of 30 s for the call is
@@ -30,34 +27,6 @@ extension Player {
             left -= count
         }
         return out
-    }
-
-    /// Tests only: pulls `frames` output frames from the offline engine, one chunk each 0.1 s, as
-    /// the device clock does, with no wait for the feed. Each pull is a `queue.asyncAfter` block
-    /// with `assumeIsolated`, so no pull needs a thread of the cooperative pool; a task resume
-    /// onto the queue can wait for one (probe E5). `end` is the instant of the last pull.
-    @available(macOS 15, *)
-    nonisolated func renderPaced(frames: Int) async -> (out: [[Float]], end: ContinuousClock.Instant) {
-        await withCheckedContinuation { done in pace(frames, out: [[], []], done: done) }
-    }
-
-    @available(macOS 15, *)
-    private nonisolated func pace(
-        _ left: Int, out: [[Float]], done: CheckedContinuation<(out: [[Float]], end: ContinuousClock.Instant), Never>
-    ) {
-        queue.asyncAfter(deadline: .now() + .milliseconds(100)) {
-            self.assumeIsolated { player in
-                let count = min(left, player.chunk)
-                let pulled = player.pull(count)
-                var out = out
-                for channel in 0..<2 { out[channel] += pulled?[channel] ?? [Float](repeating: 0, count: count) }
-                if left > count {
-                    player.pace(left - count, out: out, done: done)
-                } else {
-                    done.resume(returning: (out, .now))
-                }
-            }
-        }
     }
 
     /// Each poll of 1 ms takes its time off `budget`, at most 10 ms. A later wake-up waited for a

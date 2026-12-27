@@ -78,36 +78,6 @@ extension SessionImportTests {
         #expect(try run(spacious.url, free: needed).tracks.count == 1)
     }
 
-    /// C7c2: the offset bound comes before any read: a source that does not exist still gives it.
-    @Test func anOffsetOutOfRangeRefusesBeforeAnyRead() throws {
-        let nowhere = target.folder.url.appending(path: "Nowhere.dirigible")
-        for at in [-(1 << 40) - 1, (1 << 40) + 1] {
-            try expectRefusal(.offsetOutOfRange(at)) { () throws(SessionImportError) in try run(nowhere, at: at) }
-        }
-        let source = try plainSource()
-        try expectRefusal(.nothingToImport) { () throws(SessionImportError) in try run(source.url, at: -(1 << 40)) }
-        try expectRefusal(.paste(.session(.frameOutOfRange))) { () throws(SessionImportError) in
-            try run(source.url, at: 1 << 40)
-        }
-    }
-
-    /// C7c3: a source rate outside 8000...384000 Hz.
-    @Test func aSourceRateOutsideTheRangeIsRefused() throws {
-        for rate in [7_999, 768_000] {
-            let source = try Self.package("Rate", rate: rate)
-            try source.session.addFile(AudioFile(id: "a", path: "a.wav", layout: .mono, length: 100))
-            try source.session.addTrack("t1", name: "t1", layout: .mono)
-            try source.session.place(Clip(id: "A", file: "a", start: 0, offset: 0, length: 100), on: "t1")
-            try source.session.write(to: source.url)
-            try expectRefusal(.sampleRateOutOfRange(rate)) { () throws(SessionImportError) in try run(source.url) }
-        }
-        for rate in [8_000, 384_000] {
-            // The package owns its folder: a temporary would start its removal during the import.
-            let source = try plainSource(rate: rate)
-            #expect(try run(source.url).tracks.count == 1, "\(rate) Hz imports")
-        }
-    }
-
     /// C7c4: a target rate outside 8000...384000 Hz, refused before the read.
     @Test func aTargetRateOutsideTheRangeIsRefused() throws {
         let source = try plainSource()

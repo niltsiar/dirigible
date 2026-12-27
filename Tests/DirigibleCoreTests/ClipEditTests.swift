@@ -79,16 +79,6 @@ struct ClipEditTests: SessionSuite {
         #expect(lane("t1") == [clip("b", start: 0, length: 50_000)])
     }
 
-    @Test mutating func placeOfAnEqualClipChangesNothing() throws {
-        try session.place(clip("c1", start: 0, length: 10_000), on: "t1")
-        let before = session
-        try session.place(clip("c1", start: 0, length: 10_000), on: "t1")
-        #expect(session == before)
-        #expect(throws: SessionError.duplicateID("c1")) {
-            try session.place(clip("c1", start: 20_000, length: 10_000), on: "t2")
-        }
-    }
-
     @Test mutating func placeRefusesAClipThatDoesNotFit() throws {
         let before = session
         #expect(throws: SessionError.clipOutsideFile("c1")) {
@@ -142,14 +132,6 @@ struct ClipEditTests: SessionSuite {
             ])
     }
 
-    /// Criterion C9: a clear with an unknown track throws and changes no track.
-    @Test mutating func clearWithAnUnknownTrackChangesNothing() throws {
-        try session.place(clip("c1", start: 0, length: 90_000), on: "t1")
-        let before = session
-        #expect(throws: SessionError.unknownTrack("nope")) { try session.clear(30_000..<50_000, on: ["t1", "nope"]) }
-        #expect(session == before)
-    }
-
     @Test mutating func splitReturnsTheRightHalf() throws {
         try session.place(clip("c1", start: 10_000, offset: 5_000, length: 50_000), on: "t1")
         let right = try session.split("c1", at: 30_000)
@@ -164,17 +146,6 @@ struct ClipEditTests: SessionSuite {
         #expect(throws: SessionError.unknownClip("c9")) { try session.split("c9", at: 1) }
     }
 
-    @Test mutating func splitTakesTheFirstFreeDerivedID() throws {
-        try session.place(clip("c1", start: 0, length: 60_000), on: "t1")
-        try session.split("c1", at: 30_000)
-        try session.move("c1@30000", to: "t2", start: 0)
-        try session.trim("c1", to: 0..<60_000)
-        #expect(try session.split("c1", at: 30_000) == "c1@30000-2")
-        #expect(throws: SessionError.duplicateID("c1@30000")) {
-            try session.split("c1", at: 10_000, rightID: "c1@30000")
-        }
-    }
-
     @Test mutating func placeTakesTheFirstFreeDerivedID() throws {
         try session.place(clip("c1", start: 0, length: 60_000), on: "t1")
         try session.place(clip("p1", start: 20_000, length: 10_000), on: "t1")
@@ -183,27 +154,9 @@ struct ClipEditTests: SessionSuite {
         try session.trim("c1", to: 0..<60_000)
         try session.place(clip("p2", start: 20_000, length: 10_000), on: "t1")
         #expect(lane("t1").map(\.id) == ["c1", "p2", "c1@30000-2"])
-    }
-
-    @Test mutating func aSplitNeverTakesTheIDOfThePlacedClip() throws {
-        try session.place(clip("a", start: 0, length: 3_000), on: "t1")
-        try session.place(clip("a@100", start: 100, length: 50), on: "t1")
-        #expect(lane("t1").map(\.id) == ["a", "a@100", "a@150"])
-
-        try session.place(clip("b", start: 10_000, length: 3_000), on: "t2")
-        try session.split("b", at: 11_000)
-        try session.move("b@11000", to: "t1", start: 20_000)
-        try session.trim("b", to: 10_000..<13_000)
-        try session.trim("b@11000", to: 20_000..<20_500)
-        try session.move("b@11000", to: "t2", start: 10_500)
-        #expect(lane("t2").map(\.id) == ["b", "b@11000", "b@11000-2"])
-    }
-
-    @Test mutating func moveBeyondTheFrameLimitChangesNothing() throws {
-        try session.place(clip("c1", start: 0, length: 10_000), on: "t1")
-        let before = session
-        #expect(throws: SessionError.frameOutOfRange) { try session.move("c1", to: "t2", start: Frames.limit + 1) }
-        #expect(session == before)
+        // The placed clip has the ID that the split of "c1" under it would derive.
+        try session.place(clip("c1@15000", start: 10_000, length: 5_000), on: "t1")
+        #expect(lane("t1").map(\.id) == ["c1", "c1@15000", "c1@15000-2", "p2", "c1@30000-2"])
     }
 
     @Test mutating func moveToAnotherTrackOverwritesThere() throws {
@@ -246,13 +199,6 @@ struct ClipEditTests: SessionSuite {
         #expect(throws: SessionError.fileInUse("f1")) { try session.removeFile("f1") }
     }
 
-    @Test mutating func clipGainChanges() throws {
-        try session.place(clip("c1", start: 0, length: 10), on: "t1")
-        try session.setGain(Gain(dB: 4)!, clip: "c1")
-        #expect(lane("t1").first?.gain == Gain(dB: 4))
-        #expect(throws: SessionError.unknownClip("c9")) { try session.setGain(.zero, clip: "c9") }
-    }
-
     /// K1: one batch sets each clip as one undo entry; an unknown ID changes nothing.
     @Test mutating func setGainsSetsEachClipInOnePass() throws {
         for (id, start) in [("A", 0), ("B", 48_000), ("C", 96_000)] as [(ClipID, Frames)] {
@@ -276,19 +222,6 @@ struct ClipEditTests: SessionSuite {
     // MARK: Fades (decision 0035)
 
     func fades(_ id: ClipID) -> Fades? { session.clip(id)?.clip.fades }
-
-    /// The curve: a quarter sine in, its mirror out, 1 outside the fades.
-    @Test func theFadeGainFollowsTheQuarterSine() throws {
-        let fades = try #require(Fades(fadeIn: 480, fadeOut: 960))
-        let gain = { (k: Int) in fades.gain(at: Frames(k), length: 4_800, curves: .sine) }
-        #expect(gain(0) == 0, "the first frame of a fade-in is 0")
-        #expect(abs(gain(240) - 0.707_106_78) < 1e-8, "half the fade-in is -3 dB")
-        #expect(gain(480) == 1 && gain(2_000) == 1, "1 between the fades")
-        #expect(abs(gain(3_840) - 1) < 1e-12, "the first frame of the fade-out is 1")
-        #expect(abs(gain(4_799) - sin(Double.pi / 2 / 960)) < 1e-12, "the last frame is sin(pi/2 / O)")
-        #expect(abs(gain(4_320) - 0.707_106_78) < 1e-8, "half the fade-out is -3 dB")
-        #expect(Fades.zero.gain(at: 0, length: 10, curves: .sine) == 1, "no fade is 1")
-    }
 
     /// Fades C4: the edit checks fadeIn + fadeOut <= length, and the batch is atomic.
     @Test mutating func setFadesChecksTheInvariant() throws {

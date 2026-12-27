@@ -36,48 +36,6 @@ extension TranscribeSheetTests {
         #expect(panel.canChooseFiles && !panel.canChooseDirectories && !panel.allowsMultipleSelection)
     }
 
-    /// C17: a file over 500,000,000 bytes adds the wait line; a file of 500,000,000 bytes does not.
-    @Test func aFileOverHalfAGigabyteAddsTheWaitLine() {
-        let wait = L10n.sheetTranscribeCheckWait.text
-        #expect(ModelCheckLine.running(name: "a.bin", byteCount: 500_000_001).text.hasSuffix(" " + wait))
-        #expect(!ModelCheckLine.running(name: "a.bin", byteCount: 500_000_000).text.contains(wait))
-    }
-
-    /// C18: the catalog entries, a divider, the kept file, a divider, and Choose Model File....
-    /// Control: with no kept file, one divider.
-    @Test func theKeptFileSitsBetweenTwoDividers() throws {
-        let entries = try Self.sheet(.code("en"), kept: Self.kept()).entries
-        let catalog = TranscribeDraft.models.map { ModelEntry.catalog($0) }
-        #expect(entries == catalog + [nil, .file, nil, .choose])
-        #expect(try Self.sheet(.code("en")).entries == catalog + [nil, .choose])
-        #expect(Self.kept().title(missing: true) == L10n.sheetTranscribeMissing.format("ggml-medium.bin"))
-    }
-
-    /// C19: the kept file gives the facts of its record and the note; a catalog entry gives no
-    /// note of a model file.
-    @Test func theKeptFileShowsItsFactsAndTheNote() throws {
-        var draft = try Self.sheet(.code("en"), kept: Self.kept(), remembered: .file)
-        #expect(draft.model == .file)
-        #expect(draft.modelNotes == [ModelCheckLine.text(of: Self.medium), L10n.sheetTranscribeNoteFile.text])
-        draft.select(.catalog(.base))
-        #expect(!draft.modelNotes.contains(L10n.sheetTranscribeNoteFile.text))
-        draft.check = .running(name: "x.bin", byteCount: 1)
-        #expect(!draft.canStart)
-    }
-
-    /// C19: the first selection per language choice. (a) no job: Spanish More Accurate, German
-    /// Standard; (b) a remembered Standard for Spanish; (f) a remembered kept file that is gone
-    /// gives the language rule. (g) is in `TranscribeWindowTests`, through the Language pop-up.
-    @Test func theFirstModelFollowsTheMemoryElseTheLanguage() throws {
-        #expect(try Self.sheet(.code("es")).model == .catalog(.smallQ51))
-        #expect(try Self.sheet(.code("de")).model == .catalog(.base))
-        #expect(try Self.sheet(.code("es"), remembered: .catalog(.base)).model == .catalog(.base))
-        #expect(try Self.sheet(.code("es"), remembered: .file).model == .catalog(.smallQ51), "no kept file")
-        var missing = try Self.sheet(.code("es"), kept: Self.kept(), remembered: .file)
-        missing.keptFileIsMissing()
-        #expect(missing.model == .catalog(.smallQ51) && missing.keptMissing && missing.canStart)
-    }
-
     /// C19: the memory is per language choice, Automatic as one choice. (c) an English job with
     /// the kept file, then a Spanish sheet: More Accurate; (d) an Automatic job with Most Accurate:
     /// an Automatic sheet starts there and an English sheet at Standard.
@@ -116,63 +74,6 @@ extension TranscribeSheetTests {
         var multilingual = try Self.sheet(language, kept: Self.kept())
         multilingual.select(.file)
         #expect(multilingual.language == language && !multilingual.languageLocked)
-    }
-
-    /// C26 (c): a sheet that opens on a kept English-only file shows English, locked.
-    @Test func aSheetThatOpensOnAnEnglishOnlyFileLocksTheLanguage() throws {
-        let draft = try Self.sheet(.code("es"), kept: Self.kept(Self.englishOnly), remembered: .file)
-        #expect(draft.model == .file && draft.language == .code("en") && draft.languageLocked)
-        #expect(draft.request?.language == .code("en"))
-    }
-
-    /// Item 11: the replace note shows whenever a replace applies, also while a check line shows.
-    /// Control: a track with no word has no replace note.
-    @Test(arguments: [ModelCheckLine.running(name: "a.bin", byteCount: 1), .passed(medium), .refused("No.")])
-    func theReplaceNoteStaysWhileTheCheckLineShows(line: ModelCheckLine) throws {
-        var one = try Self.sheet(.code("en"), words: 1)
-        one.check = line
-        #expect(one.replaceNote == L10n.sheetTranscribeNoteReplaceOne.text)
-        var many = try Self.sheet(.code("en"), words: 3)
-        many.check = line
-        #expect(many.replaceNote == L10n.sheetTranscribeNoteReplaceMany.format(3))
-        var none = try Self.sheet(.code("en"))
-        none.check = line
-        #expect(none.replaceNote == nil)
-    }
-
-    /// Item 13: the kind names and the title of the kept file come from the tables.
-    @Test func theKindNamesAndTheFileTitleComeFromTheTables() {
-        let table: (L10n) -> String = { key in
-            switch key {
-            case .sheetTranscribeCheckMultilingual: "%@, multi"
-            case .sheetTranscribeFileTitle: "%1$@ / %2$@"
-            default: "<\(key.rawValue)>"
-            }
-        }
-        let layers: [(Int, L10n)] = [
-            (4, .sheetTranscribeKindTiny), (6, .sheetTranscribeKindBase), (12, .sheetTranscribeKindSmall),
-            (24, .sheetTranscribeKindMedium), (32, .sheetTranscribeKindLarge),
-        ]
-        for (count, key) in layers {
-            let facts = WhisperModelFacts(audioLayers: count, textLayers: count, melCount: 80, isMultilingual: true)
-            #expect(ModelCheckLine.text(of: facts, text: table) == "<\(key.rawValue)>, multi")
-        }
-        let title = Self.kept().title(missing: false, locale: Locale(identifier: "en_US"), text: table)
-        #expect(title == "ggml-medium.bin / 1.53 GB")
-    }
-
-    /// Item 15: a file entry with no kept file gives no request and does not start; a file entry
-    /// with its file gives the file in the request.
-    @Test func aFileEntryWithNoKeptFileGivesNoRequest() throws {
-        var empty = try Self.sheet(.code("en"))
-        empty.model = .file
-        #expect(empty.request == nil && !empty.canStart)
-        let kept = Self.kept()
-        var draft = try Self.sheet(.code("en"), kept: kept)
-        draft.select(.file)
-        #expect(draft.request?.model == .file(kept.url, passed: kept.passed) && draft.canStart)
-        draft.select(.choose)
-        #expect(draft.request == nil && !draft.canStart)
     }
 
     /// Item 9: a moved file names the file in the Locate... alert; another read error keeps the

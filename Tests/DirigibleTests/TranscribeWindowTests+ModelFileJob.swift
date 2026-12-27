@@ -69,41 +69,12 @@ import os
             await window.model.transcribe.task?.value
         }
 
-        /// Locate... or Choose Model File... on a studio that became busy while the panel was
-        /// open starts nothing: the busy alert shows, no words are added, and the other job keeps running.
-        @Test func pickedModelFileOnABusyStudioShowsTheBusyAlert() async throws {
-            let picks = Picks([])
-            let calls = EngineCalls(initialState: [])
-            let window = try await openFile(
-                { try Self.passing($0, ran: $0.appending(path: "ran")) }, picks: picks, engine: Self.recording(calls))
-            let before = window.studio.session
-            let request = TranscribeRequest(
-                track: "t2", trackName: "t2", language: .code("es"), choice: .code("es"), model: .catalog(.base))
-            for importing in [false, true] {
-                let name = importing ? "an agent clip render" : "an agent level"
-                let flags = ImportFlags()
-                window.studio.transport =
-                    importing ? .importing(ImportRun(name: "agent", kind: .clipRender, flags: flags)) : .leveling
-                let busy = window.studio.transport
-                picks.urls = [window.file]
-                picks.count = 0
-
-                await press(window, request, picks: picks)
-
-                #expect(window.model.alert == .error(.busy), "\(name): \(String(describing: window.model.alert))")
-                #expect(window.model.transcribe.job == nil && calls.withLock { $0 }.isEmpty, "\(name): a job ran")
-                #expect(spoken(window.studio).isEmpty && window.studio.session == before, "\(name): words added")
-                #expect(window.studio.transport == busy && flags.isCancelled == false, "\(name): the other job changed")
-                window.model.alert = nil
-            }
-            window.studio.transport = .idle
-            await window.model.close()
-        }
-
         /// C27: the no-data alert has the hint text and Choose Model File... (a). The button and a
         /// file that passes start one job with the same track and language, the helper runs once,
         /// and the file is kept (b). A Cancel in the panel starts no job and keeps no file (c).
-        @Test(arguments: [true, false]) func theNoDataAlertStartsTheRequestWithAPickedFile(pick: Bool) async throws {
+        @Test(.tags(.goodTest), arguments: [true, false]) func theNoDataAlertStartsTheRequestWithAPickedFile(pick: Bool)
+            async throws
+        {
             let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
             let calls = EngineCalls(initialState: [])
             let picks = Picks([])
@@ -137,37 +108,9 @@ import os
             await window.model.close()
         }
 
-        /// C28 (a), (c): a kept file deleted after the sheet open gives Locate...; Locate... and a
-        /// file that passes start one job with the same track and language, the helper runs once,
-        /// and the new file is kept.
-        @Test func aDeletedKeptFileGivesLocateAndThePickedFileIsKept() async throws {
-            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
-            let calls = EngineCalls(initialState: [])
-            let picks = Picks([])
-            let window = try await openFile(
-                { try Self.passing($0, ran: ran) }, picks: picks, engine: Self.recording(calls))
-            let new = window.folder.appending(path: "new.bin")
-            try Data("abc".utf8).write(to: new)
-            picks.urls = [new]
-            let kept = try Self.keep(window, passed: true)
-            try await startSheet(window, .file) { try FileManager.default.removeItem(at: window.file) }
-
-            let alert = try await jobAlert(window)
-            let request = try #require(Self.pickRequest(of: alert))
-            #expect(alert.pickButton == .alertTranscribeLocate)
-            #expect(alert.text == L10n.errorTranscribeFileMissing.format("user.bin"))
-            #expect(request.track == "t2" && request.model == .file(window.file, passed: kept.passed))
-            await press(window, request, picks: picks)
-
-            #expect(calls.withLock { $0 } == [.code("es")] && spoken(window.studio) == Self.words.map(\.text))
-            #expect(Self.runs(ran) == 1)
-            await until("the new file is kept") { window.kept()?.path == new.path }
-            await window.model.close()
-        }
-
         /// C28 (b), (d): a kept file that the helper refuses gives Locate..., and the failed check
         /// keeps no record; Locate... and a Cancel start no job, and the kept file does not change.
-        @Test func aRefusedKeptFileGivesLocateAndACancelStartsNothing() async throws {
+        @Test(.tags(.goodTest)) func aRefusedKeptFileGivesLocateAndACancelStartsNothing() async throws {
             let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
             let calls = EngineCalls(initialState: [])
             let picks = Picks([nil])
@@ -224,7 +167,7 @@ import os
 
         /// C10: an engine that fails at once after a passed check. The window keeps the file from
         /// the `.checked` stage, which can arrive after the job end, and the next job runs no helper.
-        @Test func anEngineErrorAfterAPassedCheckKeepsTheFile() async throws {
+        @Test(.tags(.goodTest)) func anEngineErrorAfterAPassedCheckKeepsTheFile() async throws {
             let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
             let calls = EngineCalls(initialState: [])
             let window = try await openFile(

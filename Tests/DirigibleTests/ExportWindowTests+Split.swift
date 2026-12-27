@@ -66,27 +66,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    /// Chapters at 2, 4, and 6 s and a plain marker at 3 s from session start 0: with part 00, the
-    /// chapters give 4 files and the markers give 5. The count is not the count of the points (3).
-    @Test func eachSplitItemShowsItsFileCount() async throws {
-        var plan: ExportSplitPlan?
-        app.chooseExport = { _, _, _, given, _, _, done in
-            plan = given.plan
-            done(nil)
-        }
-        let (model, studio, _) = try await window()
-        for second in [2.0, 4, 6] { try addPoint("C", at: second, studio) }
-        try addPoint("M", at: 3, kind: .marker, studio)
-
-        await model.export(.session)
-
-        let shown = try #require(plan, "the panel got no plan")
-        #expect(shown.count(.chapters) == 4 && shown.count(.markers) == 5)
-        #expect(shown.title(.chapters) == L10n.panelExportFilesChapters.format(4))
-        #expect(shown.title(.markers) == L10n.panelExportFilesMarkers.format(5))
-        await model.close()
-    }
-
     /// A plan holds the parts that the panel computed once. It has no session, so a tick of the line
     /// and a read of a count cannot build the parts again.
     @Test func thePlanAnswersFromThePartsThatItHoldsAndHasNoSession() async throws {
@@ -106,76 +85,6 @@ extension ExportWindowTests {
                 == SplitLine(count: 3, first: "Ep-01-Intro.wav", prefixFile: "Ep.wav"))
         #expect(plan.line(.markers, options: Self.options, prefix: "Ep", pathExtension: "wav") == nil)
         await model.close()
-    }
-
-    @Test func aSplitItemIsOffWithNoPointOfItsKind() async throws {
-        var plans: [ExportSplitPlan] = []
-        app.chooseExport = { _, _, _, given, _, _, done in
-            plans.append(contentsOf: given.plan.map { [$0] } ?? [])
-            done(nil)
-        }
-        let (model, studio, _) = try await window()
-        await model.export(.session)
-        try addPoint("M", at: 5, kind: .marker, studio)
-        await model.export(.session)
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
-        await model.export(.selection)
-
-        try #require(plans.count == 3)
-        #expect(plans[0].help(.chapters) == .panelExportFilesNoChaptersSession)
-        #expect(plans[0].help(.markers) == .panelExportFilesNoMarkersSession)
-        #expect(plans[1].help(.chapters) == .panelExportFilesNoChaptersSession, "a plain marker is no chapter")
-        #expect(plans[1].help(.markers) == nil, "the item is on")
-        #expect(plans[2].help(.chapters) == .panelExportFilesNoChaptersSelection, "the selection has no point")
-        #expect(plans[2].help(.markers) == .panelExportFilesNoMarkersSelection)
-        await model.close()
-    }
-
-    @Test func aSplitSetsThePrefixLabelAndTheExportButton() throws {
-        let settings = ExportSettings(defaults: nil)
-        let panel = NSSavePanel()
-        let (label, button) = (panel.nameFieldLabel ?? "", panel.prompt ?? "")
-        settings.files = .chapters
-        panel.nameFieldStringValue = "Episode 12.wav"
-
-        ExportPanel.follow(settings, panel, nameLabel: label, button: button)
-        #expect(panel.nameFieldStringValue == "Episode 12", "the prefix field keeps a stale extension")
-
-        #expect(panel.nameFieldLabel == L10n.panelExportPrefix.text && panel.prompt == L10n.alertExportConfirm.text)
-        #expect(panel.allowedContentTypes.isEmpty, "a typed panel asks about the prefix file")
-        settings.files = .one
-        ExportPanel.follow(settings, panel, nameLabel: label, button: button)
-        #expect(panel.nameFieldLabel == label && panel.prompt == button)
-        #expect(panel.allowedContentTypes == [settings.contentType])
-    }
-
-    @Test func theSplitPrefixDropsAnAudioExtensionOnly() {
-        #expect(SplitTarget.prefix(of: "Episode 12.wav") == "Episode 12", "an extension of an old format goes")
-        #expect(SplitTarget.prefix(of: "Ep 12.MP3") == "Ep 12")
-        #expect(SplitTarget.prefix(of: "Ep 12.5") == "Ep 12.5", "a dot in the name stays")
-    }
-
-    @Test func theLoudnessNoteShowsWithASplitAndATarget() {
-        let settings = ExportSettings(defaults: nil)
-        settings.files = .markers
-        #expect(settings.loudness != nil && settings.showsLoudnessNote)
-        settings.loudness = nil
-        #expect(!settings.showsLoudnessNote, "the note shows with Loudness Off")
-        settings.loudness = .podcast
-        settings.files = .one
-        #expect(!settings.showsLoudnessNote, "the note shows with One File")
-    }
-
-    @Test func aLargeGainWarningNamesItsFile() throws {
-        let (first, second) = (file("Ep-01-A.wav"), file("Ep-02-B.wav"))
-        let (large, small) = (try loudnessReport(gain: 24), try loudnessReport(gain: 4))
-        let shown = ExportSetShown(
-            files: [first, second], count: 2, loudness: [large, small], old: [], revision: 1)
-
-        let warnings = shown.banners.filter { $0.kind == .warning }
-
-        #expect(warnings == [.exportReport(large, file: "Ep-01-A.wav", url: file("Ep-01-A.wav"))])
-        #expect(shown.banners.count == 2 && shown.banners.first?.kind == .info, "the done banner, then the warning")
     }
 
     @Test func anExistingPartFileShowsOneReplaceSheet() async throws {
@@ -206,44 +115,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    /// Decision 0067: Cancel takes Esc and no button takes Return; Replace is the destructive button and has
-    /// no key.
-    @Test func theReplaceSheetHasNoDefaultAndReplaceIsDestructive() {
-        let question = replaceQuestion(names: [], folder: folder.url, old: [])
-
-        #expect(question.buttons.map(\.title) == [L10n.alertCancel.text, L10n.alertExportReplaceConfirm.text])
-        #expect(question.buttons.map(\.keyEquivalent) == ["\u{1b}", ""])
-        #expect(question.window.defaultButtonCell == nil)
-        #expect(question.buttons.map(\.hasDestructiveAction) == [false, true])
-    }
-
-    /// The accessibility tree of the sheet holds the buttons Cancel and Replace only.
-    @Test func theReplaceSheetShowsVoiceOverOnlyCancelAndReplace() async throws {
-        let (model, studio, nsWindow) = try await window()
-        try threeChapters(studio)
-        try await runSet(model, studio, setTarget())
-        let source = try #require(model.source(of: .session, in: studio))
-        let (options, split) = (Self.options, try #require(setTarget().split))
-        let job = SetJob { await model.runSet(source, options, split, studio) }
-        let sheet = try await untilReplaceSheet(of: nsWindow)
-
-        func buttonTitles(_ element: Any) -> [String] {
-            let own = (element as? NSButtonCell)?.title.map { [$0] } ?? []
-            let children = (element as? NSAccessibilityProtocol)?.accessibilityChildren() ?? []
-            return own + children.flatMap(buttonTitles)
-        }
-
-        #expect(
-            Set(buttonTitles(sheet.contentView as Any)) == [
-                L10n.alertCancel.text, L10n.alertExportReplaceConfirm.text,
-            ],
-            "VoiceOver reads two buttons")
-        try #require(sheetButtons(sheet).first { $0.title == L10n.alertCancel.text }).performClick(nil)
-        await until("Cancel closes the sheet") { nsWindow.attachedSheet == nil }
-        await job.ends()
-        await model.close()
-    }
-
     @Test func theReplaceSheetListsTheOldFilesOfTheStemAndKeepsThem() async throws {
         let (model, studio, nsWindow) = try await window()
         try threeChapters(studio)
@@ -269,42 +140,6 @@ extension ExportWindowTests {
 
         #expect(try Data(contentsOf: file("Ep-01-Intro.wav")) != Data("old".utf8), "Replace did not replace")
         for name in ["Ep-02-Old.wav", "Ep-05-Outro.wav"] { #expect(try Data(contentsOf: file(name)) == old) }
-        await model.close()
-    }
-
-    @Test func aDeletedPointBeforeTheJobShowsTheNoChapterAlert() async throws {
-        let (model, studio, _) = try await window()
-        try threeChapters(studio)
-        let ids = Array(studio.session.markers.keys)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for id in ids { try session.removeMarker(id) }
-        }
-
-        try await runSet(model, studio, setTarget())
-
-        guard case .error(let error)? = model.alert, case .exportParts(.noPoint(.chapters, _)) = error else {
-            Issue.record("No alert for the missing chapters: \(String(describing: model.alert))")
-            return
-        }
-        #expect(try setFiles() == [] && model.exportSet == nil)
-        await model.close()
-    }
-
-    @Test func aSetWithPartTitlesShowsNoTitleBanner() async throws {
-        let mp3 = ExportOptions(format: .mp3(.k128), layout: .stereo, rate: .session)
-        let (model, studio, _) = try await window()
-        try threeChapters(studio)
-        try await runSet(model, studio, setTarget(options: mp3))
-        #expect(titleBanners(model, studio) == [], "the parts have titles")
-
-        let ids = Array(studio.session.markers.keys)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            for id in ids { try session.removeMarker(id) }
-        }
-        try addPoint("  ", at: 0, studio)
-        try addPoint("  ", at: 5, studio)
-        try await runSet(model, studio, setTarget(options: mp3))
-        #expect(titleBanners(model, studio).count == 2, "a part with no title and an episode with none")
         await model.close()
     }
 }

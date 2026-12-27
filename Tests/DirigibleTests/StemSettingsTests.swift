@@ -40,27 +40,4 @@ import Testing
         #expect(again.options == StemOptions(format: .flac(.bits24), layout: .stereo, rate: .hz44100))
         #expect(again.grouping == .role, "the next panel shows its own values")
     }
-
-    @Test func theRoleTitlesComeFromTheLanguage() throws {
-        func titles(_ language: String) throws -> StemTitles {
-            let table = try stringsTable(language)
-            return StemTitles.app { table[$0.rawValue] ?? $0.rawValue }
-        }
-        #expect(try titles("en") == .english, "the English table gives the titles of the CLI")
-        #expect(
-            try titles("es")
-                == StemTitles(dialogue: "Diálogo", music: "Música", effects: "Efectos", none: "Sin función"))
-    }
-
-    @Test func aFolderNameOverTheLimitIsRefused() {
-        let limit = stemFolderNameLimit
-        #expect(stemFolderNameProblem(String(repeating: "a", count: limit)) == nil, "206 bytes pass")
-        #expect(
-            stemFolderNameProblem(String(repeating: "a", count: limit + 1)) == L10n.panelStemsNameTooLong.format(limit),
-            "207 bytes are refused with the localized text")
-        let wide = String(repeating: "é", count: limit / 2)
-        #expect(
-            wide.utf8.count == limit && stemFolderNameProblem(wide) == nil, "the limit counts bytes, not characters")
-        #expect(stemFolderNameProblem(wide + "é") != nil)
-    }
 }

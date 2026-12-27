@@ -40,7 +40,7 @@ struct TrackCompressorCommandTests {
     /// A bypass on a track with the compressor off, also after `--amount off`, keeps it off: the
     /// track writes no `<compressor>` element, and session.xml keeps its version (decision 0084 D1
     /// and D6). Near input: `--amount 50` writes the element.
-    @Test func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
+    @Test(.tags(.goodTest)) func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
         let package = try Self.package()
         let version = #"version="\#(try package.read().fileVersion)""#
         try #require(String(decoding: try package.xml(), as: UTF8.self).contains(version))

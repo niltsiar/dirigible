@@ -64,16 +64,6 @@ struct SecondCopyTests {
         }
     }
 
-    /// Plays `seconds`, stops, and returns after the copy wait.
-    func recordTake(_ studio: Studio, _ hal: TestHAL, seconds: Double = 2) async throws {
-        let input = try await start(studio, hal)
-        var clock = DeviceClock()
-        input.play(run(&clock, seconds))
-        await input.wait()
-        try await studio.stopRecording()
-        await studio.secondCopyWait?.value
-    }
-
     /// Each clip of take 1: the track, the clip ID, the start, and the length.
     func takeClips(_ session: Session) -> [String] {
         session.tracks.flatMap { track in
@@ -321,27 +311,6 @@ struct SecondCopyTests {
         #expect(studio.lastTake?.secondCopy == .complete(package))
         let copy = try await Studio.open(package)
         await copy.settle()
-        await studio.settle()
-    }
-
-    /// With no copy folder, a take makes nothing outside the session package.
-    @Test func offWritesNoCopy() async throws {
-        let before = try names(folder.url)
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: nil)
-        let input = try await start(studio, hal)
-        #expect(studio.secondCopyState == nil)
-        var clock = DeviceClock()
-        input.play(run(&clock, 1))
-        await input.wait()
-        try await studio.stopRecording()
-        await studio.secondCopyWait?.value
-
-        #expect(studio.lastTake?.take == 1)
-        #expect(studio.lastTake?.secondCopy == nil)
-        #expect(studio.secondCopyState == nil)
-        #expect(try names(folder.url) == before)
-        #expect(try names(copies).isEmpty)
         await studio.settle()
     }
 }

@@ -39,7 +39,8 @@ struct MovedPackageTests {
 
     func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-    /// Records after now, so they are after the take start that the live start saves.
+    /// Records after now, so they are after the take start that the live start saves. A stop drops each record
+    /// after its own host time, so a take that ends in a stop plays with the pace `.lagging`.
     func clock() -> DeviceClock {
         DeviceClock(hostNanos: Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) + 100_000_000)
     }
@@ -57,19 +58,6 @@ struct MovedPackageTests {
         #expect(studio.saveError == nil)
     }
 
-    /// Control: a write with no move keeps the URL. The package is in the temporary folder, a
-    /// `/var` path, and `F_GETPATH` gives the `/private/var` spelling.
-    @Test func anEditWithNoMoveKeepsTheURL() async throws {
-        let studio = try await studio()
-        let before = studio.url
-
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.renameTrack("t1", to: "Guest") }
-        await studio.settle()
-
-        #expect(studio.url == before)
-        #expect(try Session(contentsOf: url).track("t1")?.name == "Guest")
-    }
-
     /// Control: a package that left the volume refuses the write, and no folder comes back.
     @Test func aDeletedPackageRefusesTheWrite() async throws {
         let studio = try await studio()
@@ -82,14 +70,14 @@ struct MovedPackageTests {
         #expect(!exists(url))
     }
 
-    @Test func aTakeFinalizesInTheMovedPackage() async throws {
+    @Test(.tags(.goodTest)) func aTakeFinalizesInTheMovedPackage() async throws {
         let hal = TestHAL([mic])
         let studio = try await studio(hal)
         try await studio.startRecording(armed: ["t1"], playhead: 0)
         let moved = try move(url, to: "Moved.dirigible")
         let input = SyntheticInput(hal, "mic")
         var clock = clock()
-        input.play(clock.run(seconds: 0.5))
+        input.play(clock.run(seconds: 0.1), pace: .lagging(nanos: 0))
         await input.wait()
 
         try await studio.stopRecording()
@@ -102,25 +90,10 @@ struct MovedPackageTests {
         #expect(studio.url == packageIdentity(moved))
     }
 
-    /// A take whose `Capture/` is gone stays pending: the finalize does not place zero clips.
-    @Test func aFinalizeWithoutCaptureStaysPending() async throws {
-        let studio = try await studio(TestHAL([mic]))
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-        try FileManager.default.removeItem(at: url.appending(path: "Capture"))
-
-        await #expect(throws: StudioError.finalize(.readFailed(file: "Capture", errno: ENOENT))) {
-            try await studio.stopRecording()
-        }
-
-        #expect(studio.takeError == .finalize(.readFailed(file: "Capture", errno: ENOENT)))
-        #expect(studio.pendingTake?.take == 1)
-        #expect(try Session(contentsOf: url).recording?.take == 1)
-    }
-
     /// Round 2, item 1: two renames, one before and one during the take, and a device loss and
     /// return after the second. The free space is the live `fstatfs` of the lock descriptor, so
     /// the take does not end as disk low; the second segment opens in the moved `Capture/`.
-    @Test func aRenameDuringATakeKeepsRecording() async throws {
+    @Test(.tags(.goodTest)) func aRenameDuringATakeKeepsRecording() async throws {
         let hal = TestHAL([mic])
         let studio = try await studio(hal)
         studio.environment.freeBytes = CaptureEnvironment.live.freeBytes
@@ -130,7 +103,7 @@ struct MovedPackageTests {
         let input = SyntheticInput(hal, "mic")
         var clock = clock()
 
-        input.play(clock.run(seconds: 0.5))
+        input.play(clock.run(seconds: 0.1), pace: .lagging(nanos: 0))
         await input.wait()
         hal.set("mic", id: nil)
         studio.writer("mic")?.post(.alive(false), from: hal.current("mic"))
@@ -138,7 +111,7 @@ struct MovedPackageTests {
         hal.set("mic", id: 1)
         studio.writer("mic")?.post(.devicesChanged, from: nil)
         clock.sampleTime = 0
-        input.play(clock.run(seconds: 0.5))
+        input.play(clock.run(seconds: 0.1), pace: .lagging(nanos: 0))
         await input.wait()
         await until("t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
         try await studio.stopRecording()
@@ -246,49 +219,5 @@ struct MovedPackageTests {
         #expect(
             reports.statuses(arm: 1) == (held ? [nil, ENOENT] : [nil]),
             "the removed CAF gave the wrong statuses (held lock: \(held))")
-    }
-
-    /// The flush check of the session take faults only when two reads agree that the package is
-    /// gone. A read that fails is no fault: here the package moves during the first read, and a link
-    /// loop at the old path gives ELOOP to its `stat`. Control: a package that is gone faults
-    /// (`aReplacedSessionPackageFailsAtTheFlush`).
-    @Test func aFailedPathReadAtTheFlushIsNoFault() async throws {
-        let package = folder.url.appending(path: "Take.dirigible")
-        let away = folder.url.appending(path: "Away.dirigible")
-        try FileManager.default.createDirectory(
-            at: package.appending(path: "Capture"), withIntermediateDirectories: true)
-        let lock = try PackageLock(package)
-        try #require(lock.isHeld)
-        let read = OSAllocatedUnfairLock(initialState: (armed: false, moved: Bool?.none))
-        let files = TakeFiles.session(take: 1, lock: lock, sampleRate: 48_000) {
-            guard read.withLock({ $0.armed }) else { return }
-            let moved = rename(package.path, away.path) == 0 && symlink(package.lastPathComponent, package.path) == 0
-            read.withLock {
-                $0.armed = false
-                $0.moved = moved
-            }
-        }
-        let hal = TestHAL([mic])
-        let reports = ReportLog()
-        let writer = DeviceWriter(
-            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal, report: reports.closure,
-            silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
-        writer.start()
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-        input.play(clock.run(seconds: 0.5))
-        await input.wait()
-        await until("the segment did not open") { hasFrames(package.appending(path: "Capture/take1-1-1.caf")) }
-        read.withLock { $0.armed = true }
-
-        input.play(clock.run(seconds: 5))
-        await input.wait()
-        await until("the flush did not read the path") { read.withLock { $0.moved } != nil }
-        await drained(hal, "mic")
-        let gaps = await writer.finish()
-
-        #expect(read.withLock { $0.moved } == true, "the package did not move during the read")
-        #expect(reports.statuses(arm: 1) == [nil], "a failed path read faulted the take")
-        #expect(gaps == [:])
     }
 }

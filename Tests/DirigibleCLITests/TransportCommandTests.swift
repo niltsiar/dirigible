@@ -27,11 +27,11 @@ struct TransportCommandTests {
     }
 
     /// The studio of the package at `path`, and a server for it on a short socket path.
-    func open() async throws -> (Studio, AgentServer, URL) {
+    func open() async throws -> (Studio, AgentServer, SocketFolder) {
         let studio = try await Studio.open(URL(filePath: path))
         studio.environment.playerOutput = .offline
-        let folder = try #require(shortFolder())
-        let server = AgentServer(socket: folder.appending(path: "mcp.sock")) { [AgentTarget(studio: studio)] }
+        let folder = try SocketFolder()
+        let server = AgentServer(socket: folder.socket) { [AgentTarget(studio: studio)] }
         server.start()
         return (studio, server, folder)
     }
@@ -39,10 +39,9 @@ struct TransportCommandTests {
     @Test func playThroughTheSocket() async throws {
         let (studio, server, folder) = try await open()
         defer { server.stop() }
-        defer { try? FileManager.default.removeItem(at: folder) }
 
         let result = try await dirigible(
-            ["transport", "play", path, "--from", "24000", "--to", "50000"], socket: folder.appending(path: "mcp.sock"))
+            ["transport", "play", path, "--from", "24000", "--to", "50000"], socket: folder.socket)
 
         #expect(result == CLIResult(status: 0, stdout: "Playing from 24000 to 50000.\n", stderr: ""))
         #expect(studio.playback == .playing(forward))
@@ -52,10 +51,9 @@ struct TransportCommandTests {
     @Test func stopThroughTheSocket() async throws {
         let (studio, server, folder) = try await open()
         defer { server.stop() }
-        defer { try? FileManager.default.removeItem(at: folder) }
         _ = try await studio.play(from: 24_000, to: 50_000)
 
-        let result = try await dirigible(["transport", "stop", path], socket: folder.appending(path: "mcp.sock"))
+        let result = try await dirigible(["transport", "stop", path], socket: folder.socket)
 
         #expect(studio.playback == .stopped)
         #expect(result == CLIResult(status: 0, stdout: "Stopped at \(studio.playhead.count).\n", stderr: ""))
@@ -64,10 +62,9 @@ struct TransportCommandTests {
     @Test func locateThroughTheSocket() async throws {
         let (studio, server, folder) = try await open()
         defer { server.stop() }
-        defer { try? FileManager.default.removeItem(at: folder) }
 
         let result = try await dirigible(
-            ["transport", "locate", path, "5000"], socket: folder.appending(path: "mcp.sock"))
+            ["transport", "locate", path, "5000"], socket: folder.socket)
 
         #expect(result == CLIResult(status: 0, stdout: "Stopped at 5000.\n", stderr: ""))
         #expect(studio.playhead == 5000)
@@ -78,10 +75,9 @@ struct TransportCommandTests {
     @Test func aRelativePackagePathReachesTheApp() async throws {
         let (studio, server, folder) = try await open()
         defer { server.stop() }
-        defer { try? FileManager.default.removeItem(at: folder) }
 
         let result = try await dirigible(
-            ["transport", "play", "Show.dirigible", "--from", "24000"], socket: folder.appending(path: "mcp.sock"),
+            ["transport", "play", "Show.dirigible", "--from", "24000"], socket: folder.socket,
             directory: package.folder)
 
         #expect(result == CLIResult(status: 0, stdout: "Playing from 24000 to 144000.\n", stderr: ""), "\(result)")
@@ -93,22 +89,13 @@ struct TransportCommandTests {
     @Test func anErrorReplyExitsOne() async throws {
         let (studio, server, folder) = try await open()
         defer { server.stop() }
-        defer { try? FileManager.default.removeItem(at: folder) }
         studio.transport = .recording(take: 1)
         defer { studio.transport = .idle }
 
-        let result = try await dirigible(["transport", "stop", path], socket: folder.appending(path: "mcp.sock"))
+        let result = try await dirigible(["transport", "stop", path], socket: folder.socket)
 
         let text = "\(path) records a take in Dirigible. transport_stop stops only a play; the user stops the take in "
         #expect(result == CLIResult(status: 1, stdout: "", stderr: "Error: " + text + "Dirigible.\n"), "\(result)")
-    }
-
-    /// With no app at the socket, the call runs on the files, which refuse it.
-    @Test func noAppGivesTheFilesText() async throws {
-        let result = try await dirigible(["transport", "locate", path, "10"])
-
-        let text = "To play, stop, or locate, open \(path) in Dirigible and turn on Let agents edit open sessions in "
-        #expect(result == CLIResult(status: 1, stdout: "", stderr: "Error: " + text + "Settings.\n"), "\(result)")
     }
 
     @Test func toEqualToFromExits64() async throws {

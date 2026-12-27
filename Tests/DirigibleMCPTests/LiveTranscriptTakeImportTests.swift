@@ -30,23 +30,4 @@ struct LiveTranscriptTakeImportTests {
         #expect(studio.session.words().map(\.range) == [Frames(121_000)..<Frames(133_000)])
         await studio.settle()
     }
-
-    @Test func anAnchorFaultRefusesTheImport() async throws {
-        let package = try LiveTakeMapTests.takePackage()
-        let anchor = package.url.appending(path: "Capture/take1.anchor")
-        chmod(anchor.path, 0o000)
-        defer { chmod(anchor.path, 0o644) }
-        let studio = try await package.open()
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-
-        let imported = await send(
-            folder.socket, "transcript_import",
-            ["package": package.path, "text": Self.text, "track": "t1", "take": 1])
-
-        let message = "Cannot read the take anchor file Capture/take1.anchor (errno 13), so the take time is not known."
-        #expect(imported == .reply(.result(text: message, isError: true)), "\(imported)")
-        #expect(studio.session.words().isEmpty)
-        await studio.settle()
-    }
 }

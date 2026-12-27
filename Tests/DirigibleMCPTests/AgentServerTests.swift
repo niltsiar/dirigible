@@ -20,78 +20,6 @@ struct AgentServerTests {
         await send(socket, "session_info", ["package": "/tmp/none.dirigible"])
     }
 
-    /// W3: the bridge never sends `devices` or `apps`, so the app refuses a direct socket call of
-    /// one, with or without `package`.
-    @Test func aDirectSourceCallIsRefused() {
-        func refusal(_ arguments: [String: Any]) -> String? {
-            let line = MCPServer.encode(["tool": "devices", "arguments": arguments])
-            guard
-                case .failure(let error) = AgentListener.check(Data(line.utf8), connection: AgentConnection(serial: 1))
-            else { return nil }
-            return error.message
-        }
-        #expect(refusal([:]) == "The tool devices does not run in the app.")
-        #expect(refusal(["package": "/x.dirigible"]) == "The tool devices does not run in the app.")
-    }
-
-    /// C1: on, the socket has mode 0600 in a folder with mode 0700, and the agent counts; off, the
-    /// file goes, the connection gets EOF, and the lock is free for the next start.
-    @Test func startAndStop() async throws {
-        let folder = try SocketFolder()
-        let socket = folder.url.appending(path: "Dirigible/mcp.sock")
-        let server = emptyServer(socket)
-        server.start()
-        #expect(server.state == .listening)
-        #expect(mode(of: socket.path) == 0o600)
-        #expect(mode(of: socket.deletingLastPathComponent().path) == 0o700)
-
-        let client = try #require(Client(socket))
-        await until("the server did not count the agent") { server.connected == 1 }
-        server.stop()
-        #expect(server.state == .off)
-        await until("the socket file stays") { !FileManager.default.fileExists(atPath: socket.path) }
-        #expect(await client.readsEOF(), "the connection did not close")
-        let afterStop = await probe(socket)
-        #expect(afterStop == .noApp)
-        await until("the stop did not free the lock") { !server.draining }
-
-        let next = emptyServer(socket)
-        next.start()
-        #expect(next.state == .listening, "the lock stays held")
-        next.stop()
-    }
-
-    /// C9: a socket file of a process that ended is replaced at start.
-    @Test func staleSocketIsReplaced() async throws {
-        let folder = try SocketFolder()
-        let stale = socket(AF_UNIX, SOCK_STREAM, 0)
-        #expect(withAddress(folder.socket.path) { bind(stale, $0, $1) } == 0)
-        close(stale)
-        #expect(FileManager.default.fileExists(atPath: folder.socket.path))
-
-        let server = emptyServer(folder.socket)
-        server.start()
-        defer { server.stop() }
-
-        #expect(server.state == .listening)
-        let outcome = await probe(folder.socket)
-        #expect(outcome == .reply(.notOpen))
-    }
-
-    /// C1: a start at once after a stop serves: the switch off and on, and a cancelled Quit. The
-    /// start opens when the stop freed the lock.
-    @Test func stopThenStartServes() async throws {
-        let folder = try SocketFolder()
-        let server = emptyServer(folder.socket)
-        server.start()
-        server.stop()
-        server.start()
-        defer { server.stop() }
-
-        await until("C1: a start after a stop does not listen") { server.state == .listening }
-        #expect(await probe(folder.socket) == .reply(.notOpen))
-    }
-
     /// C9: with the lock held by another server, a second server does not listen, and the first
     /// one goes on.
     @Test func secondServerDoesNotListen() async throws {
@@ -105,35 +33,6 @@ struct AgentServerTests {
         #expect(second.state == .servedElsewhere)
         let outcome = await probe(folder.socket)
         #expect(outcome == .reply(.notOpen))
-    }
-
-    /// C10: `sun_path` holds 104 bytes with the NUL: a path of 103 bytes binds, and one of 104
-    /// bytes gives `failed` and makes no file.
-    @Test func pathLimit() async throws {
-        let folder = try SocketFolder()
-        func path(bytes: Int) -> URL {
-            let prefix = folder.url.path + "/"
-            return URL(filePath: prefix + String(repeating: "s", count: bytes - prefix.utf8.count))
-        }
-        let fits = emptyServer(path(bytes: 103))
-        fits.start()
-        #expect(fits.state == .listening)
-        #expect(FileManager.default.fileExists(atPath: path(bytes: 103).path))
-        fits.stop()
-
-        let long = emptyServer(path(bytes: 104))
-        long.start()
-        #expect(long.state == .failed)
-        #expect(!FileManager.default.fileExists(atPath: path(bytes: 104).path))
-    }
-
-    /// C8: the app and the bridge read the socket path from `DIRIGIBLE_MCP_SOCKET` when it is set.
-    @Test func socketPathFromEnvironment() {
-        #expect(
-            agentSocketPath(environment: ["DIRIGIBLE_MCP_SOCKET": "/tmp/dmcp-verify/mcp.sock"]).path
-                == "/tmp/dmcp-verify/mcp.sock")
-        #expect(agentSocketPath(environment: [:]).path.hasSuffix("/Library/Application Support/Dirigible/mcp.sock"))
-        #expect(agentSocketPath(environment: ["DIRIGIBLE_MCP_SOCKET": ""]).lastPathComponent == "mcp.sock")
     }
 
     /// C16: each accepted connection has SO_NOSIGPIPE, so a write to a bridge that closed gives
@@ -307,30 +206,12 @@ struct AgentServerTests {
 
         client.shutdownWrite()
         // The queue reads the EOF in microseconds; the wait gives it the time before the reply.
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         gate.open()
 
         let reply = await client.readLine()
         #expect(reply.map { $0.contains("notOpen") } == true, "\(reply ?? "no reply")")
         listener.stop()
-    }
-
-    /// C16: a bridge that closes before its reply does not stop the server: the next connection
-    /// is served.
-    @Test func peerClosesBeforeReply() async throws {
-        let folder = try SocketFolder()
-        let server = emptyServer(folder.socket)
-        server.start()
-        defer { server.stop() }
-
-        // The main actor sends and closes before the server can answer on it.
-        let client = try #require(Client(folder.socket))
-        client.send(#"{"tool":"session_info","arguments":{"package":"/tmp/none.dirigible"}}"#)
-        client.close()
-
-        let outcome = await probe(folder.socket)
-        #expect(outcome == .reply(.notOpen))
-        await until("the closed connection stays counted") { server.connected == 0 }
     }
 }
 

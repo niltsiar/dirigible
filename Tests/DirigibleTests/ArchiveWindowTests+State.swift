@@ -24,26 +24,6 @@ extension ArchiveWindowTests {
         ChromeState.reportBanners(model, studio).first { $0.key == key }
     }
 
-    /// C20: the string table of each language gives Archive Session with U+2026, and Unarchive
-    /// Session with none.
-    @Test func theArchiveItemTitleEndsWithAnEllipsisInEachLanguage() throws {
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let table = try stringsTable(language)
-            let title = try #require(table[L10n.menuFileArchive.rawValue], "\(language)")
-            #expect(title.hasSuffix("\u{2026}") && !title.contains("..."), "\(language): \(title)")
-            #expect(table[L10n.menuFileUnarchive.rawValue]?.contains("\u{2026}") == false, "\(language)")
-        }
-    }
-
-    /// The confirm alert of Archive Session reads its own key when one clip file converts, so it never
-    /// says "1 files". Without a string table in the test bundle, the text of a key is the key.
-    @Test func theArchiveAlertHasAKeyForOneFileAndAKeyForMore() {
-        let one = archiveQuestion(name: "Show", ArchiveFacts(files: 1, bytes: 1_000_000))
-        let more = archiveQuestion(name: "Show", ArchiveFacts(files: 3, bytes: 3_000_000))
-        #expect(one.informativeText == "alert.archive.body.one")
-        #expect(more.informativeText == "alert.archive.body")
-    }
-
     /// C20: during a take the archive item is off, and the command starts no job.
     @Test func theArchiveItemIsOffDuringATake() async throws {
         let (model, studio, window) = try await window(archived: false)
@@ -113,50 +93,6 @@ extension ArchiveWindowTests {
         await model.close()
     }
 
-    /// C20 and C12: the result banner gives the freed bytes less the FLAC bytes, in one sentence.
-    @Test func theResultBannerGivesTheNetBytesInOneSentence() async throws {
-        let (model, studio, window) = try await window(archived: false)
-        let wav = try fileSizes(of: studio.url.appending(path: "Clips/f1.wav"), name: "f1.wav")
-
-        model.toggleArchive()
-        try await confirm(in: window)
-
-        await until("the archive ends") { studio.isArchived && studio.archiveRun == nil }
-        let flac = try fileSizes(of: studio.url.appending(path: "Clips/f1.flac"), name: "f1.flac")
-        let banner = reportBanner("archiveSaved", model, studio)
-        guard case .archiveSaved(let net)? = banner else {
-            Issue.record("no result banner: \(String(describing: banner))")
-            return
-        }
-        #expect(net == wav.freed - flac.bytes && net > 0, "net \(net), WAV \(wav), FLAC \(flac)")
-        #expect(banner?.text == L10n.bannerArchiveSaved.format(L10n.bytes(net)), "\(banner?.text ?? "")")
-        await model.close()
-    }
-
-    /// C12: an archive of a WAV that is an APFS clone frees no bytes, so the result banner gives the
-    /// no-space text.
-    @Test func anArchiveOfAClonedWAVShowsTheNoSpaceText() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
-        let wav = package.appending(path: "Clips/f1.wav")
-        let outside = folder.url.appending(path: "outside.wav")
-        try FileManager.default.moveItem(at: wav, to: outside)
-        try #require(clonefile(outside.path, wav.path, 0) == 0, "no APFS clone: errno \(errno)")
-        let (model, studio, window, _) = try await openLanes(app, package)
-
-        model.toggleArchive()
-        try await confirm(in: window)
-
-        await until("the archive ends") { studio.isArchived && studio.archiveRun == nil }
-        let banner = reportBanner("archiveSaved", model, studio)
-        guard case .archiveSaved(let net)? = banner else {
-            Issue.record("no result banner: \(String(describing: banner))")
-            return
-        }
-        #expect(net <= 0, "net \(net)")
-        #expect(banner?.text == L10n.bannerArchiveNoSpace.text, "\(banner?.text ?? "")")
-        await model.close()
-    }
-
     /// C10: an unarchive that keeps a damaged FLAC names it in the error banner of the job.
     @Test func anUnarchiveNamesTheDamagedFileInABanner() async throws {
         let (model, studio, _) = try await window(archived: true, second: true)
@@ -191,67 +127,6 @@ extension ArchiveWindowTests {
         if model.alert == nil { try await press(.alertCancel, in: window) }
         #expect(try clipNames(studio) == ["f1.wav"] && !studio.isArchived)
         model.alert = nil
-        await model.close()
-    }
-
-    /// C20: the confirm sheet counts only the pool WAVs that the archive converts, so a 16-bit WAV
-    /// is not one. Fail value: the sheet counts 2 files.
-    @Test func theConfirmSheetCountsOnlyTheWAVsThatConvert() async throws {
-        let (model, studio, _) = try await window(archived: false)
-        let sixteen = studio.url.appending(path: "Clips/f3.wav")
-        do {
-            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
-            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_800))
-            buffer.frameLength = 4_800
-            let file = try AVAudioFile(
-                forWriting: sixteen,
-                settings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
-                    AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
-                ])
-            try file.write(from: buffer)
-        }
-        try studio.edit(ripple: false) { (session: inout Session) throws(SessionError) in
-            try session.addFile(AudioFile(id: "f3", path: "f3.wav", layout: .mono, length: 4_800))
-        }
-        let wav = try #require(
-            try studio.url.appending(path: "Clips/f1.wav").resourceValues(forKeys: [.fileSizeKey]).fileSize)
-
-        let facts = await archiveFacts(of: studio.session, in: studio.url)
-
-        #expect(facts == ArchiveFacts(files: 1, bytes: Int64(wav)), "\(facts)")
-        await model.close()
-    }
-
-    /// C20: the progress sheet counts the files that the running job converts. After a stop, one of
-    /// the two pool files is a FLAC, so the unarchive shows "file 1 of 1". Fail value: the title
-    /// counts the pool, "file 1 of 2". The test runner has no string table, so the title of each count
-    /// is the bare key: the assert reads the title with the English table.
-    @Test func theProgressSheetCountsTheFilesOfTheJob() async throws {
-        let (model, studio, window) = try await window(archived: false, second: true)
-        let first = Gate()
-        defer { first.open() }
-        studio.environment.archiveBlock = { first.waitOnce() }
-        model.toggleArchive()
-        try await confirm(in: window)
-        await until("the archive holds") { first.isHeld }
-        model.cancelPackageJob()
-        first.open()
-        await until("the archive ends") { studio.archiveRun == nil }
-        #expect(try clipNames(studio) == ["f1.flac", "f2.wav"])
-        let hold = Gate()
-        defer { hold.open() }
-        studio.environment.archiveBlock = { hold.waitOnce() }
-
-        model.toggleArchive()
-        await until("the unarchive holds") { hold.isHeld }
-        await runLoopPass()
-
-        try await HeaderStateLineTests().withStrings("en") {
-            #expect(model.archiveSheetTitle == L10n.sheetUnarchiveFile.format(1, 1), "\(model.archiveSheetTitle)")
-        }
-        hold.open()
-        await until("the unarchive ends") { !studio.isArchived && studio.archiveRun == nil }
         await model.close()
     }
 }

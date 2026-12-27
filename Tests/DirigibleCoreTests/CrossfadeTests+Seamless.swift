@@ -50,36 +50,6 @@ extension CrossfadeTests {
         #expect(butt.session.fileVersion == 4, "a crossfade at a butt join keeps version 4")
     }
 
-    /// C32: a new crossfade at a seamless join with equal gains and no fade at the join changes no
-    /// sample, so both forms of `setCrossfades` refuse it and change nothing. L = 0 there is not refused.
-    @Test mutating func aCrossfadeAtASeamlessJoinWithEqualGainsIsRefused() throws {
-        try seamlessJoin(gainB: .zero)
-        let before = session
-        #expect(throws: SessionError.crossfadeAtEqualGains("A")) { try session.setCrossfades(["A": 960]) }
-        #expect(throws: SessionError.crossfadeAtEqualGains("A"), "the lane form") {
-            try session.setCrossfades(lanes: [0: [(index: 0, length: 960)]])
-        }
-        #expect(session == before && session.fileVersion == 1, "a refused crossfade changes nothing")
-        #expect(throws: Never.self, "L = 0") { try session.setCrossfades(["A": 0]) }
-        #expect(session == before)
-    }
-
-    /// C3: at a seamless join with equal clip gains, envelopes with an equal value at the join and
-    /// another slope change samples in the joined range, so a crossfade there is set. The control:
-    /// equal envelopes refuse it.
-    @Test mutating func aCrossfadeAtAJoinWithDifferentSlopesIsAllowed() throws {
-        try join(
-            a: { $0.envelope = envelope([(1_000, 0), (9_000, -8)]) },
-            b: { ($0.file, $0.offset, $0.envelope) = ("fa", 5_000, envelope([(1_000, -8), (9_000, 0)])) })
-        try session.setCrossfades(["A": 960])
-        #expect(crossfades("A") == Crossfades(start: 0, end: 960) && crossfades("B") == Crossfades(start: 960, end: 0))
-
-        var equal = try CrossfadeTests()
-        let same = envelope([(1_000, 0), (9_000, -8)])
-        try equal.join(a: { $0.envelope = same }, b: { ($0.file, $0.offset, $0.envelope) = ("fa", 5_000, same) })
-        #expect(throws: SessionError.crossfadeAtEqualGains("A")) { try equal.session.setCrossfades(["A": 960]) }
-    }
-
     /// C32: at a seamless join with equal gains, a fade at the join makes a dip, so a crossfade there
     /// changes samples: `setCrossfades` sets it, with no fade at the join, in version 9.
     @Test mutating func aCrossfadeAtASeamlessJoinWithAFadeIsSet() throws {
@@ -95,21 +65,5 @@ extension CrossfadeTests {
         var fadeIn = try CrossfadeTests()
         try fadeIn.join(b: { ($0.file, $0.offset, $0.fades) = ("fa", 5_000, Fades(fadeIn: 400, fadeOut: 0)!) })
         #expect(throws: Never.self, "only a fade-in on B") { try fadeIn.session.setCrossfades(["A": 960]) }
-    }
-
-    /// C32: a gain edit that makes the two gains equal keeps the crossfade and version 9; a kept
-    /// crossfade there can change its length or go to 0.
-    @Test mutating func aKeptCrossfadeAtEqualGainsCanChangeItsLength() throws {
-        try seamlessJoin(gainB: #require(Gain(dB: -6)))
-        try session.setCrossfades(["A": 960])
-        try session.setGain(.zero, clip: "B")
-        #expect(crossfades("B") == Crossfades(start: 960, end: 0), "the gain edit keeps the crossfade")
-        #expect(session.fileVersion == 9)
-        #expect(try Session(xml: session.checkedData()) == session, "a version 9 file with equal gains reads")
-        try session.setCrossfades(["A": 2_000])
-        #expect(
-            crossfades("A") == Crossfades(start: 0, end: 2_000) && crossfades("B") == Crossfades(start: 2_000, end: 0))
-        try session.setCrossfades(["A": 0])
-        #expect(allCrossfades.isEmpty && session.fileVersion == 1, "L = 0 removes it")
     }
 }

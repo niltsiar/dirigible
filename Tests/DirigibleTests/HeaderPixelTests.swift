@@ -214,7 +214,7 @@ import Testing
         return capture
     }
 
-    @Test func noLanePixelShowsUnderOrOverTheHeaders() async throws {
+    @Test(.tags(.goodTest)) func noLanePixelShowsUnderOrOverTheHeaders() async throws {
         let started = ContinuousClock.now
         let package = try await timelinePackage(in: folder.url, tracks: 10, seconds: 20, noise: true)
         let (model, studio, window, view) = try await openLanes(app, package)

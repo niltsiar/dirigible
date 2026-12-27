@@ -47,7 +47,8 @@
 # after a red one can run only a few suites (check-changed.sh, short_check)). The script prints
 # "test-shards: the shards have a limit of <L> s" before the build. A step past L gets TERM, then KILL 10 s later, only while its pid is a
 # live child of this script. Each process below it that lives when the step ends then gets KILL.
-# The shards that run at L stop, and no shard starts after it: "test-shards: <n> tests did not start".
+# The shards that run at L stop, and no shard starts after it: the run then prints the count
+# of tests that did not start, and fails.
 # A shard past L prints "test-shards: shard <n>: the test process ended before its report (over its
 # limit of <L> s)", and the run fails after the other shards end. A list past L prints
 # "test-shards: the test list: the test process ended before its report (over its limit of <L> s)",
@@ -238,6 +239,8 @@ cut -d/ -f1 "$logs/ids.txt" | sort | uniq -c | awk -v file="$weights" '
             print b, rest[i]
         }
     }' > "$logs/shards.txt"
+split="$(awk '{ t += $2 } END { print t + 0 }' "$logs/shards.txt")" all="$(wc -l < "$logs/ids.txt" | tr -d ' ')"
+[[ "$split" -eq "$all" ]] || { echo "test-shards: the shards hold $split of $all tests: check $weights" >&2; exit 1; }
 
 # A stale weights file: the keys with no weight (no CLI key: its shard has no split) and the weight
 # keys with no test, on one line.
@@ -330,7 +333,7 @@ done
 if [[ $next -lt ${#queue[@]} ]]; then
     left=0
     for s in "${queue[@]:$next}"; do left=$((left + $(tests_of "$s"))); done
-    messages+=("test-shards: $left tests did not start")
+    messages+=("test-shards: the queue: the test process ended before its report ($left tests did not start)")
     listed=$((listed + left)) failed=1
 fi
 pids=()

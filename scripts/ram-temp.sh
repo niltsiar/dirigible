@@ -16,11 +16,10 @@ prefix="$(getconf DARWIN_USER_TEMP_DIR)dirigible-ram-"
 
 # device <mount point>: prints its disk. The mount table has the path with no symbolic link (/private/var).
 device() { mount | awk -v at="$(cd "$1" 2>/dev/null && pwd -P)" '$3 == at { print $1; exit }'; }
-# remove <mount point>: detaches the disk, and removes the empty folder.
+# remove <mount point>: detaches the disk, and removes the empty folder. The mount point holds the pid of its
+# call, so it never names another disk: macOS gives a free /dev/disk number to the next disk.
 remove() {
-    local device
-    device="$(device "$1")"
-    [[ -z "$device" ]] || hdiutil detach "$device" -force > /dev/null 2>&1
+    [[ -z "$(device "$1")" ]] || hdiutil detach "$1" -force > /dev/null 2>&1
     rmdir "$1" 2>/dev/null
 }
 for old in "$prefix"*; do
@@ -29,7 +28,7 @@ for old in "$prefix"*; do
 done
 
 at="$prefix$$"
-disk="" child="" status=0
+disk="" child="" stopped="" status=0
 # make_disk: mounts a RAM disk at $at. nobrowse keeps it out of the Finder.
 make_disk() {
     local volume=""
@@ -47,19 +46,29 @@ make_disk() {
     : > "$at/first" && trash "$at/first"
 }
 clean() {
+    # A disk that make_disk did not mount has no mount point.
+    if [[ -n "$disk" && -z "$(device "$at")" ]]; then hdiutil detach "$disk" -force > /dev/null 2>&1; fi
     remove "$at"
-    [[ -z "$disk" ]] || hdiutil detach "$disk" -force > /dev/null 2>&1
 }
 trap clean EXIT
-trap '[[ -z "$child" ]] || kill -TERM "$child" 2>/dev/null' INT TERM
+# stop <exit status>: a signal goes to the command. With no command yet, the call ends after make_disk.
+stop() {
+    stopped=$1
+    [[ -z "$child" ]] || kill -TERM "$child" 2>/dev/null
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
 log="$(mktemp)" && make_disk > "$log" 2>&1 && [[ -n "$(device "$at")" ]] && export DIRIGIBLE_TEST_TEMP="$at"
 if [[ -z "${DIRIGIBLE_TEST_TEMP:-}" ]]; then
     echo "ram-temp: no RAM disk, so the tests use the user temp folder: $(tail -n 1 "$log" 2>/dev/null)" >&2
     DIRIGIBLE_TEST_TEMP="$(getconf DARWIN_USER_TEMP_DIR)" && export DIRIGIBLE_TEST_TEMP
 fi
 rm -f "$log"
+[[ -z "$stopped" ]] || exit "$stopped"
 "$@" &
 child=$!
+# The signal can come between the check and the start.
+[[ -z "$stopped" ]] || kill -TERM "$child" 2>/dev/null
 # A signal ends the wait early: wait again until the command is gone.
 while :; do
     wait "$child"

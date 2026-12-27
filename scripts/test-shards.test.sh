@@ -184,6 +184,10 @@ grep -qxF "$want" "$tmp/out" || fail "weights: no stale line: $(grep stale "$tmp
 printf 'DirigibleTests.BTests\t1\nDirigibleTests.ATests\t1\nDirigibleAudioTests.CTests\t1\nDirigibleCoreTests.freeFunction()\t1\nDirigibleTests.GoneTests\t1\n' > "$root/scripts/test-shards.weights"
 run TEST_SHARDS=5
 grep -qxF 'test-shards: stale weights: no weight: none; no test: DirigibleTests.GoneTests' "$tmp/out" || fail "weights: no stale key line: $(grep stale "$tmp/out")"
+# A weights line with no value drops its suite from the shards, so the run fails before a shard starts.
+printf 'DirigibleTests.BTests\t\n' > "$root/scripts/test-shards.weights"
+run TEST_SHARDS=2
+[[ $code -eq 1 ]] && grep -qE '^test-shards: the shards hold [0-9]+ of [0-9]+ tests: check ' "$tmp/out" || fail "weights: a line with no value: exit $code: $(tail -3 "$tmp/out")"
 rm "$root/scripts/test-shards.weights"
 
 # The suites of scripts/string-swap.suites run in a shard of their own with --no-parallel, so no
@@ -503,7 +507,7 @@ script="$short" run TEST_SHARDS=1 TEST_BATCH_LIMIT=150 FAKE_SLOW='w[12]' FAKE_SL
 [[ $code -eq 1 && "$(grep -c begin "$tmp/spans.log")" -le 2 ]] || fail "queue, limit: exit $code, or a shard started after the limit: $(paste -sd' ' "$tmp/spans.log")"
 grep -qE '^test-shards: shard [12]: the test process ended before its report \(over its limit of 6 s\)$' "$tmp/out" ||
     fail "queue, limit: no limit line: $(grep '^test-shards' "$tmp/out")"
-grep -qE '^test-shards: [23] tests did not start$' "$tmp/out" || fail "queue, limit: no line for the later shards"
+grep -qE '^test-shards: the queue: the test process ended before its report \([23] tests did not start\)$' "$tmp/out" || fail "queue, limit: no line for the later shards"
 grep -qE '^test-shards: [01] of 4 tests in' "$tmp/out" || fail "queue, limit: the count line: $(tail -n 1 "$tmp/out")"
 
 # A shard closes when its process ends, not when the other shards end: a later process can reuse the pid,

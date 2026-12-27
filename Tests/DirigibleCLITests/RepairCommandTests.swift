@@ -100,8 +100,8 @@ struct RepairCommandTests {
         #expect(!help.stdout.contains("sibilance"), "C10: \(help.stdout)")
     }
 
-    /// C10 of run live-deess: `dirigible create` takes any rate over 0, so a rumble corner can pass
-    /// 0.45 times the session rate: 300 Hz at 666 Hz (limit 299 Hz). It exits 1 with the limit and
+    /// C10 of run live-deess: `dirigible create` takes a rate of 1 Hz or more, so a rumble corner can
+    /// pass 0.45 times the session rate: 300 Hz at 666 Hz (limit 299 Hz). It exits 1 with the limit and
     /// changes no byte of `session.xml` and no file in `Clips/`, and the help and the `clip_repair`
     /// text name that exit. Near input: 299 Hz renders. The clip is 1 s of a 48 kHz tone that
     /// `dirigible import` brings to the session rate.

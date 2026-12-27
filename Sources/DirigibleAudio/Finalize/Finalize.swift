@@ -177,8 +177,8 @@ func soleCopySegments(in package: URL, clip: (SegmentName) -> String) -> [Segmen
 /// The `Clips/` paths of the take WAVs that can be the only copy of the audio, so the prune does not
 /// move one as a stray WAV (decision 0071). Each WAV of `wavBackedSegments` is one, also when a pool
 /// file names it or the file is its FLAC. A WAV in `Clips/`, its name in any case, is also one when
-/// the open of its CAF fails with an errno other than ENOENT, or when its CAF is gone and the open
-/// of its sidecar does not give ENOENT.
+/// its CAF does not open or has no frames (as `scanSegments` reads it), or when its CAF is gone and
+/// the open of its sidecar does not give ENOENT.
 package func soleCopyWAVs(in package: URL) -> Set<String> {
     let capture = package.appending(path: captureFolderName)
     let clips = package.appending(path: clipsFolderName)
@@ -186,8 +186,12 @@ package func soleCopyWAVs(in package: URL) -> Set<String> {
     let possible = names.map { $0.lowercased() }.filter { $0.hasSuffix(".wav") }
         .compactMap(SegmentName.init(fileName:))
         .filter { name in
-            guard let code = openErrno(capture.appending(path: name.cafName).path) else { return false }
-            return code != ENOENT || openErrno(capture.appending(path: name.sidecarName).path) != ENOENT
+            let caf = capture.appending(path: name.cafName)
+            return switch openErrno(caf.path) {
+            case nil: (try? AVAudioFile(forReading: caf).length > 0) != true
+            case ENOENT: openErrno(capture.appending(path: name.sidecarName).path) != ENOENT
+            default: true
+            }
         }
     return Set((wavBackedSegments(in: package) + possible).map { "\($0.stem).wav" })
 }

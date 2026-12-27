@@ -163,6 +163,47 @@ struct EffectRenderTests {
         #expect(maxError(rendered, source) <= 1e-6, "channels \(channels) at \(rate) Hz")
     }
 
+    /// The first read of a 32-bit float file, such as a run output of the bleed removal, stops at a
+    /// disk boundary, so the blocks after it end inside a pull. The render still gives the source with
+    /// no gap. The gap depends on the thread timing, so the test renders 20 times.
+    @Test func aShortFirstBlockLeavesNoGap() async throws {
+        let folder = try TemporaryFolder()
+        let url = folder.url.appending(path: "run.wav")
+        let samples = seededNoise(frames: 600_000, level: 0.1, seed: 1)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+        do {
+            let file = try AVAudioFile(
+                forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 600_000))
+            buffer.floatChannelData![0].update(from: samples, count: samples.count)
+            buffer.frameLength = buffer.frameCapacity
+            try file.write(from: buffer)
+        }
+        let span = 48_000..<576_000
+
+        let whole = await onJobThread(qos: .userInitiated) {
+            Result {
+                try (0..<20).filter { _ in
+                    let (descriptor, file) = try openRunOutput(url)
+                    defer { close(descriptor) }
+                    var (rendered, at) = ([Float](repeating: 0, count: span.count), 0)
+                    _ = try EffectChain(scale: 1, rate: 48_000, channels: 1).render(
+                        file, descriptor: descriptor, span: Int64(span.lowerBound)..<Int64(span.upperBound),
+                        into: { buffer throws(ClipRenderError) in
+                            rendered.withUnsafeMutableBytes {
+                                _ = memcpy(
+                                    $0.baseAddress! + at, buffer.floatChannelData![0], Int(buffer.frameLength) * 4)
+                            }
+                            at += Int(buffer.frameLength) * 4
+                        }, file: "run", stem: "run", readFault: nil, isCancelled: { false }, rendered: { _ in })
+                    return rendered == Array(samples[span])
+                }
+            }
+        }
+
+        #expect(try whole.get().count == 20)
+    }
+
     /// A short last pull keeps the tail: 96,000 frames and the latency end in a pull of 401, and at
     /// 12 dB the last 4096 frames of the span equal the same frames of a span 4096 frames longer,
     /// over a source that is silent past the span.

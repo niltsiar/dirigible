@@ -16,12 +16,12 @@ extension AudioComponentDescription {
 
 /// One AVAudioEngine in offline manual rendering at the rate and the channel count of a source
 /// (decisions 0054, 0064 D1): the pre-stages of the repair setup (the de-clip, then the high-pass)
-/// on each source block, a player node, the hum band-stop when the treatment holds hum,
+/// on each source block, a source node, the hum band-stop when the treatment holds hum,
 /// AUSoundIsolation with the Voice model when it holds noise, and the engine output, then the
 /// post-stages (the de-ess) and one gain stage of a constant `scale`. Stereo is joint: one unit for
 /// both channels. Make a new chain for each run and each pass: no engine renders twice.
 struct EffectChain {
-    /// The frames of each source block. The player node holds at most two blocks that it did not
+    /// The frames of each source block. The source node holds at most two blocks that it did not
     /// render, so a run of any length holds the same source memory.
     static let blockFrames = 65_536
     /// The frames of each engine pull. The unit output depends on the pull pattern: a first pull of
@@ -33,11 +33,11 @@ struct EffectChain {
     static let humOctaves: (fundamental: Float, harmonic: Float) = (0.2, 0.015)
 
     private let engine: AVAudioEngine
-    private let player: AVAudioPlayerNode
+    private let feed: BlockFeed
     private let format: AVAudioFormat
     private let scale: Float
     private let repair: RepairSetup
-    /// The frames that the pre-stages delay the player input.
+    /// The frames that the pre-stages delay the source node.
     private let preLatency: Int
     /// The frames that the stages delay their output: the pre-stage latencies plus the unit
     /// latency, read after the engine starts. The unit latency depends on the channel count, so no
@@ -89,14 +89,15 @@ struct EffectChain {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels))
         else { throw .effectUnavailable(status: kAudio_ParamError) }
         let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
+        let feed = BlockFeed()
+        let source = feed.node(format)
         do {
             try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: Self.pullFrames)
         } catch {
             throw .engine(status: Int32((error as NSError).code))
         }
-        engine.attach(player)
-        var last: AVAudioNode = player
+        engine.attach(source)
+        var last: AVAudioNode = source
         for stage in stages {
             engine.attach(stage)
             engine.connect(last, to: stage, format: format)
@@ -104,7 +105,7 @@ struct EffectChain {
         }
         engine.connect(last, to: engine.outputNode, format: format)
         do { try engine.start() } catch { throw .effectUnavailable(status: Int32((error as NSError).code)) }
-        (self.engine, self.player, self.format, self.scale, self.repair) = (engine, player, format, scale, repair)
+        (self.engine, self.feed, self.format, self.scale, self.repair) = (engine, feed, format, scale, repair)
         preLatency = repair.pre.reduce(0) { $0 + $1.latency }
         latency = preLatency + Int((stages.reduce(0) { $0 + $1.latency } * rate).rounded())
     }
@@ -205,7 +206,7 @@ struct EffectChain {
 
     /// The pull loop of a render of `count` frames: `next` gives the next source block of at most
     /// the frames that it gets. Each render runs fresh copies of the stages of `repair`, and the
-    /// player gets `count` + `preLatency` frames: the last source block carries the held frames of
+    /// source node gets `count` + `preLatency` frames: the last source block carries the held frames of
     /// the pre-stages.
     private func render(
         count: Int, into sink: (AVAudioPCMBuffer) throws(ClipRenderError) -> Void, rendered: (Int) -> Void = { _ in },
@@ -223,11 +224,9 @@ struct EffectChain {
                 let source = try next(AVAudioFrameCount(min(Self.blockFrames, count - read)))
                 read += Int(source.frameLength)
                 let buffer = try pre.isEmpty ? source : staged(source, through: &pre, last: read >= count)
-                player.scheduleBuffer(buffer)
+                feed.append(buffer)
                 scheduled += Int(buffer.frameLength)
             }
-            // Play after the first block is scheduled: a player that starts empty gives a silent first pull.
-            if !player.isPlaying { player.play() }
             let frames = min(Int(Self.pullFrames), total - pulled)
             let status: AVAudioEngineManualRenderingStatus
             do {
@@ -287,6 +286,45 @@ struct EffectChain {
             peak = max(peak, level)
         }
         return peak
+    }
+}
+
+/// The source blocks of a chain, which the engine reads in order, across block edges, on the thread
+/// that pulls it. `AVAudioPlayerNode` gets a new block on another thread: a fast offline pull that
+/// reaches the end of a block first gives silence for the rest of the pull, and the audio after it is late.
+private final class BlockFeed {
+    private var blocks: [AVAudioPCMBuffer] = []
+    /// The frames of the first block that the engine read.
+    private var read = 0
+
+    func append(_ block: AVAudioPCMBuffer) { blocks.append(block) }
+
+    func node(_ format: AVAudioFormat) -> AVAudioSourceNode {
+        AVAudioSourceNode(format: format) { [self] _, _, count, output in
+            fill(UnsafeMutableAudioBufferListPointer(output), frames: Int(count))
+            return noErr
+        }
+    }
+
+    /// Silence after the last block: the stages give their held frames.
+    private func fill(_ output: UnsafeMutableAudioBufferListPointer, frames: Int) {
+        var done = 0
+        while done < frames, let block = blocks.first {
+            let count = min(frames - done, Int(block.frameLength) - read)
+            for (channel, buffer) in output.enumerated() {
+                (buffer.mData!.assumingMemoryBound(to: Float.self) + done).update(
+                    from: block.floatChannelData![channel] + read, count: count)
+            }
+            done += count
+            read += count
+            if read == Int(block.frameLength) {
+                blocks.removeFirst()
+                read = 0
+            }
+        }
+        for buffer in output {
+            (buffer.mData!.assumingMemoryBound(to: Float.self) + done).update(repeating: 0, count: frames - done)
+        }
     }
 }
 

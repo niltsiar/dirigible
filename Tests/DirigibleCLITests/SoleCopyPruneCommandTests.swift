@@ -50,6 +50,12 @@ struct SoleCopyPruneCommandTests {
         }
     }
 
+    /// Leaves both WAVs with no pool entry and no backup that names them.
+    func revertBeforeTheTake() async throws {
+        try #require(try await package.run("backup", "revert", "PKG", "--name", Self.before).status == 0)
+        try deleteBackups(but: [Self.before])
+    }
+
     func inode(_ name: String) throws -> Int? {
         try FileManager.default.attributesOfItem(atPath: clips.appending(path: name).path)[.systemFileNumber] as? Int
     }
@@ -61,8 +67,7 @@ struct SoleCopyPruneCommandTests {
     /// A revert to the backup before the take leaves both WAVs with no pool entry. Fail value: the
     /// scan of decision 0047 lists each as a stray WAV.
     @Test func aRevertBeforeTheTakeListsNoItem() async throws {
-        #expect(try await package.run("backup", "revert", "PKG", "--name", Self.before).status == 0)
-        try deleteBackups(but: [Self.before])
+        try await revertBeforeTheTake()
 
         let result = try await package.run("file", "prune", "PKG", "--dry-run")
 
@@ -70,6 +75,76 @@ struct SoleCopyPruneCommandTests {
             result
                 == CLIResult(
                     status: 0, stdout: "Unused files: 0 (0 bytes)\nKept for a backup: 0 (0 bytes)\n", stderr: ""))
+    }
+
+    /// The state of the files of `take1-1-1` when its WAV can be the only copy.
+    enum PossibleOnlyCopy: CaseIterable {
+        case sidecarDoesNotOpen, sidecarOfANewerVersion, sidecarCutTo4Bytes, sidecarWithNoRecord
+        case cafDoesNotOpen, cafDoesNotOpenAndNoSidecar
+        /// The WAV is `TAKE1-1-1.WAV`, and the sidecar does not open.
+        case upperCaseWAV
+    }
+
+    /// C6: the scan cannot tell that another copy of the audio exists, so it does not list the WAV.
+    /// Fail value: the scan lists the WAV of `take1-1-1` as a stray WAV.
+    @Test(arguments: PossibleOnlyCopy.allCases)
+    func aTakeWAVThatCanBeTheOnlyCopyListsNoItem(state: PossibleOnlyCopy) async throws {
+        try await revertBeforeTheTake()
+        let caf = capture.appending(path: "take1-1-1.caf")
+        let sidecar = capture.appending(path: "take1-1-1.sidecar")
+        defer { for url in [caf, sidecar] { chmod(url.path, 0o644) } }
+        switch state {
+        case .sidecarDoesNotOpen:
+            try #require(chmod(sidecar.path, 0) == 0)
+        case .sidecarOfANewerVersion:
+            try setMagicDigit(sidecar, "2")
+        case .sidecarCutTo4Bytes:
+            try #require(truncate(sidecar.path, 4) == 0)
+        case .sidecarWithNoRecord:
+            let data = try Data(contentsOf: sidecar)
+            let record = try #require(try Sidecar.decode(data)?.finalized)
+            try data.dropLast(Sidecar.encode(record).count).write(to: sidecar)
+            let cut = try #require(try Sidecar.decode(Data(contentsOf: sidecar)), "the sidecar still decodes")
+            try #require(cut.finalized == nil)
+        case .cafDoesNotOpen, .cafDoesNotOpenAndNoSidecar:
+            try Data("caff".utf8).write(to: caf)
+            try #require(chmod(caf.path, 0) == 0)
+            if state == .cafDoesNotOpenAndNoSidecar { try FileManager.default.removeItem(at: sidecar) }
+        case .upperCaseWAV:
+            let (from, to) = (clips.appending(path: "take1-1-1.wav"), clips.appending(path: "TAKE1-1-1.WAV"))
+            try #require(rename(from.path, to.path) == 0)
+            try #require(try FileManager.default.contentsOfDirectory(atPath: clips.path).contains("TAKE1-1-1.WAV"))
+            try #require(chmod(sidecar.path, 0) == 0)
+        }
+
+        let result = try await package.run("file", "prune", "PKG", "--dry-run")
+
+        #expect(
+            result
+                == CLIResult(
+                    status: 0, stdout: "Unused files: 0 (0 bytes)\nKept for a backup: 0 (0 bytes)\n", stderr: ""))
+    }
+
+    /// C6, near values: a CAF that opens is another copy, also when the sidecar does not open. With
+    /// the CAF and the sidecar gone, the user deleted the capture. The scan lists the WAV.
+    @Test(arguments: [true, false]) func aTakeWAVThatIsNotTheOnlyCopyIsListed(cafOpens: Bool) async throws {
+        try await revertBeforeTheTake()
+        let sidecar = capture.appending(path: "take1-1-1.sidecar")
+        defer { chmod(sidecar.path, 0o644) }
+        if cafOpens {
+            try Data("caff".utf8).write(to: capture.appending(path: "take1-1-1.caf"))
+            try #require(chmod(sidecar.path, 0) == 0)
+        } else {
+            try FileManager.default.removeItem(at: sidecar)
+        }
+        let bytes = try Data(contentsOf: clips.appending(path: "take1-1-1.wav")).count
+
+        let result = try await package.run("file", "prune", "PKG", "--dry-run")
+
+        let lines = [
+            "take1-1-1.wav\t\(bytes) bytes", "Unused files: 1 (\(bytes) bytes)", "Kept for a backup: 0 (0 bytes)",
+        ]
+        #expect(result == CLIResult(status: 0, stdout: lines.joined(separator: "\n") + "\n", stderr: ""))
     }
 
     /// The clip of `take1-1-1` is gone, and no backup names it: the prune drops its pool entry and

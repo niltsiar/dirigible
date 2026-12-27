@@ -58,8 +58,6 @@ final class TimelineRuler: NSRulerView {
     /// The draws and the rect of the last draw, for the ruler guard of a page turn (live take G5).
     private(set) var draws = 0
     private(set) var drawnRect = NSRect.zero
-    /// The document x of each tick of the last draw, for the tests.
-    private(set) var drawnTicks: [Double] = []
     /// The outline draws of a lit flag, for the tests of the highlight.
     private(set) var highlightDraws = 0
     /// The head of the playhead, a layer over the times.
@@ -139,11 +137,9 @@ final class TimelineRuler: NSRulerView {
         // A label starts 7 pt right of its tick, clear of a playhead at the tick, so the first tick is up to
         // 80 pt left of the lanes.
         let first = Frames(max(0, Int((Double(visible.minX) - 80) * points)))
-        drawnTicks = []
         NSColor.separatorColor.setFill()
         for frame in grid.lines(in: first...max(first, Frames(Int(Double(visible.maxX) * points)))) {
             let tick = inputs.geometry.x(of: frame)
-            drawnTicks.append(tick)
             let at = x(of: tick)
             NSRect(x: at, y: Self.thickness - 6, width: 1, height: 6).fill()
             let label = typeset(

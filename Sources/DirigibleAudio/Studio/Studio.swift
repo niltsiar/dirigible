@@ -30,7 +30,6 @@ import Observation
     /// the reports of the drain. Empty while no take records and no monitor runs.
     public internal(set) var liveTracks: [TrackID: LiveTrack] = [:] {
         didSet {
-            liveTrackWrites += 1
             let states = liveTracks.mapValues(\.state)
             if states != liveStates { liveStates = states }
         }
@@ -38,8 +37,6 @@ import Observation
     /// The state of each entry of `liveTracks`, changed only at a state change. The track rows
     /// read it, so a meter report runs no row body (decision 0014).
     public private(set) var liveStates: [TrackID: LiveTrack.State] = [:]
-    /// The writes of `liveTracks`, for the tests: one for each meter report.
-    @ObservationIgnored var liveTrackWrites = 0
     /// The start of the take that records. The view computes the elapsed time.
     public internal(set) var recordingSince: ContinuousClock.Instant?
     /// The record time left on the disk of the take that records: from the take start, then at

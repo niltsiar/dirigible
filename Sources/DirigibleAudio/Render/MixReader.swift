@@ -61,10 +61,6 @@ final class MixReader {
     private var factors: [Float] = []
     private var fadeFactors: [Float] = []
     private var layerFactors: [Float] = []
-    #if DEBUG
-        /// The clip parts that read the gain layers.
-        private(set) var envelopeParts = 0
-    #endif
     /// Opens a pool file. Tests give one that throws EMFILE.
     private let openFile: MediaOpen
 
@@ -140,9 +136,6 @@ final class MixReader {
                             into: factors)
                         return
                     }
-                    #if DEBUG
-                        envelopeParts += 1
-                    #endif
                     layerFactors.withUnsafeMutableBufferPointer { all in
                         envelopeFactors(
                             [clip.envelope, clip.ride], from: clip.offset + first, decibels: decibels,

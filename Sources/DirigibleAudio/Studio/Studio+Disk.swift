@@ -33,6 +33,8 @@ extension Studio {
                 guard free < wav + diskMargin else { continue }
                 // Capture comes first (decision 0019): the next check counts the space again.
                 if await self?.endOtherExports(onVolumeOf: lock) == true { continue }
+                // The take can end during that call, and another take can record now.
+                guard !Task.isCancelled else { return }
                 environment.log.note(
                     .take, "stopped", ["cause": .text("diskLow"), "free": .number(free), "wav": .number(wav)])
                 try? await self?.stop(.diskLow)

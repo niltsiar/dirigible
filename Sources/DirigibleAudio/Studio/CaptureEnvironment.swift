@@ -19,6 +19,8 @@ struct CaptureEnvironment: Sendable {
     /// The free bytes of the volume of the package. Called off the main actor.
     var freeBytes: @Sendable (PackageLock) -> Int64
     var diskCheckInterval: Duration
+    /// The volume check of a job of another studio (`endOtherExports`). Tests hold it.
+    var onVolume: @Sendable (URL, PackageLock) async -> Bool = { await DirigibleAudio.onVolume($0, of: $1) }
     /// The ring length of each device appearance.
     var ringSeconds: Double = 10
     /// The limit of the device writer waits of a take start, from `begin`.

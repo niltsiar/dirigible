@@ -141,23 +141,23 @@ extension Studio {
     func endOtherExports(onVolumeOf lock: PackageLock) async -> Bool {
         var ended = false
         for job in copyJobs?.jobs ?? [] {
-            if await onVolume(job.url.deletingLastPathComponent(), of: lock) {
+            if await environment.onVolume(job.url.deletingLastPathComponent(), lock) {
                 await job.end()
                 ended = true
             }
         }
         for studio in otherStudios() {
-            if let job = studio.exportJob, await onVolume(job.url.deletingLastPathComponent(), of: lock) {
+            if let job = studio.exportJob, await environment.onVolume(job.url.deletingLastPathComponent(), lock) {
                 await studio.endExport(.take, yielding: true)
                 ended = true
             }
-            if studio.importRun != nil, await onVolume(studio.url, of: lock) {
+            if studio.importRun != nil, await environment.onVolume(studio.url, lock) {
                 if studio.endImport(.take) { ended = true }
             }
-            if studio.archiveRun != nil, await onVolume(studio.url, of: lock) {
+            if studio.archiveRun != nil, await environment.onVolume(studio.url, lock) {
                 if studio.stopArchive(.take) { ended = true }
             }
-            if studio.effectPreview.engine != nil, await onVolume(studio.url, of: lock) {
+            if studio.effectPreview.engine != nil, await environment.onVolume(studio.url, lock) {
                 if await studio.endEffectPreviewAnalysis() { ended = true }
             }
         }

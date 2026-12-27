@@ -1,3 +1,4 @@
+import AVFoundation
 import DirigibleCore
 import Foundation
 import Testing
@@ -68,6 +69,73 @@ struct DiskRuleTests {
         #expect(try Session(contentsOf: url).recording == nil)
     }
 
+    /// A mono device with the UID of `mic`, at `rate`.
+    func device(rate: Double) -> InputDevice {
+        InputDevice(
+            uid: "mic", name: "USB Mic", nominalRate: rate, availableRates: [rate...rate], channelsPerBuffer: [1],
+            latency: 0)!
+    }
+
+    /// 0.5 s of a 24 kHz mono device is 24,000 frames at the 48 kHz of the session: 72,000 WAV bytes.
+    /// One byte less than those bytes and the margin stops the take. Control: with those bytes and
+    /// the margin free, the watcher reads no time left, and it still runs at the next read.
+    @Test(arguments: [false, true])
+    func aSlowDeviceCountsItsWAVBytesAtTheSessionRate(low: Bool) async throws {
+        let free = FreeBytes(2_000_000_000)
+        let hal = TestHAL([device(rate: 24_000)])
+        let studio = try await studio(hal, free: free)
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock(
+            hostNanos: Double(try #require(studio.session.recording).takeStartHostTimeNanos), headerRate: 24_000,
+            realRate: 24_000)
+
+        input.play(clock.run(seconds: 0.5))
+        await input.wait()
+        if low {
+            free.value = Self.margin + 72_000 - 1
+            await until("the take did not stop") { studio.transport == .idle }
+        } else {
+            free.value = Self.margin + 72_000
+            await until("the watcher did not count 72,000 bytes") { studio.recordTimeLeft == .zero }
+            free.value = 2_000_000_000
+            let left = Duration.seconds(Double(2_000_000_000 - Self.margin - 72_000) / 336_000)
+            await until("the watcher ended") { studio.recordTimeLeft == left }
+            #expect(studio.transport == .recording(take: 1))
+            try await studio.stopRecording()
+        }
+
+        #expect(studio.lastTake?.end == (low ? .diskLow : .requested))
+    }
+
+    /// The live count of a take is the audio bytes of its finalized WAV, or up to 2 frames more, for
+    /// a device under and over the session rate. A 100 ms jump of the sample time gets silence,
+    /// which the WAV holds too.
+    @Test(arguments: [24_000.0, 44_100, 96_000])
+    func theLiveCountIsTheSizeOfTheFinalizedWAV(rate: Double) async throws {
+        let hal = TestHAL([device(rate: rate)])
+        let studio = try await studio(hal, free: FreeBytes())
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let writer = try #require(studio.writer("mic"))
+        let input = SyntheticInput(hal, "mic")
+        var clock = DeviceClock(
+            hostNanos: Double(try #require(studio.session.recording).takeStartHostTimeNanos), headerRate: rate,
+            realRate: rate)
+        var records = clock.run(seconds: 0.2)
+        clock.sampleTime += rate / 10
+        clock.hostNanos += 1e8
+        records += clock.run(seconds: 0.2)
+
+        input.play(records)
+        await input.wait()
+        await drained(hal, "mic")
+        try await studio.stopRecording()
+
+        let wav = try AVAudioFile(forReading: url.appending(path: "Clips/take1-1-1.wav")).length * 3
+        #expect(wav > 0)
+        #expect((wav..<wav + 6).contains(writer.wavBytes), "\(writer.wavBytes) bytes for a WAV of \(wav)")
+    }
+
     /// F152: the take start gives the record time left from the free bytes of its start check, for
     /// the channels of the take, before the first disk check: 1 GB over the margin for 2 mono
     /// tracks is 1_000_000_000 / 672_000 s. `t2` needs a second device: `mic` has one channel.
@@ -96,15 +164,19 @@ struct DiskRuleTests {
         #expect(await studio.remainingRecordTime(armed: ["t1", "t2"]) == .seconds(60))
     }
 
-    /// A pending take 1 with a CAF of 4,000,000 bytes, and `free` bytes.
-    func pendingStudio(free: Int64) async throws -> Studio {
+    /// A pending take 1 with a CAF of `caf` bytes, and `free` bytes. With `rate`, the CAF has a sidecar
+    /// of that device rate.
+    func pendingStudio(free: Int64, caf: Int = 4_000_000, rate: Double? = nil) async throws -> Studio {
         var session = try Session(contentsOf: url)
         try session.setRecording(
             Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: takeStart, armedTracks: ["t1"]))
         try session.write(to: url)
         let capture = url.appending(path: "Capture")
         try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: true)
-        try Data(count: 4_000_000).write(to: capture.appending(path: "take1-1-1.caf"))
+        try Data(count: caf).write(to: capture.appending(path: "take1-1-1.caf"))
+        if let rate {
+            try Sidecar.encode(TakePackage.header(rate: rate)).write(to: capture.appending(path: "take1-1-1.sidecar"))
+        }
         // An earlier recovery died, so the open keeps the take pending.
         try Data().write(to: marker(in: url))
         let studio = try await studio(TestHAL([mic]), free: FreeBytes(free))
@@ -130,6 +202,34 @@ struct DiskRuleTests {
 
         #expect(space.needed == 3_000_000)
         #expect(space.free == 5_000_000_000)
+    }
+
+    /// 48,000 CAF bytes are 36,000 WAV bytes at the device rate. The 48 kHz session doubles them for a
+    /// 24 kHz device and halves them for a 96 kHz device.
+    @Test(arguments: [(24_000.0, Int64(72_000)), (96_000.0, Int64(18_000))])
+    func pendingSpaceCountsTheWAVBytesAtTheSessionRate(rate: Double, needed: Int64) async throws {
+        let studio = try await pendingStudio(free: 5_000_000_000, caf: 48_000, rate: rate)
+
+        #expect(await studio.pendingSpace()?.needed == needed)
+    }
+
+    /// The need of a pending take with a real CAF is not less than the audio bytes of the WAV that
+    /// its finalize writes.
+    @Test(arguments: [24_000.0, 44_100, 96_000])
+    func pendingSpaceHoldsTheFinalizedWAV(rate: Double) async throws {
+        let package = try TakePackage()
+        try package.segment(header: TakePackage.header(rate: rate), samples: sine(seconds: 0.5, rate: rate))
+        try Data().write(to: marker(in: package.url))
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([]))
+        let needed = try #require(await studio.pendingSpace()).needed
+
+        try await studio.retryFinalize()
+
+        let wav = try AVAudioFile(forReading: package.url.appending(path: "Clips/take1-1-1.wav")).length * 3
+        #expect(wav > 0)
+        #expect(needed >= wav, "\(needed) bytes for a WAV of \(wav)")
+        withExtendedLifetime(package) {}
     }
 
     /// Code gate 1, item 5: after a Finder rename and before the next write, `Studio.url` still

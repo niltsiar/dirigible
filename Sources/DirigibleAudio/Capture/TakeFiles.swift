@@ -12,17 +12,23 @@ struct TakeFiles: Sendable {
     /// The flush check of the package. Nil runs `folder()`, so each throw is a fault: the copy,
     /// with its Trash and rename rules.
     var check: (@Sendable () throws(SessionFileError) -> Void)?
+    /// The rate of the WAVs that the finalize writes, for the disk rule. Nil for the second copy,
+    /// whose bytes no disk rule reads.
+    var sampleRate: Double?
 
     /// The files of the session take: a segment opens in `Capture/` of the package that `lock`
     /// holds at that time. The flush faults only when two reads agree that the package is gone
-    /// (`PackageLock.checkPackage`), and the per-file check needs a lock descriptor. `afterRead`
-    /// is the seam of the flush check (tests only).
-    static func session(take: Int, lock: PackageLock, afterRead: @escaping @Sendable () -> Void = {}) -> TakeFiles {
+    /// (`PackageLock.checkPackage`), and the per-file check needs a lock descriptor. `sampleRate` is
+    /// the session rate. `afterRead` is the seam of the flush check (tests only).
+    static func session(
+        take: Int, lock: PackageLock, sampleRate: Int, afterRead: @escaping @Sendable () -> Void = {}
+    ) -> TakeFiles {
         TakeFiles(
             take: take,
             folder: { () throws(SessionFileError) -> URL in try lock.package().appending(path: captureFolderName) },
             pathCheck: lock.isHeld,
-            check: { () throws(SessionFileError) in try lock.checkPackage(afterRead: afterRead) })
+            check: { () throws(SessionFileError) in try lock.checkPackage(afterRead: afterRead) },
+            sampleRate: Double(sampleRate))
     }
 
     /// The flush check of the package, with its error as a write error.

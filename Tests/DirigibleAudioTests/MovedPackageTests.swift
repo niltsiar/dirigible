@@ -222,8 +222,9 @@ struct MovedPackageTests {
         let hal = TestHAL([mic])
         let reports = ReportLog()
         let writer = DeviceWriter(
-            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: .session(take: 1, lock: lock), hal: hal.hal,
-            report: reports.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
+            device: mic, tracks: [(arm: 1, channels: .mono(1))],
+            files: .session(take: 1, lock: lock, sampleRate: 48_000), hal: hal.hal, report: reports.closure,
+            silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
         writer.start()
         let input = SyntheticInput(hal, "mic")
         var clock = DeviceClock()
@@ -259,7 +260,7 @@ struct MovedPackageTests {
         let lock = try PackageLock(package)
         try #require(lock.isHeld)
         let read = OSAllocatedUnfairLock(initialState: (armed: false, moved: Bool?.none))
-        let files = TakeFiles.session(take: 1, lock: lock) {
+        let files = TakeFiles.session(take: 1, lock: lock, sampleRate: 48_000) {
             guard read.withLock({ $0.armed }) else { return }
             let moved = rename(package.path, away.path) == 0 && symlink(package.lastPathComponent, package.path) == 0
             read.withLock {

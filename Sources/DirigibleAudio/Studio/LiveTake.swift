@@ -278,23 +278,30 @@ typealias TakeAnchorStep = @MainActor @Sendable () async -> Result<UInt64, Studi
     environment.freeBytes(lock)
 }
 
-/// The WAV bytes that the finalize of pending take `take` needs: 3 for each 4 CAF bytes. It
+/// The WAV bytes that the finalize of pending take `take` needs (`wavBytes(of:in:sampleRate:)`). It
 /// reads the package that `lock` holds now, not `Studio.url`, which follows a move only at the
 /// next write (decision 0014). A package that left its volume gives 0.
-@concurrent nonisolated func pendingWAVBytes(take: Int, of lock: PackageLock) async -> Int64 {
+@concurrent nonisolated func pendingWAVBytes(take: Int, of lock: PackageLock, sampleRate: Int) async -> Int64 {
     dispatchPrecondition(condition: .notOnQueue(.main))
     guard let package = try? lock.package() else { return 0 }
-    return wavBytes(of: ((try? captureSegments(in: package)) ?? []).filter { $0.take == take }, in: package)
+    let segments = ((try? captureSegments(in: package)) ?? []).filter { $0.take == take }
+    return wavBytes(of: segments, in: package, sampleRate: sampleRate)
 }
 
-/// The WAV bytes that the finalize of `segments` needs: 3 for each 4 CAF bytes (decision 0013).
-/// A CAF that does not give its size counts 0.
-func wavBytes(of segments: [SegmentName], in package: URL) -> Int64 {
+/// The WAV bytes that the finalize of `segments` needs: 3 for each 4 CAF bytes, times `sampleRate`,
+/// the session rate, over the nominal rate in the sidecar (decision 0013). The CAF header counts
+/// as audio. A CAF that does not give its size counts 0, and a sidecar that does not read gives
+/// the session rate.
+func wavBytes(of segments: [SegmentName], in package: URL, sampleRate: Int) -> Int64 {
     let capture = package.appending(path: captureFolderName)
     let bytes = segments.reduce(Int64(0)) { sum, name in
         let size = try? FileManager.default.attributesOfItem(atPath: capture.appending(path: name.cafName).path)[
             .size]
-        return sum + ((size as? NSNumber)?.int64Value ?? 0)
+        let caf = (size as? NSNumber)?.int64Value ?? 0
+        guard let data = try? readPackageFile("\(captureFolderName)/\(name.sidecarName)", in: package),
+            let sidecar = try? Sidecar.decode(data)
+        else { return sum + caf }
+        return sum + Int64((Double(caf) * Double(sampleRate) / sidecar.header.nominalRate).rounded(.up))
     }
     return bytes * 3 / 4
 }

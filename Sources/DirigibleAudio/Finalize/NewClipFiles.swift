@@ -2,8 +2,9 @@ import DirigibleCore
 import Foundation
 
 /// The bytes of a 24-bit WAV of `frames` frames with `channels` channels: 3 for each sample
-/// (decision 0021). The one copy of this rule for a size known in frames. The take disk checks know
-/// only the size of a CAF file and take 3 for each 4 bytes of it (decision 0013).
+/// (decision 0021). The one copy of this rule for a size known in frames. The disk check of a
+/// pending take or a placement knows only the size of a CAF file (`wavBytes(of:in:sampleRate:)`,
+/// decision 0013).
 func wavFileBytes(frames: Int64, channels: Int) -> Int64 { frames * Int64(channels) * 3 }
 
 /// Nil when `bytes` is 0 or the volume has `bytes` plus `diskMargin` free; else the need and the

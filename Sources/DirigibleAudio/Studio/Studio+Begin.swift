@@ -25,7 +25,7 @@ extension Studio {
             }
             writers[device.uid] = DeviceWriter(
                 device: device, tracks: tracks,
-                files: .session(take: started.take, lock: lock),
+                files: .session(take: started.take, lock: lock, sampleRate: started.session.sampleRate),
                 hal: environment.hal, log: environment.log,
                 report: report, silenceLimit: environment.silenceLimit,
                 firstRecordLimit: environment.firstRecordLimit, ringSeconds: environment.ringSeconds,

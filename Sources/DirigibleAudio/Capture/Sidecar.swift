@@ -47,11 +47,14 @@ public struct SegmentName: Hashable, Comparable, Sendable, CustomStringConvertib
     /// file, and clip IDs of the session, and the pending take. So a take number is never reused,
     /// also after a user empties a folder (decision 0012). Every file name that starts with
     /// `take<n>` and then a byte that is not a digit counts: an anchor, and a file of a newer
-    /// build (decision 0024 P10).
-    static func nextTake(in package: URL, session: Session) -> Int {
-        let files = [captureFolderName, clipsFolderName].flatMap {
-            (try? FileManager.default.contentsOfDirectory(atPath: package.appending(path: $0).path)) ?? []
+    /// build (decision 0024 P10). A `Capture/` that exists and does not list hides its takes, so it
+    /// throws `.unreadableItem`. A `Clips/` that does not list counts as empty.
+    static func nextTake(in package: URL, session: Session) throws(SessionFileError) -> Int {
+        let captures = try captureNames(in: package) {
+            SessionFileError.unreadableItem(captureFolderName, errno: $0)
         }
+        let clips = package.appending(path: clipsFolderName).path
+        let files = captures + ((try? FileManager.default.contentsOfDirectory(atPath: clips)) ?? [])
         let ids =
             session.captures.keys.map(\.rawValue) + session.files.keys.map(\.rawValue)
             + session.tracks.flatMap { $0.clips.map(\.id.rawValue) }

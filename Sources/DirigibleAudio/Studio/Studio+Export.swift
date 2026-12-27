@@ -137,27 +137,31 @@ extension Studio {
     /// or a copy ran, when this call set the flag of an import, or when it stopped an analysis. An
     /// import whose flag is already set (by Cancel, `settle()`, or another take) does not count,
     /// so a stalled import read cannot keep the take from its disk-low stop at the next check (code
-    /// gate 2). The volume reads run off the main actor.
+    /// gate 2). The volume reads run off the main actor. The take can end during a read and cancel
+    /// the calling task: this call then ends no further job.
     func endOtherExports(onVolumeOf lock: PackageLock) async -> Bool {
+        func mustEnd(_ item: URL) async -> Bool {
+            await environment.onVolume(item, lock) && !Task.isCancelled
+        }
         var ended = false
         for job in copyJobs?.jobs ?? [] {
-            if await environment.onVolume(job.url.deletingLastPathComponent(), lock) {
+            if await mustEnd(job.url.deletingLastPathComponent()) {
                 await job.end()
                 ended = true
             }
         }
         for studio in otherStudios() {
-            if let job = studio.exportJob, await environment.onVolume(job.url.deletingLastPathComponent(), lock) {
+            if let job = studio.exportJob, await mustEnd(job.url.deletingLastPathComponent()) {
                 await studio.endExport(.take, yielding: true)
                 ended = true
             }
-            if studio.importRun != nil, await environment.onVolume(studio.url, lock) {
+            if studio.importRun != nil, await mustEnd(studio.url) {
                 if studio.endImport(.take) { ended = true }
             }
-            if studio.archiveRun != nil, await environment.onVolume(studio.url, lock) {
+            if studio.archiveRun != nil, await mustEnd(studio.url) {
                 if studio.stopArchive(.take) { ended = true }
             }
-            if studio.effectPreview.engine != nil, await environment.onVolume(studio.url, lock) {
+            if studio.effectPreview.engine != nil, await mustEnd(studio.url) {
                 if await studio.endEffectPreviewAnalysis() { ended = true }
             }
         }

@@ -276,7 +276,7 @@ no_rerun 'a test process with no report' 'a test process ended before its report
 # A shard of test-shards.sh that crashed (exit 132, no report) beside a shard with a failed test.
 no_rerun 'a shard that crashed' 'a test process ended before its report' "✘ Test aFlake() failed after 1.0 seconds with 1 issue."$'\n'"test-shards: shard 2: the test process ended before its report (no report line, exit 132)"$'\n2:make[1]: *** [test] Error 1'
 # A fault of the suite that no rerun of the failed test can show, beside a failed test.
-no_rerun 'a late test end' 'the test ends of a batch came too late' $'test-shards: shard 1 batch 2: one of the first 10 test ends came after 920 s, over the end bound of 750 s\n'"$red_test"
+no_rerun 'a late test end' 'the test ends of a shard came too late' $'test-shards: shard 1: one of the first 10 test ends came after 920 s, over the end bound of 750 s\n'"$red_test"
 no_rerun 'a default journal' 'a test wrote a default file' $'test-shards: a test wrote a journal to the default log folder: a.tsv\n'"$red_test"
 no_rerun 'a default Favorites store' 'a test wrote a default file' $'test-shards: a test wrote the default Favorites store: /x/Favorites.dirigible\n'"$red_test"
 no_rerun 'a red test with no test line' 'a red target with no failed test line' $'2:make[1]: *** [test] Error 1'

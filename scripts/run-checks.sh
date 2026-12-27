@@ -97,7 +97,7 @@ blocked() {
     if grep -qF 'Exited with unexpected signal' "$1"; then echo 'a test process crashed'
     elif grep -qF '✘ Test «unknown»' "$1"; then echo 'an issue of no test'
     elif grep -qF 'the test process ended before its report' "$1"; then echo 'a test process ended before its report'
-    elif grep -qE '^test-shards: .* over the end bound of ' "$1"; then echo 'the test ends of a batch came too late'
+    elif grep -qE '^test-shards: .* over the end bound of ' "$1"; then echo 'the test ends of a shard came too late'
     elif grep -qE '^test-shards: a test wrote ' "$1"; then echo 'a test wrote a default file'
     fi
 }

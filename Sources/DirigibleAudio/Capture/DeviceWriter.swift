@@ -11,7 +11,9 @@ import os
 /// (decision 0015): it computes the peaks and writes no file. All state is confined to its serial
 /// queue, so it is `@unchecked Sendable`.
 final class DeviceWriter: @unchecked Sendable {
-    enum Phase { case ready, running, lost, finished }
+    /// In `ending`, the end of the take is past, and the writer waits for the frames in flight (the
+    /// tail, decision 0013).
+    enum Phase { case ready, running, ending, lost, finished }
     typealias Found = (id: AudioObjectID, device: InputDevice, teardown: Detach, key: AppKey?)
 
     /// A writer with this many failed detaches attaches no more in the take (decision 0013).
@@ -63,6 +65,12 @@ final class DeviceWriter: @unchecked Sendable {
     /// True after the first valid record of the current appearance. Before it, the watchdog
     /// uses `firstRecordLimit`.
     var hasRecord = false
+    /// The host time at the end of the last valid record of the take, and the rate of that record.
+    private(set) var lastRecord: (endNanos: UInt64, rate: Double)?
+    /// The host time that ends the tail with no last frame.
+    var tailLimit: UInt64 = .max
+    /// The `finish()` calls that wait for the end of the tail.
+    var finishWaiters: [CheckedContinuation<[Int: TakeResult.Gap], Never>] = []
     /// When a lost writer tries to attach again.
     var comeBacks = ComeBackSchedule(at: .now)
     /// The device-list posts since the last handler took them. Only the post from 0 queues a
@@ -76,6 +84,8 @@ final class DeviceWriter: @unchecked Sendable {
     /// The take start host time H_T of a pre-roll take (decision 0070, **Late start**): the limit is
     /// this base + 3 IO buffers of the device. Nil for a Command-R take and a monitor.
     private let lateStartBase: UInt64?
+    /// The longest tail after the end of the take, for an input latency; both are in nanoseconds.
+    let inputTail: @Sendable (UInt64) -> UInt64
     /// The first record of the take was compared with `lateStartBase`.
     private var startChecked = false
     private let late = ManagedAtomic<Bool>(false)
@@ -96,13 +106,14 @@ final class DeviceWriter: @unchecked Sendable {
     /// which reports take 0 (`tracks.take`). `drainInterval`, `silenceLimit`, `firstRecordLimit`,
     /// and `ringSeconds` are parameters so that tests stay fast. `app` is the bundle ID of an app
     /// source; then `device` has the UID `app:<bundle ID>` and the app name. `secondCopy` gives
-    /// the tracks a second copy with the same routes.
+    /// the tracks a second copy with the same routes. `inputTail` gives a finish no tail by default.
     init(
         device: InputDevice, tracks: [(arm: Int, channels: Route.Channels)], files: TakeFiles?, hal: DeviceHAL,
         log: DiagnosticLog = .disabled, report: @escaping @Sendable (Report) -> Void = { _ in },
         drainInterval: Duration = .milliseconds(50),
         silenceLimit: Duration = .seconds(2), firstRecordLimit: Duration = .seconds(10), ringSeconds: Double = 10,
-        keepLimit: Int = .max, app: String? = nil, lateStartBase: UInt64? = nil, secondCopy: SecondCopySetup? = nil
+        keepLimit: Int = .max, app: String? = nil, lateStartBase: UInt64? = nil, secondCopy: SecondCopySetup? = nil,
+        inputTail: @escaping @Sendable (UInt64) -> UInt64 = { _ in 0 }
     ) {
         self.hal = hal
         self.log = log
@@ -114,6 +125,7 @@ final class DeviceWriter: @unchecked Sendable {
         self.ringSeconds = ringSeconds
         self.keepLimit = keepLimit
         self.lateStartBase = lateStartBase
+        self.inputTail = inputTail
         silence = SilenceCheck(files == nil ? .monitor : .take)
         name = device.name
         queue = DispatchQueue(label: "Dirigible.DeviceWriter.\(tracks.map(\.arm).min() ?? 0)")
@@ -193,10 +205,14 @@ final class DeviceWriter: @unchecked Sendable {
 
     /// The host time that a record of `rate` has for the sound of the end: the end + the latency
     /// frames of the device at `rate`, as in the take anchor (`Capture.alignedStart`).
-    private func endStamp(atRate rate: Double) -> UInt64 {
-        let latency = TrackSegments.nanoseconds(frames: tracks.device.latency, rate: rate)
-        let (stamp, overflow) = lifecycle.endHostNanos.addingReportingOverflow(latency)
+    func endStamp(atRate rate: Double) -> UInt64 {
+        let (stamp, overflow) = lifecycle.endHostNanos.addingReportingOverflow(inputLatency(atRate: rate))
         return overflow ? .max : stamp
+    }
+
+    /// The nanoseconds of the latency frames of the device at `rate`.
+    func inputLatency(atRate rate: Double) -> UInt64 {
+        TrackSegments.nanoseconds(frames: tracks.device.latency, rate: rate)
     }
 
     /// The app name when the silence warning showed and no sound came in the take (A9), else nil.
@@ -213,9 +229,10 @@ final class DeviceWriter: @unchecked Sendable {
     private func handle(_ event: Event, from sender: DeviceInput?) {
         var posts = 0
         if case .devicesChanged = event { posts = listPosts.exchange(0, ordering: .acquiringAndReleasing) }
-        guard phase == .running || phase == .lost else { return }
+        guard phase == .running || phase == .ending || phase == .lost else { return }
         if case .devicesChanged = event {
             note(event, posts: posts)
+            if phase == .ending { return handleInTail(event) }
             if phase == .running, app != nil { return appChanged() }
             if phase == .running, hal.lookUp(tracks.device.uid)?.id != input?.input.id { lose(.list) }
             guard phase == .lost, comeBacks.event(at: .now) else { return }
@@ -223,6 +240,7 @@ final class DeviceWriter: @unchecked Sendable {
         }
         guard let current = input?.input, current === sender else { return }
         note(event, posts: 0)
+        if phase == .ending { return handleInTail(event) }
         switch event {
         case .layout(let channels):
             // A record in the ring of the other layout ends the segment again and re-routes.
@@ -257,6 +275,8 @@ final class DeviceWriter: @unchecked Sendable {
         noteLimitedLines(at: now)
         if phase == .running, now - lastValid >= (hasRecord ? silenceLimit : firstRecordLimit) {
             lose(.noRecord)
+        } else if phase == .ending, hasLastFrame || hostNanosNow() >= tailLimit {
+            finishSteps()
         } else if phase == .lost, comeBacks.tick(at: now) {
             comeBack()
         }
@@ -266,7 +286,7 @@ final class DeviceWriter: @unchecked Sendable {
     /// posts during a drain acts before the records that come after it. A record without valid
     /// times ends the segment, and only a valid record restarts the watchdog clock. Each record
     /// is written or counted as dropped.
-    private func drain() {
+    func drain() {
         guard phase != .finished, let ring = input?.input.ring else { return }
         let end = ring.end()
         var lost = ring.takeDroppedFrames()
@@ -283,6 +303,8 @@ final class DeviceWriter: @unchecked Sendable {
             }
             lastValid = .now
             hasRecord = true
+            let length = TrackSegments.nanoseconds(frames: record.frameCount, rate: record.nominalRate)
+            lastRecord = (record.hostTimeNanos &+ length, record.nominalRate)
             hosts = (hosts?.first ?? record.hostTimeNanos, record.hostTimeNanos)
         }
         // The level report reads only spans of frames that the files hold.

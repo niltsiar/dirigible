@@ -172,6 +172,45 @@ struct DiskRuleTests {
         withExtendedLifetime(fixture) {}
     }
 
+    /// Take 1 ends while its watcher reads the volume of an export of another studio. The read then
+    /// gives true, and the export goes on to its end.
+    @Test func theWatcherOfAnEndedTakeEndsNoExportOfAnotherStudio() async throws {
+        let free = FreeBytes(2_000_000_000)
+        let studio = try await studio(TestHAL([mic]), free: free)
+        let read = EventGate()
+        defer { read.open() }
+        studio.environment.onVolume = { _, _ in
+            await read.wait()
+            return true
+        }
+        try await studio.startRecording(armed: ["t1"], playhead: 0)
+        let watcher = try #require(studio.diskWatcher)
+        // After the start, which ends each export of another studio.
+        let chunk = Gate()
+        defer { chunk.open() }
+        let (other, fixture, export) = try await StudioExportYieldTests().exportB(chunk)
+        studio.otherStudios = { [other] }
+        free.value = 0
+        await until("the watcher read no volume") { read.waiting }
+
+        try await studio.stopRecording()
+        let ended = LockedBox<Bool>()
+        let end = Task {
+            await watcher.value
+            ended.value = true
+        }
+        read.open()
+        // A watcher that ends the export waits for the held chunk, so it does not end before `chunk`.
+        await until("the watcher did not go on") { ended.value == true || other.exportStop != nil }
+
+        #expect(other.exportStop == nil)
+        chunk.open()
+        await end.value
+        _ = try await export.value
+        try await ExportStudioFixture.expectTheExport(at: fixture.out)
+        withExtendedLifetime(fixture) {}
+    }
+
     /// F152: the take start gives the record time left from the free bytes of its start check, for
     /// the channels of the take, before the first disk check: 1 GB over the margin for 2 mono
     /// tracks is 1_000_000_000 / 672_000 s. `t2` needs a second device: `mic` has one channel.

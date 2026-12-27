@@ -250,11 +250,17 @@ struct DiskRuleTests {
     }
 
     /// The need of a pending take with a real CAF is not less than the audio bytes of the WAV that
-    /// its finalize writes.
-    @Test(arguments: [24_000.0, 44_100, 96_000])
-    func pendingSpaceHoldsTheFinalizedWAV(rate: Double) async throws {
+    /// its finalize writes. In the last case, the header rate lagged: the device ran at 24 kHz, and
+    /// the WAV has 2 frames for each CAF frame.
+    @Test(arguments: [(24_000.0, 24_000.0), (44_100.0, 44_100.0), (96_000.0, 96_000.0), (48_000.0, 24_000.0)])
+    func pendingSpaceHoldsTheFinalizedWAV(headerRate: Double, realRate: Double) async throws {
         let package = try TakePackage()
-        try package.segment(header: TakePackage.header(rate: rate), samples: sine(seconds: 0.5, rate: rate))
+        var header = TakePackage.header(rate: headerRate)
+        header.availableRates = [realRate...realRate, 48_000...48_000]
+        // 1 s: the rate fit needs checkpoints over 0.5 s or more.
+        try package.segment(
+            header: header, samples: sine(seconds: 1, rate: realRate),
+            checkpoints: TakePackage.checkpoints(frames: Int(realRate), header: header, realRate: realRate))
         try Data().write(to: marker(in: package.url))
         let studio = try await Studio.open(package.url)
         studio.environment = .test(TestHAL([]))

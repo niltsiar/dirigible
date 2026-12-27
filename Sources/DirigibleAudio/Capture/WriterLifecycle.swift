@@ -26,7 +26,8 @@ final class WriterLifecycle: Sendable {
         start.compareExchange(expected: .notAttached, desired: .abandoned, ordering: .acquiringAndReleasing).exchanged
     }
 
-    /// The host time at or after which the writer writes no record. The lowest call wins.
+    /// The host time of the last sound of the take. The writer adds the input latency of its device
+    /// to it. The lowest call wins.
     var endHostNanos: UInt64 { endHost.load(ordering: .acquiring) }
 
     func end(atHostNanos end: UInt64) {

@@ -185,10 +185,19 @@ final class DeviceWriter: @unchecked Sendable {
     /// Sends `retapSilent()` to the queue.
     func retapIfSilent() { queue.async { [self] in retapSilent() } }
 
-    /// The writer writes no record that starts at or after `end` (host time), so a take does not
-    /// grow while the stop waits for the queue. Any thread calls it, with no queue hop. Such a
-    /// record still restarts the watchdog clock.
+    /// The take ends with the sound of the host time `end`. The writer adds the input latency and
+    /// writes no record that starts at or after the sum (`endStamp`), so a take does not grow
+    /// while the stop waits for the queue. Any thread calls it, with no queue hop. Such a record
+    /// still restarts the watchdog clock.
     func end(atHostNanos end: UInt64) { lifecycle.end(atHostNanos: end) }
+
+    /// The host time that a record of `rate` has for the sound of the end: the end + the latency
+    /// frames of the device at `rate`, as in the take anchor (`Capture.alignedStart`).
+    private func endStamp(atRate rate: Double) -> UInt64 {
+        let latency = TrackSegments.nanoseconds(frames: tracks.device.latency, rate: rate)
+        let (stamp, overflow) = lifecycle.endHostNanos.addingReportingOverflow(latency)
+        return overflow ? .max : stamp
+    }
 
     /// The app name when the silence warning showed and no sound came in the take (A9), else nil.
     func silentApp() async -> String? {
@@ -269,7 +278,9 @@ final class DeviceWriter: @unchecked Sendable {
                 continue
             }
             if !startChecked { checkStart(record) }
-            if record.hostTimeNanos < lifecycle.endHostNanos, !writeRecord(record) { lost += record.frameCount }
+            if record.hostTimeNanos < endStamp(atRate: record.nominalRate), !writeRecord(record) {
+                lost += record.frameCount
+            }
             lastValid = .now
             hasRecord = true
             hosts = (hosts?.first ?? record.hostTimeNanos, record.hostTimeNanos)

@@ -81,6 +81,7 @@ struct SoleCopyPruneCommandTests {
     enum PossibleOnlyCopy: CaseIterable {
         case sidecarDoesNotOpen, sidecarOfANewerVersion, sidecarCutTo4Bytes, sidecarWithNoRecord
         case cafDoesNotOpen, cafDoesNotOpenAndNoSidecar
+        case cafOf0Bytes, cafOf4BytesOfText, cafWithNoFrames
         /// The WAV is `TAKE1-1-1.WAV`, and the sidecar does not open.
         case upperCaseWAV
     }
@@ -110,6 +111,12 @@ struct SoleCopyPruneCommandTests {
             try Data("caff".utf8).write(to: caf)
             try #require(chmod(caf.path, 0) == 0)
             if state == .cafDoesNotOpenAndNoSidecar { try FileManager.default.removeItem(at: sidecar) }
+        case .cafOf0Bytes:
+            try Data().write(to: caf)
+        case .cafOf4BytesOfText:
+            try Data("text".utf8).write(to: caf)
+        case .cafWithNoFrames:
+            try package.writeSegment(arm: 1, samples: [])
         case .upperCaseWAV:
             let (from, to) = (clips.appending(path: "take1-1-1.wav"), clips.appending(path: "TAKE1-1-1.WAV"))
             try #require(rename(from.path, to.path) == 0)
@@ -125,14 +132,14 @@ struct SoleCopyPruneCommandTests {
                     status: 0, stdout: "Unused files: 0 (0 bytes)\nKept for a backup: 0 (0 bytes)\n", stderr: ""))
     }
 
-    /// C6, near values: a CAF that opens is another copy, also when the sidecar does not open. With
+    /// C6, near values: a CAF with frames is another copy, also when the sidecar does not open. With
     /// the CAF and the sidecar gone, the user deleted the capture. The scan lists the WAV.
-    @Test(arguments: [true, false]) func aTakeWAVThatIsNotTheOnlyCopyIsListed(cafOpens: Bool) async throws {
+    @Test(arguments: [true, false]) func aTakeWAVThatIsNotTheOnlyCopyIsListed(cafHasFrames: Bool) async throws {
         try await revertBeforeTheTake()
         let sidecar = capture.appending(path: "take1-1-1.sidecar")
         defer { chmod(sidecar.path, 0o644) }
-        if cafOpens {
-            try Data("caff".utf8).write(to: capture.appending(path: "take1-1-1.caf"))
+        if cafHasFrames {
+            try package.writeSegment(arm: 1)
             try #require(chmod(sidecar.path, 0) == 0)
         } else {
             try FileManager.default.removeItem(at: sidecar)

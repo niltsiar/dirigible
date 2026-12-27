@@ -24,7 +24,7 @@ func liveJob(_ call: AgentCall, target: AgentTarget, report: @escaping @Sendable
         } catch .loudnessRead(ECANCELED) {
             return .result(text: cancelledMessage, isError: true)
         } catch {
-            return .refusal(error, package: call.path)
+            return readRefusal(error, package: call.path)
         }
     case .export(let work):
         // A running export shows its sheet too: its cause comes first.
@@ -206,18 +206,22 @@ private func liveRead(
                 try work.read(session, package: package, progress: progress, isCancelled: isCancelled)
             }
         }
-    } catch .readYielded {
-        return .result(text: "Dirigible started a take, so the read stopped.", isError: true)
-    } catch .readClosed {
-        return .result(text: "The session window closed, so the read stopped.", isError: true)
-    } catch .busy {
-        return .result(text: AgentBusy.task.message(package: call.path), isError: true)
     } catch {
-        return .refusal(error, package: call.path)
+        return readRefusal(error, package: call.path)
     }
     switch result {
     case .success(let output): return .result(text: output.text, isError: false)
     case .failure(let error): return .result(text: error.message, isError: true)
+    }
+}
+
+/// The reply of a call whose `Studio.readMix` threw `error` (decision 0062).
+private func readRefusal(_ error: StudioError, package: String) -> AgentReply {
+    switch error {
+    case .readYielded: .result(text: "Dirigible started a take, so the read stopped.", isError: true)
+    case .readClosed: .result(text: "The session window closed, so the read stopped.", isError: true)
+    case .busy: .result(text: AgentBusy.task.message(package: package), isError: true)
+    default: .refusal(error, package: package)
     }
 }
 

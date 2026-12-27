@@ -62,19 +62,40 @@ struct StudioLoudnessTests {
     }
 }
 
-/// Decision 0049, C12: `Studio.measureLoudness` stops at a cancel of its caller.
+/// Decision 0049, C12: `Studio.measureLoudness` stops at a cancel of its caller, at a take start,
+/// and at the close of the window.
 @MainActor
 struct StudioMeasureLoudnessTests {
-    /// Two clips of 1 s, one block each. The steps: 1 before the first progress, 2 the block of
-    /// `c1`, 3 the block of `c2`. The cancel comes while step 3 waits.
-    @Test func aCancelOfTheCallerEndsTheLoudness() async throws {
+    /// Track `t1` (stereo) with the clips `c1` and `c2` of 1 s, one block each. The steps of a
+    /// measure: 1 before the first progress, 2 the block of `c1`, 3 the block of `c2`.
+    static func twoClips() throws -> MixPackage {
         let package = try MixPackage()
         let signal = tone([(1, -20)])
         try package.addFile("f1", channels: signal)
         try package.addFile("f2", channels: signal)
         try package.addTrack("t1", layout: .stereo, clip: "c1", file: "f1", start: 0, offset: 0, length: 48_000)
         try package.session.place(Clip(id: "c2", file: "f2", start: 48_000, offset: 0, length: 48_000), on: "t1")
+        try package.session.setRoute(Route.device(uid: "duo", channels: .stereo(1, 2)), track: "t1")
         try package.session.write(to: package.url)
+        return package
+    }
+
+    /// A measure of each clip of `studio`. The value is its error, or nil after a success.
+    static func measure(_ studio: Studio) -> Task<StudioError?, Never> {
+        let clips = studio.session.tracks.flatMap(\.clips)
+        return Task { () async -> StudioError? in
+            do throws(StudioError) {
+                _ = try await studio.measureLoudness(clips)
+                return nil
+            } catch {
+                return error
+            }
+        }
+    }
+
+    /// The cancel comes while step 3 waits.
+    @Test func aCancelOfTheCallerEndsTheLoudness() async throws {
+        let package = try Self.twoClips()
         let studio = try await Studio.open(package.url)
         let (gate, steps) = (Gate(), OSAllocatedUnfairLock(initialState: 0))
         defer { gate.open() }
@@ -97,6 +118,75 @@ struct StudioMeasureLoudnessTests {
         case .success: Issue.record("a cancel of the caller did not end the measure")
         case .failure(let error): #expect(error as? StudioError == .loudnessRead(ECANCELED), "\(error)")
         }
+        await studio.settle()
+    }
+
+    /// The close of the window ends a held measure and waits for it, so the package opens again
+    /// after `settle()`.
+    @Test func theCloseOfTheWindowEndsTheMeasure() async throws {
+        let package = try Self.twoClips()
+        var studio: Studio? = try await Studio.open(package.url)
+        let gate = Gate(at: 2)
+        defer { gate.open() }
+        studio?.environment.loudnessBlock = { gate.waitOnce() }
+        let measure = Self.measure(try #require(studio))
+        await gate.entered()
+
+        let settle = Task { [studio] in await studio?.settle() }
+        await until("settle() does not start") { studio?.settling == true }
+        gate.open()
+        await settle.value
+
+        #expect(await measure.value == .readClosed)
+        studio = nil
+        // The job thread can hold the lock for an instant after it gave its result.
+        await untilHolds("the package does not open again") { (try? await Studio.open(package.url)) != nil }
+    }
+
+    /// The end that a take start runs ends a held measure.
+    @Test func aTakeStartEndsTheMeasure() async throws {
+        let package = try Self.twoClips()
+        let studio = try await Studio.open(package.url)
+        let gate = Gate(at: 2)
+        defer { gate.open() }
+        studio.environment.loudnessBlock = { gate.waitOnce() }
+        let measure = Self.measure(studio)
+        await gate.entered()
+
+        let end = try #require(studio.exportEnd(), "a take start does not end the measure")
+        await end()
+        gate.open()
+
+        #expect(await measure.value == .readYielded)
+        await studio.settle()
+    }
+
+    /// Capture comes first: a measure during a take reads no block, and the take goes on.
+    @Test func aMeasureDuringATakeIsBusy() async throws {
+        let package = try Self.twoClips()
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([duoInput]))
+        let blocks = OSAllocatedUnfairLock(initialState: 0)
+        studio.environment.loudnessBlock = { blocks.withLock { $0 += 1 } }
+        try await studio.startRecording(armed: ["t1"])
+
+        let error = await Self.measure(studio).value
+
+        #expect(error == .busy)
+        let count = blocks.withLock { $0 }
+        #expect(count == 0, "the measure read \(count) blocks")
+        #expect(studio.transport == .recording(take: 1))
+        try await studio.stopRecording()
+        await studio.settle()
+    }
+
+    /// Control: a removed package folder gives the error of a missing file, not a package error.
+    @Test func aRemovedPackageGivesTheReadError() async throws {
+        let package = try Self.twoClips()
+        let studio = try await Studio.open(package.url)
+        try FileManager.default.removeItem(at: package.url)
+
+        #expect(await Self.measure(studio).value == .loudnessRead(ENOENT))
         await studio.settle()
     }
 

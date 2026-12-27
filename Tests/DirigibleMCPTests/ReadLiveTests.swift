@@ -6,8 +6,8 @@ import os
 @testable import DirigibleAudio
 @testable import DirigibleMCP
 
-/// `silences`, `nearest_pause`, and `meter` on a package that the app has open (decision 0062,
-/// C11): they read the session of the window through `Studio.readMix`. Track `t1` plays the 3 s
+/// `silences`, `nearest_pause`, `meter`, and `loudness` on a package that the app has open (decision
+/// 0062, C11): they read the session of the window through `Studio.readMix`. Track `t1` plays the 3 s
 /// tone of `addTone` as clip `c1`, so the session end is frame 144,000.
 @MainActor
 struct ReadLiveTests {
@@ -54,8 +54,26 @@ struct ReadLiveTests {
         await studio.settle()
     }
 
+    /// A read during a take start gets the busy text, and no scan runs.
+    @Test(arguments: ["silences", "loudness"]) func aReadDuringATakeIsRefused(tool: String) async throws {
+        let studio = try await package.open()
+        let blocks = OSAllocatedUnfairLock(initialState: 0)
+        studio.environment.loudnessBlock = { blocks.withLock { $0 += 1 } }
+        let (server, folder) = try liveServer(studio)
+        defer { server.stop() }
+        studio.isStarting = true
+
+        let outcome = await send(folder.socket, tool, silences)
+
+        studio.isStarting = false
+        #expect(outcome == .reply(.result(text: AgentBusy.task.message(package: package.path), isError: true)))
+        let count = blocks.withLock { $0 }
+        #expect(count == 0, "the read scanned \(count) blocks")
+        await studio.settle()
+    }
+
     /// The end that a take start runs ends a held read, and the read gives the take text.
-    @Test func aTakeStartStopsAHeldRead() async throws {
+    @Test(arguments: ["meter", "loudness"]) func aTakeStartStopsAHeldRead(tool: String) async throws {
         let studio = try await package.open()
         let hold = Gate(at: 2)
         defer { hold.open() }
@@ -63,7 +81,7 @@ struct ReadLiveTests {
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, ["package": package.path] as [String: any Sendable])
-        let call = Task { await send(socket, "meter", arguments) }
+        let call = Task { await send(socket, tool, arguments) }
         await until("the read does not hold") { hold.isHeld }
 
         let end = try #require(studio.exportEnd(), "a take start does not wait for the read")
@@ -79,7 +97,7 @@ struct ReadLiveTests {
 
     /// The close of the window (`settle()`) ends a held read with its text, and `settle()`
     /// returns after the end of the read.
-    @Test func theCloseOfTheWindowStopsAHeldRead() async throws {
+    @Test(arguments: ["meter", "loudness"]) func theCloseOfTheWindowStopsAHeldRead(tool: String) async throws {
         let studio = try await package.open()
         let hold = Gate(at: 2)
         defer { hold.open() }
@@ -87,7 +105,7 @@ struct ReadLiveTests {
         let (server, folder) = try liveServer(studio)
         defer { server.stop() }
         let (socket, arguments) = (folder.socket, ["package": package.path] as [String: any Sendable])
-        let call = Task { await send(socket, "meter", arguments) }
+        let call = Task { await send(socket, tool, arguments) }
         await until("the read does not hold") { hold.isHeld }
 
         let settle = Task { await studio.settle() }

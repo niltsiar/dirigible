@@ -55,7 +55,7 @@ extension Studio {
         defer { endRead(run) }
         let hop: @Sendable (Double) -> Void = { fraction in Task { @MainActor in progress(fraction) } }
         // On a GCD thread `Task.isCancelled` is false, so a cancel of the caller sets a flag that
-        // the read reads at each block, as `measureLoudness`.
+        // the read reads at each block.
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {

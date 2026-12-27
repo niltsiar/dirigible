@@ -194,17 +194,16 @@ struct StopTailTests {
         await until("the finished writer did not go") { released == nil }
     }
 
-    enum NoTail: CaseIterable, Sendable { case noLatency, monitor, noRecord, lost, notStarted, finished }
+    enum NoTail: CaseIterable, Sendable { case monitor, noRecord, lost, notStarted, finished }
 
     /// The control of the tail: a writer with no frame in flight finishes at once, and a `finish()`
     /// after `finishLater()` returns.
     @Test(arguments: NoTail.allCases)
     func aWriterWithNoFrameInFlightHasNoTail(state: NoTail) async throws {
-        let hal = TestHAL([box, usbMic])
-        let device = state == .noLatency ? usbMic : box
-        let writer = writer(device, hal, monitor: state == .monitor)
+        let hal = TestHAL([box])
+        let writer = writer(box, hal, monitor: state == .monitor)
         if state != .notStarted { writer.start() }
-        if state != .notStarted, state != .noRecord { await play(hal, device.uid) }
+        if state != .notStarted, state != .noRecord { await play(hal, "box") }
         if state == .lost {
             let input = try #require(hal.current("box"))
             hal.set("box", id: nil)

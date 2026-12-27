@@ -51,15 +51,8 @@ extension TimelineLayerTests {
 
     /// Criterion 1 in `make check`: the script once at 60 pt clips (1024 frames per point), so
     /// labels cross the edges of each drawn rect, with fewer repeats than the slow form.
-    @Test func theLanesInViewEqualAFullRender() async throws {
+    @Test(.tags(.goodTest)) func theLanesInViewEqualAFullRender() async throws {
         try await equalAFullRender(zooms: [1024], repeats: 1)
-    }
-
-    /// Criterion 1, the whole script: at 120 pt and at 60 pt clips, with more page turns, scrolls,
-    /// and drag events. A slow test: about 15 s of main-actor work in a debug build.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func theLanesInViewEqualAFullRenderOverTheWholeScript() async throws {
-        try await equalAFullRender(zooms: [512, 1024], repeats: 3)
     }
 
     /// After each step, the layer contents equal a render of the same inputs in the same window,

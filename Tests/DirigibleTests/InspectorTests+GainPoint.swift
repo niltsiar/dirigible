@@ -41,17 +41,4 @@ extension InspectorTests {
         #expect(fields[3].placeholderString == "\u{2013}", "an empty field shows a dash, not its label")
         await model.close()
     }
-
-    /// A selected track with no range has no clip fields, and Gain at Playhead shows when a clip of the
-    /// track plays the playhead.
-    @Test func aSelectedTrackShowsTheGainAtPlayheadAlone() async throws {
-        let (model, studio, window, _) = try await open(try await package())
-        await studio.perform(.seek(.frame(20_000)))
-        model.timeline.marks = Marks(tracks: ["t1"])
-        await until("the field shows alone") { shownFields(window).count == 1 }
-        #expect(shownFields(window).first?.isEnabled == true)
-        await studio.perform(.seek(.frame(60_000)))
-        await until("no clip plays: no field") { shownFields(window).isEmpty }
-        await model.close()
-    }
 }

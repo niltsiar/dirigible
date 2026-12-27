@@ -56,32 +56,6 @@ struct MarqueeGestureTests {
         #expect(marquee(from: (100.01, 30), to: (210, 30)) == [.selection(.none)], "frame 48,004")
     }
 
-    @Test mutating func aLaneJoinsWhenThePointerReachesIt() {
-        #expect(marquee(from: (90, 30), to: (210, 60)) == [Self.clips("A", "C")])
-        #expect(drag(210, 59.99) == [Self.clips("A")])
-    }
-
-    @Test mutating func aMarqueeWithNoClipGivesNoSelection() {
-        selection = .clips(ClipSet("B"))
-        #expect(marquee(from: (210, 150), to: (290, 170)) == [.selection(.none)])
-        #expect(up(290, 170) == [.selection(.none)])
-    }
-
-    @Test mutating func aMarqueeReplacesTheSelectionAtTheDown() {
-        selection = .clips(ClipSet("B"))
-        #expect(marquee(from: (90, 30), to: (200, 90)) == [Self.clips("A", "C")])
-        _ = up(200, 90)
-        selection = .range(Marks(inPoint: 0, outPoint: 1000, tracks: ["t2"]))
-        #expect(marquee(from: (90, 30), to: (200, 90)) == [Self.clips("A", "C")])
-    }
-
-    @Test mutating func aShiftCommandDragStaysTheRangeDrag() {
-        selection = .range(Marks(inPoint: 0, outPoint: 1000, tracks: ["t2"]))
-        down(90, 30, command: true)
-        #expect(drag(250, 30) == [.marks(Marks(inPoint: 0, outPoint: 120_000, tracks: ["t1", "t2"]))])
-        #expect(gesture.marquee == nil)
-    }
-
     /// From the set of A (48,000 ..< 96,000 on t1), a Shift-Command drag on the lanes from the lower part
     /// of A to 120,000 extends the span of the set: the range runs from the first clip start (decision 0038).
     @Test mutating func aShiftCommandDragFromAClipSetExtendsItsSpan() {
@@ -109,19 +83,6 @@ struct MarqueeGestureTests {
         #expect(drag(300, 50) == [], "Shift-Command below the last lane")
     }
 
-    @Test mutating func optionShiftDrawsTheMarquee() {
-        down(90, 30, option: true)
-        #expect(drag(200, 90) == [Self.clips("A", "C")])
-        #expect(gesture.drawn(session) == session, "no trim")
-        _ = up(200, 90)
-        guard case .trim = Fixture.geometry.hit(100, 10, in: session) else {
-            Issue.record("x 100, y 10 is not the trim zone of A")
-            return
-        }
-        down(100, 10, option: true)
-        #expect(drag(210, 100) == [Self.clips("A", "C")], "from the trim zone of A")
-    }
-
     @Test mutating func escapeATakeAndASessionChange() throws {
         selection = .clips(ClipSet("B"))
         _ = marquee(from: (90, 30), to: (200, 90))
@@ -137,28 +98,5 @@ struct MarqueeGestureTests {
         try session.removeClips(["A"])
         _ = gesture.handle(.sessionChanged, context)
         #expect(drag(201, 90) == [Self.clips("C")])
-    }
-
-    @Test mutating func theMarqueeHasARectangleAnArrowAndNoSnap() {
-        snaps = true
-        down(90, 30)
-        #expect(gesture.marquee == nil)
-        _ = drag(91, 31)
-        #expect(gesture.marquee == nil, "under 3 pt of movement")
-        _ = drag(200, 90)
-        #expect(gesture.marquee == Rect(x: 90, y: 30, width: 110, height: 60))
-        #expect(gesture.cursor(at: .lanes(x: 200, y: 90), context) == .arrow && gesture.autoscrolls)
-        _ = drag(90, 30)
-        #expect(gesture.marquee == Rect(x: 90, y: 30, width: 0, height: 0))
-        _ = drag(40, 100)
-        #expect(gesture.marquee == Rect(x: 40, y: 30, width: 50, height: 70), "left of the press")
-
-        #expect(drag(398, 30) == [Self.clips("A")], "2 pt before the end of B: B is not whole, and nothing snaps")
-        #expect(gesture.guide == nil)
-        _ = up(398, 30)
-        #expect(gesture.marquee == nil)
-        _ = marquee(from: (90, 30), to: (200, 90))
-        _ = gesture.handle(.escape, context)
-        #expect(gesture.marquee == nil)
     }
 }

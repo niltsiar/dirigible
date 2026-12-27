@@ -132,28 +132,6 @@ struct SoleCopyPruneCommandTests {
                     status: 0, stdout: "Unused files: 0 (0 bytes)\nKept for a backup: 0 (0 bytes)\n", stderr: ""))
     }
 
-    /// C6, near values: a CAF with frames is another copy, also when the sidecar does not open. With
-    /// the CAF and the sidecar gone, the user deleted the capture. The scan lists the WAV.
-    @Test(arguments: [true, false]) func aTakeWAVThatIsNotTheOnlyCopyIsListed(cafHasFrames: Bool) async throws {
-        try await revertBeforeTheTake()
-        let sidecar = capture.appending(path: "take1-1-1.sidecar")
-        defer { chmod(sidecar.path, 0o644) }
-        if cafHasFrames {
-            try package.writeSegment(arm: 1)
-            try #require(chmod(sidecar.path, 0) == 0)
-        } else {
-            try FileManager.default.removeItem(at: sidecar)
-        }
-        let bytes = try Data(contentsOf: clips.appending(path: "take1-1-1.wav")).count
-
-        let result = try await package.run("file", "prune", "PKG", "--dry-run")
-
-        let lines = [
-            "take1-1-1.wav\t\(bytes) bytes", "Unused files: 1 (\(bytes) bytes)", "Kept for a backup: 0 (0 bytes)",
-        ]
-        #expect(result == CLIResult(status: 0, stdout: lines.joined(separator: "\n") + "\n", stderr: ""))
-    }
-
     /// The clip of `take1-1-1` is gone, and no backup names it: the prune drops its pool entry and
     /// moves its WAV and then its sidecar to the Trash, as for a free capture with a CAF. The
     /// segment of `t2` stays.

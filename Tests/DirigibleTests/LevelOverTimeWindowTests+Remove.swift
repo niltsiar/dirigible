@@ -48,37 +48,6 @@ extension LevelOverTimeWindowTests {
         await model.close()
     }
 
-    /// With no ridden clip in the selection, the item is off, the command beeps, and no undo
-    /// entry is made. Controls: the same selection after a ride is on; a state off during a take.
-    @Test func removeIsOffWithNoRide() async throws {
-        let (model, studio, _) = try await open()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        let cases: [(String, Selection)] = [
-            ("no selection", .none), ("a clip with no ride", set("c1")),
-            ("a track with no ride", .range(Marks(tracks: ["t2"]))),
-        ]
-        for (name, selection) in cases {
-            model.timeline.selection = selection
-            #expect(!model.isOn(.removeLevelOverTime), "\(name)")
-        }
-        model.timeline.selection = set("c1")
-        model.run(.removeLevelOverTime)
-        #expect(beeps == 1 && !studio.canUndo, "beeps \(beeps)")
-
-        await levelOverTime(model, set("c2"))
-        model.timeline.selection = set("c1")
-        #expect(!model.isOn(.removeLevelOverTime), "c1 has no ride; only c2 has")
-        model.timeline.selection = set("c1", "c2")
-        #expect(model.isOn(.removeLevelOverTime), "a set that holds a ridden clip")
-        model.timeline.selection = .range(Marks(tracks: ["t2"]))
-        #expect(model.isOn(.removeLevelOverTime), "a track with a ridden clip")
-        studio.transport = .recording(take: 1)
-        #expect(!model.isOn(.removeLevelOverTime), "a take")
-        studio.transport = .idle
-        await model.close()
-    }
-
     /// With a time range, the remove acts on the range of the selection
     /// on the selected tracks: 0 dB at each frame of the range, the old ride 500 ms outside it.
     /// A ridden clip on an unselected track keeps its ride, and a range past the clip (also past

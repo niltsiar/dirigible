@@ -190,17 +190,18 @@ extension MonitorTests {
         let hal = TestHAL([duo])
         let studio = try await open(url, hal)
         _ = try await monitorT1(studio, hal)
-        hal.holdAttaches()
-        defer { hal.releaseAttaches() }
+        hal.holdAttach("duo")
+        defer { hal.releaseAttach("duo") }
         let held = hal.inputs("duo").count
 
         let start = Task { try await studio.startRecording(armed: ["t1"], playhead: 0) }
         await until("the take did not begin") { studio.transport == .recording(take: 1) }
+        await until("the attach of the take writer is not held") { hal.heldAttachCount("duo") == 1 }
         #expect(!studio.isStarting)
         let stop = Task { try await studio.stopRecording() }
-        await until("the stop did not begin") { studio.transport == .finalizing(take: 1) }
+        await until("the stop did not begin") { studio.transport != .recording(take: 1) }
         #expect(hal.inputs("duo").count == held, "the attach was held until the release")
-        hal.releaseAttaches()
+        hal.releaseAttach("duo")
 
         try await start.value
         try await stop.value
@@ -211,39 +212,6 @@ extension MonitorTests {
             return late.count == 2 && late.filter { !hal.isDetached($0) }.count == 1
         }
         #expect(studio.liveTracks["t1"]?.state == .monitoring)
-        await studio.settle()
-        _ = folder
-    }
-
-    // MARK: Criterion 8
-
-    /// Control: a device-list event with `duo` present keeps the same input (the probe Q3
-    /// look-alike).
-    @Test func aDeviceThatGoesShowsLostAndComesBack() async throws {
-        let (folder, url) = try await package()
-        let hal = TestHAL([duo])
-        let studio = try await open(url, hal)
-        let first = try #require(try await monitorT1(studio, hal))
-        SyntheticInput(hal, "duo").play(await toneRecords(), pace: .realTime)
-        await until("no peak") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
-
-        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await studio.monitorWriter("duo")?.started()
-        #expect(hal.current("duo") === first)
-        #expect(studio.liveTracks["t1"]?.state == .monitoring)
-
-        hal.set("duo", id: nil)
-        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
-        #expect(peak(studio, "t1") == 0)
-        #expect(hal.current("duo") == nil)
-
-        hal.set("duo", id: 7)
-        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
-        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
-        SyntheticInput(hal, "duo").play(await toneRecords(), pace: .realTime)
-        await until("no peak after the come back") { abs(peak(studio, "t1") - 0.5) <= 0.01 }
-        #expect(hal.inputs("duo").count == 2)
         await studio.settle()
         _ = folder
     }

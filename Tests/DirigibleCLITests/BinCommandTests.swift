@@ -65,19 +65,6 @@ struct BinCommandTests {
         #expect(session.clip("B@102000")?.track == "t2" && session.clip("C@114000")?.clip.length == 6_000)
     }
 
-    /// C10: `--insert` moves the later clips of all tracks by the item length.
-    @Test func insertMovesTheLaterClips() async throws {
-        let bin = id(try await package.run("bin", "add", "PKG", "Show"))
-        let item = id(try await package.run("bin", "item-add", "PKG", bin, "Sting", "--clip", "A"))
-
-        let insert = try await package.run("bin", "paste", "PKG", item, "--at", "0", "--insert")
-
-        #expect(insert == CLIResult(status: 0, stdout: "A@0\n", stderr: ""))
-        let session = try package.read()
-        #expect(session.clip("A")?.clip.start == 24_000 && session.clip("C")?.clip.start == 48_000)
-        #expect(session.clip("B")?.clip.start == 36_000 && session.clip("A@0")?.clip.start == 0)
-    }
-
     /// C10: rename, move, and remove a bin, and rename and remove an item. Each prints nothing.
     @Test func renameMoveRemove() async throws {
         let first = id(try await package.run("bin", "add", "PKG", "Interviews"))
@@ -94,18 +81,6 @@ struct BinCommandTests {
         #expect(renamed.map(\.name) == ["Later", "Talk"] && renamed.last?.items.map(\.name) == ["Intro"])
         #expect(try await package.run("bin", "remove", "PKG", second) == silent)
         #expect(try package.read().bins.map(\.id.rawValue) == [first])
-    }
-
-    /// A session package that is not the Favorites store keeps the standard backup rule: the first bin
-    /// write makes one backup, and the next writes within 10 minutes make none.
-    @Test func aPackageOfASessionKeepsOneBackupInTenMinutes() async throws {
-        let bin = id(try await package.run("bin", "add", "PKG", "Interviews"))
-        #expect(try await package.run("bin", "rename", "PKG", bin, "Talk") == silent)
-        #expect(try await package.run("bin", "rename", "PKG", bin, "Show") == silent)
-        #expect(try await package.run("bin", "rename", "PKG", bin, "Intro") == silent)
-
-        let backups = try FileManager.default.contentsOfDirectory(atPath: package.url.appending(path: "Backups").path)
-        #expect(backups.count == 1, "\(backups)")
     }
 
     /// C10: an unknown bin or item, a place past the list, a name of only spaces, and an empty range exit

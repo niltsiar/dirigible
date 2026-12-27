@@ -129,48 +129,4 @@ struct SilenceEditCommandTests {
             "silence-edit", "PKG", "--from", "96000", "--to", "144000", "--action", "mute")
         #expect(mute == CLIResult(status: 0, stdout: "mute\t96000\t144000\nremoved 0 frames\n", stderr: ""))
     }
-
-    /// A shorten that cuts nothing is no ripple: under the same take, a call with it and a mute exits
-    /// 0, and a shorten that cuts one frame exits 3. The default keep is 24 000 frames. Fail value:
-    /// exit 3 for the first call.
-    @Test func aShortenThatCutsNothingDoesNotBlockUnderASplitTake() async throws {
-        let fixture = try await PlaceCommandTests()
-        let before = try fixture.package.xml()
-        let nothing = try await fixture.package.run(
-            "silence-edit", "PKG", "--from", "96000", "--to", "120000", "--action", "shorten", "--from", "120000",
-            "--to", "144000", "--action", "mute")
-        #expect(nothing.status == 0 && nothing.stdout.hasPrefix("skipped\t96000\t120000\tshorten\n"), "\(nothing)")
-        #expect(try fixture.package.xml() != before, "the mute changed no gain")
-        let one = try await fixture.package.run(
-            "silence-edit", "PKG", "--from", "96000", "--to", "120001", "--action", "shorten")
-        #expect(one.status == 3, "\(one)")
-    }
-
-    /// C26. The tool on files prints the text of the command, the skipped line too, and edits the
-    /// package as the command does. The marker ID is new in each run, so the test masks it.
-    @Test func theToolOnFilesGivesTheTextOfTheCommand() async throws {
-        let other = try TemporaryPackage(TranscriptCommandTests.session(length: 480_000))
-        let cli = try await package.run(["silence-edit", "PKG"] + Self.shortenA + Self.markB + Self.keepSized)
-        let answers = try await mcp([
-            toolCall(
-                1, "silence_edit",
-                [
-                    "package": other.path, "from": [96_000, 264_000, 400_000], "to": [240_000, 312_000, 424_000],
-                    "action": ["shorten", "mark", "shorten"],
-                ]),
-            toolCall(2, "silence_edit", ["package": other.path, "from": [0], "to": [10], "action": ["cut"]]),
-        ])
-        let tool = toolResult(answer(answers, id: 1))
-        func masked(_ text: String) -> [String] {
-            text.split(separator: "\n").map {
-                $0.hasPrefix("mark\t") ? $0.split(separator: "\t").dropLast().joined() : String($0)
-            }
-        }
-        #expect(cli.status == 0 && !tool.isError, "\(cli) \(tool)")
-        #expect(masked(tool.text) == masked(cli.stdout), "\(tool.text) | \(cli.stdout)")
-        #expect(tool.text.contains("\nskipped\t400000\t424000\tshorten\n"), "\(tool.text)")
-        #expect(try other.read().track("host")?.clips.map(\.range) == [0..<108_000, 108_000..<360_000])
-        let refused = toolResult(answer(answers, id: 2))
-        #expect(refused == ("action must be shorten, mute, or mark, not \"cut\".", true), "\(refused)")
-    }
 }

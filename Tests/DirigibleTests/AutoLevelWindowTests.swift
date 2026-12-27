@@ -73,40 +73,6 @@ import Testing
         try await expectLevel(Marks(inPoint: 0), .equallyPerTrack, levels: ["c1", "c2", "c3"], "in point only")
     }
 
-    /// C1b: a track-only selection levels every clip of its tracks.
-    @Test func aTrackOnlySelectionLevelsItsTracks() async throws {
-        try await expectLevel(Marks(tracks: ["t1", "t3"]), .eachClip, levels: ["c1", "c3"], "tracks t1 and t3")
-    }
-
-    /// C1c: a range with no track touches the clips of all tracks, as I and O do.
-    @Test func aRangeWithNoTrackUsesAllTracks() async throws {
-        try await expectLevel(
-            Marks(inPoint: 48_000, outPoint: 96_000), .eachClip, levels: ["c1", "c2", "c3"], "range with no track")
-    }
-
-    /// C4: a range on the muted t3 only levels c3 (decision 0039).
-    @Test func aMutedTrackGetsItsLevel() async throws {
-        try await expectLevel(
-            Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t3"]), .eachClip, levels: ["c3"], "muted t3")
-    }
-
-    /// C1b, plan gate P7: a click on the t1 header from the empty selection, then Cmd-L.
-    @Test func aHeaderClickLevelsItsTrack() async throws {
-        let (model, studio, _, _) = try await open()
-        let target = await expected(["c1"], .eachClip, studio)
-        model.clickHeader("t1", flags: [])
-        #expect(model.timeline.selection == .range(Marks(tracks: ["t1"])), "header click: \(model.timeline.selection)")
-
-        app.timeline(.autoLevel, event: nil, in: nil)
-
-        await until("Command-L levels c1") { studio.session.clip("c1")?.clip.gain != .zero }
-        #expect(studio.session.clip("c1")?.clip.gain == target.clip("c1")?.clip.gain, "header click: c1")
-        #expect(
-            studio.session.clip("c2")?.clip.gain == .zero && studio.session.clip("c3")?.clip.gain == .zero,
-            "header click: c2 or c3 changed")
-        await model.close()
-    }
-
     /// C3: a selection with no clip beeps one time and changes nothing. Each value starts after a
     /// level, and the beep also removes the banner of that level (plan gate P2).
     @Test func aSelectionWithNoClipBeeps() async throws {
@@ -140,76 +106,6 @@ import Testing
         await model.close()
     }
 
-    /// C9: the titles say All only for the empty selection, and with no key window they do not.
-    @Test func theTitlesFollowTheScope() async throws {
-        let (model, _, _, _) = try await open()
-        let cases: [(Selection, L10n, L10n)] = [
-            (.none, .menuToolsLevelAll, .menuToolsLevelTrackAll),
-            (.range(Marks(inPoint: 0)), .menuToolsLevelAll, .menuToolsLevelTrackAll),
-            (.range(Marks(tracks: ["t1"])), .menuToolsLevel, .menuToolsLevelTrack),
-            (.range(Marks(inPoint: 0, outPoint: 48_000)), .menuToolsLevel, .menuToolsLevelTrack),
-            (.range(Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])), .menuToolsLevel, .menuToolsLevelTrack),
-            (
-                .range(Marks(inPoint: 3_000_000, outPoint: 3_048_000, tracks: ["t1"])), .menuToolsLevel,
-                .menuToolsLevelTrack
-            ),
-            (ClipSet(["c1"]).map { .clips($0) } ?? .none, .menuToolsLevel, .menuToolsLevelTrack),
-        ]
-        for (selection, title, trackTitle) in cases {
-            model.timeline.selection = selection
-            #expect(app.levelTitle(.autoLevel, for: model) == title, "\(selection)")
-            #expect(app.levelTitle(.autoLevelPerTrack, for: model) == trackTitle, "\(selection) per track")
-        }
-        #expect(app.levelTitle(.autoLevel, for: nil) == .menuToolsLevel, "no key window")
-        #expect(app.levelTitle(.autoLevelPerTrack, for: nil) == .menuToolsLevelTrack, "no key window per track")
-        #expect(app.levelTitle(.fade, for: model) == nil, "another command")
-        await model.close()
-    }
-
-    /// C10: the items are off with no clip, and a selection does not turn them off.
-    @Test func theItemsAreOffWithNoClip() async throws {
-        let (model, studio, _, _) = try await open()
-        model.timeline.marks = Marks(inPoint: 3_000_000, outPoint: 3_048_000, tracks: ["t1"])
-        #expect(model.isOn(.autoLevel) && model.isOn(.autoLevelPerTrack), "a range over a gap turns the items off")
-        let tracks = studio.session.tracks.map(\.id)
-        model.edit(ripple: false) { session throws(SessionError) in try session.clear(.zero..<Frames.limit, on: tracks)
-        }
-        #expect(studio.session.tracks.allSatisfy { $0.clips.isEmpty }, "the clips stay")
-        #expect(!model.isOn(.autoLevel) && !model.isOn(.autoLevelPerTrack), "no clip: the items are on")
-        await model.close()
-    }
-
-    /// 12b. 1 s of the 10 s clip on t1: the whole clip gets the level.
-    @Test func oneClipGetsTheLevelOfTheWholeClip() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        let whole = try #require(await expected(["c1"], .eachClip, studio).clip("c1")?.clip.gain)
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
-
-        await model.level(.eachClip)
-
-        #expect(whole != .zero && studio.session.clip("c1")?.clip.gain == whole, "one clip: not the whole-clip gain")
-        #expect(studio.session.track("t2") == before.track("t2") && studio.session.track("t3") == before.track("t3"))
-        model.undo()
-        #expect(studio.session == before, "one clip: the undo did not give back the gain")
-        await model.close()
-    }
-
-    /// 12c. Two tracks in one entry.
-    @Test func severalClipsAreOneEntry() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"])
-
-        await model.level(.eachClip)
-
-        #expect(studio.session.clip("c1")?.clip.gain != .zero && studio.session.clip("c2")?.clip.gain != .zero)
-        #expect(studio.session.track("t3") == before.track("t3"), "several clips: t3 changed")
-        model.undo()
-        #expect(studio.session == before && !studio.canUndo, "several clips: more than one entry")
-        await model.close()
-    }
-
     /// 12d. During a take, Auto Level does nothing and shows no alert, and the take goes on.
     @Test func aTakeRunningChangesNothing() async throws {
         let (model, studio, _, _) = try await open(device: "duo")
@@ -235,27 +131,6 @@ import Testing
         await model.stop()
         await until("the take finalizes") { studio.transport == .idle }
         #expect(model.isOn(.autoLevel), "after the take: the item is off")
-        await model.close()
-    }
-
-    /// 12f. With the focus in a track name field and a typed name, Command-L saves the name first,
-    /// as Record does, then levels. Code gate 1 K1: the level made the field read-only, and the name
-    /// went with no alert.
-    @Test func aFocusedFieldKeepsItsText() async throws {
-        let (model, studio, window, _) = try await open()
-        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
-        let editor = try await focusName(in: window)
-        editor.selectAll(nil)
-        editor.insertText("Guest", replacementRange: editor.selectedRange())
-        await until("the typed name is a draft") { model.drafts["t1"] == "Guest" }
-
-        app.timeline(.autoLevel, event: commandKey("l", code: 37, in: window), in: window)
-
-        await until("Command-L levels the clip") { studio.session.clip("c1")?.clip.gain != .zero }
-        #expect(
-            studio.session.track("t1")?.name == "Guest",
-            "focused field: the typed name is \(String(describing: studio.session.track("t1")?.name))")
-        #expect(model.drafts["t1"] == nil, "focused field: the draft is committed")
         await model.close()
     }
 

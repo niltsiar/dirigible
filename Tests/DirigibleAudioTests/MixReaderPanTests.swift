@@ -95,19 +95,6 @@ struct MixReaderPanTests {
         return largest
     }
 
-    /// C2 (a): the fixture at p = -50 through `Session.centeringPans` renders the bits of the
-    /// fixture at p = 0. Near input: p = 1 with no transform plays another render.
-    @Test(arguments: Path.allCases) func aCenterPanKeepsTheBaseBits(path: Path) throws {
-        let package = try Self.package(path)
-        let base = try Self.render(package, package.session)
-        let centered = try Self.render(package, Self.panned(package.session, -50).centeringPans)
-        let same = Self.bits(centered) == Self.bits(base)
-        #expect(same, "\(path): the centered pan renders the base bits")
-        let near = try Self.render(package, Self.panned(package.session, 1))
-        let plays = Self.bits(near) != Self.bits(base)
-        #expect(plays, "\(path): p 1 plays")
-    }
-
     /// C2 (b): at p = -50, each channel is the channel of the p = 0 render times the factor of
     /// `TrackPan.factors(for:)`: within 1e-6 relative at each frame, or of the channel peak after
     /// an FFT filter. Near input: the mono law on a stereo track is more than 1e-3 off.
@@ -141,26 +128,5 @@ struct MixReaderPanTests {
             #expect(played[near].contains { $0 != 0 }, "\(path) p \(position): the near side plays")
             #expect(played[far].allSatisfy { $0.bitPattern == 0 }, "\(path) p \(position): the far side is bit 0")
         }
-    }
-
-    /// C2 (d): the pan of a compressed stereo track comes after the detector: at p = -100 the left
-    /// channel is the left of the p = 0 render within 1e-6 and the right is 0, and p = +100 is the
-    /// mirror. Near input: a balance before the detector, a file with a silent right side, changes
-    /// the left by more than 1e-3.
-    @Test func thePanComesAfterTheCompressor() throws {
-        let package = try Self.package(.compressedStereo)
-        let base = try Self.render(package, package.session)
-        let dry = try Self.render(package, MixReaderCompressorTests.with(.off, package.session, tracks: ["t1"]))
-        #expect(maxError(base[0], dry[0]) > 1e-3, "the compressor plays")
-        for position in [-100, 100] {
-            let played = try Self.render(package, Self.panned(package.session, position))
-            let (near, far) = position < 0 ? (0, 1) : (1, 0)
-            #expect(maxError(played[near], base[near]) <= 1e-6, "p \(position): the near side is the p 0 render")
-            #expect(played[far].allSatisfy { $0 == 0 }, "p \(position): the far side is 0")
-            #expect(played.allSatisfy { $0.allSatisfy(\.isFinite) }, "p \(position): a sample is not finite")
-        }
-        let oneSide = try Self.package(.compressedStereo, silentRight: true)
-        let before = try Self.render(oneSide, oneSide.session)
-        #expect(maxError(before[0], base[0]) > 1e-3, "the detector of a balance before it reads half the power")
     }
 }

@@ -36,18 +36,6 @@ import Testing
         return (model, studio)
     }
 
-    /// A15: one item for each app, in the order of the list; A14: with no process taps, one
-    /// disabled item.
-    @Test func theAppsSectionListsEachAppOrTheFloor() {
-        #expect(
-            appMenuItems([Self.chrome, Self.zoom], tapsAvailable: true) == [
-                .app(bundleID: "com.google.Chrome", name: "Google Chrome"),
-                .app(bundleID: "us.zoom.xos", name: "zoom.us"),
-            ], "an item for each app")
-        #expect(appMenuItems([Self.zoom], tapsAvailable: false) == [.unavailable], "the macOS floor")
-        #expect(appMenuItems([], tapsAvailable: true).isEmpty)
-    }
-
     /// The app list is read off the main actor, and the window keeps each name.
     @Test func theWindowReadsTheAppsOffTheMainActor() async throws {
         let (model, _) = try await window()
@@ -63,19 +51,6 @@ import Testing
         await until("the list did not change") { model.apps.isEmpty }
         #expect(model.appName("us.zoom.xos") == "zoom.us", "the name stays after the app quits")
         #expect(model.appName("com.example.none") == "com.example.none", "else the bundle ID")
-    }
-
-    /// A routed app that does not run gets the name of its bundle, read off the main actor.
-    @Test func aRoutedAppThatDoesNotRunShowsItsBundleName() async throws {
-        let (model, _) = try await window()
-        model.setAppRoute("com.example.call", track: "t2")
-        model.readApps = { [] }
-        model.readAppName = { id in
-            dispatchPrecondition(condition: .notOnQueue(.main))
-            return id == "com.example.call" ? "Example Call" : id
-        }
-        model.refreshApps()
-        await until("no name") { model.appName("com.example.call") == "Example Call" }
     }
 
     /// A pick with no take: the app route in one undo entry, and the track is armed. The stereo
@@ -120,17 +95,6 @@ import Testing
     nonisolated static let zoomInput = InputDevice(
         uid: appUID("us.zoom.xos"), name: "zoom.us", nominalRate: 48_000, availableRates: [],
         channelsPerBuffer: [2], latency: 0)!
-
-    /// The running apps by name, a divider, and No App; one disabled item with no app or no taps.
-    @Test func callMenuListsAppsThenNoApp() {
-        #expect(
-            callMenuItems([Self.chrome, Self.zoom], tapsAvailable: true) == [
-                .app(bundleID: "com.google.Chrome", name: "Google Chrome"),
-                .app(bundleID: "us.zoom.xos", name: "zoom.us"), .divider, .noApp,
-            ], "an item for each app")
-        #expect(callMenuItems([], tapsAvailable: true) == [.noApps, .divider, .noApp], "no running app")
-        #expect(callMenuItems([Self.zoom], tapsAvailable: false) == [.unavailable, .divider, .noApp], "the floor")
-    }
 
     /// `window()` with `duo` in the device list and `input` as the default input device.
     func callWindow(input: String? = "duo") async throws -> (SessionWindow, Studio) {

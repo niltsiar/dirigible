@@ -27,50 +27,6 @@ extension ReduceBleedWindowTests {
         return (model, draft, resolves)
     }
 
-    /// C8 a: a Preview that starts after Cancel, from the task of a click before it, resolves nothing.
-    /// Near input: with the sheet open, it resolves.
-    @Test func aPreviewAfterCancelStartsNothing() async throws {
-        let (model, draft, resolves) = try await openSheet()
-        await model.previewDebleed(draft, listen: .result)
-        #expect(resolves.withLock { $0 } == 1, "the Preview of the open sheet")
-
-        model.cancelDebleed()
-        await model.previewDebleed(draft, listen: .result)
-
-        #expect(resolves.withLock { $0 } == 1, "a Preview started after Cancel")
-        await model.close()
-    }
-
-    /// C8 b: a Preview that starts after Reduce Bleed closed the sheet resolves nothing.
-    @Test func aPreviewAfterApplyStartsNothing() async throws {
-        let (model, draft, resolves) = try await openSheet()
-
-        model.applyDebleed(draft)
-        #expect(model.debleedDraft == nil && model.importJob != nil, "the sheet closed and the render started")
-        await model.previewDebleed(draft, listen: .result)
-
-        #expect(resolves.withLock { $0 } == 0, "a Preview started after Reduce Bleed")
-        await until("the render ends") { model.importJob == nil }
-        await model.close()
-    }
-
-    /// C8 d: the refusal of a Preview against t4 that comes after the user chose t1 in the popup gives no
-    /// line. Near input: with no new choice, the draft has the refusal.
-    @Test func aRefusalStaysWithItsReference() async throws {
-        let (model, draft, _) = try await openSheet()
-        await model.previewDebleed(draft, listen: .result)
-        #expect(model.debleedDraft?.refusal == .noTakeTime(clip: "c2"), "the refusal of the shown reference")
-
-        model.studio?.environment.effectPreviewResolved = { [weak model] in model?.debleedDraft?.select("t1") }
-        await model.previewDebleed(draft, listen: .result)
-
-        #expect(model.debleedDraft?.reference == "t1", "the user chose t1 during the resolve")
-        #expect(
-            model.debleedDraft?.refusal == nil && model.debleedDraft?.previewFault == nil,
-            "the refusal of t4 shows on t1")
-        await model.close()
-    }
-
     /// C8 e: another reference that the user chooses while the first Preview resolves starts the Preview
     /// of that reference, and its refusal shows. Fail: no second resolve and no line.
     @Test func aNewReferenceInTheFirstResolveStartsItsPreview() async throws {

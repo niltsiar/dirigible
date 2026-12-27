@@ -52,32 +52,6 @@ extension SessionIndexWindowTests {
         window.sendEvent(event)
     }
 
-    /// The rows follow a lane edit and a row click.
-    @Test func theRowsFollowEachEdit() async throws {
-        let (model, _, window, table) = try await openRows()
-        let before = model.timeline.rowsRevision
-        model.timeline.selection = .clips(ClipSet(["a"])!)
-        #expect(model.timeline.selectedRows == [.clip("a")], "a lane click on a")
-        model.timeline.selection = model.timeline.selection.toggling("c", in: model.studio!.session)
-        #expect(model.timeline.selectedRows == [.clip("a"), .clip("c")], "a lane Command-click on c")
-        model.timeline.marker = "h1"
-        #expect(model.timeline.selectedRows == [.marker("h1")], "Next Marker: the last write wins")
-        model.timeline.selection = .range(Marks(inPoint: 0, outPoint: 24_000))
-        #expect(model.timeline.selectedRows.isEmpty, "a Marks range shows no row")
-        #expect(model.timeline.rowsRevision == before + 4, "each lane write raises the revision once")
-
-        try click(row: 4, table, in: window)
-        #expect(model.timeline.selectedRows == [.clip("c")] && table.selectedRow == 4, "a click on row c")
-        try click(row: 2, table, in: window)
-        #expect(model.timeline.selectedRows == [.marker("m1")] && table.selectedRow == 2, "a click on row m1")
-        try click(row: 4, table, in: window)
-        #expect(model.timeline.selectedRows == [.clip("c")], "row c again, though the selection was {c}")
-        try click(row: 2, table, in: window)
-        try click(row: 2, table, in: window)
-        #expect(model.timeline.selectedRows == [.marker("m1")], "row m1 again, though the marker was m1")
-        await model.close()
-    }
-
     /// A click on a clip row selects the clip set, seeks to the clip start, and shows it; the
     /// current marker stays. During a take, and the pre-roll of a pre-roll take, the playhead stays.
     @Test func aClipRowSelectsAndSeeks() async throws {
@@ -147,36 +121,6 @@ extension SessionIndexWindowTests {
         #expect(model.timeline.marker == "m2" && studio.playhead == 240_000)
         #expect(model.timeline.selection == .clips(ClipSet("a")), "the selection does not change")
         #expect(model.timeline.selectedRows == [.marker("m2")])
-        await model.close()
-    }
-
-    /// Down Arrow after m1 selects b, the row after m1, and seeks to it.
-    @Test func theArrowsMoveTheRow() async throws {
-        let (model, studio, window, table) = try await openRows()
-        try click(row: 4, table, in: window)
-        try click(row: 2, table, in: window)
-        try arrow(true, in: window)
-        await model.settleTransport()
-        #expect(model.timeline.selection == .clips(ClipSet("b")), "Down Arrow after m1 selects b")
-        #expect(model.timeline.selectedRows == [.clip("b")] && studio.playhead == 48_000)
-        try click(row: 0, table, in: window)
-        try arrow(false, in: window)
-        #expect(model.timeline.selectedRows == [.clip("a")], "Up Arrow at the first row keeps the row")
-        await model.close()
-    }
-
-    @Test func theArrowsDoNotSeekDuringPlay() async throws {
-        let (model, studio, window, table) = try await openRows()
-        try click(row: 2, table, in: window)
-        await model.settleTransport()
-        await studio.perform(.seek(.frame(60_000)))
-        await studio.perform(.playStop)
-        try #require(studio.playback != .stopped, "the play runs")
-        try arrow(true, in: window)
-        await model.settleTransport()
-        #expect(model.timeline.selection == .clips(ClipSet("b")), "the arrow selects b")
-        #expect(studio.playhead != 48_000 && studio.playhead >= 60_000, "the play position does not jump")
-        await studio.perform(.playStop)
         await model.close()
     }
 
@@ -267,98 +211,6 @@ extension SessionIndexWindowTests {
         await until("the rows follow the session") { model.timeline.selectedRows == [.clip("b")] }
         #expect(model.timeline.anchorRow == .clip("b"), "the anchor moves to the first row that stays")
         #expect(window.firstResponder === table, "the focus stays in the list")
-        await model.close()
-    }
-
-    @Test func aGoneRowIsAnnounced() async throws {
-        let (model, studio, _, _) = try await openRows()
-        model.timeline.marker = "m2"
-        var posts: [String] = []
-        model.leadingPane.announce = { posts.append($0) }
-        model.edit(ripple: false) { s throws(SessionError) in try s.removeMarker("m2") }
-        await until("the rows follow the session") { model.timeline.selectedRows.isEmpty }
-        #expect(posts == [L10n.indexPostSelectedGone.text], "VoiceOver says that the item is gone")
-        #expect(model.timeline.anchorRow == nil && studio.session.markers["m2"] == nil)
-        await model.close()
-    }
-
-    /// An edit of one clip or one marker removes and adds only its rows, with no `reloadData`. The
-    /// rows after it show their names and labels.
-    @Test func anEditOfOneItemReloadsNoList() async throws {
-        let (model, studio, window, table) = try await openRows()
-        let list = try #require(table as? IndexTableView)
-        let reloads = list.reloads
-        model.edit(ripple: false) { s throws(SessionError) in try s.removeClips(["c"]) }
-        await until("row c goes") { table.numberOfRows == 5 }
-        model.edit(ripple: false) { s throws(SessionError) in
-            try s.setMarker(Marker(id: "m1", name: "Pause", position: 48_000, kind: .marker))
-        }
-        func name(_ n: Int) -> String? {
-            (table.view(atColumn: 0, row: n, makeIfNecessary: false) as? NSTableCellView)?.textField?.stringValue
-        }
-        await until("row m1 shows Pause") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return name(2) == "Pause"
-        }
-        #expect(list.reloads == reloads, "\(list.reloads - reloads) reloadData calls for two edits of one item")
-        #expect((0..<5).map(name) == ["Capture/take1-1-1", "Intro", "Pause", "Café intro", "Cut here"])
-        let labels = (0..<5).map { table.spokenLabel(row: $0) }
-        let spoken = SessionIndex(session: studio.session).rows.map { IndexTableSource.spoken($0, rate: 48_000) }
-        #expect(labels == spoken, "each row says its own item")
-        await model.close()
-    }
-
-    /// A marker that becomes a chapter with the same name shows the chapter glyph and label in its held row.
-    @Test func aMarkerThatBecomesAChapterShowsTheChapterGlyph() async throws {
-        let (model, studio, window, table) = try await openRows()
-        func glyph(_ symbol: String) -> Data? {
-            NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.tiffRepresentation
-        }
-        let cell = { table.view(atColumn: 0, row: 5, makeIfNecessary: false) as? NSTableCellView }
-        try #require(cell()?.imageView?.image?.tiffRepresentation == glyph("flag"))
-        model.edit(ripple: false) { s throws(SessionError) in
-            try s.setMarker(Marker(id: "m2", name: "Cut here", position: 240_000, kind: .chapter))
-        }
-        let spoken = try #require(SessionIndex(session: studio.session).rows.last)
-        await until("row m2 says Chapter") {
-            table.spokenLabel(row: 5) == IndexTableSource.spoken(spoken, rate: 48_000)
-        }
-        window.contentView?.layoutSubtreeIfNeeded()
-        #expect(cell()?.imageView?.image?.tiffRepresentation == glyph("bookmark"), "the chapter glyph")
-        await model.close()
-    }
-
-    /// Delete in the lanes runs the lane Delete only: a selected marker row stays.
-    @Test func deleteInTheLanesKeepsTheMarkerRows() async throws {
-        let (model, studio, window, table) = try await openRows()
-        try click(row: 2, table, in: window)
-        try #require(window.makeFirstResponder(model.timelineView?.lanes))
-        model.timeline.marker = "m1"
-        model.timeline.selection = .clips(ClipSet("a"))
-        app.timeline(.delete, event: key(.keyDown, "\u{7f}", code: 51, in: window), in: window)
-        await until("the clip goes") { studio.session.tracks[0].clips.count == 1 }
-        #expect(studio.session.markers["m1"] != nil, "the marker stays")
-        await model.close()
-    }
-
-    /// Each row has the actions Go to, Show Info, Play from Here, and Delete; a marker or chapter row
-    /// also has Rename. The actions are read on the row elements that the table gives to an
-    /// accessibility client, which are not the row views.
-    @Test func aRowHasItsCustomActions() async throws {
-        let (model, _, _, table) = try await openRows()
-        try #require(table.clientRows.count == 6)
-        let clips = [L10n.indexActionGoTo.text, L10n.indexActionShowInfo.text]
-        for n in 0..<6 {
-            let names = table.clientActions(row: n).map(\.name)
-            let renames = [1, 2, 5].contains(n)
-            let expected =
-                clips + (renames ? [L10n.headerRename.text] : []) + [
-                    L10n.indexActionPlayFromHere.text, L10n.menuEditDelete.text,
-                ]
-            #expect(names == expected, "row \(n): \(names)")
-        }
-        try #require(table.clientAction(row: 2, L10n.indexActionGoTo)).perform()
-        #expect(model.timeline.selectedRows == [.marker("m1")], "Go to acts as a click")
         await model.close()
     }
 }

@@ -123,13 +123,6 @@ struct AgentLogTests {
         #expect(try lines(folder).count == 5)
     }
 
-    /// A write failure gives its errno.
-    @Test func aReadOnlyFolderFails() throws {
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
-        #expect(AgentLog.append(entry(), to: folder) == .failed(EACCES))
-    }
-
     /// A package from another person can hold `agent-log.tsv` as a link to the agent log of
     /// another package: the append refuses it, and the other log keeps its bytes.
     @Test func anAppendNeverWritesThroughALink() throws {

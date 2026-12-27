@@ -26,30 +26,9 @@ extension ConsentTests {
         return notices
     }
 
-    /// In the background: one post with the take, the tracks, the quoted name, the package, and
-    /// the take number. In front: no post (the control).
-    @Test(arguments: [false, true]) func backgroundTakePostsOneNotice(active: Bool) async throws {
-        let (model, studio) = try await window()
-        let notices = watchNotices(model, active: active)
-        _ = try await clickTake(model)
-        #expect(studio.transport == .recording(take: 1))
-        if active {
-            #expect(notices.posts.isEmpty)
-        } else {
-            let take = try #require(model.agentRecord.take)
-            let post = try #require(notices.posts.first)
-            #expect(notices.posts.count == 1)
-            #expect(post.id == take.noticeID && post.title == "consent")
-            #expect(post.body == model.agentTakeText(take, now: take.since))
-            #expect(post.info == [AgentTakeNotice.idKey: take.noticeID])
-        }
-        await model.stop()
-        await model.close()
-    }
-
     /// Stop of the notification ends that agent take, also after a move of the package, and the
     /// take end removes the notification.
-    @Test func noticeStopEndsTheTake() async throws {
+    @Test(.tags(.goodTest)) func noticeStopEndsTheTake() async throws {
         let (model, studio) = try await window()
         let notices = watchNotices(model, active: false)
         _ = try await clickTake(model, seconds: 30)

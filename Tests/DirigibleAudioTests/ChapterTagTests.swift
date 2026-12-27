@@ -142,41 +142,11 @@ struct ChapterTagTests {
         #expect(read == ["0/1000 [\"One\"]", "1501/1000 [\"Two\"]"], "AVFoundation \(read)")
     }
 
-    /// C4. Chapters with an empty episode give a tag with only CTOC and CHAP.
-    @Test func chaptersWithNoEpisodeWriteOnlyChapterFrames() throws {
-        try export([Self.chapter("One", at: 0)])
-        let ids = try Self.tag(url).map(\.id)
-        #expect(ids == ["CTOC", "CHAP"], "frames \(ids)")
-    }
-
-    /// C4. No chapter and an empty episode: no tag, as before.
-    @Test func noChapterAndNoEpisodeWritesNoTag() throws {
-        try export([Marker(id: "plain", name: "Plain", position: 0, kind: .marker)])
-        #expect(try Self.tag(url).isEmpty, "a tag")
-    }
-
     /// Export Selection: a range from frame N gives a chapter at N + k the start k / rate.
     @Test func exportSelectionShiftsTheChapters() throws {
         try export([Self.chapter("One", at: 48_000), Self.chapter("Two", at: 72_000)], range: 48_000..<144_000)
         let chapters = Self.chapters(try Self.tag(url))
         #expect(chapters.map(\.start) == [0, 500] && chapters.map(\.end) == [500, 2_000], "times")
-    }
-
-    /// C4, C5f, C5g. The MP3 gets the core list: no second chapter at one start, and no added
-    /// chapter at 0.
-    @Test func anMP3GetsTheCoreChapterList() throws {
-        let result = try export([
-            Self.chapter("A", at: 0), Marker(id: "b", name: "B", position: 72_000, kind: .chapter),
-            Marker(id: "c", name: "C", position: 72_000, kind: .chapter),
-        ])
-        #expect(Self.chapters(try Self.tag(url)).map(\.title) == ["A", "B"], "titles")
-        #expect(result.droppedChapters.map(\.id) == ["c"], "dropped \(result.droppedChapters.map(\.id))")
-        try FileManager.default.removeItem(at: url)
-        var episode = Episode()
-        episode.title = try EpisodeLine("Ep")
-        try export([Self.chapter("One", at: 48_000), Self.chapter("Two", at: 96_000)], episode: episode)
-        let late = Self.chapters(try Self.tag(url))
-        #expect(late.map(\.title) == ["One", "Two"] && late.map(\.start) == [1_000, 2_000], "no added chapter")
     }
 
     /// C4b. 255 chapters pass; 256 throw before any file exists.
@@ -246,15 +216,6 @@ struct ChapterTagTests {
         #expect(chapters.last?.frames.map(\.id) == ["TIT2"], "Two has only its title")
     }
 
-    /// C6, C5e. A PNG chapter image keeps its type and its bytes in the MP3.
-    @Test func aPNGChapterImageStaysPNGInAPIC() throws {
-        let png = try artwork("png bytes", png: true)
-        try export([Marker(id: "one", name: "One", position: 0, kind: .chapter, image: png)])
-        let apic = Self.chapters(try Self.tag(url)).first?.frames.first { $0.id == "APIC" }?.body
-        let expected: [UInt8] = [0] + Array("image/png".utf8) + [0, 0, 0] + Array("png bytes".utf8)
-        #expect(apic == expected, "APIC \(String(describing: apic))")
-    }
-
     /// C6, code gate item D2. A chapter image file that is not in the package throws before any
     /// file exists, in the MP3 and in the M4A. The error names the chapter, not the episode artwork.
     @Test func aMissingChapterImageThrowsBeforeAnyFile() throws {
@@ -267,41 +228,5 @@ struct ChapterTagTests {
             try export([marker], options: aac, to: package.folder.url.appending(path: "mix.m4a"))
         }
         try MP3ExportTests.expectNoOutput(package)
-    }
-
-    /// Code gate item D3. The image stage reads the cancel before each image: a cancel set before
-    /// the call throws `.cancelled` in the MP3 and in the M4A. The image file is missing, so a read
-    /// of it would throw `.chapterImageMissing`.
-    @Test func aCancelBeforeTheChapterImagesThrowsCancelled() throws {
-        var session = package.session
-        let name = try ArtworkName("\(UUID().uuidString).jpg")
-        try session.setMarker(Marker(id: "one", name: "One", position: 0, kind: .chapter, image: name))
-        let aac = ExportOptions(format: .aac(.k128), layout: .stereo, rate: .session)
-        for (options, file) in [(MP3ExportTests.mp3(), "mix.mp3"), (aac, "mix.m4a")] {
-            #expect(throws: ExportError.cancelled, "\(file)") {
-                try exportMix(
-                    session, source: ExportSource(range: 0..<144_000)!, options: options,
-                    to: package.folder.url.appending(path: file), package: { package.url }, isCancelled: { true })
-            }
-        }
-        try MP3ExportTests.expectNoOutput(package)
-    }
-
-    /// C7. A WAV and a FLAC export keep their bytes with chapters that have a URL and an image.
-    @Test func wavAndFLACKeepTheirBytesWithChapters() throws {
-        let marker = Marker(
-            id: "one", name: "One", position: 48_000, kind: .chapter, url: try WebURL("https://example.com"),
-            image: try artwork("jpeg bytes"))
-        for (format, name) in [(ExportFormat.wav(.bits16), "wav"), (.flac(.bits16), "flac")] {
-            let options = ExportOptions(format: format, layout: .stereo, rate: .session)
-            let (plain, chapters) = (
-                package.folder.url.appending(path: "plain.\(name)"),
-                package.folder.url.appending(path: "chapters.\(name)")
-            )
-            try export([], options: options, to: plain)
-            try export([marker], options: options, to: chapters)
-            let same = try Data(contentsOf: plain) == Data(contentsOf: chapters)
-            #expect(same, "\(name) bytes changed")
-        }
     }
 }

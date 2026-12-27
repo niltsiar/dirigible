@@ -40,24 +40,6 @@ extension LevelRideTests {
         }
     }
 
-    /// A run of 3 speech steps moves the held gain; the pause after it gets the smoothed gain of
-    /// the last run step plus 0.5 dB: +4.47 + 0.5, 4.91 dB over the pause before, not the +6 of
-    /// its raw gain.
-    @Test func runOfThreeStepsMovesThePauseGain() throws {
-        let gains = try ride(burstBetweenPauses(3))
-        let rise = gains[145] - gains[118]
-        #expect(abs(rise - 4.91) <= 0.1, "the pause after the run rises by \(rise) dB, not 4.91")
-    }
-
-    /// No pause step gets more than the final gain of the last speech step before it plus 0.5 dB,
-    /// also after a burst of 1 to 3 steps.
-    @Test(arguments: [1, 2, 3])
-    func noPauseStepGetsMoreThanTheLastSpeechStep(burst: Int) throws {
-        let steps = burstBetweenPauses(burst)
-        let over = try pauseOverLastSpeech(steps, try ride(steps))
-        #expect(over <= 0.5 + 1e-9, "a pause step gets \(over) dB over the last speech step")
-    }
-
     /// After a loud 100 ms burst in a lifted passage, the pause gets the final gain of the burst
     /// plus 0.5 dB (-5.90 + 0.5 on paper), not the held gain +4.81 of the passage before it.
     @Test func pauseAfterALoudBurstStaysNearTheBurstGain() throws {

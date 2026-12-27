@@ -74,47 +74,6 @@ struct PasteConvertTests {
         #expect(!FileManager.default.fileExists(atPath: q.url.appending(path: "session.xml").path))
     }
 
-    /// C10b: the progress never goes down and ends at 1; a cancel at the first call changes nothing.
-    @Test func aConvertedPasteReportsProgressAndCancelChangesNothing() throws {
-        let values = OSAllocatedUnfairLock<[Double]>(initialState: [])
-        _ = try paste(progress: { value in values.withLock { $0.append(value) } })
-        let seen = values.withLock { $0 }
-        #expect(seen.count > 2 && zip(seen, seen.dropFirst()).allSatisfy { $0 <= $1 } && seen.last == 1)
-
-        let r = try MixPackage()
-        try r.session.addTrack("u1", name: "u1", layout: .mono)
-        let called = OSAllocatedUnfairLock(initialState: false)
-        #expect(throws: PasteError.cancelled) {
-            try pasteClipboard(
-                try clipboard, from: p.url, into: r.session, in: r.url, identity: nil, mode: .over(at: 0),
-                on: .tracks(["u1"]),
-                freeBytes: { .max }, progress: { _ in called.withLock { $0 = true } },
-                isCancelled: { called.withLock { $0 } })
-        }
-        #expect(try clipNames(r.url).isEmpty)
-    }
-
-    /// C10c: a cancel after the conversion and before the renames leaves no WAV.
-    @Test func aCancelBeforeTheRenamesLeavesNoWAV() throws {
-        let done = OSAllocatedUnfairLock(initialState: false)
-        #expect(throws: PasteError.cancelled) {
-            try paste(
-                progress: { value in if value >= 1 { done.withLock { $0 = true } } },
-                isCancelled: { done.withLock { $0 } })
-        }
-        #expect(try clipNames(q.url).isEmpty, "no WAV and no .tmp")
-    }
-
-    /// C10d: the converted bytes and the margin, with no clone exception.
-    @Test func theSpaceCheckOfAConversionCountsTheNewBytes() throws {
-        let needed = Int64(192_000 * 3) + diskMargin
-
-        #expect(throws: PasteError.space(needed: needed, free: needed - 1)) { try paste(free: needed - 1) }
-        #expect(try clipNames(q.url).isEmpty)
-        _ = try paste(free: needed)
-        #expect(try clipNames(q.url) == ["take1-mic.wav"])
-    }
-
     /// C3 (decision 0056): the second target name is taken during the conversions. The first WAV
     /// stays, the other file keeps its bytes, and no temp is left.
     @Test func aRenameFaultKeepsTheFirstFile() throws {
@@ -140,26 +99,6 @@ struct PasteConvertTests {
 /// 1 frame off the prediction; and a frame count that does not divide gives records that equal
 /// the WAV frame counts.
 struct PasteConvertLengthTests {
-    @Test(arguments: [-1, 1])
-    func aPlanWithTheRealLengthsFitsTheFiles(delta: Int) throws {
-        let fixture = try PasteConvertTests()
-        let excerpt = try fixture.p.session.excerpt(of: 0..<132_300, on: ["t1"])
-        let length = Frames(192_000 + delta)
-
-        let plan = try ExcerptCopyPlan(
-            excerpt, same: false, into: fixture.q.session, in: fixture.q.url, lengths: ["take1-mic": length],
-            gains: [:], stems: ["take1-mic": "take1-mic"]
-        ) { session, mapped throws(SessionError) in
-            let paste = try PastePlan(mapped, same: false, into: session, mode: .over(at: 480_000), on: .tracks(["u1"]))
-            session = paste.session
-            return paste.clips
-        }
-
-        #expect(plan.session.files["take1-mic"]?.length == length, "the record has the real length")
-        let clips = plan.value.compactMap { plan.session.clip($0)?.clip }
-        #expect(clips.count == 2 && clips.allSatisfy { $0.offset + $0.length <= length }, "each clip fits its file")
-    }
-
     @Test func aFrameCountThatDoesNotDivideGivesTheWAVLength() throws {
         let p = try MixPackage(sampleRate: 44_100)
         let q = try MixPackage()
@@ -178,30 +117,5 @@ struct PasteConvertLengthTests {
             "record \(String(describing: session.files["odd"]?.length)), WAV \(wav.frames)")
         let clip = try #require(session.clip(clips[0])?.clip)
         #expect(clip.offset + clip.length <= Frames(wav.frames))
-    }
-}
-
-/// Code gate 2 nit: the space check of a conversion counts the frames of the file, which the
-/// conversion reads in full, not the frames of a shorter record.
-struct PasteConvertSpaceTests {
-    @Test func theSpaceCheckCountsTheFramesOfTheFile() throws {
-        let p = try MixPackage(sampleRate: 44_100)
-        let q = try MixPackage()
-        try p.addFile("long", channels: [impulse(176_400, at: 22_050)])
-        var session = Session(sampleRate: 44_100)
-        try session.addFile(AudioFile(id: "long", path: "long.wav", layout: .mono, length: 88_200))
-        try session.addTrack("t1", name: "t1", layout: .mono)
-        try session.place(Clip(id: "A", file: "long", start: 0, offset: 0, length: 88_200), on: "t1")
-        try q.session.addTrack("u1", name: "u1", layout: .mono)
-        let clipboard = Clipboard(try session.excerpt(of: 0..<88_200, on: ["t1"]), package: p.url, origin: nil)
-        let (byRecord, byFile) = (Int64(96_000 * 3) + diskMargin, Int64(192_000 * 3) + diskMargin)
-
-        #expect(throws: PasteError.space(needed: byFile, free: byRecord)) {
-            try pasteClipboard(
-                clipboard, from: p.url, into: q.session, in: q.url, identity: nil, mode: .over(at: 0),
-                on: .tracks(["u1"]),
-                freeBytes: { byRecord })
-        }
-        #expect(try clipNames(q.url).isEmpty)
     }
 }

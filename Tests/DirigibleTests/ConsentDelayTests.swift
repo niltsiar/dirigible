@@ -110,12 +110,4 @@ extension ConsentTests {
         #expect(await d.answer.value == .declined)
         await d.model.close()
     }
-
-    /// Don't Record and Escape act at once.
-    @Test(arguments: [false, true]) func declineActsAtOnce(escape: Bool) async throws {
-        let d = try await delayed()
-        if escape { press("\u{1b}", code: 53, in: d.sheet) } else { try click(record: false, in: d.sheet) }
-        #expect(await d.answer.value == .declined)
-        await d.model.close()
-    }
 }

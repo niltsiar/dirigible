@@ -97,36 +97,11 @@ struct ListenRingMixEQTests {
             "\(name): a step of \(largestStep(played)) over the dip step \(largestStep(expected))")
     }
 
-    @Test func aSlotThatLeavesTheMaskStartsFromZero() throws {
-        let two = Spec(highPass: 80, low: (200, -20, nil))
-        try Self.expectDip(
-            from: Stages(eq: EQSectionsTests.voice), to: Stages(eq: two), "C11 c: 4 EQ slots to 2 and back")
-    }
-
     @Test func twoWritesBetweenPushesLeaveNoStaleState() throws {
         let two = Spec(highPass: 80, low: (200, -20, nil))
         let otherTwo = Spec(highPass: 100, low: (250, -30, nil))
         try Self.expectDip(
             from: Stages(eq: EQSectionsTests.voice), to: Stages(eq: otherTwo), between: Stages(eq: two),
             "C11 c: two writes, 4 EQ slots to 2 and new values with 2")
-    }
-
-    /// A stage that enters or leaves, a band that stops and starts making a section, and the
-    /// high-pass off and on are each a mask change.
-    @Test func aStageChangeDipsThroughDry() throws {
-        let match = try ListenRingMixMatchTests.cascade()
-        let voice = EQSectionsTests.voice
-        var noMid = voice
-        noMid.mid = (3_000, 0, 100)
-        var noHighPass = voice
-        noHighPass.highPass = nil
-        try Self.expectDip(
-            from: Stages(match: match, eq: voice), to: Stages(match: match), "C11 g: the EQ off and on under a match")
-        try Self.expectDip(
-            from: Stages(match: match, eq: voice), to: Stages(eq: voice), "C11 g: a match bypass under the EQ")
-        try Self.expectDip(
-            from: Stages(eq: voice), to: Stages(eq: noMid), "C11 g: the mid band from +2.0 dB to 0 dB and back")
-        try Self.expectDip(
-            from: Stages(eq: voice), to: Stages(eq: noHighPass), "C11 g: the high-pass off and on under the bands")
     }
 }

@@ -79,26 +79,6 @@ import Testing
         await model.close()
     }
 
-    /// Code gate 1 item 1: a take from a build before decision 0021 has no anchor file, so the
-    /// default Place fails. The alert names the way out in each language.
-    @Test func aPlaceWithNoAnchorNamesPlaceAtPlayhead() async throws {
-        let (model, studio) = try await open()
-        _ = try await unplacedTake(model, studio)
-        try FileManager.default.removeItem(at: model.url.appending(path: "\(captureFolderName)/take1.anchor"))
-
-        await model.place(Self.first, atPlayhead: false)
-
-        #expect(model.alert == .error(.segment(Self.first, .noAlignment)))
-        #expect(studio.unplacedSegments == [Self.first, Self.second])
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let table = try stringsTable(language)
-            let placeAtPlayhead = try #require(table[L10n.menuUnplacedPlacePlayhead.rawValue])
-            let text = try #require(table[L10n.errorSegmentNoAlignment.rawValue])
-            #expect(text.contains(placeAtPlayhead), "\(language): \(text)")
-        }
-        await model.close()
-    }
-
     @Test func placeAtPlayheadNeedsOneSelectedTrack() async throws {
         let (model, studio) = try await open()
         await take(model, studio)
@@ -149,64 +129,6 @@ import Testing
     }
 
     // MARK: Criterion 22
-
-    enum Pending: String, CaseIterable, CustomTestStringConvertible {
-        case unreadable, writeFailed, none
-        var testDescription: String { rawValue }
-    }
-
-    @Test(arguments: Pending.allCases)
-    func theFinishButtonShowsOnlyForAnUnreadableSegment(pending: Pending) async throws {
-        let (model, studio) = try await open()
-        let caf = model.url.appending(path: "\(captureFolderName)/take1-1-1.caf")
-        let clips = model.url.appending(path: clipsFolderName)
-        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        defer { chmod(caf.path, 0o644) }
-        defer { chmod(clips.path, 0o755) }
-
-        await take(model, studio) {
-            switch pending {
-            case .unreadable: chmod(caf.path, 0o000)
-            case .writeFailed: chmod(clips.path, 0o500)
-            case .none: break
-            }
-        }
-
-        switch pending {
-        case .unreadable:
-            #expect(
-                studio.takeError
-                    == .finalize(.segmentUnreadable(Self.first, file: "Capture/take1-1-1.caf", errno: EACCES)))
-            #expect(model.canFinishLeavingUnreadable)
-        case .writeFailed:
-            #expect(studio.pendingTake != nil)
-            #expect(!model.canFinishLeavingUnreadable)
-        case .none:
-            #expect(studio.takeError == nil)
-            #expect(!model.canFinishLeavingUnreadable)
-        }
-        await model.close()
-    }
-
-    /// Fix check of code gate 1 (run 2026-10-11-ui-polish-header): a Retry during a track rename
-    /// with no typed text ends the rename, as a take start does. The finalize removes the name field.
-    @Test func aRetryEndsATrackRename() async throws {
-        let (model, studio) = try await open()
-        let clips = model.url.appending(path: clipsFolderName)
-        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        defer { chmod(clips.path, 0o755) }
-        await take(model, studio) { chmod(clips.path, 0o500) }
-        try #require(studio.pendingTake != nil)
-        chmod(clips.path, 0o755)
-        model.startRename("t1")
-        #expect(model.renamingTrack == "t1")
-
-        await model.retry()
-
-        #expect(studio.pendingTake == nil)
-        #expect(model.renamingTrack == nil, "the retry ends the rename")
-        await model.close()
-    }
 
     @Test func finishLeavingUnreadableEndsTheTake() async throws {
         let (model, studio) = try await open()

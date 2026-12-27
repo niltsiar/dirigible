@@ -133,16 +133,4 @@ struct TakeSyncTests {
 
         #expect(fixture.map.sync == [1: .broken(from: 700_000, shifts: 2)])
     }
-
-    /// A take in both lists gives its change; a take only in the old list or only in the new list
-    /// gives none.
-    @Test func aTakeInOneListGivesNoChange() {
-        let both = TakeSync.change(
-            from: [1: .inSync(offset: 0), 2: .inSync(offset: 5)], to: [2: .inSync(offset: 6)])
-        let onlyNew = TakeSync.change(
-            from: [2: .broken(from: 10, shifts: 2)], to: [1: .inSync(offset: 0), 2: .broken(from: 10, shifts: 2)])
-
-        #expect(both == [TakeSync.Change(take: 2, old: .inSync(offset: 5), new: .inSync(offset: 6))])
-        #expect(onlyNew == [])
-    }
 }

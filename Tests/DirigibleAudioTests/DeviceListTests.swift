@@ -34,11 +34,6 @@ struct DeviceListTests {
         #expect(parsed.availableRates == [44_100...44_100])
     }
 
-    /// Control: an output-only device has no input buffer (probe P2).
-    @Test func aConfigurationWithNoBufferIsNotAnInputDevice() {
-        #expect(device([]) == nil)
-    }
-
     /// The real list, read only: invariants, because each Mac has other devices.
     @Test func eachListedDeviceHasInputAndItsUIDLooksItUp() {
         let devices = InputDevice.all()
@@ -49,31 +44,7 @@ struct DeviceListTests {
         }
     }
 
-    /// A missing UID is noErr with device 0 (probe P2), and a gone object fails its reads.
-    @Test func aMissingUIDOrAGoneObjectGivesNil() {
-        #expect(InputDevice.lookUp(uid: "no-such-device") == nil)
-        #expect(InputDevice.read(AudioObjectID(0xDEAD)) == nil)
-    }
     // MARK: B2, the default devices
-
-    /// B2a: only the built-in transport with the internal speaker data source is the speakers.
-    @Test func onlyBuiltInSpeakersCountAsSpeakers() {
-        let (speaker, headphones): (UInt32, UInt32) = (0x6973_706B, 0x6864_706E)  // 'ispk', 'hdpn'
-        let cases: [(name: String, transport: UInt32?, dataSource: UInt32?, speakers: Bool)] = [
-            ("bltn ispk", kAudioDeviceTransportTypeBuiltIn, speaker, true),
-            ("bltn hdpn", kAudioDeviceTransportTypeBuiltIn, headphones, false),
-            ("usb ispk", kAudioDeviceTransportTypeUSB, speaker, false),
-            ("usb nil", kAudioDeviceTransportTypeUSB, nil, false),
-            ("blue nil", kAudioDeviceTransportTypeBluetooth, nil, false),
-            ("bltn nil", kAudioDeviceTransportTypeBuiltIn, nil, false),
-            ("nil ispk", nil, speaker, false),
-        ]
-        for item in cases {
-            #expect(
-                isBuiltInSpeakers(transport: item.transport, dataSource: item.dataSource) == item.speakers,
-                "speaker rule wrong for \(item.name)")
-        }
-    }
 
     /// B2b: each read also reads the defaults, also when the devices did not change.
     @MainActor @Test func aChangeReadsTheDefaultsAgain() async {

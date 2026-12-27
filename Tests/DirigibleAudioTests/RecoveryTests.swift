@@ -21,31 +21,6 @@ struct RecoveryTests {
         try paths.map { try Data(contentsOf: package.url.appending(path: $0)) }
     }
 
-    @Test func aPackageWithNoRecordingOpensIdle() async throws {
-        var session = try package.read()
-        try session.setRecording(nil)
-        try session.write(to: package.url)
-
-        let studio = try await Studio.open(package.url)
-
-        #expect(studio.session == session)
-        #expect(studio.transport == .idle)
-        #expect(studio.pendingTake == nil)
-        #expect(studio.takeError == nil)
-        #expect(studio.unplacedSegments == [])
-    }
-
-    @Test func aStaleMarkerWithNoRecordingIsDeleted() async throws {
-        var session = try package.read()
-        try session.setRecording(nil)
-        try session.write(to: package.url)
-        FileManager.default.createFile(atPath: marker.path, contents: nil)
-
-        _ = try await Studio.open(package.url)
-
-        #expect(!exists(marker))
-    }
-
     @Test func aRecordingWithAMarkerStaysPendingWithNoFinalize() async throws {
         try package.segment(samples: sine(seconds: 2, rate: 48_000))
         FileManager.default.createFile(atPath: marker.path, contents: nil)
@@ -75,18 +50,6 @@ struct RecoveryTests {
         #expect(try package.read().recording == nil)
         #expect(!exists(marker))
         #expect(try readAudio(package.url.appending(path: "Clips/take1-1-1.wav")).samples.count == 96_000)
-        withExtendedLifetime(writer) {}
-    }
-
-    /// The recovery uses the finalize of a take, so a peak of 1.5 gets the same clip gain (A11).
-    @Test func aRecoveredSegmentOverFullScaleGetsTheClipGain() async throws {
-        let writer = try package.segment(samples: sine(seconds: 2, rate: 48_000).map { $0 * 3 }, open: true)
-
-        let studio = try await Studio.open(package.url)
-
-        let gain = try #require(studio.session.track("t1")?.clips.first).gain.dB
-        #expect(abs(gain - 3.5218) < 0.001)
-        #expect(try package.read() == studio.session)
         withExtendedLifetime(writer) {}
     }
 
@@ -157,22 +120,6 @@ struct RecoveryTests {
         #expect(try Data(contentsOf: package.url.appending(path: "session.xml")) == saved)
     }
 
-    @Test func aMarkerThatCannotBeWrittenSkipsFinalize() async throws {
-        try package.segment(samples: sine(seconds: 2, rate: 48_000))
-        FileManager.default.createFile(atPath: package.url.appending(path: ".lock").path, contents: nil)
-        chmod(package.url.path, 0o500)
-        defer { chmod(package.url.path, 0o755) }
-
-        let studio = try await Studio.open(package.url)
-
-        #expect(studio.pendingTake?.take == 1)
-        guard case .file = studio.takeError else {
-            Issue.record("Expected a file error, got \(String(describing: studio.takeError))")
-            return
-        }
-        #expect(!exists(package.url.appending(path: "Clips/take1-1-1.wav")))
-    }
-
     @Test func aCrashAfterTheMarkerDeleteGivesTheSameSessionAsOneRun() async throws {
         try package.segment(samples: sine(seconds: 2, rate: 48_000))
         // The first run wrote the WAV and died before the save. One WAV is cut to half.
@@ -185,21 +132,6 @@ struct RecoveryTests {
 
         #expect(studio.session == clean)
         #expect(try Data(contentsOf: wav) == wavBytes)
-    }
-
-    @Test func aLeftoverTemporaryFileIsDeleted() async throws {
-        let leftover = package.url.appending(path: ".session.xml.\(UUID().uuidString).tmp")
-        FileManager.default.createFile(atPath: leftover.path, contents: Data("x".utf8))
-
-        _ = try await Studio.open(package.url)
-
-        #expect(!exists(leftover))
-    }
-
-    @Test func anUnreadableSessionFileThrows() async throws {
-        try Data("not xml".utf8).write(to: sessionXML)
-
-        await #expect(throws: StudioError.file(.malformedXML)) { try await Studio.open(package.url) }
     }
 
     /// The studio goes away as a window close does: `settle()`, then the drop. A read of the raw

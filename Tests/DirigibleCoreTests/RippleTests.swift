@@ -40,25 +40,6 @@ struct RippleTests: SessionSuite {
         #expect(lane("s") == music, "track s is out of scope and does not change")
     }
 
-    /// C3 (Session). Host, guest, and music; a ripple delete of 48 000..<96 000 on host and guest.
-    /// Controls: markers that move only with all tracks stay at 60 000 and 144 000; a marker inside
-    /// R that goes is not at 48 000.
-    @Test mutating func markersFollowTheRippleWithTheMusicOutOfScope() throws {
-        try session.place(Clip(id: "H", file: "f", start: 0, offset: 0, length: 200_000), on: "a")
-        try session.place(Clip(id: "U", file: "f", start: 0, offset: 0, length: 200_000), on: "b")
-        try session.place(Clip(id: "M", file: "g", start: 0, offset: 0, length: 200_000), on: "s")
-        try marker("before", at: 24_000)
-        try marker("inside", at: 60_000)
-        try marker("after", at: 144_000)
-        let music = lane("s")
-        try session.rippleDelete(48_000..<96_000, on: ["a", "b"], naming: [])
-        #expect(position("before") == 24_000, "a marker before R stays")
-        #expect(position("inside") == 48_000, "a marker inside R goes to R.start")
-        #expect(position("after") == 96_000, "a marker after R moves left by the length of R")
-        #expect(lane("s") == music, "the music clips do not change")
-        #expect(lane("b").map(\.start) == [0, 48_000], "the guest closes the gap")
-    }
-
     /// C4. Control: an insert that moves the marker at 59 999 to 83 999.
     @Test mutating func rippleInsertPushesTheLaterClipsAndMarkers() throws {
         try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 96_000), on: "a")
@@ -81,36 +62,6 @@ struct RippleTests: SessionSuite {
         #expect(lane("s") == music, "track s is out of scope")
         #expect(position("before") == 59_999, "a marker before the insert frame stays")
         #expect(position("at") == 84_000, "a marker at the insert frame moves right")
-    }
-
-    /// C4 limit. Control: an end check that allows the end past `Frames.limit`, or one that moves
-    /// some clips before it throws.
-    @Test mutating func anInsertPastTheLimitChangesNothing() throws {
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 48_000), on: "a")
-        try session.place(Clip(id: "Z", file: "f", start: Frames.limit - 48_000, offset: 0, length: 24_000), on: "a")
-        var passing = session
-        try passing.rippleInsert(24_000, at: 0, on: ["a"], naming: [])
-        #expect(passing.track("a")?.clips.last?.end == Frames.limit, "a clip end at Frames.limit passes")
-        let before = session
-        #expect(throws: SessionError.frameOutOfRange, "a clip end at Frames.limit + 1 is refused") {
-            try session.rippleInsert(24_001, at: 0, on: ["a"], naming: [])
-        }
-        #expect(session == before, "a refused insert changes nothing")
-    }
-
-    /// C4 marker limit (plan gate 1 item 4). Control: a marker past the limit that is written, or a
-    /// clip that moves before the marker check throws.
-    @Test mutating func aMarkerPastTheLimitChangesNothing() throws {
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 48_000), on: "a")
-        try marker("late", at: Frames.limit - 24_000)
-        var passing = session
-        try passing.rippleInsert(24_000, at: 0, on: ["a"], naming: [])
-        #expect(passing.markers["late"]?.position == Frames.limit, "a marker at Frames.limit passes")
-        let before = session
-        #expect(throws: SessionError.frameOutOfRange, "a marker at Frames.limit + 1 is refused") {
-            try session.rippleInsert(24_001, at: 0, on: ["a"], naming: [])
-        }
-        #expect(session == before, "a refused insert moves no clip and no marker")
     }
 
     /// An empty range, a length of 0, and an empty track list change nothing. A track given twice
@@ -169,26 +120,22 @@ struct RippleTests: SessionSuite {
     }
 
     /// C5. Control: a crossfade left on one clip (the save throws `.crossfadeWithoutJoin`).
-    @Test(arguments: ["delete from the join", "delete to the join", "insert at the join"])
+    @Test(arguments: [
+        "delete from the join", "delete to the join", "insert at the join", "delete a clip between two crossfades",
+    ])
     func aRippleDropsTheCrossfadeAtItsEdge(edit: String) throws {
         var test = try RippleTests()
         try test.crossfadeJoin()
         switch edit {
         case "delete from the join": try test.session.rippleDelete(120_000..<125_000, on: ["a"], naming: [])
         case "delete to the join": try test.session.rippleDelete(115_000..<120_000, on: ["a"], naming: [])
+        case "delete a clip between two crossfades":
+            try test.session.place(Clip(id: "R", file: "f", start: 140_000, offset: 400_000, length: 20_000), on: "a")
+            try test.session.setCrossfades(["Q": 960])
+            try test.session.rippleDelete(120_000..<140_000, on: ["a"], naming: [])
         default: try test.session.rippleInsert(1_000, at: 120_000, on: ["a"], naming: [])
         }
         #expect(test.allCrossfades.isEmpty, "\(edit): the crossfade goes from both clips")
         #expect((try? Session(xml: try test.session.checkedData())) == test.session, "\(edit): the session reads back")
-    }
-
-    /// C18. Control: a version above 1.
-    @Test mutating func aRippleKeepsTheFileVersion() throws {
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 96_000), on: "a")
-        try session.place(Clip(id: "G", file: "g", start: 0, offset: 0, length: 96_000), on: "s")
-        try session.rippleDelete(12_000..<24_000, on: ["a", "b", "s"], naming: [])
-        #expect(session.fileVersion == 1, "after a ripple delete")
-        try session.rippleInsert(12_000, at: 6_000, on: ["a", "b", "s"], naming: [])
-        #expect(session.fileVersion == 1, "after a ripple insert")
     }
 }

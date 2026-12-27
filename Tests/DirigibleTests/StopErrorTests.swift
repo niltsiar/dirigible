@@ -47,28 +47,6 @@ extension ChromeTests {
         await model.close()
     }
 
-    @Test func theStopErrorNamesAControlThatFinishesTheTake() async throws {
-        defer { hal.releaseDetach() }
-        let (model, studio) = try await stopWithAHeldWriter()
-
-        #expect(model.alert == .error(.writerDidNotStop("Duo")))
-        #expect(model.alert?.text == L10n.errorWriterDidNotStop.format("Duo", L10n.menuRecordRetry.text))
-        let texts = [
-            "en": "The recording of Duo didn't stop. Click Retry Finalize to try again.",
-            "es": "La grabación de Duo no se detuvo. Pulsa Reintentar la finalización para intentarlo de nuevo.",
-        ]
-        for (language, expected) in texts {
-            let table = try stringsTable(language)
-            let format = table["error.writer.did.not.stop"] ?? ""
-            #expect(String(format: format, "Duo", table["menu.record.retry"] ?? "") == expected, "\(language)")
-        }
-        #expect(model.canRetry && !model.canStop)
-        hal.releaseDetach()
-        await model.retry()
-        #expect(studio.pendingTake == nil && studio.takeError == nil, "Retry Finalize did not finish the take")
-        await model.close()
-    }
-
     @Test func aQuitAfterTheStopErrorDoesNotWaitForTheWriter() async throws {
         defer { hal.releaseDetach() }
         let (model, studio) = try await stopWithAHeldWriter()

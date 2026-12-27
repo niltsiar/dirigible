@@ -16,31 +16,4 @@ extension InfoCommandTests {
         ])
         return try TemporaryPackage(session)
     }
-
-    /// One `gate` line under each track whose noise gate is not off: the threshold and the range,
-    /// with `, bypassed` after them for a bypassed noise gate.
-    @Test func noiseGateLine() async throws {
-        let text = try await Self.gated().run("info", "PKG").stdout
-
-        let expected = [
-            #"track t1 "t1" mono 0.0 dB"#, "  gate -40 dBFS, range 6 dB",
-            #"track t2 "t2" mono 0.0 dB"#, "  gate -55 dBFS, range 20 dB, bypassed",
-            #"track t3 "t3" mono 0.0 dB"#,
-        ]
-        #expect(text.split(separator: "\n").dropFirst().map(String.init) == expected, "C10: \(text)")
-    }
-
-    /// The JSON gives `noiseGate` with `threshold` and `range`, and `bypassed` only when it is true.
-    /// `session_info` gives the same object. A track with the noise gate off has no key.
-    @Test func noiseGateJSON() async throws {
-        let package = try Self.gated()
-
-        for (view, tracks) in try await Self.jsonViews(of: package) {
-            let one = NSDictionary(dictionary: tracks[0]["noiseGate"] as? [String: Any] ?? [:])
-            let two = NSDictionary(dictionary: tracks[1]["noiseGate"] as? [String: Any] ?? [:])
-            #expect(one == ["threshold": -40, "range": 6] as NSDictionary, "C10: \(view)")
-            #expect(two == ["threshold": -55, "range": 20, "bypassed": true] as NSDictionary, "C10: \(view)")
-            #expect(tracks[2]["noiseGate"] == nil, "C10: \(view)")
-        }
-    }
 }

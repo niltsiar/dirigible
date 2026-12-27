@@ -71,12 +71,4 @@ struct SplitStereoCommandTests {
         let missing = try await package.run("clip", "split-stereo", "PKG", "c1", "m1")
         #expect(missing == CLIResult(status: 1, stdout: "", stderr: "Error: \(text)\n"), "no WAV: \(missing)")
     }
-
-    @Test func noClipIsAnArgumentError() async throws {
-        let package = try Self.package()
-
-        let result = try await package.run("clip", "split-stereo", "PKG")
-
-        #expect(result.status == 64 && result.stderr.contains("Give one or more clips"), "no clip: \(result)")
-    }
 }

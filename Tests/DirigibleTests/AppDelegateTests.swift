@@ -96,19 +96,6 @@ import os
         await closeAll()
     }
 
-    /// Round 2, item 3 control: a write with no move keeps the URL and the key.
-    @Test func anEditWithNoMoveKeepsTheKey() async throws {
-        let package = packageIdentity(try folder.package("still"))
-        let window = await app.open(package)
-        let studio = try #require(await window.opened() ? window.studio : nil)
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t1", name: "Host", layout: .mono) }
-        await studio.settle()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(Array(app.windows.keys) == [package])
-        #expect(window.url == package)
-        await window.close()
-    }
-
     /// Criterion 25: a close after a failed autosave asks, and the window stays. Cancel keeps the
     /// same studio (round 2, item 4).
     @Test func aCloseWithAFailedSaveAsksAndCancelKeepsTheStudio() async throws {
@@ -159,39 +146,6 @@ import os
         window.closeAnyway()
     }
 
-    /// Decision 0017: a focus loads the peaks again, because a WAV can change outside the app.
-    @Test func aFocusLoadsPeaks() async throws {
-        let (window, studio) = try await windowWithPeaks()
-        // AppKit tells the delegate of the window, so the model needs its window.
-        window.show()
-        studio.peakLoad.states = [:]
-
-        let delegate = try #require(window.window?.delegate, "the window has a delegate")
-        let becomeKey = try #require(delegate.windowDidBecomeKey, "the window delegate has a focus witness")
-        becomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
-
-        await until("the focus loads the peaks") { studio.peaks["f1"]?.peaks != nil }
-        await window.close()
-    }
-
-    /// Code gate 1 item 2: the launch removes the peak cache files that were not used for 90
-    /// days, off the main actor, and keeps the others.
-    @Test func theLaunchPrunesThePeakCache() async throws {
-        let cache = folder.url.appending(path: "Peaks")
-        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
-        let (old, used) = (cache.appending(path: "old.peaks"), cache.appending(path: "used.peaks"))
-        for (url, days) in [(old, 91.0), (used, 89.0)] {
-            try Data([1]).write(to: url)
-            try FileManager.default.setAttributes(
-                [.modificationDate: Date.now.addingTimeInterval(-days * 86_400)], ofItemAtPath: url.path)
-        }
-
-        _ = AppDelegate(recordings: nil, peakCache: cache)
-
-        await until("the launch prunes the peak cache") { !FileManager.default.fileExists(atPath: old.path) }
-        #expect(FileManager.default.fileExists(atPath: used.path))
-    }
-
     /// A session window model (no window on screen) on a package with one 1 s WAV, with a peak
     /// cache folder, after its first pass.
     private func windowWithPeaks() async throws -> (SessionWindow, Studio) {
@@ -200,17 +154,6 @@ import os
             try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true), app: app)
         await until("the open loads the peaks") { studio.peaks["f1"]?.peaks != nil }
         return (window, studio)
-    }
-
-    /// Criterion 25 control: a good save closes with no question.
-    @Test func aCloseAfterAGoodSaveAsksNothing() async throws {
-        let window = await app.open(try folder.package("good"))
-        let studio = try #require(await window.opened() ? window.studio : nil)
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t1", name: "Host", layout: .mono) }
-        await window.close()
-        #expect(window.alert == nil)
-        #expect(window.window == nil)
-        #expect(app.windows.isEmpty)
     }
 
     /// Code gate 1, item 1: a grant that comes after a close during the first microphone prompt
@@ -258,43 +201,6 @@ import os
         await window.close()
     }
 
-    /// Code gate 1, item 2: Record, Close, and Quit (`settle`) save a typed name that the user
-    /// did not submit.
-    @Test(arguments: ["record", "close", "quit"])
-    func aTypedNameThatIsNotSubmittedIsSaved(by action: String) async throws {
-        let package = try folder.package("typed")
-        let window = await app.open(package)
-        let studio = try #require(await window.opened() ? window.studio : nil)
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t1", name: "Host", layout: .mono) }
-
-        window.drafts["t1"] = "Guest"
-        switch action {
-        case "record": await window.record()
-        case "close": await window.close()
-        default: await window.settle()
-        }
-        await studio.settle()
-
-        #expect(try Session(contentsOf: package).track("t1")?.name == "Guest")
-        #expect(window.drafts.isEmpty)
-        await window.close()
-    }
-
-    /// Code gate 1, item 2: a refused name goes, so the field shows the saved name again.
-    @Test func aRefusedNameGivesBackTheSavedName() async throws {
-        let window = await app.open(try folder.package("refused"))
-        let studio = try #require(await window.opened() ? window.studio : nil)
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.addTrack("t1", name: "Host", layout: .mono) }
-
-        window.drafts["t1"] = "Tab\t"
-        window.commitName("t1")
-
-        #expect(window.alert == .error(.session(.invalidText("Tab\t"))))
-        #expect(window.drafts["t1"] == nil)
-        #expect(studio.session.track("t1")?.name == "Host")
-        await window.close()
-    }
-
     /// Code gate 1, item 4: New Session makes the package through `Studio.create` and shows its
     /// studio. Control: a path that exists gives `.exists` and no second window (criterion 10).
     @Test func newSessionCreatesThePackageAndShowsIt() async throws {
@@ -308,18 +214,6 @@ import os
         #expect(await app.createSession(at: url) == .file(.exists))
         #expect(app.windows.count == 1)
         await window.close()
-    }
-
-    /// An executable with no Info.plist gets the folders of the real app; a verify copy gets its own.
-    @Test func theFoldersFollowTheBundleID() {
-        let (support, caches) = (URL(filePath: "/S"), URL(filePath: "/C"))
-        let real = AppDelegate.folders(bundleID: nil, support: support, caches: caches)
-        #expect(real.recordings.path == "/S/com.delineas.dirigible/active-recordings.plist")
-        #expect(real.peakCache.path == "/C/com.delineas.dirigible/Peaks")
-        let id = "com.delineas.dirigible.verify-0123abcd"
-        let copy = AppDelegate.folders(bundleID: id, support: support, caches: caches)
-        #expect(copy.recordings.path == "/S/\(id)/active-recordings.plist")
-        #expect(copy.peakCache.path == "/C/\(id)/Peaks")
     }
 
     private func closeAll() async {

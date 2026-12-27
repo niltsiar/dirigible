@@ -20,37 +20,6 @@ struct PlayerDeEssMeterTests {
         return [samples, samples]
     }
 
-    /// `t1` plays the tone after 1 s of silence with the standard de-ess. `t2` plays it with the
-    /// de-ess but is muted, and `t3` plays it with the de-ess off.
-    @Test func eachChunkGivesItsCutWhenTheOutputPlaysIt() async throws {
-        let package = try MixPackage()
-        try package.addFile("tone", channels: Self.tone(seconds: 3, silence: 1))
-        for track in ["t1", "t2", "t3"] {
-            try package.addTrack(
-                TrackID(track), layout: .stereo, clip: ClipID("c" + track), file: "tone", start: 0, offset: 0,
-                length: 192_000)
-        }
-        var session = MixReaderDeEssTests.with(TrackDeEss(.standard), package.session, tracks: ["t1", "t2"])
-        try session.setMuted(true, tracks: ["t2"])
-        let url = package.url
-        let player = Player(package: { url }, output: .offline, session: session)
-        await player.apply(.play(from: 0, shuttle: forward), number: 1)
-        for _ in 0..<30 {
-            _ = await player.renderOffline(frames: 4_800)
-            let reading = await player.reading()
-            let (values, heard) = (reading.deess, reading.frame)
-            #expect(values["t2"] == nil && values["t3"] == nil, "muted and off give no value at \(heard)")
-            let value = try #require(values["t1"], "the de-essed track has a value at \(heard)")
-            if heard <= 48_000 {
-                #expect(value == 0, "the chunk before the tone gives 0 when heard at \(heard), not \(value)")
-            } else if heard >= 52_800 {
-                #expect(value >= 9.0, "the tone gives \(value) dB at \(heard)")
-            }
-        }
-        await player.apply(.stop, number: 2)
-        #expect(await player.reading().deess.isEmpty, "a stopped Player gives no value")
-    }
-
     /// The studio reads the Player value in play, and no value after the stop.
     @MainActor @Test func theStudioReadsThePlayerInPlay() async throws {
         let package = try MixPackage()

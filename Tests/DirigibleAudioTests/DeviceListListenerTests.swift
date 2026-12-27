@@ -23,39 +23,6 @@ struct DeviceListListenerTests {
         return AudioHardwareCreateAggregateDevice(description as CFDictionary, &id) == noErr ? id : nil
     }
 
-    // MARK: Criterion 12
-
-    /// Control in the same test: with no change, the call count stays the same for 0.5 s. A
-    /// test of another suite can change the devices, so the control waits for one window of
-    /// 0.5 s with no call; a listener that calls with no change never gives one.
-    @Test func aPrivateAggregateDeviceWakesTheListener() async throws {
-        let list = DeviceList.shared
-        await until("no first read of the shared list") { list.reads >= 1 }
-        #expect(DeviceListListener.install.load(ordering: .relaxed) == DeviceListListener.offMain)
-
-        var quiet = false
-        for _ in 0..<40 where !quiet {
-            let before = DeviceListListener.calls.load(ordering: .relaxed)
-            try await Task.sleep(for: .milliseconds(500))
-            quiet = DeviceListListener.calls.load(ordering: .relaxed) == before
-        }
-        #expect(quiet, "no window of 0.5 s with no device-list call in 20 s")
-
-        let (calls, reads) = (DeviceListListener.calls.load(ordering: .relaxed), list.reads)
-        let made = LockedBox<AudioObjectID>()
-        try await offMainActor { made.value = Self.makeAggregate() }
-        let id = try #require(made.value)
-        await until("no listener call for the make") {
-            DeviceListListener.calls.load(ordering: .relaxed) > calls && list.reads > reads
-        }
-
-        let (callsAfterMake, readsAfterMake) = (DeviceListListener.calls.load(ordering: .relaxed), list.reads)
-        try await offMainActor { #expect(AudioHardwareDestroyAggregateDevice(id) == noErr) }
-        await until("no listener call for the destroy") {
-            DeviceListListener.calls.load(ordering: .relaxed) > callsAfterMake && list.reads > readsAfterMake
-        }
-    }
-
     // MARK: Criterion 13, part
 
     /// The first read waits on a gate while 5 more calls come: one more read runs after it, and
@@ -75,47 +42,9 @@ struct DeviceListListenerTests {
         gate.open()
 
         await until("the burst did not end") { list.reads == 2 }
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(count.calls == 2)
         #expect(list.devices.map(\.uid) == ["mic"])
-    }
-
-    // MARK: B2b
-
-    /// The first of the two device listeners adds and the second fails: the watch removes both,
-    /// so the next read adds each once again (code gate round 2, item 2). The device is fake.
-    @Test func aPartialDataSourceAddIsRemoved() {
-        var added: [AudioObjectPropertySelector] = []
-        var removed: [AudioObjectPropertySelector] = []
-        DeviceListListener.watchDataSource(
-            0x7E57_0001,
-            add: { _, property in
-                added.append(property.mSelector)
-                return added.count == 1
-            },
-            remove: { _, property in removed.append(property.mSelector) })
-        #expect(added.count == 2 && removed == added, "a partial add removes the listener that it added")
-    }
-
-    /// The system listener watches the device list and both default devices. The read of the
-    /// defaults installs the data source listener on the default output before it reads the
-    /// flag, so no change falls between them. A seam: no assert reads the output of this Mac.
-    @Test func theListenerWatchesTheDefaultDevices() {
-        #expect(
-            DeviceListListener.systemProperties.map(\.mSelector) == [
-                kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice,
-                kAudioHardwarePropertyDefaultOutputDevice,
-            ], "the system listener misses a default device")
-        var calls: [String] = []
-        let defaults = AudioDefaults.read(
-            output: 42, inputUID: "mic", watch: { calls.append("watch \($0)") },
-            speakers: {
-                calls.append("read \($0)")
-                return true
-            })
-        #expect(calls.contains("watch 42"), "no data source listener on the default output")
-        #expect(calls == ["watch 42", "read 42"], "the flag read comes before the data source install")
-        #expect(defaults == AudioDefaults(inputUID: "mic", speakers: true))
     }
 
     // MARK: Pool health

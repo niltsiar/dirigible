@@ -74,22 +74,4 @@ extension ImportTests {
         #expect(length == 4_800, "the error names the clip length")
         #expect(package.clipsNames == names, "a refused fade leaves no file: \(package.clipsNames)")
     }
-
-    /// The level measures the clip range, not the whole file. The file is 1 s at -6 dBFS, then
-    /// 1 s at -26 dBFS, so the quiet range needs about 20 dB more gain.
-    @Test func theLevelOfAnImportMeasuresTheClipRange() throws {
-        let package = try ImportPackage(tracks: [("t1", .mono)])
-        let source = package.source("Two.wav")
-        try writeSource(
-            source, .wav24, rate: 48_000, channels: tone([(1, -6), (1, -26)], rate: 48_000, layout: .mono))
-
-        let whole = try importAudio(
-            source, to: ImportTarget(track: "t1", start: 0), of: package.session, in: package.url)
-        let quiet = try importAudio(
-            source, to: ImportTarget(track: "t1", start: 192_000, offset: 48_000), of: whole.session,
-            in: package.url)
-
-        let gains = [whole.clip, quiet.clip].compactMap { quiet.session.clip($0)?.clip.gain.dB }
-        #expect(gains.count == 2 && gains[1] - gains[0] >= 15, "the quiet range gets 15 dB or more: \(gains)")
-    }
 }

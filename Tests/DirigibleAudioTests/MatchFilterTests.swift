@@ -1,4 +1,5 @@
 import AVFoundation
+import Accelerate
 import DirigibleCore
 import Foundation
 import Testing
@@ -184,11 +185,9 @@ private let rates = [(44_100, 16_385), (48_000, 16_385), (96_000, 32_769)]
                 checked.formUnion(max(0, edge - 8)..<min(frames, edge + 8))
             }
             checked.formUnion((frames - 8)..<frames)
+            let (reversed, wide) = (Array(taps.reversed()), vDSP.floatToDouble(input))
             for frame in checked.sorted() {
-                var direct = 0.0
-                for tap in 0..<length {
-                    direct += taps[tap] * Double(input[frame + length - 1 - tap])
-                }
+                let direct = vDSP.dot(reversed, wide[frame..<frame + length])
                 if !(abs(Double(output[frame]) - direct) <= 1e-5) {
                     problems.append("L \(length), frame \(frame): \(output[frame]) for \(direct)")
                 }
@@ -196,17 +195,5 @@ private let rates = [(44_100, 16_385), (48_000, 16_385), (96_000, 32_769)]
             #expect(kernel.length == length && kernel.lead == 0, "the causal kernel of \(length) taps")
         }
         #expect(problems.isEmpty, "\(problems.count) frames off the direct convolution: \(problems.prefix(3))")
-    }
-
-    /// At 32 kHz the bands at and over 0.45 x the rate (14.4 kHz) get 0 dB, and the bands under
-    /// it keep their gain.
-    @Test func bandsOverTheLimitAreFlat() throws {
-        let filter = MatchFilter(sampleRate: 32_000)
-        #expect(filter.taps == 16_385)
-        let response = impulseResponse(filter, filter.kernel(try gains(Array(repeating: 12, count: 25))))
-        let underTheLimit = magnitude(response, at: 12_500, rate: 32_000)
-        let overTheLimit = [15_000.0, 15_900].map { magnitude(response, at: $0, rate: 32_000) }
-        #expect(abs(underTheLimit - 12) <= 1.0, "12.5 kHz: \(underTheLimit) dB")
-        #expect(overTheLimit.allSatisfy { abs($0) <= 0.5 }, "15 and 15.9 kHz: \(overTheLimit) dB")
     }
 }

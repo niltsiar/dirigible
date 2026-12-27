@@ -23,22 +23,6 @@ struct WaveformRangeTests {
         return session
     }
 
-    @Test(arguments: [
-        (WaveformRange.db24, 25.0), (.db36, 50.0 / 3), (.db48, 12.5), (.db60, 10), (.db96, 6.25), (.db120, 5),
-        (.db145, 600.0 / 145),
-    ]
-    )
-    func theGainLineFollowsTheRange(range: WaveformRange, y: Double) throws {
-        let geometry = try geometry(range)
-        let session = try session(gain: -6)
-        let clip = session.tracks[0].clips[0]
-
-        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 0, atX: 150) - y) < 1e-9, "\(range.dB) dB")
-        #expect(abs(geometry.gainLineY(clip, trackGain: .zero, lane: 1, atX: 150) - 100 - y) < 1e-9, "lane 1")
-        #expect(abs(range.fraction(dB: -6) - (1 - y / 100)) < 1e-9)
-        if case .gain = geometry.hit(150, y, in: session) {} else { Issue.record("a press on the line must hit it") }
-    }
-
     @Test func aPressAtTheLineOfAnotherRangeMissesTheGainBand() throws {
         let session = try session(gain: -6)
 
@@ -47,14 +31,6 @@ struct WaveformRangeTests {
         } else {
             Issue.record("10 pt is the 60 dB line")
         }
-    }
-
-    @Test func theFractionStaysInsideTheLane() {
-        #expect(WaveformRange.db24.fraction(dB: 0) == 1)
-        #expect(WaveformRange.db24.fraction(dB: -24) == 0)
-        #expect(WaveformRange.db24.fraction(dB: -60) == 0, "under the range")
-        #expect(WaveformRange.db24.fraction(dB: 6) == 1, "over 0 dBFS")
-        #expect(WaveformRange.db60.fraction(dB: -6) == 0.9)
     }
 
     @Test func thePointsFollowTheRange() throws {

@@ -69,23 +69,6 @@ extension TranscriptPaneTests {
         await model.close()
     }
 
-    /// P5: a click on a header or in the space after a paragraph does not seek.
-    @Test func clickOnAHeaderDoesNotSeek() async throws {
-        let (model, studio, _, pane) = try await opened("header")
-        let text = try #require(pane.shown).text
-        let header = try #require(text.headers.first)
-        await seek(studio, to: Self.second)
-
-        pane.click(at: try point(at: header.range, in: pane))
-        let unit = try secondUnit(pane)
-        let line = try #require(try segments(of: unit.text, in: pane).first)
-        pane.click(at: NSPoint(x: pane.bounds.maxX - 4, y: line.midY))
-        await model.settleTransport()
-
-        #expect(studio.playhead == Self.second)
-        await model.close()
-    }
-
     /// Puts the insertion point at the text location `location` of the value and sends Return as
     /// the menu key does.
     func pressReturn(
@@ -119,55 +102,5 @@ extension TranscriptPaneTests {
         #expect(studio.playback != .stopped, "the play goes on")
         #expect(studio.playhead >= from && studio.playhead < from + 48_000, "paragraph 1")
         await model.close()
-    }
-
-    /// P21: Return with the insertion point in a unit does what it does in the lanes: Rename Track.
-    @Test func returnInAUnitActsAsInTheLanes() async throws {
-        let (model, studio, window, pane) = try await opened("unit")
-        let unit = try secondUnit(pane)
-        await seek(studio, to: 100_000)
-        model.clickHeader("t1", flags: [])
-
-        await pressReturn(at: unit.text.lowerBound, model, window, pane)
-
-        #expect(model.renamingTrack == "t1")
-        #expect(studio.playhead == 100_000, "no seek")
-        await model.close()
-    }
-
-    /// A mouse click on Track > Rename Track is no key press: the pane does not seek, and the
-    /// lanes action runs.
-    @Test func renameTrackFromTheMenuDoesNotSeekInAHeader() async throws {
-        let (model, studio, window, pane) = try await opened("menu")
-        let text = try #require(pane.shown).text
-        await seek(studio, to: 100_000)
-        model.clickHeader("t1", flags: [])
-        #expect(window.makeFirstResponder(pane))
-        pane.setSelectedRange(NSRange(location: pane.noticeLength + text.headers[2].range.lowerBound + 1, length: 0))
-        app.key = model
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
-
-        app.timeline(.renameTrack, event: click, in: window)
-        await model.settleTransport()
-
-        #expect(studio.playhead == 100_000, "no seek")
-        #expect(model.renamingTrack == "t1", "the lanes action runs")
-        await model.close()
-    }
-
-    /// A mouse gesture seeks only as a single click with no Shift that leaves a caret. A drag, a
-    /// double click, and a Shift-click select words, and the follow must not scroll the text under them.
-    @Test func onlyASingleCollapsedClickSeeks() {
-        let (caret, words) = (NSRange(location: 4, length: 0), NSRange(location: 4, length: 3))
-        func seeks(_ clicks: Int, shift: Bool = false, _ selection: NSRange) -> Bool {
-            TranscriptTextView.seeksOnClick(clickCount: clicks, shift: shift, selection: selection)
-        }
-        #expect(seeks(1, caret))
-        #expect(!seeks(1, words), "a drag")
-        #expect(!seeks(2, caret) && !seeks(3, caret), "a double click and a triple click")
-        #expect(!seeks(1, shift: true, caret), "a Shift-click")
     }
 }

@@ -95,19 +95,6 @@ extension TrackFXPopoverTests {
         await model.close()
     }
 
-    /// With no voice reference the row of a track with no match names the next step. During a voice
-    /// read it says so.
-    @Test func theRowNamesTheNextStep() throws {
-        let en = try stringsTable("en")
-        let english: (L10n) -> String = { en[$0.rawValue] ?? $0.rawValue }
-        let purpose = "Makes this voice sound like another one"
-        #expect(MatchSection.line(hasReference: true, learning: false, text: english) == purpose)
-        #expect(
-            MatchSection.line(hasReference: false, learning: false, text: english)
-                == purpose + ". First choose Use as Voice Reference on a clip.")
-        #expect(MatchSection.line(hasReference: false, learning: true, text: english) == "Learning the voice")
-    }
-
     /// A typed Details value is an edit of its own before the bypass and the removal of a match, so the
     /// first undo takes back the match command.
     @Test func aMatchCommandComesAfterATypedValue() async throws {

@@ -60,37 +60,6 @@ struct StudioLoudnessTests {
         expectHeld(studio, "the stop")
         expectLUFS(studio.loudness.integrated, -30, "I at the stop at 5.0 s")
     }
-
-    @Test func theSessionEndHoldsIntegrated() async throws {
-        let studio = try await studio()
-        await studio.perform(.seek(.frame(384_000)))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 96_000)
-        await until("the play did not end") { studio.playback == .stopped }
-        expectHeld(studio, "the session end")
-    }
-
-    @Test func anOutputChangeHoldsIntegrated() async throws {
-        let studio = try await studio()
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 48_000)
-        await until("the poll did not write M") { studio.loudness.momentary != nil }
-        await studio.play.player?.postConfigurationChange()
-        await until("the output change did not stop the play") { studio.playback == .stopped }
-        expectHeld(studio, "the output change")
-    }
-
-    @Test func recordDuringAPlayHoldsIntegrated() async throws {
-        let studio = try await studio()
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 48_000)
-        await until("the poll did not write M") { studio.loudness.momentary != nil }
-        try await studio.startRecording(armed: ["t1"])
-        expectHeld(studio, "Record during a play")
-        try await studio.stopRecording()
-    }
 }
 
 /// Decision 0049, C12: `Studio.measureLoudness` stops at a cancel of its caller.

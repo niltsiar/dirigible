@@ -104,7 +104,9 @@ extension StudioTemplateTests {
         let a = try await ExportStudioFixture.make()
         let studioA = try await a.open()
         let folderB = LockedBox<URL>()
+        let checks = StepCounter()
         studioA.environment.freeBytes = { _ in
+            _ = checks.next()
             let names = folderB.value.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }
             return (names?.count ?? 0) > 1 ? 0 : 100_000_000_000
         }
@@ -124,7 +126,7 @@ extension StudioTemplateTests {
         await #expect(throws: StudioError.templateYielded) { try await save.value }
         #expect(studioB.exportStop == .take)
         #expect(try names(b) == ["Mix.dirigible"], "no template, staging folder, or lock file")
-        try? await Task.sleep(for: .milliseconds(300))
+        await untilTwoDiskChecks(studioA, checks)
         #expect(studioA.transport == .recording(take: 1))
         try await studioA.stopRecording()
     }

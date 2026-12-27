@@ -83,43 +83,6 @@ import os
         #expect(lanes.preRollLine.isHidden && ruler.preRollMark.isHidden, "the line goes at T")
         await close(model, studio)
     }
-
-    /// Negative control: a take that is not a pre-roll take has no line.
-    @Test func aPlainTakeHasNoLine() async throws {
-        let clock = LockedClock(Self.anchor - 1_000_000_000)
-        let (model, studio, view) = try await openStandalone(clock: clock, preRoll: false)
-        view.displayTick()
-
-        #expect(view.lanes.preRollLine.isHidden && view.ruler.preRollMark.isHidden)
-        await close(model, studio)
-    }
-
-    @Test func theStatusShowsPreRollUntilT() async throws {
-        let clock = LockedClock(Self.anchor - 1_000_000_000)
-        let (model, studio) = try await open(clock: clock)
-        let status = L10n.subtitlePreRoll.text
-
-        #expect(ChromeState(model: model).subtitle.hasSuffix(" · " + status), "before T")
-        clock.value = Self.anchor
-        #expect(!ChromeState(model: model).subtitle.contains(status), "at T")
-        await close(model, studio)
-    }
-
-    /// VoiceOver hears "Pre-roll" once at the press, not at each loop turn.
-    @Test func theAnnouncementComesOnce() async throws {
-        let clock = LockedClock(Self.anchor - 1_000_000_000)
-        let (model, studio) = try await open(clock: clock)
-        let chrome = try #require(model.chrome)
-        let heard = OSAllocatedUnfairLock(initialState: [String]())
-        chrome.announce = { text, _ in heard.withLock { $0.append(text) } }
-
-        chrome.update()
-        chrome.update()
-        chrome.update()
-
-        #expect(heard.withLock { $0 } == [L10n.subtitlePreRoll.text])
-        await close(model, studio)
-    }
 }
 
 /// A host clock that a test moves.

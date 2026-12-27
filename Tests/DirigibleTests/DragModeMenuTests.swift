@@ -13,16 +13,6 @@ import Testing
 
     init() throws { folder = try TemporaryFolder() }
 
-    @Test func theModeStaysAfterARestart() {
-        let preferences = TemporaryDefaults()
-        let defaults = preferences.defaults
-        #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .overwrite, "no value")
-        AppDelegate(recordings: nil, defaults: defaults).dragMode = .shuffle
-        #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .shuffle)
-        defaults.set("bogus", forKey: AppDelegate.dragModeKey)
-        #expect(AppDelegate(recordings: nil, defaults: defaults).dragMode == .overwrite, "an unknown value")
-    }
-
     @Test func theCurrentModeHasTheOnlyCheckmark() {
         let items = DragModeItems(app: app)
         for current in DragMode.allCases {

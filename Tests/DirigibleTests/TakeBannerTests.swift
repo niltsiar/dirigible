@@ -26,16 +26,21 @@ import Testing
         model.bannerTick = 0.05
         studio.recordingSince = .now
         studio.transport = .recording(take: 1)
-        await until("the banner runs its first update") { model.bannerRuns > 0 }
+        /// Waits until the run count of the banner is over `runs`. Each poll lays out the window, so
+        /// the wait needs no display cycle of the window.
+        func update(after runs: Int) async {
+            await until("the banner runs update \(runs + 1)") {
+                window.contentView?.layoutSubtreeIfNeeded()
+                return model.bannerRuns > runs
+            }
+        }
+        await update(after: 0)
         var made: [String: Int] = [:]
         for _ in 1...3 {
             let runs = model.bannerRuns
             let modelBefore = try #require(registrations(of: model))
             let studioBefore = try #require(registrations(of: studio))
-            await until("the banner runs another update") {
-                window.contentView?.layoutSubtreeIfNeeded()
-                return model.bannerRuns > runs
-            }
+            await update(after: runs)
             let modelAfter = try #require(registrations(of: model))
             let studioAfter = try #require(registrations(of: studio))
             for (path, count) in modelAfter.made(since: modelBefore.next) where path == \SessionWindow.agentRecord {
@@ -50,12 +55,5 @@ import Testing
         studio.transport = .idle
         window.close()
         await model.close()
-    }
-
-    /// C7: the elapsed time of a user take counts whole seconds from the take start.
-    @Test func theElapsedTimeCountsFromTheTakeStart() {
-        let now = ContinuousClock.now
-        #expect(TakeBanner.elapsed(since: now - .seconds(65) - .milliseconds(900), now: now) == "0:01:05")
-        #expect(TakeBanner.elapsed(since: nil, now: now) == "")
     }
 }

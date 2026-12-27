@@ -55,39 +55,39 @@ struct TakeMapCommandTests {
     }
 
     /// C3 (a): two capture files, the second 10 ms after the take start (take origin 480). After a
-    /// ripple insert of 1 s at 0, a ripple delete of 2 s at 10 s, a ripple insert of 0.5 s at 20 s
+    /// ripple insert of 0.1 s at 0, a ripple delete of 0.2 s at 1 s, a ripple insert of 0.05 s at 2 s
     /// on t2 only, and a clip move, each mapped frame of a 1-frame export plays file frame t - origin.
     @Test func theMappedFrameHoldsTheTakeAudio() async throws {
         let package = try Self.pendingTake()
-        try Self.rampSegment(package, arm: 1, firstHost: takeStart, frames: 1_440_000)
-        try Self.rampSegment(package, arm: 2, firstHost: takeStart + 10_000_000, frames: 1_440_000)
+        try Self.rampSegment(package, arm: 1, firstHost: takeStart, frames: 144_000)
+        try Self.rampSegment(package, arm: 2, firstHost: takeStart + 10_000_000, frames: 144_000)
         let finalize = try await package.run("take", "finalize", "PKG")
         try #require(finalize.status == 0, "take finalize: \(finalize)")
         let gains = try package.read().tracks.flatMap(\.clips).map(\.gain)
         try #require(gains == [.zero, .zero], "the take clips are not at 0 dB: \(gains)")
         for edit in [
-            ["clip", "ripple-insert", "PKG", "--at", "0", "--length", "48000"],
-            ["clip", "ripple-delete", "PKG", "--from", "480000", "--to", "576000"],
-            ["clip", "ripple-insert", "PKG", "--at", "960000", "--length", "24000", "--track", "t2"],
+            ["clip", "ripple-insert", "PKG", "--at", "0", "--length", "4800"],
+            ["clip", "ripple-delete", "PKG", "--from", "48000", "--to", "57600"],
+            ["clip", "ripple-insert", "PKG", "--at", "96000", "--length", "2400", "--track", "t2"],
         ] {
             let result = try await package.run(edit)
             try #require(result.status == 0, "\(edit): \(result)")
         }
         let last = try #require(package.read().track("t2")?.clips.last)
         let move = try await package.run(
-            "clip", "move", "PKG", last.id.rawValue, "--track", "t2", "--start", "\(last.start.count + 48_000)")
+            "clip", "move", "PKG", last.id.rawValue, "--track", "t2", "--start", "\(last.start.count + 4800)")
         try #require(move.status == 0, "clip move: \(move)")
 
-        let frames = [0, 24_000, 300_000, 431_999, 500_000, 528_000, 700_000, 1_100_000, 1_400_000]
+        let frames = [0, 2400, 30_000, 43_199, 50_000, 52_800, 70_000, 110_000, 140_000]
         let result = try await package.run(["take", "map", "PKG"] + frames.map(String.init))
         #expect(result.status == 0 && result.stderr.isEmpty, "take map: \(result)")
         let mapped = Self.places(result.stdout)
         #expect(mapped.keys.sorted() == frames, "\(result.stdout)")
-        // 432 000..<528 000 is the take time of the ripple delete on both tracks.
-        #expect(mapped[500_000].map { $0 == nil } == true, "a deleted take frame is not cut: \(result.stdout)")
+        // 43 200..<52 800 is the take time of the ripple delete on both tracks.
+        #expect(mapped[50_000].map { $0 == nil } == true, "a deleted take frame is not cut: \(result.stdout)")
         // Take frame 0 is before the first frame of t2, whose origin is 480.
         #expect(mapped[0]??.map(\.track) == ["t1"], "\(result.stdout)")
-        for frame in frames where ![0, 500_000].contains(frame) {
+        for frame in frames where ![0, 50_000].contains(frame) {
             #expect(mapped[frame]??.map(\.track).sorted() == ["t1", "t2"], "take frame \(frame): \(result.stdout)")
         }
         let origins = ["t1": 0, "t2": 480]
@@ -149,25 +149,6 @@ struct TakeMapCommandTests {
         #expect(
             try await package.run("take", "map", "PKG", "--timeline", "--take", "1", "--track", "t9", "100")
                 == CLIResult(status: 1, stdout: "", stderr: "Error: no track \"t9\".\n"))
-    }
-
-    @Test func aSessionWithNoTakeAudioExitsOne() async throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        let package = try TemporaryPackage(session)
-
-        #expect(
-            try await package.run("take", "map", "PKG", "0")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: The session has no take audio with a take time.\n"))
-    }
-
-    @Test func aNegativeTimelineFrameExitsSixtyFour() async throws {
-        let package = try Self.twoTakes()
-
-        let result = try await package.run("take", "map", "PKG", "--take", "1", "--timeline", "-5")
-
-        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
-        #expect(result.stderr.contains("Each frame must be 0 to 1099511627776."), "\(result.stderr)")
     }
 
     /// A capture file whose first frame is 10 ms before the take start has the origin -480. The

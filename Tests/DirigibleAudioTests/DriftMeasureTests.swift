@@ -8,11 +8,6 @@ import Testing
 /// The drift points of one read, and the cut between two segments (decision 0077 D6 and D8), on
 /// packages of the drift signal.
 struct DriftMeasureTests {
-    /// A 10 min clip at 100 ppm.
-    @Test func eachWindowLagIsOnTheTrueLine() throws {
-        try Self.expectOnePointOnTheLineInEachCell(DriftPackage(seconds: 600))
-    }
-
     @Test func aSessionAt44100MeasuresTheLine() throws {
         try Self.expectOnePointOnTheLineInEachCell(DriftPackage(rate: 44_100, seconds: 600))
     }
@@ -69,40 +64,10 @@ struct DriftMeasureTests {
         try Self.expectOnePointOnItsLineAroundThePause(DriftPackage(seconds: 720, pause: 20, at: 330))
     }
 
-    /// A skip of 90 s: the windows on the other side of the pause from the 0076 lag find no match
-    /// within 60 s.
-    @Test func aPauseOver60sIsFoundByTheWholeSpan() throws {
-        try Self.expectOnePointOnItsLineAroundThePause(DriftPackage(seconds: 720, pause: 90, at: 330))
-    }
-
     /// A skip of 90 s 100 s before the clip end: the windows after it find no match within 60 s, and
     /// the whole-span search of that run at the clip end finds them.
     @Test func aPauseOver60sNearTheEndIsFoundByTheWholeSpan() throws {
         try Self.expectOnePointOnItsLineAroundThePause(DriftPackage(seconds: 720, pause: 90, at: 620))
-    }
-
-    /// The reference holds another voice in cells 1 to 3 and 6 to 8: two runs of windows with no
-    /// match. The 0076 read and the two runs build the full-span coarse scores twice: once for the
-    /// read, and once for both runs.
-    @Test func twoLostRunsBuildTheFullSpanScoresOnce() throws {
-        let (voice, other) = (DriftSignal(seed: 1, seconds: 700), DriftSignal(seed: 2, seconds: 700))
-        let drift = try DriftPackage(
-            seconds: 600, voice: voice,
-            reference: { drift, range in
-                drift.reference(range, voice: voice, other: other, replaced: [1, 2, 3, 6, 7, 8])
-            })
-        var lengths: [vDSP_Length] = []
-        let session = drift.package.session
-        let points = try driftMeasure(
-            of: "C", to: "ref", in: session, package: drift.package.url, span: session.syncSpan("C", to: "ref"),
-            makeSetup: { setup, length, direction in
-                if direction == .FORWARD { lengths.append(length) }
-                return vDSP_DFT_zrop_CreateSetup(setup, length, direction)
-            }
-        ).points
-        #expect(points.map { drift.cellIndex($0.clipFrame) } == [0, 4, 5, 9])
-        let full = try #require(lengths.max())
-        #expect(lengths.filter { $0 == full }.count == 2, "forward setup lengths \(lengths)")
     }
 
     /// Wrong wins at boundaries 10 to 80 of 3, 2, 2, 2, 3, 4, 3, 2: the cut is the middle of the

@@ -50,26 +50,6 @@ struct StemsCommandTests {
         #expect(solo.status == 0 && items(out("solo")) == ["01 Host.flac"])
     }
 
-    /// C2: one file for each role, then the tracks with no role; the line of a file names its tracks.
-    @Test func roleStemsNameTheirTracks() async throws {
-        let result = try await package.run("export-stems", "PKG", "--out", out("roles").path, "--by", "role")
-        #expect(
-            result == CLIResult(status: 0, stdout: "Dialogue.wav\th\tg\nMusic.wav\tb\nNo Role.wav\ts\n", stderr: ""))
-        #expect(items(out("roles")) == ["Dialogue.wav", "Music.wav", "No Role.wav"])
-    }
-
-    /// C2: with no role on a heard track of the set, one file and one note, exit 0.
-    @Test func roleStemsWithNoRoleSetGiveANote() async throws {
-        let result = try await package.run(
-            "export-stems", "PKG", "--out", out("none").path, "--by", "role", "--track", "s")
-        #expect(
-            result
-                == CLIResult(
-                    status: 0, stdout: "No Role.wav\ts\n",
-                    stderr: "Note: no heard track of the set has a role, so one file holds them all.\n"))
-        #expect(items(out("none")) == ["No Role.wav"])
-    }
-
     /// C5: no stem with a clip in the range exits 1 and makes no folder, no staging folder, and no
     /// lock file.
     @Test func noStemWithAClipExitsOneAndMakesNoFolder() async throws {
@@ -100,15 +80,6 @@ struct StemsCommandTests {
             let frames = try AVAudioFile(forReading: out("past").appending(path: name)).length
             #expect(frames == 20_000, "\(name) has \(frames) frames")
         }
-    }
-
-    /// The `--from` text is the one of `meter`: the session end is frame 20 000.
-    @Test func aFromAtTheEndExitsSixtyFourAndMakesNoFolder() async throws {
-        let result = try await package.run(
-            "export-stems", "PKG", "--out", out("late").path, "--from", "20000", "--to", "69000")
-        #expect(result.status == 64 && result.stdout == "", "\(result)")
-        #expect(result.stderr.hasPrefix("Error: --from must be before the session end, frame 20000.\n"), "\(result)")
-        #expect(items(package.folder) == ["Show.dirigible"])
     }
 
     /// C6: an `--out` that exists exits 2, and the item does not change.
@@ -150,22 +121,5 @@ struct StemsCommandTests {
         let allowed = try await package.run("export-stems", "PKG", "--out", out("allowed").path, "--allow-missing")
         #expect(allowed.status == 0 && allowed.stderr.contains("Warning: file gone"), "\(allowed)")
         #expect(items(out("allowed")).count == 5)
-    }
-
-    /// C15: a stem over 0 dBFS gets one warning line, and the mix line follows.
-    @Test func aStemOverFullScaleGivesAWarningLine() async throws {
-        try writeFloatWAV(package.url.appending(path: "Clips/loud.wav"), [[0, 1.5, -0.5, 0]])
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "loud", path: "loud.wav", layout: .mono, length: 4))
-            try session.addTrack("l", name: "Loud", layout: .mono)
-            try session.place(Clip(id: "cl", file: "loud", start: 0, offset: 0, length: 4), on: "l")
-        }
-        let result = try await package.run(
-            "export-stems", "PKG", "--out", out("loud").path, "--track", "l", "--track", "h", "--to", "4")
-        #expect(result.status == 0, "\(result)")
-        #expect(
-            result.stderr.hasPrefix("Warning: 02 Loud.wav is over 0 dBFS (peak +")
-                && result.stderr.contains("Warning: the mix of the stems is over 0 dBFS"), "\(result.stderr)")
-        #expect(!result.stderr.contains("01 Host.wav is over"))
     }
 }

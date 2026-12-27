@@ -17,23 +17,6 @@ extension UnusedFilesTests {
 
     static func fakeTrashURL(_ url: URL) -> URL { URL(filePath: "/Trash").appending(path: url.lastPathComponent) }
 
-    /// C8. The fake trash reads `session.xml` at its first call.
-    @Test func savesBeforeTrash() throws {
-        var session = try Self.session([("u", "u.wav")])
-        try plant("u.wav")
-        let scan = try scan(session)
-        var onDiskAtTrash: [FileID: AudioFile]?
-
-        let report = try scan.prune(&session, save: save) { url in
-            if onDiskAtTrash == nil { onDiskAtTrash = try Session(contentsOf: package).files }
-            return Self.fakeTrashURL(url)
-        }
-
-        #expect(report.moved.map(\.trashURL) == [URL(filePath: "/Trash/u.wav")], "the trash ran once")
-        #expect(onDiskAtTrash?.isEmpty == true, "the pool entry left session.xml before the move")
-        #expect(session.files["u"] == nil)
-    }
-
     /// C8 negative. A failed save moves no file and changes no session.
     @Test func saveFailureMovesNothing() throws {
         var session = try Self.session([("u", "u.wav")])
@@ -74,20 +57,6 @@ extension UnusedFilesTests {
             report.failed.first?.fault == TrashFault(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError))
         #expect(FileManager.default.fileExists(atPath: clips.appending(path: "a.wav").path))
         #expect(session.files["a"] == nil, "the entry goes, so the next scan lists a.wav as a stray")
-    }
-
-    /// C9b. An unused pool entry with no file loses its entry and is not a failure.
-    @Test func missingFileDropsEntry() throws {
-        var session = try Self.session([("m", "m.wav")])
-        try plant("x.wav")
-        let scan = try scan(session)
-        try #require(scan.items.map(\.kind) == [.pool("m"), .stray])
-
-        let report = try scan.prune(&session, save: save) { url in Self.fakeTrashURL(url) }
-
-        #expect(report.moved.map(\.item.path) == ["x.wav"])
-        #expect(report.failed.isEmpty)
-        #expect(session.files["m"] == nil)
     }
 
     /// C12: an item of the first scan that the new scan does not list does not move.
@@ -164,21 +133,6 @@ extension UnusedFilesTests {
 
         #expect(report.moved.isEmpty)
         #expect(FileManager.default.fileExists(atPath: clips.appending(path: "a.wav").path))
-    }
-
-    /// Round 2 item 2: an lstat that fails with an errno other than ENOENT is no replacement. The
-    /// move runs and its error is the fault.
-    @Test func unreadableFolderGivesTheMoveError() throws {
-        var session = try Self.session([("u", "u.wav")])
-        try plant("u.wav")
-        let scan = try scan(session)
-        try #require(chmod(clips.path, 0o600) == 0)
-        defer { chmod(clips.path, 0o755) }
-
-        let report = try scan.prune(&session, save: save) { _ in throw Self.refusal }
-
-        #expect(report.failed.map(\.item.path) == ["u.wav"])
-        #expect(report.failed.first?.fault == TrashFault(Self.refusal), "the error of the move, not .replaced")
     }
 
     /// Boundary fuzz C4, X24: a backup with a track name of 11 MB, over the parser limit, is

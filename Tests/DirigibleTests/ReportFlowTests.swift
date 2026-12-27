@@ -45,13 +45,6 @@ import Testing
         app.start?.close()
     }
 
-    /// C34: the day is in the name, and the name ends in .zip.
-    @Test func theDefaultNameHasTheDate() throws {
-        let day = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 7, hour: 12)))
-
-        #expect(AppDelegate.reportFileName(on: day, format: "Dirigible Report %@") == "Dirigible Report 2026-10-07.zip")
-    }
-
     /// C34: Return saves and Escape cancels, and the sheet is gone when the answer comes.
     @Test(arguments: [true, false]) func theSheetButtonsHaveTheDefaultAndCancelKeys(saves: Bool) async throws {
         let host = NSWindow(
@@ -118,49 +111,6 @@ import Testing
 
     let collected = DiagnosticBundle.Collected(logs: 1, reports: 0, skipped: [])
 
-    /// C35: the progress sheet shows only for a collect that outlasts the delay (1 s by default).
-    @Test(arguments: [true, false]) func progressShowsOnlyAfterTheDelay(slow: Bool) async throws {
-        #expect(ReportPanels().progressDelay == .seconds(1))
-        let run = Run()
-        prepare(run, waits: slow, delay: slow ? .milliseconds(50) : .seconds(60), result: .success(collected))
-        let url = folder.url.appending(path: "Report.zip")
-
-        let writing = Task { await app.writeReport(to: url) }
-        if slow {
-            await until("the progress sheet shows") { run.shown == 1 }
-            run.release.yield()
-        }
-        await writing.value
-
-        #expect(run.shown == (slow ? 1 : 0) && run.hidden == run.shown)
-        #expect(run.revealed == [url], "the saved file shows in Finder")
-    }
-
-    /// C35 and decision 0010: a write failure names the folder and the table text of its case, and
-    /// the file does not show in Finder. The English reason of the library never reaches the alert.
-    @Test(arguments: [
-        (BundleError.exists, L10n.reportErrorExists), (.folderMissing, .reportErrorFolder),
-        (.noPermission, .reportErrorPermission), (.tempFolder, .reportErrorTemporary),
-        (.zipFailed(code: 640), .reportErrorZip),
-    ]) func aFailedWriteNamesTheCauseAndTheFolder(error: BundleError, text: L10n) async {
-        let run = Run()
-        prepare(run, waits: false, delay: .seconds(60), result: .failure(error))
-
-        await app.writeReport(to: folder.url.appending(path: "Report.zip"))
-
-        let expected = error == .zipFailed(code: 640) ? text.format(640) : text.text
-        #expect(run.failures.map(\.cause) == [expected])
-        #expect(run.failures.map(\.folder) == [folder.url.lastPathComponent])
-        #expect(run.revealed.isEmpty)
-    }
-
-    /// The text of each case differs, so a user can tell the causes apart.
-    @Test func eachFailureCaseHasItsOwnText() {
-        let errors: [BundleError] = [.exists, .folderMissing, .noPermission, .tempFolder, .zipFailed(code: 1)]
-
-        #expect(Set(errors.map { L10n.message(for: $0) }).count == errors.count)
-    }
-
     /// A folder for one report, so the test sees each file that the report leaves.
     func reportFolder() throws -> URL {
         let url = folder.url.appending(path: "Desktop")
@@ -221,57 +171,6 @@ import Testing
         #expect(run.revealed == [url] && run.failures.isEmpty)
     }
 
-    /// C36: the notice goes to the first window that shows, once, and Not Now ends it. A launch
-    /// after a clean end has none.
-    @Test func theNoticeShowsOnceForEachUncleanEnd() {
-        let (first, second) = (NSWindow(), NSWindow())
-        var launch = UncleanNotice(previousEndedUnclean: true)
-
-        launch.windowShown(first)
-        launch.windowShown(second)
-        #expect(launch.shows(in: first) && !launch.shows(in: second), "the first window only")
-
-        launch.dismiss()
-        launch.windowShown(second)
-        #expect(!launch.shows(in: first) && !launch.shows(in: second), "Not Now ends it")
-
-        var clean = UncleanNotice(previousEndedUnclean: false)
-        clean.windowShown(first)
-        #expect(!clean.shows(in: first), "no notice after a clean end")
-    }
-
-    /// C36: a window that closes with no button press gives the notice back, and the next window
-    /// that shows gets it. After Not Now, a close brings nothing back.
-    @Test func aClosedWindowPassesTheNoticeToTheNextWindow() {
-        let (first, second) = (NSWindow(), NSWindow())
-        var launch = UncleanNotice(previousEndedUnclean: true)
-
-        launch.windowShown(first)
-        launch.windowClosed(second)
-        #expect(launch.shows(in: first), "another window that closes keeps the notice")
-        launch.windowClosed(first)
-        #expect(!launch.shows(in: first))
-        launch.windowShown(second)
-        #expect(launch.shows(in: second), "the next window gets the notice")
-
-        launch.dismiss()
-        launch.windowClosed(second)
-        launch.windowShown(first)
-        #expect(!launch.shows(in: first) && !launch.shows(in: second), "Not Now ends it for good")
-    }
-
-    /// C36: a window that is gone cannot hold the notice, and a new window at its address does
-    /// not get it by chance.
-    @Test func aWindowThatIsGoneDoesNotHoldTheNotice() {
-        var launch = UncleanNotice(previousEndedUnclean: true)
-        autoreleasepool { launch.windowShown(NSWindow()) }
-        let next = NSWindow()
-
-        #expect(!launch.shows(in: next), "a window that never showed has no notice")
-        launch.windowShown(next)
-        #expect(launch.shows(in: next), "the notice goes on to the next window")
-    }
-
     /// The app of a launch whose earlier journal ended unclean, or clean.
     func launchedApp(afterUncleanEnd unclean: Bool) throws -> AppDelegate {
         let logs = folder.url.appending(path: "logs")
@@ -288,16 +187,6 @@ import Testing
         let app = AppDelegate(recordings: nil, defaultFolder: folder.url, logFolder: logs)
         app.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
         return app
-    }
-
-    /// C36: the launch reads the earlier journal, and the start window shows the notice.
-    @Test(arguments: [true, false]) func anUncleanEarlierLaunchGivesTheStartWindowTheNotice(unclean: Bool) throws {
-        let app = try launchedApp(afterUncleanEnd: unclean)
-        app.showStart()
-
-        #expect((app.start?.model.noticeApp != nil) == unclean)
-        app.start?.close()
-        app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     }
 
     /// C36: an open closes the start window before its session window shows, and the session

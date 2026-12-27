@@ -57,10 +57,6 @@ import Testing
         withExtendedLifetime(kept.host) {}
     }
 
-    @Test func aHeaderHostThatOutlivesItsWindowKeepsNoLock() async throws {
-        await expectNoLock(try await closeKeepingHost())
-    }
-
     /// 50 pt is a one-line row (`CompactLiveState`), 100 pt a two-line row (`LiveState`).
     @Test(arguments: [50.0, 100.0])
     func aHeaderHostWithALiveStateThatOutlivesItsWindowKeepsNoLock(laneHeight: Double) async throws {

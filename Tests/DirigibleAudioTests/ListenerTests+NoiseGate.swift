@@ -26,7 +26,11 @@ extension ListenerTests {
         _ = await listener.counts()
         let off = cut(after: 20)
         #expect(off == nil, "near input: the noise gate off gives \(String(describing: off)) dB")
-        listener.setMix([ListenTrack(id: "t1", channels: .mono(1), gain: 1, noiseGate: .standard)])
+        // The compressor and the de-ess put their rings under the rate limit too.
+        let gated = ListenTrack(
+            id: "t1", channels: .mono(1), gain: 1, compressor: try TrackCompressor.Amount(100),
+            deess: DeEss(hertz: 2_000, decibels: 40), noiseGate: .standard)
+        listener.setMix([gated])
         _ = await listener.counts()
         let at48 = cut(after: 20)
         let cuts = [at48] + (await atAndOverTheRateLimit(listener, input) { _ in cut(after: 64) })

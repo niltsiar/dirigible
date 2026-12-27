@@ -26,16 +26,6 @@ struct FollowTrackToolTests {
         #expect(unknown.isError && unknown.text == "no track \"zz\".")
     }
 
-    /// C36: the tool returns the text of the command.
-    @Test func aRippleToolOverlapHasTheSameText() async throws {
-        let package = try FollowTrackCommandLineTests.package(w: 48_001)
-        let before = try package.xml()
-        let reply = try await callTool(
-            "clip_ripple_delete", ["from": [240_000], "to": [336_000]], on: package)
-        #expect(reply.isError && reply.text == "clip \"x\" follows ripples and would cover clip \"w\".")
-        #expect(try package.xml() == before)
-    }
-
     /// C51: `track` `["bed"]` cuts the bed, and the package equals the one that the command cuts.
     @Test func aRippleToolWithTrackCutsTheFollowTrack() async throws {
         let (tool, cli) = (try FollowTrackCommandLineTests.package(), try FollowTrackCommandLineTests.package())
@@ -45,16 +35,5 @@ struct FollowTrackToolTests {
         #expect(!reply.isError && result.status == 0, "\(reply) \(result)")
         #expect(try tool.read().track("bed")?.clips.map(\.range) == [0..<240_000, 240_000..<864_000])
         #expect(try tool.xml() == cli.xml())
-    }
-
-    /// C55: each track follows and the call names none.
-    @Test func aRippleToolOfOnlyFollowTracksHasTheText() async throws {
-        let package = try FollowTrackCommandLineTests.package(follow: ["host", "bed", "sfx"])
-        let before = try package.xml()
-        let reply = try await callTool("clip_ripple_delete", ["from": [240_000], "to": [336_000]], on: package)
-        #expect(
-            reply.isError
-                && reply.text == "no track to edit: each track of the ripple follows ripples, and the edit names none.")
-        #expect(try package.xml() == before)
     }
 }

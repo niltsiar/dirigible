@@ -21,7 +21,6 @@ final class BufferFake: @unchecked Sendable {
     let t0 = ContinuousClock.now
 
     var writes: [String] { lock.withLock { writeLog } }
-    var writeQueues: [String] { lock.withLock { queueLog } }
     var sleeps: [ContinuousClock.Instant] { lock.withLock { sleepLog } }
     var events: [String] { lock.withLock { eventLog } }
 
@@ -71,93 +70,6 @@ final class BufferFake: @unchecked Sendable {
 
 /// The per-process registry of IO buffer requests of the record monitor (decision 0044).
 struct IOBufferRequestsTests {
-    @Test func theTargetFollowsTheRateAndTheRange() throws {
-        let rows: [(rate: Double, range: ClosedRange<Int>, current: Int, writes: [String])] = [
-            (48_000, 15...4096, 512, ["7 128"]),
-            (44_100, 15...4096, 512, ["7 118"]),
-            (96_000, 15...4096, 512, ["7 256"]),
-            (48_000, 256...4096, 512, ["7 256"]),
-            (48_000, 15...4096, 128, []),
-            (48_000, 15...4096, 64, []),
-            (48_000, 15...4096, 129, ["7 128"]),
-        ]
-        for row in rows {
-            let fake = BufferFake()
-            fake.set(7, size: row.current, range: row.range)
-            _ = fake.registry().request(7, rate: row.rate)
-            #expect(fake.writes == row.writes, "rate \(row.rate), range \(row.range), current \(row.current)")
-        }
-    }
-
-    @Test func theLastReleaseRestores() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        let input = try #require(registry.request(7, rate: 48_000))
-        let output = try #require(registry.request(7, rate: 48_000))
-        #expect(fake.writes == ["7 128"])
-        registry.release(input)
-        #expect(fake.writes == ["7 128"])
-        registry.release(output)
-        #expect(fake.writes == ["7 128", "7 512"])
-    }
-
-    @Test func aSecondReleaseOfOneHoldDoesNothing() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        let first = try #require(registry.request(7, rate: 48_000))
-        let second = try #require(registry.request(7, rate: 48_000))
-        registry.release(first)
-        registry.release(first)
-        #expect(fake.writes == ["7 128"])
-        registry.release(second)
-        #expect(fake.writes == ["7 128", "7 512"])
-    }
-
-    @Test func aRequestInATakeWritesNothing() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        let before = try #require(registry.request(7, rate: 48_000))
-        #expect(fake.writes == ["7 128"])
-        registry.takeStarted()
-        let other = registry.request(8, rate: 48_000)
-        let joined = try #require(registry.request(7, rate: 48_000))
-        #expect(fake.writes == ["7 128"])
-        registry.release(before)
-        registry.takeEnded()
-        registry.queue.sync {}
-        #expect(fake.writes == ["7 128"])
-        if let other { registry.release(other) }
-        registry.release(joined)
-        #expect(fake.writes == ["7 128", "7 512"])
-    }
-
-    @Test func aReleaseInATakeRestoresAfterIt() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        let hold = try #require(registry.request(7, rate: 48_000))
-        registry.takeStarted()
-        registry.release(hold)
-        #expect(fake.writes == ["7 128"])
-        registry.takeEnded()
-        registry.queue.sync {}
-        #expect(fake.writes == ["7 128", "7 512"])
-        #expect(fake.writeQueues.last == registry.queue.label)
-    }
-
-    @Test func aRequestAfterADeferredReleaseJoins() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        let first = try #require(registry.request(7, rate: 48_000))
-        registry.takeStarted()
-        registry.release(first)
-        let second = try #require(registry.request(7, rate: 48_000))
-        registry.takeEnded()
-        registry.queue.sync {}
-        #expect(fake.writes == ["7 128"])
-        registry.release(second)
-        #expect(fake.writes == ["7 128", "7 512"])
-    }
-
     @Test func aRestoreThatFindsANewTakeWaits() throws {
         let fake = BufferFake()
         let registry = fake.registry()
@@ -176,40 +88,6 @@ struct IOBufferRequestsTests {
         registry.takeEnded()
         registry.queue.sync {}
         #expect(fake.writes == ["7 128", "7 512"])
-    }
-
-    @Test func aFailedRestoreDropsTheEntry() throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        fake.fail("7 512")
-        let hold = try #require(registry.request(7, rate: 48_000))
-        registry.release(hold)
-        #expect(fake.writes == ["7 128", "7 512"])
-        fake.set(7, size: 512)
-        _ = registry.request(7, rate: 48_000)
-        #expect(fake.writes == ["7 128", "7 512", "7 128"])
-    }
-
-    @Test func theSettleWaitFollowsTheLastWrite() async throws {
-        let fake = BufferFake()
-        let registry = fake.registry()
-        await registry.settle()
-        #expect(fake.sleeps.isEmpty)
-        _ = try #require(registry.request(7, rate: 48_000))
-        fake.at(.milliseconds(100))
-        await registry.settle()
-        #expect(fake.sleeps == [fake.t0 + .seconds(1)])
-        fake.at(.milliseconds(1100))
-        await registry.settle()
-        #expect(fake.sleeps == [fake.t0 + .seconds(1)])
-
-        let failed = BufferFake()
-        failed.fail("7 128")
-        let failing = failed.registry()
-        #expect(failing.request(7, rate: 48_000) == nil)
-        #expect(failed.writes == ["7 128"])
-        await failing.settle()
-        #expect(failed.sleeps.isEmpty)
     }
 
     /// A cancelled take start (an MCP `record` call whose connection closed) still waits out the

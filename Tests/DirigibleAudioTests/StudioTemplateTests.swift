@@ -36,38 +36,6 @@ struct StudioTemplateTests {
         #expect(try names(fixture) == ["Mix.dirigible"], "no template, staging folder, or lock file")
     }
 
-    /// The studio says when the job in its export slot is a Save as Template: the window reads it for the title of
-    /// the progress sheet. An export is no template save.
-    @Test func theStudioSaysWhenItSavesATemplate() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let copyGate = Gate()
-        defer { copyGate.open() }
-        let studio = try await fixture.open(seam: heldSeam(copyGate))
-        let target = fixture.package.folder.url.appending(path: "Show.dirigible")
-        #expect(!studio.savesTemplate, "no job")
-        let save = Task { try await studio.saveTemplate(to: target) }
-        await copyGate.entered()
-        #expect(studio.savesTemplate, "the copy runs")
-        let settle = Task { await studio.settle() }
-        await until("settle did not end the copy") { studio.exportStop == .close }
-        copyGate.open()
-        await settle.value
-        await #expect(throws: StudioError.template(.cancelled)) { try await save.value }
-        #expect(!studio.savesTemplate, "the copy ended")
-
-        let exportGate = Gate()
-        defer { exportGate.open() }
-        let exportSeam = heldSeam(exportGate)
-        studio.environment.exportChunk = { exportSeam.step() }
-        let (source, options, out) = (fixture.source, fixture.options, fixture.out)
-        let export = Task { try await studio.export(source, options, to: out, replacing: nil) }
-        await exportGate.entered()
-        #expect(studio.exportProgress != nil && !studio.savesTemplate, "an export is no template save")
-        studio.cancelExport()
-        exportGate.open()
-        await #expect(throws: StudioError.export(.cancelled)) { try await export.value }
-    }
-
     /// T7: during an export, Save as Template throws `.busy` and makes nothing; the export goes on.
     @Test func saveTemplateDuringAnExportIsBusy() async throws {
         let fixture = try await ExportStudioFixture.make()
@@ -104,7 +72,8 @@ struct StudioTemplateTests {
         #expect(try Session(contentsOf: fixture.package.url).track("t1")?.name != "Host", "the disk has no edit")
     }
 
-    /// T7: a finalize that fails (no `Capture/`) leaves the take pending; then the save is busy.
+    /// T7: a finalize that fails (no `Capture/`) leaves the take pending; then the save and an export
+    /// are busy.
     @Test func saveTemplateWithAPendingTakeIsBusy() async throws {
         let fixture = try await ExportStudioFixture.make()
         let hal = TestHAL([fixture.mic])
@@ -120,6 +89,9 @@ struct StudioTemplateTests {
         let target = fixture.package.folder.url.appending(path: "Show.dirigible")
 
         await #expect(throws: StudioError.busy) { try await studio.saveTemplate(to: target) }
+        await #expect(throws: StudioError.busy) {
+            try await studio.export(fixture.source, fixture.options, to: fixture.out, replacing: nil)
+        }
 
         #expect(try names(fixture) == ["Mix.dirigible"])
     }
@@ -193,7 +165,9 @@ struct StudioTemplateCreateTests {
         let studio = try await fixture.open()
         let template = try TemplateFixture()
         let folder = template.folder.url
+        let checks = StepCounter()
         studio.environment.freeBytes = { _ in
+            _ = checks.next()
             let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             return names.count > 1 ? 0 : 100_000_000_000
         }
@@ -209,7 +183,7 @@ struct StudioTemplateCreateTests {
 
         await #expect(throws: StudioError.templateYielded) { _ = try await create.value }
         #expect(template.parentNames == ["Show.dirigible"], "no package, staging folder, or lock file")
-        try? await Task.sleep(for: .milliseconds(300))
+        await untilTwoDiskChecks(studio, checks)
         #expect(studio.transport == .recording(take: 1))
         try await studio.stopRecording()
     }
@@ -243,18 +217,5 @@ struct StudioTemplateCreateTests {
         #expect(studio.session == (try Session(contentsOf: package.url).newEpisode().session))
         #expect(studio.session.sampleRate == 44_100)
         #expect(try Session(contentsOf: target).sampleRate == 44_100)
-    }
-
-    /// A session package that went away under the save is a failure of the source, not a read failure of a template.
-    @Test func aMissingSessionPackageIsASourceFailure() async throws {
-        let fixture = try await ExportStudioFixture.make()
-        let studio = try await fixture.open()
-        let target = fixture.package.folder.url.appending(path: "Show.dirigible")
-        try FileManager.default.removeItem(at: fixture.package.url)
-
-        await #expect(throws: StudioError.template(.source(.packageMoved))) {
-            try await studio.saveTemplate(to: target)
-        }
-        #expect(!FileManager.default.fileExists(atPath: target.path), "no template")
     }
 }

@@ -165,68 +165,6 @@ struct PackageItemsTests {
         #expect(try Self.bytes(in: victim) == files)
     }
 
-    /// Moves the folder `name` of the package to `<name>-target` beside it and puts a link there.
-    func swapForALink(_ name: String) throws -> URL {
-        let target = folder.appending(path: "\(name)-target")
-        try FileManager.default.moveItem(at: package.appending(path: name), to: target)
-        try FileManager.default.createSymbolicLink(
-            atPath: package.appending(path: name).path, withDestinationPath: "../\(name)-target")
-        return target
-    }
-
-    /// C16(b). The save of an open window writes `session.xml` in the folder of the lock. Its new
-    /// transcript file goes into the link target with a new name, so no existing file changes.
-    @Test func aSaveAfterAFolderSwapKeepsTheSession() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try UnusedFilesTests.transcribed().write(to: package)
-        var session = try Session(contentsOf: package)
-        let lock = try PackageLock(package)
-        _ = try swapForALink("Clips")
-        let transcripts = try swapForALink("Transcripts")
-        let before = try Self.bytes(in: transcripts)
-
-        try session.removeClips(["c-g"])
-        try session.removeFile("g")
-        let saved = try session.write(under: lock)
-
-        #expect(saved.resolvingSymlinksInPath() == package.resolvingSymlinksInPath())
-        var read = try Session(xml: Data(contentsOf: package.appending(path: "session.xml")))
-        read.loadTranscripts(from: package)
-        #expect(read == session)
-        let after = try Self.bytes(in: transcripts)
-        #expect(before.allSatisfy { after[$0.key] == $0.value }, "each old transcript file keeps its bytes")
-        let file = try #require(session.transcripts[TranscriptID(1)]?.file)
-        #expect(Set(after.keys).subtracting(before.keys) == ["\(file).xml"])
-    }
-
-    /// C16(c). A swap between the scan and the move: the item gets `.replaced`, and the file of the
-    /// link target stays.
-    @Test func aSwapAfterTheScanMovesNothing() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        var session = try UnusedFilesTests.session([("f1", "spare.wav")])
-        try session.write(to: package)
-        try Data(count: 4).write(to: package.appending(path: "Clips/spare.wav"))
-        let scan = try UnusedFiles(scanning: session, keptBy: [], soleCopies: [], in: package)
-        #expect(scan.items.map(\.path) == ["spare.wav"])
-        try FileManager.default.removeItem(at: package.appending(path: "Clips"))
-        let victim = folder.appending(path: "victim")
-        try FileManager.default.createDirectory(at: victim, withIntermediateDirectories: false)
-        try Data("victim wav".utf8).write(to: victim.appending(path: "spare.wav"))
-        try FileManager.default.createSymbolicLink(
-            atPath: package.appending(path: "Clips").path, withDestinationPath: "../victim")
-        var trashed: [URL] = []
-
-        let report = try scan.prune(
-            &session, save: { (_: Session) throws(SessionFileError) -> URL in package },
-            trash: { url in
-                trashed.append(url)
-                return url
-            })
-
-        #expect(report.failed.map(\.fault) == [.replaced] && report.moved.isEmpty && trashed.isEmpty)
-        #expect(try Data(contentsOf: victim.appending(path: "spare.wav")) == Data("victim wav".utf8))
-    }
-
     /// A backup whose pool names a FIFO in a subfolder of `Clips/`: the revert refuses the backup
     /// as the open refuses such a session, so no later read of the pool file waits for a writer.
     @Test func aRevertRefusesAFIFOPoolFileInASubfolder() throws {

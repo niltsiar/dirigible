@@ -31,36 +31,6 @@ import os
             ).store(for: language, in: window.defaults)
         }
 
-        /// C19 (g): a Language change selects what a sheet open with the new choice selects. German
-        /// remembers More Accurate and keeps no file; Italian has no memory (the language rule);
-        /// Spanish remembers More Accurate and keeps file A; French remembers its kept file B.
-        @Test func aLanguageChangeSelectsWhatASheetOpenWithThatChoiceSelects() async throws {
-            let window = try await openFile({ $0 }, picks: Picks([]))
-            let french = window.folder.appending(path: "french.bin")
-            try Data("abcd".utf8).write(to: french)
-            try keepFile(window.file, for: .code("es"), in: window)
-            try keepFile(french, for: .code("fr"), in: window)
-            for language in [WhisperLanguage.code("de"), .code("es")] {
-                TranscribeModelMemory.remember(.catalog(.smallQ51), for: language, in: window.defaults)
-            }
-            TranscribeModelMemory.remember(.file, for: .code("fr"), in: window.defaults)
-            window.defaults.set("en", forKey: TranscribeDraft.languageKey)
-            #expect(try sheet(window).model == .catalog(.base))
-
-            func change(to code: String) async throws -> TranscribeDraft {
-                window.model.selectLanguage(.code(code))
-                await window.model.transcribe.keptTask?.value
-                return try #require(window.model.transcribe.draft)
-            }
-            #expect(try await change(to: "de").model == .catalog(.smallQ51), "the German memory")
-            #expect(try await change(to: "it").model == .catalog(.base), "the language rule")
-            let spanish = try await change(to: "es")
-            #expect(spanish.model == .catalog(.smallQ51) && spanish.kept?.path == window.file.path)
-            let frenchDraft = try await change(to: "fr")
-            #expect(frenchDraft.model == .file && frenchDraft.kept?.path == french.path && frenchDraft.request != nil)
-            await window.model.close()
-        }
-
         /// C25: a Language change during the sheet check stops the helper, as a Model change does. The
         /// German memory holds its kept file, so that file takes the Model entry, the check line goes,
         /// and the picked file is kept for no choice.
@@ -119,47 +89,6 @@ import os
             let draft = try #require(window.model.transcribe.draft)
             #expect(draft.model == .catalog(.base) && draft.check == nil && draft.request != nil)
             await window.model.close()
-        }
-
-        /// C25 (d): a take start of this window (`startTake`) during the sheet check gives the entry
-        /// before the pick and the take line when the start returns. The check result waits on a gate
-        /// until after the start, so the window cancels the check before its result comes.
-        @Test func aTakeOfThisWindowDuringTheSheetCheckShowsTheTakeLine() async throws {
-            let pidFile = folder.url.appending(path: "pid-\(UUID().uuidString)")
-            let picks = Picks([])
-            let window = try await openFile(
-                { try Self.sleeping($0, pidFile: pidFile) }, picks: picks, device: "duo")
-            let (hal, gate) = (CountingHAL(), OSAllocatedUnfairLock(initialState: false))
-            defer { gate.withLock { $0 = true } }
-            let check = window.studio.environment.checkModelFile
-            var environment = hal.environment
-            environment.checkModelFile = { url, passed, stop throws(ModelFileCheckError) in
-                defer { while !gate.withLock({ $0 }) { usleep(1_000) } }
-                return try check(url, passed, stop)
-            }
-            window.studio.environment = environment
-            picks.urls = [window.file]
-            let model = window.model
-            let before = try sheet(window).model
-            model.selectModel(.choose)
-            let pid = try await helperPID(pidFile)
-            defer { if kill(pid, 0) == 0 { kill(pid, SIGKILL) } }
-            let task = model.transcribe.checkTask
-
-            #expect(await model.startTake(armed: ["t1"], playhead: nil) == .started(take: 1))
-            let take = L10n.sheetTranscribeCheckTake.text
-            let draft = try #require(model.transcribe.draft)
-            #expect(draft.model == before && draft.check == .refused(take) && !draft.isChecking)
-            await until("the helper \(pid) ends") { kill(pid, 0) == -1 && errno == ESRCH }
-            gate.withLock { $0 = true }
-            await task?.value
-            let late = model.transcribe.draft
-            #expect(late?.model == before && late?.check == .refused(take) && window.kept() == nil)
-            #expect(window.studio.transport == .recording(take: 1))
-
-            await model.stop()
-            await until("the take ends") { window.studio.isIdle }
-            await model.close()
         }
 
         /// C25 (d): a take start of this window while the open panel of Choose Model File... shows

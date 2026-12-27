@@ -36,7 +36,7 @@ extension HeaderRowTests {
         }
     }
 
-    @Test func muteAndSoloShowOnlyWhereTheyFit() async throws {
+    @Test(.tags(.goodTest)) func muteAndSoloShowOnlyWhereTheyFit() async throws {
         let (model, studio) = try await model(tracks: 3)
         studio.liveTracks["t1"] = LiveTrack(state: .deviceLost, droppedFrames: 0, peak: 0)
         studio.liveTracks["t2"] = LiveTrack(
@@ -120,7 +120,7 @@ extension HeaderRowTests {
     }
 
     /// The arm box is the first box of each row: red with t2 armed, and with no red with t1 not armed.
-    @Test func theArmButtonIsRedOnlyWhenOn() async throws {
+    @Test(.tags(.goodTest)) func theArmButtonIsRedOnlyWhenOn() async throws {
         let (model, studio) = try await model()
         model.armed = ["t2"]
         let red = try await armRed(model, studio)
@@ -130,7 +130,7 @@ extension HeaderRowTests {
 
     /// During a take the buttons are disabled: the armed box of t2 keeps its full red, and the box
     /// of t1, not armed, stays with no red. A dimmed red (about 255, 177, 173) is not red.
-    @Test func anOnButtonKeepsFullOpacityDuringATake() async throws {
+    @Test(.tags(.goodTest)) func anOnButtonKeepsFullOpacityDuringATake() async throws {
         let (model, studio) = try await model()
         model.armed = ["t2"]
         studio.transport = .recording(take: 1)

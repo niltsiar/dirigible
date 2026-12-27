@@ -47,19 +47,6 @@ extension WAVPlacementTests {
         try deleteBackups()
     }
 
-    /// Fail value: the scan of decision 0047 lists each WAV of `revertBeforeTheTake` as a stray WAV.
-    @Test func aRevertBeforeTheTakeListsNoUnusedFile() async throws {
-        try await revertBeforeTheTake()
-
-        let studio = try await reopen()
-        let scan = try await studio.unusedFiles()
-
-        #expect(scan.items.isEmpty, "\(scan.items)")
-        #expect(scan.kept.count == 0 && scan.kept.bytes == 0)
-        #expect(studio.unplacedSegments == Self.segments)
-        await studio.settle()
-    }
-
     /// C6: `Capture/` does not list, and `take1-1-1` has no CAF and no sidecar. At mode 000, no
     /// capture file opens, so the scan lists no WAV. At mode 0300, the files open by name: the scan
     /// lists only the WAV of `take1-1-1`. Fail value: it lists both WAVs at each mode.

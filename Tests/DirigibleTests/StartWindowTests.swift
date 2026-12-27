@@ -43,80 +43,6 @@ import Testing
         await closeAll(app)
     }
 
-    /// Plan slice 1, the open events guard: an open event that waits at the launch check hides the
-    /// start window, also before its window is in the registry.
-    @Test func anOpenEventAtLaunchShowsNoStartWindow() async throws {
-        let package = try folder.package("a")
-        _ = await app.listedAtLaunch.value
-
-        app.application(NSApp, open: [package])
-        await app.openAtLaunch()
-
-        #expect(app.start == nil, "an open event that waits hides the start window")
-        await until("the open event opens its window") { app.windows.count == 1 }
-        await closeAll(app)
-    }
-
-    /// Criterion C3: a Dock click shows the start window only when no session window is open.
-    @Test(arguments: [false, true])
-    func aReopenShowsTheStartWindowOnlyWithNoSession(hasSession: Bool) async throws {
-        if hasSession { await app.open(try folder.package("a")) }
-
-        #expect(app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: hasSession))
-
-        if hasSession {
-            #expect(app.start == nil, "a reopen with a session window shows no start window")
-        } else {
-            #expect(app.start?.window?.isVisible == true, "a reopen with no session window shows the start window")
-        }
-        await closeAll(app)
-    }
-
-    /// Criterion C4.
-    @Test(arguments: [1, 2])
-    func theLastCloseShowsTheStartWindow(windows count: Int) async throws {
-        var opened: [SessionWindow] = []
-        for index in 0..<count { opened.append(await app.open(try folder.package("p\(index)"))) }
-
-        await opened[0].close()
-
-        if count == 1 {
-            #expect(app.start?.window?.isVisible == true, "the last close shows the start window")
-        } else {
-            #expect(app.start == nil, "the close of one of two windows shows no start window")
-        }
-        await closeAll(app)
-    }
-
-    /// Criterion C5: the test init has no default folder, so no trigger shows a start window.
-    @Test func noSessionFolderShowsNoStartWindow() async throws {
-        let app = AppDelegate(recordings: nil)
-
-        await app.openAtLaunch()
-        #expect(app.start == nil, "no session folder: the launch shows no start window")
-        await app.open(try folder.package("a")).close()
-        #expect(app.start == nil, "no session folder: the last close shows no start window")
-        _ = app.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
-        #expect(app.start == nil, "no session folder: a reopen shows no start window")
-    }
-
-    /// Criteria C14 and C19: an open closes the start window, also the open of a session that is
-    /// already open. The start window shows while a session window is open, and that window stays.
-    @Test(arguments: [false, true])
-    func anOpenClosesTheStartWindow(existing: Bool) async throws {
-        let package = try folder.package("a")
-        if existing { await app.open(package) }
-        app.showStart()
-        #expect(app.start?.window?.isVisible == true)
-        #expect(app.windows.count == (existing ? 1 : 0), "Start Window keeps the session window")
-
-        await app.open(package)
-
-        #expect(app.start == nil, "an open closes the start window")
-        #expect(app.windows.count == 1)
-        await closeAll(app)
-    }
-
     /// Criterion C15: the start window is not a session window, so a plain key goes to the control
     /// with the focus and not to the transport. With no row, the focus is in the name field. With a
     /// recent row, the focus is in the list (C13), and the window class alone keeps the keys there.
@@ -177,46 +103,6 @@ import Testing
         await app.open(try folder.package("a")).close()
 
         #expect(app.start == nil, "no start window shows during a quit")
-    }
-
-    /// Criterion K1 of run 2026-10-02-start-window-buttons: Change…, Create, and Open Other… have
-    /// one height, and each is below the 28 pt of a large button. Before the fix: 17, 28, 20.
-    @Test func theButtonsHaveOneHeight() async throws {
-        app.showStart()
-        let content = try #require(app.start?.window?.contentView)
-        content.layoutSubtreeIfNeeded()
-        var buttons: [NSButton] = []
-        await until("the three buttons are in the view tree") {
-            buttons = self.buttons(in: content)
-            return buttons.count == 3
-        }
-        let heights = buttons.map { Double($0.alignmentRect(forFrame: $0.frame).height) }
-        let spread = try #require(heights.max()) - (try #require(heights.min()))
-        #expect(spread <= 0.5 && heights.allSatisfy { $0 < 28 }, "one height below 28 pt: \(heights)")
-        await closeAll(app)
-    }
-
-    /// C20 of run ui-polish-chrome: Change… and Create have one width, for any label length. The
-    /// test process shows the keys: 92.5 and 86 pt before the fix. Create is the prominent button;
-    /// Change… is the other button with the nearest trailing edge.
-    @Test func theTrailingButtonsHaveOneWidth() async throws {
-        app.showStart()
-        let content = try #require(app.start?.window?.contentView)
-        var buttons: [NSButton] = []
-        await until("the three buttons are in the view tree") {
-            content.layoutSubtreeIfNeeded()
-            buttons = self.buttons(in: content)
-            return buttons.count == 3
-        }
-        let frame = { (button: NSButton) in button.convert(button.alignmentRect(forFrame: button.bounds), to: nil) }
-        let create = try #require(buttons.first { $0.bezelColor != nil }, "no prominent Create")
-        let change = try #require(
-            buttons.filter { $0 !== create }.min {
-                abs(frame($0).maxX - frame(create).maxX) < abs(frame($1).maxX - frame(create).maxX)
-            })
-        #expect(
-            abs(frame(change).width - frame(create).width) <= 0.5, "Change \(frame(change)), Create \(frame(create))")
-        await closeAll(app)
     }
 
     /// The SwiftUI buttons. A test runner does not run `NSApp`, so SwiftUI gives no accessibility

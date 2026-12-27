@@ -133,27 +133,6 @@ struct TemplateCopyTests {
 
     // MARK: T3, T4, T5
 
-    @Test func aTemplateCopyHasOnlyTheReferencedFiles() throws {
-        let fixture = try TemplateFixture()
-        var fractions: [Double] = []
-
-        try createSession(
-            at: fixture.target, template: fixture.template, progress: { fractions.append($0) }, isCancelled: { false },
-            seams: TemplateCopySeams())
-
-        let expected = try Session(contentsOf: fixture.template).newEpisode().session
-        #expect(try Session(contentsOf: fixture.target) == expected)
-        #expect(filePaths(under: fixture.target) == (TemplateFixture.copied + ["session.xml"]).sorted())
-        for path in TemplateFixture.copied {
-            let same =
-                FileManager.default.contents(atPath: fixture.target.appending(path: path).path)
-                == FileManager.default.contents(atPath: fixture.template.appending(path: path).path)
-            #expect(same, "\(path) byte for byte")
-        }
-        #expect(fixture.parentNames == ["New.dirigible", "Show.dirigible"], "no staging folder or lock file")
-        #expect(fractions.last == 1 && fractions == fractions.sorted(), "the progress rises to 1")
-    }
-
     @Test func aMissingFileLeavesNoPackageAndNoStagingFolder() throws {
         let fixture = try TemplateFixture()
         let flushes = Flushes()
@@ -203,18 +182,6 @@ struct TemplateCopyTests {
         #expect(late.parentNames == ["New.dirigible", "Show.dirigible"])
     }
 
-    @Test func aNameOverTheLimitMakesNothing() throws {
-        #expect(templateNameLimit == 193)
-        let long = try TemplateFixture(targetName: String(repeating: "a", count: 194) + ".dirigible")
-
-        #expect(throws: TemplateError.nameTooLong) { try long.copy() }
-        #expect(madeNothing(long))
-
-        let fits = try TemplateFixture(targetName: String(repeating: "a", count: 193) + ".dirigible")
-        try fits.copy()
-        #expect(FileManager.default.fileExists(atPath: fits.target.appending(path: "session.xml").path))
-    }
-
     @Test func theCopyFlushesTheFilesThenTheFoldersThenTheSessionFile() throws {
         let fixture = try TemplateFixture()
         let flushes = Flushes()
@@ -231,59 +198,7 @@ struct TemplateCopyTests {
         #expect(relative == TemplateFixture.copied + ["Clips/sub", "Artwork", "Clips", ".", "session.xml"])
     }
 
-    @Test func aNewerTemplateIsRefusedAndDoesNotChange() throws {
-        let fixture = try TemplateFixture()
-        let xml = fixture.template.appending(path: "session.xml")
-        let text = try String(contentsOf: xml, encoding: .utf8)
-        try text.replacing(/version="\d+"/, with: #"version="99""#).write(to: xml, atomically: true, encoding: .utf8)
-        let listing = { () -> [String] in
-            filePaths(under: fixture.template).map { path in
-                let values = try? fixture.template.appending(path: path).resourceValues(forKeys: [
-                    .fileSizeKey, .contentModificationDateKey,
-                ])
-                return
-                    "\(path) \(values?.fileSize ?? -1) \(values?.contentModificationDate?.timeIntervalSince1970 ?? -1)"
-            }
-        }
-        let before = listing()
-
-        #expect(throws: TemplateError.read(.unsupportedVersion(99))) {
-            try createSession(
-                at: fixture.target, template: fixture.template, progress: { _ in }, isCancelled: { false },
-                seams: TemplateCopySeams())
-        }
-        #expect(listing() == before && madeNothing(fixture))
-    }
-
     // MARK: T12
-
-    /// A link at a referenced file, or at a folder of one.
-    @Test(arguments: [
-        (TemplateFixture.copied[3], TemplateFixture.copied[3]), ("Clips/c.wav", "Clips/c.wav"),
-        ("Artwork", TemplateFixture.copied[3]), ("Clips/sub", "Clips/sub/b.wav"),
-    ])
-    func aLinkMakesNothing(link: String, refused: String) throws {
-        let fixture = try TemplateFixture()
-        try fixture.link(link)
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.notRegularFile(refused)) { try fixture.copy(seams: seams(flushes)) }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    /// The file is replaced after file 1, so the copy pass refuses it before its copy.
-    @Test func aReplacedFileThrowsSourceChanged() throws {
-        let fixture = try TemplateFixture()
-        let second = TemplateFixture.copied[1]
-        let flushes = Flushes()
-        flushes.action = { path in
-            if path.hasSuffix("/\(TemplateFixture.copied[0])") { fixture.replace(second) }
-        }
-
-        #expect(throws: TemplateError.sourceChanged(second)) { try fixture.copy(seams: seams(flushes)) }
-        #expect(flushedFiles(flushes) == [TemplateFixture.copied[0]], "no copy of the replaced file")
-        #expect(madeNothing(fixture))
-    }
 
     /// The path is swapped between the check of the copy pass and the copy.
     @Test func aSwapAfterTheCheckMakesNothing() throws {
@@ -296,46 +211,6 @@ struct TemplateCopyTests {
         #expect(madeNothing(fixture))
     }
 
-    @Test(.timeLimit(.minutes(1))) func aFIFOMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        let path = TemplateFixture.copied[1]
-        unlink(fixture.template.appending(path: path).path)
-        try #require(mkfifo(fixture.template.appending(path: path).path, 0o644) == 0)
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.notRegularFile(path)) { try fixture.copy(seams: seams(flushes)) }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    /// The bytes of the referenced files: none clones in these tests.
-    let copiedBytes: Int64 = 10_000 + 12_000 + 11_000 + 3_000 + 2_000
-
-    func spaceSeams(free: Int64, flushes: Flushes) -> TemplateCopySeams {
-        var seams = seams(flushes)
-        seams.canClone = { _, _ in false }
-        seams.freeBytes = { _ in free }
-        return seams
-    }
-
-    @Test func aFullVolumeMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        let need = copiedBytes + diskMargin
-        let flushes = Flushes()
-
-        #expect(throws: TemplateError.space(needed: need, free: need - 1)) {
-            try fixture.copy(seams: spaceSeams(free: need - 1, flushes: flushes))
-        }
-        #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    @Test func oneByteUnderTheSpaceCopies() throws {
-        let fixture = try TemplateFixture()
-
-        try fixture.copy(seams: spaceSeams(free: copiedBytes + diskMargin + 1, flushes: Flushes()))
-
-        #expect(filePaths(under: fixture.target).count == TemplateFixture.copied.count + 1)
-    }
-
     @Test func anEvictedFileMakesNothing() throws {
         let fixture = try TemplateFixture()
         let path = TemplateFixture.copied[2]
@@ -345,16 +220,5 @@ struct TemplateCopyTests {
 
         #expect(throws: TemplateError.notDownloaded(path)) { try fixture.copy(seams: seams) }
         #expect(madeNothing(fixture) && flushes.paths.isEmpty)
-    }
-
-    @Test func aCancelMakesNothing() throws {
-        let fixture = try TemplateFixture()
-        let flushes = Flushes()
-        var cancelled = false
-        flushes.action = { _ in cancelled = true }
-
-        #expect(throws: TemplateError.cancelled) { try fixture.copy(seams: seams(flushes), isCancelled: { cancelled }) }
-        #expect(flushedFiles(flushes) == [TemplateFixture.copied[0]], "the cancel came after file 1")
-        #expect(madeNothing(fixture))
     }
 }

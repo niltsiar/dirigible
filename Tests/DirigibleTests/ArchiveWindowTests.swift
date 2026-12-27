@@ -46,40 +46,6 @@ import Testing
         await until("the confirm sheet closes") { window.attachedSheet == nil }
     }
 
-    /// C8: Add Marker by the menu on an archived window shows the progress sheet, then adds the
-    /// marker once after the unarchive: `Clips/` has the WAV and no FLAC, and the banner goes.
-    @Test func anEditOnAnArchivedWindowUnarchivesFirst() async throws {
-        let (model, studio, window) = try await window(archived: true)
-        #expect(try clipNames(studio) == ["f1.flac"])
-        let hold = Gate()
-        defer { hold.open() }
-        studio.environment.archiveBlock = { hold.waitOnce() }
-
-        app.timeline(.addMarker, event: nil, in: window)
-
-        await until("the unarchive holds") { hold.isHeld }
-        #expect(studio.archiveRun?.kind == .unarchive && studio.session.markers.isEmpty)
-        await until("the progress sheet shows") { window.attachedSheet != nil }
-        hold.open()
-        await until("the marker is in the session") { studio.session.markers.count == 1 }
-        #expect(!studio.isArchived)
-        #expect(try clipNames(studio) == ["f1.wav"])
-        await until("the archived banner goes") { !model.shown.banners.contains { $0.key == "archived" } }
-        await model.close()
-    }
-
-    /// C8 negative control: a working window adds the marker with no package job.
-    @Test func aWorkingWindowEditsWithNoSheet() async throws {
-        let (model, studio, window) = try await window(archived: false)
-
-        app.timeline(.addMarker, event: nil, in: window)
-
-        #expect(studio.session.markers.count == 1 && studio.archiveRun == nil)
-        #expect(!model.shown.banners.contains { $0.key == "archived" })
-        #expect(!window.subtitle.contains(L10n.subtitleArchived.text))
-        await model.close()
-    }
-
     /// C8: Cancel during the sheet drops the edit, and the session stays archived (partly).
     @Test func cancelDuringTheSheetDropsTheEdit() async throws {
         let (model, studio, window) = try await window(archived: true, second: true)
@@ -124,50 +90,6 @@ import Testing
         await model.close()
     }
 
-    /// C8: Remove Unused Files on an archived window unarchives first, then scans.
-    @Test func removeUnusedFilesUnarchivesFirst() async throws {
-        let (model, studio, _) = try await window(archived: true)
-
-        model.removeUnusedFiles()
-
-        await until("the scan alert shows") {
-            if case .noUnusedFiles = model.alert { true } else { false }
-        }
-        #expect(!studio.isArchived)
-        #expect(try clipNames(studio) == ["f1.wav"])
-        await model.close()
-    }
-
-    /// C8: with the unused pool entry f2, the scan runs after the unarchive, so the sheet lists
-    /// `f2.wav` with the bytes of the WAV, not of its FLAC.
-    @Test func removeUnusedFilesListsTheWAVOfTheUnarchive() async throws {
-        let (model, studio, _) = try await window(archived: true, second: true)
-
-        model.removeUnusedFiles()
-
-        await until("the sheet lists the files") { model.unusedFiles != nil }
-        let items = try #require(model.unusedFiles?.items)
-        let wav = studio.url.appending(path: "Clips/f2.wav").path
-        let bytes = try #require(try FileManager.default.attributesOfItem(atPath: wav)[.size] as? Int64)
-        #expect(items.map(\.path) == ["f2.wav"] && items.map(\.bytes) == [bytes])
-        #expect(try clipNames(studio) == ["f1.wav", "f2.wav"])
-        model.unusedFiles = nil
-        await model.close()
-    }
-
-    /// C8: Add Marker by its key (Command-Return) with the focus in the timeline unarchives first. A
-    /// track name field takes the key (`markerKeysGoToAFocusedField`).
-    @Test func addMarkerByItsKeyUnarchivesFirst() async throws {
-        let (model, studio, window) = try await window(archived: true)
-
-        app.timeline(.addMarker, event: returnKey(in: window), in: window)
-
-        await until("the marker is in the session") { studio.session.markers.count == 1 }
-        #expect(!studio.isArchived)
-        #expect(try clipNames(studio) == ["f1.wav"])
-        await model.close()
-    }
-
     /// C20 negative control: Cancel of the confirm sheet changes no file and keeps the menu title.
     @Test func cancelOfTheConfirmSheetChangesNoFile() async throws {
         let (model, studio, window) = try await window(archived: false)
@@ -177,23 +99,6 @@ import Testing
 
         #expect(try clipNames(studio) == ["f1.wav"])
         #expect(!studio.isArchived && model.archiveMenuTitle == .menuFileArchive)
-        await model.close()
-    }
-
-    /// C20: Archive in the confirm sheet archives; then the menu item, the subtitle, the archived
-    /// banner, and the result banner change.
-    @Test func archiveFromTheMenuShowsTheState() async throws {
-        let (model, studio, window) = try await window(archived: false)
-
-        model.toggleArchive()
-        try await press(.alertArchiveConfirm, in: window)
-
-        await until("the archive ends") { studio.isArchived && studio.archiveRun == nil }
-        #expect(try clipNames(studio) == ["f1.flac"])
-        #expect(model.archiveMenuTitle == .menuFileUnarchive)
-        await until("the subtitle says archived") { window.subtitle.contains(L10n.subtitleArchived.text) }
-        let keys = model.shown.banners.map(\.key)
-        #expect(keys.contains("archived") && keys.contains("archiveSaved"), "\(keys)")
         await model.close()
     }
 

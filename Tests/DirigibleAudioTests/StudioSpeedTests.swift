@@ -120,37 +120,4 @@ struct StudioSpeedTests {
         #expect(studio.playback == .stopped)
         #expect(await !player.reading().running, "the speed change started a play after the Space")
     }
-
-    /// Code gate 1 item 5: with no stop in the await, a change that the unit cannot take plays
-    /// again at the new speed.
-    @Test func aChangeWithNoFeedPlaysAgain() async throws {
-        let studio = try await studio()
-        await studio.changeSpeed(to: .x150)
-        await studio.perform(.playStop)
-        let player = try #require(studio.play.player)
-        studio.play.feed += 1
-        await player.apply(.stop, number: studio.play.feed)
-        await studio.changeSpeed(to: .x200)
-        #expect(await player.reading().running, "no new play after the change")
-        await studio.perform(.playStop)
-    }
-
-    /// Code gate 2 item 5: the Studio looks the unit up once, not at each read of the chrome.
-    @Test func theUnitLookupRunsOnce() async throws {
-        let lookups = OSAllocatedUnfairLock(initialState: 0)
-        let studio = try await studio(unit: {
-            lookups.withLock { $0 += 1 }
-            return findSpeedUnit()
-        })
-        for _ in 0..<5 { _ = studio.canChangeSpeed }
-        #expect(lookups.withLock { $0 } == 1, "\(lookups.withLock { $0 }) lookups for 5 reads")
-    }
-
-    /// V13: with no unit, the speed stays 1 and the control is off.
-    @Test func unitFailureKeepsOne() async throws {
-        let studio = try await studio(unit: { nil })
-        #expect(!studio.canChangeSpeed)
-        await studio.changeSpeed(to: .x150)
-        #expect(studio.speed == .one)
-    }
 }

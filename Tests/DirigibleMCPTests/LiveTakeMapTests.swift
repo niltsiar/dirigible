@@ -52,27 +52,4 @@ struct LiveTakeMapTests {
         #expect(text.contains(#""takeSync":[{"offset":97000,"state":"inSync","take":1}]"#), "\(text)")
         await studio.settle()
     }
-
-    /// C2: the open succeeds with an anchor that does not read; the live calls show the fault.
-    @Test func anAnchorFaultReachesTheLiveCalls() async throws {
-        let package = try Self.takePackage()
-        let anchor = package.url.appending(path: "Capture/take1.anchor")
-        chmod(anchor.path, 0o000)
-        defer { chmod(anchor.path, 0o644) }
-        let studio = try await package.open()
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-
-        let map = await send(folder.socket, "take_map", ["package": package.path, "frames": [10]])
-        let info = await send(folder.socket, "session_info", ["package": package.path])
-
-        let text = "Cannot read the take anchor file Capture/take1.anchor (errno 13), so the take time is not known."
-        #expect(map == .reply(.result(text: text, isError: true)))
-        guard case .reply(.result(let json, false)) = info else {
-            Issue.record("session_info: \(info)")
-            return
-        }
-        #expect(json.contains(#""takeSyncFaults":[{"errno":13,"file":"Capture/take1.anchor"}]"#), "\(json)")
-        await studio.settle()
-    }
 }

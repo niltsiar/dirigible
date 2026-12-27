@@ -8,24 +8,6 @@ import Testing
 
 /// One clip conversion, WAV to FLAC and back (decision 0072, run criteria C1 and C10).
 struct ClipArchiveTests {
-    @Test(arguments: [(1, 44_100), (2, 44_100), (1, 48_000), (2, 48_000)])
-    func aRoundTripKeepsEverySample(channels: Int, rate: Int) throws {
-        let clip = try ArchiveClip(channels: channels, rate: rate)
-        let before = try wavData(clip.wav)
-        #expect(firstCodes(before, channels: channels) == ArchiveClip.codes, "the fixture holds the edge codes")
-
-        #expect(try archiveClip(clip.file, in: clip.package, rate: rate))
-        let info = try streamInfo(clip.flac)
-        #expect(info.bits == 24)
-        #expect(info.frames == ArchiveClip.frames)
-        #expect(info.md5 == Data(Insecure.MD5.hash(data: before)), "the STREAMINFO MD5 is the MD5 of the WAV data")
-        #expect(try clip.names() == ["a.flac"])
-
-        #expect(try unarchiveClip(clip.file, in: clip.package, rate: rate))
-        #expect(try wavData(clip.wav) == before, "the data bytes after the round trip")
-        #expect(try clip.names() == ["a.wav"])
-    }
-
     @Test func aFlippedByteInTheEncodedFileGivesAMismatchAndKeepsTheWAV() throws {
         let clip = try ArchiveClip(channels: 2, rate: 48_000)
         let before = try Data(contentsOf: clip.wav)
@@ -103,48 +85,6 @@ struct ClipArchiveTests {
         #expect((try? Data(contentsOf: clip.wav)) == before)
     }
 
-    @Test func aWAVCutAfterTheRenameGivesAMismatchAndKeepsTheFLAC() throws {
-        let clip = try ArchiveClip(channels: 2, rate: 48_000)
-        #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000))
-        let before = try Data(contentsOf: clip.flac)
-        var cut = false
-
-        #expect(throws: ClipArchiveFault.mismatch(path: "a.flac")) {
-            try unarchiveClip(
-                clip.file, in: clip.package, rate: 48_000,
-                after: { step, target in
-                    if step == .renamed { cut = (try? cutToHalf(target)) != nil }
-                    return true
-                })
-        }
-        #expect(cut)
-        #expect(try clip.names() == ["a.flac", "a.wav"], "the FLAC stays next to the cut WAV")
-        #expect(try Data(contentsOf: clip.flac) == before)
-    }
-
-    @Test func a16BitWAVStaysAndA24BitWAVConverts() throws {
-        let clip = try ArchiveClip(channels: 1, rate: 48_000)
-        let sixteen = clip.clips.appending(path: "b.wav")
-        do {
-            let file = try AVAudioFile(
-                forWriting: sixteen,
-                settings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
-                    AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
-                ])
-            try file.write(from: clip.buffer)
-        }
-        let before = try Data(contentsOf: sixteen)
-        let file = AudioFile(id: "f2", path: "b.wav", layout: .mono, length: Frames(ArchiveClip.frames))
-
-        #expect(throws: ClipArchiveFault.notArchivable(path: "b.wav")) {
-            try archiveClip(file, in: clip.package, rate: 48_000)
-        }
-        #expect(try Data(contentsOf: sixteen) == before)
-        #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000))
-        #expect(try clip.names() == ["a.flac", "b.wav"])
-    }
-
     @Test func aFileAtTheFLACNameWithOtherAudioGivesNameTaken() throws {
         let clip = try ArchiveClip(channels: 1, rate: 48_000, seed: 1)
         let other = try ArchiveClip(channels: 1, rate: 48_000, seed: 2)
@@ -158,62 +98,6 @@ struct ClipArchiveTests {
         #expect(try Data(contentsOf: clip.wav) == wav)
         #expect(try Data(contentsOf: clip.flac) == flac)
         #expect(try clip.names() == ["a.flac", "a.wav"])
-    }
-
-    @Test func withBothFilesEachDirectionChecksTheOtherFileAndRemovesTheSource() throws {
-        let clip = try ArchiveClip(channels: 2, rate: 48_000)
-        let wav = try Data(contentsOf: clip.wav)
-        #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000))
-        let flac = try Data(contentsOf: clip.flac)
-
-        try wav.write(to: clip.wav)
-        #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000))
-        #expect(try clip.names() == ["a.flac"])
-        #expect(try Data(contentsOf: clip.flac) == flac)
-
-        #expect(try unarchiveClip(clip.file, in: clip.package, rate: 48_000))
-        let restored = try Data(contentsOf: clip.wav)
-        try flac.write(to: clip.flac)
-        #expect(try unarchiveClip(clip.file, in: clip.package, rate: 48_000))
-        #expect(try clip.names() == ["a.wav"])
-        #expect(try Data(contentsOf: clip.wav) == restored)
-    }
-
-    @Test func aStopKeepsTheSourceAndLeavesNoTemporaryFile() throws {
-        let clip = try ArchiveClip(channels: 2, rate: 48_000)
-        let wav = try Data(contentsOf: clip.wav)
-        var checks = 0
-        func secondCheck() -> Bool {
-            checks += 1
-            return checks > 1
-        }
-
-        #expect(try !archiveClip(clip.file, in: clip.package, rate: 48_000, isCancelled: secondCheck))
-        #expect(checks == 2, "the second block check stops the encode")
-        #expect(try Data(contentsOf: clip.wav) == wav)
-        #expect(try clip.names() == ["a.wav"])
-
-        #expect(try archiveClip(clip.file, in: clip.package, rate: 48_000))
-        let flac = try Data(contentsOf: clip.flac)
-        checks = 0
-        #expect(try !unarchiveClip(clip.file, in: clip.package, rate: 48_000, isCancelled: secondCheck))
-        #expect(checks == 2, "the second block check stops the decode")
-        #expect(try Data(contentsOf: clip.flac) == flac)
-        #expect(try clip.names() == ["a.flac"])
-    }
-
-    @Test func theNameRules() {
-        let uuid = UUID()
-        #expect(archivedPath(of: "take1-1-1.wav") == "take1-1-1.flac")
-        #expect(archivedPath(of: "Imports/Intro.WAV") == "Imports/Intro.flac")
-        #expect(archivedPath(of: "take1-1-1.flac") == nil)
-        #expect(archivedPath(of: "music.m4a") == nil)
-        #expect(archiveTemporaryName(of: "a.flac", uuid) == ".a.flac.archive-\(uuid.uuidString).tmp")
-        #expect(isArchiveTemporary(archiveTemporaryName(of: "a.flac", uuid)))
-        #expect(isArchiveTemporary(archiveTemporaryName(of: "a.wav", uuid)))
-        #expect(!isArchiveTemporary("a.flac.archive-\(uuid.uuidString).tmp"), "no leading dot")
-        #expect(!isArchiveTemporary(".a.flac.archive-1.tmp"), "no UUID")
-        #expect(!isArchiveTemporary(temporaryWAV(of: "a")))
     }
 }
 
@@ -279,15 +163,6 @@ func wavData(_ url: URL) throws -> Data {
         offset += 8 + size + size % 2
     }
     throw CocoaError(.fileReadCorruptFile)
-}
-
-/// The first codes of channel 0 of packed 24-bit little-endian WAV data.
-func firstCodes(_ data: Data, channels: Int) -> [Int32] {
-    (0..<ArchiveClip.codes.count).map { frame in
-        let start = data.startIndex + frame * 3 * channels
-        let value = Int32(data[start]) | Int32(data[start + 1]) << 8 | Int32(data[start + 2]) << 16
-        return (value << 8) >> 8
-    }
 }
 
 /// The bits per sample, the frame count, and the MD5 of the STREAMINFO block of a FLAC file

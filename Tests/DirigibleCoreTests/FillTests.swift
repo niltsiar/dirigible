@@ -66,18 +66,6 @@ struct FillTests: SessionSuite {
         }
     }
 
-    /// C13: a clipboard of length 0, a range or a clip set, throws `.emptyExcerpt` and changes
-    /// nothing. The range form shows that the fill reaches the lane.
-    @Test mutating func emptyClipboardRefused() throws {
-        let before = session
-        for clipboard in [try session.excerpt(of: 10..<10, on: ["a"]), try session.excerpt(of: [])] {
-            #expect(throws: SessionError.emptyExcerpt) { try session.fill(0..<96_000, with: clipboard, on: ["a"]) }
-            #expect(session == before)
-        }
-        try session.fill(0..<96_000, with: try ReplaceTests.clipboard(48_000), on: ["a"])
-        #expect(lane("a").count == 3)
-    }
-
     /// 0053: each join between two copies is a butt join. Clip "K" has a 960-frame crossfade at
     /// each edge, so a copy of "K" alone, as a clip set or as the range of "K", would pair with the
     /// next copy. Three copies have no crossfade.

@@ -106,7 +106,7 @@ import Testing
 
     /// P8, P7: with the focus in the pane, Shift-Right and Shift-Left move the end of the selection
     /// by one unit, and Shift-Down and Shift-Up by one sentence; each key move says the word count.
-    /// In the lanes they stay Next Clip and Previous Clip, and an inspector field gets the key.
+    /// In the lanes they stay Next Clip and Previous Clip.
     @Test func shiftArrowsByFocus() async throws {
         let (model, studio, window, view, pane) = try await shown()
         await base.seek(studio, to: 100_000)
@@ -145,16 +145,6 @@ import Testing
         await send(.seek(.nextClip), 124)
         #expect(studio.playhead == 960_000, "Next Clip goes to the clip end")
         #expect(pane.selectedRange() == hello)
-        #expect(model.timeline.selection == Self.range(48_000, 72_000))
-
-        // An inspector field: the field editor gets the key.
-        model.showEpisodeInfo()
-        try await base.type("Ab", intoTitleOf: window, model)
-        let editor = try #require(window.firstResponder as? NSTextView)
-        editor.setSelectedRange(NSRange(location: 2, length: 0))
-        await send(.seek(.previousClip), 123)
-        #expect(editor.selectedRange() == NSRange(location: 1, length: 1), "Shift-Left selects in the field")
-        #expect(studio.playhead == 960_000)
         #expect(model.timeline.selection == Self.range(48_000, 72_000))
         await model.close()
     }
@@ -195,78 +185,7 @@ import Testing
         await model.close()
     }
 
-    /// P9: a timeline range tints each unit of a range track whose midpoint is inside it, as a
-    /// rendering attribute. The tint does not change the pane selection.
-    @Test func rangeTintsTheWords() async throws {
-        let (model, _, window, _, pane) = try await shown()
-        let secondPart = try range("Second", "part", in: pane)
-        let second = try range("Second", in: pane)
-        let caret = NSRange(location: second.location, length: 0)
-        pane.setSelectedRange(caret)
-
-        // "part" is 312 000 to 336 000: its midpoint is 324 000.
-        let lanes = Selection.range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t1"]))
-        model.timeline.selection = lanes
-        await until("the tint shows Second part") {
-            settle(window)
-            return tinted(pane) == [secondPart]
-        }
-        #expect(pane.selectedRange() == caret, "the tint does not select")
-        #expect(model.timeline.selection == lanes, "the tint writes no range")
-
-        model.timeline.selection = .range(Marks(inPoint: 280_000, outPoint: 324_000, tracks: ["t1"]))
-        await until("a midpoint at the range end is out") {
-            settle(window)
-            return tinted(pane) == [second]
-        }
-        model.timeline.selection = .range(Marks(inPoint: 280_000, outPoint: 324_001, tracks: ["t2"]))
-        await until("a range of the other track tints nothing") {
-            settle(window)
-            return tinted(pane).isEmpty
-        }
-        await model.close()
-    }
-
-    /// P9: a change of the range to another range leaves the tint of the new range only: the runs
-    /// of the old range go, a run that both ranges share stays, and a longer run replaces its
-    /// shorter one.
-    @Test func tintFollowsEachChangeOfTheRange() async throws {
-        let (model, _, window, _, pane) = try await shown()
-        let hello = try range("Hello", "there", in: pane)
-        let secondPart = try range("Second", "part", in: pane)
-        let third = try range("Third", in: pane)
-        func show(_ start: Frames, _ end: Frames, _ expected: [NSRange]) async {
-            model.timeline.selection = .range(Marks(inPoint: start, outPoint: end, tracks: ["t1"]))
-            await until("the tint shows \(expected)") {
-                settle(window)
-                return tinted(pane) == expected
-            }
-        }
-        await show(48_000, 100_000, [hello])
-        await show(280_000, 340_000, [secondPart])
-        await show(280_000, 600_000, [secondPart, third])
-        await show(48_000, 600_000, [hello, secondPart, third])
-        await show(280_000, 340_000, [secondPart])
-        await model.close()
-    }
-
     // MARK: P10, P16
-
-    /// P10: Delete with the focus in the pane ripples the pane range out of all tracks, in one
-    /// undo step.
-    @Test func deleteRipplesInThePane() async throws {
-        let (model, studio, window, _, pane) = try await shown()
-        let before = studio.session
-        pane.setSelectedRange(try range("Second", "part", in: pane))
-
-        app.timeline(.delete, event: key(.keyDown, "\u{8}", code: 51, in: window), in: window)
-
-        #expect(ends(studio.session) == [912_000, 912_000], "48 000 frames out of each track")
-        #expect(studio.session.words().map(\.text) == ["Hello", "there", "Third"])
-        try studio.undo()
-        #expect(studio.session == before, "one undo step")
-        await model.close()
-    }
 
     /// P10, P16: Cut with the focus in the pane puts the range on the app clipboard, as a lanes Cut
     /// of the same range, writes the words to the pasteboard, and ripples. A refused Cut writes
@@ -293,17 +212,6 @@ import Testing
         #expect(board.changeCount == count, "no range: no text")
         #expect(app.clipboard == clipboard)
         #expect(studio.session == session)
-        await model.close()
-    }
-
-    /// C51 (decision 0073): with each track following, a pane selection of words of t1 names t1 and
-    /// holds no tracks by default. `paneSetsTheRange` holds the near input: with no follow track the
-    /// range is on each track.
-    @Test func aPaneSelectionNamesTheTracksOfItsWords() async throws {
-        let (model, _, window, _, pane) = try await shown(follow: ["t1", "t2"])
-        pane.setSelectedRange(try range("Hello", "there", in: pane))
-        #expect(model.timeline.selection == .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])))
-        window.close()
         await model.close()
     }
 }

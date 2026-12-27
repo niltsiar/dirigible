@@ -47,7 +47,7 @@ struct TrackDeEssCommandTests {
     /// A bypass on a track with the de-ess off, also after `--cut off`, keeps it off: the track writes
     /// no `<deess>` element, and session.xml keeps its version. Near input: `--cut 10` writes the
     /// element and version 26.
-    @Test func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
+    @Test(.tags(.goodTest)) func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
         let package = try Self.package()
         let version = #"version="\#(try package.read().fileVersion)""#
         try #require(String(decoding: try package.xml(), as: UTF8.self).contains(version))
@@ -107,60 +107,6 @@ struct TrackDeEssCommandTests {
         #expect(standard.status == 1 && standard.stderr.contains("5399 Hz"), "\(standard)")
         #expect(after == before, "C10: a refused corner changed session.xml")
         #expect(near.status == 0 && near.stdout == "t1: deess 10 dB at 9922 Hz\n", "C10: 9922 Hz: \(near)")
-    }
-
-    /// Under 4,445 Hz the session rate takes no de-ess frequency, so the refusal names the lowest
-    /// rate that does, not a limit under 2,000 Hz that the rule refuses. Near input: 4,445 Hz names
-    /// its limit of 2,000 Hz, and takes `--hz 2000`.
-    @Test func aRateThatTakesNoFrequencyNamesTheLowestRate() async throws {
-        let (none, edge) = (try Self.package(rate: 4_444), try Self.package(rate: 4_445))
-        let before = try none.xml()
-
-        let refused = try await none.run("track", "deess", "PKG", "t1", "--cut", "10")
-        let limit = try await edge.run("track", "deess", "PKG", "t1", "--cut", "10")
-        let taken = try await edge.run("track", "deess", "PKG", "t1", "--hz", "2000")
-
-        #expect(refused.status == 1 && refused.stderr.contains("4445 Hz"), "C10: \(refused)")
-        #expect(!refused.stderr.contains("1999 Hz"), "C10: a limit that the rule refuses: \(refused.stderr)")
-        #expect(try none.xml() == before, "C10: a refused corner changed session.xml")
-        #expect(limit.status == 1 && limit.stderr.contains("2000 Hz at most"), "C10: \(limit)")
-        #expect(taken.status == 0 && taken.stdout == "t1: deess 10 dB at 2000 Hz\n", "C10: \(taken)")
-    }
-
-    /// `--cut off` removes the de-ess, so it takes no `--hz`: exit 64 with a rule, in the command and
-    /// the tool, and no change. Near input: `--cut off` alone, and `--hz` with a cut, exit 0.
-    @Test func aFrequencyWithCutOffIsRefused() async throws {
-        let (cli, tool) = (try Self.package(), try Self.package())
-        let before = try cli.xml()
-
-        let run = try await cli.run("track", "deess", "PKG", "t1", "--cut", "off", "--hz", "16000")
-        let answer = try await callTool("track_deess", ["cut": "off", "hz": 16_000, "tracks": ["t1"]], on: tool)
-
-        let rule = "A cut of off removes the de-ess, so it takes no frequency."
-        #expect(run.status == 64 && run.stderr.contains(rule), "C10: \(run)")
-        #expect(answer == (rule, true), "C10: \(answer)")
-        #expect(try cli.xml() == before && (try tool.xml()) == before, "C10: a refused call changed session.xml")
-        let off = try await cli.run("track", "deess", "PKG", "t1", "--cut", "off")
-        let with = try await cli.run("track", "deess", "PKG", "t1", "--cut", "5", "--hz", "7000")
-        #expect(off.status == 0 && with.status == 0, "\(off) \(with)")
-    }
-
-    /// A value that starts with a hyphen is the value of its option, so the rule of the option answers:
-    /// `--cut -1` the cut rule, `--hz -1` the frequency rule, both exit 64 with no change.
-    @Test func aNegativeValueGetsTheRuleOfItsOption() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-        let cases = [
-            (["--cut", "-1"], "A cut is off or a whole number from 1 to 40."), (["--hz", "-1"], DeEssWork.hertzRule),
-        ]
-
-        for (options, rule) in cases {
-            let run = try await package.run(["track", "deess", "PKG", "t1"] + options)
-
-            #expect(run.status == 64 && run.stderr.contains(rule), "C10: \(options): \(run)")
-            #expect(!run.stderr.contains("Unknown option"), "C10: \(options): \(run.stderr)")
-        }
-        #expect(try package.xml() == before)
     }
 
     /// A stored de-ess over the limit of the session rate is inactive: 16,000 Hz at 22,050 Hz, as

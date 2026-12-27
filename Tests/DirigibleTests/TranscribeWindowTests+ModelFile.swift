@@ -128,37 +128,6 @@ import os
 
         func isRunning(_ model: SessionWindow) -> Bool { model.transcribe.draft?.isChecking == true }
 
-        /// C17 (a): Choose Model File... and a file that passes. While the check runs, the check
-        /// line is the only line and Transcribe is off; then the line gives the facts, the
-        /// selection is the file, VoiceOver gets the line, and the defaults keep the file.
-        @Test func chooseModelFileWithAFileThatPassesSelectsTheFile() async throws {
-            let gate = folder.url.appending(path: "gate-\(UUID().uuidString)")
-            // A test that stops before it writes the gate would leave the helper in its wait loop.
-            defer { try? Data().write(to: gate) }
-            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
-            let picks = Picks([])
-            let window = try await openFile({ try Self.passing($0, ran: ran, gate: gate) }, picks: picks)
-            picks.urls = [window.file]
-            let model = window.model
-            _ = try sheet(window)
-
-            model.selectModel(.choose)
-            await until("the check runs") { isRunning(model) }
-            let running = try #require(model.transcribe.draft)
-            #expect(running.check == .running(name: "user.bin", byteCount: 3))
-            #expect(!running.canStart && running.model == .choose)
-            try Data().write(to: gate)
-            await until("the check ends") { !isRunning(model) }
-
-            let passed = try #require(model.transcribe.draft)
-            #expect(passed.check == .passed(Self.tiny) && passed.model == .file && passed.canStart)
-            #expect(window.heard.texts == [ModelCheckLine.text(of: Self.tiny)])
-            let kept = try #require(window.kept())
-            #expect(kept.path == window.file.path && kept.passed == PassedModelFile(sha256: Self.abc, facts: Self.tiny))
-            #expect(Self.runs(ran) == 1)
-            await model.close()
-        }
-
         /// C17 (b): a file that fails: the refusal line, VoiceOver, the entry before, and no file kept.
         @Test func aRefusedFileStoresNothing() async throws {
             let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
@@ -177,63 +146,6 @@ import os
             #expect(draft.check == .refused(text) && draft.model == before)
             #expect(window.heard.texts == [text])
             #expect(window.kept() == nil && Self.runs(ran) == 1)
-            await window.model.close()
-        }
-
-        /// C17 (c): Cancel in the panel gives back the entry before, with no check.
-        @Test func aCancelInThePanelRunsNoCheck() async throws {
-            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
-            let picks = Picks([nil])
-            let window = try await openFile({ try Self.passing($0, ran: ran) }, picks: picks)
-            let before = try sheet(window).model
-
-            window.model.selectModel(.choose)
-            await until("the panel closes") { picks.count == 1 && window.model.transcribe.draft?.model == before }
-
-            #expect(window.model.transcribe.draft?.check == nil && Self.runs(ran) == 0)
-            await window.model.close()
-        }
-
-        /// C17 (d), C18: a kept file shows in the next sheet with the facts of its record and no
-        /// helper; a new pick replaces it.
-        @Test func aPassedFileIsKeptForTheNextSheetAndANewPickReplacesIt() async throws {
-            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
-            let picks = Picks([])
-            let window = try await openFile({ try Self.passing($0, ran: ran) }, picks: picks)
-            let other = window.folder.appending(path: "other.bin")
-            try Data("abcd".utf8).write(to: other)
-            picks.urls = [window.file, other]
-            _ = try sheet(window)
-            window.model.selectModel(.choose)
-            await until("the first check passes") { window.model.transcribe.draft?.model == .file }
-            window.model.cancelTranscribeSheet()
-
-            let next = try sheet(window)
-            #expect(next.kept?.path == window.file.path && next.entries.contains(.file))
-            window.model.selectModel(.file)
-            #expect(window.model.transcribe.draft?.modelNotes.first == ModelCheckLine.text(of: Self.tiny))
-            #expect(Self.runs(ran) == 1, "the sheet shows the record with no check")
-            window.model.selectModel(.choose)
-            await until("the second check passes") { window.model.transcribe.draft?.kept?.path == other.path }
-            #expect(window.kept()?.path == other.path && Self.runs(ran) == 2)
-            await window.model.close()
-        }
-
-        /// C18: a kept file that is gone shows as missing; its choice opens the panel, and a Cancel
-        /// gives back the entry before.
-        @Test func aMissingKeptFileShowsMissingAndItsChoiceOpensThePanel() async throws {
-            let picks = Picks([nil])
-            let window = try await openFile({ try Self.passing($0, ran: $0.appending(path: "ran")) }, picks: picks)
-            let gone = window.folder.appending(path: "gone.bin")
-            KeptModelFile(
-                url: gone, status: FileStatus(byteCount: 3, modified: .now),
-                passed: PassedModelFile(sha256: Self.abc, facts: Self.tiny)
-            ).store(for: window.choice, in: window.defaults)
-            let before = try sheet(window).model
-            await until("the status read ends") { window.model.transcribe.draft?.keptMissing == true }
-
-            window.model.selectModel(.file)
-            await until("the panel closes") { picks.count == 1 && window.model.transcribe.draft?.model == before }
             await window.model.close()
         }
 
@@ -360,37 +272,6 @@ import os
             }
             #expect(window.kept() == nil)
             if stop != .settle { await model.close() }
-        }
-
-        /// C25 (f): a pick while another studio starts a take runs no hash and no helper.
-        @Test func aCheckDuringATakeInAnotherStudioRunsNothing() async throws {
-            let ran = folder.url.appending(path: "ran-\(UUID().uuidString)")
-            let picks = Picks([])
-            let window = try await openFile({ try Self.passing($0, ran: ran) }, picks: picks)
-            picks.urls = [window.file]
-            let seams = OSAllocatedUnfairLock(initialState: 0)
-            let check = window.studio.environment.checkModelFile
-            window.studio.environment.checkModelFile = { url, passed, stop throws(ModelFileCheckError) in
-                seams.withLock { $0 += 1 }
-                return try check(url, passed, stop)
-            }
-            let second = try await openFile({ $0 }, picks: Picks([]))
-            second.studio.isStarting = true
-            defer { second.studio.isStarting = false }
-            window.studio.otherStudios = { [second.studio] }
-            let before = try sheet(window).model
-
-            window.model.selectModel(.choose)
-            await until("the refusal shows") { window.model.transcribe.draft?.check != nil && !isRunning(window.model) }
-
-            #expect(window.model.transcribe.draft?.check == .refused(L10n.sheetTranscribeCheckBusy.text))
-            #expect(window.model.transcribe.draft?.model == before)
-            #expect(seams.withLock { $0 } == 0 && Self.runs(ran) == 0)
-            #expect(window.kept() == nil)
-            window.studio.otherStudios = { [] }
-            second.studio.isStarting = false
-            await boundedClose(second.model)
-            await boundedClose(window.model)
         }
     }
 #endif

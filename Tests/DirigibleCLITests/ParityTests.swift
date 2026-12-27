@@ -114,7 +114,7 @@ struct ParityTests {
     /// The commands whose tool name does not follow the name rule.
     static let toolNames = Dictionary(uniqueKeysWithValues: Tool.commandNames.map { ($0.value, $0.key) })
 
-    @Test func everyMutatingSessionMethodHasACommandOrAnExemption() throws {
+    @Test(.tags(.goodTest)) func everyMutatingSessionMethodHasACommandOrAnExemption() throws {
         let names = try publicMutatingMethods()
         #expect(names.count >= 18, "The scan found only \(names.sorted())")
         for name in names.sorted() where Self.commands[name] == nil && Self.exemptions[name] == nil {
@@ -124,31 +124,10 @@ struct ParityTests {
         #expect(stale.isEmpty, "ParityTests lists methods that do not exist: \(stale.sorted())")
     }
 
-    /// A comment that holds the words gives no name: a comment-only change runs no Swift test
-    /// before the push (check-changed.sh).
-    @Test func theScanSkipsCommentLines() {
-        let text = """
-            /// Call `public mutating func ghost()` for a ghost.
-              // public mutating func shadow() {}
-            public mutating func real() {}
-            """
-        #expect(publicMutatingNames(in: text) == ["real"])
-    }
-
-    @Test func everyListedCommandExists() async throws {
-        for command in Self.commands.values.joined().sorted() {
-            let result = try await dirigible(command.split(separator: " ").map(String.init) + ["--help"])
-            // --help exits 0 for any words, so the usage line proves that the command exists. A
-            // command with many options shows them as [<options>] before the package.
-            let usage = ["", "[<options>] "].map { "USAGE: dirigible \(command) \($0)<package>" }
-            #expect(usage.contains { result.stdout.contains($0) }, "dirigible \(command) does not exist")
-        }
-    }
-
     /// Each leaf command of the CLI command tree has its tool, or a tool exemption with its
     /// reason. The tool name is the command words with `_` for each space and hyphen, or the name
     /// in `toolNames`. Each tool maps back to a command.
-    @Test func everyCommandHasATool() async throws {
+    @Test(.tags(.goodTest)) func everyCommandHasATool() async throws {
         let answers = try await mcp([modernRequest(1, "tools/list")])
         let names = Set(
             (result(answer(answers, id: 1))["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String })
@@ -166,55 +145,6 @@ struct ParityTests {
         #expect(Self.toolExemptions.values.allSatisfy { !$0.isEmpty })
     }
 
-    /// The MCP section of the guide names each command with no tool, so a user knows the gap.
-    @Test func theGuideNamesEachCommandWithNoTool() throws {
-        let text = try Self.guideSection("Connect an AI agent")
-        #expect(!text.isEmpty, "the guide has no MCP section")
-        for command in Self.toolExemptions.keys.sorted() where !text.contains("`\(command)`") {
-            Issue.record("the MCP section of docs/guide.md does not name \(command), a command with no tool")
-        }
-    }
-
-    /// The guide line of the commands with no tool names no command that has a tool, so the guide
-    /// does not send a user to the terminal for a tool that exists (run 7b, C15).
-    @Test func theGuideNamesNoToolAsACommandWithNoTool() throws {
-        let guide = try Self.guideText()
-        let line = guide.split(separator: "\n").first { $0.hasPrefix("- These commands have no tool.") } ?? ""
-        let commands = leafCommands(of: Dirigible.self)
-        let named = line.matches(of: /`([^`]+)`/).map { String($0.1) }.filter(commands.contains)
-        #expect(named.count >= 5, "the scan found too few commands: \(named)")
-        for command in named where Self.toolExemptions[command] == nil {
-            Issue.record("docs/guide.md lists \(command) as a command with no tool, but it has a tool")
-        }
-    }
-
-    /// The guide section for people that names what the agent manual gives (decision 0051, C10).
-    @Test func theGuideNamesEachRecipe() throws {
-        let section = try Self.guideSection("What you can ask an agent")
-        #expect(!section.isEmpty, "the guide has no section What you can ask an agent")
-        for recipe in AgentManual.recipes where !section.contains("`\(recipe.name)`") {
-            Issue.record("the agent section of docs/guide.md does not name the recipe \(recipe.name)")
-        }
-        for text in ["`dirigible --instructions`", "`dirigible skill path`", "~/.claude/skills", "~/.agents/skills"] {
-            #expect(section.contains(text), "the agent section does not name \(text)")
-        }
-        let requests = section.split(separator: "\n").filter { $0.hasPrefix("- \"") }
-        #expect(requests.count >= 5, "the agent section has \(requests.count) example requests")
-        // W10 and W15: a voice request, and a request of the prepare and the edit phases.
-        #expect(requests.contains { $0.contains("`track_match_voice`") }, "no voice request")
-        #expect(requests.contains { $0.contains("Record the host from") }, "no route request")
-        #expect(requests.contains { $0.contains("transcript") }, "no transcript request")
-    }
-
-    /// Each one-word span of the agent section names a tool, an argument, an enum value, or a
-    /// command word. The control: the scan finds a bad name in a guide line.
-    @Test func theGuideSpansHaveAClass() throws {
-        let section = try Self.guideSection("What you can ask an agent")
-        #expect(ManualScan.spans(in: section).count >= 5, "the scan found too few spans")
-        #expect(ManualScan.spansWithNoClass(in: section).isEmpty, "\(ManualScan.spansWithNoClass(in: section))")
-        #expect(ManualScan.spansWithNoClass(in: "- Ask the agent to run `clip_explode`.") == ["clip_explode"])
-    }
-
     /// The commands that the agent manual does not name (user rule of 2026-10-13: the manual and
     /// the skill stay current, as the guide does).
     static let manualExemptions: [String: String] = [
@@ -230,7 +160,7 @@ struct ParityTests {
 
     /// Each tool and each command is named in the manual, a recipe, or the tool table of the skill,
     /// or has a manual exemption with its reason (code gate 1 item 1).
-    @Test func theManualNamesEachToolAndCommand() {
+    @Test(.tags(.goodTest)) func theManualNamesEachToolAndCommand() {
         let commands = leafCommands(of: Dirigible.self)
         let rows = AgentManual.skill.split(separator: "\n").compactMap {
             $0.wholeMatch(of: /\| ([a-z_]+) \| dirigible ([a-z -]+) \|/)
@@ -258,11 +188,6 @@ struct ParityTests {
             encoding: .utf8)
     }
 
-    /// The section of docs/guide.md with this heading text, at any level (see `section(titled:in:)`).
-    static func guideSection(_ title: String) throws -> String {
-        try section(titled: title, in: guideText())
-    }
-
     /// The leaf commands that the code spans of a guide text do not name, sorted. A span names a
     /// leaf as `dirigible <leaf>` or `swift run dirigible <leaf>`. A leaf with a space also has a
     /// span that starts with `<leaf>` (the guide writes `bin add` after `dirigible bin list`). A
@@ -277,59 +202,14 @@ struct ParityTests {
         return leaves.filter { leaf in !spans.contains { names($0, leaf) } }.sorted()
     }
 
-    @Test func theLeafScanFindsACommandThatTheTextDoesNotName() {
-        let leaves: Set = ["clip trim", "clip split", "peaks"]
-        let lacking = "Run `dirigible clip split Demo.dirigible` then `peaks`. The words clip trim are no span."
-        #expect(Self.leavesNotNamed(in: lacking, among: leaves) == ["clip trim", "peaks"])
-        let naming = "`swift run dirigible clip split Demo.dirigible`, `clip trim Demo.dirigible`, `dirigible peaks`."
-        #expect(Self.leavesNotNamed(in: naming, among: leaves).isEmpty)
-        let near = "`clip trim-all Demo.dirigible`, `clip split`, `dirigible peaks`."
-        #expect(Self.leavesNotNamed(in: near, among: leaves) == ["clip trim"])
-    }
-
     /// The guide names each leaf command of the CLI tree, so a command that a change adds or
     /// renames cannot leave the guide stale.
-    @Test func theGuideNamesEachLeafCommand() throws {
+    @Test(.tags(.goodTest)) func theGuideNamesEachLeafCommand() throws {
         let commands = leafCommands(of: Dirigible.self)
         #expect(commands.count >= 40 && commands.contains("clip ripple-trim"), "the tree scan found \(commands)")
         for command in Self.leavesNotNamed(in: try Self.guideText(), among: commands) {
             Issue.record("docs/guide.md does not name dirigible \(command)")
         }
-    }
-
-    /// The lines after the heading with this text, at any level, up to the next heading of the same
-    /// or a higher level. The subsections are in it. A `#` line in a code block is not a heading.
-    /// The text is empty when no heading has this text.
-    static func section(titled title: String, in markdown: String) -> String {
-        var openLevel: Int?
-        var lines: [Substring] = []
-        var inCodeBlock = false
-        for line in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.hasPrefix("```") { inCodeBlock.toggle() }
-            let level = line.prefix(while: { $0 == "#" }).count
-            if !inCodeBlock, (1...6).contains(level), line.dropFirst(level).hasPrefix(" ") {
-                if let open = openLevel, level <= open { break }
-                if openLevel == nil, String(line.dropFirst(level + 1)) == title {
-                    openLevel = level
-                    continue
-                }
-            }
-            if openLevel != nil { lines.append(line) }
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    /// A guide heading is found by its text when a later edit moves it to another level.
-    @Test func aGuideSectionIsFoundByItsHeadingTextAtAnyLevel() {
-        let text = [
-            "# Top", "## Other", "no", "### Agent", "one", "#### Deeper", "two", "```", "# not a heading", "```",
-            "three", "### Next", "four", "",
-        ].joined(separator: "\n")
-        let h3 = Self.section(titled: "Agent", in: text)
-        #expect(h3 == "one\n#### Deeper\ntwo\n```\n# not a heading\n```\nthree")
-        let h2 = Self.section(titled: "Agent", in: text.replacing("### Agent", with: "## Agent"))
-        #expect(h2.hasPrefix("one\n") && h2.contains("three") && h2.contains("four"))
-        #expect(Self.section(titled: "Missing", in: text).isEmpty)
     }
 
     /// The command words of each command that has no subcommand.

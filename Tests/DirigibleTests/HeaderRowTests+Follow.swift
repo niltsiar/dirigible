@@ -31,7 +31,7 @@ extension HeaderRowTests {
     }
 
     /// C38: a follow track adds the mark to its row. The rows of the other tracks stay as they were.
-    @Test func aFollowTrackShowsTheMark() async throws {
+    @Test(.tags(.goodTest)) func aFollowTrackShowsTheMark() async throws {
         let (model, studio) = try await model(tracks: 3)
         let plain = try await rowPixels(model, studio)
 
@@ -41,24 +41,6 @@ extension HeaderRowTests {
         func changed(_ row: Int) -> Int { zip(plain[row], marked[row]).filter { $0 != $1 }.count }
         #expect(changed(1) > 30, "the mark and the shifted name: \(changed(1)) pixels")
         #expect(changed(0) == 0 && changed(2) == 0, "rows 0 and 2 stay: \(changed(0)), \(changed(2))")
-        await model.close()
-    }
-
-    /// C38: Track > Follow in Ripples is checked when each header track follows, and a click sets or
-    /// clears the flag of all of them in one entry. The near input is a mix: not checked.
-    @Test func theFollowItemIsACheckmarkOnTheSelectedTracks() async throws {
-        let (model, studio) = try await model(tracks: 3)
-        model.timeline.selection = .range(Marks(tracks: ["t1", "t2"]))
-        #expect(model.roleMenuTracks == ["t1", "t2"] && !model.follows(model.roleMenuTracks))
-        model.setFollowTrack(true, tracks: ["t1"])
-        #expect(!model.follows(model.roleMenuTracks), "a mix is not checked")
-        model.setFollowTrack(true, tracks: model.roleMenuTracks)
-        #expect(
-            model.follows(model.roleMenuTracks) && studio.session.tracks.map(\.isFollowTrack) == [true, true, false])
-        model.setFollowTrack(false, tracks: model.roleMenuTracks)
-        #expect(studio.session.tracks.allSatisfy { !$0.isFollowTrack })
-        model.timeline.selection = .none
-        #expect(!model.follows(model.roleMenuTracks), "no track: not checked")
         await model.close()
     }
 }

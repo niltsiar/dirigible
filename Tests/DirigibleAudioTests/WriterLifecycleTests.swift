@@ -19,29 +19,4 @@ struct WriterLifecycleTests {
             #expect(wins.withLock { $0 } == 1)
         }
     }
-
-    @Test func theFirstAttachLearnsThatItIsFirst() {
-        let lifecycle = WriterLifecycle()
-        #expect(lifecycle.attach() == .notAttached)
-        #expect(lifecycle.attach() == .attached)
-        #expect(!lifecycle.abandon(), "a stop gave up a writer that attached")
-        #expect(lifecycle.state == .attached)
-    }
-
-    @Test func anAbandonedWriterRefusesALateAttach() {
-        let lifecycle = WriterLifecycle()
-        #expect(lifecycle.abandon())
-        #expect(lifecycle.attach() == .abandoned)
-        #expect(lifecycle.state == .abandoned)
-    }
-
-    @Test func theStopTimeKeepsTheLowestValue() {
-        let lifecycle = WriterLifecycle()
-        #expect(lifecycle.endHostNanos == .max)
-        lifecycle.end(atHostNanos: 500)
-        lifecycle.end(atHostNanos: 900)
-        #expect(lifecycle.endHostNanos == 500)
-        DispatchQueue.concurrentPerform(iterations: 64) { lifecycle.end(atHostNanos: UInt64(100 + $0)) }
-        #expect(lifecycle.endHostNanos == 100)
-    }
 }

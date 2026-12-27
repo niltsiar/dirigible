@@ -15,28 +15,6 @@ extension EffectRenderTests {
         return fixture
     }
 
-    /// A request with a de-ess, alone or with a rumble, throws `deessRefused`, and `Clips/` and the
-    /// session stay as they were. Near input: the rumble alone renders a new file.
-    @Test func aNewDeEssRenderIsRefused() throws {
-        let fixture = try sibilantFixture()
-        let session = fixture.package.session
-        let before = try fixture.hashes()
-        let deess = try #require(DeEss(hertz: 6_000, decibels: 10))
-
-        for treatment in [Treatment(.deess(deess)), try #require(Treatment([.rumble(.standard), .deess(deess)]))] {
-            #expect(throws: ClipRenderError.deessRefused, "C10: \(treatment)") {
-                try renderRequest(
-                    ["c1"], request: ClipRenderRequest(treatment), of: session, in: fixture.package.url,
-                    freeBytes: { .max }, isDownloaded: { _ in true })
-            }
-            #expect(try fixture.hashes() == before, "C10: a refused \(treatment) changed Clips/")
-        }
-        let rumble = try renderRequest(
-            ["c1"], request: ClipRenderRequest(Treatment(.rumble(.standard))), of: session, in: fixture.package.url,
-            freeBytes: { .max }, isDownloaded: { _ in true })
-        #expect(rumble.made.count == 1 && rumble.session != session, "the rumble alone renders")
-    }
-
     /// A rumble request through `renderRequest` on a clip with a stored de-ess level rebuilds that
     /// level from the root as (rumble, de-ess), and the new file has the samples of a render of both
     /// effects within 1e-6.

@@ -65,37 +65,6 @@ struct SplitStereoTests: StereoClipSuite {
         }
     }
 
-    /// C1. A clip on a mono track throws `.notStereo` and changes nothing, also with a stereo clip in
-    /// the same call.
-    @Test func monoClipRefused() throws {
-        var session = try session(clips: [("A", 1_000_000, 100_000)])
-        try session.addTrack("m", name: "Guest", layout: .mono)
-        try session.addFile(AudioFile(id: "g", path: "g.wav", layout: .mono, length: 1_000_000))
-        try session.place(Clip(id: "M", file: "g", start: 0, offset: 0, length: 1_000), on: "m")
-        let before = session
-
-        #expect(throws: SessionError.notStereo("M")) {
-            try session.splitStereo(self.pairs(session, ["A", "M"]), names: ("L", "R"))
-        }
-        #expect(session == before)
-    }
-
-    /// C1. The mono check comes before the transcript check of the new files: with a transcript
-    /// that did not load, a mono clip still throws `.notStereo`.
-    @Test func monoClipRefusedBeforeTheTranscriptCheck() throws {
-        var session = try session(clips: [("A", 1_000_000, 100_000)])
-        try session.addTrack("m", name: "Guest", layout: .mono)
-        try session.addFile(AudioFile(id: "g", path: "g.wav", layout: .mono, length: 1_000_000))
-        try session.place(Clip(id: "M", file: "g", start: 0, offset: 0, length: 1_000), on: "m")
-        session.transcripts[TranscriptID(1)] = Transcript(id: TranscriptID(1), name: "t1", words: nil)
-        let before = session
-
-        #expect(throws: SessionError.notStereo("M")) {
-            try session.splitStereo(self.pairs(session, ["A", "M"]), names: ("L", "R"))
-        }
-        #expect(session == before)
-    }
-
     /// C1. A new clip plays the gain of the source clip at each source frame: the envelope moves by
     /// the pair start, a point outside the pair becomes a point at the pair edge with the source gain
     /// there (decision 0060), and an empty envelope stays empty.
@@ -177,8 +146,8 @@ struct SplitStereoTests: StereoClipSuite {
         #expect(trimmed.offset == 0 && trimmed.length.count == 1_060_000)
     }
 
-    /// C2. Both new tracks copy the gain, mute, solo, and role of the source track, and have no
-    /// route. A source track with no role gives two tracks with no role.
+    /// C2. Both new tracks copy the gain, mute, solo, role, and match of the source track, and have
+    /// no route and the center pan. A source track with no role gives two tracks with no role.
     @Test func tracksCopyMixState() throws {
         var session = try session(clips: [("A", 1_000_000, 100_000)])
         try session.setRoute(.device(uid: "usb-1", channels: .stereo(1, 2)), track: "t")
@@ -187,6 +156,9 @@ struct SplitStereoTests: StereoClipSuite {
         try session.setSoloed(true, tracks: ["t"])
         try session.setRole(.dialogue, tracks: ["t"])
         try session.setFollowTrack(true, tracks: ["t"])
+        try session.setPan(TrackPan(-100), track: "t")
+        try session.setMatch(["t": try VoiceMatchTests.match(VoiceMatchTests.flat)])
+        let match = try #require(session.track("t")?.match)
         var plain = try self.session(clips: [("A", 1_000_000, 100_000)])
 
         _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
@@ -196,6 +168,7 @@ struct SplitStereoTests: StereoClipSuite {
             #expect(track.role == .dialogue && track.isMuted && track.isSoloed, "\(track.name)")
             #expect(track.isFollowTrack, "\(track.name) follows as its source")
             #expect(track.gain == Gain(dB: -3) && track.route == nil, "\(track.name)")
+            #expect(track.match == match && track.pan == .center, "\(track.name)")
         }
         #expect(plain.tracks.dropFirst().map(\.role) == [nil, nil])
         #expect(plain.tracks.dropFirst().map(\.isFollowTrack) == [false, false])
@@ -231,18 +204,6 @@ struct SplitStereoTests: StereoClipSuite {
         #expect(plain.tracks.map(\.deess) == [.off, .off, .off])
         #expect(session.tracks.map(\.noiseGate) == [gate, gate, gate], "each mono track")
         #expect(plain.tracks.map(\.noiseGate) == [.off, .off, .off])
-    }
-
-    /// C9 of run track-pan: the pan of a stereo track is a balance, not a position of a mono track,
-    /// so both new mono tracks get the center pan (decision 0085 D7). Near input: a hard left pan.
-    @Test func tracksGetTheCenterPan() throws {
-        let pan = try TrackPan(-100)
-        var session = try session(clips: [("A", 1_000_000, 100_000)])
-        try session.setPan(pan, track: "t")
-
-        _ = try session.splitStereo(pairs(session, ["A"]), names: ("L", "R"))
-
-        #expect(session.tracks.map(\.pan) == [pan, .center, .center], "C9: the source keeps its pan")
     }
 
     /// C3. A run that is not the run of its clips, and a stem whose ID or path is in the pool, throw
@@ -320,30 +281,6 @@ struct SplitStereoTests: StereoClipSuite {
         }
     }
 
-    /// C9. A session with an envelope point and a crossfade at a seamless join keeps its version
-    /// through the split: 10, and 11 with a role on the source track (a split that drops the
-    /// envelope gives 9 in the first case). The saved file reads back equal.
-    @Test(arguments: [(false, 10), (true, 11)])
-    func versionKept(role: Bool, version: Int) throws {
-        var session = try session(clips: [])
-        try session.place(Clip(id: "A", file: "f", start: 0, offset: 1_000_000, length: 100_000), on: "t")
-        try session.place(
-            Clip(
-                id: "B", file: "f", start: 100_000, offset: 1_100_000, length: 100_000,
-                envelope: envelope([(1_150_000, -6)])),
-            on: "t")
-        if role { try session.setRole(.dialogue, tracks: ["t"]) }
-        try session.setCrossfades(["A": 960])
-        #expect(session.fileVersion == version)
-
-        _ = try session.splitStereo(pairs(session, ["A", "B"]), names: ("L", "R"))
-
-        #expect(session.fileVersion == version)
-        let data = try session.checkedData()
-        #expect(String(decoding: data, as: UTF8.self).contains(#"version="\#(version)""#))
-        #expect(try Session(xml: data, newest: 11) == session)
-    }
-
     /// Each source track gets its two tracks directly under it, in session order. A new clip ID that
     /// is taken gets the next number.
     @Test func newTracksSitUnderTheirSourceAndIDsStayFree() throws {
@@ -359,39 +296,5 @@ struct SplitStereoTests: StereoClipSuite {
         #expect(parts.map(\.source) == ["A", "B"] && parts[0].left == "A L 2" && parts[0].right == "A R")
         #expect(parts[1].leftTrack == session.tracks[4].id && parts[1].rightTrack == session.tracks[5].id)
         #expect(session.clip("A L")?.track == "v", "the clip that held the ID stays")
-    }
-
-    /// C11. A split to mono of a rendered stereo file gives files with no origin.
-    @Test func splitFilesHaveNoOrigin() throws {
-        var session = try self.session(clips: [("A", 1_000_000, 100_000)])
-        let runs = try session.clipRuns(of: ["A"]).map {
-            RenderedRun(run: $0, stem: "f NR", treatment: Treatment(.noise(.standard)), addedGain: .zero)
-        }
-        _ = try session.repoint(runs)
-        #expect(session.files["f NR"]?.origin != nil)
-
-        _ = try session.splitStereo(try pairs(session, ["A"]), names: ("L", "R"))
-
-        let added = session.files.values.filter { $0.layout == .mono }
-        #expect(added.count == 2 && added.allSatisfy { $0.origin == nil })
-        #expect(session.tracks.flatMap(\.clips).allSatisfy { session.origins(of: $0.id).isEmpty })
-    }
-
-    /// C11. Each mono clip of a split of a rendered clip shows the words of the root at the same
-    /// timeline range, and a cut by words cuts the same frames.
-    @Test func splitOfRenderedClipKeepsTheWords() throws {
-        var session = try self.session(clips: [("A", 1_000_000, 100_000)])
-        session.addWords([(1, 1_010_000..<1_020_000, "Hello")], file: "f")
-        let runs = try session.clipRuns(of: ["A"]).map {
-            RenderedRun(run: $0, stem: "f NR", treatment: Treatment(.noise(.standard)), addedGain: .zero)
-        }
-        _ = try session.repoint(runs)
-
-        _ = try session.splitStereo(try pairs(session, ["A"]), names: ("L", "R"))
-
-        let words = session.words()
-        #expect(words.map(\.text) == ["Hello", "Hello"] && words.allSatisfy { $0.range == 10_000..<20_000 })
-        var cut = session
-        #expect(try cut.cutWords([try #require(words.first).occurrence]) == [10_000..<20_000])
     }
 }

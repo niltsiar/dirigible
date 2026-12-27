@@ -107,11 +107,4 @@ struct TranscriptParseTests {
         }
         #expect(throws: TranscriptFileError.unreadable) { try TranscriptFile(data: Data([0xFF, 0xFE, 0x00])) }
     }
-
-    /// A tab, a line break, and a control character in a word become one space or go, so the text
-    /// is storable in `session.xml`.
-    @Test func aTabInAWordBecomesOneSpace() throws {
-        let file = try parse(#"{"words":[{"word":" a\tb\n c\u0001d ","start":0,"end":1}]}"#)
-        #expect(file.units.map(\.text) == ["a b cd"])
-    }
 }

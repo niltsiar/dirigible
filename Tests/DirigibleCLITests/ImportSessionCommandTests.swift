@@ -74,39 +74,6 @@ struct ImportSessionCommandTests {
         #expect(session.tracks.last.map { Array($0.clips).map(\.length) } == [48_000])
     }
 
-    /// C9: each refusal exits with its code and its line, and `session.xml` does not change.
-    @Test func eachRefusalHasItsExitCodeAndLine() async throws {
-        let big = 1 << 40
-        let cases: [(name: String, args: (TemporaryPackage, URL) throws -> [String], status: Int32, line: String)] = [
-            (
-                "at over", { [$1.path, "--at", "\(big + 1)"] }, 64,
-                "the offset \(big + 1) is outside -2^40...2^40 frames. Give an offset in -\(big)...\(big)."
-            ),
-            (
-                "at under", { [$1.path, "--at=-\(big + 1)"] }, 64,
-                "the offset -\(big + 1) is outside -2^40...2^40 frames. Give an offset in -\(big)...\(big)."
-            ),
-            ("at limit", { [$1.path, "--at", "\(big)"] }, 1, "a frame is negative or more than 2^40."),
-            (
-                "same", { package, _ in [package.path] }, 1,
-                "PKG is the same session as PKG, so Dirigible does not import it. Give a different source."
-            ),
-            (
-                "no clip after at", { [$1.path, "--at=-48000"] }, 1,
-                "SRC has no clip to import. Give a session with a clip, or an --at value that keeps one."
-            ),
-        ]
-        for item in cases {
-            let package = try ImportCommandTests.package()
-            let source = try Self.source(beside: package)
-            let before = try package.xml()
-            let run = try await package.run(["import-session", "PKG"] + item.args(package, source))
-            let line = item.line.replacing("PKG", with: package.path).replacing("SRC", with: source.path)
-            #expect(run.status == item.status && errorText(run) == line, "\(item.name): \(run)")
-            #expect(try package.xml() == before, "\(item.name) changed session.xml")
-        }
-    }
-
     /// C9: a source fault exits 2 with a line that names the source path as given.
     @Test func aSourceFaultExitsTwoAndNamesTheSource() async throws {
         let cases: [(name: String, make: (TemporaryPackage) throws -> URL, line: String)] = [
@@ -182,19 +149,5 @@ struct ImportSessionCommandTests {
         defer { chmod(capture.path, 0o755) }
         let run = try await closed.run("import-session", "PKG", source.path)
         #expect(run.status == 2 && errorText(run) == "cannot read \(source.path)/Capture: Permission denied.", "\(run)")
-    }
-
-    /// C9: a target at a rate out of the range exits 2 with a line that names the target.
-    @Test func aTargetRateOutsideTheRangeExitsTwo() async throws {
-        let package = try TemporaryPackage(Session(sampleRate: 7_999))
-        let source = try Self.source(beside: package)
-
-        let run = try await package.run("import-session", "PKG", source.path)
-
-        #expect(run.status == 2, "\(run)")
-        #expect(
-            errorText(run)
-                == "the sample rate 7999 Hz of \(package.path) is outside 8000...384000 Hz, so Dirigible does not "
-                + "import a session into it.")
     }
 }

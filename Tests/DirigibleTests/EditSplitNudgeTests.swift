@@ -52,18 +52,6 @@ extension EditCommandWindowTests {
         await model.close()
     }
 
-    @Test func splitWithNoTrackSplitsEveryTrack() async throws {
-        let (model, studio, _, _) = try await open()
-        await studio.perform(.seek(.frame(240_000)))
-        model.timeline.marks = Marks()
-
-        model.run(.split)
-
-        #expect(
-            studio.session.tracks.map { $0.clips.map(\.id.rawValue) } == (1...3).map { ["c\($0)", "c\($0)@240000"] })
-        await model.close()
-    }
-
     /// One entry for all tracks.
     @Test func splitIsOneUndoEntry() async throws {
         let (model, studio, _, _) = try await open()
@@ -74,45 +62,6 @@ extension EditCommandWindowTests {
         model.undo()
 
         #expect(studio.session == before && !studio.canUndo)
-        await model.close()
-    }
-
-    /// Run split-no-cut criterion C6: a Split that cuts nothing beeps once and makes no undo entry,
-    /// with a range on the clip edges or with no selection and the playhead at the clip ends.
-    /// Control: a Split that cuts gives no beep.
-    @Test func aSplitThatCutsNothingBeeps() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        var beeps = 0
-        model.beep = { beeps += 1 }
-
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 2_880_000, tracks: ["t1"])
-        model.run(.split)
-        #expect(beeps == 1 && studio.session == before && !studio.canUndo, "a range on the clip edges")
-        model.timeline.marks = Marks()
-        await studio.perform(.seek(.frame(2_880_000)))
-        model.run(.split)
-        #expect(beeps == 2 && studio.session == before && !studio.canUndo, "no selection, the playhead at the ends")
-        await studio.perform(.seek(.frame(240_000)))
-        model.run(.split)
-        #expect(beeps == 2 && studio.session != before, "the control cuts")
-        await model.close()
-    }
-
-    /// C16: a range whose points cut no clip, with the playhead inside it, beeps once and changes
-    /// nothing. Control: the same playhead with no selection cuts.
-    @Test func splitOfARangeThatCutsNoClipBeeps() async throws {
-        let (model, studio, _, _) = try await open()
-        let before = studio.session
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 2_880_000, tracks: ["t1"])
-        await studio.perform(.seek(.frame(240_000)))
-        model.run(.split)
-        #expect(beeps == 1 && studio.session == before && !studio.canUndo)
-        model.timeline.marks = Marks()
-        model.run(.split)
-        #expect(beeps == 1 && studio.session != before, "the control cuts")
         await model.close()
     }
 

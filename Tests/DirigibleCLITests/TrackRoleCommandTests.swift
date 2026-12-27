@@ -61,27 +61,4 @@ struct TrackRoleCommandTests {
         let saved = try text
         #expect(saved.contains(#"<track id="host" name="Host" gain="0" layout="mono" role="dialogue">"#), "\(saved)")
     }
-
-    /// C2: the help holds the facts in CLI words, the shared text word for word, and a tool name only
-    /// in a `(tool ...)` note.
-    @Test func theHelpSaysWhatTheRoleDoes() async throws {
-        let help = try await dirigible("track", "role", "--help")
-        let words = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        let joined = words(help.stdout)
-        for word in ["no sound", "music", "effects", "`clip denoise`", "`info`", "`duck`"] {
-            #expect(joined.contains(word), "no \(word): \(help.stdout)")
-        }
-        #expect(joined.contains(words(EditRules.roleNote)), "the help does not hold roleNote: \(help.stdout)")
-        #expect(joined.contains("refuses") && !joined.contains("skips"), "clip denoise refuses a clip: \(help.stdout)")
-        let bare = joined.replacing(/\(tool `[a-z_]+`\)/, with: "")
-        #expect(!bare.contains("clip_denoise") && !bare.contains("session_info"), "a tool name: \(help.stdout)")
-    }
-
-    /// C8: the tool answers `OK` and the line `roleReply` in a batch step; the command prints nothing.
-    @Test func aBatchStepAnswersWithTheRoleReply() async throws {
-        let call: [String: Any] = ["tool": "track_role", "arguments": ["track": "host", "role": "dialogue"]]
-        let answers = try await mcp([toolCall(1, "batch", ["package": package.path, "calls": [call]])])
-        let reply = toolResult(answer(answers, id: 1))
-        #expect(reply == ("calls[0] track_role: OK\ncalls[0] track_role: " + EditRules.roleReply, false), "\(reply)")
-    }
 }

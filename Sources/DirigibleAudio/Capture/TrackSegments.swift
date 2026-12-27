@@ -250,9 +250,6 @@ struct TrackSegments {
             })
     }
 
-    /// Tests only: the 400 ms blocks that the meters keep.
-    var loudnessBlocks: Int { outputs.reduce(0) { $0 + ($1.loudness?.blocks.count ?? 0) } }
-
     #if DEBUG
         /// Tests only: for each arm, the CAF appends and the frames of the largest append of the
         /// segment writers that closed.

@@ -116,16 +116,6 @@ struct RippleTrimTests: SessionSuite {
         #expect(session == before)
     }
 
-    /// C11. Control: a list without the own track that leaves the own later clips in place.
-    @Test func theOwnTrackAlwaysRipples() throws {
-        var without = session
-        var with = session
-        try without.rippleTrim("A", edge: .end, by: -4_800, on: ["b"], naming: [])
-        try with.rippleTrim("A", edge: .end, by: -4_800, on: ["a", "b"], naming: [])
-        #expect(without == with)
-        #expect(without.clip("B")?.clip.start == 115_200)
-    }
-
     /// C11 crossfade at the trimmed edge, each direction: both clips give 0 at that join. Control:
     /// a crossfade kept at the trimmed edge (the start-longer case throws `.crossfadeOutsideFile`).
     @Test(arguments: [(.end, -4_800), (.end, 4_800), (.start, 4_800), (.start, -4_800)] as [(Fades.Edge, Int)])

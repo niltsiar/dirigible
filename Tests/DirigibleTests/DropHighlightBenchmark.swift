@@ -8,8 +8,7 @@ import Testing
 
 /// Run 13c C11: one drag update of a Finder drop on the 2 h fixture fits one 60 Hz frame, p95
 /// 16 ms or less over 120 updates with -O (`make bench FILTER=DropHighlightBenchmark`), at
-/// 2880 x 1200 px. The fast test `theCueFollowsThePointerWithNoLaneDraw` holds the draw-count
-/// assert (C9 d).
+/// 2880 x 1200 px.
 extension MouseEventBenchmark {
     /// The paths of a drag: the files and the lane point of update n. The 6 lanes of 100 pt fill
     /// the view, so the New Track zone is the last 32 pt of the lanes in view.

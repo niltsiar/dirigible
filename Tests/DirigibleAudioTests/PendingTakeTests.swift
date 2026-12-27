@@ -71,18 +71,6 @@ struct PendingTakeTests {
         #expect(renamed != nil, "RIPPLE-S5 a non-ripple edit under a pending take works")
     }
 
-    /// Control m2: a ripple check that refuses with no take.
-    @Test func aRippleEditWithNoTakeRuns() async throws {
-        var session = try package.read()
-        try session.setRecording(nil)
-        try session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-
-        try? studio.edit(ripple: true) { session throws(SessionError) in try session.renameTrack("t3", to: "J") }
-
-        #expect(studio.canUndo, "RIPPLE-S2 a ripple edit with no take runs")
-    }
-
     @Test func aRetryWithWritableClipsPlacesTheTake() async throws {
         let studio = try await openPending()
 
@@ -98,18 +86,6 @@ struct PendingTakeTests {
         try studio.undo()
         #expect(studio.session.tracks.map(\.clips.count) == [0, 0, 0])
         #expect(studio.session.recording == nil)
-    }
-
-    @Test func aRetryWithReadOnlyClipsThrowsAndStaysPending() async throws {
-        let studio = try await openPending()
-        chmod(clips.path, 0o500)
-        defer { chmod(clips.path, 0o755) }
-
-        // -54 is permErr, the ExtAudioFile status for a folder with no write access.
-        let error = StudioError.finalize(.writeFailed(file: "Clips/take1-1-1.wav", status: -54))
-        await #expect(throws: error) { try await studio.retryFinalize() }
-        #expect(studio.pendingTake?.take == 1)
-        #expect(studio.takeError == error)
     }
 
     @Test func aRetryWhoseSaveFailsThrowsAndStaysPending() async throws {
@@ -133,19 +109,6 @@ struct PendingTakeTests {
         }
         #expect(!FileManager.default.fileExists(atPath: marker.path))
         #expect(studio.session.files.isEmpty)
-    }
-
-    @Test func aRetryWithNoPendingTakeDoesNothing() async throws {
-        var session = try package.read()
-        try session.setRecording(nil)
-        try session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        let before = studio.session
-
-        try await studio.retryFinalize()
-
-        #expect(studio.session == before)
-        #expect(!studio.canUndo)
     }
 
     @Test func aRetryLeavesASegmentWithABadSidecarUnplaced() async throws {

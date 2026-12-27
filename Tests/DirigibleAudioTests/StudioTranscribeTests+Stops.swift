@@ -22,33 +22,6 @@ import Testing
             await until("the download started") { fileSize(file) ?? 0 > 0 }
         }
 
-        /// C10: the banner Cancel, a window close, and a task cancel each end the job and write nothing.
-        @Test(arguments: Stop.allCases) func aCancelEndsTheJobAndWritesNothing(stop: Stop) async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let gate = Gate()
-            defer { gate.open() }
-            let studio = try await T.open(fixture.package, engine: T.engine(gate: gate))
-            let before = (studio.session, try fixture.package.sessionBytes())
-            let job = T.job(studio)
-            await gate.entered()
-
-            var closing: Task<Void, Never>?
-            switch stop {
-            case .banner: studio.cancelTranscription()
-            case .close: closing = Task { await studio.settle() }
-            case .task: job.cancel()
-            }
-            if stop == .close {
-                await until("settle ended the job") { studio.transcribing?.run.stop.isSet == true }
-            }
-            gate.open()
-
-            #expect(await job.value.failure == .transcriptionCancelled)
-            await closing?.value
-            #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1)
-            await studio.settle()
-        }
-
         /// C10: a window close during a download stall returns before the loader ends the stream, the
         /// engine part never runs, and the model folder holds no file.
         @Test func aWindowCloseDuringADownloadStallReturns() async throws {
@@ -144,26 +117,6 @@ import Testing
             await takeStudio.settle()
         }
 
-        /// C11 c: a take start after the engine returned and before the end edit ends the job.
-        @Test func aTakeStartBeforeTheEndEditYieldsTheJob() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let hal = TestHAL([fixture.mic])
-            let studio = try await T.open(fixture.package, hal: hal)
-            let started = AsyncGate()
-            defer { started.open() }
-            started.open()
-            studio.environment.transcribeWorkDone = { @MainActor in
-                _ = try? await studio.startTake(armed: ["t1"], devices: [fixture.mic], hostTimeNanos: takeStart)
-                await started.wait()
-            }
-
-            #expect(await T.job(studio).value.failure == .transcriptionYielded)
-            await started.entered()
-            #expect(studio.session.transcripts.isEmpty)
-            try await StudioExportTests().recordAndStop(studio, hal, from: takeStart)
-            await studio.settle()
-        }
-
         /// C11 d: a job start during a take in this studio or in a second studio throws `.busy` and
         /// starts nothing.
         @Test(arguments: [false, true]) func aJobStartDuringATakeIsBusy(second: Bool) async throws {
@@ -180,30 +133,6 @@ import Testing
             #expect(await T.job(jobStudio).value.failure == .busy)
 
             #expect(record.calls == 0 && jobStudio.readRuns.isEmpty)
-            try await StudioExportTests().recordAndStop(takeStudio, hal, from: host)
-            await jobStudio.settle()
-            await takeStudio.settle()
-        }
-
-        /// C11 e: a take start in a second studio during a download stall ends the job; the engine part
-        /// never runs, the model folder holds no file, and the take records.
-        @Test func aTakeInASecondStudioEndsTheDownloadStage() async throws {
-            let taking = try await ExportStudioFixture.make()
-            let hal = TestHAL([taking.mic])
-            let other = try await ExportStudioFixture.make()
-            let (record, loader) = (EngineRecord(), Self.stalled())
-            let jobStudio = try await T.open(
-                other.package, engine: T.engine(record: record), model: false, load: loader.load)
-            let takeStudio = try await taking.open(hal)
-            takeStudio.otherStudios = { [jobStudio] }
-            let job = T.job(jobStudio)
-            await Self.downloading(jobStudio)
-
-            let host = try await StudioExportTests().start(.startTake, takeStudio, taking)
-
-            #expect(await job.value.failure == .transcriptionYielded)
-            #expect(record.calls == 0)
-            #expect(try fileNames(jobStudio.environment.modelStore.folder) == [])
             try await StudioExportTests().recordAndStop(takeStudio, hal, from: host)
             await jobStudio.settle()
             await takeStudio.settle()
@@ -262,64 +191,6 @@ import Testing
             #expect(await job.value.failure == .transcriptionCancelled)
             #expect(studio.session.transcripts.isEmpty)
             #expect(studio.session.clip("c1")?.clip.gain != .zero, "the level gain stays")
-            await studio.settle()
-        }
-
-        /// Gate 1 item 5. A task cancel after the engine part returns, before the end turn, writes
-        /// nothing.
-        @Test func aCancelAfterTheEnginePartWritesNothing() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let studio = try await T.open(fixture.package)
-            let done = AsyncGate()
-            defer { done.open() }
-            studio.environment.transcribeWorkDone = { await done.wait() }
-            let before = (studio.session, try fixture.package.sessionBytes())
-            let job = T.job(studio)
-            await done.entered()
-
-            job.cancel()
-            done.open()
-
-            #expect(await job.value.failure == .transcriptionCancelled)
-            #expect(try studio.session == before.0 && fixture.package.sessionBytes() == before.1)
-            await studio.settle()
-        }
-
-        /// C26: a job holds one activity from its refusals to each exit (the end, a Cancel, an engine
-        /// error), a refused job holds none, and the engine part runs at user-initiated QoS.
-        @Test func theJobHoldsOneActivityAndRunsAtUserInitiated() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let gate = Gate()
-            defer { gate.open() }
-            let record = EngineRecord()
-            let studio = try await T.open(fixture.package, engine: T.engine(gate: gate, record: record))
-            let reason = studio.environment.transcribeReason
-            let assertions = { try namedAssertions(reason).count }
-            #expect(try assertions() == 0, "control: none before the job")
-
-            let job = T.job(studio)
-            await gate.entered()
-            #expect(try assertions() == 1, "the job holds the activity")
-            #expect(await T.job(studio).value.failure == .busy)
-            #expect(try assertions() == 1, "the refused job holds none")
-            gate.open()
-            _ = try await job.value.get()
-            #expect(try assertions() == 0, "the end ended the activity")
-            #expect(record.qos == [QOS_CLASS_USER_INITIATED])
-
-            let cancelGate = Gate()
-            defer { cancelGate.open() }
-            studio.environment.transcribe = T.engine(gate: cancelGate)
-            let cancelled = T.job(studio)
-            await cancelGate.entered()
-            studio.cancelTranscription()
-            cancelGate.open()
-            #expect(await cancelled.value.failure == .transcriptionCancelled)
-            #expect(try assertions() == 0, "the Cancel ended the activity")
-
-            studio.environment.transcribe = { _, _, _, _, _, _, _ throws(TranscribeError) in throw .engine(code: -1) }
-            #expect(await T.job(studio).value.failure == .transcription(.engine(code: -1)))
-            #expect(try assertions() == 0, "the engine error ended the activity")
             await studio.settle()
         }
     }

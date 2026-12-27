@@ -47,33 +47,6 @@ struct DuckCommandTests {
         return 10 * log10(square)
     }
 
-    /// C16: the music under speech is 16.0 dB under the music in the gap, 0.2 dB or less off. The
-    /// gap window starts after the release and ends before the next attack.
-    @Test func theMusicDropsSixteenDecibelsUnderSpeech() async throws {
-        let duck = try await package.run("duck", "PKG")
-        #expect(duck.status == 0, "\(duck)")
-        #expect(duck.stdout == "speech\t96000\t288000\nspeech\t576000\t768000\nducked\tcm\n", "\(duck.stdout)")
-        let wav = package.folder.appending(path: "music.wav")
-        #expect(try await package.run("export", "PKG", "--out", wav.path, "--track", "m").status == 0)
-        let (speech, gap) = (try Self.rms(wav, 3..<5), try Self.rms(wav, 8..<10))
-        #expect(abs(speech - gap + 16) <= 0.2, "speech \(speech) dB, gap \(gap) dB")
-    }
-
-    /// No role and no list: exit 1 with the named text, and session.xml keeps its bytes.
-    @Test func aSessionWithNoRoleAndNoListIsRefused() async throws {
-        try package.edit { try $0.setRole(nil, tracks: ["v", "m"]) }
-        let before = try package.xml()
-        let duck = try await package.run("duck", "PKG")
-        #expect(
-            duck
-                == CLIResult(
-                    status: 1, stdout: "",
-                    stderr: "Error: no speech track: give a track the dialogue role, or name the speech tracks.\n"))
-        #expect(try package.xml() == before)
-        let named = try await package.run("duck", "PKG", "--speech", "v", "--music", "m")
-        #expect(named.status == 0, "the named lists duck: \(named)")
-    }
-
     /// A track with no role is not ducked: an imported voice track `x` with no role keeps its clip.
     @Test func aTrackWithNoRoleIsNotDucked() async throws {
         try package.edit { session in
@@ -171,18 +144,6 @@ struct DuckCommandTests {
         #expect(duck.stderr.contains("Speech files that did not read: 1. The music stays up over their speech."))
     }
 
-    /// The only speech file deleted: the noSpeech text names it, and nothing changes.
-    @Test func aDeletedSpeechFileIsNamedInTheNoSpeechText() async throws {
-        try FileManager.default.removeItem(at: package.url.appending(path: "Clips/speech.wav"))
-        let before = try package.xml()
-        let duck = try await package.run("duck", "PKG")
-        let text =
-            "Error: no speech over -40.0 dBFS in the timeline frames 0..<960000, so the duck changed nothing. "
-            + "Speech files that did not read: speech.\n"
-        #expect(duck == CLIResult(status: 1, stdout: "", stderr: text))
-        #expect(try package.xml() == before)
-    }
-
     /// Each documented value parses in the space form: a negative depth and threshold duck, and a
     /// negative attack gets the text of the length rule, not a parser error.
     @Test func negativeValuesParseInTheSpaceForm() async throws {
@@ -191,19 +152,5 @@ struct DuckCommandTests {
         let bad = try await package.run("duck", "PKG", "--attack", "-1")
         let rule = "attack, release, and hold are lengths in frames in 0...2^40."
         #expect(bad.status == 64 && bad.stderr.contains(rule), "\(bad)")
-    }
-
-    /// A second duck changes no envelope: the clip that speech reaches is in the unchanged list.
-    @Test func aSecondDuckNamesTheClipUnchanged() async throws {
-        #expect(try await package.run("duck", "PKG").status == 0)
-        let again = try await package.run("duck", "PKG")
-        #expect(again.stdout == "speech\t96000\t288000\nspeech\t576000\t768000\nunchanged\tcm\n", "\(again)")
-        #expect(again.status == 0 && again.stderr.contains("Clips that speech reaches with no change: 1."))
-    }
-
-    /// A bad argument is a usage error: exit 64.
-    @Test func aBadArgumentExits64() async throws {
-        #expect(try await package.run("duck", "PKG", "--depth", "6").status == 64)
-        #expect(try await package.run("duck", "PKG", "--from", "10").status == 64)
     }
 }

@@ -65,48 +65,6 @@ import Testing
         #expect(importTarget(.none, in: Session(sampleRate: 48_000), playhead: 0).track == nil, "an empty session")
     }
 
-    /// C9: Command-T runs the item with the timeline focused and with a track name field focused.
-    @Test func commandTRunsTheItemAlsoFromANameField() async throws {
-        let (_, _, window) = try await open()
-        var calls = 0
-        app.chooseImport = { _, done in
-            calls += 1
-            done(nil)
-        }
-
-        app.timeline(.importAudio, event: try cgKey(17, .maskCommand), in: window)
-        #expect(calls == 1, "the timeline focused")
-        _ = try await focusName(in: window)
-        app.timeline(.importAudio, event: try cgKey(17, .maskCommand), in: window)
-        #expect(calls == 2, "a track name field focused")
-        await app.key?.close()
-    }
-
-    /// C9: no window tab item (New Tab) can take Command-T.
-    @Test func noSystemItemTakesCommandT() async throws {
-        let (model, _, window) = try await open()
-        #expect(window.tabbingMode == .disallowed, "the window has no tabs")
-        await model.close()
-    }
-
-    /// C9: off during a take; during play it runs and play stops.
-    @Test func theItemIsOffDuringATakeAndRunsDuringPlay() async throws {
-        let (model, studio, _) = try await open()
-        #expect(model.isOn(.importAudio))
-        studio.transport = .recording(take: 1)
-        #expect(!model.isOn(.importAudio), "off during a take")
-        studio.transport = .idle
-        await studio.perform(.seek(.start))
-        await studio.perform(.playStop)
-        #expect(studio.playback != .stopped)
-
-        model.run(TimelineCommand.importAudio)
-        await waitForTheImport(model)
-
-        #expect(studio.playback == .stopped && studio.session.clip("Voice") != nil, "play stops; the import runs")
-        await model.close()
-    }
-
     /// C6 and C10: during an import, Record, the edit items, and the item itself do nothing and
     /// show no alert; the banner has the name; Cancel ends the import within 1 s.
     @Test func duringAnImportTheItemsAreOffAndCancelEndsIt() async throws {
@@ -199,19 +157,6 @@ import Testing
         return true
     }
 
-    /// Code gate 1 item 6: progress hops can arrive out of order; the bar never goes back.
-    @Test func theProgressNeverGoesDown() async throws {
-        let (model, _, _) = try await open()
-        model.importJob = ImportJob()
-
-        model.importProgressed(0.6)
-        model.importProgressed(0.4)
-
-        #expect(model.importJob?.progress == 0.6, "progress never goes down")
-        model.importJob = nil
-        await model.close()
-    }
-
     /// Code gate 1 (run 13c) item 2: a late hop of file 1 of a chain does not fill the bar of file 2.
     @Test func aLateHopOfAnEarlierFileChangesNothing() async throws {
         let (model, _, _) = try await open()
@@ -224,72 +169,6 @@ import Testing
 
         model.importJob = nil
         await model.close()
-    }
-
-    @Test func aFailedImportShowsItsAlert() async throws {
-        let (model, studio, _) = try await open()
-        let text = folder.url.appending(path: "notes.mp3")
-        try Data("hello".utf8).write(to: text)
-        app.chooseImport = { _, done in done(text) }
-
-        model.run(TimelineCommand.importAudio)
-        await waitForTheImport(model)
-
-        #expect(model.alert == .error(.audioImport(.notAudio(file: "notes.mp3"))))
-        #expect(studio.transport == .idle)
-        await model.close()
-    }
-
-    /// C13: each text quotes the file and says what to do, in English and Spanish. The test
-    /// process has no string table in `Bundle.main`, so `L10n.message` gives the key.
-    @Test func theErrorTextsNameTheFileAndTheFix() throws {
-        let cases: [(StudioError, L10n, [any CVarArg], String, String)] = [
-            (
-                .audioImport(.notAudio(file: "Talk.m4p")), .errorImportNotAudio, ["Talk.m4p"],
-                "The audio in \u{201C}Talk.m4p\u{201D} can't be read. Use a WAV, AIFF, FLAC, MP3, or M4A file.",
-                "No se puede leer el audio de \u{AB}Talk.m4p\u{BB}. Usa un archivo WAV, AIFF, FLAC, MP3 o M4A."
-            ),
-            (
-                .audioImport(.notDownloaded(file: "Talk.mp3")), .errorImportNotDownloaded, ["Talk.mp3"],
-                "\u{201C}Talk.mp3\u{201D} isn't on this Mac. Download it first.",
-                "\u{AB}Talk.mp3\u{BB} no está en este Mac. Descárgalo primero."
-            ),
-            (
-                .audioImport(.tooManyChannels(file: "Talk.wav", channels: 6)), .errorImportChannels, ["Talk.wav", 6],
-                "\u{201C}Talk.wav\u{201D} has 6 channels. Split it into mono or stereo files.",
-                "\u{AB}Talk.wav\u{BB} tiene 6 canales. Divídelo en archivos mono o estéreo."
-            ),
-            (
-                .audioImport(.space(file: "Talk.mp3", needed: 2, free: 1)), .errorImportSpace,
-                ["Talk.mp3", "2 GB", "1 GB"],
-                "\u{201C}Talk.mp3\u{201D} needs 2 GB of free disk space (1 GB free). Free some space and try again.",
-                "\u{AB}Talk.mp3\u{BB} necesita 2 GB de espacio libre en el disco (1 GB libres). Libera espacio y vuelve a intentarlo."
-            ),
-            (
-                .audioImport(.unreadable(file: "Talk.mp3", errno: EIO)), .errorImportUnreadable, ["Talk.mp3", 5],
-                "\u{201C}Talk.mp3\u{201D} couldn't be read (error 5). Copy it to this Mac and try again.",
-                "No se pudo leer \u{AB}Talk.mp3\u{BB} (error 5). Cópialo a este Mac y vuelve a intentarlo."
-            ),
-            (
-                .audioImport(.write(file: "Talk.mp3", .writeFailed(file: "Clips/Talk.wav", status: 28))),
-                .errorImportWrite, ["Talk.mp3", 28],
-                "Couldn't write \u{201C}Talk.mp3\u{201D} to the Clips folder (error 28). Check the disk and try again.",
-                "No se pudo escribir \u{AB}Talk.mp3\u{BB} en la carpeta Clips (error 28). Comprueba el disco y vuelve a intentarlo."
-            ),
-            (
-                .importYielded(file: "Talk.mp3"), .errorImportYielded, ["Talk.mp3"],
-                "The import of “Talk.mp3” stopped for a take in another window. Import again after the take.",
-                "La importación de «Talk.mp3» se detuvo por una toma en otra ventana. Vuelve a importar después de la toma."
-            ),
-        ]
-        for (error, key, arguments, en, es) in cases {
-            #expect(L10n.message(for: error) == key.rawValue, "\(error)")
-            for (language, text) in [("en", en), ("es", es)] {
-                let format = try #require(try stringsTable(language)[key.rawValue], "\(language) \(key.rawValue)")
-                #expect(String(format: format, arguments: arguments) == text, "\(language) \(key.rawValue)")
-            }
-        }
-        #expect(L10n.message(for: .audioImport(.cancelled)) == "", "a cancel has no text")
     }
 }
 

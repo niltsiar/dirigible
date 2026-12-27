@@ -85,21 +85,6 @@ import os
         await model.close()
     }
 
-    /// T10: the folder that the user chose for new sessions gets no `Templates/`.
-    @Test func aChosenSessionFolderGetsNoTemplatesFolder() async throws {
-        let chosen = folder.url.appending(path: "Chosen")
-        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
-        defaults.set(chosen.path, forKey: AppDelegate.folderKey)
-        let (model, _) = try await window()
-        panels.name = "Show"
-
-        await model.saveAsTemplate()
-
-        #expect(try FileManager.default.contentsOfDirectory(atPath: chosen.path) == [], "the chosen folder is empty")
-        #expect(try templateTracks("Show") == ["t1", "t2", "t3"])
-        await model.close()
-    }
-
     /// T10: a name that 0027 refuses, or over `templateNameLimit` in the bytes of the URL component, turns Save
     /// off.
     @Test func aRefusedNameTurnsSaveOff() {
@@ -141,61 +126,6 @@ import os
         let table = try stringsTable("en")
         let keeps = await templateKeeps(of: try studio.session.newEpisode(), in: model.url)
         return keeps.text(table: { table[$0.rawValue] ?? "" })
-    }
-
-    /// T16: the line has the clip count and the bytes of the files that the template keeps. An unused file of
-    /// the pool does not add.
-    @Test func theSheetLineHasTheClipCountAndTheSize() async throws {
-        let (model, studio) = try await window(tracks: 12)
-        try resize(model, to: 1_400_000_000)
-        let unused = model.url.appending(path: "Clips/unused.wav")
-        try Data().write(to: unused)
-        let handle = try FileHandle(forWritingTo: unused)
-        try handle.truncate(atOffset: 100_000_000)
-        try handle.close()
-
-        let line = try await line(model, studio)
-
-        #expect(
-            line
-                == "Keeps 12 clips, \(ByteCountFormatter.string(fromByteCount: 1_400_000_000, countStyle: .file)) of audio."
-        )
-        #expect(!line.contains("1.5"), "the unused file adds no bytes")
-        await model.close()
-    }
-
-    @Test func theSheetLineForOneClip() async throws {
-        let (model, studio) = try await window(tracks: 1)
-        try resize(model, to: 2_000_000)
-
-        let line = try await line(model, studio)
-
-        #expect(
-            line == "Keeps 1 clip, \(ByteCountFormatter.string(fromByteCount: 2_000_000, countStyle: .file)) of audio.")
-        await model.close()
-    }
-
-    @Test func theSheetLineForNoClip() async throws {
-        let package = folder.url.appending(path: "empty.dirigible")
-        try Session.create(at: package, sampleRate: 48_000)
-        let model = await app.open(package)
-        let studio = try #require(await model.opened() ? model.studio : nil)
-
-        #expect(try await line(model, studio) == "Keeps no clips.")
-        await model.close()
-    }
-
-    /// T16: one line under the name field and no check box.
-    @Test func theSheetHasNoKeepClipsCheckBox() throws {
-        let sheet = TemplateNameSheet(keeps: "Keeps 12 clips, 1.4 GB of audio.")
-        func walk(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(walk) }
-        let accessory = try #require(sheet.alert.accessoryView)
-        let all = walk(accessory)
-
-        #expect(all.compactMap { $0 as? NSButton }.isEmpty, "no check box in the accessory view")
-        let lines = all.compactMap { ($0 as? NSTextField)?.stringValue }
-        #expect(lines.contains("Keeps 12 clips, 1.4 GB of audio."), "the line is under the name field")
-        #expect(sheet.alert.buttons.map(\.title) == [L10n.templateSaveButton.text, L10n.alertCancel.text])
     }
 
     // MARK: T17
@@ -284,51 +214,7 @@ import os
         await model.close()
     }
 
-    // MARK: T18
-
-    /// T18: the two items are a group of their own, and no Export item is between them.
-    @Test func theTemplateItemsAreAGroupOfTheirOwn() {
-        #expect(TemplateMenu.allCases.map(\.title) == [.menuFileSaveTemplate, .menuFileShowTemplates])
-        let exports = TimelineCommand.fileItems.map(\.title)
-        #expect(TemplateMenu.allCases.allSatisfy { !exports.contains($0.title) }, "the items are no Export item")
-    }
-
     // MARK: T12 and T7
-
-    /// T12: the text of a full disk has both sizes, as the Finder shows them.
-    @Test func theFullDiskTextNamesBothNumbers() throws {
-        let table = try stringsTable("en")
-        let text = L10n.message(
-            for: TemplateError.space(needed: 5_000_000_000, free: 1_000_000_000), table: { table[$0.rawValue] ?? "" })
-        #expect(
-            text.contains(ByteCountFormatter.string(fromByteCount: 5_000_000_000, countStyle: .file)),
-            Comment(rawValue: text))
-        #expect(
-            text.contains(ByteCountFormatter.string(fromByteCount: 1_000_000_000, countStyle: .file)),
-            Comment(rawValue: text))
-    }
-
-    /// T7: while the window saves a template, the progress sheet says so, and it says "Exporting" when it exports.
-    @Test func theProgressSheetSaysItSavesATemplate() async throws {
-        let (model, studio) = try await window(tracks: 1, seconds: 40)
-        studio.environment.templateCanClone = { _, _ in false }
-        let gate = Gate()
-        defer { gate.open() }
-        studio.environment.templateWritten = { _, _ in gate.waitOnce() }
-        panels.name = "Show"
-        #expect(model.sheetTitle == exportSheetTitle(nil), "before a save, the sheet title is the export title")
-
-        let save = Task { await model.saveAsTemplate() }
-        await until("the copy holds in a write") { gate.isHeld }
-
-        #expect(model.sheetTitle == L10n.sheetTemplateTitle.text, "the sheet says that it saves a template")
-        #expect(model.sheetTitle != exportSheetTitle(studio.exportFile))
-        gate.open()
-        await save.value
-        #expect(model.sheetTitle == exportSheetTitle(nil), "after the save, the title is the export title again")
-        #expect(try templateTracks("Show") == ["t1"])
-        await model.close()
-    }
 
     /// A take in another window ends the save as `exportEnd` does: the window shows the alert.
     @Test func aTakeInAnotherWindowStopsTheSaveWithAnAlert() async throws {

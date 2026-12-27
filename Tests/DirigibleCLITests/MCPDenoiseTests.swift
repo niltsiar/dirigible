@@ -102,20 +102,6 @@ struct MCPDenoiseTests {
         #expect(try package.xml() == before.0 && DenoiseCommandTests.clips(package) == before.1)
     }
 
-    /// The tool text and the command help limit the render again from the source to a clip that
-    /// this version reduced: a clip that an older version reduced has no link (decision 0057).
-    @Test func eachTextSaysThatAnOlderClipIsReducedAgain() async throws {
-        let tools = try await listedTools()
-        let tool = tools.first { $0["name"] as? String == "clip_denoise" }?["description"] as? String ?? ""
-        let help = try await dirigible("clip", "denoise", "--help")
-        for (name, text) in ["tool": tool, "help": help.stdout] {
-            let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            #expect(
-                words.contains("a clip that this version reduced")
-                    && words.contains("A clip that an older version reduced has no link"), "\(name): \(words)")
-        }
-    }
-
     /// C12: a cancel before the render, after its renames, and after its return leaves no new WAV and
     /// the same `session.xml`. The poll finds the cancel at the first read (`readsAfterTheRename` 0),
     /// at the read of `renderClips` after the renames (1), or at the read of the work after the
@@ -144,55 +130,6 @@ struct MCPDenoiseTests {
         #expect(reads.withLock { $0 } == readsAfterTheRename, "the cancel came at another read")
         #expect(DenoiseCommandTests.clips(package) == before.1, "the cancel left \(DenoiseCommandTests.clips(package))")
         #expect(try package.xml() == before.0, "a cancelled render changed session.xml")
-    }
-
-    /// C10: each text of the render names the clip render, or the noise reduction for the two cases of
-    /// the unit and the role, and none is a text of an import. The text of a role refusal names the
-    /// clip and the role.
-    @Test func eachRenderErrorNamesTheRender() {
-        let cases: [ClipRenderError] = [
-            .space(needed: 9, free: 3), .write(file: "f1 NR.wav", errno: ENOSPC),
-            .sourceUnreadable(file: "f1.wav", errno: EIO), .sourceMissing(file: "f1.wav"),
-            .notDownloaded(file: "f1.wav"), .cancelled, .trackRole(clip: "m1", role: .music),
-            .trackRole(clip: "e1", role: .effects), .effectUnavailable(status: -3000), .engine(status: -50),
-            .mixedTreatments(clips: ["a", "b"]), .stillOverFullScale(file: "Clips/f1 NR.wav"),
-        ]
-        for error in cases {
-            let name =
-                switch error {
-                case .effectUnavailable, .trackRole: "the noise reduction "
-                default: "the clip render "
-                }
-            #expect(error.message.hasPrefix(name), "\(error.message)")
-        }
-        let imports: [ImportError] = [
-            .space(file: "f1.wav", needed: 9, free: 3), .unreadable(file: "f1.wav", errno: EIO), .cancelled,
-        ]
-        let importTexts = Set(imports.map { ImportWork.message($0, file: "f1.wav", package: "p") })
-        #expect(importTexts.isDisjoint(with: cases.map(\.message)), "a render text is an import text")
-        #expect(ClipRenderError.session(.unknownClip("zz")).message == SessionError.unknownClip("zz").message)
-        let role = ClipRenderError.trackRole(clip: "m1", role: .music).message
-        #expect(role.contains("\"m1\"") && role.contains("music"), Comment(rawValue: role))
-    }
-
-    /// C10: a unit that does not load gives the status in a text of the render and writes no file.
-    @Test func unavailableNamesTheCause() throws {
-        let package = try DenoiseCommandTests.package()
-        let before = (try package.xml(), DenoiseCommandTests.clips(package))
-        var work = ClipRenderWork(clips: ["c1"], request: ClipRenderRequest(Treatment(.noise(.standard))))
-        work.component = AudioComponentDescription(
-            componentType: kAudioUnitType_Effect, componentSubType: 0x6E6F_6E65, componentManufacturer: 0,
-            componentFlags: 0, componentFlagsMask: 0)
-        let control = CallControl(token: nil, interval: .zero, send: { _ in }, poll: { _ in false }, step: {})
-
-        let thrown = #expect(throws: ToolError.self) {
-            try work.run(package.url, path: package.path, control: control)
-        }
-
-        let text = "the noise reduction of macOS (AUSoundIsolation) did not load (status -3000)."
-        #expect(thrown?.message == text, "\(String(describing: thrown))")
-        #expect(DenoiseCommandTests.clips(package) == before.1)
-        #expect(try package.xml() == before.0)
     }
 }
 

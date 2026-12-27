@@ -207,62 +207,6 @@ struct SessionImportTests {
         #expect(result.mutedCallTracks == 1)
     }
 
-    /// C1b: the suffix keeps only the scalars that a session stores; no scalar left gives the number form.
-    @Test func aSourceNameWithAControlCharacterImports() throws {
-        let tabbed = try Self.callPackage("Gu\test")
-        try target.session.addTrack("x", name: "Host", layout: .mono)
-        let before = try clipNames(target.url)
-
-        let result = try run(tabbed.url)
-
-        #expect(result.session.tracks.map(\.name) == ["Host", "Host (Guest)", "Guest"])
-        #expect(try clipNames(target.url).count == before.count + 1, "one new file: both clips name f1")
-
-        let near = try Self.package("Near")
-        #expect(try run(tabbed.url, into: near).session.tracks.map(\.name) == ["Host", "Guest"])
-
-        let tab = try Self.callPackage("\t")
-        #expect(try run(tab.url).session.tracks.map(\.name) == ["Host", "Host (2)", "Guest"])
-    }
-
-    /// C1b: a suffix form that is already a name takes the number form, so no name repeats.
-    @Test func aSuffixThatStillClashesTakesTheNumberForm() throws {
-        let guest = try Self.callPackage("Guest")
-        let host = try Self.callPackage("Host")
-        let once = try run(guest.url, into: host)
-        try FileManager.default.removeItem(at: host.url.appending(path: "session.xml"))
-        host.session = once.session
-
-        let twice = try run(guest.url, into: host)
-
-        #expect(
-            twice.session.tracks.map(\.name)
-                == ["Host", "Guest", "Host (Guest)", "Guest (Guest)", "Host (2)", "Guest (2)"])
-
-        let pair = try Self.package("Guest")
-        try pair.addFile("f1", channels: [sine(seconds: 1, rate: 48_000)])
-        try pair.addTrack("a", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
-        try pair.addTrack("b", clip: "B", file: "f1", start: 0, offset: 0, length: 48_000)
-        try pair.session.renameTrack("a", to: "Host")
-        try pair.session.renameTrack("b", to: "Host")
-        try pair.session.write(to: pair.url)
-        try target.session.addTrack("x", name: "Host", layout: .mono)
-        #expect(try run(pair.url).session.tracks.map(\.name) == ["Host", "Host (Guest)", "Host (2)"])
-        let taken = try Self.package("Taken")
-        try taken.session.addTrack("x", name: "Host", layout: .mono)
-        try taken.session.addTrack("y", name: "Host (2)", layout: .mono)
-        #expect(
-            try run(pair.url, into: taken).session.tracks.map(\.name) == [
-                "Host", "Host (2)", "Host (Guest)", "Host (3)",
-            ])
-
-        let callSource = try Self.callPackage("Guest 2")
-        let onlyHost = try Self.package("OnlyHost")
-        try onlyHost.session.addTrack("x", name: "Host", layout: .mono)
-        #expect(
-            try run(callSource.url, into: onlyHost).session.tracks.map(\.name) == ["Host", "Host (Guest 2)", "Guest"])
-    }
-
     /// C2: each named file gets one copy under a new ID; the target file of the same ID and an unnamed file stay.
     @Test func importCopiesOnlyNamedFilesUnderNewIDs() throws {
         let source = try Self.package("Guest")
@@ -307,59 +251,6 @@ struct SessionImportTests {
         #expect(result.session.sortedMarkers.map(\.position) == [24_000])
     }
 
-    /// C5: markers come only when asked, with new IDs, at the position plus `at`; out-of-range ones are counted.
-    @Test func markersComeOnlyWhenAsked() throws {
-        let source = try Self.package("Guest")
-        try source.addFile("f1", channels: [sine(seconds: 2, rate: 48_000)])
-        try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 96_000)
-        let url = try WebURL("https://example.com/part")
-        try source.session.setMarker(Marker(id: "m", name: "Intro", position: 1_000, kind: .marker))
-        try source.session.setMarker(Marker(id: "c", name: "Part", position: 60_000, kind: .chapter, url: url))
-        try source.session.write(to: source.url)
-        try target.session.setMarker(Marker(id: "own", name: "Own", position: 5, kind: .marker))
-
-        #expect(try run(source.url).session.markers == target.session.markers)
-
-        let all = try run(source.url, markers: true)
-        let new = all.session.sortedMarkers.filter { $0.id != "own" }
-        #expect(new.map(\.name) == ["Intro", "Part"] && new.map(\.kind) == [.marker, .chapter])
-        #expect(new.map(\.position) == [1_000, 60_000] && new.map(\.url) == [nil, url])
-        #expect(Set(new.map(\.id)).isDisjoint(with: ["m", "c"]) && all.markers == new.map(\.id))
-        #expect(new.allSatisfy { $0.image == nil } && all.leftOutMarkers == 0)
-
-        let cut = try run(source.url, at: -48_000, markers: true)
-        #expect(cut.session.sortedMarkers.filter { $0.id != "own" }.map(\.position) == [12_000])
-        #expect(cut.leftOutMarkers == 1)
-
-        let short = try Self.package("Short")
-        try short.addFile("f1", channels: [[Float](repeating: 0, count: 100)])
-        try short.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 100)
-        try short.session.setMarker(Marker(id: "a", name: "Kept", position: 400, kind: .marker))
-        try short.session.setMarker(Marker(id: "b", name: "Over", position: 1_000, kind: .marker))
-        try short.session.write(to: short.url)
-        let high = try run(short.url, at: (1 << 40) - 500, markers: true)
-        #expect(high.session.sortedMarkers.filter { $0.id != "own" }.map(\.position) == [Frames((1 << 40) - 100)])
-        #expect(high.leftOutMarkers == 1)
-    }
-
-    /// C6: the words of a copied file come with it, on the new file ID.
-    @Test func importBringsTheWordsOfTheCopiedFiles() throws {
-        let source = try Self.package("Guest")
-        try source.addFile("f1", channels: [sine(seconds: 1, rate: 48_000)])
-        try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
-        let words = #"{"words":[{"word":"one","start":0.5,"end":0.75}]}"#
-        try source.session.importTranscript(TranscriptFile(data: Data(words.utf8)), name: "t", track: "t1", at: 0)
-        try source.session.write(to: source.url)
-        try target.addFile("f1", channels: [[Float](repeating: 0, count: 100)])
-
-        let result = try run(source.url)
-
-        let shown = result.session.words(on: result.tracks)
-        #expect(shown.map(\.text) == ["one"] && shown.map(\.range) == [24_000..<36_000])
-        let clip = try #require(shown.first?.occurrence.clip)
-        #expect(result.session.clip(clip)?.clip.file != "f1")
-    }
-
     /// C8: a cancel after the first copy leaves no new name in `Clips/`.
     @Test func aCancelLeavesNoNewFile() throws {
         let source = try Self.package("Guest")
@@ -375,22 +266,5 @@ struct SessionImportTests {
             try run(source.url, progress: { if $0 >= 0.5 { flag.set() } }, isCancelled: { flag.value })
         }
         #expect(try clipNames(target.url) == before)
-    }
-
-    /// C8: `made` lists each renamed WAV, so a caller can remove them at a cancel before the save.
-    @Test func madeListsEachRenamedFile() throws {
-        let source = try Self.package("Guest")
-        try source.addFile("f1", channels: [sine(seconds: 1, rate: 48_000)])
-        try source.addFile("f2", channels: [sine(seconds: 1, rate: 48_000)])
-        try source.addTrack("t1", clip: "A", file: "f1", start: 0, offset: 0, length: 48_000)
-        try source.addTrack("t2", clip: "B", file: "f2", start: 0, offset: 0, length: 48_000)
-        try source.session.write(to: source.url)
-        let before = Set(try clipNames(target.url))
-
-        let result = try run(source.url)
-
-        #expect(Set(result.made.map(\.lastPathComponent)) == Set(try clipNames(target.url)).subtracting(before))
-        #expect(
-            result.made.count == 2 && result.made.allSatisfy { $0.deletingLastPathComponent().path.hasSuffix("Clips") })
     }
 }

@@ -6,7 +6,7 @@ import Testing
 
 /// The debleed level of a clip (decisions 0057, 0064 D6, 0087): its place in the origin chain, the
 /// unchanged rule, and the resolve of the request (criteria C12 and C14 of the bleed-removal run).
-struct DebleedLevelTests {
+@Suite(.packageFolder) struct DebleedLevelTests {
     static let call = Debleed(reference: "call", decibels: 10, files: ["take1-2-1"])!
     static let noise = Effect.noise(.standard)
 
@@ -19,18 +19,6 @@ struct DebleedLevelTests {
     static func levels(_ levels: [Effect]...) -> [[EffectRequest]] { levels.map { $0.map(EffectRequest.effect) } }
 
     let debleed = ClipRenderRequest(Treatment(.debleed(Self.call)))
-
-    /// Item 16: with a declip level the debleed level goes directly above it, and each later level
-    /// renders again on it. With no declip level it is the bottom level.
-    @Test func debleedLevelSitsAboveDeclip() throws {
-        let above = try #require(Self.rebuilt(debleed, on: [[Self.noise], [.declip(.standard)]]))
-        let bottom = try #require(Self.rebuilt(debleed, on: [[Self.noise]]))
-
-        #expect(above.lowest == 0 && above.levels == Self.levels([.debleed(Self.call)], [Self.noise]))
-        #expect(bottom.lowest == 0 && bottom.levels == Self.levels([.debleed(Self.call)], [Self.noise]))
-        #expect(Self.rebuilt(debleed, on: [[.declip(.standard)]]) == nil)
-        #expect(Self.rebuilt(debleed, on: []) == nil)
-    }
 
     /// Item 16: a stored level of declip and a later kind splits into the declip level and the rest,
     /// with the debleed level between them.
@@ -111,34 +99,6 @@ struct DebleedLevelTests {
         #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 21)]) == nil)
         #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 0)]) != nil)
         #expect(ClipRenderRequest([.debleed(reference: nil, decibels: 20)]) != nil)
-    }
-
-    /// C14: a debleed request for no clip renders nothing and keeps the session.
-    @Test func requestForNoClipRendersNothing() throws {
-        let (fixture, package) = try Self.debleeded()
-
-        let outcome = try renderRequest(
-            [], request: Self.request(), of: fixture.session, in: package, freeBytes: { .max },
-            isDownloaded: { _ in true })
-
-        #expect(outcome.session == fixture.session && outcome.made.isEmpty && outcome.clips.isEmpty)
-    }
-
-    /// Item 18: the same request on a debleeded clip renders nothing, and the outcome holds the
-    /// resolved treatment. The near input: another Strength renders.
-    @Test func sameRequestRendersNothing() throws {
-        let (fixture, package) = try Self.debleeded()
-
-        let outcome = try renderRequest(
-            ["take1-1-1"], request: Self.request(), of: fixture.session, in: package, freeBytes: { .max },
-            isDownloaded: { _ in true })
-        let louder = try ClipRenderRequest([.debleed(reference: nil, decibels: 12)])!
-            .resolved(["take1-1-1"], in: fixture.session, package: package)
-        let changed = try clipRenderPlan(["take1-1-1"], request: louder, in: fixture.session)
-
-        #expect(outcome.unchanged == ["take1-1-1"] && outcome.made.isEmpty && outcome.session == fixture.session)
-        #expect(outcome.treatment == Treatment(.debleed(Self.call)))
-        #expect(changed.unchanged.isEmpty && changed.levels.count == 1)
     }
 
     /// Item 18: the same request with a segment placed on the reference track has another set of

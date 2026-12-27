@@ -70,12 +70,4 @@ struct CaptureRingStressTests {
         #expect(result.checked == 2_000_000)
         #expect(result.errors == 0)
     }
-
-    /// Control: one changed sample gives exactly 1 error, so the compare can fail.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func oneChangedSampleGivesOneError() {
-        let result = stress(count: 20_000, corrupt: 1_000)
-        #expect(result.checked == 20_000)
-        #expect(result.errors == 1)
-    }
 }

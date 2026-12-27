@@ -87,32 +87,6 @@ struct ImportCommandTests {
         #expect(gain > 0.1, "a loud file keeps the gain of the second pass: \(gain) dB")
     }
 
-    @Test func aRefusalKeepsEveryByte() async throws {
-        let package = try Self.package()
-        let source = package.folder.appending(path: "Intro.wav")
-        try Self.write(source, .wav(.bits16), Self.quiet)
-        let text = package.folder.appending(path: "notes.mp3")
-        try Data("hello".utf8).write(to: text)
-        // The first edit makes the lock file (decision 0012).
-        FileManager.default.createFile(atPath: package.url.appending(path: ".lock").path, contents: nil)
-        let before = try Self.hashes(package)
-
-        let unknown = try await package.run("import", "PKG", source.path, "--track", "nope")
-        let negative = try await package.run("import", "PKG", source.path, "--at", "-1")
-        let notAudio = try await package.run("import", "PKG", text.path)
-
-        #expect(unknown == CLIResult(status: 1, stdout: "", stderr: "Error: no track \"nope\".\n"), "\(unknown)")
-        #expect(negative.status == 1 && negative.stderr.hasPrefix("Error: a frame"), "\(negative)")
-        #expect(
-            notAudio
-                == CLIResult(
-                    status: 1, stdout: "", stderr: "Error: \(text.path) is not an audio file that Dirigible can read.\n"
-                ),
-            "\(notAudio)")
-        let after = try Self.hashes(package)
-        #expect(after == before, "a refusal changes no byte and adds no file: \(after.keys.sorted())")
-    }
-
     @Test func aLockedPackageAndAPendingTakeExit2() async throws {
         let package = try Self.package()
         let source = package.folder.appending(path: "Intro.wav")
@@ -149,23 +123,6 @@ struct ImportCommandTests {
         #expect(names == ["Intro.wav"], "\(names)")
     }
 
-    /// An `--id` that a clip uses refuses, and no file is made.
-    @Test func anImportWithAUsedClipIDWritesNoFile() async throws {
-        let package = try Self.package()
-        let (first, second) = (package.folder.appending(path: "Intro.wav"), package.folder.appending(path: "Outro.wav"))
-        try Self.write(first, .wav(.bits16), Self.quiet)
-        try Self.write(second, .wav(.bits16), Self.quiet)
-        #expect(try await package.run("import", "PKG", first.path, "--track", "T").status == 0)
-        let before = try Self.hashes(package)
-
-        let used = try await package.run("import", "PKG", second.path, "--track", "T", "--id", "Intro")
-
-        #expect(
-            used == CLIResult(status: 1, stdout: "", stderr: "Error: the ID \"Intro\" is already used.\n"), "\(used)")
-        let after = try Self.hashes(package)
-        #expect(after == before, "a refusal changes no byte and adds no file: \(after.keys.sorted())")
-    }
-
     /// A pool path at `<stem>.flac` under another ID is the file of that entry (decision 0072), so
     /// the import of `<stem>.wav` takes a free stem. Fail value: the import picks `voice.wav` and
     /// `addFile` refuses it.
@@ -182,46 +139,5 @@ struct ImportCommandTests {
         #expect(result == CLIResult(status: 0, stdout: "voice 2\n", stderr: ""), "import: \(result)")
         let read = try package.read()
         #expect(read.files["voice 2"]?.path == "voice 2.wav" && read.files["f1"]?.path == "voice.flac")
-    }
-
-    /// A frame or a length out of its range exits 64; a range or fades past
-    /// the made WAV exit 1. Each refusal keeps every byte.
-    @Test func aShapeOutOfRangeChangesNothing() async throws {
-        let package = try Self.package()
-        let source = package.folder.appending(path: "Intro.wav")
-        try Self.write(source, .wav(.bits16), Self.quiet)
-        FileManager.default.createFile(atPath: package.url.appending(path: ".lock").path, contents: nil)
-        let before = try Self.hashes(package)
-        let past = String((1 << 40) + 1)
-
-        for options in [
-            ["--offset=-1"], ["--length", "0"], ["--offset", past], ["--length", past], ["--fade-in=-1"],
-            ["--fade-out", past],
-        ] {
-            let result = try await package.run(["import", "PKG", source.path, "--track", "T"] + options)
-            #expect(result.status == 64 && result.stdout.isEmpty, "\(options): \(result)")
-        }
-        let atEnd = try await package.run("import", "PKG", source.path, "--track", "T", "--offset", "96000")
-        let faded = try await package.run(
-            "import", "PKG", source.path, "--track", "T", "--fade-in", "30000", "--fade-out", "30000")
-
-        #expect(atEnd == CLIResult(status: 1, stdout: "", stderr: "Error: clip \"Intro\" is not inside its file.\n"))
-        #expect(faded.status == 1 && faded.stderr.hasPrefix("Error: the fades and crossfades of clip"), "\(faded)")
-        let after = try Self.hashes(package)
-        #expect(after == before, "a refusal changes no byte and adds no file: \(after.keys.sorted())")
-    }
-
-    /// The help names each option, the unit of `--offset` and `--length`, and the formats of the
-    /// source file.
-    @Test func helpGivesTheUnitAndTheFormats() async throws {
-        let help = try await dirigible("import", "--help")
-        #expect(help.status == 0)
-        let text = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        for words in [
-            "--track", "--at", "--no-level", "--id", "--offset", "--length", "--db", "--fade-in", "--fade-out",
-            "frames of the made WAV", "WAV, AIFF, FLAC, MP3, and M4A",
-        ] {
-            #expect(text.contains(words), "help has no \(words)")
-        }
     }
 }

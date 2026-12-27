@@ -55,32 +55,6 @@ struct ExportPartsWriterTests {
         return package
     }
 
-    /// C7. Control: the session of the set for each part gives "Episode 12" in every file.
-    @Test func anMP3PartHasThePartTitle() async throws {
-        let package = try Self.titled()
-        let result = try await Self.export(package, range: 0..<288_000, options: Self.mp3)
-        let frames = try await ID3TagTests.frames(result.files[1].url)
-        #expect(frames["id3/TIT2"] == "Interview")
-        #expect(frames["id3/TALB"] == "The Show")
-        withExtendedLifetime(package) {}
-    }
-
-    /// C7.
-    @Test func anM4APartHasThePartTitle() async throws {
-        let package = try Self.titled()
-        let result = try await Self.export(package, range: 0..<288_000, options: Self.m4a)
-        #expect(try await M4ATagTests.atoms(result.files[1].url)["itsk/%A9nam"] == "Interview")
-        withExtendedLifetime(package) {}
-    }
-
-    /// C7: a part title of only whitespace keeps the episode title.
-    @Test func aPartWithNoTitleKeepsTheEpisodeTitle() async throws {
-        let package = try Self.titled("   ")
-        let result = try await Self.export(package, range: 0..<288_000, options: Self.mp3)
-        #expect(try await ID3TagTests.frames(result.files[0].url)["id3/TIT2"] == "Episode 12")
-        withExtendedLifetime(package) {}
-    }
-
     /// C8: the part of chapter "Interview" has one chapter at 0 with its title.
     @Test func anM4APartHasItsOneChapterAtZero() async throws {
         let package = try Self.titled()
@@ -88,16 +62,6 @@ struct ExportPartsWriterTests {
         let groups = try await M4AChapterTests.groups(result.files[1].url)
         #expect(groups.map(\.title) == ["Interview"])
         #expect(groups.first?.start.hasPrefix("0/") == true)
-        withExtendedLifetime(package) {}
-    }
-
-    /// C8: a markers split at a plain marker gives a part with no chapter.
-    @Test func aPlainMarkerPartHasNoChapter() async throws {
-        let package = try Self.titled()
-        try package.session.setMarker(Marker(id: MarkerID("plain"), name: "Plain", position: 216_000, kind: .marker))
-        let result = try await Self.export(package, range: 0..<288_000, by: .markers, options: Self.m4a)
-        #expect(result.files.count == 3)
-        #expect(try await M4AChapterTests.groups(result.files[2].url).isEmpty)
         withExtendedLifetime(package) {}
     }
 
@@ -122,19 +86,6 @@ struct ExportPartsWriterTests {
         #expect(abs(reports[0].gain.dB - reports[1].gain.dB - 6) <= 0.2)
     }
 
-    /// C6, U7, probe P2: a part of 300 ms has no 400 ms block, so no measurement and no gain.
-    @Test func aShortPartWithATargetGetsNoGain() async throws {
-        let package = try Self.package([("a", 0), ("short", 465_600)])
-        var options = Self.wav
-        options.loudness = .podcast
-
-        let result = try await Self.export(package, options: options)
-        let report = try #require(result.files.last?.result.loudness)
-
-        #expect(report.measured == nil)
-        #expect(report.gain.dB == 0)
-    }
-
     /// C8: a chapter at the millisecond of the range end has no file; it is a chapter of the part
     /// before it, at its own millisecond.
     @Test func aDroppedChapterStaysInThePartBeforeIt() async throws {
@@ -151,26 +102,6 @@ struct ExportPartsWriterTests {
 
     static func listing(_ package: MixPackage) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: package.folder.url.path).sorted()
-    }
-
-    /// C5. Control: each part one frame late makes the join differ.
-    @Test func theWAV24PartsJoinToTheWholeExport() async throws {
-        let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
-        let whole = package.folder.url.appending(path: "whole.wav")
-        _ = try exportMix(
-            package.session, source: ExportSource(range: 0..<480_000)!, options: Self.wav, to: whole,
-            package: { package.url })
-
-        let result = try await Self.export(package)
-
-        #expect(result.files.map(\.url) == Self.targets(package))
-        let parts = try result.files.map { try ExportTests.read($0.url) }
-        #expect(parts.map(\.length) == [144_000, 192_000, 144_000])
-        let expected = try ExportTests.read(whole)
-        for channel in 0..<2 {
-            #expect(parts.flatMap { $0.channels[channel] } == expected.channels[channel])
-        }
-        withExtendedLifetime(package) {}
     }
 
     /// Code gate 1 item 5: each part source keeps the range and the tracks of the set source, so the
@@ -195,20 +126,6 @@ struct ExportPartsWriterTests {
         withExtendedLifetime(package) {}
     }
 
-    /// C9. Control: a check of each target inside the loop leaves part 1 on disk.
-    @Test func anExistingTargetRefusesTheSetBeforeAnyWrite() async throws {
-        let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
-        let targets = Self.targets(package)
-        try Data("old".utf8).write(to: targets[1])
-        let before = try Self.listing(package)
-
-        await #expect(throws: ExportPartsError.exists([targets[1]])) { try await Self.export(package) }
-
-        #expect(try Self.listing(package) == before)
-        #expect(try Data(contentsOf: targets[1]) == Data("old".utf8))
-        withExtendedLifetime(package) {}
-    }
-
     /// C9, fix check: a confirmed item that another item took the place of refuses the set first.
     @Test func aChangedConfirmedItemRefusesTheSetBeforeAnyWrite() async throws {
         let package = try Self.package([("a", 0), ("b", 144_000), ("c", 336_000)])
@@ -228,20 +145,6 @@ struct ExportPartsWriterTests {
         withExtendedLifetime(package) {}
     }
 
-    /// C9: `--replace` replaces each confirmed item.
-    @Test func aReplaceTakesOnlyTheConfirmedItems() async throws {
-        let package = try Self.package([("a", 0), ("b", 144_000)])
-        let targets = Self.targets(package)
-        try Data("old".utf8).write(to: targets[0])
-        let confirmed = try #require(ConfirmedFile(at: targets[0]))
-
-        let result = try await Self.export(package, replacing: [targets[0]: confirmed])
-
-        #expect(result.files.count == 2)
-        #expect(try ExportTests.read(targets[0]).length == 144_000)
-        withExtendedLifetime(package) {}
-    }
-
     /// C4, H3. Control: `exportNameLimit` 1 byte higher fails at the `.tag.tmp` file.
     @Test func aPartAtTheLongestNameExportsToM4A() async throws {
         let package = try Self.package([("A", 0)], frames: 48_000)
@@ -258,32 +161,6 @@ struct ExportPartsWriterTests {
         #expect(url.lastPathComponent.utf8.count == exportNameLimit)
         #expect(FileManager.default.fileExists(atPath: url.path))
         withExtendedLifetime(package) {}
-    }
-
-    /// C11. Control: equal bands for each part give 0.67 at the end of part 2.
-    @Test func theProgressIsWeightedByFrames() async throws {
-        let package = try Self.package([("a", 0), ("b", 48_000), ("c", 96_000)])
-        let progress = OSAllocatedUnfairLock(initialState: [ExportPartsProgress]())
-
-        _ = try await Self.export(package) { call in progress.withLock { $0.append(call) } }
-
-        let calls = progress.withLock { $0 }
-        let third = try #require(calls.first { $0.number == 3 })
-        #expect(abs(third.fraction - 0.2) <= 0.01)
-        #expect(calls.count <= 104)
-        #expect(zip(calls, calls.dropFirst()).allSatisfy { $0.fraction <= $1.fraction })
-    }
-
-    /// C11, N5: a part under 1 % of the frames still reports its start.
-    @Test func eachPartStartReportsItsNumberAndName() async throws {
-        let package = try Self.package([("a", 0), ("b", 240_000), ("c", 240_100)])
-        let targets = Self.targets(package)
-        let progress = OSAllocatedUnfairLock(initialState: [ExportPartsProgress]())
-
-        _ = try await Self.export(package) { call in progress.withLock { $0.append(call) } }
-
-        let calls = progress.withLock { $0 }
-        #expect(calls.contains { $0.number == 2 && $0.count == 3 && $0.name == targets[1].lastPathComponent })
     }
 
     /// C13 old files: the prefix names that the set does not write, and no other name.

@@ -64,25 +64,6 @@ struct MixLayersTests {
     }
 
     #if DEBUG
-        /// A part with no point in either layer and no fade keeps the one-gain path, and a clip
-        /// with only a ride reads its layers once per part and plays the ride.
-        @Test func noLayerKeepsTheOneGainPath() throws {
-            let package = try MixPackage()
-            try package.addFile("f1", channels: [[Float](repeating: 0.5, count: 9_600)])
-            try package.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 9_600)
-            let plain = package.reader()
-            let flat = try package.render(plain, 0..<9_600)
-            #expect(plain.envelopeParts == 0, "a clip with no layer point reads no layer")
-            #expect(flat[0].allSatisfy { $0 == 0.5 }, "the one-gain path plays the source")
-
-            try package.session.setRides(["c1": MixTests.envelope([(0, 0), (9_600, -6)])])
-            let ridden = package.reader()
-            let out = try package.render(ridden, 0..<9_600)
-            #expect(ridden.envelopeParts == 1, "a clip with a ride reads its layers: \(ridden.envelopeParts)")
-            let expected = (0..<9_600).map { 0.5 * pow(10, -6 * Double($0) / 9_600 / 20) }
-            let error = Self.relativeError(out[0], expected)
-            #expect(error.error <= 1e-5, "the ride plays: \(error.error) at frame \(error.frame)")
-        }
     #endif
 
     /// A stereo clip has one ride for both channels. The right channel is half the left

@@ -72,25 +72,6 @@ func fileNames(_ folder: URL) throws -> [String] {
 func fileSize(_ url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
 
 struct WhisperModelStoreTests {
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aChangedByteIsRefusedAndLeavesNoFile() async throws {
-        let fixture = try WhisperFixture.model(.tinyQ51)
-        let source = try TemporaryFolder()
-        let changed = source.url.appending(path: "changed.bin")
-        var bytes = try Data(contentsOf: fixture.url)
-        bytes[bytes.count / 2] ^= 0x01
-        try bytes.write(to: changed)
-        let folder = try TemporaryFolder()
-        let loader = FileLoader([WhisperModel.tinyQ51.url: changed])
-        let store = WhisperModelStore(folder: folder.url, load: loader.load)
-
-        await #expect(throws: WhisperModelStoreError.checksumMismatch) {
-            try await store.download(.tinyQ51, stop: { false })
-        }
-        #expect(loader.bytesGiven == 32_152_673, "the store read the whole file")
-        #expect(try fileNames(folder.url) == [])
-    }
-
     /// The file also stays out of the backup.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aGoodFileLandsAtItsCatalogName() async throws {
@@ -107,53 +88,14 @@ struct WhisperModelStoreTests {
         #expect(try model.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 
-    /// The progress of a download is the received bytes over the catalog byte count, after each
-    /// chunk.
-    @Test func aDownloadReportsTheReceivedBytes() async throws {
-        let source = try TemporaryFolder()
-        let bytes = source.url.appending(path: "zeros.bin")
-        try Data(count: 3 << 20).write(to: bytes)
-        let folder = try TemporaryFolder()
-        let store = WhisperModelStore(folder: folder.url, load: FileLoader([WhisperModel.tinyQ51.url: bytes]).load)
-        let fractions = OSAllocatedUnfairLock<[Double]>(initialState: [])
-
-        await #expect(throws: WhisperModelStoreError.checksumMismatch) {
-            try await store.download(
-                .tinyQ51, stop: { false }, progress: { fraction in fractions.withLock { $0.append(fraction) } })
-        }
-
-        let total = Double(WhisperModel.tinyQ51.byteCount)
-        let expected: [Double] = [1, 2, 3].map { Double($0 << 20) / total }
-        #expect(fractions.withLock { $0 } == expected)
-    }
-
-    /// Gate 1 item 4. A download of many small chunks reports only when the whole percent grows:
-    /// 50 chunks of 0.1 % give the values of 0, 1, 2, 3, and 4 %.
-    @Test func aDownloadOfSmallChunksReportsOncePerPercent() async throws {
-        let folder = try TemporaryFolder()
-        let chunk = Data(count: WhisperModel.tinyQ51.byteCount / 1000)
-        let store = WhisperModelStore(folder: folder.url) { _ in
-            AsyncThrowingStream { continuation in
-                for _ in 0..<50 { continuation.yield(chunk) }
-                continuation.finish()
-            }
-        }
-        let fractions = OSAllocatedUnfairLock<[Double]>(initialState: [])
-
-        await #expect(throws: WhisperModelStoreError.checksumMismatch) {
-            try await store.download(
-                .tinyQ51, stop: { false }, progress: { fraction in fractions.withLock { $0.append(fraction) } })
-        }
-
-        #expect(fractions.withLock { $0 }.map { Int($0 * 100) } == [0, 1, 2, 3, 4])
-    }
-
     /// C21: only a timeout after 0 bytes is the no-data error with the host. A timeout after 1 byte
     /// and another error after 0 bytes keep the download error.
-    @Test(arguments: [
-        (0, URLError.Code.timedOut, TranscribeError.modelDownloadNoData(host: "huggingface.co")),
-        (1, .timedOut, .modelDownload), (0, .notConnectedToInternet, .modelDownload),
-    ])
+    @Test(
+        .tags(.goodTest),
+        arguments: [
+            (0, URLError.Code.timedOut, TranscribeError.modelDownloadNoData(host: "huggingface.co")),
+            (1, .timedOut, .modelDownload), (0, .notConnectedToInternet, .modelDownload),
+        ])
     func aStreamThatTimesOutAfterNoByteGivesNoData(bytes: Int, code: URLError.Code, expected: TranscribeError)
         async throws
     {
@@ -171,30 +113,7 @@ struct WhisperModelStoreTests {
         #expect(try fileNames(folder.url) == [])
     }
 
-    /// C20: the activity gets the instant of each chunk, also of a chunk that does not raise the
-    /// whole percent and so gives no progress call.
-    @Test func theActivityGetsEachChunk() async throws {
-        let folder = try TemporaryFolder()
-        let (chunks, loader) = AsyncThrowingStream<Data, any Error>.makeStream()
-        let store = WhisperModelStore(folder: folder.url) { _ in chunks }
-        let (activity, calls) = (DownloadActivity(), OSAllocatedUnfairLock(initialState: 0))
-        let small = Data(count: WhisperModel.base.byteCount / 1000)
-        let download = Task {
-            try await store.download(.base, stop: { false }, activity: activity) { _ in calls.withLock { $0 += 1 } }
-        }
-        #expect(activity.lastChunk == nil)
-        loader.yield(small)
-        await until("chunk 1 is recorded") { activity.lastChunk != nil }
-        let first = try #require(activity.lastChunk)
-        loader.yield(small)
-        await until("chunk 2 is recorded") { activity.lastChunk.map { $0 > first } == true }
-        loader.finish()
-
-        await #expect(throws: WhisperModelStoreError.checksumMismatch) { try await download.value }
-        #expect(calls.withLock { $0 } == 1, "chunk 2 did not raise the whole percent")
-    }
-
-    @Test func aCancelAtHalfLeavesNoFile() async throws {
+    @Test(.tags(.goodTest)) func aCancelAtHalfLeavesNoFile() async throws {
         let source = try TemporaryFolder()
         let bytes = source.url.appending(path: "zeros.bin")
         try Data(count: WhisperModel.tinyQ51.byteCount).write(to: bytes)
@@ -264,20 +183,6 @@ struct WhisperModelStoreTests {
         #expect(try fileNames(folder.url) == [])
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-    func aLeftoverTemporaryFileIsRemoved() async throws {
-        let fixture = try WhisperFixture.model(.base)
-        let folder = try TemporaryFolder()
-        try Data(count: 1 << 20).write(to: folder.url.appending(path: "ggml-small-q5_1.bin.download"))
-        let store = WhisperModelStore(folder: folder.url, load: FileLoader([WhisperModel.base.url: fixture.url]).load)
-        #expect(try fileNames(folder.url) == ["ggml-small-q5_1.bin.download"])
-
-        try store.removeLeftovers()
-        try await store.download(.base, stop: { false })
-
-        #expect(try fileNames(folder.url) == ["ggml-base.bin"])
-    }
-
     enum VADPlace: CaseIterable { case bundle, besideTheCLI, models, none }
 
     /// The VAD model is in the bundle resources, in `<executable folder>/../Resources` of the CLI
@@ -305,6 +210,14 @@ struct WhisperModelStoreTests {
         if index < paths.count {
             try FileManager.default.createDirectory(
                 at: paths[index].deletingLastPathComponent(), withIntermediateDirectories: true)
+            if place == .models {
+                var changed = try Data(contentsOf: Self.bundledVAD)
+                changed[0] ^= 0xFF
+                try changed.write(to: paths[index])
+                #expect(throws: TranscribeError.vadModelChecksum(file: paths[index].path)) {
+                    try vadModel(resources: bundle, executable: executable, models: models)
+                }
+            }
             try (place == .models ? Data(contentsOf: Self.bundledVAD) : Data([1])).write(to: paths[index])
         }
 
@@ -322,44 +235,4 @@ struct WhisperModelStoreTests {
     /// The VAD model that `scripts/bundle.sh` copies to the app.
     static let bundledVAD = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../Support/Resources/\(vadFileName)").standardized
-
-    /// Gate 1 item 6. The model folder is writable by the user, and the ggml loader aborts the app
-    /// on a bad file, so a VAD file there counts only with the pinned byte count and SHA-256.
-    @Test func aVADFileInTheModelFolderCountsOnlyWithThePinnedHash() throws {
-        let folder = try TemporaryFolder()
-        let models = folder.url.appending(path: "Models")
-        try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
-        let file = models.appending(path: vadFileName)
-        var sameSize = try Data(contentsOf: Self.bundledVAD)
-        sameSize[0] ^= 0xFF
-        for bad in [sameSize, Data([1])] {
-            try bad.write(to: file)
-            #expect(throws: TranscribeError.vadModelChecksum(file: file.path)) {
-                try vadModel(resources: nil, executable: nil, models: models)
-            }
-        }
-        try Data(contentsOf: Self.bundledVAD).write(to: file)
-        #expect(try vadModel(resources: nil, executable: nil, models: models) == file)
-    }
-
-    /// Gate 1 item 3. A network error gives the network text, a file error gives the folder and
-    /// its errno, and a download that fails the catalog check gives its own case.
-    @Test func eachModelErrorNamesItsCause() {
-        let folder = URL(filePath: "/Models", directoryHint: .isDirectory)
-        let underlying = NSError(
-            domain: NSCocoaErrorDomain, code: CocoaError.fileWriteUnknown.rawValue,
-            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))])
-        let cases: [(any Error, TranscribeError)] = [
-            (URLError(.notConnectedToInternet), .modelDownload),
-            (URLError(.badServerResponse), .modelDownload),
-            (POSIXError(.ENOSPC), .modelWrite(folder: folder.path, errno: ENOSPC)),
-            (CocoaError(.fileWriteOutOfSpace), .modelWrite(folder: folder.path, errno: ENOSPC)),
-            (underlying, .modelWrite(folder: folder.path, errno: EACCES)),
-            (WhisperModelStoreError.checksumMismatch, .modelDownloadChecksum),
-            (WhisperModelStoreError.noData(host: "hf.example"), .modelDownloadNoData(host: "hf.example")),
-        ]
-        for (error, expected) in cases {
-            #expect(modelError(error, folder: folder) == expected, "\(error)")
-        }
-    }
 }

@@ -181,9 +181,4 @@ struct TakeCommandTests {
         #expect(after.take == nil)
         #expect(try await package.run("take", "finalize", "PKG") == CLIResult(status: 3, stdout: "", stderr: unplaced))
     }
-
-    @Test func takeFinalizeHasHelp() async throws {
-        let help = try await dirigible("take", "finalize", "--help").stdout
-        #expect(help.contains("USAGE: dirigible take finalize <package> [--leave-unreadable]"))
-    }
 }

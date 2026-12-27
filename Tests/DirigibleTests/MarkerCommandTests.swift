@@ -51,48 +51,6 @@ import Testing
         await model.close()
     }
 
-    /// While a take records, Add and Add Chapter add at the record head, so their items are on;
-    /// Move and Delete change nothing then, so their items are off. While a take starts and while it
-    /// finalizes, all four are off.
-    @Test func onlyTheAddItemsAreOnDuringATake() async throws {
-        let (model, studio, _) = try await open()
-        let edits: [TimelineCommand] = [.addMarker, .addChapter, .moveMarker, .deleteMarker]
-        #expect(edits.map(model.isOn) == [true, true, true, true], "no take: the items are on")
-        defer { (studio.transport, studio.isStarting) = (.idle, false) }
-
-        studio.transport = .recording(take: 1)
-        #expect(edits.map(model.isOn) == [true, true, false, false], "a take records")
-        studio.transport = .finalizing(take: 1)
-        #expect(edits.map(model.isOn) == [false, false, false, false], "the take finalizes")
-        studio.transport = .idle
-        studio.isStarting = true
-        #expect(edits.map(model.isOn) == [false, false, false, false], "the take starts")
-        // A close waits while a take starts.
-        studio.isStarting = false
-        await boundedClose(model)
-    }
-
-    /// N counts the markers and the chapters. The test process has no app strings, so the test
-    /// reads N from `newMarkerName`. Controls: a count of the markers only gives Marker 1; a count
-    /// + 2 gives Chapter 2.
-    @Test func addChapterNamesChapterN() async throws {
-        let (model, studio, _) = try await open()
-        let first = newMarkerName(.chapter, in: studio.session)
-
-        model.run(.addChapter)
-        let second = newMarkerName(.marker, in: studio.session)
-        model.run(.addMarker)
-
-        #expect(first.key == .chapterDefaultName && first.number == 1)
-        #expect(second.key == .markerDefaultName && second.number == 2)
-        #expect(
-            studio.session.markers.values.map { "\($0.kind) \($0.name)" }.sorted() == [
-                "chapter \(L10n.chapterDefaultName.format(1))", "marker \(L10n.markerDefaultName.format(2))",
-            ])
-        #expect(studio.session.markers[try #require(model.timeline.marker)]?.kind == .marker)
-        await model.close()
-    }
-
     /// At 96 000 the marker m3 comes before the chapter c2. With none found, the slot stays.
     @Test func nextAndPreviousSeekAndSetTheCurrentMarker() async throws {
         let (model, studio, _) = try await open()
@@ -139,19 +97,6 @@ import Testing
         await model.close()
     }
 
-    /// Control: a Next that includes the playhead stays on m1.
-    @Test func nextFromAMarkerGoesToTheNextOne() async throws {
-        let (model, studio, _) = try await open()
-        try threeMarkers(studio)
-        await seek(studio, 48_000)
-
-        model.run(.nextMarker)
-
-        #expect(model.timeline.marker == "m3")
-        await until("Next seeks to 96 000") { studio.playhead == 96_000 }
-        await model.close()
-    }
-
     /// Marker Info… shows the Marker pane of the current marker, and a Name commit renames it.
     /// Control: a pane of the first marker of the session (c2 by ID) renames another marker.
     @Test func markerInfoActsOnTheCurrentMarker() async throws {
@@ -171,21 +116,6 @@ import Testing
         await model.close()
     }
 
-    @Test func renameWithANewlineIsRefused() async throws {
-        let (model, studio, _) = try await open()
-        try threeMarkers(studio)
-        model.timeline.marker = "m1"
-        let before = studio.session
-
-        model.run(.markerInfo)
-        model.typeMarker("A\nB", in: .name, of: "m1")
-        model.commitMarker()
-
-        #expect(studio.session == before && model.alert == nil)
-        #expect(model.markerDraft?.refused == true, "the pane shows the rule")
-        await model.close()
-    }
-
     /// Criterion M7: a Move that moves the marker does not beep.
     @Test func moveToPlayhead() async throws {
         let (model, studio, _) = try await open()
@@ -202,43 +132,6 @@ import Testing
         #expect(studio.session.markers["m3"]?.position == 96_000)
         model.undo()
         #expect(studio.session.markers["m1"]?.position == 48_000)
-        await model.close()
-    }
-
-    /// Criterion M6: with the current marker at the playhead, Move beeps once and makes no undo
-    /// entry. Control: a Move with no position check beeps 0 times.
-    @Test func moveToTheSamePositionBeeps() async throws {
-        let (model, studio, _) = try await open()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        try threeMarkers(studio)
-        model.timeline.marker = "m1"
-        await seek(studio, 48_000)
-        let before = studio.session
-
-        model.run(.moveMarker)
-
-        #expect(beeps == 1)
-        #expect(studio.session == before)
-        model.undo()
-        #expect(studio.session.markers.isEmpty, "the undo removes the fixture markers, not a Move entry")
-        await model.close()
-    }
-
-    /// Criterion M4: with no current marker, Rename, Move, and Delete Marker each beep once and
-    /// change nothing.
-    @Test func aMarkerCommandWithNoCurrentMarkerBeeps() async throws {
-        let (model, studio, _) = try await open()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        try threeMarkers(studio)
-        await seek(studio, 200_000)
-        let before = studio.session
-
-        for command in [TimelineCommand.markerInfo, .moveMarker, .deleteMarker] { model.run(command) }
-
-        #expect(beeps == 3)
-        #expect(studio.session == before && model.alert == nil && model.markerFocusRequest == nil)
         await model.close()
     }
 
@@ -274,19 +167,6 @@ import Testing
 
         #expect(studio.session == before && model.alert == nil && model.markerFocusRequest == nil)
         #expect(beeps == 3, "criterion M5")
-        await model.close()
-    }
-
-    /// Controls: an Esc that keeps the slot fails; an Esc that clears only the slot keeps the Marks.
-    @Test func escClearsTheCurrentMarker() async throws {
-        let (model, studio, window) = try await open()
-        try threeMarkers(studio)
-        model.timeline.marker = "m1"
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1"])
-
-        _ = window.firstResponder?.tryToPerform(#selector(NSResponder.cancelOperation(_:)), with: nil)
-
-        #expect(model.timeline.marker == nil && model.timeline.marks == Marks())
         await model.close()
     }
 

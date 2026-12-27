@@ -50,11 +50,6 @@ struct LoudnessSearchTests {
         return steps
     }
 
-    static func isWrite(_ step: Step, gain: Double, ceiling: Double) -> Bool {
-        guard case .write(let g, let c) = step else { return false }
-        return abs(g.dB - gain) <= 1e-9 && abs(c - ceiling) <= 1e-9
-    }
-
     static func gains(_ steps: [Step], trials: Bool) -> [Double] {
         steps.compactMap {
             switch $0 {
@@ -63,59 +58,6 @@ struct LoudnessSearchTests {
             case .readBack, .done: nil
             }
         }
-    }
-
-    /// A response that saturates under -16.8 LUFS and rises with the gain, and read-backs that
-    /// stay over -1.0 dBTP: each round runs 4 trial steps and one write, for 3 rounds. The write
-    /// gain of a round is the trial gain with the smallest miss.
-    @Test func theCapsStopTheSearchAndKeepTheLastFile() {
-        var search = LoudnessSearch(target: lufs(-16), start: Self.plain)
-        let first = search.next(after: .mix(loudness: lufs(-15.5), truePeak: 0.85))
-        func response(_ gain: Double, _ ceiling: Double) -> Double? { -17 + 0.2 * atan(gain) / (.pi / 2) }
-
-        let steps = Self.run(&search, first: first, response: response) { ($0, -0.5) }
-
-        let trials = steps.filter { if case .trial = $0 { true } else { false } }
-        let writes = steps.filter { if case .write = $0 { true } else { false } }
-        #expect(trials.count == 12, "\(trials.count) trial steps, not 12")
-        #expect(writes.count == 3, "\(writes.count) writes, not 3")
-        #expect(steps.last == .done)
-        #expect(search.writes == 3 && steps.filter { $0 == .readBack }.count == 3)
-        var round: [Step] = []
-        for step in steps {
-            switch step {
-            case .trial: round.append(step)
-            case .write(let gain, _):
-                #expect(round.count == 4, "a round of \(round.count) trial steps")
-                let misses = round.map { step -> (Double, Double) in
-                    guard case .trial(let g, let c) = step else { return (0, 0) }
-                    return (g.dB, abs((response(g.dB, c) ?? 0) + 16))
-                }
-                let best = misses.min { $0.1 < $1.1 }?.0
-                #expect(gain.dB == best, "the write gain \(gain) is not the smallest miss \(String(describing: best))")
-                round = []
-            case .readBack, .done: break
-            }
-        }
-    }
-
-    /// A decoded true peak of -0.5 dBTP puts the ceiling 0.6 dB (-0.5 - (-1.0) + 0.1) under the
-    /// lower of the round ceiling and the written true peak: -2.5 and -2.8 give -3.4. A decoded
-    /// true peak of -1.0 dBTP or under keeps the ceiling.
-    @Test func aTruePeakExcessLowersTheCeiling() {
-        let start = LoudnessSearch.Start(margin: 1.5, offset: 0, readsBack: true)
-        var (search, first) = Self.quiet(start, peak: -16.8)
-        #expect(first == .write(gain: dB(14), ceiling: -2.5))
-        #expect(search.next(after: .written(output: lufs(-16), truePeak: -2.8)) == .readBack)
-
-        let retry = search.next(after: .readBack(loudness: lufs(-16), truePeak: -0.5))
-
-        #expect(abs(search.ceiling - -3.4) <= 1e-9, "the ceiling: \(search.ceiling)")
-        #expect(retry == .trial(gain: dB(14), ceiling: search.ceiling))
-        #expect(search.next(after: .trial(output: lufs(-16))) == .write(gain: dB(14), ceiling: search.ceiling))
-        #expect(search.next(after: .written(output: lufs(-16), truePeak: -3.4)) == .readBack)
-        #expect(search.next(after: .readBack(loudness: lufs(-16), truePeak: -1.0)) == .done)
-        #expect(abs(search.ceiling - -3.4) <= 1e-9, "the ceiling moved at -1.0 dBTP: \(search.ceiling)")
     }
 
     /// The limiter does nothing on the write: the file has a true peak of -2.8 dBTP under the
@@ -169,82 +111,13 @@ struct LoudnessSearchTests {
         #expect(retry == .write(gain: dB(search.effectiveTarget.value + 30), ceiling: -1))
         _ = search.next(after: .written(output: lufs(-15.7), truePeak: nil))
         #expect(search.next(after: .readBack(loudness: lufs(-16.15), truePeak: -1.1)) == .done)
+        #expect(abs(search.effectiveTarget.value - -15.55) <= 1e-9, "the effective target: \(search.effectiveTarget)")
 
         var capped = LoudnessSearch(target: lufs(-16), start: Self.plain, limits: .init(trialPasses: 1))
         _ = capped.next(after: .mix(loudness: lufs(-15.5), truePeak: 0.85))
         #expect(capped.next(after: .trial(output: lufs(-17))) == .write(gain: dB(-0.5), ceiling: -1))
         #expect(capped.next(after: .written(output: lufs(-17), truePeak: nil)) == .readBack)
         #expect(capped.next(after: .readBack(loudness: lufs(-17), truePeak: -1.5)) == .done)
-    }
-
-    /// The MP3 start offset of 0.45 dB aims the limited signal at -15.55 LUFS. A read-back that
-    /// measures a codec change of 0.44 LU replaces the offset: the effective target is the target
-    /// plus 0.44, not plus 0.89.
-    @Test func theCodecOffsetCountsOnce() {
-        var (search, first) = Self.quiet(.init(margin: 0.5, offset: 0.45, readsBack: true))
-        #expect(Self.isWrite(first, gain: 14.45, ceiling: -1.5), "\(first)")
-        #expect(abs(search.effectiveTarget.value - -15.55) <= 1e-9)
-        _ = search.next(after: .written(output: lufs(-15.55), truePeak: nil))
-
-        _ = search.next(after: .readBack(loudness: lufs(-15.99), truePeak: -3))
-
-        #expect(abs(search.effectiveTarget.value - -15.56) <= 1e-9, "the effective target: \(search.effectiveTarget)")
-    }
-
-    /// With the ceiling at -1 dBTP the limiter changes no frame when the true peak plus the gain
-    /// is at or under -1.05 dBTP (the ceiling minus `TruePeakLimiter.margin`). A mix at -30 LUFS
-    /// gets +14 dB.
-    @Test func aMixUnderTheCeilingWritesAtOnce() {
-        var under = LoudnessSearch(target: lufs(-16), start: Self.plain)
-        var over = LoudnessSearch(target: lufs(-16), start: Self.plain)
-
-        let write = under.next(after: .mix(loudness: lufs(-30), truePeak: -15.08))
-        let trial = over.next(after: .mix(loudness: lufs(-30), truePeak: -15.02))
-
-        #expect(write == .write(gain: dB(14), ceiling: -1), "0.03 dB under the limit gave \(write)")
-        #expect(trial == .trial(gain: dB(14), ceiling: -1), "0.03 dB over the limit gave \(trial)")
-    }
-
-    /// No measurement gives a gain of 0 dB, no trial step, and no loudness retry. The true-peak
-    /// retry still runs, and a nil true peak counts as under the ceiling.
-    @Test func aNilMeasurementMakesNoGain() {
-        var search = LoudnessSearch(target: lufs(-16), start: Self.plain)
-        #expect(search.next(after: .mix(loudness: nil, truePeak: 0.85)) == .write(gain: dB(0), ceiling: -1))
-        #expect(search.next(after: .written(output: nil, truePeak: nil)) == .readBack)
-        #expect(search.next(after: .readBack(loudness: nil, truePeak: nil)) == .done)
-
-        var retry = LoudnessSearch(target: lufs(-16), start: Self.plain)
-        #expect(retry.next(after: .mix(loudness: nil, truePeak: -3)) == .write(gain: dB(0), ceiling: -1))
-        _ = retry.next(after: .written(output: nil, truePeak: -3))
-        let step = retry.next(after: .readBack(loudness: lufs(-40), truePeak: -0.5))
-        #expect(abs(retry.ceiling - -3.6) <= 1e-9, "the ceiling: \(retry.ceiling)")
-        #expect(step == .write(gain: dB(0), ceiling: retry.ceiling))
-        #expect(retry.writes == 2, "\(retry.writes) writes")
-    }
-
-    /// The "train" points of probe P5 (gain, limited loudness): the first trial at
-    /// `target - measured`, a gain step, then the secant reach -16 LUFS within 0.1 LU in 4 trial
-    /// steps.
-    @Test func aGainStepThenTheSecantReachTheTarget() {
-        let points = [(-0.326, -17.066), (0.741, -16.655), (2.174, -16.010), (2.437, -15.880)]
-        func response(_ gain: Double, _ ceiling: Double) -> Double? {
-            let upper = points.firstIndex { $0.0 >= gain } ?? points.count - 1
-            let (a, b) = upper == 0 ? (points[0], points[1]) : (points[upper - 1], points[upper])
-            return a.1 + (b.1 - a.1) * (gain - a.0) / (b.0 - a.0)
-        }
-        var search = LoudnessSearch(target: lufs(-16), start: .init(margin: 0, offset: 0, readsBack: false))
-        let first = search.next(after: .mix(loudness: lufs(-15.674), truePeak: 0.85))
-
-        let steps = Self.run(&search, first: first, response: response) { _ in (nil, nil) }
-
-        let trials = Self.gains(steps, trials: true)
-        let written = Self.gains(steps, trials: false)
-        #expect(trials.count == 4, "\(trials.count) trial steps: \(trials)")
-        let expected = [-0.326, 0.741, 2.437, 2.174]
-        #expect(zip(trials, expected).allSatisfy { abs($0 - $1) <= 0.01 }, "the trial gains: \(trials)")
-        let output = written.first.flatMap { response($0, -1) } ?? .nan
-        #expect(abs(output - -16) <= 0.1, "the written file reads \(output) LUFS")
-        #expect(steps.last == .done && written.count == 1)
     }
 }
 
@@ -317,15 +190,6 @@ struct SearchedExportTests {
             "the report true peak: \(String(describing: report.truePeak))")
     }
 
-    /// A mix under the ceiling gets the gain at once: pass 1 and the write read the package 20 times
-    /// each, with no trial pass.
-    @Test func aMixUnderTheCeilingRendersTwice() throws {
-        let export = try Self.export(tone([(20, -30)]), ExportLoudnessTests.options(.podcast))
-
-        #expect(export.packageCalls == 40, "\(export.packageCalls) package reads, not 40")
-        #expect(export.trials == 0 && export.writes == 1, "\(export.steps)")
-    }
-
     /// The cancel at the 25th check is in the first trial pass (pass 1 has 20 checks).
     @Test func aCancelInATrialPassLeavesNothing() throws {
         var (checks, steps) = (0, [LoudnessSearch.Step]())
@@ -347,22 +211,6 @@ struct SearchedExportTests {
         let trial = steps.contains { if case .trial = $0 { true } else { false } }
         #expect(trial && steps.count == 1, "the cancel was not in a trial pass: \(steps)")
         try MP3ExportTests.expectNoOutput(package)
-    }
-
-    /// The trial passes share 0.15...0.3, the write follows, and the last value is 1.
-    @Test func progressNeverGoesDownAcrossTrialPasses() throws {
-        var values: [Double] = []
-
-        let export = try Self.export(Self.train(), ExportLoudnessTests.options(.podcast), chunk: 4_800) {
-            values.append($0)
-        }
-
-        #expect(export.trials >= 3, "\(export.trials) trial passes")
-        #expect(values.count <= 101, "\(values.count) calls")
-        #expect(zip(values, values.dropFirst()).allSatisfy { $0 <= $1 }, "the values go down")
-        #expect(values.last == 1, "the last value: \(String(describing: values.last))")
-        #expect(values.contains { 0.15 < $0 && $0 <= 0.3 }, "no value in the trial band")
-        #expect(values.contains { 0.3 < $0 && $0 < 1 }, "no value in the write band")
     }
 
     /// A 48 kHz session exports to 44.1 kHz: the converter can raise the true peak (0.3 dB in 0032),

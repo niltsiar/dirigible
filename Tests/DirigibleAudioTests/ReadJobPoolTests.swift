@@ -57,6 +57,8 @@ struct ReadJobPoolTests {
             let report = try await level.value.report
             #expect(report == LevelReport(changed: 1, atLimit: 0, unmeasured: 0), "level after the release: \(report)")
         }
+        // An optimized build frees an array after its last use, and the folders of the packages with it.
+        withExtendedLifetime(opened) {}
     }
 }
 

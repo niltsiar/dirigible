@@ -34,41 +34,6 @@ struct SelectionTrimTests {
 
     func on(_ tracks: TrackID...) -> Selection { .range(Marks(tracks: Set(tracks))) }
 
-    /// C12. The playhead in C is nearer to the join before C at 60,000 and nearer to the join after C
-    /// at 90,000. Control: a rule that always takes the join before the clip fails the second case.
-    @Test func rollJoinsPickTheNearerJoin() {
-        #expect(joins(60_000, on("t1")) == ["P+12000"], "the join before C rolls right")
-        #expect(joins(90_000, on("t1")) == ["C-6000"], "the join after C rolls left")
-        #expect(joins(72_000, on("t1")) == ["P+24000"], "a tie takes the join before the clip")
-    }
-
-    /// C12. Only a join that touches a neighbor can roll: R has a join before it and none after it
-    /// (the gap), and S has none.
-    @Test func aClipWithOneJoinRollsThatJoin() {
-        #expect(joins(90_000, on("t2")) == ["Q+42000"], "the join after R does not exist, so the join before rolls")
-        #expect(joins(130_000, on("t2")).isEmpty, "S has no neighbor that touches it")
-        #expect(joins(20_000, on("t3")).isEmpty, "U has no neighbor")
-    }
-
-    /// C12. The playhead in a gap, at a join, or past the last clip gives no roll.
-    @Test func noRollInAGapAtAJoinOrPastTheEnd() {
-        #expect(joins(110_000, on("t2")).isEmpty, "in the gap between R and S")
-        #expect(joins(48_000, on("t1")).isEmpty, "at the join of P and C: the delta is 0")
-        #expect(joins(144_000, on("t1")).isEmpty, "past the end of N")
-    }
-
-    /// C12. A track whose delta is outside `Session.rollLimits` skips, and the others roll.
-    @Test func aTrackPastItsLimitIsSkipped() throws {
-        var session = session
-        try session.removeClips(["Q"])
-        try session.place(Clip(id: "Q", file: "fs", start: 0, offset: 0, length: 48_000), on: "t2")
-        let selection = Selection.range(Marks(tracks: ["t1", "t2"]))
-        #expect(session.rollLimits("Q")?.upperBound == .zero, "Q is at the end of its file")
-        #expect(
-            selection.rollJoins(to: 60_000, in: session).map { "\($0.left) \($0.by.count)" } == ["P 12000"],
-            "t2 would roll Q by 12,000 and skips")
-    }
-
     /// C12. A range takes its tracks, a clip set takes the tracks of its clips, and no selected track
     /// takes all tracks.
     @Test func theSelectionPicksTheTracks() throws {

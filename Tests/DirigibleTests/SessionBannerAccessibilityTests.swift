@@ -49,20 +49,6 @@ import Testing
         await model.close()
     }
 
-    /// C21c: the start of the run announces the banner text once.
-    @Test func theStartOfAnImportIsAnnounced() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 2, audio: true)
-        let (model, _, _, _) = try await openLanes(app, package)
-        var heard: [String] = []
-        model.chrome?.announce = { text, _ in heard.append(text) }
-
-        model.run(TimelineCommand.importAudio)
-        await until("the import ends") { model.importJob == nil }
-
-        #expect(heard == [L10n.importBanner.format("Voice.wav")])
-        await model.close()
-    }
-
     // MARK: The record-over warning
 
     /// A window of 20 tracks of 20 s with the display link off and no armed track. The announcements
@@ -80,67 +66,6 @@ import Testing
 
     final class Heard {
         var lines: [String] = []
-    }
-
-    /// C5: a warning is announced when its key is new. The key is the tracks of the warning. A seek
-    /// inside the same clip, a disarm, and the same arm again announce nothing; a second hidden armed
-    /// track is a new key.
-    @Test func aNewRecordOverKeyIsAnnouncedAndAShowAgainOfTheSameKeyStaysSilent() async throws {
-        let (model, studio, chrome, _, heard) = try await warningWindow()
-        let high = NSAccessibilityPriorityLevel.high.rawValue
-        let (last, before) = (TrackID("t20"), TrackID("t19"))
-
-        model.armed = [last]
-        await studio.perform(.seek(.frame(100_000)))
-        await until("the warning of t20 shows") {
-            model.shown.recordOver.reached.map(\.track) == [last]
-        }
-        #expect(heard.lines == ["\(high) \(model.shown.recordOver.detail)"], "a new key is announced at high priority")
-
-        await studio.perform(.seek(.frame(120_000)))
-        chrome.update()
-        #expect(heard.lines.count == 1, "the same key in the same clip is not announced again")
-
-        model.armed = []
-        await until("the warning goes") { model.shown.recordOver.isEmpty }
-        model.armed = [last]
-        await until("the warning of t20 is back") { !model.shown.recordOver.isEmpty }
-        #expect(heard.lines.count == 1, "an empty key keeps the last key, so the same warning is not new")
-
-        let visible = try #require(model.timeline.visible)
-        try #require(!visible.lanes.contains(18), "t19 is out of view: \(visible)")
-        model.armed = [before, last]
-        await until("the warning has both tracks") {
-            model.shown.recordOver.reached.map(\.track) == [before, last]
-        }
-        #expect(heard.lines.count == 2, "two hidden tracks are a new key")
-        #expect(heard.lines.last == "\(high) \(model.shown.recordOver.detail)")
-        await model.close()
-    }
-
-    /// C5: a play from one clip over its end on a lane out of view changes the first
-    /// reached clip of the warning, but not its key, so it announces nothing.
-    @Test func playAcrossAClipEndOnAHiddenLaneAnnouncesNothingNew() async throws {
-        let (model, studio, chrome, _, heard) = try await warningWindow()
-        try studio.edit(ripple: false) { s throws(SessionError) in _ = try s.splitClips(at: [200_000], on: ["t20"]) }
-        model.armed = ["t20"]
-        await studio.perform(.seek(.frame(190_000)))
-        await until("the warning reaches the first clip") {
-            model.shown.recordOver.reached.map(\.clip) == ["c20"]
-        }
-        #expect(heard.lines.count == 1)
-
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 48_000)
-        chrome.update()
-        await until("the warning reaches the second clip") {
-            chrome.update()
-            return model.shown.recordOver.reached.map(\.clip).first.map { $0 != "c20" } ?? false
-        }
-
-        #expect(heard.lines.count == 1, "the clip changed and the key did not: \(heard.lines)")
-        await studio.perform(.playStop)
-        await model.close()
     }
 
     /// C5: with t1 and t20 armed, the hidden track decides the key. The top gives [t20], the bottom

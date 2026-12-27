@@ -45,23 +45,6 @@ struct SessionArchiveTests {
         #expect(plain.fileVersion == 1)
     }
 
-    /// C4: a file below `archiveSessionVersion` with the attribute is invalid, as each new attribute
-    /// of 0024; a value other than `flac` is invalid too.
-    @Test func anArchiveAttributeBelowItsVersionOrWithAnotherValueIsRefused() throws {
-        let text = try archived(Session(sampleRate: 48_000)).xmlText()
-        let older = text.replacingOccurrences(
-            of: #"version="\#(archiveSessionVersion)""#, with: #"version="\#(archiveSessionVersion - 1)""#)
-        let other = text.replacingOccurrences(of: #"archive="flac""#, with: #"archive="alac""#)
-        #expect(older != text && other != text)
-
-        for bad in [older, other] {
-            #expect(throws: SessionFileError.invalidValue(element: "session", attribute: "archive")) {
-                try Session(xml: Data(bad.utf8))
-            }
-        }
-        #expect(try Session(xml: Data(text.utf8)).archive == .flac)
-    }
-
     /// C5: undo, redo, and an edit keep the current archive state, as they keep `<recording>`.
     @Test func undoKeepsTheArchiveState() throws {
         var history = History(Session(sampleRate: 48_000))

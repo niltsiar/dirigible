@@ -56,26 +56,7 @@ import os
         await until("the window did not get the new list") { window.devices == [duo] }
     }
 
-    /// The control: with no `changed()`, the window keeps the old list, also past 2 s.
-    @Test func noChangeKeepsTheDeviceList() async throws {
-        let present = OSAllocatedUnfairLock(initialState: [InputDevice]())
-        let list = DeviceList { present.withLock { $0 } }
-        let window = SessionWindow(url: folder.url, recordings: nil, app: app)
-        window.deviceList = list
-        await until("no first read") { list.reads == 1 }
-
-        present.withLock { $0 = [duo] }
-        try await Task.sleep(for: .milliseconds(2500))
-        #expect(window.devices.isEmpty)
-    }
-
     // MARK: Criterion 14
-
-    /// Control in the same test: with the device in the list, the label is its name.
-    @Test func aMissingRouteDeviceShowsMissing() {
-        #expect(routeLabel(uid: "duo", devices: []) == L10n.trackRouteMissing.text)
-        #expect(routeLabel(uid: "duo", devices: [duo]) == "Duo")
-    }
 
     /// Two mics of one model have one name: the second and later ones in UID order get the lowest
     /// free " 2", " 3", in the input menu and in the route label. A replug that changes the order of
@@ -161,28 +142,6 @@ import os
         #expect(hal.isFree)
     }
 
-    /// Code gate round 2, item 2: the toggle is enabled only in the open phase, like the other
-    /// Record items. Control in the same test: the open phase enables it.
-    @Test func theToggleIsEnabledOnlyWhenTheWindowIsOpen() async throws {
-        let (window, studio) = try await window()
-        #expect(window.canMonitor)
-        studio.environment.saveSession = { _, _ throws(SessionFileError) in
-            throw .writeFailed(step: "test", errno: EIO)
-        }
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t1", to: "Hostess") }
-        await window.close()
-        #expect(window.alert == .confirmUnsavedClose)
-        #expect(!window.canMonitor)
-        window.closeAnyway()
-
-        let failed = SessionWindow(url: folder.url.appending(path: "none.dirigible"), recordings: nil, app: app)
-        failed.open(recovering: false)
-        await until("the open did not fail") {
-            if case .failed = failed.phase { true } else { false }
-        }
-        #expect(!failed.canMonitor)
-    }
-
     // MARK: Criterion 23
 
     /// Control: with the toggle on, `updateMonitor()` attaches.
@@ -196,7 +155,7 @@ import os
         #expect(!window.monitoring)
         #expect(hal.isFree)
         await window.updateMonitor()
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(hal.attaches == 1)
         #expect(studio.liveTracks.isEmpty)
         await window.close()

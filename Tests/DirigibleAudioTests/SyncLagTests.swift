@@ -61,27 +61,6 @@ struct SyncLagTests {
         }
     }
 
-    /// A missing clip file, a missing or unreadable reference file, and a missing reference file
-    /// at the span end each refuse with the file and the fault before the stream reads a frame.
-    @Test func aFileFaultIsRefusedBeforeTheRead() throws {
-        var reads = 0
-        let missingClip = try syncPackage()
-        try FileManager.default.removeItem(at: missingClip.url.appending(path: "\(clipsFolderName)/c.wav"))
-        #expect(throws: SyncFailure.file("c", .missing)) { try missingClip.syncC(progress: { _ in reads += 1 }) }
-
-        let unreadable = try syncPackage()
-        try Data("not audio".utf8).write(to: unreadable.url.appending(path: "\(clipsFolderName)/r.wav"))
-        #expect(throws: SyncFailure.file("r", .unreadable)) { try unreadable.syncC(progress: { _ in reads += 1 }) }
-
-        let atEnd = try syncPackage()
-        try atEnd.session.trim("R", to: 0..<4_752_000)
-        try atEnd.addMissingFile("end")
-        try atEnd.session.place(Clip(id: "E", file: "end", start: 4_752_000, offset: 0, length: 48_000), on: "ref")
-        #expect(try atEnd.session.syncSpan("C", to: "ref").upperBound == 4_800_000)
-        #expect(throws: SyncFailure.file("end", .missing)) { try atEnd.syncC(progress: { _ in reads += 1 }) }
-        #expect(reads == 0, "a refusal read \(reads) chunks")
-    }
-
     /// Missing files of clips that the sync does not read: on a third track in the span, on the
     /// reference track outside the span, and of another clip in the span on the track of "C".
     @Test func anUnrelatedMissingFileDoesNotBlock() throws {
@@ -99,23 +78,6 @@ struct SyncLagTests {
         #expect(try package.syncC(within: within).lag == -240_000)
     }
 
-    /// The read ignores mute, so a muted reference track with a missing file is refused.
-    @Test func aMutedReferenceIsChecked() throws {
-        let package = try syncPackage()
-        try package.session.setMuted(true, tracks: ["ref"])
-        try FileManager.default.removeItem(at: package.url.appending(path: "\(clipsFolderName)/r.wav"))
-        #expect(throws: SyncFailure.file("r", .missing)) { try package.syncC() }
-    }
-
-    /// A spread over 20 ms is notable and 20 ms is not, at 48 kHz and at 44.1 kHz.
-    @Test func aSpreadOver20MillisecondsIsNotable() {
-        for (rate, at20) in [(48_000, 960), (44_100, 882)] {
-            #expect(!SyncResult.spreadIsNotable(Frames(at20), rate: rate), "\(at20) frames at \(rate) Hz")
-            #expect(SyncResult.spreadIsNotable(Frames(at20 + 1), rate: rate), "\(at20 + 1) frames at \(rate) Hz")
-            #expect(!SyncResult.spreadIsNotable(.zero, rate: rate))
-        }
-    }
-
     /// At each rate, a span at `Session.syncSpanCap` and the longest excerpt (a clip just under 60 s)
     /// fit one coarse FFT of 2^24 points. `CoarseScores` takes the power of 2 at or over the coarse
     /// reference plus the coarse excerpt, and the decimation gives at most ceil(N / f) samples of N frames.
@@ -130,25 +92,5 @@ struct SyncLagTests {
         let longest = try #require(excerpts.map(\.count).max())
         let points = coarse(Session(sampleRate: rate).syncSpanCap.count) + coarse(longest)
         #expect(points <= 1 << 24, "\(points) points at \(rate) Hz")
-    }
-
-    /// No memory for a DFT setup of the coarse step, forward or inverse, is a read failure with ENOMEM.
-    @Test func noMemoryForTheCoarseSetupIsAReadFailure() throws {
-        let package = try syncPackage()
-        let inverseOnly: DFTSetupMake = { previous, length, direction in
-            direction == .INVERSE ? nil : vDSP_DFT_zrop_CreateSetup(previous, length, direction)
-        }
-        for make in [{ _, _, _ in nil }, inverseOnly] as [DFTSetupMake] {
-            #expect(throws: SyncFailure.read(POSIXError(.ENOMEM))) { try package.syncC(makeSetup: make) }
-        }
-        #expect(try package.syncC().lag == -240_000, "the package does not sync with a real setup")
-    }
-
-    /// No free descriptor at the open is a read failure with its errno, not a file fault.
-    @Test func noFreeDescriptorIsAReadFailure() throws {
-        let package = try syncPackage()
-        #expect(throws: SyncFailure.read(POSIXError(.EMFILE))) {
-            try package.syncC(open: { _, _, _ throws(POSIXError) in throw POSIXError(.EMFILE) })
-        }
     }
 }

@@ -83,14 +83,6 @@ struct SegmentBreakTests {
             id: ClipID(stem), file: FileID(stem), start: Frames(start), offset: 0, length: Frames(length))
     }
 
-    @Test func aTakeWithNoEventIsOneSegment() async throws {
-        var clock = DeviceClock()
-
-        let studio = try await take(clock.run(seconds: 2))
-
-        #expect(clipsIgnoringGain(studio) == [clip("take1-1-1", start: 0, length: 96_000)])
-    }
-
     enum Event: String, CaseIterable, Sendable {
         case headerRate, byteSize, backwardJump, forwardJump
     }

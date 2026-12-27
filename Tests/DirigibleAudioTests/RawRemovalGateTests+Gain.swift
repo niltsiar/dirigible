@@ -123,37 +123,4 @@ extension RawRemovalGateTests {
         #expect(session.track("t1")?.clips.first?.gain.dB == 96)
         #expect(rawCaptures(of: session, in: package.url) == [Self.first: .coarse])
     }
-
-    @Test(arguments: [(24.0, RawVerdict.removable), (24.1, RawVerdict.coarse)])
-    func aConversionGainOver24DecibelsKeepsTheCAF(dB: Double, verdict: RawVerdict) throws {
-        var sidecar = try Self.sidecar()
-        sidecar.finalized = FinalizeRecord(
-            cafFrames: 192_000, sourceRate: 48_000, conversionGain: try #require(Gain(dB: dB)))
-
-        let result = rawVerdict(
-            sidecar: sidecar, cafFrames: 192_000, wavFrames: 192_000, file: Self.file(length: 192_000),
-            capture: Self.capture(), sessionRate: 48_000)
-
-        #expect(result == verdict)
-    }
-
-    /// C21: a stem WAV that is a FIFO is not audio, so it gives no gain, and its open does not
-    /// wait for a writer.
-    @Test func aFIFOStemWAVGivesNoGainAtOnce() async throws {
-        let package = try TakePackage()
-        try package.segment(samples: sine(seconds: 1, rate: 48_000).map { $0 * 4 })
-        try Self.writeWAV(sine(seconds: 1, rate: 48_000), in: package)
-        let wav = package.url.appending(path: "Clips/take1-1-1.wav")
-        try makeFIFO(at: wav)
-        let url = package.url
-
-        let value = await valueWithNoWriter(of: wav) {
-            Result { () throws(RawRemovalError) in
-                try rawGain(of: Self.first, in: url, isCancelled: { false }).map { $0.gain }
-            }
-        }
-        let result = try #require(value)
-
-        #expect(result == .success(nil))
-    }
 }

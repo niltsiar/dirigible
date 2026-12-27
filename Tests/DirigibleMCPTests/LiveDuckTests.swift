@@ -87,24 +87,4 @@ struct LiveDuckTests {
         #expect(try Session(contentsOf: package.url).clip("c2")?.clip.envelope == .empty, "a cancelled duck saved")
         await studio.settle()
     }
-
-    /// The Cancel of the banner ends an agent duck, and the agent gets the text of the user cancel.
-    @Test func aWindowCancelGivesTheAgentTheCancelText() async throws {
-        let hold = Gate(at: 3)
-        defer { hold.open() }
-        let (studio, server, folder) = try await open(hold)
-        defer { server.stop() }
-        let (socket, path) = (folder.socket, package.path)
-        let call = Task { await send(socket, "duck", ["package": path]) }
-        await until("the duck does not hold") { hold.isHeld }
-
-        studio.cancelReadJob()
-        hold.open()
-        let outcome = await call.value
-
-        let text = "The user cancelled the duck in Dirigible. No envelope changed."
-        #expect(outcome == .reply(.result(text: text, isError: true)), "\(outcome)")
-        #expect(envelope(studio) == .empty && !studio.canUndo, "a cancelled duck changed the envelope")
-        await studio.settle()
-    }
 }

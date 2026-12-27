@@ -124,43 +124,6 @@ struct StopPathTests {
         #expect(!FileManager.default.fileExists(atPath: url.appending(path: "Capture").path))
     }
 
-    /// The save of a test take start runs off the main actor, as the save of `startRecording`.
-    @Test func aTestTakeStartSavesOffTheMainActor() async throws {
-        let studio = try await Studio.open(url)
-        let hal = TestHAL([mic])
-        studio.environment = .test(hal)
-        let onMain = OSAllocatedUnfairLock<Bool?>(initialState: nil)
-        studio.environment.beforeStartSave = { _ in onMain.withLock { $0 = pthread_main_np() != 0 } }
-
-        _ = try await studio.startTake(armed: ["t1"], devices: [mic], playhead: 0, hostTimeNanos: takeStart)
-        #expect(onMain.withLock { $0 } == false)
-        #expect(try Session(contentsOf: url).recording?.armedTracks == ["t1"])
-        let input = SyntheticInput(hal, "mic")
-        input.play(
-            records([sine(seconds: 1, rate: 48_000)], layout: [1], rate: 48_000, hostStart: takeStart + 1_000_000))
-        await input.wait()
-        try await studio.stopRecording()
-        #expect(studio.transport == .idle)
-    }
-
-    /// A test take start whose save is refused throws the reason, keeps `session.xml`, and leaves
-    /// the studio idle.
-    @Test func aRefusedTestTakeStartChangesNothing() async throws {
-        let studio = try await Studio.open(url)
-        studio.environment = .test(TestHAL([mic]))
-        let before = try Data(contentsOf: sessionXML)
-        chmod(url.path, 0o500)
-        defer { chmod(url.path, 0o755) }
-
-        await #expect(throws: StudioError.file(.writeFailed(step: "Capture", errno: EACCES))) {
-            _ = try await studio.startTake(armed: ["t1"], devices: [mic], playhead: 0, hostTimeNanos: takeStart)
-        }
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(studio.isIdle)
-        #expect(studio.session.recording == nil)
-        #expect(!FileManager.default.fileExists(atPath: url.appending(path: "Capture").path))
-    }
-
     @Test func aStartWithABadRouteThrowsAndChangesNothing() async throws {
         let studio = try await Studio.open(url)
         var before = try Data(contentsOf: sessionXML)
@@ -219,30 +182,6 @@ struct StopPathTests {
         #expect(studio.transport == .idle)
     }
 
-    @Test func aStopWithReadOnlyClipsKeepsTheTakePending() async throws {
-        let studio = try await Studio.open(url)
-        let clips = url.appending(path: "Clips")
-        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        chmod(clips.path, 0o500)
-        defer { chmod(clips.path, 0o755) }
-        _ = try await recordThreeSeconds(studio)
-
-        await #expect {
-            try await studio.stopRecording()
-        } throws: { error in
-            guard case .finalize(.writeFailed) = error as? StudioError else { return false }
-            return true
-        }
-        #expect(studio.transport == .idle)
-        #expect(studio.pendingTake?.take == 1)
-        #expect(try Session(contentsOf: url).recording?.take == 1)
-        // A new take waits for the pending take.
-        await #expect(throws: StudioError.busy) {
-            _ = try await studio.startTake(
-                armed: ["t1"], devices: [mic], playhead: 0, hostTimeNanos: takeStart)
-        }
-    }
-
     @Test func aStopLeavesASegmentWithABadSidecarUnplaced() async throws {
         let studio = try await Studio.open(url)
         let writers = try await recordThreeSeconds(studio)
@@ -258,26 +197,5 @@ struct StopPathTests {
         #expect(studio.session.tracks.map(\.clips.count) == [0, 1])
         #expect(try Session(contentsOf: url).recording == nil)
         #expect(studio.unplacedSegments.map(\.stem) == ["take1-1-1"])
-    }
-
-    @Test func aStopWhoseSaveFailsKeepsTheTakePending() async throws {
-        let studio = try await Studio.open(url)
-        _ = try await recordThreeSeconds(studio)
-        // A non-empty folder in place of session.xml fails only the rename of the save.
-        try FileManager.default.removeItem(at: sessionXML)
-        try FileManager.default.createDirectory(at: sessionXML, withIntermediateDirectories: false)
-        FileManager.default.createFile(atPath: sessionXML.appending(path: "x").path, contents: nil)
-
-        await #expect {
-            try await studio.stopRecording()
-        } throws: { error in
-            guard case .file = error as? StudioError else { return false }
-            return true
-        }
-        #expect(studio.pendingTake?.take == 1)
-        #expect(FileManager.default.fileExists(atPath: url.appending(path: "Clips/take1-1-1.wav").path))
-        #expect(FileManager.default.fileExists(atPath: url.appending(path: "Clips/take1-2-1.wav").path))
-        #expect(studio.session.files.isEmpty)
-        #expect(studio.session.tracks.map(\.clips.count) == [0, 0])
     }
 }

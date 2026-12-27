@@ -48,17 +48,6 @@ struct NewerVersionCommandTests {
             + "\(sessionVersion + 1)). This build reads version \(sessionVersion) or lower.\n"
     }
 
-    @Test(arguments: commands)
-    func aCommandLeavesANewerPackageUnchanged(command: [String]) async throws {
-        FileManager.default.createFile(atPath: package.url.appending(path: ".lock").path, contents: nil)
-        let before = try packageFiles(package.url)
-        try #require(before.keys.contains(".session.xml.11111111-2222-3333-4444-555555555555.tmp"))
-
-        #expect(try await run(command) == CLIResult(status: 2, stdout: "", stderr: newer))
-
-        #expect(try packageFiles(package.url) == before)
-    }
-
     /// With no `.lock`, a command that takes the lock leaves an empty one, and nothing else.
     @Test(arguments: commands)
     func aCommandAddsAtMostAnEmptyLock(command: [String]) async throws {

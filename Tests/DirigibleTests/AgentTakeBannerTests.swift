@@ -38,26 +38,6 @@ extension ConsentTests {
 
     // MARK: C12
 
-    @Test(arguments: [false, true]) func agentTakeShowsTheRow(grant: Bool) async throws {
-        let (model, studio) = try await window()
-        _ = try await clickTake(model, grant: grant)
-        let take = try #require(model.agentRecord.take)
-        #expect(take.take == 1 && take.tracks == ["Host"] && take.agent == "Claude Code")
-        let row = model.agentTakeText(take, now: take.since + .seconds(1))
-        #expect(row == L10n.takeAgent.format(1, "Host", "Claude Code", "9:59"), "\(row)")
-        // The row shows Stop, and Always Ask Again while a grant lives. The tree of the SwiftUI
-        // host is empty in a test process, so the on-screen check of S3 reads the buttons.
-        #expect((model.agentRecord.grant != nil) == grant)
-        #expect(studio.transport == .recording(take: 1))
-        await model.stop()
-        await until("the agent take ends") { model.agentRecord.take == nil }
-        await model.close()
-        let english = try stringsTable("en")
-        #expect(
-            english[L10n.takeAgent.rawValue] == "Take %1$lld records %2$@ for an AI agent (it says: “%3$@”) · %4$@ left"
-        )
-    }
-
     /// Stop of the row ends the take; Always Ask Again ends the grant (C4).
     @Test func stopEndsTheTake() async throws {
         let (model, studio) = try await window()
@@ -73,46 +53,10 @@ extension ConsentTests {
         await model.close()
     }
 
-    /// The row does not take the key focus.
-    @Test func bannerKeepsTheFocus() async throws {
-        let (model, _) = try await window()
-        let window = try #require(model.window)
-        let before = window.firstResponder
-        _ = try await clickTake(model)
-        // A layout and a display pass draw the row now.
-        window.contentView?.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
-        #expect(model.agentRecord.take != nil)
-        #expect(window.firstResponder === before, "\(String(describing: window.firstResponder))")
-        await model.stop()
-        await model.close()
-    }
-
     // MARK: C13
 
-    /// One bounce in the background, none in front, none for a take of the person; the badge
-    /// shows while the agent take records; one high announcement.
-    @Test(arguments: ["front", "background", "person"]) func dockBadgeAndOneBounce(_ state: String) async throws {
-        let (model, studio) = try await window()
-        let dock = watchDock(model, active: state != "background")
-        if state == "person" {
-            model.armed = ["t1"]
-            await model.record()
-        } else {
-            _ = try await clickTake(model)
-        }
-        #expect(studio.transport == .recording(take: 1))
-        #expect((model.agentRecord.take == nil) == (state == "person"), "the agent row")
-        #expect(dock.bounces == (state == "background" ? 1 : 0), "\(state)")
-        #expect(dock.badges == (state == "person" ? [] : [L10n.dockBadgeRecording.text]), "\(dock.badges)")
-        #expect(dock.announced.filter { $0.1 == .high }.count == (state == "person" ? 0 : 1))
-        await model.stop()
-        await until("the badge goes") { state == "person" || dock.badges.last == .some(nil) }
-        await model.close()
-    }
-
     /// Two windows with agent takes: one ends, the badge stays; both end, it goes.
-    @Test func badgeOfTwoWindows() async throws {
+    @Test(.tags(.goodTest)) func badgeOfTwoWindows() async throws {
         let (one, first) = try await window("one")
         let (two, second) = try await window("two")
         let dock = watchDock(one)

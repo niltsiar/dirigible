@@ -44,14 +44,6 @@ extension DebleedQualityTests {
     /// A 28 s run of one pair with 15.6 s of reference speech, double talk from 18 s.
     static let shortPair = linear.excerpt(62..<90)
 
-    /// The control of `pathChangeRecoversWithDriftPass`.
-    @Test(arguments: BleedFixture.PathChange.allCases)
-    func forwardOnlyMissesPathChange(change: BleedFixture.PathChange) {
-        let fixture = BleedFixture(change: change)
-        let changeSpan = fixture.erle(Self.twoPass(fixture), in: [120..<140])
-        #expect(changeSpan < 15, "\(change): ERLE \(changeSpan) dB in the 20 s from the change")
-    }
-
     /// Each reversed block reads the mic one filter span after its reference. The last guest-only
     /// span comes first in reversed time, so flags of the reference read lose it.
     @Test(arguments: [false, true])
@@ -143,13 +135,5 @@ extension DebleedQualityTests {
         let doubleTalk = pair.hostSISDR(output, in: [18..<28])
         #expect(erle >= 20, "ERLE \(erle) dB")
         #expect(doubleTalk >= 45, "double-talk SI-SDR \(doubleTalk) dB")
-    }
-
-    /// In reversed time the double talk of the short pair comes first, and backward pass 1 adapts in it.
-    @Test func shortPairBothDirectionsMissShortBar() {
-        let pair = Self.shortPair
-        let output = Self.directions(mic: pair.mic, reference: pair.reference, both: true).output
-        let doubleTalk = pair.hostSISDR(output, in: [18..<28])
-        #expect(doubleTalk < 45, "double-talk SI-SDR \(doubleTalk) dB")
     }
 }

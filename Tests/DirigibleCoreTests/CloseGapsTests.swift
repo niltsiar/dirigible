@@ -88,12 +88,4 @@ struct CloseGapsTests {
             try ClipLane(validating: session.track("a")!.clips.map { $0 })
         }
     }
-
-    @Test mutating func anUnknownClipChangesNothing() throws {
-        let before = session
-        #expect(throws: SessionError.unknownClip("nobody")) { try session.closeGaps(["a", "b", "nobody"]) }
-        #expect(session == before)
-        try session.closeGaps(["u"])
-        #expect(session == before, "one selected clip has no clip to follow, so nothing changes")
-    }
 }

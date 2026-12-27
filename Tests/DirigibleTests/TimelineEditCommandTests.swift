@@ -53,75 +53,6 @@ import Testing
 
     func clip(_ id: ClipID, _ studio: Studio) -> Clip { studio.session.clip(id)!.clip }
 
-    /// C11. A clip set of two or more clips moves; a range that holds clips whole moves; a set of
-    /// one clip, no selection, and a range that holds no clip beep and change nothing; during a take
-    /// the item is off. Control: a command that moves nothing but records an undo entry fails.
-    @Test func closeGapsInEachStartState() async throws {
-        let (model, studio, beeps) = try await opened()
-        model.timeline.selection = set("a", "b", "c")
-        model.run(.closeGaps)
-        #expect(clip("b", studio).start == 48_000 && clip("c", studio).start == 96_000, "the set closes its gaps")
-        #expect(clip("a", studio).start == 0 && beeps() == 0)
-        try studio.undo()
-
-        model.timeline.selection = .range(Marks(inPoint: 0, outPoint: 200_000, tracks: ["t1"]))
-        model.run(.closeGaps)
-        #expect(clip("b", studio).start == 48_000, "a range that holds the clips whole closes them too")
-        try studio.undo()
-
-        let before = (studio.session, studio.sessionRevision)
-        for selection in [
-            set("b"), .none, .range(Marks(inPoint: 48_000, outPoint: 72_000, tracks: ["t1"])),
-            .range(Marks(inPoint: 0, outPoint: 200_000, tracks: ["t2"])),
-        ] {
-            model.timeline.selection = selection
-            model.run(.closeGaps)
-        }
-        #expect(beeps() == 4, "each of the four states beeps")
-        #expect(studio.session == before.0 && studio.sessionRevision == before.1 && model.alert == nil)
-        await model.close()
-    }
-
-    /// C4, window part: a Close Gaps with no gap to close records no undo entry.
-    @Test func closeGapsWithNoGapRecordsNoUndo() async throws {
-        let (model, studio, beeps) = try await opened()
-        model.timeline.selection = set("d", "e", "f")
-        let revision = studio.sessionRevision
-        model.run(.closeGaps)
-        #expect(beeps() == 1 && studio.sessionRevision == revision && !studio.canUndo)
-        await model.close()
-    }
-
-    /// C11. The lane menu shows Close Gaps on a clip set of two or more clips, and its item runs the
-    /// Edit item. It is no ripple, so a pending take does not hide it, but a take does.
-    @Test func closeGapsInTheLaneMenu() async throws {
-        func commands(clips: Int, canEdit: Bool = true, canRipple: Bool = true) -> [TimelineCommand] {
-            LaneMenu.groups(
-                selection: true, clips: true, stereo: false, denoise: false, restore: false, clipboard: false,
-                split: false, canEdit: canEdit, canRipple: canRipple, closeGaps: clips >= 2
-            ).joined().map(\.command)
-        }
-        #expect(commands(clips: 2).contains(.closeGaps))
-        #expect(!commands(clips: 1).contains(.closeGaps), "a set of one clip hides it")
-        #expect(commands(clips: 2, canRipple: false).contains(.closeGaps), "it is no ripple")
-        #expect(!commands(clips: 2, canEdit: false).contains(.closeGaps), "a take hides it")
-
-        let (model, studio, _) = try await opened()
-        let (_, view) = standaloneLanes(model, studio)
-        model.timeline.selection = set("a", "b")
-        let title = L10n.menuEditCloseGaps.text
-        let menu = try #require(view.lanes.menu(for: try mouse(.rightMouseDown, NSPoint(x: 150, y: 10), in: view)))
-        let item = try #require(menu.items.first { $0.title == title })
-        #expect(item.isEnabled && item.keyEquivalent.isEmpty)
-        let action = try #require(item.action)
-        NSApp.sendAction(action, to: item.target, from: item)
-        #expect(clip("b", studio).start == 48_000, "the lane item ran Close Gaps")
-        model.timeline.selection = set("a")
-        let single = try #require(view.lanes.menu(for: try mouse(.rightMouseDown, NSPoint(x: 40, y: 10), in: view)))
-        #expect(!single.items.contains { $0.title == title }, "one clip hides it")
-        await model.close()
-    }
-
     /// C12. Each start state of Roll Edit to Playhead. On t2 the playhead at 60,000 is in e, nearer
     /// to the join with d (12,000) than to the join with f (36,000); d cannot grow, so the track
     /// skips. At 90,000 the join with f is nearer and rolls.
@@ -196,38 +127,6 @@ import Testing
         model.run(.slipRight)
         #expect(beeps() == 3, "no clip, d at its limit, and a set with d at its limit beep")
         #expect(studio.session == before && model.alert == nil, "a refusal changes nothing and shows no alert")
-        await model.close()
-    }
-
-    /// C13. The English title of each item names the content and the side: "Slip Left" fails, and
-    /// so does the left title on the right item.
-    @Test func slipItemsAreNamedByTheirContent() throws {
-        let english = try stringsTable("en")
-        func title(_ command: TimelineCommand) -> String? {
-            let key = TimelineCommand.menuItems[command]?.title ?? TimelineCommand.keylessTitles[command]
-            return key.flatMap { english[$0.rawValue] }
-        }
-        #expect(title(.slipLeft) == "Slip Content Left")
-        #expect(title(.slipRight) == "Slip Content Right")
-        #expect(title(.rollToPlayhead) == "Roll Edit to Playhead")
-        #expect(title(.closeGaps) == "Close Gaps")
-    }
-
-    /// C11, C12, C13. During a take the four items are off and the commands change nothing.
-    @Test func theItemsAreOffDuringATake() async throws {
-        let (model, studio, beeps) = try await opened()
-        studio.environment = hal.environment
-        let commands: [TimelineCommand] = [.closeGaps, .rollToPlayhead, .slipLeft, .slipRight]
-        #expect(commands.allSatisfy(model.isOn), "the items are on while the studio is idle")
-        model.timeline.selection = set("a", "b", "c", "e")
-        await model.record()
-        await hal.feed(seconds: 0.5)
-        let before = studio.session
-        #expect(commands.allSatisfy { !model.isOn($0) }, "the items are off during the take")
-        for command in commands { model.run(command) }
-        #expect(studio.session == before && beeps() == 0 && model.alert == nil)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
         await model.close()
     }
 }

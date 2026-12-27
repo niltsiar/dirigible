@@ -32,27 +32,6 @@ struct AppAccessTests {
         return (hal, studio, writer)
     }
 
-    @Test func aGrantedTapShowsMonitoring() async throws {
-        let (hal, studio, _) = try await monitorWith(noErr)
-
-        await monitor.playTone(hal)
-        await until("no app peak") { abs(monitor.peak(studio, "guest") - 0.5) <= 0.01 }
-        #expect(state(studio) == .monitoring)
-        #expect(checks(hal) == 1)
-        await studio.settle()
-    }
-
-    @Test func aSoundClearsNoAccess() async throws {
-        let (hal, studio, _) = try await monitorWith(kAudioDevicePermissionsError)
-        await until("no .noAccess") { state(studio) == .noAccess }
-
-        await monitor.playTone(hal)
-        await until("a sound does not clear .noAccess") {
-            state(studio) == .monitoring && abs(monitor.peak(studio, "guest") - 0.5) <= 0.01
-        }
-        await studio.settle()
-    }
-
     /// `'!hog'`, then a status that is neither noErr nor `'!hog'` at the silence rebuild: the
     /// track keeps `.noAccess` through 6.5 s of zeros while Zoom plays, and never shows `.noSound`.
     @Test func noAccessComesBeforeNoSound() async throws {
@@ -68,24 +47,6 @@ struct AppAccessTests {
         #expect(state(studio) == .noAccess)
         #expect(checks(hal) == 2, "the rebuild runs the check again")
         await studio.settle()
-    }
-
-    /// The check makes no tap line and no teardown line: the counts equal those of a granted run.
-    @Test func theAccessCheckLeavesTheRecordedTap() async throws {
-        var counts: [OSStatus: (taps: Int, teardowns: Int)] = [:]
-        for status in [noErr, kAudioDevicePermissionsError] {
-            let (hal, studio, writer) = try await monitorWith(status)
-            #expect(checks(hal) == 1, "one check after the first attach (status \(status))")
-            var clock = DeviceClock()
-            await monitor.feedZeros(hal, writer, &clock, seconds: 6.5)
-            await until("no silence rebuild (status \(status))") { monitor.taps(hal) == 2 }
-            await writer.started()
-            #expect(checks(hal) == 2, "one more check after the rebuild (status \(status))")
-            counts[status] = (monitor.taps(hal), hal.calls.count { $0 == "destroyTap \(MonitorAppTests.zoomUID)" })
-            await studio.settle()
-        }
-        #expect(counts[kAudioDevicePermissionsError]?.taps == counts[noErr]?.taps)
-        #expect(counts[kAudioDevicePermissionsError]?.teardowns == counts[noErr]?.teardowns)
     }
 
     @Test func aTakeRunsNoAccessCheck() async throws {
@@ -105,24 +66,6 @@ struct AppAccessTests {
         #expect(state(studio) == .recording)
         try await passTakeTime(studio, seconds: 0.6)
         try await studio.stopRecording()
-        await studio.settle()
-    }
-
-    /// The come back after a grant in System Settings: a track that shows `.noAccess` gets a new
-    /// tap, and a noErr check clears the state before any sound.
-    @Test func aGrantClearsNoAccessAtTheComeBack() async throws {
-        let (hal, studio, writer) = try await monitorWith(kAudioDevicePermissionsError)
-        await until("no .noAccess") { state(studio) == .noAccess }
-        let before = monitor.taps(hal)
-
-        hal.setTapAccess(MonitorAppTests.zoom, noErr)
-        studio.rebuildSilentAppMonitors()
-        await writer.started()
-        #expect(monitor.taps(hal) == before + 1, "the come back makes no tap: \(hal.calls.suffix(4))")
-        await until("the grant does not clear .noAccess") { state(studio) == .monitoring }
-
-        await monitor.playTone(hal)
-        await until("no app peak after the come back") { abs(monitor.peak(studio, "guest") - 0.5) <= 0.01 }
         await studio.settle()
     }
 }

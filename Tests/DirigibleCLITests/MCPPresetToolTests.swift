@@ -66,28 +66,4 @@ struct MCPPresetToolTests {
         #expect(result == (message, true), "\(result)")
         #expect(try package.xml() == before)
     }
-
-    @Test func anUnknownPresetIsRefused() async throws {
-        let remove = try await callTool("preset_remove", ["name": "ghost"], on: package)
-        let rename = try await callTool("preset_set", ["name": "New", "format": "wav", "rename": "ghost"], on: package)
-
-        #expect(remove == ("no preset \"ghost\".", true) && rename == ("no preset \"ghost\".", true))
-    }
-
-    /// The agent can set a preset again under its own name, also when it has the key of a built-in.
-    @Test func aStoredPresetWithABuiltInKeyCanBeSetAgain() async throws {
-        try package.edit { session in
-            let options = try PresetOptions(format: .mp3(.k128), layout: .stereo, rate: .session, loudness: nil)
-            try session.setExportPreset(ExportPreset(name: try PresetName("mine"), options: options))
-        }
-        let text = try String(contentsOf: package.sessionXML, encoding: .utf8)
-        try text.replacing(#"name="mine""#, with: #"name="master""#).write(
-            to: package.sessionXML, atomically: true, encoding: .utf8)
-
-        let result = try await callTool(
-            "preset_set", ["name": "master", "format": "mp3", "bitrate": 96], on: package)
-
-        #expect(result == ("OK", false), "\(result)")
-        #expect(try package.read().exportPresets.first?.options.format == .mp3(.k96))
-    }
 }

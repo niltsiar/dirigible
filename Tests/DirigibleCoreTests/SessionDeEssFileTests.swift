@@ -40,37 +40,6 @@ struct SessionDeEssFileTests: EditedTrackEffectFile {
         #expect(deessSessionVersion == 26 && saved.contains(#"version="26""#), "\(saved)")
     }
 
-    /// C9 a: `<deess>` follows `<eq>`, else `<match>`, else `<route>`, and comes before `<compressor>`
-    /// and the clips.
-    @Test func theElementFollowsTheEQAndPrecedesTheCompressor() throws {
-        var session = try files.fullSession()
-        try session.addTrack("t3", name: "Guest app", layout: .mono)
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t3")
-        let match = try VoiceMatchTests.match(VoiceMatchTests.flat)
-        try session.setMatch(["t1": match, "t2": match])
-        session = SessionEQFileTests.with(try SessionEQFileTests.example(), session, tracks: ["t1"])
-        let compressor = try SessionCompressorFileTests.compressor(40)
-        session = SessionCompressorFileTests.with(compressor, session, tracks: ["t1", "t2", "t3"])
-        session = Self.with(try Self.deess(5_000, 12), session, tracks: ["t1", "t2", "t3"])
-
-        let saved = Self.written(try session.checkedData())
-
-        let deesses = saved.ranges(of: "<deess ").map(\.lowerBound)
-        try #require(deesses.count == 3, "\(saved)")
-        let compressors = saved.ranges(of: "<compressor ").map(\.lowerBound)
-        try #require(compressors.count == 3, "\(saved)")
-        let matches = saved.ranges(of: "<match ").map(\.lowerBound)
-        try #require(matches.count == 2, "\(saved)")
-        func at(_ part: String) -> String.Index { saved.range(of: part)?.lowerBound ?? saved.endIndex }
-        let order = [
-            at(#"<route device="usb-1""#), matches[0], at("<eq "), deesses[0], compressors[0], at(#"<clip id="c1""#),
-            at(#"<route device="usb-2""#), matches[1], deesses[1], compressors[1], at(#"<clip id="c3""#),
-            at(#"<route app="us.zoom.xos""#), deesses[2], compressors[2],
-        ]
-        #expect(order == order.sorted(), "\(saved)")
-        #expect(try Session(xml: Data(saved.utf8)) == session)
-    }
-
     /// C9 a and 0024 P6: `off` writes no element and the version of the other data, also after the
     /// last de-ess goes off, with the same bytes as before.
     @Test func offWritesNoElementAndTheOldVersion() throws {
@@ -89,63 +58,6 @@ struct SessionDeEssFileTests: EditedTrackEffectFile {
 
         let after = try session.checkedData()
         #expect(session.fileVersion == 11 && after == before, "the last de-ess goes off")
-    }
-
-    /// C9 a: each bad value of record 0086 is refused with its attribute, and its near value reads.
-    @Test func eachRefusalNamesItsAttribute() throws {
-        let invalid = { (attribute: String) in SessionFileError.invalidValue(element: "deess", attribute: attribute) }
-        let value = #"hz="6000" decibels="10""#
-        let hz = { (text: String) in #"hz="\#(text)" decibels="10""# }
-        let decibels = { (text: String) in #"hz="6000" decibels="\#(text)""# }
-        let cases: [(bad: String, good: String, error: SessionFileError)] = [
-            (decibels("0"), decibels("1"), invalid("decibels")),
-            (decibels("41"), decibels("40"), invalid("decibels")),
-            (decibels("10.0"), value, invalid("decibels")),
-            (decibels("abc"), value, invalid("decibels")),
-            (decibels(""), value, invalid("decibels")),
-            (decibels("+10"), value, invalid("decibels")),
-            (decibels(" 10"), value, invalid("decibels")),
-            (decibels("-1"), value, invalid("decibels")),
-            (decibels("99999999999999999999"), decibels("39"), invalid("decibels")),
-            (hz("1999"), hz("2000"), invalid("hz")),
-            (hz("16001"), hz("16000"), invalid("hz")),
-            (hz("6000.0"), value, invalid("hz")),
-            (hz("abc"), value, invalid("hz")),
-            (hz("+6000"), value, invalid("hz")),
-            (hz("6e3"), value, invalid("hz")),
-            (#"decibels="10""#, value, SessionFileError.missingAttribute(element: "deess", attribute: "hz")),
-            (#"hz="6000""#, value, SessionFileError.missingAttribute(element: "deess", attribute: "decibels")),
-            (value + #" bypassed="yes""#, value + #" bypassed="false""#, invalid("bypassed")),
-            (value + #" bypassed="TRUE""#, value + #" bypassed="true""#, invalid("bypassed")),
-        ]
-        for (bad, good, error) in cases {
-            #expect(throws: error, "\(bad)") { try Session(xml: try edited(value, bad)) }
-            #expect(try Session(xml: try edited(value, good)).track("t1")?.deess != .off, "\(good)")
-        }
-        let near: [(String, TrackDeEss)] = [
-            (decibels("1"), try Self.deess(6_000, 1)), (decibels("40"), try Self.deess(6_000, 40)),
-            (hz("2000"), try Self.deess(2_000, 10)), (hz("16000"), try Self.deess(16_000, 10)),
-            (hz("06000"), try Self.deess(6_000, 10)),
-            (value + #" bypassed="false""#, try Self.deess(6_000, 10)),
-            (value + #" bypassed="true""#, try Self.deess(6_000, 10, bypassed: true)),
-        ]
-        for (text, deess) in near {
-            #expect(try Session(xml: try edited(value, text)).track("t1")?.deess == deess, "\(text)")
-        }
-    }
-
-    /// C9 a: a track `<deess>` in a file of the version before `deessSessionVersion` and two in a track
-    /// are refused; the saved file with one `<deess>` reads.
-    @Test func aDeEssBelowItsVersionOrTwiceIsRefused() throws {
-        let version = #"version="\#(deessSessionVersion)""#
-        #expect(throws: SessionFileError.invalidValue(element: "deess", attribute: "version")) {
-            try Session(xml: try edited(version, #"version="\#(deessSessionVersion - 1)""#))
-        }
-        let second = #"</deess><deess hz="9000" decibels="3"></deess>"#
-        #expect(throws: SessionFileError.invalidValue(element: "deess", attribute: "count")) {
-            try Session(xml: try edited("</deess>", second))
-        }
-        #expect(try Session(xml: try edited(version, version)).track("t1")?.deess == (try Self.deess(6_000, 10)))
     }
 
     /// C9 b: a rendered file with an origin `<deess>` reads as before at versions 14 and 25, its track

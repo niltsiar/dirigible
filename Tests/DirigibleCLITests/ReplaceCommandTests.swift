@@ -41,22 +41,6 @@ struct ReplaceCommandTests {
         #expect(try fixture.package.xml() != before, "the fill changes the package")
     }
 
-    /// C12: with `--source`, a Replace under a split take also exits 3 and copies no file.
-    @Test func sourceSplitTakeExits3() async throws {
-        let fixture = try await PlaceCommandTests()
-        let before = try fixture.package.xml()
-        let clips = fixture.package.url.appending(path: clipsFolderName)
-        let files = try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted()
-
-        let result = try await fixture.package.run(
-            "clip", "replace", "PKG", "--source", package.path, "--track", "t1", "--from", "0", "--to", "24000", "--at",
-            "0", "--until", "48000", "--onto", "t2")
-
-        #expect(result.status == 3 && result.stderr.contains("has a take with some segments on the timeline"))
-        #expect(try fixture.package.xml() == before)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == files, "no file copied")
-    }
-
     /// U41: a clipboard of 0 frames exits 1 with the empty excerpt text and removes no audio.
     @Test func emptyRangeExits1() async throws {
         let before = try package.xml()

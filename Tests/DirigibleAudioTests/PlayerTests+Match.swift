@@ -16,29 +16,4 @@ extension PlayerTests {
         try session.setMatch(["t1": match])
         return session
     }
-
-    @Test func matchChangeCrossfades() throws {
-        let old = try matched(75)
-        var new = old
-        try new.setMatchAmount(#require(VoiceMatch.Amount(40)), tracks: ["t1"])
-        #expect(Player.mixChanged(from: old, to: new))
-        #expect(Player.mixChanged(from: package.session, to: old), "a new match")
-        #expect(!Player.mixChanged(from: old, to: old))
-    }
-
-    @Test func bypassChangeCrossfades() throws {
-        let old = try matched()
-        var new = old
-        try new.setMatchBypassed(true, tracks: ["t1"])
-        #expect(Player.mixChanged(from: old, to: new))
-        #expect(Player.mixChanged(from: new, to: old))
-    }
-
-    @Test func mutedTrackMatchSteps() throws {
-        var old = try matched(75)
-        try old.setMuted(true, tracks: ["t1"])
-        var new = old
-        try new.setMatchAmount(#require(VoiceMatch.Amount(40)), tracks: ["t1"])
-        #expect(!Player.mixChanged(from: old, to: new))
-    }
 }

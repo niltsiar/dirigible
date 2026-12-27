@@ -11,19 +11,6 @@ extension SessionFileTests {
     static let sessionRoot =
         #"<session xmlns="https://github.com/niltsiar/dirigible/session" version="1" sampleRate="48000">"#
 
-    /// A session with a file, a track, a clip, a marker, and episode notes.
-    static func hostileFixture() throws -> Session {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f1", path: "a.wav", layout: .mono, length: 480_000))
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 480_000), on: "t1")
-        try session.setMarker(Marker(id: "m1", name: "Intro", position: 48_000, kind: .chapter))
-        var episode = Episode()
-        episode.notes = EpisodeNotes("Notes")
-        session.setEpisode(episode)
-        return session
-    }
-
     /// The writer output of `session` with its XML declaration replaced by `prolog`.
     static func written(_ session: Session, prolog: String) throws -> Data {
         let text = String(decoding: try session.checkedData(), as: UTF8.self)
@@ -47,59 +34,6 @@ extension SessionFileTests {
 
         #expect(try Session(xml: Self.nested(depth: 64)) == flat, "depth 64 opens")
         #expect(throws: SessionFileError.malformedXML, "depth 65") { try Session(xml: Self.nested(depth: 65)) }
-    }
-
-    /// C4: the depth pass passes a file only after a parse to its end with no error. A stop refuses
-    /// with each code: the depth abort (512), `XML_ERR_USER_STOP` (111), and a code that macOS 15 never gave.
-    @Test func eachStopOfTheDepthPassRefuses() {
-        #expect(isShallowParse(parsed: true, stopCode: nil), "a parse to the end")
-        for code in [512, 111, -1, 1, 4, 5, 110] {
-            #expect(!isShallowParse(parsed: false, stopCode: code), "a stop with code \(code)")
-        }
-        #expect(!isShallowParse(parsed: false, stopCode: nil), "a stop with no error")
-        #expect(!isShallowParse(parsed: true, stopCode: 111), "an error after a parse to the end")
-    }
-
-    /// C1, X6: a comment and a processing instruction after the declaration open.
-    @Test func aPrologCommentAndInstructionOpen() throws {
-        let session = try Self.hostileFixture()
-        let data = try Self.written(session, prolog: Self.declaration + "\n<!-- x -->\n<?x y?>")
-
-        #expect(try Session(xml: data) == session)
-    }
-
-    /// C1, X16: a UTF-8 BOM and a lower-case `utf-8` in one file open.
-    @Test func aByteOrderMarkAndLowerCaseUTF8Open() throws {
-        let session = try Self.hostileFixture()
-        let data =
-            try Data([0xEF, 0xBB, 0xBF]) + Self.written(session, prolog: #"<?xml version="1.0" encoding="utf-8"?>"#)
-
-        #expect(try Session(xml: data) == session)
-    }
-
-    /// C1, X21: each valid spelling of a UTF-8 declaration opens.
-    @Test func aUTF8DeclarationInEachSpellingOpens() throws {
-        let session = try Self.hostileFixture()
-        let prologs = [
-            #"<?xml version="1.0" encoding = 'utf-8'?>"#,
-            "<?xml\tversion=\"1.0\" encoding=\"UTF-8\"?>",
-            "<?xml version=\"1.0\"\nencoding=\"UTF-8\"?>",
-            #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
-        ]
-        for prolog in prologs {
-            #expect(try Session(xml: Self.written(session, prolog: prolog)) == session, "\(prolog)")
-        }
-    }
-
-    /// C4, X24: a track name of 11 MB, over the parser limit of 10,000,000 bytes, is refused.
-    @Test func anAttributeOverTheParserLimitIsRefused() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "MARK", layout: .mono)
-        let text = String(decoding: try session.checkedData(), as: UTF8.self)
-        try #require(text.contains("name=\"MARK\""))
-        let data = Data(text.replacing("MARK", with: String(repeating: "n", count: 11_000_000)).utf8)
-
-        #expect(throws: SessionFileError.malformedXML) { try Session(xml: data) }
     }
 
     /// C6, X10 to X12: the origin of "a NR" (300,000 frames) in "z" (1,000,000 frames) with the

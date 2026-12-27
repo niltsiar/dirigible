@@ -30,63 +30,6 @@ struct InspectionTests {
         try #require(ClipInspection(selection: .range(marks), session: session))
     }
 
-    /// I5: one strict format per field, with no locale (probe P2).
-    @Test func typedNumbersParseInOneFormat() {
-        let decibels: [(String, Double?)] = [
-            ("-6.5", -6.5), ("-6,5", -6.5), (" -3 ", -3), ("\u{2212}3", -3), ("+4", 4), ("0", 0),
-            ("6.5.1", nil), ("abc", nil), ("1e3", nil), ("--1", nil), ("1.000,5", nil), ("", nil), (".5", nil),
-            ("nan", nil), ("inf", nil),
-        ]
-        for (text, expected) in decibels {
-            #expect(ClipInspection.decibels(text) == expected, "dB of '\(text)'")
-        }
-        let milliseconds: [(String, Double?)] = [
-            ("500", 500), (" 500 ", 500), ("-20", -20), ("+7", 7),
-            ("1.500", nil), ("1,500", nil), ("0.5", nil), ("abc", nil), ("1e3", nil), ("", nil),
-        ]
-        for (text, expected) in milliseconds {
-            #expect(ClipInspection.milliseconds(text) == expected, "ms of '\(text)'")
-        }
-    }
-
-    /// I1: no selection, or a selection with no clip, gives no inspection.
-    @Test func noClipsGiveNoInspection() {
-        #expect(ClipInspection(selection: .range(Marks()), session: session) == nil, "no Marks")
-        let empty = marks(0, 5, ["t2"])
-        #expect(ClipInspection(selection: .range(empty), session: session) == nil, "a range with no clip")
-        #expect(ClipInspection(selection: .range(marks(1.2, 1.8)), session: session) == nil, "a gap")
-    }
-
-    /// I2: one clip shows its name and its values.
-    @Test mutating func oneClipShowsItsValues() throws {
-        try session.setGain(Gain(dB: -6)!, clip: "A")
-        try session.setFades(["A": Fades(fadeIn: 24_000, fadeOut: 0)!])
-        let inspection = try inspect(marks(0.2, 0.4))
-        #expect(inspection.clips == ["A"])
-        #expect(inspection.name == "fa")
-        #expect(inspection.gain == .value(Gain(dB: -6)!))
-        #expect(inspection.fadeIn == .value(24_000) && inspection.fadeOut == .value(.zero))
-    }
-
-    /// I3: equal values on many clips show the value, and no name.
-    @Test mutating func equalValuesShowTheValue() throws {
-        try session.setGains(["A": Gain(dB: -6)!, "B": Gain(dB: -6)!, "C": Gain(dB: -6)!])
-        let fades = Fades(fadeIn: 24_000, fadeOut: 0)!
-        try session.setFades(["A": fades, "B": fades, "C": fades])
-        let inspection = try inspect(marks(0.5, 4.5))
-        #expect(inspection.clips == ["A", "B", "C"] && inspection.name == nil)
-        #expect(inspection.gain == .value(Gain(dB: -6)!) && inspection.fadeIn == .value(24_000))
-    }
-
-    /// I4: different values show Mixed; equal fades still show their value.
-    @Test mutating func differentValuesShowMixed() throws {
-        try session.setGain(Gain(dB: -6)!, clip: "A")
-        let inspection = try inspect(marks(0.5, 2.5))
-        #expect(inspection.clips == ["A", "B"])
-        #expect(inspection.gain == .mixed)
-        #expect(inspection.fadeIn == .value(.zero) && inspection.fadeOut == .value(.zero))
-    }
-
     /// I6: 0.1 dB to nearest (ties away from 0), clamped to ±20 dB, only the clips that change.
     @Test mutating func aTypedGainSetsEachClipThatChanges() throws {
         func gains(_ dB: Double, _ clips: [ClipID]) -> [ClipID: Gain]? {
@@ -158,49 +101,8 @@ struct InspectionTests {
             Dictionary(uniqueKeysWithValues: points.map { (Frames($0.0), Gain(dB: $0.1)!) }), clip: clip)
     }
 
-    func pointGain(_ frame: Int, _ tracks: Set<TrackID> = ["t1"]) -> PointGain? {
-        PointGain(at: Frames(frame), selection: .range(Marks(tracks: tracks)), session: session)
-    }
-
     func gain(_ clip: ClipID, at frame: Int) throws -> Double {
         try #require(session.clip(clip)).clip.envelope.gain(at: Frames(frame))
-    }
-
-    /// The field shows the envelope in dB at the file frame under the playhead, of each clip of the
-    /// selected tracks that plays it: one value, or Mixed.
-    @Test mutating func theFieldShowsTheEnvelopeAtThePlayhead() throws {
-        try envelope("A", [(0, 0), (40_000, -16)])
-        #expect(pointGain(20_000)?.gain == .value(-8))
-        #expect(pointGain(20_000)?.clips == ["A"] && pointGain(20_000)?.frame == 20_000)
-        #expect(pointGain(60_000) == nil, "the playhead is in a gap of t1")
-
-        // D plays file frames 48,000 ..< 96,000 at 96,000 ..< 144,000: the same time as B.
-        try session.place(Clip(id: "D", file: "fa", start: 96_000, offset: 48_000, length: second), on: "t2")
-        try envelope("D", [(96_000, -10), (143_000, -30)])
-        #expect(pointGain(119_500, ["t2"])?.gain == .value(-20), "the file map, not the timeline frame")
-        try envelope("B", [(96_000, -20)])
-        #expect(pointGain(119_500, ["t1", "t2"])?.gain == .value(-20), "two clips with one value")
-        try envelope("B", [(96_000, -12)])
-        #expect(pointGain(119_500, ["t1", "t2"])?.gain == .mixed, "two clips with two values")
-    }
-
-    /// With many clips on a track, the field has the one clip under the playhead, also at the edges
-    /// of a clip and in a gap: a clip plays `start ..< end`.
-    @Test mutating func theFieldHasTheOneClipAtThePlayheadAmongManyClips() throws {
-        try session.addTrack("t4", name: "T4", layout: .mono)
-        for index in 0..<200 {
-            try session.place(
-                Clip(
-                    id: ClipID(stringLiteral: "m\(index)"), file: "fa", start: Frames(index * 2_000), offset: 0,
-                    length: 1_000), on: "t4")
-        }
-        try envelope("m150", [(300_500, -9)])
-        let point = try #require(pointGain(300_500, ["t4"]))
-        #expect(point.clips == ["m150"] && point.gain == .value(-9) && point.frame == 300_500)
-        #expect(pointGain(300_000, ["t4"])?.clips == ["m150"], "the start of a clip plays")
-        #expect(pointGain(301_000, ["t4"]) == nil, "the end of a clip does not play: a gap follows")
-        #expect(pointGain(299_999, ["t4"]) == nil, "the gap before the clip")
-        #expect(pointGain(300_500, ["t1", "t4"])?.clips == ["m150"], "t1 has no clip there")
     }
 
     /// A typed value is 0.1 dB to nearest, from -60 to +20 dB, and sets one point on each clip that
@@ -237,36 +139,5 @@ struct InspectionTests {
         }
         try session.setEnvelopes(added)
         #expect(PointGain.envelopes(nil, at: 20_000, for: ["A"], in: session) == nil, "a point is there")
-    }
-
-    /// C11 start states: no selected track, the playhead outside every clip of the selected tracks,
-    /// and a selection of clips (it acts on its own clips).
-    @Test mutating func noTrackAndNoClipAtThePlayheadGiveNothing() throws {
-        try envelope("A", [(10_000, -4)])
-        #expect(PointGain(at: 20_000, selection: .none, session: session) == nil, "no selected track")
-        #expect(PointGain.neighbor(of: 20_000, forward: false, selection: .none, session: session) == nil)
-        #expect(pointGain(20_000, ["t2"]) == nil, "the selected track has no clip")
-        #expect(pointGain(60_000) == nil, "the playhead is outside every clip of the selected track")
-        let set = try #require(ClipSet(["A"]))
-        #expect(PointGain(at: 20_000, selection: .clips(set), session: session)?.clips == ["A"])
-        #expect(PointGain(at: 100_000, selection: .clips(set), session: session) == nil, "B is not in the set")
-    }
-
-    /// Previous and Next Gain Point: the nearest point of the clips of the selected tracks, in
-    /// timeline frames, strictly before or after the playhead; nil when there is none.
-    @Test mutating func previousAndNextFindTheNearestPointInTimelineFrames() throws {
-        try envelope("A", [(10_000, 0), (30_000, -4)])
-        try session.place(Clip(id: "D", file: "fa", start: 192_000, offset: 5_000, length: second), on: "t2")
-        try envelope("D", [(200_000, -9)])
-        try envelope("B", [(101_000, -2)])
-        func neighbor(_ frame: Int, _ forward: Bool, _ tracks: Set<TrackID> = ["t1"]) -> Frames? {
-            PointGain.neighbor(
-                of: Frames(frame), forward: forward, selection: .range(Marks(tracks: tracks)), session: session)
-        }
-        #expect(neighbor(40_000, false) == 30_000 && neighbor(30_000, false) == 10_000)
-        #expect(neighbor(5_000, false) == nil, "no point before the playhead")
-        #expect(neighbor(40_000, true) == 101_000 && neighbor(10_000, true) == 30_000)
-        #expect(neighbor(101_000, true) == nil, "no point after the playhead")
-        #expect(neighbor(101_000, true, ["t1", "t2"]) == 200_000, "the points of every selected track")
     }
 }

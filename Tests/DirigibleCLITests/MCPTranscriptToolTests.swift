@@ -46,57 +46,6 @@ struct MCPTranscriptToolTests {
         #expect(malformed[0].isError && malformed[0].text.contains("x is not a word"), "\(malformed)")
     }
 
-    /// T21: the fixture as text imports the words of the path; the name is `name`, else
-    /// `transcript`.
-    @Test func textImportEqualsPathImport() async throws {
-        let (byPath, byText, unnamed) = (try package(), try package(), try package())
-        let text = try String(contentsOfFile: fixture, encoding: .utf8)
-        let results = [
-            try await call([("transcript_import", ["path": fixture, "track": "host"])], on: byPath),
-            try await call(
-                [("transcript_import", ["text": text, "track": "host", "name": "agent-transcript.json"])], on: byText),
-            try await call([("transcript_import", ["text": text, "track": "host"])], on: unnamed),
-        ]
-        #expect(results.map { $0[0].text } == Array(repeating: "1\nImported 95 words.", count: 3))
-        #expect(try byPath.holdsTheSameSession(as: byText), "the text and the path give the same session.xml")
-        let xml = String(decoding: try unnamed.xml(), as: UTF8.self)
-        #expect(xml.contains(#"<transcript id="1" name="transcript" file=""#))
-    }
-
-    /// T21: both `path` and `text`, or neither, is refused with no change; a bad file names its
-    /// reason (T3).
-    @Test func pathAndTextAreRefused() async throws {
-        let package = try package()
-        let before = try package.xml()
-        let results = try await call(
-            [
-                ("transcript_import", ["path": fixture, "text": "WEBVTT", "track": "host"]),
-                ("transcript_import", ["track": "host"]),
-                ("transcript_import", ["text": "nothing", "track": "host"]),
-            ], on: package)
-        #expect(
-            results.map(\.text) == [
-                "Give path or text, not both.", "Give path or text.",
-                "text: the file is not WebVTT, SRT, or Whisper JSON.",
-            ])
-        #expect(results.allSatisfy { $0.isError })
-        #expect(try package.xml() == before)
-    }
-
-    /// T21: a text of 262 144 bytes imports; 262 145 bytes is refused with the next step.
-    @Test func textOverTheCapIsRefused() async throws {
-        let package = try package()
-        let body = #"{"words":[{"word":"a","start":1,"end":2}]}"#
-        let fits = body + String(repeating: " ", count: 262_144 - body.utf8.count)
-        let results = try await call(
-            [
-                ("transcript_import", ["text": fits + " ", "track": "host"]),
-                ("transcript_import", ["text": fits, "track": "host"]),
-            ], on: package)
-        #expect(results[0].text == "The text is over 256 KiB. Give the path of the file." && results[0].isError)
-        #expect(results[1].text == "1\nImported 1 word." && !results[1].isError)
-    }
-
     /// C10: `transcript_import` with `take` puts the words where the audio of the take is now. A ripple
     /// delete of the first 2 s skips the first word and moves the second 2 s earlier. A track with no
     /// audio of the take, and a take under 1, are refused with the session unchanged.

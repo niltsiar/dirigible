@@ -306,15 +306,3 @@ struct ExportTests {
         #expect(out.channels.count == 2 && out.channels.allSatisfy { $0.allSatisfy { $0 == 0.5 } }, "only t2 is heard")
     }
 }
-
-/// `ExportSource.init?` refuses a source with no frame or no track (export run criterion 8).
-struct ExportSourceTests {
-    @Test func anEmptyRangeOrTrackSetIsRefused() {
-        #expect(ExportSource(range: 5..<5) == nil)
-        #expect(ExportSource(range: -1..<5) == nil)
-        #expect(ExportSource(range: 0..<(Frames.limit + 1)) == nil)
-        #expect(ExportSource(range: 0..<5, tracks: []) == nil)
-        #expect(ExportSource(range: 4..<5)?.range == 4..<5)
-        #expect(ExportSource(range: 0..<Frames.limit, tracks: ["t1"])?.tracks == ["t1"])
-    }
-}

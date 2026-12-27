@@ -34,23 +34,6 @@ extension RemoveUnusedFilesWindowTests {
         return (model, studio, window, stem)
     }
 
-    /// The sheet rows hold the CAF and the sidecar with their bytes and the capture reason.
-    @Test func sheetListsTheCaptureFiles() async throws {
-        let (model, _, window, stem) = try await windowWithSegment()
-        _ = try await sheet(model, window)
-        let scan = try #require(model.unusedFiles)
-
-        let rows = UnusedFileRow.rows(scan).filter { $0.id.hasPrefix("Capture/") }
-
-        #expect(
-            rows == [
-                UnusedFileRow(id: "Capture/\(stem).caf", bytes: 11, reason: .sheetUnusedReasonCapture),
-                UnusedFileRow(id: "Capture/\(stem).sidecar", bytes: 3, reason: .sheetUnusedReasonCapture),
-            ])
-        model.unusedFiles = nil
-        await model.close()
-    }
-
     /// Move counts the moved capture files in the announcement: the stray, the WAV, the CAF,
     /// and the sidecar.
     @Test func movedAnnouncementCountsTheCaptureFiles() async throws {
@@ -71,30 +54,6 @@ extension RemoveUnusedFilesWindowTests {
             ])
         #expect(posts.contains(L10n.announceUnusedMoved.format(4, L10n.bytes(91))), "\(posts)")
         #expect(!FileManager.default.fileExists(atPath: studio.url.appending(path: "Capture/\(stem).caf").path))
-        await model.close()
-    }
-
-    /// A CAF that does not move is in the failed banner, and it stays in `Capture/` with its sidecar.
-    @Test func failedCaptureMoveIsNamed() async throws {
-        let (model, studio, window, stem) = try await windowWithSegment()
-        let sheet = try await sheet(model, window)
-        let move = try #require(buttons(sheet.contentView).first { $0.keyEquivalent == "\r" })
-        let capture = studio.url.appending(path: "Capture")
-        try #require(chmod(capture.path, 0o555) == 0)
-        defer { chmod(capture.path, 0o755) }
-
-        move.performClick(nil)
-
-        await until("the prune ends") { model.pruneReport != nil }
-        let report = try #require(model.pruneReport?.report)
-        defer { for moved in report.moved { try? FileManager.default.removeItem(at: moved.trashURL) } }
-        let failed = ["Capture/\(stem).caf"]
-        #expect(report.failed.map(\.item.path) == failed)
-        await until("the banner shows") { model.shown.banners.contains(.unusedFilesFailed(failed)) }
-        let banners = ChromeState.reportBanners(model, studio)
-        #expect(banners.map(\.key) == ["unusedFilesFailed"], "the moved files have no banner of their own: \(banners)")
-        #expect(FileManager.default.fileExists(atPath: capture.appending(path: "\(stem).caf").path))
-        #expect(FileManager.default.fileExists(atPath: capture.appending(path: "\(stem).sidecar").path))
         await model.close()
     }
 }

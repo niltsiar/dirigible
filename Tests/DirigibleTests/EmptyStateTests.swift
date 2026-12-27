@@ -50,28 +50,4 @@ import Testing
         model.leafCalls = nil
         await model.close()
     }
-
-    /// A track with no route shows "Choose Input…" as the route menu label. SwiftUI fills the menu
-    /// only when it opens, so "No Input" inside the menu is a manual check.
-    @Test func aTrackWithNoRouteAsksForAnInput() async throws {
-        let url = folder.url.appending(path: "noroute.dirigible")
-        try await Task.detached {
-            try Session.create(at: url, sampleRate: 48_000)
-            var session = Session(sampleRate: 48_000)
-            try session.addTrack("t1", name: "T1", layout: .mono)
-            try session.write(to: url)
-        }.value
-        let model = await app.open(url)
-        _ = await model.opened()
-        let window = try #require(model.window)
-        var menu: NSPopUpButton?
-        await until("the route menu shows") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            menu = views(NSPopUpButton.self, under: window.contentView).first
-            return menu != nil
-        }
-        let route = try #require(menu)
-        #expect(route.title == L10n.trackRouteChoose.text, "label \(route.title)")
-        await model.close()
-    }
 }

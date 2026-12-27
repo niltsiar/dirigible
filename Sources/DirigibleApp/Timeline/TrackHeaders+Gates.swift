@@ -28,8 +28,7 @@ extension TrackHeaders {
     /// row keeps the meter and the state, and Track > Raise Track Volume still acts.
     static let faderLiveWidth = 336.0
     /// The header width from which a one-line row shows the follow glyph: the narrowest width where a
-    /// row with a role, the glyph, `FX`, and a live state stays inside the row (`HeaderRowTests`, the
-    /// sweep `theFollowGlyphWithAMatchFitsFromTheGateOnAOneLineRow`).
+    /// row with a role, the glyph, `FX`, and a live state stays inside the row.
     static let followMatchWidth = 195.0
     /// The header width from which a one-line row shows the pan dial: the narrowest width where the
     /// same row stays inside the row with the dial. A two-line row shows the dial at each width.

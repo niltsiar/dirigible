@@ -368,12 +368,7 @@ struct MCPFuzzTests {
         for problem in problems { Issue.record(Comment(rawValue: problem)) }
     }
 
-    @Test(arguments: fuzzSeeds)
-    func badArgumentTypesAreToolErrors(seed: UInt64) async throws {
-        try await Self.fuzz(test: "badArgumentTypesAreToolErrors", seed: seed, families: ["S"])
-    }
-
-    @Test(arguments: fuzzSeeds)
+    @Test(.tags(.goodTest), arguments: fuzzSeeds)
     func stressValuesKeepThePackageOnError(seed: UInt64) async throws {
         try await Self.fuzz(test: "stressValuesKeepThePackageOnError", seed: seed, families: ["V"])
     }

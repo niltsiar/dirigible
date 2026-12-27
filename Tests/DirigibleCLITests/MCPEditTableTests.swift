@@ -168,12 +168,12 @@ struct MCPEditTableTests {
 
     /// One case for each row, so each `dirigible mcp` child serves one call: one child for all the
     /// rows took 18 s alone and passed its 30 s limit under the load of the test shards.
-    @Test(arguments: 0..<MCPEditTableTests.editRows.count)
+    @Test(.tags(.goodTest), arguments: 0..<MCPEditTableTests.editRows.count)
     func eachEditToolMatchesItsCommand(row: Int) async throws {
         try await checkEdits([Self.editRows[row]])
     }
 
-    @Test func eachEditToolRefusesAsItsCommand() async throws {
+    @Test(.tags(.goodTest)) func eachEditToolRefusesAsItsCommand() async throws {
         try await checkRefusals(Self.trackRefusals + Self.markerAndPoolRefusals + Self.clipRefusals)
     }
 }

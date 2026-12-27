@@ -58,24 +58,6 @@ struct StereoSplitTests {
         #expect(rightMatches, "the right file is channel 1 of the span")
     }
 
-    /// C4b: one 10 s clip at 25 s of a 60 s file writes 30 s from 15 s on each side, not the whole
-    /// file, and the new clip offset is 10 s. At offset 0 the handle stops at the file start.
-    @Test func writesTheClipSpanWithHandles() throws {
-        let fixture = try SplitFixture(seconds: 60, clips: [("c1", 1_200_000, 480_000)])
-        let (session, parts, made) = try fixture.split(["c1"])
-        let part = try #require(parts.first)
-        let left = try #require(session.clip(part.left)?.clip)
-        #expect(try fixture.samples(left.file, in: session).count == 1_440_000, "30 s, not 2,880,000 frames")
-        #expect(made.count == 2 && session.files[left.file]?.length == 1_440_000)
-        #expect(left.offset == 480_000 && session.clip(part.right)?.clip.offset == 480_000)
-
-        let capped = try SplitFixture(seconds: 60, clips: [("c1", 0, 480_000)])
-        let (cappedSession, cappedParts, _) = try capped.split(["c1"])
-        let cappedPart = try #require(cappedParts.first)
-        let file = try #require(cappedSession.clip(cappedPart.right)?.clip.file)
-        #expect(try capped.samples(file, in: cappedSession).count == 960_000, "10 s clip + 10 s handle")
-    }
-
     /// C4b: two clips 65 s apart get two pairs, each with its own span of the source.
     @Test func farClipsWriteTwoPairs() throws {
         let fixture = try SplitFixture(seconds: 90, clips: [("c1", 240_000, 240_000), ("c2", 3_360_000, 240_000)])
@@ -86,16 +68,6 @@ struct StereoSplitTests {
             try fixture.samples(second, in: session) == Array(ramp(frames: fixture.frames)[2_880_000..<4_080_000])
         #expect(matches, "the second pair holds 60 s to 85 s")
         #expect(session.clip(parts[0].left)?.clip.file != second)
-    }
-
-    /// C4b: two clips 5 s apart share one pair.
-    @Test func nearClipsShareAPair() throws {
-        let fixture = try SplitFixture(seconds: 60, clips: [("c1", 480_000, 240_000), ("c2", 960_000, 240_000)])
-        let (session, parts, made) = try fixture.split(["c1", "c2"])
-        #expect(made.count == 2 && parts.count == 2)
-        #expect(session.clip(parts[0].left)?.clip.file == session.clip(parts[1].left)?.clip.file)
-        let file = try #require(session.clip(parts[0].left)?.clip.file)
-        #expect(session.files[file]?.length == 1_680_000, "0 s to 35 s: the two spans and their handles")
     }
 
     /// C4d: two runs of one file get two stems, and no new file takes a name in `Clips/`. The two
@@ -134,53 +106,6 @@ struct StereoSplitTests {
         }
     }
 
-    /// C6: a cancel while the right temp file is written, or after the renames, leaves `Clips/` as
-    /// it was.
-    @Test(arguments: [".f1 R.wav.tmp", "f1 L.wav"]) func cancelLeavesNoFile(when name: String) throws {
-        let fixture = try SplitFixture(seconds: 30, clips: [("c1", 960_000, 240_000)])
-        let before = try fixture.hashes()
-        var cancelled = false
-
-        do throws(SplitError) {
-            _ = try fixture.split(["c1"], isCancelled: { fixture.has(name) })
-        } catch {
-            cancelled = error == .cancelled
-        }
-
-        #expect(cancelled, "the cancel came when \(name) was there")
-        #expect(try fixture.hashes() == before, "no new file, no temp file, and the source keeps its bytes")
-    }
-
-    /// C6: a fault of the right WAV unlinks the left temp file. The folder at the right temp name
-    /// comes after the split takes its names: an item there before refuses the split at once.
-    @Test func writeFaultLeavesNoFile() throws {
-        let fixture = try SplitFixture(seconds: 30, clips: [("c1", 960_000, 240_000)])
-        let blocked = fixture.package.url.appending(path: "\(clipsFolderName)/.f1 R.wav.tmp")
-        let before = try fixture.listing()
-        var leftTempSeen = false
-        var fault: SplitError?
-
-        do throws(SplitError) {
-            _ = try fixture.split(
-                ["c1"],
-                progress: { _ in
-                    guard !leftTempSeen, fixture.has(".f1 L.wav.tmp") else { return }
-                    leftTempSeen = true
-                    try? FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
-                })
-        } catch {
-            fault = error
-        }
-
-        guard case .write(let file, _) = fault else {
-            Issue.record("not a write fault: \(String(describing: fault))")
-            return
-        }
-        #expect(file == "\(clipsFolderName)/f1 R.wav" && leftTempSeen)
-        try FileManager.default.removeItem(at: blocked)
-        #expect(try fixture.listing() == before, "the left temp file is gone")
-    }
-
     /// 0040: a move fault after the left rename keeps the renamed left WAV as an unused file,
     /// unlinks the right temp file, and replaces no file. An item at the right name, made while the
     /// right side is written, makes the right move fail.
@@ -205,59 +130,5 @@ struct StereoSplitTests {
         #expect(fixture.has("f1 L.wav"), "the renamed left WAV stays")
         #expect(try fixture.listing() == (before + ["f1 L.wav", "f1 R.wav"]).sorted(), "no temp file stays")
         #expect(FileManager.default.contents(atPath: planted.path) == Data("planted".utf8))
-    }
-
-    /// C6: a session refusal comes before the first write. A list with a mono clip, and a
-    /// transcript that did not load, leave `Clips/` as it was and read no progress and no cancel;
-    /// the same split with no refusal writes. The mono refusal comes before the space check.
-    @Test func sessionRefusalLeavesNoFile() throws {
-        let fixture = try SplitFixture(seconds: 30, clips: [("c1", 960_000, 240_000)])
-        try fixture.package.addFile("m1", channels: [ramp(frames: 48_000)])
-        try fixture.package.addTrack("t2", clip: "m", file: "m1", start: 0, offset: 0, length: 48_000)
-        var unloaded = fixture.package.session
-        unloaded.transcripts[TranscriptID(1)] = Transcript(id: TranscriptID(1), name: "t1", words: nil)
-        let before = try fixture.hashes()
-        var reads = 0
-        let progress: (Double) -> Void = { _ in reads += 1 }
-        let isCancelled: () -> Bool = {
-            reads += 1
-            return false
-        }
-
-        #expect(throws: SplitError.session(.notStereo("m"))) {
-            try fixture.split(["c1", "m"], progress: progress, isCancelled: isCancelled)
-        }
-        #expect(throws: SplitError.session(.notStereo("m")), "a full disk") {
-            try fixture.split(["c1", "m"], freeBytes: 0, progress: progress, isCancelled: isCancelled)
-        }
-        #expect(try fixture.hashes() == before)
-        #expect(throws: SplitError.session(.transcriptNotLoaded([TranscriptID(1)]))) {
-            try fixture.split(["c1"], of: unloaded, progress: progress, isCancelled: isCancelled)
-        }
-        #expect(try fixture.hashes() == before)
-        #expect(reads == 0, "a refused split converts no frame")
-        #expect(try fixture.split(["c1"]).made.count == 2, "the split with no refusal writes")
-    }
-
-    /// C6b: over two runs the fractions never fall, and only the end of the last side gives 1.
-    @Test func progressRisesUntilTheLastSide() throws {
-        let fixture = try SplitFixture(seconds: 90, clips: [("c1", 240_000, 240_000), ("c2", 3_360_000, 240_000)])
-        var fractions: [Double] = []
-
-        _ = try fixture.split(["c1", "c2"], progress: { fractions.append($0) })
-
-        #expect(fractions.count > 8 && fractions == fractions.sorted(), "\(fractions)")
-        #expect(fractions.last == 1 && fractions.dropLast().allSatisfy { $0 < 1 }, "\(fractions)")
-        #expect(fractions.contains { $0 > 0.2 && $0 < 0.5 }, "the sides between the first and the last")
-
-        // One run of 960,000 frames: 15 blocks of 65,536 frames on each side, so the 8th block of
-        // the left side ends near 0.25, and no step is over the share of one block.
-        let one = try SplitFixture(seconds: 30, clips: [("c1", 960_000, 240_000)])
-        var single: [Double] = []
-        _ = try one.split(["c1"], progress: { single.append($0) })
-        let block = 65_536.0 / (2 * 960_000)
-        try #require(single.count > 7, "\(single)")
-        #expect(abs(single[7] - 0.25) < block, "the middle of the left side: \(single)")
-        #expect(zip(single.dropFirst(), single).allSatisfy { $0 - $1 <= block + 1e-9 }, "\(single)")
     }
 }

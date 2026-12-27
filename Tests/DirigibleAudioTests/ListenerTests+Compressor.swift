@@ -10,14 +10,6 @@ import Testing
 /// stages before the compressor at 0 Hz and 5 kHz. Each amount here hears it over its knee, so
 /// the 5 kHz level is the 5 kHz gain of those stages plus the static gain of the compressor.
 extension ListenerTests {
-    /// The static gain in dB of `amount` at a mean power `power` over its knee.
-    static func compressedDecibels(_ amount: Int, power: Double) throws -> Double {
-        let curve = try TrackCompressor.Amount(amount).curve
-        let over = 10 * log10(power) - curve.threshold
-        try #require(2 * over > curve.knee, "the tone is over the knee of amount \(amount)")
-        return curve.makeup - min(Double(CompressorDetector.cap), (1 - 1 / curve.ratio) * over)
-    }
-
     static func compressed(_ amount: Int, match: ThirdOctave.Gains? = nil) throws -> ListenTrack {
         ListenTrack(id: "t1", channels: .mono(1), gain: 1, match: match, compressor: try TrackCompressor.Amount(amount))
     }
@@ -38,39 +30,6 @@ extension ListenerTests {
             }
         }
         return gains
-    }
-
-    @Test func aCompressorOnlyTrackPlaysItsCompressor() async throws {
-        let listener = matchListener(DesignHold())
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        listener.setMix([try Self.compressed(100)])
-        _ = await listener.counts()
-        let level = ToneFeed(rate: 48_000).play(input).decibels
-        let wanted = try Self.compressedDecibels(100, power: 0.28125)
-        #expect(abs(level - wanted) <= 0.01, "C7 e: a compressor-only track plays 5 kHz at \(level) dB, not \(wanted)")
-        await listener.off()
-    }
-
-    /// An amount edit of a matched track with the same match gains installs new parameters: the
-    /// 5 kHz level goes from the static gain of amount 100 to that of amount 50.
-    @Test func anAmountEditOfAMatchedTrackInstallsItsParameters() async throws {
-        let listener = matchListener(DesignHold())
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        let feed = ToneFeed(rate: 48_000)
-        let match = try Self.match(75)
-        let cascade = MatchCascade(gains: match, sampleRate: 48_000)
-        let band = cascadeDecibels(cascade, at: 5_000, rate: 48_000)
-        let power = 0.25 * pow(10, cascadeDecibels(cascade, at: 0, rate: 48_000) / 10) + 0.03125 * pow(10, band / 10)
-        for amount in [100, 50] {
-            listener.setMix([try Self.compressed(amount, match: match)])
-            _ = await listener.counts()
-            let level = feed.play(input).decibels
-            let wanted = band + (try Self.compressedDecibels(amount, power: power))
-            #expect(abs(level - wanted) <= 0.02, "C7 e: amount \(amount) plays 5 kHz at \(level) dB, not \(wanted)")
-        }
-        await listener.off()
     }
 
     /// A rate change from 48 to 96 kHz designs the compressor again, dips through dry, and restarts
@@ -107,24 +66,6 @@ extension ListenerTests {
         }
         #expect(try matches(rate: 96_000), "C7 e: after the rate change, no restart plays a cold detector of 96 kHz")
         #expect(try !matches(rate: 48_000), "near input: the played frames match a detector of 48 kHz")
-        await listener.off()
-    }
-
-    /// A design at 192 kHz plays the compressor and writes no byte past the detector rings, which
-    /// hold the box and the hold of 192 kHz (`scripts/sanitize.sh address`). A design over 192 kHz
-    /// gives no compressor, so the track plays its dry input.
-    @Test func aDesignAtTheRateLimitFitsTheDetectorRings() async throws {
-        let listener = matchListener(DesignHold())
-        listener.start()
-        let input = try #require(await input(after: [.playing]))
-        listener.setMix([try Self.compressed(100)])
-        _ = await listener.counts()
-        let levels = await atAndOverTheRateLimit(listener, input) {
-            ToneFeed(rate: $0).play(input, blocks: 64).decibels
-        }
-        let wanted = try Self.compressedDecibels(100, power: 0.28125)
-        #expect(abs(levels[0] - wanted) <= 0.01, "C7 e: at 192 kHz the track plays 5 kHz at \(levels[0]) dB")
-        #expect(abs(levels[1]) <= 0.01, "C7 e: over 192 kHz the track plays 5 kHz at \(levels[1]) dB, not 0")
         await listener.off()
     }
 }

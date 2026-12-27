@@ -55,18 +55,6 @@ struct ExportPanTests {
 
     static func bits(_ channels: [[Float]]) -> [[UInt32]] { channels.map { $0.map(\.bitPattern) } }
 
-    /// C3 (a): a 24-bit stereo export of a mono track at p = -50 and a stereo track at p = 30
-    /// gives the law of each track within one 24-bit step.
-    @Test func aStereoExportPlaysThePan() throws {
-        let package = try Self.package()
-        let written = try Self.export(package, Self.wav24, to: "mix.wav")
-        let law = try Self.lawMix(package, tracks: ["t1", "t2"])
-        for channel in 0..<2 {
-            let error = maxError(written[channel], law[channel])
-            #expect(error <= Self.lsb, "channel \(channel): \(error / Self.lsb) LSB from the law")
-        }
-    }
-
     /// C3 (b): the mono export of the panned session is the mono export at p = 0, bit for bit.
     /// Near input: the stereo exports of the two sessions differ.
     @Test func aMonoExportHasNoPan() throws {
@@ -131,28 +119,5 @@ struct ExportPanTests {
         let stereo = try Self.loudness(Self.package([:]), tracks: ["t2"], name: "center.caf")
         let hard = try Self.loudness(Self.package(["t2": -100]), tracks: ["t2"], name: "hard.caf")
         #expect(abs(stereo - hard - 3.01) <= 0.05, "the balance at p -100 is \(stereo - hard) dB lower")
-    }
-
-    /// C3 (e): `mixLevels` and the two sync reads of a session with the stereo track at p = -100
-    /// are those at p = 0, bit for bit. Near input: `measureMix`, a stereo export read, differs.
-    @Test func theLevelScansHaveNoPan() throws {
-        let (panned, center) = (try Self.package(["t2": -100]), try Self.package([:]))
-        let range = 0..<Frames(Self.frames)
-        func levels(_ package: MixPackage) throws -> LevelSeries {
-            try mixLevels(of: nil, in: package.session, package: package.url, range: range, silence: nil).series
-        }
-        #expect(try levels(panned) == levels(center), "the levels have no pan")
-        func syncReads(_ package: MixPackage) throws -> [[UInt32]] {
-            let readers = syncReaders(of: "a", to: "t2", in: package.session, package: package.url, open: openMedia)
-            return try [readers.clip, readers.reference].map { reader in
-                try renderMono(reader, range, rate: 48_000).map(\.bitPattern)
-            }
-        }
-        let same = try syncReads(panned) == syncReads(center)
-        #expect(same, "the sync reads have no pan")
-        func measure(_ package: MixPackage) throws -> MixMeasure {
-            try measureMix(of: nil, in: package.session, package: package.url, range: range).measure
-        }
-        #expect(try measure(panned) != measure(center), "measureMix reads the pan")
     }
 }

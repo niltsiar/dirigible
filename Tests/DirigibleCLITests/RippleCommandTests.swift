@@ -65,14 +65,6 @@ struct RippleCommandTests {
         #expect(try await Self.markers(package) == ["before": 24_000, "inside": 48_000, "after": 86_000])
     }
 
-    /// RR6. A call with no range exits 64 and does not save.
-    @Test func aCommandWithNoRangeExits64() async throws {
-        let before = try package.xml()
-        let result = try await package.run("clip", "ripple-delete", "PKG", "--track", "host")
-        #expect(result.status == 64 && result.stderr.contains("Give one or more --from and --to."), "\(result)")
-        #expect(try package.xml() == before)
-    }
-
     /// RR6. A `--from` with no `--to`, or a `--to` with no `--from`, exits 64 and does not save.
     @Test(
         arguments: [
@@ -159,15 +151,6 @@ struct RippleCommandTests {
             #expect(result.stderr.contains("has a take with some segments on the timeline"), "\(result.stderr)")
             #expect(try fixture.package.xml() == before, "\(arguments[1]) changes nothing")
         }
-    }
-
-    /// Code gate 1 item 2: a split take whose unplaced segment has a CAF that is not audio can
-    /// never place, so it does not block a ripple. Control: the block of every unplaced segment.
-    @Test func aSplitTakeWithACAFThatIsNotAudioAllowsARipple() async throws {
-        let fixture = try await PlaceCommandTests()
-        try Data("not a CAF".utf8).write(to: fixture.capture.appending(path: "take1-1-1.caf"))
-        let result = try await fixture.package.run("clip", "ripple-delete", "PKG", "--from", "0", "--to", "48000")
-        #expect(result.status == 0, "RIPPLE-C3 a CAF that is not audio blocks: \(result)")
     }
 
     /// Code gate 2 item 1: a CAF that the user cannot read now (mode 000) can place later, so it

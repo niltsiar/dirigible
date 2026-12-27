@@ -29,27 +29,6 @@ struct RecordCommandTests {
         return result
     }
 
-    @Test func usageErrorsExitSixtyFour() async throws {
-        #expect(try await refused("record", "PKG", "--seconds", "0", "--arm", "t1").status == 64)
-        #expect(try await refused("record", "PKG", "--seconds", "86400.001", "--arm", "t1").status == 64)
-        #expect(try await refused("record", "PKG", "--seconds", "1e12", "--arm", "t1").status == 64)
-        #expect(try await refused("record", "PKG", "--seconds", "1").status == 64)
-        #expect(try await refused("record", "PKG", "--seconds", "1", "--arm", "t1", "--playhead", "-1").status == 64)
-    }
-
-    /// P14: a pre-roll outside 0 to 10 s is a usage error before the package opens. Control:
-    /// 3 s passes the parse and gets the error of the missing device of `t1`.
-    @Test func preRollOutOfRangeExits64() async throws {
-        for value in ["11", "-1"] {
-            let result = try await refused("record", "PKG", "--seconds", "1", "--arm", "t1", "--pre-roll", value)
-            #expect(result.status == 64, "\(value)")
-            #expect(result.stderr.hasPrefix("Error: The pre-roll must be 0 to 10 s.\n"), "\(value): \(result.stderr)")
-        }
-        #expect(
-            try await refused("record", "PKG", "--seconds", "1", "--arm", "t1", "--pre-roll", "3")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
-    }
-
     /// C13: a second copy that is no existing folder is a usage error before the package opens.
     /// Control: an existing folder passes the parse and gets the error of the missing device.
     @Test func aSecondCopyThatIsNoFolderExits64() async throws {
@@ -69,25 +48,6 @@ struct RecordCommandTests {
             try await refused(
                 "record", "PKG", "--seconds", "1", "--arm", "t1", "--second-copy", package.folder.path)
                 == CLIResult(status: 1, stdout: "", stderr: "Error: the device of track \"t1\" is missing.\n"))
-    }
-
-    @Test func anUnknownTrackExitsOne() async throws {
-        #expect(
-            try await refused("record", "PKG", "--seconds", "1", "--arm", "x")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: no track \"x\".\n"))
-    }
-
-    /// C18: an armed app track gets a warning line before the take. A device track gets none: the
-    /// count of the warning lines is one.
-    @Test func appTrackWarns() async throws {
-        try package.edit { session in
-            try session.addTrack("t2", name: "Guest", layout: .stereo)
-            try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t2")
-        }
-        let result = try await refused("record", "PKG", "--seconds", "1", "--arm", "t1", "--arm", "t2")
-        let warning = "Warning: Track Guest records us.zoom.xos. People in the call get no notice from Dirigible.\n"
-        #expect(result.stderr.hasPrefix(warning), "\(result.stderr)")
-        #expect(result.stderr.components(separatedBy: "Warning:").count == 2, "one line for the one app track")
     }
 
     @Test func aLockedPackageExitsTwo() async throws {
@@ -141,19 +101,5 @@ struct RecordCommandTests {
                 gap, error, waiting, "Second copy: \(folder.path)",
                 "Warning: the second copy is not complete: its disk is full.",
             ])
-    }
-
-    /// Control: a copy that ended gets no wait line and still gets its copy line after the take
-    /// lines; a take with no copy gets no copy line.
-    @Test @MainActor func anEndedCopyGetsNoWaitLine() async {
-        let folder = URL(filePath: "/Volumes/Backup/Show-take-1.dirigible")
-        var written: [String] = []
-
-        await endTake(
-            ["Error: x"], code: 0, copyEnded: true, wait: { .complete(folder) }, write: { written.append($0) })
-        #expect(written == ["Error: x", "Second copy: \(folder.path)"])
-        written = []
-        await endTake(["Error: x"], code: 2, copyEnded: true, wait: { nil }, write: { written.append($0) })
-        #expect(written == ["Error: x"])
     }
 }

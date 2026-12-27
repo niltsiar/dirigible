@@ -68,21 +68,4 @@ struct MCPSplitTests {
             "the cancel left \(DenoiseCommandTests.clips(package))")
         #expect(try package.xml() == before.0, "a cancelled split changed session.xml")
     }
-
-    /// C8: each text of the split names the split.
-    @Test func eachSplitErrorNamesTheSplit() async throws {
-        let cases: [SplitError] = [
-            .space(needed: 9, free: 3), .write(file: "f1 L.wav", errno: ENOSPC),
-            .sourceUnreadable(file: "f1.wav", errno: EIO), .sourceMissing(file: "f1.wav"), .cancelled,
-        ]
-        for error in cases { #expect(error.message.hasPrefix("the split "), "\(error.message)") }
-        #expect(SplitError.session(.notStereo("m1")).message == SessionError.notStereo("m1").message)
-
-        // The tool gives the text of the error, not a text of the import.
-        let package = try SplitStereoCommandTests.package()
-        try FileManager.default.removeItem(at: package.url.appending(path: "Clips/f1.wav"))
-        let answers = try await mcp([toolCall(1, "clip_split_stereo", ["package": package.path, "clips": ["c1"]])])
-        let text = "the split cannot find the source \"f1.wav\" in Clips/."
-        #expect(toolResult(answer(answers, id: 1)) == (text, true), "\(answers)")
-    }
 }

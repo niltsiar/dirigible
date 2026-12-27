@@ -29,7 +29,7 @@ CLI-CHILDREN peak 16
 ✘ Test aGateOnAPoolThreadIsAnIssue() passed after 0.226 seconds with 1 known issue.
 FLAKE-MONITOR worst pool 1.20 s, worst main 3.40 s, samples 1, start 1000012
 LOG
-want="t 3 exit=1 wall=150s load=2.50 monitor-start=+12s settle=16.679s waits=[until=12.5 AsyncGate.wait=2.1] children=16 monitor=[worst pool 1.20 s, worst main 3.40 s, samples 1] failed=[settleEndsATakeWhileAPassWaits]"
+want="t 3 exit=1 wall=150s load=2.50 monitor-start=+12s waits=[until=12.5 AsyncGate.wait=2.1] children=16 monitor=[worst pool 1.20 s, worst main 3.40 s, samples 1] failed=[settleEndsATakeWhileAPassWaits]"
 out="$("$loop" --summary t 3 1 150 2.50 1000000 "$tmp/run.log" 2>&1)"
 [[ "$out" == "$want" ]] || { echo "FAIL: the summary line of one run: $out"; failures=$((failures + 1)); }
 

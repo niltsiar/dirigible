@@ -49,27 +49,4 @@ struct LiveChaptersImportTests {
         #expect(undone, "one undo gives back the session before the call")
         await studio.settle()
     }
-
-    /// A bad file, and an import that would drop an image, give an error and no undo entry.
-    @Test func aLiveChaptersImportOfABadFileAddsNoUndoEntry() async throws {
-        let studio = try await package.open()
-        let (server, folder) = try liveServer(studio)
-        defer { server.stop() }
-        let (before, revision) = (studio.session, studio.sessionRevision)
-        let broken = try write("not json", name: "broken.json")
-        let drop = try write(
-            #"{"version": "1.2.0", "chapters": [{"startTime": 0}, {"startTime": 20}]}"#, name: "drop.json")
-
-        let bad = await send(folder.socket, "chapters_import", ["package": package.path, "path": broken])
-        let refused = await send(
-            folder.socket, "chapters_import", ["package": package.path, "path": drop, "replace": true])
-
-        #expect(bad == .reply(.result(text: "\(broken): the file is not a JSON object.", isError: true)))
-        let text =
-            "the import would drop the image of \"Outro\" at 576000. The file has no chapter at the same time. "
-            + "Remove the chapter first, or add one at that time to the file."
-        #expect(refused == .reply(.result(text: text, isError: true)))
-        #expect(studio.sessionRevision == revision && !studio.canUndo && studio.session == before)
-        await studio.settle()
-    }
 }

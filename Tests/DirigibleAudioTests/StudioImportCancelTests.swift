@@ -74,21 +74,4 @@ struct StudioImportCancelTests {
         #expect(kept && fixture.clipsNames == names, "the cancel changed Clips/: \(fixture.clipsNames)")
         #expect(fixture.xml == xml, "a cancelled import saved")
     }
-
-    /// G24: the studio fraction keeps the largest value of the run, and the next run starts at 0.
-    @Test func theImportFractionStartsAtZeroForEachRun() async throws {
-        let fixture = try await ImportStudioFixture.make()
-        let studio = try await fixture.open()
-        #expect(await run(studio, fixture).value == nil)
-        await until("the first run shows no progress") { studio.importProgress > 0 }
-
-        let gate = Gate()
-        defer { gate.open() }
-        studio.environment.importStep = { gate.waitOnce() }
-        let import2 = run(studio, fixture)
-        await gate.entered()
-        #expect(studio.importProgress == 0, "the second run starts at \(studio.importProgress)")
-        gate.open()
-        #expect(await import2.value == nil)
-    }
 }

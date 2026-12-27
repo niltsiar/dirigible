@@ -126,38 +126,6 @@ struct NoOverlapGestureTests {
         #expect(b == place)
     }
 
-    @Test func theClampShowsTheSnapMarkAndTheStopReadout() throws {
-        var g = ModeGesture(try Self.fixtureN(), .noOverlap)
-        g.down(120_000)
-        var shown: [(Frames?, GestureReadout?)] = []
-        for wanted in [170_000, 20_000, 100_000] {
-            _ = g.drag(wanted + 24_000)
-            shown.append((g.gesture.guide, g.gesture.readout))
-        }
-        let guides = shown.map(\.0)
-        let readouts = shown.map(\.1)
-        #expect(guides == [192_000, 48_000, nil], "the edge of b that touches c, then a; no mark when free")
-        #expect(readouts == [.stopped, .stopped, .position(100_000)], "the stop text, then the start of b")
-    }
-
-    /// Control: a stop effect at each clamped event gives a second effect at 192000.
-    @Test func theStopAnnouncesOnceUntilTheClipIsFree() throws {
-        var g = ModeGesture(try Self.fixtureN(), .noOverlap)
-        g.down(120_000)
-        let effects = [170_000, 192_000, 100_000, 170_000].map { g.drag($0 + 24_000) }
-        #expect(effects == [[.stopAnnouncement], [], [], [.stopAnnouncement]])
-    }
-
-    /// A group drag announces each stop once, and again after it is free: the events are free,
-    /// stopped, still stopped, free again, stopped.
-    @Test func aGroupStopAnnouncesOnceUntilTheGroupIsFree() throws {
-        var g = ModeGesture(try Self.fixtureN(), .noOverlap)
-        g.selection = .clips(try #require(ClipSet(["a", "b"])))
-        g.down(120_000)
-        let effects = [48_000, 48_001, 48_002, 48_000, 48_001].map { g.drag(120_000 + $0) }
-        #expect(effects == [[], [.stopAnnouncement], [], [], [.stopAnnouncement]])
-    }
-
     /// A group drag keeps the last preview that passed when an event would cover a clip, with the
     /// stop readout. Control: the Overwrite nudge trims c.
     @Test func aGroupDragKeepsTheLastFreePreview() throws {

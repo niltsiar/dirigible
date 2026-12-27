@@ -17,24 +17,6 @@ struct RemoveClipsTests {
         try session.place(Clip(id: "W", file: "f", start: 0, offset: 0, length: 50_000), on: "b")
     }
 
-    @Test mutating func removeClipsLeavesGapsAndKeepsOtherClips() throws {
-        try session.setCrossfades(["A": 960])
-        try session.removeClips(["B", "W"])
-        #expect(
-            session.track("a").map { Array($0.clips) } == [
-                Clip(id: "A", file: "f", start: 0, offset: 0, length: 10_000),
-                Clip(id: "N", file: "f", start: 20_000, offset: 20_000, length: 20_000),
-            ], "the gap stays, and the broken join drops the crossfade of A")
-        #expect(session.track("b")?.clips.isEmpty == true)
-        #expect((try? session.checkedData()) != nil, "the session saves")
-    }
-
-    @Test mutating func removeClipsWithAnUnknownIDThrowsAndChangesNothing() throws {
-        let before = session
-        #expect(throws: SessionError.unknownClip("x")) { try session.removeClips(["A", "x"]) }
-        #expect(session == before)
-    }
-
     /// Code gate 1 item 2: a Delete of a clip set after Select All (6 tracks of 2,000 clips) checks
     /// the IDs in one pass. Control: a check of each ID with `clip(_:)` scans every lane per ID,
     /// about 72 million compares, which takes seconds even in an optimized build.

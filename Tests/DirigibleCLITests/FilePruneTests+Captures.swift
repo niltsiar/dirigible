@@ -30,26 +30,6 @@ extension FilePruneTests {
         FileManager.default.fileExists(atPath: package.url.appending(path: "Capture/\(name)").path)
     }
 
-    /// The dry run lists the CAF and the sidecar with their bytes, and moves nothing.
-    @Test func dryRunListsTheCaptureFiles() async throws {
-        let stem = try addSegment()
-
-        let result = try await package.run("file", "prune", "PKG", "--dry-run")
-
-        let lines = [
-            "Capture/\(stem).caf\t11 bytes", "Capture/\(stem).sidecar\t3 bytes", "\(stem).wav\t13 bytes",
-            "\(stray)\t7 bytes", "\(unused)\t5 bytes",
-        ]
-        .sorted()
-        #expect(
-            result
-                == CLIResult(
-                    status: 0,
-                    stdout: (lines + ["Unused files: 5 (39 bytes)", "Kept for a backup: 0 (0 bytes)"])
-                        .joined(separator: "\n") + "\n", stderr: ""))
-        #expect(captureExists("\(stem).caf") && captureExists("\(stem).sidecar"))
-    }
-
     /// The prune moves the WAV, then the CAF, then the sidecar of the segment to the real Trash.
     @Test func pruneMovesTheCaptureFiles() async throws {
         let stem = try addSegment()

@@ -42,39 +42,6 @@ struct MarksCrossfadeTests {
         #expect(fades("A", result) == .zero && fades("B", result) == .zero, "no free edge in the range")
     }
 
-    /// C2: a range that holds both clips whole gives 20 ms at J, and the 0035 fades at the free
-    /// edges, fitted to the room beside the crossfade half.
-    @Test func bothClipsWholeGiveTwentyMilliseconds() throws {
-        let result = try marks(0..<200_000).faded(try Self.session())
-        #expect(crossfades("A", result) == Crossfades(start: 0, end: 960))
-        #expect(crossfades("B", result) == Crossfades(start: 960, end: 0))
-        #expect(fades("A", result) == Fades(fadeIn: 24_000, fadeOut: 0))
-        #expect(fades("B", result) == Fades(fadeIn: 0, fadeOut: 24_000))
-        #expect(crossfades("C", result) == .zero && fades("C", result) == .zero, "t2 is not selected")
-
-        // A of 900 frames: the standard fade-in is 450, and the room beside the half (480) is 420.
-        let short = try marks(0..<200_000).faded(try Self.session(a: 900))
-        #expect(crossfades("A", short) == Crossfades(start: 0, end: 960))
-        #expect(fades("A", short) == Fades(fadeIn: 420, fadeOut: 0))
-    }
-
-    /// C3: a range that ends or starts at J makes no crossfade, and the join edge gets no fade.
-    @Test func aRangeThatTouchesTheJoinMakesNoCrossfade() throws {
-        let session = try Self.session()
-        for range in [90_000..<96_000, 96_000..<100_000] as [Range<Frames>] {
-            #expect(marks(range).crossfadeJoins(in: session) == nil, "\(range)")
-            #expect(try marks(range).faded(session) == nil, "\(range)")
-        }
-    }
-
-    /// C4 and C5: a range inside one clip, no in point, or no selected track that exists: nil.
-    @Test func noJoinOrNoSelectionGivesNil() throws {
-        let session = try Self.session()
-        #expect(try marks(60_000..<70_000).faded(session) == nil, "inside A")
-        #expect(try Marks(outPoint: 97_500, tracks: ["t1"]).faded(session) == nil, "no in point")
-        #expect(try marks(95_000..<97_500, tracks: ["t9"]).faded(session) == nil, "no selected track")
-    }
-
     /// C6: the length clamps to 2 x the shorter handle. Fail value: 602. B with no handle gets no
     /// crossfade.
     @Test func theLengthClampsToTheHandle() throws {
@@ -122,14 +89,6 @@ struct MarksCrossfadeTests {
         let result = try marks(95_000..<97_500).faded(session)
         #expect(crossfades("A", result) == Crossfades(start: 0, end: 2_000))
         #expect(fades("A", result) == .zero)
-    }
-
-    /// C9: the same length again changes nothing; another length changes it.
-    @Test func theSameLengthAgainChangesNothing() throws {
-        var session = try Self.session()
-        try session.setCrossfades(["A": 960])
-        #expect(try marks(95_520..<96_480).faded(session) == nil, "960 again")
-        #expect(crossfades("A", try marks(95_000..<97_500).faded(session)) == Crossfades(start: 0, end: 2_000))
     }
 
     /// A short middle clip between two joins: the first join takes the room of the clip, and the

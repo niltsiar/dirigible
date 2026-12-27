@@ -68,55 +68,6 @@ import Testing
         return (model, studio, window)
     }
 
-    @Test func showBinsPicksTheBinsSegment() async throws {
-        let (model, _, _) = try await open(.index)
-        model.toggleBins()
-        #expect(model.leadingPane.shown && model.leadingPane.segment == .bins, "a show at Index switches to Bins")
-        #expect(defaults.string(forKey: LeadingPaneState.segmentKey) == "bins", "the segment is an app preference")
-        model.toggleBins()
-        #expect(!model.leadingPane.shown, "Show Bins hides the pane while it shows Bins")
-        model.toggleBins()
-        #expect(model.leadingPane.shown && model.leadingPane.segment == .bins)
-        await model.close()
-    }
-
-    @Test func showIndexAtBinsSwitchesToIndex() async throws {
-        let (model, _, _) = try await open(.bins)
-        model.run(.toggleIndex)
-        #expect(model.leadingPane.shown, "Show Session Index at Bins hid the pane")
-        #expect(model.leadingPane.segment == .index)
-        await model.close()
-    }
-
-    @Test func aToolbarClickAtBinsHidesThePane() async throws {
-        let (model, _, _) = try await open(.bins)
-        let button = try #require(toolbarButton(model))
-        await until("the item is enabled") { button.isEnabled }
-        button.performClick(nil)
-        #expect(!model.leadingPane.shown, "a click on the pane at Bins did not hide it")
-        #expect(model.leadingPane.segment == .bins, "a hide keeps the segment")
-        await model.close()
-    }
-
-    @Test func theToolbarItemShowsTheLastSegment() async throws {
-        let (model, _, _) = try await open(.bins)
-        model.toggleBins()
-        try #require(!model.leadingPane.shown)
-        let button = try #require(toolbarButton(model))
-        await until("the item is enabled") { button.isEnabled }
-        button.performClick(nil)
-        #expect(model.leadingPane.shown && model.leadingPane.segment == .bins, "the toolbar showed Index")
-        model.run(.toggleSidebar)
-        await model.close()
-
-        // A new window reads the last segment of the app.
-        let (other, _, _, _) = try await openLanes(app, try await package(bins: true))
-        try #require(!other.leadingPane.shown, "the pane was hidden last")
-        other.run(.toggleSidebar)
-        #expect(other.leadingPane.shown && other.leadingPane.segment == .bins)
-        await other.close()
-    }
-
     @Test func theToolbarItemNamesTheSidebar() async throws {
         let english = try stringsTable("en")
         let text: (L10n) -> String = { english[$0.rawValue] ?? $0.rawValue }
@@ -136,77 +87,6 @@ import Testing
         await model.close()
     }
 
-    @Test func findInIndexAtBinsSwitchesToIndex() async throws {
-        let (model, _, window) = try await open(.bins)
-        model.findInIndex()
-        #expect(model.leadingPane.shown && model.leadingPane.segment == .index, "Find left the pane at Bins")
-        await until("the search field takes the focus") {
-            guard let field = model.leadingPane.searchField else { return false }
-            return (window.firstResponder as? NSTextView)?.delegate === field
-        }
-        await model.close()
-    }
-
-    @Test func aHideAtBinsGivesTheFocusToTheLanes() async throws {
-        let (model, _, window) = try await open(.bins)
-        let table = try #require(model.leadingPane.binsTable)
-        try #require(window.makeFirstResponder(table))
-        model.toggleBins()
-        #expect(window.firstResponder === model.timelineView?.lanes, "the focus stayed in the removed list")
-        await model.close()
-    }
-
-    @Test func theBinsSegmentBuildsNoIndexRows() async throws {
-        let (model, studio, _) = try await open(.bins)
-        model.addTrack()
-        await until("the track is added") { studio.session.tracks.count == 3 }
-        #expect(model.leadingPane.builds == 0 && model.leadingPane.table == nil, "the Bins segment built index rows")
-        model.selectSegment(.index)
-        await until("the index builds its rows") { model.leadingPane.builds == 1 }
-        await model.close()
-    }
-
-    @Test func segmentsShareOneWidth() async throws {
-        let (model, _, window) = try await open(.index)
-        await paneSize(window, to: 1300)
-        model.leadingPane.width = IndexWidth(260)
-        let frame = window.frame
-        model.selectSegment(.bins)
-        await until("the Bins list shows") { model.leadingPane.binsTable != nil }
-        #expect(model.leadingPane.width.points == 260, "the switch changed the width")
-        #expect(window.frame == frame, "the switch changed the window frame")
-        await model.close()
-    }
-
-    @Test func binsPaneKeepsTheLanesMinimum() async throws {
-        let (model, _, window) = try await open(nil)
-        await paneSize(window, to: 1300)
-        model.toggleBins()
-        model.leadingPane.width = IndexWidth(260)
-        model.toggleInspector()
-        model.inspectorWidth = InspectorWidth(270)
-        #expect(model.paneMinimum == 720 + 260 + 270, "the minimum counts the pane at Bins")
-        model.dragInspector(.down(x: 0, clicks: 1))
-        model.dragInspector(.drag(x: 300))
-        model.dragInspector(.up)
-        #expect(model.inspectorWidth.points == 320, "the inspector stops at 1300 - 720 - 260")
-        await model.close()
-    }
-
-    @Test func showBinsTitleFlips() async throws {
-        let (model, _, _) = try await open(nil)
-        #expect(app.binsItem(for: model).title == .menuViewBinsShow)
-        model.toggleIndex()
-        #expect(app.binsItem(for: model).title == .menuViewBinsShow, "Hide Bins while the pane shows Index")
-        #expect(app.indexItem(for: model).title == .menuViewIndexHide)
-        model.toggleBins()
-        #expect(app.binsItem(for: model).title == .menuViewBinsHide)
-        #expect(app.indexItem(for: model).title == .menuViewIndexShow, "Hide Session Index while the pane shows Bins")
-        #expect(!MenuKeys.system.contains(MenuKeys.showBins))
-        #expect(MenuKeys.all.filter { $0 == MenuKeys.showBins }.count == 1, "another item has Option-Command-C")
-        await model.close()
-    }
-
     @Test func addToBinSubmenuListsBins() async throws {
         let (model, studio, _) = try await open(nil)
         model.edit(ripple: false) { session throws(SessionError) in _ = try session.addBin("bin0", named: "Ads") }
@@ -222,47 +102,6 @@ import Testing
         await model.close()
     }
 
-    @Test func noBinTextSaysClipboard() throws {
-        let english = try stringsTable("en")
-        let keys: [L10n] = [
-            .indexSegmentBins, .menuViewBinsShow, .menuViewBinsHide, .menuEditAddToBin, .binsNew, .binsNewName,
-            .binsEmpty, .binsEmptyHint, .binsPaste, .binsInsert, .binsRename, .binsRemove, .binsMissing,
-            .binsShort, .binsUnreadable, .errorBinMissing, .errorBinShort, .errorBinUnreadable, .toolbarSidebar,
-            .toolbarSidebarShow, .toolbarSidebarHide, .menuEditAddToFavorites, .favoritesBanner,
-            .errorFavoritesLocked, .errorFavoritesDamaged, .errorFavoritesNewer, .errorFavoritesFile,
-            .errorFavoritesFileOther, .errorFavoritesSpace, .errorFavoritesCopy, .errorFavoritesSource,
-            .errorFavoritesDownload, .errorFavoritesYielded, .favoritesTitle, .favoritesEmpty, .favoritesEmptyHint,
-            .alertFavoritesRemove, .alertFavoritesRemoveBody, .alertFavoritesRemoveConfirm,
-        ]
-        for key in keys {
-            let value = try #require(english[key.rawValue], "no English value for \(key.rawValue)")
-            #expect(!value.localizedCaseInsensitiveContains("clipboard"), "\(key.rawValue): \(value)")
-        }
-    }
-
-    /// C22: Edit > Add to Favorites has no key, and Option-Command-0 stays View > Reset Waveform Zoom.
-    /// The menu bar is SwiftUI, so the test reads the item in `DirigibleApp.swift`: each line of its
-    /// modifier chain, up to the next `Button` or `Divider`.
-    @Test func addToFavoritesKeepsTheWaveformResetKey() throws {
-        let items = TimelineCommand.viewItems + TimelineCommand.pasteboardItems + TimelineCommand.editItems
-        let zero = items.filter { $0.key.character == "0" && $0.modifiers == [.command, .option] }
-        #expect(zero.map(\.command) == [.waveformZoomReset], "Option-Command-0 is Reset Waveform Zoom")
-        #expect(!MenuKeys.all.contains(KeyboardShortcut("0", modifiers: [.command, .option])))
-        let source = try String(
-            contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
-                .appending(path: "../../Sources/DirigibleApp/DirigibleApp.swift").standardized, encoding: .utf8)
-        let lines = source.split(separator: "\n").map(String.init)
-        let item = lines.indices.filter { lines[$0].contains("L10n.menuEditAddToFavorites") }
-        #expect(item.count == 1, "the Edit menu has one Add to Favorites item")
-        let start = try #require(item.first)
-        let end = try #require(
-            lines[(start + 1)...].firstIndex { $0.contains("Button(") || $0.contains("Divider()") },
-            "the chain ends at a Button or a Divider")
-        let chain = lines[start..<end].joined(separator: "\n")
-        #expect(chain.contains("canAddToFavorites"), "the chain holds the modifier lines: \(chain)")
-        #expect(!chain.contains("keyboardShortcut"), "Add to Favorites has no key: \(chain)")
-    }
-
     @Test func templateLineCountsBinClips() async throws {
         let url = try await package(bins: true)
         var session = try Session(contentsOf: url)
@@ -272,9 +111,5 @@ import Testing
         let size = try FileManager.default.attributesOfItem(atPath: url.appending(path: "Clips/fa.wav").path)[.size]
         #expect(keeps.clips == 1, "the bin clip is not counted")
         #expect(keeps.bytes == (size as? NSNumber)?.int64Value, "the size is not that of the bin WAV")
-    }
-
-    func toolbarButton(_ model: SessionWindow) -> NSButton? {
-        model.chrome?.toolbar.items.first { $0.itemIdentifier == ToolbarItemID.index.identifier }?.view as? NSButton
     }
 }

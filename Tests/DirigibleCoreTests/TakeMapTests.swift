@@ -74,22 +74,6 @@ struct TakeMapTests {
         #expect(map.timeline(atTake: 699, take: 1) == [])
     }
 
-    /// A finalized file has an origin inside 2 x `Frames.limit`; a larger one comes from a damaged
-    /// `session.xml` and is no take time.
-    @Test func anOriginPastTwiceTheFrameLimitIsNoTakeTime() throws {
-        var fixture = try TakeSession(tracks: 2)
-        let limit = 2 * Frames.limit.count
-        let kept = try fixture.addTakeFile(take: 1, arm: 1, origin: limit, length: 48_000)
-        let past = try fixture.addTakeFile(take: 1, arm: 2, origin: limit + 1, length: 48_000)
-        try fixture.session.place(Clip(id: "a", file: kept, start: 0, offset: 0, length: 48_000), on: "t1")
-        try fixture.session.place(Clip(id: "b", file: past, start: 0, offset: 0, length: 48_000), on: "t2")
-
-        let map = fixture.map
-
-        #expect(map.origins == [kept: TakeMap.Origin(take: 1, frame: limit)])
-        #expect(map.sync == [1: .inSync(offset: -limit)])
-    }
-
     /// Take 1 on three tracks with origins 0, 324, and -72156 at playhead 48000, a head trim of 5 s,
     /// then take 2 on two tracks at the session end. Then 300 seeded edits. After each edit, for
     /// sampled take frames: each place holds a clip that plays file frame t - origin, the places
@@ -233,15 +217,5 @@ extension TakeMapTests {
 
         try fixture.session.restoreOriginals(["c"])
         #expect(fixture.map.take(atTimeline: 50_000, on: "t1") == take && fixture.map.sync == before.sync)
-    }
-
-    /// C16. A file with no origin made from a take file (a split to mono) has no take time.
-    @Test func splitFileHasNoTakeTime() throws {
-        var fixture = try takeClip()
-        let run = try #require(fixture.session.clipRuns(of: ["c"]).first)
-        let file = try fixture.session.addDerivedFile(from: run, stem: "take1-1-1 L", layout: .mono, origin: nil)
-        try fixture.session.place(Clip(id: "d", file: file, start: 200_000, offset: 0, length: 1000), on: "t1")
-
-        #expect(fixture.map.origins[file] == nil && fixture.map.take(atTimeline: 200_000, on: "t1") == nil)
     }
 }

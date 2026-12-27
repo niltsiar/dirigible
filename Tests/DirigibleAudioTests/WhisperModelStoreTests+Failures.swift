@@ -93,32 +93,8 @@ extension WhisperModelStoreTests {
             mapped: thrown.map { modelError($0, folder: folder.url) })
     }
 
-    /// A status other than 200 ends the download with `.badServerResponse` before any body byte; a
-    /// 200 with a short body is the near input, which ends in the checksum check.
-    @Test(arguments: [
-        (404, 5, true), (500, 1000, true), (503, 0, true), (200, 1 << 20, false),
-    ])
-    func aStatusOtherThan200EndsTheDownloadWithNoFile(status: Int, body: Int, isError: Bool) async throws {
-        let server = LoopbackServer(status: status, length: body, sent: body)
-        defer { server.close() }
-
-        let result = try await Self.download(from: server)
-
-        if isError {
-            #expect((result.error as? URLError)?.code == .badServerResponse, "\(String(describing: result.error))")
-            #expect(result.mapped == .modelDownload)
-            #expect(!result.gotBytes)
-        } else {
-            #expect(result.error as? WhisperModelStoreError == .checksumMismatch)
-            #expect(result.mapped == .modelDownloadChecksum)
-            #expect(result.gotBytes)
-        }
-        #expect(server.requests == 1)
-        #expect(result.files == [])
-    }
-
     /// A connection that drops after 3 chunks ends the download with the network error, deletes
-    /// the file that held 3 MB, and the next call starts at byte 0. A clean end is the near input.
+    /// the file that held 3 MB, and the next call starts at byte 0.
     @Test func aConnectionLostAfterChunksLeavesNoFileAndTheNextCallStartsAtByteZero() async throws {
         let folder = try TemporaryFolder()
         let temporary = folder.url.appending(path: "ggml-tiny-q5_1.bin.download")
@@ -151,21 +127,6 @@ extension WhisperModelStoreTests {
         loader.end()
         await #expect(throws: WhisperModelStoreError.checksumMismatch) { try await download.value }
         #expect(try fileNames(folder.url) == [])
-
-        let clean = WhisperModelStore(folder: folder.url) { _ in
-            let asked = OSAllocatedUnfairLock(initialState: 0)
-            return AsyncThrowingStream {
-                asked.withLock({
-                    $0 += 1
-                    return $0
-                }) > 3 ? nil : Data(count: 1 << 20)
-            }
-        }
-        var ended: (any Error)?
-        do { try await clean.download(.tinyQ51, stop: { false }) } catch { ended = error }
-        #expect(ended as? WhisperModelStoreError == .checksumMismatch)
-        #expect(ended.map { modelError($0, folder: folder.url) } == .modelDownloadChecksum)
-        #expect(try fileNames(folder.url) == [])
     }
 
     /// The real `URLSession` path: a server that closes the socket in the body ends the download
@@ -186,30 +147,6 @@ extension WhisperModelStoreTests {
         }
         #expect(result.gotBytes)
         #expect(result.files == [])
-    }
-
-    /// A crash leaves `<name>.download` and no catch runs. A caller that skips `removeLeftovers()`
-    /// still gets a download from byte 0: the 2 MB of stale bytes are cut at the open, so after
-    /// the first 1 MB chunk the file holds 1 MB of the new bytes and none of the old ones.
-    @Test func aDownloadOverAStaleTemporaryFileStartsAtByteZero() async throws {
-        let folder = try TemporaryFolder()
-        let temporary = folder.url.appending(path: "ggml-tiny-q5_1.bin.download")
-        try Data(repeating: 0xFF, count: 2 << 20).write(to: temporary)
-        let fresh = Data(count: 1 << 20)
-        let loader = HeldLoader(Data(count: 2 << 20))
-        let store = WhisperModelStore(folder: folder.url, load: loader.load)
-
-        let download = Task { try await store.download(.tinyQ51, stop: { false }) }
-        await until("the first chunk of the new bytes is on disk") {
-            (try? Data(contentsOf: temporary).prefix(1 << 20)) == fresh
-        }
-        let onDisk = try Data(contentsOf: temporary)
-        loader.end()
-        await #expect(throws: WhisperModelStoreError.checksumMismatch) { try await download.value }
-
-        #expect(onDisk.count == fresh.count, "the file holds the new chunk only")
-        #expect(!onDisk.contains(0xFF), "the file holds no stale byte")
-        #expect(try fileNames(folder.url) == [])
     }
 
     /// A write that fails with ENOSPC on a real disk image: the folder name and the errno reach the

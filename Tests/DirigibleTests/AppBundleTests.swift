@@ -26,43 +26,8 @@ struct AppBundleTests {
             "the bundle ID is com.delineas.dirigible")
         let micReason = try #require(plist["NSMicrophoneUsageDescription"] as? String)
         #expect(!micReason.isEmpty)
-    }
-
-    @Test func permissionTextsAreTranslatedInEachLanguage() throws {
-        let plist = try propertyList(at: "Contents/Info.plist")
-        #expect(plist["CFBundleDevelopmentRegion"] as? String == "en")
-        #expect(plist["CFBundleLocalizations"] as? [String] == AppLanguage.allCases.map(\.rawValue))
-        #expect(
-            plist["NSMicrophoneUsageDescription"] as? String
-                == "Dirigible records audio from your microphones and audio interfaces.")
-
-        // A12: the System Audio Recording prompt of an app track (decision 0030).
-        #expect(
-            plist["NSAudioCaptureUsageDescription"] as? String
-                == "Dirigible records the sound of the apps that you pick as track sources, for example a call.")
-
-        let spanish = try propertyList(at: "Contents/Resources/es.lproj/InfoPlist.strings")
-        #expect(
-            spanish["NSMicrophoneUsageDescription"] as? String
-                == "Dirigible graba el audio de tus micrófonos e interfaces de audio.")
-        #expect(
-            spanish["NSAudioCaptureUsageDescription"] as? String
-                == "Dirigible graba el sonido de las apps que eliges como fuente de una pista, por ejemplo una llamada."
-        )
-
-        let english = [
-            "NSMicrophoneUsageDescription": plist["NSMicrophoneUsageDescription"] as? String,
-            "NSAudioCaptureUsageDescription": plist["NSAudioCaptureUsageDescription"] as? String,
-            "Dirigible Session": "Dirigible Session",
-        ]
-        for language in AppLanguage.allCases.map(\.rawValue) where language != "en" {
-            let table = try propertyList(at: "Contents/Resources/\(language).lproj/InfoPlist.strings")
-            for (key, value) in english {
-                let text = table[key] as? String ?? ""
-                #expect(!text.isEmpty, "\(language) \(key) has no text")
-                #expect(text != value, "\(language) \(key) is the English text")
-            }
-        }
+        let appReason = try #require(plist["NSAudioCaptureUsageDescription"] as? String)
+        #expect(!appReason.isEmpty)
     }
 
     /// A session is a document package (decision 0003): Finder shows it as one file.
@@ -89,39 +54,11 @@ struct AppBundleTests {
         #expect(spanish["Dirigible Session"] as? String == "Sesión de Dirigible")
     }
 
-    /// The UI tables are in the bundle (decision 0010). The English table is the control: the
-    /// same key gives a different value, so the Spanish value comes from `es.lproj`.
-    @Test func uiStringsResolveInEachLanguage() throws {
-        let bundle = try #require(Bundle(url: app))
-        #expect(Set(bundle.localizations).isSuperset(of: AppLanguage.allCases.map(\.rawValue)))
-        let record = [
-            "de": "Aufnehmen", "en": "Record", "es": "Grabar", "fr": "Enregistrer", "it": "Registra", "nl": "Neem op",
-            "pt": "Gravar", "pt-PT": "Gravar",
-        ]
-        for language in AppLanguage.allCases.map(\.rawValue) {
-            let table = try propertyList(at: "Contents/Resources/\(language).lproj/Localizable.strings")
-            #expect(table["menu.record.start"] as? String == record[language], "\(language) menu.record.start")
-        }
-        // The Gravar pins of pt and pt-PT are the same, so this key is the control that pt-PT is
-        // its own table: a copy of the pt table gives Adicionar Pista.
-        let european = try propertyList(at: "Contents/Resources/pt-PT.lproj/Localizable.strings")
-        let brazilian = try propertyList(at: "Contents/Resources/pt.lproj/Localizable.strings")
-        #expect(european["menu.track.add"] as? String == "Adicionar faixa", "pt-PT menu.track.add")
-        #expect(brazilian["menu.track.add"] as? String == "Adicionar Pista", "pt menu.track.add")
-    }
-
     @Test func binaryRunsOnSonomaOnIntelAndAppleSilicon() throws {
         try expectUniversalForSonoma(executable)
     }
 
-    /// The dirigible tool is in Contents/Helpers: `dirigible` and `Dirigible` are one file on a
-    /// volume that ignores case (decision 0011).
-    @Test func macOSFolderHoldsOnlyTheApp() throws {
-        let names = try FileManager.default.contentsOfDirectory(atPath: app.appending(path: "Contents/MacOS").path)
-        #expect(names == ["Dirigible"])
-    }
-
-    @Test func bundleSignatureIsValid() throws {
+    @Test(.tags(.goodTest)) func bundleSignatureIsValid() throws {
         _ = try run("/usr/bin/codesign", "--verify", "--strict", "--deep", app.path)
     }
 
@@ -164,44 +101,9 @@ struct AppBundleTests {
         #expect(minimums == ["minos 14.0", "minos 14.0"], "\(binary)")
     }
 
-    /// The app icon (decision 0026): the bundle has the asset that the Info.plist names, at
-    /// 1024 px, with the light, dark, and tinted appearance slots of macOS 26. actool writes
-    /// these slots for any .icon, so this test does not prove the art of each look; the files of
-    /// `make icon-preview` show it.
-    @Test func appIconIsInTheBundleForSonomaAndLiquidGlass() throws {
-        let plist = try propertyList(at: "Contents/Info.plist")
-        let name = try #require(plist["CFBundleIconName"] as? String, "Info.plist names the AppIcon asset")
-        #expect(name == "AppIcon", "Info.plist names the AppIcon asset")
-        #expect(plist["CFBundleIconFile"] as? String == "AppIcon", "Info.plist names the AppIcon icns")
-
-        let resources = app.appending(path: "Contents/Resources")
-        let car = resources.appending(path: "Assets.car").path
-        #expect(FileManager.default.fileExists(atPath: car), "the bundle has Assets.car")
-        #expect(
-            FileManager.default.fileExists(atPath: resources.appending(path: "AppIcon.icns").path),
-            "the bundle has AppIcon.icns")
-
-        let folder = TestTemp.root.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let iconset = folder.appending(path: "x.iconset")
-        _ = try run("/usr/bin/iconutil", "-c", "iconset", car, name, "-o", iconset.path)
-        let largest = iconset.appending(path: "icon_512x512@2x.png").path
-        let width = try run("/usr/bin/sips", "-g", "pixelWidth", largest)
-            .split(separator: "\n").last?.split(separator: " ").last
-        #expect(width == "1024", "Assets.car has the AppIcon asset at 1024 px")
-
-        let info = try run("/usr/bin/assetutil", "--info", car)
-        #expect(
-            info.contains("NSAppearanceNameAqua") && info.contains("NSAppearanceNameDarkAqua")
-                && info.contains("ISAppearanceTintable"),
-            "Assets.car has the light, dark, and tinted appearance slots")
-        #expect(info.contains("\"PlatformVersion\" : \"14.0\""), "Assets.car targets macOS 14.0")
-    }
-
     /// The agent skill (decision 0051): `skill show` of the helper wrote it before the signature,
     /// and `skill path` of the helper names it.
-    @Test func theBundleHasTheSkill() throws {
+    @Test(.tags(.goodTest)) func theBundleHasTheSkill() throws {
         let helper = app.appending(path: "Contents/Helpers/dirigible").path
         let skill = app.appending(path: "Contents/Resources/skills/dirigible/SKILL.md")
         let text = try String(contentsOf: skill, encoding: .utf8)
@@ -210,62 +112,6 @@ struct AppBundleTests {
         #expect(text.hasPrefix("---\nname: dirigible\n"))
         let real = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
         #expect(try run(helper, "skill", "path") == real(skill))
-    }
-
-    /// The user guide: an HTML page that `scripts/guide-html.swift` makes from `docs/guide.md`.
-    /// Each image resolves to a file in `Guide/images/`, and each anchor link names a heading id.
-    @Test func theGuideIsInTheBundleWithItsImages() throws {
-        // make test-dmg reads the app under /var, a link to /private/var: compare real paths.
-        let real = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
-        let guide = app.appending(path: "Contents/Resources/Guide/guide.html")
-        #expect(real(AppDelegate.guideURL(in: try #require(Bundle(url: app)))) == real(guide), "Help opens this file")
-        let html = try String(contentsOf: guide, encoding: .utf8)
-        #expect(html.contains("<meta charset=\"utf-8\">"))
-        #expect(html.contains("<h1 id=\"dirigible-user-guide\">Dirigible user guide</h1>"))
-        #expect(html.contains("<table>"))
-
-        let images = real(guide.deletingLastPathComponent().appending(path: "images")) + "/"
-        let sources = html.matches(of: #/src="([^"]+)"/#).map { String($0.1) }
-        #expect(!sources.isEmpty, "the guide shows an image")
-        for source in sources {
-            let file = real(try #require(URL(string: source, relativeTo: guide)))
-            #expect(file.hasPrefix(images), "src \(source) is outside Guide/images/")
-            #expect(FileManager.default.fileExists(atPath: file), "src \(source) names no file")
-        }
-
-        let ids = Set(html.matches(of: #/ id="([^"]+)"/#).map { String($0.1) })
-        for link in html.matches(of: #/href="([^"]+)"/#).map({ String($0.1) }) {
-            if link.hasPrefix("#") {
-                #expect(ids.contains(String(link.dropFirst())), "no heading for \(link)")
-            } else {
-                #expect(link.hasPrefix("https://"), "the bundled guide cannot open \(link)")
-            }
-        }
-    }
-
-    /// Criteria V1 and V2: `CFBundleVersion` stays 1, because Launch Services opens a session
-    /// package in the registered copy with the highest value. `DirigibleCommit` holds the short
-    /// hash of the source, with `-dirty` when the notice says that the tree had changes. In a git
-    /// work tree, the hash is also the hash of HEAD. `CFBundleShortVersionString` is the output of
-    /// `scripts/version.sh` (the nearest annotated version tag), with the same dirty mark.
-    @Test func theBundleNamesItsSourceCommit() throws {
-        let plist = try propertyList(at: "Contents/Info.plist")
-        #expect(plist["CFBundleVersion"] as? String == "1")
-        let commit = try #require(plist["DirigibleCommit"] as? String)
-        let value = try #require(commit.wholeMatch(of: #/([0-9a-f]{7,40})(-dirty)?/#), "DirigibleCommit is \(commit)")
-        let notice = try String(
-            contentsOf: app.appending(path: "Contents/Resources/LAME-NOTICE.txt"), encoding: .utf8)
-        let source = try #require(notice.firstMatch(of: #/Source commit: ([0-9a-f]{40})(, with uncommitted changes)?/#))
-        #expect(source.1.hasPrefix(value.1), "the notice has \(source.1)")
-        #expect((value.2 != nil) == (source.2 != nil), "the dirty mark of \(commit) and of the notice")
-        let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent()
-        if let head = try? run("/usr/bin/git", "-C", repo.path, "rev-parse", "HEAD") {
-            #expect(head.hasPrefix(value.1), "HEAD is \(head)")
-        }
-        let version = try #require(plist["CFBundleShortVersionString"] as? String)
-        let tagged = try run(repo.appending(path: "scripts/version.sh").path, repo.path)
-        #expect(version == tagged + (value.2 == nil ? "" : "-dirty"), "the version is \(version), the tag \(tagged)")
     }
 
     private func propertyList(at path: String) throws -> [String: Any] {

@@ -145,9 +145,7 @@ import Testing
     /// write while the mouse is down, then the show of the timeline selection that tints the range)
     /// over 200 steps that widen the range from unit 1 000 to the last unit, and a Shift-Right
     /// word move over 50 steps from a range of 40 units. The report prints the time of the layout and
-    /// display after each change apart, the moves from a range of 12 000 units (AppKit sets a
-    /// selection in time that grows with its length), and the time of Select All, which have no
-    /// budget.
+    /// display after each change apart, and the time of Select All, which have no budget.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
     func aSelectionChangeOfTwentySevenThousandUnitsFitsSixteenMilliseconds() async throws {
         let base = try TranscriptPaneTests()
@@ -179,27 +177,22 @@ import Testing
         }
         #expect(pane.selectedRange().length == text.units[26_999].text.upperBound - text.units[1_000].text.lowerBound)
 
-        /// `count` Shift-Right moves from a selection of `size` units that starts at unit 1 000.
-        func shiftRight(from size: Int, count: Int) -> (step: [Double], draw: [Double]) {
-            let first = text.units[1_000].text.lowerBound + pane.noticeLength
-            pane.setSelectedRange(NSRange(location: first, length: 0))
-            pane.setSelectedRange(
-                NSRange(location: first, length: text.units[999 + size].text.upperBound + pane.noticeLength - first))
+        // The Shift-Right moves start from a selection of 40 units at unit 1 000.
+        pane.setSelectedRange(NSRange(location: anchor, length: 0))
+        pane.setSelectedRange(
+            NSRange(location: anchor, length: text.units[1_039].text.upperBound + pane.noticeLength - anchor))
+        pane.show(model.timeline.selection)
+        draw()
+        var (moves, movesDraw) = ([Double](), [Double]())
+        for _ in 1...50 {
+            let start = ContinuousClock.now
+            pane.moveSelectionEnd(by: 1)
             pane.show(model.timeline.selection)
+            let shown = ContinuousClock.now
             draw()
-            var (step, drawn) = ([Double](), [Double]())
-            for _ in 1...count {
-                let start = ContinuousClock.now
-                pane.moveSelectionEnd(by: 1)
-                pane.show(model.timeline.selection)
-                let shown = ContinuousClock.now
-                draw()
-                (step, drawn) = (step + [Self.milliseconds(shown - start)], drawn + [Self.milliseconds(.now - shown)])
-            }
-            return (step, drawn)
+            moves.append(Self.milliseconds(shown - start))
+            movesDraw.append(Self.milliseconds(.now - shown))
         }
-        let moves = shiftRight(from: 40, count: 50)
-        let wide = shiftRight(from: 12_000, count: 10)
 
         model.timeline.selection = .none
         pane.show(.none)
@@ -210,16 +203,13 @@ import Testing
         print(
             "bench report: TranscriptTextBenchmark selection change over \(text.units.count) units: "
                 + "drag step p90 \(Self.p90(drag)) ms (max \(drag.max() ?? 0), draw p90 \(Self.p90(dragDraw))), "
-                + "Shift-Right move from 40 units p90 \(Self.p90(moves.step)) ms (max \(moves.step.max() ?? 0), "
-                + "draw p90 \(Self.p90(moves.draw))), from 12 000 units p90 \(Self.p90(wide.step)) ms "
-                + "(max \(wide.step.max() ?? 0), draw p90 \(Self.p90(wide.draw))), "
-                + "Select All \(allTime) ms")
+                + "Shift-Right move from 40 units p90 \(Self.p90(moves)) ms (max \(moves.max() ?? 0), "
+                + "draw p90 \(Self.p90(movesDraw))), Select All \(allTime) ms")
         let budget = Self.selectionBudget
         expectWithinBudget(
             .milliseconds(Self.p90(drag)), budget, "drag step at 27 000 units p90 \(Self.p90(drag)) ms")
         expectWithinBudget(
-            .milliseconds(Self.p90(moves.step)), budget,
-            "Shift-Right move at 27 000 units p90 \(Self.p90(moves.step)) ms")
+            .milliseconds(Self.p90(moves)), budget, "Shift-Right move at 27 000 units p90 \(Self.p90(moves)) ms")
         window.close()
     }
 }

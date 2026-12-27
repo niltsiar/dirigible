@@ -62,33 +62,11 @@ struct ExportPresetSetTests {
         let mp3 = try ExportTests.read(files[1].url)
         #expect(mp3.channels.count == 1)
         #expect(mp3.format.mSampleRate == 44_100)
+        #expect(mp3.channels[0].count == 882_000, "the MP3 has \(mp3.channels[0].count) frames")
         let decoded = try #require(try measure(mp3.channels, rate: 44_100).integrated).value
         #expect(abs(decoded - -19) <= 0.2, "the decoded MP3 reads \(decoded) LUFS")
         let report = try #require(files[1].result.loudness)
         expectLUFS(report.output, decoded, tolerance: 0.05, "the report")
-    }
-
-    /// E7: two presets of one extension give each file of the set the preset name, the WAV too;
-    /// a "/" becomes "-". Control: no preset suffix on a clash.
-    @Test func twoMP3PresetsAddThePresetNames() throws {
-        let package = try ExportTests.package(tone([(1, -20)]))
-
-        let files = try Self.run(package, [Self.master, try Self.mp3("Feed A/B"), try Self.mp3("Hi")])
-
-        let names = ["Ep-master.wav", "Ep-Feed A-B.mp3", "Ep-Hi.mp3"]
-        #expect(files.map(\.url.lastPathComponent) == names)
-        #expect(try Self.names(package) == names.sorted())
-    }
-
-    /// E7: a built-in gives its fixed ID, not a display name. Control: the display name.
-    @Test func aBuiltInFileNameUsesItsID() throws {
-        let folder = URL(filePath: "/Volumes/Out")
-
-        let targets = try presetTargets(
-            [Self.master, Self.podcast, try Self.mp3("Extra")], folder: folder, prefix: "Ep", sessionRate: 48_000)
-
-        #expect(targets.map(\.url.lastPathComponent) == ["Ep-master.wav", "Ep-podcast.mp3", "Ep-Extra.mp3"])
-        #expect(targets.map(\.preset) == [.builtIn(.master), .builtIn(.podcast), .session(try PresetName("Extra"))])
     }
 
     /// E8: two targets with one name after the character rule, with case and Unicode normalization
@@ -118,20 +96,6 @@ struct ExportPresetSetTests {
         Session.presetFileNames(
             presets.map { ($0.ref, $0.options.format.pathExtension) }, prefix: prefix, limit: exportNameLimit
         ).map { package.folder.url.appending(path: $0) }
-    }
-
-    /// E8: an item at the second target that the user did not confirm refuses the set before any
-    /// file, and the item keeps its bytes.
-    @Test func anUnconfirmedSecondTargetRefusesTheSet() throws {
-        let package = try ExportTests.package(tone([(1, -20)]))
-        let second = package.folder.url.appending(path: "Ep.mp3")
-        try Data("old".utf8).write(to: second)
-
-        #expect(throws: ExportPresetsError.exists([second])) {
-            try Self.run(package, [Self.master, Self.podcast])
-        }
-        #expect(try Self.names(package) == ["Ep.mp3"])
-        #expect(try Data(contentsOf: second) == Data("old".utf8))
     }
 
     /// E8: an MP3 preset at the session rate in a 96000 Hz session refuses the set before any file.

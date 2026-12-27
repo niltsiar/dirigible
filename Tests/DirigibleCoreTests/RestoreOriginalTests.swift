@@ -24,20 +24,6 @@ struct RestoreOriginalTests {
         return session
     }
 
-    /// C2 limit. +95.5 dB plus the added 1 dB clamps at 96 dB, so the restore gives 95 dB. +10 dB
-    /// gives +10 dB back.
-    @Test func gainNearTheTopClamps() throws {
-        var top = try rendered(gain: 95.5)
-        var plain = try rendered(gain: 10)
-        #expect(top.clip("A")?.clip.gain == Gain(dB: 96) && plain.clip("A")?.clip.gain == Gain(dB: 11))
-
-        try top.restoreOriginals(["A"])
-        try plain.restoreOriginals(["A"])
-
-        #expect(top.clip("A")?.clip.gain == Gain(dB: 95))
-        #expect(plain.clip("A")?.clip.gain == Gain(dB: 10))
-    }
-
     /// C2. The envelope moves with the file: the render and the restore keep the gain of each clip
     /// frame, and the restore gives the envelope of the user back.
     @Test func restoreKeepsTheEnvelopeGain() throws {

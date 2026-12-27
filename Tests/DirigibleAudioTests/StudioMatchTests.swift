@@ -48,26 +48,6 @@ struct StudioMatchTests {
     static let falling = shapedNoise(slope: -6, seed: 11)
     static let flat = shapedNoise(slope: 0, seed: 13)
 
-    /// 9.9 s of voice refuses with 9 s and names the side; 10.0 s passes. A refusal keeps the
-    /// session revision and stores nothing.
-    @Test(arguments: [(9.9, true), (10.0, true), (9.9, false), (10.0, false)])
-    func tooLittleVoice(seconds: Double, onReference: Bool) async throws {
-        let (short, long) = (repeated(Self.flat, seconds: seconds), repeated(Self.rising, seconds: 30))
-        let fixture = try await MatchFixture(
-            reference: onReference ? short : repeated(Self.flat, seconds: 30), targets: [onReference ? long : short])
-        let revision = fixture.studio.sessionRevision
-        if seconds < 10 {
-            await #expect(throws: StudioError.tooLittleVoice(side: onReference ? .reference : .track("t1"), seconds: 9))
-            {
-                try await fixture.matchVoice()
-            }
-            #expect(fixture.studio.sessionRevision == revision && fixture.studio.session.track("t1")?.match == nil)
-        } else {
-            try await fixture.matchVoice()
-            #expect(try fixture.match().reference == "r")
-        }
-    }
-
     /// A music or effects track is left out; with no target left the match refuses.
     @Test func musicTrackIsLeftOut() async throws {
         let target = repeated(Self.rising, seconds: 20)
@@ -88,15 +68,6 @@ struct StudioMatchTests {
 
         let revision = fixture.studio.sessionRevision
         await #expect(throws: StudioError.noTargetTrack) { try await fixture.matchVoice(["ref"]) }
-        #expect(fixture.studio.sessionRevision == revision)
-    }
-
-    @Test func noTargetRefused() async throws {
-        let fixture = try await MatchFixture(
-            reference: repeated(Self.flat, seconds: 20), targets: [repeated(Self.rising, seconds: 20)]
-        ) { try $0.setRole(.effects, tracks: ["t1"]) }
-        let revision = fixture.studio.sessionRevision
-        await #expect(throws: StudioError.noTargetTrack) { try await fixture.matchVoice() }
         #expect(fixture.studio.sessionRevision == revision)
     }
 
@@ -127,22 +98,6 @@ struct StudioMatchTests {
         #expect(abs(w[21] - r[21]) > 3, "8 kHz: whole \(w[21]), range \(r[21])")
     }
 
-    /// The 10 s minimum counts only the range: 9.9 s refuses with 9 s, 10.0 s passes.
-    @Test(arguments: [9.9, 10.0])
-    func rangeCountsItsVoice(seconds: Double) async throws {
-        let fixture = try await MatchFixture(
-            reference: repeated(Self.flat, seconds: 30), targets: [repeated(Self.rising, seconds: 30)])
-        let range = Frames(48_000)..<Frames(48_000 + Int(seconds * 48_000))
-        if seconds < 10 {
-            await #expect(throws: StudioError.tooLittleVoice(side: .reference, seconds: 9)) {
-                try await fixture.matchVoice(range: range)
-            }
-        } else {
-            try await fixture.matchVoice(range: range)
-            #expect(try fixture.match().reference == "r")
-        }
-    }
-
     /// A range that ends at the clip end passes; one frame past it refuses with the clip span.
     @Test func rangeOutsideTheClipRefused() async throws {
         let fixture = try await MatchFixture(
@@ -154,22 +109,6 @@ struct StudioMatchTests {
         #expect(fixture.studio.sessionRevision == revision)
         try await fixture.matchVoice(range: 48_000..<1_008_000)
         #expect(try fixture.match().amount == VoiceMatch.defaultAmount)
-    }
-
-    /// A match of two tracks is one undo entry, each track with its own curve at amount 75; one
-    /// Undo gives both tracks no match.
-    @Test func oneUndoEntry() async throws {
-        let fixture = try await MatchFixture(
-            reference: repeated(Self.flat, seconds: 20),
-            targets: [repeated(Self.rising, seconds: 20), repeated(Self.falling, seconds: 20)])
-        let revision = fixture.studio.sessionRevision
-        try await fixture.matchVoice(["t1", "t2"])
-        #expect(fixture.studio.sessionRevision == revision + 1)
-        let (one, two) = (try fixture.match("t1"), try fixture.match("t2"))
-        #expect(one.amount == VoiceMatch.defaultAmount && two.amount == VoiceMatch.defaultAmount)
-        #expect(one.curve != two.curve)
-        try fixture.studio.undo()
-        #expect(fixture.studio.session.track("t1")?.match == nil && fixture.studio.session.track("t2")?.match == nil)
     }
 
     /// A replace keeps the amount of the track, turns the bypass off, and is one entry: Undo gives

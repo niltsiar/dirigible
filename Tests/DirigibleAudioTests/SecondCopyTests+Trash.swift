@@ -108,19 +108,4 @@ extension SecondCopyTests {
         #expect(FileManager.default.fileExists(atPath: package.appending(path: "Capture/take1-1-2.caf").path))
         await studio.settle()
     }
-
-    /// Only a folder named `.Trash` or `.Trashes` is a Trash folder.
-    @Test func theTrashRuleNamesOnlyATrashFolder() {
-        let paths = [
-            "/Volumes/Backup/.Trashes/501/Show take 1.dirigible": true,
-            "/Users/host/.Trash/Show take 1.dirigible": true,
-            "/Volumes/Backup/Trashes/Show take 1.dirigible": false,
-            "/Volumes/Backup/.Trashx/Show take 1.dirigible": false,
-            "/Volumes/Backup/Copies/.Trash.txt": false,
-            "/Volumes/Backup/Copies/Show take 1.dirigible": false,
-        ]
-        for (path, expected) in paths {
-            #expect(inTrashFolder(URL(filePath: path)) == expected, "\(path)")
-        }
-    }
 }

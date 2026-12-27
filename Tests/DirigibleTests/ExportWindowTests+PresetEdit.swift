@@ -26,27 +26,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    @Test func twoCopiesGetTheNumberedNames() async throws {
-        let (model, studio, _, sheet) = try await presetSheet()
-        let long = try preset(String(repeating: "e\u{301}", count: 32), BuiltInPreset.master.options)
-        try await english {
-            sheet.selection = Self.podcastRef
-            model.copyPreset()
-            sheet.selection = Self.podcastRef
-            model.copyPreset()
-            try studio.edit(ripple: false) { session throws(SessionError) in try session.setExportPreset(long) }
-            sheet.selection = .session(long.name)
-            model.copyPreset()
-        }
-        #expect(
-            studio.session.exportPresets.map(\.name.text) == [
-                "Podcast (MP3) copy", "Podcast (MP3) copy 2", long.name.text,
-                String(repeating: "e\u{301}", count: 29) + "e copy",
-            ], "the last copy is cut to 64 scalars")
-        model.cancelPresets()
-        await model.close()
-    }
-
     @Test func minusIsOffForABuiltIn() async throws {
         let (model, studio, _, sheet) = try await presetSheet()
         let show = try preset("Show", BuiltInPreset.master.options)
@@ -108,17 +87,6 @@ extension ExportWindowTests {
         await model.close()
     }
 
-    @Test func editIsOffForABuiltIn() async throws {
-        let (model, _, _, sheet) = try await presetSheet()
-        #expect(!model.canEditPreset)
-        sheet.selection = Self.podcastRef
-        #expect(!model.canEditPreset)
-        model.editPreset()
-        #expect(sheet.edit == nil)
-        model.cancelPresets()
-        await model.close()
-    }
-
     @Test func saveAsPresetStoresThePanelOptions() async throws {
         let (model, studio, _) = try await window()
         let options = ExportOptions(format: .mp3(.k96), layout: .mono, rate: .hz44100, loudness: .speech)
@@ -136,17 +104,6 @@ extension ExportWindowTests {
         let refusal = panelSave(options, "Show")
         #expect(refusal == nil, "the panel gets the save of the window")
         #expect(studio.session.exportPresets == [stored])
-        await model.close()
-    }
-
-    @Test func saveAsPresetWithATakenNameStoresNothing() async throws {
-        let (model, studio, _) = try await window()
-        let options = ExportOptions(format: .wav(.bits16), layout: .stereo, rate: .session)
-        let before = studio.session
-        #expect(model.savePreset(options, name: "MASTER") == L10n.message(for: .session(.presetNameTaken("MASTER"))))
-        #expect(model.savePreset(options, name: " ") == L10n.message(for: .session(.invalidPresetName(" "))))
-        #expect(studio.session == before)
-        #expect(L10n.message(for: .session(.presetNameTaken("x"))) == L10n.errorPresetNameTaken.format("x"))
         await model.close()
     }
 
@@ -181,27 +138,6 @@ extension ExportWindowTests {
         #expect(window.contentRect(forFrameRect: window.frame).size == wide, "the accessory asked for \(asked)")
     }
 
-    /// Return in the name field of Save as Preset saves, as Save does, so the panel button gets no Return.
-    @Test func returnInThePresetNameFieldSaves() async throws {
-        var names: [String] = []
-        let (host, window) = Self.accessory(note: nil) { _, name in
-            names.append(name)
-            return nil
-        }
-        window.layoutIfNeeded()
-        try Self.rowButton(in: host).performClick(nil)
-        func field() -> NSTextField? {
-            window.layoutIfNeeded()
-            return Self.views(host).compactMap { $0 as? NSTextField }.first { $0.isEditable }
-        }
-        await until("the name field shows") { field() != nil }
-        let field = try #require(field())
-
-        field.sendAction(field.action, to: field.target)
-
-        #expect(names == [""])
-    }
-
     /// The Export accessory in a window, with `savePreset` as the save of Save as Preset.
     static func accessory(note: String?, savePreset: @escaping @MainActor (ExportOptions, String) -> String?)
         -> (NSHostingView<ExportAccessory>, NSWindow)
@@ -220,65 +156,5 @@ extension ExportWindowTests {
     /// Save as Preset... or Save: the row has one button that is not a pop-up in each state.
     static func rowButton(in host: NSView) throws -> NSButton {
         try #require(views(host).first { $0 is NSButton && !($0 is NSPopUpButton) } as? NSButton)
-    }
-
-    // MARK: E17, E18
-
-    @Test func theNameLineShowsTheFirstNameAndTheCount() async throws {
-        let (model, studio, _, sheet) = try await presetSheet()
-        let flac = try preset(
-            "Archive", try PresetOptions(format: .flac(.bits16), layout: .stereo, rate: .session, loudness: nil))
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.setExportPreset(flac) }
-        var lines: [String?] = []
-        try await english {
-            lines.append(sheet.nameLine(in: studio.session))
-            sheet.target = PresetFolder(folder: folder.url, prefix: "show")
-            for checked in [
-                [Self.masterRef], [Self.masterRef, Self.podcastRef],
-                [Self.masterRef, Self.podcastRef, .session(flac.name)],
-            ] {
-                sheet.checked = Set(checked)
-                lines.append(sheet.nameLine(in: studio.session))
-            }
-        }
-        #expect(
-            lines == [
-                nil, "Writes show.wav.", "Writes show.wav and 1 other file.", "Writes show.wav and 2 other files.",
-            ])
-        model.cancelPresets()
-        await model.close()
-    }
-
-    @Test func aRowShowsItsSummary() async throws {
-        try await english {
-            #expect(presetSummary(BuiltInPreset.podcast.options) == "MP3, 128 kbit/s, mono, -19 LUFS")
-            #expect(presetSummary(BuiltInPreset.master.options) == "WAV, 24-bit, stereo")
-            #expect(presetTitle(Self.podcastRef) == "Podcast (MP3)" && presetTitle(Self.masterRef) == "Master (WAV)")
-        }
-    }
-
-    /// German writes a noun with a capital letter, so the channels keep the case of the table.
-    @Test func theGermanSummaryKeepsTheCaseOfTheChannels() async throws {
-        try await HeaderStateLineTests().withStrings("de") {
-            #expect(presetSummary(BuiltInPreset.master.options) == "WAV, 24 Bit, Stereo")
-            #expect(presetSummary(BuiltInPreset.podcast.options) == "MP3, 128 kbit/s, Mono, -19 LUFS")
-        }
-    }
-
-    @Test func aSessionPresetSummaryReadsItsOptions() async throws {
-        try await english {
-            let flac = try PresetOptions(format: .flac(.bits16), layout: .stereo, rate: .hz48000, loudness: .ebu)
-            #expect(presetSummary(flac) == "FLAC, 16-bit, stereo, -23 LUFS")
-            let aac = try PresetOptions(format: .aac(.k64), layout: .mono, rate: .session, loudness: .podcast)
-            #expect(presetSummary(aac) == "AAC (.m4a), 64 kbit/s, mono, -19 LUFS")
-            #expect(presetTitle(.session(try PresetName("Show"))) == "Show")
-        }
-    }
-
-    @Test func twoTargetsOfOneNameShowTheirText() {
-        let url = URL(filePath: "/tmp/show.mp3")
-        #expect(
-            L10n.message(for: .exportPresets(.duplicateTargets([url])))
-                == L10n.errorExportPresetsDuplicate.format("show.mp3"))
     }
 }

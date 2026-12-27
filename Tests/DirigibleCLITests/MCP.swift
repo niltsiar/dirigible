@@ -101,12 +101,6 @@ func callTool(_ tool: String, _ arguments: [String: Any], on package: TemporaryP
     return toolResult(answer(answers, id: 1))
 }
 
-/// A new folder under /tmp, short enough for a socket path.
-func shortFolder() -> URL? {
-    var template = Array("/tmp/dmcp-\(getpid())-XXXXXX".utf8CString)
-    return mkdtemp(&template).map { URL(filePath: String(cString: $0)) }
-}
-
 /// Starts `dirigible mcp` with a pipe on stdin and its stdout in the file `output`, writes `line`,
 /// and runs `body`. It ends a server that still runs after `body`.
 func withPipedMCP<T>(

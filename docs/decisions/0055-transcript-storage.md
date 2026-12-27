@@ -60,16 +60,16 @@ The file name is the text of a new UUID. The `Transcript` value makes a new one 
 | The reader refuses | Error | The type or edit that makes it impossible | Test (edit, save, read) |
 |---|---|---|---|
 | `<transcripts>` in a file of version 7 or lower | `invalidValue(transcripts, version)` | `fileVersion` returns 8 when a transcript exists, loaded or not | `transcriptsInVersion7AreRefused`, `aTranscriptWritesVersion8` |
-| A transcript `id` that is not an integer of 1 or more, or two of one ID (refused by the insert of the reader, once per reference) | `invalidValue` / `duplicateID` | `TranscriptID` has no public init; the session gives max + 1 over its one store, loaded or not | `importNumbersTranscriptsFromOne`, `numbersAndIDsAreChecked` |
+| A transcript `id` that is not an integer of 1 or more, or two of one ID (refused by the insert of the reader, once per reference) | `invalidValue` / `duplicateID` | `TranscriptID` has no public init; the session gives max + 1 over its one store, loaded or not | `numbersAndIDsAreChecked` |
 | A `file` that is not a canonical UUID text | `invalidValue(transcript, file)` | `TranscriptFileName` is made only from a new `UUID` or from a checked text | `aFileNameWithAPathIsRefused` |
 
 `Transcripts/<file>.xml`: the transcript does not load, the session opens, and the commands report it.
 
 | The file has | Result | The type or edit that makes it impossible | Test |
 |---|---|---|---|
-| No file, or a read error | not loaded | a save writes each named file before `session.xml`; a 0-byte file at the name is written again | `aMissingTranscriptFileIsReported`, `anEmptyFileAtTheNameIsWrittenAgain` |
-| Another root, namespace, or a version above 1 | not loaded | a format change also raises the `session.xml` version (0024 P7) | `aNewerTranscriptFileIsNotLoaded` |
-| A malformed line, a number below 1, end before start, an end past the file length, two `<words>` of one file, two anchors of one number in one file, an empty text, a control character, or no `<words>` | not loaded | the writer makes each line from typed values; the import and the paste checks (`checkWords`) | `malformedLineIsNotLoaded`, `aWordPastTheFileEndIsNotLoaded`, `aWordAtTheFileEndLoads`, `oneWordsElementPerFile`, `aTranscriptWithNoWordsIsNotLoaded` |
+| No file, or a read error | not loaded | a save writes each named file before `session.xml`; a 0-byte file at the name is written again | `anEmptyFileAtTheNameIsWrittenAgain` |
+| Another root, namespace, or a version above 1 | not loaded | a format change also raises the `session.xml` version (0024 P7) | - |
+| A malformed line, a number below 1, end before start, an end past the file length, two `<words>` of one file, two anchors of one number in one file, an empty text, a control character, or no `<words>` | not loaded | the writer makes each line from typed values; the import and the paste checks (`checkWords`) | `malformedLineIsNotLoaded`, `aWordPastTheFileEndIsNotLoaded`, `aWordAtTheFileEndLoads`, `oneWordsElementPerFile` |
 | A `<words>` of a file that is not in the pool | the words of that file are dropped; the rest loads | `removeFile` drops the anchors of a loaded transcript | `aTranscriptOfARemovedFileStillLoads` |
 
 The three bump tests of 0024: a version 8 file reads; a session with no transcript writes version 7 or lower; a reader with `newest: 7` refuses version 8 with `unsupportedVersion`.

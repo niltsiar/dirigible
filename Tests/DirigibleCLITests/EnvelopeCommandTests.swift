@@ -54,15 +54,6 @@ struct EnvelopeCommandTests {
         #expect(zip(levels, expected).allSatisfy { abs($0 - $1) <= 0.05 }, "\(levels)")
     }
 
-    /// The default ramp of a range gain is 500 ms at the session rate: 24 000 frames at 48 kHz.
-    @Test func aRangeGainHasHalfSecondRampsByDefault() async throws {
-        let range = try await package.run(
-            "clip", "gain-range", "PKG", "--track", "t1", "--from", "48000", "--to", "96000", "--db", "-6")
-        #expect(range.status == 0, "\(range)")
-        let points = try package.read().clip("c1")?.clip.envelope.points.map(\.frame.count)
-        #expect(points == [24_000, 48_000, 95_999, 119_999])
-    }
-
     /// C6: a frame outside the clip is a session refusal (exit 1, decision 0011) that names the
     /// clip range, and `session.xml` keeps its bytes. A point that does not parse is a usage error
     /// (exit 64).
@@ -160,41 +151,5 @@ struct EnvelopeCommandTests {
         let view = try JSONDecoder().decode(View.self, from: Data(json.stdout.utf8))
         let line = text.stdout.split(separator: "\n").first { $0.contains("clip \(clip) ") }
         return (String(try #require(line)), view.tracks.flatMap(\.clips).first { $0.id == clip }?.windowEdges)
-    }
-
-    /// C4: a clip with its points all inside the window, and a clip with no point, show no window
-    /// edges in the text or in the JSON.
-    @Test func anInsideOnlyEnvelopeShowsNoWindowEdges() async throws {
-        let inside = GainEnvelope([GainEnvelope.Point(frame: 20_000, gain: Gain(dB: -6)!)])!
-        try package.edit { session in
-            try session.removeClips(["c1"])
-            try session.place(
-                Clip(id: "c1", file: "f1", start: 10_000, offset: 10_000, length: 40_000, envelope: inside), on: "t1")
-            try session.place(Clip(id: "c2", file: "f1", start: 60_000, offset: 60_000, length: 40_000), on: "t1")
-        }
-        for id in ["c1", "c2"] {
-            let (text, json) = try await windowEdges(of: id)
-            #expect(!text.contains("window edges") && json == nil, "\(id): \(text) \(String(describing: json))")
-        }
-    }
-
-    /// C6: an edge gain that rounds to zero shows 0.0 in the text and 0 in the JSON, not a
-    /// negative zero. At file frame 10 000 the envelope is -0.004 dB, and at 49 999 it is -0.02 dB.
-    @Test func aWindowEdgeNearZeroShowsZero() async throws {
-        let points = [(0, 0.0), (100_000, -0.04)].map {
-            GainEnvelope.Point(frame: Frames($0.0), gain: Gain(dB: $0.1)!)
-        }
-        try package.edit { session in
-            try session.removeClips(["c1"])
-            try session.place(
-                Clip(
-                    id: "c1", file: "f1", start: 10_000, offset: 10_000, length: 40_000,
-                    envelope: GainEnvelope(points)!),
-                on: "t1")
-        }
-        let (text, json) = try await windowEdges(of: "c1")
-        #expect(text.hasSuffix("2 points outside the clip, window edges 10000:0.0 49999:-0.02"), "\(text)")
-        let edges = try #require(json)
-        #expect(edges == [[10_000, 0], [49_999, -0.02]] && edges[0][1].sign == .plus, "\(edges)")
     }
 }

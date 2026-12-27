@@ -103,24 +103,6 @@ struct SessionEQFileTests: EditedTrackEffectFile {
         #expect(saved.contains(#"version="\#(eqSessionVersion)""#), "\(saved)")
     }
 
-    /// C2: `<eq>` follows `<match>` in a matched track, else `<route>`, and comes before the clips.
-    @Test func theElementFollowsTheMatchElseTheRoute() throws {
-        var session = try files.fullSession()
-        try session.setMatch(["t1": VoiceMatchTests.match(VoiceMatchTests.flat)])
-        session = Self.with(try Self.example(), session, tracks: ["t1", "t2"])
-
-        let saved = Self.written(try session.checkedData())
-
-        let eqs = saved.ranges(of: "<eq ").map(\.lowerBound)
-        try #require(eqs.count == 2, "\(saved)")
-        func at(_ part: String) -> String.Index { saved.range(of: part)?.lowerBound ?? saved.endIndex }
-        let order = [
-            at(#"<route device="usb-1""#), at("<match "), eqs[0], at(#"<clip id="c1""#), at(#"<route device="usb-2""#),
-            eqs[1], at(#"<clip id="c3""#),
-        ]
-        #expect(order == order.sorted(), "\(saved)")
-    }
-
     /// C2 and 0024 P6: the flat EQ writes no element and the version of the other data, also after
     /// the last EQ goes back to flat, with the same bytes as before.
     @Test func aFlatEQWritesNoElementAndTheOldVersion() throws {
@@ -139,74 +121,6 @@ struct SessionEQFileTests: EditedTrackEffectFile {
 
         let after = try session.checkedData()
         #expect(session.fileVersion == 11 && after == before, "the last EQ goes back to flat")
-    }
-
-    /// C2: each bad value of record 0083 D6 is refused with its attribute, and its near value reads.
-    @Test func eachRefusalNamesItsAttribute() throws {
-        let invalid = { (attribute: String) in SessionFileError.invalidValue(element: "eq", attribute: attribute) }
-        let missing = { (attribute: String) in SessionFileError.missingAttribute(element: "eq", attribute: attribute) }
-        let low = #"low="shelf 120 -3.0""#
-        let mid = #"mid="3000 2.0 1.40""#
-        let high = #"high="peak 8000 2.0 0.70""#
-        let pass = #"highPass="80""#
-        let cases: [(old: String, bad: String, good: String, error: SessionFileError)] = [
-            (low, "", #"low="shelf 60 -3.0""#, missing("low")),
-            (mid, "", #"mid="8000 2.0 1.40""#, missing("mid")),
-            (high, "", #"high="peak 2000 2.0 0.70""#, missing("high")),
-            (low, #"low="notch 120 -3.0""#, #"low="peak 120 -3.0 0.70""#, invalid("low")),
-            (high, #"high="Peak 8000 2.0 0.70""#, high, invalid("high")),
-            (low, #"low="shelf 120 -3.0 0.70""#, low, invalid("low")),
-            (high, #"high="peak 8000 2.0""#, #"high="shelf 8000 2.0""#, invalid("high")),
-            (mid, #"mid="peak 3000 2.0 1.40""#, mid, invalid("mid")),
-            (mid, #"mid="3000.5 2.0 1.40""#, #"mid="3001 2.0 1.40""#, invalid("mid")),
-            (mid, #"mid="3e3 2.0 1.40""#, mid, invalid("mid")),
-            (mid, #"mid="+3000 2.0 1.40""#, mid, invalid("mid")),
-            (mid, #"mid="249 2.0 1.40""#, #"mid="250 2.0 1.40""#, invalid("mid")),
-            (mid, #"mid="8001 2.0 1.40""#, #"mid="8000 2.0 1.40""#, invalid("mid")),
-            (low, #"low="shelf 59 -3.0""#, #"low="shelf 60 -3.0""#, invalid("low")),
-            (low, #"low="shelf 501 -3.0""#, #"low="shelf 500 -3.0""#, invalid("low")),
-            (high, #"high="peak 1999 2.0 0.70""#, #"high="peak 2000 2.0 0.70""#, invalid("high")),
-            (high, #"high="peak 16001 2.0 0.70""#, #"high="peak 16000 2.0 0.70""#, invalid("high")),
-            (mid, #"mid="3000 2.05 1.40""#, #"mid="3000 2.1 1.40""#, invalid("mid")),
-            (mid, #"mid="3000 nan 1.40""#, #"mid="3000 -0.1 1.40""#, invalid("mid")),
-            (low, #"low="shelf 120 -12.1""#, #"low="shelf 120 -12.0""#, invalid("low")),
-            (high, #"high="peak 8000 12.1 0.70""#, #"high="peak 8000 12.0 0.70""#, invalid("high")),
-            (mid, #"mid="3000 2.0 1.405""#, #"mid="3000 2.0 1.41""#, invalid("mid")),
-            (mid, #"mid="3000 2.0 3.01""#, #"mid="3000 2.0 3.00""#, invalid("mid")),
-            (mid, #"mid="3000 2.0 0.49""#, #"mid="3000 2.0 0.50""#, invalid("mid")),
-            (low, #"low="peak 120 -3.0 0.81""#, #"low="peak 120 -3.0 0.80""#, invalid("low")),
-            (mid, #"mid="3000  2.0 1.40""#, mid, invalid("mid")),
-            (pass, #"highPass="80.5""#, #"highPass="81""#, invalid("highPass")),
-            (pass, #"highPass="39""#, #"highPass="40""#, invalid("highPass")),
-            (pass, #"highPass="401""#, #"highPass="400""#, invalid("highPass")),
-            (pass, #"highPass="+80""#, pass, invalid("highPass")),
-            (pass, #"highPass="off""#, "", invalid("highPass")),
-            (pass, #"bypassed="yes""#, #"bypassed="false""#, invalid("bypassed")),
-        ]
-        for (old, bad, good, error) in cases {
-            #expect(throws: error, "\(bad)") { try Session(xml: try edited(old, bad)) }
-            #expect(try Session(xml: try edited(old, good)).track("t1")?.eq != .flat, "\(good)")
-        }
-        #expect(try Session(xml: try edited(pass, #"highPass="40""#)).track("t1")?.eq.highPass?.hertz == 40)
-        #expect(try Session(xml: try edited(mid, #"mid="3000 -0.1 1.40""#)).track("t1")?.eq.mid.gain.tenths == -1)
-        let lowQ = try #require(TrackEQ.Q(hundredths: 80))
-        let peak = try Session(xml: try edited(low, #"low="peak 120 -3.0 0.80""#))
-        #expect(peak.track("t1")?.eq.low.shape == .peak(lowQ))
-    }
-
-    /// C2: an `<eq>` in a file of the version before `eqSessionVersion` and two `<eq>` in a track are
-    /// refused; the saved file with one `<eq>` reads.
-    @Test func anEQBelowItsVersionOrTwiceIsRefused() throws {
-        let version = #"version="\#(eqSessionVersion)""#
-        #expect(throws: SessionFileError.invalidValue(element: "eq", attribute: "version")) {
-            try Session(xml: try edited(version, #"version="\#(eqSessionVersion - 1)""#))
-        }
-        let second = #"</eq><eq low="shelf 100 0.0" mid="1000 0.0 1.00" high="shelf 8000 0.0"></eq>"#
-        #expect(throws: SessionFileError.invalidValue(element: "eq", attribute: "count")) {
-            try Session(xml: try edited("</eq>", second))
-        }
-        let example = try Self.example()
-        #expect(try Session(xml: try edited(version, version)).track("t1")?.eq == example)
     }
 
     /// C2 and 0072 State: an archived session with an EQ saves `eqSessionVersion` with

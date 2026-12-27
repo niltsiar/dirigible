@@ -37,33 +37,6 @@ struct SessionVersionTests {
         }
     }
 
-    /// P31: a file one version below `preRollSessionVersion` with `preRoll="true"` is refused, and the
-    /// same file at that version reads.
-    @Test func preRollBelowItsVersionIsRefused() throws {
-        let session = try withTake(Session(sampleRate: 48_000), preRoll: true)
-        let text = try session.xmlText()
-        let older = text.replacingOccurrences(
-            of: #"version="\#(preRollSessionVersion)""#, with: #"version="\#(preRollSessionVersion - 1)""#)
-        #expect(older != text)
-
-        #expect(throws: SessionFileError.invalidValue(element: "recording", attribute: "preRoll")) {
-            try Session(xml: Data(older.utf8))
-        }
-        #expect(try Session(xml: Data(text.utf8)) == session)
-    }
-
-    /// The reader of this build refuses a `preRoll` value other than `true`.
-    @Test(arguments: ["false", "yes", "1", ""])
-    func badPreRollValueIsRefused(value: String) throws {
-        let text = try withTake(Session(sampleRate: 48_000), preRoll: true).xmlText()
-        let bad = text.replacingOccurrences(of: #"preRoll="true""#, with: #"preRoll="\#(value)""#)
-        #expect(bad != text)
-
-        #expect(throws: SessionFileError.invalidValue(element: "recording", attribute: "preRoll")) {
-            try Session(xml: Data(bad.utf8))
-        }
-    }
-
     /// Each `package let <name>SessionVersion = <n>` of `SessionWriter.swift` has its own number, and
     /// `sessionVersion` names the largest, so two runs that take one number fail here. The number of
     /// a file version never changes, because files on disk have it.

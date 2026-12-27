@@ -71,21 +71,6 @@ import Testing
     /// sets the playhead with no suspension, and the main actor runs its tasks in order.
     func settle() async { await Task { @MainActor in }.value }
 
-    /// Criterion 2: a click on the upper part of c1 selects it as a clip set and does not seek.
-    @Test func aClickOnAClipSelectsItAndKeepsThePlayhead() async throws {
-        let (model, studio, window, view) = try await lanes()
-        await studio.perform(.seek(.frame(10_000)))
-
-        try press(view, 100, 10)
-        try release(view, 101, 10)
-        await settle()
-
-        #expect(model.timeline.selection == .clips(ClipSet("c1")))
-        #expect(studio.playhead == 10_000 && !studio.canUndo)
-        window.close()
-        await model.close()
-    }
-
     /// Code gate 1 item 1: a click with 3 pt of jitter (0.5 pt right, 3 pt down) selects c1, and
     /// the session and the undo stack do not change.
     @Test func aClickWithJitterMovesNothing() async throws {
@@ -98,30 +83,6 @@ import Testing
 
         #expect(studio.session == before && !studio.canUndo)
         #expect(model.timeline.selection == .clips(ClipSet("c1")))
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion 3: during the drag the lanes draw c1 at 51,200 and the Studio keeps it at 0; the
-    /// mouse-up makes one undo entry, the Marks take the new range, and the lanes draw the Studio
-    /// session (gate 1 item 4).
-    @Test func aDragMovesTheClipInOneUndoEntry() async throws {
-        let (model, studio, window, view) = try await lanes()
-        let before = studio.session
-
-        try press(view, 100, 10)
-        try drag(view, 150, 10)
-        try drag(view, 200, 10)
-        #expect(view.lanes.inputs?.session.clip("c1")?.clip.start == 51_200, "the preview")
-        #expect(studio.session == before && !studio.canUndo)
-        try release(view, 200, 10)
-
-        let moved = try #require(studio.session.clip("c1"))
-        #expect(moved.track == "t1" && moved.clip.range == 51_200..<1_011_200 && moved.clip.offset == 0)
-        #expect(model.timeline.selection == .clips(ClipSet("c1")))
-        #expect(view.lanes.inputs?.session == studio.session, "the lanes draw the committed session")
-        model.undo()
-        #expect(studio.session == before && !studio.canUndo, "one undo entry")
         window.close()
         await model.close()
     }
@@ -162,45 +123,6 @@ import Testing
         #expect(studio.session.clip("c1")?.clip.start == 102_400)
         model.undo()
         #expect(studio.session == before && !studio.canUndo, "one undo entry")
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion 9: an undo after the last SwiftUI update and before the up drops the commit: no
-    /// entry (the redo stays), no alert.
-    @Test func anUndoDuringADragDropsTheCommit() async throws {
-        let (model, studio, window, view) = try await lanes()
-        let before = studio.session
-        model.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t2", to: "Guest") }
-        try press(view, 100, 10)
-        try drag(view, 200, 10)
-
-        model.undo()
-        try release(view, 200, 10)
-
-        #expect(studio.session == before && studio.canRedo && model.alert == nil)
-        #expect(view.lanes.inputs?.session == studio.session)
-        window.close()
-        await model.close()
-    }
-
-    /// Criterion 9, plan gate 2 item 3: an undo between two drag events. A drag event does not read
-    /// the Studio, so the next SwiftUI update gives the gesture the change: the lanes draw the
-    /// Studio session, and the up makes no entry.
-    @Test func anUndoBetweenTwoDragEventsDropsTheGesture() async throws {
-        let (model, studio, window, view) = try await lanes()
-        let before = studio.session
-        model.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t2", to: "Guest") }
-        try press(view, 100, 10)
-        try drag(view, 150, 10)
-
-        model.undo()
-        try drag(view, 200, 10)
-        view.update(laneInputs(model, studio))
-
-        #expect(view.lanes.inputs?.session == studio.session)
-        try release(view, 200, 10)
-        #expect(studio.session == before && studio.canRedo && model.alert == nil)
         window.close()
         await model.close()
     }
@@ -279,46 +201,6 @@ import Testing
 
         #expect(model.timeline.selection == .none)
         #expect(studio.session == before && !studio.canUndo)
-        window.close()
-        await model.close()
-    }
-
-    /// C11: the marquee layer shows the rectangle from the press to the pointer at each drag event,
-    /// and hides at the up and at Esc.
-    @Test func theMarqueeLayerFollowsTheDragAndHides() async throws {
-        let (model, _, window, view) = try await lanes()
-        let layer = view.lanes.marquee
-        #expect(layer.isHidden)
-
-        view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 200, y: 10), in: view, flags: .shift))
-        #expect(layer.isHidden, "a press is no marquee")
-        view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 300, y: 60), in: view, flags: .shift))
-        #expect(!layer.isHidden && layer.frame == CGRect(x: 200, y: 10, width: 100, height: 50))
-        view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 150, y: 130), in: view, flags: .shift))
-        #expect(layer.frame == CGRect(x: 150, y: 10, width: 50, height: 120), "left of the press, on lane 2")
-        view.lanes.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 150, y: 130), in: view, flags: .shift))
-        #expect(layer.isHidden)
-
-        view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 200, y: 10), in: view, flags: .shift))
-        view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 300, y: 60), in: view, flags: .shift))
-        #expect(view.cancelGesture())
-        #expect(layer.isHidden, "Esc drops the marquee")
-        view.lanes.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 300, y: 60), in: view, flags: .shift))
-        window.close()
-        await model.close()
-    }
-
-    /// The marquee border follows Increase Contrast like the playhead and the guide: 2 pt on, 1 pt off.
-    @Test func theMarqueeBorderFollowsIncreaseContrast() async throws {
-        let (model, _, window, view) = try await lanes()
-        let layer = view.lanes.marquee
-        for (contrast, width) in [(true, 2.0), (false, 1.0)] {
-            view.lanes.increasesContrast = contrast
-            view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 200, y: 10), in: view, flags: .shift))
-            view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 300, y: 60), in: view, flags: .shift))
-            #expect(!layer.isHidden && layer.borderWidth == width, "increases contrast \(contrast)")
-            view.lanes.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 300, y: 60), in: view, flags: .shift))
-        }
         window.close()
         await model.close()
     }

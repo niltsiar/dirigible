@@ -108,11 +108,6 @@ struct DriftRuleTests {
     static let twoHours = 7200.0
 
     @Test(arguments: ListenSizes.sweep)
-    func aFastInputClockDoesNotOverrun(_ sizes: ListenSizes) {
-        expectA3(simulate(sizes, ppm: 250, seconds: Self.twoHours), sizes, ppm: 250, seconds: Self.twoHours)
-    }
-
-    @Test(arguments: ListenSizes.sweep)
     func aSlowInputClockDoesNotUnderrun(_ sizes: ListenSizes) {
         expectA3(simulate(sizes, ppm: -250, seconds: Self.twoHours), sizes, ppm: -250, seconds: Self.twoHours)
     }

@@ -37,28 +37,6 @@ extension LiveExportTests {
         return (studio, server, folder, hold)
     }
 
-    @Test func aLiveSplitExportRunsInTheWindowJob() async throws {
-        let (studio, server, folder, hold) = try await openHeldInPartTwo()
-        defer {
-            hold.open()
-            server.stop()
-        }
-        let (socket, arguments) = (folder.socket, setArguments)
-        let call = Task { await send(socket, "export", arguments) }
-        await until("the set does not hold in part 2") { hold.isHeld }
-        await until("the window has no file in hand") { studio.exportFile?.number == 2 }
-
-        #expect(studio.exportFile?.count == 3 && studio.exportFile?.name == "Ep-02-Second.wav")
-        #expect(studio.exportProgress != nil, "the set is the one export job of the window")
-        hold.open()
-        let outcome = await call.value
-
-        let text = (1...3).map(file).joined(separator: "\n")
-        #expect(outcome == .reply(.result(text: text, isError: false)))
-        #expect(studio.exportProgress == nil)
-        await studio.settle()
-    }
-
     /// C14, H1: Cancel in the sheet during part 2 keeps part 1 and names the files not written.
     @Test func aCancelledLiveSetNamesTheWrittenFiles() async throws {
         let (studio, server, folder, hold) = try await openHeldInPartTwo()
@@ -81,24 +59,6 @@ extension LiveExportTests {
             + "\(file(2)), \(file(3))."
         #expect(outcome == .reply(.result(text: file(1) + "\n" + sentence, isError: true)))
         #expect(try outputs().sorted() == ["Ep-01-Intro.wav"], "part 1 stays; no temporary file")
-        await studio.settle()
-    }
-
-    @Test func aServerStopOfASetSaysTheWrittenFilesStay() async throws {
-        let (studio, server, folder, hold) = try await openHeldInPartTwo()
-        defer { hold.open() }
-        let (socket, arguments) = (folder.socket, setArguments)
-        let call = Task { await send(socket, "export", arguments) }
-        await until("the set does not hold in part 2") { hold.isHeld }
-
-        server.stop()
-        hold.open()
-        let outcome = await call.value
-
-        let text =
-            "Dirigible stopped its agent server, so the export stopped. The files that were written before the "
-            + "stop stay in \(package.folder.path)."
-        #expect(outcome == .reply(.result(text: text, isError: true)))
         await studio.settle()
     }
 

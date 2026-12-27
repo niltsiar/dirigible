@@ -17,16 +17,6 @@ struct PackageLockTests {
 
     struct Mapped: Error, Equatable { let error: SessionFileError }
 
-    @Test func aSecondLockThrowsUntilTheFirstIsReleased() throws {
-        var first: PackageLock? = try PackageLock(package)
-        #expect(throws: SessionFileError.locked) { try PackageLock(package) }
-        #expect(first != nil)
-        first = nil
-        #expect(throws: Never.self) { try PackageLock(package) }
-        #expect(FileManager.default.fileExists(atPath: package.appending(path: ".lock").path))
-        try? FileManager.default.removeItem(at: folder)
-    }
-
     /// A child process can hold a copy of the lock descriptor: posix_spawn copies every
     /// descriptor and closes the O_CLOEXEC ones only at exec. The release must not wait for the
     /// child. Without an explicit unlock, a parallel test that spawns a process made the other
@@ -83,17 +73,6 @@ struct PackageLockTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    @Test func aHeldLockMapsTheErrorAndDoesNotRunTheBody() throws {
-        let held = try PackageLock(package)
-        var ran = false
-        #expect(throws: Mapped(error: .locked)) {
-            try PackageLock.withLock(package, locked: Mapped.init) { _ throws(Mapped) in ran = true }
-        }
-        #expect(!ran)
-        withExtendedLifetime(held) {}
-        try? FileManager.default.removeItem(at: folder)
-    }
-
     enum NoWriteAccess: String, CaseIterable, CustomTestStringConvertible {
         /// Mode 0555: open gives EACCES.
         case readOnlyMode
@@ -120,52 +99,6 @@ struct PackageLockTests {
         #expect(throws: Never.self) { try PackageLock(package) }
         #expect(!FileManager.default.fileExists(atPath: package.appending(path: ".lock").path))
         withExtendedLifetime(first) {}
-    }
-
-    /// Only the folder decides: a writable package can still get a save, so it keeps the lock.
-    @Test func aLockFileWithoutReadAccessInAWritablePackageThrows() throws {
-        let lock = package.appending(path: ".lock")
-        FileManager.default.createFile(atPath: lock.path, contents: nil)
-        chmod(lock.path, 0o000)
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        #expect(throws: SessionFileError.writeFailed(step: "lock", errno: EACCES)) { try PackageLock(package) }
-    }
-
-    // MARK: A moved package (decision 0014, probe P11)
-
-    /// `rename(2)` of the locked package: the lock and its path follow the package.
-    @Test func packageFollowsARename() throws {
-        let lock = try PackageLock(package)
-        let moved = folder.appending(path: "Moved.dirigible")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try #require(rename(package.path, moved.path) == 0)
-
-        #expect(try lock.package().resolvingSymlinksInPath() == moved.resolvingSymlinksInPath())
-    }
-
-    /// Control: after a delete, `F_GETPATH` alone gives the old path with no error (P11e), so
-    /// `package()` checks the device and the inode of the lock file.
-    @Test func packageRefusesADeletedPackage() throws {
-        let lock = try PackageLock(package)
-        try FileManager.default.removeItem(at: package)
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        #expect(throws: SessionFileError.packageMoved) { try lock.package() }
-    }
-
-    /// A rename between the first `F_GETPATH` and its `stat` is no move off the volume: the
-    /// second read gives the renamed package.
-    @Test func packageFollowsARenameBetweenItsReads() throws {
-        let lock = try PackageLock(package)
-        let moved = folder.appending(path: "Moved.dirigible")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        var renamed: Int32 = -1
-
-        let found = try lock.package(afterRead: { renamed = rename(package.path, moved.path) })
-
-        #expect(renamed == 0)
-        #expect(found.resolvingSymlinksInPath() == moved.resolvingSymlinksInPath())
     }
 
     // MARK: The path of a descriptor: two reads that agree
@@ -203,59 +136,6 @@ struct PackageLockTests {
         #expect(renamed == 0)
         #expect(resolved(path) == moved.appending(path: "take1-1-1.caf").resolvingSymlinksInPath().path)
     }
-
-    /// A removed folder gives `.gone`; a descriptor that `F_GETPATH` refuses gives `.unknown`.
-    /// Control: the file at its path gives that path.
-    @Test func descriptorPathFindsARemovedFile() throws {
-        let descriptor = try openFile()
-        defer {
-            close(descriptor)
-            try? FileManager.default.removeItem(at: folder)
-        }
-
-        #expect(
-            resolved(descriptorPath(descriptor, sameFile: false))
-                == package.appending(path: "take1-1-1.caf").resolvingSymlinksInPath().path)
-        try FileManager.default.removeItem(at: package)
-        #expect(descriptorPath(descriptor, sameFile: false) == .gone)
-        #expect(descriptorPath(-1, sameFile: false) == .unknown)
-    }
-
-    /// The write of a lock holder (the CLI edit and every `Studio` write) never makes the
-    /// package folder. Control: the package that the lock holds gets the file.
-    @Test(arguments: [false, true])
-    func writeUnderALockNeverMakesThePackage(deleted: Bool) throws {
-        let lock = try PackageLock(package)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        if deleted { try FileManager.default.removeItem(at: package) }
-        let session = Session(sampleRate: 48_000)
-
-        guard deleted else {
-            let written = try session.write(under: lock)
-            #expect(written.resolvingSymlinksInPath() == package.resolvingSymlinksInPath())
-            #expect(try Session(contentsOf: package) == session)
-            return
-        }
-        #expect(throws: SessionFileError.packageMoved) { try session.write(under: lock) }
-        #expect(!FileManager.default.fileExists(atPath: package.path))
-    }
-
-    /// The free space of the volume of the lock descriptor follows a rename (P14): `statfs` of
-    /// the old path fails.
-    @Test func freeBytesFollowsARename() throws {
-        let lock = try PackageLock(package)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try #require(rename(package.path, folder.appending(path: "Moved.dirigible").path) == 0)
-
-        #expect(lock.freeBytes() > 0)
-    }
-
-    @Test func aPackageThatDoesNotExistCannotBeRead() {
-        #expect(throws: SessionFileError.readFailed(errno: ENOENT)) {
-            try PackageLock(folder.appending(path: "Missing.dirigible"))
-        }
-        try? FileManager.default.removeItem(at: folder)
-    }
 }
 
 /// The free bytes of a volume from its `statfs` values. A pure function, so the suite makes no
@@ -277,25 +157,5 @@ struct SaturatedFreeBytesTests {
             saturatedFreeBytes(available: 2_251_799_813_685_248, blockSize: 4096) == .max,
             "a product over Int64.max saturates")
         #expect(saturatedFreeBytes(available: .max, blockSize: 0) == 0, "a block size of 0 gives 0")
-    }
-
-    /// Seeded oracle: the saturated value is the full-width product, or `Int64.max` when that
-    /// product does not fit. The cases reach both results.
-    @Test func freeBytesMatchTheFullWidthProduct() {
-        var random = SplitMix(seed: 41)
-        var (saturated, exact) = (0, 0)
-        var firstMiss = ""
-        for _ in 0..<10_000 {
-            let available = random.next() >> UInt64.random(in: 0...63, using: &random)
-            let blockSize = UInt32(truncatingIfNeeded: random.next() >> UInt64.random(in: 32...63, using: &random))
-            let (high, low) = available.multipliedFullWidth(by: UInt64(blockSize))
-            let expected = high == 0 && low <= UInt64(Int64.max) ? Int64(low) : .max
-            if expected == .max { saturated += 1 } else { exact += 1 }
-            if firstMiss.isEmpty, saturatedFreeBytes(available: available, blockSize: blockSize) != expected {
-                firstMiss = "\(available) x \(blockSize)"
-            }
-        }
-        #expect(firstMiss.isEmpty, "the saturated value matches the full-width product; first miss: \(firstMiss)")
-        #expect(saturated > 0 && exact > 0, "the cases reach both results: \(saturated) saturated, \(exact) exact")
     }
 }

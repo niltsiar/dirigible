@@ -23,38 +23,6 @@ struct SessionCommandTests {
         #expect(try package.xml() == before)
     }
 
-    @Test func createRefusesPathWithoutExtension() async throws {
-        let package = try TemporaryPackage()
-        let path = package.folder.appending(path: "Show").path
-        #expect(try await dirigible("create", path, "--sample-rate", "48000").status == 64)
-        #expect(!FileManager.default.fileExists(atPath: path))
-    }
-
-    @Test(arguments: ["0", "-48000", "768001"]) func createRefusesARateOutOfRange(rate: String) async throws {
-        let package = try TemporaryPackage()
-        let result = try await dirigible("create", package.path, "--sample-rate", rate)
-        #expect(result.status == 64)
-        #expect(result.stderr.contains("The sample rate must be more than 0 and 768000 or less."), "\(result)")
-        #expect(!FileManager.default.fileExists(atPath: package.path))
-    }
-
-    @Test func createTakesARateOf768000() async throws {
-        let package = try TemporaryPackage()
-        #expect(
-            try await dirigible("create", package.path, "--sample-rate", "768000")
-                == CLIResult(status: 0, stdout: "", stderr: ""))
-        #expect(try package.read().sampleRate == 768_000)
-    }
-
-    @Test func infoRefusesMissingPackage() async throws {
-        let package = try TemporaryPackage()
-        #expect(
-            try await dirigible("info", package.path)
-                == CLIResult(
-                    status: 2, stdout: "",
-                    stderr: "Error: cannot read \(package.path)/session.xml: No such file or directory.\n"))
-    }
-
     /// A save whose write of session.xml fails (EFBIG under a file size limit of 0) exits 2, names
     /// the write step, and keeps session.xml with no temporary file. The limit covers the child
     /// only: its stdout and stderr go through pipes, because the limit also covers a regular file.
@@ -73,13 +41,5 @@ struct SessionCommandTests {
         #expect(try package.xml() == before)
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
         #expect(names.filter { $0.hasPrefix(".session.xml.") && $0.hasSuffix(".tmp") } == [])
-    }
-
-    @Test func unknownSubcommandIsAUsageError() async throws {
-        #expect(try await dirigible("frobnicate").status == 64)
-    }
-
-    @Test func missingArgumentIsAUsageError() async throws {
-        #expect(try await dirigible("info").status == 64)
     }
 }

@@ -35,18 +35,6 @@ struct LaneClickGestureTests {
         #expect(g.click(1_255, 190) == [.clip("M")], "12 pt")
     }
 
-    /// K5: a click clears the in point and the out point of a range.
-    @Test mutating func aClickClearsThePointsOfARange() {
-        g.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1", "t2"]))
-        #expect(Self.selection(g.click(700, 70)) == Self.track("t2"))
-    }
-
-    /// K6: a click replaces a clip set with its track.
-    @Test mutating func aClickReplacesAClipSetWithItsTrack() {
-        g.selection = GroupGesture.clips(["A"])
-        #expect(Self.selection(g.click(700, 70)) == Self.track("t2"))
-    }
-
     /// K9: under 3 pt of movement is a click; at 3 pt it is a range drag with points.
     @Test mutating func underThreePointsIsAClick() {
         _ = g.down(700, 70)
@@ -75,42 +63,5 @@ struct LaneClickGestureTests {
         _ = g.gesture.handle(.drag(.ruler(x: 300, y: 10)), g.context)
         let effects = g.gesture.handle(.up(.ruler(x: 300, y: 10)), g.context)
         #expect(Self.selection(effects) == .range(Marks(inPoint: 48_000, outPoint: 144_000, tracks: ["t2"])))
-    }
-
-    /// K19: after a click in a gap of t2, Auto Level takes the clips of t2 only.
-    @Test mutating func autoLevelAfterALaneClickUsesItsTrack() throws {
-        let selection = try #require(Self.selection(g.click(700, 70)))
-        #expect(selection.clipsToLevel(in: g.session) == ["B"])
-    }
-
-    /// K20: a double-click below the last lane clears the selection; one click keeps it.
-    @Test mutating func aDoubleClickBelowTheLastLaneClearsTheSelection() {
-        for selection in [Self.track("t2"), GroupGesture.clips(["A"])] {
-            g.selection = selection
-            _ = g.gesture.handle(.down(.lanes(x: 150, y: 300), shift: false, command: false, clicks: 2), g.context)
-            #expect(g.gesture.handle(.up(.lanes(x: 150, y: 300)), g.context) == [.selection(.none)], "\(selection)")
-            #expect(g.click(150, 300) == [], "one click keeps \(selection)")
-        }
-    }
-
-    /// A press under the last lane starts no range. A drag of 50 pt from there, plain, with
-    /// Shift, or with Command, gives no effect, so the selection stays. Control: the same drag in
-    /// the gap of t4 makes a range on t4.
-    @Test mutating func aDragFromBelowTheLastLaneChangesNoSelection() {
-        _ = g.down(150, 230)
-        _ = g.drag(200, 230)
-        guard case .range(let marks)? = Self.selection(g.up(200, 230)) else {
-            Issue.record("the control drag made no range")
-            return
-        }
-        #expect(marks.tracks == ["t4"] && marks.inPoint != nil && marks.outPoint != nil, "the control in t4")
-
-        g.selection = Self.track("t2")
-        for (shift, command) in [(false, false), (true, false), (false, true)] {
-            var effects = g.gesture.handle(.down(.lanes(x: 150, y: 300), shift: shift, command: command), g.context)
-            effects += g.gesture.handle(.drag(.lanes(x: 200, y: 300)), g.context)
-            effects += g.gesture.handle(.up(.lanes(x: 200, y: 300)), g.context)
-            #expect(effects == [], "Shift \(shift), Command \(command): \(effects)")
-        }
     }
 }

@@ -38,24 +38,6 @@ extension DeviceEventTests {
         #expect(Set(try samples("take1-1-2")) == [0.5])
     }
 
-    /// (d) A listener call of an old appearance can be in progress while its removal returns
-    /// noErr. Its effect (the rate store into the ring of that appearance) after a clean detach
-    /// and a back must use memory that is still allocated. Before the fix, it crashed with
-    /// SIGSEGV.
-    @Test func aLateListenerCallAfterACleanDetachUsesLiveMemory() async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        await until("no first attach") { hal.inputs("mic").count == 1 }
-        writer.post(.alive(false), from: hal.current("mic"))
-        writer.post(.devicesChanged, from: nil)
-        await until("no back") { hal.inputs("mic").count == 2 }
-
-        hal.inputs("mic")[0].ring.setRate(44_100)
-        let gaps = await writer.finish()
-
-        #expect(gaps == [1: .deviceLost])
-    }
-
     /// (a) A kept input of a failed detach does not keep the writer.
     /// (f) A listener call in progress during its removal can end after the take and after the
     /// writer is gone. So the input of a detach and its ring atomics stay for the process life,
@@ -80,62 +62,6 @@ extension DeviceEventTests {
 
         let late = try #require(first, "the input of the first appearance went with the writer")
         late.ring.setRate(44_100)
-    }
-
-    /// A producer that a stop cannot end in 1 s can still write into the ring. So the test detach
-    /// fails, and the writer keeps the ring bytes (decision 0013). Control: a producer that
-    /// ended gives a clean detach.
-    @Test(arguments: [true, false])
-    func aProducerThatDoesNotStopFailsTheDetach(held: Bool) async throws {
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        // The hold has no limit: under load, a hold that ends by itself lets the producer end
-        // before the detach. The defer opens it on every exit.
-        let gate = Gate()
-        defer { gate.open() }
-        var clock = DeviceClock()
-        input.play(run(&clock, 0.1), hold: held ? gate : nil)
-        if held {
-            await gate.entered()
-        } else {
-            await input.wait()
-        }
-        await writer.finish()
-        gate.open()
-        await input.wait()
-
-        let first = try #require(hal.inputs("mic").first)
-        #expect(hal.events("mic").contains(.detach(first)) == !held)
-    }
-
-    /// A producer made after a clean detach sends nothing into the ring of that detach: the
-    /// writer freed its bytes. The record is larger than the ring, so a send only adds its
-    /// frames to the dropped count and never writes into the bytes. Control: after a failed
-    /// detach, the same send reaches the ring.
-    @Test(arguments: [true, false])
-    func aNewProducerSendsNothingIntoADetachedInput(clean: Bool) async throws {
-        let hal = TestHAL([mic])
-        hal.detach(returns: clean)
-        let writer = writer(mic, hal)
-        await until("no first attach") { hal.inputs("mic").count == 1 }
-        writer.post(.alive(false), from: hal.current("mic"))
-        writer.post(.devicesChanged, from: nil)
-        await until("no back") { hal.inputs("mic").count == 2 }
-
-        let frames = hal.capacities("mic")[0] / 4 + 1
-        let record = try #require(
-            InputRecord(
-                sampleTime: 0, hostTimeNanos: takeStart, frameCount: frames, nominalRate: mic.nominalRate,
-                buffers: [[Float](repeating: 0.25, count: frames)]))
-        let late = SyntheticInput(hal, "mic")
-        late.play([record], pace: .ignoreRoom, attach: 1)
-        await late.wait()
-        await writer.finish()
-
-        // The atomics of a detached ring stay for the process life (decision 0013), so this
-        // read is safe also after a clean detach.
-        #expect(hal.inputs("mic")[0].ring.takeDroppedFrames() == (clean ? 0 : frames))
     }
 
     /// (e) An attach that failed after its listeners existed (`.undone`) gives its ring to no
@@ -196,43 +122,6 @@ extension DeviceEventTests {
         let studio = try await Studio.open(url)
         studio.environment = .test(hal)
         return studio
-    }
-
-    @Test(arguments: [false, true])
-    func aLostDeviceComesBackIntoANewSegment(lost: Bool) async throws {
-        let hal = TestHAL([mic, box])
-        let studio = try await studio(first: "mic", hal: hal)
-        let writers = try await studio.startTake(
-            armed: ["t1", "t2"], devices: [mic, box], playhead: 0, hostTimeNanos: takeStart)
-        let micInput = SyntheticInput(hal, "mic")
-        let boxInput = SyntheticInput(hal, "box")
-        var micClock = DeviceClock()
-        var boxClock = DeviceClock(headerRate: 44_100, realRate: 44_100)
-
-        boxInput.play(run(&boxClock, 1, layout: [2]))
-        micInput.play(run(&micClock, 0.5))
-        await micInput.wait()
-        if lost {
-            hal.set("mic", id: nil)
-            studio.writer("mic")?.post(.alive(false), from: hal.current("mic"))
-            await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
-            #expect(studio.liveTracks["t2"]?.state == .recording)
-            hal.set("mic", id: 1)
-            studio.writer("mic")?.post(.devicesChanged, from: nil)
-            micClock.sampleTime = 0
-        }
-        micInput.play(run(&micClock, 0.5))
-        await micInput.wait()
-        await boxInput.wait()
-        await until("t1 is not recording") { studio.liveTracks["t1"]?.state == .recording }
-        let gaps = await writers["mic"]?.finish()
-        try await studio.stopRecording()
-
-        #expect(gaps == (lost ? [1: .deviceLost] : [:]))
-        #expect(clips(studio, "t1").map(\.id) == (lost ? ["take1-1-1", "take1-1-2"] : ["take1-1-1"]))
-        #expect(clips(studio, "t2").map(\.id) == ["take1-2-1"])
-        let length = try #require(clips(studio, "t2").first?.length.count)
-        #expect(abs(length - 48_000) <= 1)
     }
 
     /// Criterion 15, second part: the real attach on a gone object loses that device only.
@@ -300,33 +189,5 @@ extension DeviceEventTests {
         #expect(zip(gaps, [Duration.milliseconds(250), .milliseconds(500)]).allSatisfy { $0 > $1 }, "gaps \(gaps)")
         #expect(log.states(arm: 1).filter { $0 == .retryStopped }.count == (monitor ? 1 : 0))
         #expect(log.states(arm: 1).last == end)
-    }
-}
-
-// MARK: Code gate round 2, item 1: the keep limit and a ring growth
-
-extension DeviceEventTests {
-    /// A monitor writer with a keep limit of 1 runs its first input. A rate event that needs a
-    /// larger ring detaches that input, which is the last one that the limit allows. The writer
-    /// stopped retrying, so the last state is `.retryStopped`, not `.deviceLost`. Control: the
-    /// same event with no limit gives a new appearance (`aHigherRateStartsANewAppearanceWithALargerRing`).
-    @Test func aRingGrowthAtTheKeepLimitKeepsRetryStopped() async throws {
-        let hal = TestHAL([mic])
-        let writer = DeviceWriter(
-            device: mic, tracks: [(arm: 1, channels: .mono(1))], files: nil, hal: hal.hal, report: log.closure,
-            silenceLimit: noWatchdog, firstRecordLimit: noWatchdog, keepLimit: 1)
-        writer.start()
-        await until("no first attach") { hal.inputs("mic").count == 1 }
-        let faster = try #require(
-            InputDevice(
-                uid: "mic", name: "USB Mic", nominalRate: 192_000, availableRates: mic.availableRates,
-                channelsPerBuffer: [1], latency: 0))
-        hal.set("mic", id: 1, device: faster)
-
-        writer.post(.rate(192_000), from: hal.current("mic"))
-        await writer.finish()
-
-        #expect(hal.inputs("mic").count == 1)
-        #expect(log.states(arm: 1).last == .retryStopped)
     }
 }

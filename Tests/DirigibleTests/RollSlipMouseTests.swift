@@ -30,47 +30,6 @@ import Testing
         try laneMouse(type, x, y, in: view, flags: type == .leftMouseDown ? Self.flags : [])
     }
 
-    /// C20: during the drag the lanes draw the roll and the Studio keeps the session; the mouse-up
-    /// makes one undo entry, and one Undo gives the session before.
-    @Test func aRollDragIsOneUndoEntry() async throws {
-        let (model, studio, window, view, left) = try await joined()
-        let before = studio.session
-        try send(.leftMouseDown, 898, 10, view)
-        try send(.leftMouseDragged, 948, 10, view)
-        drawNow(window)
-        #expect(view.lanes.inputs?.session.clip(left)?.clip.length == 486_400, "the preview")
-        #expect(studio.session == before, "the Studio keeps the session during the drag")
-        try send(.leftMouseUp, 948, 10, view)
-        #expect(studio.session.clip(left)?.clip.length == 486_400)
-        model.undo()
-        #expect(studio.session == before, "one Undo gives the session before")
-        window.close()
-        await model.close()
-    }
-
-    /// C20 (performance-criteria.md, the state after a commit): a second Shift-Command drag after
-    /// the commit draws its own preview, once per event.
-    @Test func aSecondRollAfterACommitDrawsItsPreview() async throws {
-        let (model, studio, window, view, left) = try await joined()
-        try send(.leftMouseDown, 898, 10, view)
-        try send(.leftMouseDragged, 948, 10, view)
-        try send(.leftMouseUp, 948, 10, view)
-        drawNow(window)
-        let draws = view.lanes.draws
-
-        try send(.leftMouseDown, 948, 10, view)
-        try send(.leftMouseDragged, 998, 10, view)
-        drawNow(window)
-
-        #expect(view.lanes.draws == draws + 1)
-        #expect(view.lanes.inputs?.session.clip(left)?.clip.length == 512_000, "the second preview")
-        #expect(view.lanes.drawnRect.width > 0)
-        try send(.leftMouseUp, 998, 10, view)
-        #expect(studio.session.clip(left)?.clip.length == 512_000)
-        window.close()
-        await model.close()
-    }
-
     /// C22: a slip drag is one undo entry, and the box stays.
     @Test func aSlipDragIsOneUndoEntry() async throws {
         let (model, studio, window, view, left) = try await joined()

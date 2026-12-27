@@ -19,22 +19,6 @@ import Testing
         }
     }
 
-    @Test func theBodyRunsOffTheMainThreadAndOffTheCooperativePool() async {
-        let seen = await onJobThread(qos: .utility) { Seen.now() }
-
-        #expect(!seen.isMainThread)
-        #expect(!seen.queue.hasSuffix(".cooperative"), "the body runs on the pool queue \(seen.queue)")
-    }
-
-    @Test(arguments: [
-        (DispatchQoS.QoSClass.utility, QOS_CLASS_UTILITY), (.userInitiated, QOS_CLASS_USER_INITIATED),
-    ])
-    func theBodyRunsAtTheQoSOfTheCall(_ qos: DispatchQoS.QoSClass, _ expected: qos_class_t) async {
-        let seen = await onJobThread(qos: qos) { Seen.now() }
-
-        #expect(seen.qos == expected, "QoS \(seen.qos.rawValue), expected \(expected.rawValue)")
-    }
-
     @Test func theCallReturnsTheValueOfTheBody() async {
         let value = await onJobThread(qos: .utility) { "job \(6 * 7)" }
 

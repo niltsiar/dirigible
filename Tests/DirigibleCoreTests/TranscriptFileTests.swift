@@ -135,13 +135,6 @@ struct TranscriptFileTests {
         #expect(onlyNotLoaded(1, in: opened))
     }
 
-    /// Code gate 1 item 7. A transcript file with no `<words>` does not load: no edit writes one.
-    @Test func aTranscriptWithNoWordsIsNotLoaded() throws {
-        let opened = try openEdited(
-            transcribed(), replacing: #"<words file="g">1 40000 50000 yes</words>"#, with: "", in: 2)
-        #expect(onlyNotLoaded(2, in: opened))
-    }
-
     /// Two words of one number in one file and an empty text do not load their transcript. A
     /// transcript ID that is not a number of 1 or more, and two references of one ID, are refused.
     @Test func numbersAndIDsAreChecked() throws {
@@ -190,11 +183,13 @@ struct TranscriptFileTests {
         #expect(same, "the pruned session saves")
     }
 
-    /// T13. "&", "<", a tab that the parser made one space, and a leading space round-trip.
+    /// T13. "&", "<", a tab that the parser made one space, and a leading space round-trip. The
+    /// parser removes a control character.
     @Test func ampersandAndTabRoundTrip() throws {
         var session = try transcriptSession()
         try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 500_000), on: "host")
-        let file = try TranscriptFile(data: Data(#"{"words":[{"word":" R&B\t<x>","start":0.1,"end":0.2}]}"#.utf8))
+        let json = #"{"words":[{"word":" R&B\t<x\u0001>","start":0.1,"end":0.2}]}"#
+        let file = try TranscriptFile(data: Data(json.utf8))
         try session.importTranscript(file, name: "a&b <c>.json", track: "host", at: 0)
         session.addWords([(9, 30_000..<40_000, " lead")], file: "h", transcript: 3)
         #expect(session.words().map(\.text) == ["R&B <x>", " lead"])

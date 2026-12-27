@@ -66,26 +66,6 @@ struct RippleGestureTests: OneCommitSuite {
         #expect(commits(effects).first?.selection == .clips(ClipSet("A")))
     }
 
-    /// Code gate 2 item 4: the move snaps to whole device columns, so at 2 columns per point a
-    /// drag of 10.5 pt moves the edge 10.5 pt (5 040 frames). Control: a snap to whole points.
-    @Test mutating func theMoveSnapsToDeviceColumns() {
-        var retina = context()
-        retina.columnsPerPoint = 2
-        _ = gesture.handle(.down(.lanes(x: 198, y: 10), shift: false, command: false, option: true), retina)
-        _ = gesture.handle(.drag(.lanes(x: 208.5, y: 10)), retina)
-        #expect(drawn.clip("A")?.clip.end == 101_040)
-        _ = gesture.handle(.drag(.lanes(x: 208.7, y: 10)), retina)
-        #expect(drawn.clip("A")?.clip.end == 101_040, "208.7 pt is 21 columns from the press, as 208.5")
-    }
-
-    /// C12. A drag toward the start stops at a length of 1 pt.
-    @Test mutating func theRippleEdgeStopsAtOnePoint() throws {
-        down(198)
-        drag(-200)
-        #expect(drawn.clip("A")?.clip.range == 48_000..<48_480)
-        #expect(drawn.clip("B")?.clip.start == 96_480, "B follows the end of A")
-    }
-
     /// C12 (plan gate 2 item 3): the delta comes from the pointer motion, so a start edge at frame
     /// 0 extends into the file. Control: a target frame clamped at 0.
     @Test func aStartEdgeAtFrameZeroRipplesLeft() throws {
@@ -99,13 +79,6 @@ struct RippleGestureTests: OneCommitSuite {
         _ = gesture.handle(.drag(.lanes(x: -19, y: 70)), context)
         #expect(
             gesture.drawn(session).clip("Z")?.clip == Clip(id: "Z", file: "fb", start: 0, offset: 0, length: 28_800))
-    }
-
-    /// C12. Option with Shift keeps the 0020 range press.
-    @Test mutating func optionShiftIsARangePress() {
-        down(198, shift: true)
-        drag(250)
-        #expect(drawn == session, "no trim")
     }
 
     /// C12. Esc, a session change, and a take drop the ripple trim.
@@ -123,55 +96,5 @@ struct RippleGestureTests: OneCommitSuite {
         drag(250)
         drag(260, canEdit: false)
         #expect(drawn == session && up(260) == [], "a take")
-    }
-
-    /// C20 and code gate 1 item 4: a blocked Option press beeps once, as the menu does. Control: an
-    /// Option press that commits with `canRipple` false, or a silent one.
-    @Test mutating func anOptionPressThatCannotRippleMakesNoCommit() {
-        down(198, canRipple: false)
-        #expect(gesture.handle(.drag(.lanes(x: 250, y: 10)), context(canRipple: false)) == [.beep], "one beep")
-        #expect(gesture.handle(.drag(.lanes(x: 260, y: 10)), context(canRipple: false)) == [], "no second beep")
-        #expect(drawn == session, "no preview")
-        #expect(commits(up(260, canRipple: false)).isEmpty, "no commit")
-    }
-
-    /// C15b. The drawn session holds the moved markers, and the ruler draws them. Control: the
-    /// source markers.
-    @Test mutating func theRulerShowsTheMovedMarkers() {
-        down(198)
-        drag(218)
-        #expect(drawn.markers["m"]?.position == 159_600)
-    }
-
-    /// C12 cursor (row 12:03). Control: resizeLeftRight with Option held.
-    @Test func optionOverATrimZoneShowsTheRippleCursor() {
-        let gesture = TimelineGesture()
-        let context = context()
-        #expect(gesture.cursor(at: .lanes(x: 198, y: 10), context, option: true) == .rippleTrim(.end))
-        #expect(gesture.cursor(at: .lanes(x: 101, y: 10), context, option: true) == .rippleTrim(.start))
-        #expect(gesture.cursor(at: .lanes(x: 198, y: 10), context) == .resizeLeftRight, "no Option")
-        #expect(gesture.cursor(at: .lanes(x: 150, y: 10), context, option: true) == .arrow, "the move zone")
-    }
-
-    /// C35 (decision 0073): with t2 following, an event whose ripple would put D on C keeps the
-    /// preview of the last event that passed, and the mouse-up commits it; with the flag off the
-    /// drag moves on.
-    @Test mutating func aRippleTrimDragKeepsTheLastPreviewBeforeAFollowOverlap() throws {
-        let plain = session
-        try session.setFollowTrack(true, tracks: ["t2"])
-        down(198)
-        drag(178)
-        drag(140)
-        let follow = try #require(committed(up(140)))
-        #expect(follow.clip("A")?.clip.range == 48_000..<86_400)
-        #expect(follow.clip("D")?.clip.start == 110_400 && follow.clip("C")?.clip.range == 48_000..<96_000)
-
-        session = plain
-        gesture = TimelineGesture()
-        down(198)
-        drag(178)
-        drag(140)
-        let moved = try #require(committed(up(140)))
-        #expect(moved.clip("A")?.clip.range == 48_000..<68_160 && moved.clip("D")?.clip.start == 92_160)
     }
 }

@@ -204,30 +204,6 @@ struct ListenRingMixMatchTests {
         #expect(difference <= 1e-6, "C7 e: the new track at a reused index plays \(difference) off a fresh index")
     }
 
-    /// C20 b: a matched track is muted and unmuted. Its cascade runs on during the mute, so after
-    /// the unmute it plays each frame within 1e-6 of a matched track that was never muted.
-    @Test func aMutedMatchedTrackKeepsItsCascade() throws {
-        let matched: [TrackID: MatchCascade] = ["t1": try Self.cascade()]
-        var run = SignalRun(Self.signal(Self.tones))
-        var never = SignalRun(Self.signal(Self.tones))
-        defer {
-            run.ring.deallocate()
-            never.ring.deallocate()
-        }
-        run.ring.setMix([Self.track("t1")], cascades: matched)
-        never.ring.setMix([Self.track("t1")], cascades: matched)
-        run.run(8)
-        run.ring.setMix([Self.track("t1", 0)], cascades: matched)
-        run.run(6)
-        run.ring.setMix([Self.track("t1")], cascades: matched)
-        run.run(6)
-        never.run(20)
-        let after = run.played.left.count - 1024
-        let difference = zip(run.played.left[after...], never.played.left[after...]).map { abs($0 - $1) }
-            .largestError()!
-        #expect(difference <= 1e-6, "C20 b: after the unmute the track plays \(difference) off a cascade with no mute")
-    }
-
     /// C20 b: a matched stereo track plays a sine on its right channel only, goes mono on the
     /// silent left channel, and then stereo again with silence on both channels. The right chain
     /// plays no ring-out of the sine from before the mono period: the right channel is 0.

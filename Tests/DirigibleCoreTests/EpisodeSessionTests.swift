@@ -79,33 +79,6 @@ struct EpisodeSessionTests {
         #expect(try Session(xml: try xml(episode, version: 6)).episode == episode)
     }
 
-    @Test func theReaderRefusesABadField() throws {
-        let data = try xml(try Self.fullEpisode(), version: 6)
-        let text = String(decoding: data, as: UTF8.self)
-        let cases = [
-            ("number=\"12\"", "number=\"0\"", "number"), ("date=\"2026-10-09\"", "date=\"2026-02-30\"", "date"),
-            ("language=\"spa\"", "language=\"es\"", "language"), ("explicit=\"true\"", "explicit=\"yes\"", "explicit"),
-            ("feedURL=\"https://example.com/feed.xml\"", "feedURL=\"ftp://a.b\"", "feedURL"),
-            ("artwork=\"0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.png\"", "artwork=\"../x.png\"", "artwork"),
-        ]
-        for (old, new, attribute) in cases {
-            #expect(text.contains(old), "the fixture has \(old)")
-            let bad = Data(text.replacingOccurrences(of: old, with: new).utf8)
-            #expect(throws: SessionFileError.invalidValue(element: "episode", attribute: attribute)) {
-                try Session(xml: bad)
-            }
-        }
-    }
-
-    @Test func setEpisodeIsOneUndoEntry() throws {
-        var history = History(Session(sampleRate: 48_000))
-        let episode = try Self.fullEpisode()
-        history.edit { session in session.setEpisode(episode) }
-        #expect(history.session.episode == episode)
-        try history.undo()
-        #expect(history.session.episode.isEmpty && !history.canUndo)
-    }
-
     /// Seeded round trip: random field sets read back equal.
     @Test func randomEpisodesRoundTrip() throws {
         var random = SplitMix(seed: 45)

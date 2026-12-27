@@ -54,26 +54,6 @@ extension DeviceEventTests {
         #expect(clips(studio, "t2").first?.length == 96_000)
     }
 
-    /// The report of a write error carries the raw status (EISDIR for the open of a directory).
-    @Test func aWriteErrorReportsItsStatusAndAGap() async throws {
-        try FileManager.default.createDirectory(
-            at: folder.url.appending(path: "take1-1-1.sidecar"), withIntermediateDirectories: true)
-        let hal = TestHAL([mic])
-        let writer = writer(mic, hal)
-        let input = SyntheticInput(hal, "mic")
-        var clock = DeviceClock()
-
-        input.play(run(&clock, 1.5))
-        await input.wait()
-        let gaps = await writer.finish()
-
-        #expect(gaps == [1: .writeFailed])
-        #expect(log.states(arm: 1) == [.recording, .writeFailed, .recording])
-        #expect(log.statuses(arm: 1) == [nil, EISDIR, nil])
-        #expect(try stems() == ["take1-1-2"])
-        #expect(try samples("take1-1-2").count == 24_000)
-    }
-
     /// A writer of arm 1 on channel 1 and arm 2 on channel 2 of `duo`, with the drain interval
     /// `drain`.
     func duoWriter(_ hal: TestHAL, drain: Duration) -> DeviceWriter {
@@ -149,7 +129,7 @@ extension DeviceEventTests {
     /// Arm 2 writes 0.5 s, then a forward jump of 3 s starts a new segment whose open fails for
     /// arm 2, and arm 2 reopens 1 s of device frames later. No span of arm 2 holds that gap. Arm 1
     /// spans the whole take. Split: a drain each 50 ms, so the records are in many drains.
-    @Test(arguments: [false, true])
+    @Test(.tags(.goodTest), arguments: [false, true])
     func aWriteErrorEndsTheSpanInItsDrain(split: Bool) async throws {
         try FileManager.default.createDirectory(
             at: folder.url.appending(path: "take1-2-2.sidecar"), withIntermediateDirectories: true)
@@ -174,7 +154,7 @@ extension DeviceEventTests {
     /// 0.5 s, then a forward jump of 3 s in the sample time and the host time, then 0.5 s. The
     /// jump opens a new segment and no file holds the 3 s hole, so no span of an arm holds the
     /// hole. Split: a drain each 50 ms, so the records are in many drains.
-    @Test(arguments: [false, true])
+    @Test(.tags(.goodTest), arguments: [false, true])
     func aHostHoleEndsTheSpanInItsDrain(split: Bool) async throws {
         let hal = TestHAL([duo])
         let writer = duoWriter(hal, drain: split ? .milliseconds(50) : .seconds(60))

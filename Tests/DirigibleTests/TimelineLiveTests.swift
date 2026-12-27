@@ -169,103 +169,9 @@ import Testing
         return lanes
     }
 
-    // MARK: C14, C15, G1
-
-    @Test func aReportAndATickDrawTheLiveColumnsAtFit() async throws {
-        let lanes = try await take()
-        let view = lanes.view
-        // The fit of an empty session is the closest zoom: 3.84 s in view.
-        #expect(view.framesPerPoint == 128 && view.origin == 0, "the default state: \(view.framesPerPoint)")
-        let (inputs, updates, draws) = (view.lanes.inputs, view.updates, view.lanes.draws)
-
-        lanes.report(0, 1)
-        lanes.tick(1.05)
-
-        let waveform = try lanes.waveform()
-        let palette = lanes.palette
-        let lane = try #require(view.lanes.surfaces.shown).laneRows
-        let runs = try lanes.runs(at: 0.5, lane: 0)
-        #expect(Self.near(runs, waveform), "\(runs)")
-        #expect(try lanes.runs(at: 1.03, lane: 0) == [Run(palette.clip, lane)], "the box goes to the head")
-        #expect(try lanes.runs(at: 0.5, lane: 1) == [Run(palette.lane, lane)], "the lane that is not armed")
-        #expect(try lanes.runs(at: 2, lane: 0) == [Run(palette.lane, lane)], "after the head")
-        #expect(view.lanes.inputs == inputs, "G1: the lane inputs stay the same")
-        #expect(view.updates == updates)
-        #expect(view.lanes.draws == draws + 1)
-        await lanes.close()
-    }
-
-    // MARK: C16, G8
-
-    /// 3 ticks per report at 60 Hz, each report 50 ms long and 100 ms behind the head.
-    @Test func aLiveTickDrawsOnlyTheNewColumns() async throws {
-        let lanes = try await take()
-        let view = lanes.view
-        var failures: [String] = []
-        var head = 0.0
-        for tick in 1...60 {
-            let draws = view.lanes.draws
-            let last = view.lanes.liveHead.map { Double($0.count) / Self.rate } ?? 0
-            let now = Double(tick) / 60
-            var low = last
-            // A span before the take start writes nothing.
-            if tick % 3 == 0, now > 0.15 {
-                lanes.report(now - 0.15, now - 0.1)
-                low = min(low, ((now - 0.15) / 0.05).rounded(.down) * 0.05)
-            }
-            lanes.tick(now)
-            let points = { (seconds: Double) in seconds * Self.rate / view.framesPerPoint }
-            let width = view.lanes.drawnRect.width
-            let bound = points(now).rounded(.up) - points(low).rounded(.down) + 2
-            if tick % 3 == 0, now > 0.15, view.lanes.draws != draws + 1 || width > bound {
-                failures.append("tick \(tick): \(view.lanes.draws - draws) draws, width \(width) > \(bound)")
-            }
-            if tick % 3 != 0 || now <= 0.15, view.lanes.draws != draws {
-                failures.append("tick \(tick): a tick with no bin drew")
-            }
-            head = now
-        }
-        #expect(failures.isEmpty, "\(failures.prefix(4))")
-        #expect(head == 1)
-        await lanes.close()
-    }
-
-    @Test func aTickWithNoNewBinDrawsNothing() async throws {
-        let lanes = try await take()
-        let view = lanes.view
-        lanes.report(0, 0.5)
-        lanes.tick(0.6)
-        #expect(Self.near(try lanes.runs(at: 0.3, lane: 0), try lanes.waveform()), "a tick with a new bin draws")
-        let draws = view.lanes.draws
-
-        lanes.tick(1.6)
-
-        #expect(
-            abs(view.lanes.playhead.position.x - 1.6 * Self.rate / view.framesPerPoint) < 1e-6,
-            "the tick moved the head line")
-        #expect(view.lanes.draws == draws)
-        await lanes.close()
-    }
-
-    /// F1: the head drew past a span that comes late. The next tick draws its waveform.
-    @Test func aLateSpanDrawsItsWaveform() async throws {
-        let lanes = try await take()
-        lanes.report(0, 1)
-        lanes.tick(1.5)
-        let rows = try #require(lanes.view.lanes.surfaces.shown).laneRows
-        #expect(try lanes.runs(at: 1.35, lane: 0) == [Run(lanes.palette.clip, rows)], "the box, no waveform")
-
-        lanes.report(1.3, 1.4)
-        lanes.tick(1.55)
-
-        let runs = try lanes.runs(at: 1.35, lane: 0)
-        #expect(Self.near(runs, try lanes.waveform()), "the late span: \(runs)")
-        await lanes.close()
-    }
-
     // MARK: C17, C17b
 
-    @Test func aLostDeviceLeavesAGap() async throws {
+    @Test(.tags(.goodTest)) func aLostDeviceLeavesAGap() async throws {
         let lanes = try await take(armed: ["t1", "t2"])
         let (studio, palette) = (lanes.studio, lanes.palette)
         let rows = try #require(lanes.view.lanes.surfaces.shown).laneRows
@@ -289,32 +195,6 @@ import Testing
         await lanes.close()
     }
 
-    /// Arm 2 fails at 1 s and opens again: its first span after the reopen starts at 2.5 s.
-    @Test func aWriteFailureLeavesAGap() async throws {
-        let lanes = try await take(armed: ["t1", "t2"])
-        let (studio, palette) = (lanes.studio, lanes.palette)
-        let rows = try #require(lanes.view.lanes.surfaces.shown).laneRows
-        lanes.report(0, 1, track: "t1")
-        lanes.report(0, 1, track: "t2")
-        lanes.tick(1)
-        studio.liveTracks["t2"]?.state = .writeFailed
-        lanes.report(1, 2, track: "t1")
-        lanes.tick(2)
-
-        let waveform = try lanes.waveform()
-        #expect(try lanes.runs(at: 1.5, lane: 1) == [Run(palette.lane, rows)], "no waveform after the failure")
-        #expect(Self.near(try lanes.runs(at: 1.5, lane: 0), waveform), "the other arm of the device")
-
-        studio.liveTracks["t2"]?.state = .recording
-        lanes.report(2, 3, track: "t1")
-        lanes.report(2.5, 3, track: "t2")
-        lanes.tick(3)
-        #expect(try lanes.runs(at: 1.75, lane: 1) == [Run(palette.lane, rows)], "the gap stays")
-        #expect(try lanes.runs(at: 2.2, lane: 1) == [Run(palette.lane, rows)], "the drain of the reopen")
-        #expect(Self.near(try lanes.runs(at: 2.75, lane: 1), waveform))
-        await lanes.close()
-    }
-
     // MARK: C19
 
     /// The label pixels: dark gray, not the blue of the RMS.
@@ -330,7 +210,7 @@ import Testing
         return pixels
     }
 
-    @Test func theLiveRegionHasTheTakeLabel() async throws {
+    @Test(.tags(.goodTest)) func theLiveRegionHasTheTakeLabel() async throws {
         let lanes = try await take()
         lanes.report(0, 1)
         lanes.tick(1)

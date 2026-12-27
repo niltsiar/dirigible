@@ -201,15 +201,10 @@ struct ToolArgument: Decodable, Sendable {
         var name: String
     }
     var kind: String
-    var isOptional: Bool
-    var isRepeating: Bool
     var names: [Name]?
     var valueName: String?
-    var allValues: [String]?
 
-    var isPositional: Bool { kind == "positional" }
     var isOption: Bool { kind == "option" }
-    var isPackage: Bool { isPositional && valueName == "package" }
     /// `--name` of a value option.
     var flag: String { "--" + (names?.first { $0.kind == "long" }?.name ?? valueName ?? "") }
     /// The name that a table of values keys on.
@@ -233,7 +228,6 @@ struct Leaf: Sendable {
     var words: [String]
     var arguments: [ToolArgument]
     var name: String { words.joined(separator: " ") }
-    var hasRepeatingPositional: Bool { arguments.contains { $0.isPositional && $0.isRepeating } }
 
     static func all(of tree: ToolInfo) -> [Leaf] {
         func walk(_ command: ToolCommand, _ words: [String]) -> [Leaf] {
@@ -261,86 +255,4 @@ struct Leaf: Sendable {
     /// Commands that a fuzz test does not run: `cases-cli.md` (the audio hardware, the app, a
     /// model) and the `help` command of swift-argument-parser.
     static let skipped: Set<String> = ["record", "devices", "apps", "mcp", "help"]
-    /// Commands that read a model file or the journals of this Mac: family S only.
-    static let structureOnly: Set<String> = ["model check", "transcribe", "diagnostics collect"]
-}
-
-/// The values that a case gives to a command argument.
-enum FuzzValues {
-    /// A value that can pass the parse of the argument `key`: a frame, a number, or a word.
-    static func sample(_ argument: ToolArgument) -> String {
-        if argument.isPackage { return "@PKG@" }
-        switch argument.key {
-        case "out": return "@CASE@/work/out.wav"
-        case "layout": return "mono"
-        case "kind": return "marker"
-        case "edge": return "start"
-        case let key where numeric.contains(key): return "1000"
-        default: return "a"
-        }
-    }
-
-    static let numeric: Set<String> = [
-        "at", "from", "to", "start", "length", "offset", "by", "db", "frame", "frames", "until", "latency",
-        "sample-time", "host-time", "nominal-rate", "measured-rate", "sample-rate", "bits", "rate", "take",
-        "limit", "depth", "attack", "release", "reduction", "hum", "rumble", "clipping", "threshold", "min-length",
-        "window", "step", "days", "seconds", "pre-roll", "playhead",
-        "episode", "season", "ramp", "in", "keep", "point", "bitrate", "resampled-from",
-    ]
-
-    /// The stress values of `cases-cli.md` family V.
-    static let stress: [String] =
-        [
-            "-1", "0", "1", "1099511627776", "1099511627777", "9223372036854775807", "-9223372036854775808",
-            "9223372036854775808", "9007199254740993", "1e400", "nan", "inf", "-inf", "-0", "1.5", "0x10", "1_000",
-            "+1", "1,2", "1,", ",", "1,2,3", "0,0", "", " ", String(repeating: "x", count: 65_536),
-            "a\tb\nc\u{FFFE}\u{1F399}", "zz-none", "../out.wav", "out.zz", "out.srt", "out.vtt", "out.wav",
-            "@CASE@/out.mp3", "@PKG@/inside.wav", "-",
-        ]
-
-    /// A value of a named option that the table of a reason names, each once (family V0): a
-    /// `channels` list for `parseChannels`, a gain that is not finite for `parseGain`, and the edges
-    /// of a frame.
-    static let named: [String: [String]] = [
-        "channels": ["1,2", "1,", ",", "1,2,3", "0,0"],
-        "db": ["nan", "inf", "-inf", "1e400", "-0", "+1", "1.5"],
-        "at": ["1099511627777", "9223372036854775807"],
-        "from": ["1099511627777", "9223372036854775807"],
-        "to": ["1099511627777", "-9223372036854775808"],
-        "start": ["1099511627777", "9223372036854775807"],
-        "length": ["1099511627777", "9223372036854775807"],
-        "by": ["9223372036854775807", "-9223372036854775808"],
-        "offset": ["9223372036854775807"],
-    ]
-}
-
-/// Arguments of a command from a sample for each required argument, with some values replaced.
-struct ArgumentList {
-    let leaf: Leaf
-
-    /// `values` replaces or adds the value of the argument at an index. `twice` gives an option a
-    /// second value. A positional goes first, then each option.
-    func make(values: [Int: String] = [:], twice: (index: Int, value: String)? = nil, without: Set<Int> = [])
-        -> [String]
-    {
-        var positionals: [String] = []
-        var options: [String] = []
-        for (index, argument) in leaf.arguments.enumerated() where !without.contains(index) {
-            if argument.isPositional {
-                if let value = values[index] {
-                    positionals.append(value)
-                } else if !argument.isOptional {
-                    positionals.append(FuzzValues.sample(argument))
-                }
-            } else if argument.isOption {
-                if let value = values[index] {
-                    options += [argument.flag, value]
-                } else if !argument.isOptional {
-                    options += [argument.flag, FuzzValues.sample(argument)]
-                }
-                if let twice, twice.index == index { options += [argument.flag, twice.value] }
-            }
-        }
-        return leaf.words + positionals + options
-    }
 }

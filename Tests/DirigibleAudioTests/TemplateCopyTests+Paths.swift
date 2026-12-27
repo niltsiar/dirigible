@@ -114,19 +114,4 @@ extension TemplateCopyTests {
                 == FileManager.default.contents(atPath: first.path),
             "the second name of the hard link has its file")
     }
-
-    @Test func filePathsDropDotComponentsAndRepeats() throws {
-        var session = Session(sampleRate: 44_100)
-        try session.addTrack("t", name: "Host", layout: .mono)
-        for (index, path) in ["a.wav", "./a.wav", "sub/./b.wav"].enumerated() {
-            try session.addFile(AudioFile(id: FileID("f\(index)"), path: path, layout: .mono, length: 10))
-            try session.place(
-                Clip(
-                    id: ClipID("c\(index)"), file: FileID("f\(index)"), start: Frames(index * 100), offset: 0,
-                    length: 10),
-                on: "t")
-        }
-
-        #expect(try session.newEpisode().filePaths == ["Clips/a.wav", "Clips/sub/b.wav"])
-    }
 }

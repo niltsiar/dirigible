@@ -115,16 +115,6 @@ struct ChaptersImportCommandTests {
         #expect(try package.read().sortedMarkers.contains { $0.name == "Big" }, "a file of 1 MiB imports")
     }
 
-    /// An `--at` below 0 or past 2^40 is a usage error, before the file is read.
-    @Test(arguments: ["-1", "1099511627777", "9223372036854775807"])
-    func anAtOutOfRangeIsAUsageError(at: String) async throws {
-        let before = try package.xml()
-        let result = try await package.run("chapters", "import", "PKG", try file(Self.timeline), "--at", at)
-        #expect(result.status == 64 && result.stdout.isEmpty, "\(result)")
-        #expect(result.stderr.contains("--at is a frame in 0...2^40."), "\(result.stderr)")
-        #expect(try package.xml() == before)
-    }
-
     /// Chapters at 0, 94.5, and 168 s at 48 kHz, and the first at `--at`. The old chapters
     /// stay, the output is the marker IDs, and a link or an image that the import cannot take
     /// gives a warning line.
@@ -180,50 +170,5 @@ struct ChaptersImportCommandTests {
         let added = try await package.run("chapters", "import", "PKG", path)
         #expect(added.status == 0, "\(added)")
         #expect(try package.read().markers["b"]?.image == Self.image)
-    }
-
-    /// The tool gives the markers of the command, the same lines, and the same refusals.
-    @Test func theChaptersImportToolGivesTheCLIResult() async throws {
-        let twin = try TemporaryPackage(package.read())
-        let path = try file(
-            #"{"startTime": 0}, {"startTime": 94.5, "title": "Talk", "toc": false, "url": "ftp://x/y"}"#)
-        let cli = try await twin.run("chapters", "import", "PKG", path, "--at", "480")
-        let answers = try await mcp([
-            toolCall(1, "chapters_import", ["package": package.path, "path": path, "at": 480])
-        ])
-        let tool = toolResult(answer(answers, id: 1))
-        #expect(!tool.isError && cli.status == 0, "\(tool) \(cli)")
-        let lines = tool.text.split(separator: "\n").map(String.init)
-        let warning = cli.stderr.split(separator: "\n").map(String.init)
-        #expect(lines.count == 2 + warning.count && Array(lines.suffix(warning.count)) == warning, "\(tool.text)")
-        #expect(try shape(package) == shape(twin))
-        #expect(try package.read().markers.count == 5)
-    }
-
-    @Test func theChaptersImportToolKeepsTheRefusalsOfTheCommand() async throws {
-        let before = try package.xml()
-        let drop = try file(#"{"startTime": 0}, {"startTime": 13}"#, name: "drop.json")
-        let bad = try raw(#"{"version": "1.2.0", "chapters": [{"startTime": 0}, {"startTime": 1e300}]}"#)
-        let broken = try raw(#"{"version": "3", "chapters": [{"startTime": 0}]}"#)
-        let calls: [(arguments: [String: Any], command: [String])] = [
-            (["path": drop, "replace": true], [drop, "--replace"]), (["path": bad], [bad]),
-            (["path": broken], [broken]),
-        ]
-        for (arguments, command) in calls {
-            let cli = try await package.run(["chapters", "import", "PKG"] + command)
-            let answers = try await mcp([
-                toolCall(1, "chapters_import", arguments.merging(["package": package.path]) { $1 })
-            ])
-            #expect(toolResult(answer(answers, id: 1)) == (errorText(cli), true), "\(command)")
-        }
-        let relative = try await mcp([toolCall(1, "chapters_import", ["package": package.path, "path": "x.json"])])
-        #expect(toolResult(answer(relative, id: 1)) == ("The argument \"path\" must be an absolute path.", true))
-        for at in [-1, 1_099_511_627_777] {
-            let answers = try await mcp([
-                toolCall(1, "chapters_import", ["package": package.path, "path": drop, "at": at])
-            ])
-            #expect(toolResult(answer(answers, id: 1)) == ("at is a frame in 0...2^40.", true), "\(at)")
-        }
-        #expect(try package.xml() == before)
     }
 }

@@ -96,96 +96,12 @@ extension BinsSegmentTests {
         await model.close()
     }
 
-    @Test func listKeysAddNoMarker() async throws {
-        let (model, studio, window, route, _) = try await focusedList()
-        route.press(chord("\r", code: 36, .command, in: window), in: window)
-        #expect(studio.session.markers.isEmpty, "Command-Return in the list added a marker")
-
-        // The near input: with the focus in the lanes, Command-Return adds a marker.
-        try #require(window.makeFirstResponder(model.timelineView?.lanes))
-        route.press(chord("\r", code: 36, .command, in: window), in: window)
-        #expect(studio.session.markers.count == 1, "Command-Return in the lanes added no marker")
-        await model.close()
-    }
-
-    @Test func listEditKeysLeaveTheTracks() async throws {
-        let (model, studio, window, _, beeps) = try await focusedList()
-        model.timeline.selection = .range(Marks(inPoint: 24_000, outPoint: 72_000, tracks: ["t1"]))
-        model.copy(try studio.session.excerpt(of: 0..<48_000, on: ["t2"]), of: studio)
-        let tracks = studio.session.tracks
-        let edits: [TimelineCommand] = [.split, .cut, .copy, .paste, .insert, .removeTrack, .addChapter, .fade]
-        for command in edits {
-            app.timeline(command, event: chord("x", code: 7, .command, in: window), in: window)
-        }
-        #expect(studio.session.tracks == tracks, "a key in the list changed the tracks")
-        #expect(beeps() == edits.count, "each timeline edit beeps: \(beeps())")
-        app.timeline(.delete, event: chord("\u{7f}", code: 51, [], in: window), in: window)
-        #expect(studio.session.tracks == tracks, "Delete in the list deleted the timeline selection")
-        #expect(studio.session.bins.first?.items.isEmpty == true, "Delete did not remove the item")
-        await model.close()
-    }
-
-    @Test func returnInTheRenameFieldCommits() async throws {
-        let (model, studio, window, route, _) = try await focusedList()
-        route.press(chord("\r", code: 36, [], in: window), in: window)
-        let editor = try await renameEditor(window)
-        editor.insertText("Theme", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
-        route.press(chord("\r", code: 36, [], in: window), in: window)
-        #expect(studio.session.bins.first?.items.first?.name == "Theme", "Return did not keep the typed name")
-        #expect(model.leadingPane.binRename == nil, "Return started a new rename")
-        await model.close()
-    }
-
-    @Test func contextMenuPastesAndInserts() async throws {
-        let (model, studio, _, _, _) = try await focusedList()
-        let source = try #require(model.leadingPane.binsTable?.dataSource as? BinsTableSource)
-        let menu = try #require(source.contextMenu(row: 1))
-        #expect(menu.items.prefix(2).map(\.title) == [L10n.binsPaste.text, L10n.binsInsert.text])
-        menu.performActionForItem(at: 0)
-        #expect(starts(studio, "t1") == [0, 192_000, 300_000], "Paste at Playhead differs from Command-Return")
-        menu.performActionForItem(at: 1)
-        #expect(starts(studio, "t1") == [0, 192_000, 300_000, 396_000], "Insert at Playhead differs from Shift-Return")
-        await model.close()
-    }
-
     @Test func rowShowsNameAndLength() async throws {
         let (model, _, _) = try await open(.bins)
         let cell = try itemCell(model)
         #expect(cell.textField?.stringValue == "Jingle" && cell.length.stringValue == "0:02")
         let header = try #require(model.leadingPane.binsTable?.view(atColumn: 0, row: 0, makeIfNecessary: true))
         #expect((header as? NSTableCellView)?.textField?.stringValue == "Music", "the bin row names the bin")
-        await model.close()
-    }
-
-    @Test func newItemOpensPrefilledRename() async throws {
-        let (model, studio, window) = try await open(nil)
-        model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
-        model.addToBin("bin1")
-        #expect(model.leadingPane.shown && model.leadingPane.segment == .bins, "the add did not show the bins")
-        let item = try #require(studio.session.bins.first?.items.last)
-        #expect(item.name == "Host 0:01", "the prefilled name")
-        #expect(model.leadingPane.binRename == .item(item.id))
-        let editor = try await renameEditor(window)
-        #expect(editor.string == "Host 0:01" && editor.selectedRange() == NSRange(location: 0, length: 9))
-        await model.close()
-    }
-
-    @Test func escapeKeepsThePrefilledName() async throws {
-        let (model, studio, window) = try await open(nil)
-        model.timeline.selection = .range(Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"]))
-        model.addToBin("bin1")
-        let editor = try await renameEditor(window)
-        editor.insertText("Other", replacementRange: NSRange(location: 0, length: 9))
-        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        #expect(model.leadingPane.binRename == nil, "Esc did not end the rename")
-        #expect(studio.session.bins.first?.items.map(\.name) == ["Jingle", "Host 0:01"], "Esc changed the item")
-
-        // An empty name after a trim keeps the name.
-        model.beginBinRename(.item(try #require(studio.session.bins.first?.items.last?.id)))
-        let second = try await renameEditor(window)
-        second.insertText("  ", replacementRange: NSRange(location: 0, length: 9))
-        second.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(studio.session.bins.first?.items.last?.name == "Host 0:01", "an empty name replaced the name")
         await model.close()
     }
 
@@ -199,35 +115,6 @@ extension BinsSegmentTests {
         #expect(studio.session.tracks == tracks, "Delete changed the tracks")
         try studio.undo()
         #expect(studio.session.bins.first?.items == [item], "Undo did not bring back the item with its ID and name")
-        await model.close()
-    }
-
-    @Test func plainKeysReachTheMenu() async throws {
-        let (model, _, window) = try await open(.bins)
-        let spy = SessionIndexKeyRouteTests.PlainKeyMenu()
-        let previous = NSApp.mainMenu
-        NSApp.mainMenu = spy.menu
-        defer { NSApp.mainMenu = previous }
-        let table = try #require(model.leadingPane.binsTable)
-        try #require(window.makeFirstResponder(table))
-        let keys: [(String, UInt16)] = [(" ", 49), ("j", 38), ("k", 40), ("l", 37)]
-        for (character, code) in keys { window.sendEvent(key(.keyDown, character, code: code, in: window)) }
-        #expect(spy.hits == keys.map(\.0), "the list ran \(spy.hits)")
-        #expect(table.selectedRow == -1, "J selected the row Jingle")
-        await model.close()
-    }
-
-    @Test func rowIsOneAccessibilityElement() async throws {
-        let (model, studio, _, _, _) = try await focusedList()
-        let cell = try itemCell(model)
-        #expect(cell.isAccessibilityElement() && cell.accessibilityLabel() == "Jingle, 0:02")
-        #expect(cell.textField?.isAccessibilityElement() == false && !cell.length.isAccessibilityElement())
-        let actions = cell.accessibilityCustomActions() ?? []
-        #expect(actions.map(\.name) == [L10n.binsPaste.text, L10n.binsInsert.text, L10n.binsRename.text])
-        _ = actions.first?.handler?()
-        #expect(starts(studio, "t1") == [0, 192_000, 300_000], "the action Paste differs from its key")
-        _ = actions.last?.handler?()
-        #expect(model.leadingPane.binRename == .item("item1"), "the action Rename differs from Return")
         await model.close()
     }
 

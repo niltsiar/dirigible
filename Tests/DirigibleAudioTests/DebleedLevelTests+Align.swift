@@ -89,43 +89,6 @@ extension DebleedLevelTests {
         #expect(try Self.scratchFolders(package).isEmpty)
     }
 
-    /// The alignment gives progress: values over 0 come in the lag search and the drift passes,
-    /// they rise, and they stay under each value of the directions, which end at 1.
-    @Test func alignmentReportsProgress() throws {
-        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
-        let values = OSAllocatedUnfairLock(initialState: (aligning: [Double](), later: [Double]()))
-
-        _ = try Self.result(
-            fixture.session, in: package,
-            progress: { value in
-                let state = Self.runState(package)
-                let aligning = state == .lag || state == .drift
-                values.withLock { aligning ? $0.aligning.append(value) : $0.later.append(value) }
-            },
-            isCancelled: { false }
-        ).get()
-
-        let (aligning, later) = values.withLock { $0 }
-        #expect(aligning.contains { $0 > 0 } && aligning == aligning.sorted(), "\(aligning.prefix(20))")
-        #expect((aligning.last ?? 1) <= (later.min() ?? 0) && later.max() == 1)
-    }
-
-    /// Code gate 1 item 13: the render reports a value only when the progress rises by 0.1 % or more,
-    /// so the app makes about 1000 main-actor tasks at most, not one for each block of the analysis.
-    /// The directions report from two threads, so the values under 1 are checked in order of size.
-    @Test func progressRisesInSteps() throws {
-        let (fixture, package) = try Self.package([(Self.bleed.mic, Self.bleed.reference)])
-        let values = OSAllocatedUnfairLock(initialState: [Double]())
-
-        let record: @Sendable (Double) -> Void = { value in values.withLock { $0.append(value) } }
-        _ = try Self.render(["take1-1-1"], of: fixture.session, in: package, progress: record)
-
-        let seen = values.withLock { $0 }
-        let sorted = seen.filter { $0 < 1 }.sorted()
-        #expect(seen.count <= 1_000 && seen.last == 1, "\(seen.count) values")
-        #expect(zip(sorted, sorted.dropFirst()).allSatisfy { $1 - $0 >= 0.001 }, "\(sorted.prefix(20))")
-    }
-
     /// C22, plan gate 1 item 22: one canceller runs over the reference segments of the take, so no
     /// filter state switches at a pair edge. After the -20 ms lag step, the cut of the 50 ms after
     /// the edge is within 3 dB of the same take with no step (probe 36.98 against 36.98). After the

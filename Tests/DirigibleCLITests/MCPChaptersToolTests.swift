@@ -65,9 +65,11 @@ struct MCPChaptersToolTests {
     @Test func theToolKeepsTheRefusalsOfTheCommand() async throws {
         let old = package.folder.appending(path: "old.json")
         try Data("old bytes".utf8).write(to: old)
+        try Data("old image".utf8).write(to: package.folder.appending(path: "art-2.jpg"))
         let calls: [([String: Any], String)] = [
             (["out": out("none.json"), "to": 480_000], "no chapter in frames 0..<480000."),
             (["out": old.path], "\(old.path) exists."),
+            (["out": out("art.json")], "\(out("art-2.jpg")) exists."),
             (
                 ["out": package.url.appending(path: "x.json").path],
                 "The output file must be outside the session package."
@@ -90,7 +92,7 @@ struct MCPChaptersToolTests {
         #expect(try Data(contentsOf: old) == Data("old bytes".utf8), "the old bytes stay")
         #expect(
             try FileManager.default.contentsOfDirectory(atPath: package.folder.path).sorted() == [
-                "Show.dirigible", "old.json",
+                "Show.dirigible", "art-2.jpg", "old.json",
             ])
     }
 }

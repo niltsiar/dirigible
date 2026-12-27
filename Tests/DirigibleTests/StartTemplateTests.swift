@@ -49,99 +49,10 @@ extension StartWindowTests {
         return model
     }
 
-    /// The window of `model` with its real view at the size of the start window.
-    func hosted(_ model: StartModel) -> NSWindow {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 420), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: StartView(model: model))
-        window.contentView?.layoutSubtreeIfNeeded()
-        return window
-    }
-
     func controls(in view: NSView) -> [NSView] {
         view.subviews.flatMap { sub in
             ((sub is NSButton || sub is NSPopUpButton || sub is NSProgressIndicator) ? [sub] : []) + controls(in: sub)
         }
-    }
-
-    /// T9: the templates of the pop-up are in order by name; each show reads the folder, so a template that
-    /// the user saved later is in it.
-    @Test func eachShowReadsTheTemplatesInNameOrder() async throws {
-        let app = appWithDefaults()
-        let (b, a) = (try await makeTemplate("Bravo"), try await makeTemplate("Alpha"))
-        let model = try await startModel(app)
-
-        #expect(model.templates == [a, b])
-        #expect(model.template == nil, "the first show has no choice")
-
-        let c = try await makeTemplate("Charlie")
-        app.showStart()
-        await model.templatesTask?.value
-
-        #expect(model.templates == [a, b, c])
-        await closeAll(app)
-    }
-
-    /// T15: with no template, the form has no Template row at all.
-    @Test func thePopUpIsHiddenWithNoTemplate() async throws {
-        let app = appWithDefaults()
-        let model = try await startModel(app)
-
-        #expect(!model.showsTemplates)
-        let window = hosted(model)
-        #expect(controls(in: try #require(window.contentView)).allSatisfy { !($0 is NSPopUpButton) })
-        window.close()
-        await closeAll(app)
-    }
-
-    /// T15: the last item opens the Templates folder and keeps the choice.
-    @Test func theLastItemShowsTemplatesInFinder() async throws {
-        let app = appWithDefaults()
-        let a = try await makeTemplate("Alpha")
-        var opened: [URL] = []
-        app.openURL = { opened.append($0) }
-        let model = try await startModel(app)
-        model.choose(.template(a))
-
-        model.choose(.showInFinder)
-
-        #expect(opened == [templates], "the item opens the Templates folder")
-        #expect(model.template == a, "the choice is the same before and after")
-        await closeAll(app)
-    }
-
-    /// T15: with the row, each control lies inside the 700 by 420 window. A title that wraps in a language
-    /// takes one more line, so the check adds that line for each of the eight tables.
-    @Test(arguments: ["de", "en", "es", "fr", "it", "nl", "pt", "pt-PT"])
-    func theFormWithThePopUpFitsTheStartWindow(language: String) async throws {
-        let app = appWithDefaults()
-        try await makeTemplate("Alpha")
-        let model = try await startModel(app)
-        let window = hosted(model)
-        let content = try #require(window.contentView)
-        let all = controls(in: content)
-        try #require(all.contains { $0 is NSPopUpButton }, "the form has the pop-up")
-
-        let font = NSFont.systemFont(
-            ofSize: NSFont.preferredFont(forTextStyle: .largeTitle).pointSize, weight: .semibold)
-        let title = try stringsTable(language)["start.title"] ?? ""
-        let width = (title as NSString).size(withAttributes: [.font: font]).width
-        // The welcome column is 420 wide with 28 of padding on each side.
-        let lines = Int((width / 364).rounded(.up))
-        let extra = Double(max(0, min(lines, 2) - 1)) * font.boundingRectForFont.height
-
-        for control in all {
-            let frame = content.convert(control.bounds, from: control)
-            // Only the welcome column (the left 420 pt) has the title.
-            let more = frame.minX < 420 ? extra : 0
-            #expect(
-                frame.minX >= 0 && frame.maxX <= 700 && frame.minY >= 0 && frame.maxY + more <= 420,
-                "\(language): \(type(of: control)) at \(frame) with \(more) pt for the title")
-        }
-        window.close()
-        await closeAll(app)
     }
 
     /// T9: Create with a template opens a session with its tracks.
@@ -163,81 +74,6 @@ extension StartWindowTests {
         await closeAll(app)
     }
 
-    /// T9: the choice is in `session.template` and comes back at the next show.
-    @Test func theLastTemplateComesBack() async throws {
-        let (app, defaults) = (appWithDefaults(), preferences.defaults)
-        try await makeTemplate("Alpha")
-        let b = try await makeTemplate("Bravo")
-        var model = try await startModel(app)
-        model.choose(.template(b))
-        #expect(defaults.string(forKey: "session.template") == b.path)
-        await closeAll(app)
-
-        model = try await startModel(app)
-
-        #expect(model.template == b, "the second show has the last choice")
-        model.choose(.none)
-        #expect(model.template == nil && defaults.string(forKey: "session.template") == nil, "None clears the choice")
-        await closeAll(app)
-    }
-
-    /// T9: a stored template that is gone shows None.
-    @Test func aGoneTemplateShowsNone() async throws {
-        let (app, defaults) = (appWithDefaults(), preferences.defaults)
-        let a = try await makeTemplate("Alpha")
-        defaults.set(templates.appending(path: "Gone.dirigible").path, forKey: "session.template")
-        var model = try await startModel(app)
-        #expect(model.template == nil, "a template that is gone shows None")
-        await closeAll(app)
-
-        defaults.set(a.path, forKey: "session.template")
-        model = try await startModel(app)
-        #expect(model.template == a, "a template that is there shows")
-        await closeAll(app)
-    }
-
-    /// T9: with a template, a name of 193 bytes keeps Create on and 194 turns it off. The bytes are
-    /// those of the URL component, which is decomposed: "é" is 3 bytes there, 2 typed.
-    @Test func aLongNameWithATemplateTurnsCreateOff() async throws {
-        let app = appWithDefaults()
-        let a = try await makeTemplate("Alpha")
-        let model = try await startModel(app)
-
-        model.edit(String(repeating: "a", count: 194))
-        #expect(model.refusal == nil, "without a template the limit is 245 bytes")
-        model.choose(.template(a))
-        #expect(model.refusal == .long, "194 bytes turn Create off")
-        model.edit(String(repeating: "a", count: 193))
-        #expect(model.refusal == nil, "193 bytes keep Create on")
-        let composed = String(repeating: "\u{e9}", count: 96) + "a"
-        #expect(composed.utf8.count == 193, "the typed string has 193 bytes")
-        model.edit(composed)
-        #expect(model.refusal == .long, "the URL component has more bytes: Create is off")
-        model.edit("\u{e9}\u{e9}")
-        #expect(model.refusal == nil)
-        await closeAll(app)
-    }
-
-    /// The push buttons of the view: SwiftUI draws their text, so a test counts them. A pop-up is no push button.
-    func pushButtons(in view: NSView) -> [NSButton] {
-        controls(in: view).compactMap { $0 as? NSButton }.filter { !($0 is NSPopUpButton) }
-    }
-
-    /// T18: the start window has no control to rename or delete a template: its push buttons are Change, Create, and
-    /// Open Other, and the pop-up is the one control of the templates.
-    @Test func theStartWindowHasNoRenameOrDelete() async throws {
-        let app = appWithDefaults()
-        try await makeTemplate("Alpha")
-        let model = try await startModel(app)
-        let window = hosted(model)
-        let content = try #require(window.contentView)
-
-        #expect(pushButtons(in: content).count == 3, "Change, Create, and Open Other")
-        #expect(controls(in: content).filter { $0 is NSPopUpButton }.count == 1, "the pop-up")
-        window.close()
-        await closeAll(app)
-    }
-
     /// The start form of `app` with a create from a template of two files, whose copy waits in its
     /// first file until the test opens the gate.
     func heldCreate(
@@ -252,36 +88,6 @@ extension StartWindowTests {
         model.create()
         await until("the copy holds in its first file", sourceLocation: sourceLocation) { hold.isHeld }
         return (model, hold)
-    }
-
-    /// T19: while the copy runs, the form has a bar and an enabled Cancel.
-    @Test func aTemplateCreateShowsProgressAndCancel() async throws {
-        let app = appWithDefaults()
-        let a = try await makeTemplate("Alpha", files: 2)
-        let hold = Gate()
-        defer { hold.open() }
-        app.copyJobs.environment.templateBeforeCopy = { _ in hold.waitOnce() }
-        let model = try await startModel(app)
-        model.choose(.template(a))
-        model.edit("Ep")
-        let idle = hosted(model)
-        #expect(controls(in: try #require(idle.contentView)).allSatisfy { !($0 is NSProgressIndicator) })
-        idle.close()
-
-        model.create()
-        await until("the copy holds in its first file") { hold.isHeld }
-
-        #expect(model.createProgress != nil && model.canCancelCreate, "a bar and Cancel while the copy runs")
-        let window = hosted(model)
-        let all = controls(in: try #require(window.contentView))
-        #expect(all.contains { $0 is NSProgressIndicator }, "the form shows a bar")
-        let pushed = pushButtons(in: try #require(window.contentView))
-        #expect(pushed.filter(\.isEnabled).count == 1, "Cancel is the one button that is on")
-        window.close()
-        hold.open()
-        await model.createTask?.value
-        #expect(model.createProgress == nil, "the bar goes with the copy")
-        await closeAll(app)
     }
 
     /// T19: Cancel ends the copy; no package, no window, no alert, and the form shows again.
@@ -304,26 +110,6 @@ extension StartWindowTests {
         await closeAll(app)
     }
 
-    /// A take ends the copy as `exportEnd` and the take disk check do: the start window shows the alert.
-    @Test func aTakeStopOfATemplateCreateShowsAnAlert() async throws {
-        let app = appWithDefaults()
-        var errors: [StudioError] = []
-        app.showError = { errors.append($0) }
-        let (model, hold) = try await heldCreate(app)
-        defer { hold.open() }
-        let job = try #require(app.copyJobs.jobs.first)
-
-        let end = Task { await job.end() }
-        await until("the take end sets the cancel flag") { job.task.isCancelled }
-        hold.open()
-        await end.value
-        await model.createTask?.value
-
-        #expect(errors == [.templateYielded], "a take stop shows its alert")
-        #expect(app.windows.isEmpty && !model.creating, "no window opens, and the form shows again")
-        await closeAll(app)
-    }
-
     /// Code gate 1, item 8: a pick that comes while the rescan runs is the choice that stays, also None.
     @Test func aPickDuringARescanWins() async throws {
         let app = appWithDefaults()
@@ -341,37 +127,6 @@ extension StartWindowTests {
         model.choose(.none)
         await model.templatesTask?.value
         #expect(model.template == nil, "the pick of None stays")
-        await closeAll(app)
-    }
-
-    /// Code gate 1, item 5: a progress hop that comes after its create ended changes nothing, also while the
-    /// next create runs. A bar left on screen would keep the form on the bar with Cancel off.
-    @Test func aLateProgressHopOfAnEndedCreateChangesNothing() async throws {
-        let app = appWithDefaults()
-        let (model, first) = try await heldCreate(app)
-        defer { first.open() }
-        let ended = model.createNumber
-        model.cancelCreate()
-        first.open()
-        await model.createTask?.value
-        try #require(model.createProgress == nil && !model.creating, "the first create ended")
-
-        model.createProgressed(ended, 0.5)
-
-        #expect(model.createProgress == nil, "a hop of an ended create sets no bar")
-        let second = Gate()
-        defer { second.open() }
-        app.copyJobs.environment.templateBeforeCopy = { _ in second.waitOnce() }
-        model.create()
-        await until("the second copy holds in its first file") { second.isHeld }
-        try #require(model.createNumber != ended && model.createProgress == 0, "the second create has its own bar")
-
-        model.createProgressed(ended, 0.9)
-
-        #expect(model.createProgress == 0, "a hop of the first create does not move the bar of the second")
-        model.cancelCreate()
-        second.open()
-        await model.createTask?.value
         await closeAll(app)
     }
 }

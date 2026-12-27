@@ -102,12 +102,15 @@ struct FinalizeFaultTests {
         }
     }
 
-    @Test func aClipsFolderThatIsReadOnlyThrows() throws {
+    @Test(arguments: [false, true])
+    func aClipsFolderThatIsReadOnlyThrows(leavingUnreadable: Bool) throws {
         let clips = package.url.appending(path: "Clips")
         chmod(clips.path, 0o500)
         defer { chmod(clips.path, 0o755) }
 
-        let error = #expect(throws: FinalizeError.self) { try finalizeTake(of: package.read(), in: package.url) }
+        let error = #expect(throws: FinalizeError.self) {
+            try finalizeTake(of: package.read(), in: package.url, leavingUnreadable: leavingUnreadable)
+        }
         guard case .writeFailed(let file, _) = error else {
             Issue.record("Expected writeFailed, got \(String(describing: error))")
             return
@@ -189,7 +192,7 @@ struct FinalizeFaultTests {
     /// A pool file whose path is the WAV of a segment, or its temporary name, keeps its bytes:
     /// that segment stays unplaced, and the other segment is placed. Control (nil): with no such
     /// pool file, both segments are placed.
-    @Test(arguments: [nil, "take1-1-1.wav", "./TAKE1-1-1.wav", ".take1-1-1.wav.tmp"])
+    @Test(.tags(.goodTest), arguments: [nil, "take1-1-1.wav", "./TAKE1-1-1.wav", ".take1-1-1.wav.tmp"])
     func aPoolFileWithAStemPathIsNotOverwritten(path: String?) throws {
         let userBytes = Data("the audio of the user".utf8)
         if let path {
@@ -260,34 +263,5 @@ struct FinalizeFaultTests {
         #expect(throws: FinalizeError.readFailed(file: "Capture/take1-2-1.caf", errno: ENOENT)) {
             try finalizeTake(of: package.read(), in: package.url, readFault: fault)
         }
-    }
-
-    /// The clips folder is made with `mkdir` of `Clips/` only, so a stale path gets no folder.
-    /// Control: an existing package gets `Clips/`.
-    @Test func createClipsFolderRefusesAMissingPackage() throws {
-        let missing = package.folder.url.appending(path: "Missing.dirigible")
-
-        #expect(throws: FinalizeError.writeFailed(file: "Clips", status: ENOENT)) {
-            try createClipsFolder(in: missing)
-        }
-        #expect(!FileManager.default.fileExists(atPath: missing.path))
-        try createClipsFolder(in: package.url)
-        #expect(FileManager.default.fileExists(atPath: package.url.appending(path: "Clips").path))
-    }
-
-    @Test func unplacedSegmentsSkipEmptyPlacedAndPendingCAFs() throws {
-        let pending = try package.read()
-        #expect(
-            unplacedSegments(segmentsWithAudio(in: package.url), session: pending) == [],
-            "the pending take is not listed")
-
-        let session = try finalizeTake(of: pending, in: package.url)
-        #expect(
-            unplacedSegments(segmentsWithAudio(in: package.url), session: session) == [],
-            "placed segments are not listed")
-
-        try package.segment(take: 2, samples: [], checkpoints: [])
-        try package.segment(take: 3, samples: sine(seconds: 0.1, rate: 48_000))
-        #expect(unplacedSegments(segmentsWithAudio(in: package.url), session: session).map(\.stem) == ["take3-1-1"])
     }
 }

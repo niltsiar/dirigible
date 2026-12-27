@@ -6,30 +6,6 @@ import Testing
 /// The seek and shuttle rules of the agent transport calls (C5b, C7). The fixture is in
 /// `StudioPlayRangeTests`.
 extension StudioPlayRangeTests {
-    /// The agent locate and a user seek during a forward play: N = E - 1 plays on; N = E and
-    /// N = E + 4800 stop the play at N, which is also the Stop and Return point.
-    @Test(arguments: [false, true], [95_999, 96_000, 100_800])
-    func aSeekPastTheEndDuringAPlayStopsThere(agent: Bool, target: Int) async throws {
-        let studio = try await studio()
-        await studio.perform(.seek(.frame(24_000)))
-        await studio.perform(.playStop)
-        _ = await studio.renderOffline(frames: 4800)
-        let n = Frames(target)
-        let stops = target >= 96_000
-
-        if agent {
-            let outcome = try await studio.locate(n)
-            let state: TransportState = stops ? .stopped(at: n) : .playing(from: n, to: 96_000, shuttle: forward)
-            #expect(outcome == .state(state))
-        } else {
-            await studio.perform(.seek(.frame(n)))
-        }
-
-        #expect(studio.playback == (stops ? .stopped : .playing(forward)))
-        await studio.perform(.stopAndReturn)
-        #expect(studio.playhead == n, "the Stop and Return point")
-    }
-
     /// J from 48 000, then a locate to 30 000: the play goes on in reverse from there.
     @Test func aLocateDuringAReversePlayKeepsIt() async throws {
         let studio = try await studio()

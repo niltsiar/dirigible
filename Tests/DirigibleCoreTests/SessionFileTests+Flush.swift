@@ -13,36 +13,6 @@ extension SessionFileTests {
         try Data("old".utf8).write(to: sessionXML)
     }
 
-    /// Mode 0300: the write and the rename work, and only the open of the folder for its flush
-    /// fails. The new session in place shows that the open of the temporary file did not fail.
-    @Test func aSaveWhoseFolderDoesNotFlushThrows() throws {
-        try Session(sampleRate: 48_000).write(to: package)
-        let changed = Session(sampleRate: 44_100)
-        chmod(package.path, 0o300)
-        defer { chmod(package.path, 0o755) }
-
-        #expect(throws: SessionFileError.writeFailed(step: "open", errno: EACCES)) {
-            try changed.write(to: package)
-        }
-
-        #expect(try Session(xml: Data(contentsOf: sessionXML)) == changed, "the rename came before the fault")
-        chmod(package.path, 0o755)
-        try changed.write(to: package)
-    }
-
-    @Test func aSaveWhoseFileDoesNotFlushKeepsTheOldFile() throws {
-        try saveOldText()
-
-        #expect(throws: SessionFileError.writeFailed(step: "fsync", errno: EIO)) {
-            try replaceDurably(sessionXML, with: Data("new".utf8), flush: { _ in EIO })
-        }
-
-        #expect(try savedText() == "old", "a file that did not flush does not replace the old file")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: package.path) == ["session.xml"])
-        try replaceDurably(sessionXML, with: Data("new".utf8))
-        #expect(try savedText() == "new", "a flush that works replaces the old file")
-    }
-
     /// Mode 0300 on the parent: the new package and its files are made, and only the open of the
     /// parent for its flush fails.
     @Test func aNewPackageWhoseParentDoesNotFlushThrows() throws {
@@ -61,6 +31,10 @@ extension SessionFileTests {
 
     @Test func theFileFlushComesBeforeTheRename() throws {
         try saveOldText()
+        #expect(throws: SessionFileError.writeFailed(step: "fsync", errno: EIO)) {
+            try replaceDurably(sessionXML, with: Data("new".utf8), flush: { _ in EIO })
+        }
+        #expect(try savedText() == "old", "a file that did not flush does not replace the old file")
         var textAtFlush: [String] = []
 
         try replaceDurably(sessionXML, with: Data("new".utf8)) { _ in
@@ -69,5 +43,10 @@ extension SessionFileTests {
         }
 
         #expect(textAtFlush == ["old", "new"], "a flush of the file, the rename, then a flush of the folder")
+
+        var codes: [Int32?] = [nil, EIO]
+        #expect(throws: SessionFileError.writeFailed(step: "fsync", errno: EIO)) {
+            try replaceDurably(sessionXML, with: Data("new".utf8), flush: { _ in codes.removeFirst() })
+        }
     }
 }

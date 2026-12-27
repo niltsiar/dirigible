@@ -66,26 +66,9 @@ struct RenderOriginTests {
             session.files["f NR 2"]?.origin
                 == RenderOrigin(source: "f", offset: 4_520_000, treatment: noise, addedGain: second))
         #expect(session.clip("A")?.clip.gain == Gain(dB: 10) && session.clip("B")?.clip.gain == second)
+        #expect(session.clip("A")?.clip.file == "f NR" && session.clip("B")?.clip.file == "f NR 2")
+        #expect(session.clip("A")?.clip.offset == 480_000 && session.clip("B")?.clip.offset == 480_000)
         #expect(session.fileVersion == 12)
-    }
-
-    /// C2. A trim, a move, and a ripple of a rendered clip change no pool record. Restore Original
-    /// then puts the clip on the root at the frame that it plays, with the gain of the user.
-    @Test func restoreAfterEachEdit() throws {
-        var session = try rendered()
-        let pool = session.files
-
-        try session.trim("A", to: 10_000..<90_000)
-        try session.move("A", to: "t", start: 200_000)
-        try session.rippleDelete(0..<50_000, on: ["t"], naming: [])
-
-        #expect(session.files == pool, "the edits change no pool record")
-        let edited = try #require(session.clip("A")?.clip)
-        #expect(edited.file == "f NR" && edited.offset == 490_000 && edited.start == 150_000)
-        try session.restoreOriginals(["A"])
-        let restored = try #require(session.clip("A")?.clip)
-        #expect(restored.file == "f" && restored.offset == 1_010_000)
-        #expect(restored.start == 150_000 && restored.length == 80_000 && restored.gain == Gain(dB: 10))
     }
 
     /// C12. Words imported before a render stay on the root: a render, a second level, a lower by

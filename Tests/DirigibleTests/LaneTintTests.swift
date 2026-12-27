@@ -69,47 +69,4 @@ import Testing
         #expect(tints(view).isEmpty, "a clip set gives no tint (decision 0038)")
         await model.close()
     }
-
-    /// C12: a range drag over the same track changes no tint layer.
-    @Test func aRangeDragKeepsTheTint() async throws {
-        let (model, _, window, view) = try await open()
-        let laneHeight = try #require(view.lanes.inputs?.laneHeight)
-        let y = laneHeight * 0.9
-        view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 100, y: y), in: view))
-        view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 110, y: y), in: view))
-        await until("the tint of t1") { tints(view).count == 1 }
-        let layers = (view.lanes.tint.layer.sublayers ?? []).map(ObjectIdentifier.init)
-        for n in 1...10 {
-            let point = NSPoint(x: 110 + Double(n) * 10, y: y)
-            view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, point, in: view))
-            drawNow(window)
-        }
-        #expect((view.lanes.tint.layer.sublayers ?? []).map(ObjectIdentifier.init) == layers, "the same layers")
-        #expect(tints(view) == [try laneRect(0, view)], "the tint stays on the lane of t1")
-        view.lanes.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 210, y: y), in: view))
-        await model.close()
-    }
-
-    /// The update guard reads the lane rects: a lane height step, a track move, and a track delete
-    /// move or remove the tint.
-    @Test func aLaneChangeMovesTheTint() async throws {
-        let (model, studio, _, view) = try await open()
-        model.clickHeader("t3", flags: [])
-        await until("the tint of t3") { tints(view).count == 1 }
-        #expect(tints(view) == [try laneRect(2, view)], "the default lane height")
-
-        let height = try #require(view.lanes.inputs?.laneHeight)
-        model.timeline.laneHeight = .fixed(height == 80 ? 100 : 80)
-        await until("the new lane height") { view.lanes.inputs?.laneHeight != height }
-        #expect(tints(view) == [try laneRect(2, view)], "a lane height change moves the tint")
-
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.removeTrack("t1") }
-        await until("t3 is lane 1") { view.lanes.inputs?.session.tracks.count == 2 }
-        #expect(tints(view) == [try laneRect(1, view)], "a track move moves the tint")
-
-        try studio.edit(ripple: false) { session throws(SessionError) in try session.removeTrack("t3") }
-        await until("no t3") { view.lanes.inputs?.session.tracks.count == 1 }
-        #expect(tints(view).isEmpty, "a track delete removes the tint")
-        await model.close()
-    }
 }

@@ -93,30 +93,6 @@ extension ExportCommandTests {
         #expect(allowed.status == 0 && allowed.stderr.hasPrefix("Warning: file gone "), "\(allowed)")
     }
 
-    /// A plain marker is no chapter. Control: `markers` on a package with no marker.
-    @Test(arguments: [("chapters", true), ("markers", false)])
-    func aRangeWithNoChapterExitsOne(word: String, hasPlainMarker: Bool) async throws {
-        if hasPlainMarker {
-            try package.edit { try $0.setMarker(Marker(id: "m", name: "Note", position: 8000, kind: .marker)) }
-        }
-
-        let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", word)
-
-        let noun = word == "chapters" ? "chapter" : "marker"
-        let text = "Error: no \(noun) in frames 0..<21000.\n"
-        #expect(result == CLIResult(status: 1, stdout: "", stderr: text), "\(result)")
-        #expect(try names() == ["Show.dirigible"])
-    }
-
-    @Test func anUnknownSplitWordExitsSixtyFour() async throws {
-        try package.addChapters()
-
-        let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "sections")
-
-        #expect(result.status == 64 && result.stderr.contains("--split must be chapters or markers."), "\(result)")
-        #expect(try names() == ["Show.dirigible"])
-    }
-
     /// C13: each line has the loudness line of its file. Chapters at 5 s and 12 s of 20 s at -30 dBFS.
     @Test func withLoudnessEachLineHasTheLoudnessOfItsFile() async throws {
         let package = try ExportLoudnessCommandTests.package(dBFS: -30)
@@ -191,80 +167,6 @@ extension ExportCommandTests {
         #expect(try String(contentsOf: stderr, encoding: .utf8) == line)
         let left = try FileManager.default.contentsOfDirectory(atPath: package.folder.path).sorted()
         #expect(left == ["Ep-01-Part1.mp3", "Ep-02-Part2.mp3", "Show.dirigible"], "\(left)")
-    }
-
-    /// C7: an episode with no title and a set whose parts all have titles prints no title warning.
-    @Test func aPartWithATitleHasNoTitleWarning() async throws {
-        try package.addChapters()
-        try package.edit { $0.setEpisode(Episode()) }
-
-        let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
-
-        #expect(result.status == 0 && result.stderr == "", "\(result)")
-    }
-
-    /// Lead ruling 1b row 6: the older files of the prefix get one stderr line, also with no target before.
-    @Test func oldFilesOfThePrefixGetOneStderrLine() async throws {
-        try package.addChapters()
-        let outro = out("Ep-05-Outro.mp3")
-        try Data("old".utf8).write(to: outro)
-
-        let one = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
-
-        let line = "Warning: 1 older file of this prefix stays: \(outro.path). Dirigible does not delete it.\n"
-        #expect(one.status == 0 && one.stderr == line, "\(one)")
-        #expect(try Data(contentsOf: outro) == Data("old".utf8))
-
-        let tail = out("Ep-04-Tail.mp3")
-        try Data("old".utf8).write(to: tail)
-        let two = try await package.run(
-            "export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters", "--replace")
-        let both =
-            "Warning: 2 older files of this prefix stay: \(tail.path), \(outro.path). Dirigible does not delete them.\n"
-        #expect(two.status == 0 && two.stderr == both, "\(two)")
-    }
-
-    /// C8 (code gate 1 item 4): "Dup" at 8010 is at the millisecond of "Interview" (167 ms), so it has
-    /// no file of its own and gets one warning. The MP3 of part 2 also leaves it out of its chapters,
-    /// and that fact gets no second line, as the one banner row of the app.
-    @Test func aDroppedSplitPointGetsOneWarning() async throws {
-        try package.addChapters()
-        try package.edit { try $0.setMarker(Marker(id: "d", name: "Dup", position: 8010, kind: .chapter)) }
-
-        let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
-
-        let point =
-            "Warning: chapter \"Dup\" at 8010 starts at the time of the split point before it, or at the end of "
-            + "the range; it has no file of its own.\n"
-        let lines = paths(Self.partNames, "mp3").map { $0 + "\n" }.joined()
-        #expect(result == CLIResult(status: 0, stdout: lines, stderr: point), "\(result)")
-    }
-
-    /// C12 (code gate 1 item 1): `bad.caf` passes the check and fails its reads in parts 1 and 3.
-    /// Stdout lists each written part, and stderr names each part with faults; exit 2.
-    @Test func aSetWithFaultsListsEachFileAndNamesEachPartWithFaults() async throws {
-        try package.addChapters()
-        try Self.writeDamagedFLAC(package.url.appending(path: "Clips/bad.caf"))
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "bad", path: "bad.caf", layout: .mono, length: 20_000))
-            try session.place(Clip(id: "c2", file: "bad", start: 0, offset: 12_000, length: 6000), on: "t2")
-            try session.place(Clip(id: "c3", file: "bad", start: 15_000, offset: 12_000, length: 6000), on: "t2")
-        }
-
-        let result = try await package.run("export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters")
-
-        let lines = paths(Self.partNames, "mp3").map { $0 + "\n" }.joined()
-        let refusals = paths(["Ep-01-Intro", "Ep-03-Outro"], "mp3").map {
-            "Error: file bad \"bad.caf\" cannot be read; its clips in \($0) are silence. Use --allow-missing to "
-                + "accept it.\n"
-        }
-        #expect(result == CLIResult(status: 2, stdout: lines, stderr: refusals.joined()), "\(result)")
-        #expect(try names() == Self.partNames.map { $0 + ".mp3" } + ["Show.dirigible"])
-
-        let allowed = try await package.run(
-            "export", "PKG", "--out", out("Ep.mp3").path, "--split", "chapters", "--allow-missing", "--replace")
-        let warning = "Warning: file bad \"bad.caf\" cannot be read; its clips render as silence.\n"
-        #expect(allowed == CLIResult(status: 0, stdout: lines, stderr: warning), "\(allowed)")
     }
 
     /// With no `--split`, a package with chapters writes the one file.

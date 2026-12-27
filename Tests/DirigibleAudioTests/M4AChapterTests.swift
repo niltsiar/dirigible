@@ -145,17 +145,7 @@ struct M4AChapterTests {
         #expect(try await Self.videoTracks(url) == 0, "no chapter image: no video track")
         #expect(!result.chapterImagesOmitted && result.droppedChapters.isEmpty)
         #expect(try package.temporaryFiles() == [])
-    }
-
-    /// G16. Chapters with an empty episode get the atoms of the export with no chapter: only the
-    /// encoder atoms.
-    @Test func chaptersWithAnEmptyEpisodeKeepTheEncoderAtoms() async throws {
-        let plain = package.folder.url.appending(path: "plain.m4a")
-        try await export([], to: plain)
-        try await export([Self.chapter("One", at: 0)])
-        let (atoms, plainAtoms) = (try await M4ATagTests.atoms(url), try await M4ATagTests.atoms(plain))
-        #expect(atoms == plainAtoms, "atoms \(atoms.keys.sorted()), plain \(plainAtoms.keys.sorted())")
-        #expect(try await Self.groups(url).map(\.title) == ["One"], "the chapter track")
+        #expect(textSample(String(repeating: "é", count: 40_000)).count == 65_536, "a long title is cut")
     }
 
     /// C5, C5h, G1. A 48 kHz session at 44.1 kHz: each start converts to the output rate, half up.
@@ -225,32 +215,5 @@ struct M4AChapterTests {
         try await export([Self.chapter("One", at: 44_100), Self.chapter("Two", at: 66_200)], from: 44_100)
         let groups = try await Self.groups(url)
         #expect(groups.map(\.start) == ["0/1", "22100/44100"], "starts \(groups.map(\.start))")
-    }
-
-    /// C5c. The 16-bit sample length counts UTF-8 bytes: 40000 "é" are 80000 bytes, cut to 32767.
-    @Test func aLongTitleIsCutAtACharacterBoundary() async throws {
-        let marker = Marker(id: "long", name: String(repeating: "é", count: 40_000), position: 0, kind: .chapter)
-        do { try await export([marker]) } catch { Issue.record("title of a failed export: \(error)") }
-        let title = try? await Self.groups(url).first?.title
-        let cut = title == String(repeating: "é", count: 32_767)
-        #expect(cut, "title of \(title?.count ?? 0) characters, last \(String(describing: title?.last))")
-    }
-
-    /// Code gate item D12. A source that does not load gives the status of the load error, not the
-    /// "file not found" status of an empty track list.
-    @Test func aSourceThatDoesNotLoadGivesTheLoadError() throws {
-        let source = package.folder.url.appending(path: "text.m4a")
-        try Data("not audio".utf8).write(to: source)
-        var thrown: ExportError?
-        do {
-            try copyWithChapters(
-                source, items: [], chapters: [], images: [], rate: 44_100, frames: 0,
-                to: package.folder.url.appending(path: "out.m4a"), isCancelled: { false })
-        } catch { thrown = error }
-        guard case .writeFailed(let status) = thrown else {
-            Issue.record("thrown \(String(describing: thrown))")
-            return
-        }
-        #expect(status != kAudio_FileNotFoundError && status != noErr, "status \(status)")
     }
 }

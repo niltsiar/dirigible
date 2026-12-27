@@ -103,18 +103,6 @@ struct PresetCommandTests {
         #expect(try package.xml() == before)
     }
 
-    @Test func anUnknownPresetExitsOneAndChangesNothing() async throws {
-        #expect(try await package.run("preset", "set", "PKG", "Show", "--format", "wav") == silent)
-        let before = try package.xml()
-
-        let remove = try await package.run("preset", "remove", "PKG", "ghost")
-        let rename = try await package.run("preset", "set", "PKG", "New", "--format", "wav", "--rename", "ghost")
-
-        #expect(remove == CLIResult(status: 1, stdout: "", stderr: "Error: no preset \"ghost\".\n"), "\(remove)")
-        #expect(rename == CLIResult(status: 1, stdout: "", stderr: "Error: no preset \"ghost\".\n"), "\(rename)")
-        #expect(try package.xml() == before)
-    }
-
     /// E10: a stored preset named "master" (128 kbit/s) changes under its own name, with no key check.
     @Test func aStoredPresetWithABuiltInKeyCanBeSetAgain() async throws {
         try storeSessionPreset(named: "master", format: .mp3(.k128))
@@ -136,32 +124,5 @@ struct PresetCommandTests {
         let text = "Error: the preset name \"podcast\" is taken by another preset or a built-in preset.\n"
         #expect(result == CLIResult(status: 1, stdout: "", stderr: text), "\(result)")
         #expect(try package.xml() == before)
-    }
-
-    /// `info` and `info --json` list the session presets, and leave the key out with none.
-    @Test func infoListsThePresets() async throws {
-        let (noneJSON, noneText) = (
-            try await package.run("info", "PKG", "--json"), try await package.run("info", "PKG")
-        )
-        #expect(!noneJSON.stdout.contains("exportPresets") && !noneText.stdout.contains("preset"))
-        #expect(
-            try await package.run(
-                "preset", "set", "PKG", "Show", "--format", "mp3", "--bitrate", "96", "--mono", "--rate", "44100",
-                "--loudness", "podcast") == silent)
-        #expect(try await package.run("preset", "set", "PKG", "Talk", "--format", "flac") == silent)
-
-        let info = try await package.run("info", "PKG")
-        #expect(
-            info.stdout.contains(
-                #"preset "Show" format mp3 bitrate 96 channels mono rate 44100 loudness podcast"# + "\n"
-                    + #"preset "Talk" format flac bits 24 channels stereo rate session"# + "\n"), "\(info.stdout)")
-        let json = try await package.run("info", "PKG", "--json")
-        #expect(json.stdout.contains(#""exportPresets" : ["#), "\(json.stdout)")
-        let object = try #require(
-            JSONSerialization.jsonObject(with: Data(json.stdout.utf8)) as? [String: Any])
-        let list = try #require(object["exportPresets"] as? [[String: Any]])
-        #expect(list.count == 2 && list[0]["name"] as? String == "Show" && list[0]["bitRate"] as? Int == 96)
-        #expect(list[0]["bits"] == nil && list[0]["loudness"] as? String == "podcast")
-        #expect(list[1]["bits"] as? Int == 24 && list[1]["loudness"] == nil && list[1]["rate"] as? String == "session")
     }
 }

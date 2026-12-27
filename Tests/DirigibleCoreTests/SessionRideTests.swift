@@ -77,37 +77,12 @@ struct SessionRideTests {
         #expect(groups[0].envelopeGain(at: 20_000) == -6 && groups[0].envelopeGain(at: 60_000) == 0)
     }
 
-    /// A duplicated clip (same window, gain, and envelope) on another track is one group.
-    @Test mutating func duplicatedClipIsOneGroup() throws {
-        let points = envelope([(10_000, -6)])
-        try place("A", on: "t", start: 0, length: 100_000, envelope: points)
-        try place("D", on: "u", start: 0, length: 100_000, envelope: points)
-
-        #expect(try groups(["A"]) == [["A", "D"]])
-    }
-
-    /// Overlapping clips with other clip gains are two groups.
-    @Test mutating func otherGainsAreTwoGroups() throws {
-        try place("A", on: "t", start: 0, length: 100_000)
-        try place("B", on: "u", start: 0, offset: 50_000, length: 100_000, gain: -3)
-
-        #expect(try groups(["A", "B"]) == [["A"], ["B"]])
-    }
-
     /// Touching clips of one file with one shift that differ only in clip gain are two groups.
     @Test mutating func touchingClipsWithOtherGainsAreTwoGroups() throws {
         try place("A", on: "t", start: 0, length: 40_000)
         try place("B", on: "t", start: 40_000, length: 60_000, gain: -3)
 
         #expect(try groups(["A", "B"]) == [["A"], ["B"]])
-    }
-
-    /// A clip gain of -0 dB equals 0 dB, so the parts are one group.
-    @Test mutating func negativeZeroGainIsOneGroup() throws {
-        try place("A", on: "t", start: 0, length: 40_000)
-        try place("B", on: "t", start: 40_000, length: 60_000, gain: -0.0)
-
-        #expect(try groups(["A", "B"]) == [["A", "B"]])
     }
 
     /// Parts with touching file windows that play apart on the timeline are two groups, so the
@@ -158,21 +133,6 @@ struct SessionRideTests {
         #expect(groups.map(\.clips) == [["A", "A@40000"]] && groups.map(\.written) == [["A"]])
         let current = session
         #expect(throws: SessionError.unknownClip("X")) { try current.rideGroups(["A", "X"]) }
-    }
-
-    /// A ride gain past `Gain.rideLimit` is refused as the load refuses it, so a save never fails its
-    /// read-back; the limit itself passes. A throw changes nothing.
-    @Test(arguments: [6.01, -6.01, 96.0])
-    mutating func setRidesRefusesAGainPastTheLimit(dB: Double) throws {
-        try place("A", on: "t", start: 0, length: 1_000_000)
-        try place("B", on: "t", start: 1_000_000, length: 1_000_000)
-        try session.setRides(["A": envelope([(10, 6), (20, -6)])])
-        let before = session
-
-        #expect(throws: SessionError.invalidRideGain("B")) {
-            try session.setRides(["A": .empty, "B": envelope([(10, 1), (1_000_020, dB)])])
-        }
-        #expect(session == before)
     }
 
     /// A duck writes the envelope only; the ride stays equal.

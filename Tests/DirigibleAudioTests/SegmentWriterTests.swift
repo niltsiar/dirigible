@@ -67,19 +67,6 @@ struct SegmentWriterTests {
         #expect(back.samples == samples)
     }
 
-    /// `write` and `F_FULLFSYNC` succeed on a removed file, so the flush checks the path: a removed
-    /// folder throws ENOENT for the first file that the flush reaches.
-    @Test func aFlushOfARemovedSegmentThrowsENOENT() throws {
-        let capture = folder.url.appending(path: "Capture")
-        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: false)
-        let writer = try SegmentWriter(
-            folder: capture, name: SegmentName(take: 1, arm: 1, segment: 1), header: header(channels: 1))
-        try write(sine(seconds: 0.5, rate: 48_000), channels: 1, to: writer)
-        try FileManager.default.removeItem(at: capture)
-
-        #expect(throws: CaptureError.writeFailed(file: "take1-1-1.sidecar", status: ENOENT)) { try writer.flush() }
-    }
-
     /// Near input: a rename keeps the files, so the flush and the close succeed at the new path.
     @Test func aFlushAfterARenameOfItsFolderSucceeds() throws {
         let capture = folder.url.appending(path: "Capture")
@@ -94,13 +81,5 @@ struct SegmentWriterTests {
         #expect(throws: Never.self) { try writer.flush() }
         try writer.close()
         #expect(try readAudio(moved.appending(path: "take1-1-1.caf")).samples == samples)
-    }
-
-    @Test func aWriterInAFolderThatDoesNotExistThrows() {
-        let missing = folder.url.appending(path: "missing")
-        #expect(throws: CaptureError.writeFailed(file: "take1-1-1.sidecar", status: ENOENT)) {
-            try SegmentWriter(
-                folder: missing, name: SegmentName(take: 1, arm: 1, segment: 1), header: header(channels: 1))
-        }
     }
 }

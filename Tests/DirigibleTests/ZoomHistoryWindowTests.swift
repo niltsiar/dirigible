@@ -24,13 +24,6 @@ import Testing
         Zoom(scale: TimelineScale(framesPerPoint: view.framesPerPoint), origin: view.origin)
     }
 
-    @Test func anOpenMakesNoHistoryEntry() async throws {
-        let (model, _, _, _) = try await open()
-        #expect(!model.timeline.canGoBack && !model.timeline.canGoForward, "Zoom Back is dimmed with no step")
-        #expect(!model.isOn(.zoomBack) && !model.isOn(.zoomForward), "Zoom Back is dimmed with no step")
-        await model.close()
-    }
-
     /// U3: H shows the selection and a second H goes back; with no selection, H fits the session.
     @Test func hZoomsAndGoesBack() async throws {
         let (model, _, _, view) = try await open()
@@ -48,35 +41,6 @@ import Testing
         )
         model.run(.zoomToSelection)
         #expect(zoom(view) == start, "H with no selection goes back")
-        await model.close()
-    }
-
-    /// N10: Zoom Back after Zoom In (toolbar), Zoom to Session, and an overview edge drag gives the
-    /// three views before them in reverse order; Zoom Forward gives them again.
-    @Test func zoomBackAndForwardWalkTheViews() async throws {
-        let (model, _, _, view) = try await open()
-        let strip = try #require(view.overview)
-        var views = [zoom(view)]
-        model.run(WindowCommand.timeline(.zoomIn))
-        views.append(zoom(view))
-        model.run(.zoomToSession)
-        views.append(zoom(view))
-        let frame = strip.viewFrame.frame
-        view.overviewEvent(.down(x: Double(frame.maxX), clicks: 1))
-        view.overviewEvent(.drag(x: Double(frame.maxX) - 200))
-        view.overviewEvent(.drag(x: Double(frame.maxX) - 300))
-        view.overviewEvent(.up(x: Double(frame.maxX) - 300))
-        let last = zoom(view)
-        #expect(model.isOn(.zoomBack) && !model.isOn(.zoomForward))
-        for expected in views.reversed() {
-            model.run(.zoomBack)
-            #expect(zoom(view) == expected)
-        }
-        #expect(!model.isOn(.zoomBack) && model.isOn(.zoomForward), "Zoom Back is dimmed with no step")
-        for expected in views.dropFirst() + [last] {
-            model.run(.zoomForward)
-            #expect(zoom(view) == expected)
-        }
         await model.close()
     }
 
@@ -111,6 +75,8 @@ import Testing
         #expect(model.isOn(.zoomBack), "Zoom Back is on")
         model.run(.zoomBack)
         #expect(zoom(view) == zoomed, "Zoom Back in the new pane gives the view before")
+        model.run(.zoomForward)
+        #expect(view.framesPerPoint == last.scale.framesPerPoint, "Zoom Forward gives the last view again")
         await model.close()
     }
 
@@ -153,26 +119,6 @@ import Testing
         #expect(abs(view.visibleFrames - 1_056_000) <= view.framesPerPoint, "the clip with 5% each side")
         view.smartZoom(at: NSPoint(x: 100, y: 10))
         #expect(zoom(view) == fit)
-        await model.close()
-    }
-
-    /// U15: VoiceOver gets one value change at the end of a stroke; a mouse wheel burst posts once
-    /// after its 0.5 s gap.
-    @Test func aStrokePostsOneValueChangeAtItsEnd() async throws {
-        let (model, _, _, view) = try await open()
-        let strip = try #require(view.overview)
-        var posted = strip.valueChanges
-        view.navigate(.zoom(by: 0.9, at: 100, stroke: .began))
-        for _ in 0..<5 { view.navigate(.zoom(by: 0.9, at: 100, stroke: .changed)) }
-        #expect(strip.valueChanges == posted, "no value change during a stroke")
-        view.navigate(.zoom(by: 0.9, at: 100, stroke: .ended))
-        #expect(strip.valueChanges == posted + 1, "one value change at the end of a stroke")
-        posted = strip.valueChanges
-        for n in 0..<3 {
-            view.navigate(.zoom(by: 0.9, at: 100, stroke: .wheel(time: Double(n) / 10), wheel: Double(n) / 10))
-        }
-        #expect(strip.valueChanges == posted, "no value change during a wheel burst")
-        await until("the wheel burst posts after its gap") { strip.valueChanges == posted + 1 }
         await model.close()
     }
 }

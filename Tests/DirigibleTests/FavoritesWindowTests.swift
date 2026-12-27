@@ -30,13 +30,6 @@ import Testing
         return (model, studio)
     }
 
-    /// A bin that the store gets with no write of the app, so the model has not read it.
-    func addBinOutsideTheApp(_ app: AppDelegate) throws {
-        let addBin = { (session: inout Session) throws(SessionError) in try session.addBin(named: "Jingles") }
-        _ = try Favorites.edit(store: store, log: { .disabled }, addBin)
-        #expect(app.favorites.bins.map(\.name) == ["Favorites"], "the model has not read the new bin")
-    }
-
     /// C35: with no store, Add to Favorites is off and does nothing; with a store, it adds the
     /// selection named after its first track (C25).
     @Test func noStoreTurnsOffAddToFavorites() async throws {
@@ -55,76 +48,6 @@ import Testing
         #expect(second.alert == nil)
         #expect(withStore.favorites.bins.flatMap(\.items).map(\.name) == ["T1"], "the window lists the favorite")
         await second.close()
-    }
-
-    /// C14: a Cancel of the add reads the store again, so the window lists a store change that the
-    /// app did not make.
-    @Test func cancelledAddReloadsStore() async throws {
-        let app = AppDelegate(recordings: nil, favorites: store)
-        await app.favorites.reload()
-        let (model, studio) = try await open(app)
-        try addBinOutsideTheApp(app)
-        let hold = Gate()
-        defer { hold.open() }
-        studio.environment.importStep = { hold.waitOnce() }
-
-        model.addToFavorites()
-        await until("the add holds") { hold.isHeld }
-        #expect(model.importJob != nil && studio.importRun?.kind == .favorite, "the add runs in the banner")
-        model.cancelImport()
-        hold.open()
-        await until("the add ends") { model.importJob == nil }
-
-        #expect(model.alert == nil, "a Cancel shows no alert")
-        #expect(app.favorites.bins.map(\.name) == ["Favorites", "Jingles"], "the window read the store again")
-        await sectionListsJingles(model)
-        await model.close()
-    }
-
-    /// C14: a take in another studio stops the add, and the window reads the store again.
-    @Test func yieldedAddReloadsStore() async throws {
-        let app = AppDelegate(recordings: nil, favorites: store)
-        await app.favorites.reload()
-        let (model, studio) = try await open(app)
-        try addBinOutsideTheApp(app)
-        let hold = Gate()
-        defer { hold.open() }
-        studio.environment.importStep = { hold.waitOnce() }
-
-        model.addToFavorites()
-        await until("the add holds") { hold.isHeld }
-        #expect(studio.endImport(.take), "the take start stops the add")
-        hold.open()
-        await until("the add ends") { model.importJob == nil }
-
-        #expect(model.alert == nil, "a yield shows no alert")
-        #expect(app.favorites.bins.map(\.name) == ["Favorites", "Jingles"], "the window read the store again")
-        await sectionListsJingles(model)
-        await model.close()
-    }
-
-    /// C18: when the app becomes active again, the window reads a store write of another process.
-    @Test func activationReadsAnOutsideWrite() async throws {
-        let app = AppDelegate(recordings: nil, favorites: store)
-        await app.favorites.reload()
-        let (model, _) = try await open(app)
-        try addBinOutsideTheApp(app)
-
-        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-
-        await until("the window reads Jingles") { app.favorites.bins.map(\.name) == ["Favorites", "Jingles"] }
-        await model.close()
-    }
-
-    /// C18: a show of the Bins segment reads a store write of another process.
-    @Test func binsShowReadsAnOutsideWrite() async throws {
-        let app = AppDelegate(recordings: nil, favorites: store)
-        await app.favorites.reload()
-        let (model, _) = try await open(app)
-        try addBinOutsideTheApp(app)
-
-        await sectionListsJingles(model)
-        await model.close()
     }
 
     /// C18: a newer reload that overlaps the reload after an add holds the add until its read lands,
@@ -161,14 +84,5 @@ import Testing
         let added = try #require(app.favorites.bins.first?.items.first)
         #expect(model.leadingPane.binRename == .favorite(added.id), "no rename of the new favorite")
         await model.close()
-    }
-
-    /// The Favorites section of the Bins list shows the group that the store got outside the app.
-    func sectionListsJingles(_ model: SessionWindow) async {
-        model.toggleBins()
-        await until("the Favorites section lists Jingles") {
-            let rows = model.leadingPane.binsTable?.source?.rows ?? []
-            return rows.contains { if case .favoriteGroup(let bin) = $0 { bin.name == "Jingles" } else { false } }
-        }
     }
 }

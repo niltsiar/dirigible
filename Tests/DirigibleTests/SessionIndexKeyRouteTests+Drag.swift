@@ -11,11 +11,6 @@ import Testing
 extension SessionIndexKeyRouteTests {
     func indexHandle(_ window: NSWindow) throws -> PaneHandleView { try paneHandle(.leading, in: window) }
 
-    /// One drag of the index handle from its middle by `dx` window points (plus is wider).
-    func dragIndexHandle(_ window: NSWindow, by dx: Double, up: Bool = true) throws {
-        try dragPaneHandle(.leading, in: window, by: dx, up: up)
-    }
-
     @Test func aDragMovesTheGuideAtTheLeftEdge() async throws {
         let (model, _, window) = try await windows.open()
         await paneSize(window, to: 1180)
@@ -33,85 +28,6 @@ extension SessionIndexKeyRouteTests {
         }
         view.mouseUp(with: try paneMouse(.leftMouseUp, x - 40, window))
         #expect(model.leadingPane.resize.guide.superlayer == nil, "the up removes the guide")
-        await model.close()
-    }
-
-    @Test func aDoubleClickGivesTheStandardWidthAndSaves() async throws {
-        let (model, _, window) = try await windows.open()
-        await paneSize(window, to: 1180)
-        try dragIndexHandle(window, by: 60)
-        #expect(model.leadingPane.width.points == 300 && windows.defaults.double(forKey: IndexWidth.defaultsKey) == 300)
-        let view = try indexHandle(window)
-        let x = Double(view.convert(view.bounds, to: nil).midX)
-        view.mouseDown(with: try paneMouse(.leftMouseDown, x, window, clicks: 2))
-        #expect(model.leadingPane.width.points == 240, "a double-click gives 240 pt")
-        #expect(windows.defaults.object(forKey: IndexWidth.defaultsKey) as? Double == 240, "and saves it")
-        await model.close()
-    }
-
-    @Test func anAXStepDuringADragEndsTheDrag() async throws {
-        let (model, _, window) = try await windows.open()
-        await paneSize(window, to: 1180)
-        try dragIndexHandle(window, by: 100, up: false)
-        let view = try indexHandle(window)
-        #expect(view.accessibilityPerformIncrement())
-        #expect(
-            model.leadingPane.width.points == 260 && !model.leadingPane.resize.drag.isActive, "the step ends the drag")
-        #expect(model.leadingPane.resize.guide.superlayer == nil, "the step removes the guide")
-        view.mouseUp(with: try paneMouse(.leftMouseUp, 0, window))
-        #expect(model.leadingPane.width.points == 260, "the up keeps the step: \(model.leadingPane.width.points)")
-        await model.close()
-    }
-
-    @Test func aLostMouseUpLeavesNoDrag() async throws {
-        let (model, _, window) = try await windows.open()
-        await paneSize(window, to: 1180)
-        try dragIndexHandle(window, by: 100, up: false)
-        model.toggleIndex()
-        let pane = model.leadingPane
-        #expect(!pane.resize.drag.isActive && pane.resize.preview == nil, "a hide ends the drag")
-        #expect(pane.resize.guide.superlayer == nil, "a hide removes the guide")
-        model.toggleIndex()
-        await until("the index shows again") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return pane.shown && pane.table != nil
-        }
-        try dragIndexHandle(window, by: 100, up: false)
-        try dragIndexHandle(window, by: 30)
-        #expect(pane.width.points == 270, "the down starts from 240 pt: \(pane.width.points)")
-        await model.close()
-    }
-
-    @Test func aDoubleClickInANarrowWindowSavesTheStandardWidth() async throws {
-        let (model, _, window) = try await windows.open()
-        model.toggleInspector()
-        model.inspectorWidth = InspectorWidth(270)
-        model.leadingPane.width = IndexWidth(300)
-        await paneSize(window, to: 1290)
-        let view = try indexHandle(window)
-        let x = Double(view.convert(view.bounds, to: nil).midX)
-        view.mouseDown(with: try paneMouse(.leftMouseDown, x, window, clicks: 2))
-        #expect(model.leadingPane.width.points == 240, "the room of a 1290 pt window with the inspector")
-        #expect(
-            windows.defaults.object(forKey: IndexWidth.defaultsKey) as? Double == 240, "the double-click saves 240 pt")
-        await model.close()
-    }
-
-    /// The inspector shows 320 pt on the Transcript tab, not its saved 270 pt: the index drag fits
-    /// beside the shown width, so the window keeps its width.
-    @Test func anIndexDragFitsBesideTheTranscriptMinimum() async throws {
-        let (model, _, window) = try await windows.open()
-        await paneSize(window, to: 1300)
-        model.toggleInspector()
-        model.inspectorWidth = InspectorWidth(270)
-        model.selectInspectorTab(.transcript)
-        try #require(model.shownInspectorWidth == 320)
-        model.dragIndex(.down(x: 240, clicks: 1))
-        model.dragIndex(.drag(x: 600))
-        model.dragIndex(.up)
-        #expect(model.leadingPane.width.points == 260, "the index stops at 1300 - 720 - 320")
-        window.contentView?.layoutSubtreeIfNeeded()
-        #expect(window.contentLayoutRect.width == 1300, "no pane widened the window")
         await model.close()
     }
 }

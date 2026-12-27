@@ -19,42 +19,6 @@ enum ManualScan {
     /// The spans that start with the command name, for example `dirigible level <package>`.
     static func commandLines(in text: String) -> [String] { spans(in: text).filter { $0.hasPrefix("dirigible ") } }
 
-    /// The spans of `text` that have no class.
-    static func spansWithNoClass(in text: String) -> [String] {
-        spans(in: text).filter { !hasClass($0) }
-    }
-
-    private static func hasClass(_ span: String) -> Bool {
-        if span.hasPrefix("dirigible ") { return true }
-        if let call = span.wholeMatch(of: /([a-z_]+)\((.*)\)/) {
-            guard let tool = Tool.all.first(where: { $0.name == call.1 }) else { return false }
-            let keys: Set<String> =
-                switch tool.body {
-                case .package(let params, _): Set(params.map(\.key) + ["package"])
-                case .local: []
-                }
-            return call.2.split(separator: ",").allSatisfy {
-                keys.contains($0.trimmingCharacters(in: .whitespaces))
-            }
-        }
-        if outputNames.contains(span) { return true }
-        if span.wholeMatch(of: /[a-z][a-z0-9_]*/) != nil { return words.contains(span) }
-        if let option = span.wholeMatch(of: /(--[a-z][a-z0-9-]*)(?: <[^>]+>)?/) {
-            return options.contains(String(option.1))
-        }
-        let recipes = AgentManual.recipes.map(\.name)
-        let path = span.contains("/") && !span.contains(" ") && !span.contains(":")
-        return path || span.hasPrefix("realpath ") || recipes.contains(span)
-            || recipes.contains { span == "dirigible:\($0)" || span == "/dirigible:\($0)" }
-    }
-
-    /// The key and the line of the `info` output that the manual names (decision 0071), and the
-    /// marker lines of the `import_session` reply (decision 0075), and the label of the `archive:` line
-    /// of `info` (decision 0072).
-    static let outputNames: Set<String> = [
-        "rawKept", "raw <stem> kept: <reason>", "marker <id>", "Left out:", "archive:",
-    ]
-
     /// The tools, their argument names, the `enum` values of their schemas, and each command word.
     static let words: Set<String> = {
         var words = Set(Tool.all.map(\.name)).union(["package"])

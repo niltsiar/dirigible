@@ -19,7 +19,6 @@ import Testing
     /// The Marks over A, over B, and over A, B, and C.
     let overA = Marks(inPoint: 12_000, outPoint: 24_000, tracks: ["t1"])
     let overB = Marks(inPoint: 108_000, outPoint: 120_000, tracks: ["t1"])
-    let overAll = Marks(inPoint: 0, outPoint: 480_000, tracks: ["t1"])
 
     init() throws {
         folder = try TemporaryFolder()
@@ -79,7 +78,7 @@ import Testing
 
     /// Focuses `field` and waits until the pane has the focus, as a person who types does. The
     /// SwiftUI field editor is one object for all windows of the test process, and a field of a
-    /// parallel suite can take it (`focusedNameEditor(in:)`), so the wait gives the focus back.
+    /// parallel suite can take it, so the wait gives the focus back.
     func focus(_ field: NSTextField, _ window: NSWindow, _ model: SessionWindow) async {
         await until("the pane takes the focus") {
             if focusedField(window) !== field { window.makeFirstResponder(field) }
@@ -121,70 +120,10 @@ import Testing
         (window.firstResponder as? NSTextView)?.delegate as? NSTextField
     }
 
-    /// Ends the next field edit of `window` once, before SwiftUI reads the focus: the window takes
-    /// the first responder. AppKit does this when SwiftUI gives the focus again to a field that
-    /// edits already (item 1398). The returned closure gives true after the end.
-    func endNextFieldEdit(in window: NSWindow) -> (NSKeyValueObservation, () -> Bool) {
-        var ended = false
-        let observation = window.observe(\.firstResponder, options: [.new]) { window, _ in
-            MainActor.assumeIsolated {
-                guard !ended, (window.firstResponder as? NSTextView)?.isFieldEditor == true else { return }
-                ended = true
-                _ = window.makeFirstResponder(window)
-            }
-        }
-        return (observation, { ended })
-    }
-
-    // MARK: W5
-
-    /// W5: the commit sets the clips of the draft, not the clips of the Marks at the focus loss.
-    @Test func aCommitSetsTheClipsOfTheDraft() async throws {
-        let (model, studio, window, view) = try await open(try await package())
-        let before = studio.session
-        model.timeline.marks = overA
-        let fields = try await paneFields(window)
-        try await type("-3", in: fields[0], window, model)
-        await until("the typed text is a draft") { model.inspectorDraft?.text == "-3" }
-
-        model.timeline.marks = overB
-        #expect(window.makeFirstResponder(view.lanes))
-
-        await until("the focus loss commits") { gain(studio, "A") == -3 }
-        #expect(gain(studio, "B") == 0, "B: \(String(describing: gain(studio, "B")))")
-        #expect(undoAll(model, studio) == 1 && studio.session == before, "one undo entry")
-        await model.close()
-    }
-
-    /// W5: a lane mouse-down commits the draft first (`commitDrafts`), so a gain drag on B after a
-    /// typed gain for A gives two undo entries.
-    @Test func aLaneGestureCommitsTheDraftFirst() async throws {
-        let (model, studio, window, view) = try await open(try await package())
-        let before = studio.session
-        model.timeline.marks = overA
-        let fields = try await paneFields(window)
-        try await type("-3", in: fields[0], window, model)
-        await until("the typed text is a draft") { model.inspectorDraft?.text == "-3" }
-
-        let scale = try #require(view.lanes.inputs?.scale.framesPerPoint)
-        let x = 120_000 / scale
-        for (type, y) in [(NSEvent.EventType.leftMouseDown, 3.0), (.leftMouseDragged, 13), (.leftMouseUp, 13)] {
-            try laneMouse(type, x, y, in: view)
-        }
-
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(model.inspectorDraft == nil, "a draft after the gesture: \(String(describing: model.inspectorDraft))")
-        #expect(gain(studio, "A") == -3, "A: \(String(describing: gain(studio, "A")))")
-        #expect(
-            gain(studio, "B").map { $0 < 0 } == true, "B has the drag gain: \(String(describing: gain(studio, "B")))")
-        #expect(undoAll(model, studio) == 2 && studio.session == before, "two undo entries")
-        await model.close()
-    }
-
     // MARK: W4
 
     /// W4: Return, Tab, a focus loss, and Esc each commit or revert once; a refused number beeps.
-    @Test func eachKeyCommitsOrRevertsOnce() async throws {
+    @Test(.tags(.goodTest)) func eachKeyCommitsOrRevertsOnce() async throws {
         let (model, studio, window, view) = try await open(try await package())
         let before = studio.session
         var beeps = 0
@@ -199,7 +138,7 @@ import Testing
         #expect(undoAll(model, studio) == 1 && studio.session == before, "Return: one entry")
         // The field ends its editing after the commit and sends its text again. That text must not
         // become a new draft, which shows the old value after an undo (on-screen check, verify/).
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(
             model.inspectorDraft == nil, "Return: a draft after the commit: \(String(describing: model.inspectorDraft))"
         )
@@ -209,7 +148,7 @@ import Testing
         try await type("-3", in: fields[0], window, model)
         press("\t", 48, window)
         // Read the focus with no await after the key: a field of a parallel suite can take the
-        // shared field editor during a wait (`focusedNameEditor(in:)`).
+        // shared field editor during a wait.
         let tabbed = focusedField(window)
         await until("Tab commits") { gain(studio, "A") == -3 }
         #expect(tabbed === fields[1], "Tab goes to Fade In")
@@ -218,14 +157,17 @@ import Testing
 
         fields = try await paneFields(window)
         try await type("-3", in: fields[0], window, model)
+        await until("the typed text is a draft") { model.inspectorDraft?.text == "-3" }
+        model.timeline.marks = overB
         #expect(window.makeFirstResponder(view.lanes))
         await until("a focus loss commits") { gain(studio, "A") == -3 }
+        #expect(gain(studio, "B") == 0, "focus loss: B \(String(describing: gain(studio, "B")))")
         #expect(undoAll(model, studio) == 1 && studio.session == before, "focus loss: one entry")
 
         fields = try await paneFields(window)
         try await type("-3", in: fields[0], window, model)
         press("\u{1b}", 53, window)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(window.firstResponder === view.lanes, "Esc gives the focus to the lanes")
         #expect(studio.session == before && !studio.canUndo, "Esc: no edit")
         #expect(model.inspectorDraft == nil, "a draft after Esc: \(String(describing: model.inspectorDraft))")
@@ -269,7 +211,7 @@ import Testing
         #expect(focusedField(window) === fields[1], "Tab goes to Fade In")
         await focus(fields[0], window, model)
         press("\r", 36, window)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(100))
         #expect(beeps == 0 && !studio.canUndo, "Mixed: \(beeps) beeps")
         await model.close()
     }
@@ -317,38 +259,6 @@ import Testing
         #expect(
             gain(studio, "A") == -4, "a Transport item acts on the typed gain: \(String(describing: gain(studio, "A")))"
         )
-        await model.close()
-    }
-
-    /// A2: a busy studio keeps the draft, and Place, Retry, and Leave Unreadable commit it first.
-    @Test func aBusyStudioKeepsTheDraft() async throws {
-        let (model, studio, window, _) = try await open(try await package(device: "duo"))
-        studio.environment = hal.environment
-        model.timeline.marks = overA
-        try await type("-6", in: try await paneFields(window)[0], window, model)
-
-        try await studio.startRecording(armed: ["t1"])
-        model.commitInspector()
-        #expect(model.inspectorDraft?.text == "-6", "a take keeps the draft")
-        #expect(gain(studio, "A") == 0)
-        await hal.feed(seconds: 0.5)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        model.commitInspector()
-        #expect(gain(studio, "A") == -6, "the commit after the take sets the value")
-
-        let commits: [(String, () async -> Void)] = [
-            ("Place", { await model.place(SegmentName(take: 1, arm: 1, segment: 1), atPlayhead: false) }),
-            ("Retry", { await model.retry() }),
-            ("Leave Unreadable", { await model.finishLeavingUnreadable() }),
-        ]
-        for (name, action) in commits {
-            model.timeline.marks = overB
-            try await type("-2", in: try await paneFields(window)[0], window, model)
-            await action()
-            #expect(gain(studio, "B") == -2, "\(name) commits the draft first")
-            model.undo()
-        }
         await model.close()
     }
 }

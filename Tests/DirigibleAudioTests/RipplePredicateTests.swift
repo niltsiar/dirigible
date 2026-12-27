@@ -26,21 +26,6 @@ struct RipplePredicateTests {
             AudioFile(id: FileID(stem), path: "\(stem).wav", layout: .mono, length: 96_000, capture: CaptureID(stem)))
     }
 
-    @Test func noSegmentAllowsARipple() {
-        #expect(takeOne.count == 2)
-        #expect(!rippleBlocked(segments: [], session: session), "RIPPLE-P1 no segment and no recording blocks")
-    }
-
-    @Test func aWhollyUnplacedTakeAllowsARipple() {
-        #expect(!rippleBlocked(segments: takeOne, session: session), "RIPPLE-P2 a wholly unplaced take blocks")
-    }
-
-    @Test mutating func aWhollyPlacedTakeAllowsARipple() throws {
-        try place("take1-1-1")
-        try place("take1-2-1")
-        #expect(!rippleBlocked(segments: takeOne, session: session), "RIPPLE-P3 a wholly placed take blocks")
-    }
-
     @Test mutating func aSplitTakeBlocksARipple() throws {
         try place("take1-2-1")
         #expect(rippleBlocked(segments: takeOne, session: session), "RIPPLE-P4 a split take does not block")

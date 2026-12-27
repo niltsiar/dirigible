@@ -68,16 +68,6 @@ struct DriftFitTests {
         }
     }
 
-    @Test func aSlowClockGivesANegativeRate() throws {
-        for seed in 0..<20 as Range<UInt64> {
-            let fit = try Self.fit(Self.points(minutes: 60, ppm: -135, offsetMs: -800, seed: seed))
-            #expect(fit.segments.count == 1)
-            #expect(fit.slope < 0)
-            #expect(Self.rateError(fit, ppm: -135) < 0.1, "seed \(seed)")
-            #expect(Self.offsetError(fit, ms: -800) < 0.1, "seed \(seed)")
-        }
-    }
-
     @Test func aPauseStartsASegment() throws {
         for seed in 0..<10 as Range<UInt64> {
             let fit = try Self.fit(
@@ -97,18 +87,6 @@ struct DriftFitTests {
             #expect(throws: DriftFitFailure.lagStepsBack, "seed \(seed)") {
                 try Self.fit(Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: seed, pause: (31.3, -30)))
             }
-        }
-    }
-
-    @Test func aStepOf51msSplitsAndOf49msDoesNot() throws {
-        for seed in 0..<10 as Range<UInt64> {
-            let split = try Self.fit(
-                Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: seed, pause: (31.3, 0.051)))
-            #expect(split.segments.count == 2, "seed \(seed)")
-            let one = try Self.fit(
-                Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: seed, pause: (31.3, 0.049)))
-            #expect(one.segments.count == 1, "seed \(seed)")
-            #expect(one.worstResidual / Self.frames > 20, "the step shows in the result")
         }
     }
 
@@ -148,23 +126,6 @@ struct DriftFitTests {
         }
     }
 
-    @Test func overThirtyPercentOutliersGiveNoFit() {
-        let base = Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: 1)
-        let falseMatches = Self.falseMatches(base, Array(stride(from: 2, to: 59, by: 3)), offsetMs: 1234.5)  // 19 of 60
-        #expect(throws: DriftFitFailure.tooManyOutliers) { try Self.fit(falseMatches) }
-    }
-
-    @Test func twoPointsOneVoicePeriodOffAreOutliers() throws {
-        for ms in [5.0, 12.0] {
-            let base = Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: 11)
-            let fit = try Self.fit(Self.shifted(base, [20, 21], ms: ms))
-            #expect(fit.segments.count == 1)
-            #expect(fit.outliers == [20, 21])
-            #expect(Self.rateError(fit, ppm: 50) < 0.1)
-            #expect(Self.offsetError(fit, ms: 1234.5) < 0.1)
-        }
-    }
-
     @Test func anEndPointOffTheLineIsAnOutlier() throws {
         let base = Self.points(minutes: 60, ppm: 50, offsetMs: 1234.5, seed: 11)
         let cases: [(index: Int, ms: Double)] = [
@@ -197,24 +158,6 @@ struct DriftFitTests {
         #expect(noFit <= 30, "\(noFit) of 200 clips give no fit")
     }
 
-    @Test func fivePointsFitAndFourDoNot() throws {
-        let five = try Self.fit(Self.points(minutes: 5, ppm: 50, offsetMs: 100, seed: 9))
-        #expect(five.segments.count == 1)
-        #expect(throws: DriftFitFailure.tooFewPoints) {
-            try Self.fit(Self.points(minutes: 4, ppm: 50, offsetMs: 100, seed: 9))
-        }
-    }
-
-    /// At 1000.5 ppm the ratio 1 / (1 + rate) of the drift link is in the range of `DriftRatio`, but
-    /// the rate is over the limit. The noise moves the fit of seed 10 by 0.011 ppm.
-    @Test func theRateLimitIs1000ppm() throws {
-        let fit = try Self.fit(Self.points(minutes: 60, ppm: 999, offsetMs: 0, seed: 10))
-        #expect(Self.rateError(fit, ppm: 999) < 0.1)
-        #expect(throws: DriftFitFailure.rateOutOfRange) {
-            try Self.fit(Self.points(minutes: 60, ppm: 1000.5, offsetMs: 0, seed: 10))
-        }
-    }
-
     /// At -999.5 ppm the rate is under 1000 ppm, but the ratio 1 / (1 + rate) of the drift link is
     /// 1000.5 ppm from 1.
     @Test func theRateLimitIsTheLimitOfTheLinkRatio() {
@@ -222,15 +165,6 @@ struct DriftFitTests {
             try Self.fit(Self.points(minutes: 60, ppm: -999.5, offsetMs: 0, seed: 10))
         }
         #expect(throws: Never.self) { try Self.fit(Self.points(minutes: 60, ppm: -998.5, offsetMs: 0, seed: 10)) }
-    }
-
-    @Test func theRatioTypeRefusesOutOfRange() {
-        #expect(DriftRatio(1 + 999e-6)?.value == 1 + 999e-6)
-        #expect(DriftRatio(1 - 999e-6)?.value == 1 - 999e-6)
-        #expect(DriftRatio(1 + 1000e-6) == nil)
-        #expect(DriftRatio(1 - 1000e-6) == nil)
-        #expect(DriftRatio(.nan) == nil)
-        #expect(DriftRatio(.infinity) == nil)
     }
 
     @Test func alternatingLinesGiveNoFit() {

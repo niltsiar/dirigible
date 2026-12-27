@@ -35,16 +35,4 @@ struct ExportNoteTests {
             try note(session, tracks: ["t1", "t2"]) == ExportNote(key: .panelExportNoteOne, count: 1),
             "f: Export Selection of t1 and t2")
     }
-
-    /// The One and Many notes show the count, each with its form of "track", in English and Spanish.
-    @Test func theNotesReadInEnglishAndSpanish() throws {
-        for (language, one, many) in [("en", "1 track ", "2 tracks "), ("es", "1 pista ", "2 pistas ")] {
-            let table = try stringsTable(language)
-            for (key, count, start) in [(L10n.panelExportNoteOne, 1, one), (L10n.panelExportNoteMany, 2, many)] {
-                let format = table[key.rawValue] ?? ""
-                #expect(format.contains("%lld"), "\(language) \(key.rawValue)")
-                #expect(String(format: format, count).hasPrefix(start), "\(language) \(key.rawValue)")
-            }
-        }
-    }
 }

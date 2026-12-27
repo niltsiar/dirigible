@@ -25,12 +25,10 @@ set -uo pipefail
 export WITH_LOCK_MAX_WAIT=0 DIRIGIBLE_FULL_SUITE=1
 
 # The summary line: tag, run, exit code, wall seconds, the load average at the start, the start
-# of the monitor after the start of `make test`, the duration of settleEndsATakeWhileAPassWaits,
-# the worst WAIT of each helper, the highest CLI-CHILDREN peak, the FLAKE-MONITOR numbers, and
-# each failed test.
+# of the monitor after the start of `make test`, the worst WAIT of each helper,
+# the highest CLI-CHILDREN peak, the FLAKE-MONITOR numbers, and each failed test.
 summary() {
     local log="$7" waits monitor start children failed
-    duration() { grep -oE "Test $1\(\) (passed|failed) after [0-9.]+" "$log" | awk '{print $NF}'; }
     waits=$(grep -oE '^WAIT [A-Za-z.]+ [0-9.]+' "$log" | sort -k3,3nr | awk '!seen[$2]++ { printf "%s%s=%s", sep, $2, $3; sep = " " }')
     children=$(grep -oE '^CLI-CHILDREN peak [0-9]+' "$log" | awk '{print $3}' | sort -n | tail -1)
     monitor=$(grep -oE 'FLAKE-MONITOR .*' "$log" | head -1)
@@ -38,7 +36,6 @@ summary() {
     # A test that records a known issue prints ✘ too, but it passes.
     failed=$(grep '✘ Test' "$log" | grep -v 'known issue' | grep -oE '✘ Test [A-Za-z0-9_]+\(' | sed -E 's/.*Test ([A-Za-z0-9_]+).*/\1/' | sort -u | paste -sd' ' -)
     echo "$1 $2 exit=$3 wall=${4}s load=$5 monitor-start=+${start}s" \
-        "settle=$(duration settleEndsATakeWhileAPassWaits)s" \
         "waits=[$waits] children=$children monitor=[$(sed -E 's/^FLAKE-MONITOR //; s/, start [0-9]+//' <<< "$monitor")] failed=[$failed]"
 }
 

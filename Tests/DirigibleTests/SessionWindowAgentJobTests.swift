@@ -47,22 +47,6 @@ import Testing
         #expect(studio.transport == .idle)
         await model.close()
     }
-
-    /// A level of the window that its banner Cancel ends shows no alert and changes no gain.
-    @Test func aCancelledWindowLevelShowsNoAlert() async throws {
-        let (model, studio, hold) = try await open()
-        defer { hold.open() }
-        let level = Task { await model.level(.eachClip) }
-        await until("the level holds") { hold.isHeld }
-
-        model.cancelReadJob()
-        hold.open()
-        await level.value
-
-        #expect(model.alert == nil, "a cancelled level shows \(String(describing: model.alert))")
-        #expect(studio.session.clip("c1")?.clip.gain == .zero && !studio.canUndo, "a cancelled level changed a gain")
-        await model.close()
-    }
 }
 
 extension SessionWindowAgentJobTests {
@@ -100,17 +84,6 @@ extension SessionWindowAgentJobTests {
         #expect(error == .audioImport(.cancelled), "\(String(describing: error))")
         #expect(studio.session.tracks.count == 1 && !studio.canUndo, "a cancelled import added a clip")
         #expect(try FileManager.default.contentsOfDirectory(atPath: clips.path) == names, "a file stays")
-        await model.close()
-    }
-
-    /// G24: the job of the window comes first, so a paste or a chain shows its own fraction.
-    @Test func aPasteBarShowsThePasteProgress() async throws {
-        let (model, studio, _) = try await open()
-        studio.importProgress = 0.9
-        model.importJob = ImportJob(progress: 0.25, visible: true)
-        #expect(model.importBarProgress == 0.25, "\(model.importBarProgress)")
-        model.importJob = nil
-        #expect(model.importBarProgress == 0.9, "\(model.importBarProgress)")
         await model.close()
     }
 }

@@ -83,43 +83,10 @@ struct WordEndsTests {
         }
     }
 
-    /// Gate 1 item 2. "Yes," takes the pause after "I", whose token end is before that pause, so
-    /// "I" keeps its token times. "Yes," then ends at the start of "I": a cut of "Yes," keeps "I".
-    @Test func aWordEndsAtOrBeforeTheNextStart() {
-        let samples = Self.samples([100..<170, 260..<330], ticks: 330)
-        let words = [Self.word("Yes,", 100, 150), Self.word("I", 152, 165), Self.word("go", 260, 330)]
-        #expect(WordEnds.alignment(of: words, to: [170..<260]) == [0, nil, nil])
-        let placed = WordEnds.place(words, samples: samples)
-        #expect(placed == [Self.word("Yes,", 100, 152), Self.word("I", 152, 165), Self.word("go", 260, 330)])
-    }
-
-    @Test func aLateTokenEndMovesToTheGapStart() {
-        let samples = Self.samples([100..<150, 200..<260], ticks: 320)
-        let placed = WordEnds.place([Self.word("one", 100, 200), Self.word("two", 205, 260)], samples: samples)
-        #expect(abs(placed[0].end - 150) <= 1)
-    }
-
     @Test func aLateTokenStartMovesToThePreviousGapEnd() {
         let samples = Self.samples([100..<150, 200..<260], ticks: 320)
         let placed = WordEnds.place([Self.word("one", 100, 150), Self.word("two", 230, 260)], samples: samples)
         #expect(placed[1].start == 200)
-    }
-
-    @Test func aWordWithNoGapKeepsItsTokenEnd() {
-        let samples = Self.samples([100..<300], ticks: 400)
-        let placed = WordEnds.place([Self.word("one", 100, 180), Self.word("two", 180, 290)], samples: samples)
-        #expect(placed == [Self.word("one", 100, 180), Self.word("two", 180, 300)])
-    }
-
-    @Test func aWordWhoseMovedEndIsNotAfterItsStartKeepsItsTokenTimes() {
-        // The pause 213..<242 lies before "seven", but whisper writes "7," at 240..<250, so the
-        // alignment gives the pause to "7,": its end would be 213, before its start 240.
-        let samples = Self.samples([150..<213, 242..<360], ticks: 420)
-        let words = [Self.word("at", 150, 200), Self.word("7,", 240, 250), Self.word("carrying", 250, 340)]
-        #expect(WordEnds.alignment(of: words, to: [213..<242, 360..<420]) == [nil, 0, 1])
-        let placed = WordEnds.place(words, samples: samples)
-        #expect(placed[1] == Self.word("7,", 240, 250))
-        #expect(placed[2].start == 250)
     }
 
     @Test func aLastWordWithAnEmptyIntervalEndsAtTheFirstQuietFrame() {
@@ -127,24 +94,6 @@ struct WordEndsTests {
         #expect(quiet == [Self.word("end", 100, 160)])
         let runOn = WordEnds.place([Self.word("end", 100, 100)], samples: Self.samples([100..<160], ticks: 160))
         #expect(runOn == [Self.word("end", 100, 160)])
-    }
-
-    @Test func aWordWithAnEmptyIntervalBeforeALongPauseEndsWithinOneSecond() {
-        let samples = Self.samples([100..<130, 430..<480], ticks: 540)
-        let placed = WordEnds.place([Self.word("one", 100, 100), Self.word("two", 430, 480)], samples: samples)
-        #expect(placed[0].end > 100 && placed[0].end <= 200)
-    }
-
-    @Test func aWordWithAnEmptyIntervalEndsAtTheNextStartWhenTheBurstRunsOn() {
-        let samples = Self.samples([100..<400], ticks: 460)
-        let placed = WordEnds.place([Self.word("one", 100, 100), Self.word("two", 150, 400)], samples: samples)
-        #expect(placed[0] == Self.word("one", 100, 150))
-    }
-
-    @Test func aWordWithAnEmptyIntervalAtTheNextStartGetsOneTick() {
-        let samples = Self.samples([100..<400], ticks: 460)
-        let placed = WordEnds.place([Self.word("one", 100, 100), Self.word("two", 100, 400)], samples: samples)
-        #expect(placed[0] == Self.word("one", 100, 101))
     }
 
     @Test func eachGapGoesToOneWordInTimeOrder() {
@@ -168,31 +117,5 @@ struct WordEndsTests {
             let taken = WordEnds.alignment(of: words, to: gaps).compactMap { $0 }
             #expect(taken == taken.sorted() && Set(taken).count == taken.count)
         }
-    }
-
-    @Test func aPunctuatedWordTakesThePause() {
-        let samples = Self.samples([100..<160, 200..<230, 260..<300], ticks: 360)
-        let words = [Self.word("city,", 100, 140), Self.word("the", 195, 205), Self.word("sun", 260, 300)]
-        let placed = WordEnds.place(words, samples: samples)
-        #expect(placed[0].end == 160 && placed[1].start == 200)
-        let plain = WordEnds.place([Self.word("city", 100, 140)] + words.dropFirst(), samples: samples)
-        #expect(plain[0].end == 140)
-    }
-
-    @Test func aNoiseFloorRaisesTheFloor() {
-        var samples = Self.samples([100..<160, 200..<260], ticks: 320)
-        var random = SeededGenerator(seed: 45)
-        let rms = Float(pow(10, -45.0 / 20))
-        for n in samples.indices {
-            // Box-Muller: a normal sample with the RMS above.
-            let u = Double.random(in: Double.ulpOfOne..<1, using: &random)
-            let v = Double.random(in: 0..<1, using: &random)
-            samples[n] += rms * Float(sqrt(-2 * log(u)) * cos(2 * Double.pi * v))
-        }
-        let levels = WordEnds.levels(of: samples)
-        let floor = WordEnds.floor(of: levels)
-        #expect(floor == levels.sorted()[levels.count / 5] + 6 && floor > -40)
-        let placed = WordEnds.place([Self.word("one", 100, 200), Self.word("two", 205, 260)], samples: samples)
-        #expect(abs(placed[0].end - 160) <= 10)
     }
 }

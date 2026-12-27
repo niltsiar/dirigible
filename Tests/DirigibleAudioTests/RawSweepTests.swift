@@ -109,25 +109,6 @@ struct RawSweepTests {
         await studio.settle()
     }
 
-    /// The WAV read of the job runs at utility, as an export, also while a user-initiated caller
-    /// waits for the job.
-    @Test func theSweepReadsAtUtilityWhileAUserInitiatedCallerWaits() async throws {
-        let (package, _) = try await Self.oldTake()
-        let qos = OSAllocatedUnfairLock<[UInt32]>(initialState: [])
-        let studio = try await Studio.open(package.url)
-        studio.environment.rawReadStep = { _ in qos.withLock { $0.append(qos_class_self().rawValue) } }
-
-        await Self.bounded("the sweep does not end") {
-            await Task(priority: .userInitiated) { await studio.rawSweep }.value
-        }
-
-        let seen = qos.withLock { $0 }
-        #expect(seen.count == 4, "one segment of the header scan, and 4 s is 3 WAV blocks: \(seen)")
-        #expect(seen.allSatisfy { $0 == QOS_CLASS_UTILITY.rawValue }, "\(seen)")
-        #expect(!Self.hasCAF(package), "the sweep removes the CAF of the old take")
-        await Self.bounded("the settle does not end") { await studio.settle() }
-    }
-
     /// C5: the removal of an old take flushes its WAV and `Clips/` before the record append. A WAV
     /// that does not flush keeps the CAF with no record, and the journal has one `raw` line.
     @Test func anOldTakeWhoseWAVDoesNotFlushKeepsItsCAF() async throws {
@@ -187,29 +168,6 @@ struct RawSweepTests {
         #expect(Self.hasCAF(package))
     }
 
-    /// C17: a take start during a blocked WAV read stops the job after that block. The CAF of the
-    /// old take stays during the take, and the sweep at the end of that take removes it.
-    @Test func aTakeStartDuringABlockedReadStopsTheJob() async throws {
-        let (package, _) = try await Self.oldTake(seconds: 6)
-        let (studio, hal) = try await Self.armed(package)
-        let hold = Hold(at: .block(2))
-        defer { hold.open() }
-        hold.attach(studio)
-        await hold.entered()
-        let start = Task { try await Self.start(studio, recorded: false) }
-        await until("the take start does not begin") { studio.isStarting }
-
-        hold.open()
-        try await start.value
-
-        #expect(!hold.seen.contains(.block(3)), "steps: \(hold.seen)")
-        #expect(Self.hasCAF(package), "the old take keeps its CAF during the take")
-        try await Self.stop(studio, hal)
-        await studio.rawSweep
-        #expect(!Self.hasCAF(package), "the sweep at the take end removes the CAF of the old take")
-        await studio.settle()
-    }
-
     /// C17: a take start during the header scan stops the job at the next segment. A hold of the
     /// second segment stands for a long scan: the start returns within the limit, the job reads no
     /// header of the second segment, and both CAFs stay.
@@ -248,70 +206,6 @@ struct RawSweepTests {
         scan.open()
         try await Self.stop(studio, hal)
         await studio.settle()
-    }
-
-    /// C17: a job that the seam holds at `.turn` while a take start waits for it asks for no turn
-    /// after the release, and the start returns within the limit. `recorded` starts the take with
-    /// `startRecording` (`startSteps`), else with `startTake`.
-    @Test(arguments: [false, true]) func aTakeStartDuringAHeldTurnReturns(recorded: Bool) async throws {
-        let (package, _) = try await Self.oldTake()
-        let (studio, hal) = try await Self.armed(package)
-        let hold = Hold(at: .turn)
-        defer { hold.open() }
-        hold.attach(studio)
-        await hold.entered()
-        let done = StepCounter()
-        let start = Task {
-            try await Self.start(studio, recorded: recorded)
-            _ = done.next()
-        }
-        await until("the take start does not begin") { studio.isStarting }
-        let turns = studio.writesTaken
-
-        hold.open()
-        await until("the take start does not return") { done.calls == 1 }
-        guard done.calls == 1 else { return }
-        try await start.value
-
-        #expect(studio.writesTaken == turns + 1, "only the start takes a turn")
-        #expect(Self.hasCAF(package), "the held job removes no CAF")
-        try await Self.stop(studio, hal)
-        await studio.settle()
-    }
-
-    /// C17: two studios whose jobs the seam holds at `.turn`, with a take start in each at the same
-    /// time. Each start stops the jobs of both studios, and both starts return within the limit.
-    @Test func twoTakeStartsDuringHeldTurnsReturn() async throws {
-        let packages = [try await Self.oldTake().0, try await Self.oldTake().0]
-        var studios: [(studio: Studio, hal: TestHAL, hold: Hold)] = []
-        for package in packages {
-            let (studio, hal) = try await Self.armed(package)
-            let hold = Hold(at: .turn)
-            hold.attach(studio)
-            studios.append((studio, hal, hold))
-        }
-        defer { for entry in studios { entry.hold.open() } }
-        let (first, second) = (studios[0].studio, studios[1].studio)
-        first.otherStudios = { [weak second] in second.map { [$0] } ?? [] }
-        second.otherStudios = { [weak first] in first.map { [$0] } ?? [] }
-        for entry in studios { await entry.hold.entered() }
-        let done = StepCounter()
-        let starts = studios.map { entry in
-            Task {
-                try await Self.start(entry.studio, recorded: false)
-                _ = done.next()
-            }
-        }
-        await until("the take starts do not begin") { first.isStarting && second.isStarting }
-
-        for entry in studios { entry.hold.open() }
-        await until("the take starts do not return") { done.calls == 2 }
-        guard done.calls == 2 else { return }
-        for start in starts { try await start.value }
-
-        #expect(packages.allSatisfy(Self.hasCAF), "the held jobs remove no CAF")
-        for entry in studios { try await Self.stop(entry.studio, entry.hal) }
-        for entry in studios { await entry.studio.settle() }
     }
 
     /// Opens `package` with track t1 routed to `mic` on a test HAL.

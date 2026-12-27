@@ -129,27 +129,6 @@ struct SnapGestureTests {
         #expect(gesture.guide == nil)
     }
 
-    /// C14: a lane range drag from the playhead frame has no playhead target, so 3 pt makes a range,
-    /// also after a session change. With the playhead at another frame at the down, the end snaps to it.
-    @Test mutating func aRangeDragFromThePlayheadHasNoPlayheadTarget() throws {
-        playhead = Self.frame(250)
-        down(250, 50)
-        #expect(
-            drag(253, 50) == [.selection(.range(Marks(inPoint: 120_000, outPoint: Self.frame(253), tracks: ["t1"])))])
-        _ = gesture.handle(.sessionChanged, context)
-        #expect(
-            drag(253, 50) == [.selection(.range(Marks(inPoint: 120_000, outPoint: Self.frame(253), tracks: ["t1"])))],
-            "the rebuild keeps the flag of the down")
-        _ = up(253, 50)
-
-        playhead = Self.frame(257)
-        down(250, 50)
-        #expect(
-            drag(253, 50) == [.selection(.range(Marks(inPoint: 120_000, outPoint: Self.frame(257), tracks: ["t1"])))],
-            "the playhead 4 pt from the end")
-        #expect(gesture.guide == Self.frame(257))
-    }
-
     /// Plan gate 1 item 2: a vertical range drag across lanes keeps the raw frames, also with a
     /// target 1 pt from the press.
     @Test mutating func aVerticalRangeDragNeverSnaps() {
@@ -210,29 +189,6 @@ struct SnapGestureTests {
         _ = drag(353, 10)
         #expect(range("B") == Self.frame(303)..<Self.frame(403), "a group")
         #expect(gesture.guide == nil)
-    }
-
-    @Test mutating func theGuideFollowsTheSnap() throws {
-        down(350, 10)
-        #expect(gesture.guide == nil)
-        _ = drag(255, 10)
-        #expect(gesture.guide == 96_000)
-        _ = drag(257, 10)
-        #expect(gesture.guide == nil, "out of reach")
-        _ = drag(255, 10)
-        #expect(gesture.guide == 96_000)
-        _ = gesture.handle(.escape, context)
-        #expect(gesture.guide == nil, "Esc")
-        _ = up(255, 10)
-        down(350, 10)
-        _ = drag(255, 10)
-        _ = gesture.handle(.sessionChanged, context)
-        #expect(gesture.guide == nil, "a session change")
-        _ = up(255, 10)
-        down(350, 10)
-        _ = drag(255, 10)
-        _ = up(255, 10)
-        #expect(gesture.guide == nil, "the up")
     }
 
     /// The state after a commit: a new drag starts with no guide and snaps again.

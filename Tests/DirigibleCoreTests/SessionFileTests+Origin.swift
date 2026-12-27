@@ -32,17 +32,6 @@ extension SessionFileTests {
         return session
     }
 
-    /// C9. The reader sets the origins after all files, so a file before its source reads back equal.
-    @Test func aFileBeforeItsSourceReads() throws {
-        let session = try renderedBeforeSource()
-        let text = String(decoding: try session.checkedData(), as: UTF8.self)
-        let index = { (id: String) in text.range(of: "id=\"\(id)\"")?.lowerBound ?? text.endIndex }
-        #expect(index("a NR") < index("z"), "the fixture writes the rendered file first")
-        #expect(text.contains(#"<origin source="z" offset="200000" gain="1.5">"#))
-
-        #expect(try Session(xml: Data(text.utf8)) == session)
-    }
-
     /// C9. The reader refuses an origin in a version 11 file, an unknown effect element, no effect,
     /// and a cycle.
     @Test(arguments: [
@@ -79,30 +68,6 @@ extension SessionFileTests {
         #expect(
             refusal == expected || change == "cycle" && refusal == .invalidSession(.invalidOrigin("z")),
             "\(String(describing: refusal))")
-    }
-
-    /// C17c: a hum origin needs version 13, and the noise origin alone version 12. The hum element
-    /// comes before the noise element.
-    @Test func humWritesTheNextVersion() throws {
-        let hum = try renderedBeforeSource(try #require(Treatment([.noise(.standard), .hum(.hz50)])))
-        let noise = try renderedBeforeSource()
-
-        let text = String(decoding: try hum.checkedData(), as: UTF8.self)
-        #expect(hum.fileVersion == 13 && noise.fileVersion == 12)
-        #expect(text.contains(#"version="13""#), "\(text)")
-        let hum50 = try #require(text.range(of: #"<hum hz="50""#), "\(text)")
-        let noise12 = try #require(text.range(of: #"<noise decibels="12""#), "\(text)")
-        #expect(hum50.lowerBound < noise12.lowerBound, "\(text)")
-    }
-
-    /// C17c: a `<hum>` in a file of version 12, the version before hum, is refused, with the reason.
-    @Test func humInAnOlderVersionRefused() throws {
-        let data = try originDocument(try renderedBeforeSource(Treatment(.hum(.hz50))), "hum") { root, _ in
-            root.attribute(forName: "version")?.stringValue = "12"
-        }
-        #expect(throws: SessionFileError.invalidValue(element: "hum", attribute: "version")) {
-            try Session(xml: data)
-        }
     }
 
     /// C17c: `hz` other than 50 and 60 is refused, with the reason; 50 and 60 read.

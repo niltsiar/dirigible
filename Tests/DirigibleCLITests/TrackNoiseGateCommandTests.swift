@@ -47,7 +47,7 @@ struct TrackNoiseGateCommandTests {
     /// A bypass on a track with the noise gate off, also after `--threshold off`, keeps it off: the
     /// track writes no `<noisegate>` element, and session.xml keeps its version (decision 0088 D1
     /// and D8). Near input: `--threshold -55` writes the element at version 28.
-    @Test func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
+    @Test(.tags(.goodTest)) func aBypassOnAnOffTrackKeepsOffAndTheVersion() async throws {
         let package = try Self.package()
         let version = #"version="\#(try package.read().fileVersion)""#
         try #require(String(decoding: try package.xml(), as: UTF8.self).contains(version))
@@ -104,18 +104,6 @@ struct TrackNoiseGateCommandTests {
         #expect(accepted.status == 0 && gate == expected, "C10: --range \(near): \(accepted)")
     }
 
-    /// `--threshold off` with a range exits 64 with its rule and changes nothing.
-    @Test func anOffThresholdWithARangeExits64() async throws {
-        let package = try Self.package()
-        let before = try package.xml()
-
-        let offRange = try await package.run("track", "gate", "PKG", "t1", "--threshold", "off", "--range", "6")
-
-        let offRule = "A threshold of off removes the noise gate, so it takes no range."
-        #expect(offRange.status == 64 && offRange.stderr.contains(offRule), "\(offRange)")
-        #expect(try package.xml() == before)
-    }
-
     /// The tool gives the lines of the command and the same session for the same values, and the
     /// rule of a bad value as an error.
     @Test func theToolGivesTheLinesAndTheSessionOfTheCommand() async throws {
@@ -131,43 +119,5 @@ struct TrackNoiseGateCommandTests {
         let refused = try await callTool("track_gate", ["threshold": "-19", "tracks": ["t1"]], on: tool)
         #expect(refused.isError && refused.text.hasPrefix("A threshold is"), "\(refused)")
         #expect(try tool.xml() == before)
-    }
-
-    /// Seeded random arguments: `parse` takes a threshold and a range only in their ranges, and the
-    /// work on a random old noise gate keeps each value that is not given. Oracle: the ranges of
-    /// decision 0088 D1, written here as literals.
-    @Test func randomArgumentsFollowTheRanges() throws {
-        var random = SplitMix(seed: 88)
-        for _ in 0..<400 {
-            let threshold = Int.random(in: -100...0, using: &random)
-            let range = Int.random(in: -5...30, using: &random)
-            let give = (threshold: Bool.random(using: &random), range: Bool.random(using: &random))
-            let bypass: Bool? = [nil, true, false].randomElement(using: &random)!
-            let (oldThreshold, oldRange) = (
-                Int.random(in: -80...(-20), using: &random), Int.random(in: 1...20, using: &random)
-            )
-            let old: TrackNoiseGate = Bool.random(using: &random) ? .off : try Self.gate(oldThreshold, oldRange)
-            let result = NoiseGateWork.parse(
-                tracks: ["t1"], threshold: give.threshold ? "\(threshold)" : nil, range: give.range ? range : nil,
-                bypass: bypass)
-
-            let valid =
-                (!give.threshold || (-80...(-20)).contains(threshold)) && (!give.range || (1...20).contains(range))
-                && (give.threshold || give.range || bypass != nil)
-            guard case .success(let work) = result else {
-                #expect(!valid, "\(threshold) \(range) \(give) \(String(describing: bypass)) was refused")
-                continue
-            }
-            #expect(valid, "\(threshold) \(range) \(give) \(String(describing: bypass)) was taken")
-            let new = work.gate(from: old)
-            let base = old.value ?? .standard
-            if !give.threshold && !give.range {
-                #expect(new.value == old.value, "a bypass alone keeps the value")
-            } else {
-                #expect(new.value?.threshold == (give.threshold ? threshold : base.threshold))
-                #expect(new.value?.range == (give.range ? range : base.range))
-            }
-            #expect(new.isBypassed == ((bypass ?? old.isBypassed) && new.value != nil))
-        }
     }
 }

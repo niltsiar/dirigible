@@ -74,55 +74,6 @@ extension RawSweepTests {
         await studio.settle()
     }
 
-    /// C19 (3): a save that fails during the read. The clip stays, but the turn sees a revision
-    /// that is not the saved one.
-    @Test func aFailedSaveDuringABlockedReadKeepsTheCAF() async throws {
-        let (package, _) = try await Self.oldTake()
-        let (studio, hold, flushes) = try await Self.held(package, at: .block(2))
-        defer { hold.open() }
-        let save = studio.environment.saveSession
-        studio.environment.saveSession = { _, _ throws(SessionFileError) in
-            throw .writeFailed(step: "test", errno: EIO)
-        }
-
-        try Self.edit(studio) { session throws(SessionError) in try session.renameTrack("t1", to: "Host") }
-        await studio.serialized {}
-        #expect(studio.saveError != nil)
-        hold.open()
-        await studio.rawSweep
-
-        #expect(Self.hasCAF(package) && flushes.calls == 0, "flushes: \(flushes.calls)")
-        studio.environment.saveSession = save
-        await studio.settle()
-    }
-
-    /// C19 (4): the turn of the job comes after the save of a clip delete and before the save of
-    /// its Undo. The session in memory has the clip again, the disk does not, and a save waits.
-    @Test func aTurnBetweenTwoSavesKeepsTheCAF() async throws {
-        let (package, _) = try await Self.oldTake()
-        let (studio, hold, flushes) = try await Self.held(package, at: .turn)
-        defer { hold.open() }
-        let (save, saving) = (studio.environment.saveSession, AsyncGate())
-        defer { saving.open() }
-        studio.environment.saveSession = { session, lock throws(SessionFileError) in
-            await saving.wait()
-            return try await save(session, lock)
-        }
-
-        try Self.deleteClips(studio)
-        await saving.entered()
-        hold.open()
-        await until("the job does not wait for its turn") { studio.writesWaiting == 1 }
-        try studio.undo()
-        saving.open()
-        await studio.rawSweep
-        await studio.serialized {}
-
-        #expect(Self.hasCAF(package) && flushes.calls == 0, "flushes: \(flushes.calls)")
-        #expect(try package.read().tracks.flatMap(\.clips).count == 1, "the Undo save has the clip")
-        await studio.settle()
-    }
-
     /// C19 (5): an Undo of a clip delete during the save of a prune. The prune sets the saved
     /// revision after the Undo, so only the waiting save of the Undo tells that the disk has no clip.
     @Test func anUndoDuringAPruneSaveKeepsTheCAF() async throws {

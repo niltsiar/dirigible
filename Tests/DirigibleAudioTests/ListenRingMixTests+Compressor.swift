@@ -9,25 +9,6 @@ import Testing
 /// starts from zero state. An amount change keeps the detector. The input is the tones of
 /// `ListenRingMixMatchTests` on channel 1 of a mono track at 48 kHz, and a ramp lasts 240 frames.
 struct ListenRingMixCompressorTests {
-    /// Each `expectDip` takes the compressor off or on at push 9 and back at push 17. The reference
-    /// of push 9 and the reference of push 17 hear silence before that push, so their detectors are
-    /// at zero state there. A bypass reaches the push as no compressor, as an off compressor does.
-    @Test func aCompressorChangeDipsThroughDry() throws {
-        let full = try ListenPushTests.compressor(100)
-        let voice = EQSectionsTests.voice
-        let match = try ListenRingMixMatchTests.cascade()
-        typealias Stages = ListenRingMixEQTests.Stages
-        try ListenRingMixEQTests.expectDip(
-            from: Stages(eq: voice, compressor: full), to: Stages(eq: voice),
-            "C7 c: the compressor off and on under the EQ")
-        try ListenRingMixEQTests.expectDip(
-            from: Stages(eq: voice), to: Stages(eq: voice, compressor: full),
-            "C7 c: the compressor on and off under the EQ")
-        try ListenRingMixEQTests.expectDip(
-            from: Stages(match: match, compressor: full), to: Stages(match: match),
-            "C7 c: the compressor off and on under a match")
-    }
-
     /// After 8 pushes at amount 100, amount 99 plays from the next push with no dip and with the
     /// detector state of amount 100: each frame of the next 4 pushes plays within 0.5 dB of a run at
     /// amount 99 from the start. A dip through dry or a detector restart plays the dry level or

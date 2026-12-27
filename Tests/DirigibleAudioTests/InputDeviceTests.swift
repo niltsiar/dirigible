@@ -13,20 +13,6 @@ struct InputDeviceTests {
         )
     }
 
-    @Test func aGoodDeviceKeepsItsValues() throws {
-        let device = try #require(make())
-        #expect(device.uid == "usb-1")
-        #expect(device.name == "USB Mic")
-        #expect(device.channelCount == 3)
-        #expect(device.latency == 48)
-    }
-
-    @Test func aNameScalarThatTheSessionCannotStoreBecomesASpace() {
-        #expect(make(name: "A\u{FFFE}B")?.name == "A B")
-        #expect(make(name: "A\u{01}\u{FFFF}B")?.name == "A  B")
-        #expect(make(name: "AB")?.name == "AB")
-    }
-
     @Test func aBadDeviceIsRefused() {
         #expect(make(uid: "usb\u{FFFE}1") == nil)
         #expect(make(rate: 0) == nil)
@@ -38,6 +24,7 @@ struct InputDeviceTests {
         #expect(make(buffers: []) == nil)
         #expect(make(buffers: [0]) == nil)
         #expect(make(latency: -1) == nil)
+        #expect(make(name: "A\u{FFFE}B")?.name == "A B")
     }
 
     func record(sampleTime: Double = 512, rate: Double = 48_000) -> InputRecord? {

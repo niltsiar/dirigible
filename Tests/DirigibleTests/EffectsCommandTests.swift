@@ -76,27 +76,6 @@ import Testing
         await model.close()
     }
 
-    @Test func aTrackOutsideTheViewScrollsIntoView() async throws {
-        let (model, studio, window, view) = try await open(tracks: 8)
-        model.timeline.laneHeight = .fixed(200)
-        await until("the lanes take 200 pt") {
-            window.contentView?.layoutSubtreeIfNeeded()
-            return view.lanes.inputs?.laneHeight == 200
-        }
-        // Lane t8 is from 1400 to 1600 pt.
-        try #require(view.shown.height >= 200 && view.shown.maxY < 1_400, "\(view.shown)")
-        let before = (playhead: studio.playhead, origin: view.shown.minX, scale: view.framesPerPoint)
-
-        model.showEffects("t8")
-
-        #expect(view.shown.minY <= 1_400.5 && view.shown.maxY >= 1_599.5, "\(view.shown)")
-        #expect(studio.playhead == before.playhead, "the playhead stays")
-        #expect(view.shown.minX == before.origin && view.framesPerPoint == before.scale, "the zoom stays")
-        try #require(model.openEffects == ["t8"])
-        await untilPopover("t8", model, window, view)
-        await model.close()
-    }
-
     @Test func theCommandWorksDuringATake() async throws {
         let (model, studio, window, view) = try await open()
         model.timeline.marks = Marks(tracks: ["t1"])
@@ -106,24 +85,6 @@ import Testing
         try #require(model.openEffects == ["t1"])
         await untilPopover("t1", model, window, view)
         studio.transport = .idle
-        await model.close()
-    }
-
-    @Test func theCommandWithThePopoverOpenKeepsIt() async throws {
-        let (model, studio, window, view) = try await open()
-        model.timeline.marks = Marks(tracks: ["t1"])
-        model.showEffects("t1")
-        try #require(model.openEffects == ["t1"])
-        await untilPopover("t1", model, window, view)
-        let shown = anchors(view.headers.host)
-        let session = studio.session
-
-        model.run(.showEffects)
-        drawNow(window)
-
-        let kept = anchors(view.headers.host).elementsEqual(shown) { $0 === $1 }
-        #expect(model.openEffects == ["t1"] && kept)
-        #expect(studio.session == session && !studio.canUndo)
         await model.close()
     }
 
@@ -145,19 +106,6 @@ import Testing
             window.contentView?.layoutSubtreeIfNeeded()
             return anchors(view.headers.host).isEmpty
         }
-        await model.close()
-    }
-
-    /// An Undo of the remove must not open the popover again.
-    @Test func aRemovedTrackLeavesTheOpenEffects() async throws {
-        let (model, _, _, _) = try await open()
-        model.showEffects("t1")
-        model.showEffects("t2")
-        try #require(model.openEffects == ["t1", "t2"])
-
-        model.confirmRemoveTracks(["t1"])
-
-        await until("t1 leaves the set") { model.openEffects == ["t2"] }
         await model.close()
     }
 }

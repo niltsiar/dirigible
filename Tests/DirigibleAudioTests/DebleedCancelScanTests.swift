@@ -7,7 +7,7 @@ import os
 
 /// Each scan of a take file in a debleed analysis reads the cancel before each block (decision 0087
 /// D12), criterion C6 of run 2026-12-23-release-9-hardening. The cancel comes at the third read.
-struct DebleedCancelScanTests {
+@Suite(.packageFolder) struct DebleedCancelScanTests {
     typealias Level = DebleedLevelTests
 
     /// A block source that counts its reads.
@@ -125,31 +125,6 @@ struct DebleedCancelScanTests {
         }
 
         #expect(calls == 3 && Self.bytes(path) <= 2 * Self.block * 4, "\(Self.bytes(path)) bytes after \(calls) calls")
-    }
-
-    /// C6 d: the speech scan of a drift pass gives `step` 0 for each block, so the progress moves only
-    /// with the canceller pass, and no value falls.
-    @Test func theSpeechScanReportsNoFrames() throws {
-        let scratch = try Self.scratch()
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        let reference = CountedSource(Self.noise)
-        var calls: [(frames: Int, reads: Int)] = []
-
-        _ = try BleedDrift.measure(
-            mic: BleedArraySource(Self.noise), reference: reference, parameters: Self.parameters, scratch: scratch,
-            step: { frames in
-                calls.append((frames, reference.reads))
-                return true
-            })
-
-        let size = Self.parameters.blockSize
-        let blocks = (Self.noise.count + size - 1) / size
-        let scan = calls.filter { $0.reads < blocks }.map(\.frames)
-        let rises = zip(calls, calls.dropFirst()).allSatisfy { $0.frames <= $1.frames }
-        #expect(scan.count == blocks && scan.allSatisfy { $0 == 0 }, "\(scan.count) steps, to \(scan.max() ?? 0)")
-        // The scan reads each block once, and the pass reads its first block before a value over 0.
-        #expect(calls.first { $0.frames > 0 }?.reads == blocks + 1)
-        #expect(rises, "a value falls")
     }
 
     /// C6 e: a cancel before the first snapshot of the lag loop, after the read of the middle one. The

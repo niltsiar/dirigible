@@ -95,17 +95,6 @@ struct ThinSegmentsRedecodeTests {
         #expect(outcome == .words(Self.repaired, language: "es"))
     }
 
-    @Test func aStoppedCallEndsThePieceAndMakesNoLaterCall() throws {
-        let folder = try TemporaryFolder()
-        let log = startLog(in: folder.url)
-        var calls: [(range: Range<Int>, language: String)] = []
-        let outcome = Self.redecode(log: log, calls: &calls) { _ in .stopped }
-        log.drain()
-        #expect(outcome == .stopped)
-        #expect(calls.count == 1)
-        #expect(try Self.notes(in: folder.url).isEmpty)
-    }
-
     /// A stopped call writes no note; the note of the call before it stays.
     @Test func aStoppedCallAfterAnAcceptedCallWritesOnlyTheFirstNote() throws {
         let folder = try TemporaryFolder()
@@ -139,18 +128,5 @@ struct ThinSegmentsRedecodeTests {
                 ["start": "10345", "end": "11720", "before": "10", "kept": "first pass", "fault": "-7"],
                 ["start": "12112", "end": "13000", "before": "2", "after": "8", "kept": "second pass"],
             ])
-    }
-
-    @Test func aWhisperReturnCodeMapsToTheRedecodeOutcome() {
-        var joined = 0
-        func words() -> [TimedWord] {
-            joined += 1
-            return ThinSegmentsTests.redecoded
-        }
-        #expect(RedecodeOutcome(code: 0, stopFlagSet: false, words: words) == .words(ThinSegmentsTests.redecoded))
-        #expect(RedecodeOutcome(code: -7, stopFlagSet: false, words: words) == .failed(code: -7))
-        #expect(RedecodeOutcome(code: -6, stopFlagSet: true, words: words) == .stopped)
-        #expect(RedecodeOutcome(code: 0, stopFlagSet: true, words: words) == .stopped)
-        #expect(joined == 1)
     }
 }

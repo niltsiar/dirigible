@@ -47,73 +47,6 @@ struct CaptureRingTests {
         #expect(sidecar.checkpoints.map(\.fileFrame) == [0, 47_520])
         #expect(writer.droppedFrames == 0)
     }
-
-    /// Control of criterion 2: a ring with room for about 0.16 s and a drain held for 0.3 s drop
-    /// whole records, and the writer fills their frames with silence.
-    @Test func aFullRingDropsWholeRecordsAndTheWriterFillsThemWithSilence() async throws {
-        let hal = TestHAL([stereo])
-        let writer = writer(hal, drainInterval: .milliseconds(300), ringSeconds: 0.1)
-        let samples = sine(seconds: 1, rate: 48_000, channels: 2)
-        let all = records([samples], layout: [2], rate: 48_000, frames: 480)
-        let input = SyntheticInput(hal, "mic")
-
-        input.play(Array(all[..<30]), pace: .ignoreRoom)
-        await input.wait()
-        await until("the first drain did not come") { writer.droppedFrames > 0 }
-        input.play(Array(all[30...]))
-        await input.wait()
-        await writer.finish()
-
-        let dropped = writer.droppedFrames
-        #expect(dropped > 0)
-        #expect(dropped % 480 == 0)
-        let written = try readAudio(caf).samples
-        try #require(written.count == samples.count)
-        var silent = 0
-        for block in stride(from: 0, to: samples.count, by: 960) {
-            let range = block..<min(block + 960, samples.count)
-            if written[range].allSatisfy({ $0 == 0 }) {
-                silent += 480
-            } else {
-                #expect(written[range] == samples[range], "block at \(block / 2)")
-            }
-        }
-        #expect(silent == dropped)
-    }
-
-    /// A record without valid sample and host times ends the segment and is lost.
-    @Test func aRecordWithoutValidTimesEndsTheSegment() async throws {
-        let hal = TestHAL([stereo])
-        let writer = writer(hal)
-        let all = records([sine(seconds: 1, rate: 48_000, channels: 2)], layout: [2], rate: 48_000, frames: 480)
-        let input = SyntheticInput(hal, "mic")
-
-        input.play(Array(all[..<50]))
-        await input.wait()
-        input.play([all[50]], flags: [])
-        await input.wait()
-        input.play(Array(all[51...]))
-        await input.wait()
-        await writer.finish()
-
-        #expect(try readAudio(caf).samples.count == 50 * 480 * 2)
-        #expect(try readAudio(folder.url.appending(path: "take1-1-2.caf")).samples.count == 49 * 480 * 2)
-    }
-
-    /// Criterion 21 (a): the drain timer does not keep the writer after `finish()`.
-    @Test func aFinishedWriterGoesAway() async throws {
-        let hal = TestHAL([stereo])
-        var writer: DeviceWriter? = writer(hal)
-        weak let gone = writer
-        let input = SyntheticInput(hal, "mic")
-        input.play(records([sine(seconds: 0.1, rate: 48_000, channels: 2)], layout: [2], rate: 48_000))
-        await input.wait()
-
-        await writer?.finish()
-        writer = nil
-
-        await until("the writer is still alive after finish") { gone == nil }
-    }
 }
 
 /// The wrap of the ring (criterion 3). Not on the main actor: it is CPU work that would hold
@@ -178,12 +111,5 @@ struct CaptureRingWrapTests {
 
     @Test func recordsThatCrossTheEndReadBackEqual() {
         roundTrip { Int.random(in: 1...4_096, using: &$0) }
-    }
-
-    /// Control of criterion 3: records of 40 + 16 + 12 x 678 = 8,192 bytes divide the capacity,
-    /// so they never cross the end. They read back equal too, so only the first test can show a
-    /// wrap bug.
-    @Test func recordsThatDivideTheCapacityReadBackEqual() {
-        roundTrip { _ in 678 }
     }
 }

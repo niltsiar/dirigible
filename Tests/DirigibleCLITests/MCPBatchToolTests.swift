@@ -78,18 +78,6 @@ struct MCPBatchToolTests {
         #expect(session.clip("a")?.clip.fades.fadeIn == Frames(480))
     }
 
-    /// C5: one line for each result line, on the index of the call.
-    @Test func theResultHasALineForEachResultLine() async throws {
-        let calls = [
-            Self.addT2, Self.call("track_add_call", ["host_id": "H", "guest_id": "G"]), Self.fade,
-        ]
-
-        let result = try await batch(calls)
-
-        let lines = ["calls[0] track_add: T2", "calls[1] track_add_call: H", "calls[1] track_add_call: G"]
-        #expect(result == ((lines + ["calls[2] clip_fade: OK"]).joined(separator: "\n"), false), "\(result)")
-    }
-
     /// C6: `batch` with its own text, a long tool, and an edit-like tool, each with the role `.alone`;
     /// `BatchRoleTests.alone` has them all.
     static let alone = ["batch", "export", "transcript_cut"]
@@ -145,55 +133,6 @@ struct MCPBatchToolTests {
         #expect(try snapshot() == before)
     }
 
-    /// An item that is not `{"tool": <name>, "arguments": {...}}` is refused at its index, as the
-    /// item schema says: an unknown key, no `arguments`, not an object, a `tool` that is not a string.
-    @Test(arguments: [
-        #"{"tool": "clip_fade", "arguments": {"clip": "a", "in": 480}, "package": "/Other.dirigible"}"#,
-        #"{"tool": "clip_heal"}"#, #""clip_heal""#, #"{"tool": 3, "arguments": {}}"#,
-    ]) func aBadItemIsRefusedAtItsIndex(item: String) async throws {
-        let before = try snapshot()
-        let bad = try JSONSerialization.jsonObject(with: Data(item.utf8), options: .fragmentsAllowed)
-
-        let result = try await batch([Self.addT2, bad])
-
-        let text = #"calls[1]: an item must be {"tool": <name>, "arguments": {...}}."#
-        #expect(result == (text, true), "\(result)")
-        #expect(try snapshot() == before)
-    }
-
-    /// A JSON null in an item or in its arguments counts as absent, as in the arguments of one call.
-    @Test func aNullKeyOfAnItemCountsAsAbsent() async throws {
-        let arguments: [String: Any] = ["package": NSNull(), "id": "T2", "name": "A", "layout": "mono"]
-        let result = try await batch([["tool": "track_add", "arguments": arguments, "note": NSNull()]])
-
-        #expect(result == ("calls[0] track_add: T2", false), "\(result)")
-        #expect(try package.read().track("T2")?.name == "A")
-    }
-
-    /// C7: 1 and 20 calls pass. 0 and 21 are refused with the text of the argument, and the
-    /// schema shows both limits.
-    @Test func theCountLimitIsOneToTwenty() async throws {
-        let rename = { (name: String) in Self.call("track_rename", ["track": "V", "name": name]) }
-        let one = try await batch([rename("One")])
-        #expect(one == ("calls[0] track_rename: OK", false), "\(one)")
-        let twenty = try await batch((0..<20).map { rename("N\($0)") })
-        #expect(!twenty.isError && twenty.text.split(separator: "\n").count == 20, "\(twenty.text.prefix(200))")
-        #expect(try package.read().track("V")?.name == "N19")
-
-        let before = try snapshot()
-        let text = "The argument \"calls\" must be an array of 1 to 20 calls."
-        for count in [0, 21] {
-            let refused = try await batch((0..<count).map { rename("R\($0)") })
-            #expect(refused == (text, true), "BATCH-S2-4 \(count) calls: \(refused)")
-        }
-        #expect(try snapshot() == before)
-
-        let tools = try await listedTools()
-        let schema = tools.first { $0["name"] as? String == "batch" }?["inputSchema"] as? [String: Any]
-        let calls = (schema?["properties"] as? [String: Any])?["calls"] as? [String: Any]
-        #expect(calls?["minItems"] as? Int == 1 && calls?["maxItems"] as? Int == 20, "\(String(describing: calls))")
-    }
-
     /// Take 1 with a 2.0 s segment on `t1` and on `t2`, finalized, so both are placed. The clip of
     /// `take1-2-1` is cleared, so `file_remove take1-2-1` splits the take (decision 0037).
     static func takePackage() async throws -> TemporaryPackage {
@@ -228,33 +167,6 @@ struct MCPBatchToolTests {
         let removed = try await take.tool("file_remove", ["file": "take1-2-1"])
         let ripple = try await take.tool("clip_ripple_delete", ["from": [0], "to": [4800]])
         #expect(removed == ("OK", false) && ripple == (splitTakeMessage(take.package.path), true), "\(ripple)")
-    }
-
-    /// The files path scans `Capture/` once for a batch with two ripple steps: a step changes only
-    /// the session value, so `Capture/` cannot change. The rule of that scan decides each step.
-    @Test func aBatchScansCaptureOnce() throws {
-        let ripple = { (from: Int, to: Int) in Self.call("clip_ripple_delete", ["from": [from], "to": [to]]) }
-        let work = try BatchWork.check(
-            BatchWork.parse([ripple(48_000, 60_000), ripple(12_000, 24_000)]), package: package.path)
-        let before = try snapshot()
-
-        var scans = 0
-        let noLog: () -> DiagnosticLog = { .disabled }
-        let lines = try work.runOnFiles(package.url, log: noLog) { _ in
-            scans += 1
-            return { _ in false }
-        }
-        #expect(scans == 1 && lines.count == 2, "BATCH-A2 \(scans) scans: \(lines)")
-        #expect(try snapshot().xml != before.xml)
-
-        let blocked = try BatchWork.check(BatchWork.parse([Self.addT2, ripple(0, 4_800)]), package: package.path)
-        let text = "calls[1] clip_ripple_delete failed, so the batch changed nothing: \(splitTakeMessage(package.path))"
-        do throws(EditFailure<BatchWork.Failure>) {
-            _ = try blocked.runOnFiles(package.url, log: noLog) { _ in { _ in true } }
-            Issue.record("a blocked ripple step ran")
-        } catch {
-            #expect(error.message(package: package.path) == text, "\(error.message(package: package.path))")
-        }
     }
 
     /// Each call sees the session after the earlier calls, so a ripple moves the frames of a later

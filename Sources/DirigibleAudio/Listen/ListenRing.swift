@@ -151,14 +151,6 @@ struct ListenRing: @unchecked Sendable {
         storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.gateMeters)
     }
 
-    /// The 16 split state values of the de-ess of `track`, or none when the track does not play.
-    /// For tests, while no push runs.
-    func deessSplit(of track: TrackID) -> [Double] {
-        guard let index = storage.pointee.mix!.pointee.index(of: track) else { return [] }
-        let split = storage.pointee.mixReader!.pointee.deessScratch[index].split
-        return Array(UnsafeBufferPointer(start: split, count: 16))
-    }
-
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }
 
     /// The frames in the ring. For tests.

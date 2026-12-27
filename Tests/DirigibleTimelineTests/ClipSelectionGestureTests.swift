@@ -16,17 +16,6 @@ struct ClipSelectionGestureTests {
         return selection
     }
 
-    /// C2. Control: the Command range press of today gives a track toggle, not a clip set.
-    @Test mutating func aCommandClickAddsAndRemovesAClip() throws {
-        g.selection = try #require(Self.selection(g.click(150, 10)))
-        #expect(g.selection == GroupGesture.clips(["A"]))
-        g.selection = try #require(Self.selection(g.click(150, 70, command: true)))
-        #expect(g.selection == GroupGesture.clips(["A", "B"]))
-        g.selection = try #require(Self.selection(g.click(150, 70, command: true)))
-        #expect(g.selection == GroupGesture.clips(["A"]))
-        #expect(Self.selection(g.click(150, 10, command: true)) == Selection.none, "the last clip goes")
-    }
-
     @Test mutating func aDragOfASelectedClipMovesTheSet() throws {
         g.selection = GroupGesture.clips(["A", "B"])
         let result = try #require(g.committed(g.move(from: (150, 70), to: (200, 70))))
@@ -54,12 +43,6 @@ struct ClipSelectionGestureTests {
         #expect(g.click(700, 10, command: true) == [], "(g) a gap keeps the clip set")
     }
 
-    /// C4: a click with no drag on a clip of the set selects that clip alone, as a one-clip set.
-    @Test mutating func aClickOnASelectedClipSelectsOnlyThatClip() {
-        g.selection = GroupGesture.clips(["A", "B"])
-        #expect(g.click(150, 10) == [.clip("A")])
-    }
-
     /// C17: from the set of A (t1, 1 s to 2 s) and D (t3, 5 s to 6 s) with the playhead at 0.5 s,
     /// a Shift-click at 6 s in a gap of t2 gives 0.5 s to 6 s on t1, t2, and t3.
     @Test mutating func aShiftClickFromAClipSetExtendsOnItsTracks() {
@@ -72,16 +55,6 @@ struct ClipSelectionGestureTests {
         let effects = g.gesture.handle(.up(.lanes(x: 600, y: 90)), context)
 
         #expect(effects == [.marks(Marks(inPoint: 24_000, outPoint: 288_000, tracks: ["t1", "t2", "t3"]))])
-    }
-
-    /// From the set of A (t1), a Shift-drag on t1 from 5 s to 6 s draws a marquee that replaces the
-    /// set: no clip lies whole there on t1, and a drag on down to t3 holds D.
-    @Test mutating func aShiftDragFromAClipSetReplacesItWithTheMarquee() {
-        g.selection = GroupGesture.clips(["A"])
-        _ = g.gesture.handle(.down(.lanes(x: 500, y: 10), shift: true, command: false), g.context)
-
-        #expect(g.gesture.handle(.drag(.lanes(x: 600, y: 10)), g.context) == [.selection(.none)])
-        #expect(g.gesture.handle(.drag(.lanes(x: 600, y: 130)), g.context) == [.selection(GroupGesture.clips(["D"]))])
     }
 
     /// A Command-drag from a clip stays a range drag (decision 0020).

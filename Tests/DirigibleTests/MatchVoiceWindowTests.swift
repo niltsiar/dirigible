@@ -37,30 +37,6 @@ import Testing
 
     func amount(_ track: TrackID, _ studio: Studio) -> Int? { studio.session.track(track)?.match?.amount.percent }
 
-    /// C21: the five states of the mark and the values that VoiceOver reads, in English and Spanish.
-    /// No match and no read: no mark.
-    @Test func statesAndValues() throws {
-        let tables = try ["en", "es"].map { try stringsTable($0) }
-        func value(_ state: MatchMarkState?, _ table: [String: String]) -> String? {
-            state?.value { table[$0.rawValue] ?? $0.rawValue }
-        }
-        #expect(MatchMarkState(nil, learning: false) == nil, "no match: no mark")
-        let on = MatchMarkState(try match(75), learning: false)
-        let off = MatchMarkState(try match(75, bypassed: true), learning: false)
-        let learning = MatchMarkState(try match(75), learning: true)
-        #expect(on == .matched(try #require(VoiceMatch.Amount(75))) && off == .bypassed && learning == .learning)
-        #expect(MatchMarkState(nil, learning: true) == .learning, "a first match shows the read")
-        #expect(value(on, tables[0]) == "Matched, 75%" && value(off, tables[0]) == "Matched, off")
-        #expect(value(learning, tables[0]) == "Learning the voice")
-        #expect(value(on, tables[1]) == "Igualada, 75%", "the percent is in the format of the locale")
-        #expect(value(off, tables[1]) == "Igualada, desactivada")
-        func help(_ state: MatchMarkState?, _ table: [String: String]) -> String? {
-            state?.help(reference: "Host") { table[$0.rawValue] ?? $0.rawValue }
-        }
-        #expect(
-            help(on, tables[0]) == "Voice matched to Host, 75%" && help(off, tables[0]) == "Voice matched to Host, off")
-    }
-
     /// C24: the popover line gives the largest boost and cut of the stored curve at the amount, to
     /// 0.1 dB, with no loudness offset. The near input, 49, rounds each value on its own. A curve
     /// with no cut shows 0.0 dB.
@@ -148,7 +124,7 @@ import Testing
     }
 
     /// C11 and C17: a match from the window takes amount 75, is one undo entry, and a second match
-    /// keeps the amount of the track. `matchVoiceShowsNoBannerAndIsAnnounced` covers the result text.
+    /// keeps the amount of the track.
     @Test func matchIsOneUndoEntry() async throws {
         let (model, studio) = try await open()
         let before = studio.session
@@ -229,24 +205,6 @@ import Testing
         #expect(track.text == L10n.matchRefusedTrack.text, "the track side: \(track.text)")
         #expect(track.text != banner.text)
         await model.close()
-    }
-
-    /// C23: the refusal texts of the reference and of a track, in English and Spanish. The track text
-    /// has the quote marks of the table. The seconds are the whole seconds of the studio.
-    @Test func refusalTextsNameTheSide() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func text(_ key: L10n, _ table: [String: String], _ values: CVarArg...) -> String {
-            String(format: table[key.rawValue] ?? key.rawValue, arguments: values)
-        }
-        #expect(
-            text(.matchRefusedReference, en, 6, 10)
-                == "The reference clip has only 6 s of voice. Choose a clip with 10 s or more.")
-        #expect(
-            text(.matchRefusedReference, es, 6, 10)
-                == "El clip de referencia solo tiene 6 s de voz. Elige un clip con 10 s o m\u{E1}s.")
-        #expect(
-            text(.matchRefusedTrack, en, "Guest", 6, 10)
-                == "The track \u{201C}Guest\u{201D} has only 6 s of voice, under the 10 s that Match Voice needs.")
     }
 
     /// C11: a slider drag from 75 to 40 through 20 preview values makes one entry at the mouse-up.

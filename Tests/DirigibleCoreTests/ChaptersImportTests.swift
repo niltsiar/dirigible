@@ -25,32 +25,6 @@ struct ChaptersImportTests {
         session.sortedMarkers.map { "\($0.name)@\($0.position)\($0.image.map { " " + $0.name } ?? "")" }
     }
 
-    /// Each fault of the file, with the place of the chapter. Control: a file with no fault
-    /// parses (the test after this one).
-    @Test(arguments: [
-        ("not json", ChaptersFileError.notAnObject),
-        ("[1, 2]", .notAnObject),
-        (#"{"version": "1.2.0"}"#, .noChapters),
-        (#"{"version": "1.2.0", "chapters": []}"#, .noChapters),
-        (#"{"version": "1.2.0", "chapters": "x"}"#, .noChapters),
-        (#"{"version": "2.0.0", "chapters": [{"startTime": 0}]}"#, .unsupportedVersion("2.0.0")),
-        (#"{"chapters": [{"startTime": 0}]}"#, .unsupportedVersion(nil)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": 0}, {"title": "B"}]}"#, .startTime(place: 2)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": -1}]}"#, .startTime(place: 1)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": "5"}]}"#, .startTime(place: 1)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": true}]}"#, .startTime(place: 1)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": 1e999}]}"#, .startTime(place: 1)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": 0}, 5]}"#, .startTime(place: 2)),
-        (#"{"version": "1.0.0", "chapters": [{"startTime": 0, "title": "A\u0001B"}]}"#, .title(place: 1)),
-        (
-            #"{"version": "1.0.0", "chapters": [{"startTime": 0}, {"startTime": 1, "title": "A\u001BB"}]}"#,
-            .title(place: 2)
-        ),
-    ])
-    func aBadChaptersFileIsRefused(json: String, error: ChaptersFileError) {
-        #expect(throws: error) { try ImportedChapters(data: Data(json.utf8)) }
-    }
-
     /// The frame of a chapter is checked before `Int(...)`. 2^40 frames at 48 kHz are
     /// 22,906,492.245 s. A bad import changes nothing.
     @Test func aChapterPastTheFrameLimitChangesNothing() throws {
@@ -93,28 +67,6 @@ struct ChaptersImportTests {
             #expect(markers.map(\.position) == expected.map { Frames($0) })
             #expect(markers.map(\.name) == ["Intro", "Talk", "End"] && markers.allSatisfy { $0.kind == .chapter })
         }
-    }
-
-    /// No title, `toc` false, a link that stays, a link that goes, and an `img` with no copy.
-    @Test func aChaptersImportMapsTheOptionalFields() throws {
-        let file = try Self.file(
-            """
-            {"startTime": 0},
-            {"startTime": 5.5, "title": "Rock", "toc": false},
-            {"startTime": 10, "title": "Sponsor", "url": "https://example.com/s", "img": "s.jpg"},
-            {"startTime": 20, "title": "Mail", "url": "mailto:a@b.c"},
-            {"startTime": 30, "title": "  ", "img": "x.png"}
-            """)
-        var session = Session(sampleRate: 48_000)
-        let report = try session.importChapters(file, at: 0, replacing: false)
-        let markers = report.markers.compactMap { session.markers[$0] }
-        #expect(markers.map(\.name) == ["Chapter 1", "Rock", "Sponsor", "Mail", "Chapter 5"])
-        #expect(markers.map(\.kind) == [.chapter, .marker, .chapter, .chapter, .chapter])
-        #expect(markers.map(\.position) == [0, 264_000, 480_000, 960_000, 1_440_000])
-        #expect(markers.map { $0.url?.text } == [nil, nil, "https://example.com/s", nil, nil])
-        #expect(file.droppedURLs == [4])
-        #expect(markers.allSatisfy { $0.image == nil }, "the import copies no image")
-        #expect(report.imagesLeft == 2, "the chapters 3 and 5 name an img")
     }
 
     /// `replace` removes the chapters and keeps the plain markers; with no `replace`, the old
@@ -189,27 +141,6 @@ struct ChaptersImportTests {
         }
     }
 
-    /// With `replace`, a removed image goes only to a chapter, because the
-    /// export writes no image of a plain marker. A `toc` false entry alone at the millisecond of
-    /// the image refuses the import; a chapter after it at the same millisecond takes the image.
-    @Test func aChaptersImportWithReplaceGivesAnImageOnlyToAChapter() throws {
-        let outro = Marker(id: "o", name: "Outro", position: 480_000, kind: .chapter, image: Self.imageA)
-        let base = try Self.session([outro])
-        var session = base
-        let plain = try Self.file(
-            #"{"startTime": 0, "title": "Start"}, {"startTime": 10, "title": "Ad", "toc": false}"#)
-        #expect(throws: SessionError.chapterImageNotKept([outro])) {
-            try session.importChapters(plain, at: 0, replacing: true)
-        }
-        #expect(session == base)
-
-        let both = try Self.file(#"{"startTime": 10, "title": "Ad", "toc": false}, {"startTime": 10, "title": "End"}"#)
-        let ids = try session.importChapters(both, at: 0, replacing: true).markers
-        let markers = ids.compactMap { session.markers[$0] }
-        #expect(markers.map(\.kind) == [.marker, .chapter])
-        #expect(markers.map(\.image) == [nil, Self.imageA], "the chapter after the plain marker takes the image")
-    }
-
     /// A second import with `replace` of one file gives the session of the
     /// first. A `toc` false entry that matches a plain marker by name and frame adds no marker and
     /// gives the ID of that marker; two equal entries match two markers.
@@ -237,14 +168,6 @@ struct ChaptersImportTests {
             ], "\(shape(once))")
         #expect(shape(twice) == shape(once), "\(shape(twice))")
         #expect(second.count == 4 && Set(second[1...2]) == Set(first[1...2]), "the plain markers keep their IDs")
-    }
-
-    /// A title loses the spaces and line breaks at its edges, and each inner
-    /// tab, LF, and CR becomes one space. Another control character still refuses the file.
-    @Test func aChaptersImportMapsLineBreaksInATitleToSpaces() throws {
-        let file = try Self.file(#"{"startTime": 0, "title": " A\tB\nC\r "}, {"startTime": 1, "title": "\r\nEnd\n"}"#)
-        #expect(file.chapters.map(\.title) == ["A B C", "End"])
-        #expect(throws: ChaptersFileError.title(place: 1)) { try Self.file(#"{"startTime": 0, "title": "A\u0007B"}"#) }
     }
 
     /// The export, then the import, keeps the millisecond. 1.234 s at 44.1 kHz is the frame

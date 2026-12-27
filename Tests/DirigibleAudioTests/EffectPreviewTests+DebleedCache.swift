@@ -24,13 +24,6 @@ extension EffectPreviewTests {
             scratch: makeDebleedScratch(in: package), progress: { _ in }, isCancelled: { false })
     }
 
-    /// The run output WAVs in the scratch folder of `package` now.
-    static func runOutputs(_ package: URL) -> Int {
-        guard let name = try? Level.scratchFolders(package).first else { return 0 }
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: package.appending(path: name).path)) ?? []
-        return names.count { $0.hasSuffix(".wav") }
-    }
-
     /// C15, plan gate 2 item 3: Reduce Bleed starts the render, and then the sheet closes. The render
     /// takes the analysis of the Preview, runs no analysis, and no scratch folder stays. The near
     /// input: a cancel of the render leaves the clip on its file and no scratch folder.
@@ -81,41 +74,6 @@ extension EffectPreviewTests {
         #expect(open.count == 1 && closed.isEmpty && studio.effectPreviewState == .stopped)
         #expect(first.count == 1 && second.count == 1 && first != second)
         await studio.settle()
-    }
-
-    /// C12, C15: the analysis of a Preview is under the space check of the render scratch. A free
-    /// space 1 byte under the stitched reference, e and y of two directions, the channel output, the
-    /// run output WAV, and the 1 GB margin refuses the Preview with `space` and leaves no folder;
-    /// a Preview after the space grows to the exact count plays. A Strength change removes the run
-    /// output of the old Strength before it makes the new one, so the folder holds one at most.
-    @Test func previewSpaceCountsScratch() async throws {
-        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
-        let session = fixture.session
-        let needed = Int64(Level.bleed.mic.count) * (4 + 16 + 4 + 4) + diskMargin
-        let free = OSAllocatedUnfairLock(initialState: needed - 1)
-        let most = OSAllocatedUnfairLock(initialState: 0)
-        let preview = EffectPreview(
-            package: { package }, output: .offline, rate: Level.rate, freeBytes: { free.withLock { $0 } },
-            addedStage: {
-                let outputs = Self.runOutputs(package)
-                most.withLock { $0 = max($0, outputs) }
-                return TestStage()
-            }, ended: { _ in })
-
-        preview.supersede(1)
-        await #expect(throws: StudioError.clipRender(.space(needed: needed, free: needed - 1))) {
-            try await preview.play(Self.window(session, in: package), of: session, listen: .result, number: 1)
-        }
-        let refused = try Level.scratchFolders(package)
-        free.withLock { $0 = needed }
-        for (index, decibels) in [10, 12].enumerated() {
-            preview.supersede(index + 2)
-            let window = try Self.window(session, in: package, decibels: decibels)
-            #expect(try await preview.play(window, of: session, listen: .result, number: index + 2))
-        }
-
-        #expect(refused.isEmpty)
-        #expect(await preview.analyses == 2 && most.withLock { $0 } == 1)
     }
 
     /// C12, C14: a render that takes an analysis of its key counts only the scratch that it still

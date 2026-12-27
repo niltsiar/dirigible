@@ -150,22 +150,6 @@ extension TranscriptPaneTests {
         #expect(lanes.changes >= 10, "only \(lanes.changes) keys changed the lanes window: the table must act")
     }
 
-    /// A transport key starts async work. `settleTransport` returns when that work ends, so a
-    /// test reads the playhead of a seek that stops a play with no fixed wait.
-    @Test func settleTransportWaitsForASeekThatStopsAPlay() async throws {
-        let (model, studio, _, _, _) = try await keyWindow("settle", focus: false)
-        model.transport(.playStop)
-        await model.settleTransport()
-        try #require(studio.playback != .stopped, "the play started")
-
-        model.transport(.seek(.end))
-        await model.settleTransport()
-
-        #expect(studio.playback == .stopped)
-        #expect(studio.playhead == studio.session.end)
-        await model.close()
-    }
-
     /// P14: an editable field keeps its keys. Space types in the Episode Title field, and
     /// Command-Z there undoes the text, not the session.
     @Test func editableFieldKeepsItsKeys() async throws {

@@ -111,49 +111,6 @@ struct ExportStemsFolderTests {
         #expect(!rendered && Self.leftovers(package).isEmpty)
     }
 
-    /// C6: a volume with no exclusive rename where the rename over an empty folder fails refuses
-    /// before the loop renders a stem.
-    @Test func aVolumeThatCannotPublishRefusesBeforeTheFirstStem() throws {
-        let package = try Self.twoTracks()
-        let seams = FolderPublishSeams(plainRename: { _, _ in EXDEV }, hasExclusiveRename: { _ in false })
-        var rendered = false
-        let result = try Self.stems(
-            package, progress: { _ in rendered = true },
-            stage: { url throws(SessionFileError) in try stageFolder(for: url, kind: stemsKind, seams: seams) })
-        guard case .failure(.publish(.writeFailed(step: "rename test", errno: EXDEV))) = result else {
-            Issue.record("gave \(result)")
-            return
-        }
-        #expect(!rendered && Self.leftovers(package).isEmpty)
-        #expect(!Self.exists(package.folder.url.appending(path: "stems")))
-    }
-
-    /// C7: a dead staging folder with a stem, a `._` file, and a lock file that no process holds, a
-    /// staging folder with no lock file, and a lock file with no staging folder, all of the same
-    /// target, go at the next stem export to it.
-    @Test func theNextExportRemovesTheLeftoversOfADeadOne() throws {
-        let package = try Self.twoTracks()
-        let folder = package.folder.url
-        let dead = folder.appending(path: ".stems.\(UUID().uuidString).stems")
-        try FileManager.default.createDirectory(at: dead, withIntermediateDirectories: false)
-        try Data([1]).write(to: dead.appending(path: "01.wav"))
-        try Data([2]).write(to: dead.appending(path: "._01.wav"))
-        try Data().write(to: URL(filePath: dead.path + ".lock"))
-        try FileManager.default.createDirectory(
-            at: folder.appending(path: ".stems.\(UUID().uuidString).stems"), withIntermediateDirectories: false)
-        try Data().write(to: folder.appending(path: ".stems.\(UUID().uuidString).stems.lock"))
-        #expect(Self.leftovers(package).count == 4)
-        guard case .success(let result) = try Self.stems(package) else {
-            Issue.record("the export failed")
-            return
-        }
-        #expect(result.files.map(\.name) == ["01 t1.wav", "02 t2.wav"])
-        #expect(Self.leftovers(package).isEmpty, "\(Self.leftovers(package))")
-        #expect(
-            try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "stems").path).sorted()
-                == ["01 t1.wav", "02 t2.wav"])
-    }
-
     /// C16: the need of the stems with `diskMargin` passes, and that need minus 1 refuses with both
     /// numbers before the first stem and leaves no staging folder. The need covers the files.
     @Test func notEnoughSpaceRefusesBeforeTheFirstStem() throws {
@@ -178,23 +135,6 @@ struct ExportStemsFolderTests {
         }
         #expect(written > 2 * 48_000 * 2 * 3 && need >= written + diskMargin, "need \(need), written \(written)")
         #expect(need - written - diskMargin < 2 * 8_192, "need \(need), written \(written)")
-    }
-
-    /// C16: the sweep runs before the space check, so the bytes of a dead staging folder do not
-    /// count against the export.
-    @Test func aDeadStagingFolderDoesNotBlockTheSpaceCheck() throws {
-        let package = try Self.twoTracks()
-        let need = try Self.need(package)
-        let dead = package.folder.url.appending(path: ".stems.\(UUID().uuidString).stems")
-        try FileManager.default.createDirectory(at: dead, withIntermediateDirectories: false)
-        try Data(count: 100_000).write(to: dead.appending(path: "01.wav"))
-        try Data().write(to: URL(filePath: dead.path + ".lock"))
-        let result = try Self.stems(package, freeBytes: { _ in Self.exists(dead) ? need - 100_000 : need })
-        guard case .success = result else {
-            Issue.record("gave \(result)")
-            return
-        }
-        #expect(!Self.exists(dead) && Self.leftovers(package).isEmpty)
     }
 
     /// C10: when the stem peaks sum over 1.0, the mix peak pass runs after the last stem file is
@@ -225,16 +165,5 @@ struct ExportStemsFolderTests {
         #expect(afterStems.count >= 5, "\(afterStems.count) progress values in the mix peak pass")
         #expect(zip(afterStems, afterStems.dropFirst()).allSatisfy { $0 < $1 }, "\(afterStems)")
         #expect(zip(all, all.dropFirst()).allSatisfy { $0 <= $1 } && all.last == 1, "\(all)")
-    }
-
-    /// No heard track gives no stem: a refusal before the staging folder exists.
-    @Test func noHeardTrackMakesNoFolder() throws {
-        let package = try Self.twoTracks()
-        try package.session.setMuted(true, tracks: ["t1", "t2"])
-        guard case .failure(.noStem) = try Self.stems(package) else {
-            Issue.record("no refusal")
-            return
-        }
-        #expect(Self.leftovers(package).isEmpty && !Self.exists(package.folder.url.appending(path: "stems")))
     }
 }

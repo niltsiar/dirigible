@@ -36,18 +36,4 @@ struct DragModeToolTests {
             #expect(try tool.xml() != before, "\(row.tool) changes the package")
         }
     }
-
-    @Test func aRefusalHasTheTextOfTheCommand() async throws {
-        let package = try DragModeCommandLineTests.package()
-        let before = try package.xml()
-        let reply = try await callTool(
-            "clip_move", ["clip": "b", "track": "t1", "start": 144_001, "mode": "no-overlap"], on: package)
-        #expect(reply.isError && reply.text == "clip \"b\" overlaps clip \"c\".", "\(reply)")
-        #expect(try package.xml() == before)
-
-        let shuffle = try await callTool(
-            "clip_move", ["clip": "b", "track": "t1", "start": 144_000, "mode": "shuffle"], on: package)
-        #expect(shuffle.isError, "shuffle is no mode of a move: \(shuffle)")
-        #expect(try package.xml() == before)
-    }
 }

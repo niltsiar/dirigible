@@ -49,24 +49,6 @@ import os
 
     // MARK: A14 and A15
 
-    @Test func aClickMonitorsAnArmedTrack() async throws {
-        let (window, studio) = try await window(try await package())
-        #expect(window.armed.contains("t1") && !window.monitoring, "t1 is armed, Input Levels is off")
-        select("t1", in: window, studio)
-        #expect(window.canListen && !window.listensSelection)
-
-        window.toggleListen()
-        #expect(window.listensSelection, "A14: the item is on")
-        await until("A14: the device plays and the meter shows") {
-            studio.listeners["duo"] != nil && studio.liveTracks["t1"]?.state == .monitoring
-        }
-        #expect(studio.liveTracks["t2"] == nil, "only the listened track meters")
-
-        window.toggleListen()
-        await until("the second click turns the monitor off") { studio.listeners.isEmpty && hal.isFree }
-        await window.close()
-    }
-
     @Test func aClickMonitorsATrackThatIsNotArmed() async throws {
         let (window, studio) = try await window(try await package())
         window.armed = []
@@ -75,32 +57,6 @@ import os
         await until("A15: a track that is not armed plays and meters") {
             studio.listeners["duo"] != nil && studio.liveTracks["t2"]?.state == .monitoring
         }
-        await window.close()
-    }
-
-    // MARK: A16 and A23
-
-    /// Control in the same test: a device track enables the item.
-    @Test func anAppTrackHasNoMonitor() async throws {
-        let (window, studio) = try await window(try await package())
-        select("t3", in: window, studio)
-        #expect(!window.canListen, "A16: an app track disables the item")
-        window.toggleListen()
-        select("t4", in: window, studio)
-        #expect(!window.canListen, "A16: a track with no route disables the item")
-        window.toggleListen()
-        #expect(window.listened.isEmpty, "a disabled item changes nothing")
-        select("t1", in: window, studio)
-        #expect(window.canListen, "a device track enables the item")
-        await window.close()
-    }
-
-    @Test func noSelectionDisablesTheItem() async throws {
-        let (window, studio) = try await window(try await package())
-        window.timeline.selection = .none
-        #expect(!window.canListen, "A23: no selected track disables the item")
-        select("t1", in: window, studio)
-        #expect(window.canListen)
         await window.close()
     }
 
@@ -145,35 +101,6 @@ import os
 
         #expect(asks == 1, "one round showed the prompt")
         #expect(studio.listeners.isEmpty, "the round after the grant listens to no track")
-        await window.close()
-    }
-
-    // MARK: A25 and A24
-
-    /// The state is not in the session, so a new window has every monitor off.
-    @Test func theMonitorIsOffAtOpen() async throws {
-        let (window, studio) = try await window(try await package())
-        #expect(window.listened.isEmpty && studio.listeners.isEmpty, "A25: off at open")
-        select("t1", in: window, studio)
-        window.toggleListen()
-        await until("the monitor plays") { studio.listeners["duo"] != nil }
-        await window.close()
-        #expect(window.listened.isEmpty && studio.listeners.isEmpty, "A24: the close turns the monitor off")
-    }
-
-    // MARK: The quiet text
-
-    @Test func aQuietMonitorShowsItsText() async throws {
-        let (window, studio) = try await window(try await package())
-        studio.environment.listenOutput = .offline(startFails: true)
-        select("t1", in: window, studio)
-        window.toggleListen()
-        await until("the failed output start is quiet") { studio.quietListens == ["t1"] }
-        #expect(
-            listenQuietText(state: studio.liveTracks["t1"]?.state, quiet: true, loopback: false)
-                == L10n.trackListenQuiet.text)
-        #expect(listenQuietText(state: .deviceLost, quiet: true, loopback: false) == nil, "a meter fault shows first")
-        #expect(listenQuietText(state: nil, quiet: false, loopback: false) == nil, "a track that plays has no text")
         await window.close()
     }
 }

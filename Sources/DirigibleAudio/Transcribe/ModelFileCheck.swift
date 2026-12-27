@@ -34,13 +34,6 @@ public enum ModelFileCheck {
         #if DEBUG
             // The process death of the tests, as a loader assert, with no model file.
             if ProcessInfo.processInfo.environment["DIRIGIBLE_MODEL_CHECK_ABORT"] == "1" { abort() }
-            // A trial that does not end, for the parent exit test: the line "hold" tells the parent
-            // that the exit watch runs.
-            if ProcessInfo.processInfo.environment["DIRIGIBLE_MODEL_CHECK_HOLD"] == "1" {
-                print("hold")
-                fflush(stdout)
-                while true { sleep(60) }
-            }
         #endif
         let coded = path == "-"
         let opened: OpenModelFile

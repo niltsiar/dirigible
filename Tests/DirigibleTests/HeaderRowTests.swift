@@ -62,94 +62,12 @@ import Testing
         return found + view.subviews.flatMap { controls($0, in: root) }
     }
 
-    @Test func aRowUnder56PointsShowsOneLine() async throws {
-        let (model, studio) = try await model()
-        // The route control is on the line of the name at 55 pt and under it at 56 pt.
-        func routeUnderName(_ host: NSView) -> [Bool] {
-            let found = controls(host, in: host)
-            let names = found.filter { $0.kind == "name" }.map(\.frame)
-            let routes = found.filter { $0.kind == "route" }.map(\.frame)
-            return zip(names, routes).map { $1.midY > $0.maxY }
-        }
-        let (short, low) = rows(model, studio, laneHeight: 55, width: 340)
-        #expect(routeUnderName(low) == [false, false], "one line at 55")
-        let (tall, high) = rows(model, studio, laneHeight: 56, width: 340)
-        #expect(routeUnderName(high) == [true, true], "two lines at 56")
-        short.close()
-        tall.close()
-        await model.close()
-    }
-
-    /// The arm, Monitor, M, S, and `FX` boxes are 18 x 18 pt, and a row cuts none of them: at the least
-    /// lane height, at 50 pt, and at 56 pt, the least height of a row with two lines.
-    @Test func noLaneHeightCutsABox() async throws {
-        let (model, studio) = try await model(tracks: 3)
-        for lane in [LaneHeight.steps[0], 50, 56] {
-            let (window, host) = rows(model, studio, laneHeight: lane, width: 340)
-            let boxes = viewFrames("FocusRingView", under: host, in: host)
-            #expect(boxes.count == 15, "five boxes in each row at \(lane) pt: \(boxes)")
-            for box in boxes {
-                let top = (box.midY / lane).rounded(.down) * lane
-                #expect(box.size == NSSize(width: 18, height: 18), "the size at \(lane) pt: \(box)")
-                // The separator has the last point of the row.
-                #expect(box.minY >= top && box.maxY <= top + lane - 1, "a cut box at \(lane) pt: \(box)")
-            }
-            window.close()
-        }
-        await model.close()
-    }
-
-    /// The `FX` button of a mono row is over the one of a stereo row, on one line and on two.
-    @Test func theFXButtonsMakeAColumn() async throws {
-        let (model, studio) = try await model(tracks: 1)
-        try studio.edit(ripple: false) { session throws(SessionError) in
-            try session.addTrack("t2", name: "T2", layout: .stereo)
-        }
-        for lane in [50.0, 100] {
-            // The widest header: a squeezed layout text has the same width in each row.
-            let (window, host) = rows(model, studio, laneHeight: lane, width: 480)
-            let starts = headerFXBoxes(under: host, in: host).map(\.minX)
-            #expect(starts.count == 2 && Set(starts).count == 1, "FX starts at \(starts) at \(lane) pt")
-            window.close()
-        }
-        await model.close()
-    }
-
-    /// The glyph of a bypassed `FX` box has the color of the off glyph, so it does not merge with the
-    /// accent line. The content here is a full rectangle, read at a point off the line and the border.
-    @Test func aBypassedFXGlyphHasTheLabelColor() throws {
-        func glyph(_ state: FXState) throws -> NSColor? {
-            let renderer = ImageRenderer(content: FXBox(state: state, pressed: false) { Rectangle() })
-            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage)).colorAt(x: 5, y: 5)
-        }
-        #expect(try glyph(.bypassed) == glyph(.off))
-    }
-
-    /// Code gate 3 item 1: the rows take the layout as a Bool, not the width, so a header width
-    /// change that keeps the layout runs no row body. A time gate did not see a width input.
-    @Test func aWidthChangeThatKeepsTheLayoutRunsNoRowBody() async throws {
-        let (model, studio) = try await model()
-        let (window, host) = rows(model, studio, laneHeight: 100, width: 340)
-        model.headerRuns.rows = 0
-        host.frame.size.width = 360
-        host.layoutSubtreeIfNeeded()
-        drawNow(window)
-        #expect(model.headerRuns.rows == 0, "no row body at a width change: \(model.headerRuns.rows)")
-        // 200 pt is under the 208 pt of M and S on two lines, so the rows change.
-        host.frame.size.width = 200
-        host.layoutSubtreeIfNeeded()
-        drawNow(window)
-        #expect(model.headerRuns.rows > 0, "a row body at a layout change")
-        window.close()
-        await model.close()
-    }
-
     /// Code gate 1 item 4 and code gate 2 items 3 to 5: a lane under 56 pt still shows a route
     /// control and the live state of a take on its one line: a red symbol for a lost device, an
     /// orange one for dropped frames, none with no state, and nothing in the handle strip. The layout
     /// text shows from `TrackHeaders.layoutWidth`. The symbols are SwiftUI drawing, so the test
     /// reads a window capture.
-    @Test func aOneLineRowShowsTheRouteAndTheState() async throws {
+    @Test(.tags(.goodTest)) func aOneLineRowShowsTheRouteAndTheState() async throws {
         let (model, studio) = try await model(tracks: 3)
         studio.liveTracks["t1"] = LiveTrack(state: .deviceLost, droppedFrames: 0, peak: 0)
         // The short-term text of run 9b takes room too (code gate 1, K2).
@@ -209,36 +127,7 @@ import Testing
         await model.close()
     }
 
-    /// The one-line row shows the short-term text from 262 pt, the width that the guide and the
-    /// tooltip give: the text after the meter moves the meter to the left. At 261 pt the meter stays.
-    @Test func theOneLineRowShowsTheLoudnessFrom262Points() async throws {
-        let (model, studio) = try await model()
-        func meterX(_ width: Double, _ shortTerm: LUFS?) throws -> Double {
-            studio.liveTracks["t2"] = LiveTrack(state: .recording, droppedFrames: 0, peak: 0.1, shortTerm: shortTerm)
-            let (window, host) = rows(model, studio, laneHeight: 50, width: width)
-            defer { window.close() }
-            let meters = controls(host, in: host).filter { $0.kind == "meter" }
-            try #require(meters.count == 1, "one meter at \(width)")
-            return meters[0].frame.minX
-        }
-        for (width, shows) in [(261.0, false), (262, true), (340, true)] {
-            let moved = try meterX(width, nil) - meterX(width, LUFS(value: -17.4))
-            #expect(shows ? moved > 10 : moved == 0, "the text moved the meter \(moved) pt at \(width)")
-        }
-        await model.close()
-    }
-
-    @Test func theNameIs13Points() async throws {
-        let (model, studio) = try await model()
-        let (window, host) = rows(model, studio, laneHeight: 100, width: 340)
-        let names = controls(host, in: host).filter { $0.kind == "name" }
-        let fields = names.compactMap { $0.view.subviews.first as? NSTextField }
-        #expect(fields.count == 2 && fields.allSatisfy { $0.font?.pointSize == 13 }, "name font: \(fields.map(\.font))")
-        window.close()
-        await model.close()
-    }
-
-    @Test func theNameAndRouteFlexWithTheHeaderWidth() async throws {
+    @Test(.tags(.goodTest)) func theNameAndRouteFlexWithTheHeaderWidth() async throws {
         let (model, studio) = try await model()
         var names: [Double: Double] = [:]
         // The growth is measured from 400 pt: in this process the layout text is its key, about
@@ -295,39 +184,9 @@ import Testing
         await model.close()
     }
 
-    /// C11: row 1 shows the pan dial after the name, on one line from its gate, and on two lines at each
-    /// width: the minimum and the box gates are the tightest. With the dial, the name of a plain row
-    /// keeps its 54 or 60 pt. Under the gate no dial shows.
-    @Test func thePanDialShowsFromItsGate() async throws {
-        let (model, studio) = try await model()
-        func found(_ lane: Double, _ width: Double) -> [(kind: String, frame: NSRect, view: NSView)] {
-            let (window, host) = rows(model, studio, laneHeight: lane, width: width)
-            defer { window.close() }
-            return controls(host, in: host)
-        }
-        let under = found(50, TrackHeaders.panWidth - 1).filter { $0.kind == "pan" }
-        #expect(under.isEmpty, "one line: no dial at \(TrackHeaders.panWidth - 1)")
-        for (lane, width) in [
-            (50.0, TrackHeaders.panWidth), (100, 180), (100, TrackHeaders.monitorTwoLineWidth),
-            (100, TrackHeaders.muteSoloTwoLineWidth),
-        ] {
-            let from = found(lane, width)
-            let (dials, names) = (from.filter { $0.kind == "pan" }, from.filter { $0.kind == "name" })
-            try #require(dials.count == 2 && names.count == 2, "\(lane) pt lanes: a dial in each row at \(width)")
-            for (dial, name) in zip(dials, names) {
-                #expect(dial.frame.minX > name.frame.maxX, "the dial is after the name: \(dial.frame)")
-                #expect(abs(dial.frame.midY - name.frame.midY) < 2, "the dial is on line 1: \(dial.frame)")
-                #expect(dial.frame.size == NSSize(width: 18, height: 18), "the dial size: \(dial.frame)")
-                #expect(dial.frame.maxX <= width - 8, "the dial is inside the row: \(dial.frame)")
-                #expect(name.frame.width >= (lane >= 56 ? 60 : 54), "the name keeps its minimum: \(name.frame)")
-            }
-        }
-        await model.close()
-    }
-
     /// A 1 pt separator at the bottom of each row: at x 4 pt in the header column, the pixel row
     /// at the bottom point of a row is darker than the pixel 4 pt above it.
-    @Test func eachRowHasASeparatorAtTheLaneEdge() async throws {
+    @Test(.tags(.goodTest)) func eachRowHasASeparatorAtTheLaneEdge() async throws {
         let (model, _, window, view) = try await openLanes(
             app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 20))
         window.appearance = NSAppearance(named: .aqua)

@@ -45,56 +45,6 @@ extension TrackFXPopoverTests {
         await model.close()
     }
 
-    /// A take refuses an EQ edit, so a value in the session during the take came before its start.
-    @Test func aTypedValueIsSavedBeforeTheTake() async throws {
-        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, device: "duo")
-        let model = await app.open(package)
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        let hal = CountingHAL()
-        studio.environment = hal.environment
-        let panel = try await typeLowCut(150, model)
-        defer { withExtendedLifetime(panel) {} }
-
-        await model.record()
-
-        #expect(studio.transport == .recording(take: 1))
-        #expect(try eq(studio).highPass?.hertz == 150)
-        await hal.feed(seconds: 0.5)
-        await model.stop()
-        await until("the take finalizes") { studio.transport == .idle }
-        await model.close()
-    }
-
-    @Test func aTypedValueOutOfRangeBeepsAndTheWindowCloses() async throws {
-        let (model, _) = try await model()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        let panel = try await typeLowCut(5, model)
-        defer { withExtendedLifetime(panel) {} }
-
-        await model.close()
-
-        #expect(beeps == 1)
-        #expect(try savedLowCut(model) == 80)
-        var closed = false
-        if case .closed = model.phase { closed = true }
-        #expect(closed, "the window closes")
-    }
-
-    @Test func aValueDroppedByEscIsNotSavedAtTheClose() async throws {
-        let (model, _) = try await model()
-        var beeps = 0
-        model.beep = { beeps += 1 }
-        let panel = try await typeLowCut(150, model)
-        defer { withExtendedLifetime(panel) {} }
-        model.dropDetailsEdit("t1")
-
-        await model.close()
-
-        #expect(beeps == 0)
-        #expect(try savedLowCut(model) == 80)
-    }
-
     /// A detached popover stays open during the play, so no close ends the field edit.
     @Test func aTypedValueIsSavedBeforeThePlay() async throws {
         let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)

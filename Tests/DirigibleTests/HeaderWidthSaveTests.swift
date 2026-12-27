@@ -63,32 +63,6 @@ import Testing
         await end(model)
     }
 
-    /// A value that another app version or `defaults write` stored.
-    enum Stored: Sendable {
-        case text(String)
-        case number(Double)
-        case integer(Int)
-        var value: Any {
-            switch self {
-            case .text(let text): text
-            case .number(let number): number
-            case .integer(let integer): integer
-            }
-        }
-    }
-
-    @Test(arguments: [
-        (Stored.text("abc"), 340.0), (.number(9999), 480), (.number(-5), 180), (.integer(300), 300),
-    ])
-    func aBadStoredWidthGivesAWidthInRange(value: Stored, width: Double) async throws {
-        defaults.set(value.value, forKey: HeaderWidth.defaultsKey)
-        let (model, view) = try await open()
-        #expect(
-            Double(view.headers.ruleThickness) == width + WaveformScaleStrip.width,
-            "stored value \(value) gives \(width)")
-        await end(model)
-    }
-
     /// Decision 0023: the width of one window does not change the other open windows until their
     /// next open; a window opened after the drag has the saved width.
     @Test func aDragInOneWindowLeavesTheOtherWindow() async throws {

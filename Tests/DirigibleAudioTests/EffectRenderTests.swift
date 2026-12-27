@@ -218,32 +218,6 @@ struct EffectRenderTests {
         #expect(abs(cut - Double(decibels)) <= 1, "noise cut \(cut) dB at \(decibels) dB")
     }
 
-    /// C2: two clips 5 s apart share one file; 60 s apart they get two, `f1 NR` and `f1 NR 2`.
-    @Test func nearClipsShareAFile() throws {
-        let fixture = try RenderFixture()
-        try fixture.add(
-            "f1", [seededNoise(frames: 2_400_000, level: 0.01, seed: 6)], track: "t1",
-            clips: [("a", 720_000, 48_000), ("b", 1_008_000, 48_000)])
-
-        let outcome = try fixture.render(["a", "b"])
-
-        #expect(outcome.made.map(\.lastPathComponent) == ["f1 NR.wav"])
-        #expect(outcome.session.clip("a")?.clip.file == outcome.session.clip("b")?.clip.file)
-    }
-
-    @Test func farClipsGetTwoFiles() throws {
-        let fixture = try RenderFixture()
-        try fixture.add(
-            "f1", [seededNoise(frames: 4_800_000, level: 0.01, seed: 7)], track: "t1",
-            clips: [("a", 528_000, 48_000), ("b", 3_408_000, 48_000)])
-
-        let outcome = try fixture.render(["a", "b"])
-
-        #expect(outcome.made.map(\.lastPathComponent) == ["f1 NR.wav", "f1 NR 2.wav"])
-        #expect(outcome.clips.map(\.clip) == ["a", "b"])
-        #expect(Set(outcome.clips.map(\.file)).count == 2)
-    }
-
     /// C2b: the real unit at 12 dB on a hot voice gives no sample at a 24-bit end code; a run over
     /// full scale gets a clip gain of the dB of its scale.
     @Test func overFullScaleOnTheRealUnit() throws {

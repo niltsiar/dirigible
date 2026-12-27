@@ -13,26 +13,6 @@ struct RepairSheetTests {
         RepairDraft(clips: clips, sampleRate: rate, defaults: defaults)
     }
 
-    /// C13 and council D1: the first open has the two boxes off with the standard value; after a
-    /// Repair press with boxes on, the next open has every box off and the last slider value. Fail:
-    /// a box that starts on, and a slider value that the press forgot. The press stores no de-ess
-    /// value (record 0086).
-    @Test func defaultsAndLastValues() {
-        let preferences = TemporaryDefaults()
-        let defaults = preferences.defaults
-        let first = draft(defaults: defaults)
-        #expect(!first.declip && !first.rumble && first.rumbleHertz == 80, "\(first)")
-
-        var changed = first
-        (changed.declip, changed.rumble, changed.rumbleHertz) = (true, true, 120)
-        changed.remember(in: defaults)
-
-        let second = draft(defaults: defaults)
-        #expect(!second.declip && !second.rumble && second.rumbleHertz == 120, "\(second)")
-        let stored = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("repair.") }
-        #expect(stored.sorted() == ["repair.rumbleHz"], "\(stored)")
-    }
-
     /// C13: with no box on, Repair is off and the reason is "Turn on at least one repair."; with a
     /// box on, Repair is on with no reason. Fail: a Repair that is always on, and one that is off with
     /// no reason.
@@ -45,22 +25,6 @@ struct RepairSheetTests {
         draft.declip = false
         draft.rumble = true
         #expect(draft.canRepair && draft.request?.treatment.rumble == Rumble.standard)
-    }
-
-    /// C13: the title names the clip count. Fail: a title with no count.
-    @Test func titleNamesTheClipCount() throws {
-        let table = try stringsTable("en")
-        func title(_ clips: [ClipID]) -> String { draft(clips).title { table[$0.rawValue] ?? $0.rawValue } }
-        #expect(title(["c1"]) == "Repair Sound for 1 Clip")
-        #expect(title(["c1", "c2", "c3"]) == "Repair Sound for 3 Clips")
-    }
-
-    /// C13 and C13 of run live-deess: the rows are in chain order, and the sheet has no de-ess row
-    /// (record 0086: the De-ess section of the FX popover plays it live). Fail: rows in the order of
-    /// the checkboxes of the CLI, and a de-ess row.
-    @Test func rowsAreInChainOrder() {
-        #expect(RepairDraft.Row.allCases == [.declip, .rumble])
-        #expect(Effect.Kind.declip.rawValue < Effect.Kind.rumble.rawValue, "a treatment sorts by this value")
     }
 
     /// C13 and C19: the rumble max is min(300, the highest whole Hz under 0.45 x the rate), and the

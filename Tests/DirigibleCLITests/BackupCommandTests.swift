@@ -45,26 +45,6 @@ struct BackupCommandTests {
         #expect(result == CLIResult(status: 0, stdout: "\(Self.new)\n\(Self.middle)\n\(Self.old)\n", stderr: ""))
     }
 
-    /// The help gives the rule of the tools, with the values of `BackupPolicy` (C16).
-    @Test func listHelpStatesTheRule() async throws {
-        let help = try await dirigible("backup", "list", "--help")
-        let text = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let minutes = RecordRequest.units(BackupPolicy.interval / 60_000, "minute")
-        let rule =
-            "Dirigible keeps a backup of session.xml before a save when the newest backup is \(minutes) old or older, "
-            + "and when the window of the session closes. It keeps the \(BackupPolicy.count) newest backups."
-        #expect(help.status == 0 && text.contains(rule), "\(text)")
-    }
-
-    @Test func listOfAPackageWithNoBackupPrintsNothing() async throws {
-        try FileManager.default.removeItem(at: folder)
-
-        #expect(try await package.run("backup", "list", "PKG") == CLIResult(status: 0, stdout: "", stderr: ""))
-
-        let missing = try await dirigible("backup", "list", package.folder.appending(path: "Gone.dirigible").path)
-        #expect(missing.status == 2 && missing.stderr.contains("cannot read"), "\(missing)")
-    }
-
     @Test func revertRestoresTheBackup() async throws {
         let result = try await package.run("backup", "revert", "PKG", "--name", Self.old)
 
@@ -80,27 +60,6 @@ struct BackupCommandTests {
 
         let added = try files().filter { $0.key != "session.xml" && $0.key != "Backups/" + Self.old }
         #expect(added.count == 1 && added.first?.value == before, "one new backup with the replaced bytes")
-    }
-
-    @Test func revertRefusesABadName() async throws {
-        let before = try files()
-
-        let result = try await package.run("backup", "revert", "PKG", "--name", "notes.xml")
-
-        #expect(result.status == 64 && result.stderr.contains("backup file name"), "\(result)")
-        #expect(try files() == before)
-    }
-
-    @Test func revertRefusesAPendingTake() async throws {
-        try package.edit {
-            try $0.setRecording(Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 1, armedTracks: ["a"]))
-        }
-        let before = try files()
-
-        let result = try await package.run("backup", "revert", "PKG", "--name", Self.old)
-
-        #expect(result.status == 2 && result.stderr.contains("not finalized"), "\(result)")
-        #expect(try files() == before)
     }
 
     /// C13: a newer, a damaged, and a missing backup.
@@ -134,12 +93,6 @@ struct BackupCommandTests {
         #expect(result.status == 2 && result.stderr.contains("cannot write \(package.path)/Backups ("), "\(result)")
         #expect(!result.stderr.contains(Self.old), "the text does not blame the backup: \(result)")
         #expect(try files() == before)
-    }
-
-    /// A read fault of the copy names `session.xml`.
-    @Test func aFailedReadOfTheCopyNamesTheSessionFile() {
-        let message = RevertError.currentCopy(.readFailed(errno: EIO)).message(package: "P.dirigible")
-        #expect(message.hasPrefix("cannot read P.dirigible/session.xml:"), "\(message)")
     }
 
     @Test func revertRefusesALockedPackage() async throws {

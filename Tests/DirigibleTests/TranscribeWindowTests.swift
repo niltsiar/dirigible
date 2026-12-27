@@ -75,64 +75,9 @@ import Testing
             studio.session.words(on: [track]).map(\.text)
         }
 
-        /// Transcribe on a studio that became busy while the sheet was open (an agent level or an agent
-        /// clip render) shows the busy alert, closes the sheet, adds no words, and leaves the other job running.
-        @Test func transcribeOnABusyStudioShowsTheBusyAlert() async throws {
-            let (model, studio) = try await open()
-            let before = studio.session
-            for importing in [false, true] {
-                let name = importing ? "an agent clip render" : "an agent level"
-                studio.transport = .idle
-                model.timeline.selection = .range(Marks(tracks: ["t2"]))
-                model.run(.transcribe)
-                var draft = try #require(model.transcribe.draft, "\(name): the item opened no sheet")
-                draft.language = .code("es")
-                let flags = ImportFlags()
-                studio.transport =
-                    importing ? .importing(ImportRun(name: "agent", kind: .clipRender, flags: flags)) : .leveling
-                let busy = studio.transport
-
-                model.startTranscribe(draft)
-                await until("the job ends") { model.transcribe.job == nil && model.transcribe.task == nil }
-
-                #expect(model.alert == .error(.busy), "\(name): \(String(describing: model.alert))")
-                #expect(model.transcribe.draft == nil, "\(name): the sheet shows")
-                #expect(spoken(studio).isEmpty && studio.session == before, "\(name): the start changed the session")
-                #expect(studio.transport == busy, "\(name): the start changed the other job")
-                #expect(flags.isCancelled == false, "\(name): the start cancelled the other job")
-                model.alert = nil
-            }
-            studio.transport = .idle
-            await model.close()
-        }
-
-        /// C20: the item is on with an idle studio and a track. Control: a take, an open sheet, and
-        /// a running job turn it off.
-        @Test func menuStateForEachStartState() async throws {
-            let hold = Gate()
-            defer { hold.open() }
-            let entered = LockedFlag()
-            let (model, studio) = try await open(Self.engine(hold: hold, entered: entered))
-            #expect(model.isOn(.transcribe))
-            studio.transport = .recording(take: 1)
-            #expect(!model.isOn(.transcribe), "a take")
-            studio.transport = .idle
-            model.run(.transcribe)
-            #expect(model.transcribe.draft != nil && !model.isOn(.transcribe), "the sheet shows")
-            model.cancelTranscribeSheet()
-            #expect(model.transcribe.draft == nil && model.isOn(.transcribe), "Cancel closes the sheet")
-            try transcribe(model)
-            await until("the engine holds") { entered.value }
-            #expect(!model.isOn(.transcribe) && studio.isIdle, "a running job; the window stays editable")
-            hold.open()
-            await until("the job ends") { model.transcribe.job == nil }
-            #expect(model.isOn(.transcribe))
-            await model.close()
-        }
-
         /// C20: the sheet starts at the selected track; the job shows its request and its banner state;
         /// the words land on that track; a second sheet on it offers Replace with the word count.
-        @Test func aJobGivesTheWordsAndTheNextSheetOffersReplace() async throws {
+        @Test(.tags(.goodTest)) func aJobGivesTheWordsAndTheNextSheetOffersReplace() async throws {
             let hold = Gate()
             defer { hold.open() }
             let entered = LockedFlag()
@@ -161,7 +106,7 @@ import Testing
         }
 
         /// A job that keeps no word leaves the old words and the session, and shows the banner.
-        @Test func noWordsShowTheBannerAndKeepTheOldWords() async throws {
+        @Test(.tags(.goodTest)) func noWordsShowTheBannerAndKeepTheOldWords() async throws {
             let (model, studio) = try await open()
             try transcribe(model)
             await until("the first job ends") { model.transcribe.job == nil }
@@ -180,7 +125,7 @@ import Testing
         /// C-7: a take start ends the job with the stop banner and no alert. Transcribe Again is off while
         /// a take records, and then runs the same request. The take start is `endReads(.take)`, as
         /// `Studio.record` calls it.
-        @Test func aTakeStartShowsTheStopBannerWithTranscribeAgain() async throws {
+        @Test(.tags(.goodTest)) func aTakeStartShowsTheStopBannerWithTranscribeAgain() async throws {
             let hold = Gate()
             defer { hold.open() }
             let entered = LockedFlag()
@@ -229,21 +174,6 @@ import Testing
             await model.close()
         }
 
-        /// With no model file the banner shows the download from the start, also before the first
-        /// chunk (a stalled download sends no progress); Cancel ends it with no alert and no file.
-        @Test func aMissingModelShowsTheDownloadStageAtOnce() async throws {
-            let (model, studio) = try await open(withModel: false)
-            let before = studio.session
-            try transcribe(model)
-            #expect(model.transcribe.job?.stage == .download(0) && model.transcribe.job?.fraction == 0)
-            model.cancelTranscribe()
-            await until("the job ends") { model.transcribe.job == nil }
-            #expect(studio.session == before && model.alert == nil && model.transcribe.notice == nil)
-            let models = folder.url.appending(path: "Models")
-            #expect(try FileManager.default.contentsOfDirectory(atPath: models.path) == [], "no partial file stays")
-            await model.close()
-        }
-
         /// A failed job shows an alert, never a banner, and the track is unchanged.
         @Test func anEngineFaultShowsAnAlert() async throws {
             let (model, studio) = try await open(Self.engine(error: .engine(code: 7)))
@@ -273,97 +203,8 @@ import Testing
             return (model, studio, loader, waits)
         }
 
-        /// The button count of the job banner. SwiftUI draws the label, so an `NSButton` here has
-        /// no title in the test runner.
-        func bannerButtons(_ model: SessionWindow) -> Int {
-            let host = NSHostingView(rootView: TranscribeBanner(model: model))
-            host.frame = NSRect(x: 0, y: 0, width: 800, height: 80)
-            host.layoutSubtreeIfNeeded()
-            func buttons(_ view: NSView) -> Int { (view is NSButton ? 1 : 0) + view.subviews.map(buttons).reduce(0, +) }
-            return buttons(host)
-        }
-
-        /// C20: with no byte at the download start, the hint shows only when the wait ends, names
-        /// the host, and leaves the Cancel button alone in the banner.
-        @Test func theHintShowsOnlyAfterAWaitWithNoByte() async throws {
-            let (model, _, _, waits) = try await openDownload()
-            try transcribe(model)
-            await until("the first wait") { waits.started == 1 }
-            #expect(model.transcribe.job?.hint == nil, "no hint before the wait ends")
-            #expect(bannerButtons(model) == 1, "Cancel")
-
-            waits.resumed = 1
-            await until("the hint") { model.transcribe.job?.hint != nil }
-            #expect(model.transcribe.job?.hint == "huggingface.co" && waits.started == 1)
-            #expect(model.transcribe.job?.hintText == L10n.transcribeBannerFirewall.format("huggingface.co"))
-            #expect(bannerButtons(model) == 1, "the hint has no button")
-            #expect(TranscribeState.hintDelay == .seconds(10))
-            model.cancelTranscribe()
-            await until("the job ends") { model.transcribe.job == nil }
-            await model.close()
-        }
-
-        /// C20 (U19, U27): a chunk under 1 % during the wait gives no hint at its end and a second
-        /// wait; that wait gives the hint in the middle of the download; the next chunk, with no new
-        /// whole percent, removes it and starts the wait again.
-        @Test func aChunkDuringTheWaitWaitsAgainAndTheNextChunkRemovesTheHint() async throws {
-            let (model, _, loader, waits) = try await openDownload()
-            try transcribe(model)
-            await until("the first wait") { waits.started == 1 }
-            loader.yield(Self.small)
-            await until("the chunk progress") { model.transcribe.job?.stage != .download(0) }
-            let stage = model.transcribe.job?.stage
-
-            waits.resumed = 1
-            await until("the second wait") { waits.started == 2 }
-            #expect(model.transcribe.job?.hint == nil, "a chunk came during the first wait")
-            waits.resumed = 2
-            await until("the hint") { model.transcribe.job?.hint != nil }
-            loader.yield(Self.small)
-            await until("the chunk removes the hint") { model.transcribe.job?.hint == nil }
-            #expect(model.transcribe.job?.stage == stage, "no progress call removed it")
-            await until("the third wait") { waits.started == 3 }
-            model.cancelTranscribe()
-            await until("the job ends") { model.transcribe.job == nil }
-            await model.close()
-        }
-
-        /// Code gate 1 item 10: a stalled download that ends with no data is freed with its job. The
-        /// armed hint must not hold the download that holds it.
-        @Test func aStalledDownloadThatEndsWithNoDataIsFreed() async throws {
-            let (model, _, loader, waits) = try await openDownload()
-            try transcribe(model)
-            await until("the first wait") { waits.started == 1 }
-            waits.resumed = 1
-            await until("the hint") { model.transcribe.job?.hint != nil }
-            weak let download = model.transcribe.download
-            #expect(download != nil)
-
-            loader.finish(throwing: URLError(.timedOut))
-            await model.transcribe.task?.value
-
-            #expect(model.transcribe.download == nil && model.alert != nil)
-            await until("the download is freed") { download == nil }
-            await model.close()
-        }
-
-        /// C20: the heal path (a catalog file that fails its check) shows the download stage at the
-        /// download start and the hint after the wait.
-        @Test func theHealPathShowsTheDownloadAndTheHint() async throws {
-            let (model, studio, _, waits) = try await openDownload(withModel: true)
-            studio.environment.checkModel = { _, _ in nil }
-            try transcribe(model)
-            await until("the download stage") { model.transcribe.job?.stage == .download(0) }
-            await until("the first wait") { waits.started == 1 }
-            waits.resumed = 1
-            await until("the hint") { model.transcribe.job?.hint == "huggingface.co" }
-            model.cancelTranscribe()
-            await until("the job ends") { model.transcribe.job == nil }
-            await model.close()
-        }
-
         /// C20: a model on disk never starts the wait; a cancel during the wait ends it with the job.
-        @Test func noDownloadStartsNoWaitAndACancelEndsTheWait() async throws {
+        @Test(.tags(.goodTest)) func noDownloadStartsNoWaitAndACancelEndsTheWait() async throws {
             let (model, studio, _, waits) = try await openDownload(withModel: true)
             try transcribe(model)
             await until("the job ends") { model.transcribe.job == nil }

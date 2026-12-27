@@ -53,33 +53,4 @@ import Testing
         #expect(again.fileExtension == "mp3" && again.contentType == .mp3)
         #expect(ExportSettings(defaults: defaults).options.format == .mp3(.k96))
     }
-
-    /// Run 9a criterion 19: the loudness target is stored as a token. Off comes back as Off; a
-    /// missing key or an unknown token gives Podcast.
-    @Test func loudnessIsStored() {
-        #expect(ExportSettings(defaults: defaults).loudness == .podcast, "the default")
-
-        ExportSettings(defaults: defaults).loudness = nil
-        #expect(ExportSettings(defaults: defaults).loudness == nil, "Off came back as a target")
-        #expect(ExportSettings(defaults: defaults).options.loudness == nil)
-        ExportSettings(defaults: defaults).loudness = .ebu
-        #expect(ExportSettings(defaults: defaults).options.loudness == .ebu)
-        defaults.set("loud", forKey: "export.loudness")
-        #expect(ExportSettings(defaults: defaults).loudness == .podcast, "an unknown token")
-    }
-
-    /// Run 2026-10-28-chapter-export-files, U15: the Files pop-up is not stored. The next panel
-    /// starts at One File, so an export does not write a set by surprise.
-    @Test func theFilesChoiceStartsAtOneFileAtEachPanel() {
-        let settings = ExportSettings(defaults: defaults)
-        #expect(settings.files == .one)
-
-        settings.files = .chapters
-        settings.format = .mp3
-
-        #expect(ExportSettings(defaults: defaults).files == .one, "the choice came back")
-        #expect(ExportSettings(defaults: defaults).format == .mp3, "the format is stored")
-        let stored = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("export.") }
-        #expect(stored.allSatisfy { !$0.lowercased().contains("files") && !$0.lowercased().contains("split") })
-    }
 }

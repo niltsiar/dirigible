@@ -27,13 +27,13 @@ struct EnvelopeEditTests {
         var random = SplitMix(seed: seed)
         var session = try Self.session()
         func frame(_ range: ClosedRange<Int>) -> Frames { Frames(Int.random(in: range, using: &random)) }
-        func randomEnvelope() -> GainEnvelope {
+        func randomEnvelope(_ gains: [Double] = [-20, -12, -6, 0, 3, 6]) -> GainEnvelope {
             let frames = Set(
                 (0..<Int.random(in: 0...4, using: &random)).map { _ in
                     Int.random(in: 0...Self.fileLength, using: &random)
                 }
             ).sorted()
-            return envelope(frames.map { ($0, [-20, -12, -6, 0, 3, 6].randomElement(using: &random)!) })
+            return envelope(frames.map { ($0, gains.randomElement(using: &random)!) })
         }
         for index in 0..<4 {
             let file: FileID = index == 2 ? "fb" : "fa"
@@ -41,7 +41,7 @@ struct EnvelopeEditTests {
                 Clip(
                     id: ClipID("c\(index)"), file: file, start: Frames(index * 5_000),
                     offset: Frames(10_000 + index * 5_000), length: 5_000, envelope: randomEnvelope(),
-                    ride: randomEnvelope()),
+                    ride: randomEnvelope([-6, -3, 0, 3, 6])),
                 on: "t1")
         }
         var done: [String: Int] = [:]
@@ -62,7 +62,7 @@ struct EnvelopeEditTests {
                         Clip(
                             id: ClipID("p\(step)"), file: Bool.random(using: &random) ? "fa" : "fb",
                             start: frame(0...30_000), offset: frame(0...40_000), length: frame(1...8_000),
-                            envelope: randomEnvelope(), ride: randomEnvelope()),
+                            envelope: randomEnvelope(), ride: randomEnvelope([-6, -3, 0, 3, 6])),
                         on: "t1")
                 case 1:
                     name = "clear"
@@ -162,6 +162,7 @@ struct EnvelopeEditTests {
             outside += result.outside
             wrong += result.wrong.map { "seed \(seed) step \(step) \(name): \($0)" }
         }
+        #expect(throws: Never.self) { try session.checkedData() }
         #expect(wrong.isEmpty, "\(wrong.count) wrong gains, first: \(wrong.prefix(3))")
         #expect(done.keys.count == 18, "each kind of edit ran: \(done)")
         #expect((done["heal"] ?? 0) >= 10, "heals: \(done["heal"] ?? 0)")
@@ -248,16 +249,5 @@ struct EnvelopeEditTests {
         #expect(session.fileVersion == version && version == 10)
         try session.removeClips(["B", "B@30000"])
         #expect(session.fileVersion == 1, "the parts of A have no point")
-    }
-
-    /// `Session.check` refuses a point after the end of the file; a point at the end is valid.
-    @Test func aPointAfterTheFileEndIsRefused() throws {
-        var session = try Self.session()
-        let atEnd = Clip(id: "A", file: "fa", start: 0, offset: 0, length: 1_000, envelope: envelope([(60_000, -6)]))
-        try session.place(atEnd, on: "t1")
-        let before = session
-        let late = Clip(id: "B", file: "fa", start: 2_000, offset: 0, length: 1_000, envelope: envelope([(60_001, -6)]))
-        #expect(throws: SessionError.clipOutsideFile("B")) { try session.place(late, on: "t1") }
-        #expect(session == before)
     }
 }

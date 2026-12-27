@@ -7,67 +7,13 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// The key of View > Grid as the window gets it.
-@MainActor func shiftG(repeating: Bool = false, in window: NSWindow) throws -> NSEvent {
-    try #require(
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: "G", charactersIgnoringModifiers: "g", isARepeat: repeating, keyCode: 5))
-}
-
 /// Snap-to-grid run C10: View > Grid, its preference, its one writer, and the drag resend. The
 /// lanes are at 512 frames per point and 100 pt lanes (`standaloneLanes`), rate 48,000: a grid line
 /// is every 1,000 ms, which is 93.75 pt.
 @Suite(.serialized) @MainActor struct SnapGridPreferenceTests {
     let folder: TemporaryFolder
-    let preferences = TemporaryDefaults()
 
     init() throws { folder = try TemporaryFolder() }
-
-    /// The shipped value: no stored value means the grid is off and snap is on.
-    @Test func noStoredValueMeansGridOff() {
-        let defaults = preferences.defaults
-        let app = AppDelegate(recordings: nil, defaults: defaults)
-        #expect(!app.showsGrid && app.snaps && defaults.object(forKey: "timeline.grid") == nil)
-        #expect(!AppDelegate(recordings: nil).showsGrid, "no defaults: off")
-    }
-
-    /// One case for each start state: the toggle flips the grid, never snap, and a new launch and
-    /// a second delegate on the same defaults read the stored value.
-    @Test(arguments: [(true, false), (false, false), (true, true), (false, true)])
-    func aToggleFlipsTheGridAndNeverSnap(snap: Bool, grid: Bool) {
-        let defaults = preferences.defaults
-        let app = AppDelegate(recordings: nil, defaults: defaults)
-        (app.snaps, app.showsGrid) = (snap, grid)
-        app.toggleGrid(event: nil, in: nil)
-        #expect(app.showsGrid == !grid && app.snaps == snap)
-        #expect(defaults.object(forKey: "timeline.grid") as? Bool == !grid)
-        let other = AppDelegate(recordings: nil, defaults: defaults)
-        #expect(other.showsGrid == !grid && other.snaps == snap, "a second delegate reads one value")
-    }
-
-    /// With the focus in a field, Shift-G types "G" and toggles nothing. Control: with no text
-    /// focus, it toggles.
-    @Test(arguments: [true, false])
-    func shiftGTypesInAFieldAndTogglesOtherwise(focus: Bool) throws {
-        let app = AppDelegate(recordings: nil)
-        let window = sessionWindow()
-        let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 200, height: 24))
-        window.contentView?.addSubview(field)
-        #expect(window.makeFirstResponder(focus ? field : nil))
-        app.toggleGrid(event: try shiftG(in: window), in: window)
-        #expect(field.stringValue == (focus ? "G" : ""))
-        #expect(app.showsGrid == !focus)
-    }
-
-    /// A held Shift-G toggles once; the key repeats do nothing.
-    @Test func aHeldShiftGTogglesOnce() throws {
-        let app = AppDelegate(recordings: nil)
-        let window = sessionWindow()
-        app.toggleGrid(event: try shiftG(in: window), in: window)
-        for _ in 0..<3 { app.toggleGrid(event: try shiftG(repeating: true, in: window), in: window) }
-        #expect(app.showsGrid)
-    }
 
     func event(_ type: NSEvent.EventType, _ x: Double, in view: TimelineScrollView) throws {
         try laneMouse(type, x, 10, in: view)

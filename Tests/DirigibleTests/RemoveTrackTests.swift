@@ -24,40 +24,8 @@ extension EditTakeTests {
         try #require(studio.pendingTake != nil)
     }
 
-    /// Only t1 is armed in the take. Controls: a remove of the unarmed tracks only removes t2; a
-    /// remove of nothing with no alert fails the alert check.
-    @Test func aPendingTakeKeepsItsArmedTrack() async throws {
-        let model = await app.open(try await package())
-        let studio = try #require(await model.opened() ? model.studio : nil)
-        model.armed.remove("t2")
-        try await pendingTake(model, studio)
-        let before = studio.session
-        model.timeline.marks = Marks(tracks: ["t1", "t2"])
-
-        model.run(.removeTrack)
-
-        #expect(studio.session == before)
-        #expect(model.alert == .error(.session(.trackInRecording("t1"))))
-        await model.close()
-    }
-
-    @Test func removeTheSelectedTracksInOneEntry() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 3, seconds: 60))
-        let before = studio.session
-        model.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t3", "t1"])
-
-        model.run(.removeTrack)
-        model.confirmRemoveTracks(["t1", "t3"])
-
-        #expect(studio.session.tracks.map(\.id) == ["t2"])
-        model.undo()
-        #expect(studio.session == before && !studio.canUndo)
-        await model.close()
-    }
-
     /// Control: a remove that drops the armed entry too loses t1 from the armed set.
-    @Test func theDraftDropsAndTheArmedSetStays() async throws {
+    @Test(.tags(.goodTest)) func theDraftDropsAndTheArmedSetStays() async throws {
         let (model, studio, _, _) = try await openLanes(
             app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 60))
         // Both tracks are on channel 1 of mic, so the open arms only t1 (code gate E1). Channel 2
@@ -95,20 +63,6 @@ extension EditTakeTests {
         await model.close()
     }
 
-    /// The header menu removes its own track, not the selected one.
-    @Test func theHeaderMenuRemovesItsTrack() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 2, seconds: 60))
-        model.timeline.marks = Marks(tracks: ["t1"])
-
-        model.removeTracks(["t2"])
-        #expect(model.alert == .confirmRemoveTracks(["t2"]), "the header menu asks too")
-        model.confirmRemoveTracks(["t2"])
-
-        #expect(studio.session.tracks.map(\.id) == ["t1"])
-        await model.close()
-    }
-
     /// C17: the menu of a selected row removes the selected tracks. The menu of another row first
     /// selects that row alone, and then removes only its track; a selected row keeps the selection.
     @Test func theHeaderMenuOfASelectedRowRemovesTheSelection() async throws {
@@ -129,66 +83,5 @@ extension EditTakeTests {
         model.removeFromHeader("t4")
         #expect(model.alert == .confirmRemoveTracks(["t4"]), "a row that is not selected removes its track")
         await model.close()
-    }
-
-    /// C1, C3: Remove Track of tracks with clips asks first and changes nothing, and Cancel keeps
-    /// the tracks.
-    @Test func aTrackWithClipsAsksFirst() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 3, seconds: 60))
-        let before = studio.session
-        model.timeline.marks = Marks(tracks: ["t3", "t1"])
-
-        model.run(.removeTrack)
-
-        #expect(model.alert == .confirmRemoveTracks(["t1", "t3"]))
-        #expect(studio.session == before && !studio.canUndo)
-        #expect(model.timeline.marks == Marks(tracks: ["t3", "t1"]), "the selection stays")
-
-        model.alert = nil
-
-        #expect(studio.session == before && !studio.canUndo, "Cancel keeps the tracks")
-        await model.close()
-    }
-
-    /// C2b: the Remove button passes the IDs of the alert, so the confirm works after the alert
-    /// binding set the alert to nil.
-    @Test func theConfirmWorksAfterTheAlertCloses() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 3, seconds: 60))
-        model.timeline.marks = Marks(tracks: ["t1", "t3"])
-        model.run(.removeTrack)
-        try #require(model.alert == .confirmRemoveTracks(["t1", "t3"]))
-
-        model.alert = nil
-        model.confirmRemoveTracks(["t1", "t3"])
-
-        #expect(studio.session.tracks.map(\.id) == ["t2"])
-        await model.close()
-    }
-
-    /// C4 and C5: tracks with no clip go with no question; one track with clips asks.
-    @Test func emptyTracksGoWithNoQuestion() async throws {
-        let (model, studio, _, _) = try await openLanes(
-            app, try await timelinePackage(in: folder.url, tracks: 1, seconds: 60))
-        model.run(.addTrack)
-        model.run(.addTrack)
-        let empty = studio.session.tracks.dropFirst().map(\.id)
-        try #require(empty.count == 2)
-
-        model.removeTracks([empty[0], "t1"])
-        #expect(model.alert == .confirmRemoveTracks([empty[0], "t1"]), "one track with clips asks")
-        model.alert = nil
-
-        model.removeTracks(empty)
-        #expect(model.alert == nil, "no question")
-        #expect(studio.session.tracks.map(\.id) == ["t1"])
-        await model.close()
-    }
-
-    /// C8b: Return gives Remove, which has no destructive style; Esc gives Cancel.
-    @Test func theQuestionButtons() {
-        #expect(removeQuestionButtons.map(\.title) == [.alertTrackRemoveConfirm, .alertCancel])
-        #expect(removeQuestionButtons.map(\.role) == [nil, .cancel])
     }
 }

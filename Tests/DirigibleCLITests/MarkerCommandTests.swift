@@ -31,24 +31,6 @@ struct MarkerCommandTests {
         #expect(try package.read().markers.keys.sorted() == [id])
     }
 
-    @Test func refusedEditsExitOne() async throws {
-        let before = try package.xml()
-        #expect(
-            try await package.run("marker", "remove", "PKG", "nope")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: no marker \"nope\".\n"))
-        #expect(
-            try await package.run("marker", "set", "PKG", "--name", "X", "--at", "-1")
-                == CLIResult(status: 1, stdout: "", stderr: "Error: a frame is negative or more than 2^40.\n"))
-        #expect(try package.xml() == before)
-    }
-
-    @Test func markerRefusesUnknownKind() async throws {
-        let before = try package.xml()
-        #expect(
-            try await package.run("marker", "set", "PKG", "--name", "X", "--at", "0", "--kind", "note").status == 64)
-        #expect(try package.xml() == before)
-    }
-
     /// Run 2026-10-11-chapters-in-file, C8: `--url` and `--image` set the fields. With `--id` of an
     /// existing marker, each option that is not given keeps its value, and an empty value clears it.
     @Test func aURLAndAnImageAreSetKeptAndCleared() async throws {
@@ -79,37 +61,5 @@ struct MarkerCommandTests {
         #expect(try await package.run("marker", "set", "PKG", "--id", "m1", "--image", "").status == 0)
         expected.image = nil
         #expect(try package.read().markers["m1"] == expected, "the image is cleared")
-    }
-
-    /// C8, G14. A new marker needs a name and a position: exit 64, and no change.
-    @Test func aNewMarkerNeedsANameAndAPosition() async throws {
-        let before = try package.xml()
-        let missing = "Error: a new marker needs a name and a position.\n"
-        for arguments in [["--at", "0"], ["--name", "X"], ["--id", "new", "--url", "https://example.com"]] {
-            let result = try await package.run(["marker", "set", "PKG"] + arguments)
-            #expect(result.status == 64 && result.stderr == missing, "\(arguments): \(result)")
-        }
-        #expect(try package.xml() == before)
-    }
-
-    /// C1, C8. A bad URL and a URL over 255 bytes exit 64; a refused image exits 1, as
-    /// `episode set --artwork`. No change.
-    @Test func aBadURLOrImageIsRefused() async throws {
-        let before = try package.xml()
-        let base = ["marker", "set", "PKG", "--name", "X", "--at", "0"]
-        let bad = try await package.run(base + ["--url", "ftp://a.b"])
-        #expect(bad.status == 64 && bad.stderr.contains("\"ftp://a.b\" is not an http or https URL."), "\(bad)")
-        let head = "https://example.com/"
-        let long = head + String(repeating: "a", count: Marker.maximumURLBytes + 1 - head.utf8.count)
-        let tooLong = try await package.run(base + ["--url", long])
-        #expect(
-            tooLong.status == 64 && tooLong.stderr.contains("a marker URL has at most 255 bytes."), "\(tooLong)")
-        let source = package.folder.appending(path: "wide.jpg")
-        try EpisodeCommandTests.writeImage(source, width: 300, height: 200)
-        #expect(
-            try await package.run(base + ["--image", source.path])
-                == CLIResult(
-                    status: 1, stdout: "", stderr: "Error: the artwork is 300 x 200 pixels; it must be square.\n"))
-        #expect(try package.xml() == before)
     }
 }

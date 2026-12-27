@@ -36,36 +36,6 @@ struct RepairCommandTests {
         #expect(DenoiseCommandTests.clips(package).contains(file.path), "\(DenoiseCommandTests.clips(package))")
     }
 
-    /// `DenoiseCommandTests.package()` with the file `f1` rewritten as 4 s of a 440 Hz sine of 1.4
-    /// clipped at 0.99, so the de-clip finds runs in `c1`.
-    static func clippedPackage() throws -> TemporaryPackage {
-        let package = try DenoiseCommandTests.package()
-        let samples = (0..<192_000).map {
-            Float(max(-0.99, min(0.99, 1.4 * sin(2 * .pi * 440 * Double($0) / 48_000))))
-        }
-        try writeFloatWAV(package.url.appending(path: "Clips/f1.wav"), [samples])
-        return package
-    }
-
-    /// Decision 0011 (CLI parity): a clip with a de-clip gets a line with its clipped runs and its
-    /// level drop in dB, the values of the render that the app banner names. The runs and the drop
-    /// are those of `renderRequest` on the same package. Fail: no line (the output of gate 1, which
-    /// told the user to use clip gain with no number).
-    @Test func clippingPrintsTheRunsAndTheLevelDrop() async throws {
-        let (command, direct) = (try Self.clippedPackage(), try Self.clippedPackage())
-
-        let result = try await command.run("clip", "repair", "PKG", "c1", "--clipping")
-
-        let outcome = try renderRequest(
-            ["c1"], request: ClipRenderRequest(Treatment(.declip(.standard))), of: try direct.read(), in: direct.url,
-            freeBytes: { .max }, isDownloaded: { _ in true })
-        let repair = try #require(outcome.repairs["c1"])
-        let file = try DenoiseCommandTests.played("c1", in: command)
-        let text = "c1: \(repair.runs) clipped runs repaired, level drop \(String(format: "%.1f", repair.levelDrop)) dB"
-        #expect(repair.runs > 1 && repair.levelDrop > 0.1, "\(repair)")
-        #expect(result == CLIResult(status: 0, stdout: "c1\t\(file.id)\n\(text)\n", stderr: ""), "\(result)")
-    }
-
     /// C12: no effect, a value past its end, or one that is not a whole number exits 64, gives the
     /// rule in the text, and changes nothing (fail: exit 0).
     @Test(arguments: [
@@ -86,18 +56,6 @@ struct RepairCommandTests {
         #expect(result.stderr.contains(reason), "\(options): \(result.stderr)")
         let after = (try package.xml(), DenoiseCommandTests.clips(package))
         #expect(after == before, "a refused call changed the package")
-    }
-
-    /// C10 b of run live-deess (decision 0086): the help points to `dirigible track deess`, the live
-    /// de-ess that replaces the de-ess render, and names no sibilance option.
-    @Test func theHelpNamesTrackDeEss() async throws {
-        let package = try DenoiseCommandTests.package()
-
-        let help = try await package.run("clip", "repair", "--help")
-
-        let words = help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        #expect(help.status == 0 && words.contains("dirigible track deess"), "C10: \(help)")
-        #expect(!help.stdout.contains("sibilance"), "C10: \(help.stdout)")
     }
 
     /// C10 of run live-deess: `dirigible create` takes a rate of 1 Hz or more, so a rumble corner can

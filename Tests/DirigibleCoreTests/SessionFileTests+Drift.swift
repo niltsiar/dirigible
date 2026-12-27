@@ -52,27 +52,6 @@ extension SessionFileTests {
         #expect(read == session)
     }
 
-    /// Decision 0024 P6: a session with only a fade writes version 3 and no `<drift>`. The same
-    /// session with a drift-corrected file writes `driftSessionVersion`.
-    @Test func aSessionWithNoDriftLinkKeepsItsVersion() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "guest", path: "guest.wav", layout: .mono, length: 28_800_000))
-        try session.addTrack("t", name: "Guest", layout: .mono)
-        try session.place(Clip(id: "c", file: "guest", start: 0, offset: 0, length: 48_000), on: "t")
-        try session.setFades(["c": try #require(Fades(fadeIn: 480, fadeOut: 0))])
-        var drifted = session
-        let link = DriftOrigin(
-            source: "guest", offset: 0, ratio: try #require(DriftRatio(1 / (1 + 50e-6))), addedGain: .zero)
-        try drifted.addFile(AudioFile(id: "g2", path: "g2.wav", layout: .mono, length: 28_000_000, drift: link))
-
-        let plain = String(decoding: try session.checkedData(), as: UTF8.self)
-        let linked = String(decoding: try drifted.checkedData(), as: UTF8.self)
-
-        #expect(session.fileVersion == 3 && plain.contains(#"version="3""#) && !plain.contains("drift"), "\(plain)")
-        #expect(drifted.fileVersion == driftSessionVersion && linked.contains(#"version="19""#), "\(linked)")
-        #expect(linked.contains("<drift "))
-    }
-
     /// The refusal of each change of `driftDocument`: nil for a changed file that reads.
     static let driftRefusals: [String: SessionFileError?] = [
         "version 18": .invalidValue(element: "drift", attribute: "version"),

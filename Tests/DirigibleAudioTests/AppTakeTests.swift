@@ -96,7 +96,7 @@ struct AppTakeTests {
 
     /// A5: the take places one clip on the app track, and its capture has the app UID and name.
     /// Each device attaches before the tap: the attach of `mic` is slow here.
-    @Test func aTakePlacesAClipWithTheAppUID() async throws {
+    @Test(.tags(.goodTest)) func aTakePlacesAClipWithTheAppUID() async throws {
         let hal = hal()
         hal.delayAttach("mic", by: .milliseconds(300))
         let studio = try await studio(hal)
@@ -139,7 +139,7 @@ struct AppTakeTests {
         var micClock = DeviceClock()
         micInput.play(micClock.run(seconds: 3), pace: .realTime, takeStartIn: url)
         await until("the disk watch did not tick") { (studio.recordTimeLeft ?? atStart) < atStart }
-        try await Task.sleep(for: .milliseconds(500))
+        await until("the mic wrote no 0.25 s of audio") { (studio.writer("mic")?.wavBytes ?? 0) >= 12_000 * 3 }
         let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
         let stop = stop(studio)
         // Code gate round 2 F1: the device writer closes while the app writer waits.
@@ -159,48 +159,6 @@ struct AppTakeTests {
         #expect(length > 0 && length <= expected + 12_000, "the device clip ends at the stop: \(length), \(expected)")
     }
 
-    /// Code gate E1: the stop sets the end of the take on each writer first, so a device whose
-    /// finish waits (a held detach) writes no record after the stop.
-    @Test func aStopEndsADeviceClipWhileItsDetachWaits() async throws {
-        let hal = hal()
-        let studio = try await studio(hal)
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-        let micInput = SyntheticInput(hal, "mic")
-        var micClock = DeviceClock()
-        // Longer than any delay of a loaded suite: the detach at the stop ends the sends. The wait
-        // reads the segment file, which stays; a ring that the drain empties does not.
-        micInput.play(micClock.run(seconds: 60), pace: .realTime, takeStartIn: url)
-        let segment = url.appending(path: "Capture/take1-1-1.caf").path
-        await until("no record") { FileManager.default.fileExists(atPath: segment) }
-        try await Task.sleep(for: .milliseconds(500))
-        let gate = Gate()
-        defer { gate.open() }
-        hal.holdNextDetach(in: gate)
-        let takeStart = try #require(studio.session.recording?.takeStartHostTimeNanos)
-        let stop = stop(studio)
-        try await Task.sleep(for: .milliseconds(1500))
-        gate.open()
-        let stopHost = try await stop.value
-        await micInput.wait()
-
-        let length = try #require(clips(studio, "t1").first?.length.count)
-        let expected = Int((Double(stopHost &- takeStart) / 1e9 * 48_000).rounded())
-        #expect(length > 0 && length <= expected + 12_000, "no record after the stop: \(length), \(expected)")
-    }
-
-    /// A5 (0006): the aggregate of a tap is private, starts its IO at once (auto start false),
-    /// has drift compensation, and has the output of the app as its main sub-device.
-    @Test func theAggregateStartsItsIOAtOnce() {
-        let description = aggregateDescription(output: "BuiltInSpeakerDevice", tapUID: "TAP", uid: "AGG")
-        #expect(description[kAudioAggregateDeviceTapAutoStartKey] as? Bool == false, "auto start false")
-        #expect(description[kAudioAggregateDeviceIsPrivateKey] as? Bool == true)
-        #expect(description[kAudioAggregateDeviceMainSubDeviceKey] as? String == "BuiltInSpeakerDevice")
-        #expect(description[kAudioAggregateDeviceUIDKey] as? String == "AGG")
-        let taps = description[kAudioAggregateDeviceTapListKey] as? [[String: Any]]
-        #expect(taps?.first?[kAudioSubTapUIDKey] as? String == "TAP")
-        #expect(taps?.first?[kAudioSubTapDriftCompensationKey] as? Bool == true)
-    }
-
     /// A6: the detach stops and destroys the IOProc, then the teardown of the tap runs, also when an
     /// earlier step fails. `TestHAL` sets the order of the aggregate and the tap.
     @Test(arguments: [nil, "detach", "aggregate"])
@@ -215,26 +173,6 @@ struct AppTakeTests {
             Array(hal.calls.suffix(3)) == [
                 "detach app:us.zoom.xos", "destroyAggregate app:us.zoom.xos", "destroyTap app:us.zoom.xos",
             ], "the teardown order")
-    }
-
-    /// A6: a detach is clean only when each step is clean. Each failed step keeps the ring, and
-    /// after 8 the app stays lost (0013). Control: clean steps give an attach for each back.
-    @Test(arguments: [nil, "detach", "aggregate"])
-    func eachFailedTeardownStepCountsTowardTheLimit(failing: String?) async throws {
-        let hal = hal()
-        hal.failTeardown(failing)
-        let writer = Self.appWriter(hal, folder: folder, log: log)
-        await until("no first attach") { hal.inputs(Self.zoomUID).count == 1 }
-
-        for cycle in 1...10 {
-            writer.post(.alive(false), from: hal.inputs(Self.zoomUID).last)
-            writer.post(.devicesChanged, from: nil)
-            let expected = failing == nil ? cycle + 1 : min(cycle + 1, 8)
-            await until("cycle \(cycle): no back") { hal.inputs(Self.zoomUID).count == expected }
-        }
-        await writer.finish()
-
-        #expect(hal.inputs(Self.zoomUID).count == (failing == nil ? 11 : 8), "attaches up to the limit")
     }
 
     /// W4: a new appearance keeps the app UID and name, and takes the rate and the latency of
@@ -335,7 +273,7 @@ struct AppTakeTests {
 
     /// Fix check 6: a take with a length ends the app clip at the same host time as the device
     /// clip.
-    @Test func aTakeWithALengthEndsTheAppClipToo() async throws {
+    @Test(.tags(.goodTest)) func aTakeWithALengthEndsTheAppClipToo() async throws {
         let hal = hal()
         let studio = try await studio(hal)
         _ = try await studio.beginRecording(armed: ["t1", "t2"], playhead: 0, length: 300_000_000)

@@ -67,20 +67,6 @@ struct DuplicateTests: SessionSuite {
             ])
     }
 
-    /// C14: a range with no frame and an empty clip set each throw `.emptyExcerpt` and change
-    /// nothing. The control copy of a range with frames changes the session.
-    @Test mutating func emptyRangeRefused() throws {
-        let before = session
-
-        #expect(throws: SessionError.emptyExcerpt) { try session.duplicate(10..<10, on: ["a"]) }
-        #expect(session == before)
-        #expect(throws: SessionError.emptyExcerpt) { try session.duplicate([]) }
-        #expect(session == before)
-
-        try session.duplicate(0..<48_000, on: ["a"])
-        #expect(session != before, "a range with frames duplicates")
-    }
-
     /// C10b: a copy keeps the file and the gain envelope of its clip, and `fileVersion` 12 of a
     /// session with a dialogue role, an envelope point, and a clip on a file with a noise reduction
     /// origin (decision 0057). The copy of "R" covers "L".

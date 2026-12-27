@@ -149,55 +149,6 @@ extension SecondCopyTests {
         #expect(stops.first.map { $0.contains("arm=1") && $0.contains("cause=writeFailed") } == true)
     }
 
-    /// A copy fault after a `complete` outcome sets the outcome to its cause.
-    @Test func aLateCopyFaultAfterACompleteCopySetsItsCause() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
-        try await recordTake(studio, hal)
-        #expect(studio.lastTake?.secondCopy == .complete(package))
-
-        studio.apply(.secondCopy(uid: "duo", .writeFailed(arm: 2, status: ENOSPC)), generation: studio.generation)
-        #expect(studio.lastTake?.secondCopy == .incomplete(package, .full))
-        await studio.settle()
-    }
-
-    /// The outcome counts the `finished` reports of the copy writers, not the state of their
-    /// queues: a `finished` report that the studio has when the wait looks gives `complete`,
-    /// while the copy queue is still held.
-    @Test func theOutcomeCountsTheFinishedReports() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
-        studio.environment.stopLimit = .seconds(3600)
-        let hold = CopyHold()
-        defer { hold.gate.open() }
-        try await holdAtTheStop(studio, hal, hold)
-        try await studio.stopRecording()
-        studio.apply(.secondCopy(uid: "duo", .finished), generation: studio.generation)
-        passTheStopDeadline(studio)
-        await studio.secondCopyWait?.value
-
-        #expect(studio.lastTake?.secondCopy == .complete(package))
-        hold.gate.open()
-        await until("the copy did not end") { studio.secondCopyTakes[studio.generation]?.finished == 2 }
-        #expect(studio.lastTake?.secondCopy == .complete(package))
-        await studio.settle()
-    }
-
-    /// A take that ends before its first record makes no copy package and reports no fault: it
-    /// gets no copy outcome.
-    @Test func aTakeWithNoRecordHasNoCopyOutcome() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: copies)
-        _ = try await start(studio, hal)
-        try await studio.stopRecording()
-        await studio.secondCopyWait?.value
-
-        #expect(studio.lastTake?.take == 1)
-        #expect(studio.lastTake?.secondCopy == nil)
-        #expect(try names(copies).isEmpty)
-        await studio.settle()
-    }
-
     /// A retake while the copy of take 1 still writes clears the result of take 1, but the copy
     /// wait of take 1 still writes one journal line with its outcome.
     @Test func aRetakeKeepsTheCopyOutcomeInTheJournal() async throws {

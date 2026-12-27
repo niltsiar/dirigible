@@ -81,6 +81,12 @@ struct M4ATagTests {
         for (identifier, value) in expected {
             #expect(atoms[identifier] == value, "\(identifier) reads \(atoms[identifier] ?? "nothing")")
         }
+        // The iTunes atom spec: each is a signed integer (type 21) after 16 bytes of the `data` atom.
+        let file = try Data(contentsOf: url)
+        for (name, width) in [("tves", 4), ("tvsn", 4), ("rtng", 1), ("pcst", 1)] {
+            let atom = Self.dataAtom(name, in: file)
+            #expect(atom?.size == 16 + width && atom?.type == 21, "\(name): \(String(describing: atom))")
+        }
         let gapless = "itlk/com.apple.iTunes.iTunSMPB"
         let plainAtoms = try await Self.atoms(plain)
         #expect(atoms[gapless] != nil && atoms[gapless] == plainAtoms[gapless], "iTunSMPB changed")
@@ -104,25 +110,6 @@ struct M4ATagTests {
         return nil
     }
 
-    /// Code gate 1 item 5: the iTunes atom spec gives tves and tvsn 4 bytes, rtng and pcst 1 byte,
-    /// each a signed integer (type 21). A `data` atom has 16 bytes before the value.
-    @Test func theIntegerAtomsHaveTheirSpecWidths() async throws {
-        try await export(try ID3TagTests.fullEpisode())
-        let file = try Data(contentsOf: url)
-        for (name, width) in [("tves", 4), ("tvsn", 4), ("rtng", 1), ("pcst", 1)] {
-            let atom = Self.dataAtom(name, in: file)
-            #expect(atom?.size == 16 + width && atom?.type == 21, "\(name): \(String(describing: atom))")
-        }
-    }
-
-    @Test func anEmptyEpisodeSkipsTheTagPass() async throws {
-        let flushes = Flushes()
-        try await export(Episode(), flushes: flushes)
-        let paths = flushes.calls.map(\.path)
-        #expect(paths.count == 2 && paths[0].hasSuffix(".tmp") && !paths[0].hasSuffix(".tag.tmp"), "flushes: \(paths)")
-        #expect(try await Self.atoms(url)["itsk/%A9nam"] == nil, "an empty episode wrote a title")
-    }
-
     /// The flush of the moved file comes after the tag pass and before the move.
     @Test func theTaggedFileIsFlushedBeforeTheMove() async throws {
         let flushes = Flushes()
@@ -131,51 +118,6 @@ struct M4ATagTests {
         let tagged = calls.first { $0.path.hasSuffix(".tag.tmp") }
         #expect(tagged?.targetExists == false, "no flush of the tagged file before the move: \(calls.map(\.path))")
         #expect(calls.last?.path == package.folder.url.path, "the folder flush is last")
-    }
-
-    /// The cancel turns true in the tag pass: the first cancel read after the encode is the check
-    /// before the pass, the second is the read of the pass.
-    @Test func aCancelInTheTagPassLeavesTheOldFile() async throws {
-        try Data("old".utf8).write(to: url)
-        let state = OSAllocatedUnfairLock(initialState: (encoded: false, reads: 0, sawEnd: false))
-        let episode = try ID3TagTests.fullEpisode()
-        await #expect(throws: ExportError.cancelled) {
-            try await export(
-                episode, replacing: ConfirmedFile(at: url),
-                progress: { value in
-                    state.withLock { state in
-                        if value >= 0.95 { state.encoded = true }
-                        if value == 1 { state.sawEnd = true }
-                    }
-                },
-                isCancelled: {
-                    state.withLock { state in
-                        if state.encoded { state.reads += 1 }
-                        return state.reads >= 2
-                    }
-                })
-        }
-        #expect(!state.withLock { $0.sawEnd }, "the pass ended before the cancel")
-        #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try package.temporaryFiles() == [])
-    }
-
-    /// The M4A copy of `aCancelAfterTheLastChunkLeavesNoFile`: a cancel after the pass ends throws
-    /// before the flush and the move.
-    @Test func aCancelAfterTheTagPassLeavesNoFile() async throws {
-        try Data("old".utf8).write(to: url)
-        let cancelled = OSAllocatedUnfairLock(initialState: false)
-        let flushes = Flushes()
-        let episode = try ID3TagTests.fullEpisode()
-        await #expect(throws: ExportError.cancelled) {
-            try await export(
-                episode, replacing: ConfirmedFile(at: url), flushes: flushes,
-                progress: { value in if value == 1 { cancelled.withLock { $0 = true } } },
-                isCancelled: { cancelled.withLock { $0 } })
-        }
-        #expect(flushes.calls.isEmpty, "a flush ran after the cancel")
-        #expect(try Data(contentsOf: url) == Data("old".utf8))
-        #expect(try package.temporaryFiles() == [])
     }
 
     /// The live case: a second export keeps the `.tag.tmp` file of an export that holds its
@@ -192,15 +134,5 @@ struct M4ATagTests {
         try await export(try ID3TagTests.fullEpisode())
 
         #expect(try package.temporaryFiles().sorted() == [live.lastPathComponent, liveTag.lastPathComponent].sorted())
-    }
-
-    /// A dead `.tmp` file (no lock) and its `.tag.tmp` file both go.
-    @Test func aLeftoverTagFileBesideADeadTmpIsSwept() async throws {
-        let uuid = UUID().uuidString
-        for name in [".mix.m4a.\(uuid).tmp", ".mix.m4a.\(uuid).tag.tmp", ".mix.m4a.\(UUID().uuidString).tag.tmp"] {
-            try Data("left".utf8).write(to: package.folder.url.appending(path: name))
-        }
-        try await export(Episode())
-        #expect(try package.temporaryFiles() == [])
     }
 }

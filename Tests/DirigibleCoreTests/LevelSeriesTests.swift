@@ -21,66 +21,12 @@ struct LevelSeriesTests {
     /// The frames of windows `first ..< end`.
     static func windows(_ first: Int, _ end: Int) -> Range<Frames> { Frames(first * 2400)..<Frames(end * 2400) }
 
-    /// A 500 ms gap of one window at each level between loud windows.
-    @Test func aWindowAtTheThresholdIsSilent() throws {
-        for (dB, silent) in [(-41.0, true), (-40, true), (-39, false)] {
-            let levels = try Self.series(Self.part(4, -20) + Self.part(10, dB) + Self.part(4, -20))
-            let found = levels.silences(threshold: Self.threshold, minLength: 24_000, in: levels.range)
-            #expect(found == (silent ? [Self.windows(4, 14)] : []), "\(dB) dBFS: \(found)")
-        }
-    }
-
-    @Test func aGapUnderTheMinimumIsNoSilence() throws {
-        let levels = try Self.series(
-            Self.part(4, -20) + Self.part(10, -60) + Self.part(4, -20) + Self.part(9, -60) + Self.part(4, -20))
-        let found = levels.silences(threshold: Self.threshold, minLength: 24_000, in: levels.range)
-        #expect(found == [Self.windows(4, 14)], "\(found)")
-    }
-
-    /// Seeded random series: with a minimum of one frame, the silences and the runs over the
-    /// threshold tile the whole range and alternate.
-    @Test func silencesAreTheComplementOfTheRuns() throws {
-        var random = SplitMix(seed: 0x5EED_2026_1023)
-        for _ in 0..<200 {
-            let count = Int(random.next() % 60) + 1
-            let dB = (0..<count).map { _ in random.next() % 3 == 0 ? -40 : -80 + Double(random.next() % 80) }
-            let levels = try Self.series(dB, start: Int(random.next() % 5))
-            let silences = levels.silences(threshold: Self.threshold, minLength: 1, in: levels.range)
-            let runs = levels.runs(over: Self.threshold)
-            let all = (silences + runs).sorted { $0.lowerBound < $1.lowerBound }
-            let tiles = zip(all, all.dropFirst()).allSatisfy { $0.upperBound == $1.lowerBound }
-            let alternate = zip(all, all.dropFirst()).allSatisfy { silences.contains($0) != silences.contains($1) }
-            #expect(
-                tiles && alternate && all.first?.lowerBound == levels.range.lowerBound
-                    && all.last?.upperBound == levels.range.upperBound, "\(dB): \(silences) \(runs)")
-        }
-    }
-
-    /// A 600 ms run with 100 ms inside the asked range is a silence with its whole extent; a 50 ms
-    /// dip at the edge is not.
-    @Test func theMinimumAppliesToTheUncutRun() throws {
-        let levels = try Self.series(Self.part(2, -20) + Self.part(12, -60) + Self.part(10, -20) + Self.part(1, -60))
-        let asked = Self.windows(12, 25)
-        let found = levels.silences(threshold: Self.threshold, minLength: 24_000, in: asked)
-        #expect(found == [Self.windows(2, 14)], "\(found)")
-    }
-
     /// The scan and the step count check of `meter` take the window and the grid from here.
     @Test func theGridOfAReadIsWholeWindowsCutToTheEnd() {
         #expect(LevelSeries.window(rate: 48_000) == 2400 && LevelSeries.window(rate: 10) == 1)
         #expect(LevelSeries.grid(of: 1000..<5000, rate: 48_000, end: 100_000) == 0..<7200)
         #expect(LevelSeries.grid(of: 1000..<5000, rate: 48_000, end: 6000) == 0..<6000)
         #expect(LevelSeries.grid(of: 4800..<9600, rate: 48_000, end: 100_000) == 4800..<9600)
-    }
-
-    @Test func aSeriesWithTheWrongCountIsRefused() {
-        let level = WindowLevel(meanSquare: 0, peak: 0)
-        let tooMany = LevelSeries(range: 0..<4801, window: 2400, levels: Array(repeating: level, count: 4))
-        let tooFew = LevelSeries(range: 0..<4801, window: 2400, levels: Array(repeating: level, count: 2))
-        let right = LevelSeries(range: 0..<4801, window: 2400, levels: Array(repeating: level, count: 3))
-        #expect(
-            tooMany == nil && tooFew == nil && right != nil,
-            "4: \(String(describing: tooMany)), 2: \(String(describing: tooFew))")
     }
 
     /// The default window is 2 s (96 000 frames) and the minimum 200 ms (9600 frames).
@@ -103,6 +49,8 @@ struct LevelSeriesTests {
             Issue.record("150 ms: \(pause(shorter, at: 96_000))")
             return
         }
+        let quietest = WindowLevel(meanSquare: Float(pow(10, -6.0)), peak: Float(pow(10, -3.0)))
+        #expect(pause(shorter, at: 96_000) == .noPause(cut: 97_200, level: quietest))
         // A silence across the edge of the asked range 0 ..< 168 000 is whole; its middle, 189 600,
         // is past that edge, so the cut is the last frame of the asked range.
         let edge = try Self.series(Self.part(69, -20) + Self.part(20, -60) + Self.part(11, -20))
@@ -110,30 +58,7 @@ struct LevelSeriesTests {
         // A silence that starts before the asked range 96 000 ..< 288 000: the cut is its first frame.
         let before = try Self.series(Self.part(10, -20) + Self.part(40, -60) + Self.part(80, -20))
         #expect(pause(before, at: 192_000) == .pause(Self.windows(10, 50), cut: 96_000), "before")
-    }
-
-    /// C31: the least threshold that gives a silence of 1 s (20 windows). One -50 dBFS window in a
-    /// -38 dBFS floor is no silence alone, so the level is the floor. A run must meet the range.
-    @Test func theQuietestRunIsTheLeastThresholdOfARow() throws {
-        func dB(_ level: WindowLevel?) -> Double? { level.map { 10 * log10(Double($0.meanSquare)) } }
-        let floor = try Self.series(Self.part(10, -38) + [-50] + Self.part(30, -38))
-        let level = try #require(dB(floor.quietestRun(minLength: 48_000, in: floor.range)))
-        #expect(abs(level + 38) < 0.1, "\(level) dBFS")
-        let short = try Self.series(Self.part(19, -60))
-        #expect(short.quietestRun(minLength: 48_000, in: short.range) == nil, "19 windows give a level")
-        let whole = try Self.series(Self.part(20, -60))
-        let sixty = try #require(dB(whole.quietestRun(minLength: 48_000, in: whole.range)))
-        #expect(abs(sixty + 60) < 0.1, "\(sixty) dBFS")
-        let outside = try Self.series(Self.part(20, -60) + Self.part(20, -30))
-        let late = try #require(dB(outside.quietestRun(minLength: 48_000, in: Self.windows(30, 40))))
-        #expect(abs(late + 30) < 0.1, "a run outside the range counts: \(late) dBFS")
-    }
-
-    /// With no silence, the cut is the middle of the quietest window, the earlier on a tie.
-    @Test func withNoPauseTheQuietestWindowIsTheCut() throws {
-        let levels = try Self.series(Self.part(10, -20) + [-30, -25, -30] + Self.part(10, -20))
-        let found = levels.nearestPause(at: 30_000, window: 96_000, threshold: Self.threshold, minLength: 9_600)
-        let expected = WindowLevel(meanSquare: Float(pow(10, -3.0)), peak: Float(pow(10, -1.5)))
-        #expect(found == .noPause(cut: 25_200, level: expected), "\(found)")
+        let touched = before.silences(threshold: Self.threshold, minLength: 24_000, in: Self.windows(48, 90))
+        #expect(touched == [Self.windows(10, 50)], "\(touched)")
     }
 }

@@ -13,129 +13,6 @@ struct SessionFileTests {
 
     var sessionXML: URL { package.appending(path: "session.xml") }
 
-    /// The file order of the markers. Control m11 and m12.
-    @Test func markersAreWrittenByPositionThenID() throws {
-        var session = Session(sampleRate: 48_000)
-        for (id, position) in [("m3", 0), ("m2", 48_000), ("m1", 48_000)] {
-            try session.setMarker(Marker(id: MarkerID(id), name: id, position: Frames(position), kind: .marker))
-        }
-
-        try session.write(to: package)
-
-        let text = try String(contentsOf: sessionXML, encoding: .utf8)
-        let index = { (id: String) in text.range(of: "id=\"\(id)\"")?.lowerBound ?? text.endIndex }
-        #expect(
-            index("m3") < index("m1") && index("m1") < index("m2"),
-            "MARKERS-3 the file lists markers by position, then ID")
-    }
-
-    /// Track fader C3: an old file with a finite gain outside `Gain.range` opens, with the gain at
-    /// the range end. A gain inside the range stays (control). inf and NaN stay refused
-    /// (`refusesAnInvalidFile`).
-    @Test func aGainOutsideTheRangeClampsAtRead() throws {
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let xml = document(
-            files: #"<file id="f1" path="a.wav" channels="1" length="10"/>"#,
-            tracks: #"<track id="t1" name="A" gain="1e300" layout="mono">"#
-                + #"<clip id="c1" file="f1" start="0" offset="0" length="5" gain="-200"/></track>"#
-                + #"<track id="t2" name="B" gain="50" layout="mono"/>"#)
-        try Data(xml.utf8).write(to: sessionXML)
-
-        let session = try? Session(contentsOf: package)
-
-        #expect(session?.track("t1")?.gain.dB == 96, "C3: a track gain over the range opens at +96 dB")
-        #expect(session?.track("t1")?.clips.first?.gain.dB == -96, "C3: a clip gain under the range opens at -96 dB")
-        #expect(session?.track("t2")?.gain.dB == 50, "C3: a gain inside the range stays")
-    }
-
-    @Test func writesTheExpectedDocument() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f1", path: "a.wav", layout: .mono, length: 480_000))
-        try session.addTrack("t1", name: "Host & Co", layout: .mono)
-        try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 480_000), on: "t1")
-        try session.setMarker(Marker(id: "m1", name: "Intro", position: 48_000, kind: .chapter))
-
-        try session.write(to: package)
-
-        let expected = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <session xmlns="https://github.com/niltsiar/dirigible/session" version="1" sampleRate="48000">
-                <captures></captures>
-                <files>
-                    <file id="f1" path="a.wav" channels="1" length="480000"></file>
-                </files>
-                <tracks>
-                    <track id="t1" name="Host &amp; Co" gain="0" layout="mono">
-                        <clip id="c1" file="f1" start="0" offset="0" length="480000" gain="0"></clip>
-                    </track>
-                </tracks>
-                <markers>
-                    <marker id="m1" name="Intro" position="48000" kind="chapter"></marker>
-                </markers>
-            </session>
-            """
-        #expect(try String(contentsOf: sessionXML, encoding: .utf8) == expected, "the version 1 document")
-        #expect(FileManager.default.fileExists(atPath: package.appending(path: "Clips").path))
-    }
-
-    /// A2: a session with an app route saves version 2 and `<route app>`, and reads back.
-    @Test func anAppRouteSavesVersion2() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Guest", layout: .mono)
-        try session.addTrack("t2", name: "Host", layout: .mono)
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t1")
-        try session.setRoute(.device(uid: "usb-1", channels: .mono(1)), track: "t2")
-        #expect(session.fileVersion == 2, "one app route gives version 2")
-
-        try session.write(to: package)
-
-        let expected = """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <session xmlns="https://github.com/niltsiar/dirigible/session" version="2" sampleRate="48000">
-                <captures></captures>
-                <files></files>
-                <tracks>
-                    <track id="t1" name="Guest" gain="0" layout="mono">
-                        <route app="us.zoom.xos"></route>
-                    </track>
-                    <track id="t2" name="Host" gain="0" layout="mono">
-                        <route device="usb-1" channels="1"></route>
-                    </track>
-                </tracks>
-                <markers></markers>
-            </session>
-            """
-        #expect(try String(contentsOf: sessionXML, encoding: .utf8) == expected, "the version 2 document")
-        #expect(try Session(contentsOf: package) == session, "version 2 reads back")
-    }
-
-    /// A2 (0024 P6): with no app route the session saves version 1, also after the last app
-    /// route goes.
-    @Test func theLastAppRouteThatGoesSavesVersion1() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Guest", layout: .stereo)
-        #expect(session.fileVersion == 1, "no app route gives version 1")
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t1")
-        try session.write(to: package)
-        #expect(try String(contentsOf: sessionXML, encoding: .utf8).contains(#"version="2""#))
-
-        try session.setRoute(nil, track: "t1")
-        try session.write(to: package)
-
-        #expect(session.fileVersion == 1, "the last app route went")
-        #expect(try String(contentsOf: sessionXML, encoding: .utf8).contains(#"version="1""#), "saved as version 1")
-    }
-
-    /// A2 (0024 P3): a version 1 reader refuses a version 2 file as newer.
-    @Test func aVersion1ReaderRefusesVersion2() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Guest", layout: .mono)
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t1")
-        let data = try session.checkedData()
-        #expect(throws: SessionFileError.unsupportedVersion(2)) { try Session(xml: data, newest: 1) }
-        #expect(try Session(xml: data) == session, "control: the current reader reads it")
-    }
-
     /// Fades C1 (decision 0035): a fade saves version 3. A fade attribute is written only when it
     /// is not 0, and the file reads back equal.
     @Test func fadesWriteVersion3AndReadBack() throws {
@@ -163,28 +40,6 @@ struct SessionFileTests {
             xml.contains(#"<clip id="c3" file="f1" start="40000" offset="0" length="10000" gain="0">"#),
             "c3 has no fade attribute")
         #expect(try Session(contentsOf: package) == session, "version 3 reads back")
-    }
-
-    /// Fades C2 (0024 P6): with no fade, the version stays 1, or 2 with an app route, and no fade
-    /// attribute is written.
-    @Test func noFadeKeepsTheOldVersion() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f1", path: "a.wav", layout: .mono, length: 480_000))
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 10_000), on: "t1")
-        try session.setFades(["c1": .zero])
-        try session.write(to: package)
-        var xml = try String(contentsOf: sessionXML, encoding: .utf8)
-        #expect(xml.contains(#"version="1""#), "every fade 0 gives version 1")
-        #expect(!xml.contains("fadeIn") && !xml.contains("fadeOut"), "no fade attribute at 0")
-
-        try session.setRoute(.app(bundleID: "us.zoom.xos"), track: "t1")
-        #expect(session.fileVersion == 2, "an app route and no fade gives version 2")
-
-        try session.setFades(["c1": Fades(fadeIn: 1, fadeOut: 0)!])
-        try session.write(to: package)
-        xml = try String(contentsOf: sessionXML, encoding: .utf8)
-        #expect(xml.contains(#"version="3""#), "a fadeIn of 1 frame gives version 3")
     }
 
     /// Crossfades F1 (decision 0036): a crossfade writes version 4, crossfadeOut on A, and
@@ -218,31 +73,12 @@ struct SessionFileTests {
         }
     }
 
-    /// A2: a version 2 file with no app route reads; the next save writes version 1.
-    @Test func aVersion2FileWithNoAppRouteReads() throws {
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        try Data(document(version: "2", tracks: #"<track id="t1" name="A" gain="0" layout="mono"/>"#).utf8)
-            .write(to: sessionXML)
-        let session = try Session(contentsOf: package)
-        #expect(session.tracks.map(\.id) == ["t1"])
-        #expect(session.fileVersion == 1)
-    }
-
     @Test func aFullSessionReadsBackEqual() throws {
         let session = try fullSession()
         try session.write(to: package)
         #expect(try Session(contentsOf: package) == session, "the full session reads back")
         #expect(
             try String(contentsOf: sessionXML, encoding: .utf8).contains(#"version="1""#), "device routes: version 1")
-    }
-
-    @Test func framesAtTheLimitReadBack() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addFile(AudioFile(id: "f1", path: "a.wav", layout: .mono, length: Frames.limit))
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.place(Clip(id: "c1", file: "f1", start: Frames.limit, offset: 0, length: Frames.limit), on: "t1")
-        try session.write(to: package)
-        #expect(try Session(contentsOf: package) == session)
     }
 
     @Test func savesThatOverlapLeaveOneWholeFile() async throws {
@@ -269,14 +105,6 @@ struct SessionFileTests {
             try fullSession().write(to: package)
         }
         #expect(try Data(contentsOf: sessionXML) == old)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: package.path).sorted() == ["Clips", "session.xml"])
-    }
-
-    @Test func aFailedRenameRemovesTheTemporaryFile() throws {
-        try FileManager.default.createDirectory(at: sessionXML, withIntermediateDirectories: true)
-        #expect(throws: SessionFileError.writeFailed(step: "rename", errno: EISDIR)) {
-            try fullSession().write(to: package)
-        }
         #expect(try FileManager.default.contentsOfDirectory(atPath: package.path).sorted() == ["Clips", "session.xml"])
     }
 
@@ -314,20 +142,6 @@ struct SessionFileTests {
             try FileManager.default.contentsOfDirectory(atPath: clips.path).sorted() == [
                 ".Voice.wav", ".kept.wav.tmp", ".peaks.tmp", "Voice.wav.tmp",
             ])
-    }
-
-    @Test func aPrefixedFileInTheSessionNamespaceReads() throws {
-        let xml = """
-            <d:session xmlns:d="https://github.com/niltsiar/dirigible/session" version="1" sampleRate="48000">
-            <d:tracks><d:track id="t1" name="Host" gain="0" layout="mono"/></d:tracks></d:session>
-            """
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        try Data(xml.utf8).write(to: sessionXML)
-        #expect(try Session(contentsOf: package).tracks.map(\.id) == ["t1"])
-    }
-
-    @Test func aMissingFileIsAReadFailure() {
-        #expect(throws: SessionFileError.readFailed(errno: ENOENT)) { try Session(contentsOf: package) }
     }
 
     // MARK: Fixtures

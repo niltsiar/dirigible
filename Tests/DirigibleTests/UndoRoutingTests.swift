@@ -24,82 +24,9 @@ import Testing
         #expect(window.firstResponder?.tryToPerform(#selector(UndoRoutingWindow.undo(_:)), with: nil) == true)
         #expect(editor.string == "Track 1")
         #expect(model.studio?.session.tracks.count == 1)
-        await model.close()
-    }
-
-    /// The control: with no text field focused, Undo undoes the add track.
-    @Test func undoWithNoFieldFocusedUndoesTheSessionEdit() async throws {
-        let (model, window) = try await openWithOneTrack()
         #expect(window.makeFirstResponder(nil))
         #expect(window.firstResponder?.tryToPerform(#selector(UndoRoutingWindow.undo(_:)), with: nil) == true)
         #expect(model.studio?.session.tracks.count == 0)
-        await model.close()
-    }
-
-    /// C11: after an agent edit, Undo names the agent; after its undo, Redo names it. A user edit
-    /// gives the plain titles, and an agent with no valid name gives "Agent".
-    @Test func undoTitleNamesTheAgent() async throws {
-        let (model, window) = try await openWithOneTrack()
-        #expect(window.makeFirstResponder(nil))
-        let studio = try #require(model.studio)
-        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
-        let redo = NSMenuItem(title: "Redo", action: #selector(UndoRoutingWindow.redo(_:)), keyEquivalent: "Z")
-        let plain = (UndoManager().undoMenuItemTitle, UndoManager().redoMenuItemTitle)
-        // As the SwiftUI items of the Edit menu: their own label, which VoiceOver reads in place of
-        // the title.
-        undo.setAccessibilityLabel("Undo")
-        redo.setAccessibilityLabel("Redo")
-        func spoken(_ item: NSMenuItem) -> Comment { "C11: VoiceOver gets \(item.accessibilityLabel() ?? "nil")" }
-
-        try studio.edit(ripple: false, agent: AgentName(title: "Claude Code", clientName: "claude-code")) {
-            s throws(SessionError) in
-            try s.renameTrack("t1", to: "Host")
-        }
-        #expect(window.validateMenuItem(undo))
-        #expect(undo.title == L10n.undoAgent.format("Claude Code"), "C11: \(undo.title)")
-        #expect(undo.accessibilityLabel() == undo.title, spoken(undo))
-        try studio.undo()
-        #expect(window.validateMenuItem(redo))
-        #expect(redo.title == L10n.redoAgent.format("Claude Code"))
-        #expect(redo.accessibilityLabel() == redo.title, spoken(redo))
-        #expect(window.validateMenuItem(undo))
-        #expect(undo.title == plain.0, "the add track of the user")
-        #expect(undo.accessibilityLabel() == plain.0, spoken(undo))
-
-        try studio.edit(ripple: false, agent: AgentName(title: nil, clientName: "\n")) { s throws(SessionError) in
-            try s.renameTrack("t1", to: "Guest")
-        }
-        #expect(window.validateMenuItem(undo))
-        #expect(undo.title == L10n.undoAgentUnnamed.text)
-        #expect(!window.validateMenuItem(redo))
-        #expect(redo.title == plain.1)
-        await model.close()
-    }
-
-    /// Decision 0075 (C12): after a session import, Undo and Redo name it; after another edit the
-    /// plain titles return.
-    @Test func undoTitleNamesTheImportSession() async throws {
-        let (model, window) = try await openWithOneTrack()
-        #expect(window.makeFirstResponder(nil))
-        let studio = try #require(model.studio)
-        let parent = folder.url.appending(path: "source")
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let source = try await timelinePackage(in: parent, tracks: 1, seconds: 1, audio: true)
-        FileManager.default.createFile(atPath: source.appending(path: ".lock").path, contents: nil)
-        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
-        let redo = NSMenuItem(title: "Redo", action: #selector(UndoRoutingWindow.redo(_:)), keyEquivalent: "Z")
-        let plain = UndoManager().undoMenuItemTitle
-
-        _ = try await studio.importSession(source, markers: false) { _ in }
-        #expect(window.validateMenuItem(undo))
-        #expect(undo.title == L10n.undoImportSession.text && undo.accessibilityLabel() == undo.title, "\(undo.title)")
-        try studio.undo()
-        #expect(window.validateMenuItem(redo))
-        #expect(redo.title == L10n.redoImportSession.text, "\(redo.title)")
-        try studio.redo()
-        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameTrack("t1", to: "Host") }
-        #expect(window.validateMenuItem(undo))
-        #expect(undo.title == plain, "\(undo.title)")
         await model.close()
     }
 
@@ -137,53 +64,6 @@ import Testing
         await model.close()
     }
 
-    /// The end of a field edit and a focused slider that goes away leave the popover window as its own first
-    /// responder, and the content takes the focus. A click in the lanes keeps the focus in the lanes.
-    @Test func undoWorksAfterTheFocusedControlOfTheEffectsPopoverGoesAway() async throws {
-        let (model, window) = try await openWithOneTrack()
-        let (controller, panel) = popover(model)
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
-        controller.view.addSubview(field)
-        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
-        try #require(window.makeFirstResponder(nil))
-        controller.holdFocus(beside: window)
-        let losses: [(String, () -> Void)] = [
-            ("the end of an edit", { panel.makeFirstResponder(nil) }),
-            ("a control that goes away", { field.removeFromSuperview() }),
-        ]
-        for (name, lose) in losses {
-            try #require(panel.makeFirstResponder(field))
-            lose()
-            await until("\(name): the content has the focus") { panel.firstResponder === controller.view }
-            #expect(try validate(undo, in: panel), "\(name): Undo is on")
-        }
-
-        try #require(window.makeFirstResponder(model.timelineView?.lanes))
-        panel.makeFirstResponder(nil)
-        for _ in 0..<20 { await Task.yield() }
-        #expect(panel.firstResponder === panel, "the lanes keep the focus")
-        panel.close()
-        await model.close()
-    }
-
-    /// The control: a text of the popover keeps its own undo, and the session does not change.
-    @Test func undoInATextOfTheEffectsPopoverUndoesTheTyping() async throws {
-        let (model, _) = try await openWithOneTrack()
-        let (controller, panel) = popover(model)
-        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
-        text.allowsUndo = true
-        controller.view.addSubview(text)
-        #expect(panel.makeFirstResponder(text))
-        text.insertText("3000", replacementRange: NSRange(location: NSNotFound, length: 0))
-        let undo = NSMenuItem(title: "Undo", action: #selector(UndoRoutingWindow.undo(_:)), keyEquivalent: "z")
-
-        #expect(try validate(undo, in: panel))
-        #expect(text.tryToPerform(#selector(UndoRoutingWindow.undo(_:)), with: nil))
-        #expect(text.string == "" && model.studio?.session.tracks.count == 1, "the typing: \(text.string)")
-        panel.close()
-        await model.close()
-    }
-
     private func popover(_ model: SessionWindow) -> (FXPopoverController, NSPanel) {
         let controller = FXPopoverController(model: model, track: "t1")
         let panel = NSPanel(contentViewController: controller)
@@ -197,17 +77,6 @@ import Testing
         let chain = sequence(first: window.firstResponder ?? window, next: \.nextResponder)
         let target = try #require(chain.first { $0.responds(to: action) } as? any NSMenuItemValidation)
         return target.validateMenuItem(item)
-    }
-
-    @Test func aTextViewIsTheTextTargetAndAnythingElseTheSession() {
-        #expect(undoTarget(firstResponder: NSTextView()) == .text)
-        #expect(undoTarget(firstResponder: nil) == .session)
-        #expect(undoTarget(firstResponder: NSWindow()) == .session)
-    }
-
-    /// The read-only text of the Transcript tab is no text for the keys: Command-Z undoes the session.
-    @Test func theTranscriptTextIsTheSessionTarget() {
-        #expect(undoTarget(firstResponder: TranscriptTextView(usingTextLayoutManager: true)) == .session)
     }
 
     private func openWithOneTrack() async throws -> (SessionWindow, NSWindow) {

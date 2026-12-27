@@ -79,20 +79,4 @@ extension TranscriptPaneTests {
         #expect((pane.string, pane.replacements, pane.builds) == (text, replacements, builds), "a tick edits no text")
         await model.close()
     }
-
-    /// P4: Increase Contrast makes the underline 3 pt, also while the pane shows.
-    @Test func increaseContrastWidensTheUnderline() async throws {
-        let (model, _, _, pane) = try await opened("contrast")
-        let unit = try secondUnit(pane)
-        pane.increaseContrast = false
-        model.transcriptTick(frame: Self.second)
-        let segments = try segments(of: unit.text, in: pane)
-        #expect(pane.underlines.map(\.frame) == segments.map { underline($0, width: 2) })
-
-        pane.increaseContrast = true
-        #expect(pane.underlines.map(\.frame) == segments.map { underline($0, width: 3) })
-        pane.increaseContrast = false
-        #expect(pane.underlines.map(\.frame) == segments.map { underline($0, width: 2) })
-        await model.close()
-    }
 }

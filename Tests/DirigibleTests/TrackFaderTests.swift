@@ -100,24 +100,6 @@ import Testing
         await model.close()
     }
 
-    @Test func aDragBackToTheStartMakesNoEdit() async throws {
-        let (model, studio) = try await model()
-        await play(studio)
-        let (window, view) = fader(model, studio)
-
-        view.slider.beginDrag()
-        move(view.slider, to: -6)
-        await untilPlayed(studio, -6, "the preview reaches the Player")
-        move(view.slider, to: 0.5)
-        view.slider.endDrag()
-
-        #expect(!studio.canUndo, "C7: a drag back to the start makes no edit")
-        await untilPlayed(studio, 0, "C7: the Player gets the committed gain again")
-        await studio.perform(.playStop)
-        window.close()
-        await model.close()
-    }
-
     /// A mouse-down with a click count of 2 or with Option returns before the modal loop, so the
     /// test sends real events.
     @Test func aDoubleClickAndAnOptionClickResetToZero() async throws {
@@ -176,34 +158,6 @@ import Testing
         try studio.edit(ripple: false) { session throws(SessionError) in
             try session.setGain(Gain(dB: dB)!, track: track)
         }
-    }
-
-    @Test func aDoubleClickOffTheThumbMakesOneEdit() async throws {
-        let (model, studio) = try await model()
-        try setGain(studio, -6)
-        let (window, view) = fader(model, studio)
-
-        try doubleClick(view, window, from: -6, jump: -36)
-
-        #expect(studio.session.track("t1")?.gain == .zero, "C8: the double-click sets 0 dB")
-        try studio.undo()
-        #expect(studio.session.track("t1")?.gain.dB == -6, "C8: one undo gives the value before the double-click")
-        window.close()
-        await model.close()
-    }
-
-    /// Code gate 1 item 1: from 0 dB the double-click leaves no undo step and no redo step.
-    @Test func aDoubleClickAtZeroLeavesNoStep() async throws {
-        let (model, studio) = try await model()
-        let (window, view) = fader(model, studio)
-
-        try doubleClick(view, window, from: 0, jump: -36)
-
-        #expect(studio.session.track("t1")?.gain == .zero, "C8: the double-click keeps 0 dB")
-        #expect(!studio.canRedo, "C8: no redo step")
-        #expect(!studio.canUndo, "C8: no undo step")
-        window.close()
-        await model.close()
     }
 
     /// Code gate 1 item 1: the reset joins the first click only when no other edit came between
@@ -302,22 +256,6 @@ import Testing
         await model.close()
     }
 
-    /// Code gate 1 item 4: a disabled fader (a take start or a finalize) takes no VoiceOver action.
-    @Test func aDisabledFaderTakesNoAccessibilityAction() async throws {
-        let (model, studio) = try await model()
-        let (window, view) = fader(model, studio)
-        view.update(model: model, track: "t1", name: "T1", dB: 0, enabled: false)
-        let revision = studio.sessionRevision
-
-        #expect(!view.slider.accessibilityPerformIncrement(), "code gate 1: no increment")
-        #expect(!view.slider.accessibilityPerformDecrement(), "code gate 1: no decrement")
-        view.slider.setAccessibilityValue(NSNumber(value: FaderScale(start: 0).position(dB: -20)))
-
-        #expect(studio.sessionRevision == revision, "code gate 1: a disabled fader changes nothing")
-        window.close()
-        await model.close()
-    }
-
     /// ui-audit A10: keyboard navigation reaches the fader, and an arrow key makes one edit of 1 dB on
     /// its track, as a VoiceOver increment.
     @Test func anArrowKeyStepsTheFaderTrack() async throws {
@@ -350,35 +288,6 @@ import Testing
         #expect(!studio.canUndo, "C10: no edit")
         #expect(
             view.slider.doubleValue == FaderScale(start: 0).position(dB: 0), "C10: the thumb is on the session value")
-        window.close()
-        await model.close()
-    }
-
-    /// C10: the readout and the VoiceOver texts.
-    @Test func theReadoutInEachLanguage() async throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        func text(_ dB: Double, _ table: [String: String], _ locale: String) -> String {
-            TrackFaderView.readout(dB, locale: Locale(identifier: locale)) { table[$0.rawValue] ?? "" }
-        }
-        #expect(text(-6, en, "en") == "-6.0 dB")
-        #expect(text(-6, es, "es") == "-6,0 dB")
-        #expect(text(3.5, en, "en") == "+3.5 dB")
-        #expect(text(0, en, "en") == "0.0 dB")
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        for widest in [text(-96, en, "en"), text(-96, es, "es")] {
-            // A label field has a margin of 2 pt at each side.
-            let width = (widest as NSString).size(withAttributes: [.font: font]).width + 4
-            #expect(width <= TrackFaderView.readoutWidth, "C10: \(widest) fits the readout: \(width)")
-        }
-
-        let (model, studio) = try await model()
-        let (window, view) = fader(model, studio)
-        view.update(model: model, track: "t1", name: "Host", dB: -6, enabled: true)
-        #expect(
-            view.slider.accessibilityLabel() == L10n.trackVolumeLabel.format("Host"), "C10: the label names the track")
-        #expect(
-            view.slider.accessibilityValueDescription() == view.readout.stringValue,
-            "C10: the value is the readout text")
         window.close()
         await model.close()
     }

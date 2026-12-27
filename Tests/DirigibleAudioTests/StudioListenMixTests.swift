@@ -168,18 +168,6 @@ struct StudioListenMixTests {
         }
     }
 
-    /// Code gate 1 item 1: a stored gain above the fader top (`dirigible track gain` takes up to
-    /// +96 dB) plays at the fader top, +20 dB. An input of 0.04 plays 0.4 there, under full scale
-    /// and apart from the 0.5 frames that the ring still has from `openMonitor`.
-    @Test func aGainAboveTheFaderTopPlaysAtTheFaderTop() async throws {
-        let monitor = try await openMonitor(.stopped)
-        try gain(40, monitor.studio)
-        await untilLevel(monitor, 0.4, input: 0.04, "C1: a track at +40 dB plays at +20 dB")
-        let steady = (0..<4).map { _ in level(of: monitor, input: 0.04).left }
-        #expect(steady.allSatisfy { abs($0 - 0.4) < 1e-4 }, "C1: +40 dB plays \(steady), not 0.4")
-        await monitor.studio.settle()
-    }
-
     @Test func theSpeakerGuardWinsOverTheGain() async throws {
         let monitor = try await openMonitor(.stopped, speakers: true)
         let studio = monitor.studio

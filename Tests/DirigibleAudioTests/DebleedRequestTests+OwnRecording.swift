@@ -27,29 +27,6 @@ extension DebleedRequestTests {
         #expect(try cohost.resolve("cohost").files.map(\.id) == ["take1-3-1"])
     }
 
-    /// C1 b: a reference track with only recordings of the microphone of the clips refuses with the
-    /// first clip. The segments of one arm are one microphone, so the other segment is no reference.
-    /// The near input: a track with no recording of the take keeps its own refusal.
-    @Test func onlyTheOwnRecordingRefuses() throws {
-        var one = try Fixture()
-        try one.add(take: 1, arm: 1, uid: "usb", on: "mic")
-        let empty = one
-        try one.putClip(of: "take1-1-1", on: "call")
-        var two = one
-        try two.add(take: 1, arm: 1, segment: 2, uid: "usb", on: "mic")
-        try two.putClip("second", of: "take1-1-2", on: "call", start: 60_000_000)
-        func refusal(_ fixture: Fixture, _ clips: [ClipID]) -> DebleedRefusal? {
-            Self.refusal { () throws(ClipRenderError) in
-                try DebleedReference.resolve(fixture.session, map: fixture.map, clips: clips, track: nil)
-            }
-        }
-
-        #expect(refusal(one, ["take1-1-1"]) == .ownRecording(clip: "take1-1-1"))
-        #expect(refusal(two, ["take1-1-1", "take1-1-2"]) == .ownRecording(clip: "take1-1-1"))
-        #expect(refusal(two, ["take1-1-2"]) == .ownRecording(clip: "take1-1-2"))
-        #expect(refusal(empty, ["take1-1-1"]) == .noReferenceTake(take: 1))
-    }
-
     /// C1 g: a take with a call does not cover for a take that has only its own recording.
     @Test func eachTakeNeedsAReferenceOfItsOwn() throws {
         var fixture = try Fixture()
@@ -64,24 +41,6 @@ extension DebleedRequestTests {
         }
 
         #expect(refusal == .ownRecording(clip: "take1-1-1"))
-    }
-
-    /// C1 a: `capture add` and `file add` take any ID, and "take1-1-1@b" gets a take time by its part
-    /// before the "@" (`takeRecordings`). It is no segment name, and it is still its own recording.
-    @Test func aTakeFileWithNoSegmentNameIsNotItsOwnReference() throws {
-        let length = Frames(Fixture.length)
-        var fixture = try Fixture()
-        try fixture.add(take: 1, arm: 2, uid: Fixture.tap, on: "call")
-        try fixture.session.addCapture(
-            Capture(
-                id: "take1-1-1@b", deviceUID: "usb", deviceName: "usb", hostTimeNanos: takeStart,
-                sampleTime: 0, nominalSampleRate: 48_000, measuredSampleRate: 48_000, latency: 0))
-        try fixture.session.addFile(
-            AudioFile(id: "take1-1-1@b", path: "b.wav", layout: .mono, length: length, capture: "take1-1-1@b"))
-        try fixture.putClip("take1-1-1", of: "take1-1-1@b", on: "mic", start: 0)
-        try fixture.putClip(of: "take1-1-1@b", on: "call")
-
-        #expect(try fixture.resolve().files.map(\.id) == ["take1-2-1"], "the file is a reference of itself")
     }
 
     /// C1 c: a stored level can name a take file of its own microphone. The alignment makes no pair

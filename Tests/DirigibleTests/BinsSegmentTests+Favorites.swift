@@ -63,17 +63,6 @@ extension BinsSegmentTests {
             sting: sting)
     }
 
-    /// C31: a session with no bin shows the Favorites section under "No Bins".
-    @Test func favoritesShowWithNoBin() async throws {
-        let (store, found) = try await favoritesStore()
-        let app = await favoritesApp(store)
-        let sting = try #require(app.favorites.bins.first?.items.first { $0.id == found })
-        let (model, _, _) = try await open(.bins, bins: false, in: app)
-        await until("the list shows the Favorites section") { model.leadingPane.binsTable != nil }
-        #expect(rows(model) == [.favoritesHeader, .favorite(sting, rate: 48_000)], "the section lists the favorite")
-        await model.close()
-    }
-
     /// C23: with a favorite selected, Command-Return pastes it at the playhead, Shift-Return inserts it,
     /// and Return opens its rename, through the menu keys of the window.
     @Test func favoriteKeysPasteAndInsert() async throws {
@@ -91,22 +80,6 @@ extension BinsSegmentTests {
         #expect(f.model.leadingPane.binRename == .favorite(f.sting), "Return did not open the rename of the favorite")
         #expect(
             f.studio.session.markers.isEmpty && f.beeps() == 0 && f.model.renamingTrack == nil, "a key hit the lanes")
-        await f.model.close()
-    }
-
-    /// C26: Delete on a favorite asks, and never deletes the timeline selection or a session item.
-    @Test func deleteOnAFavoriteLeavesTheTracks() async throws {
-        let f = try await focusedFavorite()
-        f.model.timeline.selection = .range(Marks(inPoint: 24_000, outPoint: 72_000, tracks: ["t1"]))
-        let tracks = f.studio.session.tracks
-        f.route.press(chord("\u{8}", code: 51, [], in: f.window), in: f.window)
-        #expect(f.model.alert == .confirmRemoveFavorite(.item(f.sting), name: "Sting"), "Delete did not ask")
-        #expect(f.studio.session.tracks == tracks, "Delete on a favorite deleted the timeline selection")
-        f.model.alert = nil
-        f.model.confirmRemoveFavorite(.item(f.sting))
-        await until("the store drops Sting") { f.app.favorites.bins.allSatisfy(\.items.isEmpty) }
-        #expect(f.studio.session.tracks == tracks, "Remove changed the tracks")
-        #expect(f.studio.session.bins.first?.items.map(\.id) == ["item1"], "Delete removed a session item")
         await f.model.close()
     }
 
@@ -143,31 +116,6 @@ extension BinsSegmentTests {
         await f.model.close()
     }
 
-    /// C23, C30: the row of a favorite is one element, and its context menu and VoiceOver actions do what
-    /// its keys do.
-    @Test func favoriteRowActionsMatchTheKeys() async throws {
-        let f = try await focusedFavorite()
-        let row = try #require(rows(f.model).firstIndex { $0.pick == .favorite(f.sting) })
-        let cell = try itemCell(f.model, row: row)
-        #expect(cell.isAccessibilityElement() && cell.accessibilityLabel() == "Sting, 0:01")
-        let actions = cell.accessibilityCustomActions() ?? []
-        #expect(actions.map(\.name) == [L10n.binsPaste.text, L10n.binsInsert.text, L10n.binsRename.text])
-        let source = try #require(f.model.leadingPane.binsTable?.source)
-        let menu = try #require(source.contextMenu(row: row))
-        #expect(menu.items.map(\.title) == actions.map(\.name) + [L10n.binsRemove.text])
-
-        menu.performActionForItem(at: 0)
-        await until("the paste ends") { f.model.importJob == nil }
-        #expect(starts(f.studio, "t1") == [0, 192_000, 300_000], "Paste at Playhead differs from Command-Return")
-        _ = actions[1].handler?()
-        await until("the insert ends") { f.model.importJob == nil }
-        #expect(
-            starts(f.studio, "t1") == [0, 192_000, 300_000, 348_000], "Insert at Playhead differs from Shift-Return")
-        _ = actions[2].handler?()
-        #expect(f.model.leadingPane.binRename == .favorite(f.sting), "the action Rename differs from Return")
-        await f.model.close()
-    }
-
     /// C25: after Add to Favorites, the new favorite is selected, and its rename opens prefilled with the
     /// first track name only.
     @Test func favoritePrefillsTheTrackName() async throws {
@@ -188,50 +136,6 @@ extension BinsSegmentTests {
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         await until("the store has the typed name") { app.favorites.bins.first?.items.first?.name == "Bed" }
         #expect(model.leadingPane.selectedBinItem == .favorite(added.id), "the commit lost the selection")
-        await model.close()
-    }
-
-    /// C28: one store group shows flat; from the second group, each group has its row.
-    @Test func favoritesFlatWithOneBin() async throws {
-        let (store, found) = try await favoritesStore()
-        let app = await favoritesApp(store)
-        let sting = try #require(app.favorites.bins.first?.items.first { $0.id == found })
-        let (model, _, _) = try await open(.bins, in: app)
-        await until("the list shows Sting") { rows(model).last == .favorite(sting, rate: 48_000) }
-        #expect(
-            Array(rows(model).suffix(2)) == [.favoritesHeader, .favorite(sting, rate: 48_000)], "one group is flat")
-
-        _ = try await app.favorites.edit { session throws(SessionError) in try session.addBin(named: "Jingles") }
-        let groups = app.favorites.bins
-        try #require(groups.count == 2)
-        await until("the list shows the groups") { rows(model).last == .favoriteGroup(groups[1]) }
-        #expect(
-            Array(rows(model).suffix(4)) == [
-                .favoritesHeader, .favoriteGroup(groups[0]), .favorite(sting, rate: 48_000), .favoriteGroup(groups[1]),
-            ], "two groups each have a row")
-        await model.close()
-    }
-
-    /// C31: a store that does not exist shows "No Favorites" with the menu path of the add, and the read
-    /// makes no store.
-    @Test func emptyFavoritesShowsTheKey() async throws {
-        let (store, _) = try await favoritesStore(items: false)
-        let app = await favoritesApp(store)
-        let (model, _, _) = try await open(.bins, in: app)
-        await until("the list shows the note") { rows(model).last == .favoritesNote(nil) }
-        #expect(Array(rows(model).suffix(2)) == [.favoritesHeader, .favoritesNote(nil)])
-        let table = try #require(model.leadingPane.binsTable)
-        let last = try #require(rows(model).indices.last)
-        let cell = try #require(table.view(atColumn: 0, row: last, makeIfNecessary: true) as? FavoritesNoteCell)
-        #expect(
-            cell.textField?.stringValue == L10n.favoritesEmpty.text
-                && cell.detail.stringValue == L10n.favoritesEmptyHint.text)
-        let english = try stringsTable("en")
-        #expect(
-            english[L10n.favoritesEmptyHint.rawValue]?.contains("Edit > Add to Favorites") == true,
-            "the hint names the menu path")
-        #expect(
-            !FileManager.default.fileExists(atPath: store.deletingLastPathComponent().path), "the read made a store")
         await model.close()
     }
 

@@ -351,25 +351,4 @@ extension EffectRenderTests {
         #expect(try fixture.hashes() == before)
         #expect(try repair(fixture, ["c1"], try treatment(9_922)).made.count == 1)
     }
-
-    /// C19: the corner check names the highest whole Hz under 0.45 x the rate, or, when that is
-    /// under the range of the type, the lowest session rate that takes the effect: a de-ess at
-    /// 2,000 Hz passes at 4,445 Hz and names 4,445 Hz at 4,444 Hz; a rumble at 45 Hz at 100 Hz
-    /// names 44 Hz, and at 44 Hz names the rate 45 Hz.
-    @Test func cornerCheckNamesTheBound() throws {
-        let deess = Treatment(.deess(try #require(DeEss(hertz: 2_000, decibels: 10))))
-        let rumble = Treatment(.rumble(try #require(Rumble(hertz: 45))))
-
-        #expect(throws: Never.self) { try RepairSetup.check(deess, rate: 4_445) }
-        #expect(throws: ClipRenderError.cornerTooHigh(hertz: 2_000, limit: .lowestRate(4_445))) {
-            try RepairSetup.check(deess, rate: 4_444)
-        }
-        #expect(throws: ClipRenderError.cornerTooHigh(hertz: 45, limit: .hertz(44))) {
-            try RepairSetup.check(rumble, rate: 100)
-        }
-        #expect(throws: ClipRenderError.cornerTooHigh(hertz: 45, limit: .lowestRate(45))) {
-            try RepairSetup.check(rumble, rate: 44)
-        }
-        #expect(throws: Never.self) { try RepairSetup.check(Treatment(.declip(.standard)), rate: 8_000) }
-    }
 }

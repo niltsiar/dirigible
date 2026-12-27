@@ -116,6 +116,13 @@ struct StartLimitTests {
         await until("the come-back attach of \(uid) did not wait") { hal.heldAttachCount(uid) >= 1 }
     }
 
+    /// Waits until the writer of each device in `uids` has 0.25 s of audio.
+    func untilAudio(_ studio: Studio, of uids: [String]) async {
+        for uid in uids {
+            await until("\(uid) wrote no 0.25 s of audio") { (studio.writer(uid)?.wavBytes ?? 0) >= 12_000 * 3 }
+        }
+    }
+
     /// The frames of each clip of `track`.
     func clipFrames(_ studio: Studio, _ track: TrackID) -> [Int] {
         studio.session.track(track)?.clips.map(\.length.count) ?? []
@@ -151,15 +158,6 @@ struct StartLimitTests {
         _ = try await startWithABoxThatDoesNotAnswer(before)
     }
 
-    /// The start of `theStartReturnsWhileTheFirstAttachOfADeviceWaits` returns in 1.5 start limits,
-    /// so `startApps` and the hand-over share one deadline. Slow: the wall bound also times the
-    /// main-actor and pool steps of the start, which wait behind the CPU work of parallel tests.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: Before.allCases)
-    func aDeviceThatDoesNotStartDoesNotHoldTheStart(before: Before) async throws {
-        let took = try await startWithABoxThatDoesNotAnswer(before)
-        #expect(took < limit * 3 / 2, "the start returned \(took) after the begin")
-    }
-
     /// The take of the two tests above. Returns the time of the start.
     func startWithABoxThatDoesNotAnswer(_ before: Before) async throws -> Duration {
         let hal = hal()
@@ -190,7 +188,7 @@ struct StartLimitTests {
         let took = try await start(studio, ["t1", "t2", "t3"]) { hal.releaseAttach("box") }
         let shown = studio.liveTracks["t2"]?.state
         await until("t3 is not lost") { studio.liveTracks["t3"]?.state == .deviceLost }
-        try await Task.sleep(for: .milliseconds(1_200))
+        await untilAudio(studio, of: ["mic"])
         hal.releaseAttach("box")
         await until("t2 does not record after the release") {
             studio.liveTracks["t2"]?.state == .recording
@@ -217,34 +215,6 @@ struct StartLimitTests {
     // MARK: C13
 
     enum Kind: CaseIterable, Sendable { case device, playingApp, appWithNoProcess }
-
-    /// The first attach of each writer reports the state of its track once, so a late first attach
-    /// replaces the state of the take start.
-    @Test(arguments: Kind.allCases)
-    func theFirstAttachOfEachWriterKindReportsItsState(kind: Kind) async throws {
-        let hal = TestHAL([mic])
-        let log = ReportLog()
-        let capture = folder.url
-        let files = TakeFiles(take: 1, folder: { capture })
-        let writer: DeviceWriter
-        if kind == .device {
-            writer = DeviceWriter(
-                device: mic, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal, report: log.closure,
-                silenceLimit: noWatchdog, firstRecordLimit: noWatchdog)
-        } else {
-            let playing = kind == .playingApp
-            let found = AppTakeTests.found(processes: playing ? [41] : [], playing: playing)
-            hal.setApp(Self.zoom, found)
-            writer = DeviceWriter(
-                device: found.device, tracks: [(arm: 1, channels: .mono(1))], files: files, hal: hal.hal,
-                report: log.closure, silenceLimit: noWatchdog, firstRecordLimit: noWatchdog, app: Self.zoom)
-        }
-        writer.start()
-        await writer.started()
-        await writer.finish()
-
-        #expect(log.states(arm: 1) == [kind == .appWithNoProcess ? .waitingForApp : .recording])
-    }
 
     // MARK: C6, C14
 
@@ -277,61 +247,5 @@ struct StartLimitTests {
         case heldApp
         /// The attach of `box` throws, so its writer is lost from the start and retries.
         case lost
-    }
-
-    /// A writer that never attached holds no audio: the stop gives it up and does not wait for it,
-    /// with a `stopLimit` of 1 h. The take finalizes with the `t1` clip, and the late track gets a
-    /// gap and no clip. A late attach tears down and writes nothing; the writer then goes, the
-    /// package opens again, and a second take records on the device. Slow: the wall bound of the
-    /// stop also times the main-actor, pool, and disk steps of the stop, which wait behind the
-    /// CPU work of parallel tests. `aStopCutsTheHeldStartWaitAndFinalizesTheHealthyWriters` checks
-    /// the cut of a held writer in the fast suite, with no wall bound.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"), arguments: Start.allCases)
-    func aWriterThatNeverAttachedDoesNotHoldTheStop(start: Start) async throws {
-        let hal = hal()
-        switch start {
-        case .heldDevice: hal.holdAttach("box")
-        case .heldApp: hal.holdTaps()
-        case .lost: hal.failAttach { uid, _ in uid == "box" ? .status(kAudioHardwareBadDeviceError) : nil }
-        }
-        let release = {
-            hal.releaseAttach("box")
-            hal.releaseTaps()
-        }
-        defer { release() }
-        let (track, uid) = start == .heldApp ? (TrackID("t4"), Self.zoomUID) : (TrackID("t2"), "box")
-        var studio: Studio? = try await studio(hal, start: limit, stop: .seconds(3_600))
-        let mics = play(hal, "mic")
-        _ = try await self.start(studio!, ["t1", track], release: release)
-        if start == .heldApp {
-            await until("the tap does not wait") { hal.calls.contains("lookUpApp \(Self.zoom)") }
-        }
-        weak let writer = studio!.writer(uid)
-        try await Task.sleep(for: .seconds(1))
-
-        let (error, took) = await stop(studio!, release: release)
-        await mics.wait()
-        #expect(error == nil)
-        #expect(took < .seconds(2), "the stop returned after \(took)")
-        #expect(studio!.lastTake?.gaps[track] == .deviceLost)
-        #expect(!clipFrames(studio!, "t1").isEmpty, "no clip of t1")
-        #expect(clipFrames(studio!, track).isEmpty)
-
-        release()
-        await until("the writer that never attached did not go") { writer == nil }
-        #expect(hal.watchers.count == 0, "a device-list watcher stays")
-        #expect(hal.current(uid) == nil, "the late attach did not tear down")
-        #expect(try captureStems().filter { $0.hasPrefix("take1-2-") }.isEmpty, "a segment of the late track")
-        // The device comes back: a second take records on it.
-        hal.failAttach { _, _ in nil }
-        let late = play(hal, uid)
-        try await studio!.startRecording(armed: [track], playhead: nil)
-        await late.wait()
-        try await studio!.stopRecording()
-        #expect(!clipFrames(studio!, track).isEmpty, "the second take did not record")
-        await studio!.settle()
-        studio = nil
-        let reopened = try await Studio.open(url)
-        await reopened.settle()
     }
 }

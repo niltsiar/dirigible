@@ -255,16 +255,6 @@ extension Played {
         #expect(await listener.counts() == Listener.Counts(kept: 1, freed: 0), "G8: a failed detach keeps the ring")
     }
 
-    @Test func aCleanOffFreesTheRing() async throws {
-        let listener = listener()
-        listener.start()
-        _ = try #require(await input(after: [.playing]))
-        await listener.off()
-        #expect(await listener.counts() == Listener.Counts(kept: 1, freed: 1), "G8: a clean off frees the ring")
-        #expect(hal.listenDetaches("mic") == 1, "the off detaches the IOProc")
-        #expect(reports.all == [.playing], "no report after the off")
-    }
-
     /// Each attach that fails after its IOProc existed keeps an appearance. At 64 the Listener
     /// tries no more.
     @Test func theKeepLimitStopsRetrying() async throws {

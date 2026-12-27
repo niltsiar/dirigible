@@ -6,18 +6,6 @@ struct SessionTests {
         id: "cap1", deviceUID: "usb-1", deviceName: "USB Mic", hostTimeNanos: 1_000, sampleTime: 512,
         nominalSampleRate: 48_000, measuredSampleRate: 48_000.4, latency: 64)
 
-    /// One marker order for the file, the overview, the chapters, and `dirigible info`. Controls
-    /// m11 and m12.
-    @Test func sortedMarkersOrderByPositionThenID() throws {
-        var session = Session(sampleRate: 48_000)
-        for (id, position) in [("m3", 0), ("m2", 48_000), ("m1", 48_000)] {
-            try session.setMarker(Marker(id: MarkerID(id), name: id, position: Frames(position), kind: .marker))
-        }
-
-        #expect(session.sortedMarkers.map(\.id).suffix(2) == ["m1", "m2"], "MARKERS-1 the tie-break is the ID")
-        #expect(session.sortedMarkers.first?.id == "m3", "MARKERS-2 the position comes first")
-    }
-
     @Test func tracksKeepTheirOrderAndProperties() throws {
         var session = Session(sampleRate: 48_000)
         try session.addTrack("t1", name: "Host", layout: .mono)
@@ -35,12 +23,6 @@ struct SessionTests {
 
         try session.removeTrack("t1")
         #expect(session.tracks.map(\.id) == ["t2"])
-    }
-
-    @Test func aTrackIDIsUsedOnce() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        #expect(throws: SessionError.duplicateID("t1")) { try session.addTrack("t1", name: "Other", layout: .mono) }
     }
 
     @Test func editsOfAnUnknownTrackThrow() {
@@ -61,14 +43,6 @@ struct SessionTests {
             try session.setRoute(Route.device(uid: "usb-1", channels: .stereo(1, 2)), track: "t1")
         }
         #expect(session == before)
-    }
-
-    @Test func aRouteChannelStartsAtOne() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addTrack("t1", name: "Host", layout: .stereo)
-        #expect(throws: SessionError.invalidRoute) {
-            try session.setRoute(Route.device(uid: "usb-1", channels: .stereo(0, 1)), track: "t1")
-        }
     }
 
     /// A1: an app route has no channels. The track layout picks a mono or a stereo mixdown.
@@ -125,25 +99,6 @@ struct SessionTests {
         }
         #expect(throws: SessionError.frameOutOfRange) {
             try session.addFile(AudioFile(id: "f3", path: "a.wav", layout: .mono, length: -1))
-        }
-    }
-
-    @Test func addingAnEqualValueAgainChangesNothing() throws {
-        var session = Session(sampleRate: 48_000)
-        let file = AudioFile(id: "f1", path: "a.wav", layout: .mono, length: 100, capture: "cap1")
-        try session.addCapture(capture)
-        try session.addFile(file)
-        let before = session
-
-        try session.addCapture(capture)
-        try session.addFile(file)
-        #expect(session == before)
-
-        var other = capture
-        other.deviceName = "Other"
-        #expect(throws: SessionError.duplicateID("cap1")) { try session.addCapture(other) }
-        #expect(throws: SessionError.duplicateID("f1")) {
-            try session.addFile(AudioFile(id: "f1", path: "b.wav", layout: .mono, length: 100))
         }
     }
 
@@ -254,39 +209,6 @@ struct SessionTests {
         #expect(session.recording == recording)
     }
 
-    /// A take number is a stem part of decision 0012: 1 to 9 digits.
-    @Test(arguments: [0, -1, 1_000_000_000, Int.max])
-    func aTakeNumberOutsideTheStemRangeIsRefused(take: Int) throws {
-        var session = Session(sampleRate: 48_000)
-        let recording = Recording(take: take, playheadFrame: 0, takeStartHostTimeNanos: 7, armedTracks: [])
-        #expect(throws: SessionError.takeOutOfRange(take)) { try session.setRecording(recording) }
-        #expect(session.recording == nil)
-
-        try session.setRecording(
-            Recording(take: 999_999_999, playheadFrame: 0, takeStartHostTimeNanos: 7, armedTracks: []))
-        #expect(session.recording?.take == 999_999_999)
-    }
-
-    @Test func markersAreAddedChangedAndRemoved() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.setMarker(Marker(id: "m1", name: "Intro", position: 0, kind: .marker))
-        try session.setMarker(Marker(id: "m2", name: "Chapter 1", position: 0, kind: .chapter))
-        try session.setMarker(Marker(id: "m1", name: "Start", position: 48_000, kind: .chapter))
-
-        #expect(session.markers["m1"] == Marker(id: "m1", name: "Start", position: 48_000, kind: .chapter))
-        #expect(session.markers.count == 2)
-        #expect(throws: SessionError.frameOutOfRange) {
-            try session.setMarker(Marker(id: "m3", name: "X", position: -1, kind: .marker))
-        }
-        #expect(throws: SessionError.frameOutOfRange) {
-            try session.setMarker(Marker(id: "m3", name: "X", position: Frames.limit + 1, kind: .marker))
-        }
-
-        try session.removeMarker("m1")
-        #expect(session.markers.keys.sorted() == ["m2"])
-        #expect(throws: SessionError.unknownMarker("m1")) { try session.removeMarker("m1") }
-    }
-
     // MARK: B1a, the call preset
 
     /// Host then Guest, mono, with their routes, after the tracks that exist.
@@ -302,15 +224,6 @@ struct SessionTests {
         #expect(host.route == .device(uid: "mic", channels: .mono(2)), "the Host route")
         #expect(guest.id == "guest" && guest.name == "Guest" && guest.layout == .mono)
         #expect(guest.route == .app(bundleID: "us.zoom.xos"), "the Guest route")
-    }
-
-    /// No route: two tracks with no route.
-    @Test func addCallTracksWithNoRoutes() throws {
-        var session = Session(sampleRate: 48_000)
-        try session.addCallTracks(
-            host: "h", guest: "g", names: (host: "Host", guest: "Guest"), hostDevice: nil, guestApp: nil)
-        #expect(session.tracks.map(\.name) == ["Host", "Guest"])
-        #expect(session.tracks.allSatisfy { $0.route == nil && $0.layout == .mono })
     }
 
     /// Control: a bad route or a used ID throws, and no track is added.

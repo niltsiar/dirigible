@@ -115,27 +115,4 @@ struct CrossfadeGestureTests: SoleEffectSuite {
             #expect(result.clip("A")?.clip.crossfades == .zero && result.clip("B")?.clip.crossfades == .zero)
         }
     }
-
-    /// G5: Shift at the press makes a range press: the drag sets the Marks and no crossfade.
-    @Test mutating func shiftMakesARangePress() {
-        down(180, shift: true)
-        let effects = drag(170)
-        #expect(effects.contains { if case .selection = $0 { true } else { false } })
-        #expect(drawn.a?.end == 19_200 && gesture.readout == nil)
-    }
-
-    /// G6: a take, Esc, or a session change (an Undo or another edit) drops the drag: the up
-    /// commits nothing.
-    @Test mutating func aTakeEscapeOrASessionChangeDropsTheDrag() {
-        down(180)
-        _ = drag(170)
-        #expect(drag(160, canEdit: false) == [])
-        #expect(up(160) == [] && drawn.a?.end == 19_200, "a take")
-        for event in [GestureEvent.escape, .sessionChanged] {
-            down(180)
-            _ = drag(170)
-            _ = gesture.handle(event, context())
-            #expect(drawn.a?.end == 19_200 && up(170) == [], "\(event)")
-        }
-    }
 }

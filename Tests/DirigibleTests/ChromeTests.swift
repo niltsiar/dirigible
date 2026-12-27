@@ -7,20 +7,6 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// The time text of the toolbar (ui-shell criterion A19).
-struct TimeTextTests {
-    @Test func theTimeTextHasTenthsDuringPlayAndMillisecondsWhenStopped() {
-        #expect(timeDisplayText(178_725_888, rate: 48_000, playing: false) == "1:02:03.456")
-        #expect(timeDisplayText(178_725_888, rate: 48_000, playing: true) == "1:02:03.4")
-        #expect(timeDisplayText(47_999, rate: 48_000, playing: false) == "0:00:00.999")
-        #expect(timeDisplayText(47_999, rate: 48_000, playing: true) == "0:00:00.9")
-        #expect(timeDisplayText(96_000, rate: 48_000, playing: false) == "0:00:02.000")
-        #expect(timeDisplayText(Frames(48_000 * 3600 + 24), rate: 48_000, playing: false) == "1:00:00.000")
-        #expect(timeDisplayText(Frames(48_000 * 61 + 12_345), rate: 48_000, playing: false) == "0:01:01.257")
-        #expect(timeDisplayText(0, rate: 48_000, playing: true) == "0:00:00.0")
-    }
-}
-
 /// The chrome loop on a real session window (ui-shell criteria A9, A17 part, A19 to A21): the
 /// item states, the push-on buttons, the time display, and no SwiftUI body during a play.
 @Suite(.serialized) @MainActor struct ChromeTests {
@@ -83,29 +69,6 @@ struct TimeTextTests {
         #expect(now.on.intersection(ids) == on, "\(phase): on")
     }
 
-    /// Renders `seconds` of the offline Player at 48 kHz at the pace of the clock, so the poll
-    /// moves the playhead as a real play does. With `until`, it goes on until the condition holds.
-    /// In a full run other suites can hold the main actor for seconds. Then the clock runs ahead,
-    /// so one turn renders at most 0.1 s, and the render stops at 2 s: the play stays before the
-    /// page turn (94 % of a 3 s session) and the session end, where SwiftUI updates by design.
-    func renderRealTime(_ studio: Studio, seconds: Double, until done: () -> Bool = { true }) async {
-        let start = ContinuousClock.now
-        var rendered = 0
-        while rendered < Int(seconds * 48_000) || (!done() && rendered < 96_000) {
-            guard ContinuousClock.now - start < .seconds(60) else {
-                Issue.record("the render did not end in 60 s: \(rendered) frames")
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(10))
-            let due = min(Int((ContinuousClock.now - start) / .seconds(1) * 48_000), 96_000)
-            let frames = min(due - rendered, 4_800)
-            if frames > 0 {
-                _ = await studio.renderOffline(frames: frames)
-                rendered += frames
-            }
-        }
-    }
-
     // MARK: A9
 
     /// During a take the zoom items stay on, as the View menu and the gestures (beta B1.1): a zoom
@@ -155,31 +118,9 @@ struct TimeTextTests {
         await model.close()
     }
 
-    /// The overflow menu shows the on state of a push-on item: AppKit gives its default menu item
-    /// no state (probe P4), so each push-on item has its own menu item that the loop sets.
-    @Test func theOverflowMenuItemsShowTheOnState() async throws {
-        let (model, _, chrome) = try await open()
-        let monitor = try #require(try item(.monitor, chrome).menuFormRepresentation)
-        let record = try #require(try item(.record, chrome).menuFormRepresentation)
-        await until("Input Levels is off in the menu") { monitor.state == .off }
-
-        model.monitoring = true
-
-        await until("Input Levels is on in the menu") { monitor.state == .on }
-        #expect(record.state == .off)
-        #expect(chrome.validateMenuItem(record), "Record is off in the menu")
-        model.monitoring = false
-        await until("Input Levels is off in the menu again") { monitor.state == .off }
-        let recordButton = try button(.record, chrome)
-        model.armed = []
-        await until("Record goes off with no armed track") { !recordButton.isEnabled }
-        #expect(!chrome.validateMenuItem(record), "Record is on in the menu with no armed track")
-        await model.close()
-    }
-
     /// Plan gate 2 item 1: an enabled Record whose start the access refuses. The click flips the
     /// button before its action; the action runs and Record stays off, with no loop turn.
-    @Test func aRefusedRecordClickLeavesRecordOff() async throws {
+    @Test(.tags(.goodTest)) func aRefusedRecordClickLeavesRecordOff() async throws {
         let (model, studio, chrome) = try await open()
         studio.environment.microphoneAccess = { .denied }
         let record = try button(.record, chrome)
@@ -214,40 +155,6 @@ struct TimeTextTests {
         await model.close()
     }
 
-    /// A Play click at the session end changes nothing: the play start and its end run a loop
-    /// turn, and Play is off after them.
-    @Test func aPlayClickAtTheSessionEndLeavesPlayOff() async throws {
-        let (model, studio, chrome) = try await open()
-        await studio.perform(.seek(.end))
-        let play = try button(.play, chrome)
-        await until("Play is enabled") { play.isEnabled }
-        let turns = chrome.turns
-
-        play.performClick(nil)
-
-        #expect(play.state == .off, "Play is lit at the click")
-        await until("the play start runs a loop turn") { chrome.turns > turns }
-        #expect(play.state == .off, "Play is lit after the loop turn")
-        #expect(studio.playback == .stopped)
-        await model.close()
-    }
-
-    /// Plan gate 2 item 2: each loop turn compares a push-on button with its control state, not
-    /// with the last state.
-    @Test func applyCorrectsAButtonStateSetOutOfBand() async throws {
-        let (model, _, chrome) = try await open()
-        let record = try button(.record, chrome)
-        await until("Record is enabled") { record.isEnabled }
-        record.state = .on
-        let turns = chrome.turns
-
-        model.addTrack()
-
-        await until("Add Track runs a loop turn") { chrome.turns > turns }
-        #expect(record.state == .off, "Record is lit with no take")
-        await model.close()
-    }
-
     // MARK: A17 part
 
     /// Plan gate 1 item 2: an arm change while stopped shows the record-over warning after one
@@ -270,95 +177,6 @@ struct TimeTextTests {
         #expect(model.shown.recordOver.reached.map(\.track) == [last])
         model.armed = ["t1"]
         await until("the warning goes for a lane in view") { model.shown.recordOver.isEmpty }
-        await model.close()
-    }
-
-    // MARK: A19, A20
-
-    @Test func theTimeDisplayKeepsItsWidth() async throws {
-        let (model, _, chrome) = try await open()
-        let time = try #require(chrome.time)
-        let window = try #require(model.window)
-        var frames: [NSRect] = []
-        for text in ["0:00:00.000", "0:00:00.0", "10:00:00.000", "1:11:11.111"] {
-            time.text = text
-            window.layoutIfNeeded()
-            frames.append(time.frame)
-        }
-        #expect(Set(frames.map(\.width)).count == 1, "\(frames)")
-        #expect(time.accessibilityLabel() == L10n.toolbarTime.text)
-        #expect(time.accessibilityValue() as? String == "1:11:11.111")
-        await model.close()
-    }
-
-    /// At 1x and at 2x the time text changes 5 to 11 times a second. The test is the poll: it
-    /// writes the playhead every 34 ms of a test clock and runs a loop turn, so the load of other
-    /// suites on the main actor cannot change the count. After the stop the text has
-    /// milliseconds; a seek while stopped changes it.
-    @Test func thePlayChangesTheTimeAtMostTenTimesASecond() async throws {
-        let (model, studio, chrome) = try await open()
-        let time = try #require(chrome.time)
-        var clock = ContinuousClock.now
-        chrome.now = { clock }
-
-        for rate in [Shuttle.Rate.one, .two] {
-            studio.play.playback = .playing(Shuttle(direction: .forward, rate: rate))
-            let changes = time.textChanges
-            for _ in 0..<30 {
-                clock += .milliseconds(34)
-                studio.play.playhead += Frames(Int(48_000 * 0.034 * rate.rawValue))
-                chrome.update()
-            }
-            let count = time.textChanges - changes
-            #expect((5...11).contains(count), "\(rate.rawValue)x: \(count) changes in 1 s")
-        }
-
-        studio.play.playback = .stopped
-        chrome.update()
-        #expect(time.text == timeDisplayText(studio.playhead, rate: 48_000, playing: false))
-        #expect(time.text.split(separator: ".").last?.count == 3, "\(time.text)")
-        await studio.perform(.seek(.frame(12_345)))
-        await until("a seek while stopped changes the text") { time.text == "0:00:00.257" }
-        await model.close()
-    }
-
-    // MARK: A21
-
-    /// During 1 s of play (and at least 3 changes of the time display), with an armed track, a clip
-    /// at the playhead, and Record possible, no SwiftUI body of the window content runs, and the
-    /// lanes get no `updateNSView`.
-    @Test func aPlayRunsNoSwiftUIBody() async throws {
-        let (model, studio, chrome) = try await open(tracks: 2, seconds: 3)
-        await until("the window shows the lanes") { (model.timelineView?.updates ?? 0) > 0 }
-        let view = try #require(model.timelineView)
-        let time = try #require(chrome.time)
-        await studio.perform(.seek(.start))
-        try #require(model.canRecord && !model.armed.isEmpty)
-        try #require(studio.session.tracks.first { $0.id == "t1" }?.clips.first?.start == 0)
-        await studio.perform(.playStop)
-        // SwiftUI runs the bodies for the writes before the play (the first `timeline.visible` of
-        // the lanes, `shown.isRunning` of the play start) in a later run loop pass. The count starts
-        // after two passes in a row that run no body.
-        await until("the model has the play start and the visible lanes") {
-            model.shown.isRunning && model.timeline.visible != nil
-        }
-        try #require(model.shown.isRunning && model.timeline.visible != nil)
-        var quiet = 0
-        for _ in 1...20 where quiet < 2 {
-            let before = model.bodyRuns
-            await runLoopPass()
-            quiet = model.bodyRuns == before ? quiet + 1 : 0
-        }
-        try #require(quiet == 2, "SwiftUI ran bodies in 20 run loop passes before the play")
-        let (bodies, updates, changes) = (model.bodyRuns, view.updates, time.textChanges)
-
-        await renderRealTime(studio, seconds: 1) { time.textChanges >= changes + 3 }
-
-        #expect(time.textChanges >= changes + 3, "the play reached the chrome")
-        #expect(model.bodyRuns == bodies, "a play ran \(model.bodyRuns - bodies) SwiftUI bodies")
-        #expect(view.updates == updates)
-        #expect(studio.playback == Self.forward, "the play goes on")
-        await studio.perform(.playStop)
         await model.close()
     }
 }

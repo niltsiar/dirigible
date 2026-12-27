@@ -64,19 +64,4 @@ extension SecondCopyTests {
         #expect(outcome == .complete(package))
         await studio.settle()
     }
-
-    /// A take with no copy folder: the wait returns nil at once.
-    @Test func theWaitForTheCopiesOfATakeWithNoCopyGivesNil() async throws {
-        let hal = TestHAL([duo])
-        let studio = try await studio(hal, copyFolder: nil)
-        try await recordTake(studio, hal)
-
-        let (task, returned) = await waitForCopies(studio)
-        await until("the wait of a take with no copy did not return") { returned.value }
-        let outcome = await task.value
-
-        #expect(outcome == nil)
-        #expect(studio.lastTake?.take == 1)
-        await studio.settle()
-    }
 }

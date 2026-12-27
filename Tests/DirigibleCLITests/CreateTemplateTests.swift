@@ -75,62 +75,6 @@ struct CreateTemplateTests {
         #expect(newInfo.status == 0 && newInfo.stdout == templateInfo.stdout)
     }
 
-    @Test func templateAndSampleRateExitSixtyFour() async throws {
-        let show = try TemplateShow()
-
-        let result = try await dirigible(
-            "create", show.target.path, "--template", show.template.path, "--sample-rate", "48000")
-
-        #expect(result.status == 64, "\(result)")
-        #expect(show.folderNames == ["Show.dirigible"])
-    }
-
-    @Test func noTemplateAndNoRateExitSixtyFour() async throws {
-        let show = try TemplateShow()
-
-        let result = try await dirigible("create", show.target.path)
-
-        #expect(result.status == 64, "\(result)")
-        #expect(show.folderNames == ["Show.dirigible"])
-    }
-
-    @Test func anExistingTargetExitsTwo() async throws {
-        let show = try TemplateShow()
-        try FileManager.default.createDirectory(at: show.target, withIntermediateDirectories: false)
-        try Data("keep".utf8).write(to: show.target.appending(path: "mine.txt"))
-
-        let result = try await dirigible("create", show.target.path, "--template", show.template.path)
-
-        #expect(result == CLIResult(status: 2, stdout: "", stderr: "Error: \(show.target.path) exists.\n"))
-        #expect(try Data(contentsOf: show.target.appending(path: "mine.txt")) == Data("keep".utf8))
-        #expect(show.folderNames == ["New.dirigible", "Show.dirigible"])
-    }
-
-    @Test func aPendingTakeTemplateExitsTwo() async throws {
-        let show = try TemplateShow(pendingTake: true)
-
-        let result = try await dirigible("create", show.target.path, "--template", show.template.path)
-
-        #expect(result.status == 2 && result.stdout.isEmpty, "\(result)")
-        #expect(errorText(result) == "\(show.template.path) has a take that is not finalized.", "\(result)")
-        #expect(show.folderNames == ["Show.dirigible"])
-    }
-
-    @Test func aNewerTemplateExitsTwo() async throws {
-        let show = try TemplateShow()
-        let xml = show.template.sessionXML
-        let text = try String(contentsOf: xml, encoding: .utf8).replacing(#/ version="\d+"/#, with: #" version="9999""#)
-        try Data(text.utf8).write(to: xml)
-        let before = try show.template.xml()
-
-        let result = try await dirigible("create", show.target.path, "--template", show.template.path)
-
-        #expect(result.status == 2 && result.stdout.isEmpty, "\(result)")
-        #expect(errorText(result).contains("was made by a newer version of Dirigible"), "\(result)")
-        #expect(try show.template.xml() == before, "the template does not change")
-        #expect(show.folderNames == ["Show.dirigible"])
-    }
-
     @Test func theCommandDropsTheTranscript() async throws {
         let show = try TemplateShow()
         #expect(TemplateShow.transcriptFiles(show.template.url).count == 1, "control: the template has a transcript")

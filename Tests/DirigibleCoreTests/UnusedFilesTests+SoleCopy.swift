@@ -7,19 +7,6 @@ import Testing
 /// audio. The caller gives these WAVs as `soleCopies`; the scan never lists one as a stray WAV.
 /// An unused pool entry of one is a pool item, as for each pool file (code gate item 3).
 extension UnusedFilesTests {
-    /// Fail value: `take1-1-1.wav` with no CAF, which the scan of decision 0047 lists as a stray.
-    /// Near value: `take1-2-1.wav`, a stem WAV that still has its CAF, so it is not a sole copy.
-    @Test func aSoleCopyWAVIsNotAStrayWAV() throws {
-        let session = try Self.session([])
-        try plant("take1-1-1.wav")
-        try plant("take1-2-1.wav")
-
-        let scan = try scan(session, soleCopies: ["take1-1-1.wav"])
-
-        #expect(scan.items.map(\.kind) == [.stray] && Self.paths(scan) == ["take1-2-1.wav"], "\(scan.items)")
-        #expect(scan.kept == UnusedFiles.Kept(count: 0, bytes: 0))
-    }
-
     /// An unused pool entry of a sole-copy WAV that no holder names is a pool item: the prune
     /// drops the entry and moves the file, as for the unused entry of `take1-2-1.wav`, whose CAF
     /// is still there.

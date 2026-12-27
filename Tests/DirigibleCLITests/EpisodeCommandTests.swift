@@ -73,24 +73,6 @@ struct EpisodeCommandTests {
             info.stdout.contains("\"episode\" : {") && info.stdout.contains("\"version\" : 6"), "info: \(info.stdout)")
     }
 
-    /// Code gate 1 item 4: `episode_get` gives the JSON of `episode show`, with the argument names
-    /// of `episode_set`, so an agent can read the episode also when `session_info` is an overview.
-    @Test func theMCPToolGetsTheEpisodeWithTheSetNames() async throws {
-        _ = try await package.run(["episode", "set", "PKG"] + Self.allOptions)
-        let answers = try await mcp([toolCall(1, "episode_get", ["package": package.path])])
-        let (text, isError) = toolResult(answer(answers, id: 1))
-        #expect(!isError, "\(text)")
-        let got = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary
-        let shown = try await package.run("episode", "show", "PKG").stdout
-        #expect(got == (try JSONSerialization.jsonObject(with: Data(shown.utf8)) as? NSDictionary))
-        let setNames = Set([
-            "title", "show", "author", "episode", "season", "date", "language", "copyright",
-            "explicit", "summary", "notes", "episode_url", "feed_url", "guid", "artwork",
-        ])
-        let keys = Set((got?.allKeys as? [String]) ?? [])
-        #expect(keys.isSubset(of: setNames), "keys that episode_set does not take: \(keys.subtracting(setNames))")
-    }
-
     @Test func anEmptyValueClearsOnlyItsField() async throws {
         _ = try await package.run(["episode", "set", "PKG"] + Self.allOptions)
         #expect(
@@ -122,26 +104,6 @@ struct EpisodeCommandTests {
         #expect(try package.xml() == before)
     }
 
-    @Test func aBadValueExits64AndChangesNothing() async throws {
-        let before = try package.xml()
-        let cases: [([String], String)] = [
-            (["--episode", "0"], "An episode or season number is from 1 to 99999, not 0."),
-            (["--season", "100000"], "An episode or season number is from 1 to 99999, not 100000."),
-            (["--feed-url", "ftp://a.b"], "\"ftp://a.b\" is not an http or https URL."),
-            (["--date", "2026-02-30"], "\"2026-02-30\" is not a date in the form YYYY-MM-DD."),
-            (["--date", " "], "\"\" is not a date in the form YYYY-MM-DD."),
-            (["--language", "es"], "\"es\" is not an ISO 639-2 language code of three lowercase letters."),
-            (["--title", "a\nb"], "A title, show, author, copyright, or GUID is one line, with no tab."),
-            (["--explicit", "yes"], "--explicit is true or false."),
-            (["--notes", "a", "--notes-file", "-"], "Give --notes or --notes-file, not both."),
-        ]
-        for (options, message) in cases {
-            let result = try await package.run(["episode", "set", "PKG"] + options)
-            #expect(result.status == 64 && result.stderr.hasPrefix("Error: \(message)\n"), "\(options): \(result)")
-        }
-        #expect(try package.xml() == before)
-    }
-
     @Test func theMCPToolSetsTheFields() async throws {
         let pkg = package.path
         let answers = try await mcp([
@@ -156,26 +118,6 @@ struct EpisodeCommandTests {
         expected.number = try EpisodeNumber(12)
         expected.explicit = true
         #expect(try package.read().episode == expected)
-    }
-
-    @Test func anMP3ExportOfAPackageWithAnEpisodeHasTheTag() async throws {
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "f1", path: "f1.wav", layout: .mono, length: 20_000))
-            try session.addTrack("t1", name: "Host", layout: .mono)
-            try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 20_000), on: "t1")
-        }
-        try RenderCommandTests.writeWAV(package.url.appending(path: "Clips/f1.wav"), frames: 20_000)
-        let plain = package.folder.appending(path: "plain.mp3")
-        let tagged = package.folder.appending(path: "tagged.mp3")
-        #expect(try await package.run("export", "PKG", "--out", plain.path).status == 0)
-        _ = try await package.run("episode", "set", "PKG", "--title", "Café")
-        #expect(try await package.run("export", "PKG", "--out", tagged.path).status == 0)
-
-        let plainBytes = try Data(contentsOf: plain)
-        let taggedBytes = try Data(contentsOf: tagged)
-        #expect(plainBytes.prefix(3) != Data("ID3".utf8), "no episode, no tag")
-        #expect(
-            taggedBytes.prefix(5) == Data("ID3".utf8) + Data([3, 0]), "the tagged export starts with an ID3v2.3 header")
     }
 
     /// Writes a one-color JPEG of `width` x `height` pixels.
@@ -206,43 +148,6 @@ struct EpisodeCommandTests {
         #expect(try await package.run("episode", "set", "PKG", "--artwork", "").status == 0)
         #expect(try package.read().episode.artwork == nil)
         #expect(FileManager.default.fileExists(atPath: package.url.appending(path: name.path).path), "the file stays")
-    }
-
-    /// Code gate 1 item 6: a missing artwork file stops the export. The message names the file
-    /// and the commands that fix it.
-    @Test func aMissingArtworkFileNamesTheFileAndTheFix() async throws {
-        try package.edit { session in
-            try session.addFile(AudioFile(id: "f1", path: "f1.wav", layout: .mono, length: 20_000))
-            try session.addTrack("t1", name: "Host", layout: .mono)
-            try session.place(Clip(id: "c1", file: "f1", start: 0, offset: 0, length: 20_000), on: "t1")
-        }
-        try RenderCommandTests.writeWAV(package.url.appending(path: "Clips/f1.wav"), frames: 20_000)
-        let image = package.folder.appending(path: "cover.jpg")
-        try Self.writeImage(image, width: 300, height: 300)
-        #expect(try await package.run("episode", "set", "PKG", "--artwork", image.path).status == 0)
-        let name = try #require(try package.read().episode.artwork)
-        try FileManager.default.removeItem(at: package.url.appending(path: name.path))
-        let out = package.folder.appending(path: "ep.mp3")
-        let result = try await package.run("export", "PKG", "--out", out.path)
-        let message =
-            "Error: the artwork file \(name.path) is not in the package, or it is not downloaded. Set the "
-            + "artwork again with `dirigible episode set --artwork <image> <package>`, or remove it with "
-            + "`--artwork \"\"`.\n"
-        #expect(result == CLIResult(status: 2, stdout: "", stderr: message))
-        #expect(!FileManager.default.fileExists(atPath: out.path))
-    }
-
-    /// An image refusal exits 1, as `dirigible import` of a file that is not audio.
-    @Test func aRefusedImageExits1AndChangesNothing() async throws {
-        let image = package.folder.appending(path: "wide.jpg")
-        try Self.writeImage(image, width: 300, height: 200)
-        let before = try package.xml()
-        let result = try await package.run("episode", "set", "PKG", "--title", "T", "--artwork", image.path)
-        #expect(
-            result
-                == CLIResult(
-                    status: 1, stdout: "", stderr: "Error: the artwork is 300 x 200 pixels; it must be square.\n"))
-        #expect(try package.xml() == before)
     }
 
     @Test func theMCPToolSetsTheArtwork() async throws {

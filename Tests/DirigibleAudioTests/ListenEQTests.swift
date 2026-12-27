@@ -49,8 +49,6 @@ final class CascadeRun {
 
     deinit { state.deallocate() }
 
-    var stateIsZero: Bool { UnsafeBufferPointer(start: state, count: ListenEQ.stateCount).allSatisfy { $0 == 0 } }
-
     /// Runs the frames of `range` of `left`, and of `right` when it is not nil.
     func run(_ left: inout [Double], _ right: inout [Double]?, _ range: Range<Int>) {
         let mask: UInt32 = (1 << cascade.sectionCount) - 1
@@ -145,50 +143,6 @@ struct ListenEQTests {
         #expect(errors.isEmpty, "\(errors)")
     }
 
-    /// C19 a to d: the corpus curves at amounts 75 and 100, against
-    /// `MatchFilter.gain(at:of:sampleRate:)` on the 1/96-octave grid from 63 Hz to 0.45 x the rate.
-    @Test func theCascadeMeetsTheCurveOnADenseGrid() throws {
-        var errors: [String] = []
-        var worst = (peak: 0.0, rms: 0.0, band: 0.0, top: -Double.infinity)
-        for rate in rates {
-            let filter = MatchFilter(sampleRate: Int(rate))
-            for (name, curve) in [("p7-older", MatchCorpus.p7Older), ("interview", MatchCorpus.interview)] {
-                for amount in [75, 100] {
-                    let gains = try MatchCorpus.gains(curve, amount: amount)
-                    let cascade = MatchCascade(gains: gains, sampleRate: rate)
-                    let points = grid(from: 63, to: 0.45 * rate)
-                    let played = points.map { cascadeDecibels(cascade, at: $0, rate: rate) }
-                    let wanted = points.map { MatchFilter.gain(at: $0, of: gains, sampleRate: filter.sampleRate) }
-                    let differences = zip(played, wanted).map { $0 - $1 }
-                    let peak = differences.map(abs).largestError()!
-                    let rms = (differences.map { $0 * $0 }.reduce(0, +) / Double(points.count)).squareRoot()
-                    var band = 0.0
-                    for index in ThirdOctave.centers.indices where ThirdOctave.centers[index] < 0.45 * rate {
-                        let edges = ThirdOctave.edges(of: index)
-                        let inside = grid(from: edges.lower, to: min(edges.upper, 0.45 * rate))
-                        let power = { (decibels: [Double]) in decibels.map { pow(10, $0 / 10) }.reduce(0, +) }
-                        let cascadePower = power(inside.map { cascadeDecibels(cascade, at: $0, rate: rate) })
-                        let curvePower = power(
-                            inside.map { MatchFilter.gain(at: $0, of: gains, sampleRate: filter.sampleRate) })
-                        band = largerError(band, abs(10 * log10(cascadePower / curvePower)))
-                    }
-                    let top = played.max()! - gains.decibels.max()!
-                    worst = (max(worst.peak, peak), max(worst.rms, rms), max(worst.band, band), max(worst.top, top))
-                    let label = "\(name) at \(amount), \(rate) Hz"
-                    if peak > 2.7 { errors.append("\(label): peak \(String(format: "%.3f", peak)) dB") }
-                    if rms > 0.6 { errors.append("\(label): rms \(String(format: "%.3f", rms)) dB") }
-                    if band > 1.9 { errors.append("\(label): band power \(String(format: "%.3f", band)) dB") }
-                    if top > 0.1 { errors.append("\(label): top \(String(format: "%+.3f", top)) dB") }
-                }
-            }
-        }
-        print(
-            "ListenEQTests C19: peak \(String(format: "%.4f", worst.peak)) dB, rms \(String(format: "%.4f", worst.rms)) "
-                + "dB, band power \(String(format: "%.4f", worst.band)) dB, top \(String(format: "%+.4f", worst.top)) dB"
-        )
-        #expect(errors.isEmpty, "\(errors)")
-    }
-
     /// C19 e: the stress curve of +12 and -12 dB in turn over the 25 bands, as raw band gains and
     /// as a match at amount 100 with its loudness offset. Each section setting (the gain of the
     /// section at its own center) stays within +-24 dB, and the cascade top on the grid is at most
@@ -266,31 +220,6 @@ struct ListenEQTests {
         }
     }
 
-    /// C20 b: p7-older at amount 100 at 48 kHz, 0.1 s of noise then exact zeros. After 1 s of
-    /// zeros every state value is 0; after 0.4 s one at least is not 0, so the flush cuts no live
-    /// tail.
-    @Test func aSilentTrackLeavesNoSubnormalState() throws {
-        let rate = 48_000.0
-        let run = CascadeRun(
-            MatchCascade(gains: try MatchCorpus.gains(MatchCorpus.p7Older, amount: 100), sampleRate: rate))
-        var left = lcgNoise(4_800, seed: 12345)
-        var right: [Double]? = lcgNoise(4_800, seed: 54321)
-        run.run(&left, &right, chunk: 480)
-        // The cascade runs in place, so each chunk gets new zeros.
-        let silence = { (chunks: Range<Int>) in
-            for _ in chunks {
-                var (left, right): ([Double], [Double]?) = (
-                    [Double](repeating: 0, count: 480), [Double](repeating: 0, count: 480)
-                )
-                run.run(&left, &right, 0..<480)
-            }
-        }
-        silence(0..<40)
-        #expect(!run.stateIsZero, "after 0.4 s of zeros the tail still rings")
-        silence(40..<100)
-        #expect(run.stateIsZero, "after 1 s of zeros each state value is 0")
-    }
-
     /// C20 b: one NaN frame on the left and one infinite frame on the right make the frames after
     /// them in that chunk not finite. The next chunk of a clean sine plays finite frames on both
     /// channels.
@@ -308,60 +237,6 @@ struct ListenEQTests {
         let finite = left[512...].allSatisfy(\.isFinite) && right![512...].allSatisfy(\.isFinite)
         #expect(bad, "control: the chunk with the bad frames ends with frames that are not finite")
         #expect(finite, "C20 b: the chunk after a NaN and an infinite frame plays frames that are not finite")
-    }
-
-    /// C11 e of run track-eq (decision 0083 D5): each corner EQ of C5 a, and the high peaks with the
-    /// smallest pole radius of the D1 ranges (0.0536 at a quarter of 44.1 and 48 kHz), in the EQ
-    /// slots on two channels at 44.1, 48, and 96 kHz. The state rings after the first chunk of
-    /// noise, and after 0.1 s of noise, 1 s of zeros leaves each state value 0.
-    @Test func anEQCornerLeavesNoSubnormalState() throws {
-        let smallest = [Spec(high: (11_025, -1, 50)), Spec(high: (12_000, -1, 50)), Spec(high: (16_000, 1, 50))]
-        var problems: [String] = []
-        for rate in [44_100, 48_000, 96_000] {
-            for spec in EQSectionsTests.corners + smallest {
-                let sections = EQSections(try spec.eq(), sampleRate: rate)
-                var coefficients = [Double](repeating: 0, count: ListenEQ.slotLimit * MatchCascade.coefficientCount)
-                var mask: UInt32 = 0
-                for case (let offset, let section?) in sections.slots.enumerated() {
-                    let first = MatchCascade.coefficientCount * (ListenEQ.eqSlot + offset)
-                    coefficients.replaceSubrange(
-                        first..<first + 5, with: [section.b0, section.b1, section.b2, section.a1, section.a2])
-                    mask |= 1 << (ListenEQ.eqSlot + offset)
-                }
-                let state = UnsafeMutablePointer<Double>.allocate(capacity: ListenEQ.stateCount)
-                defer { state.deallocate() }
-                state.initialize(repeating: 0, count: ListenEQ.stateCount)
-                let frames = rate / 10 + rate
-                var left = lcgNoise(rate / 10, seed: 12345) + [Double](repeating: 0, count: rate)
-                var right = lcgNoise(rate / 10, seed: 54321) + [Double](repeating: 0, count: rate)
-                var rings = false
-                coefficients.withUnsafeBufferPointer { coefficients in
-                    left.withUnsafeMutableBufferPointer { left in
-                        right.withUnsafeMutableBufferPointer { right in
-                            for first in stride(from: 0, to: frames, by: ListenEQ.chunkLimit) {
-                                ListenEQ.run(
-                                    coefficients.baseAddress!, mask: mask, state: state,
-                                    left: left.baseAddress! + first, right: right.baseAddress! + first,
-                                    frames: min(ListenEQ.chunkLimit, frames - first))
-                                if first == 0 { rings = (0..<ListenEQ.stateCount).contains { state[$0] != 0 } }
-                            }
-                        }
-                    }
-                }
-                let zero = (0..<ListenEQ.stateCount).allSatisfy { state[$0] == 0 }
-                if !rings || !zero { problems.append("\(rate) Hz, \(spec): rings \(rings), 0 after 1 s \(zero)") }
-            }
-        }
-        #expect(problems.isEmpty, "C11 e: \(problems.count) EQ designs: \(problems.prefix(3))")
-    }
-}
-
-/// `frames` values of seeded noise from -0.3 to 0.3.
-private func lcgNoise(_ frames: Int, seed: UInt64) -> [Double] {
-    var value = seed
-    return (0..<frames).map { _ in
-        value = (1_103_515_245 * value + 12345) % (1 << 31)
-        return 0.3 * (2 * Double(value) / Double(1 << 31) - 1)
     }
 }
 

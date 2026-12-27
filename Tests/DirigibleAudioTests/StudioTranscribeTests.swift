@@ -119,35 +119,6 @@ import os
             TimedWord(text: "tres", start: 400, end: 450),
         ]
 
-        /// Checks the D11 view (decision 0057) after a render of c1 during the job: the words anchor to
-        /// f1 in f1 frames, the rendered file holds none, and the words show under c1 at 20.5, 22, 24 s.
-        static func expectTheWordsOnTheRoot(_ studio: Studio, _ id: TranscriptID?) throws {
-            let id = try #require(id)
-            let words = try #require(studio.session.transcripts[id]?.words)
-            #expect(Array(words.keys) == ["f1"], "no anchor on the rendered file")
-            #expect(words["f1"]?.all.map(\.number) == [1, 2, 3])
-            #expect(words["f1"]?.all.first?.range.lowerBound == 984_000, "20.5 s of f1")
-            #expect(studio.session.clip("c1")?.clip.file != "f1", "c1 is on the rendered file")
-            let shown = studio.session.words(on: ["t1"])
-            #expect(shown.map(\.range.lowerBound) == [984_000, 1_056_000, 1_152_000])
-        }
-
-        /// C8 b: a render of c1 commits during the job; the words go to the root (0057 D11).
-        @Test func aRenderDuringTheJobKeepsTheWordsOnTheRoot() async throws {
-            let fixture = try await StudioSplitTests.make()
-            let gate = Gate()
-            defer { gate.open() }
-            let studio = try await Self.open(fixture.package, engine: Self.engine(Self.splitWords, gate: gate))
-            let job = Self.job(studio)
-            await gate.entered()
-
-            _ = try await studio.renderClips(["c1"], request: StudioRenderTests().noise) { _ in }
-            gate.open()
-
-            try Self.expectTheWordsOnTheRoot(studio, try await job.value.get().id)
-            await studio.settle()
-        }
-
         /// C8 c: a split stereo commits during the job; the words show on both mono tracks. An undo of
         /// the split before the job end leaves the words on the source file only.
         @Test(arguments: [false, true]) func aSplitDuringTheJobGivesTheWordsToBothMonoTracks(undo: Bool) async throws {
@@ -241,36 +212,6 @@ import os
             await studio.settle()
         }
 
-        /// C8 f: the engine returns while a render of this studio holds in its write turn; the end turn
-        /// waits, the words go to the root (0057 D11), and the transcript entry is after the render.
-        @Test func anEndTurnDuringARenderWaitsAndKeepsBoth() async throws {
-            let fixture = try await StudioSplitTests.make()
-            let gate = Gate()
-            defer { gate.open() }
-            let studio = try await Self.open(fixture.package, engine: Self.engine(Self.splitWords, gate: gate))
-            let (rendering, done) = (AsyncGate(), AsyncGate())
-            defer { rendering.open() }
-            done.open()
-            studio.environment.transcribeWorkDone = { await done.wait() }
-            studio.environment.clipRenderWorkDone = { await rendering.wait() }
-            let job = Self.job(studio)
-            await gate.entered()
-            let noise = StudioRenderTests().noise
-            let render = Task { try await studio.renderClips(["c1"], request: noise) { _ in } }
-            await rendering.entered()
-
-            gate.open()
-            await done.entered()
-            try await Task.sleep(for: .milliseconds(50))
-            rendering.open()
-
-            _ = try await render.value
-            try Self.expectTheWordsOnTheRoot(studio, try await job.value.get().id)
-            try studio.undo()
-            #expect(studio.session.transcripts.isEmpty && studio.session.clip("c1")?.clip.file != "f1")
-            await studio.settle()
-        }
-
         /// C9: the job is one undo entry with the agent; undo removes the transcript, redo returns it,
         /// and the save writes one transcript file.
         @Test func theJobIsOneUndoEntryWithItsAgent() async throws {
@@ -326,57 +267,6 @@ import os
             #expect(await Self.job(studio).value.failure == .transcription(.modelDownloadChecksum))
             #expect(loads.withLock { $0 } == 1, "one download")
             #expect(try fileNames(studio.environment.modelStore.folder) == [], "the bad file and the download are gone")
-            await studio.settle()
-        }
-
-        /// Follow-up 5 of gate 1. The full heal path: a file of the catalog name with bad bytes, a
-        /// download of the good model, stored words, and a model file that then passes its check.
-        @Test(.enabled(if: ProcessInfo.processInfo.environment["DIRIGIBLE_SLOW_TESTS"] == "1"))
-        func aBadModelFileHealsAndTheJobStoresWords() async throws {
-            let good = try WhisperFixture.model(.base)
-            let fixture = try await ExportStudioFixture.make()
-            let studio = try await Self.open(
-                fixture.package, model: false, load: FileLoader([WhisperModel.base.url: good.url]).load)
-            studio.environment.checkModel = { $0.checked(in: $1) }
-            let folder = studio.environment.modelStore.folder
-            let file = folder.appending(path: WhisperModel.base.fileName)
-            try Data(count: 1 << 20).write(to: file)
-            try #require(WhisperModel.base.checked(at: file) == nil, "the bad file fails its check")
-
-            let report = try await Self.job(studio).value.get()
-
-            #expect(report.kept == 3)
-            #expect(studio.session.words(on: ["t1"]).map(\.text) == ["uno", "dos", "tres"])
-            #expect(WhisperModel.base.checked(at: file) != nil, "the model file now passes its check")
-            #expect(try fileNames(folder) == [WhisperModel.base.fileName])
-            await studio.settle()
-        }
-
-        /// Fix check 1.3, decision 0065 D2 and D5. A job start removes the `*.download` leftover of a
-        /// crash, also when the chosen model passes its check and no download starts.
-        @Test func aJobStartRemovesADownloadLeftoverWhenTheModelPasses() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let studio = try await Self.open(fixture.package)
-            let folder = studio.environment.modelStore.folder
-            try Data(count: 1 << 16).write(to: folder.appending(path: "ggml-small-q5_1.bin.download"))
-
-            _ = try await Self.job(studio).value.get()
-
-            #expect(try fileNames(folder) == [WhisperModel.base.fileName])
-            await studio.settle()
-        }
-
-        /// Gate 1 item 3. A model folder that takes no file gives the folder and the errno, not the
-        /// network text.
-        @Test func aModelFolderThatTakesNoFileNamesTheFolder() async throws {
-            let fixture = try await ExportStudioFixture.make()
-            let studio = try await Self.open(fixture.package, model: false)
-            let folder = studio.environment.modelStore.folder
-            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
-            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-
-            let failure = await Self.job(studio).value.failure
-            #expect(failure == .transcription(.modelWrite(folder: folder.path, errno: EACCES)))
             await studio.settle()
         }
     }

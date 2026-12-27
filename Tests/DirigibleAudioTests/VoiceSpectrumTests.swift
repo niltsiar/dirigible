@@ -52,15 +52,9 @@ struct VoiceSpectrumTests {
         let differences = zip(alone.powers, withHiss.powers).map { abs(10 * log10($1 / $0)) }
         #expect(differences.allSatisfy { $0 <= 0.5 }, "band differences \(differences)")
         #expect(alone.voiceFrames >= 30 * 48_000 && alone.voiceFrames < 40 * 48_000, "\(alone.voiceFrames)")
-    }
-
-    /// Two parts of one file, 12 dB apart in the file, with clip gains that make them equal: both
-    /// count. With the gain after the gate, the quiet part of 10 s fails the relative gate (the mean
-    /// of the blocks is -1.2 dB, so the gate is at -11.2 dB).
-    @Test func clipGainCounts() throws {
-        let samples = Self.noise(seconds: 40) { $0 < 30 ? 0 : -12 }
-        let spectrum = try Self.spectrum(samples, parts: [(0..<1_440_000, 0), (1_440_000..<1_920_000, 12)])
-        #expect(spectrum.voiceFrames == 1_920_000, "voice frames \(spectrum.voiceFrames)")
+        let stepped = Self.noise(seconds: 40) { $0 < 30 ? 0 : -12 }
+        let gained = try Self.spectrum(stepped, parts: [(0..<1_440_000, 0), (1_440_000..<1_920_000, 12)])
+        #expect(gained.voiceFrames == 1_920_000, "clip gain before the gate: voice frames \(gained.voiceFrames)")
     }
 }
 

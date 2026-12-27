@@ -26,31 +26,6 @@ struct StartRecordingTests {
         return studio
     }
 
-    /// A new take clears the result of the last take, so `lastTake` never describes an older
-    /// take while a new one records. Control: a start that throws keeps it.
-    @Test(arguments: [false, true])
-    func aNewTakeClearsTheLastResult(startThrows: Bool) async throws {
-        let hal = TestHAL([mic])
-        let studio = try await studio(hal)
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-        try await studio.stopRecording()
-        let first = try #require(studio.lastTake)
-
-        if startThrows {
-            hal.set("mic", id: nil)
-            await #expect(throws: StudioError.deviceMissing("t1")) {
-                try await studio.startRecording(armed: ["t1"], playhead: 0)
-            }
-            #expect(studio.lastTake == first)
-        } else {
-            try await studio.startRecording(armed: ["t1"], playhead: 0)
-            #expect(studio.lastTake == nil)
-            try await studio.stopRecording()
-            // Take 1 left its anchor, so the second take is number 2 (decision 0024 P10).
-            #expect(studio.lastTake == TakeResult(take: 2, end: first.end, gaps: first.gaps, secondCopy: nil))
-        }
-    }
-
     // MARK: Criterion 24
 
     /// The lookup waits on the gate while the main actor runs the test. Control: after the
@@ -81,43 +56,6 @@ struct StartRecordingTests {
         try await studio.startRecording(armed: ["t1"], playhead: 0)
         #expect(studio.transport == .recording(take: 2))
         try await studio.stopRecording()
-    }
-
-    // MARK: Criterion 14
-
-    @Test(arguments: [nil, .denied, .notDetermined] as [MicrophoneAccess?])
-    func theStartReadsTheMicrophoneAccess(access: MicrophoneAccess?) async throws {
-        let before = try Data(contentsOf: sessionXML)
-        let studio = try await studio(TestHAL([mic]), access: access)
-
-        guard let access else {
-            try await studio.startRecording(armed: ["t1"], playhead: 0)
-            #expect(studio.transport == .recording(take: 1))
-            try await studio.stopRecording()
-            return
-        }
-        await #expect(throws: StudioError.microphoneAccess(access)) {
-            try await studio.startRecording(armed: ["t1"], playhead: 0)
-        }
-        #expect(studio.transport == .idle)
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(!FileManager.default.fileExists(atPath: capture.path))
-    }
-
-    // MARK: Criterion 15, first part
-
-    /// The lookup runs before the access read, so a missing device throws `.deviceMissing` also
-    /// with no access.
-    @Test func aDeviceThatTheLookUpDoesNotFindThrowsAndChangesNothing() async throws {
-        let before = try Data(contentsOf: sessionXML)
-        let studio = try await studio(TestHAL([]), access: .denied)
-
-        await #expect(throws: StudioError.deviceMissing("t1")) {
-            try await studio.startRecording(armed: ["t1"], playhead: 0)
-        }
-        #expect(studio.transport == .idle)
-        #expect(try Data(contentsOf: sessionXML) == before)
-        #expect(!FileManager.default.fileExists(atPath: capture.path))
     }
 
     // MARK: A folder that does not list

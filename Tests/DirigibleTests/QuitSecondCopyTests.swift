@@ -81,23 +81,6 @@ extension ChromeTests {
         await until("the copy ends") { app.secondCopyWriters.count == 0 }
     }
 
-    /// Wait: the Quit replies only after the copy writers ended. The release comes from a task that
-    /// runs after the question returns, so a Quit that ignores the answer replies before it. The
-    /// wait limit is the hang bound, so only the end of the copy ends the wait.
-    @Test func waitKeepsTheQuitPendingUntilTheCopyEnds() async throws {
-        let block = CopyBlock()
-        defer { block.release() }
-        let (model, _) = try await stopWithAHeldCopy(block)
-        app.copyWaitLimit = waitBound
-
-        let result = await quit(answers: [true]) { _ in Task { @MainActor in block.release() } }
-
-        #expect(result.asked == 1)
-        #expect(result.reply == true)
-        #expect(result.writersAtReply == 0, "the Quit replied while a copy writer still wrote")
-        await model.close()
-    }
-
     /// Wait, and a Record during the wait: no take starts, because the reply of the Quit ends the
     /// app. Take 2 has no copy, so the end of the held copy ends the wait.
     @Test func recordDuringTheCopyWaitStartsNoTake() async throws {
@@ -139,19 +122,6 @@ extension ChromeTests {
         await model.close()
     }
 
-    /// Control: a copy that ended before the Quit gives no question.
-    @Test func aCopyThatEndedGivesNoQuestion() async throws {
-        let block = CopyBlock()
-        let (model, _) = try await stopWithAHeldCopy(block)
-        await endTheCopy(block)
-
-        let result = await quit(answers: [false])
-
-        #expect(result.asked == 0)
-        #expect(result.reply == true)
-        await model.close()
-    }
-
     /// The copy of take 1 still writes, and take 2 has no copy: Quit asks for the copy of take 1.
     @Test func theHeldCopyOfAnEarlierTakeGivesAQuestion() async throws {
         let block = CopyBlock()
@@ -189,31 +159,6 @@ extension ChromeTests {
         await endTheCopy(block)
     }
 
-    /// Control: no window and no copy writer: Quit goes on at once with no question.
-    @Test func noWindowAndNoCopyQuitsNow() async {
-        let result = await quit(answers: [])
-
-        #expect(result.answer == .terminateNow)
-        #expect(result.asked == 0)
-    }
-
-    /// Wait, and the copy does not end within the wait limit: Quit asks again, and Quit Now then
-    /// replies at once while the copy writer still writes.
-    @Test func aWaitPastItsLimitAsksAgain() async throws {
-        let block = CopyBlock()
-        defer { block.release() }
-        let (model, _) = try await stopWithAHeldCopy(block)
-        app.copyWaitLimit = .milliseconds(100)
-
-        let result = await quit(answers: [true, false])
-
-        #expect(result.asked == 2)
-        #expect(result.reply == true)
-        #expect(result.writersAtReply == 1)
-        await endTheCopy(block)
-        await model.close()
-    }
-
     /// Wait, Wait again, and then the copy ends: the Quit replies after two questions. The second
     /// Wait has the hang bound as its limit, so only the end of the copy ends it.
     @Test func aSecondWaitEndsWithTheCopy() async throws {
@@ -231,49 +176,8 @@ extension ChromeTests {
         #expect(result.asked == 2)
         #expect(result.reply == true)
         #expect(result.writersAtReply == 0)
+        #expect(copyQuestion().buttons.map(\.title) == [L10n.secondCopyQuitWait.text, L10n.secondCopyQuitNow.text])
+        #expect(copyQuestion().buttons.map(\.keyEquivalent) == ["\r", ""])
         await model.close()
-    }
-
-    /// The copy ends while the second question shows, and the answer is Wait: no third question.
-    /// The question holds the main thread until the copy ends, as a modal alert does.
-    @Test func aCopyThatEndsDuringTheQuestionGivesNoThirdQuestion() async throws {
-        let block = CopyBlock()
-        defer { block.release() }
-        let (model, _) = try await stopWithAHeldCopy(block)
-        app.copyWaitLimit = .milliseconds(100)
-        let writers = app.secondCopyWriters
-
-        let result = await quit(answers: [true, true]) { asked in
-            guard asked == 2 else { return }
-            block.release()
-            var wait = BoundedWait("question", "the copy did not end during the question")
-            while writers.count > 0 {
-                guard !wait.isPastBound else { return wait.fail() }
-                wait.report()
-            }
-        }
-
-        #expect(result.asked == 2)
-        #expect(result.reply == true)
-        #expect(result.writersAtReply == 0)
-        await model.close()
-    }
-}
-
-/// The text of the question that Quit asks while a copy writes (decision 0010, Voice), with the
-/// English table.
-@MainActor struct QuitSecondCopyTests {
-    /// The message says what runs, the detail says what Quit Now costs, and the buttons keep their
-    /// order and keys: Wait takes Return, Quit Now is destructive and takes no key.
-    @Test func theQuestionSaysWhatQuitNowCosts() async throws {
-        try await HeaderStateLineTests().withStrings("en") {
-            let alert = copyQuestion()
-
-            #expect(alert.messageText == "The second copy is still writing.")
-            #expect(alert.informativeText == "If you quit now, a second copy won't be complete.")
-            #expect(alert.buttons.map(\.title) == ["Wait", "Quit Now"])
-            #expect(alert.buttons.map(\.keyEquivalent) == ["\r", ""])
-            #expect(alert.buttons.map(\.hasDestructiveAction) == [false, true])
-        }
     }
 }

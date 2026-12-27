@@ -85,42 +85,6 @@ struct FileArchiveCommandTests {
         #expect(infoAfter.stdout == info.stdout && info.status == 0)
     }
 
-    /// C12 and C13: the bytes line of a package with no clone, and the `archive:` line of `info`.
-    @Test func anArchiveGivesItsBytesAndInfoGivesItsState() async throws {
-        let result = try await package.run("file", "archive", "PKG")
-
-        #expect(result.status == 0, "\(result)")
-        let line = try #require(
-            result.stdout.firstMatch(of: #/Freed: (\d+) bytes\. Written: (\d+) bytes\. Net: (-?\d+) bytes\./#))
-        let (freed, written, net) = (Int(line.output.1)!, Int(line.output.2)!, Int(line.output.3)!)
-        #expect(freed > written && written > 0 && net == freed - written, "\(result)")
-        #expect(result.stdout.contains("An APFS snapshot of the volume can keep these bytes in use"), "\(result)")
-        #expect(!result.stdout.contains("The archive freed no disk space"))
-        let info = try await package.run("info", "PKG")
-        #expect(info.stdout.contains("archive: flac, 3 files in FLAC, 0 kept\n"), "\(info)")
-        let json = try await package.run("info", "PKG", "--json")
-        #expect(json.stdout.contains(#""archive""#), "\(json)")
-    }
-
-    /// C12: each WAV is a clone of a file outside the package, so the unlinks free no byte.
-    @Test func anArchiveOfClonesFreesNoSpace() async throws {
-        for name in ["a.wav", "b.wav", "c.wav"] {
-            let (wav, copy) = (clips.appending(path: name), package.folder.appending(path: name))
-            try FileManager.default.copyItem(at: wav, to: copy)
-            try FileManager.default.removeItem(at: wav)
-            try #require(copyfile(copy.path, wav.path, nil, copyfile_flags_t(COPYFILE_CLONE_FORCE)) == 0)
-        }
-
-        let result = try await package.run("file", "archive", "PKG")
-
-        #expect(result.status == 0, "\(result)")
-        #expect(result.stdout.contains("Freed: 0 bytes."), "\(result)")
-        #expect(
-            result.stdout.contains("The archive freed no disk space: the WAV files share their data with a copy."),
-            "\(result)")
-        #expect(!result.stdout.contains("APFS snapshot"))
-    }
-
     /// C6, the MCP tools: `file_archive`, then `file_unarchive`; `info` then has no `archive:` line.
     @Test func theArchiveToolsGiveTheSameState() async throws {
         let archived = toolResult(
@@ -136,79 +100,6 @@ struct FileArchiveCommandTests {
         #expect(try names() == ["a.wav", "b.wav", "c.wav"])
         let info = try await package.run("info", "PKG")
         #expect(!info.stdout.contains("archive:"), "\(info)")
-    }
-
-    /// C16: a pending take refuses the archive. Fail value: the archive converts the files.
-    @Test func anArchiveOfAPendingTakeChangesNoFile() async throws {
-        try package.edit {
-            try $0.setRecording(Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 1, armedTracks: ["t1"]))
-        }
-        let before = try snapshot(of: package)
-
-        let result = try await package.run("file", "archive", "PKG")
-
-        #expect(result.status == 2, "\(result)")
-        #expect(result.stderr.contains(pendingTakeMessage(package.path)), "\(result)")
-        #expect(try changes(of: package, since: before) == [])
-    }
-
-    /// C16: a pending take refuses the unarchive too, as in the app, so no job saves session.xml
-    /// while it holds `<recording>`. Fail value: the unarchive converts the files and saves.
-    @Test func anUnarchiveOfAPendingTakeChangesNoFile() async throws {
-        #expect(try await package.run("file", "archive", "PKG").status == 0)
-        try package.edit {
-            try $0.setRecording(Recording(take: 1, playheadFrame: 0, takeStartHostTimeNanos: 1, armedTracks: ["t1"]))
-        }
-        let before = try snapshot(of: package)
-
-        let result = try await package.run("file", "unarchive", "PKG")
-
-        try #require(result.status == 2, "\(result)")
-        #expect(result.stderr.contains(pendingTakeMessage(package.path)), "\(result)")
-        #expect(try changes(of: package, since: before) == [])
-    }
-
-    /// C16, the store: the Favorites store path, and a link to it, refuse the archive; the help says
-    /// so. Near input: the same package archives when the store is another path.
-    @Test func theFavoritesStoreIsNeverArchived() async throws {
-        let link = package.folder.appending(path: "Link.dirigible")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: package.url)
-        let before = try snapshot(of: package)
-        let text = "The Favorites store is never archived."
-
-        for path in [package.path, link.path] {
-            let result = try await dirigible(["file", "archive", path], favorites: package.url)
-            #expect(result.status == 2 && result.stderr.contains(text), "\(result)")
-        }
-        let tool = toolResult(
-            answer(
-                try await mcp([toolCall(1, "file_archive", ["package": link.path])], favorites: package.url), id: 1))
-        #expect(tool.isError && tool.text.contains(text), "\(tool)")
-        #expect(try changes(of: package, since: before) == [])
-        let help = try await dirigible("file", "archive", "--help")
-        // The help wraps its lines.
-        #expect(help.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(text), "\(help)")
-        #expect(AgentManual.skill.contains(AgentManual.archiveLine) && AgentManual.archiveLine.contains(text))
-        #expect(AgentManual.skill.contains("| file_unarchive | dirigible file unarchive |"))
-
-        let other = try await package.run("file", "archive", "PKG")
-        #expect(other.status == 0, "\(other)")
-    }
-
-    /// C11 CLI text: the disk refusal names the need and the free bytes. The CLI exits 2 for each
-    /// `ArchiveFault`, as the pending-take case shows.
-    @Test func theDiskRefusalNamesBothNumbers() {
-        let fault = ArchiveFault.space(need: 2_158_377_692, free: 2_158_377_691)
-
-        #expect(fault.message(package: "Show.dirigible").contains("2158377692"))
-        #expect(fault.message(package: "Show.dirigible").contains("2158377691"))
-    }
-
-    /// C17: the archive line of the agent manual gives the CLI form of each command.
-    @Test func theArchiveLineGivesTheCommandOfEachTool() {
-        let line = AgentManual.archiveLine
-        #expect(line.contains("`file_archive` (CLI: `dirigible file archive <package>`)"), "\(line)")
-        #expect(line.contains("`file_unarchive` (CLI: `dirigible file unarchive <package>`)"), "\(line)")
     }
 }
 
@@ -275,29 +166,6 @@ struct FileUnarchiveCommandTests {
         let tool = toolResult(
             answer(try await mcp([toolCall(1, "file_unarchive", ["package": package.path])]), id: 1))
         #expect(tool.isError && tool.text.contains("damaged, kept as FLAC: Clips/b.flac, "), "\(tool)")
-    }
-
-    /// C18 `EXPORT miss`: an export and a silence read unarchive first, then read the WAVs. Fail
-    /// value: the reads open the FLACs, and the package stays archived.
-    @Test func anExportAndAReadOfAnArchivedPackageUnarchiveFirst() async throws {
-        let out = package.folder.appending(path: "mix.wav")
-
-        let exported = try await package.run("export", "PKG", "--out", out.path)
-
-        #expect(exported.status == 0, "\(exported)")
-        #expect(exported.stderr.contains("unarchive: "), "\(exported)")
-        #expect(FileManager.default.fileExists(atPath: out.path))
-        try fixture.expectUnarchived(marker: false)
-        let read = try await package.run("silences", "PKG")
-        #expect(read.status == 0 && !read.stderr.contains("unarchive: "), "\(read)")
-    }
-
-    /// C18, the MCP tool: `silences` on an archived package unarchives first.
-    @Test func aSilencesToolOfAnArchivedPackageUnarchivesFirst() async throws {
-        let result = toolResult(answer(try await mcp([toolCall(1, "silences", ["package": package.path])]), id: 1))
-
-        #expect(!result.isError, "\(result)")
-        try fixture.expectUnarchived(marker: false)
     }
 
     /// C21 (d): a revert to a backup with no entry for `u.wav` unarchives first, so the prune

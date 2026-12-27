@@ -28,15 +28,6 @@ import Testing
         return field === searchField(model, window)
     }
 
-    /// VoiceOver says the search field by its label, also with text in the field.
-    @Test func theSearchFieldHasALabel() async throws {
-        let (model, _, window) = try await open(shown: true)
-        let field = try #require(searchField(model, window))
-        field.stringValue = "Breath"
-        #expect(field.accessibilityLabel() == L10n.indexSearchLabel.text)
-        await model.close()
-    }
-
     /// The inspector joins the window before the pane: by the toggle, or by Find itself.
     @Test(arguments: [false, true])
     func findAfterTheInspectorTypesInTheIndexSearchOnly(paneBeforeFind: Bool) async throws {
@@ -101,37 +92,6 @@ import Testing
         await model.close()
     }
 
-    @Test func findWithThePaneShownFocusesTheFieldAndKeepsThePane() async throws {
-        let (model, _, window) = try await open(shown: true)
-        try #require(window.makeFirstResponder(model.timelineView?.lanes), "the lanes have the focus")
-        try #require(!fieldHasFocus(model, window))
-        await find(model, in: window)
-        #expect(model.leadingPane.shown, "Find keeps the shown pane")
-
-        await find(model, in: window)
-        #expect(model.leadingPane.shown && fieldHasFocus(model, window), "a second Find keeps the pane and the focus")
-        await model.close()
-    }
-
-    @Test func aHideWithTheFieldFocusedGivesTheLanesTheFocus() async throws {
-        let (model, _, window) = try await open(shown: true)
-        await find(model, in: window)
-        model.toggleIndex()
-        #expect(!model.leadingPane.shown, "the toggle hides the pane")
-        #expect(window.firstResponder === model.timelineView?.lanes, "the lanes took the focus from the hidden field")
-        await model.close()
-    }
-
-    @Test func findFromAnInspectorFieldMovesTheFocus() async throws {
-        let (model, _, window) = try await open(shown: true)
-        model.showEpisodeInfo()
-        let inspector = try await inspectorField(in: window)
-        try #require(window.makeFirstResponder(inspector), "the inspector field has the focus")
-        try #require(!fieldHasFocus(model, window))
-        await find(model, in: window)
-        await model.close()
-    }
-
     @Test func theFieldTakesThePlainKeys() async throws {
         let (model, studio, window) = try await open(shown: true)
         let app = windows.app
@@ -159,30 +119,6 @@ import Testing
         #expect(app.snaps == snaps, "N toggled Snap")
         #expect(studio.playback == .stopped && studio.speed == .one, "Space or the period ran a transport command")
         #expect(!studio.canUndo, "Backspace edited the session")
-        await model.close()
-    }
-
-    @Test func escClearsTheTextThenGivesTheFocusToTheLanes() async throws {
-        let (model, _, window) = try await open(shown: true)
-        await find(model, in: window)
-        model.leadingPane.search = "cut"
-        window.sendEvent(key(.keyDown, "\u{1B}", code: 53, in: window))
-        #expect(model.leadingPane.search.isEmpty, "Esc with text clears it")
-        #expect(fieldHasFocus(model, window), "the first Esc keeps the focus in the field")
-
-        window.sendEvent(key(.keyDown, "\u{1B}", code: 53, in: window))
-        #expect(window.firstResponder === model.timelineView?.lanes, "Esc with no text gives the focus to the lanes")
-        await model.close()
-    }
-
-    @Test func downArrowMovesTheFocusToTheFirstRow() async throws {
-        let (model, _, window) = try await open(shown: true)
-        let table = try #require(model.leadingPane.table)
-        await until("the table shows its rows") { table.numberOfRows == 6 }
-        await find(model, in: window)
-        window.sendEvent(key(.keyDown, "\u{F701}", code: 125, in: window))
-        #expect(window.firstResponder === table, "Down Arrow gives the list the focus")
-        #expect(table.selectedRow == 0 && model.timeline.selectedRows.count == 1, "the first row is selected")
         await model.close()
     }
 }

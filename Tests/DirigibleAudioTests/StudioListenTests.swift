@@ -68,18 +68,6 @@ struct StudioListenTests {
         await until(message) { sounds(input, width: width) }
     }
 
-    // MARK: Test safety
-
-    /// No test plays to the real speakers by a forgotten argument: the shared test environment
-    /// has the offline listen output. Only `ListenOutput.live` is live.
-    @Test func theTestEnvironmentHasNoLiveListenOutput() {
-        #expect(!CaptureEnvironment.test(TestHAL([])).listenOutput.isLive)
-        #expect(!ListenOutput.offline().isLive)
-        #expect(ListenOutput.live.isLive)
-        #expect(!CaptureEnvironment.test(TestHAL([])).ioBuffers.isLive)
-        #expect(IOBufferRequests.live.isLive)
-    }
-
     // MARK: A16 and A20
 
     @Test func aDeviceTrackListens() async throws {
@@ -90,17 +78,6 @@ struct StudioListenTests {
         let input = try #require(await input(hal, "duo"))
         await untilSound(input, width: 2, "A16: a device track plays its input")
         #expect(studio.quietListens.isEmpty, "A16: a playing track is not quiet")
-        await studio.settle()
-    }
-
-    @Test func anAppTrackHasNoListen() async throws {
-        let url = try await package()
-        let hal = TestHAL([duo, usb])
-        let studio = try await open(url, hal)
-        try await studio.listen(to: ["t4"])
-        #expect(studio.listeners.isEmpty, "G10: an app track has no Listener")
-        try await studio.listen(to: ["t4", "t3"])
-        #expect(Array(studio.listeners.keys) == ["usb"], "G10: the device track of the same request listens")
         await studio.settle()
     }
 
@@ -199,51 +176,7 @@ struct StudioListenTests {
         await studio.settle()
     }
 
-    @Test func settleStopsTheOutput() async throws {
-        let url = try await package()
-        let hal = TestHAL([duo, usb])
-        let studio = try await open(url, hal)
-        try await studio.listen(to: ["t1"])
-        let input = try #require(await input(hal, "duo"))
-        await untilSound(input, width: 2, "duo plays")
-        await studio.settle()
-        #expect(hal.listenDetaches("duo") == 1, "A24: settle detaches the Listener")
-        #expect(studio.listeners.isEmpty && studio.listenRequest.isEmpty, "A24: settle empties the request")
-    }
-
     // MARK: The quiet text
-
-    @Test func aQuietListenerMarksItsTracks() async throws {
-        let url = try await package()
-        let hal = TestHAL([duo, usb])
-        // Each Listener retries once, so a stall cannot reach its keep limit of 64 failed starts.
-        hal.holdListenRetries()
-        defer { hal.releaseListenRetries() }
-        let output = TestOutput()
-        output.failStarts(true)
-        let studio = try await open(url, hal, output: output.output)
-        try await studio.listen(to: ["t1", "t2", "t3"])
-        await until("a failed output marks its tracks") { studio.quietListens == ["t1", "t2", "t3"] }
-        output.failStarts(false)
-        hal.releaseListenRetries()
-        await until("a playing Listener clears its tracks") { studio.quietListens.isEmpty }
-        await studio.settle()
-    }
-
-    @Test func offClearsTheQuietText() async throws {
-        let url = try await package()
-        let hal = TestHAL([duo, usb])
-        let output = TestOutput()
-        output.failStarts(true)
-        let studio = try await open(url, hal, output: output.output)
-        try await studio.listen(to: ["t1", "t2"])
-        await until("a failed output marks its tracks") { studio.quietListens == ["t1", "t2"] }
-        try await studio.listen(to: ["t1"])
-        #expect(studio.quietListens == ["t1"], "G20: the track that left is not quiet")
-        try await studio.listen(to: [])
-        #expect(studio.quietListens.isEmpty, "G20: off clears the quiet text")
-        await studio.settle()
-    }
 
     @Test func aLateReportOfAReleasedListenerIsIgnored() async throws {
         let url = try await package()

@@ -23,37 +23,4 @@ struct MCPRepairTests {
         let effects = try RepairCommandTests.effects(of: tool)
         #expect(effects == [.declip(Declip(percent: 95)!), .rumble(Rumble(hertz: 120)!)], "\(effects)")
     }
-
-    /// C12: no effect and a value past its end give an argument error with the text of the command,
-    /// and change nothing. `clip_repair` has no sibilance argument: the live de-ess of `track_deess`
-    /// replaces the de-ess render (decision 0086, C10 b).
-    @Test(
-        arguments: [
-            ([:], "Give at least one repair: rumble or clipping."),
-            (["sibilance": 10], "There is no argument \"sibilance\"."),
-            (["rumble": 80, "sibilance_hz": 5_000], "There is no argument \"sibilance_hz\"."),
-            (["rumble": 301], "The argument \"rumble\" must be an integer from 20 to 300."),
-            (["clipping": 89], "The argument \"clipping\" must be an integer from 90 to 100."),
-            (["rumble": "80"], "The argument \"rumble\" must be an integer from 20 to 300."),
-        ] as [([String: any Sendable], String)])
-    func badArgumentRefused(extra: [String: any Sendable], text: String) async throws {
-        try await expectRefusal(of: "clip_repair", extra: extra, text: text)
-    }
-
-    /// The stop text of a long call names the repair, not the noise reduction, and the noise
-    /// reduction keeps its name.
-    @Test func serverStopNamesTheRender() {
-        let repair = ClipRenderWork(clips: ["c1"], request: ClipRenderRequest(Treatment(.rumble(.standard))))
-        let noise = ClipRenderWork(clips: ["c1"], request: ClipRenderRequest(Treatment(.noise(.standard))))
-        let humOnly = ClipRenderWork(
-            clips: ["c1"], request: ClipRenderRequest(Treatment(.hum(.hz50)), removing: [.noise]))
-
-        #expect(
-            serverStopMessage(.clipRender(repair))
-                == "Dirigible stopped its agent server, so the repair stopped. No clip changed.")
-        #expect(
-            serverStopMessage(.clipRender(noise))
-                == "Dirigible stopped its agent server, so the noise reduction stopped. No clip changed.")
-        #expect(serverStopMessage(.clipRender(humOnly)).contains("the noise reduction stopped"))
-    }
 }

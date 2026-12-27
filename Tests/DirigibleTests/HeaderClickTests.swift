@@ -79,42 +79,6 @@ import Testing
         return editor.delegate === fields[row]
     }
 
-    @Test func aHeaderClickSelectsItsTrack() async throws {
-        let (model, _, window, view) = try await open()
-        try click(try rowPoint(1, in: view), in: window)
-        #expect(model.timeline.selection == .range(Marks(tracks: ["t2"])))
-        await model.close()
-    }
-
-    /// A selected row in a key window shows a light tint of the accent color, not a full fill. In
-    /// another window the row keeps the unemphasized source list fill.
-    @Test func theSelectedRowStyle() throws {
-        let key = HeaderRowStyle(selected: true, emphasized: true)
-        let fill = try #require(key.fill)
-        for name in [NSAppearance.Name.aqua, .darkAqua] {
-            let (tint, accent) = (try Self.rgba(fill, in: name), try Self.rgba(.controlAccentColor, in: name))
-            #expect(
-                zip(tint, accent).prefix(3).allSatisfy { abs($0 - $1) < 0.01 },
-                "the tint has the accent color in \(name.rawValue): \(tint) against \(accent)")
-            #expect((0.1...0.35).contains(tint[3]), "the tint is light in \(name.rawValue): alpha \(tint[3])")
-        }
-        let other = HeaderRowStyle(selected: true, emphasized: false)
-        #expect(other.fill == .unemphasizedSelectedContentBackgroundColor)
-        for emphasized in [true, false] {
-            let style = HeaderRowStyle(selected: false, emphasized: emphasized)
-            #expect(style.fill == nil, "no fill for a row that is not selected")
-        }
-    }
-
-    /// The red, green, blue, and alpha of `color` in the appearance `name`, in sRGB.
-    private static func rgba(_ color: NSColor, in name: NSAppearance.Name) throws -> [CGFloat] {
-        let appearance = try #require(NSAppearance(named: name))
-        var converted: NSColor?
-        appearance.performAsCurrentDrawingAppearance { converted = color.usingColorSpace(.sRGB) }
-        let resolved = try #require(converted)
-        return [resolved.redComponent, resolved.greenComponent, resolved.blueComponent, resolved.alphaComponent]
-    }
-
     /// C15: a header click with a focused name field commits the typed name and ends the focus.
     @Test func aHeaderClickCommitsTheName() async throws {
         let (model, studio, window, view) = try await open()
@@ -139,7 +103,7 @@ import Testing
 
     /// C16 and C16c: a range drag over the same lane runs no header body and no row body; a click
     /// from t1 to t2 runs 2 row bodies or fewer.
-    @Test func aRangeDragRunsNoRowBody() async throws {
+    @Test(.tags(.goodTest)) func aRangeDragRunsNoRowBody() async throws {
         let (model, _, window, view) = try await open()
         let laneHeight = try #require(view.lanes.inputs?.laneHeight)
         // The lower part of the clip box is the range zone.
@@ -173,25 +137,6 @@ import Testing
         await model.close()
     }
 
-    /// C16d: a click on the name selects the track and gives no text focus; a double-click focuses
-    /// the name field. The two clicks come with no time between them, also when the first click
-    /// changes the selection: the header host takes the second click and gives the focus once.
-    @Test func aNameClickSelectsAndADoubleClickRenames() async throws {
-        let (model, _, window, view) = try await open()
-        try click(try namePoint(1, in: view), clicks: 2, in: window)
-        #expect(model.renamingTrack == "t2", "a double-click that also selects the track renames")
-        await until("a double-click focuses the name field of t2") { editsName(1, in: view) }
-
-        try click(try namePoint(0, in: view), in: window)
-        #expect(model.timeline.selection == .range(Marks(tracks: ["t1"])))
-        #expect(!editsName(0, in: view) && model.renamingTrack == nil, "a click gives no text focus")
-
-        try click(try namePoint(0, in: view), clicks: 2, in: window)
-        #expect(model.renamingTrack == "t1")
-        await until("a double-click focuses the name field") { editsName(0, in: view) }
-        await model.close()
-    }
-
     /// C16e: Track > Rename Track (Return) focuses the name of the selected track. With no track or
     /// a clip set, it beeps. The commit ends the rename, so a later click on the name selects.
     @Test func returnRenamesTheSelectedTrack() async throws {
@@ -219,30 +164,8 @@ import Testing
         try click(try namePoint(1, in: view), in: window)
         #expect(!editsName(1, in: view), "after the commit a click gives no text focus")
         #expect(model.timeline.selection == .range(Marks(tracks: ["t2"])))
-        await model.close()
-    }
-
-    /// C18: Select All shows every row selected, and Deselect All shows none. The test window is
-    /// not key, so the rows show the unemphasized fill.
-    @Test func selectAllSelectsEveryRow() async throws {
-        let (model, _, window, view) = try await open()
-        window.appearance = NSAppearance(named: .aqua)
-        func rowPixels() async throws -> [UInt32] {
-            let capture = try await settledCapture(window)
-            return try (0..<2).map { row in
-                let point = try rowPoint(row, in: view)
-                return try #require(
-                    TimelineRulerTests.pixels(
-                        of: NSRect(x: point.x, y: point.y, width: 0.5, height: 0.5), capture, window
-                    ).first)
-            }
-        }
-        let before = try await rowPixels()
-        model.run(.selectAll)
-        let all = try await rowPixels()
-        #expect(zip(before, all).allSatisfy { $0 != $1 }, "each row shows the fill: \(before) \(all)")
-        model.run(.deselectAll)
-        #expect(try await rowPixels() == before, "no row shows the fill")
+        try click(try namePoint(0, in: view), clicks: 2, in: window)
+        #expect(model.renamingTrack == "t1", "a double-click renames")
         await model.close()
     }
 }

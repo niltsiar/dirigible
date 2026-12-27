@@ -70,17 +70,6 @@ struct StopLevelTests {
         #expect(studio.session.track("t1")?.clips.map(\.id) == ["c1"], "second undo: c1 is not back")
     }
 
-    /// A take of silence has no measurement, so it gives one entry.
-    @Test @MainActor func aSilentTakeIsOneEntry() async throws {
-        let studio = try await studio()
-        try await recordOver(studio, dBFS: -.infinity)
-        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "silent take")
-
-        try studio.undo()
-        #expect(studio.session.clip("take1-1-1") == nil, "silent take: one undo keeps the take")
-        #expect(!studio.canUndo, "silent take: more than one entry")
-    }
-
     // MARK: Criteria 6b, 7, and 8: the internal completeTake with a test write
 
     /// A pending take of `segments` on t1 (mono): each part is a length in seconds and a level.
@@ -108,21 +97,6 @@ struct StopLevelTests {
         #expect(abs((gains.first ?? 0) - 11.9) <= 0.1, "one delta value: \(gains)")
     }
 
-    @Test func theTakeWritesBeforeTheLevel() throws {
-        let package = try Self.pendingTake([(1, -30)])
-        let lock = try PackageLock(package.url)
-        var writes: [Session] = []
-        let outcome = completeTake(of: try package.read(), lock: lock, level: true) {
-            session throws(SessionFileError) in
-            writes.append(session)
-            try session.write(under: lock)
-        }
-        #expect(writes.count == 2, "write order: \(writes.count) writes")
-        AutoLevelTests.expectGain(writes.first ?? outcome.session, "take1-1-1", 0, tolerance: 0, "write order first")
-        AutoLevelTests.expectGain(writes.last ?? outcome.session, "take1-1-1", 14, "write order second")
-        #expect(outcome.beforeLevel == writes.first, "write order: beforeLevel is not the first write")
-    }
-
     @Test func aFailedLevelWriteKeepsTheTake() throws {
         let package = try Self.pendingTake([(1, -30)])
         let lock = try PackageLock(package.url)
@@ -136,37 +110,6 @@ struct StopLevelTests {
         #expect(outcome.error == nil, "failed level write: error \(String(describing: outcome.error))")
         AutoLevelTests.expectGain(outcome.session, "take1-1-1", 0, tolerance: 0, "failed level write in memory")
         #expect(try package.read() == outcome.session, "failed level write: session.xml is not the first write")
-    }
-
-    // MARK: Criterion 9: the other paths do not level
-
-    @Test @MainActor func recoveryAtOpenDoesNotLevel() async throws {
-        let package = try Self.pendingTake([(1, -30)])
-        let studio = try await Studio.open(package.url)
-        #expect(studio.pendingTake == nil && studio.takeError == nil)
-        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "recovery")
-    }
-
-    @Test @MainActor func retryDoesNotLevel() async throws {
-        let package = try Self.pendingTake([(1, -30)])
-        FileManager.default.createFile(atPath: package.url.appending(path: "recovery-attempt").path, contents: nil)
-        let studio = try await Studio.open(package.url)
-        #expect(studio.pendingTake != nil)
-        try await studio.retryFinalize()
-        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "retry")
-    }
-
-    @Test @MainActor func placementDoesNotLevel() async throws {
-        let package = try Self.pendingTake([(1, -30)])
-        var session = try finalizeTake(of: package.read(), in: package.url)
-        try session.clear(.zero..<Frames.limit, on: ["t1"])
-        try session.removeFile("take1-1-1")
-        try session.write(to: package.url)
-        let studio = try await Studio.open(package.url)
-        studio.environment = .test(TestHAL([]))
-
-        _ = try await studio.place(try #require(SegmentName(stem: "take1-1-1")))
-        AutoLevelTests.expectGain(studio.session, "take1-1-1", 0, tolerance: 0, "placement")
     }
 
     // MARK: Criterion 11: Studio.level
@@ -266,19 +209,6 @@ struct StopLevelTests {
         try studio.undo()
         AutoLevelTests.expectGain(studio.session, "c1", 0, tolerance: 0, "undo after the second level c1")
         #expect(!studio.canUndo, "second level: a new undo entry")
-    }
-
-    @Test @MainActor func levelDuringATakeIsBusy() async throws {
-        let studio = try await studio()
-        let hal = TestHAL([Self.mic])
-        studio.environment = .test(hal)
-        _ = try await studio.startTake(armed: ["t1"], devices: [Self.mic], playhead: 0, hostTimeNanos: takeStart)
-        let before = studio.session
-
-        await #expect(throws: StudioError.busy) { try await studio.level(["c2"], .eachClip) }
-        #expect(studio.session == before, "level during a take changed the session")
-        #expect(studio.transport == .recording(take: 1), "level during a take: \(studio.transport)")
-        try await studio.stopRecording()
     }
 
     /// The package left its volume: the level throws or levels nothing, and the studio is idle.

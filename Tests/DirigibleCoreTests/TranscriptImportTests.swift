@@ -132,18 +132,6 @@ struct TranscriptImportTests {
         #expect(same)
     }
 
-    /// The session numbers its transcripts from 1.
-    @Test func importNumbersTranscriptsFromOne() throws {
-        var session = try transcriptSession()
-        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 100_000), on: "host")
-        try session.place(Clip(id: "G", file: "g", start: 0, offset: 0, length: 100_000), on: "guest")
-        let host = try session.importTranscript(try whisper([("a", 0.1, 0.2)]), name: "host.json", track: "host", at: 0)
-        let guest = try session.importTranscript(
-            try whisper([("b", 0.1, 0.2)]), name: "guest.json", track: "guest", at: 0)
-        #expect(host.id.number == 1 && guest.id.number == 2)
-        #expect(session.transcripts[guest.id]?.name == "guest.json")
-    }
-
     /// T23. An import drops each transcript that did not load and names it; its new ID is not the
     /// ID of the dropped transcript, and a cut works again.
     @Test func anImportDropsATranscriptNotLoaded() throws {

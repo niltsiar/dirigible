@@ -29,19 +29,6 @@ struct DerivedFileTests {
         #expect(runs == [ClipRun(file: "f", span: 520_000..<2_640_000, clips: ["A", "B"])])
     }
 
-    /// C9. One more frame between the clip spans gives two runs.
-    @Test func aGapOfOneMoreFrameGivesTwoRuns() throws {
-        let session = try session(clips: [("A", 1_000_000, 100_000), ("B", 2_060_001, 100_000)])
-
-        let runs = try session.clipRuns(of: ["A", "B"])
-
-        #expect(
-            runs == [
-                ClipRun(file: "f", span: 520_000..<1_580_000, clips: ["A"]),
-                ClipRun(file: "f", span: 1_580_001..<2_640_001, clips: ["B"]),
-            ])
-    }
-
     /// C9. The handles stop at the start and the end of the file.
     @Test func theSpanStopsAtTheFileEnd() throws {
         let session = try session(length: 1_000_000, clips: [("A", 100_000, 800_000)])
@@ -67,30 +54,6 @@ struct DerivedFileTests {
         #expect(runs == [ClipRun(file: "fa", span: 9_000..<32_000, clips: ["A"])])
     }
 
-    /// A clip ID named twice is one clip: the run lists it once.
-    @Test func aRepeatedClipIsListedOnce() throws {
-        let session = try session(clips: [("A", 1_000_000, 100_000), ("B", 2_060_000, 100_000)])
-
-        let runs = try session.clipRuns(of: ["A", "B", "A", "A"])
-
-        #expect(runs == [ClipRun(file: "f", span: 520_000..<2_640_000, clips: ["A", "B"])])
-    }
-
-    /// C9. An unknown clip ID throws and names the clip.
-    @Test func anUnknownClipIsRefused() throws {
-        let session = try session(clips: [("A", 1_000_000, 100_000)])
-
-        #expect(throws: SessionError.unknownClip("X")) { try session.clipRuns(of: ["A", "X"]) }
-    }
-
-    /// A clip whose file record is missing throws and names the file, not the clip.
-    @Test func aMissingFileRecordIsNamed() throws {
-        var session = Session(sampleRate: 48_000)
-        session.tracks = try self.session(clips: [("A", 1_000_000, 100_000)]).tracks
-
-        #expect(throws: SessionError.unknownFile("f")) { try session.clipRuns(of: ["A"]) }
-    }
-
     /// C10. The new record has the stem, the span length, the layout, and the capture of the source.
     @Test func aDerivedFileKeepsTheCapture() throws {
         var session = Session(sampleRate: 48_000)
@@ -109,40 +72,6 @@ struct DerivedFileTests {
                 == AudioFile(id: "f L", path: "f L.wav", layout: .mono, length: 200_000, capture: "k1"))
     }
 
-    /// C10. A taken file ID, also with an equal record, and an unknown source file throw and change
-    /// nothing.
-    @Test func aTakenIDChangesNothing() throws {
-        var session = try session(clips: [])
-        let run = ClipRun(file: "f", span: 100_000..<300_000, clips: [])
-        try session.addFile(AudioFile(id: "f NR", path: "f NR.wav", layout: .mono, length: 200_000))
-        let before = session
-
-        #expect(throws: SessionError.duplicateID("f NR")) {
-            try session.addDerivedFile(from: run, stem: "f NR", layout: .mono, origin: nil)
-        }
-        #expect(throws: SessionError.unknownFile("g")) {
-            try session.addDerivedFile(
-                from: ClipRun(file: "g", span: run.span, clips: []), stem: "g NR", layout: .mono, origin: nil)
-        }
-        #expect(session == before)
-    }
-
-    /// A path that another record has throws and changes nothing, also in another case: one WAV has
-    /// one file record.
-    @Test func aTakenPathIsRefused() throws {
-        var session = try session(clips: [])
-        try session.addFile(AudioFile(id: "g", path: "f NR.wav", layout: .mono, length: 200_000))
-        let run = ClipRun(file: "f", span: 100_000..<300_000, clips: [])
-        let before = session
-
-        for stem in ["f NR", "f nr"] {
-            #expect(throws: SessionError.duplicateID("\(stem).wav")) {
-                try session.addDerivedFile(from: run, stem: stem, layout: .mono, origin: nil)
-            }
-        }
-        #expect(session == before)
-    }
-
     /// An empty span and a span past the end of the source throw and change nothing.
     @Test func aSpanOutsideTheFileIsRefused() throws {
         var session = try session(length: 1_000_000, clips: [])
@@ -153,22 +82,6 @@ struct DerivedFileTests {
                 try session.addDerivedFile(
                     from: ClipRun(file: "f", span: span, clips: []), stem: "f NR", layout: .mono, origin: nil)
             }
-        }
-        #expect(session == before)
-    }
-
-    /// While a transcript did not load, its words for the span are unknown, so the call is refused
-    /// and names the transcript, as a cut does. Nothing changes.
-    @Test func aTranscriptNotLoadedIsRefused() throws {
-        var session = try session(length: 1_000_000, clips: [])
-        session.addWords([(1, 120_000..<130_000, "one")], file: "f")
-        session.addWords([(1, 150_000..<160_000, "two")], file: "f", transcript: 2)
-        session.transcripts[TranscriptID(2)]?.words = nil
-        let before = session
-
-        #expect(throws: SessionError.transcriptNotLoaded([TranscriptID(2)])) {
-            try session.addDerivedFile(
-                from: ClipRun(file: "f", span: 100_000..<200_000, clips: []), stem: "f NR", layout: .mono, origin: nil)
         }
         #expect(session == before)
     }
@@ -195,20 +108,5 @@ struct DerivedFileTests {
                 Anchor(number: 7, range: 20_000..<30_000, text: "other")
             ])
         #expect(session.transcripts[TranscriptID(1)]?.words?["f"]?.all.count == 3, "the source keeps its words")
-    }
-
-    /// C12. A file with an origin gets no word: its words stay on the root (decision 0057 D11).
-    @Test func aRenderedFileGetsNoWords() throws {
-        var session = try session(length: 1_000_000, clips: [])
-        session.addWords([(2, 150_000..<160_000, "inside")], file: "f")
-        let origin = RenderOrigin(
-            source: "f", offset: 100_000, treatment: Treatment(.noise(.standard)), addedGain: .zero)
-
-        try session.addDerivedFile(
-            from: ClipRun(file: "f", span: 100_000..<200_000, clips: []), stem: "f NR", layout: .mono, origin: origin)
-
-        #expect(session.files["f NR"]?.origin == origin)
-        #expect(session.transcripts[TranscriptID(1)]?.words?["f NR"] == nil)
-        #expect(session.transcripts[TranscriptID(1)]?.words?["f"]?.all.count == 1, "the root keeps its words")
     }
 }

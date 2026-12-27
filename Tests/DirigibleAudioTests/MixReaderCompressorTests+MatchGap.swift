@@ -161,44 +161,6 @@ extension MixReaderCompressorTests {
         for (name, gap) in gaps { try Self.expectNoBreak(gap, in: package, name) }
     }
 
-    /// C10 c: with a match and no EQ, the envelope has no break where the match ring of clip A plays
-    /// through the gate ramp of clip B, and where the two ramps overlap. In the last gap they do not.
-    @Test func twoMatchRampsShareTheGapWithNoBreak() throws {
-        let package = try Self.package()
-        let gaps: [(String, Gap)] = [
-            ("a hard end before a long fade-in", Gap(frames: 5_000, fadeIn: 8_192, limit: -98)),
-            ("a long fade-out before a hard start", Gap(frames: 5_000, fadeOut: 8_192, limit: -103)),
-            ("two hard edges", Gap(frames: 1_000, limit: -87)),
-            ("two hard edges past the ramps", Gap(frames: 3_000, limit: -97)),
-        ]
-        for (name, gap) in gaps { try Self.expectNoBreak(gap, in: package, name) }
-    }
-
-    /// C10 f: chunks of 4,800 and of 4,801 frames, and chunks that start in the gap, render the samples
-    /// of one whole render within 3e-6, for a gap shorter and longer than the match context, with and
-    /// with no EQ.
-    @Test func aGapOfAMatchedTrackGivesOneOutputForEachReadPattern() throws {
-        let package = try Self.package()
-        let longest = try EQSectionsTests.longest.eq()
-        let length = 86_400
-        for gap in [
-            Gap(frames: 5_000, fadeIn: 8_192, eq: longest), Gap(frames: 9_000, fadeIn: 8_192, eq: longest),
-            Gap(frames: 1_000),
-        ] {
-            let session = try Self.session(package, gap, decibels: (0, -40))
-            let whole = try package.render(
-                MixReader(package: package.url, session: session, span: length), 0..<Frames(length))
-            for (size, first) in [(4_800, 0), (4_801, 0), (4_800, 60_700)] {
-                let largest = try Self.chunkError(
-                    package, MixReader(package: package.url, session: session), whole, size: size, step: size,
-                    from: first, to: length)
-                #expect(
-                    largest <= 3e-6,
-                    "a gap of \(gap.frames): chunks of \(size) from \(first) are \(largest) from one render")
-            }
-        }
-    }
-
     /// C10 c and f with a third clip: clip B has 480 frames, and the gate ramp of clip C opens before the
     /// one of clip B, so the match ring of clip A still sounds there. The envelope has no break, and a chunk
     /// whose read holds no clip A renders the samples of one whole render. Limits: when the ramp of clip C

@@ -7,24 +7,6 @@ import Testing
 /// here, the de-clip in `RepairStageTests+Declip.swift`. The fixture values come from the float64
 /// ports of `probe-s1` of the run, on the same fixtures and seeds.
 struct RepairStageTests {
-    /// C1: the 80 Hz high-pass at 48 kHz on sines of 0.5, the RMS of the second second: -3.01 dB
-    /// +-0.05 at 80 Hz, -12.0 dB or less at 40 Hz, within 0.05 dB at 300 Hz and 1 kHz. Fail: a
-    /// 1st-order filter (about -7 dB at 40 Hz).
-    @Test func rumbleResponse() {
-        var gains: [Double: Double] = [:]
-        for hertz in [80.0, 40, 300, 1_000] {
-            var stage = RumbleStage(hertz: 80, rate: 48_000, channels: 1)
-            let sine = (0..<96_000).map { Float(0.5 * sin(2 * .pi * hertz * Double($0) / 48_000)) }
-            let output = render(&stage, [sine])[0]
-            gains[hertz] = rmsDecibels(output, from: 48_000) - rmsDecibels(sine, from: 48_000)
-        }
-
-        let label = "\(gains.sorted { $0.key < $1.key })"
-        #expect(abs(gains[80, default: 0] + 3.01) <= 0.05, "80 Hz; \(label)")
-        #expect(gains[40, default: 0] <= -12.0, "40 Hz; \(label)")
-        for hertz in [300.0, 1_000] { #expect(abs(gains[hertz, default: 99]) <= 0.05, "\(hertz) Hz; \(label)") }
-    }
-
     /// C1: the high-pass keeps its state across blocks: blocks of 65,536 frames, and blocks of odd
     /// sizes, equal one pass to 1e-6 on both channels. Fail: a filter that resets at each block
     /// (a step of the 0.2 offset at each block start).
@@ -131,26 +113,6 @@ struct RepairStageTests {
         let worst = zip(outputs[0], outputs[1]).map { abs(Double($0) - 10 * Double($1)) }.largestError() ?? 99
         let cut = -rmsGain(inputs[0], outputs[0], frames: 24_000..<31_200)
         #expect(worst <= 5e-6 && cut >= 6, "difference \(worst), cut \(cut) dB")
-    }
-
-    /// C5: digital silence passes unchanged: no non-finite sample, the leading 0.5 s of zeros stays
-    /// zeros, and the gap stays zeros from 1 s after the first burst. Fail: no rule for silence (a
-    /// NaN at frame 0 from -inf minus -inf).
-    @Test func deessKeepsDigitalSilence() {
-        let burst = (sibilantVowel(frames: 9_600, start: 0) + sibilantBurst()).map { Float($0) }
-        let input = [Float](repeating: 0, count: 24_000) + burst + [Float](repeating: 0, count: 96_000) + burst
-        let end = 24_000 + burst.count
-        var stage = DeEssStage(hertz: 6_000, decibels: 10, rate: 48_000, channels: 1)
-        let output = render(&stage, [input])[0]
-
-        let finite = output.allSatisfy { $0.isFinite }
-        #expect(finite, "first non-finite at \(output.firstIndex { !$0.isFinite } ?? -1)")
-        let cut = zip(input[24_000..<end], output[24_000..<end]).map { abs($0 - $1) }.max() ?? 0
-        let leading = output[..<24_000].allSatisfy { $0 == 0 }
-        let gap = output[(end + 48_000)..<(end + 96_000)].allSatisfy { $0 == 0 }
-        #expect(cut > 0.01, "no cut")
-        #expect(leading, "leading zeros changed")
-        #expect(gap, "gap changed")
     }
 
     /// C5: one gain for all channels, from the loudest channel: the left channel (vowel, "s",

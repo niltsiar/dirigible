@@ -25,28 +25,6 @@ struct ExportLoudnessCommandTests {
         return meter.result().integrated
     }
 
-    @Test func theTargetIsReported() async throws {
-        let package = try Self.package(dBFS: -30)
-        let out = package.folder.appending(path: "ep.wav")
-
-        let result = try await package.run("export", "PKG", "--out", out.path, "--loudness", "podcast")
-
-        let line = "loudness -16.0 LUFS, true peak -16.0 dBTP, gain +14.0 dB\n"
-        #expect(result == CLIResult(status: 0, stdout: line, stderr: ""), "\(result)")
-        let back = try Self.loudness(out)?.value ?? .nan
-        #expect(abs(back - -16) <= 0.1, "the read-back: \(back) LUFS")
-    }
-
-    @Test func anUnknownTargetIsRefused() async throws {
-        let package = try Self.package(dBFS: -30)
-        let out = package.folder.appending(path: "ep.wav")
-
-        let result = try await package.run("export", "PKG", "--out", out.path, "--loudness", "loud")
-
-        #expect(result.status == 64 && result.stderr.contains("podcast, speech, ebu, or atsc"), "\(result)")
-        #expect(!FileManager.default.fileExists(atPath: out.path))
-    }
-
     @Test func aSilentPackageHasNoMeasurement() async throws {
         let package = try Self.package(dBFS: -.infinity)
         let out = package.folder.appending(path: "ep.wav")

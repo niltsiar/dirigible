@@ -19,20 +19,6 @@ struct MarksTests {
         return session
     }
 
-    @Test func aDragFromLaneOneToLaneThreeSelectsThreeTracks() throws {
-        let session = try Self.session()
-
-        let marks = Marks.drag(from: 9000, to: 1000, lanes: (0, 2), in: session)
-
-        #expect(marks == Marks(inPoint: 1000, outPoint: 9000, tracks: ["t1", "t2", "t3"]))
-        #expect(marks.selection(in: session)?.range == 1000..<9000)
-        #expect(marks.selection(in: session)?.tracks == ["t1", "t2", "t3"])
-        // Upward, and past the last lane.
-        #expect(
-            Marks.drag(from: 10, to: 20, lanes: (9, 2), in: session)
-                == Marks(inPoint: 10, outPoint: 20, tracks: ["t3", "t4"]))
-    }
-
     @Test func aShiftClickSelectsFromThePlayheadAndTheLaneJoins() {
         let marks = Marks(inPoint: 100, outPoint: 200, tracks: ["t1"])
 
@@ -64,10 +50,6 @@ struct MarksTests {
         #expect(marks.toggled("t2") == Marks(inPoint: 100, outPoint: 200, tracks: ["t1"]))
     }
 
-    @Test func aCommandClickOnTheLastTrackEmptiesTheMarks() {
-        #expect(Marks(inPoint: 100, outPoint: 200, tracks: ["t1"]).toggled("t1") == Marks())
-    }
-
     @Test func iSetsInAndDropsAnOutAtOrBeforeIt() throws {
         let session = try Self.session()
         let marks = Marks(inPoint: 100, outPoint: 500, tracks: ["t2"])
@@ -95,22 +77,6 @@ struct MarksTests {
         #expect(
             Marks().settingOut(100, in: session)
                 == Marks(outPoint: 100, tracks: ["t1", "t2", "t3"], tracksByDefault: true))
-    }
-
-    @Test func selectAllTakesEveryTrackFromZeroToTheEnd() throws {
-        let session = try Self.session(tracks: 2)
-
-        #expect(
-            Marks.all(in: session) == Marks(inPoint: 0, outPoint: 480_000, tracks: ["t1", "t2"], tracksByDefault: true))
-    }
-
-    @Test func selectAllOnAnEmptySessionGivesNoMarks() throws {
-        #expect(Marks.all(in: try Self.session(tracks: 2, clip: false)) == Marks())
-    }
-
-    @Test func aRangeWithNoTracksIsNoSelection() throws {
-        #expect(Marks(inPoint: 0, outPoint: 100).selection(in: try Self.session()) == nil)
-        #expect(Marks(inPoint: 100, outPoint: 100, tracks: ["t1"]).selection(in: try Self.session()) == nil)
     }
 
     @Test func anUndoThatRemovesTheOnlyTrackGivesNoSelection() throws {
@@ -163,32 +129,6 @@ struct MarksTests {
             let points = marks.splitPoints(playhead: 50, in: session)
             #expect(points.frames == frames && points.tracks == tracks, "\(marks)")
         }
-    }
-
-    /// C16: a range splits only at its in and out points, whether or not they cut a clip. c1 is
-    /// 0..<480,000 on t1. Controls: a point inside a clip keeps both points; no selection keeps
-    /// the playhead.
-    @Test func splitOfARangeThatCutsNoClipHasNoPoints() throws {
-        var session = try Self.session(tracks: 2)
-        let clipRange = Marks(inPoint: 0, outPoint: 480_000, tracks: ["t1"])
-        let both = Marks(inPoint: 0, outPoint: 480_000, tracks: ["t1", "t2"])
-        let rows: [(Marks, Frames, [Frames], [TrackID])] = [
-            (clipRange, 0, [0, 480_000], ["t1"]),
-            (clipRange, 1, [0, 480_000], ["t1"]),
-            (clipRange, 479_999, [0, 480_000], ["t1"]),
-            (clipRange, 480_000, [0, 480_000], ["t1"]),
-            (Marks(inPoint: 100, outPoint: 200, tracks: ["t1"]), 150, [100, 200], ["t1"]),
-            (Marks.all(in: session), 50, [0, 480_000], ["t1", "t2"]),
-            (Marks(inPoint: 0, outPoint: 600_000, tracks: ["t1"]), 50, [0, 600_000], ["t1"]),
-            (both, 50, [0, 480_000], ["t1", "t2"]),
-        ]
-        for (marks, playhead, frames, tracks) in rows {
-            let points = marks.splitPoints(playhead: playhead, in: session)
-            #expect(points.frames == frames && points.tracks == tracks, "\(marks) at \(playhead)")
-        }
-        try session.place(Clip(id: "c2", file: "f1", start: 400_000, offset: 0, length: 300_000), on: "t2")
-        let points = both.splitPoints(playhead: 50, in: session)
-        #expect(points.frames == [0, 480_000] && points.tracks == ["t1", "t2"], "the out point cuts c2 on t2")
     }
 
     /// Edit-commands criterion 18: the clips fully inside the range on the selected tracks; a left
@@ -283,94 +223,9 @@ struct MarksTests {
         return byClipID(marks.fadeEdits(in: session), session) { ($0.index, $0.fades) }
     }
 
-    /// C15: a range that holds the clip start fades in to the out point.
-    @Test func fadeAtAClipStart() throws {
-        #expect(fades(40_000..<52_800, try Self.fadeSession()) == ["A": Fades(fadeIn: 4_800, fadeOut: 0)!])
-    }
-
-    /// C16: a range that holds the clip end fades out from the in point.
-    @Test func fadeAtAClipEnd() throws {
-        #expect(fades(91_200..<100_000, try Self.fadeSession()) == ["A": Fades(fadeIn: 0, fadeOut: 4_800)!])
-    }
-
-    /// C17: the whole clip gets min(0.5 s, length / 2) at each end.
-    @Test func fadeOfAWholeClip() throws {
-        #expect(fades(48_000..<96_000, try Self.fadeSession()) == ["A": Fades(fadeIn: 24_000, fadeOut: 24_000)!])
-        #expect(
-            fades(48_000..<76_800, try Self.fadeSession(a: 28_800))
-                == ["A": Fades(fadeIn: 14_400, fadeOut: 14_400)!], "0.6 s")
-        #expect(
-            fades(48_000..<105_600, try Self.fadeSession(a: 57_600))
-                == ["A": Fades(fadeIn: 24_000, fadeOut: 24_000)!], "1.2 s")
-    }
-
-    /// C18: a range inside the clip holds no edge.
-    @Test func fadeInsideAClipDoesNothing() throws {
-        #expect(fades(60_000..<70_000, try Self.fadeSession()) == nil)
-    }
-
-    /// C19: an edge at a butt join gets no fade; a 1-frame gap is not a join. B has offset 0, so
-    /// the join has no handle before B and Command-F makes no crossfade there either (0036).
-    @Test func fadeAtAButtJoinDoesNothing() throws {
-        #expect(fades(90_000..<100_000, try Self.fadeSession(b: 96_000)) == nil, "a butt join")
-        #expect(
-            fades(90_000..<100_000, try Self.fadeSession(b: 96_001))
-                == ["A": Fades(fadeIn: 0, fadeOut: 6_000)!, "B": Fades(fadeIn: 3_999, fadeOut: 0)!], "a 1-frame gap")
-    }
-
-    /// Crossfades F2: Command-F gives no fade at a crossfade edge, and the fade of the free edge
-    /// fits the room beside the crossfade half (1,000 - 600).
-    @Test func fadeSkipsACrossfadeEdge() throws {
-        var session = try Self.fadeSession(a: 1_000)
-        try session.place(Clip(id: "B", file: "f1", start: 49_000, offset: 10_000, length: 48_000), on: "t1")
-        try session.setCrossfades(["A": 1_200])
-        #expect(
-            fades(40_000..<100_000, session)
-                == ["A": Fades(fadeIn: 400, fadeOut: 0)!, "B": Fades(fadeIn: 0, fadeOut: 24_000)!])
-    }
-
-    /// C20: no in point or no selected track that exists gives nil; a clip on a track that is not
-    /// selected does not change.
-    @Test func fadeNeedsASelection() throws {
-        let session = try Self.fadeSession()
-        #expect(Marks(outPoint: 96_000, tracks: ["t1"]).fadeEdits(in: session) == nil, "no in point")
-        #expect(fades(48_000..<96_000, session, tracks: ["t9"]) == nil, "no selected track that exists")
-        #expect(fades(48_000..<96_000, session).map { Set($0.keys) } == ["A"], "C on t2 does not change")
-    }
-
     /// C21: the new fade wins, and the other fade yields.
     @Test func theNewFadeWins() throws {
         let session = try Self.fadeSession(aFades: Fades(fadeIn: 0, fadeOut: 40_000)!)
         #expect(fades(40_000..<62_400, session) == ["A": Fades(fadeIn: 14_400, fadeOut: 33_600)!])
-    }
-
-    /// C56 (decision 0073): tracks by default paste on the source tracks when each is in the
-    /// session; tracks that the user chose keep the 0018 rule, and so does a source that is gone.
-    @Test func aDefaultSelectionPastesOnTheSourceTracks() throws {
-        let session = try Self.session()
-        let second = try session.excerpt(of: 0..<100, on: ["t2"])
-        let all: Set<TrackID> = ["t1", "t2", "t3", "t4"]
-        #expect(Marks(tracks: all, tracksByDefault: true).pasteTracks(for: second, in: session) == ["t2"])
-        #expect(Marks(tracks: all).pasteTracks(for: second, in: session) == ["t1"], "the 0018 rule")
-        var other = try Self.session(tracks: 5)
-        try other.removeTrack("t1")
-        let foreign = try other.excerpt(of: 0..<100, on: ["t5"])
-        #expect(Marks(tracks: all, tracksByDefault: true).pasteTracks(for: foreign, in: session) == ["t1"])
-    }
-
-    /// Code gate 3 item 4 (decision 0073): I and O after a clip selection name the track of the
-    /// clip, and after a click on a lane gap name that lane, also when it follows; I and O with no
-    /// track name none.
-    @Test func iAndOAfterAClipOrALaneClickNameItsFollowTrack() throws {
-        var session = try Self.session()
-        try session.setFollowTrack(true, tracks: ["t1", "t2"])
-        let scope = { (selection: Selection) in
-            selection.settingIn(100, in: session).settingOut(200, in: session)
-                .rippleScope(selectedOnly: false, in: session)
-        }
-        let clip = try #require(ClipSet(["c1"]))
-        #expect(scope(.clips(clip))?.named == ["t1"] && scope(.clips(clip))?.selected == ["t1"])
-        #expect(scope(.range(Marks(tracks: ["t2"])))?.named == ["t2"], "a lane click")
-        #expect(scope(.none)?.named == [] && scope(.none)?.selected == ["t3", "t4"], "no track")
     }
 }

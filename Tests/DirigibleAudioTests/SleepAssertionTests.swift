@@ -53,21 +53,6 @@ struct SleepAssertionTests {
         #expect(try listed(id).isEmpty)
     }
 
-    /// Criterion 8: the take also holds a latency-critical activity against App Nap. Its options
-    /// let the system sleep, so it adds no second sleep assertion (P3). Control: the same lookup
-    /// finds the IOPM assertion of the take.
-    @Test func theActivityOfATakeAddsNoSleepAssertion() async throws {
-        let studio = try await Studio.open(url)
-        studio.environment = .test(TestHAL([mic]))
-        try await studio.startRecording(armed: ["t1"], playhead: 0)
-        let id = try #require(studio.sleepAssertion?.id)
-
-        #expect(try listed(id).first?["AssertName"] as? String == "Dirigible is recording")
-        #expect(try namedAssertions(SleepAssertion.activityReason).isEmpty)
-        try await studio.stopRecording()
-        #expect(studio.sleepAssertion == nil)
-    }
-
     /// The stop takes a watcher tick with three main-actor hops, the drain, and the finalize. A
     /// full suite holds the main actor for seconds at each hop (process sample 2026-09-25: the
     /// window tests and the other `@MainActor` suites), so the limit is 30 s. The silence

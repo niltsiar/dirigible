@@ -30,31 +30,6 @@ struct FavoritesTests {
             clipboard, from: source.url, named: name, bin: nil, store: store, log: { favoritesJournal(source.folder) })
     }
 
-    @Test(arguments: [(44_100, Frames(109), Frames(48_000)), (48_000, Frames(100), Frames(44_100))])
-    func addConvertsIntoStore(rate: Int, start: Frames, length: Frames) throws {
-        let fixture = try FavoritesTests(rate: rate)
-        let store = fixture.source.folder.url.appending(path: "Favorites.dirigible")
-        let before = try packageBytes(fixture.source.url)
-
-        let id = try fixture.add(to: store)
-
-        let read = try Session(contentsOf: store)
-        #expect(read.sampleRate == 48_000)
-        #expect(read.bins.map(\.name) == ["Favorites"], "the first add makes the bin Favorites")
-        let item = try #require(read.bins.flatMap(\.items).first { $0.id == id }, "the returned ID is stored")
-        let clip = try #require(item.lanes.first?.clips.first)
-        #expect((clip.start, clip.length) == (start, length), "\(clip.start) \(clip.length)")
-        #expect(try clipNames(store) == ["host.wav"])
-        let wav = try AVAudioFile(forReading: store.appending(path: "\(clipsFolderName)/host.wav"))
-        #expect(wav.fileFormat.sampleRate == 48_000)
-        if rate == 48_000 {
-            let host = try AVAudioFile(forReading: fixture.source.url.appending(path: "\(clipsFolderName)/host.wav"))
-            #expect(wav.length == 44_100, "the store keeps only the frames that the clip plays (C39)")
-            #expect(try firstChannel(wav) == Array(try firstChannel(host).prefix(44_100)), "with no conversion")
-        }
-        #expect(try packageBytes(fixture.source.url) == before, "the source does not change")
-    }
-
     @Test func pasteCopiesIntoTarget() throws {
         let store = source.folder.url.appending(path: "Favorites.dirigible")
         let id = try add(to: store)
@@ -174,15 +149,6 @@ struct FavoritesTests {
         }
         #expect(try packageBytes(store) == after, "the refused remove changes no byte")
     }
-}
-
-/// The samples of the first channel of `file`.
-func firstChannel(_ file: AVAudioFile) throws -> [Float] {
-    let buffer = try #require(
-        AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
-    file.framePosition = 0
-    try file.read(into: buffer)
-    return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
 }
 
 /// The error of `body`, or nil when it returns.

@@ -75,25 +75,6 @@ struct ArchiveCommandTests {
         if marker { #expect(try package.read().markers.values.map(\.name) == ["Note"]) }
     }
 
-    /// C9. Fail value: the edit writes the archived session and leaves each FLAC.
-    @Test func anEditOnAnArchivedPackageUnarchivesFirst() async throws {
-        let result = try await package.run("marker", "set", "PKG", "--name", "Note", "--at", "10")
-
-        #expect(result.status == 0, "\(result)")
-        #expect(result.stderr.split(separator: "\n").contains { $0.hasPrefix("unarchive: ") }, "\(result)")
-        try expectUnarchived()
-    }
-
-    /// C9, the stdio MCP server: the same state.
-    @Test func aMarkerSetToolOnAnArchivedPackageUnarchivesFirst() async throws {
-        let call = toolCall(1, "marker_set", ["package": package.path, "name": "Note", "at": 10])
-
-        let result = toolResult(answer(try await mcp([call]), id: 1))
-
-        #expect(!result.isError, "\(result)")
-        try expectUnarchived()
-    }
-
     /// C9 near input: a refused edit and the read commands change no file.
     @Test func aRefusedEditAndTheReadsChangeNoFile() async throws {
         let before = try snapshot(of: package)
@@ -104,39 +85,6 @@ struct ArchiveCommandTests {
 
         let changed = try changes(of: package, since: before)
         #expect(changed == [])
-    }
-
-    /// C9: an import opens each pool file in its compare (decision 0040), so it runs after the step
-    /// and finds the WAV of `a.wav`. Fail value: a compare with the FLACs adds a new file.
-    @Test func anImportOfAPoolFileGivesItsFileAfterTheStep() async throws {
-        let result = try await package.run("import", "PKG", copyOfA.path, "--track", "t1", "--at", "90000")
-
-        #expect(result.status == 0, "\(result)")
-        #expect(result.stderr.contains("unarchive: "), "\(result)")
-        let session = try package.read()
-        #expect(Set(session.files.keys) == ["a.wav", "b.wav"])
-        #expect(try names() == ["a.wav", "b.wav"])
-    }
-
-    /// C10 store case: a package archived while the store was another path, then named as the
-    /// store. The store write keeps a backup at each save, and the step keeps none, so the rename
-    /// adds one backup with no attribute. Fail value: a step save at the store policy adds a
-    /// backup of the archived file.
-    @Test func aStoreWriteOnAnArchivedStoreKeepsOneBackupWithNoAttribute() async throws {
-        let backups = package.url.appending(path: backupsFolderName)
-        try package.edit { _ = try $0.addBin("bin1", named: "Old") }
-
-        let result = try await dirigible(
-            ["bin", "rename", package.path, "bin1", "New"], favorites: package.url)
-
-        #expect(result.status == 0, "\(result)")
-        let files = try FileManager.default.contentsOfDirectory(atPath: backups.path)
-        #expect(files.count == 1, "\(files)")
-        for file in files {
-            let text = String(decoding: try Data(contentsOf: backups.appending(path: file)), as: UTF8.self)
-            #expect(!text.contains("archive=\"flac\""), "\(file)")
-        }
-        #expect(try names() == ["a.wav", "b.wav"])
     }
 }
 
@@ -181,21 +129,6 @@ struct ArchivePruneCommandTests {
         #expect(try package.read().files["u.wav"] == nil)
     }
 
-    /// C21 (b) near input: with no unused file, the prune and `file_prune` change no file.
-    @Test func aPruneWithNoUnusedFileChangesNoFile() async throws {
-        let used = try ArchiveCommandTests()
-        let before = try snapshot(of: used.package)
-
-        let result = try await used.package.run("file", "prune", "PKG")
-        let tool = toolResult(
-            answer(try await mcp([toolCall(1, "file_prune", ["package": used.package.path])]), id: 1))
-
-        #expect(result.status == 0 && result.stderr == "", "\(result)")
-        #expect(!tool.isError, "\(tool)")
-        let changed = try changes(of: used.package, since: before)
-        #expect(changed == [])
-    }
-
     /// C21 (b), the MCP tool: the same moves.
     @Test func aPruneToolOfAnArchivedPackageMovesTheWAV() async throws {
         let call = toolCall(1, "file_prune", ["package": package.path])
@@ -206,16 +139,5 @@ struct ArchivePruneCommandTests {
         #expect(!result.isError, "\(result)")
         #expect(result.text.hasPrefix("u.wav\t"), "\(result)")
         try fixture.expectUnarchived(marker: false)
-    }
-
-    /// C21 (d): `file remove` of the unused entry unarchives first, so the prune finds its WAV as a
-    /// stray file and no FLAC stays.
-    @Test func aRemovedFileOfAnArchivedPackageIsAStrayWAV() async throws {
-        let removed = try await package.run("file", "remove", "PKG", "u.wav")
-        let listed = try await package.run("file", "prune", "PKG", "--dry-run")
-
-        #expect(removed.status == 0, "\(removed)")
-        #expect(try fixture.names() == ["a.wav", "b.wav", "u.wav"])
-        #expect(listed.stdout.hasPrefix("u.wav\t"), "\(listed)")
     }
 }

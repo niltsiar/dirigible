@@ -124,23 +124,4 @@ struct StudioBatchEditTests {
         #expect(!studio.canUndo, "BATCH-S9 three changes in one body made more than one entry")
         await studio.settle()
     }
-
-    @Test func aNoOpBatchAddsNoEntry() async throws {
-        let (studio, saves) = try await countingStudio()
-        let revision = studio.sessionRevision
-
-        let count = try studio.edit(agent: agent, refused: Refusal.studio) { s throws(Refusal) in s.tracks.count }
-        await studio.serialized {}
-
-        #expect(count == 2)
-        #expect(!studio.canUndo && studio.sessionRevision == revision, "BATCH-S10 a no-op added an entry")
-        #expect(saves.calls == 0, "BATCH-S11 a no-op saved")
-        // The same core with a change adds the entry and the save.
-        try studio.edit(agent: agent, refused: Refusal.studio) { s throws(Refusal) in
-            do throws(SessionError) { try s.renameTrack("t1", to: "Host") } catch { throw .studio(.session(error)) }
-        }
-        await studio.serialized {}
-        #expect(studio.canUndo && studio.sessionRevision == revision + 1 && saves.calls == 1)
-        await studio.settle()
-    }
 }

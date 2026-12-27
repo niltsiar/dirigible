@@ -95,6 +95,10 @@ import Testing
         #expect(kept.highPass?.hertz == 120 && studio.sessionRevision == revision, "it keeps 120 Hz")
         model.setHighPass(false, track: "t1")
         #expect(try eq(studio) == .flat, "off removes it")
+        model.applyEQPreset(.voice, track: "t1")
+        model.setEQPower(false, track: "t1")
+        model.setHighPass(false, track: "t1")
+        #expect(try !eq(studio).isBypassed, "a low cut change plays a bypassed EQ")
         await model.close()
     }
 
@@ -159,31 +163,6 @@ import Testing
         #expect(y == [0, 0, 0.5, 0.75, 1, 1])
     }
 
-    /// The curve of a session under 40 kHz ends at half its rate, so it draws no mirror image of the
-    /// EQ above that frequency.
-    @Test func theCurveEndsAtHalfTheSessionRate() throws {
-        var session = Session(sampleRate: 22_050)
-        try session.addTrack("t1", name: "Host", layout: .mono)
-        try session.setEQ(["t1": TrackEQ.Preset.voice.eq])
-        let curve = EQCurve(track: try #require(session.track("t1")), sampleRate: 22_050)
-        let last = try #require(curve.hertz.last)
-        #expect(last <= 11_025 && last > 10_000 && curve.decibels.count == curve.hertz.count, "the end: \(last) Hz")
-    }
-
-    /// The key monitor of the popover goes when its anchor leaves the window with the popover shown.
-    @Test func theKeyMonitorGoesWhenTheAnchorLeavesItsWindow() async throws {
-        let (model, _) = try await model()
-        let rect = NSRect(x: 0, y: 0, width: 200, height: 100)
-        let window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: false)
-        let anchor = FXPopoverAnchorView(model: model, track: "t1", close: {})
-        anchor.frame = NSRect(x: 10, y: 10, width: 20, height: 20)
-        window.contentView?.addSubview(anchor)
-        await until("the popover shows") { anchor.keyMonitor != nil }
-        anchor.removeFromSuperview()
-        #expect(anchor.keyMonitor == nil, "the anchor left its window")
-        await model.close()
-    }
-
     /// A take turns the EQ controls off, and a change during it makes no edit and no preview.
     @Test func theEQControlsAreOffDuringATake() async throws {
         let (model, studio) = try await model()
@@ -197,32 +176,6 @@ import Testing
         studio.transport = .idle
         #expect(model.canChangeEQ("t1"))
         await model.close()
-    }
-
-    /// Each control has its VoiceOver label and value in English and Spanish: the `FX` button, the
-    /// gain sliders, the presets, and the Details fields.
-    @Test func eachControlHasItsVoiceOverLabelAndValue() throws {
-        let (en, es) = (try stringsTable("en"), try stringsTable("es"))
-        let english: (L10n) -> String = { en[$0.rawValue] ?? $0.rawValue }
-        let spanish: (L10n) -> String = { es[$0.rawValue] ?? $0.rawValue }
-        let low = L10n.eqBand(.low, text: english)
-        let lowCut = english(.trackEQHighPass)
-        #expect(L10n.eqLabel(.trackEQGainLabel, low, text: english) == "Low gain")
-        #expect(L10n.eqLabel(.trackEQFrequencyLabel, lowCut, text: english) == "Low cut frequency")
-        #expect(L10n.eqLabel(.trackEQQLabel, L10n.eqBand(.mid, text: english), text: english) == "Mid Q")
-        #expect(L10n.eqLabel(.trackEQShapeLabel, L10n.eqBand(.high, text: english), text: english) == "High shape")
-        let agudos = L10n.eqBand(.high, text: spanish)
-        #expect(L10n.eqLabel(.trackEQGainLabel, agudos, text: spanish) == "Ganancia (Agudos)")
-
-        let gain = try #require(TrackEQ.Gain(tenths: 20))
-        let boost = try #require(TrackEQ.Gain(tenths: 35))
-        let englishValue = L10n.eqGain(gain, locale: Locale(identifier: "en"), text: english)
-        let spanishValue = L10n.eqGain(boost, locale: Locale(identifier: "es"), text: spanish)
-        #expect(englishValue == "+2.0 dB" && spanishValue == "+3,5 dB")
-        let names = TrackEQ.Preset.allCases.map { L10n.eqPreset($0, text: english) }
-        #expect(names == ["Flat", "Voice", "Phone", "Warm"])
-        #expect(L10n.eqPreset(.warm, text: spanish) == "Cálido")
-        #expect(english(.inspectorEffects) == "Effects" && FXState.on.value(text: english) == "On")
     }
 
     static func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }

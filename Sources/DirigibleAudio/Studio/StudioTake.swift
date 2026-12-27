@@ -208,6 +208,8 @@ extension Studio {
         environment.log.note(.take, "stop-request", ["take": .number(Int64(take)), "end": .text("\(end)")])
         let (called, mine) = (ContinuousClock.now, generation)
         transport = .finalizing(take: take)
+        // Before the first await, so a `settle()` during the Player stop waits for the finalize.
+        let ticket = writeTicket()
         // E1: the take ends now on every track, also while an app attach waits for the prompt.
         let now = hostNanosNow()
         stopLive()
@@ -233,7 +235,7 @@ extension Studio {
         // stop before T is T (decision 0070).
         if let recording = session.recording, recording.isPreRoll { await endPreRoll(at: recording.playheadFrame) }
         startCut?.cut()
-        let error = await serialized { () async -> StudioError? in
+        let error = await serialized(ticket: ticket) { () async -> StudioError? in
             let deadline = called + environment.stopLimit
             let (gaps, unfinished) = await finishWriters(from: called, by: deadline, abandoned: abandoned)
             // The waits stop counting the copy of a late writer, and its writer finishes it (0082).

@@ -91,9 +91,9 @@ extension Studio {
         _ = try await beginRecording(armed: armed, playhead: playhead, preRoll: preRoll)
     }
 
-    /// `startRecording` for `duration`, the take of an agent (decision 0048). Each writer ends at
-    /// the take start H_T + `duration`, and `takeTimer` stops the take after that end and the
-    /// frames in flight (`timedTakeStop`). A stop before cancels the timer. Returns the take.
+    /// `startRecording` for `duration`, the take of an agent (decision 0048). Each writer ends
+    /// with the sound of the take start H_T + `duration` (`DeviceWriter.end`), and `takeTimer` stops
+    /// the take after the frames in flight (`timedTakeStop`). A stop before cancels the timer. Returns the take.
     public func startRecording(armed: [TrackID], playhead: Frames?, for duration: Duration, preRoll: Int? = nil)
         async throws(StudioError) -> Int
     {

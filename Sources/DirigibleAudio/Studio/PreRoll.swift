@@ -22,12 +22,17 @@ func takeStartHostNanos(realStart: UInt64, term: OutputTerm, from start: Frames,
         + UInt64((Double((playhead - start).count) * 1e9 / Double(rate)).rounded())
 }
 
+/// The longest wait of a stop for the frames in flight (decision 0070, **Stop**), in nanoseconds
+/// after the end of the take: the input latency + 250 ms, and 1 s at most, so a device that reports
+/// a very large latency cannot hold the stop.
+func inputTail(latencyNanos: UInt64) -> UInt64 { min(latencyNanos, 750_000_000) + 250_000_000 }
+
 /// The host time of the stop of a timed take (decision 0048, amended by 0070): the writer end +
-/// the largest input latency of `devices`, the host time of the last frames, + 250 ms, so the
-/// frames in flight reach the writers.
+/// the `inputTail` of the largest input latency of `devices`, so the frames in flight reach the
+/// writers.
 func timedTakeStop(end: UInt64, devices: [InputDevice]) -> UInt64 {
     let latency = UInt64(devices.map(\.latencyNanos).max() ?? 0)
-    let (stop, overflow) = end.addingReportingOverflow(latency + 250_000_000)
+    let (stop, overflow) = end.addingReportingOverflow(inputTail(latencyNanos: latency))
     return overflow ? .max : stop
 }
 

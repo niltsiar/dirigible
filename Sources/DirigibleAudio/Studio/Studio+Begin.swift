@@ -34,7 +34,8 @@ extension Studio {
                     Self.secondCopySetup(
                         uid: device.uid, package: $0, take: started.take, environment: environment, report: report,
                         writers: secondCopyWriters)
-                })
+                },
+                inputTail: environment.inputTail)
         }
         // The copy of an earlier take stays while it writes or waits (decision 0082).
         secondCopyTakes = secondCopyTakes.filter { !$0.value.ended }

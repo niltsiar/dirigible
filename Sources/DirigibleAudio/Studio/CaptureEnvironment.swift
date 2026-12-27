@@ -27,6 +27,9 @@ struct CaptureEnvironment: Sendable {
     var startLimit = Duration.seconds(10)
     /// The limit of the writer waits of a stop, from the stop call, and of a Retry Finalize.
     var stopLimit = Duration.seconds(10)
+    /// The limit of the tail of each take writer after the end of the take (`inputTail`). Tests give
+    /// a long one, so a loaded Mac does not end the tail.
+    var inputTail: @Sendable (UInt64) -> UInt64 = DirigibleAudio.inputTail(latencyNanos:)
     /// The bound of the buffer of each second-copy writer: seconds of device frames, and sample
     /// bytes (decision 0082).
     var secondCopySeconds = 30.0

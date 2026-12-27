@@ -216,9 +216,12 @@ expect 'two PUSH_SKIP benches before the push' "$(out tests 'check test-slow-pus
 # push runs the other slow tests (risk), else alone with PUSH_ONLY.
 mix=MixReaderMatchBenchmark,MixReaderMatchBenchmark+NoiseGate mouse=MouseEventDragModeBenchmark,MouseEventMarqueeBenchmark
 index=SessionIndexBenchmark,SessionIndexEditBenchmark,SessionIndexEditBenchmark+Edits
-expect 'a source of the mix bench' "$(out sources-risk "check test-slow-push PUSH_RUN=$mix" yes)" --push <<<'Sources/DirigibleAudio/DSP/MatchFilter.swift'
+expect 'a source of the mix bench' "$(out sources-risk "check test-slow-push PUSH_RUN=$mix" yes)" --push <<<'Sources/DirigibleAudio/Render/MixReader.swift'
+expect 'a source of four bench groups' "$(out sources-risk "check test-slow-push PUSH_RUN=DeEssDetectorBenchmark,DebleedBenchmark,DebleedDriftBenchmark,DriftBenchmark,ListenEQBenchmark,ListenPushBenchmark,$mix,NoiseGateBenchmark,SyncLagBenchmark" yes)" --push \
+  <<<'Sources/DirigibleAudio/DSP/MatchFilter.swift'
 expect 'a source of the mouse benches' "$(out sources "check test-slow-push PUSH_ONLY=$mouse" no)" --push <<<'Sources/DirigibleApp/Timeline/ClipLabel.swift'
 expect 'a source of the index benches' "$(out sources "check test-slow-push PUSH_ONLY=$index" no)" --push <<<'Sources/DirigibleApp/SessionWindow+IndexEdit.swift'
+expect 'the drift edit that the drift bench times' "$(out sources 'check test-slow-push PUSH_ONLY=DriftBenchmark,SyncLagBenchmark' no)" --push <<<'Sources/DirigibleCore/Session+Drift.swift'
 expect 'sources of the mix bench and the mouse benches' "$(out 'sources sources-risk' "check test-slow-push PUSH_RUN=$mix,$mouse" yes)" --push \
   <<<$'Sources/DirigibleAudio/Render/ClipRenderPlan.swift\nSources/DirigibleTimeline/Ruler.swift'
 expect 'an audio source with no bench' "$(out sources-risk 'check test-slow-push' yes)" --push <<<'Sources/DirigibleAudio/Capture/Tap.swift'
@@ -251,7 +254,7 @@ FILTER=ClipTests expect 'a build path that no hook test names, with a sources pa
   <<<"$unnamed_build"$'\nSources/DirigibleApp/AppDelegate.swift'
 FILTER=ClipTests expect 'a bundle path and a mapped Makefile, with FILTER' "$(out bundle "check-fast test-filter test-app$(hw Makefile)" no)" <<<"$strings_file"$'\nMakefile'
 # The push targets do not change.
-expect 'the paths of a sources-risk slice before the push' "$(out 'docs tests sources sources-risk bundle' 'check test-slow-push test-dmg' yes)" --push \
+expect 'the paths of a sources-risk slice before the push' "$(out 'docs tests sources sources-risk bundle' 'check test-slow-push test-dmg PUSH_RUN=SessionFileBenchmark' yes)" --push \
   <<<$'Sources/DirigibleCore/SessionWriter.swift\nSources/DirigibleApp/AppDelegate.swift\nTests/DirigibleCoreTests/SessionTests.swift\n'"$strings_file"$'\ndocs/guide.md\nREADME.md'
 # With no FILTER, the stdin mode keeps the targets: the refusal is for the local git run.
 expect 'bundle with no FILTER, stdin' "$(out bundle check no)" <<<'Makefile'
@@ -785,7 +788,7 @@ got="$(run_in main)" || fail "a doc and two comments: exit $?"
 [[ "$got" == "$(out 'docs comments' check-fast no)" ]] || fail "a doc and two comments: got [$got]"
 printf 'let y = 1\n' >> "$tmp/r/$sw"
 got="$(run_in main)" || fail "a doc, a comment, and code in a floor file: exit $?"
-[[ "$got" == "$(out 'docs sources-risk' 'check test-slow-push' yes)" ]] || fail "a doc, a comment, and code in a floor file: got [$got]"
+[[ "$got" == "$(out 'docs sources-risk' 'check test-slow-push PUSH_RUN=SessionFileBenchmark' yes)" ]] || fail "a doc, a comment, and code in a floor file: got [$got]"
 
 # The delta after a pass stamp: the targets of the paths since the stamp commit S only, and the
 # classes and risk of the whole base diff. stamp_case <path before S> <path after S|-> [stamp base]:

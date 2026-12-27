@@ -10,8 +10,13 @@ tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 unset DIRIGIBLE_TEST_TEMP
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
+# ram_images: the disks of the RAM images, sorted.
+ram_images() { hdiutil info | awk '/^image-path/ { ram = $NF ~ /^ram:/ } ram && /^\/dev\/disk[0-9]+[[:space:]]*$/ { print $1 }' | sort; }
 mounted() { mount | grep -qF " on /private$1 ("; }
 
+# This call removes the disk of an earlier dead process.
+"$script" true
+images="$(ram_images)"
 out="$("$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP"; mount | grep -F " on /private$DIRIGIBLE_TEST_TEMP ("; echo "$1"; echo x > "$DIRIGIBLE_TEST_TEMP/file" || exit 9; [[ -d "$DIRIGIBLE_TEST_TEMP/.Trashes/$UID" ]] || exit 8; exit 7' _ 'two words' 2>&1)"
 code=$?
 at="$(head -n 1 <<<"$out")"
@@ -28,6 +33,21 @@ kill -TERM "$pid"
 wait "$pid"
 code=$?
 [[ $code -eq 143 && ! -e "$at" ]] || fail "TERM: exit $code, want 143, or the disk stays"
+
+image="$(ram_images)"
+[[ "$image" == "$images" ]] || fail "the RAM disks after the runs: [$image], before: [$images]"
+
+# A TERM while hdiutil makes the disk: no command starts.
+mkdir "$tmp/slow"
+printf '#!/bin/bash\n: > "%s"\n/bin/sleep 1\nexit 1\n' "$tmp/making" > "$tmp/slow/hdiutil"
+chmod +x "$tmp/slow/hdiutil"
+PATH="$tmp/slow:$PATH" "$script" touch "$tmp/ran" 2>/dev/null &
+pid=$!
+for _ in $(seq 300); do [[ -e "$tmp/making" ]] && break; /bin/sleep 0.1; done
+kill -TERM "$pid"
+wait "$pid"
+code=$?
+[[ $code -eq 143 && ! -e "$tmp/ran" ]] || fail "TERM before the command: exit $code, want 143, or the command ran"
 
 # A KILL leaves the disk, and the next call removes it.
 "$script" bash -c 'echo "$DIRIGIBLE_TEST_TEMP $$" > "$1"; exec /bin/sleep 3600' _ "$tmp/killed" 2>/dev/null &

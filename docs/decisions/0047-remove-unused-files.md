@@ -29,7 +29,7 @@ Four holders name clip files: the session (in memory and on the disk), the backu
 
 An unused pool entry whose file is not on the disk loses its entry and moves nothing; it is not a failure.
 
-**Order.** `UnusedFiles.prune` holds the order: a sync form for the CLI and the MCP tool, and an async form for the save of `Studio`. The two forms call the same two steps. The prune removes the pool entries, writes `session.xml` with the durable write of 0003 (with the due backup of 0043), and only then moves the files. A crash between the two steps leaves stray WAVs that the next scan finds. When the write fails, no file moves.
+**Order.** `UnusedFiles.prune` holds the order: a sync form for the CLI and the MCP tool, and an async form for the save of `Studio`. The two forms call the same two steps. The prune removes the pool entries, writes `session.xml` with the durable write of 0003 (with the due backup of 0043), and only then moves the files. After a crash between the two steps, or a move that fails, a WAV has no pool entry. The next scan lists it as a stray WAV, except a stem WAV that can be the only copy (0071). When its CAF is gone and its sidecar has a finalize record, that WAV comes back as an unplaced segment. Else it stays in `Clips/`, and the user deletes it in Finder. When the write fails, no file moves.
 
 **Confirmation.** The app shows the list first. At the confirmation, the prune scans again in its turn of the write chain, and it moves only the files that are in both lists. `Studio` refuses the scan and the prune with `.busy` during a take, a finalize, a placement, a level, and an import. The CLI refuses a pending take, as every edit.
 

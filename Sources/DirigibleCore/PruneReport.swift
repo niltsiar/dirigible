@@ -32,7 +32,7 @@ public struct PruneReport: Hashable, Sendable {
     }
     public let moved: [Moved]
     /// The files that stayed in `Clips/`. Their pool entries are gone, so the next scan lists them
-    /// as stray WAVs.
+    /// as stray WAVs, except a stem WAV that can be the only copy (`UnusedFiles.prune`).
     public let failed: [Failed]
 }
 

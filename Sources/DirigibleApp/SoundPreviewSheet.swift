@@ -37,7 +37,7 @@ struct SoundPreviewSheet<Change: Equatable, Controls: View, Footer: View>: View 
             footer
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: 540)
         // `onKeyPress` gets a key only while a view in the sheet has the focus. With the focus on the
         // sheet itself, each control in it shows as focused.
         .background {
@@ -61,7 +61,13 @@ struct SoundPreviewSheet<Change: Equatable, Controls: View, Footer: View>: View 
             Button {
                 togglePreview()
             } label: {
-                Text(previewTitle.key)
+                // The hidden titles keep one width, so the three segments do not move.
+                ZStack {
+                    ForEach([L10n.sheetDenoisePreview, .sheetDenoiseUpdating, .sheetDenoiseStop], id: \.self) {
+                        Text($0.key).hidden()
+                    }
+                    Text(previewTitle.key)
+                }
             }
             .disabled(!canPreview)
             Picker(L10n.sheetDenoiseListen.key, selection: $listen) {

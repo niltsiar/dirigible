@@ -216,10 +216,14 @@ extension SessionWindow {
         let savePreset: @MainActor (ExportOptions, String) -> String? = { [weak self] in
             self?.savePreset($0, name: $1)
         }
+        let session = studio.session
+        let settings = ExportSettings(
+            defaults: app.defaults, sessionRate: session.sampleRate,
+            plan: ExportSplitPlan(session: session, source: source),
+            lacksTitle: { ExportText.lacksTitleTag(session, format: $0) })
         app.chooseExport(
-            window, url.deletingPathExtension().lastPathComponent, studio.session.sampleRate,
-            ExportSettings(defaults: app.defaults, plan: ExportSplitPlan(session: studio.session, source: source)),
-            exportNote(studio.session, source)?.text, savePreset
+            window, url.deletingPathExtension().lastPathComponent, session.sampleRate, settings,
+            exportNote(session, source)?.text, savePreset
         ) { [weak self] target in
             guard let self, exportStep == .choosing else { return }
             exportStep = nil

@@ -369,7 +369,7 @@ private func leftoverPrefix(_ url: URL) -> String { ".\(url.lastPathComponent)."
 private let tagSuffix = ".tag.tmp"
 
 /// False when `exportMix` refuses `format` at `rate` hertz with `.rateNotSupported` before any file.
-func exportSupports(_ format: ExportFormat, rate: Int) -> Bool {
+package func exportSupports(_ format: ExportFormat, rate: Int) -> Bool {
     switch format {
     case .aac: rate <= 48_000
     // The MPEG-1 rates, where LAME keeps each bit rate of `BitRate` (probes U3 and U7).

@@ -11,6 +11,8 @@ struct ChromeAnnouncer {
     /// The faults of each track that were announced and did not end. A track leaves the map with
     /// its live entry, and at a take start or end (new writers).
     private var faults: [TrackID: Set<LiveTrack.State>] = [:]
+    /// The route of each track of `faults`: another source has its own faults.
+    private var routes: [TrackID: Route] = [:]
     /// The faults that only a sound ends: a rearm or a come back with no sound announces nothing.
     private static let endedBySound: Set<LiveTrack.State> = [.noSound, .noAccess, .noSignal]
     /// The faults that a record ends. An attach does not: a device that attaches and gives no
@@ -93,6 +95,10 @@ struct ChromeAnnouncer {
         var new: [String] = []
         for track in studio.session.tracks {
             guard let state = now[track.id], state != before[track.id] else { continue }
+            if routes[track.id] != track.route {
+                faults[track.id] = nil
+                routes[track.id] = track.route
+            }
             // The signal check starts again at a come back, so its warning after a loss is a new one.
             if state == .deviceLost { faults[track.id]?.remove(.noSignal) }
             if studio.liveTracks[track.id]?.hasInput == true { faults[track.id]?.subtract(Self.endedByInput) }

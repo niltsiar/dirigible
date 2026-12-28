@@ -75,6 +75,15 @@ extension MonitorWindowTests {
         }
         let texts = ["announce.track.no.signal", "announce.track.device.lost", "announce.track.no.signal"]
         #expect(announced.texts == texts, "a warning after a loss is a new one")
+
+        // Another input, which is dead too: silence would sound like a repair.
+        announced.texts = []
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setRoute(Route.device(uid: "duo", channels: .mono(2)), track: "host")
+        }
+        await set(.recording, of: "host", in: window, studio)
+        await set(.noSignal, hasInput: true, of: "host", in: window, studio)
+        #expect(announced.texts == ["announce.track.no.signal"], "the warning of another input is a new one")
         await window.close()
     }
 

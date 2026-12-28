@@ -169,6 +169,8 @@ extension StartLimitTests {
         let started = Task { try await studio.startRecording(armed: ["t1", "t2", "t4"], playhead: 0) }
         await until("the take did not begin") { studio.transport == .recording(take: 1) }
         await until("the first attach of box did not wait") { hal.heldAttachCount("box") >= 1 }
+        // A stop before the producer of `mic` sees its attach leaves that producer waiting for an attach.
+        await untilAudio(studio, of: ["mic"])
 
         let (error, _) = await stop(studio) { hal.releaseAttach("box") }
         try await started.value

@@ -137,4 +137,23 @@ extension BannerTests {
         }
         await model.close()
     }
+
+    /// Record does not start by itself, so a warning that comes during a play waits for the stop.
+    @Test func theWarningIsAnnouncedAtTheStopOfAPlay() async throws {
+        let (model, studio, _, chrome) = try await open(tracks: TimelineViewTests.tracksThatDoNotFit, seconds: 20)
+        await until("the window shows the lanes") { model.timelineView?.window != nil }
+        model.timelineView?.viewWillMove(toWindow: nil)
+        var heard: [String] = []
+        chrome.announce = { text, _ in heard.append(text) }
+        await studio.perform(.playStop)
+        await until("the play runs") { model.shown.isRunning }
+
+        model.armed = [TrackID("t\(TimelineViewTests.tracksThatDoNotFit)")]
+        await until("the chip shows during the play") { !model.shown.recordOver.isEmpty }
+        #expect(heard.isEmpty && model.shown.isRunning, "\(heard)")
+
+        await studio.perform(.playStop)
+        await until("the stop announces the warning") { heard == [model.shown.recordOver.detail] }
+        await model.close()
+    }
 }

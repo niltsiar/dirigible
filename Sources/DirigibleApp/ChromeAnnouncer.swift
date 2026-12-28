@@ -59,7 +59,8 @@ struct ChromeAnnouncer {
             if let priority = banner.announcement { post(banner.spoken, priority) }
         }
         let tracks = state.shown.recordOver.reached.map(\.track)
-        if !tracks.isEmpty, tracks != recordOver {
+        // Playback talks: its stop announces the warning.
+        if !state.shown.isRunning, !tracks.isEmpty, tracks != recordOver {
             recordOver = tracks
             post(state.shown.recordOver.detail, .high)
         }

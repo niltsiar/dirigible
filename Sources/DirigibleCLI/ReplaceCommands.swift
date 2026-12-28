@@ -10,7 +10,8 @@ extension ClipCommand {
             abstract:
                 "Copy a range of tracks and replace the range --at to --until with it (decision 0053). The range goes "
                 + "on every track, and the later audio on every track moves by the copy length minus the range "
-                + "length. --at must be less than --until, else the command exits 64. Write the pasted IDs.")
+                + "length. The last chapter in the range stays a chapter at its start, and each other one becomes a "
+                + "marker there. --at must be less than --until, else the command exits 64. Write the pasted IDs.")
         @OptionGroup var paste: RangePaste
 
         func run() throws { try paste.run(.replace(paste.target)) }

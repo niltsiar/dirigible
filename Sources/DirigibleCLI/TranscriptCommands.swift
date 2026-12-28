@@ -120,7 +120,8 @@ struct TranscriptCommand: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract:
                 "Cut the words with these occurrences from all tracks, and close each gap, in one edit. Words next to "
-                + "each other cut as one range. Print the frames of each cut range.")
+                + "each other cut as one range. The last chapter at a join stays a chapter, and each other one there "
+                + "becomes a marker. Print the frames of each cut range.")
         @OptionGroup var package: PackageArgument
         @Argument(help: "The word occurrences: the first column of transcript words.") var occurrences: [String]
 

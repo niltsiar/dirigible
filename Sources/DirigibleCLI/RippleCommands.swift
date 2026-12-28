@@ -10,7 +10,9 @@ extension ClipCommand {
         static let configuration = CommandConfiguration(
             abstract:
                 "Remove the frames in one or more ranges and move the later clips and the markers left to close "
-                + "the gap. A marker in a range goes to its start. Ranges that overlap or touch cut as one range.")
+                + "the gap. A marker in a range goes to its start. With every track, the last chapter at a join "
+                + "stays a chapter, and each other one there becomes a marker. Ranges that overlap or touch cut as one "
+                + "range.")
         @OptionGroup var package: PackageArgument
         @Option(parsing: .unconditionalSingleValue, help: "The first frame of a range. Give one or more.")
         var from: [Int] = []
@@ -71,7 +73,8 @@ extension ClipCommand {
         static let configuration = CommandConfiguration(
             abstract:
                 "Move one edge of a clip and ripple the span on the tracks: the later clips and the markers move "
-                + "with the edge. The clip start stays.")
+                + "with the edge. The clip start stays. When the clip gets shorter with every track, the last chapter "
+                + "at the join stays a chapter, and each other one there becomes a marker.")
         @OptionGroup var package: PackageArgument
         @Argument var clip: String
         @Option(help: "start or end.", transform: parseEdge) var edge: Fades.Edge

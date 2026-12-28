@@ -12,7 +12,8 @@ struct SilenceEditCommand: ParsableCommand {
         discussion: """
             Give the ranges of a silences read as --from and --to, and one --action for each, in order. \
             Shorten cuts the middle of the silence on all tracks and closes the gap, so --keep frames \
-            stay; the markers move with the cut. Mute lowers the silence by 96 dB on the --track tracks \
+            stay; the markers move with the cut. The last chapter at a join stays a chapter, and each \
+            other one there becomes a marker. Mute lowers the silence by 96 dB on the --track tracks \
             (none is all tracks), with 10 ms ramps inside the silence. Mark adds a marker named \
             "Silence 1", "Silence 2", and so on in the middle. --keep is 500 ms by default. A range with \
             nothing to change (a shorten of --keep frames or less, a mute of 20 ms or less) is skipped: \

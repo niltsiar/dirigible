@@ -153,14 +153,21 @@ extension Session {
     /// the pasted IDs, lane by lane. A clip whose file record differs from the record of its ID here
     /// throws `.foreignFile` (decision 0042). After `Excerpt.mapped`, the transcript words of the
     /// excerpt come in a new transcript of each source transcript (decision 0055). The markers of a Cut
-    /// go to their places in the block (`placeMarkers`). A throw changes nothing.
+    /// go to their places in the block (`placeMarkers`), and an older chapter there changes only when no
+    /// clip of another track stays in the block. A throw changes nothing.
     @discardableResult
     public mutating func paste(_ excerpt: Excerpt, at start: Frames, on tracks: [TrackID]) throws(SessionError)
         -> [ClipID]
     {
         var copy = self
         let pasted = try copy.pasteClips(excerpt, at: start, on: tracks)
-        try copy.placeMarkers(of: excerpt, at: start, chapterAfter: chapter(ofAudioAt: start + excerpt.length))
+        let block = start..<(start + excerpt.length)
+        // A clip that stays in the block keeps its chapter. A block with no clip has none to keep.
+        let replacesAudio = self.tracks.allSatisfy {
+            tracks.contains($0.id) || $0.clips.clips(overlapping: block).isEmpty
+        }
+        try copy.placeMarkers(
+            of: excerpt, at: start, chapterAfter: chapter(ofAudioAt: block.upperBound), replacesAudio: replacesAudio)
         self = copy
         return pasted
     }

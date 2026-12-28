@@ -4,7 +4,7 @@ import Testing
 @testable import DirigibleCore
 
 /// Cut, and the markers that a paste puts back (Rule M, decision 0037; run right-edits, criteria C13,
-/// C14, C16, and C19 to C22). In `rows`, each number is thousands of frames. The tracks "a" and "b"
+/// C14, C16, C19 to C22, and C26). In `rows`, each number is thousands of frames. The tracks "a" and "b"
 /// have one clip each, 0..<480, and "s" is empty.
 struct CutMarkerTests {
     static let chapters = [("X", 0), ("A", 100), ("B", 250), ("C", 400)]
@@ -212,6 +212,31 @@ struct CutMarkerTests {
             }
         }
         #expect(Self.text(session) == row.result)
+    }
+
+    /// C26. Chapter A pasted on one track, with B at 100 and Z at 350 after the Cut. An older chapter changes
+    /// only when the paste covers each clip of the block, also the clips of a muted track. The last three
+    /// rows are controls: no clip that stays is in the block. `silent` has no clip from 80 to 250.
+    @Test(
+        arguments: [
+            ("a track with no clip", "s", [], 90, "X 0, A 90, B 100, C 250, Z 350, end 330"),
+            ("the frame of B", "s", [], 100, "X 0, A 100, B 100, C 250, Z 350, end 330"),
+            ("one of two tracks", "a", [], 90, "X 0, A 90, B 100, C 250, Z 350, end 330"),
+            ("the only track with a clip", "a", ["b"], 90, "X 0, A 90, B 240, C 250, Z 350, end 330"),
+            ("no clip in the block", "s", ["a", "b"], 90, "X 0, A 90, B 240, C 250, Z 350, end 330"),
+            ("after the last clip", "s", [], 340, "X 0, B 100, C 250, A 340, Z 350 (m), end 490"),
+        ] as [(String, TrackID, [TrackID], Int, String)])
+    func aPasteBesideOtherAudioChangesNoOlderChapter(
+        name: String, target: TrackID, silent: [TrackID], at: Int, result: String
+    ) throws {
+        var session = try Self.session(Self.chapters + [("Z", 500)])
+        let clipboard = try session.cut(Self.frames(100, 250), copying: ["a"], on: Self.tracks, naming: ["a"])
+        try session.setMuted(true, tracks: ["b"])
+        try session.clear(Self.frames(80, 250), on: silent)
+
+        try session.paste(clipboard, at: Frames(at * 1_000), on: [target])
+
+        #expect(Self.text(session) == result, "\(name)")
     }
 
     /// C16. The steps of case 1b with a Copy. Control: a carry that each excerpt gets adds A at 0.

@@ -44,7 +44,8 @@ extension Session {
             try copy.setMarker(kept)
         }
         let pasted = try copy.pasteClips(excerpt, at: range.lowerBound, on: tracks)
-        try copy.placeMarkers(of: excerpt, at: range.lowerBound, chapterAfter: chapter(ofAudioAt: range.upperBound))
+        try copy.placeMarkers(
+            of: excerpt, at: range.lowerBound, chapterAfter: chapter(ofAudioAt: range.upperBound), replacesAudio: true)
         try copy.joinChapters(from: self)
         self = copy
         return pasted

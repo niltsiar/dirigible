@@ -19,7 +19,9 @@ struct PlayerNoiseGateMeterTests {
         return [samples, samples]
     }
 
-    /// The studio reads the Player value in play, and no value after the stop.
+    /// The studio reads the cut and the level of the Player in play, no level after a bypass in the
+    /// play, and no value after the stop. The level is the largest 10 ms box of the noise in a chunk,
+    /// which is up to about 0.6 dB over its RMS of -70 dBFS.
     @MainActor @Test func theStudioReadsThePlayerInPlay() async throws {
         let package = try MixPackage()
         try package.addFile("p", channels: Self.pause(seconds: 3))
@@ -29,8 +31,22 @@ struct PlayerNoiseGateMeterTests {
         await until("the studio reads 19.0 dB or more of the Player in play") {
             (studio.gateReductions["t1"] ?? 0) >= 19.0
         }
+        let level = studio.gateLevels["t1"]
+        #expect(level.map { (-72 ... -67).contains($0) } == true, "the level is \(String(describing: level)) dB")
+
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setNoiseGate(["t1": TrackNoiseGate(.standard, isBypassed: true)])
+        }
+        await untilHolds("the Player has the bypass") {
+            await studio.play.player?.session.track("t1")?.noiseGate.isBypassed == true
+        }
+        // The chunks that the feed scheduled before the bypass, its crossfade, and more.
+        _ = await studio.renderOffline(frames: 48_000)
+        await until("a noise gate bypassed in the play gives no level") { studio.gateLevels["t1"] == nil }
+        #expect(studio.playback != .stopped, "the play goes on after the bypass")
+
         await studio.perform(.playStop)
-        #expect(studio.gateReductions.isEmpty, "a stopped studio reads no value")
+        #expect(studio.gateReductions.isEmpty && studio.gateLevels.isEmpty, "a stopped studio reads no value")
         await studio.settle()
     }
 }

@@ -128,8 +128,8 @@ extension TrackStage {
 
     /// The pass of the compressor and the noise gate: runs the detector over the `lead` + `count`
     /// frames of `left` and `right` from a cold start, with no gain in the `lead` frames, and sets
-    /// `gains` to the gain of each piece frame times `post`. Returns the largest e and the largest
-    /// e_g of the piece frames, not of the `lead` frames (0084 D8, 0088).
+    /// `gains` to the gain of each piece frame times `post`. Returns the largest values of the piece
+    /// frames, not of the `lead` frames (0084 D8, 0088).
     func compress(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, with parameters: CompressorDetector.Parameters,
         lead: Int, count: Int

@@ -313,6 +313,7 @@ extension Studio {
         play.compression = reading.compression
         play.deess = reading.deess
         play.gate = reading.gate
+        play.gateLevels = reading.gateLevels
         // Only a fault writes: the view of the lanes reads `missingMedia` (decision 0017).
         if !reading.faults.isEmpty { missingMedia.merge(reading.faults) { $1 } }
         guard let stop = reading.stop ?? (reading.running ? nil : .outputChanged) else {

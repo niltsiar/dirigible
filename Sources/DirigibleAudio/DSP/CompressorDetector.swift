@@ -129,25 +129,27 @@ struct CompressorDetector {
     }
 
     /// Runs the next `count` frames of a linked stereo pair. With `gains`, writes the gain of each
-    /// frame; with none (the frames before a piece), only carries the state. Returns the largest e
-    /// and the largest noise gate cut e_g in dB of the grid frames of the run (decision 0084 D8).
+    /// frame; with none (the frames before a piece), only carries the state. Returns the largest
+    /// values of the grid frames of the run (decision 0084 D8).
     @discardableResult
     mutating func run(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
     ) -> Largest {
-        var (done, largest) = (0, Largest(compression: 0, gate: 0))
+        var (done, largest) = (0, Largest(compression: 0, gate: 0, level: 0))
         while done < count {
             let frames = min(Self.blockLimit, count - done)
             let block = block(left + done, right + done, count: frames, gains: gains.map { $0 + done })
             largest = Largest(
-                compression: max(largest.compression, block.compression), gate: max(largest.gate, block.gate))
+                compression: max(largest.compression, block.compression), gate: max(largest.gate, block.gate),
+                level: max(largest.level, block.level))
             done += frames
         }
         return largest
     }
 
-    /// The largest compressor reduction e and the largest noise gate cut e_g, in dB.
-    typealias Largest = (compression: Float, gate: Float)
+    /// The largest compressor reduction e and the largest noise gate cut e_g, in dB, and the largest
+    /// level that the noise gate compared, as a power (`decibels(ofLevel:)`), 0 for none.
+    typealias Largest = (compression: Float, gate: Float, level: Float)
 
     private mutating func block(
         _ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, count: Int, gains: UnsafeMutablePointer<Float>?
@@ -188,20 +190,20 @@ struct CompressorDetector {
     /// The gain computer on `frames` grid frames whose box sums are `sums[0]`, `sums[stride]`, and
     /// on: the reduction, the hold, and the release of each, into `state.level`, the noise gate cut
     /// of each, and the gain of each into `s.gains` from index 2, after the two gains of `state`.
-    /// With `all` false, only the last two gains, for the next block. Returns the largest e and the
-    /// largest e_g of the `frames` grid frames, 0 for none.
+    /// With `all` false, only the last two gains, for the next block. Returns the largest values of
+    /// the `frames` grid frames, 0 for none.
     static func step(
         _ sums: UnsafePointer<Int64>, stride: Int, frames: Int, all: Bool, _ p: Parameters, _ s: Scratch,
         _ state: inout State
     ) -> Largest {
-        var largest = Largest(compression: 0, gate: 0)
+        var largest = Largest(compression: 0, gate: 0, level: 0)
         if let c = p.compressor {
             largest.compression = compress(sums, stride: stride, frames: frames, c, p, s, &state)
         } else {
             s.levels.update(repeating: 0, count: frames)
         }
         if let gate = p.noiseGate {
-            largest.gate = gateStep(sums, stride: stride, frames: frames, gate, p, s, &state)
+            (largest.gate, largest.level) = gateStep(sums, stride: stride, frames: frames, gate, p, s, &state)
         }
         s.gains[0] = state.previousGain
         s.gains[1] = state.gain

@@ -296,9 +296,10 @@ struct TakeBanner: View {
 
 extension TakeResult {
     /// The rows of the take banner: a disk-low stop, then a row for each gap, each track that dropped
-    /// frames, each track of a pre-roll take that started late, and an incomplete second copy: the fact
-    /// and the step of its cause, joined by a space. A clean end has no row: the clips show on the
-    /// timeline, and VoiceOver hears the end. `name` gives a track name and `text` the value of a key.
+    /// frames, each app track with no sound, each track of a pre-roll take that started late, and an
+    /// incomplete second copy: the fact and the step of its cause, joined by a space. VoiceOver hears
+    /// each row once. A clean end has no row: the clips show on the timeline, and VoiceOver hears the
+    /// end. `name` gives a track name and `text` the value of a key.
     func bannerLines(name: (TrackID) -> String, text: (L10n) -> String = { $0.text }) -> [String] {
         func row(_ key: L10n, _ arguments: any CVarArg...) -> String {
             String(format: text(key), locale: .current, arguments: arguments)
@@ -310,6 +311,7 @@ extension TakeResult {
         for (track, frames) in droppedFrames.sorted(by: { $0.key < $1.key }) {
             lines.append(row(.takeDropped, name(track), frames))
         }
+        for (track, app) in silent.sorted(by: { $0.key < $1.key }) { lines.append(row(.takeSilent, name(track), app)) }
         for track in lateStarts.sorted() { lines.append(row(.takeLateStart, name(track))) }
         if case .incomplete(_, let cause)? = secondCopy {
             lines.append(row(.secondCopyIncomplete, take) + " " + text(cause.stepKey))

@@ -39,14 +39,15 @@ struct StemsShown: Equatable {
 
 extension SessionWindow {
     /// The scope of File > Export Stems... (decision 0078): the selected tracks, or every track when
-    /// none is selected, over the Marks range, or the whole session when the Marks have no range.
+    /// none is selected, over the Marks range up to the session end, or the whole session when the
+    /// Marks have no range.
     /// Export Selection does not change it.
     private func stemScope(in studio: Studio) -> ExportSource? {
         let session = studio.session
         let selected = timeline.selection.headerTracks(in: session)
         var range = Frames.zero..<session.end
         if let marks = timeline.selection.marks, let start = marks.inPoint, let end = marks.outPoint, start < end {
-            range = start..<end
+            range = (start..<end).clamped(to: range)
         }
         return ExportSource(range: range, tracks: selected.isEmpty ? nil : Set(selected))
     }

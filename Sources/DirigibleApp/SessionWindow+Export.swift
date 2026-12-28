@@ -147,14 +147,15 @@ extension SessionWindow {
     }
 
     /// The whole mix from frame 0 to the session end on all tracks, or the Marks on the selected
-    /// tracks. Nil when it has no frame.
+    /// tracks, cut at the session end. Nil when it has no frame.
     func source(of kind: ExportKind, in studio: Studio) -> ExportSource? {
         switch kind {
         case .session:
             return ExportSource(range: .zero..<studio.session.end)
         case .selection:
             guard let selection = timeline.selection.marks?.selection(in: studio.session) else { return nil }
-            return ExportSource(range: selection.range, tracks: Set(selection.tracks))
+            return ExportSource(
+                range: selection.range.clamped(to: .zero..<studio.session.end), tracks: Set(selection.tracks))
         }
     }
 

@@ -26,19 +26,19 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let revision = studio.sessionRevision
         for step in [4, 22, 31] { model.previewDeEss(cut(step), track: "t1") }
-        let preview = studio.play.deessPreview
-        #expect(preview?.track == "t1" && preview?.deess == (cut(31)), "the drag plays its last step")
+        let preview = studio.play.preview
+        #expect(preview?.track == "t1" && preview?.change == .deess(cut(31)), "the drag plays its last step")
         #expect(try deess(studio) == .off && studio.sessionRevision == revision, "no edit")
 
         #expect(model.commitDeEss(cut(31), track: "t1"), "the release edits")
-        #expect(studio.play.deessPreview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
         #expect(try deess(studio) == cut(31))
         try studio.undo()
         #expect(try deess(studio) == .off, "one undo step")
 
         model.previewDeEss(cut(5), track: "t1")
         #expect(!model.commitDeEss(.off, track: "t1"), "a release at the start value")
-        #expect(studio.play.deessPreview == nil && studio.sessionRevision == revision + 2, "no edit")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 2, "no edit")
 
         model.setDeEss(cut(12, hertz: 8_000, bypassed: true), track: "t1")
         let top = try #require(DeEss.hertzTop(sampleRate: 48_000))

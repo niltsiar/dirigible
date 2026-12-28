@@ -35,19 +35,6 @@ extension Studio {
             },
             apply: { session, read throws(StudioError) in try plan.apply(read, amount: amount, to: session) })
     }
-
-    /// Plays `amount` on the match of `track` during play and in the record monitor, with no edit
-    /// and no autosave: the drag of the match slider. The mouse-up makes the one edit, then
-    /// `endPreview` ends the preview. Stopped, it reaches the monitor only, and a play that
-    /// starts before `endPreview` has it. A track with no match throws `noMatch`.
-    public func previewMatchAmount(_ amount: VoiceMatch.Amount, track: TrackID) throws(StudioError) {
-        try checkNotBusy()
-        try checkReadable()
-        var checked = session
-        do { try checked.setMatchAmount(amount, tracks: [track]) } catch { throw .session(error) }
-        play.matchPreview = (track, amount)
-        if play.playback == .stopped { refreshMonitor(previewedSession()) } else { sendSession() }
-    }
 }
 
 /// The spectra of one Match Voice read.

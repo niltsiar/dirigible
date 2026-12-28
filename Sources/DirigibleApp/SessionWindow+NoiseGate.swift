@@ -38,7 +38,7 @@ extension SessionWindow {
     /// A slider drag step: the Player and the record monitor play `gate` with no edit and no
     /// autosave. With no play, only the monitor plays it. During a take the studio refuses it.
     func previewNoiseGate(_ gate: TrackNoiseGate, track: TrackID) {
-        try? studio?.previewNoiseGate(gate, track: track)
+        try? studio?.preview(.noiseGate(gate), track: track)
     }
 
     /// The slider release: one edit with `gate`, then the end of the preview, so a later edit or an

@@ -39,7 +39,7 @@ struct StudioPanPreviewTests {
             }
             let (revision, canUndo) = (studio.sessionRevision, studio.canUndo)
 
-            try studio.previewPan(left, track: "t1")
+            try studio.preview(.pan(left), track: "t1")
 
             #expect(!studio.saveWaits, "C10: \(start) a preview scheduled a save")
             await untilMonitor(monitor, left, "C10: \(start) the monitor plays the preview")
@@ -52,7 +52,9 @@ struct StudioPanPreviewTests {
             await untilMonitor(monitor, .center, "C10: \(start) endPreview plays the session pan")
             if start == .play { await untilPlayer(studio, "t1", .center, "C10: endPreview gives the Player the pan") }
             #expect(saves.withLock { $0 } == 0, "C10: \(start) a preview saved")
-            #expect(throws: StudioError.session(.unknownTrack("ghost"))) { try studio.previewPan(left, track: "ghost") }
+            #expect(throws: StudioError.session(.unknownTrack("ghost"))) {
+                try studio.preview(.pan(left), track: "ghost")
+            }
             await studio.settle()
         }
     }
@@ -66,12 +68,20 @@ struct StudioPanPreviewTests {
         try #require(studio.transport == .recording(take: 1), "the take records")
         let before = studio.session
 
-        try studio.previewPan(left, track: "t1")
+        try studio.preview(.pan(left), track: "t1")
 
         await untilMonitor(monitor, left, "C10: a drag step during the take moves the monitor")
         #expect(studio.session == before, "C10: a drag step is no edit")
         studio.endPreview()
         await untilMonitor(monitor, .center, "C10: the end of a drag with no change plays the session pan")
+
+        try studio.preview(.gain(Gain(dB: -12)!), track: "t1")
+
+        await mix.untilLevel(
+            monitor, 0.5 * StudioListenMixTests.minus12, "a fader drag step during the take moves the monitor")
+        #expect(studio.session == before, "a fader drag step is no edit")
+        studio.endPreview()
+        await mix.untilLevel(monitor, 0.5, "the end of a fader drag plays the session gain")
         #expect(studio.transport == .recording(take: 1), "C10: the take goes on: \(studio.transport)")
         await studio.settle()
     }
@@ -81,7 +91,7 @@ struct StudioPanPreviewTests {
     @Test func anEditDuringAPreviewKeepsTheDraggedPan() async throws {
         let monitor = try await mix.openMonitor(.play)
         let studio = monitor.studio
-        try studio.previewPan(left, track: "t1")
+        try studio.preview(.pan(left), track: "t1")
         await untilPlayer(studio, "t1", left, "the preview reaches the Player")
 
         try studio.edit(ripple: false) { session throws(SessionError) in
@@ -102,7 +112,7 @@ struct StudioPanPreviewTests {
     @Test func aTrackRemovedDuringAPreviewDropsIt() async throws {
         let monitor = try await mix.openMonitor(.play)
         let studio = monitor.studio
-        try studio.previewPan(left, track: "t2")
+        try studio.preview(.pan(left), track: "t2")
         await untilPlayer(studio, "t2", left, "the preview reaches the Player")
 
         try studio.edit(ripple: false) { session throws(SessionError) in try session.removeTrack("t2") }
@@ -111,7 +121,7 @@ struct StudioPanPreviewTests {
             await studio.play.player?.session.track("t2") == nil
         }
         studio.endPreview()
-        #expect(studio.play.panPreview == nil, "C10: endPreview ends the drag")
+        #expect(studio.play.preview == nil, "C10: endPreview ends the drag")
         await untilMonitor(monitor, .center, "C10: t1 keeps its pan")
         await studio.settle()
     }

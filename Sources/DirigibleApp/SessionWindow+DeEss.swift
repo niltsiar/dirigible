@@ -33,7 +33,7 @@ extension SessionWindow {
     /// A slider drag step: the Player and the record monitor play `deess` with no edit and no
     /// autosave. With no play, only the monitor plays it. During a take the studio refuses it.
     func previewDeEss(_ deess: TrackDeEss, track: TrackID) {
-        try? studio?.previewDeEss(deess, track: track)
+        try? studio?.preview(.deess(deess), track: track)
     }
 
     /// The slider release: one edit with `deess`, then the end of the preview, so a later edit or an

@@ -14,7 +14,7 @@ struct StudioNoiseGatePreviewTests {
     let mix = StudioListenMixTests()
     let effect = StudioListenMixTests.PreviewedEffect<TrackNoiseGate>(
         off: .off, value: \.noiseGate,
-        preview: { studio, gate, track in try studio.previewNoiseGate(gate, track: track) },
+        preview: { studio, gate, track in try studio.preview(.noiseGate(gate), track: track) },
         edit: { session, gate throws(SessionError) in try session.setNoiseGate(["t1": gate]) })
 
     /// The noise gate cut of `t1` that the record monitor reads, also during play: nil when the

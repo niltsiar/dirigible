@@ -13,7 +13,7 @@ struct StudioCompressorPreviewTests {
     let mix = StudioListenMixTests()
     let effect = StudioListenMixTests.PreviewedEffect<TrackCompressor>(
         off: .off, value: \.compressor,
-        preview: { studio, compressor, track in try studio.previewCompressor(compressor, track: track) },
+        preview: { studio, compressor, track in try studio.preview(.compressor(compressor), track: track) },
         edit: { session, compressor throws(SessionError) in try session.setCompressor(["t1": compressor]) })
 
     /// The compressor of `t1` in the session of the Player.

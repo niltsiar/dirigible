@@ -55,7 +55,7 @@ Probes P1 to P9 (2026-10-10, macOS 15.7.9, x86_64, Swift 6.2.4; run `2026-10-10-
 
 **State in the window.** A `Listener` that waits or stops retrying reports it. `Studio` keeps the quiet state per device and takes a report only from the current `Listener` of that device. The quiet tracks are the listened tracks of a quiet device, so off leaves no text. The tracks of a quiet device show "No monitor sound" in the track header, with the full sentence "No monitor sound. Turn Monitor Track off and on." as the help tag and the VoiceOver label.
 
-**Playback during a take.** No playback runs during a take, except the take mix of a pre-roll take (0070). Mute, solo, the track gain, and the pan act during a take: each is one `Studio.changeMix` edit (0039), and the monitor follows it at once. Every other edit stays refused during a take, so a match edit, an EQ edit, and a drag of the Amount slider or of an EQ slider do nothing (`Studio.previewEQ` throws `busy`), and the monitor keeps the match and the EQ of the take start.
+**Playback during a take.** No playback runs during a take, except the take mix of a pre-roll take (0070). Mute, solo, the track gain, and the pan act during a take: each is one `Studio.changeMix` edit (0039), and the monitor follows it at once. Every other edit stays refused during a take, so a match edit, an EQ edit, and a drag of the Amount slider or of an EQ slider do nothing (`Studio.preview` throws `busy` for each change but the gain and the pan), and the monitor keeps the match and the EQ of the take start.
 
 **CLI (0011).** No `dirigible` command and no MCP tool: the monitor writes nothing to a package, and its output is sound for a person (the 0015 reason).
 

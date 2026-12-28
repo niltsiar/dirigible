@@ -188,7 +188,7 @@ struct StudioTrackMixTests {
             try studio.changeMix(.muted(true, tracks: ["t2"]))
         }
         #expect(throws: StudioError.busy, "\(label): drag step", sourceLocation: sourceLocation) {
-            try studio.previewGain(Gain(dB: -6)!, track: "t2")
+            try studio.preview(.gain(Gain(dB: -6)!), track: "t2")
         }
         let same = studio.session == session && studio.history.entries.count == entries
         #expect(same, "\(label): the refused change changed the session", sourceLocation: sourceLocation)

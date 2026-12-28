@@ -43,7 +43,7 @@ extension SessionWindow {
     /// A dial drag step: the Player and the record monitor play `compressor` with no edit and no
     /// autosave. With no play, only the monitor plays it. During a take the studio refuses it.
     func previewCompressor(_ compressor: TrackCompressor, track: TrackID) {
-        try? studio?.previewCompressor(compressor, track: track)
+        try? studio?.preview(.compressor(compressor), track: track)
     }
 
     /// The dial release: one edit with `compressor`, then the end of the preview, so a later edit or

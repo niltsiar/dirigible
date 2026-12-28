@@ -41,11 +41,7 @@ extension EffectSliderTests {
     /// Track `t1` as the Player and the record monitor get it.
     private func played(_ studio: Studio) throws -> Track { try #require(studio.previewedSession().track("t1")) }
 
-    private func previews(_ studio: Studio) -> Bool {
-        let play = studio.play
-        return play.eqPreview != nil || play.deessPreview != nil || play.noiseGatePreview != nil
-            || play.compressorPreview != nil || play.matchPreview != nil
-    }
+    private func previews(_ studio: Studio) -> Bool { studio.play.preview != nil }
 
     /// The undo steps of the session. `History.entries` counts the redo entries too, so its count stays
     /// the same when an edit after an undo takes them out.

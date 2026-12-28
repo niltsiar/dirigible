@@ -46,19 +46,19 @@ extension TrackFXPopoverTests {
         let (model, studio) = try await model()
         let revision = studio.sessionRevision
         for step in [20, 35, 80] { model.previewCompressor(dial(step), track: "t1") }
-        let preview = studio.play.compressorPreview
-        #expect(preview?.track == "t1" && preview?.compressor == dial(80), "the drag plays its last step")
+        let preview = studio.play.preview
+        #expect(preview?.track == "t1" && preview?.change == .compressor(dial(80)), "the drag plays its last step")
         #expect(try compressor(studio) == .off && studio.sessionRevision == revision, "no edit")
 
         #expect(model.commitCompressor(dial(80), track: "t1"), "the release edits")
-        #expect(studio.play.compressorPreview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
         #expect(try compressor(studio) == dial(80))
         try studio.undo()
         #expect(try compressor(studio) == .off, "one undo step")
 
         model.previewCompressor(dial(30), track: "t1")
         #expect(!model.commitCompressor(.off, track: "t1"), "a release at the start value")
-        #expect(studio.play.compressorPreview == nil && studio.sessionRevision == revision + 2, "no edit")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 2, "no edit")
 
         let positions: [Double] = [0.4, 1.4, 49.5, 100.4, 250, -3]
         #expect(positions.map { TrackCompressor.Amount.dial($0).value } == [1, 1, 50, 100, 100, 1])

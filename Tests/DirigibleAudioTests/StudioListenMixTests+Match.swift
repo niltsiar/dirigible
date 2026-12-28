@@ -44,7 +44,7 @@ extension StudioListenMixTests {
 
             if start == .take {
                 #expect(throws: StudioError.busy, "C21 c: a drag step during a take") {
-                    try studio.previewMatchAmount(quarter, track: "t1")
+                    try studio.preview(.matchAmount(quarter), track: "t1")
                 }
                 #expect(throws: StudioError.busy, "C21 c: an amount edit during a take") {
                     try editMatch(studio) { session throws(SessionError) in
@@ -63,7 +63,7 @@ extension StudioListenMixTests {
                 #expect(abs(kept - -5.40) <= 0.5, "C21 c: the take keeps the match of its start: \(kept) dB")
                 #expect(studio.transport == .recording(take: 1), "C21 c: the take goes on: \(studio.transport)")
             } else {
-                try studio.previewMatchAmount(quarter, track: "t1")
+                try studio.preview(.matchAmount(quarter), track: "t1")
                 await untilTone(monitor, feed, -1.56, "C21 a: \(start) a drag step plays amount 25")
                 #expect(studio.session.track("t1")?.match?.amount.percent == 75, "C21 a: a drag step is no edit")
                 studio.endPreview()

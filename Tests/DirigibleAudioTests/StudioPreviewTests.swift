@@ -54,4 +54,45 @@ struct StudioPreviewTests {
         #expect(looped.allSatisfy { $0.allSatisfy { $0 == 0 } }, "the new window loops")
         await studio.settle()
     }
+
+    /// C3 and C4 of the sound-preview run: three changes of the sound while the first window renders
+    /// give one render, and the loop starts on the last one. A change in the play keeps the place and
+    /// the state. Fail: the loop starts on the sound of the call, Result.
+    @Test func aSwitchDuringAnUpdatePlaysTheLastSound() async throws {
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([mic]))
+        let gate = Gate()
+        defer { gate.open() }
+        studio.environment.clipRenderRead = ReadFault(stem: "f1", block: 0) { gate.waitOnce() }
+        await studio.perform(.seek(.start))
+        let request = ClipRenderRequest(Treatment(.rumble(.standard)))
+        let started = Task { try await studio.startEffectPreview(request, of: "c1", among: ["c1"], listen: .result) }
+        await gate.entered()
+        for listen in [Listen.removedSound, .result, .removedSound] { studio.setEffectPreviewListen(listen) }
+        try #require(studio.effectPreviewState == .updating)
+        gate.open()
+        try await started.value
+
+        let engine = try #require(studio.effectPreview.engine)
+        let window = try previewWindow(
+            of: "c1", among: ["c1"], request: request, playhead: .zero, in: studio.session)
+        let audio = try renderPreview(window, of: studio.session, in: package.url, readFault: nil) { false }
+        #expect(studio.effectPreviewState == .playing)
+        expectMix(
+            await engine.renderOffline(frames: 4_800), loopFrames(audio.removed, from: 0, count: 4_800),
+            "the loop is not the last sound")
+
+        studio.setEffectPreviewListen(.result)
+        #expect(studio.effectPreviewState == .playing)
+        var place = 4_800
+        await untilHolds("the change did not reach the loop") {
+            let out = await engine.renderOffline(frames: 4_096)
+            let expected = loopFrames(audio.result, from: place, count: 4_096)
+            place += 4_096
+            return maxError(out[0], expected[0]) <= 1e-6
+        }
+        #expect(studio.effectPreviewState == .playing)
+        #expect(await engine.windows == 1, "a change rendered a window")
+        await studio.settle()
+    }
 }

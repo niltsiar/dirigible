@@ -35,7 +35,7 @@ extension EffectPreviewTests {
         let preview = Self.preview(package)
 
         preview.supersede(1)
-        #expect(try await preview.play(window, of: session, listen: .result, number: 1))
+        #expect(try await preview.play(window, of: session, number: 1))
         let looped = await preview.renderOffline(frames: 10 * Level.rate)[0]
         let scratch = try Level.scratchFolders(package).map {
             try FileManager.default.contentsOfDirectory(
@@ -83,7 +83,7 @@ extension EffectPreviewTests {
             preview.supersede(index + 1)
             let space = StudioError.clipRender(.space(needed: frames * Int64(bytes) + diskMargin, free: 0))
             await #expect(throws: space, "\(bytes) bytes per frame") {
-                try await preview.play(window, of: session, listen: .result, number: index + 1)
+                try await preview.play(window, of: session, number: index + 1)
             }
         }
         #expect(try Level.scratchFolders(package).isEmpty)

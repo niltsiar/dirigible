@@ -3,26 +3,35 @@ import DirigibleCore
 import Foundation
 import os
 
-/// Loops the preview of a clip render (decision 0054): one `AVAudioEngine` with one
-/// `AVAudioPlayerNode`, on the system default output or in offline manual rendering. Only a test
-/// pulls the offline engine: with the paced output, the loop plays no frame and opens no device.
-/// An actor, so the engine work never runs on the main actor. The node plays the window
-/// with `.loops`. When a new window is ready, the node stops and plays it from its first frame in
-/// one turn of the actor, so the old loop plays until then and the new loop starts aligned with
-/// the window. No completion handler and no render block of this type runs on the audio
-/// thread (decision 0013, **Callbacks**).
+/// Loops the preview of a clip render (decision 0054): one `PreviewLoop`, on the system default output
+/// or in offline manual rendering. Only a test pulls the offline engine: with the paced output, the
+/// loop plays no frame and opens no device. An actor, so the engine work never runs on the main actor.
+/// The old loop plays until a new window is ready. A new sound, and a new window of the same frames of
+/// the clip, keep the place in the loop. A window of other frames starts at its first frame.
 ///
 /// Each call has a number from `Studio`; `supersede` sets the newest one with no wait, so a render
 /// of an older call ends at its next block, and an older call changes nothing.
 actor EffectPreview {
-    struct Graph {
-        let engine: AVAudioEngine
-        let node: AVAudioPlayerNode
-        let format: AVAudioFormat
+    /// The window that loops, its sounds, the range number of its frames, and the sound that plays.
+    private struct Shown {
+        let window: PreviewWindow
+        let result: LoopSound
+        let removed: LoopSound
+        let range: Int
+        var listen: Listen
+
+        var sound: LoopSound {
+            switch listen {
+            case .result: result
+            case .removedSound: removed
+            }
+        }
     }
 
     /// The number of the newest call. Each block of a render reads it.
     nonisolated let latest = OSAllocatedUnfairLock(initialState: 0)
+    /// The sound that the user chose last. A loop reads it when it starts and in `hear()`.
+    nonisolated let listen = OSAllocatedUnfairLock(initialState: Listen.result)
     private let package: @Sendable () throws(SessionFileError) -> URL
     private let output: Player.Output
     private let rate: Int
@@ -41,12 +50,13 @@ actor EffectPreview {
     let progress: @Sendable (DebleedProgress) -> Void
     /// Gets the number of the newest call when a configuration change of the engine stops the loop.
     private let ended: @Sendable (Int) -> Void
-    private(set) var graph: Graph?
+    private(set) var graph: PreviewLoop?
     private var observer: Player.Observer?
     /// The render of the last window that started, which a close and a later debleed window wait for.
     var rendering: Task<WindowRender, Never>?
-    /// The window that the node loops, and its audio.
-    private var shown: (window: PreviewWindow, audio: PreviewAudio)?
+    private var shown: Shown?
+    /// The range number of the last window that looped.
+    private var range = 0
     /// The last measure of a de-clip with its key. A file never changes under its ID, so the key
     /// holds the values that the measure depends on.
     private var kept: (key: PreviewMeasure, measure: RepairMeasure)?
@@ -86,17 +96,15 @@ actor EffectPreview {
 
     func isNewest(_ number: Int) -> Bool { latest.withLock { $0 } == number }
 
-    /// Loops `window` of `session` as `listen` for the call `number`. The window that loops now
-    /// only changes what loops; another window renders off the actor first. False when a newer
-    /// call came first: then nothing changed. A package that left its volume throws `.file`, and a
-    /// render or engine fault `.clipRender`; a fault stops the loop first. A fault of a call that a
-    /// newer call superseded gives false, so it never stops the loop of the newer call.
-    func play(_ window: PreviewWindow, of session: Session, listen: Listen, number: Int) async throws(StudioError)
-        -> Bool
-    {
+    /// Loops `window` of `session` for the call `number`. The window that loops now goes on; another
+    /// window renders off the actor first. False when a newer call came first: then nothing changed. A
+    /// package that left its volume throws `.file`, and a render or engine fault `.clipRender`; a fault
+    /// stops the loop first. A fault of a call that a newer call superseded gives false, so it never
+    /// stops the loop of the newer call.
+    func play(_ window: PreviewWindow, of session: Session, number: Int) async throws(StudioError) -> Bool {
         guard isNewest(number) else { return false }
         do throws(StudioError) {
-            return try await loop(window, of: session, listen: listen, number: number)
+            return try await loop(window, of: session, number: number)
         } catch {
             guard isNewest(number) else { return false }
             halt()
@@ -104,80 +112,105 @@ actor EffectPreview {
         }
     }
 
-    private func loop(_ window: PreviewWindow, of session: Session, listen: Listen, number: Int)
-        async throws(StudioError) -> Bool
-    {
-        var audio = shown.flatMap { $0.window == window ? $0.audio : nil }
-        if audio == nil {
-            let url: URL
-            do throws(SessionFileError) { url = try package() } catch { throw .file(error) }
-            var debleeded = DebleedWindow.none
-            var played = (window: window, session: session, package: url)
-            if let source = window.debleed {
-                // The render plan skips the clip, so no job starts.
-                if let reason = source.skipped {
-                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
-                }
-                let made: DebleedAnalysis
-                switch await analysis(source, in: url) {
-                case .success(let analysis): made = analysis
-                case .failure(.cancelled): return false
-                case .failure(let error):
-                    // As in `renderLevels`, a stored level with no pair that renders is a skip.
-                    guard !source.asksBleed, let reason = DebleedSkip(error) else { throw .clipRender(error) }
-                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
-                }
-                // The render keeps the file of a skipped clip, so the window has no debleed output.
-                if let reason = made.skipped[source.clip] {
-                    throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
-                }
-                // The render of an older call ends at its next block, so the folder holds one run output set.
-                _ = await rendering?.value
-                guard isNewest(number) else { return false }
-                debleeded = debleedWindow(made, source)
-                // The job rendered the levels under the debleed level into its folder.
-                if let rendered = made.rendered {
-                    do throws(SessionError) {
-                        played.window = try window.above(in: rendered, lowered: source.session, clip: source.clip)
-                    } catch {
-                        throw .clipRender(.session(error))
-                    }
-                    (played.session, played.package) = (rendered, made.folder)
-                }
+    private func loop(_ window: PreviewWindow, of session: Session, number: Int) async throws(StudioError) -> Bool {
+        if shown?.window == window {
+            hear()
+            return true
+        }
+        let url: URL
+        do throws(SessionFileError) { url = try package() } catch { throw .file(error) }
+        var debleeded = DebleedWindow.none
+        var played = (window: window, session: session, package: url)
+        if let source = window.debleed {
+            // The render plan skips the clip, so no job starts.
+            if let reason = source.skipped {
+                throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
             }
-            let known = kept.flatMap { $0.key == played.window.measure ? $0.measure : nil }
-            let (readFault, addedStage, latest, progress) = (readFault, addedStage, latest, progress)
-            let isDownloaded = isDownloaded
-            let render = Task { @concurrent [debleeded, played] in
-                await renderOffActor(
-                    played.window, of: played.session, in: played.package, readFault: readFault,
-                    isDownloaded: isDownloaded, kept: known, debleeded: debleeded, addedStage: addedStage,
-                    latest: latest, number: number, progress: progress)
-            }
-            rendering = render
-            let made = await render.value
-            await rendered(number)
-            switch made {
-            case .success(let made):
-                audio = made.audio
-                if case .make(let analysis, _) = debleeded, let source = window.debleed {
-                    keep(made.outputs, source, number: number, analysis: analysis)
-                }
+            let made: DebleedAnalysis
+            switch await analysis(source, in: url) {
+            case .success(let analysis): made = analysis
             case .failure(.cancelled): return false
-            case .failure(let error): throw .clipRender(error)
+            case .failure(let error):
+                // As in `renderLevels`, a stored level with no pair that renders is a skip.
+                guard !source.asksBleed, let reason = DebleedSkip(error) else { throw .clipRender(error) }
+                throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
             }
-            windows += 1
-            if known == nil, let key = played.window.measure, let measure = audio?.measure {
-                kept = (key, measure)
-                measures += 1
+            // The render keeps the file of a skipped clip, so the window has no debleed output.
+            if let reason = made.skipped[source.clip] {
+                throw .clipRender(.debleed(.skipped(clip: source.clip, reason: reason)))
+            }
+            // The render of an older call ends at its next block, so the folder holds one run output set.
+            _ = await rendering?.value
+            guard isNewest(number) else { return false }
+            debleeded = debleedWindow(made, source)
+            // The job rendered the levels under the debleed level into its folder.
+            if let rendered = made.rendered {
+                do throws(SessionError) {
+                    played.window = try window.above(in: rendered, lowered: source.session, clip: source.clip)
+                } catch {
+                    throw .clipRender(.session(error))
+                }
+                (played.session, played.package) = (rendered, made.folder)
             }
         }
-        guard isNewest(number), let audio else { return false }
-        shown = (window, audio)
-        do throws(ClipRenderError) { try schedule(listen == .result ? audio.result : audio.removed) } catch {
-            throw .clipRender(error)
+        let known = kept.flatMap { $0.key == played.window.measure ? $0.measure : nil }
+        let (readFault, addedStage, latest, progress) = (readFault, addedStage, latest, progress)
+        let isDownloaded = isDownloaded
+        let render = Task { @concurrent [debleeded, played] in
+            await renderOffActor(
+                played.window, of: played.session, in: played.package, readFault: readFault,
+                isDownloaded: isDownloaded, kept: known, debleeded: debleeded, addedStage: addedStage,
+                latest: latest, number: number, progress: progress)
         }
+        rendering = render
+        let audio: PreviewAudio
+        let made = await render.value
+        await rendered(number)
+        switch made {
+        case .success(let made):
+            audio = made.audio
+            if case .make(let analysis, _) = debleeded, let source = window.debleed {
+                keep(made.outputs, source, number: number, analysis: analysis)
+            }
+        case .failure(.cancelled): return false
+        case .failure(let error): throw .clipRender(error)
+        }
+        windows += 1
+        if known == nil, let key = played.window.measure, let measure = audio.measure {
+            kept = (key, measure)
+            measures += 1
+        }
+        guard isNewest(number) else { return false }
+        do throws(ClipRenderError) { try show(window, audio) } catch { throw .clipRender(error) }
         return true
+    }
+
+    /// Goes over to the chosen sound of the window that loops. With no loop, it does nothing.
+    func hear() {
+        let chosen = listen.withLock { $0 }
+        guard var shown, shown.listen != chosen else { return }
+        shown.listen = chosen
+        self.shown = shown
+        graph?.play(shown.sound, range: shown.range)
+    }
+
+    /// Goes over to the chosen sound of `audio`, and starts the engine when it does not run. A fault
+    /// stops the loop.
+    private func show(_ window: PreviewWindow, _ audio: PreviewAudio) throws(ClipRenderError) {
+        guard let graph = makeGraph() else { throw .engine(status: kAudio_MemFullError) }
+        if shown?.window.placed != window.placed { range += 1 }
+        let shown = Shown(
+            window: window, result: LoopSound(audio.result), removed: LoopSound(audio.removed), range: range,
+            listen: listen.withLock { $0 })
+        self.shown = shown
+        graph.play(shown.sound, range: range)
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        do {
+            if !graph.engine.isRunning { try start(graph.engine) }
+        } catch {
+            halt()
+            throw .engine(status: Int32((error as NSError).code))
+        }
     }
 
     /// Stops the loop for the call `number`, unless a newer call came first.
@@ -200,49 +233,19 @@ actor EffectPreview {
     }
 
     private func halt() {
-        graph?.node.stop()
         graph?.engine.stop()
+        graph?.clear()
         shown = nil
     }
 
-    private func schedule(_ channels: [[Float]]) throws(ClipRenderError) {
-        guard let graph = makeGraph(),
-            let buffer = AVAudioPCMBuffer(pcmFormat: graph.format, frameCapacity: AVAudioFrameCount(channels[0].count))
-        else { throw .engine(status: kAudio_MemFullError) }
-        buffer.frameLength = buffer.frameCapacity
-        for (index, channel) in channels.enumerated() {
-            channel.withUnsafeBufferPointer {
-                buffer.floatChannelData![index].update(from: $0.baseAddress!, count: $0.count)
-            }
-        }
-        dispatchPrecondition(condition: .notOnQueue(.main))
-        do {
-            if !graph.engine.isRunning { try start(graph.engine) }
-        } catch {
-            throw .engine(status: Int32((error as NSError).code))
-        }
-        graph.node.stop()
-        graph.node.scheduleBuffer(buffer, at: nil, options: .loops, completionHandler: nil)
-        graph.node.play()
-    }
-
-    private func makeGraph() -> Graph? {
+    private func makeGraph() -> PreviewLoop? {
         if let graph { return graph }
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 2) else { return nil }
-        let engine = AVAudioEngine()
-        let node = AVAudioPlayerNode()
-        engine.attach(node)
-        // Before the first read of `mainMixerNode`, as the Player.
-        if output != .device {
-            guard (try? engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)) != nil
-            else { return nil }
-        }
-        engine.connect(node, to: engine.mainMixerNode, format: format)
+        guard let made = PreviewLoop(output: output, rate: rate) else { return nil }
         observer = Player.Observer(
             NotificationCenter.default.addObserver(
-                forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil, using: Self.changed(self)))
-        graph = Graph(engine: engine, node: node, format: format)
-        return graph
+                forName: .AVAudioEngineConfigurationChange, object: made.engine, queue: nil, using: Self.changed(self)))
+        graph = made
+        return made
     }
 
     /// Made outside the actor: NotificationCenter calls it on an internal queue.

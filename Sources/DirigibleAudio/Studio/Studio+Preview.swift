@@ -14,6 +14,8 @@ struct EffectPreviewSlot {
     var engine: EffectPreview?
     var number = 0
     var resolving: Int?
+    /// The sound that the user chose last.
+    var listen = Listen.result
     var state = EffectPreviewState.stopped {
         didSet { analysis = nil }
     }
@@ -52,6 +54,7 @@ extension Studio {
         try checkNotBusy()
         try checkReadable()
         guard !request.kinds.contains(.deess) else { throw .clipRender(.deessRefused) }
+        effectPreview.listen = listen
         let session = session
         var request = request
         if request.kinds.contains(.debleed) {
@@ -108,12 +111,22 @@ extension Studio {
                 options: [.userInitiated, .idleSystemSleepDisabled], reason: environment.previewAnalysisReason)
         defer { if let activity { ProcessInfo.processInfo.endActivity(activity) } }
         do throws(StudioError) {
-            guard try await engine.play(window, of: session, listen: listen, number: number) else { return }
+            guard try await engine.play(window, of: session, number: number) else { return }
         } catch {
             if effectPreview.number == number { effectPreview.state = .stopped }
             throw error
         }
         if effectPreview.number == number { effectPreview.state = .playing }
+    }
+
+    /// The effect preview plays `listen` from now on, at the same place in the loop, with no render, no
+    /// resolve, and no change of the state. A window that still updates starts on it. With no preview,
+    /// nothing plays.
+    public func setEffectPreviewListen(_ listen: Listen) {
+        effectPreview.listen = listen
+        guard let engine = effectPreview.engine else { return }
+        engine.listen.withLock { $0 = listen }
+        Task { @concurrent in await engine.hear() }
     }
 
     /// Stops the effect preview with no wait. A debleed call that still resolves ends too. When the engine
@@ -185,9 +198,13 @@ extension Studio {
         return effectPreview.number
     }
 
-    /// The engine of the preview. Its output is the output of the Player.
+    /// The engine of the preview, with the chosen sound. Its output is the output of the Player.
     private func effectPreviewEngine() -> EffectPreview {
-        if let engine = effectPreview.engine { return engine }
+        let listen = effectPreview.listen
+        if let engine = effectPreview.engine {
+            engine.listen.withLock { $0 = listen }
+            return engine
+        }
         let engine = EffectPreview(
             package: { [lock] () throws(SessionFileError) in try lock.package() },
             output: environment.playerOutput, rate: session.sampleRate, start: environment.startEngine,
@@ -197,6 +214,7 @@ extension Studio {
                 guard let self else { return }
                 Task { @MainActor in self.effectPreviewEnded(number) }
             })
+        engine.listen.withLock { $0 = listen }
         effectPreview.engine = engine
         return engine
     }

@@ -948,7 +948,7 @@ Each track has a pan: it moves the track to the left or to the right of the ster
 ## Export the episode
 
 - **File > Export...** exports all tracks, from the start to the end of the session.
-- **File > Export Selection...** exports the selection only: the time from the in point to the out point, on the selected tracks.
+- **File > Export Selection...** exports the selection only: the time from the in point to the out point, on the selected tracks. The file ends at the end of the last clip of the session, also when the out point is after it. When the in point is at or after that end, the item is off.
 - The export has only the tracks that you hear: it leaves out muted tracks, and, while a track is soloed, the tracks that are not soloed. Then the export panel shows a line with the number of these tracks. When you hear no track of the export, the line says that the file will be silent. `dirigible export` and `dirigible render` show the same note as a warning.
 - An MP3 or AAC (.m4a) file gets the episode title as its title tag. When the episode has no title, the file has no title tag, and a banner says so. Set the title in **File > Episode Info...**, then export again. `dirigible export` and the `export` tool show the same note as a warning.
 
@@ -1014,7 +1014,7 @@ Choose **File > Export Stems...** to write one file for each track, or one for e
 
 ![The save panel of Export Stems over the Loud session: the line "2 of 2 tracks, the whole session", the Folder name field, and the options One file for each, Format, Bit depth, Channels, and Sample rate.](images/screenshot-export-stems.png)
 
-- The item is on when the scope has a stem. The scope is the selected tracks, or every track when none is selected. The range is the range between the in and out marks, or the whole session when the marks have no range. **Export Selection** does not change the scope.
+- The item is on when the scope has a stem. The scope is the selected tracks, or every track when none is selected. The range is the range between the in and out marks, or the whole session when the marks have no range. The stems end at the end of the last clip of the session, also when the out mark is after it. **Export Selection** does not change the scope.
 - The save panel names a new folder. Its first line says how many tracks the export has and the range. Its options are **One file for each** (**Track** or **Role**), **Format**, **Bit depth**, **Channels**, and **Sample rate**. The panel keeps its own options. Each stem file has its tracks with their gain and effects, as in the mix.
 - Only the tracks that you hear get a stem. A muted track, and a track that is not soloed while another track is, get no file. A stem with no clip in the range gets no file, and a warning names it. With **Track**, the files are `01 loud1.wav`, `02 loud2.wav`, and so on: a number, then the track name. With **Role**, each file has the name of its role, in the language of the app, and the tracks with no role go into **No Role**. With the app in Spanish, a session with a dialogue track and a music track gives `Diálogo.wav` and `Música.wav`. In Terminal and in the tools, the role names are in English.
 - A sheet shows the progress, with a **Cancel** button. After **Cancel**, no folder exists and a banner says that no stem was written.

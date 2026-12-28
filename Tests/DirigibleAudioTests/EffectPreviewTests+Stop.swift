@@ -29,6 +29,24 @@ extension EffectPreviewTests {
         await studio.settle()
     }
 
+    /// C4 of the sound-preview run: a change of the sound while the first call of a studio resolves reaches
+    /// the loop. Fail: the loop plays Removed Sound, the sound of the call.
+    @MainActor @Test func aChangeOfTheSoundInAResolveReachesTheLoop() async throws {
+        let (fixture, package) = try Level.package([(Level.bleed.mic, Level.bleed.reference)])
+        let studio = try await Self.studio(fixture.session, package)
+        studio.environment.effectPreviewResolved = { [weak studio] in studio?.setEffectPreviewListen(.before) }
+
+        try await studio.startEffectPreview(
+            Level.request(), of: "take1-1-1", among: ["take1-1-1"], listen: .removedSound)
+        let engine = try #require(studio.effectPreview.engine)
+        let out = await engine.renderOffline(frames: 10 * Level.rate)
+
+        let mic = Array(Level.bleed.mic.prefix(10 * Level.rate))
+        #expect(mic.contains { abs($0) > 0.01 }, "the window has no sound")
+        expectMix(out, [mic, mic], tolerance: Level.step, "the loop does not play the sound of the change")
+        await studio.settle()
+    }
+
     /// C8 e: a debleed call whose window throws after the resolve ends the Preview. Fail: `.updating` with no
     /// call that runs.
     @MainActor @Test func aWindowThatThrowsAfterTheResolveStopsThePreview() async throws {

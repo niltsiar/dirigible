@@ -148,4 +148,21 @@ extension EffectPreviewTests {
         #expect(maxError(raw, current) > Level.step, "the stored noise reduction changed nothing")
         #expect(maxError(audio.result[0], current) > Level.step, "the rumble changed nothing")
     }
+
+    /// C1: Before of a stereo clip has the two channels of its file. Fail: one channel on both sides.
+    @Test func beforeOfAStereoClipHasItsTwoChannels() async throws {
+        let fixture = try stereo()
+        let session = fixture.package.session
+        let window = try rumble(80, of: session, in: fixture).window
+        let preview = engine(fixture)
+        preview.listen.withLock { $0 = .before }
+        preview.supersede(1)
+
+        #expect(try await preview.play(window, of: session, number: 1))
+        let out = await preview.renderOffline(frames: 4_096)
+
+        let file = try fixture.source("f1", 48_000..<52_096, channels: 2)
+        let sides = (0..<2).map { side in stride(from: side, to: file.count, by: 2).map { file[$0] } }
+        expectMix(out, sides, "Before has not the two channels of the file")
+    }
 }

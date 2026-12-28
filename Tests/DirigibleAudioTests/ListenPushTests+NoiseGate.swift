@@ -82,4 +82,26 @@ extension ListenPushTests {
         let quiet = run.ring.gateLevels["t1"] ?? 0
         #expect(quiet < -55, "25 quiet pushes after the burst the level is \(quiet) dB, not -60")
     }
+
+    /// The level starts from zero when a noise gate goes off and on again. The bursts are those of
+    /// `aShortBurstStaysInTheLevel`. The noise gate is off in the two pushes after the burst: the first one
+    /// ramps it out. Then one push at -60 dBFS, 21 ms after the burst, gives -60 dB. Fail: -20 dB, the burst.
+    @Test func aGateThatComesBackHoldsNoOldLevel() throws {
+        let samples = (0..<10 * 512).map { (5..<7).contains($0 / 512) ? Float(0.1) : 0.001 }
+        var run = SignalRun(DeviceSignal(channels: [samples], layout: [1]))
+        defer { run.ring.deallocate() }
+        let track = ListenTrack(id: "t1", channels: .mono(1), gain: 1)
+        let gate = try Self.noiseGate(-55, 20)
+        run.ring.setMix([track], compressors: ["t1": gate])
+        run.run(7)
+        let burst = run.ring.gateLevels["t1"] ?? 0
+        #expect(abs(burst + 20) <= 0.5, "after the burst the level is \(burst) dB, not -20")
+        run.ring.setMix([track])
+        run.run(2)
+        #expect(run.ring.gateLevels["t1"] == nil, "a noise gate that is off gives a level")
+        run.ring.setMix([track], compressors: ["t1": gate])
+        run.run(1)
+        let back = run.ring.gateLevels["t1"] ?? 0
+        #expect(abs(back + 60) <= 0.5, "a noise gate that comes back gives the level \(back) dB, not -60")
+    }
 }

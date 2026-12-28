@@ -47,12 +47,13 @@ extension Session {
     /// The markers of `excerpt` after its clips are in the block at `start`. Each flag of the Cut moves
     /// to its place in the block, with its present name, link, and image, and with the kind of the
     /// excerpt. A marker with no flag comes from the excerpt. Each one gets a new ID. A flag stays when
-    /// the longer part of its chapter is there. When a chapter comes in, no older chapter stays from the
-    /// first new one to the block end: `after`, the chapter of the audio after the block before the
-    /// edit, moves to the block end, and each other one becomes a plain marker.
-    mutating func placeMarkers(of excerpt: Excerpt, at start: Frames, chapterAfter after: MarkerID?)
-        throws(SessionError)
-    {
+    /// the longer part of its chapter is there. When a chapter comes in and the edit `replacesAudio` of
+    /// each track in the block, no older chapter stays from the first new one to the block end: `after`,
+    /// the chapter of the audio after the block before the edit, moves to the block end, and each other
+    /// one becomes a plain marker.
+    mutating func placeMarkers(
+        of excerpt: Excerpt, at start: Frames, chapterAfter after: MarkerID?, replacesAudio: Bool
+    ) throws(SessionError) {
         let block = start..<(start + excerpt.length)
         let staying = Set(excerpt.markers.filter { keepsFlag(of: $0, in: excerpt, block: block) }.map(\.id))
         var placed = Set<MarkerID>()
@@ -68,7 +69,7 @@ extension Session {
             try setMarker(new)
             placed.insert(new.id)
         }
-        guard let first = chapters.min() else { return }
+        guard replacesAudio, let first = chapters.min() else { return }
         for var chapter in markers.values
         where chapter.kind == .chapter && block.contains(chapter.position) && !placed.contains(chapter.id) {
             if chapter.id == after {

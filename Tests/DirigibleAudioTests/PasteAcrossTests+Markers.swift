@@ -5,7 +5,7 @@ import Testing
 @testable import DirigibleAudio
 
 /// The markers of a Cut in a paste into another package (decision 0042; run right-edits, criteria C15,
-/// C23, and C24). P gets chapter "Topic" at 36 000 with a link and an image, and marker "Note" at
+/// C23, C24, and C26). P gets chapter "Topic" at 36 000 with a link and an image, and marker "Note" at
 /// 48 000. The Cut takes 24 000..<72 000 on every track.
 extension PasteAcrossTests {
     static let imageName = "0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.png"
@@ -81,6 +81,21 @@ extension PasteAcrossTests {
         #expect(session.markers["topic"] == moved, "only the Insert moves it")
         #expect(session.sortedMarkers.map(\.name) == ["Topic", "Note", "Y"])
         #expect(session.sortedMarkers.map(\.position) == [12_000, 24_000, 48_000])
+    }
+
+    /// C26. With no track selected, the paste makes new tracks and replaces no audio of Q, so the chapter
+    /// over clip Y stays.
+    @Test func aPasteOnNewTracksKeepsTheChaptersOfTheTarget() throws {
+        try q.session.place(Clip(id: "Y", file: "take1-mic", start: 480_000, offset: 0, length: 48_000), on: "u2")
+        let old = Marker(id: "old", name: "Old", position: 500_000, kind: .chapter)
+        try q.session.setMarker(old)
+
+        let session = try paste(try cut(), on: .unselected).session
+
+        #expect(session.tracks.count == 4, "two new tracks")
+        #expect(session.markers["old"] == old)
+        #expect(session.sortedMarkers.map(\.name) == ["Topic", "Old", "Note"])
+        #expect(session.sortedMarkers.map(\.position) == [492_000, 500_000, 504_000])
     }
 
     /// C15: 12 000 frames at 48 kHz are 11 025 at 44.1 kHz.

@@ -11,8 +11,9 @@ extension Session {
     /// of the ranges before it. On a follow track that `naming` does not hold, no clip is cut: each
     /// start maps as a marker does, and an overlap throws `.followOverlap` (decision 0073). Each
     /// marker moves left by the removed frames before it, so a marker in a range goes to the range
-    /// start. An empty range is skipped. No range or an empty track list changes nothing; else a
-    /// scope where no track cuts throws `.noRippleTrack`.
+    /// start. When `tracks` holds every track, one chapter stays at each join (`joinChapters`). An
+    /// empty range is skipped. No range or an empty track list changes nothing; else a scope where no
+    /// track cuts throws `.noRippleTrack`.
     public mutating func rippleDelete(_ ranges: [Range<Frames>], on tracks: [TrackID], naming: [TrackID])
         throws(SessionError)
     {
@@ -26,7 +27,27 @@ extension Session {
         var copy = self
         var taken = clipIDs
         try copy.rippleDelete(merged, lanes: lanes, naming: naming, taken: &taken)
+        if listsEveryTrack(tracks) { try copy.joinChapters(from: self) }
         self = copy
+    }
+
+    /// True when `tracks` holds each track of the session, in any order.
+    func listsEveryTrack(_ tracks: [TrackID]) -> Bool {
+        self.tracks.allSatisfy { tracks.contains($0.id) }
+    }
+
+    /// The join of Rule M (decision 0037), after an edit of every track: of the chapters of `before`
+    /// that are now at one frame, the one that was last stays a chapter, and each other one becomes a
+    /// plain marker. At one frame in `before`, the first by ID stays, as in `chapterList(in:)`.
+    mutating func joinChapters(from before: Session) throws(SessionError) {
+        let lastFirst = before.markers.values.sorted { ($1.position, $0.id) < ($0.position, $1.id) }
+        var frames = Set<Frames>()
+        for id in lastFirst.map(\.id) {
+            guard var chapter = markers[id], chapter.kind == .chapter else { continue }
+            if frames.insert(chapter.position).inserted { continue }
+            chapter.kind = .marker
+            try setMarker(chapter)
+        }
     }
 
     /// The ranges that the array form of `rippleDelete` cuts: no empty range, in order, and each
@@ -84,7 +105,8 @@ extension Session {
     /// negative delta adds media before it. The clip keeps its ID, the fade of the other edge stays
     /// and the trimmed fade yields (0035), and the crossfade at the trimmed edge goes from both
     /// clips (0036). Media outside the file throws `.clipOutsideFile`. The other tracks take the
-    /// follow rule of `rippleDelete` and `rippleInsert` with `naming`.
+    /// follow rule of `rippleDelete` and `rippleInsert` with `naming`. When the clip gets shorter and
+    /// its track and `tracks` are every track, one chapter stays at the join (`joinChapters`).
     public mutating func rippleTrim(
         _ id: ClipID, edge: Fades.Edge, by delta: Frames, on tracks: [TrackID], naming: [TrackID]
     ) throws(SessionError) {
@@ -117,6 +139,7 @@ extension Session {
         if change < .zero {
             try copy.rippleDelete(
                 [edge == .end ? (at - span)..<at : at..<(at + span)], lanes: others, naming: naming, taken: &taken)
+            if listsEveryTrack(tracks + [self.tracks[own].id]) { try copy.joinChapters(from: self) }
         } else {
             try copy.rippleInsert(span, at: at, lanes: others, naming: naming, taken: &taken)
         }

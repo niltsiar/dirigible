@@ -17,10 +17,14 @@ extension Session {
     }
 
     /// The first part of `shuffle`: a Ripple Delete of the range of `clip` on `track`, its own track. It
-    /// names the track, so a follow track edits too (decision 0073). A Shuffle drag calls this once. A
-    /// throw changes nothing.
+    /// names the track, so a follow track edits too (decision 0073). It changes the kind of no chapter,
+    /// also when `track` is the only track. A Shuffle drag calls this once. A throw changes nothing.
     package mutating func shuffleClose(_ clip: Clip, on track: TrackID) throws(SessionError) {
-        try rippleDelete([clip.range], on: [track], naming: [track])
+        let lane = try trackIndex(track)
+        var copy = self
+        var taken = clipIDs
+        try copy.rippleDelete([clip.range], lanes: [lane], naming: [track], taken: &taken)
+        self = copy
     }
 
     /// The part of `shuffle` after the close, on a session where the gap of `clip` is closed: a Ripple

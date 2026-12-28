@@ -210,7 +210,8 @@ let clipTools = [
     Tool(
         "clip_replace",
         "Copy a range of tracks and replace the range at to until with it. The range goes on every track, and the "
-            + "later audio on every track moves by the copy length minus the range length. at must be less than "
+            + "later audio on every track moves by the copy length minus the range length. The last chapter in the "
+            + "range stays a chapter at its start, and each other one becomes a marker there. at must be less than "
             + "until, else the call is refused. Give the pasted IDs." + Arg.sourceNote,
         [Arg.from, Arg.to, tracks, targetAt, until, Arg.onto, Arg.source], batch: .step
     ) { a throws(ToolError) in try a.rangePaste { .replace($0) } },

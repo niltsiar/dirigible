@@ -29,7 +29,8 @@ let rippleTools = [
     Tool(
         "clip_ripple_delete",
         "Remove the frames in one or more ranges and move the later clips and the markers left to close the gap. "
-            + "A marker in a range goes to its start. Ranges that overlap or touch cut as one range.",
+            + "A marker in a range goes to its start. With every track, the last chapter at a join stays a chapter, "
+            + "and each other one there becomes a marker. Ranges that overlap or touch cut as one range.",
         [froms, tos, scope], batch: .step
     ) { a throws(ToolError) in
         let (from, to) = (try a[froms], try a[tos])
@@ -62,7 +63,8 @@ let rippleTools = [
     Tool(
         "clip_ripple_trim",
         "Move one edge of a clip and ripple the span on the tracks: the later clips and the markers move with the "
-            + "edge. The clip start stays. The track of the clip always ripples.",
+            + "edge. The clip start stays. The track of the clip always ripples. When the clip gets shorter with "
+            + "every track, the last chapter at the join stays a chapter, and each other one there becomes a marker.",
         [clip, edge, by, scope], batch: .step
     ) { a throws(ToolError) in
         let (id, side, frames, ids) = (ClipID(try a[clip]), try a[edge], Frames(try a[by]), try a[scope])
@@ -76,7 +78,8 @@ let rippleTools = [
         "silence_edit",
         "Shorten, mute, or mark each silence of a list in one edit. Give the ranges of a silences read as from and "
             + "to, and one action for each. Shorten cuts the middle of the silence on all tracks and closes the gap, "
-            + "so keep frames stay. Mute lowers the silence by 96 dB on the tracks of track, with 10 ms ramps inside "
+            + "so keep frames stay. The last chapter at a join stays a chapter, and each other one there becomes a "
+            + "marker. Mute lowers the silence by 96 dB on the tracks of track, with 10 ms ramps inside "
             + "the silence. Mark adds a marker named Silence 1, Silence 2, and so on in the middle. A range with "
             + "nothing to change is skipped and named in the result, so read silences with a min_length over keep. "
             + "The result has one line for each range, then the frames removed.",

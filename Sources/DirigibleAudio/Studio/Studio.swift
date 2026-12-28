@@ -249,7 +249,8 @@ import Observation
     /// releases every monitor device, stops a take that records, then waits for a start, a finalize, an import,
     /// a read of a package file, and every write in progress. With `saveError`, it writes the session once more; `saveError` stays
     /// only when that write fails too. Then it ends the peak pass (decision 0017) and the raw sweep job (0071). After
-    /// it returns, no device is held, no take records, and no export, read, write, pass, or sweep runs.
+    /// it returns, no device is held, no take records, and no export, read, write, pass, or sweep runs. While
+    /// a writer is late, it waits for no pass and keeps no backup (decision 0030).
     public func settle() async {
         // Before the first await: from now no pass, no block, and no export starts.
         settling = true
@@ -279,8 +280,8 @@ import Observation
         }
         // After the last write: the state that the user hands to the CLI or an agent (0043). An
         // archived session keeps no backup: an older build never prunes its version (0072).
-        // A late writer means a disk that can hold a file call for ever: the next close keeps the backup,
-        // and the pass and the sweep end by themselves.
+        // A late writer means a disk that can hold a file call for ever: a close with no late writer keeps
+        // the backup, and the pass ends by itself.
         if lateWriterNames.isEmpty {
             await serialized { if !isArchived, let list = await keepBackupAtClose(lock) { backups = list } }
             await stopPeaks()

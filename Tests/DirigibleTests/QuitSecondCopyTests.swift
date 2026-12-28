@@ -137,6 +137,7 @@ extension ChromeTests {
 
         #expect(result.reply == true)
         #expect(!model.canStop, "the reply of the Quit ended the app during a take")
+        #expect(await record.value == .busy(.quit), "a cancelled Quit leaves the window open")
         if model.canStop { await model.stop() }
         await model.close()
     }

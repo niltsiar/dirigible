@@ -9,7 +9,7 @@ extension SessionWindow {
     /// acts when `canMix` is true.
     func previewVolume(_ dB: Double, track: TrackID) {
         guard let gain = Gain(dB: dB) else { return }
-        try? studio?.previewGain(gain, track: track)
+        try? studio?.preview(.gain(gain), track: track)
     }
 
     /// The fader mouse-up: one edit with `dB`, then the end of the preview, so a later edit or

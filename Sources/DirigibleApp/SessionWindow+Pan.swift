@@ -6,7 +6,7 @@ import DirigibleCore
 extension SessionWindow {
     /// A dial drag step: the monitor and the Player play `pan` with no edit and no autosave.
     func previewPan(_ pan: TrackPan, track: TrackID) {
-        try? studio?.previewPan(pan, track: track)
+        try? studio?.preview(.pan(pan), track: track)
     }
 
     /// The dial mouse-up: one edit with `pan`, then the end of the preview. Returns true for an edit.

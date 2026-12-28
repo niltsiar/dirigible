@@ -64,21 +64,21 @@ import Testing
             last = TrackEQ.flat.setting(.slider(step), of: .low)
             model.previewEQ(last, track: "t1")
         }
-        let preview = studio.play.eqPreview
-        #expect(preview?.track == "t1" && preview?.eq == last, "the drag plays its last step")
+        let preview = studio.play.preview
+        #expect(preview?.track == "t1" && preview?.change == .eq(last), "the drag plays its last step")
         #expect(studio.sessionRevision == revision && studio.session.track("t1")?.eq == .flat, "no edit")
         #expect(last.low.gain.tenths == 60 && TrackEQ.Gain.slider(1.04).tenths == 10)
         #expect(TrackEQ.Gain.slider(-12.4).tenths == -120, "the slider stays in the range")
 
         #expect(model.commitEQ(last, track: "t1"), "the mouse-up edits")
-        #expect(studio.play.eqPreview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 1, "one edit, no preview")
         #expect(try eq(studio) == last)
         try studio.undo()
         #expect(try eq(studio) == .flat, "one undo step")
 
         model.previewEQ(TrackEQ.flat.setting(.slider(2), of: .high), track: "t1")
         #expect(!model.commitEQ(.flat, track: "t1"), "a release at the start value")
-        #expect(studio.play.eqPreview == nil && studio.sessionRevision == revision + 2, "no edit")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision + 2, "no edit")
         await model.close()
     }
 
@@ -172,7 +172,7 @@ import Testing
         let voice = TrackEQ.Preset.voice.eq
         model.previewEQ(voice, track: "t1")
         model.applyEQPreset(.voice, track: "t1")
-        #expect(studio.play.eqPreview == nil && studio.session.track("t1")?.eq == .flat, "no edit during a take")
+        #expect(studio.play.preview == nil && studio.session.track("t1")?.eq == .flat, "no edit during a take")
         studio.transport = .idle
         #expect(model.canChangeEQ("t1"))
         await model.close()

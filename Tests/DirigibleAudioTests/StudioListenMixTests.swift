@@ -159,7 +159,7 @@ struct StudioListenMixTests {
             await untilLevel(monitor, 0.5 * Self.minus12, "C2: \(start) an edit moves the monitor")
             try gain(0, studio)
             await untilLevel(monitor, 0.5, "C2: \(start) the edit back")
-            try studio.previewGain(Gain(dB: -12)!, track: "t1")
+            try studio.preview(.gain(Gain(dB: -12)!), track: "t1")
             await untilLevel(monitor, 0.5 * Self.minus12, "C2: \(start) a drag step moves the monitor")
             #expect(studio.session.track("t1")?.gain == .zero, "C2: a drag step is no edit")
             studio.endPreview()

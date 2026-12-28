@@ -32,26 +32,8 @@ struct PlayState {
     var unheard: Int?
     /// The last session revision sent to the Player. An edit takes a revision, not a feed number.
     var revision = 0
-    /// The gain of a fader drag: each session that the Player gets has it, until `endPreview`.
-    var preview: (track: TrackID, gain: Gain)?
-    /// The amount of a match slider drag: each session that the Player gets has it, until
-    /// `endPreview` (decision 0074).
-    var matchPreview: (track: TrackID, amount: VoiceMatch.Amount)?
-    /// The EQ of an EQ control drag: each session that the Player gets has it, until `endPreview`
-    /// (decision 0083).
-    var eqPreview: (track: TrackID, eq: TrackEQ)?
-    /// The de-ess of a slider drag: each session that the Player gets has it, until `endPreview`
-    /// (decision 0086).
-    var deessPreview: (track: TrackID, deess: TrackDeEss)?
-    /// The noise gate of a slider drag: each session that the Player gets has it, until
-    /// `endPreview` (decision 0088 D9).
-    var noiseGatePreview: (track: TrackID, gate: TrackNoiseGate)?
-    /// The compressor of a dial drag: each session that the Player gets has it, until `endPreview`
-    /// (decision 0084).
-    var compressorPreview: (track: TrackID, compressor: TrackCompressor)?
-    /// The pan of a dial drag: each session that the Player gets has it, until `endPreview`
-    /// (decision 0085 D8).
-    var panPreview: (track: TrackID, pan: TrackPan)?
+    /// The change of a drag: each session that the Player gets has it, until `endPreview`.
+    var preview: (track: TrackID, change: TrackSoundChange)?
     /// The armed tracks and T of a pre-roll take from its take play start to its end: each
     /// session that the Player gets is the take mix (decision 0070).
     var takeMix: (armed: [TrackID], from: Frames)?

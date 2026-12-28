@@ -76,18 +76,19 @@ import Testing
         view.dragBy(-4, fine: false)
         view.dragBy(8, fine: true)
         #expect(
-            studio.play.panPreview?.pan == pan(8),
-            "C11: the drag plays its value: \(String(describing: studio.play.panPreview))")
+            studio.play.preview?.change == .pan(pan(8)),
+            "C11: the drag plays its value: \(String(describing: studio.play.preview))")
         #expect(view.doubleValue == 8, "C11: the knob shows the drag value")
         #expect(studio.sessionRevision == revision, "C11: no edit during the drag")
         view.dragBy(500, fine: false)
         view.dragBy(-1, fine: false)
-        #expect(studio.play.panPreview?.pan == pan(99), "C11: the travel stops at R 100, so a turn back acts at once")
+        #expect(
+            studio.play.preview?.change == .pan(pan(99)), "C11: the travel stops at R 100, so a turn back acts at once")
         view.endDrag()
 
         #expect(studio.session.track("t1")?.pan == pan(99), "C11: the mouse-up sets the pan")
         #expect(studio.sessionRevision == revision + 1, "C11: one edit")
-        #expect(studio.play.panPreview == nil, "C11: the preview ends")
+        #expect(studio.play.preview == nil, "C11: the preview ends")
         try studio.undo()
         #expect(studio.session.track("t1")?.pan == .center, "C11: one undo step")
         window.close()

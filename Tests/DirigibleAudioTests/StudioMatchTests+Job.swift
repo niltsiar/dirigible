@@ -57,7 +57,7 @@ extension StudioMatchTests {
             armed: ["t1"], devices: [StopLevelTests.mic], playhead: 0, hostTimeNanos: takeStart)
         let before = studio.session
         await #expect(throws: StudioError.busy) { try await fixture.matchVoice() }
-        #expect(throws: StudioError.busy) { try studio.previewMatchAmount(VoiceMatch.defaultAmount, track: "t1") }
+        #expect(throws: StudioError.busy) { try studio.preview(.matchAmount(VoiceMatch.defaultAmount), track: "t1") }
         #expect(studio.session == before && studio.transport == .recording(take: 1), "\(studio.transport)")
         try await studio.stopRecording()
     }
@@ -81,7 +81,7 @@ extension StudioMatchTests {
         await studio.perform(.playStop)
         await Self.untilPlayed(studio, 75, "the play feed has the match")
 
-        try studio.previewMatchAmount(VoiceMatch.Amount(40)!, track: "t1")
+        try studio.preview(.matchAmount(VoiceMatch.Amount(40)!), track: "t1")
 
         #expect(!studio.saveWaits, "a preview saved")
         await Self.untilPlayed(studio, 40, "the Player mixes the preview amount")
@@ -91,7 +91,7 @@ extension StudioMatchTests {
         await Self.untilPlayed(studio, 75, "endPreview gives the stored amount")
         #expect(saves.withLock { $0 } == 0, "a preview saved")
         #expect(throws: StudioError.session(.noMatch("ref"))) {
-            try studio.previewMatchAmount(VoiceMatch.defaultAmount, track: "ref")
+            try studio.preview(.matchAmount(VoiceMatch.defaultAmount), track: "ref")
         }
         await studio.perform(.playStop)
     }

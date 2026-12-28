@@ -11,7 +11,7 @@ import Testing
 /// Track fader C13 (F94): one fader drag event during play on the 2 h fixture fits one 60 Hz
 /// frame, p95 16 ms or less with -O (`make bench FILTER=FaderDragBenchmark`); the debug budget of
 /// 100 ms is a proxy, as `MouseEventBenchmark`. An event is the slider action, the readout, and
-/// `Studio.previewGain`, timed to the end of `drawNow`. The lanes do not draw: a preview is not an
+/// `Studio.preview`, timed to the end of `drawNow`. The lanes do not draw: a preview is not an
 /// edit. The play has no sound (the offline output).
 @MainActor struct FaderDragBenchmark {
     /// One new drag value for each event: -50 to +20 dB in 0.5 dB steps, with no two values in the

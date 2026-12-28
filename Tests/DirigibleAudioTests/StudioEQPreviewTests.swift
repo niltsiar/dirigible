@@ -12,7 +12,7 @@ struct StudioEQPreviewTests {
     let mix = StudioListenMixTests()
     static let peak = Spec(mid: (5_000, 30, 300))
     let effect = StudioListenMixTests.PreviewedEffect<TrackEQ>(
-        off: .flat, value: \.eq, preview: { studio, eq, track in try studio.previewEQ(eq, track: track) },
+        off: .flat, value: \.eq, preview: { studio, eq, track in try studio.preview(.eq(eq), track: track) },
         edit: { session, eq throws(SessionError) in try session.setEQ(["t1": eq]) })
 
     @Test func aTakeRefusesThePreviewAndTheEdit() async throws {

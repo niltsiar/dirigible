@@ -63,7 +63,7 @@ extension TrackFXPopoverTests {
         model.previewNoiseGate(gate(-40), track: "t1")
         model.setNoiseGatePower(true, track: "t1")
         #expect(!model.setNoiseGate(gate(-40), track: "t1") && !model.commitNoiseGate(gate(-40), track: "t1"))
-        #expect(studio.play.noiseGatePreview == nil && studio.sessionRevision == revision, "no edit during a take")
+        #expect(studio.play.preview == nil && studio.sessionRevision == revision, "no edit during a take")
         #expect(try noiseGate(studio) == .off)
         studio.transport = .idle
         #expect(model.canChangeNoiseGate("t1"))

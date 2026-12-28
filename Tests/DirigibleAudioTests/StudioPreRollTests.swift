@@ -80,7 +80,7 @@ struct StudioPreRollTests {
         let studio = try await studio()
         let gain = try #require(Gain(dB: -6))
         studio.environment.beforeTakeSave = { @MainActor in
-            studio.play.preview = (track: "t2", gain: gain)
+            studio.play.preview = (track: "t2", change: .gain(gain))
             studio.endPreview()
             await Task.yield()
         }

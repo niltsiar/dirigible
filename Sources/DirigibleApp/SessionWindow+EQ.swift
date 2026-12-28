@@ -204,7 +204,7 @@ extension SessionWindow {
     /// A slider drag step: the Player and the record monitor play `eq` with no edit and no
     /// autosave. With no play, only the monitor plays it. During a take the studio refuses it.
     func previewEQ(_ eq: TrackEQ, track: TrackID) {
-        try? studio?.previewEQ(eq, track: track)
+        try? studio?.preview(.eq(eq), track: track)
     }
 
     /// The slider mouse-up: one edit with `eq`, then the end of the preview, so a later edit or an

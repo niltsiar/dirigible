@@ -12,7 +12,7 @@ import Testing
 struct StudioDeEssPreviewTests {
     let mix = StudioListenMixTests()
     let effect = StudioListenMixTests.PreviewedEffect<TrackDeEss>(
-        off: .off, value: \.deess, preview: { studio, deess, track in try studio.previewDeEss(deess, track: track) },
+        off: .off, value: \.deess, preview: { studio, deess, track in try studio.preview(.deess(deess), track: track) },
         edit: { session, deess throws(SessionError) in try session.setDeEss(["t1": deess]) })
 
     @Test func aTakeRefusesThePreviewAndTheEdit() async throws {

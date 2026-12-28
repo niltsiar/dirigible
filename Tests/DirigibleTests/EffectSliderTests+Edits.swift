@@ -69,13 +69,14 @@ extension EffectSliderTests {
             mid.beginDrag()
             for tenths in [40, 50, 60] {
                 mid.follow(Double(tenths))
-                #expect(studio.play.eqPreview?.eq == start.setting(try gain(tenths), of: .mid), "\(name): \(tenths)")
+                let moved = start.setting(try gain(tenths), of: .mid)
+                #expect(studio.play.preview?.change == .eq(moved), "\(name): \(tenths)")
             }
             #expect(try popover.eq(studio) == start && studio.sessionRevision == revision, "\(name): no edit")
             mid.endDrag()
 
             #expect(try popover.eq(studio) == start.setting(try gain(60), of: .mid), "\(name): the release")
-            #expect(try !popover.eq(studio).isBypassed && studio.play.eqPreview == nil, "\(name): it plays")
+            #expect(try !popover.eq(studio).isBypassed && studio.play.preview == nil, "\(name): it plays")
             #expect(studio.history.entries.count == entries + 1, "\(name): one undo step")
             try studio.undo()
             #expect(try popover.eq(studio) == start, "\(name): the undo")

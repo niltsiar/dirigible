@@ -13,11 +13,12 @@ private let bypass = Param<Bool?>.optional(
 let compressorTools = [
     Tool(
         "track_compressor",
-        "Set the one-dial compressor of tracks, as dirigible track compressor. It plays after the voice match "
-            + "and the EQ, and it changes no audio file. An argument that is not given keeps its value; amount off "
-            + "removes the compressor, and a bypass on a track with no compressor keeps it off. Give one line for "
-            + "each track: \"<track>: compressor <amount>\", with \", bypassed\" after it for a bypassed "
-            + "compressor, or \"<track>: compressor off\".",
+        "Set the one-dial compressor of tracks, as dirigible track compressor. It plays after the voice "
+            + "match, the EQ, and the de-ess, as one gain with the noise gate, and it changes no audio file. "
+            + "An argument that is not given keeps its value; amount off removes the compressor, and a bypass "
+            + "on a track with no compressor keeps it off. Give one line for each track: \"<track>: "
+            + "compressor <amount>\", with \", bypassed\" after it for a bypassed compressor, or \"<track>: "
+            + "compressor off\".",
         [tracks, amount, bypass], batch: .step
     ) { a throws(ToolError) in
         switch CompressorWork.parse(tracks: try a[tracks], amount: try a[amount], bypass: try a[bypass]) {

@@ -23,7 +23,7 @@
 "track.role.dialogue" = "Dialogue";
 "track.role.music" = "Music";
 "track.role.effects" = "Effects";
-"track.role.help" = "A label that changes no sound. Duck Music Under Speech, Reduce Noise, and Export Stems read it.";
+"track.role.help" = "A label that changes no sound. Duck Music Under Speech, Reduce Noise, Reduce Bleed, Match Voice, and Export Stems read it.";
 "track.role.header" = "Label only, no change to the sound";
 "menu.track.volume.up" = "Raise Track Volume";
 "menu.track.volume.down" = "Lower Track Volume";

@@ -8,15 +8,15 @@ extension TrackCommand {
             commandName: "compressor",
             abstract: "Set the one-dial compressor of tracks.",
             discussion: """
-                The compressor plays after the voice match and the EQ of each track, in play, export, and the \
-                record monitor, and the command changes no audio file. An option that is not given keeps its \
-                value. --amount off removes the compressor. --bypass plays the tracks with no compressor and \
-                keeps the amount; --no-bypass plays the compressor again. A bypass on a track with no \
-                compressor keeps it off. A line for each track: "<track>: compressor <amount>", with \
-                ", bypassed" after it for a bypassed compressor, or "<track>: compressor off". Exit 64 when no \
-                track or no option is given, or the amount is not off or a whole number from 1 to 100. Exit 1 \
-                when a track is unknown. Exit 2 when the package cannot be read or written, is locked, or has \
-                a take that is not finalized.
+                The compressor plays after the voice match, the EQ, and the de-ess of each track, as one gain \
+                with the noise gate, in play, export, and the record monitor. The command changes no audio \
+                file. An option that is not given keeps its value. --amount off removes the compressor. \
+                --bypass plays the tracks with no compressor and keeps the amount; --no-bypass plays the \
+                compressor again. A bypass on a track with no compressor keeps it off. A line for each track: \
+                "<track>: compressor <amount>", with ", bypassed" after it for a bypassed compressor, or \
+                "<track>: compressor off". Exit 64 when no track or no option is given, or the amount is not \
+                off or a whole number from 1 to 100. Exit 1 when a track is unknown. Exit 2 when the package \
+                cannot be read or written, is locked, or has a take that is not finalized.
                 """)
 
         @OptionGroup var package: PackageArgument

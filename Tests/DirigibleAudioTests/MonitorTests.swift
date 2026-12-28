@@ -65,6 +65,35 @@ struct MonitorTests {
         await studio.settle()
         _ = folder
     }
+
+    /// A come back reports `.monitoring` at its attach. Only a record, also one of zeros, says that
+    /// the device works again (run first-episode, C7).
+    @Test func aComeBackHasNoInputUntilItsFirstRecord() async throws {
+        let (folder, url) = try await package()
+        let hal = TestHAL([duo])
+        let studio = try await open(url, hal)
+        let input = SyntheticInput(hal, "duo")
+        var clock = DeviceClock()
+        try await studio.monitor(armed: ["t1"])
+        input.play(clock.run(seconds: 0.1, value: 0))
+        await input.wait()
+        await until("a record gives no input") { studio.liveTracks["t1"]?.hasInput == true }
+
+        hal.set("duo", id: nil)
+        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
+        await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
+        #expect(studio.liveTracks["t1"]?.hasInput == true, "a record came before the loss")
+
+        hal.set("duo", id: 8)
+        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
+        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
+        await until("an attach with no record gives input") { studio.liveTracks["t1"]?.hasInput == false }
+        input.play(clock.run(seconds: 0.1, value: 0))
+        await input.wait()
+        await until("the first record gives no input") { studio.liveTracks["t1"]?.hasInput == true }
+        await studio.settle()
+        _ = folder
+    }
 }
 
 /// A value that a `@Sendable` closure sets and the test reads after it.

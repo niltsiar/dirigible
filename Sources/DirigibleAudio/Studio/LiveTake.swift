@@ -41,6 +41,9 @@ public struct LiveTrack: Hashable, Sendable {
     /// The short-term loudness (3 s) of the track (decision 0033). Nil until 3 s of input, and
     /// after `.deviceLost` or `.retryStopped`.
     public var shortTerm: LUFS? = nil
+    /// The source gave a record since its last loss, also a record of zeros. A loss keeps it, and
+    /// the first drain after a come back with no record clears it: then the next loss is the same one.
+    public var hasInput = false
 }
 
 /// Why a take ended.

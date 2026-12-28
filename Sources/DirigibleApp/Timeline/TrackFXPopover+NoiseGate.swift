@@ -2,9 +2,9 @@ import DirigibleAudio
 import DirigibleCore
 import SwiftUI
 
-/// The Noise Gate section (decision 0088): the power switch, the Threshold slider (-80 to -20 dB),
-/// the Range slider (1 to 20 dB), and the Reduction meter. A move of a slider turns on an off noise
-/// gate. A take turns the controls off.
+/// The Noise Gate section (decision 0088): the power switch, the Threshold slider (-80 to -20 dB)
+/// with the level of the track under it, the Range slider (1 to 20 dB), and the Reduction meter. A
+/// move of a slider turns on an off noise gate. A take turns the controls off.
 struct NoiseGateSection: View {
     let model: SessionWindow
     let track: Track
@@ -26,7 +26,9 @@ struct NoiseGateSection: View {
             EffectHead(effect: .noiseGate, power: playing, folds: folds, enabled: enabled)
             if folds?.wrappedValue.isFolded(.noiseGate) != true {
                 VStack(alignment: .leading, spacing: 4) {
-                    EffectRow(title: L10n.trackGateThreshold.text, slider: threshold)
+                    EffectRow(
+                        title: L10n.trackGateThreshold.text, slider: threshold,
+                        level: GateLevelBar(model: model, track: track.id, plays: plays))
                     EffectRow(title: L10n.trackGateRange.text, slider: range)
                     ReductionRow(model: model, track: track.id, source: .gate, plays: plays)
                 }

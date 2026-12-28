@@ -9,7 +9,8 @@ extension TimelineScrollView {
     /// take start, a shuttle change, or a move of the playhead while stopped with no take (a
     /// seek) ends a hold and shows the head when it is off the page. A head move in a take is not
     /// a seek. The end of a take (the hand-off or a finalize error) moves only the line and keeps
-    /// the view. The first tick only takes the state.
+    /// the view. The first tick only takes the state. While the mouse button is down no page turns:
+    /// the first tick after it shows the head. The seek of a ruler press keeps the page.
     func tick(playhead: Double, playback: Playback, taking: Bool = false) {
         let previous = last
         last = (playhead, playback, taking)
@@ -29,7 +30,9 @@ extension TimelineScrollView {
         liveTick(head: taking ? Frames(Int(playhead)) : nil)
         guard let model, let previous, taking || !previous.taking else { return }
         let seeked = !taking && playback == .stopped && playhead != previous.playhead
-        guard taking || playback != .stopped || seeked else { return }
+        guard taking || playback != .stopped || seeked || turnWaits else { return }
+        let pressed = seeked && pressSeek == Frames(Int(playhead))
+        if seeked { pressSeek = nil }
         var state = model.timeline
         if started || seeked { state.followHeld = false }
         let direction: Shuttle.Direction
@@ -39,6 +42,15 @@ extension TimelineScrollView {
         // Only a change: a write of the model makes SwiftUI update the views that read it.
         if state.followHeld != model.timeline.followHeld { model.timeline.followHeld = state.followHeld }
         if state.headLeftView != model.timeline.headLeftView { model.timeline.headLeftView = state.headLeftView }
-        if let turn, liveScrollOrigin == nil { scroll(toFrame: turn) }
+        if gesture.isActive {
+            if turn != nil, !pressed { turnWaits = true }
+            return
+        }
+        turnWaits = false
+        guard let turn, !pressed, liveScrollOrigin == nil else { return }
+        // Stopped with no seek: the turn waited for the mouse-up, and a head in view needs none.
+        let inView = playhead >= origin && playhead < origin + visibleFrames
+        if !taking, playback == .stopped, !seeked, inView { return }
+        scroll(toFrame: turn)
     }
 }

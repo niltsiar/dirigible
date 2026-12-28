@@ -40,17 +40,19 @@
 #   in two. The parts count as one test: the status line has the sum of their times, each part has the
 #   line "test-hooks: part <k> of <n> <passed|FAILED> in <s> s: <pattern>" above its output, and the pass
 #   is recorded when each part passed. With HOOK_CASES set, the test runs once.
-# The key is the tree of the work tree with no Sources/, Tests/, docs/, or README.md, plus the
-# existence of each floor path of scripts/check-changed.sh --floor, the sorted test list, the tool
-# versions, and the date: a pass is good for one day. With --stamped or DIRIGIBLE_PUSH_CHECK=1, the
-# date is DIRIGIBLE_HOOKS_DATE (YYYY-MM-DD, else exit 2) when it is set, so a push check that
+# The key is the tree of the work tree with no Sources/, Tests/, docs/, README.md, or
+# Support/Resources/*.lproj/ (the app texts), plus the names of the app text files, the existence of
+# each floor path of scripts/check-changed.sh --floor, the sorted test list, the tool versions, and
+# the date: a pass is good for one day. With --stamped or DIRIGIBLE_PUSH_CHECK=1, the date is DIRIGIBLE_HOOKS_DATE
+# (YYYY-MM-DD, else exit 2) when it is set, so a push check that
 # crosses midnight keeps the date that scripts/check-changed.sh checked. The tests run `bash` as
 # /bin/bash (a file first on their PATH), so the key holds no bash version. The tree is HEAD with the changes of a dirty
 # tree and its untracked files that no ignore rule hides: git add -A on a copy of the real index
 # makes it, so the real index stays as it is. The script computes the key once, before the tests.
 # The tests run from a key tree: a clone with a commit of that tree checked out, in a temporary
 # folder of the git common dir, with a sparse checkout of the key paths only, so a test that reads
-# a path outside the key fails. Each floor file in it is empty: the key holds only its existence.
+# a path outside the key fails. Each floor file and app text file in it is empty: the key holds only
+# its existence.
 # The sparse checkout stays inside the clone: in a linked worktree it changes the shared config. A
 # trap removes the folder at the exit and after INT or TERM. A hook test reads only the work tree
 # of the key tree. The clone holds each object of the repo, so a read of an excluded path through
@@ -206,7 +208,8 @@ tree="$(GIT_INDEX_FILE="$work/index" git add -A && GIT_INDEX_FILE="$work/index" 
 
 floor="$(scripts/check-changed.sh --floor)" || exit 1
 key_tree="$({
-    git ls-tree "$tree" | grep -vE $'\t(Sources|Tests|docs|README\\.md)$'
+    git ls-tree -r "$tree" | grep -vE $'\t(Sources/|Tests/|docs/|README\\.md$|Support/Resources/[^/]*\\.lproj/)'
+    git ls-tree -r --name-only "$tree" -- Support/Resources | grep '\.lproj/'
     for f in $floor; do
         if git cat-file -e "$tree:${f%/}" 2>/dev/null; then echo "$f yes"; else echo "$f no"; fi
     done
@@ -293,8 +296,9 @@ for s in $(seq "$slots"); do
         && git -C "$work/tree$s" sparse-checkout set --no-cone '/*' '!/Sources/' '!/Tests/' '!/docs/' '!/README.md' \
             $(sed 's|^|/|' <<< "$floor") \
         && git -C "$work/tree$s" checkout -q --detach "$keycommit" || exit 1
-    # The key holds only the existence of a floor path, so a test that reads floor content fails.
-    (cd "$work/tree$s" && find $floor -type f | while IFS= read -r f; do : > "$f"; done)
+    # The key holds only the existence of a floor path and of an app text, so a test that reads the
+    # content of one fails.
+    (cd "$work/tree$s" && { find $floor -type f; find Support -path '*.lproj/*' -type f; } | while IFS= read -r f; do : > "$f"; done)
 done
 # A hook test calls bash by name, and the first bash on the PATH can be a newer one than the 3.2
 # of macOS. The tests must run on /bin/bash.

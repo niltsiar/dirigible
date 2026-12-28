@@ -1,6 +1,6 @@
 import DirigibleCore
 
-/// The signal check of one arm of a device track (decision 0015, **The monitor writer**): after
+/// The signal check of one arm of a device track (decision 0015, **No signal**): after
 /// 5.0 s of records with only zero samples, the track shows No signal until its first sample that
 /// is not zero. After that sample, only a come back starts the check again, because a person can
 /// mute to listen. An app track has `SilenceCheck`.

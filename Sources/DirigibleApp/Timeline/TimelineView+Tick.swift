@@ -10,7 +10,7 @@ extension TimelineScrollView {
     /// seek) ends a hold and shows the head when it is off the page. A head move in a take is not
     /// a seek. The end of a take (the hand-off or a finalize error) moves only the line and keeps
     /// the view. The first tick only takes the state. While the mouse button is down no page turns:
-    /// the first tick after it shows the head. The seek of a ruler press keeps the page.
+    /// the first tick after it shows the head. A seek of the pointer to a frame in view keeps the page.
     func tick(playhead: Double, playback: Playback, taking: Bool = false) {
         let previous = last
         last = (playhead, playback, taking)
@@ -31,8 +31,9 @@ extension TimelineScrollView {
         guard let model, let previous, taking || !previous.taking else { return }
         let seeked = !taking && playback == .stopped && playhead != previous.playhead
         guard taking || playback != .stopped || seeked || turnWaits else { return }
-        let pressed = seeked && pressSeek == Frames(Int(playhead))
-        if seeked { pressSeek = nil }
+        let landed = seeked ? pointerSeeks.lastIndex(of: Frames(Int(playhead))) : nil
+        if seeked { pointerSeeks.removeFirst(landed.map { $0 + 1 } ?? pointerSeeks.count) }
+        let pressed = landed != nil
         var state = model.timeline
         if started || seeked { state.followHeld = false }
         let direction: Shuttle.Direction

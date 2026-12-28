@@ -76,15 +76,15 @@
 "error.duck.no.ducked.track" = "Selecione uma faixa a atenuar ou atribua a uma faixa a função Música.";
 "error.duck.both.lists" = "A faixa \U201C%@\U201D não pode ser faixa de voz e faixa a atenuar. Escolha-a numa só lista.";
 "error.duck.read" = "Não foi possível ler um ficheiro de áudio de uma faixa de voz (erro %lld). Verifique o disco e volte a tentar.";
-"error.ride.read" = "A nivelação ao longo do tempo não conseguiu ler um ficheiro de áudio (erro %lld). Verifique o disco e volte a tentar.";
-"error.ride.missing" = "A nivelação ao longo do tempo não achou \U201C%@\U201D na pasta Clips. Coloque o ficheiro de volta e volte a tentar.";
-"error.ride.short" = "A nivelação ao longo do tempo achou \U201C%@\U201D mais curto que a sessão. Restaure o ficheiro e volte a tentar.";
-"error.ride.unreadable" = "A nivelação ao longo do tempo não conseguiu ler \U201C%@\U201D. Verifique o disco e volte a tentar.";
+"error.ride.read" = "O nivelamento ao longo do tempo não conseguiu ler um ficheiro de áudio (erro %lld). Verifique o disco e volte a tentar.";
+"error.ride.missing" = "O nivelamento ao longo do tempo não encontrou \U201C%@\U201D na pasta Clips. Coloque o ficheiro de volta e volte a tentar.";
+"error.ride.short" = "O nivelamento ao longo do tempo encontrou \U201C%@\U201D mais curto do que a sessão indica. Restaure o ficheiro e volte a tentar.";
+"error.ride.unreadable" = "O nivelamento ao longo do tempo não conseguiu ler \U201C%@\U201D. Verifique o disco e volte a tentar.";
 "error.match.read" = "Não foi possível ler um ficheiro de áudio (erro %lld). Verifique o disco e volte a tentar.";
 "error.match.missing" = "O ficheiro de áudio \U201C%@\U201D não está na pasta Clips da sessão. Coloque-o novamente na pasta e volte a tentar.";
 "error.match.short" = "O ficheiro de áudio \U201C%@\U201D é mais curto do que a sessão indica. Restaure o ficheiro e volte a tentar.";
 "error.match.unreadable" = "Não foi possível ler o ficheiro de áudio \U201C%@\U201D. Verifique o disco e volte a tentar.";
-"match.canceled" = "Corresponder voz cancelado. Nenhuma faixa mudou.";
+"match.canceled" = "Correspondência de voz cancelada. Nenhuma faixa mudou.";
 "match.refused.reference" = "O clipe de referência tem apenas %1$d s de voz. Escolha um clipe com %2$d s ou mais.";
 "match.refused.track" = "A faixa \U201C%1$@\U201D tem apenas %2$d s de voz, menos do que os %3$d s de que Corresponder voz precisa.";
 "error.studio.match.no.target" = "Corresponder voz ignora as faixas de música, de efeitos e de referência. Selecione um clipe numa faixa de voz.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "A exportação foi interrompida por um excerto noutra janela. Volte a exportar depois do excerto.";
 "error.export.artwork" = "Não foi possível encontrar o ficheiro de grafismo %@. Escolha-o novamente em Ficheiro > Informações do episódio, depois volte a exportar.";
 "error.export.chapter.image" = "A imagem do capítulo \U201C%1$@\U201D em %2$@ não pode ser aberta. Escolha-a novamente em Marcadores > Informações do marcador.";
-"error.export.chapter.image.exists" = "Já existe um item com o nome %@ na pasta de destino, e a exportação utiliza esse nome para a imagem de um capítulo. Mova o item ou escolha outro nome.";
+"error.export.chapter.image.exists" = "A imagem de capítulo %@ já existe ao lado deste nome. Mova-a ou escolha outro nome.";
 "error.export.chapters" = "A exportação tem %1$lld capítulos, acima do limite de %2$lld do MP3. Remova alguns capítulos.";
 "error.export.chapters.long" = "Um ficheiro MP3 com capítulos dura no máximo cerca de 49,7 dias. Exporte uma seleção mais pequena.";
 "error.export.tag" = "As informações do episódio e os capítulos não cabem na etiqueta MP3. Utilize uma imagem mais pequena ou notas mais curtas.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Remover zumbido";
 "sheet.denoise.hum.frequency" = "Frequência do zumbido";
 "sheet.denoise.value" = "%lld decibéis";
-"sheet.denoise.mixed.noise" = "%1$lld de %2$lld clipes têm redução de ruído. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
-"sheet.denoise.mixed.hum" = "%1$lld de %2$lld clipes têm remoção de zumbido. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
+"sheet.denoise.mixed.noise" = "A redução de ruído está em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
+"sheet.denoise.mixed.hum" = "A remoção de zumbido está em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
 "sheet.denoise.skipped.one" = "%lld clipe de música ou de efeitos não recebe redução de ruído.";
 "sheet.denoise.skipped.many" = "%lld clipes de música e de efeitos não recebem redução de ruído.";
 "sheet.denoise.skipped.hum.one" = "%lld clipe de música ou de efeitos não recebe redução de ruído nem remoção de zumbido.";
@@ -532,7 +532,7 @@
 "transport.play" = "Reproduzir";
 "record.over.chip" = "Áudio oculto em risco";
 "record.over.show" = "Mostrar clipe";
-"record.over.disarm" = "Desativar %@";
+"record.over.disarm" = "Desativar gravação de %@";
 "record.over.detail" = "A gravação substitui o áudio em %1$@. O primeiro clipe começa em %2$@.";
 "transport.stop.output.changed" = "O dispositivo de saída mudou. Prima a barra de espaço para reproduzir no novo dispositivo.";
 "transport.stop.output.unavailable" = "O dispositivo de saída não está disponível (erro %lld). Ligue-o ou escolha outro.";
@@ -740,7 +740,7 @@
 "sheet.unused.reason.pool" = "Nenhum clipe o utiliza";
 "sheet.unused.reason.stray" = "Fora da sessão";
 "sheet.unused.reason.transcript" = "Nenhuma transcrição o utiliza";
-"sheet.unused.reason.capture" = "Take de um ficheiro sem uso";
+"sheet.unused.reason.capture" = "Excerto de ficheiro sem uso";
 "sheet.unused.total" = "%lld ficheiros (%@)";
 "sheet.unused.total.one" = "1 ficheiro (%@)";
 "sheet.unused.kept" = "%lld ficheiros (%@) ficam para uma cópia de segurança, para o histórico de Desfazer ou para o clipboard";
@@ -893,7 +893,7 @@
 "sheet.transcribe.start" = "Transcrever";
 "sheet.transcribe.download" = "Transcrever";
 "sheet.transcribe.replace" = "Substituir";
-"sheet.transcribe.note.download" = "O Dirigible transfere este modelo uma vez. O áudio nunca sai deste Mac.";
+"sheet.transcribe.note.download" = "O Dirigible descarrega este modelo uma vez. O áudio nunca sai deste Mac.";
 "sheet.transcribe.note.replace.one" = "Esta faixa tem 1 palavra de transcrição.";
 "sheet.transcribe.note.replace.many" = "Esta faixa tem %lld palavras de transcrição.";
 "sheet.transcribe.choose" = "Escolher ficheiro…";
@@ -905,8 +905,8 @@
 "sheet.transcribe.check.english" = "%@, apenas inglês";
 "sheet.transcribe.check.layers" = "%lld camadas de áudio";
 "sheet.transcribe.check.take" = "Uma gravação interrompeu a verificação do ficheiro de modelo.";
-"sheet.transcribe.check.busy" = "Uma gravação bloqueia a verificação do ficheiro de modelo. Tente novamente depois da gravação.";
-"sheet.transcribe.check.changed" = "O ficheiro de modelo mudou durante a verificação. Tente novamente.";
+"sheet.transcribe.check.busy" = "Uma gravação bloqueia a verificação do ficheiro de modelo. Volte a tentar depois da gravação.";
+"sheet.transcribe.check.changed" = "O ficheiro de modelo mudou durante a verificação. Volte a tentar.";
 "sheet.transcribe.kind.tiny" = "Tiny";
 "sheet.transcribe.kind.base" = "Base";
 "sheet.transcribe.kind.small" = "Small";
@@ -914,7 +914,7 @@
 "sheet.transcribe.kind.large" = "Large";
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Localizar…";
-"transcribe.banner.download" = "A transferir o modelo de voz… %lld %%";
+"transcribe.banner.download" = "A descarregar o modelo de voz… %lld %%";
 "transcribe.banner.running" = "A transcrever %1$@… %2$lld %%";
 "transcribe.banner.firewall" = "Ainda sem dados de %@. Verifique a firewall.";
 "transcribe.stopped" = "Uma gravação interrompeu a transcrição.";
@@ -922,10 +922,10 @@
 "transcribe.nowords" = "Nenhuma palavra encontrada. A faixa não mudou.";
 "transcribe.canceled" = "Transcrição cancelada. A faixa não mudou.";
 "error.transcribe.load" = "O modelo de voz não carregou. Elimine o ficheiro do modelo em ~/Library/Application Support/Dirigible/Models.";
-"error.transcribe.download" = "A transferência do modelo falhou. Verifique a ligação à internet e tente novamente.";
-"error.transcribe.download.nodata" = "A transferência do modelo não recebeu dados de %@. Verifique a sua firewall e tente novamente.";
-"error.transcribe.folder" = "Não foi possível gravar o modelo de voz em %1$@ (erro %2$lld). Verifique a pasta e tente novamente.";
-"error.transcribe.download.checksum" = "O modelo de voz transferido não é o ficheiro esperado. Tente novamente mais tarde.";
+"error.transcribe.download" = "A descarga do modelo falhou. Verifique a ligação à internet e volte a tentar.";
+"error.transcribe.download.nodata" = "A descarga do modelo não recebeu dados de %@. Verifique a sua firewall e volte a tentar.";
+"error.transcribe.folder" = "Não foi possível gravar o modelo de voz em %1$@ (erro %2$lld). Verifique a pasta e volte a tentar.";
+"error.transcribe.download.checksum" = "O modelo de voz descarregado não é o ficheiro esperado. Volte a tentar mais tarde.";
 "error.transcribe.checksum" = "O ficheiro do modelo de voz está danificado. Elimine o ficheiro em ~/Library/Application Support/Dirigible/Models.";
 "error.transcribe.audio" = "Não foi possível ler o ficheiro de áudio %1$@ (erro %2$lld). Verifique o disco e volte a transcrever.";
 "error.transcribe.vad" = "Falta o modelo que deteta a voz. Instale o Dirigible novamente.";
@@ -941,13 +941,13 @@
 "silences.apply" = "Aplicar";
 "silences.action" = "Ação";
 "silences.action.shorten" = "Encurtar";
-"silences.action.mute" = "Silenciar";
+"silences.action.mute" = "Tirar o som";
 "silences.action.mark" = "Marcar";
 "silences.action.skip" = "Ignorar";
 "silences.reason.word" = "Contém uma palavra";
 "silences.reason.sound" = "Som numa faixa fora da procura";
 "silences.row.label" = "Silêncio em %1$@, %2$@ segundos, %3$@";
-"silences.summary.counts" = "%1$lld Encurtar, %2$lld Silenciar, %3$lld Marcar, %4$lld Ignorar";
+"silences.summary.counts" = "%1$lld Encurtar, %2$lld Tirar o som, %3$lld Marcar, %4$lld Ignorar";
 "silences.summary.time" = "%1$@ s removidos, duração %2$@ s";
 "silences.note.one" = "1 silêncio encurtado em %2$@ s.";
 "silences.note.other" = "%1$lld silêncios encurtados em %2$@ s no total.";
@@ -975,7 +975,7 @@
 "error.transcribe.file.reason.engine" = "A transcrição de teste falhou com o código %lld.";
 "error.transcribe.file.reason.trial" = "A transcrição de teste falhou.";
 "error.transcribe.file.crashed" = "O ficheiro de modelo interrompeu o programa que o verifica (sinal %lld). Escolha outro ficheiro de modelo.";
-"error.transcribe.file.changed" = "O ficheiro de modelo mudou durante a transcrição. Tente novamente.";
+"error.transcribe.file.changed" = "O ficheiro de modelo mudou durante a transcrição. Volte a tentar.";
 "error.transcribe.file.english" = "Este ficheiro de modelo só tem inglês. Escolha inglês ou Automático como idioma.";
 "panel.export.files" = "Ficheiros";
 "panel.export.files.one" = "Um ficheiro";
@@ -1020,7 +1020,7 @@
 "alert.follow.turn.off" = "Desativar";
 "alert.follow.keep.on" = "Manter";
 "alert.follow.overlap.title" = "Um clipe cobriria outro clipe.";
-"alert.follow.overlap.body" = "Mova o clipe em %1$@ em %2$@ ou desative \U201CAcompanhar o deslocamento\U201D.";
+"alert.follow.overlap.body" = "Mova o clipe que está em %2$@ na faixa %1$@ ou desative \U201CAcompanhar o deslocamento\U201D.";
 "error.ripple.follow.only" = "Todas as faixas acompanham o deslocamento. Desative \U201CAcompanhar o deslocamento\U201D numa faixa para cortar.";
 
 /* Edit > Find in Session Index */
@@ -1125,7 +1125,7 @@
 "error.template.file" = "\U201C%@\U201D no modelo não é um ficheiro normal. Substitua-o e volte a tentar.";
 "error.template.changed" = "\U201C%@\U201D mudou enquanto o modelo era copiado. Volte a tentar.";
 "error.template.missing" = "Falta ao modelo o ficheiro \U201C%@\U201D. Escolha outro modelo.";
-"error.template.download" = "O ficheiro “%@” do modelo não está neste Mac. Transfira-o e volte a tentar.";
+"error.template.download" = "O ficheiro “%@” do modelo não está neste Mac. Descarregue-o e volte a tentar.";
 "error.template.space" = "A cópia precisa de %1$@ de espaço livre no disco (%2$@ livres). Liberte espaço e volte a tentar.";
 "error.template.write" = "Não foi possível copiar “%1$@” (erro %2$lld). Verifique o disco e volte a tentar.";
 "error.template.exists" = "Já existe um item com este nome. Escolha outro nome.";
@@ -1189,9 +1189,9 @@
 "error.import.session.copy" = "Não foi possível copiar o áudio de \U201C%1$@\U201D (erro %2$lld). Verifique o disco e volte a tentar.";
 "error.import.session.convert" = "Não foi possível converter o áudio de \U201C%1$@\U201D (erro %2$lld). Verifique o disco e volte a tentar.";
 /* The leading pane (Sidebar) and its Bins segment (F22) */
-"toolbar.sidebar" = "Painel";
-"toolbar.sidebar.show" = "Mostrar painel lateral";
-"toolbar.sidebar.hide" = "Ocultar painel lateral";
+"toolbar.sidebar" = "Barra lateral";
+"toolbar.sidebar.show" = "Mostrar barra lateral";
+"toolbar.sidebar.hide" = "Ocultar barra lateral";
 "index.pane.segment.bins" = "Compartimentos";
 "menu.view.bins.show" = "Mostrar compartimentos";
 "menu.view.bins.hide" = "Ocultar compartimentos";
@@ -1220,7 +1220,7 @@
 "error.favorites.space" = "O disco do repositório de favoritos não tem espaço livre suficiente. Liberte espaço no disco e volte a tentar.";
 "error.favorites.copy" = "O áudio não foi copiado para os favoritos (erro %lld). Verifique o disco e volte a tentar.";
 "error.favorites.source" = "Os favoritos não podem receber um ficheiro de áudio em falta ou alterado. Verifique a pasta Clips e volte a tentar.";
-"error.favorites.download" = "Os favoritos não podem receber \U201C%@\U201D até ser transferido para este Mac. Transfira-o e volte a tentar.";
+"error.favorites.download" = "Os favoritos não podem receber \U201C%@\U201D até ser descarregado para este Mac. Descarregue-o e volte a tentar.";
 "error.favorites.yielded" = "A adição aos favoritos foi interrompida por um excerto noutra janela. Volte a adicionar depois do excerto.";
 "favorites.title" = "Favoritos";
 "favorites.empty" = "Nenhum favorito";
@@ -1248,22 +1248,22 @@
 "banner.archive.no.space" = "O arquivamento não libertou espaço em disco.";
 "banner.archive.damaged" = "Estes ficheiros estão danificados (%@).";
 "subtitle.archived" = "Arquivada";
-"subtitle.archived.part" = "Arquivada em parte, %lld de %lld ficheiros são FLAC";
+"subtitle.archived.part" = "Arquivada em parte, com %lld de %lld ficheiros em FLAC";
 "secondCopy.setting" = "Segunda cópia";
 "secondCopy.off" = "Desativada";
 "secondCopy.choose" = "Escolher pasta\U2026";
 "secondCopy.help" = "Cada excerto também é copiado para a pasta escolhida durante a gravação.";
-"secondCopy.help.off" = "Escolher uma pasta noutro disco para guardar uma cópia de cada excerto.";
+"secondCopy.help.off" = "Escolha uma pasta noutro disco para guardar uma cópia de cada excerto.";
 "secondCopy.help.missing" = "Os excertos não são copiados até esta pasta estar disponível de novo ou a escolher de novo.";
 "secondCopy.folder.missing" = "%@ (indisponível)";
 "secondCopy.stopped" = "A segunda cópia parou.";
 "secondCopy.incomplete" = "A segunda cópia do excerto %lld está incompleta.";
-"secondCopy.step.connect" = "Ligar o disco ou escolher a pasta nas Definições.";
-"secondCopy.step.free" = "Libertar espaço no disco da segunda cópia.";
-"secondCopy.step.check" = "Verificar o disco da segunda cópia no Utilitário de Discos.";
-"secondCopy.step.faster" = "Escolher nas Definições uma pasta num disco mais rápido.";
+"secondCopy.step.connect" = "Ligue o disco ou escolha a pasta nas Definições.";
+"secondCopy.step.free" = "Liberte espaço no disco da segunda cópia.";
+"secondCopy.step.check" = "Verifique o disco da segunda cópia no Utilitário de Discos.";
+"secondCopy.step.faster" = "Escolha nas Definições uma pasta num disco mais rápido.";
 "secondCopy.quit" = "A segunda cópia ainda está a ser gravada.";
 "secondCopy.quit.detail" = "Se sair agora, uma segunda cópia fica incompleta.";
 "secondCopy.quit.wait" = "Aguardar";
 "secondCopy.quit.now" = "Sair agora";
-"secondCopy.panel.message" = "Escolher uma pasta noutro disco para a segunda cópia de cada excerto.";
+"secondCopy.panel.message" = "Escolha uma pasta noutro disco para a segunda cópia de cada excerto.";

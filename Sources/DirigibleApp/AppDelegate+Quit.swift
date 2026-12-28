@@ -7,7 +7,8 @@ extension AppDelegate {
     /// question, and so does a window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
-        guard !windows.isEmpty || secondCopyWriters.count > 0 else { return .terminateNow }
+        let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty
+        guard !windows.isEmpty || writing else { return .terminateNow }
         if windows.values.contains(where: \.isTakeRunning),
             !confirmQuit(L10n.alertQuitRecording.text, L10n.alertQuitRecordingConfirm.text, false)
         {
@@ -35,7 +36,7 @@ extension AppDelegate {
                 $0.url.deletingPathExtension().lastPathComponent
             }
             let message = L10n.alertQuitUnsaved.text + "\n\n" + failed.joined(separator: ", ")
-            let late = open.compactMap(\.lateWriter).joined(separator: ", ")
+            let late = lateWriters.names.joined(separator: ", ")
             let quit =
                 (late.isEmpty
                     || confirmQuit(L10n.alertQuitLate.format(late), L10n.alertQuitUnsavedConfirm.text, true))

@@ -8,11 +8,13 @@ struct EffectRow: View {
     static let readoutWidth = 58.0
     let title: String
     let slider: EffectSlider
+    /// Draws in the gap under the slider.
+    var level: GateLevelBar?
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: title).lineLimit(1).frame(width: EffectLabelColumn.width, alignment: .leading)
-            slider
+            slider.overlay(alignment: .bottom) { level }
             Text(verbatim: slider.text(slider.drag ?? slider.value)).font(.system(size: 11)).monospacedDigit()
                 .foregroundStyle(Color(nsColor: .popoverQuietText))
                 .frame(width: Self.readoutWidth, alignment: .trailing)

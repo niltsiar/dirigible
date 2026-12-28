@@ -115,25 +115,31 @@ extension Studio {
             guard play.feed == number else { return .superseded }
             return await startPlay(next, from: play.playhead, number: number, end: nil)
         }
-        // A play from stopped with no frames in its direction changes nothing.
-        guard next.direction == .forward ? play.playhead < session.end : play.playhead > .zero else {
+        // Space at or after the session end plays from 0 (decision 0016).
+        let restarts = command == .playStop && session.end > .zero && play.playhead >= session.end
+        // Another play from stopped with no frames in its direction changes nothing.
+        guard restarts || (next.direction == .forward ? play.playhead < session.end : play.playhead > .zero) else {
             play.playback = .stopped
             return .state(.stopped(at: play.playhead))
         }
         play.feed += 1
         let number = play.feed
         play.startPoint = play.playhead
-        return await startFromStopped(next, number: number, end: nil)
+        if restarts { play.unheard = number }
+        return await startFromStopped(next, from: restarts ? .zero : nil, number: number, end: nil)
     }
 
-    /// A play from stopped: the media check, then the feed `number` from the playhead.
-    func startFromStopped(_ shuttle: Shuttle, number: Int, end: Frames?) async -> TransportOutcome {
+    /// A play from stopped: the media check, then the feed `number` from `from`, else the playhead.
+    /// It does not move the playhead to `from`: `accept` does, when the play runs.
+    func startFromStopped(_ shuttle: Shuttle, from: Frames? = nil, number: Int, end: Frames?) async
+        -> TransportOutcome
+    {
         play.playbackStop = nil
         // Only a play from stopped checks the media, not each shuttle key (plan gate 1 item 7).
         await checkMedia()
         // A stop, a seek, a shuttle change, or Record in the check makes this play old.
         guard play.feed == number else { return .superseded }
-        return await startPlay(shuttle, from: play.playhead, number: number, end: end)
+        return await startPlay(shuttle, from: from ?? play.playhead, number: number, end: end)
     }
 
     /// The state that plays now, from `start`. The end of a reverse play is 0.
@@ -197,7 +203,7 @@ extension Studio {
 
     /// The first step of a serialized take start: the Player stops, then the take playhead.
     /// That is `playhead`, or the Player position when the Player started the play that the
-    /// take ended (`stopped`), or `play.playhead` (plan gate 2 item 1).
+    /// take ended (`stopped`) and that play ran, or `play.playhead` (plan gate 2 item 1).
     func takePlayhead(_ stopped: Int?, _ playhead: Frames?) async -> Frames {
         if let player = play.player {
             let span = environment.log.begin(.take, "play-stop-begin")
@@ -205,7 +211,7 @@ extension Studio {
             await player.apply(.stop, number: play.feed)
             span.end("play-stop")
             let reading = await player.reading()
-            if let stopped, reading.played == stopped { play.playhead = reading.frame }
+            if let stopped, reading.played == stopped, play.unheard != stopped { play.playhead = reading.frame }
         }
         return playhead ?? play.playhead
     }
@@ -224,8 +230,8 @@ extension Studio {
     }
 
     /// Takes a new feed number for the end of the running feed. It sets the playhead to the
-    /// Player position when the Player started that feed and no later command came. With
-    /// `stop`, the Player stops first. Returns the new number.
+    /// Player position when the Player started that feed, it is not `unheard`, and no later command
+    /// came. With `stop`, the Player stops first. Returns the new number.
     func endFeed(stop: Bool) async -> Int {
         let stopped = play.feed
         play.feed += 1
@@ -234,7 +240,7 @@ extension Studio {
         if stop { await player.apply(.stop, number: number) }
         let reading = await player.reading()
         if play.feed == number, reading.played == stopped {
-            play.playhead = reading.frame
+            if play.unheard != stopped { play.playhead = reading.frame }
             loudness = reading.loudness
         }
         if stop { holdLoudness() }
@@ -298,9 +304,9 @@ extension Studio {
     }
 
     /// Takes a reading of the running feed, for the poll and a play start: the loudness and the
-    /// media faults, then the fault rule. A stop that the user did not ask for, or an engine that
-    /// does not run, ends the play with no await and returns the cause; the caller stops the
-    /// Player.
+    /// media faults, then the fault rule, then the playhead of an `unheard` feed that runs. A stop
+    /// that the user did not ask for, or an engine that does not run, ends the play with no await
+    /// and returns the cause; the caller stops the Player.
     private func accept(_ reading: Player.Reading) -> PlaybackStop? {
         // Each branch of the poll keeps the last values: a play that ends before a poll ran has its I.
         loudness = reading.loudness
@@ -309,7 +315,10 @@ extension Studio {
         play.gate = reading.gate
         // Only a fault writes: the view of the lanes reads `missingMedia` (decision 0017).
         if !reading.faults.isEmpty { missingMedia.merge(reading.faults) { $1 } }
-        guard let stop = reading.stop ?? (reading.running ? nil : .outputChanged) else { return nil }
+        guard let stop = reading.stop ?? (reading.running ? nil : .outputChanged) else {
+            if play.unheard == play.feed { (play.playhead, play.unheard) = (reading.frame, nil) }
+            return nil
+        }
         play.playbackStop = stop
         play.playback = .stopped
         play.feed += 1

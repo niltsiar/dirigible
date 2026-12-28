@@ -88,6 +88,24 @@ extension SessionIndexWindowTests {
         await studio.perform(.playStop)
         await model.close()
     }
+
+    /// Play from Here on a marker at the session end, 288,000: the playhead goes there, and no play starts.
+    @Test func playFromHereAtTheEndStartsNoPlay() async throws {
+        let (model, studio, window, table) = try await openRows()
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            try session.setMarker(Marker(id: "m3", name: "End", position: 288_000, kind: .marker))
+        }
+        await until("the table shows the new marker") { table.numberOfRows == 7 }
+        window.contentView?.layoutSubtreeIfNeeded()
+        await studio.perform(.seek(.start))
+
+        try #require(table.clientAction(row: 6, .indexActionPlayFromHere)).perform()
+        await model.settleTransport()
+
+        #expect(model.timeline.selectedRows == [.marker("m3")])
+        #expect(studio.playback == .stopped && studio.playhead == 288_000)
+        await model.close()
+    }
 }
 
 extension SessionIndexWindowTests {

@@ -143,10 +143,11 @@ extension SessionWindow {
 
     /// A double click, the action Play from Here, and the row menu item: the row action, then a play
     /// start while the studio is idle and stopped. During play the click seek keeps the play going.
-    /// During a take or an import nothing starts.
+    /// During a take or an import, and for a row at or after the session end, nothing starts.
     func playFromIndexRow(_ row: SessionIndex.Row, selecting: Bool = true) {
         if selecting { selectIndexRow(row, byClick: true) }
-        guard let studio, studio.isIdle, studio.playback == .stopped else { return }
+        // The seek of the row runs in a task, so the playhead can still be at its old place here.
+        guard let studio, studio.isIdle, studio.playback == .stopped, row.position < studio.session.end else { return }
         transport(.playStop)
     }
 

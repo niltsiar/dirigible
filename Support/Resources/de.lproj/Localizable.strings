@@ -467,7 +467,7 @@
 "track.no.sound.privacy" = "Datenschutz …";
 "track.state.device.lost" = "Gerät getrennt";
 "track.state.write.failed" = "Schreibfehler";
-"track.state.retry.stopped" = "Versuche beendet. Schalte „Eingangspegel“ aus und ein.";
+"track.state.retry.stopped" = "Versuche beendet. „Eingangspegel“ aus- und einschalten.";
 "track.state.waiting.app" = "Warten auf %@";
 "track.state.not.started" = "Nicht gestartet";
 "track.state.no.sound" = "Kein Ton von %@. Erlaube Dirigible in \U201EDatenschutz & Sicherheit\U201C, Systemaudio aufzunehmen.";

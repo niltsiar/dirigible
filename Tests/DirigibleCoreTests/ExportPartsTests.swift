@@ -165,4 +165,14 @@ struct ExportPartsTests {
         #expect(
             bare.exportParts(in: 0..<Self.end, by: .chapters, introTitle: "Intro").parts.first?.title?.text == "Intro")
     }
+    /// C10. A split at the frame of two chapters names their part after the first ID, so the part before a
+    /// later range has the same name.
+    @Test func theFirstPartTakesTheChapterThatNamesThePartOfItsFrame() throws {
+        let session = try Self.chapters([("a", 240_000), ("b", 240_000), ("Next", 720_000)])
+        let whole = session.exportParts(in: 0..<Self.end, by: .chapters, introTitle: "Intro")
+        let later = session.exportParts(in: 384_000..<Self.end, by: .chapters, introTitle: "Intro")
+        #expect(whole.parts.map(\.title?.text) == ["Intro", "a", "Next"])
+        #expect(later.parts.map(\.title?.text) == ["a", "Next"])
+    }
+
 }

@@ -49,8 +49,9 @@ extension Session {
     /// before a plain marker. A point at the millisecond of the point before it, or of the range end,
     /// is dropped. Part k runs from point k to point k + 1, and the last part to the range end. Audio
     /// before the first point is part 00, with the name of the last point before the range start (at one
-    /// frame, of the chapter), else the episode title, else the show, else `introTitle`. A first point at
-    /// the millisecond of the range start takes the range start, so no part is under 1 ms.
+    /// frame, of the chapter, and of two chapters the first by ID), else the episode title, else the show,
+    /// else `introTitle`. A first point at the millisecond of the range start takes the range start, so no
+    /// part is under 1 ms.
     public func exportParts(in range: Range<Frames>, by kind: SplitKind, introTitle: String) -> ExportParts {
         func isPoint(_ marker: Marker) -> Bool { kind == .markers || marker.kind == .chapter }
         func millisecond(_ position: Frames) -> Int { milliseconds(position - range.lowerBound) }
@@ -75,7 +76,7 @@ extension Session {
         let partZero = millisecond(first.position) > 0
         if partZero {
             let before = markers.values.filter { isPoint($0) && $0.position < range.lowerBound }
-                .max { ($0.position, -rank($0), $0.id) < ($1.position, -rank($1), $1.id) }
+                .max { ($0.position, -rank($0), $1.id) < ($1.position, -rank($1), $0.id) }
             let title = before.flatMap { Self.partTitle($0.name) } ?? episode.title ?? episode.show
             parts.append(
                 ExportPart(

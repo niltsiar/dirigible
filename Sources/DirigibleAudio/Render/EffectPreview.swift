@@ -54,7 +54,8 @@ actor EffectPreview {
     private let ended: @Sendable (Int) -> Void
     private(set) var graph: PreviewLoop?
     private var observer: Player.Observer?
-    /// The render of the last window that started, which a close and a later debleed window wait for.
+    /// The render of the last window that started, until it ends. A close and a later debleed window
+    /// wait for it.
     var rendering: Task<WindowRender, Never>?
     private var shown: Shown?
     /// The range number of the last window that looped.
@@ -166,11 +167,15 @@ actor EffectPreview {
                 latest: latest, number: number, progress: progress)
         }
         rendering = render
+        let before: [[Float]]
         let audio: PreviewAudio
         let made = await render.value
+        // The task keeps its samples, and an ended render needs no wait.
+        if rendering == render { rendering = nil }
         await rendered(number)
         switch made {
         case .success(let made):
+            before = made.before
             audio = made.audio
             if case .make(let analysis, _) = debleeded, let source = window.debleed {
                 keep(made.outputs, source, number: number, analysis: analysis)
@@ -184,7 +189,7 @@ actor EffectPreview {
             measures += 1
         }
         guard isNewest(number) else { return false }
-        do throws(ClipRenderError) { try show(window, audio) } catch { throw .clipRender(error) }
+        do throws(ClipRenderError) { try show(window, before, audio) } catch { throw .clipRender(error) }
         return true
     }
 
@@ -197,13 +202,13 @@ actor EffectPreview {
         graph?.play(shown.sound, range: shown.range)
     }
 
-    /// Goes over to the chosen sound of `audio`, and starts the engine when it does not run. A fault
-    /// stops the loop.
-    private func show(_ window: PreviewWindow, _ audio: PreviewAudio) throws(ClipRenderError) {
+    /// Goes over to the chosen sound of `before` and `audio`, and starts the engine when it does not
+    /// run. A fault stops the loop.
+    private func show(_ window: PreviewWindow, _ before: [[Float]], _ audio: PreviewAudio) throws(ClipRenderError) {
         guard let graph = makeGraph() else { throw .engine(status: kAudio_MemFullError) }
         if shown?.window.placed != window.placed { range += 1 }
         let shown = Shown(
-            window: window, before: LoopSound(audio.before), result: LoopSound(audio.result),
+            window: window, before: LoopSound(before), result: LoopSound(audio.result),
             removed: LoopSound(audio.removed), range: range, listen: listen.withLock { $0 })
         self.shown = shown
         graph.play(shown.sound, range: range)
@@ -291,8 +296,10 @@ enum DebleedWindow: Sendable {
     case make(DebleedAnalysis, decibels: Int)
 }
 
-/// The audio of a window render, and the run outputs that it read.
-typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedOutput]), ClipRenderError>
+/// The `beforeAudio` and the audio of a window render, and the run outputs that it read.
+typealias WindowRender = Result<
+    (before: [[Float]], audio: PreviewAudio, outputs: [FileID: DebleedOutput]), ClipRenderError
+>
 
 /// `renderPreview` on a user-initiated GCD thread, off the actor, as `renderOffMain` runs a clip
 /// render on a utility thread, after the run outputs of `debleeded` when it must make them, with
@@ -309,6 +316,7 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
             let isCancelled = { latest.withLock { $0 } != number }
+            guard !isCancelled() else { throw ClipRenderError.cancelled }
             let sound = try beforeAudio(
                 before.window, of: before.session, in: before.package, isDownloaded: isDownloaded)
             let outputs: [FileID: DebleedOutput]
@@ -322,11 +330,10 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
                     decibels: decibels, progress: { report(.reduce, $0) }, isCancelled: isCancelled)
             }
             do throws(ClipRenderError) {
-                var audio = try renderPreview(
+                let audio = try renderPreview(
                     window, of: session, in: package, readFault: readFault, isDownloaded: isDownloaded, kept: kept,
                     debleeded: outputs, addedStage: addedStage?(), isCancelled: isCancelled)
-                audio.before = sound
-                return (audio, outputs)
+                return (sound, audio, outputs)
             } catch {
                 if case .make = debleeded { for url in Set(outputs.values.map(\.url)) { unlink(url.path) } }
                 throw error

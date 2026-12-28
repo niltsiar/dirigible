@@ -7,10 +7,8 @@ import Foundation
 /// that the render removes.
 public enum Listen: Hashable, Sendable { case before, result, removedSound }
 
-/// The loops of a window, each in two channels: a mono window plays in both.
+/// The two loops that a render gives, each in two channels: a mono window plays in both.
 struct PreviewAudio: Sendable {
-    /// The `beforeAudio` of the window. `renderPreview` leaves it empty.
-    var before: [[Float]] = []
     let result: [[Float]]
     let removed: [[Float]]
     /// The measure of the de-clip that the render used, for the caller to keep.

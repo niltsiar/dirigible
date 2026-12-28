@@ -33,8 +33,8 @@ Do these steps on the Mac of the recording before the show. The Spanish menu nam
 3. Connect the microphones and wired headphones, then open Dirigible. Bluetooth headphones add delay to the monitor. Make the session on the disk of the Mac, not on a network disk or in iCloud Drive.
 4. Use the Zoom app or the Teams app. For Google Meet, use Chrome or Firefox. Safari, Safari Technology Preview, and FaceTime cannot be a track source. A Chrome or Firefox track records all the tabs of the browser, so close the other tabs that play sound.
 5. Join the call before you record. In the audio settings of the call app, set the speaker to the output of macOS. Tell the guest that you record: Dirigible gives the call no notice.
-6. Choose **Track > Add Call Tracks** and the call app. **Host** records the default input of macOS: check the input name in the **Host** header. Add one track for each other microphone ([Set up the tracks](#set-up-the-tracks)).
-7. Choose **Record > Input Levels**. Speak into each microphone, and make sure that the meter of its track moves. While the call app plays sound, the **Guest** meter moves too. When macOS asks for System Audio Recording, click **Allow**.
+6. Choose **Track > Add Call Tracks** and the call app. **Host** records the default input of macOS: check the input name in the **Host** header. **Add Call Tracks** also turns on **Input Levels** when it arms a new track. When macOS asks for access to the microphone or for System Audio Recording, click **Allow**. Add one track for each other microphone ([Set up the tracks](#set-up-the-tracks)).
+7. Make sure that **Record > Input Levels** is on. It is on after **Add Call Tracks**. Speak into each microphone, and make sure that the meter of its track moves. While the call app plays sound, the **Guest** meter moves too. "No signal" on a track means that its microphone gives nothing ([Check the levels](#check-the-levels)).
 8. Choose **Dirigible > Settings...** and check the row **Second copy**. To keep a copy of each take, choose a folder on another disk. Else leave it **Off**. The steps are in [Keep a second copy of each take](#keep-a-second-copy-of-each-take).
 9. Record a test take of 1 minute while the guest speaks. When macOS asks for the microphone or for System Audio Recording, click **Allow**. After **Stop**, make sure that each track, also **Guest**, shows a waveform.
 10. Connect the power cable and keep the lid open. The app keeps the Mac awake during a take and during each job that shows a progress bar: an import, a split, Reduce Noise, Repair Sound, Transcribe, Sync Clip to Track, a paste of a bin item or a favorite, Import Session, and Add to Favorites. A closed lid still puts a laptop to sleep. `dirigible clip denoise` in Terminal does not keep the Mac awake. If a banner says that less than 3 hr of record time is left, free up disk space. Each hour needs about 1.2 GB for each channel at 48 kHz (2.4 GB at 96 kHz), plus 1 GB.
@@ -49,7 +49,7 @@ In this tutorial, you record an interview with two microphones, remove a mistake
 
 1. Connect the USB microphone, then open Dirigible. The start window shows.
 2. Under **New Session**, type a name for the episode in **Name**, or keep the name that Dirigible gives, for example **Episode 1**. A name cannot start with a period or contain “/” or “:”.
-3. Click **Create**, or press Return. A window opens. It shows **No Tracks**, the line "Add a track for each voice, choose its input, then press Record.", an **Add Track** button, and an **Add Call Tracks** menu button. To start with audio files, drag them from Finder onto this window.
+3. Click **Create**, or press Return. A window opens. It shows **No Tracks**, the line "Add a track for each voice, choose its input, then press Record.", the line "For a guest on a call, join the call and choose Add Call Tracks.", an **Add Track** button, and an **Add Call Tracks** menu button. To start with audio files, drag them from Finder onto this window.
 
 Dirigible saves the session in the Music folder, in the Dirigible folder. To use another folder, click **Change...** and choose the folder. Dirigible uses that folder for the next sessions too. To show the start window again, choose **File > New Session...** (Command-N) or **Window > Start Window** (Shift-Command-1).
 
@@ -86,19 +86,32 @@ To keep a second copy of each take on another disk, set it before you record: se
 
 ### Check the levels
 
-1. Choose **Record > Input Levels** (Shift-Command-M). The toolbar button is **Levels**.
+1. Turn on **Record > Input Levels** (Shift-Command-M). The toolbar button is **Levels**. After **Add Call Tracks**, it is on.
 2. If macOS asks for access to the microphone or for System Audio Recording, click **Allow**.
 3. Speak into each microphone. The meter in the header of its track moves. After 3 s, the header also shows the loudness of the last 3 s, in LUFS (for example **-17**), when the header is 262 pt or wider, or the lane is tall enough for two lines.
 
 **Input Levels** shows the level of each armed track, also of a track that records an app ([Record a call or another app](#record-a-call-or-another-app)). macOS asks for System Audio Recording the first time that **Input Levels** taps an app: when you turn **Input Levels** on, arm an app track, or route an armed track to an app. While Dirigible taps the app, macOS shows a purple dot in the menu bar. **Input Levels** does not send the sound to your headphones. To hear a microphone in your headphones, use **Track > Monitor Track** ([Hear a track while you record](#hear-a-track-while-you-record)).
 
+**Add Call Tracks** turns **Input Levels** on when it arms a new track, so macOS asks for access before the take. When `dirigible` or an AI agent adds call tracks, **Input Levels** does not turn on.
+
+When a microphone track gets only zeros for its first 5 seconds, its header shows "No signal". A low header shows a red warning symbol with the text as its tooltip. The 5 seconds start when **Input Levels** or **Monitor Track** starts to read the input. They start again at each take, and when a lost device comes back. A dead or muted input, or a channel with nothing connected, can give only zeros. Check the microphone and its mute switch, the cable, and the input of the track. The warning goes at the first sound. It does not stop a take.
+
+After **Stop**, when a track showed the warning and got no sound in the take, the window shows a line, for example "Track "Host" got no signal. Check the microphone before the next take." `dirigible record` prints a warning for such a track too.
+
+The warning does not find each fault. It does not show in these cases:
+
+- You mute the microphone after its first sound. You can mute to listen.
+- The input volume in the macOS settings is at 0. A microphone can then still give a very low sound.
+- One channel of a stereo track gives sound, and the other channel is dead.
+- An analog cable is out of an audio interface, and the interface gives noise, not zeros.
+
 ### Record a take
 
 1. Choose **Record > Record** (Command-R). The window shows **Recording take 1** and the time.
 2. Record the interview. The armed tracks show the audio in red as it records. A red line shows the record head. After Stop, the playhead is a white or black line with a head in the time ruler. The time in the toolbar shows the record head. The header of each track shows its name and its input (if it has one) as text until the take is finished. When **View > Automatic Scroll** is on, the view turns the page to keep the record head in view.
-3. Choose **Transport > Stop** (Command-Period). The window shows **Finishing take 1**, then the clips of the take on the tracks. VoiceOver says "Take 1 is finished." Space also stops the take. After a long take, **Finishing take 1** can last some minutes. Do not force Dirigible to quit.
+3. Choose **Transport > Stop** (Command-Period). The window shows **Finishing take 1**, then the clips of the take on the tracks. VoiceOver says "Take 1 is finished." Space also stops the take. After a long take, **Finishing take 1** can last some minutes. Do not force Dirigible to quit. When a take ends, VoiceOver also reads what the take lost, for example a stop on low disk space. During a take or **Input Levels**, VoiceOver says each new fault of a track, for example a lost device.
 
-A take is one recording, from Record to Stop. After Stop, Dirigible finalizes the take: it writes the audio of each track into clips. A clip is one piece of audio on a track. The playhead is the vertical line that shows the play position. The line is white in dark mode and black in light mode, so it shows over a selected track too. The head is in the time ruler. Only the record head of a take is red. With **Increase Contrast** on in the macOS settings, the line is thicker. When the playhead is near a time in the ruler, the head covers part of that time. After a take, the playhead is at the end of the take.
+A take is one recording, from Record to Stop. After Stop, Dirigible finalizes the take: it writes the audio of each track into clips. A clip is one piece of audio on a track. The playhead is the vertical line that shows the play position. The line is white in dark mode and black in light mode, so it shows over a selected track too. The head is in the time ruler. Only the record head of a take is red. With **Increase Contrast** on in the macOS settings, the line is thicker. When the playhead is near a time in the ruler, the head covers part of that time. After a take, the playhead is at the end of the take. When the playhead is at or after the end of the session, Space (**Transport > Play or Stop**) plays from the start of the session. So after a take at the end, press Space to hear the session. Press Shift-Space (**Transport > Stop and Return**) to stop and go back to the end.
 
 After Stop, Dirigible also levels the new clips: it sets the gain of each clip so that it plays at -16 LUFS on a stereo track and -19 LUFS on a mono track. The clips of the take on one track get the same change. The audio files do not change. When Dirigible leveled the take, the first Undo removes the level and keeps the take. A take with no change of gain, for example a silent take, gets no level, and the first Undo removes the take. The markers and chapters that you added during the take stay after this Undo, and each next Undo removes one of them.
 
@@ -156,7 +169,7 @@ Dirigible can record the sound of another app, for example a Zoom, Teams, or Sla
 1. Open the call app, and join the call before you record. The **Apps** list shows an app only when it uses audio.
 2. Choose **Track > Add Call Tracks**, then the call app. Or, on the guest track, open the input menu, and under **Apps** choose the call app. A mono track records a mono mix of the app, and a stereo track records a stereo mix.
 3. Put on headphones, so the guest does not leak into your microphone track. When the output is the built-in speakers and an armed track records an app, the window shows the banner "Use headphones to keep the guest's voice out of your microphone." It does not stop a take.
-4. Turn on **Record > Input Levels**, or record. At the first tap of the app, macOS asks for access to System Audio Recording. Click **Allow**.
+4. Turn on **Record > Input Levels**, or record. After **Add Call Tracks**, **Input Levels** is already on. At the first tap of the app, macOS asks for access to System Audio Recording. Click **Allow**.
 
 Before the show, open the call app and turn on **Input Levels** with its track armed, so macOS asks for System Audio Recording before the real take. Then make a short test take with the call. After **Stop**, make sure that the app track has a waveform. After each update of Dirigible, macOS asks again for System Audio Recording, and it can ask again for the microphone. So turn on **Input Levels** and make a test take after each install.
 
@@ -165,6 +178,7 @@ Before the show, open the call app and turn on **Input Levels** with its track a
 - For Google Meet, use Chrome or Firefox. A Chrome or Firefox track records all the tabs of the browser, so close the other tabs that play sound.
 - When the app does not run, the track shows "Waiting for" and the app name, and records silence. When the app starts, the track records it.
 - When the track gets only silence for 5 seconds while the app plays sound, the track shows "No sound from" and the app name, with the button **Privacy...** (full name **Open Privacy Settings**). A header of 56 to 79 pt shows an orange warning symbol: hold the pointer over it to see the text, and click it to open the settings. A lower header shows a red warning symbol with the text as its tooltip. The button opens Privacy & Security in System Settings. On macOS 15, allow Dirigible in **Privacy & Security > Screen & System Audio Recording**, in the list **System Audio Recording Only**. Dirigible tries again at the warning, and 10 and 40 seconds later. Under **Input Levels**, the 5 seconds count from the time that the app starts to play. Dirigible makes at most 3 of these tries, also when the app stops and plays again. When you come back to Dirigible, for example from System Settings, Dirigible taps the app again for each track that shows "No sound from". It does this at most 8 times. After that, turn **Input Levels** off and on. The counts of 3 tries and 8 come backs start again after a take, after you turn **Input Levels** off and on, and after you arm or disarm another track of the same app. The warning goes when the app sound comes, for example when a muted guest speaks. The warning does not stop the take.
+- After **Stop**, when a call track showed "No sound from" and got no sound in the take, the window shows a line, for example "Track "Guest" got no sound from Zoom. Check System Audio Recording in Privacy & Security."
 - While **Input Levels** is on, Dirigible checks the access at each tap of the app. When macOS does not allow System Audio Recording, the track shows "No access to" and the app name, with the same button as "No sound from". This warning does not wait for 5 seconds of silence. This check is tested only on macOS 15.8.1, for a stereo track of an app with one process. Allow Dirigible in the list **System Audio Recording Only**, then come back to Dirigible. Dirigible taps the app again, as for "No sound from". The warning goes when the new tap has access, or at the first app sound. The 8 come backs count for both warnings. A take does not check the access, so a take shows "No sound from".
 - If Dirigible is on in the list **System Audio Recording Only**, and the track still shows "No sound from" after the guest spoke, stop the take. Then select Dirigible in the list, and click the minus button (**-**) to remove it. Record again, and click **Allow** when macOS asks.
 - If the guest drops out of the call, keep recording. The track records the guest again when the call comes back.
@@ -198,6 +212,8 @@ Choose **View > Hide Loudness Meter** (Shift-Command-8) to hide the strip, and *
 > - **Disarm** with a track name turns off the arm button of that track, so Record keeps its audio.
 >
 > VoiceOver says the warning once for each set of tracks. The same warning shown again stays silent.
+>
+> During a take, the take banner has a second line when the take replaces audio on an armed track, for example "Recording replaces audio on Host after 0:01:05.000." It names each such track, in view or not. VoiceOver says the line once.
 >
 > If Record replaced audio by mistake, choose **Edit > Undo** (Command-Z) until the old audio comes back. When Dirigible leveled the take, the first Undo removes the level. The new take stays in the session as unplaced audio (see [Put unplaced audio on a track](#put-unplaced-audio-on-a-track)).
 >
@@ -683,7 +699,7 @@ A session with a chapter link or a chapter image does not open in a version of D
 ## Work with tracks
 
 - Choose **Track > Add Track** to add a mono track with no input.
-- Choose **Track > Add Call Tracks** and a call app to add two mono tracks: **Host** records channel 1 of your default input device, and **Guest** records the app. Choose **No App** (**Sin app**) to give **Guest** no input. When no app runs, the menu shows **No Apps Running** (**No hay apps abiertas**). One Undo removes both tracks. Each new track that has an input is armed, except a new track whose input an armed track already uses: that track keeps its input and is not armed.
+- Choose **Track > Add Call Tracks** and a call app to add two mono tracks: **Host** records channel 1 of your default input device, and **Guest** records the app. Choose **No App** (**Sin app**) to give **Guest** no input. When no app uses audio, the menu shows **Join the Call First** (**Únete antes a la llamada**). One Undo removes both tracks. Each new track that has an input is armed, except a new track whose input an armed track already uses: that track keeps its input and is not armed. When a new track is armed, **Input Levels** turns on.
 - To change the name of a track, double-click its name, type the name, and press Return. Or select the track, choose **Track > Rename Track** (Return), and type the name.
 - Use the input menu of a track to choose a device and its channels. One channel gives a mono track, and a pair of channels gives a stereo track. **No Input** removes the input. When two devices have the same name, the menu and the header add a number to the second one, for example "USB Mic 2". The number follows the device order of macOS, so speak into each microphone to know which is which.
 - To remove tracks, select them and choose **Track > Remove Track**. You can also Control-click the header of a track and choose **Remove Track**. When the header is selected, the menu removes all selected tracks. Else the header becomes the selection, and the menu removes only its track. When a track has clips, Dirigible asks first: click **Remove** (**Eliminar**) or press Return to remove the tracks, or click **Cancel** to keep them. **Edit > Undo** gives the tracks back until you close the window.
@@ -950,13 +966,13 @@ Each track has a pan: it moves the track to the left or to the right of the ster
 - **File > Export...** exports all tracks, from the start to the end of the session.
 - **File > Export Selection...** exports the selection only: the time from the in point to the out point, on the selected tracks. The file ends at the end of the last clip of the session, also when the out point is after it. When the in point is at or after that end, the item is off.
 - The export has only the tracks that you hear: it leaves out muted tracks, and, while a track is soloed, the tracks that are not soloed. Then the export panel shows a line with the number of these tracks. When you hear no track of the export, the line says that the file will be silent. `dirigible export` and `dirigible render` show the same note as a warning.
-- An MP3 or AAC (.m4a) file gets the episode title as its title tag. When the episode has no title, the file has no title tag, and a banner says so. Set the title in **File > Episode Info...**, then export again. `dirigible export` and the `export` tool show the same note as a warning.
+- An MP3 or AAC (.m4a) file gets the episode title as its title tag. When the episode has no title, the file has no title tag, and a banner says so. With **Files** at **One File**, the export panel also shows this line before the export: "The episode has no title. Set it in File > Episode Info." Set the title in **File > Episode Info...**, then export again. `dirigible export` and the `export` tool show the same note as a warning.
 
 The export panel has these settings. It keeps the last settings that you used, except **Files**, which starts at **One File** at each panel.
 
 | Setting | Values |
 |---|---|
-| **Format** | **WAV**, **AAC (.m4a)**, **MP3**, or **FLAC** |
+| **Format** | **WAV**, **AAC (.m4a)**, **MP3**, or **FLAC**. The first time, it is **MP3**, or **WAV** for a session at a rate that MP3 does not have. |
 | **Files** | **One File**, **One for Each Chapter (n)**, or **One for Each Marker (n)**. The number is the count of the files that the choice writes. |
 | **Bit depth** (WAV and FLAC) | 16 or 24 |
 | **Bit rate** (AAC and MP3) | 64, 96, 128, 160, 192, or 256 kbit/s |

@@ -21,6 +21,28 @@ extension TimelineFollowTests {
         tick(lanes, seconds * 48_000)
     }
 
+    /// A mouse-down under the last lane holds a page turn, and the take ends before the mouse-up.
+    @Test func aPageTurnThatWaitsInATakeEndsWithTheTake() async throws {
+        let lanes = try await take()
+        let view = lanes.view
+        let point = NSPoint(x: 300, y: 300)
+        let (down, up) = (try mouse(.leftMouseDown, point, in: view), try mouse(.leftMouseUp, point, in: view))
+
+        view.lanes.mouseDown(with: down)
+        tick(lanes, 480_000)
+        try #require(view.origin == 0, "the turn waits for the mouse-up")
+        lanes.stop(at: 10)
+        tick(lanes, 480_000)
+        try lanes.handOff(seconds: 10)
+        tick(lanes, 480_000, taking: false)
+        lanes.update()
+        view.lanes.mouseUp(with: up)
+        tick(lanes, 480_000, taking: false)
+
+        #expect(view.origin == 0, "the page turned to \(view.origin)")
+        await lanes.close()
+    }
+
     /// A finalize error: the session has no take, so its width is the view; the view stays.
     @Test func aFinalizeErrorKeepsTheView() async throws {
         let lanes = try await take()

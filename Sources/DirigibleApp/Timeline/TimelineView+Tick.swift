@@ -21,6 +21,7 @@ extension TimelineScrollView {
         } else if previous?.taking == true {
             // The session can end before the right edge: keep it, so the clip view keeps the origin.
             holdEnd(Frames(Int(origin + visibleFrames)))
+            turnWaits = false
         }
         lanes.movePlayhead(to: playhead, taking: taking)
         moveHead()

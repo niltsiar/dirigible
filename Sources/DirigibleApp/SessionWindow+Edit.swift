@@ -30,7 +30,8 @@ extension SessionWindow {
     /// Cut, Delete and Close Gap, their selected-tracks twins, and Insert (decision 0037). Cut and
     /// Delete and Close Gap ripple the selection out of all tracks, or of the selected tracks for
     /// a twin; the Marks clear and the playhead goes to the start of the range. Cut puts the
-    /// selected tracks that cut on the clipboard, as Copy does. Insert moves all tracks right by the
+    /// selected tracks that cut on the clipboard, as Copy does, and the markers of the range when it
+    /// ripples every track (`Session.cut`). Insert moves all tracks right by the
     /// clipboard length at the playhead and pastes there, as Paste does. With no range selection
     /// (none, a clip set, or a range with no points), a beep; with an empty range, nothing. Insert
     /// with no clipboard does nothing. During a take, nothing. Under a pending or split take, Studio
@@ -49,9 +50,11 @@ extension SessionWindow {
         guard let scope = marks.rippleScope(selectedOnly: selectedOnly, in: studio.session) else { return }
         let cuts = command == .cut || command == .cutSelectedTracks
         let done = edit(ripple: true) { session throws(SessionError) -> Excerpt? in
-            let excerpt = cuts ? try session.excerpt(of: scope.range, on: scope.selected) : nil
+            if cuts {
+                return try session.cut(scope.range, copying: scope.selected, on: scope.tracks, naming: scope.named)
+            }
             try session.rippleDelete(scope.range, on: scope.tracks, naming: scope.named)
-            return excerpt
+            return nil
         }
         guard let done else { return }
         if let excerpt = done { copy(excerpt, of: studio) }

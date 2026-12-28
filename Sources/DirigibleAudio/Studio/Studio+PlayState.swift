@@ -94,11 +94,11 @@ extension Studio {
         return listeners.values.reduce(into: [:]) { $0.merge($1.listener.gateReductions()) { max($0, $1) } }
     }
     /// The largest level in dB that the noise gate of each gated track compared with its threshold in
-    /// the sound that plays (decision 0088). A track with no value has no noise gate that plays, or
-    /// digital silence.
+    /// the sound that plays (decision 0088): the Player value in play, else the record monitor value.
+    /// A track with no value has no noise gate that plays, or digital silence.
     public var gateLevels: [TrackID: Float] {
         guard play.playback == .stopped else { return play.gateLevels }
-        return [:]
+        return listeners.values.reduce(into: [:]) { $0.merge($1.listener.gateLevels()) { max($0, $1) } }
     }
     /// The system has the speed unit; else the speed stays 1 (decision 0052). One lookup for each
     /// environment, with no instance, so the main actor loads no audio unit.

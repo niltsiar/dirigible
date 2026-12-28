@@ -65,4 +65,21 @@ extension ListenPushTests {
         let otherRange = try error(stage, range: 19)
         #expect(otherRange > 2e-5, "near input: 19 dB plays only \(otherRange) off the stage of 20 dB")
     }
+
+    /// C8 of run sound-preview: the level holds a burst for 0.1 to 0.2 s. A burst of two pushes at
+    /// -20 dBFS between pushes at -60 dBFS still gives -20 dB after 5 quiet pushes (53 ms), in the
+    /// block after the one of the burst. After 25 quiet pushes (267 ms), the level is the quiet one.
+    @Test func aShortBurstStaysInTheLevel() throws {
+        let samples = (0..<32 * 512).map { (5..<7).contains($0 / 512) ? Float(0.1) : 0.001 }
+        var run = SignalRun(DeviceSignal(channels: [samples], layout: [1]))
+        defer { run.ring.deallocate() }
+        run.ring.setMix(
+            [ListenTrack(id: "t1", channels: .mono(1), gain: 1)], compressors: ["t1": try Self.noiseGate(-55, 20)])
+        run.run(5 + 2 + 5)
+        let held = run.ring.gateLevels["t1"] ?? 0
+        #expect(abs(held + 20) <= 0.5, "5 quiet pushes after the burst the level is \(held) dB, not -20")
+        run.run(20)
+        let quiet = run.ring.gateLevels["t1"] ?? 0
+        #expect(quiet < -55, "25 quiet pushes after the burst the level is \(quiet) dB, not -60")
+    }
 }

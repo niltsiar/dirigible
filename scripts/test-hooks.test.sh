@@ -45,7 +45,7 @@ stamp="$repo/.git/dirigible-hooks-stamp"
 # check-changed.sh --floor, and one file in each excluded path.
 new_repo() {
     rm -rf "$repo" "$tmp/log" "$tmp/own"
-    mkdir -p "$tmp/own" "$repo/scripts" "$repo/t" "$repo/.claude" "$repo/Support" "$repo/Tests" "$repo/docs" "$repo/Sources/Other"
+    mkdir -p "$tmp/own" "$repo/scripts" "$repo/t" "$repo/.claude" "$repo/Support/Resources/en.lproj" "$repo/Tests" "$repo/docs" "$repo/Sources/Other"
     git -C "$repo" init -q -b main
     cp "$here/test-hooks.sh" "$here/check-changed.sh" "$here/swift-suites.sh" "$repo/scripts/"
     printf 'HOOK_TESTS = \\\n\tt/a.test.sh \\\n\tt/b.test.sh\n\ntest-hooks:\n\tscripts/test-hooks.sh $(HOOK_TESTS)\n' > "$repo/Makefile"
@@ -60,7 +60,7 @@ new_repo() {
         mkdir -p "$repo/$(dirname "$f")"
         echo x > "$repo/$f"
     done
-    for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md .claude/settings.json Support/s.txt; do
+    for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md .claude/settings.json Support/s.txt Support/Resources/en.lproj/L.strings; do
         echo x > "$repo/$f"
     done
     commit init
@@ -272,6 +272,7 @@ change_claude() { echo y > "$repo/.claude/settings.json"; commit c; }
 change_support() { echo y > "$repo/Support/s.txt"; commit d; }
 add_root_file() { echo y > "$repo/new.txt"; commit e; }
 remove_floor_path() { git -C "$repo" rm -q Sources/DirigibleCore/PackageLock.swift; commit f; }
+add_language() { mkdir "$repo/Support/Resources/xx.lproj"; echo x > "$repo/Support/Resources/xx.lproj/L.strings"; commit g; }
 change_swift() { FAKE_SWIFT=6.3; }
 change_jq() { FAKE_JQ=1.8.0; }
 change_date() { FAKE_DATE=2026-10-13; }
@@ -281,6 +282,7 @@ expect_rerun '(c) a file under .claude/' change_claude
 expect_rerun '(d) a file under Support/' change_support
 expect_rerun '(e) a new file at the repo root' add_root_file
 expect_rerun '(f) a removed floor path' remove_floor_path
+expect_rerun '(f) a new language' add_language
 expect_rerun '(g) another tool version' change_swift
 expect_rerun '(g) another jq version' change_jq
 expect_rerun '(h) another date' change_date
@@ -377,7 +379,7 @@ run HOOK_TESTS=t/a.test.sh,t/b.test.sh
 # path: each hook test passed with each floor file emptied (run 2026-10-12-pipeline-reuse).
 new_repo
 run
-for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md Sources/DirigibleAudio/A.swift; do
+for f in Sources/Other/O.swift Tests/T.swift docs/d.md README.md Sources/DirigibleAudio/A.swift Support/Resources/en.lproj/L.strings; do
     echo y >> "$repo/$f"
     commit "$f"
     run
@@ -505,6 +507,13 @@ run
     || fail "floor read: the clean run passed or wrote a stamp: code $code, stamps $(stamps): $(out)"
 [[ -e "$repo/Sources/DirigibleCore/PackageLock.swift" && -s "$repo/Sources/DirigibleCore/PackageLock.swift" ]] \
     || fail 'floor read: the floor file of the repo changed'
+
+# C5: an app text file is in the key tree and empty, so a test can list the languages.
+new_repo
+printf '#!/bin/bash\n[[ -e Support/Resources/en.lproj/L.strings && ! -s Support/Resources/en.lproj/L.strings ]]\n' > "$repo/t/a.test.sh"
+commit 'text names'
+run
+[[ $code -eq 0 && $(stamps) -eq 1 ]] || fail "text names: code $code, stamps $(stamps): $(out)"
 
 # C5: a run, and a run stopped with a signal, leave the shared config, the worktree list, and
 # the TMPDIR of the case as before.

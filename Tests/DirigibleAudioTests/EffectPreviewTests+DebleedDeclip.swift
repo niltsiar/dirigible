@@ -27,7 +27,8 @@ extension EffectPreviewTests {
     /// 24-bit step. The job writes its declip file in `Clips/` of its scratch folder, nothing in
     /// the `Clips/` of the package, and a close removes the folder. Fail: the debleed level has no
     /// run output and throws `effectUnavailable`. The near input: the stored debleed level of the
-    /// take file, with no declip level under it, differs.
+    /// take file, with no declip level under it, differs. That stored file is Before (criterion C1 of
+    /// the sound-preview run). Fail: Before comes from the scratch folder of the job.
     @Test func previewPlaysDeclipLevelUnderDebleedLevel() async throws {
         let (session, window, package) = try Self.declipOnDebleed()
         let clips = package.appending(path: clipsFolderName)
@@ -37,6 +38,9 @@ extension EffectPreviewTests {
         preview.supersede(1)
         #expect(try await preview.play(window, of: session, number: 1))
         let looped = await preview.renderOffline(frames: 10 * Level.rate)[0]
+        preview.listen.withLock { $0 = .before }
+        await preview.hear()
+        let before = await preview.renderOffline(frames: 10 * Level.rate)[0]
         let scratch = try Level.scratchFolders(package).map {
             try FileManager.default.contentsOfDirectory(
                 atPath: package.appending(path: $0).appending(path: clipsFolderName).path)
@@ -63,6 +67,9 @@ extension EffectPreviewTests {
 
         #expect(maxError(looped, expected) <= Level.step, "error \(maxError(looped, expected))")
         #expect(maxError(plain, expected) > Level.step, "the declip level changed nothing")
+        // The crossfade from Result has 240 frames.
+        let error = maxError(Array(before.dropFirst(240)), Array(plain.dropFirst(240)))
+        #expect(error <= Level.step, "Before is not the stored file: error \(error)")
     }
 
     /// C12, code gate 1 item 5: the space check of the Preview job counts the declip file of the run

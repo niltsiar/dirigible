@@ -124,4 +124,28 @@ extension EffectPreviewTests {
             slice(out, 300..<4_396), crossfaded(slice(removed, 300..<4_396), to: slice(result, 300..<4_396)),
             "the second change")
     }
+
+    /// C1: Before is the current file of the clip, in both channels. Its stored noise reduction is over
+    /// the rumble of the request, so the window reads the raw file. Fail: Before is that raw file. Near
+    /// inputs: the raw file and Result differ.
+    @Test func beforeHasEachStoredEffect() async throws {
+        let fixture = try self.fixture()
+        let session = try rendered(fixture, [request([.noise(.standard)])])
+        let (window, audio) = try rumble(80, of: session, in: fixture)
+        let clip = try #require(session.clip("c1")?.clip)
+        try #require(clip.file != "f1" && window.file == "f1")
+        let preview = engine(fixture)
+        preview.listen.withLock { $0 = .before }
+        preview.supersede(1)
+
+        #expect(try await preview.play(window, of: session, number: 1))
+        let out = await preview.renderOffline(frames: 144_000)
+
+        let start = clip.offset.count
+        let current = Array(try fixture.samples(clip.file, in: session)[start..<start + 144_000])
+        let raw = try fixture.source("f1", 576_000..<720_000, channels: 1)
+        expectMix(out, [current, current], tolerance: Level.step, "Before is not the current file")
+        #expect(maxError(raw, current) > Level.step, "the stored noise reduction changed nothing")
+        #expect(maxError(audio.result[0], current) > Level.step, "the rumble changed nothing")
+    }
 }

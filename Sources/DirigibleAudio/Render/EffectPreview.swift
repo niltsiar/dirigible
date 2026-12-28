@@ -15,6 +15,7 @@ actor EffectPreview {
     /// The window that loops, its sounds, the range number of its frames, and the sound that plays.
     private struct Shown {
         let window: PreviewWindow
+        let before: LoopSound
         let result: LoopSound
         let removed: LoopSound
         let range: Int
@@ -22,6 +23,7 @@ actor EffectPreview {
 
         var sound: LoopSound {
             switch listen {
+            case .before: before
             case .result: result
             case .removedSound: removed
             }
@@ -158,7 +160,8 @@ actor EffectPreview {
         let isDownloaded = isDownloaded
         let render = Task { @concurrent [debleeded, played] in
             await renderOffActor(
-                played.window, of: played.session, in: played.package, readFault: readFault,
+                played.window, of: played.session, in: played.package,
+                before: (window: window, session: session, package: url), readFault: readFault,
                 isDownloaded: isDownloaded, kept: known, debleeded: debleeded, addedStage: addedStage,
                 latest: latest, number: number, progress: progress)
         }
@@ -200,8 +203,8 @@ actor EffectPreview {
         guard let graph = makeGraph() else { throw .engine(status: kAudio_MemFullError) }
         if shown?.window.placed != window.placed { range += 1 }
         let shown = Shown(
-            window: window, result: LoopSound(audio.result), removed: LoopSound(audio.removed), range: range,
-            listen: listen.withLock { $0 })
+            window: window, before: LoopSound(audio.before), result: LoopSound(audio.result),
+            removed: LoopSound(audio.removed), range: range, listen: listen.withLock { $0 })
         self.shown = shown
         graph.play(shown.sound, range: range)
         dispatchPrecondition(condition: .notOnQueue(.main))
@@ -293,10 +296,12 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
 
 /// `renderPreview` on a user-initiated GCD thread, off the actor, as `renderOffMain` runs a clip
 /// render on a utility thread, after the run outputs of `debleeded` when it must make them, with
-/// the step `reduce` to `progress`. It ends at the next block when `latest` is no longer `number`.
+/// the step `reduce` to `progress`. `before` is the window of the call with its session and package,
+/// for `beforeAudio`. It ends at the next block when `latest` is no longer `number`.
 /// A throw unlinks the run outputs that it made.
 @concurrent nonisolated private func renderOffActor(
-    _ window: PreviewWindow, of session: Session, in package: URL, readFault: ReadFault?,
+    _ window: PreviewWindow, of session: Session, in package: URL,
+    before: (window: PreviewWindow, session: Session, package: URL), readFault: ReadFault?,
     isDownloaded: @escaping @Sendable (URL) -> Bool, kept: RepairMeasure?, debleeded: DebleedWindow,
     addedStage: (@Sendable () -> any RenderStage)?, latest: OSAllocatedUnfairLock<Int>, number: Int,
     progress: @escaping @Sendable (DebleedProgress) -> Void
@@ -304,6 +309,8 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
     await onJobThread(qos: .userInitiated) {
         Result { () throws(ClipRenderError) in
             let isCancelled = { latest.withLock { $0 } != number }
+            let sound = try beforeAudio(
+                before.window, of: before.session, in: before.package, isDownloaded: isDownloaded)
             let outputs: [FileID: DebleedOutput]
             switch debleeded {
             case .none: outputs = [:]
@@ -315,9 +322,10 @@ typealias WindowRender = Result<(audio: PreviewAudio, outputs: [FileID: DebleedO
                     decibels: decibels, progress: { report(.reduce, $0) }, isCancelled: isCancelled)
             }
             do throws(ClipRenderError) {
-                let audio = try renderPreview(
+                var audio = try renderPreview(
                     window, of: session, in: package, readFault: readFault, isDownloaded: isDownloaded, kept: kept,
                     debleeded: outputs, addedStage: addedStage?(), isCancelled: isCancelled)
+                audio.before = sound
                 return (audio, outputs)
             } catch {
                 if case .make = debleeded { for url in Set(outputs.values.map(\.url)) { unlink(url.path) } }

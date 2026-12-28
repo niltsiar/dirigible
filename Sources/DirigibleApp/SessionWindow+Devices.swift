@@ -72,7 +72,8 @@ extension SessionWindow {
                 let granted = await requestMicrophoneAccess()
                 request.end("microphone-request", ["granted": .text(granted ? "yes" : "no")])
                 guard granted else { throw .microphoneAccess(.denied) }
-                guard case .open(let current) = phase, current === studio else { return }
+                // A Quit that waits for a second copy ends the app, so a take must not start under it.
+                guard case .open(let current) = phase, current === studio, app?.terminating != true else { return }
                 try await body()
             case .privacyLink: throw .microphoneAccess(access)
             }

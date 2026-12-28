@@ -15,6 +15,7 @@ func trackFaultText(
     case .writeFailed: say(.announceTrackWriteFailed, track)
     case .notStarted: say(.announceTrackNotStarted, track)
     case .waitingForApp: say(.announceTrackWaiting, track, source)
+    case .noSignal: say(.announceTrackNoSignal, track)
     case .retryStopped: say(.trackStateRetryStopped)
     case .noSound: say(.trackStateNoSound, source)
     case .noAccess: say(.trackStateNoAccess, source)

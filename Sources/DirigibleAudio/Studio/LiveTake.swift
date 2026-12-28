@@ -31,6 +31,9 @@ public struct LiveTrack: Hashable, Sendable {
         /// The device did not answer its first attach by the start deadline; the other tracks
         /// record, and the first report of its writer replaces this state.
         case notStarted
+        /// A device track got only zeros for 5 s, from the start of its writer or from a come back:
+        /// the microphone can be muted or not connected (decision 0015).
+        case noSignal
     }
 
     public var state: State
@@ -70,6 +73,8 @@ public struct TakeResult: Hashable, Sendable {
     /// The armed app tracks that showed the silence warning and got no sound in the take, each
     /// with the app name (A9).
     public var silent: [TrackID: String]
+    /// The armed device tracks that showed `.noSignal` and got no sound in the take.
+    public var noSignal: Set<TrackID>
     /// The armed tracks of a pre-roll take whose first frame, less its input latency, came after
     /// H_T + 3 IO buffers of its device (decision 0070, **Late start**). A gap of the track is
     /// in `gaps` too.
@@ -81,13 +86,15 @@ public struct TakeResult: Hashable, Sendable {
     /// `secondCopy` has no default, so each result names it.
     init(
         take: Int, end: TakeEnd, gaps: [TrackID: Gap], droppedFrames: [TrackID: Int] = [:],
-        silent: [TrackID: String] = [:], lateStarts: Set<TrackID> = [], secondCopy: SecondCopyOutcome?
+        silent: [TrackID: String] = [:], noSignal: Set<TrackID> = [], lateStarts: Set<TrackID> = [],
+        secondCopy: SecondCopyOutcome?
     ) {
         self.take = take
         self.end = end
         self.gaps = gaps
         self.droppedFrames = droppedFrames
         self.silent = silent
+        self.noSignal = noSignal
         self.lateStarts = lateStarts
         self.secondCopy = secondCopy
     }

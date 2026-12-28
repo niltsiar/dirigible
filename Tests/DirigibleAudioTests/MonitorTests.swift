@@ -94,6 +94,40 @@ struct MonitorTests {
         await studio.settle()
         _ = folder
     }
+
+    /// Input Levels shows a muted microphone before the take (run first-episode, C8). The smallest
+    /// sound ends the warning: a quiet room is not a mute.
+    @Test func aSilentMicrophoneShowsNoSignalInInputLevels() async throws {
+        let (folder, url) = try await package()
+        let hal = TestHAL([duo])
+        let studio = try await open(url, hal)
+        let input = SyntheticInput(hal, "duo")
+        let zeros = [Float](repeating: 0, count: 2 * 48_000 * 6)
+        try await studio.monitor(armed: ["t1"])
+        input.play(records([zeros], layout: [2], rate: 48_000))
+        await input.wait()
+        await until("no warning") { studio.liveTracks["t1"]?.state == .noSignal }
+
+        let quiet = [Float](repeating: 0.00001, count: 2 * 4_800)
+        input.play(
+            records([quiet], layout: [2], rate: 48_000, sampleStart: 288_000, hostStart: takeStart + 6_000_000_000))
+        await input.wait()
+        await until("a sound does not end the warning") { studio.liveTracks["t1"]?.state == .monitoring }
+
+        // The microphone comes back dead: its sound from before the loss does not count.
+        hal.set("duo", id: nil)
+        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
+        await until("t1 is not lost") { studio.liveTracks["t1"]?.state == .deviceLost }
+        hal.set("duo", id: 8)
+        studio.monitorWriter("duo")?.post(.devicesChanged, from: nil)
+        await until("t1 did not come back") { studio.liveTracks["t1"]?.state == .monitoring }
+        input.play(
+            records([zeros], layout: [2], rate: 48_000, sampleStart: 336_000, hostStart: takeStart + 7_000_000_000))
+        await input.wait()
+        await until("no warning after the come back") { studio.liveTracks["t1"]?.state == .noSignal }
+        await studio.settle()
+        _ = folder
+    }
 }
 
 /// A value that a `@Sendable` closure sets and the test reads after it.

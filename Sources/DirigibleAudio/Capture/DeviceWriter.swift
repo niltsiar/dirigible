@@ -54,6 +54,8 @@ final class DeviceWriter: @unchecked Sendable {
     var noAccess = false
     /// The silence check of an app track (A9): the monitor rule for a writer with no take.
     var silence: SilenceCheck
+    /// The signal check of each arm of a device.
+    var signals: [Int: SignalCheck] = [:]
     /// The rebuilds of `retapSilent()`.
     var silentRetaps = 0
     /// The ring of an attach that threw before its IOProc existed: no call can reach it.
@@ -293,6 +295,7 @@ final class DeviceWriter: @unchecked Sendable {
         let end = ring.end()
         var lost = ring.takeDroppedFrames()
         var hosts: (first: UInt64, last: UInt64)?
+        var written: SignalCheck.Span?
         while let popped = ring.pop(before: end) {
             guard let record = popped.record else {
                 endSegments()
@@ -301,7 +304,13 @@ final class DeviceWriter: @unchecked Sendable {
             }
             if !startChecked { checkStart(record) }
             let length = TrackSegments.nanoseconds(frames: record.frameCount, rate: record.nominalRate)
-            if isInTake(record, length: length), !writeRecord(record) { lost += record.frameCount }
+            if isInTake(record, length: length) {
+                if writeRecord(record) {
+                    written = SignalCheck.Span(written, adding: record.hostTimeNanos)
+                } else {
+                    lost += record.frameCount
+                }
+            }
             lastValid = .now
             hasRecord = true
             hasInput = true
@@ -315,6 +324,7 @@ final class DeviceWriter: @unchecked Sendable {
         wavByteCount.store(tracks.wavBytes, ordering: .relaxed)
         var levels = tracks.takeLevels()
         for arm in tracks.arms { levels[arm]?.hasInput = hasInput }
+        checkSignal(written, in: &levels)
         let heard = levels.values.contains { $0.peak > 0 }
         if heard { noAccess = false }
         if app != nil, let hosts {
@@ -375,6 +385,7 @@ final class DeviceWriter: @unchecked Sendable {
         let attached = attach()
         noteComeBack(attached: attached)
         guard attached else { return }
+        for arm in tracks.arms { signals[arm]?.comeBack() }
         appState = .recording
         for arm in tracks.arms { report(.state(take: tracks.take, arm: arm, .recording, status: nil)) }
         reportAppState()

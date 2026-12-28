@@ -16,11 +16,12 @@ enum Report: Sendable {
 /// wrote to disk in the drain: the smallest start and the largest end. It is nil when the writer
 /// wrote nothing. A write error ends it until the next drain, also after a reopen in that drain.
 /// `shortTerm` is the short-term loudness of the arm now (decision 0033). `hasInput` is
-/// `LiveTrack.hasInput`.
+/// `LiveTrack.hasInput`. `noSignal` is true while the arm of a device got only zeros (`SignalCheck`).
 struct ArmLevel: Sendable, Equatable {
     var peak: Float = 0
     var rms: Float = 0
     var written: Range<UInt64>?
     var shortTerm: LUFS?
     var hasInput = false
+    var noSignal = false
 }

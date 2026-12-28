@@ -171,9 +171,12 @@ import Testing
 
     // MARK: C17, C17b
 
-    @Test(.tags(.goodTest)) func aLostDeviceLeavesAGap() async throws {
+    /// A track with no signal records as each other track.
+    @Test(.tags(.goodTest), arguments: [LiveTrack.State.recording, .noSignal])
+    func aLostDeviceLeavesAGap(_ state: LiveTrack.State) async throws {
         let lanes = try await take(armed: ["t1", "t2"])
         let (studio, palette) = (lanes.studio, lanes.palette)
+        studio.liveTracks["t1"]?.state = state
         let rows = try #require(lanes.view.lanes.surfaces.shown).laneRows
         lanes.report(0, 1, track: "t1")
         lanes.report(0, 1, track: "t2")

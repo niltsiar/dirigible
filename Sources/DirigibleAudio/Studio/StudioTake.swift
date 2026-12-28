@@ -243,14 +243,17 @@ extension Studio {
                 late.writer.copy?.release()
                 stopCopy(of: late, generation: mine)
             }
-            let silent = await silentTracks(skipping: abandoned + unfinished.map(\.writer))
+            let skipped = abandoned + unfinished.map(\.writer)
+            let silent = await silentTracks(skipping: skipped)
+            let noSignal = await noSignalTracks(skipping: skipped)
             let dropped = armed.compactMap { track in
                 track.writer.droppedFrames > 0 ? (track.id, track.writer.droppedFrames) : nil
             }
             let wav = writers.values.reduce(Int64(0)) { $0 + $1.wavBytes }
             lastTake = TakeResult(
                 take: take, end: end, gaps: gaps, droppedFrames: Dictionary(uniqueKeysWithValues: dropped),
-                silent: silent, lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)), secondCopy: nil)
+                silent: silent, noSignal: noSignal,
+                lateStarts: Set(armed.filter { $0.writer.startedLate }.map(\.id)), secondCopy: nil)
             writers = [:]
             secondCopyState = nil
             armed = []

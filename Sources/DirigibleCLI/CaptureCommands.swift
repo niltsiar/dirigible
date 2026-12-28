@@ -286,6 +286,7 @@ func reportTake(_ studio: Studio, take: Int?, armed: [TrackID], result: TakeResu
     if !gaps.isEmpty { codes.append(trackGap) }
     // The track has a clip, so a silence line adds no exit code (A9).
     for line in silenceWarnings(result?.silent ?? [:], armed: armed) { warn(line) }
+    for line in noSignalWarnings(result?.noSignal ?? [], armed: armed) { warn(line) }
     for line in lateStartWarnings(result?.lateStarts ?? [], armed: armed) { warn(line) }
     if let take {
         for track in armed where !(studio.session.track(track)?.clips.contains { clips.contains($0.id) } ?? false) {
@@ -313,6 +314,11 @@ func silenceWarnings(_ silent: [TrackID: String], armed: [TrackID]) -> [String] 
             "track \"\(track)\" got only silence from \($0); check System Audio Recording in Privacy & Security."
         }
     }
+}
+
+/// One line for each device track that got no signal in the take, in arm order.
+func noSignalWarnings(_ tracks: Set<TrackID>, armed: [TrackID]) -> [String] {
+    armed.filter(tracks.contains).map { "track \"\($0)\" got no signal; check the microphone." }
 }
 
 /// P17: one line for each armed track with a late start of a pre-roll take, in arm order.

@@ -94,8 +94,7 @@ extension EffectSliderTests {
         await model.close()
     }
 
-    /// A drag on a bypassed or an unused effect plays it at each step, and the release turns it on. The
-    /// exception is a match: each step and the release keep its bypass.
+    /// A drag on a bypassed or an unused effect plays it at each step, and the release turns it on.
     @Test func aDragDoesWhatItsReleaseDoes() async throws {
         let (model, studio) = try await popover.model()
         for value in EffectValue.allCases {
@@ -105,7 +104,7 @@ extension EffectSliderTests {
                 let (window, slider) = try await sectionSlider(value, model)
                 let other = power == .unused ? value.other?.first : value.other?.used
                 func moved(to number: Int) throws -> Track {
-                    try effect(value, at: number, other: other, bypassed: value == .matchAmount, on: studio)
+                    try effect(value, at: number, other: other, on: studio)
                 }
 
                 slider.beginDrag()

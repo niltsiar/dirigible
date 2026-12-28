@@ -88,4 +88,27 @@ extension StudioListenMixTests {
             await studio.settle()
         }
     }
+
+    /// A drag step of the Amount of a bypassed match plays the match at the new amount. A step back to
+    /// the session amount plays the session again, with its bypass.
+    @Test func aDragOfABypassedAmountPlaysTheMatch() async throws {
+        let quarter = try #require(VoiceMatch.Amount(25))
+        let start = try #require(VoiceMatch.Amount(75))
+        let monitor = try await openMonitor(.stopped)
+        let studio = monitor.studio
+        let feed = ToneFeed(rate: 48_000)
+        try setMatch(amount: 75, studio)
+        try editMatch(studio) { session throws(SessionError) in try session.setMatchBypassed(true, tracks: ["t1"]) }
+        await untilTone(monitor, feed, 0, within: 0.01, "the bypassed match plays the dry input")
+        let before = studio.session
+
+        try studio.preview(.matchAmount(quarter), track: "t1")
+        await untilTone(monitor, feed, -1.56, "a drag step plays amount 25")
+        try studio.preview(.matchAmount(start), track: "t1")
+        await untilTone(monitor, feed, 0, within: 0.01, "a step back to the start plays the bypass")
+
+        #expect(studio.session == before, "a drag step is no edit")
+        studio.endPreview()
+        await studio.settle()
+    }
 }

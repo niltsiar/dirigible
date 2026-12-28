@@ -64,6 +64,8 @@ struct MatchSection: View {
     var folds: Binding<EffectFolds>?
     /// The value of a drag of the Amount: the readout follows it before the release edit.
     @State private var drag: Int?
+    /// The match just before the last release, for the reset of a double-click.
+    @State private var before: VoiceMatch?
 
     var body: some View {
         if let match = track.match {
@@ -123,10 +125,9 @@ struct MatchSection: View {
 
     var items: MatchItems { MatchItems(model: model, tracks: { [track.id] }, home: track.id) }
 
-    /// A move of the Amount keeps the bypass, in the preview and in the edit.
     private func amount(_ match: VoiceMatch) -> EffectSlider {
         EffectSlider(
-            scale: .matchAmount, value: match.amount.percent, used: true, plays: !match.isBypassed, moveTurnsOn: false,
+            scale: .matchAmount, value: match.amount.percent, used: true, plays: !match.isBypassed,
             label: L10n.trackMatchAmount.text, text: { VoiceMatch.Amount.text($0) },
             edits: EffectSliderEdits(
                 preview: { percent in
@@ -135,10 +136,11 @@ struct MatchSection: View {
                 },
                 commit: { percent in
                     model.endDetailsEdit(track.id)
+                    before = model.studio?.session.track(track.id)?.match
                     guard model.commitMatchAmount(percent, track: track.id) else { return nil }
                     return model.studio?.sessionRevision
                 },
-                reset: { model.resetMatchAmount(track.id, joining: $0) }),
+                reset: { model.resetMatchAmount(track.id, joining: $0, before: before) }),
             drag: $drag)
     }
 

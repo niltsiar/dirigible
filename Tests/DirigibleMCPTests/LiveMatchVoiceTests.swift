@@ -76,8 +76,8 @@ struct LiveMatchVoiceTests {
         await studio.settle()
     }
 
-    /// The amount and the bypass in one call are one undo step, and a remove is one more. A track
-    /// with no match refuses with the session text.
+    /// The amount and the bypass in one call are one undo step, and a remove is one more. An amount
+    /// alone keeps the bypass (decision 0074 D8). A track with no match refuses with the session text.
     @Test func editsRunInTheStudio() async throws {
         let studio = try await package.open()
         try await studio.matchVoice(reference: "R", tracks: ["t1"], agent: nil)
@@ -92,6 +92,13 @@ struct LiveMatchVoiceTests {
         #expect(change == .reply(.result(text: "t1: " + match.text, isError: false)), "\(change)")
         #expect(match.amount.percent == 40 && match.isBypassed && match.text.hasSuffix(", bypassed"))
         #expect(studio.undoAgent?.name == "Test Agent")
+
+        _ = await send(
+            folder.socket, "track_match_voice", ["package": package.path, "tracks": ["t1"], "amount": 30])
+        let amountOnly = try #require(studio.session.track("t1")?.match)
+        #expect(amountOnly.amount.percent == 30 && amountOnly.isBypassed, "an amount alone keeps the bypass")
+        try studio.undo()
+
         try studio.undo()
         #expect(studio.session.track("t1")?.match?.amount == VoiceMatch.defaultAmount)
         #expect(studio.session.track("t1")?.match?.isBypassed == false)

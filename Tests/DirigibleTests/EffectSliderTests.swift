@@ -24,7 +24,7 @@ import Testing
 
     /// A slider of 135 pt, the width in the popover in Italian, the language with the widest labels.
     static func slider(
-        _ scale: EffectScale, value: Int, used: Bool = true, plays: Bool = true, moveTurnsOn: Bool = true
+        _ scale: EffectScale, value: Int, used: Bool = true, plays: Bool = true
     ) -> (EffectSliderView, Calls) {
         let calls = Calls()
         let view = EffectSliderView()
@@ -38,7 +38,7 @@ import Testing
             reset: { calls.resets.append($0) })
         view.update(
             EffectSlider(
-                scale: scale, value: value, used: used, plays: plays, moveTurnsOn: moveTurnsOn, label: "Mid gain",
+                scale: scale, value: value, used: used, plays: plays, label: "Mid gain",
                 text: { "\($0) steps" }, edits: edits, drag: Binding(get: { calls.drag }, set: { calls.drag = $0 })),
             enabled: true)
         return (view, calls)

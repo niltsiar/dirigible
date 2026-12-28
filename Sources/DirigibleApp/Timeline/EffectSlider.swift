@@ -23,8 +23,6 @@ struct EffectSlider: View {
     /// The session holds a value for the effect. A reset of an effect that is not used does nothing.
     let used: Bool
     let plays: Bool
-    /// A move turns the effect on.
-    var moveTurnsOn = true
     let label: String
     /// The first line of the tooltip, before the line about the reset.
     var hint: String?
@@ -134,7 +132,7 @@ final class EffectSliderView: NSSlider {
     private func showState() {
         guard let slider, let cell = cell as? EffectSliderCell else { return }
         let moved = drag.map { $0.value != $0.start } ?? false
-        let accent = slider.plays || (slider.moveTurnsOn && moved)
+        let accent = slider.plays || moved
         guard cell.accent != accent || cell.neutral != slider.scale.neutral else { return }
         (cell.accent, cell.neutral) = (accent, slider.scale.neutral)
         needsDisplay = true

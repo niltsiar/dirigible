@@ -151,6 +151,13 @@ struct ListenRing: @unchecked Sendable {
         storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.gateMeters)
     }
 
+    /// The largest level in dB that the noise gate of each gated track of the mix compared in the last
+    /// 0.1 to 0.2 s, with no value for digital silence. The same rules as `reductions`.
+    var gateLevels: [TrackID: Float] {
+        storage.pointee.mix!.pointee.reductions(in: storage.pointee.mixReader!.pointee.levelMeters)
+            .compactMapValues(CompressorDetector.decibels(ofLevel:))
+    }
+
     var droppedPushes: Int { storage.pointee.dropped.load(ordering: .relaxed) }
 
     /// The frames in the ring. For tests.

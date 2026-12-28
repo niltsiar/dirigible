@@ -91,8 +91,8 @@ struct ListenMix {
         scratch.initialize(repeating: 0, count: 2 * ListenEQ.chunkLimit)
         let sources = UnsafeMutablePointer<ListenSource>.allocate(capacity: channelLimit)
         sources.initialize(repeating: ListenSource(samples: nil, stride: 0), count: channelLimit)
-        let meters = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: 3 * capacity)
-        meters.initialize(repeating: .init(0), count: 3 * capacity)
+        let meters = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: 4 * capacity)
+        meters.initialize(repeating: .init(0), count: 4 * capacity)
         let mix = UnsafeMutablePointer<ListenMix>.allocate(capacity: 1)
         mix.initialize(to: ListenMix(slots: slots, coefficients: coefficients))
         let reader = UnsafeMutablePointer<ListenMixReader>.allocate(capacity: 1)
@@ -101,6 +101,7 @@ struct ListenMix {
                 slots: UnsafePointer(slots), coefficients: UnsafePointer(coefficients), pushed: pushed, played: played,
                 states: states, scratch: scratch, sources: sources, detectors: allocateDetectors(), meters: meters,
                 deessScratch: allocateDeEssers(), deessMeters: meters + capacity, gateMeters: meters + 2 * capacity,
+                levelMeters: meters + 3 * capacity,
                 deessSamples: CompressorDetector.Scratch.zeros(2 * ListenEQ.chunkLimit, Float.self),
                 deessGains: CompressorDetector.Scratch.zeros(ListenEQ.chunkLimit, Float.self)))
         return (mix, reader)
@@ -109,9 +110,9 @@ struct ListenMix {
     /// The index of `track` in the mix, or nil when the track does not play.
     func index(of track: TrackID) -> Int? { placed[track]?.index }
 
-    /// The largest value in dB of each placed track over the last push, from the meter words of the
-    /// push side (`meters`, `deessMeters`, or `gateMeters`): a word counts only with the generation of the track
-    /// (decision 0084 D8).
+    /// The value of each placed track from the meter words of the push side (`meters`, `deessMeters`,
+    /// `gateMeters`, or `levelMeters`): a word counts only with the generation of the track (decision
+    /// 0084 D8).
     func reductions(in meters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>) -> [TrackID: Float] {
         var reductions: [TrackID: Float] = [:]
         for (id, place) in placed {
@@ -185,7 +186,7 @@ struct ListenMix {
         reader.pointee.states.deallocate()
         reader.pointee.scratch.deallocate()
         reader.pointee.sources.deallocate()
-        reader.pointee.meters.deinitialize(count: 3 * capacity)
+        reader.pointee.meters.deinitialize(count: 4 * capacity)
         reader.pointee.meters.deallocate()
         reader.pointee.deessSamples.deallocate()
         reader.pointee.deessGains.deallocate()

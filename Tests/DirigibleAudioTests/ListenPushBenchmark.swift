@@ -222,7 +222,7 @@ struct ListenPushBenchmark {
 
     /// C8 a of runs live-deess (decision 0086 D6) and track-gate (decision 0088): each track of the
     /// C7 a case also plays a de-ess at 2,000 Hz and 40 dB, with no noise gate and with a noise gate
-    /// at -20 dBFS and 20 dB, timed in turn in one run for each input, with the writes of the three
+    /// at -20 dBFS and 20 dB, timed in turn in one run for each input, with the writes of the four
     /// meter words of each entry. The sines from 3 kHz up are over the corner of the de-ess at each
     /// grid frame, so each grid frame takes a log and an exp. The zeros after the loud sines: the
     /// flush takes the split state to 0, so no push does subnormal math. The `zone` input runs the

@@ -49,6 +49,9 @@ struct ListenMixReader {
     /// The third meter word of each index: the same form for the largest noise gate cut in dB
     /// (decision 0088).
     let gateMeters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>
+    /// The fourth meter word of each index: the same form for the held level of the noise gate, as a
+    /// power (`ListenHeldLevel`).
+    let levelMeters: UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>
     /// One chunk of each side of the section output in Float, the de-ess input and output, and
     /// the de-ess gain of each frame.
     let deessSamples: UnsafeMutablePointer<Float>

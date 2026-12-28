@@ -239,6 +239,16 @@ struct CutMarkerTests {
         #expect(Self.text(session) == result, "\(name)")
     }
 
+    /// C26. The Cut leaves 140 of chapter A at 10, on two tracks. A paste on the third track keeps them.
+    @Test func aPasteBesideTheRestOfACutChapterKeepsItsFlag() throws {
+        var session = try Self.session(Self.chapters + [("Z", 500)])
+        let clipboard = try session.cut(Self.frames(10, 110), copying: ["a"], on: Self.tracks, naming: ["a"])
+
+        try session.paste(clipboard, at: 10_000, on: ["s"])
+
+        #expect(Self.text(session) == "X 0, A 10, B 150, C 300, Z 400, end 380")
+    }
+
     /// C16. The steps of case 1b with a Copy. Control: a carry that each excerpt gets adds A at 0.
     @Test func aCopyCarriesNoMarker() throws {
         var session = try Self.session()

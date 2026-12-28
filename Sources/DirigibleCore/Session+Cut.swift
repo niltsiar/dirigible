@@ -56,11 +56,13 @@ extension Session {
         of excerpt: Excerpt, at start: Frames, chapterAfter after: MarkerID?, replacesAudio: Bool
     ) throws(SessionError) {
         let block = start..<(start + excerpt.length)
-        let staying = Set(excerpt.markers.filter { keepsFlag(of: $0, in: excerpt, block: block) }.map(\.id))
+        let staying = Set(
+            excerpt.markers.filter { keepsFlag(of: $0, in: excerpt, block: block, replacesAudio: replacesAudio) }
+                .map(\.id))
         var placed = Set<MarkerID>()
         var chapters = Set<Frames>()
         if !replacesAudio {
-            let cut = Set(excerpt.markers.map(\.id))
+            let cut = Set(excerpt.markers.map(\.id)).subtracting(staying)
             chapters = Set(markers.values.filter { $0.kind == .chapter && !cut.contains($0.id) }.map(\.position))
         }
         for marker in excerpt.markers where !staying.contains(marker.id) {
@@ -89,11 +91,14 @@ extension Session {
     }
 
     /// True when the longer part of the cut chapter `marker` is at its flag: the flag is a chapter, the
-    /// block does not touch it, and its part, up to the next chapter or the session end, is as long as
-    /// the part in the excerpt or longer.
-    private func keepsFlag(of marker: Marker, in excerpt: Excerpt, block: Range<Frames>) -> Bool {
+    /// block does not replace its audio, and its part, up to the next chapter or the session end, is as
+    /// long as the part in the excerpt or longer. A flag at the block end moves: an Insert at the join
+    /// puts it there.
+    private func keepsFlag(
+        of marker: Marker, in excerpt: Excerpt, block: Range<Frames>, replacesAudio: Bool
+    ) -> Bool {
         guard marker.kind == .chapter, let flag = markers[marker.id], flag.kind == .chapter,
-            flag.position < block.lowerBound || flag.position > block.upperBound
+            flag.position != block.upperBound, !(replacesAudio && block.contains(flag.position))
         else { return false }
         let next = markers.values.filter { $0.kind == .chapter && $0.position > flag.position }.map(\.position).min()
         return (next ?? max(end, flag.position)) - flag.position >= excerpt.length - marker.position

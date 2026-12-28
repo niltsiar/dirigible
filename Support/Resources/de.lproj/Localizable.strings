@@ -13,7 +13,7 @@
 "menu.track.add" = "Spur hinzufügen";
 "menu.track.add.call" = "Anrufspuren hinzufügen";
 "menu.track.add.call.none" = "Keine App";
-"menu.track.add.call.no.apps" = "Keine Apps geöffnet";
+"menu.track.add.call.no.apps" = "Zuerst dem Anruf beitreten";
 "menu.track.remove" = "Spur entfernen";
 "menu.track.rename" = "Spur umbenennen";
 "menu.track.mute" = "Spur stummschalten";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Einstellungen öffnen";
 "empty.title" = "Keine Spuren";
 "empty.steps" = "Füge für jede Stimme eine Spur hinzu, wähle ihren Eingang und klicke dann auf „Aufnehmen“.";
+"empty.call" = "Für einen Gast im Anruf trittst du dem Anruf bei und wählst \U201EAnrufspuren hinzufügen\U201C.";
 "track.default.name" = "Spur %lld";
 "track.name.host" = "Moderation";
 "track.name.guest" = "Gast";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Kein Ton von %@";
 "track.state.no.access" = "Kein Zugriff auf %@. Erlaube Dirigible in \U201EDatenschutz & Sicherheit\U201C, Systemaudio aufzunehmen.";
 "track.state.no.access.short" = "Kein Zugriff auf %@";
+"track.state.no.signal" = "Kein Signal";
 "track.listen.quiet" = "Kein Monitor-Ton. Schalte „Spur-Monitoring“ aus und ein.";
 "track.listen.quiet.short" = "Kein Monitor-Ton";
 "track.listen.loopback" = "Kein Monitor-Ton. Wähle einen Ausgang, der nicht in diesen Eingang zurückfließen kann.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "Spur \U201E%@\U201C hat eine Lücke durch ein getrenntes Gerät. Prüfe die Verbindung vor dem nächsten Take.";
 "take.gap.write.failed" = "Spur \U201E%@\U201C hat eine Lücke durch einen fehlgeschlagenen Schreibvorgang. Prüfe die Festplatte vor dem nächsten Take.";
 "take.dropped" = "Spur „%1$@“ hat %2$lld Frames verloren.";
+"take.silent" = "Spur \U201E%1$@\U201C hat keinen Ton von %2$@ erhalten. Prüfe Systemaudio in \U201EDatenschutz & Sicherheit\U201C.";
+"take.no.signal" = "Spur \U201E%@\U201C hat kein Signal erhalten. Prüfe das Mikrofon vor dem nächsten Take.";
 "take.late.start" = "Spur \U201E%@\U201C fehlt der Anfang des Takes.";
 "take.recovered" = "Take %lld wurde wiederhergestellt.";
 "take.unplaced" = "Audio, das auf keiner Spur liegt:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld Spur ist nicht im Export. Sie ist stummgeschaltet oder nicht auf Solo.";
 "panel.export.note.many" = "%lld Spuren sind nicht im Export. Sie sind stummgeschaltet oder nicht auf Solo.";
 "panel.export.note.silent" = "Keine Spur ist hörbar. Die Datei enthält nur Stille.";
+"panel.export.note.title" = "Die Folge hat keinen Titel. Lege ihn in Ablage > Folgeninformationen fest.";
 "panel.stems.folder.name" = "Ordnername:";
 "panel.stems.scope.whole" = "%1$lld von %2$lld Spuren, die ganze Session";
 "panel.stems.scope.range" = "%1$lld von %2$lld Spuren, %3$@ bis %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "Keine Clips geändert.";
 "announce.unused.moved" = "%lld Dateien in den Papierkorb gelegt (%@).";
 "announce.unused.moved.one" = "1 Datei in den Papierkorb gelegt (%@).";
+"announce.track.device.lost" = "Das Gerät von Spur \U201E%@\U201C ist getrennt. Prüfe die Verbindung.";
+"announce.track.write.failed" = "Spur \U201E%@\U201C hat einen Schreibfehler. Prüfe die Festplatte.";
+"announce.track.not.started" = "Spur \U201E%@\U201C wurde nicht gestartet.";
+"announce.track.waiting" = "Spur \U201E%1$@\U201C wartet auf %2$@.";
+"announce.track.no.signal" = "Spur \U201E%@\U201C hat kein Signal. Prüfe das Mikrofon.";
 "banner.unused.failed" = "%@ konnte nicht in den Papierkorb gelegt werden.";
 "banner.level.none" = "Jeder Clip hat bereits seinen Auto-Pegel-Wert.";
 "banner.level.volume" = "Ändere den \U201EPegel\U201C des Clips, um ihn lauter oder leiser zu machen.";

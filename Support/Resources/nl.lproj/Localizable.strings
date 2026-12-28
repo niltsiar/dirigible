@@ -13,7 +13,7 @@
 "menu.track.add" = "Voeg spoor toe";
 "menu.track.add.call" = "Voeg gesprekssporen toe";
 "menu.track.add.call.none" = "Geen app";
-"menu.track.add.call.no.apps" = "Geen apps actief";
+"menu.track.add.call.no.apps" = "Neem eerst deel aan het gesprek";
 "menu.track.remove" = "Verwijder spoor";
 "menu.track.rename" = "Wijzig naam van spoor";
 "menu.track.mute" = "Geluid uit voor spoor";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Open instellingen";
 "empty.title" = "Geen sporen";
 "empty.steps" = "Voeg een spoor toe voor elke stem, kies de invoer en klik dan op 'Neem op'.";
+"empty.call" = "Neem voor een gast in een gesprek deel aan het gesprek en kies 'Voeg gesprekssporen toe'.";
 "track.default.name" = "Spoor %lld";
 "track.name.host" = "Presentator";
 "track.name.guest" = "Gast";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Geen geluid: %@";
 "track.state.no.access" = "Geen toegang tot %@. Sta Dirigible in 'Privacy en beveiliging' toe systeemaudio op te nemen.";
 "track.state.no.access.short" = "Geen toegang: %@";
+"track.state.no.signal" = "Geen signaal";
 "track.listen.quiet" = "Geen monitorgeluid. Zet 'Spoormonitor' uit en aan.";
 "track.listen.quiet.short" = "Geen monitorgeluid";
 "track.listen.loopback" = "Geen monitorgeluid. Kies een uitvoer die niet kan terugkomen in deze invoer.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "Spoor '%@' heeft een gat door een weggevallen apparaat. Controleer de verbinding vóór de volgende take.";
 "take.gap.write.failed" = "Spoor '%@' heeft een gat door een mislukte schrijfactie. Controleer de schijf vóór de volgende take.";
 "take.dropped" = "Spoor '%1$@' heeft %2$lld frames verloren.";
+"take.silent" = "Spoor '%1$@' kreeg geen geluid van %2$@. Controleer systeemaudio in 'Privacy en beveiliging'.";
+"take.no.signal" = "Spoor '%@' kreeg geen signaal. Controleer de microfoon vóór de volgende take.";
 "take.late.start" = "Spoor '%@' mist het begin van de take.";
 "take.recovered" = "Take %lld is hersteld.";
 "take.unplaced" = "Audio die op geen enkel spoor staat:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld spoor zit niet in de export. Het heeft geluid uit of geen solo.";
 "panel.export.note.many" = "%lld sporen zitten niet in de export. Ze hebben geluid uit of geen solo.";
 "panel.export.note.silent" = "Er is geen spoor te horen. Het bestand bevat alleen stilte.";
+"panel.export.note.title" = "De aflevering heeft geen titel. Stel die in via Archief > Afleveringsinfo.";
 "panel.stems.folder.name" = "Mapnaam:";
 "panel.stems.scope.whole" = "%1$lld van %2$lld sporen, de hele sessie";
 "panel.stems.scope.range" = "%1$lld van %2$lld sporen, %3$@ tot %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "Geen clips gewijzigd.";
 "announce.unused.moved" = "%lld bestanden naar de prullenmand verplaatst (%@).";
 "announce.unused.moved.one" = "1 bestand naar de prullenmand verplaatst (%@).";
+"announce.track.device.lost" = "Het apparaat van spoor '%@' viel weg. Controleer de verbinding.";
+"announce.track.write.failed" = "Spoor '%@' heeft een schrijffout. Controleer de schijf.";
+"announce.track.not.started" = "Spoor '%@' is niet gestart.";
+"announce.track.waiting" = "Spoor '%1$@' wacht op %2$@.";
+"announce.track.no.signal" = "Spoor '%@' heeft geen signaal. Controleer de microfoon.";
 "banner.unused.failed" = "%@ kon niet naar de prullenmand worden verplaatst.";
 "banner.level.none" = "Elke clip heeft al zijn gain van 'Automatische niveaus'.";
 "banner.level.volume" = "Stel de gain van de clip in om het niveau van een clip te wijzigen.";

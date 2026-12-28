@@ -6,7 +6,7 @@ import Testing
 @testable import DirigibleApp
 @testable import DirigibleAudio
 
-/// The page stays while the mouse button is down, and at the seek of a ruler press (right-edits
+/// The page stays while the mouse button is down, and at a seek of the pointer in the view (right-edits
 /// criteria C6 to C9, decision 0017 Follow). The lanes are 737,280 frames wide in view, so the follow
 /// turns the page past 693,043. The window point of each event comes from the page before the press.
 extension TimelineFollowTests {
@@ -46,22 +46,100 @@ extension TimelineFollowTests {
         await model.close()
     }
 
-    /// C7.
-    @Test func aRulerDragFromTheEdgeSelectsWhereThePointerGoes() async throws {
+    /// C7. `early`: a tick sees the seek of the press during the drag, else after the mouse-up and before
+    /// the seek to the in point.
+    @Test(arguments: [true, false]) func aRulerDragFromTheEdgeSelectsWhereThePointerGoes(early: Bool) async throws {
         let (model, studio, window, view) = try await pressLanes()
         let down = try rulerMouse(.leftMouseDown, 1397, 10, in: view)
         let drag = try rulerMouse(.leftMouseDragged, 720, 10, in: view)
         let up = try rulerMouse(.leftMouseUp, 720, 10, in: view)
 
         view.ruler.mouseDown(with: down)
-        await seekLands(studio, view)
+        if early { await seekLands(studio, view) } else { await Task { @MainActor in }.value }
         view.ruler.mouseDragged(with: drag)
         view.ruler.mouseUp(with: up)
+        if !early { view.tick(playhead: 715_264, playback: .stopped) }
         await seekLands(studio, view)
 
+        #expect(studio.playhead == 368_640, "the mouse-up seeks to the in point")
         let marks = model.timeline.marks
         #expect(marks?.inPoint == 368_640 && marks?.outPoint == 715_264, "\(String(describing: marks))")
         #expect(view.origin == 0, "the page turned to \(view.origin)")
+        window.close()
+        await model.close()
+    }
+
+    /// C6. The first click on a flag at 97% of the view keeps the page, so the second click is on the flag.
+    @Test func aDoubleClickOnAFlagAtTheEdgeOpensItsMarkerTab() async throws {
+        let (model, studio, window, view) = try await pressLanes()
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setMarker(Marker(id: "m", name: "M", position: 715_264, kind: .chapter))
+        }
+        let clicks = try [1, 2].map { count in
+            (
+                down: try rulerMouse(.leftMouseDown, 1397, 10, in: view, clicks: count),
+                up: try rulerMouse(.leftMouseUp, 1397, 10, in: view, clicks: count)
+            )
+        }
+
+        for click in clicks {
+            view.ruler.mouseDown(with: click.down)
+            view.ruler.mouseUp(with: click.up)
+            await seekLands(studio, view)
+        }
+
+        #expect(studio.playhead == 715_264, "the click seeks to the flag")
+        #expect(view.origin == 0, "the page turned to \(view.origin)")
+        #expect(model.inspectorTab == .marker && model.timeline.marker == "m", "\(model.inspectorTab)")
+        window.close()
+        await model.close()
+    }
+
+    enum UpSeek: CaseIterable { case triangle, lane, rangeDrag }
+
+    /// C6. The other seeks of a mouse-up, at 97% of the view: the out triangle, the lower part of a clip,
+    /// and the in point of a range drag.
+    @Test(arguments: UpSeek.allCases) func aSeekOfTheMouseUpAtTheEdgeKeepsThePage(_ seek: UpSeek) async throws {
+        let (model, studio, window, view) = try await pressLanes()
+        switch seek {
+        case .triangle:
+            model.timeline.marks = Marks(inPoint: 0, outPoint: 715_264, tracks: ["t1"])
+            view.ruler.mouseDown(with: try rulerMouse(.leftMouseDown, 1397, 20, in: view))
+            view.ruler.mouseUp(with: try rulerMouse(.leftMouseUp, 1397, 20, in: view))
+        case .lane:
+            view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 1397, y: 90), in: view))
+            view.lanes.mouseUp(with: try mouse(.leftMouseUp, NSPoint(x: 1397, y: 90), in: view))
+        case .rangeDrag:
+            let drag = try rulerMouse(.leftMouseDragged, 1397, 10, in: view)
+            let up = try rulerMouse(.leftMouseUp, 1397, 10, in: view)
+            view.ruler.mouseDown(with: try rulerMouse(.leftMouseDown, 1430, 10, in: view))
+            await seekLands(studio, view)
+            view.ruler.mouseDragged(with: drag)
+            view.ruler.mouseUp(with: up)
+        }
+        await seekLands(studio, view)
+
+        #expect(studio.playhead == 715_264, "the mouse-up seeks")
+        #expect(view.origin == 0, "the page turned to \(view.origin)")
+        window.close()
+        await model.close()
+    }
+
+    /// C9, a control: the box of this flag is in the view, and its frame is 2 pt before the view.
+    @Test func aClickThatSeeksOutOfTheViewTurnsThePage() async throws {
+        let (model, studio, window, view) = try await pressLanes()
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setMarker(Marker(id: "m", name: "M", position: 510_976, kind: .marker))
+        }
+        view.scroll(toFrame: 512_000)
+        try #require(view.origin == 512_000)
+
+        view.ruler.mouseDown(with: try rulerMouse(.leftMouseDown, 1001, 10, in: view))
+        view.ruler.mouseUp(with: try rulerMouse(.leftMouseUp, 1001, 10, in: view))
+        await seekLands(studio, view)
+
+        #expect(studio.playhead == 510_976, "the click seeks to the flag")
+        #expect(abs(view.origin - 429_875) <= 512, "the page shows the playhead: \(view.origin)")
         window.close()
         await model.close()
     }

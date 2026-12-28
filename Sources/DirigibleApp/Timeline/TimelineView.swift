@@ -84,8 +84,8 @@ final class TimelineScrollView: NSScrollView {
     /// end; the app checks showed each start with its end (wheel, trackpad, knob).
     private(set) var liveScrollOrigin: Double?
 
-    /// The frame of the seek of a ruler press, until the first tick that sees a stopped seek.
-    var pressSeek: Frames?
+    /// The seeks of the pointer to a frame in view while stopped, in order, until a tick sees them.
+    var pointerSeeks: [Frames] = []
     /// The follow asked for a page turn while the mouse button was down.
     var turnWaits = false
 
@@ -135,6 +135,11 @@ final class TimelineScrollView: NSScrollView {
     var origin: Double { Double(shown.minX) * framesPerPoint }
     var visibleFrames: Double { Double(shown.width) * framesPerPoint }
 
+    /// True for a frame of the lanes in view, by the whole frames that a click gives at each edge.
+    func isInView(_ frame: Frames) -> Bool {
+        frame >= Frames(Int(origin)) && frame <= Frames(Int(origin + visibleFrames))
+    }
+
     /// A SwiftUI update. Another session during a gesture (an undo, a take) drops the gesture first.
     func update(_ inputs: LaneInputs) {
         if gesture.isActive, let old = source, old.session != inputs.session, let context = context(inputs) {
@@ -175,11 +180,10 @@ final class TimelineScrollView: NSScrollView {
         default: break
         }
         let effects = gesture.handle(event, context)
-        // Only a stopped seek that moves the playhead: a tick sees it and clears the value.
-        if case .down = event, case .seek(let frame)? = effects.first, studio.isIdle, studio.playback == .stopped,
-            studio.playhead != frame
-        {
-            pressSeek = frame
+        // Only a stopped seek that moves the playhead: a tick sees it and removes it.
+        for case .seek(let frame) in effects
+        where studio.isIdle && studio.playback == .stopped && studio.playhead != frame && isInView(frame) {
+            pointerSeeks.append(frame)
         }
         model.apply(effects)
         if case .up = event { source.session = studio.session }

@@ -160,6 +160,7 @@
 "track.fx.gate.threshold" = "Seuil";
 "track.fx.gate.threshold.label" = "Seuil (porte de bruit)";
 "track.fx.gate.threshold.help" = "Réglez-le juste au-dessus du bruit entre les mots.";
+"track.fx.gate.level.label" = "Niveau de la piste";
 "track.fx.gate.range" = "Plage";
 "track.fx.gate.range.label" = "Plage (porte de bruit)";
 "track.fx.gate.reduction.label" = "Réduction (porte de bruit)";
@@ -322,6 +323,7 @@
 "sheet.denoise.updating" = "Mise à jour";
 "sheet.denoise.stop" = "Arrêter";
 "sheet.denoise.listen" = "Écouter";
+"sheet.denoise.before" = "Avant";
 "sheet.denoise.result" = "Résultat";
 "sheet.denoise.removed" = "Son supprimé";
 "sheet.denoise.playing" = "Aperçu mis à jour.";

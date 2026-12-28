@@ -160,6 +160,7 @@
 "track.fx.gate.threshold" = "Soglia";
 "track.fx.gate.threshold.label" = "Soglia (noise gate)";
 "track.fx.gate.threshold.help" = "Impostala appena sopra il rumore tra le parole.";
+"track.fx.gate.level.label" = "Livello della traccia";
 "track.fx.gate.range" = "Intervallo";
 "track.fx.gate.range.label" = "Intervallo (noise gate)";
 "track.fx.gate.reduction.label" = "Riduzione (noise gate)";
@@ -322,6 +323,7 @@
 "sheet.denoise.updating" = "Aggiornamento";
 "sheet.denoise.stop" = "Interrompi";
 "sheet.denoise.listen" = "Ascolta";
+"sheet.denoise.before" = "Prima";
 "sheet.denoise.result" = "Risultato";
 "sheet.denoise.removed" = "Suono rimosso";
 "sheet.denoise.playing" = "Anteprima aggiornata.";

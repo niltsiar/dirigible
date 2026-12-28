@@ -107,6 +107,43 @@ struct ExportPartsTests {
         #expect(parts.dropped.isEmpty)
     }
 
+    /// Right-edits C10: at one millisecond, the chapter names the part, also when the marker is first by
+    /// ID or by one frame. 335 999 and 336 000 round to 7000 ms.
+    @Test(arguments: [336_000, 335_999] as [Frames])
+    func aChapterNamesThePartAtTheMillisecondOfAMarker(marker: Frames) throws {
+        let session = try Self.session([("a old", marker, .marker), ("b new", 336_000, .chapter)])
+        let parts = session.exportParts(in: 0..<Self.end, by: .markers, introTitle: "Intro")
+        #expect(Self.ranges(parts) == [0..<336_000, 336_000..<Self.end])
+        #expect(parts.parts.map(\.title?.text) == ["Intro", "b new"])
+        #expect(parts.dropped.map(\.id) == ["a old"])
+    }
+
+    /// Control: with no chapter at its millisecond, a marker keeps its part, and the first by ID stays.
+    @Test func aMarkerWithNoChapterAtItsMillisecondKeepsItsPart() throws {
+        let points: [(String, Frames, Marker.Kind)] = [
+            ("near", 335_952, .marker), ("chapter", 336_000, .chapter), ("x", 720_000, .marker),
+            ("y", 720_000, .marker),
+        ]
+        let parts = try Self.session(points).exportParts(in: 0..<Self.end, by: .markers, introTitle: "Intro")
+        #expect(Self.ranges(parts) == [0..<335_952, 335_952..<336_000, 336_000..<720_000, 720_000..<Self.end])
+        #expect(parts.parts.map(\.title?.text) == ["Intro", "near", "chapter", "x"])
+        #expect(parts.dropped.map(\.id) == ["y"])
+    }
+
+    /// Right-edits C10: part 00 takes the chapter of the last frame before the range that has a point.
+    /// Control: a marker after that chapter names the part.
+    @Test func partZeroTakesTheChapterAtTheFrameOfAMarker() throws {
+        let joined: [(String, Frames, Marker.Kind)] = [
+            ("a new", 240_000, .chapter), ("b old", 240_000, .marker), ("next", 720_000, .chapter),
+        ]
+        func title(_ points: [(String, Frames, Marker.Kind)]) throws -> String? {
+            try Self.session(points).exportParts(in: 384_000..<Self.end, by: .markers, introTitle: "Intro")
+                .parts.first?.title?.text
+        }
+        #expect(try title(joined) == "a new")
+        #expect(try title(joined + [("later", 240_001, .marker)]) == "later")
+    }
+
     /// C3: the part before the first split point of a selection.
     @Test func theFirstPartOfASelectionTakesTheChapterBeforeIt() throws {
         let session = try Self.chapters([("Five", 240_000), ("Fifteen", 720_000)], title: "Episode 12")

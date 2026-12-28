@@ -44,19 +44,25 @@ public struct ExportParts: Hashable, Sendable {
 }
 
 extension Session {
-    /// The parts of `range` at the markers of `kind` (decision 0067). A point whose rounded
-    /// millisecond (the rule of `chapterList(in:)`) equals that of the point before it, or that of
-    /// the range end, is dropped. Part k runs from point k to point k + 1, and the last part to the
-    /// range end. Audio before the first point is part 00, with the name of the last point before
-    /// the range start, else the episode title, else the show, else `introTitle`. A first point at
+    /// The parts of `range` at the markers of `kind` (decision 0067). The points are in the order of
+    /// their rounded millisecond (the rule of `chapterList(in:)`), and at one millisecond a chapter is
+    /// before a plain marker. A point at the millisecond of the point before it, or of the range end,
+    /// is dropped. Part k runs from point k to point k + 1, and the last part to the range end. Audio
+    /// before the first point is part 00, with the name of the last point before the range start (at one
+    /// frame, of the chapter), else the episode title, else the show, else `introTitle`. A first point at
     /// the millisecond of the range start takes the range start, so no part is under 1 ms.
     public func exportParts(in range: Range<Frames>, by kind: SplitKind, introTitle: String) -> ExportParts {
         func isPoint(_ marker: Marker) -> Bool { kind == .markers || marker.kind == .chapter }
         func millisecond(_ position: Frames) -> Int { milliseconds(position - range.lowerBound) }
+        func rank(_ marker: Marker) -> Int { marker.kind == .chapter ? 0 : 1 }
+        let points = markers.values.filter { isPoint($0) && range.contains($0.position) }.sorted {
+            (millisecond($0.position), rank($0), $0.position, $0.id)
+                < (millisecond($1.position), rank($1), $1.position, $1.id)
+        }
         let endMillisecond = millisecond(range.upperBound)
         var kept: [Marker] = []
         var dropped: [Marker] = []
-        for marker in sortedMarkers where isPoint(marker) && range.contains(marker.position) {
+        for marker in points {
             let at = millisecond(marker.position)
             if at == endMillisecond || kept.last.map({ millisecond($0.position) == at }) == true {
                 dropped.append(marker)
@@ -68,7 +74,8 @@ extension Session {
         var parts: [ExportPart] = []
         let partZero = millisecond(first.position) > 0
         if partZero {
-            let before = sortedMarkers.last { isPoint($0) && $0.position < range.lowerBound }
+            let before = markers.values.filter { isPoint($0) && $0.position < range.lowerBound }
+                .max { ($0.position, -rank($0), $0.id) < ($1.position, -rank($1), $1.id) }
             let title = before.flatMap { Self.partTitle($0.name) } ?? episode.title ?? episode.show
             parts.append(
                 ExportPart(

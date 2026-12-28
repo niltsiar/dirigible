@@ -23,4 +23,35 @@ extension TimelineRulerTests {
         #expect(studio.session.markers["m1"] == Self.flag, "a click edits nothing")
         await model.close()
     }
+
+    /// Where a marker and a chapter are at one frame, the ruler draws only the name of
+    /// the chapter, or of the current marker. The chapter ID is before or after "m1", so the ID does not
+    /// decide. Control: a draw of both names puts the long chapter name behind the name or the pill of m1.
+    @Test(arguments: ["a1", "z1"] as [MarkerID])
+    func oneFrameShowsOneName(chapterID: MarkerID) async throws {
+        let (model, _, window, view) = try await lanes()
+        let chapter = Marker(id: chapterID, name: "A chapter", position: Self.flag.position, kind: .chapter)
+        let x = view.ruler.convert(NSPoint(x: 200, y: 0), from: view.lanes).x
+        func names(_ markers: [Marker], current: MarkerID? = nil) throws -> [NSColor] {
+            view.ruler.inputs?.markers = Dictionary(uniqueKeysWithValues: markers.map { ($0.id, $0) })
+            view.ruler.current = current
+            let area = NSRect(x: x + 8, y: 8, width: 72, height: 16)
+            let bitmap = try #require(view.ruler.bitmapImageRepForCachingDisplay(in: area))
+            view.ruler.cacheDisplay(in: area, to: bitmap)
+            return (0..<bitmap.pixelsHigh).flatMap { y in
+                (0..<bitmap.pixelsWide).compactMap { bitmap.colorAt(x: $0, y: y)?.usingColorSpace(.sRGB) }
+            }
+        }
+
+        let chapterName = try names([chapter])
+        let bothShowTheChapter = try names([Self.flag, chapter]) == chapterName
+        #expect(bothShowTheChapter, "only the name of the chapter")
+        let markerIsAnotherName = try names([Self.flag]) != chapterName
+        #expect(markerIsAnotherName, "the area shows the name of a flag")
+        let currentPill = try names([Self.flag], current: "m1")
+        let bothShowTheCurrent = try names([Self.flag, chapter], current: "m1") == currentPill
+        #expect(bothShowTheCurrent, "only the name of the current marker")
+        window.close()
+        await model.close()
+    }
 }

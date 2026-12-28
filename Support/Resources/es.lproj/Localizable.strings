@@ -1191,7 +1191,7 @@
 "error.import.session.copy" = "No se pudo copiar el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 "error.import.session.convert" = "No se pudo convertir el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 /* The leading pane (Sidebar) and its Bins segment (F22) */
-"toolbar.sidebar" = "Barra lateral";
+"toolbar.sidebar" = "Barra";
 "toolbar.sidebar.show" = "Mostrar barra lateral";
 "toolbar.sidebar.hide" = "Ocultar barra lateral";
 "index.pane.segment.bins" = "Bandejas";

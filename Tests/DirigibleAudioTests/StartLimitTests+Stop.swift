@@ -49,7 +49,8 @@ extension StartLimitTests {
         }
         #expect(studio.takeError == error)
         #expect(
-            lateWriters.names.filter { $0 != "Mic" } == ["Box", "Deck"].prefix(count), "each late writer has its name")
+            lateWriters.names.filter { $0 != "Mic" } == Array(["Box", "Deck"].prefix(count)),
+            "each late writer has its name")
         #expect(studio.lastTake != nil && studio.lastTake?.gaps["t1"] == nil)
         #expect(studio.sleepAssertion == nil, "the sleep assertion stays")
         #expect(studio.pendingTake?.take == 1)

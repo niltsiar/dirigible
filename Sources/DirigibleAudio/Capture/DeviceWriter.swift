@@ -83,7 +83,7 @@ final class DeviceWriter: @unchecked Sendable {
     private let wavByteCount = ManagedAtomic<Int64>(0)
     /// The take start host time H_T of a pre-roll take (decision 0070, **Late start**): the limit is
     /// this base + 3 IO buffers of the device. Nil for a Command-R take and a monitor.
-    private let lateStartBase: UInt64?
+    let lateStartBase: UInt64?
     /// The longest tail after the end of the take, for an input latency; both are in nanoseconds.
     let inputTail: @Sendable (UInt64) -> UInt64
     /// The first record of the take was compared with `lateStartBase`.
@@ -298,12 +298,10 @@ final class DeviceWriter: @unchecked Sendable {
                 continue
             }
             if !startChecked { checkStart(record) }
-            if record.hostTimeNanos < endStamp(atRate: record.nominalRate), !writeRecord(record) {
-                lost += record.frameCount
-            }
+            let length = TrackSegments.nanoseconds(frames: record.frameCount, rate: record.nominalRate)
+            if isInTake(record, length: length), !writeRecord(record) { lost += record.frameCount }
             lastValid = .now
             hasRecord = true
-            let length = TrackSegments.nanoseconds(frames: record.frameCount, rate: record.nominalRate)
             lastRecord = (record.hostTimeNanos &+ length, record.nominalRate)
             hosts = (hosts?.first ?? record.hostTimeNanos, record.hostTimeNanos)
         }

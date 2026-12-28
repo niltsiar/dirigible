@@ -147,10 +147,16 @@ final class TimelineRuler: NSRulerView {
                 font: .monospacedDigitSystemFont(ofSize: 10, weight: .regular))
             draw(label, at: NSPoint(x: at + 7, y: 2))
         }
-        // The current marker draws last, so its label is on top.
-        let markers = inputs.markers.values.sorted {
-            ($0.id == current ? 1 : 0, $0.position) < ($1.id == current ? 1 : 0, $1.position)
+        // The current marker draws last. At one frame, a chapter draws after the plain markers, and the
+        // first by ID draws last, as `Session.exportParts` keeps it.
+        func order(_ marker: Marker) -> (Int, Frames, Int) {
+            (marker.id == current ? 1 : 0, marker.position, marker.kind == .chapter ? 1 : 0)
         }
+        let markers = inputs.markers.values.sorted {
+            order($0) == order($1) ? $1.id < $0.id : order($0) < order($1)
+        }
+        // A name has no background, so only the top flag of a frame draws its name.
+        let top = Dictionary(markers.map { ($0.position, $0.id) }, uniquingKeysWith: { $1 })
         for marker in markers {
             let color: NSColor = marker.kind == .marker ? .systemOrange : .systemPurple
             let at = x(of: inputs.geometry.x(of: marker.position))
@@ -160,6 +166,7 @@ final class TimelineRuler: NSRulerView {
             NSRect(x: at, y: 0, width: isCurrent ? 2 : 1, height: Self.thickness).fill()
             let box = RulerGeometry.flagReach.upperBound
             NSRect(x: at, y: 12, width: box, height: box).fill()
+            guard top[marker.position] == marker.id else { continue }
             // A marker name is user data: it shows as typed. The current marker shows its name in
             // semibold on a pill in the flag color: black on orange and white on purple, for contrast.
             let name = NSPoint(x: at + 8, y: 10)

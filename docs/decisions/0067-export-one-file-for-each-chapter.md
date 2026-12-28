@@ -5,6 +5,7 @@
 - Accepted: 2026-11-02, after the code gate and the Phase 7 checks of run `2026-10-28-chapter-export-files`.
 - Amends: 0019 (one export job holds a set of files; the target check covers each file of the set), 0045 (the title tag of a part file is the part title), 0011 (`dirigible export --split`), 0041 (the `split` argument of the `export` tool).
 - Amended: 2026-11-20, run `2026-10-28-stem-export` (see 0078). The target check and the loop of `exportParts` are the internal item loop `exportItems` of `Render/ExportSet.swift`; `exportParts` keeps its API, its types, and its behavior. The stem export runs on the same loop in the same `ExportJob`, with its own stop rule: a stop keeps no stem. In code and in text, the name in front of `-<NN>-<title>` is the prefix ("older file of this prefix"); a stem is one file of a stem export.
+- Amended: 2026-12-27, run `2026-12-27-right-edits`. At one millisecond, a chapter wins over a plain marker, because a cut can leave a marker at the frame of a chapter (0037, the join clause).
 
 ## Context
 
@@ -54,8 +55,8 @@ extension Session {
 }
 ```
 
-- The split points are the markers of `kind` in the range (`.chapters`: kind `.chapter`; `.markers`: every marker), by position, then ID. A point whose rounded millisecond (`milliseconds()`, half up, the rule of `chapterList`) equals that of the point before it, or that of the range end, is dropped. The rule compares rounded values, so a part can be one frame long (48 kHz: points at 480023 and 480024 round to 10000 and 10001 ms).
-- Part k runs from point k to point k + 1; the last part ends at the range end. When the rounded millisecond of the first point is after that of the range start, a first part runs from the range start to it; else the part of the first point starts at the range start. Its title is the name of the last point before the range start, else the episode title, else the show, else `introTitle`.
+- The split points are the markers of `kind` in the range (`.chapters`: kind `.chapter`; `.markers`: every marker), by rounded millisecond, then a chapter before a plain marker, then position, then ID. A point whose rounded millisecond (`milliseconds()`, half up, the rule of `chapterList`) equals that of the point before it, or that of the range end, is dropped. The rule compares rounded values, so a part can be one frame long (48 kHz: points at 480023 and 480024 round to 10000 and 10001 ms).
+- Part k runs from point k to point k + 1; the last part ends at the range end. When the rounded millisecond of the first point is after that of the range start, a first part runs from the range start to it; else the part of the first point starts at the range start. Its title is the name of the last point before the range start (at one frame, the chapter), else the episode title, else the show, else `introTitle`.
 - File name: `<prefix>-<NN>-<title>.<ext>`, the Audacity rule `NN-<label>` (`%02d`, `00` for the part before the first label) with the prefix in front. `NN` has the digits of the highest number of the set, at least 2, so 3 digits over 99 parts from 01. The title is cleaned: each character that macOS, exFAT, FAT32, or SMB refuses (`/ \ : * ? " < > |` and the control characters) becomes `-`, and the spaces at the ends and a leading dot go; an empty result gives `<prefix>-<NN>.<ext>`. A name longer than `limit` UTF-8 bytes with its extension is cut on a character boundary: the title first, from its end, then the prefix, from its end; the cut never removes `-<NN>` or the extension.
 - The part title rule has one owner, `forPart`: the writer, `ExportWork` (the title warning), and the app (the title banner) call it.
 

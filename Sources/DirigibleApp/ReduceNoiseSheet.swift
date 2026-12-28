@@ -124,13 +124,12 @@ struct DenoiseDraft: Equatable {
 
 /// Tools > Reduce Noise... (decision 0054): the two check boxes with the dial and the frequency,
 /// the lines on the clips that the treatment skips and on stored values that differ, Preview with
-/// Result and Removed Sound, and the buttons. Return is Reduce Noise, Escape is Cancel, and Space
-/// starts or stops Preview unless a check box or the pop-up has the focus.
+/// Before, Result, and Removed Sound, and the buttons. Return is Reduce Noise, Escape is Cancel, and
+/// Space starts or stops Preview unless a check box or the pop-up has the focus.
 struct ReduceNoiseSheet: View {
     let model: SessionWindow
     let studio: Studio
     @State private var draft: DenoiseDraft
-    @State private var listen = Listen.result
 
     init(model: SessionWindow, studio: Studio, draft: DenoiseDraft) {
         (self.model, self.studio) = (model, studio)
@@ -138,10 +137,11 @@ struct ReduceNoiseSheet: View {
     }
 
     private var session: Session { studio.session }
-    private var previewing: Bool { studio.effectPreviewState != .stopped }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SoundPreviewSheet(
+            model: model, studio: studio, canPreview: draft.previewClip(in: session) != nil, change: draft
+        ) {
             Text(L10n.sheetDenoiseTitle.key).font(.headline)
             Toggle(L10n.sheetDenoiseNoise.key, isOn: $draft.noise).toggleStyle(.checkbox)
             dial.disabled(!draft.noise).padding(.leading, 20)
@@ -161,8 +161,7 @@ struct ReduceNoiseSheet: View {
                 note(L10n.sheetDenoiseMixedHum.format(mixed.holding, mixed.of)).padding(.leading, 20)
             }
             if let line = skippedLine { note(line) }
-            Divider()
-            preview
+        } footer: {
             if let fault = model.denoiseDraft?.previewFault { note(fault) }
             HStack {
                 Spacer()
@@ -170,19 +169,9 @@ struct ReduceNoiseSheet: View {
                 Button(L10n.sheetDenoiseApply.key) { model.applyDenoise(draft) }
                     .keyboardShortcut(.defaultAction).disabled(!draft.canApply(in: session))
             }
+        } preview: {
+            await model.previewDenoise(draft, listen: $0)
         }
-        .padding(20)
-        .frame(width: 480)
-        .onKeyPress(.space) {
-            togglePreview()
-            return .handled
-        }
-        .onChange(of: draft) { restartPreview() }
-        .onChange(of: listen) { restartPreview() }
-        .onChange(of: studio.effectPreviewState) { old, new in
-            if old == .updating, new == .playing { model.chrome?.announce(L10n.sheetDenoisePlaying.text, .medium) }
-        }
-        .onDisappear { studio.stopEffectPreview() }
     }
 
     private var dial: some View {
@@ -197,31 +186,6 @@ struct ReduceNoiseSheet: View {
             .accessibilityHint(Text(verbatim: help ?? ""))
             Text(verbatim: "\(draft.decibels) \(L10n.inspectorDecibels.text)").monospacedDigit()
                 .frame(width: 56, alignment: .trailing)
-        }
-    }
-
-    private var preview: some View {
-        HStack {
-            Button {
-                togglePreview()
-            } label: {
-                Text(previewTitle.key)
-            }
-            .disabled(draft.previewClip(in: session) == nil)
-            Picker(L10n.sheetDenoiseListen.key, selection: $listen) {
-                Text(L10n.sheetDenoiseResult.key).tag(Listen.result)
-                Text(L10n.sheetDenoiseRemoved.key).tag(Listen.removedSound)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .disabled(draft.previewClip(in: session) == nil)
-        }
-    }
-
-    private var previewTitle: L10n {
-        switch studio.effectPreviewState {
-        case .stopped: .sheetDenoisePreview
-        case .updating: .sheetDenoiseUpdating
-        case .playing: .sheetDenoiseStop
         }
     }
 
@@ -241,17 +205,5 @@ struct ReduceNoiseSheet: View {
 
     private func note(_ text: String) -> some View {
         Text(verbatim: text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func togglePreview() {
-        if previewing { studio.stopEffectPreview() } else { restartPreview(force: true) }
-    }
-
-    /// A change of the dial, a check box, the frequency, or the listen mode swaps the window of
-    /// a running preview. The old loop plays until the new window is ready. The task reads the values
-    /// when it runs, so it previews what the sheet shows then.
-    private func restartPreview(force: Bool = false) {
-        guard force || previewing else { return }
-        Task { await model.previewDenoise(draft, listen: listen) }
     }
 }

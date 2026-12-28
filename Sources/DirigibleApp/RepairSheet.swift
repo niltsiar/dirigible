@@ -71,24 +71,23 @@ struct RepairDraft: Equatable {
 }
 
 /// Tools > Repair Sound... (decision 0064): one check box with one caption for each repair, in
-/// chain order, the slider of the checked repair, Preview with Result and Removed Sound, and the
-/// buttons. Return is Repair, Escape is Cancel, and Space starts or stops Preview unless a check
-/// box has the focus.
+/// chain order, the slider of the checked repair, Preview with Before, Result, and Removed Sound,
+/// and the buttons. Return is Repair, Escape is Cancel, and Space starts or stops Preview unless a
+/// check box has the focus.
 struct RepairSheet: View {
     let model: SessionWindow
     let studio: Studio
     @State private var draft: RepairDraft
-    @State private var listen = Listen.result
 
     init(model: SessionWindow, studio: Studio, draft: RepairDraft) {
         (self.model, self.studio) = (model, studio)
         _draft = State(initialValue: draft)
     }
 
-    private var previewing: Bool { studio.effectPreviewState != .stopped }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SoundPreviewSheet(
+            model: model, studio: studio, canPreview: draft.previewClip != nil, change: draft.request
+        ) {
             Text(verbatim: draft.title()).font(.headline)
             // One grid, so the slider labels of all rows share one column. A view outside a grid
             // row spans both columns.
@@ -98,8 +97,7 @@ struct RepairSheet: View {
                 }
             }
             if let reason = draft.reason { note(reason.text) }
-            Divider()
-            preview
+        } footer: {
             if let fault = model.repairDraft?.previewFault { note(fault) }
             HStack {
                 Spacer()
@@ -107,19 +105,9 @@ struct RepairSheet: View {
                 Button(L10n.sheetRepairApply.key) { model.applyRepair(draft) }
                     .keyboardShortcut(.defaultAction).disabled(!draft.canRepair)
             }
+        } preview: {
+            await model.previewRepair(draft, listen: $0)
         }
-        .padding(20)
-        .frame(width: 480)
-        .onKeyPress(.space) {
-            togglePreview()
-            return .handled
-        }
-        .onChange(of: draft.request) { restartPreview() }
-        .onChange(of: listen) { restartPreview() }
-        .onChange(of: studio.effectPreviewState) { old, new in
-            if old == .updating, new == .playing { model.chrome?.announce(L10n.sheetDenoisePlaying.text, .medium) }
-        }
-        .onDisappear { studio.stopEffectPreview() }
     }
 
     @ViewBuilder private func row(_ row: RepairDraft.Row) -> some View {
@@ -151,43 +139,7 @@ struct RepairSheet: View {
         }
     }
 
-    private var preview: some View {
-        HStack {
-            Button {
-                togglePreview()
-            } label: {
-                Text(previewTitle.key)
-            }
-            .disabled(draft.previewClip == nil)
-            Picker(L10n.sheetDenoiseListen.key, selection: $listen) {
-                Text(L10n.sheetDenoiseResult.key).tag(Listen.result)
-                Text(L10n.sheetDenoiseRemoved.key).tag(Listen.removedSound)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .disabled(draft.previewClip == nil)
-        }
-    }
-
-    private var previewTitle: L10n {
-        switch studio.effectPreviewState {
-        case .stopped: .sheetDenoisePreview
-        case .updating: .sheetDenoiseUpdating
-        case .playing: .sheetDenoiseStop
-        }
-    }
-
     private func note(_ text: String) -> some View {
         Text(verbatim: text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func togglePreview() {
-        if previewing { studio.stopEffectPreview() } else { restartPreview(force: true) }
-    }
-
-    /// A change of a box, a slider, or the listen mode swaps the window of a running preview. The task
-    /// reads the values when it runs, so it previews what the sheet shows then.
-    private func restartPreview(force: Bool = false) {
-        guard force || previewing else { return }
-        Task { await model.previewRepair(draft, listen: listen) }
     }
 }

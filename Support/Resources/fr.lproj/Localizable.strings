@@ -414,6 +414,7 @@
 "alert.track.remove.confirm" = "Supprimer";
 "alert.quit.recording" = "Arrêter l’enregistrement et quitter ?";
 "alert.quit.recording.confirm" = "Quitter";
+"alert.quit.late" = "L\U2019enregistrement de %@ ne s\U2019est pas arrêté. Si vous quittez maintenant, vous risquez de perdre ses dernières secondes. Quitter quand même\U00A0?";
 "alert.quit.unsaved" = "Les dernières modifications de ces sessions n\U2019ont pas pu être enregistrées. Quitter quand même\U00A0?";
 "alert.quit.unsaved.confirm" = "Quitter";
 

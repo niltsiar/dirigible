@@ -1160,6 +1160,8 @@ If Dirigible cannot finalize a take, the window shows **Take 1 isn't finished.**
 
 If the disk cannot read a part of the audio, the window also shows **Finish Anyway**. Click it to finish the take without that part. The file stays in the session, and you can place it later.
 
+If the disk does not answer at a stop, an alert says "The recording of" and the input name, then "didn't stop". Keep Dirigible open: the last seconds of that input can be in memory only. When the disk answers again, click **Retry Finalize**. If you quit first, Dirigible asks before it drops those seconds.
+
 ### Put unplaced audio on a track
 
 Unplaced audio is recorded audio that is on no track. The window lists it under **Audio that is on no track:**.

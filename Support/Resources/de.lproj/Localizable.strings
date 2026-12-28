@@ -414,6 +414,7 @@
 "alert.track.remove.confirm" = "Entfernen";
 "alert.quit.recording" = "Aufnahme stoppen und beenden?";
 "alert.quit.recording.confirm" = "Beenden";
+"alert.quit.late" = "Die Aufnahme von %@ wurde nicht gestoppt. Wenn du jetzt beendest, können ihre letzten Sekunden verloren gehen. Trotzdem beenden?";
 "alert.quit.unsaved" = "Die letzten Änderungen dieser Sessions konnten nicht gesichert werden. Trotzdem beenden?";
 "alert.quit.unsaved.confirm" = "Beenden";
 

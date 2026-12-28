@@ -3,7 +3,8 @@ import AppKit
 extension AppDelegate {
     /// During a take, one question. A refused episode draft stops Quit, as it stops Close. Then every
     /// window settles. While a copy writer of the app writes, also with no window open, Quit asks
-    /// again after each Wait of `copyWaitLimit`. A window whose last save still failed gives one more question.
+    /// again after each Wait of `copyWaitLimit`. A writer that missed the stop limit gives one more
+    /// question, and so does a window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
         guard !windows.isEmpty || secondCopyWriters.count > 0 else { return .terminateNow }
@@ -34,7 +35,11 @@ extension AppDelegate {
                 $0.url.deletingPathExtension().lastPathComponent
             }
             let message = L10n.alertQuitUnsaved.text + "\n\n" + failed.joined(separator: ", ")
-            let quit = failed.isEmpty || confirmQuit(message, L10n.alertQuitUnsavedConfirm.text, true)
+            let late = open.compactMap(\.lateWriter).joined(separator: ", ")
+            let quit =
+                (late.isEmpty
+                    || confirmQuit(L10n.alertQuitLate.format(late), L10n.alertQuitUnsavedConfirm.text, true))
+                && (failed.isEmpty || confirmQuit(message, L10n.alertQuitUnsavedConfirm.text, true))
             // A cancelled Quit: the settle started no peak pass (decision 0017).
             if !quit {
                 cancelQuit()

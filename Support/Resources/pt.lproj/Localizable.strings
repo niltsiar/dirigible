@@ -414,6 +414,7 @@
 "alert.track.remove.confirm" = "Remover";
 "alert.quit.recording" = "Parar a gravação e encerrar?";
 "alert.quit.recording.confirm" = "Encerrar";
+"alert.quit.late" = "A gravação de %@ não parou. Se você encerrar agora, pode perder os últimos segundos. Encerrar mesmo assim?";
 "alert.quit.unsaved" = "Não foi possível salvar as últimas alterações destas sessões. Encerrar mesmo assim?";
 "alert.quit.unsaved.confirm" = "Encerrar";
 

@@ -414,6 +414,7 @@
 "alert.track.remove.confirm" = "Rimuovi";
 "alert.quit.recording" = "Interrompere la registrazione e uscire?";
 "alert.quit.recording.confirm" = "Esci";
+"alert.quit.late" = "La registrazione di %@ non si è fermata. Se esci ora, puoi perdere gli ultimi secondi. Uscire comunque?";
 "alert.quit.unsaved" = "Impossibile salvare le ultime modifiche di queste sessioni. Uscire comunque?";
 "alert.quit.unsaved.confirm" = "Esci";
 

@@ -414,6 +414,7 @@
 "alert.track.remove.confirm" = "Verwijder";
 "alert.quit.recording" = "De opname en Dirigible stoppen?";
 "alert.quit.recording.confirm" = "Stop";
+"alert.quit.late" = "De opname van %@ is niet gestopt. Als je nu stopt, kun je de laatste seconden verliezen. Toch stoppen?";
 "alert.quit.unsaved" = "De laatste wijzigingen van deze sessies konden niet worden bewaard. Toch stoppen?";
 "alert.quit.unsaved.confirm" = "Stop";
 

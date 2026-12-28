@@ -31,13 +31,13 @@ The stop, Cmd-L, Option-Cmd-L, and `dirigible level` call it, so they give the s
 
 **Undo.** `TakeOutcome.beforeLevel` holds the session of the first write. `Studio.apply` records it as one entry, then the leveled session as a second entry. `History.edit` records no unchanged session, so a take with no measurement gives one entry. The first Undo after a take removes the level, and the second removes the take.
 
-**Cmd-L.** `Studio.level(clips, mode)` checks that the studio is idle, ends a play, and sets `Transport.leveling`. A `defer` sets `.idle` on every exit. In one turn of the write chain, it stops the Player, measures off the main actor, writes `session.xml` when a gain changed, and records one undo entry. A Quit right after Cmd-L does not lose the level. A level that changes no gain writes nothing and records no entry. The app levels the clips of `Selection.clipsToLevel(in:)`, which gives nil only for the empty selection (no range and no selected track):
+**Cmd-L.** `Studio.level(clips, mode)` checks that the studio is idle, ends a play, and sets `Transport.leveling`. A `defer` sets `.idle` on every exit. In one turn of the write chain, it stops the Player, measures off the main actor, writes `session.xml` when a gain changed, and records one undo entry. A Quit right after Cmd-L does not lose the level. A level that changes no gain writes nothing and records no entry. The app levels the clips of `Selection.clipsToLevel(in:)`, which gives nil only for the empty selection (no range and no selected track). It reads the live selection (0017), so tracks or clips that an undo removed count as not selected:
 
 - The empty selection: every clip of the session, also on a muted track (0039). The items are then Auto Level All Clips and Auto Level per Track (All).
 - A track-only selection: every clip of its tracks.
 - A range: each whole clip that it touches on the selected tracks. With no selected track, it uses all tracks, as I, O, and Split do (0018).
 - A clip set: its clips.
-- A selection with no clip (a gap, a track with no clip, or tracks or clips that an undo removed): Cmd-L beeps and changes nothing (0038).
+- A selection with no clip (a gap, or a track with no clip): Cmd-L beeps and changes nothing (0038).
 
 The two items are in a Tools menu after the Record menu: Auto Level (Command-L) and Auto Level per Track (Option-Command-L). They are off when the session has no clip, during an import, and when the studio is not idle. `Studio.level` returns a `LevelReport`: the changed clips, the clips at the 20 dB limit (changed or not), and the clips with no measurement. The app shows it in a banner after each press, with a new banner key for each press, so VoiceOver reads each result. When no clip changed, the banner says that the track volume does not change the clip gain. Each press removes the old banner first. Auto Level never reads or changes the track volume: the track volume adds to the clip gain, as clip gain does in Pro Tools and Logic (`docs/research/auto-level-reference-apps.md`).
 

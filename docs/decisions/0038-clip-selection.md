@@ -31,7 +31,7 @@ public enum Selection: Hashable, Sendable {
 
 - `Marks` stays the range payload with no change. `Selection.marks` is nil for a clip set, so a range edit cannot read a clip set as a range. The one public hull is `Selection.span`, for Zoom to Selection and the duck scope (0060). It loses and copies no audio.
 - `selectedClips(in:)` is the one read of the clips: the set clips for a clip set, the clips that the range holds whole for a range (`Marks.heldClips(in:)`, the nudge rule of 0018).
-- A stale ID drops at the read, as `Marks.selection(in:)` drops a removed track. An undo does not repair the set. Every Core call on a clip set takes its IDs from `selectedClips(in:)`, never from `ClipSet.ids`, because Core throws `.unknownClip` on a stale ID.
+- A stale ID drops at the read, as `Marks.selection(in:)` drops a removed track. An undo does not repair the set. A set with no clip left in the session acts as no selection for the gestures, a paste, and Auto Level (`Selection.live(in:)`, 0017). Every Core call on a clip set takes its IDs from `selectedClips(in:)`, never from `ClipSet.ids`, because Core throws `.unknownClip` on a stale ID.
 - The two kinds are never active together. I, O, Select All, a range drag, a ruler drag, Esc, and Deselect All leave the clip kind.
 
 **Gesture rules (amends 0020).**

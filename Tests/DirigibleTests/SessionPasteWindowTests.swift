@@ -135,6 +135,60 @@ import Testing
         await second.close()
     }
 
+    /// The undo of a paste removes its new tracks, and the selection keeps their IDs. A second paste makes
+    /// new tracks again and keeps the audio of t1 and t2. Control: with t3 selected first, it goes to t3.
+    @Test func aCrossPasteAfterAnUndoMakesTracksAgain() async throws {
+        let (a, b) = (try await package("a"), try await package("b"))
+        let (first, _, _) = try await open(a)
+        first.timeline.marks = Marks(inPoint: 0, outPoint: 48_000, tracks: ["t1", "t2"])
+        first.run(.copy)
+        let (second, studio, _) = try await open(b)
+        await studio.perform(.seek(.frame(0)))
+        second.timeline.selection = .none
+        let before = studio.session
+        await pasteAndWait(second)
+        #expect(studio.session.tracks.count == 5, "the first paste")
+        second.undo()
+        #expect(studio.session.tracks.count == 3, "the undo removes the new tracks")
+
+        await pasteAndWait(second)
+
+        #expect(studio.session.tracks.map(\.name) == ["T1", "T2", "T3", "T1", "T2"], "two new tracks again")
+        let kept = Array(studio.session.tracks.prefix(3)) == before.tracks
+        #expect(kept && second.alert == nil, "t1, t2, and t3 keep their audio")
+
+        second.undo()
+        second.timeline.selection = .range(Marks(tracks: ["t3"]))
+        await pasteAndWait(second)
+        #expect(studio.session.clip("c1@0")?.track == "t3", "control: a selected track takes the first lane")
+        #expect(studio.session.tracks.map(\.name) == ["T1", "T2", "T3", "T2"], "control: one new track")
+        await first.close()
+        await second.close()
+    }
+
+    /// The same for the clip set that the paste of a set selects: an undo removes its clips.
+    @Test func aCrossPasteOfClipsAfterAnUndoMakesATrackAgain() async throws {
+        let (a, b) = (try await package("a"), try await package("b"))
+        let (first, _, _) = try await open(a)
+        first.timeline.selection = set("c1")
+        first.run(.copy)
+        let (second, studio, _) = try await open(b)
+        await studio.perform(.seek(.frame(0)))
+        second.timeline.selection = .none
+        let before = studio.session
+        await pasteAndWait(second)
+        #expect(studio.session.tracks.count == 4 && second.timeline.selection.marks == nil, "a set on a new track")
+        second.undo()
+
+        await pasteAndWait(second)
+
+        #expect(studio.session.tracks.map(\.name) == ["T1", "T2", "T3", "T1"], "one new track again")
+        let kept = Array(studio.session.tracks.prefix(3)) == before.tracks
+        #expect(kept && second.alert == nil, "t1 keeps its audio")
+        await first.close()
+        await second.close()
+    }
+
     /// C5 a, b: a renamed source with its window open pastes; a deleted one shows the alert.
     @Test func aMovedSourcePastesAndADeletedSourceRefuses() async throws {
         let (a, b) = (try await package("a"), try await package("b"))

@@ -76,13 +76,14 @@ extension SessionWindow {
     func removeRideTarget(in session: Session) -> (clips: Set<ClipID>, range: Range<Frames>?) {
         let range: Range<Frames>?
         let clips: Set<ClipID>
-        if case .range(let marks) = timeline.selection, let low = marks.inPoint, let high = marks.outPoint, low < high {
+        let selection = timeline.selection.live(in: session)
+        if case .range(let marks) = selection, let low = marks.inPoint, let high = marks.outPoint, low < high {
             range = low..<high
             let tracks = session.tracks.filter { marks.tracks.isEmpty || marks.tracks.contains($0.id) }
             clips = Set(tracks.flatMap { $0.clips.map(\.id) })
         } else {
             range = nil
-            clips = timeline.selection.clipsToLevel(in: session) ?? []
+            clips = selection.clipsToLevel(in: session) ?? []
         }
         return (Set(session.rideRemoveClips(clips, in: range, ramp: session.gainRamp).map(\.id)), range)
     }

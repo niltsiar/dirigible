@@ -25,6 +25,17 @@ public enum Selection: Hashable, Sendable {
         }
     }
 
+    /// The range as `Marks.live`, and `none` for a set with no clip left in `session`. It runs at each
+    /// mouse move, so another set stays as it is, and the search stops at its first clip.
+    public func live(in session: Session) -> Selection {
+        switch self {
+        case .range(let marks): return .range(marks.live(in: session))
+        case .clips(let set):
+            let isLive = session.tracks.contains { $0.clips.contains { set.ids.contains($0.id) } }
+            return isLive ? self : .none
+        }
+    }
+
     /// The selected clips in session order, with their lanes: the set clips that the session
     /// still has, or the clips that the range holds whole. Every Core call on a clip set takes its
     /// IDs from here, so a stale ID never reaches Core.

@@ -160,6 +160,7 @@
 "track.fx.gate.threshold" = "Umbral";
 "track.fx.gate.threshold.label" = "Umbral (puerta de ruido)";
 "track.fx.gate.threshold.help" = "Ajústalo justo por encima del ruido entre palabras.";
+"track.fx.gate.level.label" = "Nivel de la pista";
 "track.fx.gate.range" = "Rango";
 "track.fx.gate.range.label" = "Rango (puerta de ruido)";
 "track.fx.gate.reduction.label" = "Reducción (puerta de ruido)";
@@ -322,6 +323,7 @@
 "sheet.denoise.updating" = "Actualizando";
 "sheet.denoise.stop" = "Detener";
 "sheet.denoise.listen" = "Escuchar";
+"sheet.denoise.before" = "Antes";
 "sheet.denoise.result" = "Resultado";
 "sheet.denoise.removed" = "Sonido eliminado";
 "sheet.denoise.playing" = "Vista previa actualizada.";

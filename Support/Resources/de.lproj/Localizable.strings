@@ -160,6 +160,7 @@
 "track.fx.gate.threshold" = "Schwellwert";
 "track.fx.gate.threshold.label" = "Schwellwert (Noise Gate)";
 "track.fx.gate.threshold.help" = "Stelle ihn knapp über das Rauschen zwischen den Wörtern ein.";
+"track.fx.gate.level.label" = "Spurpegel";
 "track.fx.gate.range" = "Bereich";
 "track.fx.gate.range.label" = "Bereich (Noise Gate)";
 "track.fx.gate.reduction.label" = "Reduktion (Noise Gate)";
@@ -322,6 +323,7 @@
 "sheet.denoise.updating" = "Wird aktualisiert";
 "sheet.denoise.stop" = "Stopp";
 "sheet.denoise.listen" = "Anhören";
+"sheet.denoise.before" = "Vorher";
 "sheet.denoise.result" = "Ergebnis";
 "sheet.denoise.removed" = "Entfernter Klang";
 "sheet.denoise.playing" = "Vorschau aktualisiert.";

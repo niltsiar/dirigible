@@ -49,7 +49,7 @@ extension SessionWindow {
         guard removeIndexRows(picks) else { return }
         let select = { [self] in timeline.selectRows(next.map { [$0] } ?? [], anchor: next, form: .indexSet) }
         if let source = leadingPane.table?.dataSource as? IndexTableSource { source.fromList(select) } else { select() }
-        pane.announce(L10n.indexPostDeleted.format(picks.count))
+        pane.announce(L10n.counted(picks.count, one: .indexPostDeletedOne, many: .indexPostDeleted))
     }
 
     /// The edit of a list Delete: a clip row goes as the lane Delete removes a clip (no gap closes),

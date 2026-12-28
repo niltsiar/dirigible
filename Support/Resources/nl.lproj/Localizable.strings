@@ -995,6 +995,7 @@
 "alert.export.replace.confirm" = "Vervang";
 "alert.export.more" = "en %lld meer";
 "announce.export.set.done" = "%1$lld bestanden geëxporteerd naar %2$@.";
+"announce.export.set.done.one" = "1 bestand geëxporteerd naar %@.";
 "banner.export.set.done" = "%1$lld bestanden geëxporteerd naar %2$@.";
 "banner.export.set.done.one" = "1 bestand geëxporteerd naar %@.";
 "announce.export.set.loudness" = "De luidheid loopt van %1$@ tot %2$@ LUFS.";
@@ -1057,6 +1058,7 @@
 "index.menu.play.from.here" = "Speel af vanaf hier";
 "index.post.selected.gone" = "Geselecteerd onderdeel verwijderd";
 "index.post.deleted" = "%lld onderdelen verwijderd";
+"index.post.deleted.one" = "1 onderdeel verwijderd";
 "index.footer.add" = "Voeg toe";
 "menu.view.waveform.in" = "Zoom golfvorm in";
 "menu.view.waveform.out" = "Zoom golfvorm uit";

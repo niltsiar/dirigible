@@ -312,11 +312,13 @@ enum WindowBanner: Equatable {
     }
 }
 
-/// What VoiceOver hears when a set or a stem export ends: "Exported 10 files to <folder>.", then the
-/// loudness range of the files.
+/// What VoiceOver hears when a set or a stem export ends: "Exported 10 files to <folder>." (or "1 file"),
+/// then the loudness range of the files.
 func exportSetDoneText(_ files: [URL], _ low: Double?, _ high: Double?) -> String {
     let folder = files.first.map { $0.deletingLastPathComponent().path(percentEncoded: false) } ?? ""
-    var text = L10n.announceExportSetDone.format(files.count, folder)
+    var text =
+        files.count == 1
+        ? L10n.announceExportSetDoneOne.format(folder) : L10n.announceExportSetDone.format(files.count, folder)
     if let low, let high {
         text += " " + L10n.announceExportSetLoudness.format(L10n.loudnessNumber(low), L10n.loudnessNumber(high))
     }

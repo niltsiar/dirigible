@@ -32,6 +32,16 @@ struct StemsDoneBannerTests {
         #expect(stemsDoneText(1, folder: "Show Stems") { en[$0.rawValue] ?? "" } == "Exported 1 stem to Show Stems.")
     }
 
+    /// VoiceOver hears the end of a split export and of a stem export in this text.
+    @Test func theAnnouncementOfOneFileHasItsOwnText() {
+        let one = folder.appending(path: "01 Host.wav")
+        let two = folder.appending(path: "02 Guest.wav")
+
+        #expect(exportSetDoneText([one], nil, nil) == "announce.export.set.done.one")
+        #expect(exportSetDoneText([one, two], nil, nil) == "announce.export.set.done")
+        #expect(exportSetDoneText([one], -16, -16).hasPrefix("announce.export.set.done.one "), "then the loudness")
+    }
+
     @Test func theBannerNamesEachClippedStem() throws {
         let files = [file("01 Host.wav", peak: 1.4), file("02 Guest.wav", peak: 1.1), file("03 Bed.wav", peak: 0.5)]
 

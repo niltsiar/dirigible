@@ -13,6 +13,7 @@ struct SoundPreviewSheet<Change: Equatable, Controls: View, Footer: View>: View 
     private let controls: Controls
     private let footer: Footer
     @State private var listen = Listen.result
+    @FocusState private var hasFocus: Bool
 
     /// A new value of `change` renders the window of a running preview again. `preview` starts the
     /// preview of what the sheet shows when it runs.
@@ -37,10 +38,16 @@ struct SoundPreviewSheet<Change: Equatable, Controls: View, Footer: View>: View 
         }
         .padding(20)
         .frame(width: 480)
+        // `onKeyPress` gets a key only while a view in the sheet has the focus. With the focus on the
+        // sheet itself, each control in it shows as focused.
+        .background {
+            Color.clear.focusable().focusEffectDisabled().focused($hasFocus).accessibilityHidden(true)
+        }
         .onKeyPress(.space) {
             togglePreview()
             return .handled
         }
+        .onAppear { hasFocus = true }
         .onChange(of: change) { restartPreview() }
         .onChange(of: listen) { studio.setEffectPreviewListen(listen) }
         .onChange(of: studio.effectPreviewState) { old, new in

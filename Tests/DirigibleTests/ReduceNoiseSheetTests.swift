@@ -140,4 +140,22 @@ extension DenoiseDraft {
         await until("the render ends") { model.importJob == nil }
         await model.close()
     }
+
+    /// Space in the open sheet starts Preview, and the next Space stops it, with no click in the sheet first.
+    @Test func spaceStartsAndStopsPreview() async throws {
+        let (model, studio) = try await open()
+        let window = try #require(model.window)
+        model.timeline.selection = set("c2")
+        model.run(.reduceNoise)
+        await until("the sheet shows") { window.attachedSheet != nil }
+        let sheet = try #require(window.attachedSheet)
+        await runLoopPass()
+
+        sheet.sendEvent(key(.keyDown, " ", code: 49, in: sheet))
+        await until("Space starts Preview") { studio.effectPreviewState == .playing }
+
+        sheet.sendEvent(key(.keyDown, " ", code: 49, in: sheet))
+        await until("Space stops Preview") { studio.effectPreviewState == .stopped }
+        await model.close()
+    }
 }

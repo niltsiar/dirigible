@@ -279,12 +279,15 @@ import Observation
         }
         // After the last write: the state that the user hands to the CLI or an agent (0043). An
         // archived session keeps no backup: an older build never prunes its version (0072).
-        // A late writer means a disk that can hold this write for ever; the next close keeps the backup.
+        // A late writer means a disk that can hold a file call for ever: the next close keeps the backup,
+        // and the pass and the sweep end by themselves.
         if lateWriterNames.isEmpty {
             await serialized { if !isArchived, let list = await keepBackupAtClose(lock) { backups = list } }
+            await stopPeaks()
+            await stopRawSweep()
+        } else {
+            peakLoad.pass?.cancel()
         }
-        await stopPeaks()
-        await stopRawSweep()
         settling = false
     }
 

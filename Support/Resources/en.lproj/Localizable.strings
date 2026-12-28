@@ -414,7 +414,7 @@
 "alert.track.remove.confirm" = "Remove";
 "alert.quit.recording" = "Stop the recording and quit?";
 "alert.quit.recording.confirm" = "Quit";
-"alert.quit.late" = "The recording of %@ didn't stop. If you quit now, you can lose its last seconds. Quit anyway?";
+"alert.quit.late" = "The recording of %@ didn't stop. If you quit now, you can lose the last seconds. Quit anyway?";
 "alert.quit.unsaved" = "The last changes of these sessions couldn't be saved. Quit anyway?";
 "alert.quit.unsaved.confirm" = "Quit";
 

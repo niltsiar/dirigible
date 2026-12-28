@@ -414,7 +414,7 @@
 "alert.track.remove.confirm" = "Eliminar";
 "alert.quit.recording" = "¿Detener la grabación y salir?";
 "alert.quit.recording.confirm" = "Salir";
-"alert.quit.late" = "La grabación de %@ no se detuvo. Si sales ahora, puedes perder sus últimos segundos. ¿Salir de todos modos?";
+"alert.quit.late" = "La grabación de %@ no se detuvo. Si sales ahora, puedes perder los últimos segundos. ¿Salir de todos modos?";
 "alert.quit.unsaved" = "No se pudieron guardar los últimos cambios de estas sesiones. ¿Salir de todos modos?";
 "alert.quit.unsaved.confirm" = "Salir";
 

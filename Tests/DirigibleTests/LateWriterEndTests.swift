@@ -11,8 +11,9 @@ import Testing
 /// reads that before the app or the window goes.
 extension ChromeTests {
     /// Records with a writer queue that does not answer, as with a session disk that hangs, and feeds
-    /// 0.5 s. Returns when that audio is in the past, so each frame of it is from before a stop.
-    private func recordOnAHungDisk(_ disk: Gate, copy: Bool = false) async throws
+    /// 0.5 s. Returns when that audio is in the past, so each frame of it is from before a stop. With
+    /// `peaks`, a peak pass is in a read that does not return.
+    private func recordOnAHungDisk(_ disk: Gate, copy: Bool = false, peaks: AsyncGate? = nil) async throws
         -> (SessionWindow, Studio, DeviceWriter)
     {
         let (model, studio, _) = try await open(tracks: 1)
@@ -20,6 +21,12 @@ extension ChromeTests {
             let copies = folder.url.appending(path: "Copies")
             try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
             studio.secondCopyFolder = copies
+        }
+        if let peaks {
+            studio.environment.beforePeakBlock = { _ in await peaks.wait() }
+            studio.peakLoad = PeakLoad(cache: folder.url.appending(path: "Peaks"))
+            studio.loadPeaks()
+            await peaks.entered()
         }
         studio.environment.stopLimit = .milliseconds(300)
         model.armed = ["t1"]
@@ -93,6 +100,7 @@ extension ChromeTests {
         defer { disk.open() }
         let (model, studio, writer) = try await recordOnAHungDisk(disk)
         let kept = backups(studio)
+        studio.peakLoad = PeakLoad(cache: folder.url.appending(path: "Peaks"))
 
         model.requestClose(via: .other)
         #expect(model.alert == .confirmStopAndClose)
@@ -100,6 +108,7 @@ extension ChromeTests {
 
         #expect(model.alert == .error(.writerDidNotStop("Duo")))
         #expect(app.windows.count == 1, "the window closed and named no late writer")
+        #expect(studio.peakLoad.pass == nil, "a peak pass reads from the disk of the late writer")
         await model.close()
         #expect(app.windows.isEmpty, "a second close does not close the window")
         #expect(backups(studio) == kept, "a close wrote to the disk of the late writer")
@@ -107,5 +116,23 @@ extension ChromeTests {
         await expectTheAudioCame(disk, writer)
         await until("the finished writer is not late") { app.lateWriters.names.isEmpty }
         #expect(app.applicationShouldTerminate(NSApp) == .terminateNow, "Quit asks about audio that is on disk")
+    }
+
+    /// The disk also holds a peak read from before the take. The close does not wait for it.
+    @Test func aHeldPeakReadDoesNotHoldTheCloseOfALateWriter() async throws {
+        let (disk, peaks) = (Gate(), AsyncGate())
+        defer {
+            peaks.open()
+            disk.open()
+        }
+        let (model, _, writer) = try await recordOnAHungDisk(disk, peaks: peaks)
+
+        let close = Task { await model.close() }
+        await until("the close waits for the peak read") { model.alert == .error(.writerDidNotStop("Duo")) }
+
+        peaks.open()
+        await close.value
+        await expectTheAudioCame(disk, writer)
+        await model.close()
     }
 }

@@ -95,4 +95,49 @@ struct StudioPreviewTests {
         #expect(await engine.windows == 1, "a change rendered a window")
         await studio.settle()
     }
+
+    /// C2 of the sound-preview run: the stop of a play moves the playhead after the first window is
+    /// chosen, and a change of the request still keeps the place in the loop. Fail: the second window
+    /// comes from the new playhead, at its frame 0. Near input: a preview after a stop takes the new
+    /// playhead.
+    @Test func aChangeAfterAStartInAPlayKeepsThePlace() async throws {
+        let package = try MixPackage()
+        try package.addFile("f1", channels: [seededNoise(frames: 960_000, level: 0.05, seed: 3)])
+        try package.addTrack("t1", clip: "c1", file: "f1", start: 0, offset: 0, length: 960_000)
+        try package.session.write(to: package.url)
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([mic]))
+        func result(_ request: ClipRenderRequest, from playhead: Frames) throws -> [[Float]] {
+            let window = try previewWindow(
+                of: "c1", among: ["c1"], request: request, playhead: playhead, in: studio.session)
+            return try renderPreview(window, of: studio.session, in: package.url, readFault: nil) { false }.result
+        }
+        let first = ClipRenderRequest(Treatment(.rumble(.standard)))
+        let second = ClipRenderRequest(Treatment(.rumble(Rumble(hertz: 200)!)))
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 9_600)
+        // The last poll of a play is before the frame at which the Player stops.
+        studio.play.playhead = 4_800
+
+        try await studio.startEffectPreview(first, of: "c1", among: ["c1"], listen: .result)
+        try #require(studio.playhead == 9_600, "the stop did not move the playhead")
+        let engine = try #require(studio.effectPreview.engine)
+        _ = await engine.renderOffline(frames: 1_000)
+        try await studio.startEffectPreview(second, of: "c1", among: ["c1"], listen: .result)
+        let changed = await engine.renderOffline(frames: 4_096)
+        studio.stopEffectPreview()
+        try await studio.startEffectPreview(second, of: "c1", among: ["c1"], listen: .result)
+        let restarted = await engine.renderOffline(frames: 4_096)
+
+        // A crossfade from the old loop has 240 frames.
+        try #require(changed[0].count == 4_096 && restarted[0].count == 4_096)
+        expectMix(
+            slice(changed, 240..<4_096), loopFrames(try result(second, from: 4_800), from: 1_240, count: 3_856),
+            "the change did not keep the place")
+        expectMix(
+            slice(restarted, 240..<4_096), loopFrames(try result(second, from: 9_600), from: 240, count: 3_856),
+            "a new preview did not take the new playhead")
+        await studio.settle()
+    }
 }

@@ -16,6 +16,8 @@ struct EffectPreviewSlot {
     var resolving: Int?
     /// The sound that the user chose last.
     var listen = Listen.result
+    /// The playhead at the start of the preview. Each window of the preview comes from it, up to the stop.
+    var playhead = Frames.zero
     var state = EffectPreviewState.stopped {
         didSet { analysis = nil }
     }
@@ -36,8 +38,9 @@ extension Studio {
     public var effectPreviewAnalysis: DebleedProgress? { effectPreview.analysis }
 
     /// Loops a 10 s window of `clip` rendered with `request`, as `listen` (decision 0054): from the
-    /// playhead when it is inside the clip, else from the clip start. `clips` are the clips that
-    /// the request renders, `clip` among them, so a de-clip measures the run of the render. A play
+    /// playhead when it is inside the clip, else from the clip start. A later call of the same preview
+    /// keeps the playhead of the first one, because the play that stops moves it. `clips` are the clips
+    /// that the request renders, `clip` among them, so a de-clip measures the run of the render. A play
     /// stops first. A newer call wins: an older render ends and changes nothing, and the old loop
     /// plays until the new window is ready. Play, a take start, a blocking run, `settle()`, and a configuration change
     /// of the preview output stop it. It throws `.busy` when the studio is not idle, a render
@@ -55,6 +58,7 @@ extension Studio {
         try checkReadable()
         guard !request.kinds.contains(.deess) else { throw .clipRender(.deessRefused) }
         effectPreview.listen = listen
+        if effectPreviewState == .stopped { effectPreview.playhead = play.playhead }
         let session = session
         var request = request
         if request.kinds.contains(.debleed) {
@@ -92,7 +96,7 @@ extension Studio {
         let window: PreviewWindow
         do throws(SessionError) {
             window = try previewWindow(
-                of: clip, among: clips, request: request, playhead: play.playhead, in: session)
+                of: clip, among: clips, request: request, playhead: effectPreview.playhead, in: session)
         } catch {
             // A debleed call still counts as resolving here, and no later step ends it.
             if effectPreview.resolving == effectPreview.number { stopEffectPreview() }

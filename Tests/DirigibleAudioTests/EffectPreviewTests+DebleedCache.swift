@@ -65,10 +65,10 @@ extension EffectPreviewTests {
         let closed = try Level.scratchFolders(package)
         let (preview, short) = (Self.preview(package), try Self.short(session))
         preview.supersede(1)
-        #expect(try await preview.play(Self.window(session, in: package), of: session, listen: .result, number: 1))
+        #expect(try await preview.play(Self.window(session, in: package), of: session, number: 1))
         let first = try Level.scratchFolders(package)
         preview.supersede(2)
-        #expect(try await preview.play(Self.window(short, in: package), of: short, listen: .result, number: 2))
+        #expect(try await preview.play(Self.window(short, in: package), of: short, number: 2))
         let second = try Level.scratchFolders(package)
 
         #expect(open.count == 1 && closed.isEmpty && studio.effectPreviewState == .stopped)

@@ -30,7 +30,7 @@ extension EffectPreviewTests {
         _ preview: EffectPreview, _ window: PreviewWindow, of session: Session, number: Int = 1
     ) async throws -> DebleedAnalysis {
         preview.supersede(number)
-        #expect(try await preview.play(window, of: session, listen: .result, number: number))
+        #expect(try await preview.play(window, of: session, number: number))
         let source = try #require(window.debleed)
         let slot = try #require(await preview.takeAnalysis())
         #expect(slot.key == source.key)
@@ -70,10 +70,10 @@ extension EffectPreviewTests {
         let preview = Self.preview(package)
 
         preview.supersede(1)
-        async let first = preview.play(ten, of: session, listen: .result, number: 1)
+        async let first = preview.play(ten, of: session, number: 1)
         try #require(await untilHolds("the analysis did not start") { await preview.analyses == 1 })
         preview.supersede(2)
-        async let second = preview.play(twelve, of: session, listen: .result, number: 2)
+        async let second = preview.play(twelve, of: session, number: 2)
         let (dropped, shown) = try await (first, second)
 
         #expect(!dropped && shown)

@@ -10,16 +10,25 @@ struct PreviewMeasure: Hashable, Sendable {
     let declip: Int
 }
 
+/// The frames of a window in the file that the timeline plays for its clip. Two windows with one value
+/// play the same frames of the clip.
+struct PlacedSpan: Hashable, Sendable {
+    let file: FileID
+    let span: Range<Frames>
+}
+
 /// The audio that a preview renders: frames `span` of `file`, the first `leadIn` of which the
 /// preview drops, through one chain for each request of `levels`, bottom first. The chain also
 /// reads `tail` frames past `span` and drops them, so a clipped run across the window end gets the
 /// fill of the render. `tail` and `measure` are set only when the lowest level holds a de-clip.
+/// `placed` is the window with no lead-in in the current file of the clip.
 struct PreviewWindow: Hashable, Sendable {
     let file: FileID
     let span: Range<Frames>
     let leadIn: Int
     var tail = 0
     let levels: [ClipRenderRequest]
+    let placed: PlacedSpan
     var measure: PreviewMeasure?
     /// Set when a level is a debleed: then that level reads the run output of the analysis. Over
     /// other levels, the Preview job renders them first, and the window plays `above` their output.
@@ -36,7 +45,7 @@ struct PreviewWindow: Hashable, Sendable {
         let shift = old.offset - new.offset
         return PreviewWindow(
             file: new.file, span: span.lowerBound - shift..<span.upperBound - shift, leadIn: leadIn,
-            levels: Array(levels.drop { $0.treatment.debleed == nil }), debleed: debleed)
+            levels: Array(levels.drop { $0.treatment.debleed == nil }), placed: placed, debleed: debleed)
     }
 }
 
@@ -83,7 +92,10 @@ func previewWindow(
     let end = start + Frames(length)
     let leadIn = min(start.count, rate)
     let lowest = levels[0].treatment
-    var window = PreviewWindow(file: lowered.file, span: (start - Frames(leadIn))..<end, leadIn: leadIn, levels: levels)
+    let shift = lowered.offset - placed.offset
+    var window = PreviewWindow(
+        file: lowered.file, span: (start - Frames(leadIn))..<end, leadIn: leadIn, levels: levels,
+        placed: PlacedSpan(file: placed.file, span: start - shift..<end - shift))
     if let index = levels.firstIndex(where: { $0.treatment.debleed != nil }),
         let debleed = levels[index].treatment.debleed
     {

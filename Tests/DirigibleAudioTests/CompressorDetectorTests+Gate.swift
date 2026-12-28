@@ -145,6 +145,34 @@ extension CompressorDetectorTests {
         #expect(largest < 0.1, "C3 c: the tone from 2 ms after its start gets \(largest) dB")
     }
 
+    /// C7 of run sound-preview, at 48 kHz and -55 dBFS: the level of a chunk of 0.1 s is the largest
+    /// one that the noise gate compares in it. A tone at -54 dBFS gives -54 dB and no cut, and one at
+    /// -57 dBFS gives -57 dB and a cut. A tone that stops in the middle of the chunk gives its level,
+    /// not the level at the chunk end, and digital silence gives none.
+    @Test func theLevelIsTheLevelThatTheGateCompares() throws {
+        let rate = 48_000
+        let (half, chunk) = (rate / 2, rate / 10)
+        func chunkValues(_ signal: Stereo) throws -> (level: Float?, cut: Float) {
+            let runner = Runner(try Self.gate(rate: rate, compressed: false), rate: rate)
+            _ = runner.run(signal, 0..<half, keep: false)
+            _ = runner.run(signal, half..<half + chunk)
+            return (CompressorDetector.decibels(ofLevel: runner.largest.level), runner.largest.gate)
+        }
+        for (decibels, cuts) in [(-54.0, false), (-57.0, true)] {
+            let (level, cut) = try chunkValues(Self.tone(frames: half + chunk, decibels: decibels))
+            let error = abs(Double(level ?? 0) - decibels)
+            #expect(error <= 0.1, "a tone at \(decibels) dBFS gives the level \(String(describing: level)) dB")
+            #expect((cut > 0) == cuts, "a tone at \(decibels) dBFS gets a cut of \(cut) dB")
+        }
+        let stops =
+            Self.tone(frames: half + chunk / 2, decibels: -54) + Self.noise(frames: chunk / 2, decibels: -70, seed: 6)
+        let stopped = try chunkValues(stops).level
+        #expect(abs((stopped ?? 0) + 54) <= 0.1, "a tone that stops gives the level \(String(describing: stopped)) dB")
+        let zeros = [Float](repeating: 0, count: half + chunk)
+        let silence = try chunkValues(Stereo(left: zeros, right: zeros)).level
+        #expect(silence == nil, "digital silence gives the level \(String(describing: silence)) dB")
+    }
+
     /// A 48 kHz 200 Hz tone of `decibels` dBFS RMS on both channels: a 10 ms box holds two periods.
     private static func tone(frames: Int, decibels: Double) -> Stereo {
         let amplitude = 2.0.squareRoot() * pow(10, decibels / 20)

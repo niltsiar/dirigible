@@ -72,14 +72,14 @@ extension CompressorDetectorTests {
 
         deinit { scratch.deallocate() }
 
-        /// The largest e and e_g of the last `run`.
-        private(set) var largest: CompressorDetector.Largest = (0, 0)
+        /// The largest values of the last `run`.
+        private(set) var largest: CompressorDetector.Largest = (0, 0, 0)
 
         /// Runs the frames of `range` in pieces of the sizes of `pieces`, in turn. With `keep`, gives
         /// the gain of each frame; else gives no gain (the frames before a piece).
         func run(_ signal: Stereo, _ range: Range<Int>, pieces: [Int] = [.max], keep: Bool = true) -> [Float] {
             var gains = [Float](repeating: .nan, count: keep ? range.count : 0)
-            largest = (0, 0)
+            largest = (0, 0, 0)
             signal.left.withUnsafeBufferPointer { left in
                 signal.right.withUnsafeBufferPointer { right in
                     gains.withUnsafeMutableBufferPointer { out in
@@ -90,7 +90,10 @@ extension CompressorDetectorTests {
                             let piece = detector.run(
                                 left.baseAddress! + first, right.baseAddress! + first, count: count,
                                 gains: keep ? out.baseAddress! + done : nil)
-                            largest = (max(largest.compression, piece.compression), max(largest.gate, piece.gate))
+                            largest = (
+                                max(largest.compression, piece.compression), max(largest.gate, piece.gate),
+                                max(largest.level, piece.level)
+                            )
                             (done, index) = (done + count, index + 1)
                         }
                     }

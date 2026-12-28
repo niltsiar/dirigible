@@ -25,5 +25,7 @@ extension Player {
         var deess: [TrackID: Float]
         /// The noise gate cuts of the heard chunk (decision 0088): `MixReader.gateReductions`.
         var gate: [TrackID: Float]
+        /// The noise gate levels of the heard chunk: `MixReader.gateLevels`.
+        var gateLevels: [TrackID: Float]
     }
 }

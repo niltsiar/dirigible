@@ -43,6 +43,9 @@ final class MixReader {
     private(set) var deessReductions: [TrackID: Float] = [:]
     /// The largest noise gate cut in dB of each heard gated track over the piece frames (decision 0088).
     private(set) var gateReductions: [TrackID: Float] = [:]
+    /// The largest level in dB that the noise gate of each of these tracks compared, with no value for
+    /// digital silence.
+    private(set) var gateLevels: [TrackID: Float] = [:]
     /// The last open that failed because the process had no free descriptor. The mix of that
     /// file is silence, so a render must fail.
     private(set) var openError: POSIXError?
@@ -86,12 +89,16 @@ final class MixReader {
         reductions.removeAll(keepingCapacity: true)
         deessReductions.removeAll(keepingCapacity: true)
         gateReductions.removeAll(keepingCapacity: true)
+        gateLevels.removeAll(keepingCapacity: true)
         for track in session.heardTracks(in: tracks) {
             if let trackStage, let chain = trackStage.chains[track.id] {
                 let largest = renderStaged(track, through: chain, of: trackStage, range, into: out)
                 if chain.dynamics?.compressor != nil { reductions[track.id] = largest.compression }
                 if chain.deess != nil { deessReductions[track.id] = largest.deess }
-                if chain.dynamics?.noiseGate != nil { gateReductions[track.id] = largest.gate }
+                if chain.dynamics?.noiseGate != nil {
+                    gateReductions[track.id] = largest.gate
+                    gateLevels[track.id] = CompressorDetector.decibels(ofLevel: largest.level)
+                }
             } else {
                 add(track, track.clips.sounding(in: range), range, into: out[0], out[1])
             }

@@ -151,8 +151,8 @@ final class TrackStage {
     /// detector, the EQ history, and the match context of the chain. The gate holds the frames of the
     /// match output, and `post` the factor after the stage. `pan` multiplies the output of a chain
     /// in the post order; the input of another chain has it. Returns the largest e of the
-    /// compressor, the largest de-ess cut, and the largest noise gate cut of the piece, each 0 with
-    /// no such stage.
+    /// compressor, the largest de-ess cut, and the largest noise gate cut and level of the piece, each
+    /// 0 with no such stage.
     func play(
         input: Int, through chain: Chain, lead: Int, count: Int, pan: (left: Double, right: Double)?,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>, at target: Int
@@ -164,7 +164,7 @@ final class TrackStage {
                     UnsafeBufferPointer(start: scratch, count: input), through: chain, count: count,
                     into: out[channel] + target)
             }
-            return (0, 0, 0)
+            return (0, 0, 0, 0)
         }
         let frames = lead + count
         let detectorLeft = detectorInput(left, count: input, through: chain, frames: frames, into: equalizedLeft)
@@ -177,11 +177,12 @@ final class TrackStage {
         addPost(
             detectorLeft + lead, detectorRight + lead, compressed: dynamics != nil, count: count, pan: pan,
             into: out, at: target)
-        return (dynamics?.compression ?? 0, deess ?? 0, dynamics?.gate ?? 0)
+        return (dynamics?.compression ?? 0, deess ?? 0, dynamics?.gate ?? 0, dynamics?.level ?? 0)
     }
 
-    /// The largest compressor reduction e, de-ess cut, and noise gate cut e_g of a pass, in dB.
-    typealias Largest = (compression: Float, deess: Float, gate: Float)
+    /// The largest compressor reduction e, de-ess cut, and noise gate cut e_g of a pass, in dB, and the
+    /// largest level that the noise gate compared (`CompressorDetector.Largest`).
+    typealias Largest = (compression: Float, deess: Float, gate: Float, level: Float)
 
     /// The filter phase of one channel of a chain in the post order: the match, the gate, and the
     /// EQ of `chain` over the `count` frames of `input`, as `frames` frames in `output`. A chain with
@@ -327,7 +328,7 @@ extension MixReader {
     /// (zeros before frame 0) go into the stage scratch and through the chain into the mix. With a
     /// match, the gate covers the input of the EQ pass. A piece with no clip extent within its ramps,
     /// or with no clip in its window, reads nothing. Returns the largest e, the largest de-ess cut,
-    /// and the largest noise gate cut of the pieces (0084 D8, 0086, 0088).
+    /// and the largest noise gate cut and level of the pieces (0084 D8, 0086, 0088).
     func renderStaged(
         _ track: Track, through chain: TrackStage.Chain, of stage: TrackStage, _ range: Range<Frames>,
         into out: UnsafePointer<UnsafeMutablePointer<Float>>
@@ -336,7 +337,7 @@ extension MixReader {
         let history = (chain.eq?.length ?? 1) - 1
         // With a compressor or a noise gate, M + G (M_g is at most M + G); with only a de-ess, M_d.
         let memory = chain.dynamics != nil ? stage.memory : chain.deess != nil ? stage.deessMemory : nil
-        var (start, largest) = (range.lowerBound.count, TrackStage.Largest(0, 0, 0))
+        var (start, largest) = (range.lowerBound.count, TrackStage.Largest(0, 0, 0, 0))
         while start < range.upperBound.count {
             let end = min(start + stage.span, range.upperBound.count)
             let lead = memory.map { stage.detectorLead(before: start, memory: $0) } ?? 0
@@ -362,7 +363,7 @@ extension MixReader {
                     at: start - range.lowerBound.count)
                 largest = (
                     max(largest.compression, piece.compression), max(largest.deess, piece.deess),
-                    max(largest.gate, piece.gate)
+                    max(largest.gate, piece.gate), max(largest.level, piece.level)
                 )
             }
             start = end

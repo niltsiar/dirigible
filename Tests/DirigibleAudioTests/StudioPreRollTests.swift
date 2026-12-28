@@ -141,6 +141,21 @@ struct StudioPreRollTests {
         #expect(studio.session.recording == nil)
     }
 
+    /// The take ends 2 ms before H_T, and the record that is in flight then goes 7 ms past H_T.
+    @Test func aStopInTheLastBufferBeforeTGivesNoClip() async throws {
+        let studio = try await studio()
+        try await studio.startRecording(armed: ["t1"], playhead: 96_000, preRoll: 1)
+        let start = try #require(studio.session.recording?.takeStartHostTimeNanos)
+        for writer in studio.writers.values { writer.end(atHostNanos: start - 2_000_000) }
+        await input(from: -903_000_000, seconds: 1)
+        try await studio.stopRecording()
+
+        #expect(studio.session.track("t1")?.clips.map(\.id) == ["c1"])
+        #expect(studio.playhead == 96_000)
+        let file = try #require(studio.session.files["take1-1-1"])
+        #expect((42_000...43_200).contains(file.length))
+    }
+
     /// The writers end at the host time of the stop command, before the Player stop.
     @Test func stopEndsTheWritersBeforeThePlayerStop() async throws {
         let studio = try await studio()

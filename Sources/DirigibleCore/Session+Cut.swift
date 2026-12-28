@@ -50,7 +50,8 @@ extension Session {
     /// the longer part of its chapter is there. When a chapter comes in and the edit `replacesAudio` of
     /// each track in the block, no older chapter stays from the first new one to the block end: `after`,
     /// the chapter of the audio after the block before the edit, moves to the block end, and each other
-    /// one becomes a plain marker.
+    /// one becomes a plain marker. When other audio stays in the block, each older chapter stays, and a
+    /// new one at its frame comes as a plain marker.
     mutating func placeMarkers(
         of excerpt: Excerpt, at start: Frames, chapterAfter after: MarkerID?, replacesAudio: Bool
     ) throws(SessionError) {
@@ -58,6 +59,10 @@ extension Session {
         let staying = Set(excerpt.markers.filter { keepsFlag(of: $0, in: excerpt, block: block) }.map(\.id))
         var placed = Set<MarkerID>()
         var chapters = Set<Frames>()
+        if !replacesAudio {
+            let cut = Set(excerpt.markers.map(\.id))
+            chapters = Set(markers.values.filter { $0.kind == .chapter && !cut.contains($0.id) }.map(\.position))
+        }
         for marker in excerpt.markers where !staying.contains(marker.id) {
             let flag = markers[marker.id]
             if flag != nil { try removeMarker(marker.id) }

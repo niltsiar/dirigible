@@ -220,7 +220,7 @@ struct CutMarkerTests {
     @Test(
         arguments: [
             ("a track with no clip", "s", [], 90, "X 0, A 90, B 100, C 250, Z 350, end 330"),
-            ("the frame of B", "s", [], 100, "X 0, A 100, B 100, C 250, Z 350, end 330"),
+            ("the frame of B", "s", [], 100, "X 0, A 100 (m), B 100, C 250, Z 350, end 330"),
             ("one of two tracks", "a", [], 90, "X 0, A 90, B 100, C 250, Z 350, end 330"),
             ("the only track with a clip", "a", ["b"], 90, "X 0, A 90, B 240, C 250, Z 350, end 330"),
             ("no clip in the block", "s", ["a", "b"], 90, "X 0, A 90, B 240, C 250, Z 350, end 330"),

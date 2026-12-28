@@ -60,7 +60,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F39 | Audio Unit plug-ins | Hindenburg PRO, GarageBand, Logic Pro | Later | - |
 | F40 | Loudness meter (ITU-R BS.1770, EBU R128) | Hindenburg PRO, Logic Pro | done, Release 2 run 9b | R10 |
 | F41 | Mono or stereo per track and for the mix | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11, R15 |
-| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | done, Release 9 runs 5 and 7 (Tools > Reduce Bleed..., `dirigible clip debleed`, and the tool `clip_debleed`; run 7: the sheet says Call track, and the banner says when nothing changed); Later: the reference can be the clean file that the guest recorded, after F74 aligns it | R14 |
+| F42 | Remove remote-guest bleed from the local mic track, offline after the recording | Hindenburg PRO | done, Release 9 runs 5 and 7 and Release 9 run 9 (Tools > Reduce Bleed..., `dirigible clip debleed`, and the tool `clip_debleed`; run 7: the sheet says Call track, and the banner says when nothing changed; run 9: Preview also plays Before, and a change of the sound keeps the place in the loop); Later: the reference can be the clean file that the guest recorded, after F74 aligns it | R14 |
 | F43 | Headphone check: warn when the output is the built-in speakers during recording | brief R14 | done, Release 2 run 6 | R14 |
 | F50 | Export mix to WAV | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
 | F51 | Export mix to AAC (.m4a) | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 5 | R11 |
@@ -115,7 +115,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F101 | Fit a music bed to a duration | Adobe Audition; user 2026-10-14 | Later | R7 |
 | F102 | Agent tools on files outside the session folder (MCP roots) | soundcraft; user 2026-10-14 | Later | R16 |
 | F103 | Match the loudness of files outside a session | Adobe Audition | Later | R9 |
-| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | done, Release 9 runs 6 and 7 (a Noise Gate section in the FX popover with Threshold, Range, and Reduction, after the de-ess and with the compressor, in playback, export, and the record monitor; `dirigible track gate` and the tool `track_gate`; run 7: Range has no Details row, and the threshold shows dB) | R8 |
+| F104 | Noise gate or expander | Logic Pro, Audacity, soundcraft | done, Release 9 runs 6 and 7 and Release 9 run 9 (a Noise Gate section in the FX popover with Threshold, Range, and Reduction, after the de-ess and with the compressor, in playback, export, and the record monitor; `dirigible track gate` and the tool `track_gate`; run 7: Range has no Details row, and the threshold shows dB; run 9: a bar under Threshold shows the level of the track) | R8 |
 | F105 | Click repair | Adobe Audition, Audacity | Later | R8 |
 | F106 | Health check of a session and its files | soundcraft | Later | R5 |
 | F107 | Markers during a take | Hindenburg PRO; user 2026-10-14 | done, Release 4 run 21 | R7 |

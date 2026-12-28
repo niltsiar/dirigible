@@ -110,7 +110,8 @@ extension LaneRenderer {
             var boxes = covered
             let end = covered.last?.upperBound ?? origin
             // A lost device or a failed write leaves a gap: the box goes on with the next span.
-            if !take.finalizing, state == .recording, end < take.head { boxes.append(end..<take.head) }
+            let records = state == .recording || state == .noSignal
+            if !take.finalizing, records, end < take.head { boxes.append(end..<take.head) }
             // The bar of a box that is wide enough: the normal color in the finalize, the clip color while it records.
             func barColumns(_ box: Range<Frames>) -> Range<Int>? {
                 let width = geometry.x(of: box.upperBound) - geometry.x(of: box.lowerBound)

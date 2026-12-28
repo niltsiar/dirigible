@@ -12,7 +12,7 @@ struct ChromeAnnouncer {
     /// its live entry, and at a take start or end (new writers).
     private var faults: [TrackID: Set<LiveTrack.State>] = [:]
     /// The faults that only a sound ends: a rearm or a come back with no sound announces nothing.
-    private static let endedBySound: Set<LiveTrack.State> = [.noSound, .noAccess]
+    private static let endedBySound: Set<LiveTrack.State> = [.noSound, .noAccess, .noSignal]
     /// The faults that a record ends. An attach does not: a device that attaches and gives no
     /// record is lost again each 11 s. A write error is in no set, because a full disk gives one
     /// each second for the rest of the take.
@@ -93,6 +93,8 @@ struct ChromeAnnouncer {
         var new: [String] = []
         for track in studio.session.tracks {
             guard let state = now[track.id], state != before[track.id] else { continue }
+            // The signal check starts again at a come back, so its warning after a loss is a new one.
+            if state == .deviceLost { faults[track.id]?.remove(.noSignal) }
             if studio.liveTracks[track.id]?.hasInput == true { faults[track.id]?.subtract(Self.endedByInput) }
             let source = if case .app(let bundleID) = track.route { model.appName(bundleID) } else { "" }
             guard faults[track.id, default: []].insert(state).inserted,

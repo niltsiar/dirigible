@@ -166,6 +166,7 @@ extension Studio {
     func finishUnfinished(by deadline: ContinuousClock.Instant) async -> StudioError? {
         var late: [TrackID: TakeResult.Gap] = [:]
         var silent: [TrackID: String] = [:]
+        var noSignal: Set<TrackID> = []
         var still: [UnfinishedWriter] = []
         if ContinuousClock.now < deadline {
             _ = await boundedEach(unfinishedWriters.map(\.writer), by: deadline) { await $0.finish() }
@@ -181,6 +182,7 @@ extension Studio {
             answered = true
             for (arm, gap) in record.gaps { if let track = entry.tracks[arm] { late[track] = gap } }
             if let app = await entry.writer.silentApp() { for track in entry.tracks.values { silent[track] = app } }
+            noSignal.formUnion(await entry.writer.noSignalArms().compactMap { entry.tracks[$0] })
         }
         unfinishedWriters = still
         logLate(still)
@@ -188,7 +190,7 @@ extension Studio {
             lastTake = TakeResult(
                 take: last.take, end: last.end, gaps: last.gaps.merging(late) { first, _ in first },
                 droppedFrames: last.droppedFrames, silent: last.silent.merging(silent) { first, _ in first },
-                lateStarts: last.lateStarts, secondCopy: last.secondCopy)
+                noSignal: last.noSignal.union(noSignal), lateStarts: last.lateStarts, secondCopy: last.secondCopy)
         }
         if answered { await monitorTurns.run { await applyMonitor() } }
         return still.first.map { .writerDidNotStop($0.writer.name) }
@@ -226,5 +228,15 @@ extension Studio {
             if let app = await writer.silentApp() { silent[track] = app }
         }
         return silent
+    }
+
+    /// The armed device tracks that showed No signal and got no sound (decision 0015), with the
+    /// rules of `silentTracks(skipping:)`.
+    func noSignalTracks(skipping: [DeviceWriter]) async -> Set<TrackID> {
+        var tracks: Set<TrackID> = []
+        for (index, track) in armed.enumerated() where !skipping.contains(where: { $0 === track.writer }) {
+            if await track.writer.noSignalArms().contains(index + 1) { tracks.insert(track.id) }
+        }
+        return tracks
     }
 }

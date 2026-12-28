@@ -53,6 +53,7 @@ struct CompactLiveStateContent: View {
         case .noSound: L10n.trackStateNoSound.format(source)
         case .noAccess: L10n.trackStateNoAccess.format(source)
         case .notStarted: L10n.trackStateNotStarted.text
+        case .noSignal: L10n.trackStateNoSignal.text
         }
     }
 }
@@ -95,6 +96,7 @@ struct LiveStateContent: View {
         case .writeFailed: Text(verbatim: L10n.trackStateWriteFailed.text).foregroundStyle(.red)
         case .retryStopped: Text(verbatim: L10n.trackStateRetryStopped.text).foregroundStyle(.red)
         case .notStarted: Text(verbatim: L10n.trackStateNotStarted.text).foregroundStyle(.red)
+        case .noSignal: Text(verbatim: L10n.trackStateNoSignal.text).foregroundStyle(.orange)
         case .waitingForApp:
             Text(verbatim: L10n.trackStateWaitingForApp.format(source))
                 .foregroundStyle(Color(nsColor: .headerQuietText))

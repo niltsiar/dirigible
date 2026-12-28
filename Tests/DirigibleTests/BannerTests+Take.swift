@@ -123,6 +123,13 @@ extension BannerTests {
         #expect(try rows(TakeResult(take: 2, end: .requested, gaps: [:], secondCopy: nil)).isEmpty)
     }
 
+    @Test func aMicrophoneWithNoSignalHasARow() throws {
+        let dead = TakeResult(take: 2, end: .requested, gaps: [:], noSignal: ["t2"], secondCopy: nil)
+        let lines = try rows(dead, names: ["t1": "Host", "t2": "Guest"])
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("Guest") && $0.contains("no signal") }, "\(lines)")
+    }
+
     /// Each step writes a result, and the list is each announcement of that step: the new rows at
     /// high priority, then the end of a take. Control: a clean take announces only its end.
     @Test func eachLineOfATakeResultIsAnnouncedOnce() async throws {

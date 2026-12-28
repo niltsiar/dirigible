@@ -18,6 +18,7 @@ extension MonitorWindowTests {
         (.noAccess, "track.state.no.access", ["Zoom"]),
         (.notStarted, "announce.track.not.started", ["Guest"]),
         (.writeFailed, "announce.track.write.failed", ["Guest"]),
+        (.noSignal, "announce.track.no.signal", ["Guest"]),
     ]
 
     /// Sets the state of `track`, and waits for the chrome turn that shows it.
@@ -66,6 +67,14 @@ extension MonitorWindowTests {
         ]) { $1 }
         await until("the chrome does not show the two faults") { window.shown.faults.count == 2 }
         #expect(announced.texts == ["announce.track.device.lost announce.track.not.started"])
+
+        // A replug of a microphone with no signal. The come back starts its check again.
+        announced.texts = []
+        for state in [LiveTrack.State.noSignal, .deviceLost, .recording, .noSignal] {
+            await set(state, hasInput: true, of: "host", in: window, studio)
+        }
+        let texts = ["announce.track.no.signal", "announce.track.device.lost", "announce.track.no.signal"]
+        #expect(announced.texts == texts, "a warning after a loss is a new one")
         await window.close()
     }
 
@@ -83,6 +92,13 @@ extension MonitorWindowTests {
         await set(.recording, peak: 0.5, hasInput: true, of: "host", in: window, studio)
         await set(.writeFailed, hasInput: true, of: "host", in: window, studio)
         #expect(announced.texts == ["announce.track.write.failed", "announce.track.device.lost"])
+
+        // A disk that fails again and again, with a microphone that has no signal.
+        announced.texts = []
+        for state in [LiveTrack.State.noSignal, .writeFailed, .noSignal, .writeFailed] {
+            await set(state, hasInput: true, of: "guest", in: window, studio)
+        }
+        #expect(announced.texts == ["announce.track.no.signal", "announce.track.write.failed"])
         await window.close()
     }
 }

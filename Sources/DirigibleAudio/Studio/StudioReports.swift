@@ -69,13 +69,18 @@ extension Studio {
 
 extension Studio {
     /// Writes the levels of one report to `liveTracks` in one write, so its `didSet` runs once, and
-    /// only when the report changes a track.
+    /// only when the report changes a track. The signal fact changes no state of a worse fault.
     fileprivate func meter(_ levels: [(TrackID, ArmLevel)], _ droppedFrames: Int) {
         var tracks = liveTracks
         for (id, level) in levels {
             tracks[id]?.peak = level.peak
             tracks[id]?.shortTerm = level.shortTerm
             tracks[id]?.hasInput = level.hasInput
+            switch tracks[id]?.state {
+            case .recording, .monitoring: if level.noSignal { tracks[id]?.state = .noSignal }
+            case .noSignal: if !level.noSignal { tracks[id]?.state = writers.isEmpty ? .monitoring : .recording }
+            default: break
+            }
             tracks[id]?.droppedFrames = droppedFrames
         }
         if tracks != liveTracks { liveTracks = tracks }

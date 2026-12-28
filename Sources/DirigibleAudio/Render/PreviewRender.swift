@@ -3,11 +3,14 @@ import Accelerate
 import DirigibleCore
 import Foundation
 
-/// What the effect preview loops: the render of the window, or the sound that the render removes.
-public enum Listen: Hashable, Sendable { case result, removedSound }
+/// What the effect preview loops: the current file of the clip, the render of the window, or the sound
+/// that the render removes.
+public enum Listen: Hashable, Sendable { case before, result, removedSound }
 
-/// The two loops of a window, each in two channels: a mono window plays in both.
+/// The loops of a window, each in two channels: a mono window plays in both.
 struct PreviewAudio: Sendable {
+    /// The `beforeAudio` of the window. `renderPreview` leaves it empty.
+    var before: [[Float]] = []
     let result: [[Float]]
     let removed: [[Float]]
     /// The measure of the de-clip that the render used, for the caller to keep.
@@ -32,27 +35,16 @@ func renderPreview(
     isDownloaded: (URL) -> Bool = sourceIsDownloaded, kept: RepairMeasure? = nil,
     debleeded: [FileID: DebleedOutput] = [:], addedStage: (any RenderStage)? = nil, isCancelled: () -> Bool
 ) throws(ClipRenderError) -> PreviewAudio {
-    guard let file = session.files[window.file] else { throw .session(.unknownFile(window.file)) }
-    guard isDownloaded(package.appending(path: poolFileName(file, in: package).name)) else {
-        throw .notDownloaded(file: file.path)
-    }
+    let end = window.span.upperBound + Frames(window.tail)
+    let (file, opened) = try openPreviewFile(
+        window.file, to: end, of: session, in: package, isDownloaded: isDownloaded)
+    defer { close(opened.descriptor) }
     let channels = file.layout.channelCount
     let rate = Double(session.sampleRate)
-    let opened: (descriptor: Int32, file: AVAudioFile, url: URL)
-    do throws(ImportError) {
-        opened = try openPoolAudio(file, in: package)
-    } catch {
-        throw ClipRenderError(error, source: file.path)
-    }
-    defer { close(opened.descriptor) }
-    let span = AVAudioFramePosition(window.span.lowerBound.count)..<AVAudioFramePosition(window.span.upperBound.count)
     let format = opened.file.processingFormat
-    let count = Int(span.upperBound - span.lowerBound)
-    let read = span.lowerBound..<span.upperBound + AVAudioFramePosition(window.tail)
+    let count = (window.span.upperBound - window.span.lowerBound).count
+    let read = AVAudioFramePosition(window.span.lowerBound.count)..<AVAudioFramePosition(end.count)
     let stem = URL(filePath: file.path).deletingPathExtension().lastPathComponent
-    guard Int(format.channelCount) == channels, format.sampleRate == rate, opened.file.length >= read.upperBound,
-        let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count))
-    else { throw .sourceUnreadable(file: file.path, errno: EIO) }
     var (below, measure, scale): (AVAudioPCMBuffer?, RepairMeasure?, Float) = (nil, kept, 1)
     for (index, level) in window.levels.enumerated() {
         var setup: RepairSetup
@@ -102,18 +94,8 @@ func renderPreview(
         }
         below = output
     }
-    // One read can give fewer frames than it asks for, as the first read of a file can.
-    opened.file.framePosition = span.lowerBound
-    while Int(input.frameLength) < count {
-        guard let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: input.frameCapacity - input.frameLength)
-        else { throw .engine(status: kAudio_MemFullError) }
-        do { try opened.file.read(into: part, frameCount: part.frameCapacity) } catch {
-            throw .sourceUnreadable(file: file.path, errno: ioErrno(of: error, file: opened.descriptor) ?? EIO)
-        }
-        guard part.frameLength > 0 else { break }
-        append(part, to: input)
-    }
-    guard let below, Int(below.frameLength) == count + window.tail, Int(input.frameLength) == count else {
+    let input = try readFrames(window.span, of: opened, path: file.path)
+    guard let below, Int(below.frameLength) == count + window.tail else {
         throw .sourceUnreadable(file: file.path, errno: EIO)
     }
     let frames = count - window.leadIn
@@ -127,6 +109,67 @@ func renderPreview(
         removed.append(vDSP.subtract(reference[from][window.leadIn...], vDSP.divide(rendered, scale)))
     }
     return PreviewAudio(result: result, removed: removed, measure: window.measure == nil ? nil : measure)
+}
+
+/// The sound Before: `window` in the current file of the clip (`placed`), in two channels. `session`
+/// and `package` are those of the clip, not the scratch ones of a debleed job.
+func beforeAudio(
+    _ window: PreviewWindow, of session: Session, in package: URL, isDownloaded: (URL) -> Bool
+) throws(ClipRenderError) -> [[Float]] {
+    let span = window.placed.span
+    let (file, opened) = try openPreviewFile(
+        window.placed.file, to: span.upperBound, of: session, in: package, isDownloaded: isDownloaded)
+    defer { close(opened.descriptor) }
+    let samples = try readFrames(span, of: opened, path: file.path).samples()
+    return [samples[0], samples[samples.count - 1]]
+}
+
+/// Opens the pool file `id` of `session` for a read that ends at `end`. The caller closes the
+/// descriptor.
+private func openPreviewFile(
+    _ id: FileID, to end: Frames, of session: Session, in package: URL, isDownloaded: (URL) -> Bool
+) throws(ClipRenderError) -> (file: AudioFile, opened: (descriptor: Int32, file: AVAudioFile, url: URL)) {
+    guard let file = session.files[id] else { throw .session(.unknownFile(id)) }
+    guard isDownloaded(package.appending(path: poolFileName(file, in: package).name)) else {
+        throw .notDownloaded(file: file.path)
+    }
+    let opened: (descriptor: Int32, file: AVAudioFile, url: URL)
+    do throws(ImportError) {
+        opened = try openPoolAudio(file, in: package)
+    } catch {
+        throw ClipRenderError(error, source: file.path)
+    }
+    let format = opened.file.processingFormat
+    guard Int(format.channelCount) == file.layout.channelCount, format.sampleRate == Double(session.sampleRate),
+        opened.file.length >= AVAudioFramePosition(end.count)
+    else {
+        close(opened.descriptor)
+        throw .sourceUnreadable(file: file.path, errno: EIO)
+    }
+    return (file, opened)
+}
+
+/// The frames `span` of the file `opened`, whose path for errors is `path`. One read can give fewer
+/// frames than it asks for, as the first read of a file can.
+private func readFrames(
+    _ span: Range<Frames>, of opened: (descriptor: Int32, file: AVAudioFile, url: URL), path: String
+) throws(ClipRenderError) -> AVAudioPCMBuffer {
+    let format = opened.file.processingFormat
+    let count = AVAudioFrameCount((span.upperBound - span.lowerBound).count)
+    guard let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count) else {
+        throw .engine(status: kAudio_MemFullError)
+    }
+    opened.file.framePosition = AVAudioFramePosition(span.lowerBound.count)
+    while input.frameLength < count {
+        guard let part = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: count - input.frameLength)
+        else { throw .engine(status: kAudio_MemFullError) }
+        do { try opened.file.read(into: part, frameCount: part.frameCapacity) } catch {
+            throw .sourceUnreadable(file: path, errno: ioErrno(of: error, file: opened.descriptor) ?? EIO)
+        }
+        guard part.frameLength > 0 else { throw .sourceUnreadable(file: path, errno: EIO) }
+        append(part, to: input)
+    }
+    return input
 }
 
 /// Appends the frames of `buffer` to `output`. The render gives at most the frames of its span.

@@ -131,4 +131,31 @@ struct ExcerptResampleTests {
         #expect(clips[0].fades.fadeIn == 480 && clips[0].crossfades.end == 960 && clips[1].crossfades.start == 960)
         #expect(scaled.length == 191_999 && scaled.files["f"]?.length == 191_999 && scaled.sampleRate == 48_000)
     }
+
+    /// C15 of run right-edits (case 18): a marker frame scales as a clip edge, and stops at the last frame
+    /// of the block: 199 of 200 frames rounds to 100, the block end. A record of another package gives
+    /// each marker a new ID.
+    @Test func aMarkerScalesAndStaysInTheBlock() throws {
+        var source = Session(sampleRate: 96_000)
+        try source.addFile(AudioFile(id: "f", path: "f.wav", layout: .mono, length: 200))
+        try source.addTrack("t", name: "T", layout: .mono)
+        try source.place(Clip(id: "A", file: "f", start: 0, offset: 0, length: 200), on: "t")
+        try source.setMarker(Marker(id: "m", name: "M", position: 100, kind: .marker))
+        try source.setMarker(Marker(id: "c", name: "C", position: 199, kind: .chapter))
+        let clipboard = try source.cut(0..<200, copying: ["t"], on: ["t"], naming: ["t"])
+        let file = AudioFile(id: "g", path: "g.wav", layout: .mono, length: 100)
+        var target = Session(sampleRate: 48_000)
+        try target.addFile(file)
+        try target.addTrack("t", name: "T", layout: .mono)
+
+        let scaled = clipboard.resampled(to: 48_000, lengths: ["f": 100])
+        let mapped = try scaled.mapped(to: ["f": file])
+        try target.paste(mapped, at: 0, on: ["t"])
+
+        #expect(scaled.length == 100 && target.end == 100)
+        #expect(target.sortedMarkers.map(\.name) == ["M", "C"])
+        #expect(target.sortedMarkers.map(\.position) == [50, 99])
+        let ids = Set(mapped.markers.map(\.id))
+        #expect(ids.count == 2 && ids.isDisjoint(with: clipboard.markers.map(\.id)))
+    }
 }

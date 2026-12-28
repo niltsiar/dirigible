@@ -57,8 +57,9 @@ public struct Excerpt: Hashable, Sendable {
     }
 
     /// The excerpt with each clip file replaced by the ID of its record in `records`, and those
-    /// records as `files` (decision 0042). Every other clip field stays, and no marker comes. A clip
-    /// file with no record throws `.unknownFile`.
+    /// records as `files` (decision 0042). Every other clip field stays. Each marker gets a new ID, so
+    /// it finds no flag in a copy of the source package. A clip file with no record throws
+    /// `.unknownFile`.
     public func mapped(to records: [FileID: AudioFile]) throws(SessionError) -> Excerpt {
         var mapped = self
         var used: [FileID: AudioFile] = [:]
@@ -71,7 +72,7 @@ public struct Excerpt: Hashable, Sendable {
             }
         }
         mapped.files = used
-        mapped.markers = []
+        mapped.markers = markers.map { $0.copy() }
         mapped.pastesWords = true
         mapped.transcripts = transcripts.mapValues { transcript in
             var moved = transcript

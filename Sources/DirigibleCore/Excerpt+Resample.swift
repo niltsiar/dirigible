@@ -10,6 +10,8 @@ extension Excerpt {
     /// least of that count, the two media handles, and the room of each clip (0036). A crossfade
     /// with no join drops. A fade rounds and then fits the room beside the crossfades (0035). Each
     /// transcript word edge scales as a clip edge and stops at the end of the converted file (0055).
+    /// A marker scales as a clip edge and stops at the last frame of the excerpt, so it stays in the
+    /// block (0037).
     public func resampled(to rate: Int, lengths: [FileID: Frames], gains: [FileID: Gain] = [:]) -> Excerpt {
         let old = sampleRate
         func scale(_ frames: Frames) -> Frames { Frames((2 * frames.count * rate + old) / (2 * old)) }
@@ -70,6 +72,12 @@ extension Excerpt {
                     Fades(fadeIn: scale(fades.fadeIn), fadeOut: scale(fades.fadeOut))!, keeping: .start)
             }
             scaled.lanes[lane].clips = clips
+        }
+        let last = max(.zero, scaled.length - 1)
+        scaled.markers = markers.map { marker in
+            var marker = marker
+            marker.position = min(scale(marker.position), last)
+            return marker
         }
         scaled.pastesWords = pastesWords
         scaled.transcripts = transcripts.mapValues { transcript in

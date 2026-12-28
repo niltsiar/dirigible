@@ -15,7 +15,7 @@ extension SessionWindow {
             let moved = edit(ripple: false) { s throws(SessionError) in try s.closeGaps(clips) }
             if moved?.isEmpty == true { beep() }
         case .rollToPlayhead:
-            let joins = liveSelection.rollJoins(to: studio.playhead, in: session)
+            let joins = timeline.selection.rollJoins(to: studio.playhead, in: session)
             guard !joins.isEmpty else { return beep() }
             edit(ripple: false) { s throws(SessionError) in
                 for join in joins { try s.roll(join.left, by: join.by) }

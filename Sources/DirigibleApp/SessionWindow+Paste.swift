@@ -16,7 +16,7 @@ extension SessionWindow {
     func paste(mode: PasteMode, from item: Clipboard? = nil) {
         guard let studio = idleStudio, let clipboard = item ?? app?.clipboard else { return }
         let target: PasteTarget
-        let selection = liveSelection
+        let selection = timeline.selection.live(in: studio.session)
         if case .range(let marks) = selection, marks.tracks.isEmpty {
             target = .unselected
         } else if let ids = selection.pasteTracks(for: clipboard.excerpt, in: studio.session) {

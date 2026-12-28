@@ -121,10 +121,10 @@ extension Selection {
         return result
     }
 
-    /// The clips of Auto Level (decision 0031). Nil only for the empty selection; a set with no
-    /// clip that is still in the session gives an empty set.
+    /// The clips of Auto Level (decision 0031). Nil only for no selection, also when the session has no
+    /// clip or track of it left.
     public func clipsToLevel(in session: Session) -> Set<ClipID>? {
-        switch self {
+        switch live(in: session) {
         case .range(let marks): marks.clipsToLevel(in: session)
         case .clips: Set(selectedClips(in: session).map(\.clip.id))
         }
@@ -150,7 +150,7 @@ extension Selection {
     /// The frames and tracks of a split: for a clip set, the playhead on the tracks where it cuts a
     /// set clip.
     public func splitPoints(playhead: Frames, in session: Session) -> (frames: [Frames], tracks: [TrackID]) {
-        switch self {
+        switch live(in: session) {
         case .range(let marks): return marks.splitPoints(playhead: playhead, in: session)
         case .clips(let set):
             let cutting = session.tracks.filter { track in
@@ -168,11 +168,11 @@ extension Selection {
 
     /// I and O: a clip set gives a range on its tracks.
     public func settingIn(_ playhead: Frames, in session: Session) -> Marks {
-        rangeMarks(in: session).settingIn(playhead, in: session)
+        live(in: session).rangeMarks(in: session).settingIn(playhead, in: session)
     }
 
     public func settingOut(_ playhead: Frames, in session: Session) -> Marks {
-        rangeMarks(in: session).settingOut(playhead, in: session)
+        live(in: session).rangeMarks(in: session).settingOut(playhead, in: session)
     }
 
     /// The range Marks of the selection: the range, or no points on the tracks of a clip set.
@@ -199,7 +199,7 @@ extension Selection {
     /// tracks, or of every clip with no selection.
     public func files(in session: Session) -> Set<FileID> {
         let selection: (range: Range<Frames>, tracks: [TrackID])?
-        switch self {
+        switch live(in: session) {
         case .range(let marks): selection = marks.selection(in: session)
         case .clips: return Set(selectedClips(in: session).map(\.clip.file))
         }

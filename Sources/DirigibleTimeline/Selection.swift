@@ -69,7 +69,7 @@ public enum Selection: Hashable, Sendable {
     /// no points. Command toggles the track. Shift spans the tracks in session order from the
     /// selected tracks to `track`.
     public func clickingHeader(_ track: TrackID, command: Bool, shift: Bool, in session: Session) -> Selection {
-        let marks = marks ?? Marks()
+        let marks = live(in: session).marks ?? Marks()
         if command { return .range(marks.toggled(track)) }
         var tracks: Set<TrackID> = [track]
         if shift {

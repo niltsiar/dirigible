@@ -262,7 +262,7 @@ extension SessionWindow {
         commitDrafts()
         guard let studio = idleStudio else { return }
         let clips =
-            liveSelection.clipsToLevel(in: studio.session)
+            timeline.selection.clipsToLevel(in: studio.session)
             ?? Set(studio.session.tracks.flatMap { $0.clips.map(\.id) })
         guard !clips.isEmpty else { return beep() }
         do throws(StudioError) {
@@ -333,7 +333,7 @@ extension SessionWindow {
     func clickHeader(_ track: TrackID, flags: NSEvent.ModifierFlags) {
         guard !flags.contains(.control), renamingTrack != track, let studio else { return }
         endNameEdit()
-        timeline.selection = liveSelection.clickingHeader(
+        timeline.selection = timeline.selection.clickingHeader(
             track, command: flags.contains(.command), shift: flags.contains(.shift), in: studio.session)
     }
 
@@ -381,7 +381,7 @@ extension AppDelegate {
         guard command == .autoLevel || command == .autoLevelPerTrack else { return nil }
         var all = false
         if let model, let studio = model.studio {
-            all = model.liveSelection.clipsToLevel(in: studio.session) == nil
+            all = model.timeline.selection.clipsToLevel(in: studio.session) == nil
         }
         switch command {
         case .autoLevel: return all ? .menuToolsLevelAll : .menuToolsLevel

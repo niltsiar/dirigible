@@ -147,6 +147,24 @@ import Testing
         await model.close()
     }
 
+    /// C3: Split and Show Clips in Finder take every clip with only a removed clip selected.
+    @Test func splitAndShowClipsInFinderTakeEveryClip() async throws {
+        let (model, studio, _) = try await open()
+        var (revealed, beeps): ([[String]], Int) = ([], 0)
+        app.reveal = { revealed.append($0.map(\.lastPathComponent)) }
+        model.beep = { beeps += 1 }
+        await studio.perform(.seek(.frame(96_000)))
+        try selectRemoved(set("c5"), model, studio)
+
+        await model.showClipsInFinder()
+        model.run(.split)
+
+        #expect(revealed == [["f1.wav"]])
+        #expect(studio.session.tracks.map { $0.clips.map(\.start) } == Array(repeating: [0, 96_000], count: 3))
+        #expect(beeps == 0)
+        await model.close()
+    }
+
     /// Remove Level Over Time with a range takes the ridden clips of every track, as with no selected
     /// track.
     @Test func removeLevelOverTimeTakesTheRangeOnEveryTrack() async throws {

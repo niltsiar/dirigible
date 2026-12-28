@@ -84,6 +84,11 @@ final class TimelineScrollView: NSScrollView {
     /// end; the app checks showed each start with its end (wheel, trackpad, knob).
     private(set) var liveScrollOrigin: Double?
 
+    /// The frame of the seek of a ruler press, until the first tick that sees a stopped seek.
+    var pressSeek: Frames?
+    /// The follow asked for a page turn while the mouse button was down.
+    var turnWaits = false
+
     /// `headerWidth` is the width of the track headers at open.
     init(model: SessionWindow, studio: Studio, headerWidth: HeaderWidth = .standard) {
         self.model = model
@@ -169,7 +174,14 @@ final class TimelineScrollView: NSScrollView {
             lanePoint = NSPoint(x: x, y: shown.minY)
         default: break
         }
-        model.apply(gesture.handle(event, context))
+        let effects = gesture.handle(event, context)
+        // Only a stopped seek that moves the playhead: a tick sees it and clears the value.
+        if case .down = event, case .seek(let frame)? = effects.first, studio.isIdle, studio.playback == .stopped,
+            studio.playhead != frame
+        {
+            pressSeek = frame
+        }
+        model.apply(effects)
         if case .up = event { source.session = studio.session }
         self.source = source
         redraw()
@@ -218,8 +230,8 @@ final class TimelineScrollView: NSScrollView {
         viewMoved()
     }
 
-    /// A scroll during a drag (the autoscroll tick, a follow page turn, a wheel, a scroller) sends
-    /// the drag again at the held pointer, so the mouse-up drops the edit where the preview shows it.
+    /// A scroll during a drag (the autoscroll tick, a wheel, a scroller) sends the drag again at the
+    /// held pointer, so the mouse-up drops the edit where the preview shows it.
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
         viewMoved()

@@ -35,6 +35,30 @@ extension AutoscrollTests {
 
     nonisolated static func c1Start(_ session: Session) -> Frames? { session.clip("c1")?.clip.start }
 
+    /// Reverse play with the head 10 pt right of the left edge (origin 400 pt): the follow turns
+    /// the page to 0 only after the mouse-up. The first tick only takes the state.
+    @Test func theFollowKeepsThePageDuringADrag() async throws {
+        let (model, studio, window, view) = try await lanes()
+        let reverse = Playback.playing(Shuttle(direction: .reverse, rate: .one))
+        view.tick(playhead: 210_000, playback: reverse)
+        view.scroll(toFrame: 400 * 512)
+        let page = view.origin
+        try #require(page > 0, "the lanes scrolled")
+        let up = try mouse(.leftMouseUp, NSPoint(x: 1400, y: 10), in: view)
+        view.lanes.mouseDown(with: try mouse(.leftMouseDown, NSPoint(x: 450, y: 10), in: view))
+        view.lanes.mouseDragged(with: try mouse(.leftMouseDragged, NSPoint(x: 1400, y: 10), in: view))
+        view.tick(playhead: 210_000, playback: reverse)
+        #expect(view.origin == page, "the page turned during the drag")
+        let preview = try #require(view.lanes.inputs.flatMap { Self.c1Start($0.session) })
+        try #require(preview != 0, "the drag shows a preview")
+        view.lanes.mouseUp(with: up)
+        #expect(Self.c1Start(studio.session) == preview, "the mouse-up drops the edit where the preview shows it")
+        view.tick(playhead: 210_000, playback: reverse)
+        #expect(view.origin == 0, "the follow turns the page after the mouse-up")
+        window.close()
+        await model.close()
+    }
+
     /// The clip view scrolls as AppKit scrolls it for a wheel or a scroller.
     @Test func aClipViewScrollDuringADragDropsWhereThePreviewShows() async throws {
         let (model, studio, window, view) = try await lanes()

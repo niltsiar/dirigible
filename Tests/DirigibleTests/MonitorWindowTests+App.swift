@@ -118,7 +118,7 @@ extension MonitorWindowTests {
         }
         func shows(_ noSound: Bool) async {
             await until("the chrome does not follow the state") {
-                (window.shown.appWarnings["guest"] == .noSound) == noSound
+                (window.shown.faults["guest"] == .noSound) == noSound
             }
         }
         func toggle() async {
@@ -193,7 +193,7 @@ extension MonitorWindowTests {
         func set(_ state: LiveTrack.State) async {
             studio.liveTracks["guest"] = LiveTrack(state: state, droppedFrames: 0, peak: 0)
             await until("the chrome does not follow \(state)") {
-                window.shown.appWarnings["guest"] == (state == .monitoring ? nil : state)
+                window.shown.faults["guest"] == (state == .monitoring ? nil : state)
             }
         }
         let name = window.appName(Self.zoom)

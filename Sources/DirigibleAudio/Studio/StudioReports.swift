@@ -75,6 +75,7 @@ extension Studio {
         for (id, level) in levels {
             tracks[id]?.peak = level.peak
             tracks[id]?.shortTerm = level.shortTerm
+            tracks[id]?.hasInput = level.hasInput
             tracks[id]?.droppedFrames = droppedFrames
         }
         if tracks != liveTracks { liveTracks = tracks }

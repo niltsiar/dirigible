@@ -8,11 +8,17 @@ struct ChromeAnnouncer {
     /// The tracks of the last record-over warning that was announced. Only a different, not empty
     /// set of tracks announces again: a play across a clip end changes the clip, not the tracks.
     private var recordOver: [TrackID] = []
-    /// The tracks whose **No sound from** or **No access** was announced, with that state, and the
-    /// take state of that time. A track leaves the map with its live entry, at a take start or end
-    /// (new writers), and when it leaves the warning with a sound. So a rearm or a come back with
-    /// no sound announces nothing, and only a change to the other warning announces again.
-    private var warnings: [TrackID: LiveTrack.State] = [:]
+    /// The faults of each track that were announced and did not end. A track leaves the map with
+    /// its live entry, and at a take start or end (new writers).
+    private var faults: [TrackID: Set<LiveTrack.State>] = [:]
+    /// The faults that only a sound ends: a rearm or a come back with no sound announces nothing.
+    private static let endedBySound: Set<LiveTrack.State> = [.noSound, .noAccess]
+    /// The faults that a record ends. An attach does not: a device that attaches and gives no
+    /// record is lost again each 11 s. A write error is in no set, because a full disk gives one
+    /// each second for the rest of the take.
+    private static let endedByInput: Set<LiveTrack.State> = [
+        .deviceLost, .waitingForApp, .notStarted, .retryStopped,
+    ]
     private var inTake = false
     /// The pre-roll of a take was announced: "Pre-roll" once at the press.
     private var preRoll = false
@@ -29,7 +35,7 @@ struct ChromeAnnouncer {
     ) {
         if model.canStop != inTake {
             inTake = model.canStop
-            warnings = [:]
+            faults = [:]
             if inTake, let text = model.takeReplacesText { post(text, .medium) }
         }
         if state.preRolling != preRoll {
@@ -42,10 +48,10 @@ struct ChromeAnnouncer {
             post(L10n.takeEnded.format(finished), .medium)
         }
         if let studio = model.studio {
-            warnings = warnings.filter { studio.liveStates[$0.key] != nil }
+            faults = faults.filter { studio.liveStates[$0.key] != nil }
         }
         guard model.shown != state.shown else { return }
-        announceAppWarnings(state.shown.appWarnings, before: model.shown.appWarnings, model: model, post: post)
+        announceFaults(state.shown.faults, before: model.shown.faults, model: model, post: post)
         // A banner of a kind that did not show is announced once.
         for banner in state.shown.banners where !model.shown.banners.contains(where: { $0.key == banner.key }) {
             if let priority = banner.announcement { post(banner.spoken, priority) }
@@ -73,24 +79,28 @@ struct ChromeAnnouncer {
         if !new.isEmpty { post(new.joined(separator: " "), .high) }
     }
 
-    /// Announces each app track that enters `.noSound` or `.noAccess` and was not announced in
-    /// that state. A track that leaves the warning with a live peak above 0 can announce again:
-    /// the drain reports the levels first.
-    @MainActor private mutating func announceAppWarnings(
-        _ appWarnings: [TrackID: LiveTrack.State], before: [TrackID: LiveTrack.State], model: SessionWindow,
+    /// Announces each track that enters a fault that was not announced, or that ended since then:
+    /// the faults of one turn in one announcement, because the next one can cut it off. The drain
+    /// reports the levels first, so the peak and the input here are not older than the state.
+    @MainActor private mutating func announceFaults(
+        _ now: [TrackID: LiveTrack.State], before: [TrackID: LiveTrack.State], model: SessionWindow,
         post: @MainActor (String, NSAccessibilityPriorityLevel) -> Void
     ) {
         guard let studio = model.studio else { return }
-        for track in before.keys where appWarnings[track] == nil && (studio.liveTracks[track]?.peak ?? 0) > 0 {
-            warnings[track] = nil
+        for track in before.keys where now[track] == nil && (studio.liveTracks[track]?.peak ?? 0) > 0 {
+            faults[track]?.subtract(Self.endedBySound)
         }
+        var new: [String] = []
         for track in studio.session.tracks {
-            guard let state = appWarnings[track.id], state != before[track.id], state != warnings[track.id],
-                case .app(let bundleID) = track.route, let text = HeaderStateText.app(state, model.appName(bundleID))
+            guard let state = now[track.id], state != before[track.id] else { continue }
+            if studio.liveTracks[track.id]?.hasInput == true { faults[track.id]?.subtract(Self.endedByInput) }
+            let source = if case .app(let bundleID) = track.route { model.appName(bundleID) } else { "" }
+            guard faults[track.id, default: []].insert(state).inserted,
+                let text = trackFaultText(state, track: track.name, source: source)
             else { continue }
-            warnings[track.id] = state
-            post(text.full, .high)
+            if !new.contains(text) { new.append(text) }
         }
+        if !new.isEmpty { post(new.joined(separator: " "), .high) }
     }
 }
 

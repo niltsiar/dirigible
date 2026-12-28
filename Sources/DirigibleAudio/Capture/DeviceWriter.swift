@@ -65,6 +65,8 @@ final class DeviceWriter: @unchecked Sendable {
     /// True after the first valid record of the current appearance. Before it, the watchdog
     /// uses `firstRecordLimit`.
     var hasRecord = false
+    /// `LiveTrack.hasInput`. An attach with no loss (a larger ring, an app rebuild) keeps it.
+    private var hasInput = false
     /// The host time at the end of the last valid record of the take, and the rate of that record.
     private(set) var lastRecord: (endNanos: UInt64, rate: Double)?
     /// The host time that ends the tail with no last frame.
@@ -302,6 +304,7 @@ final class DeviceWriter: @unchecked Sendable {
             if isInTake(record, length: length), !writeRecord(record) { lost += record.frameCount }
             lastValid = .now
             hasRecord = true
+            hasInput = true
             lastRecord = (record.hostTimeNanos &+ length, record.nominalRate)
             hosts = (hosts?.first ?? record.hostTimeNanos, record.hostTimeNanos)
         }
@@ -310,7 +313,8 @@ final class DeviceWriter: @unchecked Sendable {
         dropped.wrappingIncrement(by: lost, ordering: .relaxed)
         if lost > 0 { drops.add(Int64(lost), at: .now) }
         wavByteCount.store(tracks.wavBytes, ordering: .relaxed)
-        let levels = tracks.takeLevels()
+        var levels = tracks.takeLevels()
+        for arm in tracks.arms { levels[arm]?.hasInput = hasInput }
         let heard = levels.values.contains { $0.peak > 0 }
         if heard { noAccess = false }
         if app != nil, let hosts {
@@ -355,6 +359,7 @@ final class DeviceWriter: @unchecked Sendable {
     func lose(_ cause: LossCause) {
         log.note(.device, "lost", level: .error, ["device": .text(name), "cause": .text(cause.rawValue)])
         detach()
+        hasInput = false
         endSegments()
         phase = .lost
         comeBacks.lost(at: .now)

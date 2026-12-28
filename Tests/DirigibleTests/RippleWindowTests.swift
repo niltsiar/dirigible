@@ -16,8 +16,8 @@ import Testing
 
     init() throws { folder = try TemporaryFolder() }
 
-    func open() async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView) {
-        let url = try await timelinePackage(in: folder.url, tracks: 3, seconds: 60)
+    func open(tracks: Int = 3) async throws -> (SessionWindow, Studio, NSWindow, TimelineScrollView) {
+        let url = try await timelinePackage(in: folder.url, tracks: tracks, seconds: 60)
         // The split goes in the file, so the window opens with no undo entry.
         var session = try Session(contentsOf: url)
         _ = try session.splitClips(at: [48_000, 96_000], on: session.tracks.map(\.id))
@@ -116,6 +116,100 @@ import Testing
         model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
         model.run(.deleteCloseGapSelectedTracks)
         #expect(starts(studio, "t1") == [0, 48_000] && studio.session.track("t2") == before.track("t2"))
+        await model.close()
+    }
+
+    /// Chapter X at 0, chapter A at 48 000 with a link and an image, marker M at 60 000, and chapter B
+    /// at 96 000. No file has the image, so a paste that reads it fails.
+    func setMarkers(_ studio: Studio) throws {
+        let markers = [
+            Marker(id: "x", name: "X", position: 0, kind: .chapter),
+            Marker(
+                id: "a", name: "A", position: 48_000, kind: .chapter, url: try WebURL("https://example.com/a"),
+                image: try ArtworkName("0B3C5B2E-6F1A-4D2B-9E57-1C8F2A9D4E60.png")),
+            Marker(id: "m", name: "M", position: 60_000, kind: .marker),
+            Marker(id: "b", name: "B", position: 96_000, kind: .chapter),
+        ]
+        try studio.edit(ripple: false) { session throws(SessionError) in
+            for marker in markers { try session.setMarker(marker) }
+        }
+    }
+
+    /// Cuts 48 000..<96 000 with t1 selected, and waits for the playhead at the join.
+    func cut(_ command: TimelineCommand = .cut, in model: SessionWindow, _ studio: Studio) async {
+        model.timeline.marks = Marks(inPoint: 48_000, outPoint: 96_000, tracks: ["t1"])
+        model.run(command)
+        await until("the playhead goes to the join") { studio.playhead == 48_000 }
+    }
+
+    /// The markers in the order of the session, with no ID.
+    func markers(_ studio: Studio) -> [Marker] {
+        studio.session.sortedMarkers.map {
+            Marker(id: "", name: $0.name, position: $0.position, kind: $0.kind, url: $0.url, image: $0.image)
+        }
+    }
+
+    /// C13 of run right-edits: Cut, then Insert at the join. Control: a clipboard with no marker leaves A
+    /// a plain marker at 96 000.
+    @Test func cutThenInsertGivesTheMarkersBack() async throws {
+        let (model, studio, _, _) = try await open()
+        try setMarkers(studio)
+        let first = markers(studio)
+
+        await cut(in: model, studio)
+        #expect(studio.session.markers["a"] == nil && starts(studio, "t2") == [0, 48_000], "the Cut ran")
+        model.run(.insert)
+
+        #expect(markers(studio) == first)
+        await model.close()
+    }
+
+    /// C22 of run right-edits: in a session of one track, Cut in Selected Tracks lists every track.
+    @Test func cutInSelectedTracksOfOneTrackGivesTheMarkersBack() async throws {
+        let (model, studio, _, _) = try await open(tracks: 1)
+        try setMarkers(studio)
+        let first = markers(studio)
+
+        await cut(.cutSelectedTracks, in: model, studio)
+        #expect(studio.session.markers["a"] == nil && starts(studio, "t1") == [0, 48_000], "the Cut ran")
+        model.run(.insert)
+
+        #expect(markers(studio) == first)
+        await model.close()
+    }
+
+    /// C21 of run right-edits: after the undo of the Cut, an Insert leaves the first markers and adds new
+    /// ones. Control: a clipboard with the first IDs moves A and M.
+    @Test func cutUndoAndInsertLeavesTheFirstMarkers() async throws {
+        let (model, studio, _, _) = try await open()
+        try setMarkers(studio)
+        let first = studio.session.markers
+
+        await cut(in: model, studio)
+        model.undo()
+        #expect(studio.session.markers == first, "the undo gives the first markers")
+        await studio.perform(.seek(.frame(240_000)))
+        model.run(.insert)
+
+        #expect(studio.session.markers.filter { first[$0.key] != nil } == first)
+        let added = studio.session.sortedMarkers.filter { first[$0.id] == nil }
+        #expect(added.map(\.name) == ["A", "M"] && added.map(\.position) == [240_000, 252_000])
+        #expect(added.map(\.kind) == [.chapter, .marker])
+        await model.close()
+    }
+
+    /// C25 of run right-edits: a rename of the open package between the Cut and the Insert.
+    @Test func cutThenInsertAfterARenameKeepsTheImage() async throws {
+        let (model, studio, _, _) = try await open()
+        try setMarkers(studio)
+        let first = markers(studio)
+
+        await cut(in: model, studio)
+        try FileManager.default.moveItem(at: model.url, to: folder.url.appending(path: "Moved.dirigible"))
+        model.run(.insert)
+
+        #expect(markers(studio) == first && first[1].image != nil)
+        #expect(model.alert == nil)
         await model.close()
     }
 }

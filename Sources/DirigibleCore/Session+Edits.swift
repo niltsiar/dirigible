@@ -29,6 +29,9 @@ public struct Excerpt: Hashable, Sendable {
     public let sampleRate: Int
     /// The pool record of each file that a clip names, and no other.
     public internal(set) var files: [FileID: AudioFile]
+    /// The markers of a Cut that lists every track, with frames from the excerpt start (`Session.cut`).
+    /// Empty for a Copy, a bin item, and a fill.
+    package var markers: [Marker] = []
     /// The transcripts of the source with the words of `files` only, so a paste into another
     /// package brings them (decision 0055).
     var transcripts: [TranscriptID: Transcript] = [:]
@@ -54,8 +57,8 @@ public struct Excerpt: Hashable, Sendable {
     }
 
     /// The excerpt with each clip file replaced by the ID of its record in `records`, and those
-    /// records as `files` (decision 0042). Every other clip field stays. A clip file with no
-    /// record throws `.unknownFile`.
+    /// records as `files` (decision 0042). Every other clip field stays, and no marker comes. A clip
+    /// file with no record throws `.unknownFile`.
     public func mapped(to records: [FileID: AudioFile]) throws(SessionError) -> Excerpt {
         var mapped = self
         var used: [FileID: AudioFile] = [:]
@@ -68,6 +71,7 @@ public struct Excerpt: Hashable, Sendable {
             }
         }
         mapped.files = used
+        mapped.markers = []
         mapped.pastesWords = true
         mapped.transcripts = transcripts.mapValues { transcript in
             var moved = transcript
@@ -147,10 +151,22 @@ extension Session {
     /// "<id>@<end of the cleared range>": the block end, or the end of the pasted clip. Returns
     /// the pasted IDs, lane by lane. A clip whose file record differs from the record of its ID here
     /// throws `.foreignFile` (decision 0042). After `Excerpt.mapped`, the transcript words of the
-    /// excerpt come in a new transcript of each source transcript (decision 0055). A throw changes
-    /// nothing.
+    /// excerpt come in a new transcript of each source transcript (decision 0055). The markers of a Cut
+    /// go to their places in the block (`placeMarkers`). A throw changes nothing.
     @discardableResult
     public mutating func paste(_ excerpt: Excerpt, at start: Frames, on tracks: [TrackID]) throws(SessionError)
+        -> [ClipID]
+    {
+        var copy = self
+        let pasted = try copy.pasteClips(excerpt, at: start, on: tracks)
+        try copy.placeMarkers(of: excerpt, at: start, chapterAfter: chapter(ofAudioAt: start + excerpt.length))
+        self = copy
+        return pasted
+    }
+
+    /// The part of `paste` before the markers: the checks, the clips, and the words. A throw changes
+    /// nothing.
+    mutating func pasteClips(_ excerpt: Excerpt, at start: Frames, on tracks: [TrackID]) throws(SessionError)
         -> [ClipID]
     {
         // The frames of the excerpt are at its own rate (decision 0042).

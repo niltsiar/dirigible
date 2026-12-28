@@ -78,7 +78,7 @@
 "error.duck.read" = "Não foi possível ler um ficheiro de áudio de uma faixa de voz (erro %lld). Verifique o disco e volte a tentar.";
 "error.ride.read" = "O nivelamento ao longo do tempo não conseguiu ler um ficheiro de áudio (erro %lld). Verifique o disco e volte a tentar.";
 "error.ride.missing" = "O nivelamento ao longo do tempo não encontrou \U201C%@\U201D na pasta Clips. Coloque o ficheiro de volta e volte a tentar.";
-"error.ride.short" = "O nivelamento ao longo do tempo encontrou \U201C%@\U201D mais curto do que a sessão indica. Restaure o ficheiro e volte a tentar.";
+"error.ride.short" = "O nivelamento ao longo do tempo detetou que \U201C%@\U201D é mais curto do que a sessão indica. Restaure o ficheiro e volte a tentar.";
 "error.ride.unreadable" = "O nivelamento ao longo do tempo não conseguiu ler \U201C%@\U201D. Verifique o disco e volte a tentar.";
 "error.match.read" = "Não foi possível ler um ficheiro de áudio (erro %lld). Verifique o disco e volte a tentar.";
 "error.match.missing" = "O ficheiro de áudio \U201C%@\U201D não está na pasta Clips da sessão. Coloque-o novamente na pasta e volte a tentar.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "A exportação foi interrompida por um excerto noutra janela. Volte a exportar depois do excerto.";
 "error.export.artwork" = "Não foi possível encontrar o ficheiro de grafismo %@. Escolha-o novamente em Ficheiro > Informações do episódio, depois volte a exportar.";
 "error.export.chapter.image" = "A imagem do capítulo \U201C%1$@\U201D em %2$@ não pode ser aberta. Escolha-a novamente em Marcadores > Informações do marcador.";
-"error.export.chapter.image.exists" = "A imagem de capítulo %@ já existe ao lado deste nome. Mova-a ou escolha outro nome.";
+"error.export.chapter.image.exists" = "A imagem de capítulo %@ já está nesta pasta. Mova-a ou escolha outro nome.";
 "error.export.chapters" = "A exportação tem %1$lld capítulos, acima do limite de %2$lld do MP3. Remova alguns capítulos.";
 "error.export.chapters.long" = "Um ficheiro MP3 com capítulos dura no máximo cerca de 49,7 dias. Exporte uma seleção mais pequena.";
 "error.export.tag" = "As informações do episódio e os capítulos não cabem na etiqueta MP3. Utilize uma imagem mais pequena ou notas mais curtas.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Remover zumbido";
 "sheet.denoise.hum.frequency" = "Frequência do zumbido";
 "sheet.denoise.value" = "%lld decibéis";
-"sheet.denoise.mixed.noise" = "A redução de ruído está em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
-"sheet.denoise.mixed.hum" = "A remoção de zumbido está em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
+"sheet.denoise.mixed.noise" = "A redução de ruído está aplicada em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
+"sheet.denoise.mixed.hum" = "A remoção de zumbido está aplicada em %1$lld de %2$lld clipes. Reduzir ruído aplica os efeitos assinalados a cada clipe.";
 "sheet.denoise.skipped.one" = "%lld clipe de música ou de efeitos não recebe redução de ruído.";
 "sheet.denoise.skipped.many" = "%lld clipes de música e de efeitos não recebem redução de ruído.";
 "sheet.denoise.skipped.hum.one" = "%lld clipe de música ou de efeitos não recebe redução de ruído nem remoção de zumbido.";

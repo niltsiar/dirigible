@@ -78,7 +78,7 @@
 "error.duck.read" = "Eine Audiodatei einer Sprachspur konnte nicht gelesen werden (Fehler %lld). Prüfe die Festplatte und versuche es erneut.";
 "error.ride.read" = "Der Pegelausgleich über die Zeit konnte eine Audiodatei nicht lesen (Fehler %lld). Prüfe die Festplatte und versuche es erneut.";
 "error.ride.missing" = "Der Pegelausgleich über die Zeit findet \U201E%@\U201C nicht im Ordner Clips. Lege die Datei zurück und versuche es erneut.";
-"error.ride.short" = "Der Pegelausgleich über die Zeit fand \U201E%@\U201C kürzer, als die Session angibt. Stelle die Datei wieder her und versuche es erneut.";
+"error.ride.short" = "Beim Pegelausgleich über die Zeit war \U201E%@\U201C kürzer, als die Session angibt. Stelle die Datei wieder her und versuche es erneut.";
 "error.ride.unreadable" = "Der Pegelausgleich über die Zeit konnte \U201E%@\U201C nicht lesen. Prüfe die Festplatte und versuche es erneut.";
 "error.match.read" = "Eine Audiodatei konnte nicht gelesen werden (Fehler %lld). Prüfe die Festplatte und versuche es erneut.";
 "error.match.missing" = "Die Audiodatei \U201E%@\U201C ist nicht im Clips-Ordner der Session. Lege die Datei wieder in diesen Ordner und versuche es erneut.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "Der Export wurde für einen Take in einem anderen Fenster gestoppt. Exportiere nach dem Take erneut.";
 "error.export.artwork" = "Die Cover-Datei %@ wurde nicht gefunden. Wähle das Cover in Ablage > Folgeninformationen erneut aus und exportiere dann erneut.";
 "error.export.chapter.image" = "Das Bild des Kapitels \U201E%1$@\U201C bei %2$@ lässt sich nicht öffnen. Wähle das Bild in Marker > Markerinformationen erneut aus.";
-"error.export.chapter.image.exists" = "Das Kapitelbild %@ existiert bereits neben diesem Namen. Bewege es oder wähle einen anderen Namen.";
+"error.export.chapter.image.exists" = "Das Kapitelbild %@ ist bereits in diesem Ordner. Bewege es oder wähle einen anderen Namen.";
 "error.export.chapters" = "Der Export hat %1$lld Kapitel, mehr als die MP3-Grenze von %2$lld. Entferne einige Kapitel.";
 "error.export.chapters.long" = "Eine MP3-Datei mit Kapiteln ist höchstens etwa 49,7 Tage lang. Exportiere eine kleinere Auswahl.";
 "error.export.tag" = "Die Folgeninformationen und die Kapitel passen nicht in das MP3-Tag. Verwende ein kleineres Bild oder kürzere Notizen.";
@@ -467,7 +467,7 @@
 "track.no.sound.privacy" = "Datenschutz …";
 "track.state.device.lost" = "Gerät getrennt";
 "track.state.write.failed" = "Schreibfehler";
-"track.state.retry.stopped" = "Versuche beendet. „Eingangspegel“ neu aktivieren.";
+"track.state.retry.stopped" = "Versuche beendet. Schalte „Eingangspegel“ aus und ein.";
 "track.state.waiting.app" = "Warten auf %@";
 "track.state.not.started" = "Nicht gestartet";
 "track.state.no.sound" = "Kein Ton von %@. Erlaube Dirigible in \U201EDatenschutz & Sicherheit\U201C, Systemaudio aufzunehmen.";
@@ -590,7 +590,7 @@
 "inspector.clips" = "%d Clips";
 "inspector.none" = "Keine Auswahl";
 "inspector.gain" = "Pegel";
-"inspector.gain.playhead" = "Pegel an Position";
+"inspector.gain.playhead" = "Pegel an der Position";
 "inspector.fade.in" = "Fade-In";
 "inspector.fade.out" = "Fade-Out";
 "inspector.mixed" = "Gemischt";
@@ -740,7 +740,7 @@
 "sheet.unused.reason.pool" = "Kein Clip verwendet sie";
 "sheet.unused.reason.stray" = "Nicht in der Session";
 "sheet.unused.reason.transcript" = "Kein Transkript verwendet sie";
-"sheet.unused.reason.capture" = "Take nicht verwendeter Datei";
+"sheet.unused.reason.capture" = "Take einer ungenutzten Datei";
 "sheet.unused.total" = "%lld Dateien (%@)";
 "sheet.unused.total.one" = "1 Datei (%@)";
 "sheet.unused.kept" = "%lld Dateien (%@) bleiben für ein Backup, \U201EWiderrufen\U201C oder die Zwischenablage";
@@ -1103,7 +1103,7 @@
 "banner.drift.cause.rendered" = "Die Drift wurde nicht korrigiert. Stelle das Originalaudio des Clips wieder her und synchronisiere dann erneut.";
 "banner.drift.cause.take" = "Die Drift eines Takes wird nicht korrigiert.";
 "banner.drift.cause.few.parts" = "Zu wenige Teile des Clips stimmen mit der Referenz überein, um die Drift zu korrigieren.";
-"banner.drift.cause.no.line" = "Der Versatz ist nicht stetig genug, um die Drift zu korrigieren.";
+"banner.drift.cause.no.line" = "Der Versatz ist nicht gleichmäßig genug, um die Drift zu korrigieren.";
 "banner.drift.cause.rate" = "Die Taktrate weicht zu stark von der Referenz ab, um die Drift zu korrigieren.";
 "banner.drift.cause.composed" = "Eine zweite Drift-Korrektur würde die Uhr dieses Clips zu stark ändern.";
 "banner.drift.cause.under.ms" = "Eine Drift unter 1 ms über den Clip wird nicht korrigiert.";

@@ -78,7 +78,7 @@
 "error.duck.read" = "Un fichier audio d\U2019une piste de voix n\U2019a pas pu être lu (erreur %lld). Vérifiez le disque et réessayez.";
 "error.ride.read" = "Le nivellement dans le temps n\U2019a pas pu lire un fichier audio (erreur %lld). Vérifiez le disque et réessayez.";
 "error.ride.missing" = "Le nivellement dans le temps ne trouve pas \U00AB\U00A0%@\U00A0\U00BB dans le dossier Clips. Remettez le fichier et réessayez.";
-"error.ride.short" = "Le nivellement dans le temps a trouvé \U00AB\U00A0%@\U00A0\U00BB plus court que ne l\U2019indique la session. Restaurez le fichier et réessayez.";
+"error.ride.short" = "Le nivellement dans le temps a constaté que \U00AB\U00A0%@\U00A0\U00BB est plus court que ne l\U2019indique la session. Restaurez le fichier et réessayez.";
 "error.ride.unreadable" = "Le nivellement dans le temps n\U2019a pas pu lire \U00AB\U00A0%@\U00A0\U00BB. Vérifiez le disque et réessayez.";
 "error.match.read" = "Un fichier audio n\U2019a pas pu être lu (erreur %lld). Vérifiez le disque et réessayez.";
 "error.match.missing" = "Le fichier audio \U00AB\U00A0%@\U00A0\U00BB n\U2019est pas dans le dossier Clips de la session. Remettez-le en place et réessayez.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "L\U2019exportation s\U2019est arrêtée à cause d\U2019une prise dans une autre fenêtre. Exportez à nouveau après la prise.";
 "error.export.artwork" = "Le fichier d\U2019illustration %@ est introuvable. Choisissez-le à nouveau dans Fichier > Informations sur l\U2019épisode, puis exportez à nouveau.";
 "error.export.chapter.image" = "L\U2019image du chapitre \U00AB %1$@ \U00BB à %2$@ ne peut pas être ouverte. Choisissez-la à nouveau dans Marqueurs > Informations sur le marqueur.";
-"error.export.chapter.image.exists" = "L’image de chapitre %@ existe à côté de ce nom. Déplacez-la, ou choisissez un autre nom.";
+"error.export.chapter.image.exists" = "L’image de chapitre %@ est déjà dans ce dossier. Déplacez-la, ou choisissez un autre nom.";
 "error.export.chapters" = "L\U2019exportation compte %1$lld chapitres, au-delà de la limite MP3 de %2$lld. Supprimez des chapitres.";
 "error.export.chapters.long" = "Un fichier MP3 avec chapitres dure au plus environ 49,7 jours. Exportez une sélection plus petite.";
 "error.export.tag" = "Les informations de l\U2019épisode et les chapitres ne tiennent pas dans le tag MP3. Utilisez une illustration plus petite ou des notes plus courtes.";
@@ -467,7 +467,7 @@
 "track.no.sound.privacy" = "Confidentialité…";
 "track.state.device.lost" = "Appareil perdu";
 "track.state.write.failed" = "Erreur d’écriture";
-"track.state.retry.stopped" = "Plus d’essais. Désactivez et réactivez Niveaux d’entrée.";
+"track.state.retry.stopped" = "Essais arrêtés. Désactivez et réactivez Niveaux d’entrée.";
 "track.state.waiting.app" = "Attente de %@";
 "track.state.not.started" = "Pas démarré";
 "track.state.no.sound" = "Aucun son de %@. Autorisez Dirigible à enregistrer l\U2019audio système dans Confidentialité et sécurité.";

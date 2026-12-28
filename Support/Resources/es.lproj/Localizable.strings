@@ -78,7 +78,7 @@
 "error.duck.read" = "No se pudo leer un archivo de audio de una pista de voz (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.ride.read" = "Nivelar en el tiempo no pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.ride.missing" = "Nivelar en el tiempo no encuentra \U00AB%@\U00BB en la carpeta Clips. Vuelve a ponerlo e inténtalo de nuevo.";
-"error.ride.short" = "Nivelar en el tiempo halló \U00AB%@\U00BB más corto de lo que dice la sesión. Restaura el archivo e inténtalo de nuevo.";
+"error.ride.short" = "Nivelar en el tiempo detectó que \U00AB%@\U00BB es más corto de lo que dice la sesión. Restaura el archivo e inténtalo de nuevo.";
 "error.ride.unreadable" = "Nivelar en el tiempo no pudo leer \U00AB%@\U00BB. Comprueba el disco y vuelve a intentarlo.";
 "error.match.read" = "No se pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.match.missing" = "El archivo de audio \U00AB%@\U00BB no está en la carpeta Clips de la sesión. Vuelve a ponerlo e inténtalo de nuevo.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "La exportación se detuvo por una toma en otra ventana. Exporta de nuevo después de la toma.";
 "error.export.artwork" = "No se encuentra el archivo de ilustración %@. Elígelo de nuevo en Archivo > Información del episodio y exporta de nuevo.";
 "error.export.chapter.image" = "No se puede abrir la imagen del capítulo \U00AB%1$@\U00BB en %2$@. Elígela de nuevo en Marcadores > Información del marcador.";
-"error.export.chapter.image.exists" = "La imagen de capítulo %@ ya existe junto a este nombre. Muévela o elige otro nombre.";
+"error.export.chapter.image.exists" = "La imagen de capítulo %@ ya está en esta carpeta. Muévela o elige otro nombre.";
 "error.export.chapters" = "La exportación tiene %1$lld capítulos, por encima del límite de %2$lld de MP3. Quita algunos capítulos.";
 "error.export.chapters.long" = "Un archivo MP3 con capítulos dura como máximo unos 49,7 días. Exporta una selección más pequeña.";
 "error.export.tag" = "La información del episodio y los capítulos no caben en la etiqueta MP3. Usa una imagen más pequeña o notas más cortas.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Eliminar zumbido";
 "sheet.denoise.hum.frequency" = "Frecuencia del zumbido";
 "sheet.denoise.value" = "%lld decibelios";
-"sheet.denoise.mixed.noise" = "La reducción de ruido está en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
-"sheet.denoise.mixed.hum" = "La eliminación de zumbido está en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
+"sheet.denoise.mixed.noise" = "La reducción de ruido está aplicada en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
+"sheet.denoise.mixed.hum" = "La eliminación de zumbido está aplicada en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
 "sheet.denoise.skipped.one" = "%lld clip de música o efectos no recibe reducción de ruido.";
 "sheet.denoise.skipped.many" = "%lld clips de música y efectos no reciben reducción de ruido.";
 "sheet.denoise.skipped.hum.one" = "%lld clip de música o efectos no recibe reducción de ruido ni eliminación de zumbido.";

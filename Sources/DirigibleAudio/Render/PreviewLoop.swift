@@ -106,7 +106,7 @@ struct PreviewLoopReader {
     /// The bit over the index of the middle slot (0, 1, or 2) in the state word.
     static let fresh = 4
     static let slotMask = 3
-    /// The frames of a crossfade: 5 ms at 48 kHz, as the gain ramp of the monitor.
+    /// The frames of a crossfade: 5 ms at 48 kHz.
     static let fadeFrames = 240
 
     let slots: UnsafePointer<Slot>

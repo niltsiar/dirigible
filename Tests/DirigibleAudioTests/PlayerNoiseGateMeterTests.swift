@@ -49,4 +49,19 @@ struct PlayerNoiseGateMeterTests {
         #expect(studio.gateReductions.isEmpty && studio.gateLevels.isEmpty, "a stopped studio reads no value")
         await studio.settle()
     }
+
+    /// A stop clears the level of the Player, so the next play does not start with it. The check reads the
+    /// Player value, because a stopped studio gives the value of the monitor.
+    @MainActor @Test func aStopClearsTheLevelOfThePlayer() async throws {
+        let package = try MixPackage()
+        try package.addFile("p", channels: Self.pause(seconds: 3))
+        try package.addTrack("t1", layout: .stereo, clip: "c1", file: "p", start: 0, offset: 0, length: 192_000)
+        package.session = MixReaderNoiseGateTests.with(TrackNoiseGate(.standard), package.session, tracks: ["t1"])
+        let studio = try await studioInPlay(package)
+        await until("the studio reads a level of the Player in play") { studio.play.gateLevels["t1"] != nil }
+
+        await studio.perform(.playStop)
+        #expect(studio.play.gateLevels.isEmpty, "the level of the play stays after the stop")
+        await studio.settle()
+    }
 }

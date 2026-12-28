@@ -96,10 +96,35 @@ struct StudioPreviewTests {
         await studio.settle()
     }
 
+    /// C4 of the sound-preview run: the first preview of a studio and a later one start on the sound of
+    /// their call. Fail: the first one starts on Result, and the later one on the sound of the first.
+    @Test func eachPreviewStartsOnTheSoundOfItsCall() async throws {
+        let studio = try await Studio.open(package.url)
+        studio.environment = .test(TestHAL([mic]))
+        await studio.perform(.seek(.start))
+        let request = ClipRenderRequest(Treatment(.rumble(.standard)))
+        let window = try previewWindow(
+            of: "c1", among: ["c1"], request: request, playhead: .zero, in: studio.session)
+        let audio = try renderPreview(window, of: studio.session, in: package.url, readFault: nil) { false }
+        // The first frames of the file f1.
+        let file = seededNoise(frames: 4_096, level: 0.05, seed: 3)
+
+        let sounds = [(Listen.before, [file, file]), (Listen.removedSound, slice(audio.removed, 0..<4_096))]
+        for (listen, sound) in sounds {
+            try await studio.startEffectPreview(request, of: "c1", among: ["c1"], listen: listen)
+            let engine = try #require(studio.effectPreview.engine)
+            expectMix(
+                await engine.renderOffline(frames: 4_096), sound, tolerance: DebleedLevelTests.step,
+                "the preview does not start on \(listen)")
+            await studio.closeEffectPreview()
+        }
+        await studio.settle()
+    }
+
     /// C2 of the sound-preview run: the stop of a play moves the playhead after the first window is
     /// chosen, and a change of the request still keeps the place in the loop. Fail: the second window
-    /// comes from the new playhead, at its frame 0. Near input: a preview after a stop takes the new
-    /// playhead.
+    /// comes from the new playhead, at its frame 0. Near input: a preview after a close takes the new
+    /// playhead, with no crossfade from the closed one.
     @Test func aChangeAfterAStartInAPlayKeepsThePlace() async throws {
         let package = try MixPackage()
         try package.addFile("f1", channels: [seededNoise(frames: 960_000, level: 0.05, seed: 3)])
@@ -126,7 +151,8 @@ struct StudioPreviewTests {
         _ = await engine.renderOffline(frames: 1_000)
         try await studio.startEffectPreview(second, of: "c1", among: ["c1"], listen: .result)
         let changed = await engine.renderOffline(frames: 4_096)
-        studio.stopEffectPreview()
+        // A close waits for the engine. A stop can come after the start, and then the old loop goes on.
+        await studio.closeEffectPreview()
         try await studio.startEffectPreview(second, of: "c1", among: ["c1"], listen: .result)
         let restarted = await engine.renderOffline(frames: 4_096)
 
@@ -136,8 +162,8 @@ struct StudioPreviewTests {
             slice(changed, 240..<4_096), loopFrames(try result(second, from: 4_800), from: 1_240, count: 3_856),
             "the change did not keep the place")
         expectMix(
-            slice(restarted, 240..<4_096), loopFrames(try result(second, from: 9_600), from: 240, count: 3_856),
-            "a new preview did not take the new playhead")
+            restarted, loopFrames(try result(second, from: 9_600), from: 0, count: 4_096),
+            "a new preview did not start at the new playhead")
         await studio.settle()
     }
 }

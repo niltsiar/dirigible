@@ -32,10 +32,10 @@ extension SessionWindow {
             // `settle` empties the monitor and listen requests, so the toggles go off too.
             monitoring = false
             listened = []
-            let before = lateWriter
+            let hadLate = !studio.lateWriterNames.isEmpty
             await studio.settle()
             // Only the window can offer Retry Finalize, so the close that found the writer keeps it.
-            if let late = lateWriter, late != before {
+            if !hadLate, let late = studio.lateWriterNames.first {
                 cancelUnsavedClose()
                 alert = .error(.writerDidNotStop(late))
                 return
@@ -46,11 +46,6 @@ extension SessionWindow {
             }
         }
         finishClose()
-    }
-
-    /// The writer that missed the stop limit: its last audio can be in memory only (decision 0030).
-    var lateWriter: String? {
-        if case .writerDidNotStop(let name)? = studio?.takeError { name } else { nil }
     }
 
     /// "Close anyway?": Cancel. The window stays open with the same studio, which keeps its lock.

@@ -144,8 +144,11 @@ extension Studio {
             if record != nil {
                 noteFinished(writer, since: called, log)
             } else {
+                let late = lateWriters
+                late?.join(writer)
                 Task { @concurrent in
                     await writer.finish()
+                    late?.leave(writer)
                     noteFinished(writer, since: called, log)
                 }
             }

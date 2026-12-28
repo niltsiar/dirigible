@@ -331,6 +331,7 @@ import SwiftUI
         }
         studio.copyJobs = app?.copyJobs
         studio.secondCopyWriters = app?.secondCopyWriters
+        studio.lateWriters = app?.lateWriters
         studio.secondCopyFolder = app?.secondCopyFolder
         phase = .open(studio)
         follow(studio)

@@ -34,19 +34,27 @@ extension ChromeTests {
         return (model, studio, writer)
     }
 
-    /// Quits with yes to each question and Quit Now for a copy. Returns the texts of the questions.
-    private func quit() async -> [String] {
+    /// Quits with Quit Now for a copy, and with `answer` to the question about a late writer. Returns
+    /// the reply and the texts of the questions.
+    private func quit(late answer: Bool = true) async -> (reply: Bool?, questions: [String]) {
         var questions: [String] = []
         var reply: Bool?
-        app.confirmQuit = { message, _, _ in
+        app.confirmQuit = { message, _, unsaved in
             questions.append(message)
-            return true
+            let late = message == L10n.alertQuitLate.format("Duo")
+            #expect(unsaved == late, "Return must not take Quit when audio can be lost")
+            return late ? answer : true
         }
         app.confirmWaitForCopy = { false }
         app.replyToTerminate = { reply = $0 }
         #expect(app.applicationShouldTerminate(NSApp) == .terminateLater)
         await until("Quit replies") { reply != nil }
-        return questions
+        return (reply, questions)
+    }
+
+    private func backups(_ studio: Studio) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: studio.url.appending(path: "Backups").path)) ?? [])
+            .sorted()
     }
 
     /// Ends the hang. The writer then has the 0.5 s: 24,000 frames of 3 bytes.
@@ -57,27 +65,34 @@ extension ChromeTests {
     }
 
     /// "Stop the recording and quit?", Quit, and the writer misses the stop limit. Quit names it before
-    /// it ends the app, also when the take has a second copy, which misses the same audio.
+    /// it ends the app, also when the take has a second copy, which misses the same audio. Cancel keeps
+    /// the app and the window.
     @Test(arguments: [false, true])
     func aQuitWhoseStopMissesAWriterAsksOnceMore(copy: Bool) async throws {
         let disk = Gate()
         defer { disk.open() }
         let (model, _, writer) = try await recordOnAHungDisk(disk, copy: copy)
+        let late = L10n.alertQuitLate.format("Duo")
 
-        let questions = await quit()
+        let cancelled = await quit(late: false)
 
-        #expect(questions == [L10n.alertQuitRecording.text, L10n.alertQuitLate.format("Duo")])
+        #expect(cancelled.questions == [L10n.alertQuitRecording.text, late])
+        #expect(cancelled.reply == false && !app.terminating && app.windows.count == 1)
+        let quit = await quit()
+        #expect(quit.questions == [late] && quit.reply == true)
         #expect(writer.wavBytes < 72_000, "the audio came in time, so the question has no cause")
         await expectTheAudioCame(disk, writer)
         await model.close()
     }
 
     /// Stop and Close, and the writer misses the stop limit. The window stays with the alert that names
-    /// Retry Finalize. The next close closes it, so a disk that never answers does not hold the window.
+    /// Retry Finalize. The next close closes it, so a writer that never ends does not hold the window,
+    /// and writes no backup to its disk. Quit still asks while the writer holds the audio, and not after.
     @Test func aCloseWhoseStopMissesAWriterKeepsTheWindow() async throws {
         let disk = Gate()
         defer { disk.open() }
-        let (model, _, writer) = try await recordOnAHungDisk(disk)
+        let (model, studio, writer) = try await recordOnAHungDisk(disk)
+        let kept = backups(studio)
 
         model.requestClose(via: .other)
         #expect(model.alert == .confirmStopAndClose)
@@ -87,6 +102,10 @@ extension ChromeTests {
         #expect(app.windows.count == 1, "the window closed and named no late writer")
         await model.close()
         #expect(app.windows.isEmpty, "a second close does not close the window")
+        #expect(backups(studio) == kept, "a close wrote to the disk of the late writer")
+        #expect(await quit(late: false).questions == [L10n.alertQuitLate.format("Duo")])
         await expectTheAudioCame(disk, writer)
+        await until("the finished writer is not late") { app.lateWriters.names.isEmpty }
+        #expect(app.applicationShouldTerminate(NSApp) == .terminateNow, "Quit asks about audio that is on disk")
     }
 }

@@ -58,6 +58,8 @@ import Observation
     @ObservationIgnored var secondCopyWait: Task<Void, Never>?
     /// The copy writers of the app, which each copy setup of a take joins. The app sets it; the CLI has none.
     @ObservationIgnored public var secondCopyWriters: SecondCopyWriters?
+    /// The late writers of the app, which each writer of a stop past its limit joins. The CLI has none.
+    @ObservationIgnored public var lateWriters: LateWriters?
     /// The pending take that the recovery of `open` finalized. Nil when the open finalized
     /// nothing, and after a new take starts. `take finalize` reads its armed tracks.
     public private(set) var recoveredTake: Recording?
@@ -277,7 +279,10 @@ import Observation
         }
         // After the last write: the state that the user hands to the CLI or an agent (0043). An
         // archived session keeps no backup: an older build never prunes its version (0072).
-        await serialized { if !isArchived, let list = await keepBackupAtClose(lock) { backups = list } }
+        // A late writer means a disk that can hold this write for ever; the next close keeps the backup.
+        if lateWriterNames.isEmpty {
+            await serialized { if !isArchived, let list = await keepBackupAtClose(lock) { backups = list } }
+        }
         await stopPeaks()
         await stopRawSweep()
         settling = false

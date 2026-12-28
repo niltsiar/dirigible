@@ -99,6 +99,8 @@ import Observation
     @ObservationIgnored let copyJobs = CopyJobs()
     /// The copy writers of every window and take that have not ended: Quit asks while one writes (decision 0082).
     @ObservationIgnored let secondCopyWriters = SecondCopyWriters()
+    /// The device writers of every window and take that missed the stop limit: Quit names them (decision 0030).
+    @ObservationIgnored let lateWriters = LateWriters()
     /// The sheets and the Trash call of Save as Template. Tests give their own.
     @ObservationIgnored var templatePanels = TemplatePanels()
     @ObservationIgnored var presetPanels = PresetPanels()

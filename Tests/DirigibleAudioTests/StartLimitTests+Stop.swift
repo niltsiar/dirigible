@@ -20,6 +20,8 @@ extension StartLimitTests {
         let held = Array([("box", TrackID("t2")), ("deck", TrackID("t3"))].prefix(count))
         defer { for (uid, _) in held { hal.releaseAttach(uid) } }
         let studio = try await studio(hal, stop: limit)
+        let lateWriters = LateWriters()
+        studio.lateWriters = lateWriters
         let inputs = (["mic"] + held.map(\.0)).map { play(hal, $0) }
         try await studio.startRecording(armed: ["t1"] + held.map(\.1), playhead: 0)
         await untilAudio(studio, of: ["mic"] + held.map(\.0))
@@ -46,6 +48,8 @@ extension StartLimitTests {
             #expect(took < limit * 3 / 2, "the stop threw after \(took)")
         }
         #expect(studio.takeError == error)
+        #expect(
+            lateWriters.names.filter { $0 != "Mic" } == ["Box", "Deck"].prefix(count), "each late writer has its name")
         #expect(studio.lastTake != nil && studio.lastTake?.gaps["t1"] == nil)
         #expect(studio.sleepAssertion == nil, "the sleep assertion stays")
         #expect(studio.pendingTake?.take == 1)
@@ -57,6 +61,7 @@ extension StartLimitTests {
         // Under suite load, the late finish of a released writer can take more than the 0.5 s limit.
         studio.environment.stopLimit = busy
         try await studio.retryFinalize()
+        await until("a finished writer is not late") { lateWriters.names.isEmpty }
         for (_, track) in held { #expect(studio.lastTake?.gaps[track] == .deviceLost) }
         #expect(!clipFrames(studio, "t1").isEmpty, "no clip of t1")
         let framesToStop = Int((stopHost - takeStartHost) / 1_000_000 * 48)

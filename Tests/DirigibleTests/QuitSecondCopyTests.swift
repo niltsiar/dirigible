@@ -107,6 +107,40 @@ extension ChromeTests {
         await model.close()
     }
 
+    /// The microphone prompt of a Record is open when Quit comes, and the user answers it during the
+    /// Wait: no take starts, because the reply of the Quit ends the app.
+    @Test func aMicrophoneAnswerDuringTheCopyWaitStartsNoTake() async throws {
+        let (block, prompt, granted) = (CopyBlock(), AsyncGate(), LockedFlag())
+        defer {
+            block.release()
+            prompt.open()
+        }
+        let (model, studio) = try await stopWithAHeldCopy(block)
+        studio.secondCopyFolder = nil
+        app.copyWaitLimit = waitBound
+        studio.environment.microphoneAccess = { granted.value ? nil : .notDetermined }
+        model.requestMicrophoneAccess = {
+            await prompt.wait()
+            granted.value = true
+            return true
+        }
+        let record = Task { await model.startTake(armed: ["t1"], playhead: nil) }
+        await prompt.entered()
+
+        let result = await quit(answers: [true]) { _ in
+            Task { @MainActor in
+                prompt.open()
+                _ = await record.value
+                block.release()
+            }
+        }
+
+        #expect(result.reply == true)
+        #expect(!model.canStop, "the reply of the Quit ended the app during a take")
+        if model.canStop { await model.stop() }
+        await model.close()
+    }
+
     /// Quit Now: the Quit replies at once, with a copy writer that has not ended.
     @Test func quitNowDoesNotWaitForTheCopy() async throws {
         let block = CopyBlock()

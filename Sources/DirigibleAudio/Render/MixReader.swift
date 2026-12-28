@@ -251,7 +251,7 @@ final class MixReader {
         do {
             let (file, fault, _) = try openFile(
                 entry, package.appending(path: clipsFolderName), session.sampleRate)
-            faults[id] = fault
+            if faults[id] == nil { faults[id] = fault }
             guard let file else {
                 failed.insert(id)
                 return nil

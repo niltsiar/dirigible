@@ -70,7 +70,7 @@ struct BannerValueTests {
         ]
         let take = TakeResult(
             take: 3, end: .diskLow, gaps: ["t1": .deviceLost, "t2": .writeFailed], droppedFrames: ["t1": 512],
-            lateStarts: ["t2"], secondCopy: nil)
+            silent: ["t1": "Zoom"], lateStarts: ["t2"], secondCopy: nil)
         rows += take.bannerLines { $0.rawValue }.map { ("takeResult", $0) }
         let copyCauses: [SecondCopyCause] = [.notAvailable, .full, .writeFailed(5), .tooSlow, .unfinished]
         for cause in copyCauses {

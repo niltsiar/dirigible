@@ -113,10 +113,41 @@ extension BannerTests {
     }
 }
 
-/// The banner buttons on the tint (run ui-polish-chrome C24).
+/// The rows of a take result, on the screen and in VoiceOver (run first-episode, C6 and C18).
 extension BannerTests {
+    @Test func aSilentCallTrackHasARow() throws {
+        let silent = TakeResult(take: 2, end: .requested, gaps: [:], silent: ["t2": "Zoom"], secondCopy: nil)
+        let lines = try rows(silent, names: ["t2": "Guest"])
+        #expect(lines.count == 1)
+        #expect(lines.allSatisfy { $0.contains("Guest") && $0.contains("Zoom") }, "\(lines)")
+        #expect(try rows(TakeResult(take: 2, end: .requested, gaps: [:], secondCopy: nil)).isEmpty)
+    }
 
-    // MARK: Late start of a pre-roll take (criterion P17, run 2026-10-28-pre-roll)
+    /// Each step writes a result, and the list is each announcement of that step: the new rows at
+    /// high priority, then the end of a take. Control: a clean take announces only its end.
+    @Test func eachLineOfATakeResultIsAnnouncedOnce() async throws {
+        let (model, studio, _, chrome) = try await open()
+        var heard: [String] = []
+        chrome.announce = { text, priority in heard.append("\(priority.rawValue) \(text)") }
+        let high = NSAccessibilityPriorityLevel.high.rawValue
+        let ended = "\(NSAccessibilityPriorityLevel.medium.rawValue) take.ended"
+        func expectHeard(_ expected: [String], after result: TakeResult) async {
+            heard = []
+            studio.lastTake = result
+            await until("take \(result.take) did not announce \(expected)") { heard.count >= expected.count }
+            #expect(heard == expected)
+        }
+
+        await expectHeard(
+            ["\(high) take.ended.disk.low", ended],
+            after: TakeResult(take: 1, end: .diskLow, gaps: [:], secondCopy: nil))
+        var second = TakeResult(take: 2, end: .requested, gaps: [:], silent: ["t1": "Zoom"], secondCopy: nil)
+        await expectHeard(["\(high) take.silent", ended], after: second)
+        second.secondCopy = .incomplete(folder.url, .full)
+        await expectHeard(["\(high) secondCopy.incomplete secondCopy.step.free"], after: second)
+        await expectHeard([ended], after: TakeResult(take: 3, end: .requested, gaps: [:], secondCopy: nil))
+        await model.close()
+    }
 
     /// The rows of a take result, with the English values of the table, as the take banner shows them.
     private func rows(_ take: TakeResult, names: [TrackID: String] = [:]) throws -> [String] {

@@ -200,6 +200,7 @@ Each note holds the sources and the findings that a decision or a feature used.
 - [chapters export (JSON chapters, other apps, file name)](research/chapters.md)
 - [chapter title, URL, and image inside the audio file](research/chapters-in-file.md)
 - [Episode metadata in MP3 and M4A files](research/episode-metadata.md)
+- [FLAME as the MP3 encoder in place of LAME 4.0](research/flame-mp3-encoder.md)
 - [Export of the mix](research/export.md)
 - [Export formats and audio DSP](research/export-and-dsp.md)
 - [Export loudness with a true-peak limit: research findings](research/export-loudness.md)

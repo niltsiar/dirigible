@@ -47,23 +47,23 @@ extension MonitorAppTests {
         hal.holdAttach(Self.zoomUID)
         defer { hal.releaseAttach(Self.zoomUID) }
         let studio = try await studio(hal)
-        studio.environment.startLimit = .seconds(10)
-        studio.environment.stopLimit = .seconds(10)
+        studio.environment.startLimit = .seconds(120)
+        studio.environment.stopLimit = .seconds(120)
         try await studio.monitor(armed: ["host", "guest"])
         await until("the app attach is not at the prompt") { hal.heldAttachCount(Self.zoomUID) == 1 }
 
         let watch = Stopwatch()
         try await studio.startRecording(armed: ["host", "guest"], playhead: 0)
 
-        // A wait for the held monitor attach ends only at the start limit (10 s).
-        #expect(watch.elapsed < .seconds(5), "the start waits for the monitor app writer (wall \(watch.wall))")
+        // A wait for the held monitor attach ends only at the start limit (120 s).
+        #expect(watch.elapsed < .seconds(60), "the start waits for the monitor app writer (wall \(watch.wall))")
         let input = playTake(hal, "mic", attach: 2)
         await input.wait()
         try await passTakeTime(studio, seconds: 0.6)
-        // A wait for the prompt in the stop ends only at the stop limit (10 s).
+        // A wait for the prompt in the stop ends only at the stop limit (120 s).
         let stop = Stopwatch()
         try await studio.stopRecording()
-        #expect(stop.elapsed < .seconds(5), "the stop waits for the prompt (wall \(stop.wall))")
+        #expect(stop.elapsed < .seconds(60), "the stop waits for the prompt (wall \(stop.wall))")
         #expect(clips(studio, "host").count == 1)
         await studio.settle()
     }

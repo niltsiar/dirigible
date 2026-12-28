@@ -315,8 +315,8 @@ extension SessionWindow {
             timeline.follows.toggle()
             timeline.followHeld = false
             if timeline.follows { timelineView?.showPlayhead() }
-        case .setIn: timeline.selection = .range(liveSelection.settingIn(studio.playhead, in: studio.session))
-        case .setOut: timeline.selection = .range(liveSelection.settingOut(studio.playhead, in: studio.session))
+        case .setIn: timeline.selection = .range(timeline.selection.settingIn(studio.playhead, in: studio.session))
+        case .setOut: timeline.selection = .range(timeline.selection.settingOut(studio.playhead, in: studio.session))
         case .deselectAll:
             timeline.selection = .none
             timeline.marker = nil

@@ -10,7 +10,7 @@ extension Selection {
     /// in a gap or at the join, or with a delta outside `Session.rollLimits`, gives no roll.
     public func rollJoins(to playhead: Frames, in session: Session) -> [(left: ClipID, by: Frames)] {
         let chosen: Set<TrackID>
-        switch self {
+        switch live(in: session) {
         case .range(let marks): chosen = marks.tracks
         case .clips: chosen = Set(selectedClips(in: session).map { session.tracks[$0.lane].id })
         }

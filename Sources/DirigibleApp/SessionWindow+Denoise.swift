@@ -10,7 +10,7 @@ extension SessionWindow {
     /// The clips of the selection by the rule of Auto Level (decision 0031), whatever their role,
     /// in track order and then in clip order. An empty selection has none.
     func denoiseClips(in session: Session) -> [ClipID] {
-        guard let selected = timeline.selection.live(in: session).clipsToLevel(in: session) else { return [] }
+        guard let selected = timeline.selection.clipsToLevel(in: session) else { return [] }
         return session.tracks.flatMap { $0.clips.map(\.id) }.filter(selected.contains)
     }
 

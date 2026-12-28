@@ -2,12 +2,6 @@ import AppKit
 import DirigibleCore
 import DirigibleTimeline
 
-extension SessionWindow {
-    /// The selection for a command that acts on every track, or on every clip, with no selection. The
-    /// stored selection keeps the IDs that an undo removed, so a redo shows it again.
-    var liveSelection: Selection { studio.map { timeline.selection.live(in: $0.session) } ?? .none }
-}
-
 /// The gesture questions of the window: the hit view, the cursor, and the ruler menu (decision 0020).
 extension TimelineScrollView {
     /// The lanes take a mouse event in the shown part of the clip view under the last lane, inside

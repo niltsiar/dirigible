@@ -78,7 +78,7 @@
 "error.duck.read" = "Não foi possível ler um arquivo de áudio de uma pista de voz (erro %lld). Verifique o disco e tente novamente.";
 "error.ride.read" = "Nivelar ao longo do tempo não conseguiu ler um arquivo de áudio (erro %lld). Verifique o disco e tente novamente.";
 "error.ride.missing" = "Nivelar ao longo do tempo não achou \U201C%@\U201D na pasta Clips. Coloque o arquivo de volta e tente novamente.";
-"error.ride.short" = "Nivelar ao longo do tempo achou \U201C%@\U201D mais curto do que a sessão indica. Restaure o arquivo e tente novamente.";
+"error.ride.short" = "Nivelar ao longo do tempo detectou que \U201C%@\U201D é mais curto do que a sessão indica. Restaure o arquivo e tente novamente.";
 "error.ride.unreadable" = "Nivelar ao longo do tempo não conseguiu ler \U201C%@\U201D. Verifique o disco e tente novamente.";
 "error.match.read" = "Não foi possível ler um arquivo de áudio (erro %lld). Verifique o disco e tente novamente.";
 "error.match.missing" = "O arquivo de áudio \U201C%@\U201D não está na pasta Clips da sessão. Coloque o arquivo de volta e tente novamente.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "A exportação parou por causa de uma tomada em outra janela. Exporte novamente depois da tomada.";
 "error.export.artwork" = "O arquivo de arte %@ não foi encontrado. Escolha-o novamente em Arquivo > Informações do Episódio, depois exporte novamente.";
 "error.export.chapter.image" = "A imagem do capítulo \U201C%1$@\U201D em %2$@ não pode ser aberta. Escolha a imagem novamente em Marcadores > Informações do Marcador.";
-"error.export.chapter.image.exists" = "A imagem de capítulo %@ já existe ao lado deste nome. Mova-a ou escolha outro nome.";
+"error.export.chapter.image.exists" = "A imagem de capítulo %@ já está nesta pasta. Mova-a ou escolha outro nome.";
 "error.export.chapters" = "A exportação tem %1$lld capítulos, acima do limite de %2$lld do MP3. Remova alguns capítulos.";
 "error.export.chapters.long" = "Um arquivo MP3 com capítulos dura no máximo cerca de 49,7 dias. Exporte uma seleção menor.";
 "error.export.tag" = "As informações do episódio e os capítulos não cabem na etiqueta MP3. Use uma imagem menor ou notas mais curtas.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Remover zumbido";
 "sheet.denoise.hum.frequency" = "Frequência do zumbido";
 "sheet.denoise.value" = "%lld decibéis";
-"sheet.denoise.mixed.noise" = "A redução de ruído está em %1$lld de %2$lld clipes. Reduzir Ruído aplica os efeitos marcados a cada clipe.";
-"sheet.denoise.mixed.hum" = "A remoção de zumbido está em %1$lld de %2$lld clipes. Reduzir Ruído aplica os efeitos marcados a cada clipe.";
+"sheet.denoise.mixed.noise" = "A redução de ruído está aplicada em %1$lld de %2$lld clipes. Reduzir Ruído aplica os efeitos marcados a cada clipe.";
+"sheet.denoise.mixed.hum" = "A remoção de zumbido está aplicada em %1$lld de %2$lld clipes. Reduzir Ruído aplica os efeitos marcados a cada clipe.";
 "sheet.denoise.skipped.one" = "%lld clipe de música ou efeitos não recebe redução de ruído.";
 "sheet.denoise.skipped.many" = "%lld clipes de música e efeitos não recebem redução de ruído.";
 "sheet.denoise.skipped.hum.one" = "%lld clipe de música ou efeitos não recebe redução de ruído nem remoção de zumbido.";
@@ -754,7 +754,7 @@
 "sheet.duck.music" = "Pistas a abaixar";
 "sheet.duck.depth" = "Profundidade";
 "sheet.duck.attack" = "Ataque";
-"sheet.duck.release" = "Relaxamento";
+"sheet.duck.release" = "Liberação";
 "sheet.duck.note" = "O abaixamento substitui os pontos de ganho da música sob a voz, na seleção ou em toda a sessão.";
 "sheet.duck.apply" = "Aplicar";
 "menu.transport.take.time" = "Ir para o Tempo da Tomada…";

@@ -209,7 +209,7 @@
 "error.export.yielded" = "The export stopped for a take in another window. Export again after the take.";
 "error.export.artwork" = "The artwork file %@ can't be found. Choose it again in File > Episode Info, then export again.";
 "error.export.chapter.image" = "The image of chapter \U201C%1$@\U201D at %2$@ can't be opened. Choose it again in Markers > Marker Info.";
-"error.export.chapter.image.exists" = "The chapter image %@ exists beside this name. Move it, or choose another name.";
+"error.export.chapter.image.exists" = "The chapter image %@ is already in this folder. Move it, or choose another name.";
 "error.export.chapters" = "The export has %1$lld chapters, over the MP3 limit of %2$lld. Remove some chapters.";
 "error.export.chapters.long" = "An MP3 file with chapters is at most about 49.7 days long. Export a smaller selection.";
 "error.export.tag" = "The episode info and chapters don't fit the MP3 tag. Use a smaller image or shorter notes.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Remove hum";
 "sheet.denoise.hum.frequency" = "Hum frequency";
 "sheet.denoise.value" = "%lld decibels";
-"sheet.denoise.mixed.noise" = "%1$lld of %2$lld clips have noise reduction. Reduce Noise sets the checked effects on each clip.";
-"sheet.denoise.mixed.hum" = "%1$lld of %2$lld clips have hum removal. Reduce Noise sets the checked effects on each clip.";
+"sheet.denoise.mixed.noise" = "Noise reduction is on for %1$lld of %2$lld clips. Reduce Noise sets the checked effects on each clip.";
+"sheet.denoise.mixed.hum" = "Hum removal is on for %1$lld of %2$lld clips. Reduce Noise sets the checked effects on each clip.";
 "sheet.denoise.skipped.one" = "%lld music or effects clip gets no noise reduction.";
 "sheet.denoise.skipped.many" = "%lld music and effects clips get no noise reduction.";
 "sheet.denoise.skipped.hum.one" = "%lld music or effects clip gets no noise reduction and no hum removal.";
@@ -1250,7 +1250,7 @@
 "banner.archive.no.space" = "The archive freed no disk space.";
 "banner.archive.damaged" = "These files are damaged (%@).";
 "subtitle.archived" = "Archived";
-"subtitle.archived.part" = "Partly archived, %lld of %lld files are FLAC";
+"subtitle.archived.part" = "Partly archived, %lld of %lld files in FLAC";
 "secondCopy.setting" = "Second copy";
 "secondCopy.off" = "Off";
 "secondCopy.choose" = "Choose Folder\U2026";

@@ -78,7 +78,7 @@
 "error.duck.read" = "Non è stato possibile leggere un file audio di una traccia vocale (errore %lld). Controlla il disco e riprova.";
 "error.ride.read" = "Il livellamento nel tempo non ha potuto leggere un file audio (errore %lld). Controlla il disco e riprova.";
 "error.ride.missing" = "Il livellamento nel tempo non trova \U201C%@\U201D nella cartella Clips. Rimetti il file e riprova.";
-"error.ride.short" = "Il livellamento nel tempo ha trovato \U201C%@\U201D più corto di quanto dichiara la sessione. Ripristina il file e riprova.";
+"error.ride.short" = "Il livellamento nel tempo ha rilevato che \U201C%@\U201D è più corto di quanto dichiara la sessione. Ripristina il file e riprova.";
 "error.ride.unreadable" = "Il livellamento nel tempo non ha potuto leggere \U201C%@\U201D. Controlla il disco e riprova.";
 "error.match.read" = "Impossibile leggere un file audio (errore %lld). Controlla il disco e riprova.";
 "error.match.missing" = "Il file audio \U201C%@\U201D non è nella cartella Clips della sessione. Rimetti il file in quella cartella e riprova.";
@@ -209,7 +209,7 @@
 "error.export.yielded" = "L\U2019esportazione si è interrotta a causa di un take in un\U2019altra finestra. Esporta di nuovo dopo il take.";
 "error.export.artwork" = "Impossibile trovare il file della copertina %@. Scegli di nuovo la copertina in File > Informazioni episodio, poi esporta di nuovo.";
 "error.export.chapter.image" = "Impossibile aprire l\U2019immagine del capitolo \U201C%1$@\U201D a %2$@. Scegli di nuovo l\U2019immagine in Marcatori > Informazioni marcatore.";
-"error.export.chapter.image.exists" = "L’immagine del capitolo %@ esiste già accanto a questo nome. Spostala o scegli un altro nome.";
+"error.export.chapter.image.exists" = "L’immagine del capitolo %@ è già in questa cartella. Spostala o scegli un altro nome.";
 "error.export.chapters" = "L\U2019esportazione ha %1$lld capitoli, oltre il limite MP3 di %2$lld. Rimuovi dei capitoli.";
 "error.export.chapters.long" = "Un file MP3 con capitoli dura al massimo circa 49,7 giorni. Esporta una selezione più piccola.";
 "error.export.tag" = "Le informazioni dell\U2019episodio e i capitoli non entrano nel tag MP3. Usa un\U2019immagine più piccola o note più brevi.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Rimuovi ronzio";
 "sheet.denoise.hum.frequency" = "Frequenza del ronzio";
 "sheet.denoise.value" = "%lld decibel";
-"sheet.denoise.mixed.noise" = "La riduzione del rumore è in %1$lld clip su %2$lld. Riduci rumore applica gli effetti selezionati a ogni clip.";
-"sheet.denoise.mixed.hum" = "La rimozione del ronzio è in %1$lld clip su %2$lld. Riduci rumore applica gli effetti selezionati a ogni clip.";
+"sheet.denoise.mixed.noise" = "La riduzione del rumore è applicata a %1$lld clip su %2$lld. Riduci rumore applica gli effetti selezionati a ogni clip.";
+"sheet.denoise.mixed.hum" = "La rimozione del ronzio è applicata a %1$lld clip su %2$lld. Riduci rumore applica gli effetti selezionati a ogni clip.";
 "sheet.denoise.skipped.one" = "%lld clip di musica o effetti non riceve la riduzione del rumore.";
 "sheet.denoise.skipped.many" = "%lld clip di musica ed effetti non ricevono la riduzione del rumore.";
 "sheet.denoise.skipped.hum.one" = "%lld clip di musica o effetti non riceve né la riduzione del rumore né la rimozione del ronzio.";

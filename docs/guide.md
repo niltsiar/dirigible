@@ -1200,7 +1200,7 @@ An archived session keeps its clip files as FLAC, usually half the size of the W
 2. Click **Archive**. A sheet shows "Archiving file 2 of 40" and a bar. **Cancel** or Esc stops after the file in hand.
 3. A banner gives the disk space that the archive freed.
 
-While the session is archived, a banner says "This session is archived as FLAC.", and the window subtitle shows "Archived" after the sample rate. After a stop, it shows "Partly archived, 28 of 40 files are FLAC". The same menu item reads **Unarchive Session** (**Desarchivar sesión**).
+While the session is archived, a banner says "This session is archived as FLAC.", and the window subtitle shows "Archived" after the sample rate. After a stop, it shows "Partly archived, 28 of 40 files in FLAC". The same menu item reads **Unarchive Session** (**Desarchivar sesión**).
 
 An edit, Play, Record, an export, and **Remove Unused Files** on an archived session first convert the files back to WAV, with the same progress sheet. Then the edit runs once. Record starts no take: press Record again. **Cancel** in the sheet drops the edit, and the session stays archived. To convert the files without an edit, click **Unarchive** in the banner or choose **File > Unarchive Session**. When the disk has less free space than the unarchive needs, an alert gives both numbers, and no file changes.
 

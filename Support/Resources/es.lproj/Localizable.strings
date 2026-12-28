@@ -72,19 +72,19 @@
 "error.session.other" = "La sesión rechazó el cambio.";
 "error.session.match.none" = "Esta pista no tiene igualación de voz.";
 "error.duck.no.speech" = "La atenuación no encontró voz por encima de %.1f dBFS. Elige otras pistas de voz y vuelve a intentarlo.";
-"error.duck.no.speech.track" = "Selecciona una pista de voz o da a una pista el rol Diálogo.";
-"error.duck.no.ducked.track" = "Selecciona una pista que atenuar o da a una pista el rol Música.";
+"error.duck.no.speech.track" = "Selecciona una pista de voz o da a una pista la función Diálogo.";
+"error.duck.no.ducked.track" = "Selecciona una pista que atenuar o da a una pista la función Música.";
 "error.duck.both.lists" = "La pista \U00AB%@\U00BB no puede ser de voz y a la vez una pista que atenuar. Elígela en una sola lista.";
 "error.duck.read" = "No se pudo leer un archivo de audio de una pista de voz (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.ride.read" = "Nivelar en el tiempo no pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.ride.missing" = "Nivelar en el tiempo no encuentra \U00AB%@\U00BB en la carpeta Clips. Vuelve a ponerlo e inténtalo de nuevo.";
-"error.ride.short" = "Nivelar en el tiempo halló \U00AB%@\U00BB más corto que la sesión. Restaura el archivo e inténtalo de nuevo.";
+"error.ride.short" = "Nivelar en el tiempo halló \U00AB%@\U00BB más corto de lo que dice la sesión. Restaura el archivo e inténtalo de nuevo.";
 "error.ride.unreadable" = "Nivelar en el tiempo no pudo leer \U00AB%@\U00BB. Comprueba el disco y vuelve a intentarlo.";
 "error.match.read" = "No se pudo leer un archivo de audio (error %lld). Comprueba el disco y vuelve a intentarlo.";
 "error.match.missing" = "El archivo de audio \U00AB%@\U00BB no está en la carpeta Clips de la sesión. Vuelve a ponerlo e inténtalo de nuevo.";
 "error.match.short" = "El archivo de audio \U00AB%@\U00BB es más corto de lo que dice la sesión. Restaura el archivo e inténtalo de nuevo.";
 "error.match.unreadable" = "El archivo de audio \U00AB%@\U00BB no se pudo leer. Comprueba el disco y vuelve a intentarlo.";
-"match.canceled" = "Igualar voz cancelado. Ninguna pista cambió.";
+"match.canceled" = "Igualación de voz cancelada. Ninguna pista cambió.";
 "match.refused.reference" = "El clip de referencia solo tiene %1$d s de voz. Elige un clip con %2$d s o más.";
 "match.refused.track" = "La pista \U00AB%1$@\U00BB solo tiene %2$d s de voz, menos de los %3$d s que necesita Igualar voz.";
 "error.studio.match.no.target" = "Igualar voz omite las pistas de música, de efectos y de referencia. Selecciona un clip en una pista de voz.";
@@ -280,7 +280,7 @@
 "error.paste.copy" = "No se pudo copiar el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 "error.paste.convert" = "No se pudo convertir el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 "error.paste.yielded" = "El pegado desde «%@» se detuvo por una toma en otra ventana. Vuelve a pegar después de la toma.";
-"error.writer.did.not.stop" = "La grabación de %1$@ no se detuvo. Pulsa %2$@ para intentarlo de nuevo.";
+"error.writer.did.not.stop" = "La grabación de %1$@ no se detuvo. Haz clic en %2$@ para intentarlo de nuevo.";
 "error.studio.output.term" = "Grabar con pre-roll no puede leer el retardo del dispositivo de salida. Grabar (\U2318R) sigue funcionando.";
 "paste.banner" = "Pegando desde «%@»";
 "paste.done" = "Pegado.";
@@ -312,8 +312,8 @@
 "sheet.denoise.hum" = "Eliminar zumbido";
 "sheet.denoise.hum.frequency" = "Frecuencia del zumbido";
 "sheet.denoise.value" = "%lld decibelios";
-"sheet.denoise.mixed.noise" = "%1$lld de %2$lld clips tienen reducción de ruido. Reducir ruido aplica los efectos marcados a cada clip.";
-"sheet.denoise.mixed.hum" = "%1$lld de %2$lld clips tienen eliminación de zumbido. Reducir ruido aplica los efectos marcados a cada clip.";
+"sheet.denoise.mixed.noise" = "La reducción de ruido está en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
+"sheet.denoise.mixed.hum" = "La eliminación de zumbido está en %1$lld de %2$lld clips. Reducir ruido aplica los efectos marcados a cada clip.";
 "sheet.denoise.skipped.one" = "%lld clip de música o efectos no recibe reducción de ruido.";
 "sheet.denoise.skipped.many" = "%lld clips de música y efectos no reciben reducción de ruido.";
 "sheet.denoise.skipped.hum.one" = "%lld clip de música o efectos no recibe reducción de ruido ni eliminación de zumbido.";
@@ -420,7 +420,7 @@
 /* Tracks and takes */
 "alert.microphone.settings" = "Abrir ajustes";
 "empty.title" = "No hay pistas";
-"empty.steps" = "Añade una pista para cada voz, elige su entrada y pulsa Grabar.";
+"empty.steps" = "Añade una pista para cada voz, elige su entrada y haz clic en Grabar.";
 "track.default.name" = "Pista %lld";
 "track.name.host" = "Anfitrión";
 "track.name.guest" = "Invitado";
@@ -432,7 +432,7 @@
 "track.mute.letter" = "M";
 "track.solo.letter" = "S";
 "track.mute.label" = "Silenciar %@";
-"track.solo.label" = "Solo %@";
+"track.solo.label" = "Solo de %@";
 "track.mute.help" = "Silenciar pista (⇧M). Opción-clic para aplicarlo a todas las pistas.";
 "track.solo.help" = "Solo de pista (⇧S). Opción-clic para aplicarlo a todas las pistas.";
 "track.volume.label" = "Volumen de %@";
@@ -480,7 +480,7 @@
 "track.dropped" = "%lld tramas perdidas";
 "track.dropped.one" = "1 trama perdida";
 "take.recording" = "Grabando la toma %lld";
-"take.agent" = "La toma %1$lld graba %2$@ para un agente de IA (dice: “%3$@”) · quedan %4$@";
+"take.agent" = "La toma %1$lld graba %2$@ para un agente de IA (dice: «%3$@») · quedan %4$@";
 "take.agent.unnamed" = "La toma %1$lld graba %2$@ para un agente de IA · quedan %3$@";
 "take.agent.always.ask" = "Preguntar de nuevo";
 "dock.badge.recording" = "REC";
@@ -554,8 +554,8 @@
 "timeline.overview.fit" = "Mostrar toda la sesión";
 "timeline.overview.help" = "Haz clic para ir. Arrastra el marco para moverte, los bordes para el zoom.";
 "timeline.readout.gain" = "Ganancia %@ dB (%@)";
-"timeline.readout.fade.in" = "Entrada %@ ms";
-"timeline.readout.fade.out" = "Salida %@ ms";
+"timeline.readout.fade.in" = "Fundido de entrada %@ ms";
+"timeline.readout.fade.out" = "Fundido de salida %@ ms";
 "timeline.readout.crossfade" = "Fundido cruzado %@ ms";
 "timeline.readout.point" = "Punto %@ dB";
 "timeline.readout.range.gain" = "Ganancia del rango %@ dB";
@@ -591,8 +591,8 @@
 "inspector.none" = "Sin selección";
 "inspector.gain" = "Ganancia";
 "inspector.gain.playhead" = "Ganancia en el cursor";
-"inspector.fade.in" = "Entrada";
-"inspector.fade.out" = "Salida";
+"inspector.fade.in" = "Fundido de entrada";
+"inspector.fade.out" = "Fundido de salida";
 "inspector.mixed" = "Varios";
 "inspector.effects" = "Efectos";
 "inspector.effect.noise" = "Reducir ruido %lld dB";
@@ -675,10 +675,10 @@
 "undo.agent" = "Deshacer edición de %@";
 "redo.agent" = "Rehacer edición de %@";
 "undo.agent.unnamed" = "Deshacer edición de un agente";
-"banner.consent.expired" = "La solicitud de grabación de un agente de IA que se hace llamar \U201C%@\U201D caducó.";
+"banner.consent.expired" = "La solicitud de grabación de un agente de IA que se hace llamar \U00AB%@\U00BB caducó.";
 "banner.consent.expired.unnamed" = "La solicitud de grabación de un agente de IA caducó.";
 "consent.title" = "¿Permitir que un agente de IA grabe?";
-"consent.agent.line" = "Dice que es “%@”.";
+"consent.agent.line" = "Dice que es «%@».";
 "consent.app.tracks" = "Las personas de la llamada no reciben aviso de que esta toma graba %@.";
 "consent.message" = "La toma graba %1$@ en %2$@ desde %3$@. Responde en %4$@.";
 "consent.record.over" = "La grabación sustituye audio en %1$@ después de %2$@.";
@@ -715,7 +715,7 @@
 "panel.export.format.mp3" = "MP3";
 "panel.export.format.flac" = "FLAC";
 "panel.export.bits" = "Profundidad de bits";
-"panel.export.bitrate" = "Tasa de bits";
+"panel.export.bitrate" = "Velocidad de bits";
 "panel.export.bitrate.value" = "%lld kbit/s";
 "panel.export.channels" = "Canales";
 "panel.export.channels.stereo" = "Estéreo";
@@ -726,7 +726,7 @@
 "panel.export.rate.48000" = "48 kHz";
 "panel.export.loudness" = "Sonoridad";
 "panel.export.loudness.off" = "Desactivada";
-"panel.export.loudness.podcast" = "Pódcast (%lld LUFS)";
+"panel.export.loudness.podcast" = "Podcast (%lld LUFS)";
 "panel.export.loudness.speech" = "Voz (%lld LUFS)";
 "panel.export.loudness.ebu" = "EBU R 128 (%lld LUFS)";
 "panel.export.loudness.atsc" = "Emisión de EE. UU. (%lld LUFS)";
@@ -743,8 +743,8 @@
 "sheet.unused.reason.capture" = "Toma de un archivo sin uso";
 "sheet.unused.total" = "%lld archivos (%@)";
 "sheet.unused.total.one" = "1 archivo (%@)";
-"sheet.unused.kept" = "%lld archivos (%@) se conservan por una copia, Deshacer o el portapapeles";
-"sheet.unused.kept.one" = "1 archivo (%@) se conserva por una copia, Deshacer o el portapapeles";
+"sheet.unused.kept" = "%lld archivos (%@) se conservan por una copia de seguridad, Deshacer o el portapapeles";
+"sheet.unused.kept.one" = "1 archivo (%@) se conserva por una copia de seguridad, Deshacer o el portapapeles";
 "sheet.unused.damaged" = "Las copias dañadas no conservan ningún archivo (%@)";
 "sheet.unused.notfiles" = "Los enlaces y las carpetas de la sesión se conservan (%@)";
 "sheet.unused.footnote" = "El espacio se recupera al vaciar la Papelera.";
@@ -869,7 +869,7 @@
 "report.save" = "Guardar informe…";
 "report.progress" = "Preparando el informe…";
 "report.saved" = "Informe guardado. Dirigible muestra el archivo en el Finder.";
-"report.error.write" = "No se pudo guardar el informe en “%1$@” (%2$@).";
+"report.error.write" = "No se pudo guardar el informe en «%1$@» (%2$@).";
 "report.error.exists" = "ya existe un archivo o una carpeta con ese nombre";
 "report.error.folder" = "la carpeta no existe";
 "report.error.permission" = "la carpeta no tiene permiso de escritura";
@@ -1020,7 +1020,7 @@
 "alert.follow.turn.off" = "Desactivar";
 "alert.follow.keep.on" = "Mantener";
 "alert.follow.overlap.title" = "Un clip cubriría otro clip.";
-"alert.follow.overlap.body" = "Mueve el clip de %1$@ en %2$@ o desactiva «Seguir el desplazamiento».";
+"alert.follow.overlap.body" = "Mueve el clip de %1$@ que está en %2$@ o desactiva «Seguir el desplazamiento».";
 "error.ripple.follow.only" = "Todas las pistas siguen el desplazamiento. Desactiva \U00ABSeguir el desplazamiento\U00BB en una pista para cortar.";
 
 /* Edit > Find in Session Index */
@@ -1160,10 +1160,10 @@
 "export.presets.copy" = "%@ copia";
 "export.presets.copy.number" = "%1$@ copia %2$lld";
 "export.presets.save.as" = "Guardar como preajuste…";
-"error.preset.name.taken" = "Ya existe un preajuste llamado “%@”. Elige otro nombre.";
+"error.preset.name.taken" = "Ya existe un preajuste llamado «%@». Elige otro nombre.";
 "error.preset.name" = "Un nombre de preajuste tiene de 1 a %lld caracteres, sin espacios al principio ni al final y sin caracteres de control.";
 "error.export.presets.duplicate" = "Dos preajustes dan el nombre de archivo %@. Cambia el nombre de uno de los preajustes.";
-"error.export.presets.rate" = "El preajuste \U201C%@\U201D no puede exportar a %lld Hz. Edita el preajuste y elige 44,1 kHz o 48 kHz.";
+"error.export.presets.rate" = "El preajuste \U00AB%@\U00BB no puede exportar a %lld Hz. Edita el preajuste y elige 44,1 kHz o 48 kHz.";
 "menu.file.import.session" = "Importar sesión…";
 "import.session.panel.message" = "Sus pistas se añaden a esta sesión.";
 "import.session.panel.markers" = "Importar también marcadores y capítulos";
@@ -1189,9 +1189,9 @@
 "error.import.session.copy" = "No se pudo copiar el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 "error.import.session.convert" = "No se pudo convertir el audio de \U00AB%1$@\U00BB (error %2$lld). Comprueba el disco y vuelve a intentarlo.";
 /* The leading pane (Sidebar) and its Bins segment (F22) */
-"toolbar.sidebar" = "Panel";
-"toolbar.sidebar.show" = "Mostrar panel lateral";
-"toolbar.sidebar.hide" = "Ocultar panel lateral";
+"toolbar.sidebar" = "Barra lateral";
+"toolbar.sidebar.show" = "Mostrar barra lateral";
+"toolbar.sidebar.hide" = "Ocultar barra lateral";
 "index.pane.segment.bins" = "Bandejas";
 "menu.view.bins.show" = "Mostrar bandejas";
 "menu.view.bins.hide" = "Ocultar bandejas";
@@ -1248,7 +1248,7 @@
 "banner.archive.no.space" = "El archivado no ha liberado espacio en disco.";
 "banner.archive.damaged" = "Estos archivos están dañados (%@).";
 "subtitle.archived" = "Archivada";
-"subtitle.archived.part" = "Archivada en parte, %lld de %lld archivos son FLAC";
+"subtitle.archived.part" = "Archivada en parte, con %lld de %lld archivos en FLAC";
 "secondCopy.setting" = "Segunda copia";
 "secondCopy.off" = "Desactivada";
 "secondCopy.choose" = "Elegir carpeta\U2026";

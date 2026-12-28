@@ -116,6 +116,7 @@ Each record has a number, a status, and an area: product (what the app does or h
 | [0086](decisions/0086-live-deess.md) | Live de-ess: a finite-memory detector in the track stage, after the EQ, and in the record monitor | accepted | product |
 | [0087](decisions/0087-bleed-removal.md) | Bleed reduction: an offline two-pass echo canceller renders a new file of the mic clip, with a track as the reference | accepted | product |
 | [0088](decisions/0088-track-gate.md) | Track noise gate: a downward expander in the compressor detector, one gain with the compressor, in the track stage and the record monitor | accepted | product |
+| [0089](decisions/0089-quint-models.md) | Quint models: search the orders of events of a risky change before its code | accepted | workflow |
 
 ## Research
 

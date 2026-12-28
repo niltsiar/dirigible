@@ -18,3 +18,8 @@ xcuserdata/
 
 # Python bytecode
 __pycache__/
+
+# Recordings of checks: they can hold real voices
+*.caf
+*.dirigible/
+!Tests/**/Fixtures/*.dirigible/

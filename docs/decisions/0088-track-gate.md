@@ -7,6 +7,7 @@
 - Uses: 0084 (the detector of D2).
 - Amends: 0084 (D2: the noise gate part of the detector; D3: the chain order; D5: the push; D8: the gate meter), 0074 (D7: the live order), 0083 (D3), 0086 (D4: the order), 0085 (D3: the pan after the stage), 0044 (the monitor plays the noise gate and has a third meter word), 0024 (the version table: version 28 with a track noise gate), 0002 (Folders: `DSP/CompressorDetector+Gate.swift`), 0011 (CLI parity: `track gate`).
 - Amended: 2026-12-24, run `2026-12-23-ui-polish-release-9` (R7). The Range slider shows in the section, with no Details.
+- Amended: 2026-12-28, run `2026-12-28-sound-preview`. D6, D7, and D9: the level that the noise gate compares shows in a bar under the Threshold slider.
 
 ## Context
 
@@ -64,12 +65,15 @@ Six facts of the code, the probes, and the reference apps set the frame:
 
 **D6. Meter.** `TrackStage.play` returns the largest noise gate cut e_g of the piece frames (not the lead frames) next to the largest compressor reduction and the largest de-ess cut. `MixReader` writes the compressor value only for a chain with the compressor part, so a track with a noise gate and no compressor has no compressor value. `CompressionMeter`, the Player reading, and `Studio.gateReductions` carry the gate value as they carry the compressor value (0084 D8, 0086 D5). The scale is 0 to 20 dB.
 
+Next to the cut, the stage gives the level: the largest box sum that the noise gate compared in the piece frames, as a power. So the level is that of the EQ output, before the cut of the de-ess. `MixReader.gateLevels` makes the dB, off the audio thread, and gives no value for digital silence. `CompressionMeter`, the Player reading, and `Studio.gateLevels` carry it beside the cut. A track whose noise gate is off or bypassed has no level.
+
 **D7. Record monitor.** The fused push calls the same `CompressorDetector.step`, so the entry plays the noise gate with its design and its state only. It uses the grid of the entry input count (0044, 0084 D5).
 
 - Stage change. A compressor or a noise gate that goes on, off, or bypassed is a stage change: the push dips through the dry input over 240 frames at 48 kHz, and the detector restarts from zero state. A rate change is a stage change too. The compare looks at the presence of each part and at the lengths of each part. A compare of the presence of `dynamics` only would let a compressor change with a noise gate on pass with no dip, as a step click.
 - Threshold change. A threshold change keeps the state and has no dip.
 - Range clamp. A range change keeps the state. The min of D2 keeps the cut in [0, range] at each grid frame, so the push has no range-change code and a slider drag gives no loud jump in the headphones. After a range drop in a pause, the gain follows the straight line of 0084 D2 from the last grid gain, so the gain is at least the gain at the new cut only from G - 1 frames after the first grid frame that the detector computes with the new range.
 - Meter. Each `ListenMix` entry gets a third meter word: the generation of the entry over the bits of the largest noise gate cut of the last push (the generation rule of 0084 D8). The compressor meter word is written only when the compressor part is present.
+- Level. Each `ListenMix` entry has a fourth meter word, in the same form, with the held level as a power (`ListenHeldLevel`): the largest level of the current block of 0.1 s and of the block before it. A push can have 128 frames (2.7 ms), and the meter reads 15 times a second, so the level of the last push alone misses most of the sound. The held level starts from zero when the detector starts. The reader makes the dB, so the push runs no logarithm for it.
 - Rate. A design at a rate over `ListenMix.detectorRateLimit` (192 kHz) plays no noise gate. The design is made at the device rate, off the IO thread, and the push calls no design and no libm function.
 - Cost. The push takes 1 ms or less at p99 with 8 stereo tracks, each with a match, 4 EQ slots, a de-ess, a compressor, and a noise gate, and it allocates nothing. The base spread of the push cost (0.877 to 0.943 ms) is larger than the margin (0.057 ms), so the bench times the chain with no noise gate and with the noise gate in turn in each run, and a run whose no-gate case is over 1 ms p99 is a loaded run that does not count. In 3 valid runs on an Intel Core i5-8259U, the p99 with the noise gate was 0.903 to 0.968 ms, and with no noise gate 0.908 to 0.936 ms.
 
@@ -83,6 +87,7 @@ Six facts of the code, the probes, and the reference apps set the frame:
 - The tool `track_gate` takes the same values and is a batch step (0063). `info` writes one noise gate line for each track whose noise gate is not off, and `info --json` has `noiseGate`. The agent manual names `track gate`.
 - Split Stereo to Mono gives each mono track the noise gate of its source, and Import Session copies it.
 - In the app, the `FX` popover gets a Noise Gate section between De-ess and Compressor. It has a power switch, a Threshold slider, the Range slider, and a Reduction meter (0084 D8). A drag previews through `Studio.preview` with no edit, and the release is one undo step. A move of Threshold or Range turns on an off or bypassed noise gate. The two sliders follow the slider rule of 0083 D7: an arrow key steps by 1 dB, a Shift-arrow by 5 dB, and a reset sets -55 dBFS or 20 dB. The power switch turns an off noise gate on at -55 dBFS and 20 dB, plays a bypassed one again, and bypasses an active one. The controls are off during a take. The `FX` button counts the noise gate, and an Option-click bypasses it with the other stages. The Compressor, De-ess, and Noise Gate meters share one meter view.
+- The level bar (`GateLevelBar`) is in the gap under the Threshold slider, so it changes no row. It has the scale of the slider: it starts at the center of the knob at -80 dB and ends at the center of the knob at the level, so the noise gate opens when the bar passes the knob. It runs only while the Reduction meter runs (0084 D8), and at rest it draws nothing. Orange means a cut in this popover, so the bar has the quiet text color. No command and no tool gives the level (0011).
 
 ## Consequences
 

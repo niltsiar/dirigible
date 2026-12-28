@@ -49,9 +49,12 @@ import Testing
     /// case cannot show in one panel only.
     @Test func bothPanelsOfferTheSameFormatPickers() async {
         let sessionRate = 48_000
+        let settings = ExportSettings(defaults: nil)
+        // MP3, the first format, has no bit depth pop-up.
+        settings.format = .wav
         let mix = await popUps(
             ExportAccessory(
-                settings: ExportSettings(defaults: nil), sessionRate: sessionRate, note: nil,
+                settings: settings, sessionRate: sessionRate, note: nil,
                 savePreset: { _, _ in nil },
                 name: { "Show" },
                 changed: {}))

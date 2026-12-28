@@ -25,6 +25,8 @@ struct ExportTarget {
     @ObservationIgnored private let defaults: UserDefaults?
     /// The source of the panel, for the counts of the Files pop-up. Nil: the pop-up is not shown.
     @ObservationIgnored let plan: ExportSplitPlan?
+    /// True when a file of this format gets no title tag.
+    @ObservationIgnored private let lacksTitle: (ExportFormat) -> Bool
 
     /// The Files pop-up. It is not stored: each panel starts at One File (decision 0067).
     var files = ExportFiles.one
@@ -46,12 +48,19 @@ struct ExportTarget {
         token == "off" ? nil : token.flatMap(LoudnessTarget.init) ?? .podcast
     }
 
-    /// The stored options, or the defaults: WAV, 24-bit, 128 kbit/s, stereo, the session rate,
-    /// and the podcast loudness target. An unknown loudness token gives the podcast target.
-    init(defaults: UserDefaults?, plan: ExportSplitPlan? = nil) {
+    /// The stored options, or the defaults: MP3 (WAV when MP3 has no `sessionRate`), 128 kbit/s,
+    /// 24-bit, stereo, the session rate, and the podcast loudness target. An unknown loudness token
+    /// gives the podcast target.
+    init(
+        defaults: UserDefaults?, sessionRate: Int = 48_000, plan: ExportSplitPlan? = nil,
+        lacksTitle: @escaping (ExportFormat) -> Bool = { _ in false }
+    ) {
         self.defaults = defaults
         self.plan = plan
-        format = defaults?.string(forKey: "export.format").flatMap(Format.init) ?? .wav
+        self.lacksTitle = lacksTitle
+        format =
+            defaults?.string(forKey: "export.format").flatMap(Format.init)
+            ?? (exportSupports(.mp3(.k128), rate: sessionRate) ? .mp3 : .wav)
         bits = BitDepth(rawValue: defaults?.integer(forKey: "export.bits") ?? 0) ?? .bits24
         bitRate = BitRate(rawValue: defaults?.integer(forKey: "export.bitrate") ?? 0) ?? .k128
         layout = defaults?.string(forKey: "export.channels").flatMap(ChannelLayout.init) ?? .stereo
@@ -87,6 +96,9 @@ struct ExportTarget {
 
     /// The note under a split line: each file gets its own gain, so it shows with a target only.
     var showsLoudnessNote: Bool { files != .one && loudness != nil }
+
+    /// The line about the missing episode title: only One File has it.
+    var showsTitleNote: Bool { files == .one && lacksTitle(options.format) }
 }
 
 /// The line of the export panel about the tracks of the source that are not heard (decision
@@ -319,6 +331,10 @@ struct ExportAccessory: View {
             LoudnessPicker(settings: settings)
             if let note {
                 Text(verbatim: note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if settings.showsTitleNote {
+                Text(L10n.panelExportNoteTitle.key).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let plan = settings.plan, let kind = settings.files.kind {
                 // The panel reports no edit of its name field, so the line reads it again.

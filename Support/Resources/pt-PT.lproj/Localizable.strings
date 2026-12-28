@@ -995,6 +995,7 @@
 "alert.export.replace.confirm" = "Substituir";
 "alert.export.more" = "e mais %lld";
 "announce.export.set.done" = "%1$lld ficheiros exportados para %2$@.";
+"announce.export.set.done.one" = "1 ficheiro exportado para %@.";
 "banner.export.set.done" = "%1$lld ficheiros exportados para %2$@.";
 "banner.export.set.done.one" = "1 ficheiro exportado para %@.";
 "announce.export.set.loudness" = "A intensidade vai de %1$@ a %2$@ LUFS.";
@@ -1057,6 +1058,7 @@
 "index.menu.play.from.here" = "Reproduzir a partir daqui";
 "index.post.selected.gone" = "Item selecionado removido";
 "index.post.deleted" = "%lld itens apagados";
+"index.post.deleted.one" = "1 item apagado";
 "index.footer.add" = "Adicionar";
 "menu.view.waveform.in" = "Ampliar forma de onda";
 "menu.view.waveform.out" = "Reduzir forma de onda";

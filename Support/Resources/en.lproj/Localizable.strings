@@ -995,6 +995,7 @@
 "alert.export.replace.confirm" = "Replace";
 "alert.export.more" = "and %lld more";
 "announce.export.set.done" = "Exported %1$lld files to %2$@.";
+"announce.export.set.done.one" = "Exported 1 file to %@.";
 "banner.export.set.done" = "Exported %1$lld files to %2$@.";
 "banner.export.set.done.one" = "Exported 1 file to %@.";
 "announce.export.set.loudness" = "Loudness ranges from %1$@ to %2$@ LUFS.";
@@ -1057,6 +1058,7 @@
 "index.menu.play.from.here" = "Play from Here";
 "index.post.selected.gone" = "Selected item removed";
 "index.post.deleted" = "Deleted %lld items";
+"index.post.deleted.one" = "Deleted 1 item";
 "index.footer.add" = "Add";
 "menu.view.waveform.in" = "Waveform Zoom In";
 "menu.view.waveform.out" = "Waveform Zoom Out";

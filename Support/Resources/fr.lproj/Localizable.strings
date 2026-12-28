@@ -995,6 +995,7 @@
 "alert.export.replace.confirm" = "Remplacer";
 "alert.export.more" = "et %lld autres";
 "announce.export.set.done" = "%1$lld fichiers exportés vers %2$@.";
+"announce.export.set.done.one" = "1 fichier exporté vers %@.";
 "banner.export.set.done" = "%1$lld fichiers exportés vers %2$@.";
 "banner.export.set.done.one" = "1 fichier exporté vers %@.";
 "announce.export.set.loudness" = "La sonie va de %1$@ à %2$@ LUFS.";
@@ -1057,6 +1058,7 @@
 "index.menu.play.from.here" = "Lire à partir d\U2019ici";
 "index.post.selected.gone" = "Élément sélectionné supprimé";
 "index.post.deleted" = "%lld éléments supprimés";
+"index.post.deleted.one" = "1 élément supprimé";
 "index.footer.add" = "Ajouter";
 "menu.view.waveform.in" = "Zoom avant sur la forme d’onde";
 "menu.view.waveform.out" = "Zoom arrière sur la forme d’onde";

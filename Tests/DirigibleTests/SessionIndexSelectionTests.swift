@@ -233,6 +233,16 @@ import Testing
         await model.close()
     }
 
+    @Test func anIndexDeleteOfOneRowIsAnnouncedAsOneItem() async throws {
+        let (model, _, window, table, _) = try await windows.list()
+        var posts: [String] = []
+        model.leadingPane.announce = { posts.append($0) }
+        try windows.click(row: 3, table, in: window)
+        pressDelete(in: window)
+        #expect(posts == ["index.post.deleted.one"], "1 does not read \"1 items\"")
+        await model.close()
+    }
+
     @Test func noDeleteDuringATake() async throws {
         let (model, studio, window, table) = try await windows.openRows(routed: true)
         windows.app.key = model

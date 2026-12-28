@@ -336,6 +336,7 @@ enum L10n: String, CaseIterable {
     case alertTrackRemoveConfirm = "alert.track.remove.confirm"
     case alertQuitRecording = "alert.quit.recording"
     case alertQuitRecordingConfirm = "alert.quit.recording.confirm"
+    case alertQuitLate = "alert.quit.late"
     case alertQuitUnsaved = "alert.quit.unsaved"
     case alertQuitUnsavedConfirm = "alert.quit.unsaved.confirm"
     case alertMicrophoneSettings = "alert.microphone.settings"

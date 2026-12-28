@@ -40,7 +40,8 @@ extension SessionWindow {
     /// The call preset (B1c): Host on channel 1 of the default input device (no route when the
     /// device list does not have it) and Guest on `app`, in one undo entry. It saves each typed
     /// name first, as Record does. It arms each routed new track whose channels no armed track
-    /// takes, so Record does not fail with `channelInUse`; the route stays.
+    /// takes, so Record does not fail with `channelInUse`; the route stays. An armed new track turns
+    /// Input Levels on, so the user sees the levels before the take.
     func addCallTracks(app: String?) {
         guard canEdit, let session = idleStudio?.session else { return }
         commitDrafts()
@@ -60,7 +61,10 @@ extension SessionWindow {
                 })
         else { return }
         let tracks = added.compactMap { idleStudio?.session.track($0) }
-        armed.formUnion(tracksToArm(tracks, taken: taken))
+        let arming = tracksToArm(tracks, taken: taken)
+        guard !arming.isEmpty else { return }
+        armed.formUnion(arming)
+        monitoring = true
     }
 
     /// Privacy & Security > System Audio Recording.

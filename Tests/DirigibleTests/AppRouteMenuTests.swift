@@ -131,6 +131,19 @@ import Testing
         #expect(studio.session.tracks.last?.route == nil, "No App: Guest has no route")
         try studio.undo()
         #expect(studio.session.tracks.isEmpty, "one undo entry")
+        await model.close()
+    }
+
+    /// First episode C8: an armed new track turns Input Levels on, so the user sees the levels before the
+    /// take. Control: with no default input and No App, no new track arms, and Input Levels stays off.
+    @Test(arguments: [("duo", "us.zoom.xos", true), (nil, nil, false)] as [(String?, String?, Bool)])
+    func addCallTracksTurnsOnInputLevels(input: String?, app: String?, monitors: Bool) async throws {
+        let (model, studio) = try await callWindow(input: input)
+        try #require(!model.monitoring, "Input Levels is on before the call")
+        model.addCallTracks(app: app)
+        #expect(studio.session.tracks.count == 4, "the tracks are added")
+        #expect(model.monitoring == monitors)
+        await model.close()
     }
 
     /// During a take the call changes nothing, and the menu is disabled.
@@ -178,6 +191,7 @@ import Testing
         #expect(tracks[2].route == nil, "Host has no route")
         #expect(!model.armed.contains(tracks[2].id))
         #expect(tracks[3].route == .app(bundleID: "us.zoom.xos") && model.armed.contains(tracks[3].id), "control")
+        await model.close()
     }
 
     /// The focus in a name field with a typed name: the name is saved first, as Record does.
@@ -187,6 +201,7 @@ import Testing
         model.addCallTracks(app: "us.zoom.xos")
         #expect(studio.session.track("t2")?.name == "Remote", "the typed name is saved")
         #expect(studio.session.tracks.count == 4, "the tracks are added")
+        await model.close()
     }
 
     /// An armed track that takes a channel of a new track blocks its arm; the route stays, and
@@ -219,6 +234,7 @@ import Testing
         } catch {
             Issue.record("Record would fail: \(error)")
         }
+        await model.close()
     }
 
     /// An open arms the routed tracks in order, and a track that takes a channel of an earlier

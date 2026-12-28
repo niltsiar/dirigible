@@ -42,22 +42,28 @@ public func importArtwork(
     guard width <= maximumArtworkSide else { throw .tooLarge(side: width) }
     guard let data = try? Data(contentsOf: source) else { throw .unreadable(file: file) }
 
-    let folder = package.appending(path: artworkFolderName)
-    if mkdir(folder.path, 0o755) != 0, errno != EEXIST { throw .writeFailed(errno) }
     let name = ArtworkName(png: png)
+    if let code = writeArtwork(data, as: name, into: package) { throw .writeFailed(code) }
+    return name
+}
+
+/// Writes `data` to `Artwork/` of `package` as `name`, by the steps of `importArtwork`. Returns the
+/// errno, or nil.
+func writeArtwork(_ data: Data, as name: ArtworkName, into package: URL) -> Int32? {
+    let folder = package.appending(path: artworkFolderName)
+    if mkdir(folder.path, 0o755) != 0, errno != EEXIST { return errno }
     let temporary = folder.appending(path: temporaryArtwork(of: name))
     let target = folder.appending(path: name.name)
     if let code = writeDurably(data, to: temporary.path) {
         unlink(temporary.path)
-        throw .writeFailed(code)
+        return code
     }
     guard renamex_np(temporary.path, target.path, UInt32(RENAME_EXCL)) == 0 else {
         let code = errno
         unlink(temporary.path)
-        throw .writeFailed(code)
+        return code
     }
-    if let code = fullFlush(path: folder.path) { throw .writeFailed(code) }
-    return name
+    return fullFlush(path: folder.path)
 }
 
 /// Writes `data` to a new file at `path` and flushes it. Returns the errno, or nil.

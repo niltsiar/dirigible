@@ -69,7 +69,8 @@ extension Session {
     }
 }
 
-/// Why a paste changed nothing (decision 0042). Each `file` is a path in `Clips/` of the source.
+/// Why a paste changed nothing (decision 0042). Each `file` is a path in `Clips/` of the source, or the
+/// name of an image in `Artwork/`.
 public enum PasteError: Error, Hashable, Sendable {
     /// The source package or a source WAV is not there, or another package is at the path.
     case sourceMissing(file: String)
@@ -92,9 +93,10 @@ public enum PasteError: Error, Hashable, Sendable {
 /// Pastes `clipboard` into a copy of `session` on `target` with `mode`, and returns that copy, the
 /// pasted IDs, and the target tracks (decision 0042). For a clipboard of another package, it first
 /// copies the files of the clips into `Clips/` of `package` with `copyExcerptFiles`, which gives the
-/// order of the steps. It never writes `session.xml`. For another package it blocks: never call it
-/// on the main actor. `isCancelled` is read in each copy callback, before each conversion block,
-/// between the files, and before the renames.
+/// order of the steps. It checks the images of the markers of a Cut before the first copy, and copies
+/// them into `Artwork/` as the last step. It never writes `session.xml`. For another package it blocks:
+/// never call it on the main actor. `isCancelled` is read in each copy callback, before each conversion
+/// block, between the files, and before the renames.
 public func pasteClipboard(
     _ clipboard: Clipboard, from source: URL, into session: Session, in package: URL, identity: PackageID?,
     mode: PasteMode, on target: PasteTarget, freeBytes: () -> Int64,
@@ -108,23 +110,60 @@ public func pasteClipboard(
 }
 
 /// `pasteClipboard` with the flush of each copied file and of `Clips/` given: the tests give a fault.
-/// `at` is the seam of `copyExcerptFiles`.
+/// `at` is the seam of `copyExcerptFiles`, and `imageIsDownloaded` the one of the images.
 func pasteClipboard(
     _ clipboard: Clipboard, from source: URL, into session: Session, in package: URL, identity: PackageID?,
     mode: PasteMode, on target: PasteTarget, freeBytes: () -> Int64,
     canClone: (URL, URL) -> Bool, progress: @escaping (Double) -> Void, isCancelled: @escaping () -> Bool,
-    flush: @escaping (String) -> Int32?, at: (ExcerptCopyPoint) -> Void = { _ in }
+    flush: @escaping (String) -> Int32?, at: (ExcerptCopyPoint) -> Void = { _ in },
+    imageIsDownloaded: (URL) -> Bool = sourceIsDownloaded
 ) throws(PasteError) -> (session: Session, clips: [ClipID], tracks: [TrackID]) {
     let same = PackageID.same(clipboard.origin, identity)
+    // The same package has the images, and a fill has no marker.
+    let bringsImages = if case .fill = mode { false } else { !same }
+    let checked = try bringsImages ? checkImages(clipboard, in: source, isDownloaded: imageIsDownloaded) : clipboard
     let pasted = try copyExcerptFiles(
-        clipboard, from: source, into: session, in: package, identity: identity, freeBytes: freeBytes,
+        checked, from: source, into: session, in: package, identity: identity, freeBytes: freeBytes,
         canClone: canClone, progress: progress, isCancelled: isCancelled, flush: flush, at: at
     ) { session, excerpt throws(SessionError) in
         let plan = try PastePlan(excerpt, same: same, into: session, mode: mode, on: target)
         session = plan.session
         return (clips: plan.clips, tracks: plan.tracks)
     }
+    if bringsImages { try copyImages(of: checked.excerpt, from: source, into: package) }
     return (pasted.session, pasted.value.clips, pasted.value.tracks)
+}
+
+/// `clipboard` for a paste into another package: a marker whose image file is gone has no image. It
+/// refuses another package at `source`, and an image whose data is not on this Mac.
+private func checkImages(_ clipboard: Clipboard, in source: URL, isDownloaded: (URL) -> Bool) throws(PasteError)
+    -> Clipboard
+{
+    var excerpt = clipboard.excerpt
+    guard excerpt.markers.contains(where: { $0.image != nil }) else { return clipboard }
+    if clipboard.origin != nil, !PackageID.same(PackageID(lockFileOf: source), clipboard.origin) {
+        throw .sourceMissing(file: source.lastPathComponent)
+    }
+    for index in excerpt.markers.indices {
+        guard let image = excerpt.markers[index].image else { continue }
+        let file = source.appending(path: image.path)
+        guard isDownloaded(file) else { throw .notDownloaded(file: image.name) }
+        if access(file.path, F_OK) != 0, errno == ENOENT { excerpt.markers[index].image = nil }
+    }
+    return Clipboard(excerpt, package: clipboard.package, origin: clipboard.origin)
+}
+
+/// Copies each image of the markers of `excerpt` under its own name. The name is a UUID, so a file that
+/// is there already is the same image.
+private func copyImages(of excerpt: Excerpt, from source: URL, into package: URL) throws(PasteError) {
+    for image in Set(excerpt.markers.compactMap(\.image))
+    where access(package.appending(path: image.path).path, F_OK) != 0 {
+        let data: Data
+        do { data = try Data(contentsOf: source.appending(path: image.path)) } catch {
+            throw .write(file: image.name, errno: posixCode(of: error) ?? EIO)
+        }
+        if let code = writeArtwork(data, as: image, into: package) { throw .write(file: image.name, errno: code) }
+    }
 }
 
 /// True when a clone of `file` into `folder` can work: one volume, and a volume that can clone.

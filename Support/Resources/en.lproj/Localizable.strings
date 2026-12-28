@@ -13,7 +13,7 @@
 "menu.track.add" = "Add Track";
 "menu.track.add.call" = "Add Call Tracks";
 "menu.track.add.call.none" = "No App";
-"menu.track.add.call.no.apps" = "No Apps Running";
+"menu.track.add.call.no.apps" = "Join the Call First";
 "menu.track.remove" = "Remove Track";
 "menu.track.rename" = "Rename Track";
 "menu.track.mute" = "Mute Track";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Open Settings";
 "empty.title" = "No Tracks";
 "empty.steps" = "Add a track for each voice, choose its input, then press Record.";
+"empty.call" = "For a guest on a call, join the call and choose Add Call Tracks.";
 "track.default.name" = "Track %lld";
 "track.name.host" = "Host";
 "track.name.guest" = "Guest";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "No sound from %@";
 "track.state.no.access" = "No access to %@. Allow Dirigible to record system audio in Privacy & Security.";
 "track.state.no.access.short" = "No access to %@";
+"track.state.no.signal" = "No signal";
 "track.listen.quiet" = "No monitor sound. Turn Monitor Track off and on.";
 "track.listen.quiet.short" = "No monitor sound";
 "track.listen.loopback" = "No monitor sound. Choose an output that can't feed this input.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "Track \U201C%@\U201D has a gap from a lost device. Check its connection before the next take.";
 "take.gap.write.failed" = "Track \U201C%@\U201D has a gap from a failed write. Check the disk before the next take.";
 "take.dropped" = "Track “%1$@” lost %2$lld frames.";
+"take.silent" = "Track \U201C%1$@\U201D got no sound from %2$@. Check System Audio Recording in Privacy & Security.";
+"take.no.signal" = "Track \U201C%@\U201D got no signal. Check the microphone before the next take.";
 "take.late.start" = "Track \U201C%@\U201D misses the start of the take.";
 "take.recovered" = "Take %lld was recovered.";
 "take.unplaced" = "Audio that is on no track:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld track isn't in the export. It's muted or not soloed.";
 "panel.export.note.many" = "%lld tracks aren't in the export. They're muted or not soloed.";
 "panel.export.note.silent" = "No track is heard. The file will be silent.";
+"panel.export.note.title" = "The episode has no title. Set it in File > Episode Info.";
 "panel.stems.folder.name" = "Folder name:";
 "panel.stems.scope.whole" = "%1$lld of %2$lld tracks, the whole session";
 "panel.stems.scope.range" = "%1$lld of %2$lld tracks, %3$@ to %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "No clips changed.";
 "announce.unused.moved" = "Moved %lld files to the Trash (%@).";
 "announce.unused.moved.one" = "Moved 1 file to the Trash (%@).";
+"announce.track.device.lost" = "Track \U201C%@\U201D lost its device. Check the connection.";
+"announce.track.write.failed" = "Track \U201C%@\U201D has a write error. Check the disk.";
+"announce.track.not.started" = "Track \U201C%@\U201D didn't start.";
+"announce.track.waiting" = "Track \U201C%1$@\U201D is waiting for %2$@.";
+"announce.track.no.signal" = "Track \U201C%@\U201D has no signal. Check the microphone.";
 "banner.unused.failed" = "Couldn't move %@ to the Trash.";
 "banner.level.none" = "Each clip already has its Auto Level gain.";
 "banner.level.volume" = "Set the clip gain to change a clip level.";

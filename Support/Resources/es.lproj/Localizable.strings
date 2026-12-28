@@ -13,7 +13,7 @@
 "menu.track.add" = "Añadir pista";
 "menu.track.add.call" = "Añadir pistas de llamada";
 "menu.track.add.call.none" = "Sin app";
-"menu.track.add.call.no.apps" = "No hay apps abiertas";
+"menu.track.add.call.no.apps" = "Únete antes a la llamada";
 "menu.track.remove" = "Eliminar pista";
 "menu.track.rename" = "Renombrar pista";
 "menu.track.mute" = "Silenciar pista";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Abrir ajustes";
 "empty.title" = "No hay pistas";
 "empty.steps" = "Añade una pista para cada voz, elige su entrada y haz clic en Grabar.";
+"empty.call" = "Para un invitado en llamada, únete a la llamada y elige Añadir pistas de llamada.";
 "track.default.name" = "Pista %lld";
 "track.name.host" = "Anfitrión";
 "track.name.guest" = "Invitado";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Sin sonido de %@";
 "track.state.no.access" = "Sin acceso a %@. Permite que Dirigible grabe el audio del sistema en Privacidad y seguridad.";
 "track.state.no.access.short" = "Sin acceso a %@";
+"track.state.no.signal" = "Sin señal";
 "track.listen.quiet" = "Sin sonido de monitor. Desactiva y activa Monitorizar pista.";
 "track.listen.quiet.short" = "Sin sonido de monitor";
 "track.listen.loopback" = "Sin sonido de monitor. Elige una salida que no pueda llegar a esta entrada.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "La pista \U00AB%@\U00BB tiene un hueco por un dispositivo perdido. Comprueba su conexión antes de la próxima toma.";
 "take.gap.write.failed" = "La pista \U00AB%@\U00BB tiene un hueco por una escritura fallida. Comprueba el disco antes de la próxima toma.";
 "take.dropped" = "La pista «%1$@» perdió %2$lld tramas.";
+"take.silent" = "La pista \U00AB%1$@\U00BB no recibió sonido de %2$@. Revisa el audio del sistema en Privacidad y seguridad.";
+"take.no.signal" = "La pista \U00AB%@\U00BB no recibió señal. Comprueba el micrófono antes de la próxima toma.";
 "take.late.start" = "A la pista \U00AB%@\U00BB le falta el inicio de la toma.";
 "take.recovered" = "Se recuperó la toma %lld.";
 "take.unplaced" = "Audio que no está en ninguna pista:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld pista no está en la exportación. Está silenciada o sin solo.";
 "panel.export.note.many" = "%lld pistas no están en la exportación. Están silenciadas o sin solo.";
 "panel.export.note.silent" = "No se oye ninguna pista. El archivo estará en silencio.";
+"panel.export.note.title" = "El episodio no tiene título. Defínelo en Archivo > Información del episodio.";
 "panel.stems.folder.name" = "Nombre de la carpeta:";
 "panel.stems.scope.whole" = "%1$lld de %2$lld pistas, toda la sesión";
 "panel.stems.scope.range" = "%1$lld de %2$lld pistas, de %3$@ a %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "No se cambió ningún clip.";
 "announce.unused.moved" = "Se movieron %lld archivos a la Papelera (%@).";
 "announce.unused.moved.one" = "Se movió 1 archivo a la Papelera (%@).";
+"announce.track.device.lost" = "La pista \U00AB%@\U00BB perdió su dispositivo. Comprueba la conexión.";
+"announce.track.write.failed" = "La pista \U00AB%@\U00BB tiene un error de escritura. Comprueba el disco.";
+"announce.track.not.started" = "La pista \U00AB%@\U00BB no se inició.";
+"announce.track.waiting" = "La pista \U00AB%1$@\U00BB espera a %2$@.";
+"announce.track.no.signal" = "La pista \U00AB%@\U00BB no tiene señal. Comprueba el micrófono.";
 "banner.unused.failed" = "No se pudo mover %@ a la Papelera.";
 "banner.level.none" = "Cada clip ya tiene su ganancia del nivelado automático.";
 "banner.level.volume" = "Ajusta la ganancia del clip para cambiar su nivel.";

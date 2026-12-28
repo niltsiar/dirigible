@@ -13,7 +13,7 @@
 "menu.track.add" = "Adicionar faixa";
 "menu.track.add.call" = "Adicionar faixas de chamada";
 "menu.track.add.call.none" = "Nenhuma aplicação";
-"menu.track.add.call.no.apps" = "Nenhuma aplicação em execução";
+"menu.track.add.call.no.apps" = "Entre primeiro na chamada";
 "menu.track.remove" = "Remover faixa";
 "menu.track.rename" = "Alterar nome da faixa";
 "menu.track.mute" = "Tirar o som da faixa";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Abrir definições";
 "empty.title" = "Sem faixas";
 "empty.steps" = "Adicione uma faixa para cada voz, escolha a entrada e clique em Gravar.";
+"empty.call" = "Para um convidado em chamada, entre na chamada e escolha Adicionar faixas de chamada.";
 "track.default.name" = "Faixa %lld";
 "track.name.host" = "Apresentador";
 "track.name.guest" = "Convidado";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Sem som de %@";
 "track.state.no.access" = "Sem acesso a %@. Permita que o Dirigible grave o áudio do sistema em Privacidade e segurança.";
 "track.state.no.access.short" = "Sem acesso a %@";
+"track.state.no.signal" = "Sem sinal";
 "track.listen.quiet" = "Sem som no monitor. Desative e ative Monitorizar faixa.";
 "track.listen.quiet.short" = "Sem som no monitor";
 "track.listen.loopback" = "Sem som no monitor. Escolha uma saída que não possa ser captada por esta entrada.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "A faixa \U201C%@\U201D tem uma lacuna por um dispositivo indisponível. Verifique a ligação antes do próximo excerto.";
 "take.gap.write.failed" = "A faixa \U201C%@\U201D tem uma lacuna por uma escrita que falhou. Verifique o disco antes do próximo excerto.";
 "take.dropped" = "A faixa “%1$@” perdeu %2$lld frames.";
+"take.silent" = "A faixa \U201C%1$@\U201D não recebeu som de %2$@. Verifique o áudio do sistema em Privacidade e segurança.";
+"take.no.signal" = "A faixa \U201C%@\U201D não recebeu sinal. Verifique o microfone antes do próximo excerto.";
 "take.late.start" = "Falta à faixa \U201C%@\U201D o início do excerto.";
 "take.recovered" = "O excerto %lld foi recuperado.";
 "take.unplaced" = "Áudio que não está em nenhuma faixa:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld faixa está fora da exportação. Está sem som ou sem solo.";
 "panel.export.note.many" = "%lld faixas estão fora da exportação. Estão sem som ou sem solo.";
 "panel.export.note.silent" = "Nenhuma faixa é ouvida. O ficheiro ficará em silêncio.";
+"panel.export.note.title" = "O episódio não tem título. Defina-o em Ficheiro > Informações do episódio.";
 "panel.stems.folder.name" = "Nome da pasta:";
 "panel.stems.scope.whole" = "%1$lld de %2$lld faixas, a sessão inteira";
 "panel.stems.scope.range" = "%1$lld de %2$lld faixas, de %3$@ a %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "Nenhum clipe alterado.";
 "announce.unused.moved" = "%lld ficheiros movidos para o Lixo (%@).";
 "announce.unused.moved.one" = "1 ficheiro movido para o Lixo (%@).";
+"announce.track.device.lost" = "O dispositivo da faixa \U201C%@\U201D está indisponível. Verifique a ligação.";
+"announce.track.write.failed" = "A faixa \U201C%@\U201D tem um erro de escrita. Verifique o disco.";
+"announce.track.not.started" = "A faixa \U201C%@\U201D não foi iniciada.";
+"announce.track.waiting" = "A faixa \U201C%1$@\U201D está a aguardar %2$@.";
+"announce.track.no.signal" = "A faixa \U201C%@\U201D não tem sinal. Verifique o microfone.";
 "banner.unused.failed" = "Não foi possível mover %@ para o Lixo.";
 "banner.level.none" = "Cada clipe já tem o ganho do “Nivelamento automático”.";
 "banner.level.volume" = "Ajuste o ganho do clipe para alterar o nível de um clipe.";

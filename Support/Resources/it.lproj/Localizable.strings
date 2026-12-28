@@ -13,7 +13,7 @@
 "menu.track.add" = "Aggiungi traccia";
 "menu.track.add.call" = "Aggiungi tracce di chiamata";
 "menu.track.add.call.none" = "Nessuna app";
-"menu.track.add.call.no.apps" = "Nessuna app aperta";
+"menu.track.add.call.no.apps" = "Unisciti prima alla chiamata";
 "menu.track.remove" = "Rimuovi traccia";
 "menu.track.rename" = "Rinomina traccia";
 "menu.track.mute" = "Disattiva audio traccia";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Apri impostazioni";
 "empty.title" = "Nessuna traccia";
 "empty.steps" = "Aggiungi una traccia per ogni voce, scegli il suo ingresso, poi premi Registra.";
+"empty.call" = "Per un ospite in chiamata, unisciti alla chiamata e scegli Aggiungi tracce di chiamata.";
 "track.default.name" = "Traccia %lld";
 "track.name.host" = "Conduttore";
 "track.name.guest" = "Ospite";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Nessun suono: %@";
 "track.state.no.access" = "Nessun accesso a %@. Consenti a Dirigible di registrare l\U2019audio di sistema in Privacy e sicurezza.";
 "track.state.no.access.short" = "Nessun accesso: %@";
+"track.state.no.signal" = "Nessun segnale";
 "track.listen.quiet" = "Nessun suono di monitoraggio. Disattiva e riattiva Monitoraggio traccia.";
 "track.listen.quiet.short" = "Monitor senza suono";
 "track.listen.loopback" = "Nessun suono di monitoraggio. Scegli un\U2019uscita che non possa rientrare in questo ingresso.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "La traccia \U201C%@\U201D ha un vuoto per un dispositivo non più disponibile. Controlla il collegamento prima del prossimo take.";
 "take.gap.write.failed" = "La traccia \U201C%@\U201D ha un vuoto per una scrittura non riuscita. Controlla il disco prima del prossimo take.";
 "take.dropped" = "La traccia “%1$@” ha perso %2$lld frame.";
+"take.silent" = "Nessun suono da %2$@ nella traccia \U201C%1$@\U201D. Controlla l\U2019audio di sistema in Privacy e sicurezza.";
+"take.no.signal" = "La traccia \U201C%@\U201D non ha ricevuto alcun segnale. Controlla il microfono prima del prossimo take.";
 "take.late.start" = "Alla traccia \U201C%@\U201D manca l\U2019inizio del take.";
 "take.recovered" = "Il take %lld è stato recuperato.";
 "take.unplaced" = "Audio che non è su nessuna traccia:";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld traccia non è nell’esportazione. È muta o non in assolo.";
 "panel.export.note.many" = "%lld tracce non sono nell’esportazione. Sono mute o non in assolo.";
 "panel.export.note.silent" = "Nessuna traccia è udibile. Il file sarà silenzioso.";
+"panel.export.note.title" = "L\U2019episodio non ha un titolo. Impostalo in File > Informazioni episodio.";
 "panel.stems.folder.name" = "Nome della cartella:";
 "panel.stems.scope.whole" = "%1$lld su %2$lld tracce, l’intera sessione";
 "panel.stems.scope.range" = "%1$lld su %2$lld tracce, da %3$@ a %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "Nessun clip modificato.";
 "announce.unused.moved" = "Spostati %lld file nel Cestino (%@).";
 "announce.unused.moved.one" = "Spostato 1 file nel Cestino (%@).";
+"announce.track.device.lost" = "La traccia \U201C%@\U201D ha perso il dispositivo. Controlla il collegamento.";
+"announce.track.write.failed" = "La traccia \U201C%@\U201D ha un errore di scrittura. Controlla il disco.";
+"announce.track.not.started" = "La traccia \U201C%@\U201D non si è avviata.";
+"announce.track.waiting" = "La traccia \U201C%1$@\U201D è in attesa di %2$@.";
+"announce.track.no.signal" = "La traccia \U201C%@\U201D non ha segnale. Controlla il microfono.";
 "banner.unused.failed" = "Impossibile spostare %@ nel Cestino.";
 "banner.level.none" = "Ogni clip ha già il guadagno del livellamento automatico.";
 "banner.level.volume" = "Imposta il guadagno del clip per cambiare il livello di un clip.";

@@ -13,7 +13,7 @@
 "menu.track.add" = "Ajouter une piste";
 "menu.track.add.call" = "Ajouter des pistes d’appel";
 "menu.track.add.call.none" = "Aucune app";
-"menu.track.add.call.no.apps" = "Aucune app ouverte";
+"menu.track.add.call.no.apps" = "Rejoignez d\U2019abord l\U2019appel";
 "menu.track.remove" = "Supprimer la piste";
 "menu.track.rename" = "Renommer la piste";
 "menu.track.mute" = "Couper le son de la piste";
@@ -421,6 +421,7 @@
 "alert.microphone.settings" = "Ouvrir les réglages";
 "empty.title" = "Aucune piste";
 "empty.steps" = "Ajoutez une piste pour chaque voix, choisissez son entrée, puis cliquez sur Enregistrer.";
+"empty.call" = "Pour un invité en appel, rejoignez l\U2019appel et choisissez Ajouter des pistes d\U2019appel.";
 "track.default.name" = "Piste %lld";
 "track.name.host" = "Animateur";
 "track.name.guest" = "Invité";
@@ -474,6 +475,7 @@
 "track.state.no.sound.short" = "Aucun son de %@";
 "track.state.no.access" = "Aucun accès à %@. Autorisez Dirigible à enregistrer l\U2019audio système dans Confidentialité et sécurité.";
 "track.state.no.access.short" = "Aucun accès à %@";
+"track.state.no.signal" = "Aucun signal";
 "track.listen.quiet" = "Aucun son de monitoring. Désactivez et réactivez Monitoring de la piste.";
 "track.listen.quiet.short" = "Monitoring sans son";
 "track.listen.loopback" = "Aucun son de monitoring. Choisissez une sortie qui ne peut pas alimenter cette entrée.";
@@ -499,6 +501,8 @@
 "take.gap.device.lost" = "La piste \U00AB\U00A0%@\U00A0\U00BB a un blanc dû à un appareil perdu. Vérifiez sa connexion avant la prochaine prise.";
 "take.gap.write.failed" = "La piste \U00AB\U00A0%@\U00A0\U00BB a un blanc dû à une écriture échouée. Vérifiez le disque avant la prochaine prise.";
 "take.dropped" = "La piste « %1$@ » a perdu %2$lld trames.";
+"take.silent" = "Piste \U00AB\U00A0%1$@\U00A0\U00BB\U00A0: aucun son de %2$@. Vérifiez l\U2019audio système dans Confidentialité et sécurité.";
+"take.no.signal" = "La piste \U00AB\U00A0%@\U00A0\U00BB n\U2019a reçu aucun signal. Vérifiez le micro avant la prochaine prise.";
 "take.late.start" = "Il manque le début de la prise à la piste \U00AB\U00A0%@\U00A0\U00BB.";
 "take.recovered" = "La prise %lld a été récupérée.";
 "take.unplaced" = "Audio qui n’est sur aucune piste :";
@@ -700,6 +704,7 @@
 "panel.export.note.one" = "%lld piste est absente de l’exportation. Elle est muette ou hors solo.";
 "panel.export.note.many" = "%lld pistes sont absentes de l’exportation. Elles sont muettes ou hors solo.";
 "panel.export.note.silent" = "Aucune piste n’est audible. Le fichier sera silencieux.";
+"panel.export.note.title" = "L\U2019épisode n\U2019a pas de titre. Définissez-le dans Fichier > Informations sur l\U2019épisode.";
 "panel.stems.folder.name" = "Nom du dossier\U00A0:";
 "panel.stems.scope.whole" = "%1$lld sur %2$lld pistes, toute la session";
 "panel.stems.scope.range" = "%1$lld sur %2$lld pistes, de %3$@ à %4$@";
@@ -800,6 +805,11 @@
 "banner.level.changed.none" = "Aucun clip modifié.";
 "announce.unused.moved" = "%lld fichiers placés dans la corbeille (%@).";
 "announce.unused.moved.one" = "1 fichier placé dans la corbeille (%@).";
+"announce.track.device.lost" = "La piste \U00AB\U00A0%@\U00A0\U00BB a perdu son appareil. Vérifiez la connexion.";
+"announce.track.write.failed" = "La piste \U00AB\U00A0%@\U00A0\U00BB a une erreur d\U2019écriture. Vérifiez le disque.";
+"announce.track.not.started" = "La piste \U00AB\U00A0%@\U00A0\U00BB n\U2019a pas démarré.";
+"announce.track.waiting" = "La piste \U00AB\U00A0%1$@\U00A0\U00BB attend %2$@.";
+"announce.track.no.signal" = "La piste \U00AB\U00A0%@\U00A0\U00BB n\U2019a aucun signal. Vérifiez le micro.";
 "banner.unused.failed" = "Impossible de placer %@ dans la corbeille.";
 "banner.level.none" = "Chaque clip a déjà son gain du nivellement automatique.";
 "banner.level.volume" = "Réglez le gain du clip pour changer le niveau d\U2019un clip.";

@@ -62,4 +62,6 @@ private let namedCommands: [(text: L10n, titles: [L10n])] = [
     (.matchRefusedTrack, [.menuTrackMatch]),
     (.trackMatchReferenceHelp, [.menuTrackMatchReference]),
     (.trackStateRetryStopped, [.menuRecordMonitor]),
+    (.emptyCall, [.menuTrackAddCall]),
+    (.panelExportNoteTitle, [.menuFileEpisodeInfo]),
 ]

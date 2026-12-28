@@ -50,9 +50,9 @@ struct StudioPlaybackTests {
         }
         #expect(visited == [0, 24_000, 48_000, 72_000, 72_000, 48_000, 72_000, 100])
 
-        // Space at the end: no play, no change.
+        // L at the end: no play, no change.
         await studio.perform(.seek(.end))
-        await studio.perform(.playStop)
+        await studio.perform(.forward)
         #expect(studio.playback == .stopped && studio.playhead == 72_000)
     }
 

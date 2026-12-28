@@ -26,6 +26,10 @@ struct PlayState {
     /// The end of a play that `Studio.play(from:to:)` started, with the feed number that it
     /// belongs to. Only that call and a seek before the end set it.
     var end: (feed: Int, frame: Frames)?
+    /// The feed number of a play from the session end that does not run yet. `playhead` is still at
+    /// its old place, so a stop or a take start does not read the Player position of that feed: the
+    /// Player sets it to 0 before the engine starts.
+    var unheard: Int?
     /// The last session revision sent to the Player. An edit takes a revision, not a feed number.
     var revision = 0
     /// The gain of a fader drag: each session that the Player gets has it, until `endPreview`.

@@ -148,11 +148,12 @@ struct TakeBanner: View {
             let agent = model.agentRecord.take.flatMap { $0.take == take ? $0 : nil }
             let hasGrant = model.agentRecord.grant != nil
             let since = studio.recordingSince
+            let replaces = model.takeReplacesText
             TimelineView(.periodic(from: .now, by: model.bannerTick)) { _ in
                 let _ = model.countBannerRun()
                 if let agent {
                     // An agent take (decision 0050): Stop, and Always Ask Again while a grant lives.
-                    BannerRow(kind: .recording, text: model.agentTakeText(agent)) {
+                    BannerRow(kind: .recording, text: model.agentTakeText(agent), detail: replaces) {
                         Button(L10n.transportStop.key) { Task { await model.stop() } }
                         if hasGrant {
                             Button(L10n.takeAgentAlwaysAsk.key) { model.alwaysAskAgain() }
@@ -160,7 +161,8 @@ struct TakeBanner: View {
                     }
                 } else {
                     BannerRow(
-                        kind: .recording, text: L10n.takeRecording.format(take) + "  " + Self.elapsed(since: since))
+                        kind: .recording, text: L10n.takeRecording.format(take) + "  " + Self.elapsed(since: since),
+                        detail: replaces)
                 }
             }
             if let line = studio.secondCopyState?.bannerLine() { BannerRow(kind: .warning, text: line) }

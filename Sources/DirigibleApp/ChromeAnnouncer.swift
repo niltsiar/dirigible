@@ -28,6 +28,7 @@ struct ChromeAnnouncer {
         if model.canStop != inTake {
             inTake = model.canStop
             warnings = [:]
+            if inTake, let text = model.takeReplacesText { post(text, .medium) }
         }
         if state.preRolling != preRoll {
             preRoll = state.preRolling

@@ -189,6 +189,7 @@ struct SessionView: View {
             Label(L10n.emptyTitle.key, systemImage: "waveform")
         } description: {
             Text(L10n.emptySteps.key)
+            Text(L10n.emptyCall.key)
         } actions: {
             VStack {
                 Button {

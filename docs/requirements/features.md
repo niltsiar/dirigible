@@ -25,11 +25,11 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F03 | Per-device clock data and track alignment | GarageBand, Logic Pro | done, Release 1 run 2 | R3, R4 |
 | F04 | Captured audio survives a crash, unplug, or full disk | Logic Pro | done, Release 1 run 2 | R6 |
 | F05 | Record audio from other apps to its own track | Hindenburg PRO | done, Release 2 run 6 | R12 |
-| F06 | Call recording preset: local mic and remote app on two tracks | Hindenburg PRO | done, Release 2 run 6 | R12 |
+| F06 | Call recording preset: local mic and remote app on two tracks | Hindenburg PRO | done, Release 2 run 6 and Release 9 run 8 (run 8: Add Call Tracks turns Input Levels on, so macOS asks before the take; a microphone with only zeros shows No signal; a line after the take names each call track with no sound) | R12 |
 | F07 | Punch-in recording | Hindenburg PRO, Logic Pro | Later (Autopunch at a selection; record at the playhead is done, Release 1 run 4a) | R7 |
 | F08 | Pre-roll, record at the playhead | Hindenburg PRO | done, Release 6 runs 2 and 3 | R7 |
 | F09 | Retroactive capture of a take | Logic Pro | Later | - |
-| F10 | Transport: play, stop, go to start or end | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4a; Later: Stop when stopped goes to the start, as in Logic | R7 |
+| F10 | Transport: play, stop, go to start or end | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4a and Release 9 run 8 (run 8: Space at the session end plays from the start); Later: Stop when stopped goes to the start, as in Logic | R7 |
 | F11 | Select, cut, copy, paste, delete clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c; Later: progress and cancel for an agent paste with `source` | R7 |
 | F12 | Split clip at the playhead or at the selection edges | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 run 4c | R7 |
 | F13 | Move and trim clip | Hindenburg PRO, GarageBand, Logic Pro | done, Release 1 runs 4c and 4d | R7 |
@@ -177,7 +177,7 @@ This file lists each feature that we found, one row for each ID. It is the one p
 | F163 | A crossfade at a seamless join with two gains, with the equal-gain curve | tester 2026-10-16, Pro Tools | done, Release 4 run 6 | R7 |
 | F164 | Take time map and sync state: map take time to the edited timeline, and tell the agent when an edit breaks the sync with the take | tester 2026-10-16 | done, Release 4 runs 10 and 12 | R7, R16 |
 | F165 | Agent reads by time: silences, the nearest pause, and the level and loudness of a range | tester 2026-10-16 | done, Release 4 run 13 | R16, R10 |
-| F166 | An export to MP3 or M4A with no episode title warns that the file has no title tag | tester 2026-10-16 | done, Release 4 run 14 | R11, R13 |
+| F166 | An export to MP3 or M4A with no episode title warns that the file has no title tag | tester 2026-10-16 | done, Release 4 run 14 and Release 9 run 8 (run 8: the export panel says it before the export) | R11, R13 |
 | F167 | Agent transport: play a range, stop, and locate in the running app | tester 2026-10-16 | done, Release 4 run 18 | R16 |
 | F168 | Agent batch: many edit calls as one undo step in the app and one save on the files | tester 2026-10-16 | done, Release 4 run 20 | R16 |
 | F169 | European Portuguese UI (pt-PT) beside Brazilian Portuguese | user 2026-10-16 | done, Release 4 run 28 | R13 |

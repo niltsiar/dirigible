@@ -128,7 +128,11 @@ extension ChromeTests {
         let (model, _, writer) = try await recordOnAHungDisk(disk, peaks: peaks)
 
         let close = Task { await model.close() }
-        await until("the close waits for the peak read") { model.alert == .error(.writerDidNotStop("Duo")) }
+        // The alert alone comes from the stop, before the close is at the peak pass.
+        await until("the close waits for the peak read") {
+            guard case .open = model.phase else { return false }
+            return model.alert == .error(.writerDidNotStop("Duo"))
+        }
 
         peaks.open()
         await close.value

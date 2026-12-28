@@ -59,7 +59,7 @@ struct ReduceBleedDraft: Equatable {
     /// takes each whole clip that it touches. A clip on an app track, or on a track whose role the render
     /// refuses, is left out.
     static func takes(_ selection: Selection, in session: Session) -> [ClipID] {
-        guard let selected = selection.clipsToLevel(in: session) else { return [] }
+        guard let selected = selection.live(in: session).clipsToLevel(in: session) else { return [] }
         return session.tracks.filter(takesClips(of:)).flatMap { $0.clips.map(\.id) }.filter(selected.contains)
     }
 

@@ -74,6 +74,15 @@ public struct Marks: Hashable, Sendable {
         return kept.isEmpty ? nil : (inPoint..<outPoint, kept)
     }
 
+    /// These Marks with only the tracks that `session` still has. With none left, no track is selected.
+    /// The points stay.
+    public func live(in session: Session) -> Marks {
+        var marks = self
+        marks.tracks.formIntersection(session.tracks.map(\.id))
+        if marks.tracks.isEmpty { marks.tracksByDefault = false }
+        return marks
+    }
+
     /// A drag from the frame `from` to `to` over the lanes `lanes.0` through `lanes.1`, in any
     /// order. A lane past the last one counts as the last one.
     public static func drag(from: Frames, to: Frames, lanes: (Int, Int), in session: Session) -> Marks {

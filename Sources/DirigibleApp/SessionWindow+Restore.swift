@@ -12,7 +12,7 @@ extension SessionWindow {
     /// The clips that Restore Original Audio takes: the clips of `Selection.clipsToLevel(in:)` on a
     /// rendered file, in session order. An empty selection has none.
     func restoreClips(in session: Session) -> [ClipID] {
-        guard let selected = timeline.selection.clipsToLevel(in: session) else { return [] }
+        guard let selected = timeline.selection.live(in: session).clipsToLevel(in: session) else { return [] }
         return session.tracks.flatMap(\.clips)
             .filter { selected.contains($0.id) && session.files[$0.file]?.origin != nil }.map(\.id)
     }

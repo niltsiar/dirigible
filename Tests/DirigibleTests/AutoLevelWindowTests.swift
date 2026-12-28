@@ -87,7 +87,6 @@ import Testing
             (.range(Marks(inPoint: 3_000_000, outPoint: 3_048_000, tracks: ["t1"])), "gap on t1"),
             (.range(past), "range with no track past the end"),
             (.range(Marks(tracks: ["t4"])), "track t4 with no clip"),
-            (ClipSet(["gone"]).map { .clips($0) } ?? .none, "stale clip set"),
         ]
         for (selection, label) in values {
             model.timeline.marks = Self.oneSecondOnT1

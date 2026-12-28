@@ -2,6 +2,12 @@ import AppKit
 import DirigibleCore
 import DirigibleTimeline
 
+extension SessionWindow {
+    /// The selection for a command that acts on every track, or on every clip, with no selection. The
+    /// stored selection keeps the IDs that an undo removed, so a redo shows it again.
+    var liveSelection: Selection { studio.map { timeline.selection.live(in: $0.session) } ?? .none }
+}
+
 /// The gesture questions of the window: the hit view, the cursor, and the ruler menu (decision 0020).
 extension TimelineScrollView {
     /// The lanes take a mouse event in the shown part of the clip view under the last lane, inside
@@ -36,8 +42,8 @@ extension TimelineScrollView {
         guard let model, let studio, let geometry = inputs.geometry else { return nil }
         // One predicate for every ripple entry point (decision 0037): a pending or split take.
         var context = GestureContext(
-            session: inputs.session, selection: model.timeline.selection, playhead: studio.playhead, geometry: geometry,
-            canEdit: model.canEdit,
+            session: inputs.session, selection: model.timeline.selection.live(in: inputs.session),
+            playhead: studio.playhead, geometry: geometry, canEdit: model.canEdit,
             canRipple: studio.canRipple, snaps: model.snaps && !lanes.commandHeld, showsGrid: model.showsGrid)
         context.columnsPerPoint = Double(window?.backingScaleFactor ?? 2)
         context.dragMode = model.dragMode

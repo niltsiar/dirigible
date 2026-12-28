@@ -135,8 +135,8 @@ extension SessionWindow {
                 default: break
                 }
             }
-            // The body does not run when the window changed during the microphone prompt.
-            guard let take else { return changed ? .changed : .closed }
+            // The body does not run when the window changed, or a Quit began, during the microphone prompt.
+            guard let take else { return changed ? .changed : takeRefusal ?? .closed }
             endModelFileWorkForTake()
             clearExportBanners()
             levelReport = nil

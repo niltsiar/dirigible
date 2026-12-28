@@ -7,7 +7,7 @@ import DirigibleCore
 struct SignalCheck {
     /// The zeros before the warning, in nanoseconds of host time.
     static let limit: Int64 = 5_000_000_000
-    /// A longer time between two records is a hole: a sleep, or a device that starts slowly.
+    /// A longer time between two records is a hole, as with a device that starts slowly.
     static let hole: Int64 = 1_000_000_000
 
     /// The host times of the first and the last record of a drain, from its last hole on.

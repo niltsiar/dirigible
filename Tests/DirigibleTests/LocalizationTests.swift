@@ -6,7 +6,7 @@ import Testing
 @testable import DirigibleApp
 
 /// Each string table holds every `L10n` key and nothing else, with a value and the format
-/// specifiers of English (decision 0010). `AppBundleTests` checks the tables in the built bundle.
+/// specifiers of English (decision 0010).
 struct LocalizationTests {
     @Test func everyTableMatchesTheKeys() throws {
         var tables: [String: [String: String]] = [:]

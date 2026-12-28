@@ -211,7 +211,7 @@ Choose **View > Hide Loudness Meter** (Shift-Command-8) to hide the strip, and *
 > - **Show Clip** scrolls to the earliest clip that Record reaches on the armed tracks.
 > - **Disarm** with a track name turns off the arm button of that track, so Record keeps its audio.
 >
-> VoiceOver says the warning once for each set of tracks. The same warning shown again stays silent.
+> VoiceOver says the warning once for each set of tracks. The same warning shown again stays silent. During a playback, VoiceOver waits for the stop.
 >
 > During a take, the take banner has a second line when the take replaces audio on an armed track, for example "Recording replaces audio on Host after 0:01:05.000." It names each such track, in view or not. VoiceOver says the line once.
 >

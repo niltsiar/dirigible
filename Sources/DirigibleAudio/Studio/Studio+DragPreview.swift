@@ -13,11 +13,16 @@ public enum TrackSoundChange: Hashable, Sendable {
     case noiseGate(TrackNoiseGate)
     case compressor(TrackCompressor)
 
-    func apply(to session: inout Session, track: TrackID) throws(SessionError) {
+    /// Another match amount also turns off the bypass of the match. An amount equal to the one of
+    /// `session` changes nothing.
+    package func apply(to session: inout Session, track: TrackID) throws(SessionError) {
         switch self {
         case .gain(let gain): try session.setGain(gain, track: track)
         case .pan(let pan): try session.setPan(pan, track: track)
-        case .matchAmount(let amount): try session.setMatchAmount(amount, tracks: [track])
+        case .matchAmount(let amount):
+            let moves = session.track(track)?.match?.amount != amount
+            try session.setMatchAmount(amount, tracks: [track])
+            if moves { try session.setMatchBypassed(false, tracks: [track]) }
         case .eq(let eq): try session.setEQ([track: eq])
         case .deess(let deess): try session.setDeEss([track: deess])
         case .noiseGate(let gate): try session.setNoiseGate([track: gate])

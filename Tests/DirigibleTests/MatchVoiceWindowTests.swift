@@ -234,14 +234,15 @@ import Testing
         let (model, studio) = try await open()
         try give(try match(50), to: "t2", studio)
         let before = studio.session
+        let old = before.track("t2")?.match
 
         #expect(model.commitMatchAmount(60, track: "t2"))
-        model.resetMatchAmount("t2", joining: studio.sessionRevision)
+        model.resetMatchAmount("t2", joining: studio.sessionRevision, before: old)
         #expect(amount("t2", studio) == 75)
         try studio.undo()
         #expect(studio.session == before && amount("t2", studio) == 50, "one undo step")
 
-        model.resetMatchAmount("t2", joining: studio.sessionRevision - 1)
+        model.resetMatchAmount("t2", joining: studio.sessionRevision - 1, before: old)
         #expect(amount("t2", studio) == 75, "an edit of its own")
         try studio.undo()
         #expect(amount("t2", studio) == 50)

@@ -175,15 +175,17 @@ extension SessionWindow {
             studio.session.track(track)?.match.map({ $0.amount != amount }) == true
         else { return false }
         return edit(ripple: false) { session throws(SessionError) in
-            try session.setMatchAmount(amount, tracks: [track])
+            try TrackSoundChange.matchAmount(amount).apply(to: &session, track: track)
         } != nil
     }
 
-    /// Sets the default amount and keeps the bypass (`resetEffect`). The first click of a double-click
-    /// changes only the amount, so the reset needs no match of before that click.
-    func resetMatchAmount(_ track: TrackID, joining revision: Int?) {
-        resetEffect(\.id, track: track, joining: revision, before: track) { session, id throws(SessionError) in
-            try session.setMatchAmount(VoiceMatch.defaultAmount, tracks: [id])
+    /// Sets the default amount and keeps the bypass (`resetEffect`).
+    func resetMatchAmount(_ track: TrackID, joining revision: Int?, before: VoiceMatch?) {
+        // `Track.match` is an optional: a plain nil would reach the reset as an old value of nil.
+        resetEffect(\.match, track: track, joining: revision, before: before.map { .some($0) }) {
+            session, old throws(SessionError) in
+            if let old { try session.setMatch([track: old]) }
+            try session.setMatchAmount(VoiceMatch.defaultAmount, tracks: [track])
         }
     }
 }

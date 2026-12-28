@@ -73,7 +73,7 @@ The fold rule of the popover (`EffectFolds`). A used effect is one that the trac
 - An effect that becomes used unfolds. Power on and a preset unfold. No change folds a section: a bypass and an Undo keep the folds. The disclosure and a click on the name fold and unfold, with no edit, also during a take.
 - A track with no match has one Match Voice row with no switch and no disclosure (0074 D8).
 
-The slider rule of the popover (`EffectSlider`, with the steps of each value in `EffectScale`). It names the EQ, and it holds for each effect value: the two of the de-ess (0086 D9), the two of the noise gate (0088 D9), the Compression (0084 D7), and the match Amount (0074 D8, with one exception).
+The slider rule of the popover (`EffectSlider`, with the steps of each value in `EffectScale`). It names the EQ, and it holds for each effect value: the two of the de-ess (0086 D9), the two of the noise gate (0088 D9), the Compression (0084 D7), and the match Amount (0074 D8).
 
 - An EQ gain fills from 0 dB, with a tick there. A value with no neutral point fills from its low end. The drawn knob is 8 by 16 pt, and the press area is the wider system knob. The fill has the accent color, and the knob an accent line, while the effect plays: the knob covers the fill of a small gain. Else the fill is gray, and there is no line.
 - During a take a slider has an opacity of 0.5 and keeps each press and drag with no edit, so the popover does not detach.

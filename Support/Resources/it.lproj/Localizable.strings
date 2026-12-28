@@ -23,7 +23,7 @@
 "track.role.dialogue" = "Dialogo";
 "track.role.music" = "Musica";
 "track.role.effects" = "Effetti";
-"track.role.help" = "Un\U2019etichetta che non cambia il suono. \U201CAbbassa la musica sotto la voce\U201D, \U201CRiduci rumore\U201D ed \U201CEsporta stem\U201D la leggono.";
+"track.role.help" = "Un\U2019etichetta che non cambia il suono. \U201CAbbassa la musica sotto la voce\U201D, \U201CRiduci rumore\U201D, \U201CRiduci rientro\U201D, \U201CAbbina voce\U201D ed \U201CEsporta stem\U201D la leggono.";
 "track.role.header" = "Solo un\U2019etichetta, nessun cambio al suono";
 "menu.track.volume.up" = "Alza volume traccia";
 "menu.track.volume.down" = "Abbassa volume traccia";

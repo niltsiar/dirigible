@@ -22,12 +22,14 @@ package enum EditRules {
     /// What a role is and what reads it: the description of `track_role` and the help of `track role`.
     /// It writes each command in CLI words with its tool in parentheses (decision 0011).
     package static let roleNote =
-        "A role is a label. It changes no sound. `duck` (tool `duck`) takes the dialogue tracks as the speech "
-        + "and the music tracks as the tracks to lower, when it gets no list. A track with no role is in no list. "
-        + "`clip denoise` (tool `clip_denoise`) with noise refuses a clip of a music or effects track; hum "
-        + "removal alone takes every role. `export-stems --by role` (tool `export_stems`) writes one file for each "
-        + "role and one for the tracks with no role. The app shows the role as a color strip and a letter. "
-        + "`info` (tool `session_info`) shows the role."
+        "A role is a label. It changes no sound. `duck` (tool `duck`) takes the dialogue tracks as the "
+        + "speech and the music tracks as the tracks to lower, when it gets no list. A track with no role is "
+        + "in no list. `clip denoise` (tool `clip_denoise`) with noise refuses a clip of a music or effects "
+        + "track; hum removal alone takes every role. `clip debleed` (tool `clip_debleed`) refuses a clip of "
+        + "a music or effects track, and `track match-voice` (tool `track_match_voice`) leaves such a track "
+        + "out. `export-stems --by role` (tool `export_stems`) writes one file for each role and one for the "
+        + "tracks with no role. The app shows the role as a color strip and a symbol. `info` (tool "
+        + "`session_info`) shows the role."
 
     /// What Auto Level levels: the note of `level` and `loudness`, commands and tools (decision 0008).
     package static let levelNote =

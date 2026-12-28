@@ -2,6 +2,8 @@ import DirigibleCore
 import Foundation
 import Testing
 
+@testable import DirigibleMCP
+
 /// `dirigible track compressor` and the `track_compressor` tool on the files (decision 0084 D7, C10).
 /// The package has the mono tracks `t1` and `t2` with no clip, each with the compressor off.
 struct TrackCompressorCommandTests {
@@ -74,6 +76,18 @@ struct TrackCompressorCommandTests {
         #expect(refused.status == 64 && refused.stderr.contains("An amount is off or a whole number from 1 to 100."))
         #expect(unchanged, "C10: --amount \(bad) changed session.xml")
         #expect(accepted.status == 0 && compressor == expected, "C10: --amount \(near): \(accepted)")
+    }
+
+    /// The help, the tool, and the skill give the place of the compressor in the live chain: match, EQ,
+    /// de-ess, then the noise gate and the compressor as one gain (decision 0088 D5).
+    @Test func eachTextGivesThePlaceOfTheCompressor() async throws {
+        let help = try await dirigible("track", "compressor", "--help").stdout
+        let tool = try #require(Tool.all.first { $0.name == "track_compressor" })
+        for text in [help, tool.description, AgentManual.compressorLine] {
+            let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            #expect(line.contains("after the voice match, the EQ, and the de-ess"), "\(line)")
+            #expect(line.contains("as one gain with the noise gate"), "\(line)")
+        }
     }
 
     /// The tool gives the lines of the command and the same session for the same values, and the

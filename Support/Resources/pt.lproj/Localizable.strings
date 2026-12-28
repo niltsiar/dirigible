@@ -23,7 +23,7 @@
 "track.role.dialogue" = "Diálogo";
 "track.role.music" = "Música";
 "track.role.effects" = "Efeitos";
-"track.role.help" = "Um rótulo que não muda o som. \U201CAbaixar Música sob a Voz\U201D, \U201CReduzir Ruído\U201D e \U201CExportar Stems\U201D leem o rótulo.";
+"track.role.help" = "Um rótulo que não muda o som. \U201CAbaixar Música sob a Voz\U201D, \U201CReduzir Ruído\U201D, \U201CReduzir Vazamento\U201D, \U201CCorresponder Voz\U201D e \U201CExportar Stems\U201D leem o rótulo.";
 "track.role.header" = "Só um rótulo, sem mudança no som";
 "menu.track.volume.up" = "Aumentar Volume da Pista";
 "menu.track.volume.down" = "Diminuir Volume da Pista";

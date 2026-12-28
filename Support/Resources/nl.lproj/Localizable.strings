@@ -23,7 +23,7 @@
 "track.role.dialogue" = "Dialoog";
 "track.role.music" = "Muziek";
 "track.role.effects" = "Effecten";
-"track.role.help" = "Een label dat het geluid niet verandert. 'Verlaag muziek onder spraak', 'Verminder ruis' en 'Exporteer stems' lezen het.";
+"track.role.help" = "Een label dat het geluid niet verandert. 'Verlaag muziek onder spraak', 'Verminder ruis', 'Verminder overspraak', 'Maak stem gelijk' en 'Exporteer stems' lezen het.";
 "track.role.header" = "Alleen een label, geen geluidswijziging";
 "menu.track.volume.up" = "Verhoog spoorvolume";
 "menu.track.volume.down" = "Verlaag spoorvolume";

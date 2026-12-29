@@ -191,6 +191,7 @@ import Testing
         let (model, studio, window, table, _) = try await windows.list()
         _ = try start(row: 2, table, in: window)
         type("Zed", in: window)
+        rowField(in: table)?.currentEditor()?.selectedRange = NSRange(location: 1, length: 0)
         try studio.edit(ripple: false) { s throws(SessionError) in
             try s.setMarker(Marker(id: "m1", name: "Agent", position: 48_000, kind: .marker))
         }
@@ -200,6 +201,7 @@ import Testing
         window.contentView?.layoutSubtreeIfNeeded()
         let open = try #require(rowField(in: table), "the field stays open")
         #expect(open.currentEditor()?.string == "Zed" && model.leadingPane.rowEdit?.text == "Zed")
+        #expect(open.currentEditor()?.selectedRange == NSRange(location: 1, length: 0), "the caret stays after Z")
         model.commitDrafts()
         #expect(name("m1", in: studio) == "Zed" && model.leadingPane.rowEdit == nil, "the typed name is saved")
         try studio.undo()

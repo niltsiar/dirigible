@@ -78,11 +78,12 @@ extension TypedTextTests {
         defer { hold.open() }
         let earlier = holdStore(writer, hold)
         await hold.entered()
-        model.editFavorites { session throws(SessionError) in try session.renameBin("jingles", to: "Stings") }
         await model.close()
         try #require(app.windows.isEmpty, "a window is open")
         var reply: Bool?
         app.replyToTerminate = { reply = $0 }
+        // The quit comes in the same turn, before the task of the edit starts.
+        model.editFavorites { session throws(SessionError) in try session.renameBin("jingles", to: "Stings") }
 
         try #require(app.applicationShouldTerminate(NSApp) == .terminateLater, "Quit does not wait for the edit")
 

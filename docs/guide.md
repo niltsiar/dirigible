@@ -1058,7 +1058,7 @@ Choose **File > Export with Presets...** to write one file for each checked pres
 
 ### Export the transcript
 
-Choose **File > Export Transcript...** to write the transcript as subtitles for your podcast host or video editor. The file is the file of `dirigible transcript export`, on the timeline as it is when you click **Save**. It joins the words into subtitles that a person can read. A subtitle of joined words ends at the end of a sentence, at a pause, or when it has 2 lines of 32 characters or 7 seconds. In WebVTT it has one line of at most 65 characters. A transcript with a phrase in at least half of its parts, as an SRT or WebVTT file has, keeps each part as one subtitle. An edit of an agent while the save panel shows is in the file.
+Choose **File > Export Transcript...** to write the transcript as subtitles for your podcast host or video editor. The file is the file of `dirigible transcript export`, on the timeline as it is when you click **Save**. It joins the words into subtitles that a person can read. A subtitle of joined words ends at the end of a sentence, at a pause, or when it has 2 lines of 32 characters or 7 seconds. In WebVTT it has one line of at most 65 characters. A transcript with a phrase in at least half of its parts, as an SRT or WebVTT file has, keeps each part as one subtitle. Such a subtitle has at most 2 lines too, but they can be longer. An edit of an agent while the save panel shows is in the file.
 
 - In the save panel, choose **SRT**, **WebVTT**, or **Text** in **Format**. The extension of the name follows it. Text has paragraphs and no times.
 - Select **One subtitle for each word** for a program that needs the time of each word. It is off each time the panel opens, and it does not apply to Text.

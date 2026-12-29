@@ -86,6 +86,8 @@ sweep_trash() {
     while IFS= read -r dir; do
         [[ -n "$dir" ]] || continue
         echo "sweep: ${dir##*/} ($(du -sk "$dir" | cut -f1) KiB)"
+        # Folders only: a file can have a hard link outside the trash.
+        find "$dir" -type d ! -perm -700 -exec chmod u+rwx {} \;
         rm -rf "$dir" || failed=1
     done <<<"$old"
     return "$failed"

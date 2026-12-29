@@ -133,18 +133,29 @@ extension AgentReply {
 /// `session_info` on the studio of an open window. The raw verdicts read file headers and
 /// sidecars, so they are read off the main actor, on the session of the call (decision 0071).
 @MainActor
-func liveInfo(tracks: [TrackID]?, range: Range<Frames>?, compact: Bool, target: AgentTarget) async -> AgentReply {
+func liveInfo(
+    tracks: [TrackID]?, range: Range<Frames>?, compact: Bool, _ call: AgentCall, target: AgentTarget
+) async -> AgentReply {
     let studio = target.studio
     let (session, media, takeMap) = (studio.session, studio.missingMedia, studio.takeMap)
+    let saveError = studio.saveError
     let (raw, archive) = await rawVerdicts(of: session, in: studio.url)
     do throws(ToolError) {
         let text = try infoText(
             session, media: media, takeMap: takeMap, raw: raw, archive: archive, tracks: tracks, range: range,
             compact: compact)
-        return .result(text: text, isError: false)
+        guard let saveError else { return .result(text: text, isError: false) }
+        // Each form of the text is one JSON object that is not empty.
+        let first = MCPServer.encode(["notSaved": saveError.message(package: call.path)]).dropLast()
+        return .result(text: "\(first),\(text.dropFirst())", isError: false)
     } catch {
         return .result(text: error.message, isError: true)
     }
+}
+
+/// The last line of the reply of an edit while the last save of the window failed.
+func notSavedMessage(_ error: StudioError, package: String) -> String {
+    "Not saved: \(error.message(package: package)) The change is only in the open window of Dirigible. Tell the user."
 }
 
 @concurrent nonisolated private func rawVerdicts(of session: Session, in package: URL) async

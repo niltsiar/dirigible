@@ -76,5 +76,23 @@ import os
             #expect(studio.session.words().map(\.text) == ["hola"])
             await studio.settle()
         }
+
+        /// A transcription waits for its own save, so its reply names the fault of that save.
+        @Test func aTranscriptionThatIsNotSavedSaysSo() async throws {
+            let words = [TimedWord(text: "hola", start: 50, end: 100)]
+            let studio = try await open(words, language: OSAllocatedUnfairLock(initialState: nil))
+            studio.environment.saveSession = { _, _ throws(SessionFileError) in
+                throw .writeFailed(step: "test", errno: EIO)
+            }
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+
+            let outcome = await send(
+                folder.socket, "transcribe", ["package": package.path, "track": "t1", "language": "es"])
+
+            let text = "1\nImported 1 word.\n\(LiveSaveTests.note(package))"
+            #expect(outcome == .reply(.result(text: text, isError: false)), "\(outcome)")
+            await studio.settle()
+        }
     }
 #endif

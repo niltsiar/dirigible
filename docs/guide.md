@@ -689,7 +689,7 @@ A marker is a flag in the time ruler. A chapter is a marker for a new part of th
 Double-click a flag, or choose **Markers > Marker Info...** (Shift-Return), to show the **Marker** tab of the inspector, with the text cursor in **Name**. The tab shows the current marker: its name and time, **Name**, **Link**, and **Image**. Click another flag to show that marker in the tab. With no current marker, the tab shows **No Marker**.
 
 - Type the name in **Name**, and the address of a web page for the chapter in **Link**. A link is an http or https URL of at most 255 bytes. Delete the text in **Link** to remove the link.
-- Press Return or Tab, or click in another place, to save a field. Each save is one step for **Undo**. Esc puts back the saved text. A link that Dirigible cannot use makes a beep and shows the rule in red below the field. The field keeps the focus, and the session keeps the old link.
+- Press Return or Tab, or click in another place, to save a field. Each save is one step for **Undo**. Esc puts back the saved text. A link that Dirigible cannot use makes a beep and shows the rule in red below the field. The field keeps the focus, and the session keeps the old link. Dirigible does not close the window or quit until you correct the link or press Esc.
 - For the image, click **Choose...** or drag an image to the well. The image must be a square JPEG or PNG file, at most 3000 x 3000 pixels. Dirigible copies it into the session. **Remove** removes the image from the chapter.
 - Only a chapter has a link and an image. For a marker, **Link** and the well are off.
 - During a take, the fields are off.

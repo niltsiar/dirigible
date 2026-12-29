@@ -9,7 +9,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 failures=0
 tmp="$(mktemp -d)" || exit 1
 tmp="$(cd "$tmp" && pwd -P)" || exit 1
-trap 'rm -rf "$tmp"' EXIT
+trap 'chmod -R u+rwx "$tmp" 2> /dev/null; rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $1"; failures=$((failures + 1)); }
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR
 export GIT_CEILING_DIRECTORIES="$tmp" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -465,18 +465,22 @@ done
 [[ -d "$run/probes/Foo.App" && -d "$run/probes/.Build" ]] || fail 'teardown: a Foo.App or .Build folder was deleted'
 grep -qE '^moved: 3 items, ' "$t/out" && grep -qE '^deleted: 0 items, 0 KiB$' "$t/out" || fail "teardown, Foo.App, .Build, C.WAV: wrong counts: $(cat "$t/out")"
 
-# The sweep deletes the date folders of the trash that are more than 14 days old and keeps the
-# others. Each teardown runs it, then old-runs.sh, and a failure of one fails no teardown.
+# The sweep deletes the date folders of the trash that are more than 14 days old, with their
+# read-only folders, and keeps the others. A file that also has a link elsewhere keeps its mode. Each teardown runs it, then old-runs.sh, and a failure of one fails no teardown.
 td_sweep_setup() { # <name>: the trash folders, and a run folder q that ended 40 days ago
   td_setup "$1"
   trash_root="$t/main/.scratchpads/trash"
   mkdir -p "$trash_root/$(ago 15)/r" "$trash_root/$(ago 14)/r" "$trash_root/notes" "$t/main/.scratchpads/runs/q"
+  mkdir "$trash_root/$(ago 15)/r/read-only"
   echo x > "$trash_root/$(ago 15)/r/f"
+  echo x > "$t/linked" && chmod 444 "$t/linked" && ln "$t/linked" "$trash_root/$(ago 15)/r/read-only/f"
+  chmod 555 "$trash_root/$(ago 15)/r/read-only"
   printf -- '- Status: done\n' > "$t/main/.scratchpads/runs/q/run.md"
   printf 'time\n%sT10:00\n' "$(ago 40)" > "$t/main/.scratchpads/runs/q/decisions.tsv"
 }
 td_swept() { # <name>: only the folder of 15 days ago is gone
   [[ $code -eq 0 && ! -e "$trash_root/$(ago 15)" && -d "$trash_root/$(ago 14)" && -d "$trash_root/notes" ]] || fail "teardown, $1: exit $code: $(cat "$t/out")"
+  [[ "$(stat -f %Lp "$t/linked")" == 444 ]] || fail "teardown, $1: the mode of a file outside the trash changed"
   grep -qF "sweep: $(ago 15)" "$t/out" || fail "teardown, $1: no sweep line: $(cat "$t/out")"
 }
 td_sweep_setup sweep
@@ -491,9 +495,9 @@ td_swept 'the sweep'
 grep -qF "old run: q -> trash/$today/q" "$t/out" || fail "teardown, the old run: no line: $(cat "$t/out")"
 # A sweep that fails, then an old-runs.sh that fails.
 td_sweep_setup sweep-fails
-chmod 500 "$trash_root/$(ago 15)/r"
+chflags uchg "$trash_root/$(ago 15)/r/f"
 td "$run"
-chmod 700 "$trash_root/$(ago 15)/r"
+chflags nouchg "$trash_root/$(ago 15)/r/f"
 [[ $code -eq 0 && ! -d "$t/wt" ]] && grep -q '^teardown-run: the trash sweep failed' "$t/out" || fail "teardown, a sweep that fails: exit $code: $(cat "$t/out")"
 [[ ! -e "$t/main/.scratchpads/runs/q" ]] || fail 'teardown, a sweep that fails: old-runs.sh did not run'
 td_sweep_setup old-runs-fails

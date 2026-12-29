@@ -86,7 +86,8 @@ EOF
 # sets the OPEN line to MERGED. FAKE_GH=move moves origin/main in `pr create`, for a land that runs
 # no make, and FAKE_GH=sync then also merges it in the local branch. FAKE_GH=commit adds a commit
 # after the push (late-commit, in `pr create`), and `pr merge` then switches to main and deletes the
-# local branch, as gh does with --delete-branch. FAKE_MERGE=commit adds the commit in `pr merge`.
+# local branch, as gh does with --delete-branch. FAKE_MERGE=commit adds the commit in `pr merge`, and
+# FAKE_MERGE=dirty then also changes a file, so the land cannot switch to main.
 # FAKE_MERGE=fail:<n> fails the first n `pr merge` calls (counted in $LAND_LOG.merges) with a 502
 # text, and moves origin/main in each when FAKE_MERGE_MOVE is set. FAKE_MERGE=late merges in the
 # first call and then fails it with "Merge already in progress". FAKE_MERGE=slow fails the first
@@ -154,6 +155,7 @@ case "$1 $2" in
     case "${FAKE_MERGE:-}" in
       slow) echo "$bad" >&2; exit 1 ;;
       commit) "$(dirname "$0")/late-commit" ;;
+      dirty) "$(dirname "$0")/late-commit" && echo late >> x.txt ;;
       fail:*) if ((calls <= ${FAKE_MERGE#fail:})); then
         [[ -z "${FAKE_MERGE_MOVE:-}" ]] || { git -C "$FAKE_OTHER" commit -q --allow-empty -m moved && git -C "$FAKE_OTHER" push -q origin main; }
         echo "$bad" >&2
@@ -1131,12 +1133,14 @@ grep -q '^stamp: reuse ' "$c/out" || fail "cherry-pick after a reused stamp: the
 late_refused 'cherry-pick after a reused stamp' "$pushed"
 
 # A commit after the push stays off main: the merge names the pushed commit, and the land prints the
-# hash of the later one, writes the done row, and exits 0. late_kept_off <name>: the asserts.
+# hash of the later one in its last line, writes the done row, and exits 0. late_kept_off <name>
+# [<exit>]: the asserts.
 late_kept_off() {
   late="$(cat "$c/log.late")"
   [[ -n "$late" ]] || fail "$1: no late commit"
-  [[ $code -eq 0 ]] || fail "$1: exit $code: $(cat "$c/out")"
+  [[ $code -eq ${2:-0} ]] || fail "$1: exit $code, want ${2:-0}: $(cat "$c/out")"
   [[ "$(grep -c "moved to $late after the push" "$c/out")" == 1 ]] || fail "$1: no one line with $late: $(cat "$c/out")"
+  tail -n 1 "$c/out" | grep -q "moved to $late after the push" || fail "$1: the line with $late is not the last line: $(cat "$c/out")"
   ! git -C "$c/origin.git" cat-file -e main:late.txt 2>/dev/null || fail "$1: the later commit is on main"
 }
 FAKE_GH=commit row_case late
@@ -1158,6 +1162,11 @@ setup
 FAKE_MERGE=commit land_in "Add x" "$c/pr.md"
 code=$?
 late_kept_off 'a commit during the merge'
+# The update of main fails after the merge: the line still comes.
+setup
+FAKE_MERGE=dirty land_in "Add x" "$c/pr.md"
+code=$?
+late_kept_off 'a commit during the merge, and main cannot be switched' 1
 
 # origin/main moves after the push, and the local branch merges it: the pushed commit does not hold
 # that main, so the land stops before the merge.

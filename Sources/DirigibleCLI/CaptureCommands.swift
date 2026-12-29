@@ -255,7 +255,7 @@ private func refusedCode(_ error: StudioError) -> Int32 {
         editRefused
     case .busy, .locked, .file, .finalize, .export, .exportYielded, .exportParts, .exportPresets, .exportStems,
         .template,
-        .templateYielded,
+        .templateYielded, .tags,
         .audioImport, .importYielded, .paste,
         .pasteYielded, .sessionImport, .sessionImportYielded,
         .split, .splitYielded, .clipRender, .clipRenderYielded, .artwork, .unusedFiles, .levelCancelled,

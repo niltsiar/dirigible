@@ -103,6 +103,7 @@ extension StudioError {
         case .exportStems: "exportStems"
         case .template: "template"
         case .templateYielded: "templateYielded"
+        case .tags: "tags"
         case .audioImport: "audioImport"
         case .importYielded: "importYielded"
         case .paste: "paste"

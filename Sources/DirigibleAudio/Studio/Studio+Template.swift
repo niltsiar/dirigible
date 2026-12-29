@@ -118,7 +118,7 @@ extension Studio {
             }
         }
         exportJob = ExportJob(
-            number: number, url: url, progress: 0, report: { _ in }, task: Self.handle(task), isTemplate: true)
+            number: number, url: url, progress: 0, report: { _ in }, task: Self.handle(task), kind: .template)
         let result = await withTaskCancellationHandler {
             await task.value
         } onCancel: {

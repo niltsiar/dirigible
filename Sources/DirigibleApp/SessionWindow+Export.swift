@@ -74,9 +74,9 @@ extension SessionWindow {
     /// not in it: Export is on while the alert of a failed export shows (criterion 28).
     var dialogShowing: Bool { draftShowing || exportStep != nil || studio?.exportProgress != nil }
 
-    /// The studio when an export can start: idle, no pending take, and no dialog.
+    /// The studio when an export can start: idle, no pending take, no dialog, and no tag write.
     var exportStudio: Studio? {
-        guard !dialogShowing, let studio = idleStudio, studio.pendingTake == nil else { return nil }
+        guard !dialogShowing, let studio = idleStudio, studio.pendingTake == nil, !studio.writesTags else { return nil }
         return studio
     }
 

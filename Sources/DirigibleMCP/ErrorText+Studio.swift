@@ -39,6 +39,8 @@ extension StudioError {
         case .exportStems(let error): "the stem export failed (\(error))."
         case .template(let error): "the template copy failed (\(error))."
         case .templateYielded: "a take stopped the template copy."
+        // `liveEpisodeTag` catches each `.tags` case first, and no command writes tags through Studio.
+        case .tags(let error): "the tag write failed (\(error))."
         // No command imports through Studio; `dirigible import` calls `importAudio` (decision 0040).
         case .audioImport(let error): "the import failed (\(error))."
         case .importYielded: "a take in another studio stopped the import."

@@ -220,13 +220,16 @@ extension TypedTextTests {
         await until("the list shows the bins") { shows("Music") }
         model.beginBinRename(.bin("b1"))
         _ = try await BinsSegmentTests().renameEditor(window)
+        try studio.edit(ripple: false) { s throws(SessionError) in try s.renameBin("b1", to: "Tunes") }
+        await until("the list shows the new name") { shows("Tunes") }
+        #expect(try await BinsSegmentTests().renameEditor(window).string == "Tunes", "nothing is typed")
         try retype("Typed", window)
 
         try studio.edit(ripple: false) { s throws(SessionError) in try s.renameBin("b2", to: "Agent") }
         await until("the list shows the edit of the agent") { shows("Agent") }
 
         let editor = try await BinsSegmentTests().renameEditor(window)
-        #expect(editor.string == "Typed" && studio.session.bins.map(\.name) == ["Music", "Agent"])
+        #expect(editor.string == "Typed" && studio.session.bins.map(\.name) == ["Tunes", "Agent"])
         model.finishBinRename(save: true)
         #expect(studio.session.bins.map(\.name) == ["Typed", "Agent"])
         await model.close()

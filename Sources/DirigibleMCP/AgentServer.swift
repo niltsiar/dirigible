@@ -182,7 +182,7 @@ package final class AgentServer {
     {
         guard let target = openTarget(of: call) else { return .notOpen }
         let first = await dispatch(call, target: target, generation: generation, report: report)
-        guard first == .archived else { return first }
+        guard first == .archived else { return withSaveFault(first, of: call, in: target.studio) }
         do throws(StudioError) {
             _ = try await target.studio.unarchive { report($0) }
         } catch .busy {
@@ -193,8 +193,16 @@ package final class AgentServer {
         }
         guard let again = openTarget(of: call) else { return .notOpen }
         let second = await dispatch(call, target: again, generation: generation, report: report)
-        guard second == .archived else { return second }
+        guard second == .archived else { return withSaveFault(second, of: call, in: again.studio) }
         return .result(text: StudioError.archived.message(package: call.path), isError: true)
+    }
+
+    /// `reply` with the text of a failed save under it, for work that can change the session. A short
+    /// edit replies before its own save, so the text names the last save.
+    private func withSaveFault(_ reply: AgentReply, of call: AgentCall, in studio: Studio) -> AgentReply {
+        guard call.work.canChangeSession, let error = studio.saveError, case .result(let text, isError: false) = reply
+        else { return reply }
+        return .result(text: "\(text)\n\(notSavedMessage(error, package: call.path))", isError: false)
     }
 
     private func openTarget(of call: AgentCall) -> AgentTarget? {
@@ -218,7 +226,7 @@ package final class AgentServer {
         if case .record(let request) = call.work { return await liveRecord(request, call, target: target) }
         if case .transport(let work) = call.work { return await liveTransport(work, call, target: target) }
         if case .info(let tracks, let range, let compact) = call.work {
-            return await liveInfo(tracks: tracks, range: range, compact: compact, target: target)
+            return await liveInfo(tracks: tracks, range: range, compact: compact, call, target: target)
         }
         guard call.work.isLong else { return liveCall(call, target: target) }
         let reply = await liveJob(call, target: target, report: report)

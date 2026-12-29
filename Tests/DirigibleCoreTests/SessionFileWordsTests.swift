@@ -53,8 +53,8 @@ struct SessionFileWordsTests {
         #expect(session.transcripts.keys.map(\.number) == [2])
     }
 
-    /// The clips of the track play two parts of the file. The words outside them stay, and the words between them go,
-    /// so a transcription after a cut leaves no transcript with only words of the audio that the cut removed.
+    /// The clips of the track play three parts of the file, in no order. The words outside them stay, and the words
+    /// between them go, so a transcription after a cut leaves no transcript with only words of the audio that the cut removed.
     @Test func aTranscriptionOfAPartKeepsTheWordsOutsideIt() throws {
         var session = try transcriptSession()
         let starts = [180_000, 200_000, 450_000, 690_000, 700_000]
@@ -63,8 +63,9 @@ struct SessionFileWordsTests {
         }
         session.addWords(old, file: "h")
         try session.addTranscript(
-            try words([("h", 250_000..<260_000, "new")], read: ["h": [600_000..<700_000, 200_000..<300_000]]),
-            name: "t", derived: [])
+            try words(
+                [("h", 250_000..<260_000, "new")],
+                read: ["h": [600_000..<700_000, 200_000..<300_000, 400_000..<440_000]]), name: "t", derived: [])
 
         #expect(kept(session, "h") == ["180000", "700000"])
     }

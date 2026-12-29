@@ -195,9 +195,9 @@ enum TimelineCommand: Hashable, CaseIterable {
 
 extension SessionWindow {
     /// The toolbar entry (decision 0023): each command goes to the place that its menu item
-    /// reaches. The generic menu entry run(_:) and the Transport menu commit only the typed values of
-    /// the Inspector and the EQ Details; Remove Track drops the name drafts of its tracks. An import
-    /// and a paste from another package commit the names too, before their blocking run
+    /// reaches. The Transport menu and a timeline command with no `savesNames` commit only the typed
+    /// values of the Inspector and the EQ Details; Remove Track drops the name drafts of its tracks. An
+    /// import and a paste from another package commit the names too, before their blocking run
     /// (`commitDrafts`).
     func run(_ command: WindowCommand) {
         // The menu items of the window actions call this function too.
@@ -290,7 +290,7 @@ extension SessionWindow {
         if command.unarchivesFirst, studio.isArchived {
             return unarchiveFirst { [weak self] in self?.run(command) }
         }
-        commitValues()
+        if command.savesNames { commitDrafts() } else { commitValues() }
         switch command {
         case .zoomIn: timelineView?.navigate(.zoom(by: 0.5))
         case .zoomOut: timelineView?.navigate(.zoom(by: 2))

@@ -23,6 +23,7 @@ extension SessionWindow {
     /// after the new one is saved. The step is `.choosing` while a sheet shows, so no export or second sheet
     /// starts. A cancel and a stop of the job show no alert; a failure shows its alert.
     func saveAsTemplate() async {
+        commitDrafts()
         guard canSaveTemplate, let app, let window, let studio = exportStudio, let folder = app.templatesFolder,
             let episode = try? studio.session.newEpisode()
         else { return }
@@ -58,6 +59,7 @@ extension SessionWindow {
             }
         }
         exportStep = nil
+        commitDrafts()
         do throws(StudioError) {
             if let old {
                 try await replace(target, holding: old, name: name.text, studio: studio, panels: panels)

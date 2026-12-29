@@ -238,6 +238,7 @@ extension SessionWindow {
             guard let self, exportStep == .choosing else { return }
             exportStep = nil
             guard let target, let studio = idleStudio else { return }
+            commitDrafts()
             if let split = target.split {
                 exportStep = .starting
                 Task { await self.runSet(source, target.options, split, studio) }

@@ -89,6 +89,7 @@ extension SessionWindow {
             guard let self, exportStep == .choosing else { return }
             exportStep = nil
             guard let target, let studio = idleStudio else { return }
+            commitDrafts()
             Task { await self.runStems(source, target, studio) }
         }
     }

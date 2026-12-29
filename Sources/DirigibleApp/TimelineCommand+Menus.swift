@@ -202,3 +202,26 @@ extension TimelineCommand {
         [.keyed(item)] + keylessFileItems.filter { $0.after == item.command }.map(FileEntry.keyless)
     }
 }
+
+extension TimelineCommand {
+    /// True when the command reads the names of the session, so `run(_:)` saves the typed names first
+    /// (`commitDrafts`). The other commands keep an open rename.
+    var savesNames: Bool {
+        switch self {
+        case .export, .exportSelection, .exportPresets, .exportChapters, .exportStems, .copy, .cut, .cutSelectedTracks:
+            true
+        case .zoomIn, .zoomOut, .zoomToSession, .zoomToSelection, .zoomBack, .zoomForward, .pagePrevious, .pageNext,
+            .toggleFollow, .tallerTracks, .shorterTracks, .fitTracks, .waveformZoomIn, .waveformZoomOut,
+            .waveformZoomReset, .setIn, .setOut, .deselectAll, .selectAll, .previousMarker, .nextMarker,
+            .previousGainPoint, .nextGainPoint, .showInFinder, .showEffects, .paste, .delete, .deleteCloseGap, .insert,
+            .deleteCloseGapSelectedTracks, .replace, .fill, .split, .nudgeLeft, .nudgeRight, .fade, .heal, .closeGaps,
+            .rollToPlayhead, .slipLeft, .slipRight, .addMarker, .addChapter, .markerInfo, .moveMarker, .deleteMarker,
+            .renameTrack, .removeTrack, .muteTracks, .soloTracks, .importAudio, .importTranscript, .importSession,
+            .raiseVolume, .lowerVolume, .resetVolume, .exportTranscript, .episodeInfo, .autoLevel, .autoLevelPerTrack,
+            .levelOverTime, .removeLevelOverTime, .duck, .splitStereo, .reduceNoise, .repairSound, .reduceBleed,
+            .restoreOriginal, .transcribe, .useAsVoiceReference, .findSilences, .syncClip, .addGainPoint,
+            .duckSelection, .duplicate:
+            false
+        }
+    }
+}

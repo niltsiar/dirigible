@@ -14,6 +14,7 @@ extension SessionWindow {
     /// window reads the store again, because a stop can come after the store write (C14). After an
     /// add, the pane shows the new favorite selected, with its name field open.
     func addToFavorites() {
+        commitDrafts()
         guard let studio = idleStudio, let favorites = app?.favorites, let writer = favorites.writer,
             let excerpt = try? timeline.selection.excerpt(in: studio.session)
         else { return }

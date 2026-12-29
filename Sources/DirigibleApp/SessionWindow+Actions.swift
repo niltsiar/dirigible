@@ -227,9 +227,10 @@ extension SessionWindow {
     /// Saves each typed name and the typed values of the Inspector and the EQ Details, also with the
     /// focus still in its field, and ends the open name field of an index row and of the Bins list.
     /// Each start of a job or a take calls it in the turn in which it makes the studio busy (decision
-    /// 0014). The generic menu entry run(_:) and the Transport menu commit only those values; Remove
-    /// Track drops the name drafts of its tracks. A refused episode draft stays: Close and Quit stop
-    /// on it (`holdsRefusedEpisode`), and the other actions go on without it.
+    /// 0014), and a command that reads the names calls it first (`TimelineCommand.savesNames`). The
+    /// other commands commit only those values; Remove Track drops the name drafts of its tracks. A
+    /// refused episode draft stays: Close and Quit stop on it (`holdsRefusedEpisode`), and the other
+    /// actions go on without it.
     func commitDrafts() {
         finishRowEdit(save: true)
         finishBinRename(save: true)

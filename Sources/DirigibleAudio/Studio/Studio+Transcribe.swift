@@ -1,5 +1,6 @@
 import DirigibleCore
 import Foundation
+import Observation
 
 /// A mono file of a split stereo that committed during a transcription job, its source file, and
 /// the span of the source that it holds (decision 0065 D4).
@@ -16,13 +17,16 @@ struct TranscribeRun {
     var sent: (number: Int, fraction: Double)?
 }
 
-/// The running transcription job for the banner of a window that did not start it (decision 0065 D5).
-public struct TranscriptionShown: Sendable {
+/// The running transcription job for the banner of a window that did not start it (decision 0065 D5). A class,
+/// so a progress value wakes only the banner, and not the menus that read whether a job runs.
+@Observable @MainActor public final class TranscriptionShown {
     /// The names of the tracks at the start, in the order of the job.
     public let names: [String]
     public let since: ContinuousClock.Instant
     /// Nil until the first progress value.
     public internal(set) var stage: TranscribeProgress?
+
+    init(names: [String], since: ContinuousClock.Instant) { (self.names, self.since) = (names, since) }
 }
 
 /// The end of a transcription job that started (decision 0065 D5). A refused start throws. Each list
@@ -119,14 +123,14 @@ extension Studio {
         let (environment, lock, run) = (environment, lock, ReadRun())
         readRuns.append(run)
         transcribing = TranscribeRun(run: run)
-        transcriptionShown = TranscriptionShown(
-            names: tracks.map { session.track($0)?.name ?? $0.rawValue }, since: .now)
+        let shown = TranscriptionShown(names: tracks.map { session.track($0)?.name ?? $0.rawValue }, since: .now)
+        transcriptionShown = shown
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleSystemSleepDisabled], reason: environment.transcribeReason)
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let report: @MainActor @Sendable (TranscribeProgress) -> Void = { stage in
             // A late value can come after the end of the job, also during the next one.
-            if self.transcribing?.run === run { self.transcriptionShown?.stage = stage }
+            if self.transcribing?.run === run { shown.stage = stage }
             progress(stage)
         }
         let hop: @Sendable (TranscribeProgress) -> Void = { stage in Task { @MainActor in report(stage) } }

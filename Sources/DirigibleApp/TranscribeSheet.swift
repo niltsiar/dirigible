@@ -129,7 +129,7 @@ struct TranscribeDraft: Equatable {
     /// English-only file took the pop-up.
     var choice: WhisperLanguage { languageBeforeFile ?? language }
 
-    /// The words and the skips of `session`: a job that started before the sheet can add words under it.
+    /// The words and the skips of `session`, after an edit under the open sheet.
     mutating func recount(in session: Session) { tracks = Self.choices(in: session) }
 
     /// Selects `entry`. An English-only file sets the language to English and locks it; another

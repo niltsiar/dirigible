@@ -504,7 +504,7 @@ Drag the left edge of the inspector to make it wider or narrower, from 240 to 40
 
 ### Transcribe a track
 
-Dirigible can write the words of one track or of all tracks for you. It runs whisper.cpp on this Mac. Choose **Tools > Transcribe...** (**Transcribir**). For one track, you can also right-click its header and choose **Transcribe Track...** (**Transcribir pista**). The commands have no key. They are off during a take, during an import, while a job runs, and in a session with no track. In Terminal, `dirigible transcribe` does the same job, and an agent uses the tool `transcribe`.
+Dirigible can write the words of one track or of all tracks for you. It runs whisper.cpp on this Mac. Choose **Tools > Transcribe...** (**Transcribir**). For one track, you can also right-click its header and choose **Transcribe Track...** (**Transcribir pista**). The commands have no key. They are off during a take, during an import, while a job of you or of an agent runs in the window, and in a session with no track. In Terminal, `dirigible transcribe` does the same job, and an agent uses the tool `transcribe`.
 
 ![The sheet Transcribe: the pop-ups Track with All Tracks, Language, and Model with Standard (148 MB), the line that the model downloads once and that the audio never leaves the Mac, and the buttons Cancel and Transcribe.](images/screenshot-transcribe.png)
 

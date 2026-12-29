@@ -143,9 +143,10 @@ ok 'pins: no message for a folder that moved before' said "'second' in a Needs l
 # The recordings. X is a package of two armed tracks and a render, and Y is its copy. The corpus has
 # Q with no sidecar, only the audio of M, and all of O, whose session a probe edited. V has only a render.
 fixture recordings
-mk a done "$old" 'Recordings: my-mic.wav'
+types='pcm raw opus aac ogg mov mp4 m4v'
+mk a done "$old" "Recordings: my-mic.wav cached.raw $(printf 'named.%s ' $types)"
 x="$r/a/probes/X.dirigible"
-bytes 9000 "$x/Clips/take1-1-1.wav"; bytes 9000 "$x/Capture/take1-1-1.caf"; bytes 9000 "$x/Capture/take1-2-1.caf"
+bytes 9000 "$x/Clips/take1-1-1.wav"; bytes 9000 "$x/Capture/take1-1-1.caf"; bytes 9000 "$x/Capture/take1-2-1.caf"; bytes 9000 "$x/Capture/take1-3-1.flac"
 for n in take1-1-1.sidecar take1-2-1.sidecar take1.anchor; do echo "$n" > "$x/Capture/$n"; done
 echo '<session/>' > "$x/session.xml"
 bytes 7000 "$x/Clips/take1-1-1 RB.wav"; cp -R "$x" "$r/a/probes/Y.dirigible"
@@ -167,21 +168,27 @@ bytes 5200 "$w/Clips/take4-1-1.wav"; mkdir -p "$C/app-takes/a/probes/W.dirigible
 cp "$w/Clips/take4-1-1.wav" "$C/app-takes/a/probes/W.dirigible/Clips/take4-1-1.wav.part"
 # N: a take in a folder of a package, with its own session.
 bytes 5100 "$r/a/N.dirigible/old/Clips/take5-1-1.wav"; echo '<session n/>' > "$r/a/N.dirigible/old/session.xml"
+for n in $types; do bytes 3000 "$r/a/named.$n"; bytes 3000 "$r/a/other.$n"; done
+for n in .build ModuleCache module-cache; do bytes 3000 "$r/a/m/$n/cached.raw"; done
+# Each .md and .tsv file at the top of the folder can name a recording, and a deeper file cannot.
+for n in ledger plan deep; do bytes 3000 "$r/a/$n.wav"; done
+printf '%sT10:00\t9\tledger.wav\n' "$old" >> "$r/a/decisions.tsv"
+echo 'The voice is in plan.wav.' > "$r/a/plan.md"; echo deep.wav > "$r/a/logs/deep.md"
 ( cd "$r/a" && find . -type f -exec shasum {} + | sort ) > "$t/sums"
 run
 [[ $code -eq 0 ]] || fail "recordings: exit $code: $(cat "$t/out")"
-ok 'recordings: wrong count of kept files' said '(recordings kept: 8)'
+ok 'recordings: wrong count of kept files' said '(recordings kept: 19)'
 K="$C/app-takes/a"
 ( cd "$T/a" && shasum -c ) < "$t/sums" > /dev/null 2>&1 || fail 'recordings: the folder in the trash is not whole'
 P="$K/probes/X.dirigible"; [[ -e "$P" ]] || P="$K/probes/Y.dirigible" # they are equal, and find can meet Y first
-for n in Clips/take1-1-1.wav Capture/take1-1-1.caf Capture/take1-2-1.caf Capture/take1-1-1.sidecar Capture/take1-2-1.sidecar Capture/take1.anchor session.xml; do
+for n in Clips/take1-1-1.wav Capture/take1-1-1.caf Capture/take1-2-1.caf Capture/take1-3-1.flac Capture/take1-1-1.sidecar Capture/take1-2-1.sidecar Capture/take1.anchor session.xml; do
   ok "recordings: X lost $n" cmp "$T/a/probes/X.dirigible/$n" "$P/$n"
 done
-[[ "$(find "$K" -name 'take1-?-1.[wc]a[vf]' | wc -l | tr -d ' ')" == 3 ]] || fail 'recordings: a take of X and Y is there two times'
-for n in my-mic.wav probes/Q.dirigible/Clips/take2-1-1.wav probes/Q.dirigible/Capture/take2-1-1.sidecar probes/Q.dirigible/session.xml M.dirigible/Clips/take6-1-1.wav M.dirigible/session.xml probes/W.dirigible/Clips/take4-1-1.wav N.dirigible/old/Clips/take5-1-1.wav N.dirigible/old/session.xml; do
+[[ "$(find "$K" -name 'take1-?-1.*' ! -name '*.sidecar' | wc -l | tr -d ' ')" == 4 ]] || fail 'recordings: a take of X and Y is there two times'
+for n in my-mic.wav ledger.wav plan.wav $(printf 'named.%s ' $types) probes/Q.dirigible/Clips/take2-1-1.wav probes/Q.dirigible/Capture/take2-1-1.sidecar probes/Q.dirigible/session.xml M.dirigible/Clips/take6-1-1.wav M.dirigible/session.xml probes/W.dirigible/Clips/take4-1-1.wav N.dirigible/old/Clips/take5-1-1.wav N.dirigible/old/session.xml; do
   ok "recordings: $n is not kept" cmp "$T/a/$n" "$K/$n"
 done
-for n in export.wav probes/V.dirigible probes/O.dirigible; do ok "recordings: $n is kept, with no need" test ! -e "$K/$n"; done
+for n in export.wav deep.wav m $(printf 'other.%s ' $types) probes/V.dirigible probes/O.dirigible; do ok "recordings: $n is kept, with no need" test ! -e "$K/$n"; done
 [[ -z "$(find "$C" -name '*RB*' -o -name '*.part' -o -type p)" ]] || fail 'recordings: a render, a .part file, or a pipe is in the corpus'
 
 # The text archive. The limits are 2 MB for .md and .tsv, and 200 KB for each other file.

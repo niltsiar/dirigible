@@ -157,6 +157,29 @@ import Testing
             await model.close()
         }
 
+        /// A job that started before the sheet adds words under it: the button then says that it replaces
+        /// words. The other track keeps its count.
+        @Test func newWordsUnderTheSheetShowReplace() async throws {
+            let (model, studio) = try await open()
+            model.timeline.selection = .range(Marks(tracks: ["t2"]))
+            model.run(.transcribe)
+            #expect(model.transcribe.draft?.buttonTitle == .sheetTranscribeStart)
+            await until("the sheet shows") { model.window?.attachedSheet != nil }
+
+            let words = try TranscriptSelectionTests.transcript([(0.5, 1, "uno"), (1, 1.5, "dos")])
+            try studio.edit(ripple: false) { s throws(SessionError) in
+                _ = try s.importTranscript(words, name: "Agent", track: "t2", at: 0)
+            }
+
+            await until("the button says Replace") {
+                model.transcribe.draft?.buttonTitle == .sheetTranscribeReplace
+            }
+            #expect(model.transcribe.draft?.words == 2)
+            #expect(model.transcribe.draft?.tracks.map(\.words) == [0, 2])
+            model.cancelTranscribeSheet()
+            await model.close()
+        }
+
         /// C-4: the banner Cancel ends the job with no alert, no word, and no notice.
         @Test func theBannerCancelEndsTheJob() async throws {
             let hold = Gate()

@@ -23,8 +23,8 @@ enum ExportStep: Hashable {
     case asking(ExportSource, [FileID: MediaFault], ExportPanelKind)
     /// The save panel shows.
     case choosing
-    /// A split export after the save panel: the checks of the targets and the replace sheet, until the
-    /// set starts or the user cancels.
+    /// After the save panel, until the export starts. A split export checks its targets and can show
+    /// the replace sheet, and there the user can cancel.
     case starting
 }
 
@@ -239,8 +239,8 @@ extension SessionWindow {
             exportStep = nil
             guard let target, let studio = idleStudio else { return }
             commitDrafts()
+            exportStep = .starting
             if let split = target.split {
-                exportStep = .starting
                 Task { await self.runSet(source, target.options, split, studio) }
             } else {
                 Task { await self.run(source, target, studio) }
@@ -259,6 +259,8 @@ extension SessionWindow {
         // The file has the session of the export start: an edit during the export does not match it.
         let revision = studio.sessionRevision
         let titleMissing = ExportText.lacksTitleTag(studio.session, format: target.options.format)
+        // The Studio takes its export slot before its first wait, so no agent edit runs in between.
+        if exportStep == .starting { exportStep = nil }
         do throws(StudioError) {
             let result = try await studio.export(source, target.options, to: target.url, replacing: target.confirmed)
             chapterWarnings = ChapterWarningsShown(
@@ -321,9 +323,9 @@ extension SessionWindow {
     var canExportTranscript: Bool { exportStudio.map { !$0.session.transcriptNames.isEmpty } == true }
 
     /// File > Export Transcript: the save panel, then the file of `dirigible transcript export` for
-    /// the session of the Save click, so an agent edit while the panel shows is in the file. The
-    /// write runs off the main actor (`Studio.exportTranscript`). A fault shows its alert. A file
-    /// that leaves out subtitles with no length shows the banner of `transcriptLeftOut`.
+    /// the session of the Save click. The write runs off the main actor
+    /// (`Studio.exportTranscript`). A fault shows its alert. A file that leaves out subtitles with no
+    /// length shows the banner of `transcriptLeftOut`.
     func exportTranscript() {
         guard let studio = exportStudio, let window, let app else { return }
         let transcripts = studio.session.transcriptNames

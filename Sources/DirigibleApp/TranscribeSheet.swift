@@ -23,10 +23,10 @@ struct TranscribeDraft: Equatable {
         let id: TrackID
         let name: String
         /// The words of all transcripts on the track.
-        let words: Int
+        var words: Int
     }
 
-    let tracks: [Choice]
+    private(set) var tracks: [Choice]
     /// The offered models whose file is in the model folder.
     let onDisk: Set<WhisperModel>
     var track: TrackID
@@ -85,6 +85,11 @@ struct TranscribeDraft: Equatable {
     /// The language choice of the kept file and the model memory: the language before an
     /// English-only file took the pop-up.
     var choice: WhisperLanguage { languageBeforeFile ?? language }
+
+    /// The word counts of `session`: a job that started before the sheet can add words under it.
+    mutating func recount(in session: Session) {
+        for index in tracks.indices { tracks[index].words = session.words(on: [tracks[index].id]).count }
+    }
 
     /// Selects `entry`. An English-only file sets the language to English and locks it; another
     /// entry gives back the language before the file.
@@ -265,7 +270,11 @@ struct TranscribeSheet: View {
     private var preferred: [String] { TranscribeLanguages.preferred(Locale.preferredLanguages) }
 
     var body: some View {
-        if let draft = model.transcribe.draft { content(draft) }
+        if let draft = model.transcribe.draft {
+            content(draft).onChange(of: model.studio?.sessionRevision) {
+                if let session = model.studio?.session { model.transcribe.draft?.recount(in: session) }
+            }
+        }
     }
 
     private func content(_ draft: TranscribeDraft) -> some View {

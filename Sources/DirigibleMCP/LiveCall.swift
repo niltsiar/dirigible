@@ -18,7 +18,7 @@ func liveCall(_ call: AgentCall, target: AgentTarget) -> AgentReply {
     let (studio, path) = (target.studio, call.path)
     let refusedOpen = AgentReply.result(text: openInAppMessage(path), isError: true)
     /// The one busy guard of a live edit.
-    func refuseBusy() throws(StudioError) { if target.busy != nil { throw .busy } }
+    func refuseBusy() throws(StudioError) { if target.editBusy != nil { throw .busy } }
     func edit<Result>(ripple: RippleNeed, _ body: (inout Session) throws(SessionError) -> Result) throws(StudioError)
         -> Result
     {
@@ -117,7 +117,7 @@ func liveCall(_ call: AgentCall, target: AgentTarget) -> AgentReply {
             return .notOpen
         }
     } catch .busy {
-        return .result(text: (target.busy ?? .task).message(package: path), isError: true)
+        return .result(text: (target.editBusy ?? .task).message(package: path), isError: true)
     } catch {
         return .refusal(error, package: path)
     }

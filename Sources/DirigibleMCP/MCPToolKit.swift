@@ -121,6 +121,19 @@ enum ToolWork: Sendable {
             false
         }
     }
+
+    /// True when the work can change the session of an open window: a dialog of the window refuses it
+    /// (decision 0049). A read, an export, and a transport call go on. A `batch` has only edits.
+    var canChangeSession: Bool {
+        switch self {
+        case .info, .create, .favorite, .backups, .bins, .episodeInfo, .words, .takeMap, .transport, .loudness,
+            .read, .export, .stems, .chapters, .transcriptExport:
+            false
+        case .edit, .takeImport, .paste, .revert, .episode, .marker, .prune, .archive, .record, .level, .duck,
+            .ride, .sync, .matchVoice, .importFile, .importSession, .splitStereo, .clipRender, .transcribe, .batch:
+            true
+        }
+    }
 }
 
 /// The JSON Schema of one property, with JSON values only.

@@ -90,6 +90,7 @@ extension SessionWindow {
             exportStep = nil
             guard let target, let studio = idleStudio else { return }
             commitDrafts()
+            exportStep = .starting
             Task { await self.runStems(source, target, studio) }
         }
     }
@@ -101,6 +102,8 @@ extension SessionWindow {
         clearExportBanners()
         defer { recordRefusal = nil }
         let (revision, session) = (studio.sessionRevision, studio.session)
+        // As in `run`: the Studio takes its export slot before its first wait.
+        if exportStep == .starting { exportStep = nil }
         do throws(StudioError) {
             let result = try await studio.exportStems(
                 by: target.grouping, source: source, titles: .app(), options: target.options, folder: target.folder)

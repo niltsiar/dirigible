@@ -73,6 +73,39 @@ extension ConsentTests {
         await model.close()
     }
 
+    /// The sheet of a request that ended still goes away at the next call of the agent. No dialog waits
+    /// then, so an edit and an export run. A second request cannot use that sheet: it waits its turn.
+    @Test(arguments: [false, true]) func aCallAfterTheConsentSheetSeesNoDialog(expired: Bool) async throws {
+        let (model, _) = try await window()
+        var (causes, attached): ([AgentBusy?], Bool) = ([], false)
+        // The end of a request calls `cancel` in the turn that ends it, before SwiftUI removes the sheet.
+        model.attention = ConsentAttention(
+            isActive: { false }, request: { 5 },
+            cancel: { [weak model] _ in
+                causes = [model?.sheetCause, model?.dialogCause]
+                attached = model?.window?.attachedSheet != nil
+            })
+        let gate = AsyncGate()
+        defer { gate.open() }
+        model.consentWait = { _ in await gate.wait() }
+        let answer = ask(model)
+        _ = try await sheet(model)
+        #expect(app.agentTargets().first?.busy == .asking && app.agentTargets().first?.sheetCause() == .asking)
+
+        if expired {
+            gate.open()
+        } else {
+            await model.answerConsent(record: false)
+            let next = await model.askRecord(RecordRequest(armed: ["t1"], seconds: 30, playhead: nil), agent: agent)
+            #expect(next == .busy(.asking), "\(next)")
+        }
+
+        #expect(await answer.value == (expired ? .noAnswer : .declined))
+        #expect(attached, "the sheet went before the request ended")
+        #expect(causes == [nil, nil], "\(causes)")
+        await model.close()
+    }
+
     /// C8: while a request waits, agent edits are busy and Command-R is off.
     @Test func editWhileAskingIsBusy() async throws {
         let (model, studio) = try await window()

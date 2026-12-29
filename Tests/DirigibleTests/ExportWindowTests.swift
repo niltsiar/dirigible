@@ -265,6 +265,30 @@ import os
         for model in models { await model.close() }
     }
 
+    /// From the click on Save to the job of the Studio, an agent edit is refused: the file has the session
+    /// of the click.
+    @Test(arguments: [false, true]) func noEditRunsBetweenSaveAndTheExport(stems: Bool) async throws {
+        let (model, studio, _) = try await window()
+        let folder = folder.url.appending(path: "Stems")
+        let options = StemOptions(format: .wav(.bits16), layout: .mono, rate: .session)
+        app.chooseStemsExport = { _, _, _, _, _, done in
+            done(StemsTarget(folder: folder, grouping: .track, options: options))
+        }
+
+        // The panel of the test answers at once, so this turn is the turn of the click.
+        if stems { await model.exportStems() } else { await model.export(.session) }
+        #expect(studio.exportProgress == nil, "the export started before the check")
+        #expect(app.agentTargets().first { $0.studio === studio }?.editBusy == .dialog)
+
+        await until("the export ends") {
+            FileManager.default.fileExists(atPath: stems ? folder.path : out.path) && studio.exportProgress == nil
+        }
+        #expect(model.exportStep == nil)
+        await until("the sheet goes") { model.window?.attachedSheet == nil }
+        #expect(app.agentTargets().first { $0.studio === studio }?.editBusy == nil)
+        await model.close()
+    }
+
     /// Criterion 27: a file with a fault in the range asks first, with its path. Cancel ends the
     /// flow with no panel. Export opens the panel, and the report names the file.
     @Test func aMissingFileAsksFirst() async throws {

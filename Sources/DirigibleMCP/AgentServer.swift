@@ -7,11 +7,14 @@ import Observation
 /// (C4), or nil, and the consent sheet of `record` (decision 0048), or nil. With `sheetCause`, the
 /// window cannot show the export sheet of an agent `export` or `render`: the call is refused
 /// (decision 0049). `commit` saves the typed values of the window before a long job, as a take start does.
+/// The server makes a target in the same main-actor turn as its busy test, so `editBusy` is a value.
 package struct AgentTarget {
     package typealias Record = @MainActor (RecordRequest, AgentName, AgentConnection) async -> RecordAnswer
 
     package let studio: Studio
     package let busy: AgentBusy?
+    /// Why the app refuses work that can change the session: `busy`, else the dialog of the window.
+    package let editBusy: AgentBusy?
     /// Why the window cannot show a sheet now, or nil. `.dialog` is an alert, a sheet, or a panel
     /// that only the user can finish or close; `.export` is an export of the window. A live job
     /// reads it again after each await.
@@ -20,9 +23,11 @@ package struct AgentTarget {
     package let commit: @MainActor () -> Void
 
     package init(
-        studio: Studio, busy: AgentBusy? = nil, sheetCause: @escaping @MainActor () -> AgentBusy? = { nil },
-        record: Record? = nil, commit: @escaping @MainActor () -> Void = {}
+        studio: Studio, busy: AgentBusy? = nil, dialog: AgentBusy? = nil,
+        sheetCause: @escaping @MainActor () -> AgentBusy? = { nil }, record: Record? = nil,
+        commit: @escaping @MainActor () -> Void = {}
     ) {
+        editBusy = busy ?? dialog
         (self.studio, self.busy, self.sheetCause, self.record, self.commit) = (studio, busy, sheetCause, record, commit)
     }
 }

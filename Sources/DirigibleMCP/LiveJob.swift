@@ -4,13 +4,16 @@ import Foundation
 
 /// Runs one long agent call on the studio of an open window (decision 0049). The job reports its
 /// fraction through `report`, and a cancel of the call task stops it. A busy target refuses, as
-/// in `liveCall`. Each other target saves its typed values first.
+/// in `liveCall`. A job that can change the session is also refused under a dialog. Each other call
+/// saves the typed values first, but not under a dialog: that save is an edit too.
 @MainActor
 func liveJob(_ call: AgentCall, target: AgentTarget, report: @escaping @Sendable (Double) -> Void) async
     -> AgentReply
 {
-    if let busy = target.busy { return .result(text: busy.message(package: call.path), isError: true) }
-    target.commit()
+    if let busy = call.work.canChangeSession ? target.editBusy : target.busy {
+        return .result(text: busy.message(package: call.path), isError: true)
+    }
+    if target.editBusy == nil { target.commit() }
     let studio = target.studio
     switch call.work {
     case .loudness(let ids):

@@ -12,9 +12,13 @@ import Testing
 /// `second` adds the unused pool file f2, so a Cancel after the first file leaves a mixed state.
 @Suite(.serialized) @MainActor struct ArchiveWindowTests {
     let folder: TemporaryFolder
-    let app = AppDelegate(recordings: nil)
+    let socketFolder: SocketFolder
+    let app: AppDelegate
 
-    init() throws { folder = try TemporaryFolder() }
+    init() throws {
+        (folder, socketFolder) = (try TemporaryFolder(), try SocketFolder())
+        app = AppDelegate(recordings: nil, agentSocket: socketFolder.socket)
+    }
 
     func window(archived: Bool, second: Bool = false) async throws -> (SessionWindow, Studio, NSWindow) {
         let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)

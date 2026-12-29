@@ -58,7 +58,9 @@
 # that is a criterion change row skips the plan check once the copy exists. The first phase 7 row of a run folder with a plan.md needs a passing
 # scripts/check-plan.sh (CHECK_PLAN_AT_PHASE7=1): the Fix check has a line for each Act on item of
 # each review-diff-<n>.md round, with the parts that lead-judgment.md, Fix check names, and each deferred
-# control of the plan gate has its file. Else the script appends nothing and exits 2.
+# control of the plan gate has its file. In a run whose plan.md has a landings table of two or more rows, each phase 7
+# row needs it, for the present landing (check-plan.sh header), but a criterion change row and a correcting row after the
+# first phase 7 row do not. Else the script appends nothing and exits 2.
 set -euo pipefail
 
 usage="usage: log-decision.sh <run folder> <phase> <decision> <why> <evidence> <result>
@@ -483,10 +485,16 @@ if [[ ( "$1" == 6 || -n "$gate_items" ) && -f "${file%/*}/plan.md" && "$(lower "
         exit 2
     fi
 fi
-# The first phase 7 row: the Fix check of the last review round has a line for each Act on item.
-if [[ "$1" == 7 && -f "${file%/*}/plan.md" ]] && ! awk -F'\t' '$2 == "7" { f = 1 } END { exit !f }' "$file"; then
-    if ! out="$(CHECK_PLAN_AT_PHASE7=1 "$plan_check" "${file%/*}" 2>&1)"; then
-        printf '%s\nthe first phase 7 row needs a passing check-plan.sh: add or fix the Fix check lines, then log this row\n' "$out" >&2
+# A phase 7 row: the Fix check of the last review round has a line for each Act on item. After the first one,
+# check-plan.sh checks only a run with several landings, and a row that repairs the ledger needs no check.
+if [[ "$1" == 7 && -f "${file%/*}/plan.md" ]]; then
+    at7=1
+    if awk -F'\t' '$2 == "7" { f = 1 } END { exit !f }' "$file"; then
+        at7=again
+        if [[ "$(lower "$2")" == "criterion change"* ]] || correcting_row "$2"; then at7=""; fi
+    fi
+    if [[ -n "$at7" ]] && ! out="$(CHECK_PLAN_AT_PHASE7=$at7 "$plan_check" "${file%/*}" 2>&1)"; then
+        printf '%s\nthis phase 7 row needs a passing check-plan.sh: add or fix the Fix check lines, or save the missing logs, then log this row\n' "$out" >&2
         exit 2
     fi
 fi

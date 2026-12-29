@@ -34,6 +34,8 @@
 # base to head (span mode: a phase 4 row) is refused; that a grader with no such text, a run that started before
 # counts_cutoff, and a call with no mode are not run; and that a grader runs no shell, no program of --pre or
 # --hostname-bin, and no path outside the run tree and the run folder.
+# Check that at phase 7 of a run with a landings table, a deferred control, a deferred revert, and a grader of slices that
+# only later landings have is not needed, and that each other one is.
 # Check that CHECK_PLAN_COMMITTED (the slices of a phase 4 commit row) with CHECK_PLAN_AT_PHASE4=1 refuses a deferred
 # control of those slices whose file is missing, and no other control.
 # Check that a Criteria: ID of a code gate Act on item must be a criterion ID of analysis.md (Criteria names no
@@ -1921,6 +1923,43 @@ gv 'rg -c foo /etc/hosts' '(base 0, head 3)' 4
 gnote 'an absolute path' 'leaves the run tree and the run folder'
 gv 'rg -c foo ../a.txt' '(base 0, head 3)' 4
 gnote 'a .. path' 'leaves the run tree and the run folder'
+# A run with several landings: the present landing is the table row whose Branch is the last `- Branch:` line of
+# run.md, and a control, a revert, or a grader of slices that only later rows name is not needed yet.
+# ldrun <branch> <table rows, or empty for no table>: S1 and S2 each defer a control, S2 also a revert, and each
+# holds one grader of C1 (S1: foo, 3 lines in the tree; S2: bar, no line in the tree and head 2).
+FOO='rg -c foo a.txt' BAR='rg -c bar a.txt'
+ldrun() {
+  rm -f "$ltree/b.txt"; foos 3 > "$ltree/a.txt"
+  gcase "- C1: \`$FOO\` (base 0, head 3) and \`$BAR\` (base 0, head 2)" 2026-12-17T10:00
+  glist S1 C1; gadd S1 "- Graders: \`$FOO\`"; glist S2 C1; gadd S2 "- Graders: \`$BAR\`"
+  printf '# Run\n\n- Branch: feat/first\n- Branch: %s\n' "$1" > "$run/run.md"
+  [[ -z "$2" ]] || LD="$2" awk '{ print } /^## Slices/ { print "\n| Landing | Branch | Lands | Slices |\n|---|---|---|---|\n" ENVIRON["LD"] }' "$run/plan.md" > "$run/plan.new"
+  [[ -z "$2" ]] || mv "$run/plan.new" "$run/plan.md"
+  printf '## Act on\n\n1. (warning, x) A fix.\n   Invariant: i. Siblings: s.\n2. (warning, x, demonstrated) B fix.\n   Invariant: i. Siblings: s.\n\n## Fix check\n\n- 1.1 OK; %s control: logs/c1.log after S1\n- 1.2 OK; %s revert: logs/r2.log after S2. control: logs/c2.log after S2\n' "$NF" "$NF" > "$run/review-plan-1.md"
+  mkdir "$run/logs"; : > "$run/logs/c1.log"
+}
+ONE_L='| L1 | `feat/lead`, from origin/main | none | S1 |' TWO_L=$'\n''| L2 | feat/next | F9 | S2 to S3 |'
+export CHECK_PLAN_AT_PHASE7=1
+ldrun feat/lead "$ONE_L$TWO_L"
+pass 'landing 1: the control, the revert, and the grader of a slice of landing 2'
+rm "$run/logs/c1.log"
+refuse_only 'landing 1: its own control is missing' 'logs/c1.log' 'logs/c2.log'
+ldrun feat/lead "$ONE_L$TWO_L"; echo foo >> "$ltree/a.txt"
+refuse_only 'landing 1: its own grader misses the head value' "\`$FOO\`, which counts 4" "$BAR"
+unset CHECK_PLAN_AT_PHASE7
+ldrun feat/lead "$ONE_L$TWO_L"; ROW_AT=2026-12-17T11:00 row 7 'verify'
+pass 'the land check of landing 1: the grader of landing 2'
+export CHECK_PLAN_AT_PHASE7=1
+# Each table where S2 is needed. In the first one, feat/lead is landing 2 and S2 is a slice of landing 1.
+for case in "landing 2|${TWO_L#?}"$'\n'"$ONE_L" "a table with one row|$ONE_L" 'no table|' "a branch that no row names|${ONE_L/lead/other}$TWO_L" \
+  "a slice that no row names|$ONE_L"$'\n''| L2 | feat/next | F9 | S3 |' "a slice of both rows|${ONE_L/S1/S1, S2}$TWO_L"; do
+  ldrun feat/lead "${case#*|}"
+  refuse "${case%%|*}: the control of S2 is needed" 'defers its control to logs/c2.log'
+  refuse "${case%%|*}: the revert of S2 is needed" 'defers its revert to logs/r2.log'
+  refuse "${case%%|*}: the grader of S2 is needed" "\`$BAR\`, which counts 0"
+done
+unset CHECK_PLAN_AT_PHASE7
+
 script="$saved_script" run="$saved_run"
 
 # An Agents group, one slice too, whose slices cost more than half the commit hand-off (COMMIT_MIN x 30 s

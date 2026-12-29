@@ -16,6 +16,7 @@
 # change row, also for a phase 4 relabel once the run has a phase 6 row, that a gate-fix row with no ID or with an ID
 # that is no Act on item is refused, and that a row with no gate head, no fix verb, a negated fix verb, an excluded
 # first-clause word, or no gate word, and a phase 4 row of a run with no phase 6 row are not.
+# Check that each phase 7 row of a run with a landings table of two or more rows needs a passing check-plan.sh.
 # Check that a row that claims a test result on the red tree or the old tree needs an existing file
 # of the logs/ folder of the run in its evidence.
 # Check that a row that enters phase 5, 6, or 7 needs a graded eval key for each evals.md row that the branch adds or re-keys.
@@ -590,6 +591,39 @@ code=$?
 [[ "$(shasum -a 256 "$tmp/p7-ctl/decisions.tsv")" == "$before" ]] || fail 'p7: the phase 7 row with a missing control file changed decisions.tsv'
 mkdir "$tmp/p7-ctl/logs"; : > "$tmp/p7-ctl/logs/c1.log"
 "$log" "$tmp/p7-ctl" 7 'criterion 1 verified' why evidence done || fail "p7: a deferred control with its file exits $?"
+# A run whose plan has a landings table of two rows: each phase 7 row runs the check, for the landing of the last
+# - Branch: line of run.md. A criterion change row is exempt after the first one. A run with one row checks the first row only.
+# The tree has a fake check-eval-keys.sh that passes.
+mkdir -p "$tmp/ld/scripts" "$tmp/ld/.claude/skills/deliver/scripts"
+cp "$(dirname "$log")/../../../../scripts/check-plan.sh" "$tmp/ld/scripts/"
+printf '#!/bin/bash\n' > "$tmp/ld/scripts/check-eval-keys.sh"; chmod +x "$tmp/ld/scripts/check-eval-keys.sh"
+ldlog="$tmp/ld/.claude/skills/deliver/scripts/log-decision.sh"; cp "$log" "$ldlog"
+p7_land() { # <name> <rows of the table>
+  p7_run "$1" "$(date +%FT%R)"
+  printf -- '- 1.3 OK; new failure: none: x.\n' >> "$tmp/$1/review-diff-2.md"
+  printf '# P\n\nAgents: one.\n\n## Slices\n\n| Landing | Branch | Lands | Slices |\n|---|---|---|---|\n%s\n\n### S1\n\n- Check: x\n\n### S2\n\n- Check: x\n' "$2" > "$tmp/$1/plan.md"
+  printf '# V\n\n## Act on\n\n1. (warning, x, read) One. Invariant: a. Siblings: none, grepped x.\n\n## Fix check\n\n- 1.1 OK; new failure: none: x; control: logs/c2.log after S2\n' > "$tmp/$1/review-plan-1.md"
+  printf '# R\n\n- Branch: main\n' > "$tmp/$1/run.md"
+}
+p7_land p7-land $'| 1 | main | none | S1 |\n| 2 | HEAD | none | S2 |'
+"$ldlog" "$tmp/p7-land" 7 'criterion 1 verified' why evidence done || fail "p7: landing 1 with a missing control of landing 2 exits $?"
+"$ldlog" "$tmp/p7-land" 7 'criterion 2 verified' why evidence done || fail "p7: the second phase 7 row of landing 1 exits $?"
+printf -- '- Branch: HEAD\n' >> "$tmp/p7-land/run.md"
+before="$(shasum -a 256 "$tmp/p7-land/decisions.tsv")"
+err="$("$ldlog" "$tmp/p7-land" 7 'criterion 3 verified' why evidence done 2>&1)"
+code=$?
+[[ $code -eq 2 && "$err" == *logs/c2.log* ]] || fail "p7: landing 2 with its control missing, after a phase 7 row of landing 1: exit $code: $err"
+[[ "$(shasum -a 256 "$tmp/p7-land/decisions.tsv")" == "$before" ]] || fail 'p7: the refused phase 7 row of landing 2 changed decisions.tsv'
+printf '\n## Acceptance criteria\n\n- C1: a new text\n' >> "$tmp/p7-land/analysis.md"
+printf '\n## Criteria map\n\nC1: S1\n' >> "$tmp/p7-land/plan.md"
+"$ldlog" "$tmp/p7-land" 7 'criterion change C1: old none, new a new text' why evidence done || fail "p7: a criterion change row of landing 2 exits $?"
+mkdir "$tmp/p7-land/logs"; : > "$tmp/p7-land/logs/c2.log"
+"$ldlog" "$tmp/p7-land" 7 'criterion 3 verified' why evidence done || fail "p7: landing 2 with its control exits $?"
+p7_land p7-one '| 1 | main | none | S1, S2 |'
+mkdir "$tmp/p7-one/logs"; : > "$tmp/p7-one/logs/c2.log"
+"$ldlog" "$tmp/p7-one" 7 'criterion 1 verified' why evidence done || fail "p7: a table with one row exits $?"
+rm "$tmp/p7-one/logs/c2.log"
+"$ldlog" "$tmp/p7-one" 7 'criterion 2 verified' why evidence done || fail "p7: the second phase 7 row with a one-row table exits $?"
 p7_run p7-none "$(date +%FT%R)"
 printf '# V\n\n## Consider\n\n- a nit\n' > "$tmp/p7-none/review-diff-1.md"
 printf '# V\n\n## Consider\n\n- a nit\n' > "$tmp/p7-none/review-diff-2.md"

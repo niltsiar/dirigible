@@ -55,15 +55,14 @@ struct TranscribeCommand: ParsableCommand {
         let work = try work()
         let journal = FaultJournal()
         defer { journal.quit() }
-        var hasFailed = false
+        let hasFailed: Bool
         do throws(EditFailure<TranscribeFailure>) {
-            try work.run(package.url, log: journal.log) { track, result in
+            hasFailed = try work.run(package.url, log: journal.log) { track, result in
                 let output = work.output(track, result)
                 if !output.stdout.isEmpty { print(output.stdout.joined(separator: "\n")) }
                 // A pipe gets no line before a flush, and a job can run for hours.
                 fflush(stdout)
                 warn(output.stderr)
-                if case .failed = result { hasFailed = true }
             }
         } catch {
             throw editExit(error, package: package.path, refused: failure)

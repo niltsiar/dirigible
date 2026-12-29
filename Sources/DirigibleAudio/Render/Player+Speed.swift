@@ -105,11 +105,16 @@ extension Player {
         Self.heard(nodeFrames: nodeFrames(), latency: latency, speed: feed?.speed.factor ?? 1, step: feed?.step)
     }
 
-    /// The output frames that the node played since its play; 0 before the first render.
-    func nodeFrames() -> Int {
-        guard let node = graph?.node, let time = node.lastRenderTime, time.isSampleTimeValid || time.isHostTimeValid,
-            let player = node.playerTime(forNodeTime: time)
-        else { return 0 }
-        return max(0, Int(player.sampleTime))
+    /// `position()` comes from the node time: that of now, or with no feed, that of the last stop.
+    var positionIsHeard: Bool { feed == nil ? frameIsHeard : playerTime() != nil }
+
+    /// The output frames that the node played since its play; 0 with no node time.
+    func nodeFrames() -> Int { playerTime().map { max(0, Int($0.sampleTime)) } ?? 0 }
+
+    /// The time of the node since its play. Nil before the first render and with a stopped engine.
+    private func playerTime() -> AVAudioTime? {
+        guard let node = graph?.node, let time = node.lastRenderTime, time.isSampleTimeValid || time.isHostTimeValid
+        else { return nil }
+        return node.playerTime(forNodeTime: time)
     }
 }

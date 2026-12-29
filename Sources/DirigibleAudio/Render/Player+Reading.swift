@@ -8,6 +8,9 @@ extension Player {
         var number: Int
         var played: Int
         var frame: Frames
+        /// `frame` comes from the node time. False before the first render, and after the system
+        /// stopped the engine: then `frame` is the start of the feed.
+        var heard: Bool
         var ended: Bool
         /// The engine runs: a play started and no stop came.
         var running: Bool

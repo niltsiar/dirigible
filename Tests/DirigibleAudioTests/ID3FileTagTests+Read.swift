@@ -87,7 +87,7 @@ extension ID3FileTagTests {
     /// 2,000 changes of one to four bytes. Each tag gives an error, or a tag that reads again with the
     /// same kept frames.
     @Test func aChangedTagNeverCrashes() throws {
-        var random = SplitMix(seed: 178)
+        var random = SeededGenerator(seed: 178)
         let old = [
             Self.latin("TIT2", "Old"), Self.owned, Self.latin("TENC", "Other App"), Self.latin("TCON", "Comedy"),
         ]

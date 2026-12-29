@@ -42,7 +42,7 @@ The script writes `docs/images/banner-light.png` and `docs/images/banner-dark.pn
 The docs pass reads what no script can judge. When the run diff changes a path that the header of `scripts/check-governance.sh` lists for a docs pass, run the pass in deliver Phase 7, on `git diff origin/main`:
 
 1. List each name, key, command, tool, number, and limit that the diff adds, changes, or removes.
-2. Grep the old and the new text of each item in the files of the deliver Phase 2 grep, and in `CONTEXT.md`. Fix each line that the diff makes false.
+2. Grep the old and the new text of each item in the files of the deliver Phase 2 grep, and in `CONTEXT.md`. Fix each line that the diff makes false. When the run settles a term of the project, write it in `CONTEXT.md` at once: what the term is, in one or two sentences, with the words to avoid and no implementation detail.
 3. For each feature that the run lands, grep its terms with "not yet", "does not", "for now", and "later" in `README.md` and the user guide. Remove each limit that the run ends.
 4. Give each landed feature that has a guide section its line in the feature list of `README.md`.
 5. When the window changed, make the screenshots again (Make the screenshots again).

@@ -46,8 +46,8 @@
 # commit that the checks tested, by its hash, creates the pull request,
 # refuses the merge when origin/main moved after the checks, merges that commit with a rebase (GitHub
 # refuses another head), and prints the PR URL and the commit range on main. A commit that came after
-# the push stays off main, and one line gives its hash. It appends the done row of the run to the run log with
-# scripts/wiki.py (a warning on stderr, not a failure, when the write is refused). A failed merge
+# the push stays off main, and the last line of the land gives its hash.
+# It appends the done row of the run to the run log with scripts/wiki.py (a warning on stderr, not a failure, when the write is refused). A failed merge
 # call is tried again, 3 calls in all, after LAND_MERGE_WAIT seconds (default 10); before each call it checks origin/main again, and a state
 # read of the PR that says MERGED ends the loop. A retry that finds origin/main not an ancestor of
 # the pushed commit reads the state again: MERGED (GitHub finished the merge during the wait) ends the loop with
@@ -368,6 +368,7 @@ while :; do
     sleep "${LAND_MERGE_WAIT:-10}"
 done
 now="$(git rev-parse -q --verify "refs/heads/$branch")" && tip="$now"
+# The exit trap makes this the last line of the land, also when the update of main fails.
 [[ "$tip" == "$checked" ]] ||
-    echo "land.sh: $branch moved to $tip after the push; that commit is not on main, so land it from a fresh branch"
+    trap 'echo "land.sh: $branch moved to $tip after the push; that commit is not on main, so land it from a fresh branch"' EXIT
 finish_land "$url" "$old"

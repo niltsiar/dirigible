@@ -131,7 +131,8 @@ extension AgentReply {
 }
 
 /// `session_info` on the studio of an open window. The raw verdicts read file headers and
-/// sidecars, so they are read off the main actor, on the session of the call (decision 0071).
+/// sidecars, so they are read off the main actor, on the session of the call (decision 0071). They
+/// come from the path of the call: `studio.url` follows a rename only at the next save.
 @MainActor
 func liveInfo(
     tracks: [TrackID]?, range: Range<Frames>?, compact: Bool, _ call: AgentCall, target: AgentTarget
@@ -139,7 +140,7 @@ func liveInfo(
     let studio = target.studio
     let (session, media, takeMap) = (studio.session, studio.missingMedia, studio.takeMap)
     let saveError = studio.saveError
-    let (raw, archive) = await rawVerdicts(of: session, in: studio.url)
+    let (raw, archive) = await rawVerdicts(of: session, in: call.identity)
     do throws(ToolError) {
         let text = try infoText(
             session, media: media, takeMap: takeMap, raw: raw, archive: archive, tracks: tracks, range: range,

@@ -332,18 +332,16 @@ let episodeTools = [
             episodeParams.title, episodeParams.show, episodeParams.author, episodeParams.composer,
             episodeParams.episode, episodeParams.season, episodeParams.date, episodeParams.language,
             episodeParams.copyright, episodeParams.explicit, episodeParams.summary, episodeParams.notes,
-            episodeParams.episodeURL, episodeParams.feedURL,
-            episodeParams.guid, episodeParams.artwork,
+            episodeParams.episodeURL, episodeParams.feedURL, episodeParams.guid, episodeParams.artwork,
         ], batch: .step
     ) { a throws(ToolError) in
         let p = episodeParams
         let fields = EpisodeFields(
-            title: try a[p.title], show: try a[p.show], author: try a[p.author],
-            composer: try a[p.composer], episode: try a[p.episode], season: try a[p.season], date: try a[p.date],
-            language: try a[p.language], copyright: try a[p.copyright],
-            explicit: try a[p.explicit], summary: try a[p.summary], notes: try a[p.notes],
-            episodeURL: try a[p.episodeURL], feedURL: try a[p.feedURL], guid: try a[p.guid],
-            artwork: try a[p.artwork])
+            title: try a[p.title], show: try a[p.show], author: try a[p.author], composer: try a[p.composer],
+            episode: try a[p.episode], season: try a[p.season], date: try a[p.date], language: try a[p.language],
+            copyright: try a[p.copyright], explicit: try a[p.explicit], summary: try a[p.summary],
+            notes: try a[p.notes], episodeURL: try a[p.episodeURL], feedURL: try a[p.feedURL],
+            guid: try a[p.guid], artwork: try a[p.artwork])
         if let artwork = fields.artwork, !artwork.isEmpty, !artwork.hasPrefix("/") {
             throw ToolError("The argument \"artwork\" must be an absolute path.")
         }

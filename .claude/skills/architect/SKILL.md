@@ -25,7 +25,7 @@ Skip Phase A only for greenfield work with no system around it.
 
 ## Phase B: Sketch
 
-Spawn two or three `general-purpose` subagents in one message, one per candidate, with different models where possible (for example `opus` and `sonnet`). Give each the design task, the Phase A grounding, and `references/runner-prompt.md` as its prompt. Each candidate produces a design package shaped per `references/rationale-template.md`. Candidates work independently and do not see each other.
+Spawn two or three `general-purpose` subagents in one message, one per candidate, with different models where possible (for example `opus` and `sonnet`). Give each the design task, the Phase A grounding, and `references/runner-prompt.md` as its prompt. Each candidate produces a design package with the rationale of **Outputs**. Candidates work independently and do not see each other.
 
 Design it twice: require at least two structurally distinct candidates (whole shapes, not point fixes in one shape), even when the first looks sufficient. This is the **exhaust-the-design-space** principle in `docs/principles.md`.
 
@@ -71,4 +71,4 @@ When you scrap:
 
 ## Outputs
 
-Write the caller's usage first and derive the type sketch from it: one file of types and signatures for a small change, a module map and type definitions for larger work. Save the rationale, shaped per `references/rationale-template.md` with the usage sketch and the synthesis decision, to `.scratchpads/runs/<run>/design.md`. Record a one-way decision (a file format, a module boundary, a threading model) in `docs/decisions/`.
+Write the caller's usage first and derive the type sketch from it: one file of types and signatures for a small change, a module map and type definitions for larger work. Save the rationale to `.scratchpads/runs/<run>/design.md`, one page with the sections Problem, Usage, Shape, Synthesis decision (the base candidate, what each other one gave, and what was rejected), Tradeoffs accepted ("we accept X in exchange for Y"), Alternatives considered (one or more, each with the complexity that it shows to callers and why it lost), Open questions and risks, and Next implementation step. Record a one-way decision (a file format, a module boundary, a threading model) in `docs/decisions/`.

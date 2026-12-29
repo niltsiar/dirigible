@@ -24,6 +24,7 @@ extension SessionWindow {
     /// Adds a copy of the selection to `bin`, or to a new bin for nil. The pane shows at Bins with the new
     /// item selected and its name field open, prefilled with the first track and the start.
     func addToBin(_ bin: BinID?) {
+        commitDrafts()
         guard let studio = idleStudio, let excerpt = try? timeline.selection.excerpt(in: studio.session) else { return }
         let start = timeline.selection.span(in: studio.session)?.lowerBound ?? .zero
         let rate = studio.session.sampleRate

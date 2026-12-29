@@ -132,6 +132,7 @@ extension SessionWindow {
     /// Runs `action` on a session item with the session edits, and on a favorite with the Favorites
     /// actions. A rename selects the item first.
     func perform(_ action: BinsAction, on pick: BinsPick) {
+        commitValues()
         switch (pick, action) {
         case (.session(let id), .paste): pasteBinItem(id, insert: false)
         case (.session(let id), .insert): pasteBinItem(id, insert: true)

@@ -113,6 +113,7 @@ extension SessionWindow {
         guard let sheet = presetSheet, sheet.edit == nil, let studio = idleStudio, let target = sheet.target,
             sheet.canExport(in: studio.session)
         else { return }
+        commitDrafts()
         let presets = sheet.checkedPresets(in: studio.session)
         presetSheet = nil
         exportStep = .starting

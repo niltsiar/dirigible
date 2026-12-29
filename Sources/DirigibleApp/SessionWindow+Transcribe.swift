@@ -113,6 +113,13 @@ extension TranscribeRequest {
         rest.written = outcome.written
         return rest
     }
+
+    /// The last line of the alert after a fault, for the request of the tracks that are not done: "Finished
+    /// tracks keep their words. Not transcribed: Guest and Room". With no `kept`, it has only the names.
+    func stopLine(kept: Bool, locale: Locale = .current, table: (L10n) -> String = { $0.text }) -> String {
+        let names = trackLine(.alertTranscribeRest, tracks.map(\.name), locale: locale, table: table)
+        return [kept ? table(.alertTranscribeKept) : nil, names].compactMap { $0 }.joined(separator: " ")
+    }
 }
 
 /// The Transcribe state of a window. Its own object, so a progress tick wakes only the banner.
@@ -259,16 +266,19 @@ extension SessionWindow {
     private func show(_ outcome: TranscribeOutcome, of request: TranscribeRequest, in studio: Studio) {
         let rest = request.rest(after: outcome)
         var errors = outcome.failed.map(\.error)
+        var kept: Bool?
         switch outcome.end {
         case .transcriptionYielded?: return notify(in: studio) { .stopped(rest, revision: $0, press: $1) }
         case .transcriptionCancelled?:
             let key = request.tracks.count > 1 ? L10n.transcribeCanceledTracks : .transcribeCanceled
             chrome?.announce(key.text, .medium)
-        case let fault?: errors.insert(fault, at: 0)
+        case let fault?:
+            errors.insert(fault, at: 0)
+            if request.tracks.count > 1 { kept = outcome.done.contains { $0.id != nil } }
         case nil: break
         }
         // A close cancels the job too, and its window shows only the alerts of the close.
-        if case .open = phase, let failure = WindowAlert.transcribe(errors, rest) { alert = failure }
+        if case .open = phase, let failure = WindowAlert.transcribe(errors, rest, kept: kept) { alert = failure }
         if let result = TranscribeResult(outcome, of: request) {
             notify(in: studio) { .result(result, revision: $0, press: $1) }
         }

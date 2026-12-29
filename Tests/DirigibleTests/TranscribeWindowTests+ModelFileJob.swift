@@ -29,7 +29,9 @@ import os
         /// The request of an alert with a button that opens the open panel.
         static func pickRequest(of alert: WindowAlert) -> TranscribeRequest? {
             switch alert {
-            case .transcribeFile(_, let request), .transcribeNoData(_, let request): request
+            case .transcribeFile(_, let request), .transcribeNoData(_, let request),
+                .transcribeTracks(_, let request, _):
+                request
             default: nil
             }
         }

@@ -57,7 +57,7 @@ struct SessionView: View {
                     Button(L10n.alertOK.key) {}
                     Button(L10n.bannerExportSetShow.key) { model.showInFinder([URL(filePath: path)]) }
                 case .transcribeFile(_, let request), .transcribeNoData(_, let request),
-                    .transcribeTracks(_, let request):
+                    .transcribeTracks(_, let request, _):
                     Button(L10n.alertOK.key) {}
                     if let pick = alert.pickButton { Button(pick.key) { model.startWithPickedFile(request) } }
                 }

@@ -942,6 +942,8 @@
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Localiser…";
 "alert.transcribe.tracks" = "Certaines pistes n\U2019ont aucun nouveau mot\U00A0:";
+"alert.transcribe.kept" = "Les pistes terminées conservent leurs mots.";
+"alert.transcribe.rest" = "Pistes non transcrites\U00A0: %@";
 "transcribe.banner.download" = "Téléchargement du modèle vocal… %lld %%";
 "transcribe.banner.running" = "Transcription de %1$@… %2$lld %%";
 "transcribe.banner.tracks" = "Transcription de %1$@ (%2$lld sur %3$lld)… %4$lld %%";

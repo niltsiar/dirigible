@@ -1,4 +1,5 @@
 import AppKit
+import DirigibleAudio
 
 extension AppDelegate {
     /// During a take, one question. A refused episode or marker draft stops Quit, as it stops Close. Then the
@@ -43,6 +44,7 @@ extension AppDelegate {
             // The settle waits for a copy at most the stop limit. Quit now ends the copy queues.
             let writers = secondCopyWriters
             while writers.count > 0, confirmWaitForCopy() { await waitToLimit { writers.count > 0 } }
+            while let studio = lateWrite(of: open) { await studio.writesEnded() }
             let failed = open.filter { $0.studio?.saveError != nil }.map {
                 $0.url.deletingPathExtension().lastPathComponent
             }
@@ -61,6 +63,13 @@ extension AppDelegate {
             replyToTerminate(quit)
         }
         return .terminateLater
+    }
+
+    /// Saves the typed texts of `open`, and gives a studio whose package write has not ended. A window takes
+    /// input after its settle, and nothing else waits for that save.
+    private func lateWrite(of open: [SessionWindow]) -> Studio? {
+        for window in open { window.commitDrafts() }
+        return open.lazy.compactMap(\.studio).first(where: \.isWriting)
     }
 
     /// Returns when `busy` is false, or after `copyWaitLimit`.

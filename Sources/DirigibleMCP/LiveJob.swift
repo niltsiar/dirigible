@@ -68,7 +68,7 @@ func liveJob(_ call: AgentCall, target: AgentTarget, report: @escaping @Sendable
         if let busy = exportBusy(studio) { return .result(text: busy.message(package: call.path), isError: true) }
         if let busy = target.sheetCause() { return .result(text: busy.message(package: call.path), isError: true) }
         do throws(ToolError) {
-            return .result(text: try await liveTranscriptExport(work, studio: studio), isError: false)
+            return .result(text: try await liveTranscriptExport(work, of: studio.session), isError: false)
         } catch {
             return .result(text: error.message, isError: true)
         }
@@ -328,20 +328,11 @@ private func liveChapters(_ work: ChaptersWork, studio: Studio) async throws(Too
     return ChaptersWork.text(of: source)
 }
 
-/// `transcript_export` for the session of the window: the text from the session now, the check and the
-/// write off the main actor. It has no progress and no cancel: the file is small.
-@MainActor
-private func liveTranscriptExport(_ work: TranscriptExportWork, studio: Studio) async throws(ToolError) -> String {
-    let (text, warnings) = try work.render(studio.session)
-    try await write(text, work)
-    return TranscriptExportWork.text(of: warnings)
-}
-
-/// The target check and the write of a transcript export off the main actor: both are file I/O.
-@concurrent private func write(_ text: String, _ work: TranscriptExportWork) async throws(ToolError) {
-    try work.checkTarget()
-    try work.write(text)
-}
+/// `transcript_export` for `session`, the session of the window at the call. All of it runs off the main
+/// actor: the text of a long transcript takes longer than a frame. It has no progress and no cancel.
+@concurrent private func liveTranscriptExport(_ work: TranscriptExportWork, of session: Session) async throws(ToolError)
+    -> String
+{ try work.export(session) }
 
 /// The target check of a chapters export off the main actor: an lstat is file I/O.
 @concurrent private func checkTarget(_ work: ChaptersWork) async throws(ToolError) { try work.checkTarget() }

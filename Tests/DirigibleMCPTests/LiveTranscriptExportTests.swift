@@ -50,4 +50,25 @@ struct LiveTranscriptExportTests {
         await held.value
         await studio.settle()
     }
+
+    /// The text of a long transcript takes longer than a frame, so the main actor is free while the job
+    /// makes it. A refusal of the text ends the job before the file calls: a main actor job that waited
+    /// before the call still runs before the reply.
+    @Test func theMainActorIsFreeWhileTheTextIsMade() async throws {
+        let studio = try await LiveTakeMapTests.takePackage().open()
+        let out = studio.url.deletingLastPathComponent().appending(path: "out.srt")
+        let call = AgentCall(
+            path: studio.url.path, tool: "transcript_export", identity: studio.url,
+            work: .transcriptExport(
+                try TranscriptExportWork(out: out.path, transcript: nil, eachWord: false, replace: false)),
+            agent: AgentName(title: "Agent", clientName: nil), connection: AgentConnection(serial: 0))
+        let ran = OSAllocatedUnfairLock(initialState: false)
+        Task { ran.withLock { $0 = true } }
+
+        let reply = await liveJob(call, target: AgentTarget(studio: studio)) { _ in }
+
+        #expect(ran.withLock { $0 }, "the text was made on the main actor")
+        #expect(reply == .result(text: "The session has no transcript.", isError: true))
+        await studio.settle()
+    }
 }

@@ -29,18 +29,55 @@ public struct FileWords: Hashable, Sendable {
     }
 }
 
+/// The transcripts that one job wrote. A transcript gets a new file name with each change of its words
+/// (decision 0055), so a transcript that changed since, or that took a freed ID, is not one of them.
+public struct JobTranscripts: Hashable, Sendable {
+    var files: Set<TranscriptFileName> = []
+
+    public init() {}
+}
+
 extension Session {
+    /// True when a transcript that is not of `job` has a word with its midpoint in `read`, or in the part of
+    /// `read` that a file of `derived` plays. A transcript that did not load has no known word.
+    package func hasOtherWords(
+        in read: [FileID: [Range<Frames>]],
+        derived: [(source: FileID, derived: FileID, span: Range<Frames>)] = [], job: JobTranscripts
+    ) -> Bool {
+        let ranges = rootRanges(of: read, derived: derived)
+        for transcript in transcripts.values where !job.files.contains(transcript.file) {
+            for (file, words) in transcript.words ?? [:] {
+                for range in ranges[file] ?? [] where !words.anchors(midpointIn: range).isEmpty { return true }
+            }
+        }
+        return false
+    }
+
+    /// `addTranscript(_:name:derived:replace:job:)` with `replace` on, for a transcription that is no part of a
+    /// longer job.
+    @discardableResult
+    public mutating func addTranscript(
+        _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
+    ) throws(SessionError) -> (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String]) {
+        var job = JobTranscripts()
+        return try addTranscript(words, name: name, derived: derived, replace: true, job: &job)
+    }
+
     /// Adds the transcript `name` of `words` (decision 0065 D4). Word n of the list gets number n.
     /// A word of a file that is not in the pool is skipped and uses up its number. A word of a
     /// rendered file goes to the root of its chain, in root frames (decision 0057 D11). Each entry
     /// of `derived` whose derived file is in the pool and has no origin, in list order, gives that
     /// file the new words of `span` of the source with the numbers of their source words, as
     /// `addDerivedFile` copies words. The words replace the old words of the audio that the job read
-    /// (`storeTranscript`). No kept word changes nothing and gives no ID. A word that breaks a rule of
-    /// the import (`checkWords`) throws and changes nothing.
+    /// (`storeTranscript`): in the transcripts of `job`, and with `replace` in the others too. `job` gets
+    /// the new transcript, and the new file names of its transcripts that lost words. No kept word changes
+    /// nothing and gives no ID. A word that breaks a rule of the import (`checkWords`) throws and changes
+    /// nothing.
     @discardableResult
     public mutating func addTranscript(
-        _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
+        _ words: FileWords, name: String,
+        derived: [(source: FileID, derived: FileID, span: Range<Frames>)], replace: Bool,
+        job: inout JobTranscripts
     ) throws(SessionError) -> (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String]) {
         try Self.checkText(name)
         var added: [FileID: [Anchor]] = [:]
@@ -57,7 +94,11 @@ extension Session {
         guard !added.isEmpty else { return (nil, 0, skipped, []) }
         try checkWords(added.mapValues(Anchors.init))
         let read = rootRanges(of: words.read, derived: derived)
-        let (id, dropped) = try storeTranscript(added, name: name, replacing: read, derived: derived)
+        // The IDs come before the edit, because a transcript that loses words gets a new file name.
+        let written = Set(transcripts.values.filter { job.files.contains($0.file) }.map(\.id))
+        let (id, dropped) = try storeTranscript(
+            added, name: name, replacing: read, derived: derived, replace: replace, job: written)
+        job.files = Set(written.union([id]).compactMap { transcripts[$0]?.file })
         return (id, words.words.count - skipped, skipped, dropped)
     }
 

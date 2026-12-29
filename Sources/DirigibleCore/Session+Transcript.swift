@@ -266,15 +266,20 @@ extension Session {
     /// - a hidden word: its midpoint is between two ranges of `replaced`, and no clip of a track plays it.
     ///   An import has one range for each file, so it has no such word.
     ///
+    /// A transcript of `job` keeps its hidden words, because a clip that the user trimmed during the job can
+    /// get its old length again. With no `replace`, the other transcripts keep each word, and those that did
+    /// not load stay.
+    ///
     /// `replaced` has the ranges of each file, the derived files included, sorted and with no overlap. A
     /// transcript with no word left goes. Returns the ID and the names of the transcripts that did not load.
     mutating func storeTranscript(
         _ added: [FileID: [Anchor]], name: String, replacing replaced: [FileID: [Range<Frames>]],
-        derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
+        derived: [(source: FileID, derived: FileID, span: Range<Frames>)], replace: Bool = true,
+        job: Set<TranscriptID> = []
     ) throws(SessionError) -> (id: TranscriptID, dropped: [String]) {
         // The ID comes before the replace, so a re-import never gives the ID of a transcript that it empties.
         let id = nextTranscriptID
-        let dropped = transcriptsNotLoaded
+        let dropped = replace ? transcriptsNotLoaded : []
         for transcript in dropped { transcripts[transcript.id] = nil }
         try insertTranscript(Transcript(id: id, name: name, words: added.mapValues(Anchors.init)))
         for entry in derived {
@@ -288,12 +293,13 @@ extension Session {
             let ranges = replaced[fileID] ?? []
             let span = (ranges.first?.lowerBound ?? .zero)..<(ranges.last?.upperBound ?? .zero)
             let clips = played[fileID] ?? []
-            for old in transcripts.keys where old != id {
+            for old in transcripts.keys where old != id && (replace || job.contains(old)) {
                 guard let words = transcripts[old]?.words?[fileID] else { continue }
+                let keepsHidden = job.contains(old)
                 let kept = words.all.filter { (word: Anchor) -> Bool in
                     guard !Self.holds(ranges, word.midpoint), new.anchors(midpointIn: word.range).isEmpty
                     else { return false }
-                    return !span.contains(word.midpoint) || Self.holds(clips, word.midpoint)
+                    return keepsHidden || !span.contains(word.midpoint) || Self.holds(clips, word.midpoint)
                 }
                 setWords(kept, file: fileID, transcript: old)
             }

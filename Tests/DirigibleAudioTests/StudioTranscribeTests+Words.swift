@@ -260,6 +260,21 @@ import Testing
             await studio.settle()
         }
 
+        /// C6: a list of one with no clip gives a report with no words, as a track with no speech does.
+        @Test func aListOfOneWithNoClipGivesNoWords() async throws {
+            let fixture = try await Tracks.make()
+            let studio = try await T.open(fixture.package) { _, _, count, _, _, _, _ throws(TranscribeError) in
+                Transcription(pieces: Array(repeating: [], count: count), language: "es")
+            }
+            try studio.edit(ripple: false) { session throws(SessionError) in try session.removeClips(["c2"]) }
+
+            let outcome = try await Tracks.job(studio, ["t2"]).value.get()
+
+            #expect(outcome.done.map(\.track) == ["t2"] && outcome.done.first?.id == nil)
+            #expect(outcome.skipped.isEmpty && outcome.end == nil)
+            await studio.settle()
+        }
+
         /// C6: a solo of track 1 to listen, during its run.
         @Test func aSoloDuringTheJobLeavesOutNoTrack() async throws {
             let fixture = try await Tracks.make()

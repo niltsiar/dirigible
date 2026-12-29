@@ -41,12 +41,7 @@ func liveTranscribe(
             modelFile: done.modelFile)
         return (done.track, TrackResult.done(lines))
     }
-    if let track = work.track {
-        // A track with no clip has no report. Its text is that of a track with no words.
-        if !outcome.skipped.isEmpty {
-            let lines = TranscribeWork.lines(id: nil, kept: 0, skipped: 0, untimed: 0, dropped: [], modelFile: nil)
-            results.append((track, .done(lines)))
-        }
+    if work.track != nil {
         end = end ?? outcome.failed.first?.error.message(package: call.path)
     } else {
         results += outcome.failed.map { ($0.track, TrackResult.failed($0.error.message(package: call.path))) }

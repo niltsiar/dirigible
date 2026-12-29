@@ -78,8 +78,9 @@ extension Studio {
     /// model first when the model folder does not have it; for a model file of the user, it checks the
     /// file first (D8). The job runs beside the write chain: edits go on, and the words anchor to the
     /// files, so an edit during the job keeps its place. It reads each track at its turn, and passes over
-    /// a track with a reason of `transcribeSkip`. With no `replace`, it removes no word of a transcript that
-    /// is not of `written` or of the job itself, and a track that gets such words during its run adds nothing.
+    /// a track with a reason of `transcribeSkip`, but a list of one with no clip gives a report with no
+    /// words. With no `replace`, it removes no word of a transcript that is not of `written` or of the job
+    /// itself, and a track that gets such words during its run adds nothing.
     /// While the job runs, no undo removes the words of a finished track. A refused start throws: `.busy`
     /// during a take, a pending take, a take start, a level, a duck, an import, or `settle()`, while a job
     /// runs in any studio, and while another studio records, has a pending take, or starts a take;
@@ -202,7 +203,8 @@ extension Studio {
                 for (index, id) in tracks.enumerated() {
                     try checkStop()
                     let skip = session.transcribeSkip(id, replace: replace, job: transcripts)
-                    guard skip == nil, let track = session.track(id) else {
+                    let runs = skip == nil || (skip == .noClip && tracks.count == 1)
+                    guard runs, let track = session.track(id) else {
                         skipped.append(SkippedTrack(track: id, reason: skip ?? .gone))
                         continue
                     }

@@ -57,12 +57,10 @@ struct TranscribeResult: Hashable {
     /// False for a job on one track: its text names no track.
     let isList: Bool
 
-    /// Nil when each track of `request` got words. A track that has no clip at its turn gets no line, except
-    /// when it is the one track that the user picked.
+    /// Nil when each track of `request` got words. A track that has no clip at its turn gets no line.
     init?(_ outcome: TranscribeOutcome, of request: TranscribeRequest) {
         isList = request.tracks.count > 1 || !request.noWords.isEmpty
-        var without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
-        if !isList { without.formUnion(outcome.skipped.filter { $0.reason == .noClip }.map(\.track)) }
+        let without = Set(outcome.done.filter { $0.id == nil }.map(\.track))
         let passed = Set(outcome.skipped.filter { $0.reason == .hasWords }.map(\.track))
         noWords = request.noWords + request.tracks.filter { without.contains($0.id) }.map(\.name)
         skipped = request.tracks.filter { passed.contains($0.id) }.map(\.name)

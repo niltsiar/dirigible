@@ -34,4 +34,13 @@ struct LiveRecordTests {
         #expect(asked.first?.1 == AgentName(title: "Test Agent", clientName: nil))
         await studio.settle()
     }
+
+    /// At the reply limit, the take of a click can still come, and a take with no sheet does not stay.
+    @Test func theRecordLimitNamesBothTakes() {
+        #expect(
+            limitMessage(tool: "record", seconds: 30)
+                == "Dirigible sent nothing for 30 s. A take can still start after a Record click and a system prompt. "
+                + "A take with no sheet does not stay: ask again. Tell the user to check the Dirigible window, and "
+                + "read the session before you try again.")
+    }
 }

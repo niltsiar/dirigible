@@ -31,7 +31,7 @@ R16 and Release 3 run 6: when the user turns it on, an agent edits a session tha
 - A call on a package that the app has open is one undo step in the app. The edit tool descriptions say this, and say that a call on files has no undo.
 - One `claude mcp add` registration serves the files and the app.
 - Any process of the same user can connect to the socket: the same trust as `dirigible` in a terminal.
-- A call with no line from the app for 30 s gives an error with an unknown result. The limit text states the 30 s and names no cause, because the bridge knows only that no line came: it tells the agent that the call may have run and to read the session before it tries again. `export` and `render` add that the file can still be written. `record` adds that the take can still start after a system prompt, and that the user checks the Dirigible window. A close, a cancel, and the end of stdin keep the lost-call texts.
+- A call with no line from the app for 30 s gives an error with an unknown result. The limit text states the 30 s and names no cause, because the bridge knows only that no line came: it tells the agent that the call may have run and to read the session before it tries again. `export` and `render` add that the file can still be written. `record` adds that a take can still start after a Record click and a system prompt, that a take with no sheet does not stay (0050), and that the user checks the Dirigible window. A close, a cancel, and the end of stdin keep the lost-call texts.
 - On a network home folder, `flock` can fail; the server then does not start, and Settings says so.
 - `Studio.edit` gets an `agent` parameter; `History` entries get a label.
 

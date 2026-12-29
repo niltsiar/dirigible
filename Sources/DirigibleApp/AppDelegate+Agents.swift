@@ -10,10 +10,13 @@ extension AppDelegate {
     /// The Settings switch. Off when no value is stored (C1).
     var agentsOn: Bool { defaults?.bool(forKey: Self.agentsKey) ?? false }
 
-    /// Stores the switch, and starts or stops the server.
+    /// Stores the switch, and starts or stops the server. Off ends each window grant in the same turn: the
+    /// cancel of the calls comes later, from the queue of the listener.
     func setAgents(_ on: Bool) {
         defaults?.set(on, forKey: Self.agentsKey)
-        if on { agents.start() } else { agents.stop() }
+        guard !on else { return agents.start() }
+        agents.stop()
+        for window in windows.values { window.alwaysAskAgain() }
     }
 
     /// At launch, and after a cancelled Quit.

@@ -64,6 +64,7 @@ extension SessionWindow {
         case .declined: event = .declined
         case .noAnswer: event = .noAnswer
         case .ended: reason = "ended"
+        case .endedTake(let number): (event, take, reason) = (.grant, number, "ended")
         case .closed: reason = "closed"
         case .minimized: reason = "minimized"
         case .busy(let busy): reason = "busy \(busy)"

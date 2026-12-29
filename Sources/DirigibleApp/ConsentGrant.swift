@@ -134,6 +134,8 @@ extension SessionWindow {
 
     /// A grant take: no sheet and no answer time. The request holds the window busy for agents
     /// during the start, and the window rules and the grant check run again after the microphone prompt.
+    /// No click of the user stands behind this take, so it does not stay when its call ends before the
+    /// reply (a cancel, a bridge that is gone, or the agent switch, which drops the grant).
     func grantTake(_ consent: ConsentRequest) async -> RecordAnswer {
         consentExpired = nil
         consent.begin()
@@ -142,7 +144,14 @@ extension SessionWindow {
         ) {
             [weak self, weak consent] in
             guard let self, let consent else { return .closed }
+            if grantCallEnded { return .ended }
             return windowRefusal ?? (grantCovers(consent) ? nil : .grantChanged)
+        }
+        if case .started(let take) = start, grantCallEnded {
+            // A task of its own: a cancelled task does not wait for the tail of the input.
+            if studio?.transport == .recording(take: take) { await Task { await stop() }.value }
+            if self.consent === consent { endConsent(.endedTake(take: take)) }
+            return .endedTake(take: take)
         }
         var grant: GrantNote?
         if case .started = start, var given = agentRecord.grant {
@@ -156,4 +165,7 @@ extension SessionWindow {
         if self.consent === consent { endConsent(answer) }
         return answer
     }
+
+    /// True in the call of a grant take that ended, or whose grant ended.
+    private var grantCallEnded: Bool { Task.isCancelled || agentRecord.grant == nil }
 }

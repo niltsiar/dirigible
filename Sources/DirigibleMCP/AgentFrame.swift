@@ -103,8 +103,8 @@ func limitMessage(tool: String, seconds: Int) -> String {
     if let output = Tool.output(of: tool) { return "\(head) \(advice(tool, output))" }
     switch tool {
     case "record":
-        return "\(head) The take can still start after a system prompt. Tell the user to check the Dirigible window, "
-            + "and \(tail)"
+        return "\(head) A take can still start after a Record click and a system prompt. A take with no sheet does "
+            + "not stay: ask again. Tell the user to check the Dirigible window, and \(tail)"
     default:
         return "\(head) The call may have run: \(tail)"
     }

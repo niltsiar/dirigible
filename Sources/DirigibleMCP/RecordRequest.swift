@@ -94,6 +94,8 @@ package enum RecordAnswer: Equatable, Sendable {
     case noAnswer
     /// The call ended before an answer: its bridge closed, or the server stopped.
     case ended
+    /// The call of a grant take ended during the start, so the window stopped the take (decision 0050).
+    case endedTake(take: Int)
     /// The window closed, or the user began a close or a Quit and cancelled it, before the take started.
     case closed
     case minimized
@@ -130,7 +132,11 @@ package enum RecordAnswer: Equatable, Sendable {
             text =
                 "The user did not answer in \(RecordRequest.answerLimit.components.seconds) s. Ask the user to look at "
                 + "the Dirigible window, then try again."
-        case .ended: text = "The request ended before the user answered: the agent server stopped. Nothing records."
+        case .ended: text = "The request ended before the take started: the agent server stopped. Nothing records."
+        case .endedTake(let take):
+            text =
+                "The request ended during the start of take \(take), so Dirigible stopped the take. The session keeps "
+                + "what it recorded."
         case .closed: text = "A close of the window of \(package) or a Quit ended the request before the take started."
         case .minimized: text = "The window of \(package) is minimized. Ask the user to show it, then try again."
         case .busy(let busy): text = busy.message(package: package)

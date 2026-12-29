@@ -148,26 +148,54 @@ extension ConsentTests {
         await other.close()
     }
 
-    /// A Close or a Quit that stops on a refused text drops the start that waits and ends the grant, as one
-    /// that the user cancels.
-    @Test(arguments: [false, true]) func anEndThatARefusedTextStopsEndsAWaitingStart(quit: Bool) async throws {
-        let (model, studio) = try await window()
-        try await giveGrant(model, studio)
-        let prompts = holdPrompts(model, studio)
-        defer { prompts.gate.open() }
-        let started = try await startAtThePrompt(.grant, model, prompts)
+    enum Stage: CaseIterable { case check, sheet, click, grant }
+
+    /// Types an episode number that its field refuses.
+    func refuseAText(_ model: SessionWindow) {
         if !model.showsInspector { model.toggleInspector() }
         model.selectInspectorTab(.episode)
         model.typeEpisode("0", in: .number)
         model.commitEpisode()
+    }
+
+    /// A Close or a Quit that stops on a refused text ends the grant and the request, as one that the user
+    /// cancels. In each phase of the request, the answer has the cause of that end.
+    @Test(arguments: Stage.allCases, [false, true])
+    func anEndThatARefusedTextStopsGivesItsCause(at stage: Stage, quit: Bool) async throws {
+        let (model, studio) = try await window()
+        if stage == .grant { try await giveGrant(model, studio) }
+        let (prompts, read) = (holdPrompts(model, studio), AsyncGate())
+        defer {
+            prompts.gate.open()
+            read.open()
+        }
+        let started: Task<RecordAnswer?, Never>
+        switch stage {
+        case .check:
+            model.agentRecord.readRecordTime = { _, _ in
+                await read.wait()
+                return nil
+            }
+            let answer = ask(model)
+            started = Task { await answer.value }
+            await read.entered()
+        case .sheet:
+            let answer = ask(model)
+            started = Task { await answer.value }
+            _ = try await sheet(model)
+        case .click: started = try await startAtThePrompt(.click, model, prompts)
+        case .grant: started = try await startAtThePrompt(.grant, model, prompts)
+        }
+        refuseAText(model)
 
         if quit { #expect(app.applicationShouldTerminate(NSApp) == .terminateCancel) } else { await model.close() }
 
         try #require(!app.windows.isEmpty && model.episodeDraft?.refused == true, "the text did not stop the end")
-        #expect(model.agentRecord.grant == nil && model.consent == nil, "the grant outlives the end")
+        #expect(model.agentRecord.grant == nil && model.consent == nil, "the request outlives the end")
         prompts.gate.open()
-        let answer = await started.value
-        #expect(answer == .closed, "\(String(describing: answer))")
+        read.open()
+        let (answer, cause) = (await started.value, quit ? RecordAnswer.busy(.quit) : .closed)
+        #expect(answer == cause, "\(String(describing: answer))")
         #expect(studio.transport == .idle, "the take of a stopped end records")
         model.episodeDraft = nil
         await model.close()

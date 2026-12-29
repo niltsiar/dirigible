@@ -13,11 +13,16 @@ import os
 /// counting HAL. The buttons and keys go to the real sheet.
 @Suite(.serialized) @MainActor struct ConsentTests {
     let folder: TemporaryFolder
-    let app = AppDelegate(recordings: nil)
+    let socketFolder: SocketFolder
+    let app: AppDelegate
     let hal = CountingHAL()
     let agent = AgentName(title: "Claude Code", clientName: "claude-code")
 
-    init() throws { folder = try TemporaryFolder() }
+    init() throws {
+        folder = try TemporaryFolder()
+        socketFolder = try SocketFolder()
+        app = AppDelegate(recordings: nil, agentSocket: socketFolder.socket)
+    }
 
     /// `t1` "Host" (mono) on channel 1 of `duo`, and `t2` "Guest" (stereo) with no route.
     func window(_ name: String = "consent") async throws -> (SessionWindow, Studio) {

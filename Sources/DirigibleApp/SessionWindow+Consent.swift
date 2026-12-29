@@ -83,6 +83,8 @@ final class ConsentRequest {
     @ObservationIgnored var expiry: Task<Void, Never>?
     @ObservationIgnored var attentionRequest: Int?
     @ObservationIgnored private var reply: CheckedContinuation<RecordAnswer, Never>?
+    /// The first answer, or nil while the request lives. Each later reader gets it (`endConsent`).
+    @ObservationIgnored private(set) var answer: RecordAnswer?
 
     init(
         agent: AgentName, tracks: [Track], start: Frames, seconds: Double, preRoll: Int? = nil, over: [Track],
@@ -116,6 +118,7 @@ final class ConsentRequest {
     }
 
     func finish(_ answer: RecordAnswer) {
+        self.answer = answer
         expiry?.cancel()
         keyWait?.cancel()
         for observer in keyObservers { NotificationCenter.default.removeObserver(observer) }
@@ -167,8 +170,10 @@ extension SessionWindow {
         // The agent stopped waiting before the main actor got the call: no sheet, no Dock bounce.
         if Task.isCancelled { return .ended }
         // A new connection of the bridge ends the grant (decision 0050): the old one is gone.
-        if agentRecord.grant?.connection != connection { agentRecord.grant = nil }
-        if let refusal = askRefusal(nil) { return refusal }
+        if let grant = agentRecord.grant, grant.connection != connection { endGrant() }
+        // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
+        if consent != nil || PassingSheetMark.Kind(window?.attachedSheet) == .consent { return .busy(.asking) }
+        if let refusal = askRefusal { return refusal }
         guard case .open(let studio) = phase else { return .busy(.closing) }
         if agentRecord.tooMany(at: agentRecord.now()) { return .tooMany }
         let tracks: [Track]
@@ -184,14 +189,11 @@ extension SessionWindow {
         // The request holds the window busy for agents during the read of the disk room.
         self.consent = consent
         let left = await agentRecord.readRecordTime(studio, consent.tracks)
-        if let refusal = askRefusal(consent) ?? (Task.isCancelled ? .ended : nil) {
-            if self.consent === consent { endConsent(refusal) }
-            return refusal
+        if let refusal = consent.answer ?? askRefusal ?? (Task.isCancelled ? .ended : nil) {
+            return endConsent(consent, refusal)
         }
         if let left, left < .seconds(consent.seconds) {
-            let refusal = RecordAnswer.noRoom(minutes: Int(left / .seconds(60)))
-            endConsent(refusal)
-            return refusal
+            return endConsent(consent, .noRoom(minutes: Int(left / .seconds(60))))
         }
         agentRecord.asks.append(agentRecord.now())
         if grantCovers(consent) { return await grantTake(consent) }
@@ -220,7 +222,10 @@ extension SessionWindow {
     /// Record and Don't Record of the sheet. Each acts only while the request waits.
     func answerConsent(record: Bool) async {
         guard let consent, consent.phase == .waiting else { return }
-        guard record else { return endConsent(.declined) }
+        guard record else {
+            endConsent(consent, .declined)
+            return
+        }
         // A second guard of the click delay, after the disabled button (C8).
         guard canPressRecord(consent) else { return }
         consent.begin()
@@ -233,7 +238,7 @@ extension SessionWindow {
             return windowRefusal ?? (consent.matchesSheet(in: session) ? nil : .grantChanged)
         }
         // A Close or a Quit during the prompt ended the request, and a new one can be there.
-        guard self.consent === consent else { return }
+        guard consent.answer == nil else { return }
         // An export sheet shows a refused start itself (`recordRefusal`).
         if start.isBusy, alert == nil, studio?.exportProgress == nil { alert = .error(.busy) }
         var grant: GrantNote?
@@ -246,18 +251,23 @@ extension SessionWindow {
             grant = GrantNote(end: given.wallEnd, secondsLeft: given.secondsLeft, noSheet: false)
         }
         if case .started(let take) = start { agentTakeStarted(consent, take: take) }
-        endConsent(answer(start, consent, grant: grant))
+        endConsent(consent, answer(start, consent, grant: grant))
     }
 
-    /// Always Ask Again: the next request of the agent shows the sheet (decision 0050).
-    func alwaysAskAgain() { agentRecord.grant = nil }
+    /// Ends the window grant, and the offer of the request that starts now: its take gives no grant. Always
+    /// Ask Again, a Close, a Quit, and the agent switch call it (decision 0050).
+    func endGrant() {
+        agentRecord.grant = nil
+        consent?.grantChecked = false
+    }
 
     /// Close and Quit, also when the user then cancels it: the window grant, a start that waits for the
     /// microphone prompt, and the request end. A request whose Studio start runs answers with its take.
     func closeConsent() {
-        (agentRecord.grant, agentRecord.start) = (nil, nil)
-        if consent?.phase == .starting, studio?.isIdle == false { return }
-        endConsent(app?.terminating == true ? .busy(.quit) : .closed)
+        endGrant()
+        agentRecord.start = nil
+        guard let consent, consent.phase != .starting || !isTakeRunning else { return }
+        endConsent(consent, app?.terminating == true ? .busy(.quit) : .closed)
     }
 
     /// True while a request waits or starts: then Command-R is off. A request that the app checks
@@ -266,24 +276,11 @@ extension SessionWindow {
 
     /// Command-R during the check of a request: the request ends, and the agent gets busy.
     func endCheckingConsent() {
-        if consent?.phase == .checking { endConsent(.busy(.task)) }
+        if let consent, consent.phase == .checking { endConsent(consent, .busy(.task)) }
     }
 
-    /// The guards of 0048, before and after each await of `askRecord`. After an await, `request`
-    /// is the request of the call: when the window does not have it any more (Command-R or a
-    /// close ended it), the call is busy or closed.
-    private func askRefusal(_ request: ConsentRequest?) -> RecordAnswer? {
-        if let request {
-            guard consent === request else {
-                if case .open = phase { return .busy(.task) }
-                return .closed
-            }
-        } else if consent != nil || PassingSheetMark.Kind(window?.attachedSheet) == .consent {
-            // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
-            return .busy(.asking)
-        }
-        return agentRecord.start == nil ? windowRefusal : .busy(.task)
-    }
+    /// The guards of 0048, before and after the disk read of a request.
+    private var askRefusal: RecordAnswer? { agentRecord.start == nil ? windowRefusal : .busy(.task) }
 
     /// Why the window takes no agent take now, or nil: at the ask and at the start.
     var windowRefusal: RecordAnswer? {
@@ -362,13 +359,16 @@ extension SessionWindow {
     private func end(_ request: ConsentRequest, _ answer: RecordAnswer) {
         guard consent === request, request.phase == .waiting else { return }
         consentExpired = ConsentExpiredShown(agent: request.agent.name, revision: studio?.sessionRevision ?? 0)
-        endConsent(answer)
+        endConsent(request, answer)
     }
 
-    func endConsent(_ answer: RecordAnswer) {
-        guard let consent else { return }
-        self.consent = nil
-        if let id = consent.attentionRequest { attention.cancel(id) }
-        consent.finish(answer)
+    /// Ends `request` with `answer`, and gives its first answer: a Close, a Quit, or Command-R can end it
+    /// during a wait of its call. It alone ends a request.
+    @discardableResult func endConsent(_ request: ConsentRequest, _ answer: RecordAnswer) -> RecordAnswer {
+        if let first = request.answer { return first }
+        consent = nil
+        if let id = request.attentionRequest { attention.cancel(id) }
+        request.finish(answer)
+        return answer
     }
 }

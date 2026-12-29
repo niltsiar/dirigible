@@ -332,7 +332,7 @@ Net RTF is the sum of the transcribe wall times, minus one check wall time for e
 
 ### Candidate default
 
-The app sheet starts at small-q5_1 for Spanish and at base for each other language (`languageModel` in `Sources/DirigibleApp/TranscribeSheet.swift`).
+The app sheet, `dirigible transcribe`, and the tool `transcribe` use small-q5_1 for Spanish and base for each other language (`WhisperModel.standard(for:)` in `Sources/DirigibleAudio/Transcribe/WhisperModel.swift`).
 
 Candidate: turbo-q5_0 is the candidate Spanish default for the sheet. The change waits for the human-corrected calibration slice (a backlog item). Keep small-q5_1 in the catalog as the faster choice.
 
@@ -354,11 +354,11 @@ The cost of turbo-q5_0 against small-q5_1 on this Intel Mac:
 
 What can overturn it: the human-corrected calibration slice (a backlog item). If the WER gap comes from the pseudo-reference and not from the models, keep small-q5_1.
 
-If the calibration slice confirms the candidate, the change is a feature run with a `Sources/` change. It touches `TranscribeSheet.languageModel` and its doc comment, the tests that expect `.catalog(.smallQ51)` for `es` in `Tests/DirigibleTests/TranscribeSheetTests+ModelFile.swift`, the **Model** paragraph of `docs/guide.md`, and decision 0065. Check the UI strings of decision 0010 when a title or a size text changes.
+If the calibration slice confirms the candidate, the change is a feature run with a `Sources/` change. It touches `WhisperModel.standard(for:)` and its doc comment, the tests that expect `.catalog(.smallQ51)` for `es` in `Tests/DirigibleTests/TranscribeSheetTests+ModelFile.swift`, the **Model** paragraph of `docs/guide.md`, and decision 0065. Check the UI strings of decision 0010 when a title or a size text changes.
 
 ### CLI and MCP default
 
-The CLI (`dirigible transcribe`, `Sources/DirigibleCLI/TranscribeCommand.swift`) and the MCP tool (`Sources/DirigibleMCP/TranscribeWork.swift`) use base for every language. The app sheet uses small-q5_1 for Spanish. On this Spanish corpus, base has 4 of 82 G1 and a WER of 0.363 (set 1) and 0.143 (set 2). It is the worst of the eligible models. **CLI parity** in decision 0011 requires a command for each feature, not the same default, so this gap breaks no written rule. A feature run decides whether the CLI and MCP default follows the sheet.
+The CLI (`dirigible transcribe`, `Sources/DirigibleCLI/TranscribeCommand.swift`) and the MCP tool (`Sources/DirigibleMCP/TranscribeWork.swift`) get their default from the function of the app sheet: small-q5_1 for Spanish. On this Spanish corpus, base has 4 of 82 G1 and a WER of 0.363 (set 1) and 0.143 (set 2). It is the worst of the eligible models.
 
 ### latam-q5_0 speed
 

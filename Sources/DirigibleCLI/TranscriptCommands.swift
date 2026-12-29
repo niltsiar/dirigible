@@ -145,24 +145,27 @@ struct TranscriptCommand: ParsableCommand {
 
     struct Export: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Write the transcript as an SRT or WebVTT file on the timeline as it is now.",
+            abstract: "Write the transcript as subtitles or plain text on the timeline as it is now.",
             discussion:
-                "One cue for each word or cue of the transcript, in timeline order, with the times of transcript "
-                + "words in whole milliseconds. The extension of --out gives the form: .srt or .vtt. A cue that an "
-                + "edit cut is clamped to the audio that stays. Exit 64 when --out is not .srt or .vtt or is in a "
-                + ".dirigible package. Exit 1 when the session has no transcript, has more than one and no "
-                + "--transcript, or the transcript has no word on the timeline. Exit 2 when the package cannot be "
-                + "read, --out exists (unless --replace), or the write fails. The write is atomic: a failed write "
-                + "leaves the old file.")
+                "The words join into subtitles that a person can read, in timeline order, with times in whole "
+                + "milliseconds. The extension of --out gives the form: .srt, .vtt, or .txt (plain text with "
+                + "paragraphs and no times). --each-word writes one subtitle for each word. A cue that an edit cut "
+                + "is clamped to the audio that stays. Exit 64 when --out is not .srt, .vtt, or .txt, or is in a "
+                + ".dirigible package, or when --each-word has a .txt file. Exit 1 when the session has no "
+                + "transcript, has more than one and no --transcript, or the transcript has no word on the timeline. "
+                + "Exit 2 when the package cannot be read, --out exists (unless --replace), or the write fails. The "
+                + "write is atomic: a failed write leaves the old file.")
         @OptionGroup var package: PackageArgument
-        @Option(help: "The output file: .srt or .vtt.") var out: String
+        @Option(help: "The output file: .srt, .vtt, or .txt.") var out: String
         @Option(help: "The transcript number. Give it when the session has more than one transcript.")
         var transcript: Int?
+        @Flag(help: "Write one subtitle for each word, or for each cue of an imported file.") var eachWord = false
         @Flag(help: "Replace the output file when it exists.") var replace = false
 
         func work() throws(ValidationError) -> TranscriptExportWork {
             do throws(ToolError) {
-                return try TranscriptExportWork(out: out, transcript: transcript, replace: replace, spelling: .cli)
+                return try TranscriptExportWork(
+                    out: out, transcript: transcript, eachWord: eachWord, replace: replace, spelling: .cli)
             } catch {
                 throw ValidationError(error.message)
             }

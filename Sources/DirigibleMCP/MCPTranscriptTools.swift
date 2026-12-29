@@ -46,10 +46,13 @@ private let transcribeName = Param<String?>.optional(
 
 private let exportOut = Param.required(
     "out",
-    "The absolute path of the subtitle file, outside each session package: .srt or .vtt. It must not exist, unless "
+    "The absolute path of the file, outside each session package: .srt, .vtt, or .txt. It must not exist, unless "
         + "replace.", .string)
 private let exportTranscript = Param<Int?>.optional(
     "transcript", "The transcript number. Leave it out when the session has one transcript.", .integer(minimum: 1))
+private let exportEachWord = Param.defaulted(
+    "each_word", "Write one subtitle for each word, or for each cue of an imported file. Not for .txt.", .boolean,
+    false)
 private let exportReplace = Param.defaulted("replace", "Replace the file when it exists.", .boolean, false)
 
 /// The transcript tools (decision 0055): `dirigible transcript import`, `words`, and `cut`;
@@ -133,14 +136,16 @@ let transcriptTools = [
     },
     Tool(
         "transcript_export",
-        "Write the transcript as subtitles on the timeline now, as dirigible transcript export: one cue for each "
-            + "word or cue of the transcript, in timeline order. A .srt out gives SubRip, a .vtt out gives WebVTT. "
-            + "The text is the warning lines, or OK.",
-        [exportOut, exportTranscript, exportReplace], saves: false, batch: .alone
+        "Write the transcript on the timeline now, as dirigible transcript export: the words join into subtitles "
+            + "that a person can read, in timeline order. A .srt out gives SubRip, a .vtt out gives WebVTT, and a "
+            + ".txt out gives plain text with paragraphs and no times. For the time of each word, use each_word or "
+            + "transcript_words. The text is the warning lines, or OK.",
+        [exportOut, exportTranscript, exportEachWord, exportReplace], saves: false, batch: .alone
     ) { a throws(ToolError) in
         // Each argument is checked before `out`, so a bad argument gets its own text.
-        let (transcript, replace) = (try a[exportTranscript], try a[exportReplace])
+        let (transcript, eachWord, replace) = (try a[exportTranscript], try a[exportEachWord], try a[exportReplace])
         return .transcriptExport(
-            try TranscriptExportWork(out: try outPath(a, exportOut), transcript: transcript, replace: replace))
+            try TranscriptExportWork(
+                out: try outPath(a, exportOut), transcript: transcript, eachWord: eachWord, replace: replace))
     },
 ]

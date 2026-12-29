@@ -167,7 +167,7 @@ struct ChaptersTarget {
 /// The answer of the save panel of Export Transcript: the file, its form, and the transcript number.
 struct TranscriptTarget {
     let url: URL
-    let format: SubtitleFormat
+    let form: TranscriptForm
     let transcript: Int
 }
 
@@ -207,7 +207,8 @@ extension ExportPanel {
         panel.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url else { return done(nil) }
-                done(TranscriptTarget(url: url, format: choice.format, transcript: choice.transcript))
+                let form = TranscriptForm.subtitles(choice.format, eachWord: false)
+                done(TranscriptTarget(url: url, form: form, transcript: choice.transcript))
             }
         }
     }

@@ -40,6 +40,7 @@ import Testing
     /// The Whisper words of the transcript `Host` (0.01 s to 0.02 s) and `Guest` (5.01 s to 5.5 s).
     static let host = #"{"words":[{"word":"one","start":0.01,"end":0.02},{"word":"two","start":0.11,"end":0.12}]}"#
     static let guest = #"{"words":[{"word":"guest","start":5.01,"end":5.5}]}"#
+    static let srt = TranscriptForm.subtitles(.srt, eachWord: false)
 
     func importTranscript(_ name: String, _ words: String, into session: inout Session) throws {
         try session.importTranscript(TranscriptFile(data: Data(words.utf8)), name: name, track: "t1", at: 0)
@@ -59,8 +60,9 @@ import Testing
     /// The file of `dirigible transcript export <package> --out <out> [--transcript <n>]`.
     func commandFile(_ package: URL, _ out: String, transcript: Int? = nil) throws -> Data {
         let url = folder.url.appending(path: out)
-        _ = try TranscriptExportWork(out: url.path, transcript: transcript, replace: false, spelling: .cli)
-            .run(package, path: package.path)
+        let work = try TranscriptExportWork(
+            out: url.path, transcript: transcript, eachWord: false, replace: false, spelling: .cli)
+        _ = try work.run(package, path: package.path)
         return try Data(contentsOf: url)
     }
 
@@ -76,13 +78,13 @@ import Testing
         try studio.edit(ripple: true, agent: agent) { session throws(SessionError) in
             try session.rippleInsert(48_000, at: 0, on: ["t1"], naming: [])
         }
-        call.answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
+        call.answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
         await until("the file is written") { FileManager.default.fileExists(atPath: file.path) }
         await studio.serialized {}
         let (written, command) = (try Data(contentsOf: file), try commandFile(package, "command.srt"))
         #expect(written == command, "the bytes of transcript export")
         let text = String(decoding: written, as: UTF8.self)
-        #expect(text == "1\n00:00:01,010 --> 00:00:01,020\none\n\n2\n00:00:01,110 --> 00:00:01,120\ntwo\n")
+        #expect(text == "1\n00:00:01,010 --> 00:00:01,120\none two\n")
         #expect(model.exportStep == nil && model.alert == nil)
         await model.close()
     }
@@ -96,7 +98,7 @@ import Testing
         try #require(panel.calls.first).answer(nil)
         model.run(.exportTranscript)
         try #require(panel.calls.count == 2, "the second panel showed")
-        try #require(panel.calls.last).answer(TranscriptTarget(url: other, format: .srt, transcript: 1))
+        try #require(panel.calls.last).answer(TranscriptTarget(url: other, form: Self.srt, transcript: 1))
         await until("the file is written") { FileManager.default.fileExists(atPath: other.path) }
         let after = Set(try FileManager.default.contentsOfDirectory(atPath: folder.url.path))
         #expect(after.subtracting(before) == ["other.srt"], "a Cancel writes no file")
@@ -113,12 +115,12 @@ import Testing
         try old.write(to: file)
         try FileManager.default.linkItem(at: file, to: link)
         model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
+        try #require(panel.calls.first).answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
         await until("the file is replaced") { (try? Data(contentsOf: file)) != old }
         #expect((try Data(contentsOf: link)) == old, "the old file is never written in place")
         #expect(
             String(decoding: try Data(contentsOf: file), as: UTF8.self)
-                == "1\n00:00:00,010 --> 00:00:00,020\none\n\n2\n00:00:00,110 --> 00:00:00,120\ntwo\n",
+                == "1\n00:00:00,010 --> 00:00:00,120\none two\n",
             "the new file is not the transcript")
         await model.close()
     }
@@ -128,7 +130,7 @@ import Testing
         let (model, _, _) = try await window()
         let file = folder.url.appending(path: "gone/chosen.srt")
         model.run(.exportTranscript)
-        try #require(panel.calls.first).answer(TranscriptTarget(url: file, format: .srt, transcript: 1))
+        try #require(panel.calls.first).answer(TranscriptTarget(url: file, form: Self.srt, transcript: 1))
         await until("the alert shows") { model.alert != nil }
         #expect(model.alert == .transcriptExport(.write(.moveFailed(ENOENT))))
         #expect(!FileManager.default.fileExists(atPath: file.path))

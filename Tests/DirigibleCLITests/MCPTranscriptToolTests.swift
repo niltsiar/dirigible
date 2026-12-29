@@ -74,28 +74,33 @@ struct MCPTranscriptToolTests {
         #expect(rows[0].text.hasSuffix("\t48000\t96000\tt1\ttwo"), "\(rows)")
     }
 
-    /// C11: `transcript_export` gives the text of the command and the same file. A bad extension, a
-    /// file that exists, and a session with no transcript are tool errors.
-    @Test func transcriptExportWritesTheFileOfTheCommand() async throws {
+    /// C11: `transcript_export` gives the text of the command and the same file, in each form. A bad
+    /// extension, `each_word` for a text file, a file that exists, and a session with no transcript are
+    /// tool errors.
+    @Test(arguments: [("vtt", false), ("vtt", true), ("txt", false)])
+    func transcriptExportWritesTheFileOfTheCommand(form: String, eachWord: Bool) async throws {
         let (tool, cli) = (try package(), try package())
-        let srt = TranscriptExportCommandTests.srt
-        let source = try TranscriptTakeImportTests.write(srt, in: tool, name: "in.srt")
+        let source = try TranscriptTakeImportTests.write(TranscriptExportCommandTests.words, in: tool)
         _ = try await tool.run("transcript", "import", "PKG", source, "--track", "host")
         _ = try await cli.run("transcript", "import", "PKG", source, "--track", "host")
-        let (toolOut, cliOut) = (tool.folder.appending(path: "a.vtt"), cli.folder.appending(path: "b.vtt"))
+        let (toolOut, cliOut) = (tool.folder.appending(path: "a.\(form)"), cli.folder.appending(path: "b.\(form)"))
 
         let results = try await call(
             [
-                ("transcript_export", ["out": toolOut.path]), ("transcript_export", ["out": toolOut.path]),
-                ("transcript_export", ["out": toolOut.path + ".txt"]),
+                ("transcript_export", ["out": toolOut.path, "each_word": eachWord]),
+                ("transcript_export", ["out": toolOut.path, "each_word": eachWord]),
+                ("transcript_export", ["out": toolOut.path + ".md"]),
+                ("transcript_export", ["out": toolOut.path + ".txt", "each_word": true]),
             ], on: tool)
-        let command = try await cli.run("transcript", "export", "PKG", "--out", cliOut.path)
+        let command = try await cli.run(
+            ["transcript", "export", "PKG", "--out", cliOut.path] + (eachWord ? ["--each-word"] : []))
 
         #expect(results[0].text == "OK" && !results[0].isError, "\(results)")
         #expect(command.status == 0)
         #expect(try String(contentsOf: toolOut, encoding: .utf8) == String(contentsOf: cliOut, encoding: .utf8))
         #expect(results[1].isError && results[1].text == "\(toolOut.path) exists.", "\(results[1])")
-        #expect(results[2].isError && results[2].text == "out must end in .srt or .vtt.", "\(results[2])")
+        #expect(results[2].isError && results[2].text == "out must end in .srt, .vtt, or .txt.", "\(results[2])")
+        #expect(results[3].isError && results[3].text == "each_word needs a .srt or .vtt file.", "\(results[3])")
         let empty = try await call(
             [("transcript_export", ["out": tool.folder.appending(path: "c.srt").path])], on: try package())
         #expect(empty[0].isError && empty[0].text == "The session has no transcript.", "\(empty)")

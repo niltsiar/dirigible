@@ -23,7 +23,7 @@ One place of a word on the timeline: the word under one clip. A duplicated clip 
 _Avoid_: instance, hit
 
 **Subtitle file**:
-The SRT or WebVTT file that a transcript export writes.
+The SRT or WebVTT file that a transcript export writes. It has subtitles, not cues: a subtitle can join several words.
 _Avoid_: captions file
 
 **Cue**:

@@ -11,6 +11,13 @@ struct TranscriptExportCommandTests {
         "1\n00:00:01,000 --> 00:00:03,500\nHello there.\n\n2\n00:00:03,500 --> 00:00:05,120\nHow are you?\n\n"
         + "3\n00:00:50,004 --> 00:00:51,000\nFine, thanks.\n"
 
+    /// Seven words of 300 ms from second 1, and one word after a pause of 1.5 s.
+    static let words =
+        #"{"words":[{"word":"We","start":1,"end":1.3},{"word":"had","start":1.3,"end":1.6},"#
+        + #"{"word":"one","start":1.6,"end":1.9},{"word":"microphone","start":1.9,"end":2.2},"#
+        + #"{"word":"and","start":2.2,"end":2.5},{"word":"two","start":2.5,"end":2.8},"#
+        + #"{"word":"chairs.","start":2.8,"end":3.1},{"word":"Then","start":4.6,"end":4.9}]}"#
+
     init() throws { package = try TemporaryPackage(TranscriptCommandTests.session()) }
 
     /// Imports `text` as a file named `name` on the track `host`.
@@ -33,14 +40,64 @@ struct TranscriptExportCommandTests {
         try #require(result.status == 0, "clip \(arguments): \(result)")
     }
 
-    /// C11. An SRT that was imported exports the same cues, with no edit.
+    /// The words join into subtitles that a person can read. An SRT line has at most 32 characters, and
+    /// a WebVTT line 65 (run 2026-12-29-readable-subtitles, C6).
+    @Test func theWordsJoinIntoSubtitles() async throws {
+        try await importText(Self.words, name: "t.json")
+
+        let srt = try await export("out.srt")
+        let vtt = try await export("out.vtt")
+
+        #expect(srt.result == CLIResult(status: 0, stdout: "", stderr: ""), "\(srt.result)")
+        #expect(
+            srt.text
+                == "1\n00:00:01,000 --> 00:00:03,100\nWe had one microphone and two\nchairs.\n\n"
+                + "2\n00:00:04,600 --> 00:00:04,900\nThen\n")
+        #expect(
+            vtt.text
+                == "WEBVTT\n\n00:00:01.000 --> 00:00:03.100\nWe had one microphone and two chairs.\n\n"
+                + "00:00:04.600 --> 00:00:04.900\nThen\n")
+    }
+
+    /// `--each-word` gives one subtitle for each word, and leaves out and counts a word with no length
+    /// (run 2026-12-29-readable-subtitles, C5).
+    @Test func eachWordKeepsOneSubtitleForEachUnit() async throws {
+        try await importText(
+            #"{"words":[{"word":"We","start":1,"end":1.3},{"word":"had","start":1.3,"end":1.6},"#
+                + #"{"word":"tea.","start":1.7,"end":1.7}]}"#, name: "t.json")
+
+        let srt = try await export("out.srt", "--each-word")
+        let vtt = try await export("out.vtt", "--each-word")
+
+        let warning = "Warning: 1 subtitle has no length and is left out.\n"
+        #expect(srt.result == CLIResult(status: 0, stdout: "", stderr: warning), "\(srt.result)")
+        #expect(
+            srt.text == "1\n00:00:01,000 --> 00:00:01,300\nWe\n\n2\n00:00:01,300 --> 00:00:01,600\nhad\n")
+        #expect(
+            vtt.text == "WEBVTT\n\n00:00:01.000 --> 00:00:01.300\nWe\n\n00:00:01.300 --> 00:00:01.600\nhad\n")
+    }
+
+    /// A `.txt` file has paragraphs and no times (run 2026-12-29-readable-subtitles, C7).
+    @Test func theTextForm() async throws {
+        try await importText(Self.words, name: "t.json")
+
+        let text = try await export("out.txt")
+
+        #expect(text.result == CLIResult(status: 0, stdout: "", stderr: ""), "\(text.result)")
+        #expect(text.text == "We had one microphone and two chairs.\n\nThen\n")
+    }
+
+    /// C11. An SRT that was imported exports the same cues, with no edit, also when two cues overlap or
+    /// have one start.
     @Test func anImportedSRTExportsTheSameCues() async throws {
-        try await importText(Self.srt)
+        let srt =
+            Self.srt + "\n4\n00:00:50,500 --> 00:00:52,000\nMe too.\n\n5\n00:00:50,500 --> 00:00:51,500\nAnd me.\n"
+        try await importText(srt)
 
         let exported = try await export("out.srt")
 
         #expect(exported.result == CLIResult(status: 0, stdout: "", stderr: ""), "\(exported.result)")
-        #expect(exported.text == Self.srt)
+        #expect(exported.text == srt)
     }
 
     /// C11. A ripple insert of 5 s at 0 moves each cue 5000 ms.
@@ -110,20 +167,32 @@ struct TranscriptExportCommandTests {
                 == CLIResult(status: 1, stdout: "", stderr: "Error: The session has no transcript 3.\n"))
     }
 
-    /// C11. An extension that is not .srt or .vtt exits 64, a session with no transcript exits 1, and
-    /// a path inside a session package exits 64. None writes a file.
+    /// C11. An extension that is not .srt, .vtt, or .txt, `--each-word` with .txt, and a path inside a
+    /// session package exit 64. A session with no transcript, and a text file of a transcript with no
+    /// word on the timeline, exit 1. None writes a file.
     @Test func theRefusals() async throws {
-        let text = try await export("out.txt")
+        let other = try await export("out.md")
+        let eachWord = try await export("out.txt", "--each-word")
         let none = try await export("out.srt")
         try await importText(Self.srt)
         let inside = try await package.run(
             "transcript", "export", "PKG", "--out", package.url.appending(path: "out.srt").path)
+        try await clip("ripple-delete", "PKG", "--from", "0", "--to", "3000000")
+        let empty = try await export("empty.txt")
 
-        #expect(text.result.status == 64 && text.result.stderr.contains("--out must end in .srt or .vtt."), "\(text)")
+        #expect(
+            other.result.status == 64 && other.result.stderr.contains("--out must end in .srt, .vtt, or .txt."),
+            "\(other)")
+        #expect(
+            eachWord.result.status == 64
+                && eachWord.result.stderr.contains("--each-word needs a .srt or .vtt file."), "\(eachWord)")
+        #expect(
+            empty.result
+                == CLIResult(status: 1, stdout: "", stderr: "Error: The transcript has no word on the timeline.\n"))
         #expect(
             none.result == CLIResult(status: 1, stdout: "", stderr: "Error: The session has no transcript.\n"))
         #expect(inside.status == 64 && inside.stderr.contains("must be outside the session package"), "\(inside)")
-        #expect(text.text == nil && none.text == nil)
+        #expect(other.text == nil && eachWord.text == nil && none.text == nil && empty.text == nil)
         #expect(!FileManager.default.fileExists(atPath: package.url.appending(path: "out.srt").path))
     }
 

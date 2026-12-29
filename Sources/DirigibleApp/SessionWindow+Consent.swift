@@ -131,10 +131,11 @@ final class ConsentRequest {
 }
 
 extension SessionWindow {
-    /// True while an alert, the media question, a save panel, or a sheet waits for the user. A sheet
-    /// with `PassingSheetMark` does not count: the state behind it says if it waits.
+    /// True while an alert, the media question, a save panel, or a sheet waits for the user. A draft counts
+    /// before its sheet attaches, for example behind a progress sheet. A sheet with `PassingSheetMark` does
+    /// not count: the state behind it says if it waits.
     private var dialogWaits: Bool {
-        if alert != nil || (exportStep != nil && exportStep != .checking) { return true }
+        if alert != nil || draftShowing || (exportStep != nil && exportStep != .checking) { return true }
         guard let sheet = window?.attachedSheet else { return false }
         return PassingSheetMark.Kind(sheet) == nil
     }

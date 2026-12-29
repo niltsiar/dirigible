@@ -26,9 +26,9 @@ Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give
 1. A failing test at the seam that reaches the bug.
 2. An offline render of a generated fixture (sine, noise, silence), with no device.
 3. File facts from `afinfo`, `ffprobe`, or `ffmpeg -af astats`/`ebur128`, against a known-good value.
-4. An app run: `scripts/with-lock.sh make run`, with `scripts/screenshot.sh`. A case that plays audio runs on `scripts/verify-copy.sh start` (`--audible` for a case of device output).
+4. An app run: `scripts/with-lock.sh make run`, drive the case, and capture it with `scripts/screenshot.sh`. A case that plays audio runs on `scripts/verify-copy.sh start` (`--audible` for a case of device output).
 5. A replay of a saved event log, session file, or `dirigible` command, or a throwaway harness that calls the code path with the rest faked.
-6. A loop over 1000 random inputs, `git bisect run`, or one input through the old and the new version.
+6. For an output that is sometimes wrong, a loop over 1000 random inputs. For a bug between two known states, `git bisect run`. Else, one input through two versions or two configs, and a diff of the outputs.
 7. Last, a human who clicks, driven by `.claude/skills/diagnosing-bugs/scripts/hitl-loop.template.sh`.
 
 ### Tighten the loop

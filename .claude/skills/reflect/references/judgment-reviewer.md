@@ -47,18 +47,18 @@ Also scan for:
 - File or path conventions that a glance at the code does not show
 - Test commands, CI flags, and how to reproduce a failing run locally
 - Debugging entry points: how to capture a trace, where logs land
-- Build, package-manager, or sandbox surprises
+- Build, package-manager, or sandbox surprises that cost minutes the first time
 
 ## Divergent lens
 
-Find what the other lenses miss: second-order effects, what did not happen but should have, and paths not taken. When another lens will probably surface principle X, find the principle Y that complicates or contradicts X. The principle names the second-order observation, not the obvious learning. The evidence says what was said and what was not.
+Find what the other lenses miss: second-order effects, what did not happen but should have, anti-patterns avoided, and paths not taken. When another lens will probably surface principle X, find the principle Y that complicates or contradicts X. The principle names the second-order observation, not the obvious learning. The evidence says what was said and what was not.
 
 Also scan for:
 - Decisions that worked for the wrong reasons, or only because the test path was lucky
 - Verifications that were skipped, deferred, or self-reported instead of artifact-checked
 - A local fix that missed its callers, sibling consumers, or downstream telemetry
 - Architectural smells that the immediate fix papers over
-- Skills that were not invoked, or were invoked too late
+- Skills that should have been invoked but were not, or were invoked too late
 - Implicit assumptions about scope, side effects, or what the user wanted
 
 <DIGEST IF FILE PATH UNAVAILABLE>

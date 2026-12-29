@@ -162,8 +162,8 @@ struct StudioTagTests {
 
         let settle = Task { await studio.settle() }
         await until("settle did not end the write") { studio.exportStop == .close }
-        writeGate.open()
         await until("settle did not stop the archive") { studio.archiveStop == .close }
+        writeGate.open()
         archiveGate.open()
 
         await #expect(throws: StudioError.tags(.cancelled)) { try await write.value }

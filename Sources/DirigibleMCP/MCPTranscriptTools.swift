@@ -137,9 +137,10 @@ let transcriptTools = [
     Tool(
         "transcript_export",
         "Write the transcript on the timeline now, as dirigible transcript export: the words join into subtitles "
-            + "that a person can read, in timeline order. A .srt out gives SubRip, a .vtt out gives WebVTT, and a "
-            + ".txt out gives plain text with paragraphs and no times. For the time of each word, use each_word or "
-            + "transcript_words. The text is the warning lines, or OK.",
+            + "that a person can read, in timeline order. A transcript with a phrase in at least half of its parts, "
+            + "as an SRT file has, keeps each part as one subtitle. A .srt out gives SubRip, a .vtt out gives WebVTT, "
+            + "and a .txt out gives plain text with paragraphs and no times. For the time of each word, use each_word "
+            + "or transcript_words. The text is the warning lines, or OK.",
         [exportOut, exportTranscript, exportEachWord, exportReplace], saves: false, batch: .alone
     ) { a throws(ToolError) in
         // Each argument is checked before `out`, so a bad argument gets its own text.

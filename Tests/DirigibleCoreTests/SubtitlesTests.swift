@@ -5,6 +5,60 @@ import Testing
 
 /// The file text of a transcript (decision 0061, criterion C11 of run 2026-10-22-take-sync).
 struct SubtitlesTests {
+    /// The file of `text`, imported on a track with one clip of 20 s.
+    func file(_ text: String, as form: TranscriptForm = .subtitles(.srt, eachWord: false)) throws -> String {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 1_000_000), on: "host")
+        try session.importTranscript(TranscriptFile(data: Data(text.utf8)), name: "t", track: "host", at: 0)
+        return try session.transcriptFile(ofTranscript: 1, as: form).text
+    }
+
+    /// The Whisper JSON of `segments`: words of 300 ms, or one text of 300 ms with no word times.
+    func whisper(_ segments: [(text: String?, words: [String])]) -> String {
+        var clock = 0.0
+        func item(_ key: String, _ text: String) -> String {
+            defer { clock += 0.3 }
+            return "\"\(key)\":\"\(text)\",\"start\":\(clock),\"end\":\(clock + 0.3)"
+        }
+        let items = segments.map { segment in
+            segment.text.map { "{\(item("text", $0))}" }
+                ?? "{\"words\":[\(segment.words.map { "{\(item("word", $0))}" }.joined(separator: ","))]}"
+        }
+        return "{\"segments\":[\(items.joined(separator: ","))]}"
+    }
+
+    /// Each cue of a subtitle file stays one subtitle, in a script with no spaces and with short cues too: half of
+    /// the cues of a file with "Yes." and "No." are phrases.
+    @Test(arguments: [
+        ["大家好欢迎收听今天的节目", "我们今天来聊一聊播客录音", "先从话筒开始说起好不好"],
+        ["今日は新しいマイクの話をします。", "はい。", "まず机の上を片付けてください。"],
+        ["How was the trip?", "Yes.", "No.", "We came back early."], ["Part 1", "Part 2", "Part 3"],
+    ]) func eachCueOfASubtitleFileStaysWhole(texts: [String]) throws {
+        // Two cues start within 1 s, so a sentence mark alone keeps none apart.
+        let srt = texts.enumerated().map { "\($0 + 1)\n00:00:00,\($0 + 1)00 --> 00:00:00,\($0 + 2)00\n\($1)\n" }
+            .joined(separator: "\n")
+        #expect(try file(srt) == srt)
+    }
+
+    /// A Whisper segment with no word times stays alone among the words of the other segments.
+    @Test func aSegmentWithNoWordTimesStaysAlone() throws {
+        let json = whisper([
+            (nil, [" We", " had", " tea"]), (" and then it", []), (nil, [" rained", " all", " day."]),
+        ])
+        #expect(
+            try file(json, as: .subtitles(.vtt, eachWord: false)).components(separatedBy: "\n\n").dropFirst()
+                == [
+                    "00:00:00.000 --> 00:00:00.900\nWe had tea", "00:00:00.900 --> 00:00:01.200\nand then it",
+                    "00:00:01.200 --> 00:00:02.100\nrained all day.\n",
+                ])
+    }
+
+    /// Whisper writes a dash before a word, and a sign after a number, in the unit of the word.
+    @Test func aWordWithADashOrASignJoinsItsSentence() throws {
+        let json = whisper([(nil, [" We", " waited", " - very", " long", " for", " 10 %", " of", " it."])])
+        #expect(try file(json) == "1\n00:00:00,000 --> 00:00:02,400\nWe waited - very long for 10 %\nof it.\n")
+    }
+
     /// C11. A subtitle with no length is left out and counted, a word with no length stays in a subtitle
     /// of several words, and the transcript choice is checked.
     @Test func theTranscriptChoiceAndTheEmptyRange() throws {

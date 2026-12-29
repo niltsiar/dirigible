@@ -57,7 +57,7 @@ struct ReadableSubtitlesTests {
         #expect(texts((0, 3000, "one"), (3000, 6000, "two"), (6000, 7001, "three")) == ["one two", "three"])
     }
 
-    /// C3. A unit with a space keeps its place and its times, also over the next one or at one start with it. A long
+    /// C3. A phrase keeps its place and its times, also over the next one or at one start with it. A long
     /// word stays whole, and a word with no length stays in the text.
     @Test func theUnitsThatStayWhole() {
         func rows(_ units: Unit...) -> [String] { Self.rows(Self.join(units).subtitles) }
@@ -129,7 +129,7 @@ struct ReadableSubtitlesTests {
         #expect(try rows(lifted) == ["0 625 one two", "1600 2400 five six"])
     }
 
-    /// C1. Seeded lists with equal starts, overlaps, units of no length, long words, and units with a space.
+    /// C1. Seeded lists with equal starts, overlaps, units of no length, long words, and phrases.
     @Test(arguments: [44_100, 48_000]) func eachUnitStaysOnceWithinTheLimits(rate: Int) {
         for seed in UInt64(0)..<500 {
             var random = SplitMix(seed: seed)
@@ -137,7 +137,7 @@ struct ReadableSubtitlesTests {
             let units: [Unit] = (0..<Int.random(in: 1...60, using: &random)).map { _ in
                 start += [0, 0, 1, 40, 200, 700, 9000].randomElement(using: &random)!
                 let length = [0, 1, 200, 900, 8000].randomElement(using: &random)!
-                let size = [1, 3, 8, 12, 31, 32, 33, 70].randomElement(using: &random)!
+                let size = [1, 3, 8, 9, 12, 31, 32, 33, 70].randomElement(using: &random)!
                 let letter = ["x", "x", "x", "あ"].randomElement(using: &random)!
                 let tail = ["", "", "", ",", ".", ".\"", " y"].randomElement(using: &random)!
                 return (start, start + length, String(repeating: letter, count: size) + tail)
@@ -151,7 +151,10 @@ struct ReadableSubtitlesTests {
     static func fault(of cues: [Cue], from units: [Unit], rate: Int) -> String? {
         func frames(_ milliseconds: Int) -> Int { Int((Double(milliseconds) / 1000 * Double(rate)).rounded()) }
         func letters(_ text: String) -> String { text.replacing(" ", with: "") }
+        func isPhrase(_ unit: Unit) -> Bool { unit.text.contains(" ") || unit.text.count { $0 == "あ" } > 8 }
         func inOneMillisecond(_ a: Unit, _ b: Unit) -> Bool { (frames(b.start) - frames(a.start)) * 1000 < rate }
+        let phrases = units.count { isPhrase($0) }
+        func isSized(_ unit: Unit) -> Bool { 2 * phrases >= units.count || isPhrase(unit) }
         var rest = units[...]
         var last: Unit?
         for (index, cue) in cues.enumerated() {
@@ -162,13 +165,13 @@ struct ReadableSubtitlesTests {
             }
             guard text == letters(cue.text), let first = own.first else { return "a unit is lost, doubled, or moved" }
             guard cue.start.count == frames(first.start) else { return "the start" }
-            if let last, !(last.text + first.text).contains(" "), inOneMillisecond(last, first) {
+            if let last, !isSized(last), !isSized(first), inOneMillisecond(last, first) {
                 return "two words of one start are apart"
             }
             last = own.last
             let end = frames(own.map(\.end).max()!)
             let later = cues[index...].first { $0.start > cue.start }?.start.count
-            if first.text.contains(" ") {
+            if isSized(first) {
                 guard own.count == 1, cue.text == first.text, cue.end.count == end else { return "an authored unit" }
                 continue
             }

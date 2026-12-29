@@ -31,12 +31,19 @@
 #   A run whose first row is at or after fixline_cutoff also needs, in that section, a `- <round>.<item>`
 #   line for each numbered Act on item of each round file. Each line has the parts, and a plan gate item
 #   that changes a criterion has the control, that lead-judgment.md, Fix check names.
-# - With CHECK_PLAN_AT_PHASE7=1 only (log-decision.sh sets it before the first phase 7 row), the
+# - With CHECK_PLAN_AT_PHASE7=1 only (log-decision.sh sets it before a phase 7 row), the
 #   `## Fix check` of the review-diff-<n>.md file with the highest number has a line with the whole
 #   word <round>.<item> for each numbered item under `## Act on` of each review-diff-<n>.md file
 #   (lead-judgment.md, Fix check). A run whose first decisions.tsv row is older than the rule needs none.
 #   From fixline_cutoff, each `- <round>.<item>` line there has the parts that lead-judgment.md, Fix check
 #   names, and each deferred control of the last review-plan-<n>.md has its file in the run folder.
+#   A run with several landings has a table in plan.md with the columns Landing, Branch, Lands, and Slices (the
+#   Slices cell as in the feat/ rule below). The present landing is the row whose Branch is the branch of the last
+#   `- Branch:` line of run.md. A deferred control, a deferred revert, and a grader value (below, also at the land)
+#   whose slices only later rows name are not needed yet. The slices of a grader are those that list its
+#   criterion and hold it in a `- Graders:` line. A slice that no row names is needed, and so is each slice when no
+#   row names the branch. CHECK_PLAN_AT_PHASE7=again (log-decision.sh, for each phase 7 row after the first one)
+#   exits 0 when the table has fewer than two rows.
 # - From proof_cutoff, the Fix check line of an Act on item whose Invariant starts with each or every has
 #   the covers part, and a code gate line needs the `- <round>.<item>` form (lead-judgment.md, Fix check).
 #   So does the line of an Act on item whose tag (its first parenthesis) has the word demonstrated, with the
@@ -237,6 +244,9 @@ crit_id_cutoff=2026-12-06T07:30
 # The same for the rule that a plan.md step is no bare bash run of a hook test.
 bare_test_cutoff=2026-12-06T08:01
 
+# run_branch: the branch of the last `- Branch:` line of run.md, or nothing.
+run_branch() { grep '^- Branch:' "$run/run.md" 2>/dev/null | tail -n 1 | sed -E 's/^- Branch: *//; s/[ ,].*$//; s/`//g' || true; }
+landings=0 later=""
 # hold_p90 <regex>: the p90 (nearest rank) of the hold seconds of the build holds log lines that started in the
 # 7 days before now and whose command matches <regex>. It prints nothing for no such line or no log.
 hold_p90() {
@@ -474,6 +484,27 @@ function graders(s, out,  n, len, i, j, c, q, t, k, w, m, ok) {
     }
     return n
 }
+# slice_graders(plan): read the ### slices of plan.md: ns, the slice ID sid[s], the listing text ltext[s] with its
+# ranges, and held[s, grader] for each rg grader of its "- Graders:" line.
+function slice_graders(plan,  line, inslices, mode, gline, s, n, m, g, w) {
+    while ((getline line < plan) > 0) {
+        if (line ~ /^## /) { inslices = (line ~ /^## Slices([[:space:]].*)?$/); mode = ""; continue }
+        if (!inslices) continue
+        if (line ~ /^### /) { split(line, w, " "); gsub(/`/, "", w[2]); sub(/:$/, "", w[2]); sid[++ns] = w[2]; ltext[ns] = line; gline[ns] = ""; mode = ""; continue }
+        if (!ns) continue
+        if (line ~ /^- Criteria:/) { ltext[ns] = ltext[ns] "\n" line; mode = "c"; continue }
+        if (line ~ /^- Graders:/) { gline[ns] = gline[ns] " " line; mode = "g"; continue }
+        if (line ~ /^[[:space:]]+[^[:space:]]/ && mode == "c") { ltext[ns] = ltext[ns] "\n" line; continue }
+        if (line ~ /^[[:space:]]+[^[:space:]]/ && mode == "g") { gline[ns] = gline[ns] " " line; continue }
+        mode = ""
+    }
+    close(plan)
+    for (s = 1; s <= ns; s++) {
+        ranges(s)
+        n = graders(gline[s], g)
+        for (m = 1; m <= n; m++) held[s, g[m]] = 1
+    }
+}
 # words(s, w): split s into shell words in w[1..n] (quotes and backslashes removed), and return n.
 function words(s, w,  n, len, i, c, q, cur, has, x) {
     split("", w); n = 0; len = length(s); q = ""; cur = ""; has = 0
@@ -558,6 +589,43 @@ function named(file, p,  g, j, c) {
 }
 '
 
+# The awk text that reads the landings table of plan.md (a table with a Branch and a Lands column): name[r], br[r],
+# lands[r], and spec[r] (the Slices cell) of row r of rows, and ids[] with each slice ID of the ### headings.
+# A program is "$landings_awk" followed by its own text.
+landings_awk='
+function num(id) { match(id, /[0-9]+[a-z]*$/); return substr(id, RSTART, RLENGTH) + 0 }
+function prefix(id) { sub(/[0-9]+[a-z]*$/, "", id); return id }
+# listed(id, spec): id is a slice ID of the Slices cell: a listed ID, or inside "A to B" of one prefix.
+function listed(id, spec,  k, i, t) {
+    gsub(/ to /, " ~ ", spec); k = split(spec, t, /[[:space:],;]+/)
+    for (i = 1; i <= k; i++) {
+        if (t[i] == id) return 1
+        if (t[i + 1] == "~" && prefix(t[i]) == prefix(id) && num(id) >= num(t[i]) && num(id) <= num(t[i + 2])) return 1
+    }
+    return 0
+}
+/^## / { inslices = ($0 ~ /^## Slices([[:space:]].*)?$/); table = 0 }
+inslices && /^### / { slice = $2; gsub(/`/, "", slice); sub(/:$/, "", slice); ids[slice] = 1; next }
+/^\|/ {
+    line = $0; gsub(/\\\|/, "\001", line); n = split(line, cell, "|")
+    for (i = 2; i < n; i++) gsub(/^[[:space:]]+|[[:space:]]+$/, "", cell[i])
+    if (!table) {
+        table = 1; bc = lc = sc = 0
+        for (i = 2; i < n; i++) {
+            if (cell[i] == "Branch" || cell[i] == "Branch and worktree") bc = i
+            if (cell[i] == "Lands") lc = i
+            if (cell[i] == "Slices") sc = i
+        }
+        next
+    }
+    if (!bc || !lc || cell[2] ~ /^-+$/) next
+    rows++; name[rows] = cell[2]; br[rows] = cell[bc]; lands[rows] = cell[lc]; spec[rows] = sc ? cell[sc] : ""
+    gsub(/`/, "", br[rows]); gsub(/`/, "", spec[rows])
+    next
+}
+!/^### / { table = 0 }
+'
+
 # fix_lines <plan|diff> <lines|parts|files>: read the ## Fix check of the last round file review-<kind>-<n>.md.
 # lines (plan gate): a "- <round>.<item>" line for each Act on item of each round file, the new failure part
 # of each line, and the control of each item that a criterion change row or a Plan gate changes item names.
@@ -567,7 +635,8 @@ function named(file, p,  g, j, c) {
 # From proof_cutoff, lines also refuses a Plan gate changes start or a criterion change row that names no Act on item of its round
 # or no known start form (a row that starts "correcting row" and names the same (plan gate <r> item <n>) clears the row), and
 # a Fold <r>.<k> item with no "- Fold <r>.<k>" line; a Fold line has the parts of a control line.
-# files (phase 7): the file of each deferred control, and of each revert after a slice, with a red last result line.
+# files (phase 7): the file of each deferred control, and of each revert after a slice, with a red last result line,
+# but none of a slice of $later.
 # committed (a phase 4 commit row): the same files after a slice of CHECK_PLAN_COMMITTED.
 fix_lines() {
     local kind="$1" mode="$2" files="" last_file="" last=0 file n msg proof=0
@@ -579,7 +648,7 @@ fix_lines() {
         ((n > last)) && { last=$n; last_file="$file"; }
     done
     ((last)) || return 0
-    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" -v proof="$proof" '
+    while IFS= read -r msg; do say "$msg"; done < <(FIX_FILES="$files" FIX_ITEMS="${CHECK_PLAN_FIX_ITEMS:-}" FIX_COMMITTED="${CHECK_PLAN_COMMITTED:-}" FIX_LATER="$later" awk -v run="$run" -v last_file="$last_file" -v mode="$mode" -v proof="$proof" '
         function trim(s) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", s); return s }
         # mask(s): s with each backtick span turned into # characters: a part name in backticks is text.
         function mask(s,  t) {
@@ -829,6 +898,8 @@ fix_lines() {
             }
             ncom = split(ENVIRON["FIX_COMMITTED"], C, " ")
             for (i = 1; i <= ncom; i++) com[C[i]] = 1
+            nlat = split(ENVIRON["FIX_LATER"], C, " ")
+            for (i = 1; i <= nlat; i++) lat[C[i]] = 1
             for (i = 1; i <= nl; i++) {
                 key = lkey[i]
                 if (mode == "parts" && nonly && !(key in only)) continue
@@ -847,14 +918,14 @@ fix_lines() {
                         if (rf == "" || (mode == "parts" && rf == "b"))
                             print lastname ": the Fix check line for " key " has the weight demonstrated, and needs revert: <logs/ or probes/ file> <exit n over 0, or FAIL> with the file in the run folder, the log of the run with the fix reverted" (mode == "lines" ? ", or revert: <logs/ or probes/ file> after <slice ID of plan.md>" : "") " (lead-judgment.md, Fix check)"
                         else if (rf == "a") revfile(key, rres, "has revert:")
-                    } else if (rf == "b" && (mode == "files" || (rslice in com))) revfile(key, "", "defers its revert to")
+                    } else if (rf == "b" && (mode == "files" ? !(rslice in lat) : (rslice in com))) revfile(key, "", "defers its revert to")
                 }
                 c = ctl(ltext[i]); f = form(c)
                 if (mode == "lines" && ((key in need) || (key in fneed)) && f == "")
                     print lastname ": the Fix check line for " key " names a plan gate item that changes a criterion, and needs control: <logs/ or probes/ file> <exit n, k of n, PASS, or FAIL> with the file in the run folder, or control: <logs/ or probes/ file> after <slice ID of plan.md> (lead-judgment.md, Fix check)"
                 else if (mode == "lines" && ((key in need) || (key in fneed)) && f == "a" && !exists(cpath))
                     print lastname ": the Fix check line for " key " has control: " cpath ", and that file is not in the run folder; run the control and save its log there"
-                else if (mode == "files" && f == "b" && !exists(cpath))
+                else if (mode == "files" && f == "b" && !(cslice in lat) && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the slice and save the log there, then log this row"
                 else if (mode == "committed" && f == "b" && (cslice in com) && !exists(cpath))
                     print lastname ": the Fix check line for " key " defers its control to " cpath ", and that file is not in the run folder; run the control, save its log there, then log the commit row of " cslice
@@ -893,6 +964,18 @@ fi
 if [[ ! -f "$run/plan.md" ]]; then
     say "no plan.md in $run"
 else
+    # landings: the rows of the landings table. later: the IDs of the slices that only rows after the present landing name.
+    read -r landings later < <(awk -v branch="$(run_branch)" "$landings_awk"'
+        END {
+            for (r = 1; r <= rows; r++) { b = br[r]; sub(/[ ,].*$/, "", b); if (branch != "" && b == branch) now = r }
+            out = rows + 0
+            if (now) for (id in ids) {
+                for (r = 1; r <= rows && !listed(id, spec[r]); r++) {}
+                if (r > now && r <= rows) out = out " " id
+            }
+            print out
+        }' "$run/plan.md")
+    [[ "${CHECK_PLAN_AT_PHASE7:-}" != again ]] || ((landings > 1)) || exit 0
     grep -qE '^(- )?Agents:' "$run/plan.md" || say "plan.md has no Agents: line"
     while IFS= read -r msg; do say "$msg"; done < <(awk '
         function close_slice() { if (slice != "" && !checked) print "slice \"" slice "\" has no \"- Check:\" line"; slice = "" }
@@ -1023,23 +1106,7 @@ else
     if [[ -f "$run/analysis.md" && -f "$run/plan.md" && ( -z "$start" || ! "$start" < "$graders_cutoff" ) ]]; then
         while IFS= read -r msg; do say "$msg"; done < <(awk -v plan="$run/plan.md" -v analysis="$run/analysis.md" "$rg_awk"'
             BEGIN {
-                while ((getline line < plan) > 0) {
-                    if (line ~ /^## /) { inslices = (line ~ /^## Slices([[:space:]].*)?$/); mode = ""; continue }
-                    if (!inslices) continue
-                    if (line ~ /^### /) { ns++; ltext[ns] = line; gline[ns] = ""; mode = ""; continue }
-                    if (!ns) continue
-                    if (line ~ /^- Criteria:/) { ltext[ns] = ltext[ns] "\n" line; mode = "c"; continue }
-                    if (line ~ /^- Graders:/) { gline[ns] = gline[ns] " " line; mode = "g"; continue }
-                    if (line ~ /^[[:space:]]+[^[:space:]]/ && mode == "c") { ltext[ns] = ltext[ns] "\n" line; continue }
-                    if (line ~ /^[[:space:]]+[^[:space:]]/ && mode == "g") { gline[ns] = gline[ns] " " line; continue }
-                    mode = ""
-                }
-                close(plan)
-                for (s = 1; s <= ns; s++) {
-                    ranges(s)
-                    n = graders(gline[s], g)
-                    for (m = 1; m <= n; m++) held[s, g[m]] = 1
-                }
+                slice_graders(plan)
                 criteria(analysis)
                 fix ="copy the grader whole to the \"- Graders:\" line of a slice that lists the criterion, or write a case input in double quotes"
                 for (o = 1; o <= no; o++) {
@@ -1059,7 +1126,7 @@ else
     fi
     # Cutoff 2026-10-24T10:00, the commit that added the Landings rule: a run that started earlier passes without it.
     if [[ -z "$start" || ! "$start" < 2026-10-24T10:00 ]]; then
-        while IFS= read -r msg; do say "$msg"; done < <(awk '
+        while IFS= read -r msg; do say "$msg"; done < <(awk "$landings_awk"'
             # sources(s): each Sources/ word of s; a literal \n of a path list and the quotes break words.
             function sources(s,  i, k, out) {
                 gsub(/\\n|[$\047"`<>]/, " ", s)
@@ -1067,41 +1134,10 @@ else
                 for (i = 1; i <= k; i++) if (w[i] ~ /^Sources\//) out = out " " w[i]
                 return out
             }
-            function num(id) { match(id, /[0-9]+[a-z]*$/); return substr(id, RSTART, RLENGTH) + 0 }
-            function prefix(id) { sub(/[0-9]+[a-z]*$/, "", id); return id }
-            # listed(id, spec): id is a slice ID of the Slices cell: a listed ID, or inside "A to B" of one prefix.
-            function listed(id, spec,  k, i, t) {
-                gsub(/ to /, " ~ ", spec); k = split(spec, t, /[[:space:],;]+/)
-                for (i = 1; i <= k; i++) {
-                    if (t[i] == id) return 1
-                    if (t[i + 1] == "~" && prefix(t[i]) == prefix(id) && num(id) >= num(t[i]) && num(id) <= num(t[i + 2])) return 1
-                }
-                return 0
-            }
-            /^## / { inslices = ($0 ~ /^## Slices([[:space:]].*)?$/); table = 0 }
-            inslices && /^### / { slice = $2; gsub(/`/, "", slice); sub(/:$/, "", slice); ids[slice] = 1; next }
             inslices && /^- Check:/ { p = sources($0); paths[slice] = paths[slice] p; all = all p; next }
-            /^\|/ {
-                line = $0; gsub(/\\\|/, "\001", line); n = split(line, cell, "|")
-                for (i = 2; i < n; i++) gsub(/^[[:space:]]+|[[:space:]]+$/, "", cell[i])
-                if (!table) {
-                    table = 1; bc = lc = sc = 0
-                    for (i = 2; i < n; i++) {
-                        if (cell[i] == "Branch" || cell[i] == "Branch and worktree") bc = i
-                        if (cell[i] == "Lands") lc = i
-                        if (cell[i] == "Slices") sc = i
-                    }
-                    next
-                }
-                if (!bc || !lc || cell[2] ~ /^-+$/) next
-                branch = cell[bc]; gsub(/`/, "", branch)
-                if (branch !~ /^feat\// || cell[lc] !~ /^none/) next
-                rows++; name[rows] = cell[2]; br[rows] = branch; spec[rows] = sc ? cell[sc] : ""; gsub(/`/, "", spec[rows])
-                next
-            }
-            !/^### / { table = 0 }
             END {
                 for (r = 1; r <= rows; r++) {
+                    if (br[r] !~ /^feat\// || lands[r] !~ /^none/) continue
                     hit = ""; matched = 0
                     if (spec[r] != "") for (id in ids) if (listed(id, spec[r])) { matched = 1; hit = hit paths[id] }
                     if (!matched) hit = all
@@ -1320,7 +1356,7 @@ else
         first6="$(awk -F'\t' '$2 == "6" { print $1; exit }' "$run/decisions.tsv" 2>/dev/null || true)"
         if [[ -n "${CHECK_PLAN_AT_PHASE7:-}" && -f "$run/run.md" && -f "$run/analysis.md" && -n "$first6" && ! "$start" < "$quote_cutoff" ]]; then
             root="$(cd "$(dirname "$0")/.." && pwd)"
-            branch="$(grep '^- Branch:' "$run/run.md" | tail -n 1 | sed -E 's/^- Branch: *//; s/[ ,].*$//; s/`//g' || true)"
+            branch="$(run_branch)"
             if ! git -C "$root" rev-parse --verify -q "refs/heads/$branch" >/dev/null; then
                 say "run.md: the last - Branch: line names '$branch', and the repo $root has no such branch; write the run branch on a new - Branch: line"
             else
@@ -1497,7 +1533,7 @@ else
             fi
             if ((!gv_ready)); then
                 gv_ready=1
-                gv_branch="$(grep '^- Branch:' "$run/run.md" 2>/dev/null | tail -n 1 | sed -E 's/^- Branch: *//; s/[ ,].*$//; s/`//g' || true)"
+                gv_branch="$(run_branch)"
                 [[ -z "$gv_branch" ]] || gv_tree="$(git -C "$(dirname "$0")/.." worktree list --porcelain 2>/dev/null | awk -v b="refs/heads/$gv_branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }' || true)"
                 [[ -d "$gv_tree" ]] || gv_tree=""
                 command -v rg >/dev/null || { gv_skip=1; echo "check-plan: note: the grader values rule needs rg on the PATH; install ripgrep" >&2; }
@@ -1560,7 +1596,7 @@ else
                 gv_what="which counts $gv_count and has left the span from base to head (base $gv_base, head $gv_head)" gv_phase=4
             fi
             say "analysis.md: criterion $gv_id has the grader \`$gv_cmd\`, $gv_what; edit the value in analysis.md, then log a criterion change row that names $gv_id with .claude/skills/deliver/scripts/log-decision.sh $run --from <file>: line 1 $gv_phase, line 2 criterion change $gv_id: old ..., new ..., then the why, the evidence, and the result"
-        done < <(awk -v analysis="$run/analysis.md" -v span="$([[ "$gv_mode" != span ]] || echo 1)" "$rg_awk"'
+        done < <(awk -v analysis="$run/analysis.md" -v plan="$run/plan.md" -v later="$([[ "$gv_mode" != head ]] || echo "$later")" -v span="$([[ "$gv_mode" != span ]] || echo 1)" "$rg_awk"'
             # gv_paren(s): the text of the parenthesized group that starts s (after spaces), up to its matching
             # ")" outside backtick spans; "" when s has no such group.
             function gv_paren(s,  i, len, c, depth, tick) {
@@ -1608,8 +1644,16 @@ else
                 }
                 return why
             }
+            # gv_later(id, g): each slice that lists the criterion and holds the grader is a slice of later.
+            function gv_later(id, g,  s, own) {
+                for (s = 1; s <= ns; s++) if (lists(s, id) && ((s, g) in held)) { if (!(sid[s] in lat)) return 0; own = 1 }
+                return own
+            }
             BEGIN {
                 us = "\037"
+                nlat = split(later, L, " ")
+                for (k = 1; k <= nlat; k++) lat[L[k]] = 1
+                if (nlat) slice_graders(plan)
                 criteria(analysis)
                 for (c = 1; c <= no; c++) {
                     id = order[c]; ng = graders(ctext[id], gl)
@@ -1618,7 +1662,7 @@ else
                         head = gv_value(p, "head")
                         if (head == "") continue
                         base = gv_value(p, "base")
-                        if (span && base == "") continue
+                        if ((span && base == "") || gv_later(id, gl[g])) continue
                         nw = words(gl[g], w)
                         pipe = 0
                         for (k = 2; k <= nw; k++) if (w[k] ~ /^([0-9]?>|[|;&<])/) { pipe = (w[k] ~ /^\|/); nw = k - 1; break }
@@ -1694,7 +1738,7 @@ done
 if [[ -n "$lead_diff" ]]; then
     grep -qx 'review: lead' "$run/review-plan-1.md" 2>/dev/null ||
         say "$lead_diff has the line review: lead, and review-plan-1.md has none: a code gate is a lead review only when the plan gate was one (deliver, class table)"
-    branch="$(grep '^- Branch:' "$run/run.md" 2>/dev/null | tail -n 1 | sed -E 's/^- Branch: *//; s/[ ,].*$//; s/`//g' || true)"
+    branch="$(run_branch)"
     tree=""
     [[ -z "$branch" ]] || tree="$(git -C "$(dirname "$0")/.." worktree list --porcelain 2>/dev/null | awk -v b="refs/heads/$branch" '$1 == "worktree" { w = substr($0, 10) } $1 == "branch" && $2 == b { print w; exit }' || true)"
     if [[ -z "$tree" ]]; then

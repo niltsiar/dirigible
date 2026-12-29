@@ -368,9 +368,11 @@ public enum TranscriptExportError: Error, Hashable, Sendable {
 }
 
 /// True when `folder` is on the volume of the package that `lock` holds now.
-@concurrent nonisolated func onVolume(_ folder: URL, of lock: PackageLock) async -> Bool {
-    guard let package = try? lock.package() else { return false }
-    return sameVolume(folder, package)
+nonisolated func onVolume(_ folder: URL, of lock: PackageLock) async -> Bool {
+    await onJobThread(qos: .utility) {
+        guard let package = try? lock.package() else { return false }
+        return sameVolume(folder, package)
+    }
 }
 
 /// True when both items exist and `stat` gives both the same device.

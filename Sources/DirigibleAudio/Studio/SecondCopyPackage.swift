@@ -116,7 +116,8 @@ final class SecondCopyPackage: Sendable {
 
     /// The package path: where its lock is now, else the last stored path. A package that left the
     /// volume of its lock, as at a disk detach, or that is in a Trash folder, gets a new lock when
-    /// a package is at the stored path with its `session.xml`.
+    /// a package is at the stored path with its `session.xml`. The lock itself takes a returned package
+    /// only with the same bytes (`PackageLock.renew`). When it refuses, this rule takes the package.
     private func path() throws(SessionFileError) -> URL {
         let (url, lock) = state.withLock { ($0.url, $0.lock) }
         guard let lock else {

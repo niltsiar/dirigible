@@ -66,11 +66,11 @@ extension Studio {
     /// main actor in one turn of the write chain, and each other entry point throws `.busy` until
     /// its end. Both saves keep no backup. It throws `.busy` while this studio exports,
     /// transcribes, reads, or settles, and while a studio of `otherStudios` records, starts a take,
-    /// or has a pending take; a pending take of this studio throws `.archive(.pendingTake)`. A tag write
-    /// to an MP3 runs beside it. A play stops first. Cancel and `settle()` stop the job after the file in hand, and a take start in
-    /// another studio at its next block: then it throws `.archive(.cancelled)`, `archiveStop` gives
-    /// the cause, and the package keeps a valid mixed state that the next job ends. `progress` gets
-    /// the fraction of the files on the main actor.
+    /// or has a pending take; a pending take of this studio throws `.archive(.pendingTake)`. A tag
+    /// write to an MP3 runs beside it. A play stops first. Cancel and `settle()` stop the job after
+    /// the file in hand, and a take start in another studio at its next block: then it throws
+    /// `.archive(.cancelled)`, `archiveStop` gives the cause, and the package keeps a valid mixed
+    /// state that the next job ends. `progress` gets the fraction of the files on the main actor.
     public func archive(
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws(StudioError) -> ArchiveReport {

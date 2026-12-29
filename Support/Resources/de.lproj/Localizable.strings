@@ -798,6 +798,7 @@
 "subtitle.record.time" = "%@ verbleibend";
 "subtitle.pre.roll" = "Vorlauf";
 "banner.low.record.time.left" = "Auf dieser Festplatte bleiben weniger als %@ Aufnahmezeit. Gib Speicherplatz frei, bevor du aufnimmst.";
+"banner.saves.nothing" = "Es wird nichts gesichert. Verbinde die Festplatte der Session oder drücke \U201EStoppen\U201C.";
 "banner.use.headphones" = "Verwende Kopfhörer, damit die Stimme des Gasts nicht in dein Mikrofon gelangt.";
 "banner.monitor.headphones" = "Verwende Kopfhörer, um das Monitoring zu hören.";
 "banner.export.report" = "%1$@ mit %2$.1f LUFS exportiert.";

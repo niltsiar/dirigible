@@ -42,6 +42,9 @@ import Observation
     /// The record time left on the disk of the take that records: from the take start, then at
     /// each disk check. Nil with no take.
     public internal(set) var recordTimeLeft: Duration?
+    /// True while no file gets the audio of the take, because the session disk gives no answer
+    /// (`watchDisk`). The first disk check after a file opens again makes it false.
+    public internal(set) var savesNothing = false
 
     /// The result of the last take, set when its writers finish, before its finalize. So a
     /// finalize error keeps it. Nil from the start of the next take.

@@ -274,6 +274,7 @@ extension Studio {
             liveTracks = [:]
             recordingSince = nil
             recordTimeLeft = nil
+            savesNothing = false
             // Before the monitor: it skips the device of each unfinished writer.
             unfinishedWriters = unfinished
             // The come back returns its monitor turn before the finalize (decision 0015).

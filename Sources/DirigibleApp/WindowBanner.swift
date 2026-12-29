@@ -46,6 +46,8 @@ enum WindowBanner: Equatable {
     case missingMedia([String])
     /// Whole minutes, so the row changes at most once a minute.
     case lowRecordTime(minutes: Int)
+    /// The take records, and no file gets its audio (`Studio.savesNothing`).
+    case savesNothing
     /// The default output is the built-in speakers and an armed track records an app (F43).
     case useHeadphones
     /// The default output is the built-in speakers and Monitor Track is on (decision 0044).
@@ -177,6 +179,7 @@ enum WindowBanner: Equatable {
         case .playbackStopped: "playbackStopped"
         case .missingMedia: "missingMedia"
         case .lowRecordTime: "lowRecordTime"
+        case .savesNothing: "savesNothing"
         case .useHeadphones: "useHeadphones"
         case .monitorHeadphones: "monitorHeadphones"
         case .exportReport(_, let file, _): "exportReport.\(file)"
@@ -217,7 +220,7 @@ enum WindowBanner: Equatable {
 
     var kind: Kind {
         switch self {
-        case .playbackStopped, .lowRecordTime, .useHeadphones, .monitorHeadphones, .chaptersDropped,
+        case .playbackStopped, .lowRecordTime, .savesNothing, .useHeadphones, .monitorHeadphones, .chaptersDropped,
             .chapterImagesOmitted, .titleMissing, .transcriptLeftOut, .duckNoSpeech, .duckUnread, .takeSyncBroken,
             .transcriptImported, .transcriptionStopped, .exportSetStopped, .exportSetDropped, .voiceMatchRefused,
             .syncNoMatch, .syncCut, .stemsClipped, .stemsMixClipped, .stemsStopped, .sessionImported, .leveledOverTime:
@@ -238,6 +241,7 @@ enum WindowBanner: Equatable {
         case .playbackStopped(let stop): L10n.message(for: stop)
         case .missingMedia: L10n.mediaMissing.text
         case .lowRecordTime(let minutes): lowRecordTimeText(minutes: minutes)
+        case .savesNothing: L10n.bannerSavesNothing.text
         case .useHeadphones: L10n.bannerUseHeadphones.text
         case .monitorHeadphones: L10n.bannerMonitorHeadphones.text
         case .exportReport(let report?, let file, _) where report.exceedsLevelLimit:
@@ -295,7 +299,7 @@ enum WindowBanner: Equatable {
     /// VoiceOver reads a new banner at this priority. Nil: no announcement.
     var announcement: NSAccessibilityPriorityLevel? {
         switch self {
-        case .playbackStopped, .lowRecordTime, .useHeadphones, .monitorHeadphones: .high
+        case .playbackStopped, .lowRecordTime, .savesNothing, .useHeadphones, .monitorHeadphones: .high
         // `showSet` announces a plain set with its loudness range.
         case .exportSetDone(_, let old) where old.isEmpty: nil
         // `runStems` announces the count and the folder.

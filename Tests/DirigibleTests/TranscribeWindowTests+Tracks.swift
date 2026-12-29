@@ -79,6 +79,29 @@ import os
             await model.close()
         }
 
+        /// Words that come to T3 under the open sheet take it out of All Tracks, and Replace existing words then
+        /// takes it.
+        @Test func newWordsUnderTheSheetSkipTheirTrack() async throws {
+            let (model, studio) = try await open(change: Self.threeTracks)
+            model.run(.transcribe)
+            #expect(model.transcribe.draft?.target == .all)
+            #expect(model.transcribe.draft?.request?.tracks.map(\.id) == ["t1", "t2", "t3"])
+            await until("the sheet shows") { model.window?.attachedSheet != nil }
+
+            let file = try TranscriptFile(data: Data(#"{"words":[{"word":"cue","start":0.5,"end":0.6}]}"#.utf8))
+            try studio.edit(ripple: false) { session throws(SessionError) in
+                _ = try session.importTranscript(file, name: "import", track: "t3", at: 0)
+            }
+
+            await until("the sheet skips T3") { model.transcribe.draft?.request?.tracks.map(\.id) == ["t1", "t2"] }
+            #expect(model.transcribe.draft?.offersReplace == true)
+            model.transcribe.draft?.replace = true
+            let request = model.transcribe.draft?.request
+            #expect(request?.tracks.map(\.id) == ["t1", "t2", "t3"] && request?.replace == ["t3"])
+            model.cancelTranscribeSheet()
+            await model.close()
+        }
+
         /// C15: the name, the number, and the percent of the whole job; a job on one track has no number.
         @Test func theBannerNamesTheTrackAndItsNumber() throws {
             let table = try stringsTable("en")

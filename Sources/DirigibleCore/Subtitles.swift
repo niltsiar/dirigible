@@ -1,6 +1,6 @@
 import Foundation
 
-/// One subtitle cue on the timeline: a transcript unit with its text.
+/// A text with its times on the timeline: a transcript unit, or units joined for a reader. It can have no length.
 public struct Cue: Hashable, Sendable {
     public let start: Frames
     public let end: Frames

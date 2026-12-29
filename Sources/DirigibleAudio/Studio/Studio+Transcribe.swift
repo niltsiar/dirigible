@@ -17,22 +17,12 @@ struct TranscribeRun {
 public struct TranscribeOutcome: Hashable, Sendable {
     /// The reports of the finished tracks. Their words are in the session.
     public let done: [TranscribeReport]
-    /// The tracks that the job passed over at their turn.
+    /// The tracks that the job passed over at their turn, and a track that got other words during its run.
     public let skipped: [SkippedTrack]
     /// Why the job ended before its last track: a stop or a fault. Nil after the last track.
     public let end: StudioError?
-}
-
-/// Why a job passes over a track.
-public enum TranscribeSkip: Hashable, Sendable {
-    /// The session has no track with this ID.
-    case gone
-}
-
-/// A track that a job passed over.
-public struct SkippedTrack: Hashable, Sendable {
-    public let track: TrackID
-    public let reason: TranscribeSkip
+    /// The transcripts of the job, for a job over the tracks that are left.
+    public let written: JobTranscripts
 }
 
 /// The result of one finished track of a transcription job (decision 0065 D5).
@@ -73,17 +63,21 @@ extension Studio {
     /// model first when the model folder does not have it; for a model file of the user, it checks the
     /// file first (D8). The job runs beside the write chain: edits go on, and the words anchor to the
     /// files, so an edit during the job keeps its place. It reads each track at its turn, and passes over
-    /// a track that is gone. A refused start throws: `.busy` during a take, a pending take, a take start,
-    /// a level, a duck, an import, or `settle()`, while a job runs in any studio, and while another studio
-    /// records, has a pending take, or starts a take; `.unknownTrack` when no track of the list exists.
+    /// a track with a reason of `transcribeSkip`. With no `replace`, it removes no word of a transcript that is
+    /// not of `written` or of the job itself, and a track that gets such words during its run adds nothing.
+    /// While the job runs, no undo removes the words of a finished track. A refused start throws: `.busy`
+    /// during a take, a pending take, a take start, a level, a duck, an import, or `settle()`, while a job
+    /// runs in any studio, and while another studio records, has a pending take, or starts a take;
+    /// `.unknownTrack` when no track of the list exists.
     /// After the start, a stop or a fault is the `end` of the outcome: `.transcriptionYielded` for a take
     /// start in any studio, `.transcriptionCancelled` for the banner Cancel (`cancelTranscription()`), a
     /// cancel of the caller, and `settle()`. Then the running track adds nothing, and the finished tracks
     /// keep their words. A track with no kept word changes nothing and gives no ID. It returns after the
     /// save of the finished tracks. `progress` gets the stage and the fraction on the main actor.
     public func transcribe(
-        tracks: [TrackID], language: WhisperLanguage, model: WhisperModelChoice, name: String? = nil,
-        agent: AgentName? = nil, download: DownloadActivity = DownloadActivity(),
+        tracks: [TrackID], replace: Bool, language: WhisperLanguage, model: WhisperModelChoice, name: String? = nil,
+        agent: AgentName? = nil, written: JobTranscripts = JobTranscripts(),
+        download: DownloadActivity = DownloadActivity(),
         progress: @escaping @MainActor @Sendable (TranscribeProgress) -> Void = { _ in }
     ) async throws(StudioError) -> TranscribeOutcome {
         try checkIdle()
@@ -112,8 +106,11 @@ extension Studio {
             guard run.cancelled.withLock({ $0 }) else { return }
             throw run.end.withLock { $0 } == .take ? .transcriptionYielded : .transcriptionCancelled
         }
-        // One track: the work, the step after it, and the wait for idle up to the edit.
-        func transcribed(_ track: Track, with model: WhisperModelChoice) async throws(StudioError) -> TranscribeReport {
+        // One track: the work, the step after it, and the wait for idle up to the edit. Nil when other words
+        // came to the audio that it read.
+        func transcribed(
+            _ track: Track, with model: WhisperModelChoice, written: inout JobTranscripts
+        ) async throws(StudioError) -> TranscribeReport? {
             let work = await transcribeWork(
                 SpanMap(clips: track.clips, session: session), session: session, lock: lock, language: language,
                 model: model, environment: environment, run: run, download: download, announce: announce,
@@ -132,15 +129,20 @@ extension Studio {
                 if isIdle, !settling {
                     // No `await` from the flag read to the edit, so the whole change comes before the save.
                     let derived = transcribing?.splits ?? []
+                    if !replace, session.hasOtherWords(in: words.words.read, derived: derived, job: written) {
+                        return nil
+                    }
                     let added: (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String])
                     do throws(SessionError) {
                         added = try recordEdit(agent: agent) { (session: inout Session) throws(SessionError) in
                             try session.addTranscript(
-                                words.words, name: (tracks.count == 1 ? name : nil) ?? track.name, derived: derived)
+                                words.words, name: (tracks.count == 1 ? name : nil) ?? track.name, derived: derived,
+                                replace: replace, job: &written)
                         }
                     } catch {
                         throw .session(error)
                     }
+                    if added.id != nil { holdUndo(true) }
                     return TranscribeReport(
                         track: track.id, id: added.id, kept: added.kept, skipped: added.skipped,
                         untimed: words.untimed, dropped: added.dropped, language: words.language, modelFile: modelFile)
@@ -154,23 +156,28 @@ extension Studio {
         }
         // From the edit of a track to the read of the next one, the main actor runs nothing else.
         func outcome() async -> TranscribeOutcome {
-            var (done, skipped, model): ([TranscribeReport], [SkippedTrack], WhisperModelChoice) = ([], [], model)
+            var (done, skipped): ([TranscribeReport], [SkippedTrack]) = ([], [])
+            var (choice, transcripts) = (model, written)
             do throws(StudioError) {
                 for id in tracks {
                     try checkStop()
-                    guard let track = session.track(id) else {
-                        skipped.append(SkippedTrack(track: id, reason: .gone))
+                    let skip = session.transcribeSkip(id, replace: replace, job: transcripts)
+                    guard skip == nil, let track = session.track(id) else {
+                        skipped.append(SkippedTrack(track: id, reason: skip ?? .gone))
                         continue
                     }
                     transcribing?.splits = []
-                    let report = try await transcribed(track, with: model)
+                    guard let report = try await transcribed(track, with: choice, written: &transcripts) else {
+                        skipped.append(SkippedTrack(track: id, reason: .hasWords))
+                        continue
+                    }
                     done.append(report)
                     // The next check of the same file then runs no helper.
-                    if case .file(let url, _) = model { model = .file(url, passed: report.modelFile) }
+                    if case .file(let url, _) = choice { choice = .file(url, passed: report.modelFile) }
                 }
-                return TranscribeOutcome(done: done, skipped: skipped, end: nil)
+                return TranscribeOutcome(done: done, skipped: skipped, end: nil, written: transcripts)
             } catch {
-                return TranscribeOutcome(done: done, skipped: skipped, end: error)
+                return TranscribeOutcome(done: done, skipped: skipped, end: error, written: transcripts)
             }
         }
         // A cancel of the caller at any step sets the flags that the end turn reads.
@@ -251,8 +258,9 @@ extension Studio {
     /// ends at its next stop check with `.transcriptionCancelled`, and the running track adds nothing.
     public func cancelTranscription() { transcribing?.run.cancel() }
 
-    /// Takes the job of `run` out of `transcribing` and `readRuns`.
+    /// Takes the job of `run` out of `transcribing` and `readRuns`, and lets Undo take back its entries.
     private func leaveTranscription(_ run: ReadRun) {
+        holdUndo(false)
         if transcribing?.run === run { transcribing = nil }
         endRead(run)
     }

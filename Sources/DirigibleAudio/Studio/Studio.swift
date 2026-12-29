@@ -21,7 +21,6 @@ import Observation
     public internal(set) var backups: [Backup]
     /// The take anchors, and the take map and its change of the last revision (decision 0061).
     var takeSyncState: TakeSyncState
-    /// The revisions that only takes made, in `TakeChain.swift`.
     var takeChain = TakeChain()
 
     private(set) var history: History
@@ -241,6 +240,8 @@ import Observation
         scheduleSave()
         poolChanged(from: before)
     }
+
+    func holdUndo(_ on: Bool) { history.holdUndo(on) }
 
     public func redo() throws(StudioError) {
         try checkIdle()

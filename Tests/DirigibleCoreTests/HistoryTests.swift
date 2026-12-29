@@ -117,6 +117,32 @@ struct HistoryTests {
         #expect(history.session.tracks.isEmpty, "the joined edit that changed nothing has no entry")
     }
 
+    /// C17 of run transcribe-all: the held entry stays, an edit after it can be undone and made again, and an
+    /// amend at the floor does not join the held entry.
+    @Test mutating func theFloorHoldsTheEntriesUnderIt() throws {
+        let agent = AgentName(title: "Test Agent", clientName: nil)
+        try history.edit(agent: agent) { try $0.addTrack("t1", name: "Host", layout: .mono) }
+        let held = history.session
+        history.holdUndo(true)
+        #expect(!history.canUndo && history.undoAgent == nil)
+        try history.undo()
+        #expect(history.session == held)
+
+        try history.edit { try $0.renameTrack("t1", to: "Anna") }
+        try history.undo()
+        #expect(history.session == held && !history.canUndo)
+        try history.redo()
+        #expect(history.session.track("t1")?.name == "Anna" && history.canUndo)
+        try history.undo()
+        try history.amend { try $0.renameTrack("t1", to: "Eva") }
+
+        history.holdUndo(false)
+        try history.undo()
+        #expect(history.session == held && history.undoAgent == agent)
+        try history.undo()
+        #expect(history.session.tracks.isEmpty && !history.canUndo)
+    }
+
     /// C11 of run 2026-10-12-mcp-in-app: each entry keeps its agent through undo, redo, and amend.
     @Test mutating func agentFollowsTheEntry() throws {
         let agent = AgentName(title: "Claude Code", clientName: nil)

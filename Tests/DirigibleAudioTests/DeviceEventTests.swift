@@ -45,12 +45,12 @@ struct DeviceEventTests {
     func writer(
         _ device: InputDevice, _ hal: TestHAL, arm: Int = 1, channel: Int = 1, silenceLimit: Duration = noWatchdog,
         firstRecordLimit: Duration? = nil, now: @escaping @Sendable () -> HangInstant = { .now },
-        report: (@Sendable (Report) -> Void)? = nil
+        journal: DiagnosticLog = .disabled, report: (@Sendable (Report) -> Void)? = nil
     ) -> DeviceWriter {
         let url = folder.url
         let writer = DeviceWriter(
             device: device, tracks: [(arm: arm, channels: .mono(channel))], files: TakeFiles(take: 1, folder: { url }),
-            hal: hal.hal, report: report ?? log.closure, silenceLimit: silenceLimit,
+            hal: hal.hal, log: journal, report: report ?? log.closure, silenceLimit: silenceLimit,
             firstRecordLimit: firstRecordLimit ?? silenceLimit, now: now)
         writer.start()
         return writer

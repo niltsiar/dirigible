@@ -133,6 +133,27 @@ extension StudioPlaybackTests {
         #expect(studio.playbackStop == .outputChanged && studio.playhead == 4800)
     }
 
+    /// The engine stops before the system posts the change, so the Player has no position when Record
+    /// or Space comes. The poll can see the stop before the command, and the place is the same.
+    @Test(arguments: [false, true])
+    func aCommandAfterTheEngineStoppedKeepsThePlace(record: Bool) async throws {
+        let studio = try await studio()
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 9600)
+        await until("the poll did not read the position") { studio.playhead == 9600 }
+        await studio.play.player?.stopEngine()
+
+        if record {
+            _ = try await studio.startTake(armed: ["t1"], devices: [mic], hostTimeNanos: takeStart)
+            #expect(studio.session.recording?.playheadFrame == 9600)
+            try await studio.stopRecording()
+        } else {
+            await studio.perform(.playStop)
+            #expect(studio.playhead == 9600)
+        }
+    }
+
     /// A rename during a play: a file that first opens after the rename opens in the renamed
     /// package, not as missing at the old path (the stored package path of the feed).
     @Test(.tags(.goodTest)) func aRenameDuringAPlayReadsTheRenamedPackage() async throws {

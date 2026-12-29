@@ -48,16 +48,6 @@ extension Studio {
 }
 
 extension Studio {
-    /// Checks each pool file off the main actor (decision 0016). The window calls it at focus;
-    /// `open`, a finalize, and a play from stopped check too. A package that left its volume
-    /// keeps the last state: the check cannot read it. It does not start during a package job,
-    /// which renames the clip files (decision 0072).
-    public func checkMedia() async {
-        guard archiveRun == nil else { return }
-        guard let faults = await mediaFaults(session, lock: lock, before: environment.beforeMediaCheck) else { return }
-        missingMedia = faults
-    }
-
     /// The transport commands of the window and the keys (decision 0016). It never throws: a
     /// command that the state refuses does nothing.
     public func perform(_ command: TransportCommand) async {
@@ -202,7 +192,7 @@ extension Studio {
     }
 
     /// The first step of a serialized take start: the Player stops, then the take playhead.
-    /// That is `playhead`, or the Player position when the Player started the play that the
+    /// That is `playhead`, or the heard Player position when the Player started the play that the
     /// take ended (`stopped`) and that play ran, or `play.playhead` (plan gate 2 item 1).
     func takePlayhead(_ stopped: Int?, _ playhead: Frames?) async -> Frames {
         if let player = play.player {
@@ -211,7 +201,9 @@ extension Studio {
             await player.apply(.stop, number: play.feed)
             span.end("play-stop")
             let reading = await player.reading()
-            if let stopped, reading.played == stopped, play.unheard != stopped { play.playhead = reading.frame }
+            if let stopped, reading.played == stopped, reading.heard, play.unheard != stopped {
+                play.playhead = reading.frame
+            }
         }
         return playhead ?? play.playhead
     }
@@ -229,7 +221,7 @@ extension Studio {
         if play.playback == .stopped { play.player = nil }
     }
 
-    /// Takes a new feed number for the end of the running feed. It sets the playhead to the
+    /// Takes a new feed number for the end of the running feed. It sets the playhead to the heard
     /// Player position when the Player started that feed, it is not `unheard`, and no later command
     /// came. With `stop`, the Player stops first. Returns the new number.
     func endFeed(stop: Bool) async -> Int {
@@ -240,7 +232,7 @@ extension Studio {
         if stop { await player.apply(.stop, number: number) }
         let reading = await player.reading()
         if play.feed == number, reading.played == stopped {
-            if play.unheard != stopped { play.playhead = reading.frame }
+            if reading.heard, play.unheard != stopped { play.playhead = reading.frame }
             loudness = reading.loudness
         }
         if stop { holdLoudness() }
@@ -365,15 +357,4 @@ extension Studio {
         case .frame(let frame): max(.zero, frame)
         }
     }
-}
-
-/// The media check of `Studio.checkMedia` and `Studio.exportFaults`, off the main actor, in the
-/// package that the lock holds now. Nil when the package left its volume or the process has no
-/// free descriptor.
-@concurrent nonisolated func mediaFaults(
-    _ session: Session, lock: PackageLock, source: ExportSource? = nil, before: @Sendable () async -> Void = {}
-) async -> [FileID: MediaFault]? {
-    await before()
-    guard let package = try? lock.package() else { return nil }
-    return try? checkMedia(session, package: package, source: source)
 }

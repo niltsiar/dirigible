@@ -72,6 +72,8 @@ actor Player {
     private var played = 0
     /// The position while no feed runs.
     private(set) var frame: Frames = .zero
+    /// `frame` comes from the node time, not from the start of a play.
+    private(set) var frameIsHeard = false
     private(set) var graph: Graph?
     private(set) var feed: Feed?
     private(set) var stop: PlaybackStop?
@@ -141,7 +143,7 @@ actor Player {
         ticker?.cancel()
         ticker = nil
         self.number = number
-        frame = position()
+        (frame, frameIsHeard) = (position(), positionIsHeard)
         loudness.stop(at: frame, played: heardFrames())
         compression.stop()
         graph?.node.stop()
@@ -152,7 +154,7 @@ actor Player {
             graph?.engine.stop()
             return
         }
-        frame = start
+        (frame, frameIsHeard) = (start, false)
         played = number
         stop = nil
         term = .failure(.notStarted(nil))
@@ -214,10 +216,10 @@ actor Player {
         compression.heard(heardFrames())
         let ended = feed.map { $0.scheduled >= length($0) && heardFrames() >= $0.scheduled } ?? false
         return Reading(
-            number: number, played: played, frame: position(), ended: ended, running: graph?.engine.isRunning ?? false,
-            stop: stop, faults: feed?.mix.faults ?? [:], loudness: loudness.values, term: term,
-            realStart: feed?.take?.host, compression: compression.reductions, deess: compression.deess,
-            gate: compression.gate, gateLevels: compression.gateLevels)
+            number: number, played: played, frame: position(), heard: positionIsHeard, ended: ended,
+            running: graph?.engine.isRunning ?? false, stop: stop, faults: feed?.mix.faults ?? [:],
+            loudness: loudness.values, term: term, realStart: feed?.take?.host, compression: compression.reductions,
+            deess: compression.deess, gate: compression.gate, gateLevels: compression.gateLevels)
     }
 
     func outputChanged() {

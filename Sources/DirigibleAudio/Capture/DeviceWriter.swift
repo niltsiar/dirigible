@@ -115,7 +115,6 @@ final class DeviceWriter: @unchecked Sendable {
     /// and `ringSeconds` are parameters so that tests stay fast. `app` is the bundle ID of an app
     /// source; then `device` has the UID `app:<bundle ID>` and the app name. `secondCopy` gives
     /// the tracks a second copy with the same routes. `inputTail` gives a finish no tail by default.
-    /// `now` is the clock of the watchdog.
     init(
         device: InputDevice, tracks: [(arm: Int, channels: Route.Channels)], files: TakeFiles?, hal: DeviceHAL,
         log: DiagnosticLog = .disabled, report: @escaping @Sendable (Report) -> Void = { _ in },

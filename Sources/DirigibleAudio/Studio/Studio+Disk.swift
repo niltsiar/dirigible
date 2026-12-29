@@ -3,14 +3,12 @@ import Foundation
 
 /// The disk rule of a take (decision 0004): the watch of the free space and the record time.
 extension Studio {
-    /// Each check interval: stops the take when the free space is less than the WAV bytes of
-    /// the take plus 1 GB. Before the stop, it ends the exports, the imports, the archive jobs,
-    /// and the debleed analysis of the effect preview of the other studios on the volume of the
-    /// package (`endOtherExports`) and checks again. The reads run
-    /// off the main actor. A volume that gives no answer, as a pulled disk, stops nothing: it only
-    /// clears `recordTimeLeft` until the next answer.
-    /// It also sets `recordTimeLeft` of the `channels` of the take for the window subtitle, and
-    /// writes `disk threshold` once at each fall of the free space under a `diskThresholds` value.
+    /// Each check interval: stops the take when the free space is less than the WAV bytes of the take
+    /// plus 1 GB. Before the stop, it ends the jobs of the other studios on that volume
+    /// (`endOtherExports`) and checks again. A volume that gives no answer, as a pulled disk, stops
+    /// nothing: it only clears `recordTimeLeft` until the next answer. It also sets `recordTimeLeft` of
+    /// the `channels` of the take for the window subtitle, and writes `disk threshold` once at each fall
+    /// of the free space under a `diskThresholds` value.
     func watchDisk(channels: Int) -> Task<Void, Never> {
         let (lock, environment, writers) = (lock, environment, Array(writers.values))
         let rate = session.sampleRate

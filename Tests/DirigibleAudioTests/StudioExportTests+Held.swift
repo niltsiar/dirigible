@@ -4,7 +4,7 @@ import Testing
 
 @testable import DirigibleAudio
 
-/// A job that does not end, as on a disk that hangs (decision 0019, criteria C10 to C12): it holds
+/// A job that does not end, as on a disk that hangs (decision 0019): it holds
 /// no take start, no low-disk stop, and no end of a take.
 extension StudioExportYieldTests {
     enum HeldJob: CaseIterable { case export, templateCopy, rawSweep }
@@ -18,7 +18,7 @@ extension StudioExportYieldTests {
         return start
     }
 
-    /// C10. The job ends during the take, clears its slot, and leaves nothing.
+    /// The job ends during the take, clears its slot, and leaves nothing.
     @Test(arguments: HeldJob.allCases)
     func aHeldJobDoesNotHoldATakeStart(job: HeldJob) async throws {
         let a = try await ExportStudioFixture.make()
@@ -65,7 +65,7 @@ extension StudioExportYieldTests {
         #expect(studioA.lastTake?.end == .requested)
     }
 
-    /// C11: the first low check cancels the export and gives it one more check to free its space. The
+    /// The first low check cancels the export and gives it one more check to free its space. The
     /// second check ends the take. Each of them reads the free space, and the second one also reads it
     /// right before the stop.
     @Test func aHeldExportDoesNotHoldTheDiskLowStop() async throws {
@@ -78,7 +78,7 @@ extension StudioExportYieldTests {
         }
     }
 
-    /// C12: a volume read with no answer counts as another volume, so the first check ends the take and
+    /// A volume read with no answer counts as another volume, so the first check ends the take and
     /// cancels no export.
     @Test func aHeldVolumeReadDoesNotHoldTheDiskLowStop() async throws {
         let read = AsyncGate()
@@ -127,7 +127,7 @@ extension StudioExportYieldTests {
         withExtendedLifetime(b) {}
     }
 
-    /// C10: a take of the studio records beside its own held export, and the close comes. The take
+    /// A take of the studio records beside its own held export, and the close comes. The take
     /// ends first, and then the close waits for the export in full (decision 0040).
     @Test func aCloseEndsTheTakeBeforeAHeldExport() async throws {
         let gate = Gate()

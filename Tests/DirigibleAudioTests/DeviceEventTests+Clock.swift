@@ -20,7 +20,7 @@ final class WatchdogClock: Sendable {
     }
 }
 
-/// The time that the watchdog counts as silence of a device (C6 and C7 of recording-faults).
+/// The time that the watchdog counts as silence of a device.
 extension DeviceEventTests {
     /// The level reports since the first record: each drain of an attached device sends one.
     private var drains: Int { log.all.count { $0.arms?[1]?.hasInput == true } }

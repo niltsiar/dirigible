@@ -202,9 +202,8 @@ extension Studio {
     }
 
     /// Releases every monitor device, waits for a take start in progress, and stops a take that
-    /// records, with no wait for a job or for another write. A finalize that another stop started runs
-    /// on. `settle()` calls it before its first wait for a job, and Quit calls it for every window
-    /// before the first `settle()` (decision 0014).
+    /// records. A finalize that another stop started runs on. Quit calls it for every window before the
+    /// first `settle()`, which can wait for a job for ever (decision 0014).
     public func endTake() async {
         // The monitor order does not wait for a finalize in progress.
         monitorRequest = []

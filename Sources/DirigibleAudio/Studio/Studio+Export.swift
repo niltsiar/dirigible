@@ -105,15 +105,11 @@ extension Studio {
         if exportJob?.number == job.number { exportJob = nil }
     }
 
-    /// `endExport` and `endReads` of this studio, `endExport`, `endImport`, `stopArchive`, and
-    /// `endReads` of each other studio, the end of each job of `copyJobs`, and the end of the raw
-    /// sweep of each other studio (`rawSweepsEnded()` cancelled it), for a take start (`prepareTake`,
-    /// off the main actor): capture comes first across windows (decisions 0019, 0040, 0062, 0071,
-    /// 0072, and 0079). All the waits end at `jobEndLimit`: a job on a disk that hangs goes on, keeps
-    /// its slot, and clears it at its end. Nil when none of them runs: then the start needs no
-    /// main-actor turn for it. An export, an import, a read, or a copy that starts during the take
-    /// start runs on; the disk check of the take watches the export, the import, the package job, and
-    /// the copy.
+    /// The end of the jobs that a take start stops, for `prepareTake`: capture comes first across
+    /// windows (decisions 0019, 0040, 0062, 0071, 0072, and 0079). `rawSweepsEnded()` cancelled the
+    /// sweeps before. All the waits end at `jobEndLimit`: a job on a disk that hangs goes on, keeps its
+    /// slot, and clears it at its end. Nil when no job runs: then the start needs no main-actor turn. A
+    /// job that starts during the take start runs on; `endOtherExports` can end it, but not a read.
     func exportEnd() -> (@MainActor @Sendable () async -> Void)? {
         let studios = otherStudios()
         let others = studios.filter {
@@ -143,15 +139,12 @@ extension Studio {
         }
     }
 
-    /// Ends the exports of the other studios and the jobs of `copyJobs` to the volume of the
-    /// package, and the imports, the archive jobs, and the debleed analysis of an effect preview of
-    /// the other studios whose package is on it, for the disk check of a take. True when an export
-    /// or a copy ended in `jobEndLimit`, when this call set the flag of an export, a copy, or an
-    /// import, or when it stopped an analysis. A job that does not end and whose flag is already set
-    /// (by Cancel, `settle()`, or another take) does not count, so a stalled job cannot keep the take
-    /// from its disk-low stop at the next check (code gate 2). The volume reads run off the main
-    /// actor, and one with no answer in `jobEndLimit` counts as another volume. The take can end
-    /// during a wait and cancel the calling task: this call then ends no further job.
+    /// Ends the jobs of the other studios and of `copyJobs` that use the volume of the package, for the
+    /// disk check of a take. True gives the take one more check: an export or a copy ended in
+    /// `jobEndLimit`, or this call was the first to cancel a job. A job that stalls after an earlier
+    /// cancel does not count, so it cannot keep the take from its disk-low stop. A volume read with no
+    /// answer in `jobEndLimit` counts as another volume. The take can end during a wait and cancel the
+    /// calling task: this call then ends no further job.
     func endOtherExports(onVolumeOf lock: PackageLock) async -> Bool {
         let onVolume = environment.onVolume
         func mustEnd(_ item: URL) async -> Bool {

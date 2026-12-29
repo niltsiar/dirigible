@@ -30,5 +30,18 @@ struct GateTests {
         await gate.wait()
     }
 
+    /// After the first missed wait of a test, its next waits have 60 s at most. A shorter bound stays.
+    @Test func aMissedWaitShortensTheNextWaitsOfItsTest() {
+        func bound(_ limit: Duration) -> Duration {
+            WaitSettings.$bound.withValue(limit) { BoundedWait("until", "the next wait").bound }
+        }
+        #expect(bound(.seconds(600)) == .seconds(600), "no wait missed")
+
+        withKnownIssue { BoundedWait("until", "the missed wait").fail() }
+
+        #expect(bound(.seconds(600)) == .seconds(60))
+        #expect(bound(.seconds(2)) == .seconds(2))
+    }
+
     private nonisolated static func hold(_ gate: Gate) { gate.waitOnce() }
 }

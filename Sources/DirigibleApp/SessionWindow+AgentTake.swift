@@ -69,7 +69,7 @@ extension SessionWindow {
         case .minimized: reason = "minimized"
         case .busy(let busy): reason = "busy \(busy)"
         case .refused(let error): reason = "error \(error)"
-        case .grantChanged: reason = "tracks changed"
+        case .grantChanged: reason = "tracks or grant changed"
         case .noRoom(let minutes): reason = "no room \(minutes) min"
         case .tooMany: reason = "too many"
         }

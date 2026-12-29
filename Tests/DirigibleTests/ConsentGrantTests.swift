@@ -159,8 +159,8 @@ extension ConsentTests {
         #expect(studio.transport == .idle && model.consent == nil)
         let text = try replyText(value, isError: true)
         #expect(
-            text == "A track route changed, or a track got audio after the start, before the take started. "
-                + "Ask again: the sheet shows.")
+            text == "A track route changed, a track got audio after the start, or the window grant ended, before "
+                + "the take started. Ask again: the sheet shows.")
         await model.close()
     }
 
@@ -221,7 +221,7 @@ extension ConsentTests {
     @Test func alwaysAskAgainEndsTheGrant() async throws {
         let (model, studio) = try await window()
         try await giveGrant(model, studio)
-        model.alwaysAskAgain()
+        model.endGrant()
         let answer = ask(model, seconds: 0.3, connection: Self.seven)
         _ = try await sheet(model)
         await model.answerConsent(record: false)

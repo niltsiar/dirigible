@@ -102,7 +102,7 @@ package enum RecordAnswer: Equatable, Sendable {
     case busy(AgentBusy)
     /// The request or the start was refused with this error, as `dirigible record` refuses it.
     case refused(StudioError)
-    /// After the ask, a request track got another route or a clip after the start.
+    /// After the ask, a request track got another route or a clip after the start, or the grant ended.
     case grantChanged
     /// The disk of the package has room for `minutes` of a take on the request tracks, less than
     /// the length (decision 0050).
@@ -148,8 +148,8 @@ package enum RecordAnswer: Equatable, Sendable {
         case .refused(let error): text = error.message(package: package)
         case .grantChanged:
             text =
-                "A track route changed, or a track got audio after the start, before the take started. Ask again: the "
-                + "sheet shows."
+                "A track route changed, a track got audio after the start, or the window grant ended, before the take "
+                + "started. Ask again: the sheet shows."
         case .noRoom(let minutes):
             text = "\(package) has room for \(minutes) min of a take on these tracks. Free disk space, then try again."
         case .tooMany:

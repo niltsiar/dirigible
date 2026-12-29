@@ -156,7 +156,7 @@ struct TakeBanner: View {
                     BannerRow(kind: .recording, text: model.agentTakeText(agent), detail: replaces) {
                         Button(L10n.transportStop.key) { Task { await model.stop() } }
                         if hasGrant {
-                            Button(L10n.takeAgentAlwaysAsk.key) { model.alwaysAskAgain() }
+                            Button(L10n.takeAgentAlwaysAsk.key) { model.endGrant() }
                         }
                     }
                 } else {

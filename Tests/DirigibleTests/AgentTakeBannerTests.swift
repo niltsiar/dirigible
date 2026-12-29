@@ -44,7 +44,7 @@ extension ConsentTests {
         _ = try await clickTake(model, grant: true)
         #expect(model.agentRecord.grant != nil)
 
-        model.alwaysAskAgain()
+        model.endGrant()
         #expect(model.agentRecord.grant == nil, "Always Ask Again ends the grant")
         await model.stop()
 

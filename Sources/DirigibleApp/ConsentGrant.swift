@@ -135,7 +135,8 @@ extension SessionWindow {
     /// A grant take: no sheet and no answer time. The request holds the window busy for agents
     /// during the start, and the window rules and the grant check run again after the microphone prompt.
     /// No click of the user stands behind this take, so it does not stay when its call ends before the
-    /// reply (a cancel, a bridge that is gone, or the agent switch, which drops the grant).
+    /// reply (a cancel, a bridge that is gone, or the agent switch). A grant that ends after the check
+    /// stops no take: the user can cancel a Quit to keep it.
     func grantTake(_ consent: ConsentRequest) async -> RecordAnswer {
         consentExpired = nil
         consent.begin()
@@ -148,24 +149,26 @@ extension SessionWindow {
             return windowRefusal ?? (grantCovers(consent) ? nil : .grantChanged)
         }
         if case .started(let take) = start, grantCallEnded {
+            endConsent(consent, .endedTake(take: take))
             // A task of its own: a cancelled task does not wait for the tail of the input.
             if studio?.transport == .recording(take: take) { await Task { await stop() }.value }
-            if self.consent === consent { endConsent(.endedTake(take: take)) }
             return .endedTake(take: take)
         }
         var grant: GrantNote?
-        if case .started = start, var given = agentRecord.grant {
-            given.secondsLeft -= consent.seconds
-            agentRecord.grant = given
-            grant = GrantNote(end: given.wallEnd, secondsLeft: given.secondsLeft, noSheet: true)
+        if case .started = start {
+            agentRecord.grant?.secondsLeft -= consent.seconds
+            let left = agentRecord.grant
+            // A grant that ended during the start covers no later take.
+            grant = GrantNote(end: left?.wallEnd ?? .now, secondsLeft: left?.secondsLeft ?? 0, noSheet: true)
         }
         if case .started(let take) = start { agentTakeStarted(consent, take: take) }
         if start.isBusy { beep() }
-        let answer = answer(start, consent, grant: grant)
-        if self.consent === consent { endConsent(answer) }
-        return answer
+        return endConsent(consent, answer(start, consent, grant: grant))
     }
 
-    /// True in the call of a grant take that ended, or whose grant ended.
-    private var grantCallEnded: Bool { Task.isCancelled || agentRecord.grant == nil }
+    /// True in the call of a grant take that ended, or whose window closes.
+    private var grantCallEnded: Bool {
+        if case .open = phase { return Task.isCancelled }
+        return true
+    }
 }

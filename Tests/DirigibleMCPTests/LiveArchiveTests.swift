@@ -105,7 +105,7 @@ struct LiveArchiveTests {
 
         if serverStops {
             let text = "Dirigible stopped its agent server, so the call did not run."
-            #expect(await client.readLine() == AgentReply.result(text: text, isError: true).line)
+            #expect(await client.readReply() == .result(text: text, isError: true))
         }
         // The second lookup and the edit are one turn of the main actor.
         await until("the call does not go on") { lookups == 2 }

@@ -179,7 +179,16 @@ final class Client: @unchecked Sendable {
     /// Ends the write side: the server reads EOF, and the client can still read.
     func shutdownWrite() { shutdown(fd, SHUT_WR) }
 
-    /// One reply line, or nil at an EOF. The wait for the line fails at the hang bound, with nil.
+    /// The first line that is no progress frame, or nil at an EOF.
+    func readReply() async -> AgentReply? {
+        while let line = await readLine() {
+            if case .progress = AppFrame(line: Data(line.utf8)) { continue }
+            return AgentReply(line: Data(line.utf8))
+        }
+        return nil
+    }
+
+    /// One line, or nil at an EOF. The wait for the line fails at the hang bound, with nil.
     func readLine() async -> String? {
         var buffer = Data()
         var line: String?

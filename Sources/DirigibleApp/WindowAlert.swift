@@ -61,9 +61,10 @@ enum WindowAlert: Hashable {
     /// The model download got no data (C27). Choose Model File... starts `request` with a picked
     /// file.
     case transcribeNoData(StudioError, TranscribeRequest)
-    /// Two or more errors of one job, never fewer: the fault that ended it, then the error of each track
-    /// whose audio did not read, in the order of the job. The button is that of the first error.
-    case transcribeTracks([StudioError], TranscribeRequest)
+    /// The errors of one job: the fault that ended it, then the error of each track whose audio did not read, in
+    /// the order of the job. The button is that of the first error. After a fault in a job over several tracks,
+    /// `kept` tells whether a finished track has new words. Else it is nil, and there are two or more errors.
+    case transcribeTracks([StudioError], TranscribeRequest, kept: Bool?)
     /// Replace in Save as Template could not move the old template, named here, to the Trash.
     case templateTrash(String)
     /// Replace in Save as Template found the old template, named here, open in a window or another process.
@@ -80,9 +81,10 @@ enum WindowAlert: Hashable {
     case confirmRemoveFavorite(FavoritePart, name: String)
 
     /// The alert of the errors of one transcription job; nil with no error. `request` has the tracks that
-    /// are not done.
-    static func transcribe(_ errors: [StudioError], _ request: TranscribeRequest) -> WindowAlert? {
-        errors.count > 1 ? .transcribeTracks(errors, request) : errors.first.map { transcribe($0, request) }
+    /// are not done, and `kept` is that of `transcribeTracks`.
+    static func transcribe(_ errors: [StudioError], _ request: TranscribeRequest, kept: Bool?) -> WindowAlert? {
+        errors.count > 1 || kept != nil
+            ? .transcribeTracks(errors, request, kept: kept) : errors.first.map { transcribe($0, request) }
     }
 
     /// The alert of a failed transcription job of `request`. Only a fault of the model file of the
@@ -115,7 +117,7 @@ enum WindowAlert: Hashable {
         switch self {
         case .transcribeFile: .alertTranscribeLocate
         case .transcribeNoData: .sheetTranscribeChoose
-        case .transcribeTracks(let errors, let request):
+        case .transcribeTracks(let errors, let request, _):
             errors.first.flatMap { WindowAlert.transcribe($0, request).pickButton }
         default: nil
         }

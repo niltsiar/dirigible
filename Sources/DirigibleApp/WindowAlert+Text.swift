@@ -42,9 +42,8 @@ extension WindowAlert {
                 L10n.message(for: error)
             }
         case .transcribeNoData(let error, _): L10n.message(for: error)
-        case .transcribeTracks(let errors, let request):
-            ([L10n.alertTranscribeTracks.text] + errors.map { WindowAlert.transcribe($0, request).text })
-                .joined(separator: "\n")
+        case .transcribeTracks(let errors, let request, let kept):
+            WindowAlert.errorLines(errors, request, kept: kept)
         case .templateTrash(let name): L10n.errorTemplateTrash.format(name)
         case .templateOpen(let name): L10n.errorTemplateOpen.format(name)
         case .templateNewKept(let name, _): L10n.errorTemplateKeptNew.format(name)
@@ -54,5 +53,12 @@ extension WindowAlert {
         case .binFileFault(let path, .unreadable): L10n.errorBinUnreadable.format(path)
         case .confirmRemoveFavorite(_, let name): L10n.alertFavoritesRemove.format(name)
         }
+    }
+
+    private static func errorLines(_ errors: [StudioError], _ request: TranscribeRequest, kept: Bool?) -> String {
+        var lines = errors.map { transcribe($0, request).text }
+        if errors.count > 1 { lines.insert(L10n.alertTranscribeTracks.text, at: 0) }
+        if let kept { lines.append(request.stopLine(kept: kept)) }
+        return lines.joined(separator: "\n")
     }
 }

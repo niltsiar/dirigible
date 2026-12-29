@@ -942,6 +942,8 @@
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Individua…";
 "alert.transcribe.tracks" = "Alcune tracce non hanno nuove parole:";
+"alert.transcribe.kept" = "Le tracce completate mantengono le loro parole.";
+"alert.transcribe.rest" = "Non trascritte: %@";
 "transcribe.banner.download" = "Download del modello vocale… %lld %%";
 "transcribe.banner.running" = "Trascrizione di %1$@… %2$lld %%";
 "transcribe.banner.tracks" = "Trascrizione di %1$@ (%2$lld di %3$lld)… %4$lld %%";

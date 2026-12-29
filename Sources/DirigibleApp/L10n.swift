@@ -984,6 +984,8 @@ enum L10n: String, CaseIterable {
     case sheetTranscribeFileTitle = "sheet.transcribe.file.title"
     case alertTranscribeLocate = "alert.transcribe.locate"
     case alertTranscribeTracks = "alert.transcribe.tracks"
+    case alertTranscribeKept = "alert.transcribe.kept"
+    case alertTranscribeRest = "alert.transcribe.rest"
     case transcribeBannerDownload = "transcribe.banner.download"
     case transcribeBannerRunning = "transcribe.banner.running"
     case transcribeBannerTracks = "transcribe.banner.tracks"

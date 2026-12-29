@@ -942,6 +942,8 @@
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Zoek…";
 "alert.transcribe.tracks" = "Sommige sporen hebben geen nieuwe woorden:";
+"alert.transcribe.kept" = "Voltooide sporen behouden hun woorden.";
+"alert.transcribe.rest" = "Niet getranscribeerd: %@";
 "transcribe.banner.download" = "Spraakmodel downloaden… %lld %%";
 "transcribe.banner.running" = "%1$@ transcriberen… %2$lld %%";
 "transcribe.banner.tracks" = "%1$@ transcriberen (%2$lld van %3$lld)… %4$lld %%";

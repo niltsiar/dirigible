@@ -942,6 +942,8 @@
 "sheet.transcribe.file.title" = "%1$@ (%2$@)";
 "alert.transcribe.locate" = "Suchen …";
 "alert.transcribe.tracks" = "Einige Spuren haben keine neuen Wörter:";
+"alert.transcribe.kept" = "Fertige Spuren behalten ihre Wörter.";
+"alert.transcribe.rest" = "Nicht transkribiert: %@";
 "transcribe.banner.download" = "Sprachmodell wird geladen … %lld %%";
 "transcribe.banner.running" = "%1$@ wird transkribiert … %2$lld %%";
 "transcribe.banner.tracks" = "%1$@ wird transkribiert (%2$lld von %3$lld) … %4$lld %%";

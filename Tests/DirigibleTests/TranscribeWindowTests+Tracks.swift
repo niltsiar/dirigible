@@ -200,18 +200,23 @@ import os
         nonisolated static let badFile = TranscribeError.audioRead(file: "a.wav", errno: 5)
         nonisolated static let otherFile = TranscribeError.audioRead(file: "b.wav", errno: 2)
 
-        /// C7: the results of the engine calls, the count of the calls, and the errors of the alert in order.
+        /// C7: the results of the engine calls, the count of the calls, the errors of the alert in order, and its
+        /// last line after a fault.
         struct Faults: Sendable {
             let results: EngineResults
             let calls: Int
             let errors: [TranscribeError]
+            var stopLine: String?
         }
 
         nonisolated static let faultCases = [
             Faults(results: [1: .failure(badFile), 2: .failure(otherFile)], calls: 3, errors: [badFile, otherFile]),
             Faults(
                 results: [1: .failure(badFile), 2: .failure(.engine(code: 7))], calls: 2,
-                errors: [.engine(code: 7), badFile]),
+                errors: [.engine(code: 7), badFile], stopLine: "Not transcribed: T1, T2, and T3"),
+            Faults(
+                results: [2: .failure(.engine(code: 7))], calls: 2, errors: [.engine(code: 7)],
+                stopLine: "Finished tracks keep their words. Not transcribed: T2 and T3"),
             Faults(results: [2: .failure(badFile)], calls: 3, errors: [badFile]),
         ]
 
@@ -224,14 +229,21 @@ import os
 
             let errors = faults.errors.map { StudioError.transcription($0) }
             let alert = try #require(model.alert)
-            if errors.count == 1 {
+            if errors.count == 1, faults.stopLine == nil {
                 #expect(alert == .error(errors[0]))
             } else {
-                guard case .transcribeTracks(errors, _) = alert else {
+                guard case .transcribeTracks(errors, let rest, let kept) = alert else {
                     Issue.record("alert \(alert)")
                     return
                 }
-                let lines = [L10n.alertTranscribeTracks.text] + errors.map { L10n.message(for: $0) }
+                let table = try stringsTable("en")
+                let stopLine = kept.map {
+                    rest.stopLine(kept: $0, locale: Locale(identifier: "en")) { table[$0.rawValue] ?? $0.rawValue }
+                }
+                #expect(stopLine == faults.stopLine)
+                let title = errors.count > 1 ? [L10n.alertTranscribeTracks.text] : []
+                let last = kept.map { [rest.stopLine(kept: $0)] } ?? []
+                let lines = title + errors.map { L10n.message(for: $0) } + last
                 #expect(alert.text == lines.joined(separator: "\n") && alert.pickButton == nil)
             }
             #expect(calls.withLock { $0 }.count == faults.calls)

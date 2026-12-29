@@ -61,6 +61,17 @@ struct ReadableSubtitles: Hashable, Sendable {
         return lines
     }
 
+    /// `text` in at most two lines. A cue has no word times to split at, so its lines get the smallest width over
+    /// `width` that holds it.
+    static func twoLines(of text: String, width: Int) -> [String] {
+        var width = max(width, text.count / 2)
+        while true {
+            let lines = lines(of: text, width: width)
+            if lines.count <= 2 { return lines }
+            width += 1
+        }
+    }
+
     /// `word` cut at the last place in each `width` characters that has a character of an unspaced script beside it.
     private static func parts(of word: Substring, width: Int) -> [Substring] {
         var parts: [Substring] = []

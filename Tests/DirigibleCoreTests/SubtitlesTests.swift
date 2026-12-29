@@ -59,6 +59,23 @@ struct SubtitlesTests {
         #expect(try file(json) == "1\n00:00:00,000 --> 00:00:02,400\nWe waited - very long for 10 %\nof it.\n")
     }
 
+    /// A cue of 100 characters has two lines in SRT, and in WebVTT, where the width of joined words is one line.
+    @Test func aLongCueHasTwoLinesInEachForm() throws {
+        let text =
+            "We walked to the river in the morning, and we came back with two bags of wet recordings and no shoes"
+        let srt = try file("1\n00:00:00,000 --> 00:00:09,000\n\(text)\n")
+        let vtt = try file("1\n00:00:00,000 --> 00:00:09,000\n\(text)\n", as: .subtitles(.vtt, eachWord: false))
+
+        #expect(
+            srt.hasSuffix(
+                "\nWe walked to the river in the morning, and we came\nback with two bags of wet recordings and no shoes\n"
+            ))
+        #expect(
+            vtt.hasSuffix(
+                "\nWe walked to the river in the morning, and we came back with two\nbags of wet recordings and no shoes\n"
+            ))
+    }
+
     /// C11. A subtitle with no length is left out and counted, a word with no length stays in a subtitle
     /// of several words, and the transcript choice is checked.
     @Test func theTranscriptChoiceAndTheEmptyRange() throws {

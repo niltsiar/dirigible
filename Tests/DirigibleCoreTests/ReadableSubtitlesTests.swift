@@ -78,6 +78,27 @@ struct ReadableSubtitlesTests {
         #expect(Self.join([]).subtitles.isEmpty)
     }
 
+    /// A text with no word times gets two lines of the smallest width that holds it.
+    @Test func aLongCueHasTwoLines() {
+        func lines(_ text: String, _ width: Int = 32) -> [String] { ReadableSubtitles.twoLines(of: text, width: width) }
+
+        let long = "We walked to the river in the morning, and we came back with two bags of wet recordings."
+        #expect(
+            lines(long) == [
+                "We walked to the river in the morning, and we", "came back with two bags of wet recordings.",
+            ])
+        #expect(
+            lines(long, 65) == [
+                "We walked to the river in the morning, and we came back with two", "bags of wet recordings.",
+            ])
+        let address = "https://example.com/notes/of/the/first/day"
+        #expect(lines("see \(address) now") == ["see \(address)", "now"] && lines(address) == [address])
+        #expect(
+            [64, 65, 90].map { lines(String(repeating: "あ", count: $0)).map(\.count) } == [
+                [32, 32], [33, 32], [45, 45],
+            ])
+    }
+
     /// C13. No space is added between two characters of an unspaced script, its marks end a sentence, and a long run
     /// breaks at 32 characters, but not inside a word of another script.
     @Test func aLanguageWithNoSpaces() {
@@ -164,6 +185,8 @@ struct ReadableSubtitlesTests {
                 text += letters(unit.text)
             }
             guard text == letters(cue.text), let first = own.first else { return "a unit is lost, doubled, or moved" }
+            let shown = ReadableSubtitles.twoLines(of: cue.text, width: 32)
+            guard shown.count <= 2, shown.map(letters).joined() == text else { return "the two lines" }
             guard cue.start.count == frames(first.start) else { return "the start" }
             if let last, !isSized(last), !isSized(first), inOneMillisecond(last, first) {
                 return "two words of one start are apart"

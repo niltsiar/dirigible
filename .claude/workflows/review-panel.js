@@ -83,7 +83,7 @@ const FINDINGS = {
       items: {
         type: 'object',
         properties: {
-          severity: { type: 'string', enum: ['critical', 'warning', 'nit'] },
+          severity: { type: 'string', enum: ['critical', 'warning', 'nit'], description: 'critical: causes a bug, data loss, a security issue, or broken behavior; warning: a design concern, a maintainability risk, or a correctness issue that is not broken now but will cause pain; nit: style, naming, or a small improvement, only when it is useful' },
           title: { type: 'string' },
           weight: { type: 'string', enum: ['demonstrated', 'read', 'enumerated'], description: 'demonstrated: a probe, a mutant, or an exit status shows it; read: seen in code or text; enumerated: a list for a human to judge' },
           location: { type: 'string', description: 'file:line, or plan section' },

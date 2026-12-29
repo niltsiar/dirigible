@@ -325,6 +325,13 @@ private let episodeParams = (
             + "pixels. The tool copies it into the package.")
 )
 
+private let tagPath = Param.required(
+    "path", "The absolute path of the MP3 file, outside each session package. The tool replaces it.", .string)
+private let tagTitle = Param<String?>.optional("title", "The title for this file, not the episode title.", .string)
+private let tagNumber = Param<Int?>.optional(
+    "track_number", "The track number for this file, from 1 to \(EpisodeNumber.maximum), not the episode number.",
+    .integer(minimum: 1))
+
 let episodeTools = [
     Tool(
         "episode_set", "Set episode fields of the MP3 and M4A exports. The other fields do not change.",
@@ -353,4 +360,16 @@ let episodeTools = [
             + "names of episode_set, and only the set fields are in it. artwork is the path in the package.",
         [], saves: false, batch: .alone
     ) { _ throws(ToolError) in .episodeInfo }.hinted(.readOnly),
+    Tool(
+        "episode_tag",
+        "Write the episode fields to the tags of an MP3 file that exists, as dirigible episode tag. The audio and "
+            + "the session do not change. A field with no value keeps the tag of the file. A file with no encoder "
+            + "tag gets Dirigible; a file with one keeps it. With no title, the episode title replaces the title "
+            + "of the file, and the reply names both. The text is the warning lines, or OK.",
+        [tagPath, tagTitle, tagNumber], saves: false, batch: .alone
+    ) { a throws(ToolError) in
+        let (path, title, number) = (try a[tagPath], try a[tagTitle], try a[tagNumber])
+        guard path.hasPrefix("/") else { throw ToolError("The argument \"path\" must be an absolute path.") }
+        return .episodeTag(try EpisodeTagWork(path: path, title: title, trackNumber: number))
+    }.writing(),
 ]

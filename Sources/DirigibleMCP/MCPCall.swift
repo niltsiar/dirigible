@@ -186,6 +186,8 @@ private func perform(_ work: ToolWork, path: String, control: CallControl) throw
         return try work.run(package, path: path)
     case .transcriptExport(let work):
         return try work.run(package, path: path)
+    case .episodeTag(let work):
+        return try work.run(package, path: path, control: control)
     case .read(let work):
         return try work.run(package, path: path, control: control)
     case .transcribe(let work):

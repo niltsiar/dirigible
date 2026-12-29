@@ -55,7 +55,7 @@ Dirigible is a podcast recorder and editor for macOS. It records several microph
 - Find a clip, a marker, or a chapter in the session index (View > Show Session Index, Shift-Command-2): it lists them in time order, filters them by kind, searches their names, and plays from a row with a double click.
 - Add markers and chapters in the time ruler, or during a take with Command-Return and Shift-Command-Return to mark a mistake. Give each chapter a link and an image in the inspector (Markers > Marker Info). The MP3 and M4A exports contain the chapters, and File > Export Chapters writes a chapters.json file for your podcast host.
 - Export WAV, AAC (.m4a), MP3, or FLAC, in mono or stereo, at the session rate, 44.1 kHz, or 48 kHz, at a loudness target such as -16 LUFS for a podcast, with the true peak at or under -1 dBTP. **File > Export Stems...** writes one file for each track or role, and **File > Export with Presets...** writes several formats in one run. An export can also write one file for each chapter or marker.
-- Add the episode details and the artwork in the inspector (File > Episode Info). The MP3 and M4A exports contain them.
+- Add the episode details and the artwork in the inspector (File > Episode Info). The MP3 and M4A exports contain them, and `dirigible episode tag` writes them to an MP3 that you already exported.
 
 ## Install
 

@@ -19,6 +19,7 @@ func serverStopMessage(_ work: ToolWork) -> String {
             + "stay in \(export.folder.path)."
     case .export(let export):
         "Dirigible stopped its agent server, so the \(export.noun) stopped. No file was written."
+    case .episodeTag: "Dirigible stopped its agent server, so the tag write stopped. The file did not change."
     case .stems: "Dirigible stopped its agent server, so the stem export stopped. No stem was written."
     case .level: "Dirigible stopped its agent server, so the level stopped. No gain changed."
     case .duck: "Dirigible stopped its agent server, so the duck stopped. No envelope changed."

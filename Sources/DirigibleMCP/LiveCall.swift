@@ -112,7 +112,7 @@ func liveCall(_ call: AgentCall, target: AgentTarget) -> AgentReply {
             .splitStereo,
             .clipRender,
             .chapters,
-            .transcriptExport,
+            .transcriptExport, .episodeTag,
             .read, .transcribe:
             return .notOpen
         }

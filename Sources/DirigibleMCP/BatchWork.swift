@@ -182,7 +182,7 @@ package struct BatchWork: Sendable {
             .transport, .loudness, .export, .stems, .level, .duck, .ride, .sync, .matchVoice, .importFile, .splitStereo,
             .importSession, .clipRender,
             .chapters,
-            .transcriptExport, .takeMap, .read, .transcribe, .batch:
+            .transcriptExport, .episodeTag, .takeMap, .read, .transcribe, .batch:
             throw notAStep(tool.name)
         }
     }

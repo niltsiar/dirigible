@@ -308,6 +308,8 @@ package enum AgentManual {
 
             \(presetLine)
 
+            \(tagLine)
+
             \(binLine)
 
             \(sessionImportLine)

@@ -98,6 +98,8 @@ enum ToolWork: Sendable {
     case chapters(ChaptersWork)
     /// `transcript_export`: no lock, as `dirigible transcript export` (decision 0061).
     case transcriptExport(TranscriptExportWork)
+    /// `episode_tag`: no lock, as `dirigible episode tag` (decision 0045).
+    case episodeTag(EpisodeTagWork)
     /// `take_map`: no lock, as `dirigible take map` (decision 0061).
     case takeMap(TakeMapQuery)
     /// `silences`, `nearest_pause`, and `meter`: no lock, as their commands (decision 0062).
@@ -112,7 +114,7 @@ enum ToolWork: Sendable {
         switch self {
         case .loudness, .export, .stems, .level, .duck, .ride, .sync, .matchVoice, .importFile, .importSession,
             .splitStereo, .clipRender, .chapters,
-            .transcriptExport, .read, .transcribe:
+            .transcriptExport, .episodeTag, .read, .transcribe:
             true
         case .edit, .takeImport, .info, .create, .paste, .favorite, .backups, .bins, .revert, .episode, .marker,
             .episodeInfo, .prune, .archive,
@@ -127,7 +129,7 @@ enum ToolWork: Sendable {
     var canChangeSession: Bool {
         switch self {
         case .info, .create, .favorite, .backups, .bins, .episodeInfo, .words, .takeMap, .transport, .loudness,
-            .read, .export, .stems, .chapters, .transcriptExport:
+            .read, .export, .stems, .chapters, .transcriptExport, .episodeTag:
             false
         case .edit, .takeImport, .paste, .revert, .episode, .marker, .prune, .archive, .record, .level, .duck,
             .ride, .sync, .matchVoice, .importFile, .importSession, .splitStereo, .clipRender, .transcribe, .batch:

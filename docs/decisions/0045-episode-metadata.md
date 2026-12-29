@@ -6,7 +6,7 @@
 - Amended: 2026-10-11, run `2026-10-11-chapters-in-file`. A marker can have a URL and an image. The image is a file in `Artwork/` with the rules of the episode artwork, and `session.xml` is then version 7 (see 0024). The MP3 has `CTOC` and `CHAP` frames, and an M4A with chapters goes through an `AVAssetWriter` copy, not the export session pass. The title sample of a chapter with a URL has a 3GPP `href` box, and a chapter image goes into the image track as a JPEG.
 - Amended: 2026-11-02, run `2026-10-28-chapter-export-files` (see 0067). The title tag of a part file of a split export is the part title (`Session.forPart(_:)`). A part with no title keeps the episode title.
 - Amended: 2026-12-27, run `2026-12-27-right-edits` (see 0042). A paste of a Cut into another package copies the images of its chapters.
-- Amended: 2026-12-29, run `2026-12-29-complete-tags`. The episode has a composer, and `session.xml` is then version 29 (see 0024). An MP3 or M4A with episode data names the composer and the encoder, `Dirigible`.
+- Amended: 2026-12-29, run `2026-12-29-complete-tags`. The episode has a composer, and `session.xml` is then version 29 (see 0024). An MP3 or M4A with episode data names the composer and the encoder, `Dirigible`. `dirigible episode tag` and `episode_tag` write the episode tags to an MP3 that exists (**Finished MP3**).
 - Amends: 0003 (the layout has `Artwork/`), 0024 (`session.xml` is version 6 with episode data), 0034 (an MP3 with episode data starts with an ID3 tag, and the LAME tag frame follows it), 0041 (the tools `episode_set` and `episode_get`).
 
 ## Context
@@ -47,6 +47,13 @@ Probes of run `2026-10-10-episode-metadata` (macOS 15.7.9, Swift 6.2.4):
 
 **CLI and MCP.** `dirigible episode set` has one option for each field; an empty value clears it. `dirigible episode show` prints the fields. The MCP tool `episode_set` takes the same fields, and `episode_get` returns them. The JSON keys of `episode show`, `episode_get`, and the `episode` object of `info --json` are the argument names of `episode_set`: `episode`, `episode_url`, and `feed_url`, not the `session.xml` names.
 
+**Finished MP3.** `writeTags(_:toMP3:package:isCancelled:)` merges the frames of an export with the tag of the file, and copies each byte after the tag. `ID3FileTag` reads the tag. It takes versions 2.3 and 2.4 and keeps the version of the file; a file with no tag gets 2.3. It refuses another version, a damaged tag, and a file that is not an MP3. Each size is checked against the file before memory is taken for it.
+
+- **Which frames go.** The new frames come first, then each other frame of the file, byte for byte and in its old order. A field with a value replaces each frame of that field, and a field with no value keeps the frame of the file. `TCON`, `PCST`, and `TENC` stay when the file has them, because no field holds them. An episode date replaces each date frame (`TYER`, `TDAT`, `TIME`, `TRDA`, `TDRC`). `COMM` and `WXXX` go only with an empty description, `APIC` only with type 3, and `TXXX` only as `ITUNESADVISORY` or as the name that ffmpeg gives to a frame of Dirigible (`comment`, `TDES`, `TGID`). A compressed or encrypted frame of these four stays. The chapters stay. The tags at the end of the file stay, and a warning names an ID3v1 or an APE tag.
+- **The file system.** The caller resolves the links one time, and the writer refuses a link. The new file is `.<name>.<UUID>.tmp` in the same folder, with the flock and the leftover sweep of an export (0019). It gets the extended attributes, the mode, the creation date, and the ACL of the old file. After the flush and right before the rename, the writer compares the inode, the size, and the modification time of the old file. A difference gives `.changed` and no rename. So a stop or a fault leaves the old file whole.
+- **Values for one file.** `title` and `track_number` change the episode of the call, not the session. With no `title`, a title of the file that is another text gives one warning line with the old and the new title, because a part of a split export has its own title.
+- **In the app.** `Studio.writeTags` runs the write in the export job slot with the episode of the window, also when it is not saved (0019).
+
 ## Consequences
 
 - An older build refuses a session with episode data ("made by a newer version of Dirigible (version 6)").
@@ -61,4 +68,5 @@ Probes of run `2026-10-10-episode-metadata` (macOS 15.7.9, Swift 6.2.4):
 - **A sidecar file** (`episode.json` in the package). It keeps `session.xml` unchanged, but the undo, the backup copy (0043), and the version policy (0024) cover only `session.xml`. Rejected.
 - **Artwork bytes in session.xml** (base64). One file to copy, but `Session` is `Hashable` and the lanes compare it, and each save writes megabytes. Rejected.
 - **LAME `id3tag.c`.** It writes v2.3 text frames and APIC, but with picture type 0, and no CHAP or CTOC, which run 5 needs. Rejected.
+- **ffmpeg for a finished MP3** (`-c copy` with new metadata). It drops `WOAF`, `WFED`, `PCST`, and the link of each chapter, and it turns `COMM`, `TDES`, and `TGID` into `TXXX`. Rejected.
 - **ID3v2.4 with UTF-8.** Smaller text, but less widely read than v2.3. Rejected.

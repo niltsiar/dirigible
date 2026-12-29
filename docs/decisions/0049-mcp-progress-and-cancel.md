@@ -16,6 +16,7 @@
 - Amended: 2026-11-22, run `2026-10-28-import-session` (see 0075). `import_session` is a long tool: it reports the fraction of the frames copied and takes Cancel. On the files it runs under the package lock, and a cancel before the save removes the new WAVs (`SessionImported.made`). On an open session it runs through `Studio.importSession`: a take start in another studio ends it with `sessionImportYielded`, and the new WAVs go. `ImportSessionWork` owns its argument rules, texts, and exit codes, shared with `dirigible import-session`.
 - Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). `clip_debleed` is a long tool: it runs as `clip_denoise` does (`ClipRenderWork`, `Studio.renderClips` in the app), and a cancel in the alignment, in a direction, or in the suppressor changes no clip and leaves no file and no scratch folder in the package.
 - Amended: 2026-12-29, run `2026-12-29-agent-takes`. An agent call that can change the session is refused while its window shows a dialog, as an agent export is (**Where a job runs**).
+- Amended: 2026-12-29, run `2026-12-29-complete-tags` (see 0045). `episode_tag` is a long tool that writes a file. It takes Cancel and reports no progress. A cancel before the rename leaves the MP3 as it was. On an open session it runs through `Studio.writeTags`. It reads the dialog of the window again after it resolves the path. The text of a stop names the take, the close, or the agent server.
 
 ## Context
 

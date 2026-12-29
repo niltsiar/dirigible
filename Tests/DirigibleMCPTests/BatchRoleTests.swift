@@ -28,7 +28,8 @@ struct BatchRoleTests {
     static let alone: Set<String> = [
         "preset_set", "preset_remove", "import_session", "bin_list", "bin_add", "bin_rename", "bin_move", "bin_remove",
         "bin_item_add", "bin_item_rename", "bin_item_remove", "bin_paste", "favorites_add",
-        "session_create", "session_info", "episode_get", "file_prune", "file_archive", "file_unarchive", "backup_list",
+        "session_create", "session_info", "episode_get", "episode_tag", "file_prune", "file_archive", "file_unarchive",
+        "backup_list",
         "backup_revert",
         "clip_split_stereo", "clip_denoise", "clip_repair", "clip_debleed", "clip_level_over_time", "clip_sync",
         "transcript_import", "transcript_words", "transcript_cut",

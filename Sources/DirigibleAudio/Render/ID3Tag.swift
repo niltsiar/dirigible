@@ -56,7 +56,7 @@ func id3Tag(_ episode: Episode, artwork: Data? = nil, chapters: [ID3Chapter] = [
     guard chapters.allSatisfy({ max($0.start, $0.end) <= maximumChapterMilliseconds }) else {
         throw .chaptersTooLong
     }
-    var frames = episode.isEmpty ? [] : episodeFrames(episode, artwork: artwork)
+    var frames = episode.isEmpty ? [] : episodeFrames(episode, artwork: artwork, version: .v3)
     if !chapters.isEmpty {
         let ids = chapters.indices.map { Array("chp\($0)".utf8) + [0] }
         // Flags 3: the top-level table, in order.
@@ -76,8 +76,13 @@ func id3Tag(_ episode: Episode, artwork: Data? = nil, chapters: [ID3Chapter] = [
             frames.append(ID3Frame(id: "CHAP", body: body))
         }
     }
-    let body = frames.flatMap { $0.bytes(.v3) }
-    return Array("ID3".utf8) + [ID3Version.v3.rawValue, 0, 0] + (try tagHeaderSize(body.count)) + body
+    return try id3Tag(frames, version: .v3)
+}
+
+/// The tag of `frames`, with no flags in its header. It throws `.tagTooLarge` over `maximumTagSize`.
+func id3Tag(_ frames: [ID3Frame], version: ID3Version) throws(ExportError) -> [UInt8] {
+    let body = frames.flatMap { $0.bytes(version) }
+    return Array("ID3".utf8) + [version.rawValue, 0, 0] + (try tagHeaderSize(body.count)) + body
 }
 
 /// The versions that Dirigible reads and writes. Another version has no value here.
@@ -108,8 +113,8 @@ private func textFrame(_ id: String, _ value: String) -> ID3Frame { ID3Frame(id:
 /// The encoder tag of an MP3 (`TENC`) and of an M4A (`©too`).
 let encoderName = "Dirigible"
 
-/// The frames of a non-empty episode.
-private func episodeFrames(_ episode: Episode, artwork: Data?) -> [ID3Frame] {
+/// The frames of a non-empty episode. v2.4 has one frame for the date.
+func episodeFrames(_ episode: Episode, artwork: Data?, version: ID3Version) -> [ID3Frame] {
     let language = episode.language?.code ?? "XXX"
     var frames: [ID3Frame] = []
     func text(_ id: String, _ value: String?) {
@@ -124,8 +129,12 @@ private func episodeFrames(_ episode: Episode, artwork: Data?) -> [ID3Frame] {
     text("TRCK", episode.number?.description)
     text("TPOS", episode.season?.description)
     if let date = episode.date {
-        text("TYER", String(format: "%04d", date.year))
-        text("TDAT", String(format: "%02d%02d", date.day, date.month))
+        switch version {
+        case .v3:
+            text("TYER", String(format: "%04d", date.year))
+            text("TDAT", String(format: "%02d%02d", date.day, date.month))
+        case .v4: text("TDRC", date.description)
+        }
     }
     text("TCON", "Podcast")
     text("TLAN", episode.language?.code)

@@ -44,16 +44,16 @@ import Testing
             }
         }
 
-        /// Runs one job on `tracks` with Replace off and gives its outcome.
+        /// Runs one job on `tracks`, which replaces words only on `replace`, and gives its outcome.
         static func job(
-            _ studio: Studio, _ tracks: [TrackID] = ["t1", "t2", "t3"], model: WhisperModelChoice = .catalog(.base),
-            stages: Stages = Stages()
+            _ studio: Studio, _ tracks: [TrackID] = ["t1", "t2", "t3"], replace: Set<TrackID> = [],
+            model: WhisperModelChoice = .catalog(.base), stages: Stages = Stages()
         ) -> Task<Result<TranscribeOutcome, StudioError>, Never> {
             Task {
                 do throws(StudioError) {
                     return .success(
                         try await studio.transcribe(
-                            tracks: tracks, replace: false, language: .code("es"), model: model
+                            tracks: tracks, replace: replace, language: .code("es"), model: model
                         ) { stages.all.append($0) })
                 } catch {
                     return .failure(error)

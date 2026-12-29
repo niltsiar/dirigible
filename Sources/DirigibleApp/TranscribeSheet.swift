@@ -12,8 +12,9 @@ struct TranscribeRequest: Hashable {
 
     /// In the order of the job.
     var tracks: [Item]
-    /// False: the job passes over a track that has words of a transcript that is not of `written`.
-    let replace: Bool
+    /// The tracks whose words the user agreed to replace in the sheet, also for Transcribe Again. The job passes
+    /// over each other track that has words of a transcript that is not of `written`.
+    let replace: Set<TrackID>
     let language: WhisperLanguage
     /// The language choice of the sheet, which the kept file and the model memory follow. It is
     /// `language` unless an English-only file locked the language.
@@ -223,8 +224,8 @@ struct TranscribeDraft: Equatable {
         case .choose: return nil
         }
         return TranscribeRequest(
-            tracks: items, replace: target == .all ? replace : true, language: language, choice: choice,
-            model: model)
+            tracks: items, replace: Set(running.filter { target != .all || $0.skip == .hasWords }.map(\.id)),
+            language: language, choice: choice, model: model)
     }
 
     /// The size of the model file in the units of the Finder, from the catalog byte count.

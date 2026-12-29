@@ -21,19 +21,23 @@ public struct SkippedTrack: Hashable, Sendable {
 public struct TranscribePlan: Hashable, Sendable {
     public let tracks: [TrackID]
     public let skipped: [SkippedTrack]
+    /// The tracks of the job that have words now, so the job replaces them. Empty with no `replace`.
+    public let replacing: Set<TrackID>
 
     public init(_ session: Session, replace: Bool) {
         let heard = Set(session.heardTracks(in: nil).map(\.id))
-        var (tracks, skipped): ([TrackID], [SkippedTrack]) = ([], [])
+        var (tracks, skipped, replacing): ([TrackID], [SkippedTrack], Set<TrackID>) = ([], [], [])
         for id in session.tracks.map(\.id) {
-            let skip = session.transcribeSkip(id, replace: replace, job: JobTranscripts())
-            if let reason = skip == .noClip || heard.contains(id) ? skip : .unheard {
+            let skip = session.transcribeSkip(id, replace: false, job: JobTranscripts())
+            let reason = skip == .noClip || heard.contains(id) ? skip : .unheard
+            if replace, reason == .hasWords { replacing.insert(id) }
+            if let reason, !replacing.contains(id) {
                 skipped.append(SkippedTrack(track: id, reason: reason))
             } else {
                 tracks.append(id)
             }
         }
-        (self.tracks, self.skipped) = (tracks, skipped)
+        (self.tracks, self.skipped, self.replacing) = (tracks, skipped, replacing)
     }
 }
 

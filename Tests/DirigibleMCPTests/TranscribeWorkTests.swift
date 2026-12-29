@@ -57,12 +57,13 @@ struct TranscribeWorkTests {
         }
     }
 
-    /// Runs the command with no `--track`, with `script` at the start of each track. `after` runs when a track has its result. Gives the output lines.
-    func run(script: @escaping Script, after: (TrackID) -> Void = { _ in }) throws -> (
-        stdout: [String], stderr: [String]
-    ) {
+    /// Runs the command, with `script` at the start of each track. `after` runs when a track has its result.
+    /// Gives the output lines.
+    func run(
+        track: String? = nil, replace: Bool = false, script: @escaping Script, after: (TrackID) -> Void = { _ in }
+    ) throws -> (stdout: [String], stderr: [String]) {
         let work = try TranscribeWork(
-            track: nil, language: "es", model: nil, modelFile: nil, name: nil, spelling: .cli)
+            track: track, replace: replace, language: "es", model: nil, modelFile: nil, name: nil, spelling: .cli)
         var (stdout, stderr): ([String], [String]) = ([], [])
         try work.run(
             package.url, log: { .disabled }, one: Self.one(script),
@@ -138,10 +139,12 @@ struct TranscribeWorkTests {
             ])
     }
 
-    /// C12: an import onto track 2 after the save of track 1 stays, and the engine does not run on track 2.
-    @Test func wordsThatCameBetweenTwoTracksStay() throws {
+    /// C12, C18: an import onto track 2 after the save of track 1 stays, also with `--replace`: track 2 had no
+    /// words at the start. The engine does not run on track 2.
+    @Test(arguments: [false, true]) func wordsThatCameBetweenTwoTracksStay(replace: Bool) throws {
         var runs: [TrackID] = []
         let output = try run(
+            replace: replace,
             script: { track, _, _ in runs.append(track) },
             after: { track in
                 if track == "t1" { #expect(throws: Never.self) { try importCue(on: "t2") } }

@@ -25,16 +25,16 @@ struct TranscribePlanTests {
         let empty = SkippedTrack(track: "empty", reason: .noClip)
 
         let keep = TranscribePlan(package.session, replace: false)
-        #expect(keep.tracks == ["free"])
+        #expect(keep.tracks == ["free"] && keep.replacing.isEmpty)
         #expect(keep.skipped == [SkippedTrack(track: "words", reason: .hasWords)] + unheard + [empty])
 
         let replace = TranscribePlan(package.session, replace: true)
-        #expect(replace.tracks == ["words", "free"])
+        #expect(replace.tracks == ["words", "free"] && replace.replacing == ["words"])
         #expect(replace.skipped == unheard + [empty])
 
         try package.session.setSoloed(true, tracks: ["free"])
         let solo = TranscribePlan(package.session, replace: true)
-        #expect(solo.tracks == ["free"])
+        #expect(solo.tracks == ["free"] && solo.replacing.isEmpty)
         #expect(solo.skipped == [SkippedTrack(track: "words", reason: .unheard)] + unheard + [empty])
     }
 }

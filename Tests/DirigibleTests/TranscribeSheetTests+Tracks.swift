@@ -37,7 +37,7 @@ extension TranscribeSheetTests {
     @Test(.tags(.goodTest)) func noSelectedHeaderStartsOnAllTracks() throws {
         let all = try Self.allTracks(["Host", "Guest"])
         let request = try #require(all.request)
-        #expect(all.target == .all && request.tracks.map(\.name) == ["Host", "Guest"] && !request.replace)
+        #expect(all.target == .all && request.tracks.map(\.name) == ["Host", "Guest"] && request.replace.isEmpty)
         #expect(all.canStart && !all.offersReplace && all.buttonTitle == .sheetTranscribeStart)
 
         #expect(try Self.allTracks(["Host", "Guest"], selected: "t2").target == .one("t2"))
@@ -53,7 +53,7 @@ extension TranscribeSheetTests {
         #expect(draft.buttonTitle == .sheetTranscribeStart)
 
         draft.replace = true
-        #expect(draft.request?.tracks.map(\.id) == ["t1", "t2"] && draft.request?.replace == true)
+        #expect(draft.request?.tracks.map(\.id) == ["t1", "t2"] && draft.request?.replace == ["t1"])
         #expect(try Self.notes(draft) == ["Words to replace: Host", "Skipped (Mute or Solo): Music"])
         #expect(draft.buttonTitle == .sheetTranscribeReplace)
     }
@@ -74,7 +74,7 @@ extension TranscribeSheetTests {
     /// A track that the user picks runs with Replace on, also when it is muted, and shows no checkbox.
     @Test func aPickedTrackWithWordsKeepsTheReplaceButton() throws {
         let draft = try Self.allTracks(["Host", "Guest"], selected: "t1", words: ["t1"], muted: ["t1"])
-        #expect(draft.request?.tracks.map(\.id) == ["t1"] && draft.request?.replace == true)
+        #expect(draft.request?.tracks.map(\.id) == ["t1"] && draft.request?.replace == ["t1"])
         #expect(draft.buttonTitle == .sheetTranscribeReplace && draft.replaceNote != nil && !draft.offersReplace)
         #expect(try Self.notes(draft).isEmpty)
     }

@@ -49,7 +49,7 @@ package enum TrackResult: Hashable, Sendable {
 package struct TranscribeWork: Sendable {
     /// Nil for the tracks of `TranscribePlan`.
     let track: TrackID?
-    /// True also for one track that the caller names.
+    /// With no `track`, also the tracks that have words. One track that the caller names always gets new words.
     let replace: Bool
     let language: WhisperLanguage
     let model: WhisperModelChoice
@@ -82,7 +82,7 @@ package struct TranscribeWork: Sendable {
         if track == nil, name != nil {
             throw ToolError("Give \(spelling("name")) only with \(spelling("track")).")
         }
-        (self.track, self.replace) = (track.map { TrackID($0) }, replace || track != nil)
+        (self.track, self.replace) = (track.map { TrackID($0) }, replace)
         (self.language, self.model, self.name, self.spelling) = (parsed, choice, name, spelling)
     }
 
@@ -135,8 +135,8 @@ package struct TranscribeWork: Sendable {
 
     /// Transcribes the track, or each track of `TranscribePlan` in order, on the files. Each track is one edit
     /// under the package lock with its own save, so a stop or a fault keeps the finished tracks. `each` gets
-    /// the result of a track after its save, with no lock held. With no `track`, a track that got words since
-    /// the plan is skipped, and a track whose audio cannot be read lets the next one run; each other fault
+    /// the result of a track after its save, with no lock held. With no `track`, a track that got its first words
+    /// since the plan is skipped, and a track whose audio cannot be read lets the next one run; each other fault
     /// ends the job. No kept word writes nothing. The Mac does not sleep during the job. `progress` gets the
     /// fraction of the whole job, weighted by the audio length of each track.
     package func run(
@@ -148,9 +148,9 @@ package struct TranscribeWork: Sendable {
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Dirigible transcribes audio")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let one = one ?? liveWords
-        var tracks: [(id: TrackID, length: Int)] = []
+        let (tracks, replacing): ([(id: TrackID, length: Int)], Set<TrackID>)
         if let track {
-            tracks = [(track, 1)]
+            (tracks, replacing) = ([(track, 1)], [track])
         } else {
             let plan: TranscribePlan
             (plan, tracks) = try editPackageCore(
@@ -159,6 +159,7 @@ package struct TranscribeWork: Sendable {
                 let plan = TranscribePlan(session, replace: replace)
                 return (plan, plan.tracks.map { ($0, session.transcribeLength($0)) })
             }
+            replacing = plan.replacing
             for skip in plan.skipped { each(skip.track, .skipped(skip.reason)) }
         }
         let total = Double(tracks.reduce(0) { $0 + $1.length })
@@ -174,7 +175,8 @@ package struct TranscribeWork: Sendable {
                 result = try editPackageCore(
                     package, ripple: false, touchesClips: true, writeUnchanged: false, log: log
                 ) { session, _ throws(TranscribeFailure) -> TrackResult in
-                    if track == nil, let skip = session.transcribeSkip(id, replace: replace, job: written) {
+                    let replaces = replacing.contains(id)
+                    if track == nil, let skip = session.transcribeSkip(id, replace: replaces, job: written) {
                         return .skipped(skip)
                     }
                     guard let now = session.track(id) else { throw .session(.unknownTrack(id)) }
@@ -182,7 +184,9 @@ package struct TranscribeWork: Sendable {
                     let words = try one(now, session, package, &passed, part, isCancelled)
                     // The flag is read last before the save: a cancel keeps the package as it was.
                     guard !isCancelled() else { throw .cancelled }
-                    return .done(try add(words, of: now, to: &session, modelFile: passed, written: &written))
+                    return .done(
+                        try add(
+                            words, of: now, replace: replaces, to: &session, modelFile: passed, written: &written))
                 }
             } catch {
                 guard track == nil, case .body(.engine(.audioRead)) = error else { throw error }
@@ -194,8 +198,8 @@ package struct TranscribeWork: Sendable {
 
     /// Adds `words` to `session` as a transcript of the job, and gives its lines.
     private func add(
-        _ words: TranscribedWords, of track: Track, to session: inout Session, modelFile: PassedModelFile?,
-        written: inout JobTranscripts
+        _ words: TranscribedWords, of track: Track, replace: Bool, to session: inout Session,
+        modelFile: PassedModelFile?, written: inout JobTranscripts
     ) throws(TranscribeFailure) -> [String] {
         let added: (id: TranscriptID?, kept: Int, skipped: Int, dropped: [String])
         do throws(SessionError) {

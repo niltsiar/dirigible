@@ -84,11 +84,15 @@ final class BinsTableView: NSTableView {
     private var rate = 48_000
     /// The field of the open rename.
     private weak var field: BinNameField?
+    /// The name that the field showed when it opened.
+    private var shown = ""
     private var updating = false
 
     func update(rows: [BinsRow], rate: Int) {
         guard rows != self.rows || rate != self.rate, let table else { return }
         (self.rows, self.rate) = (rows, rate)
+        // The reload makes the field of an open rename again, with the stored name.
+        let typed = (field?.currentEditor()?.string).flatMap { $0 == shown ? nil : $0 }
         // An undo, an agent edit, or a store edit can remove the selected item or the row of the open
         // rename.
         if let model {
@@ -102,7 +106,12 @@ final class BinsTableView: NSTableView {
         table.reloadData()
         showSelection()
         updating = false
-        if model?.leadingPane.binRename != nil { openField() }
+        guard model?.leadingPane.binRename != nil else { return }
+        openField()
+        if let typed, let editor = field?.currentEditor() {
+            editor.string = typed
+            editor.selectedRange = NSRange(location: typed.utf16.count, length: 0)
+        }
     }
 
     /// Selects the row of the selected item of the pane, or no row. The deselect keeps the item of the
@@ -137,6 +146,7 @@ final class BinsTableView: NSTableView {
         field.isEditable = true
         field.delegate = self
         self.field = field
+        shown = field.stringValue
         table.window?.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
     }

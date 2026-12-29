@@ -48,6 +48,52 @@ extension ArchiveWindowTests {
         await model.close()
     }
 
+    /// `record` unarchives before the consent sheet, so one click gives the take. The sheet opens while the
+    /// progress sheet still goes away.
+    @Test func anArchivedSessionUnarchivesBeforeTheSheet() async throws {
+        let (model, studio, window) = try await window(archived: false)
+        studio.environment = CountingHAL().environment
+        let track = try #require(studio.session.tracks.first?.id)
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setRoute(.device(uid: "duo", channels: .mono(1)), track: track)
+        }
+        _ = try await studio.archive { _ in }
+        model.attention = ConsentAttention(isActive: { true }, request: { 0 }, cancel: { _ in })
+        model.notice = AgentTakeNotice(authorize: {}, post: { _, _, _, _ in }, remove: { _ in })
+        model.agentRecord.clickDelay = .zero
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.archiveBlock = { hold.waitOnce() }
+        app.agents.start()
+        defer { app.agents.stop() }
+        let socket = socketFolder.socket
+        let arguments: [String: any Sendable] = [
+            "package": studio.url.path, "arm": [track.rawValue], "seconds": 30, "playhead": 96_000,
+        ]
+        async let reply = agentCall("record", arguments, on: socket)
+        await until("the progress sheet shows") { hold.isHeld && window.attachedSheet != nil }
+        #expect(model.consent == nil, "the consent sheet shows on the archived session")
+
+        hold.open()
+        await until("the consent sheet shows") {
+            model.consent?.phase == .waiting && PassingSheetMark.Kind(window.attachedSheet) == .consent
+        }
+        let sheet = try #require(window.attachedSheet)
+        try #require(sheetButton(cancel: false, in: sheet)).performClick(nil)
+
+        guard case .reply(.result(let text, isError: false)) = await reply else {
+            Issue.record("the click gave no take")
+            return
+        }
+        #expect(text.hasPrefix("Take 1 records on "), "\(text)")
+        #expect(studio.transport == .recording(take: 1) && model.alert == nil)
+        AgentLogWriter.drain()
+        let log = try String(contentsOf: studio.url.appending(path: AgentLog.fileName), encoding: .utf8)
+        #expect(log.split(separator: "\n").dropFirst(2).count == 1, "\(log)")
+        await model.stop()
+        await model.close()
+    }
+
     /// Negative control: the question of Archive Session waits for the user, so it refuses the edit.
     @Test func theArchiveQuestionRefusesAnEdit() async throws {
         let (model, studio, window) = try await window(archived: false)

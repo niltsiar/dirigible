@@ -258,7 +258,7 @@ import Testing
         try #require(await second.opened())
         let (model, studio, window, _) = try await openLanes(app, package)
         try studio.edit(ripple: false) { s throws(SessionError) in
-            try s.setMarker(Marker(id: "m0", name: "Old", position: 0))
+            try s.setMarker(Marker(id: "m0", name: "Old", position: 0, kind: .marker))
         }
         app.agents.start()
         defer { app.agents.stop() }

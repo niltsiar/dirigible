@@ -251,7 +251,7 @@ extension Session {
         guard !added.isEmpty else { throw .noWordOnTrack(track) }
         // One frame more, so the span holds a last word of no frame.
         let span = added.mapValues { anchors in
-            anchors.map(\.range.lowerBound).min()!..<(anchors.map(\.range.upperBound).max()! + 1)
+            [anchors.map(\.range.lowerBound).min()!..<(anchors.map(\.range.upperBound).max()! + 1)]
         }
         let (id, dropped) = try storeTranscript(added, name: name, replacing: span, derived: [])
         return (id, added.values.map(\.count).reduce(0, +), skipped, untimed, repeats, dropped)
@@ -260,13 +260,16 @@ extension Session {
     /// The end of `importTranscript` and `addTranscript`, in this order: a new ID, the drop of each
     /// transcript that did not load, the insert of the transcript of `added`, a copy of its words
     /// to each derived file of `derived` that is in the pool and has no origin, in list order, and
-    /// last, for each file with a new word, the drop from each other transcript of the old words whose
-    /// midpoint is in the range of `replaced`, or that hold the midpoint of a new word. `replaced` has one
-    /// range for each root file of `added`, which holds the midpoint of each new word. A derived file
-    /// gets the part of the range that it plays. A transcript with no word left goes. Returns the ID and
-    /// the names of the transcripts that did not load.
+    /// last, for each file with a new word, the drop from each other transcript of these old words:
+    /// - a word whose midpoint is in a range of `replaced`
+    /// - a word that holds the midpoint of a new word
+    /// - a hidden word: its midpoint is between two ranges of `replaced`, and no clip of a track plays it.
+    ///   An import has one range for each file, so it has no such word.
+    ///
+    /// `replaced` has the ranges of each file, the derived files included, sorted and with no overlap. A
+    /// transcript with no word left goes. Returns the ID and the names of the transcripts that did not load.
     mutating func storeTranscript(
-        _ added: [FileID: [Anchor]], name: String, replacing replaced: [FileID: Range<Frames>],
+        _ added: [FileID: [Anchor]], name: String, replacing replaced: [FileID: [Range<Frames>]],
         derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
     ) throws(SessionError) -> (id: TranscriptID, dropped: [String]) {
         // The ID comes before the replace, so a re-import never gives the ID of a transcript that it empties.
@@ -274,29 +277,24 @@ extension Session {
         let dropped = transcriptsNotLoaded
         for transcript in dropped { transcripts[transcript.id] = nil }
         try insertTranscript(Transcript(id: id, name: name, words: added.mapValues(Anchors.init)))
-        var new = added
-        var replaced = replaced
         for entry in derived {
             guard let file = files[entry.derived], file.origin == nil,
                 let copied = copiedWords(from: entry.source, span: entry.span, transcript: id)[id]
             else { continue }
             setWords(copied, file: entry.derived, transcript: id)
-            new[entry.derived] = copied
-            let root = self.root(of: entry.source)
-            let start = entry.span.lowerBound + root.offset
-            replaced[entry.derived] = replaced[root.file].map { range in
-                let part = range.clamped(to: start..<(entry.span.upperBound + root.offset))
-                return (part.lowerBound - start)..<(part.upperBound - start)
-            }
         }
-        for (fileID, anchors) in new {
-            guard let span = replaced[fileID] else { continue }
-            // An old word with its midpoint outside the span reaches the first or the last new midpoint, or none.
-            let midpoints = anchors.map(\.midpoint)
-            let middle = midpoints.min()!...midpoints.max()!
+        let played = playedRanges()
+        for (fileID, new) in transcripts[id]?.words ?? [:] {
+            let ranges = replaced[fileID] ?? []
+            let span = (ranges.first?.lowerBound ?? .zero)..<(ranges.last?.upperBound ?? .zero)
+            let clips = played[fileID] ?? []
             for old in transcripts.keys where old != id {
                 guard let words = transcripts[old]?.words?[fileID] else { continue }
-                let kept = words.all.filter { !span.contains($0.midpoint) && !$0.range.overlaps(middle) }
+                let kept = words.all.filter { (word: Anchor) -> Bool in
+                    guard !Self.holds(ranges, word.midpoint), new.anchors(midpointIn: word.range).isEmpty
+                    else { return false }
+                    return !span.contains(word.midpoint) || Self.holds(clips, word.midpoint)
+                }
                 setWords(kept, file: fileID, transcript: old)
             }
         }

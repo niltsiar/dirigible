@@ -3,6 +3,7 @@
 - Status: accepted
 - Accepted: 2026-10-13, after plan gates 1 and 2 of run `2026-10-13-agent-record-grant`.
 - Date: 2026-10-13
+- Amended: 2026-12-29, run `2026-12-29-agent-takes`. A Close and a Quit end the grant at their start, also when the user then cancels them.
 - Amends: 0048 (a window grant can start a take with no sheet; the sheet title has no agent name; a 1 s click delay; refusals for disk room and the request rate), 0046 (`AgentCall` has the connection of the call; the serial is one counter for the process), 0024 (P1 allows a version in the first line of a text file; the formats row of `agent-log.tsv`).
 
 ## Context

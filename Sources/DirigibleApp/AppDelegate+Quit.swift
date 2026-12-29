@@ -10,6 +10,7 @@ extension AppDelegate {
     /// window whose last save still failed.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         beginQuit()
+        for window in windows.values { window.closeConsent() }
         let writing = secondCopyWriters.count > 0 || !lateWriters.names.isEmpty || favorites.openEdits > 0
         guard !windows.isEmpty || writing else { return .terminateNow }
         if windows.values.contains(where: \.isTakeRunning),

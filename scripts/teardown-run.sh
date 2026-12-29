@@ -52,7 +52,7 @@
 #    prints a `trash:` line with the sweep command.
 # --sweep-trash lists and deletes the date folders of .scratchpads/trash/ that are more than 14 days
 # old, and prints `free before:` and `free after:`. A folder whose name is no date stays.
-# scripts/land.test.sh tests it.
+# scripts/teardown-run.test.sh tests it.
 set -euo pipefail
 shopt -s nullglob dotglob
 

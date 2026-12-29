@@ -204,6 +204,7 @@ HOOK_TESTS = \
 	scripts/provider-limit.test.sh \
 	scripts/land.test.sh \
 	scripts/old-runs.test.sh \
+	scripts/teardown-run.test.sh \
 	.claude/workflows/review-panel.test.sh \
 	scripts/flake-monitor/sample-threads.test.sh \
 	scripts/flake-monitor/loop.test.sh \

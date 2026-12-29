@@ -32,9 +32,9 @@ extension Session {
     /// file the new words of `span` of the source with the numbers of their source words, as
     /// `addDerivedFile` copies words. Then, as for an import (decision 0055), each transcript that
     /// did not load goes, and for each file of the new words, the old words of the other
-    /// transcripts whose midpoint is in the span of the new words go. No kept word changes nothing
-    /// and gives no ID. A word that breaks a rule of the import (`checkWords`) throws and changes
-    /// nothing.
+    /// transcripts go when their midpoint is in the span of the new words, or when they hold the
+    /// midpoint of a new word. No kept word changes nothing and gives no ID. A word that breaks a
+    /// rule of the import (`checkWords`) throws and changes nothing.
     @discardableResult
     public mutating func addTranscript(
         _ words: FileWords, name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]

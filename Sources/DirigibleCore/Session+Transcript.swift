@@ -258,8 +258,8 @@ extension Session {
     /// transcript that did not load, the insert of the transcript of `added`, a copy of its words
     /// to each derived file of `derived` that is in the pool and has no origin, in list order, and
     /// last, the drop from each other transcript of the old words whose midpoint is in the span of
-    /// the new words of a file, the derived files included. Returns the ID and the names of the
-    /// dropped transcripts.
+    /// the new words of a file, or that hold the midpoint of a new word, the derived files included.
+    /// Returns the ID and the names of the dropped transcripts.
     mutating func storeTranscript(
         _ added: [FileID: [Anchor]], name: String, derived: [(source: FileID, derived: FileID, span: Range<Frames>)]
     ) throws(SessionError) -> (id: TranscriptID, dropped: [String]) {
@@ -278,9 +278,13 @@ extension Session {
         }
         for (fileID, anchors) in new {
             let span = anchors.map(\.range.lowerBound).min()!...anchors.map(\.range.upperBound).max()!
+            // An old word with its midpoint outside the span reaches the first or the last new midpoint, or none.
+            let midpoints = anchors.map(\.midpoint)
+            let middle = midpoints.min()!...midpoints.max()!
             for old in transcripts.keys where old != id {
                 guard let words = transcripts[old]?.words?[fileID] else { continue }
-                setWords(words.all.filter { !span.contains($0.midpoint) }, file: fileID, transcript: old)
+                let kept = words.all.filter { !span.contains($0.midpoint) && !$0.range.overlaps(middle) }
+                setWords(kept, file: fileID, transcript: old)
             }
         }
         return (id, dropped.map(\.name))

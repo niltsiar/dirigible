@@ -33,6 +33,7 @@
 - Amended: 2026-11-01, run `2026-10-28-silence-tool` (see 0066). The tool `silence_edit` edits silences: `from`, `to`, and `action` as arrays, `keep`, and `track`. It gives the text of `dirigible silence-edit`.
 - Amended: 2026-12-18, run `2026-12-17-bleed-removal` (see 0087 D8). The tool `clip_debleed` takes `clips`, `reference`, and `strength`. It gives the text of `dirigible clip debleed`, and with a device track as the reference its result ends with the device caption.
 - Amended: 2026-12-29, run `2026-12-29-readable-subtitles` (see 0061). `transcript_export` takes `each_word` and an `out` that ends in `.txt`, as `dirigible transcript export`. The refusals that exit 64 there are tool errors here. In the app, the text and the write are both made off the main actor.
+- Amended: 2026-12-29, run `2026-12-29-speaker-names` (see 0061). `transcript_export` with no `transcript` writes all transcripts on the timeline as one file, as `dirigible transcript export`. `speakers` is a boolean with no default: true and false are `--speakers` and `--no-speakers`.
 
 ## Context
 

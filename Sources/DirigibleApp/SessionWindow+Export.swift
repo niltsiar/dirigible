@@ -342,7 +342,7 @@ extension SessionWindow {
             Task {
                 do throws(TranscriptExportError) {
                     let left = try await studio.exportTranscript(
-                        session, transcript: target.transcript, as: target.form, to: target.url)
+                        session, transcript: target.transcript, as: target.form, speakers: false, to: target.url)
                     guard left > 0 else { return }
                     transcriptLeftOut = TranscriptLeftOutShown(
                         count: left, file: target.url.lastPathComponent, revision: revision)

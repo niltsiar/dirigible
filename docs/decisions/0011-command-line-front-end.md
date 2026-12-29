@@ -56,6 +56,7 @@
 - Amended: 2026-12-29, run `2026-12-29-complete-tags` (F178, see 0045). `dirigible episode tag <package> <mp3> [--title <title>] [--track-number <1-99999>]` writes the episode tags to an MP3 that exists. It takes no lock and does not write the package. The warnings go to stderr. Exit 64: a bad value, or an MP3 in a package. Exit 1: no field to write, not an MP3, or a tag that Dirigible does not read. Exit 2: a fault of the package, the artwork, or the MP3. Exit 130: Control-C, and the file did not change.
 - Amended: 2026-12-28, run `2026-12-28-sound-preview`. No command changes the sound of an effect preview or gives the noise gate level: the preview and the meters write nothing to a package (see 0054 and 0088).
 - Amended: 2026-12-29, run `2026-12-29-readable-subtitles` (see 0061). `transcript export` joins the words into readable subtitles, and an `--out` that ends in `.txt` gives plain text with paragraphs. `--each-word` writes one subtitle for each word. Another extension, and `--each-word` with `.txt`, exit 64.
+- Amended: 2026-12-29, run `2026-12-29-speaker-names` (see 0061). `transcript export` with no `--transcript` writes all transcripts on the timeline as one file, with the track names as the speakers, so more than one transcript is no refusal. `--speakers` and `--no-speakers` turn the names on and off. No track with words that you hear, and a transcript that did not load, exit 1.
 
 ## Context
 

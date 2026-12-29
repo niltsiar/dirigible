@@ -285,9 +285,10 @@ extension L10n {
     /// an edit removed it while the panel showed.
     static func message(for error: TranscriptExportError) -> String {
         switch error {
-        case .cues(.noTranscript), .cues(.severalTranscripts), .cues(.unknownTranscript): errorTranscriptGone.text
-        case .cues(.notLoaded): errorTranscriptUnloaded.text
+        case .cues(.noTranscript), .cues(.unknownTranscript): errorTranscriptGone.text
+        case .cues(.notLoaded(let number, let name)): transcriptNotLoaded.format(number, name)
         case .cues(.noCue): errorTranscriptEmpty.text
+        case .cues(.noHeardWord): errorTranscriptUnheard.text
         case .write(let error): message(for: error)
         }
     }

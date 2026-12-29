@@ -88,7 +88,11 @@ struct SubtitlesTests {
             try session.transcriptFile(ofTranscript: transcript, as: .subtitles(.srt, eachWord: eachWord))
         }
 
-        #expect(throws: SubtitleError.severalTranscripts([1, 2])) { try file(nil, of: session) }
+        let all = try file(nil, of: session)
+        #expect(
+            all.text
+                == "1\n00:00:00,208 --> 00:00:00,417\nhost: one\n\n2\n00:00:01,042 --> 00:00:01,250\nother\n"
+                && all.left == 1)
         #expect(throws: SubtitleError.unknownTranscript(3)) { try file(3, of: session) }
         let (words, joined) = (try file(1, of: session), try file(1, eachWord: false, of: session))
         #expect(words.text == "1\n00:00:00,208 --> 00:00:00,417\none\n" && words.left == 1)
@@ -98,5 +102,69 @@ struct SubtitlesTests {
         #expect(throws: SubtitleError.noCue) { try file(3, of: session) }
         #expect(throws: SubtitleError.noTranscript) { try file(nil, of: Session(sampleRate: 48_000)) }
         #expect(throws: SubtitleError.unknownTranscript(1)) { try file(1, of: Session(sampleRate: 48_000)) }
+    }
+
+    /// A session with one word of transcript 1 on "host" and one of transcript 2 on "guest", and a track "music".
+    func twoSpeakers() throws -> Session {
+        var session = try transcriptSession()
+        try session.place(Clip(id: "H", file: "h", start: 0, offset: 0, length: 100_000), on: "host")
+        try session.place(Clip(id: "G", file: "g", start: 0, offset: 0, length: 100_000), on: "guest")
+        try session.addTrack("music", name: "music", layout: .mono)
+        session.addWords([(1, 10_000..<20_000, "one")], file: "h")
+        session.addWords([(1, 30_000..<40_000, "two")], file: "g", transcript: 2)
+        return session
+    }
+
+    /// C9. The transcripts that count, and the tracks that the panel and the warning show. No heard word and a
+    /// transcript that did not load are refused.
+    @Test func theTracksOfAllTranscripts() throws {
+        let session = try twoSpeakers()
+        func numbers(_ session: Session) -> [Int] { session.transcriptsOnTimeline.map { $0.id.number } }
+        func refusal(_ session: Session) -> SubtitleError? {
+            do throws(SubtitleError) { _ = try session.transcriptFile(ofTranscript: nil, as: .text) } catch {
+                return error
+            }
+            return nil
+        }
+        #expect(numbers(session) == [1, 2])
+        #expect(session.transcriptTracks() == TranscriptTracks(heard: 2, speakers: ["host", "guest"], unheard: 0))
+
+        var oneName = session
+        try oneName.renameTrack("guest", to: " host:")
+        #expect(oneName.transcriptTracks() == TranscriptTracks(heard: 2, speakers: ["host"], unheard: 0))
+
+        var muted = session
+        try muted.setMuted(true, tracks: ["guest", "music"])
+        #expect(muted.transcriptTracks() == TranscriptTracks(heard: 1, speakers: ["host"], unheard: 1))
+
+        var unheard = session
+        try unheard.setSoloed(true, tracks: ["music"])
+        #expect(unheard.transcriptTracks() == TranscriptTracks(heard: 0, speakers: [], unheard: 2))
+        #expect(refusal(unheard) == .noHeardWord)
+
+        var hidden = session
+        try hidden.clear(20_000..<50_000, on: ["guest"])
+        #expect(numbers(hidden) == [1] && hidden.transcriptTracks() == nil && refusal(hidden) == nil)
+
+        var unloaded = session
+        unloaded.transcripts[TranscriptID(2)]?.words = nil
+        #expect(numbers(unloaded) == [1, 2])
+        #expect(unloaded.transcriptTracks() == TranscriptTracks(heard: 1, speakers: ["host"], unheard: 0))
+        #expect(refusal(unloaded) == .notLoaded(2, name: "t2"))
+    }
+
+    /// C4 of run 2026-12-29-speaker-names. A subtitle that is left out does not count as the one before.
+    @Test func aSubtitleLeftOutChangesNoSpeaker() throws {
+        var session = try twoSpeakers()
+        session.addWords([(2, 50_000..<60_000, "three")], file: "h")
+        session.addWords([(1, 30_000..<30_000, "none")], file: "g", transcript: 3)
+        session.transcripts[TranscriptID(2)] = nil
+
+        let file = try session.transcriptFile(ofTranscript: nil, as: .subtitles(.srt, eachWord: true))
+
+        #expect(
+            file.text
+                == "1\n00:00:00,208 --> 00:00:00,417\nhost: one\n\n2\n00:00:01,042 --> 00:00:01,250\nthree\n")
+        #expect(file.left == 1)
     }
 }

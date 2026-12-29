@@ -714,6 +714,7 @@ enum L10n: String, CaseIterable {
     case errorExportChaptersTooLong = "error.export.chapters.long"
     case errorTranscriptGone = "error.transcript.gone"
     case errorTranscriptUnloaded = "error.transcript.unloaded"
+    case errorTranscriptUnheard = "error.transcript.unheard"
     case transcriptNotLoaded = "transcript.notloaded"
     case menuFileImportTranscript = "menu.file.import.transcript"
     case transcriptEmptyTitle = "transcript.empty.title"

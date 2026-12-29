@@ -49,10 +49,15 @@ private let exportOut = Param.required(
     "The absolute path of the file, outside each session package: .srt, .vtt, or .txt. It must not exist, unless "
         + "replace.", .string)
 private let exportTranscript = Param<Int?>.optional(
-    "transcript", "The transcript number. Leave it out when the session has one transcript.", .integer(minimum: 1))
+    "transcript", "Write only the transcript with this number. Leave it out for all transcripts in one file.",
+    .integer(minimum: 1))
 private let exportEachWord = Param.defaulted(
     "each_word", "Write one subtitle for each word, or for each cue of an imported file. Not for .txt.", .boolean,
     false)
+private let exportSpeakers = Param<Bool?>.optional(
+    "speakers",
+    "true writes the track name as the speaker of the words, false writes no name. The default is true with no "
+        + "transcript and two or more transcripts on the timeline, else false.", .boolean)
 private let exportReplace = Param.defaulted("replace", "Replace the file when it exists.", .boolean, false)
 
 /// The transcript tools (decision 0055): `dirigible transcript import`, `words`, and `cut`;
@@ -136,17 +141,20 @@ let transcriptTools = [
     },
     Tool(
         "transcript_export",
-        "Write the transcript on the timeline now, as dirigible transcript export: the words join into subtitles "
-            + "that a person can read, in timeline order. A transcript with a phrase in at least half of its parts, "
-            + "as an SRT file has, keeps each part as one subtitle. A .srt out gives SubRip, a .vtt out gives WebVTT, "
-            + "and a .txt out gives plain text with paragraphs and no times. For the time of each word, use each_word "
-            + "or transcript_words. The text is the warning lines, or OK.",
-        [exportOut, exportTranscript, exportEachWord, exportReplace], saves: false, batch: .alone
+        "Write the transcripts on the timeline now as one file, as dirigible transcript export: the words join into "
+            + "subtitles that a person can read, in timeline order. With two or more transcripts, the file has the "
+            + "name of each speaker, and it leaves out a muted track. A transcript with a phrase in at least half of "
+            + "its parts, as an SRT file has, keeps each part as one subtitle. A .srt out gives SubRip, a .vtt out "
+            + "gives WebVTT, and a .txt out gives plain text with paragraphs and no times. For the time of each word, "
+            + "use each_word or transcript_words. The text is the warning lines, or OK.",
+        [exportOut, exportTranscript, exportEachWord, exportSpeakers, exportReplace], saves: false, batch: .alone
     ) { a throws(ToolError) in
         // Each argument is checked before `out`, so a bad argument gets its own text.
         let (transcript, eachWord, replace) = (try a[exportTranscript], try a[exportEachWord], try a[exportReplace])
+        let speakers = try a[exportSpeakers]
         return .transcriptExport(
             try TranscriptExportWork(
-                out: try outPath(a, exportOut), transcript: transcript, eachWord: eachWord, replace: replace))
+                out: try outPath(a, exportOut), transcript: transcript, eachWord: eachWord, speakers: speakers,
+                replace: replace))
     },
 ]

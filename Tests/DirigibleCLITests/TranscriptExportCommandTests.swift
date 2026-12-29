@@ -1,5 +1,29 @@
+import DirigibleCore
 import Foundation
 import Testing
+
+/// Two cues in the first 10 s.
+private let guest = "1\n00:00:02,000 --> 00:00:03,000\nI am fine.\n\n2\n00:00:06,000 --> 00:00:07,000\nAnd you there?\n"
+/// The SRT file of `importBoth` with the names.
+private let both =
+    "1\n00:00:01,000 --> 00:00:03,500\nhost: Hello there.\n\n2\n00:00:02,000 --> 00:00:03,000\nguest: I am fine.\n\n"
+    + "3\n00:00:03,500 --> 00:00:05,120\nhost: How are you?\n\n"
+    + "4\n00:00:06,000 --> 00:00:07,000\nguest: And you there?\n\n"
+    + "5\n00:00:50,004 --> 00:00:51,000\nhost: Fine, thanks.\n"
+/// The SRT file of `importBoth` with only the track `host`.
+private let onlyHost =
+    "1\n00:00:01,000 --> 00:00:03,500\nhost: Hello there.\n\n2\n00:00:03,500 --> 00:00:05,120\nHow are you?\n\n"
+    + "3\n00:00:50,004 --> 00:00:51,000\nFine, thanks.\n"
+/// The text file of `importBoth` with the names, and of `host` alone with no name.
+private let bothText =
+    "host: Hello there.\n\nguest: I am fine.\n\nhost: How are you?\n\nguest: And you there?\n\nhost: Fine, thanks.\n"
+private let hostText = "Hello there. How are you?\n\nFine, thanks.\n"
+private let oneUnheard = "Warning: 1 track is muted or not soloed and is not in the export.\n"
+
+/// `file` of `importBoth` with no names.
+private func withoutNames(_ file: String) -> String {
+    file.replacing("host: ", with: "").replacing("guest: ", with: "")
+}
 
 /// `dirigible transcript export` (decision 0061, criteria C11 and C12 of run 2026-10-22-take-sync).
 struct TranscriptExportCommandTests {
@@ -20,11 +44,11 @@ struct TranscriptExportCommandTests {
 
     init() throws { package = try TemporaryPackage(TranscriptCommandTests.session()) }
 
-    /// Imports `text` as a file named `name` on the track `host`.
-    func importText(_ text: String, name: String = "t.srt") async throws {
+    /// Imports `text` as a file named `name` on `track`.
+    func importText(_ text: String, name: String = "t.srt", track: String = "host") async throws {
         let file = package.folder.appending(path: name)
         try Data(text.utf8).write(to: file)
-        let result = try await package.run("transcript", "import", "PKG", file.path, "--track", "host")
+        let result = try await package.run("transcript", "import", "PKG", file.path, "--track", track)
         try #require(result.status == 0, "transcript import: \(result)")
     }
 
@@ -146,25 +170,153 @@ struct TranscriptExportCommandTests {
                 + "3\n00:00:05,000 --> 00:00:06,000\na->b\n")
     }
 
-    /// C11. Two transcripts with no `--transcript` exit 1 and list the IDs; `--transcript` picks one.
-    @Test func twoTranscriptsNeedTheOption() async throws {
+    /// Imports `srt` on the track `host` and `guest` on the track `guest`.
+    func importBoth() async throws {
         try await importText(Self.srt)
-        try await importText("1\n00:01:00,000 --> 00:01:02,000\nAnother.\n", name: "u.srt")
+        try await importText(guest, name: "u.srt", track: "guest")
+    }
 
-        let none = try await export("out.srt")
+    /// C9. With no number, the file has the cues of each transcript in start order, with its speaker, on the tracks
+    /// that you hear. A warning counts the others. A number gives one transcript, also from a muted track.
+    @Test(
+        arguments: [
+            ([], [], both, ""), (["guest"], [], onlyHost, oneUnheard), ([], ["host"], onlyHost, oneUnheard),
+        ] as [([TrackID], [TrackID], String, String)])
+    func twoTranscriptsGiveOneFile(muted: [TrackID], soloed: [TrackID], expected: String, warning: String)
+        async throws
+    {
+        try await importBoth()
+        try package.edit { session in
+            try session.setMuted(true, tracks: muted)
+            try session.setSoloed(true, tracks: soloed)
+        }
+
+        let all = try await export("out.srt")
         let second = try await export("two.srt", "--transcript", "2")
         let unknown = try await export("three.srt", "--transcript", "3")
 
-        #expect(
-            none.result
-                == CLIResult(
-                    status: 1, stdout: "",
-                    stderr: "Error: The session has transcripts 1, 2. Give --transcript <id>.\n"), "\(none)")
-        #expect(none.text == nil)
-        #expect(second.text == "1\n00:01:00,000 --> 00:01:02,000\nAnother.\n")
+        #expect(all.result == CLIResult(status: 0, stdout: "", stderr: warning), "\(all.result)")
+        #expect(all.text == expected)
+        #expect(second.result == CLIResult(status: 0, stdout: "", stderr: ""), "\(second.result)")
+        #expect(second.text == guest)
         #expect(
             unknown.result
                 == CLIResult(status: 1, stdout: "", stderr: "Error: The session has no transcript 3.\n"))
+    }
+
+    /// A third track `copy` with the first 10 s of the audio of `host`, `delay` frames later.
+    func copyHost(delay: Frames) throws {
+        try package.edit { session in
+            try session.addTrack("copy", name: "Copy", layout: .mono)
+            try session.place(Clip(id: "C", file: "h", start: delay, offset: 0, length: 480_000), on: "copy")
+        }
+    }
+
+    /// C9. A cue that shows at one start on two tracks is there one time, for the first track that you hear.
+    @Test func aCueOfAMutedTrackShowsForTheOtherTrack() async throws {
+        try await importBoth()
+        try copyHost(delay: 0)
+        let heard = try await export("heard.txt")
+        try package.edit { try $0.setMuted(true, tracks: ["host"]) }
+        let muted = try await export("muted.txt")
+
+        #expect(heard.text == bothText)
+        #expect(
+            muted.text == "Copy: Hello there.\n\nguest: I am fine.\n\nCopy: How are you?\n\nguest: And you there?\n")
+        #expect(muted.result == CLIResult(status: 0, stdout: "", stderr: oneUnheard), "\(muted.result)")
+    }
+
+    enum Voices { case one, two, mutedGuest, soloedHost, hiddenGuest }
+
+    /// C10. The names are on with two or more transcripts on the timeline and no number. Mute and solo do not change
+    /// this, and a transcript whose words are all under trimmed audio does not count.
+    @Test(
+        arguments: [
+            (.one, [], hostText, ""), (.one, ["--speakers"], "host: " + hostText, ""),
+            (.one, ["--no-speakers"], hostText, ""), (.two, [], bothText, ""), (.two, ["--speakers"], bothText, ""),
+            (.two, ["--no-speakers"], withoutNames(bothText), ""), (.mutedGuest, [], "host: " + hostText, oneUnheard),
+            (.soloedHost, [], "host: " + hostText, oneUnheard), (.hiddenGuest, [], hostText, ""),
+        ] as [(Voices, [String], String, String)])
+    func theSpeakersOption(voices: Voices, flags: [String], expected: String, warning: String) async throws {
+        if voices == .one { try await importText(Self.srt) } else { try await importBoth() }
+        try package.edit { session in
+            switch voices {
+            case .one, .two: break
+            case .mutedGuest: try session.setMuted(true, tracks: ["guest"])
+            case .soloedHost: try session.setSoloed(true, tracks: ["host"])
+            case .hiddenGuest: try session.clear(0..<480_000, on: ["guest"])
+            }
+        }
+
+        let out = package.folder.appending(path: "out.txt")
+        let result = try await package.run(["transcript", "export", "PKG", "--out", out.path] + flags)
+
+        #expect(result == CLIResult(status: 0, stdout: "", stderr: warning), "\(result)")
+        #expect(try String(contentsOf: out, encoding: .utf8) == expected)
+    }
+
+    /// C10. `--each-word` has the names too.
+    @Test func eachWordHasTheNames() async throws {
+        try await importBoth()
+
+        let named = try await export("out.srt", "--each-word")
+        let bare = try await export("bare.srt", "--each-word", "--no-speakers")
+
+        #expect(named.text == both)
+        #expect(bare.text == withoutNames(both))
+    }
+
+    /// C2 and C10. Mute leaves one transcript, and it shows on two tracks 150 ms apart: with no names too, no
+    /// subtitle has the words of both tracks.
+    @Test func theWordsStayWithTheirTrackWithNoNames() async throws {
+        try await importText(Self.words, name: "t.json")
+        try await importText(guest, name: "u.srt", track: "guest")
+        try copyHost(delay: 7_200)
+        try package.edit { try $0.setMuted(true, tracks: ["guest"]) }
+
+        let bare = try await export("bare.txt", "--no-speakers")
+
+        #expect(
+            bare.text
+                == "We had one microphone and two chairs.\n\nWe had one microphone and two chairs.\n\nThen\n\nThen\n")
+    }
+
+    /// C9. A file of all transcripts with no word that you hear, or with a damaged transcript, is refused with the
+    /// transcripts that can be exported alone.
+    @Test func theRefusalsListTheTranscripts() async throws {
+        try await importBoth()
+        let list = "or give --transcript <id>: 1 (t.srt), 2 (u.srt)."
+        let unheard = CLIResult(
+            status: 1, stdout: "",
+            stderr: "Error: Every track with words is muted or not soloed. Turn off Mute and Solo, \(list)\n")
+        try package.edit { try $0.setMuted(true, tracks: ["host", "guest"]) }
+        let muted = try await export("muted.srt")
+        try package.edit { session in
+            try session.setMuted(false, tracks: ["host", "guest"])
+            try session.addTrack("music", name: "Music", layout: .mono)
+            try session.setSoloed(true, tracks: ["music"])
+        }
+        let soloed = try await export("soloed.srt")
+
+        let files = try FileManager.default.contentsOfDirectory(
+            at: package.url.appending(path: "Transcripts"), includingPropertiesForKeys: nil)
+        let file = try files.first { try String(contentsOf: $0, encoding: .utf8).contains("I am fine.") }
+        try Data("x".utf8).write(to: try #require(file))
+        let damaged = try await export("damaged.srt")
+        let second = try await export("second.srt", "--transcript", "2")
+        let first = try await export("first.srt", "--transcript", "1")
+
+        let lost =
+            "Error: Transcript 2 (u.srt) did not load: its file is missing or damaged. Import the transcript again"
+        #expect(muted.result == unheard, "\(muted.result)")
+        #expect(soloed.result == unheard, "\(soloed.result)")
+        #expect(
+            damaged.result
+                == CLIResult(status: 1, stdout: "", stderr: lost + ", or give --transcript <id>: 1 (t.srt).\n"),
+            "\(damaged.result)")
+        #expect(second.result == CLIResult(status: 1, stdout: "", stderr: lost + ".\n"), "\(second.result)")
+        #expect(muted.text == nil && soloed.text == nil && damaged.text == nil && second.text == nil)
+        #expect(first.text == Self.srt)
     }
 
     /// C11. An extension that is not .srt, .vtt, or .txt, `--each-word` with .txt, and a path inside a

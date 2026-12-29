@@ -833,6 +833,7 @@
 "error.transcript.empty" = "La trascrizione non ha parole sulla timeline. Trascrivi una traccia, poi esporta di nuovo.";
 "error.transcript.gone" = "La trascrizione non è più nella sessione. Importala di nuovo, poi esporta.";
 "error.transcript.unloaded" = "Il file della trascrizione manca o è danneggiato. Importa di nuovo la trascrizione con un agente o con il comando dirigible.";
+"error.transcript.unheard" = "Tutte le tracce con parole sono mute o non in assolo. Riattiva l\U2019audio e disattiva l\U2019assolo, poi esporta di nuovo.";
 "transcript.notloaded" = "Il file della trascrizione %lld (%@) manca o è danneggiato. Importa di nuovo la trascrizione.";
 "menu.file.import.transcript" = "Importa trascrizione…";
 "transcript.empty.title" = "Nessuna trascrizione";

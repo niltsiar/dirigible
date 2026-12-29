@@ -74,30 +74,42 @@ struct MCPTranscriptToolTests {
         #expect(rows[0].text.hasSuffix("\t48000\t96000\tt1\ttwo"), "\(rows)")
     }
 
-    /// C11: `transcript_export` gives the text of the command and the same file, in each form. A bad
-    /// extension, `each_word` for a text file, a file that exists, and a session with no transcript are
-    /// tool errors.
-    @Test(arguments: [("vtt", false), ("vtt", true), ("txt", false)])
-    func transcriptExportWritesTheFileOfTheCommand(form: String, eachWord: Bool) async throws {
+    /// C11: `transcript_export` gives the text of the command and the same file, in each form, with `speakers` as the
+    /// flags of the command. A bad extension, `each_word` for a text file, a file that exists, and a session with no
+    /// transcript are tool errors.
+    @Test(
+        arguments: [
+            ("vtt", false, nil), ("vtt", true, true), ("txt", false, true), ("txt", false, false),
+        ] as [(String, Bool, Bool?)])
+    func transcriptExportWritesTheFileOfTheCommand(form: String, eachWord: Bool, speakers: Bool?) async throws {
         let (tool, cli) = (try package(), try package())
         let source = try TranscriptTakeImportTests.write(TranscriptExportCommandTests.words, in: tool)
-        _ = try await tool.run("transcript", "import", "PKG", source, "--track", "host")
-        _ = try await cli.run("transcript", "import", "PKG", source, "--track", "host")
+        for package in [tool, cli] {
+            _ = try await package.run("transcript", "import", "PKG", source, "--track", "host")
+            _ = try await package.run("transcript", "import", "PKG", source, "--track", "guest")
+            try package.edit { try $0.setMuted(true, tracks: ["guest"]) }
+        }
+        var names: [String: Any] = [:]
+        if let speakers { names["speakers"] = speakers }
+        let flag = speakers.map { [$0 ? "--speakers" : "--no-speakers"] } ?? []
         let (toolOut, cliOut) = (tool.folder.appending(path: "a.\(form)"), cli.folder.appending(path: "b.\(form)"))
 
         let results = try await call(
             [
-                ("transcript_export", ["out": toolOut.path, "each_word": eachWord]),
+                ("transcript_export", names.merging(["out": toolOut.path, "each_word": eachWord]) { $1 }),
                 ("transcript_export", ["out": toolOut.path, "each_word": eachWord]),
                 ("transcript_export", ["out": toolOut.path + ".md"]),
                 ("transcript_export", ["out": toolOut.path + ".txt", "each_word": true]),
             ], on: tool)
         let command = try await cli.run(
-            ["transcript", "export", "PKG", "--out", cliOut.path] + (eachWord ? ["--each-word"] : []))
+            ["transcript", "export", "PKG", "--out", cliOut.path] + (eachWord ? ["--each-word"] : []) + flag)
 
-        #expect(results[0].text == "OK" && !results[0].isError, "\(results)")
-        #expect(command.status == 0)
-        #expect(try String(contentsOf: toolOut, encoding: .utf8) == String(contentsOf: cliOut, encoding: .utf8))
+        let warning = "Warning: 1 track is muted or not soloed and is not in the export."
+        #expect(command.status == 0 && command.stderr == warning + "\n", "\(command)")
+        #expect(results[0].text == warning && !results[0].isError, "\(results)")
+        let written = try String(contentsOf: toolOut, encoding: .utf8)
+        #expect(try written == String(contentsOf: cliOut, encoding: .utf8))
+        #expect(written.contains("host") == (speakers ?? true), "the names of \(written)")
         #expect(results[1].isError && results[1].text == "\(toolOut.path) exists.", "\(results[1])")
         #expect(results[2].isError && results[2].text == "out must end in .srt, .vtt, or .txt.", "\(results[2])")
         #expect(results[3].isError && results[3].text == "each_word needs a .srt or .vtt file.", "\(results[3])")

@@ -15,7 +15,8 @@ Output, one line each (a line break inside a finding text becomes a space):
   out of scope <lens> [<severity>, <weight>] <title>
   missing: none | missing: <lens keys>
 A finding line ends with " | suggestion: <text>" when the finding has a suggestion that is not
-blank, and a refuted line then with " | skeptic: <reason>". A survived line ends with
+blank, and a refuted line then with
+" | ground: <ground>, source: <source> | skeptic: <reason>". A survived line ends with
 " | overruled: <why>; skeptic: <reason>" when review-panel.js did not accept the refutation.
 Exit 0: no lens is missing. Exit 1: a lens is missing, and nothing else (the line "missing: <keys>":
 run each missing lens again). Exit 3: the run wrote no result, with the stderr line "panel-read: the
@@ -103,7 +104,9 @@ def render(result):
             % (lens, entry["raised"], len(survived), len(refuted), len(nits), len(outside))
         )
         out += [line("survived", f, " | overruled: %s" % flat(f["overruled"]) if f.get("overruled") else "") for f in survived]
-        out += [line("refuted", f, " | skeptic: %s" % flat(f["skeptic"]["reason"])) for f in refuted]
+        for f in refuted:
+            verdict = tuple(flat(f["skeptic"][key]) for key in ("ground", "source", "reason"))
+            out.append(line("refuted", f, " | ground: %s, source: %s | skeptic: %s" % verdict))
         out += [line("nit", f) for f in nits]
         out += [line("out of scope %s" % lens, f) for f in outside]
     missing = result["missing"]

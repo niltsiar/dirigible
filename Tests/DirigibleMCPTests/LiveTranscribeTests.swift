@@ -274,6 +274,58 @@ import os
             await studio.settle()
         }
 
+        static let bothTracks = "t1: 1\nt1: Imported 1 word.\nt2: 2\nt2: Imported 1 word."
+
+        /// Decision 0049: a dialog that opens during track 1 refuses a new call, and the job goes on to track 2.
+        @Test func aDialogRefusesANewCallAndTheJobGoesOn() async throws {
+            let gate = Gate()
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            let dialog = OSAllocatedUnfairLock<AgentBusy?>(initialState: nil)
+            let folder = try SocketFolder()
+            let server = AgentServer(socket: folder.socket) {
+                [AgentTarget(studio: studio, dialog: dialog.withLock { $0 })]
+            }
+            server.start()
+            defer { server.stop() }
+            let (socket, path) = (folder.socket, package.path)
+            let call = Task { await send(socket, "transcribe", ["package": path]) }
+            await gate.entered()
+
+            dialog.withLock { $0 = .dialog }
+            let second = await send(socket, "transcribe", ["package": path])
+            gate.open()
+
+            let refusal = AgentBusy.dialog.message(package: path)
+            #expect(second == .reply(.result(text: refusal, isError: true)), "\(second)")
+            let outcome = await call.value
+            #expect(outcome == .reply(.result(text: Self.bothTracks, isError: false)), "\(outcome)")
+            await studio.settle()
+        }
+
+        /// `episode_tag` during track 2 writes the MP3 before the job ends, and the job goes on.
+        @Test func aTagWriteRunsDuringTheJob() async throws {
+            let gate = Gate(at: 2)
+            defer { gate.open() }
+            let studio = try await openTwoTracks(gate: gate)
+            let mp3 = package.folder.appending(path: "show.mp3")
+            try silentMP3.write(to: mp3)
+            let (server, folder) = try liveServer(studio)
+            defer { server.stop() }
+            let (socket, path) = (folder.socket, package.path)
+            let call = Task { await send(socket, "transcribe", ["package": path]) }
+            await gate.entered()
+
+            let tagged = await send(socket, "episode_tag", ["package": path, "path": mp3.path, "title": "Part 1"])
+            #expect(tagged == .reply(.result(text: "OK", isError: false)), "\(tagged)")
+            #expect(try Data(contentsOf: mp3) != silentMP3 && studio.transcribing != nil)
+            gate.open()
+
+            let outcome = await call.value
+            #expect(outcome == .reply(.result(text: Self.bothTracks, isError: false)), "\(outcome)")
+            await studio.settle()
+        }
+
         /// The argument `replace` reaches the job: track 1 has a word, and track 2 has none.
         @Test func replaceTakesATrackThatHasWords() async throws {
             let studio = try await openTwoTracks()

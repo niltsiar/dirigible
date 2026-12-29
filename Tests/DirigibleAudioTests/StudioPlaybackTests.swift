@@ -94,6 +94,41 @@ struct StudioPlaybackTests {
         try await studio.stopRecording()
     }
 
+    /// A click in a play, then Record (nil), Space, or L before the Player answers. The task of the
+    /// second command runs at the first await of the click. The control for a call of an agent is
+    /// `aTakeInTheFeedEndOfACallSupersedesIt`.
+    @Test(arguments: [nil, .playStop, .forward] as [TransportCommand?])
+    func theLastClickWins(next: TransportCommand?) async throws {
+        let studio = try await studio()
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 9600)
+
+        let second = Task { @MainActor in
+            if let next {
+                await studio.perform(next)
+            } else {
+                _ = try await studio.startTake(armed: ["t1"], devices: [mic], hostTimeNanos: takeStart)
+            }
+        }
+        await studio.perform(.seek(.frame(24_000)))
+        try await second.value
+
+        if next == .forward {
+            #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .two)))
+            let mix = try package.mix(24_000..<33_600).map { channel in
+                stride(from: 0, to: channel.count, by: 2).map { channel[$0] }
+            }
+            expectMix(await studio.renderOffline(frames: 4800), mix, "2x from the click")
+        } else {
+            #expect(studio.playback == .stopped && studio.playhead == 24_000)
+        }
+        if next == nil {
+            #expect(studio.session.recording?.playheadFrame == 24_000)
+            try await studio.stopRecording()
+        }
+    }
+
     /// Record holds the Player stop in a gate. Space and L in the gap do nothing, and a settle
     /// in the gap waits for the take start (plan gate 1 item 3, gate 2 item 2). Both take paths.
     /// The test waits until the settle waits for the end of the start (`startsQueued()`). 100 main-actor

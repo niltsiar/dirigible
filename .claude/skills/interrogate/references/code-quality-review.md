@@ -27,14 +27,4 @@ Each dimension appears once. Apply the relevant ones.
 6. **Canonical layer.** Flag feature logic in shared paths, and implementation details that leak through APIs. Prefer existing canonical helpers over one-off copies. Move code to the right package, service, or module.
 7. **Orchestration and atomicity.** For independent work that runs in sequence with no reason, ask whether it can run in parallel. For related updates that can leave state half-applied, ask for an atomic structure. Skip micro-optimizations, but flag orchestration complexity that makes the code brittle.
 
-## Output
-
-Order the findings: structural regressions and missed simplifications first, then spaghetti and branch complexity, then boundary, type, and file-size issues, then smaller modularity and legibility issues. Send a few high-conviction findings, not a long list of cosmetic nits.
-
-## Approval bar
-
-Correct behavior alone does not approve a change. These block it, unless the author justifies them: incidental complexity that a code-judo move deletes; a Swift file under `Sources/` or `Tests/` over 400 lines with no reason in `scripts/check-sizes.allow` (**File size** in `CODING_STANDARDS.md`); ad hoc branches that tangle an existing flow; feature checks scattered across shared code; an unnecessary abstraction, wrapper, or cast-heavy contract; a duplicate of an existing helper, or logic in the wrong layer when a canonical home exists. For each one, give explicit, actionable feedback, and push for a cleaner decomposition.
-
-## Tone
-
-Be direct, serious, and demanding about quality, but not rude. Do not soften a major maintainability issue into a mild suggestion. Say so when the code makes the codebase messier, or misses an obvious large simplification. When the real issue is structural, do not stop at "maybe rename this".
+Correct behavior alone does not approve a change: a fault of dimension 0, 1, 2, 4, 5, or 6 blocks it, unless the author justifies it. Put the structural findings first, and do not soften one into a mild suggestion.

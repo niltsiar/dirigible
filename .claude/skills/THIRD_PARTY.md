@@ -35,11 +35,10 @@ Pinned skills: `swift-concurrency`.
 
 A pinned skill is kept near its source commit. Its words stay out of the sum of `scripts/workflow-words.sh`. Adding a name to this line is the only way to pin a skill.
 
-Two texts of this repo adapt the evidence weights (`demonstrated`, `read`, `enumerated`) of `webreactiva/yesyak` (https://github.com/webreactiva/yesyak, commit `878db46fc1ceb3474aa2c24330dc7d6a4bfc5830`, 2026-10-31). We adapted them to this project. The git history shows each change against the original text.
+One text of this repo adapts the evidence weights (`demonstrated`, `read`, `enumerated`) of `webreactiva/yesyak` (https://github.com/webreactiva/yesyak, commit `878db46fc1ceb3474aa2c24330dc7d6a4bfc5830`, 2026-10-31). We adapted it to this project. The git history shows each change against the original text.
 
 | Text | Source path |
 |---|---|
-| `interrogate/references/reviewer-prompt.md` | `skills/red-team-review/SKILL.md` |
 | `.claude/workflows/review-panel.js` (the `weight` description) | `skills/red-team-review/SKILL.md` |
 
 All sources use the MIT License:

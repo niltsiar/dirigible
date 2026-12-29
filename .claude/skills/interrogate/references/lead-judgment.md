@@ -17,7 +17,7 @@ Reviewers saw a slice of the code and the intent paragraph, so aggression makes 
 
 ## When reviewers are right
 
-Do not dismiss a finding because it is uncomfortable: the review exists to catch what you miss. A finding deserves attention when several models raise it independently, when its weight is `demonstrated` (`reviewer-prompt.md`), when it names a concrete execution path, when it shows a gap in your model of the code, or when you read it and think "...yeah, actually". Examine a security finding or a correctness bug more closely before you dismiss it, also when only one model raised it.
+Do not dismiss a finding because it is uncomfortable: the review exists to catch what you miss. A finding deserves attention when several models raise it independently, when its weight is `demonstrated` (`FINDINGS` in `.claude/workflows/review-panel.js`), when it names a concrete execution path, when it shows a gap in your model of the code, or when you read it and think "...yeah, actually". Examine a security finding or a correctness bug more closely before you dismiss it, also when only one model raised it.
 
 ## Verdict calibration
 

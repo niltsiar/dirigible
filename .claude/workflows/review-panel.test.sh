@@ -16,7 +16,7 @@ set -euo pipefail
 PANEL="$(cd "$(dirname "$0")" && pwd)/review-panel.js" exec node - <<'JS'
 const src = require('fs').readFileSync(process.env.PANEL, 'utf8').replace(/^export const meta/m, 'const meta')
 const AsyncFunction = (async () => {}).constructor
-const FIVE = ['context-engineering', 'prompt-engineering', 'harness-engineering', 'eval-engineering', 'compound-engineering']
+const DOC = ['context-engineering', 'harness-engineering', 'eval-engineering']
 const PATHS = ['AGENTS.md', '.claude/skills', '.claude/agents', 'docs/workflow']
 let failures = 0
 const fail = msg => { console.log(`FAIL: ${msg}`); failures++ }
@@ -97,8 +97,8 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
 }
 
 ;(async () => {
-  const scoped = await expectKeys('five lenses on a skills diff', { target: 'diff', lenses: FIVE, paths: PATHS }, FIVE, [], ['AGENTS.md'])
-  if (scoped && !scoped.prompts.some(p => p.includes(`git diff --stat main...HEAD -- ${PATHS.join(' ')}`))) fail('five lenses on a skills diff: no reviewer prompt has the paths scope')
+  const scoped = await expectKeys('the doc lenses on a skills diff', { target: 'diff', lenses: DOC, paths: PATHS }, DOC, [], ['AGENTS.md'])
+  if (scoped && !scoped.prompts.some(p => p.includes(`git diff --stat main...HEAD -- ${PATHS.join(' ')}`))) fail('the doc lenses on a skills diff: no reviewer prompt has the paths scope')
   // The code gate runs the code-review skill in place of the code-quality lens (interrogate Step
   // 3), so code-quality runs only by name.
   await expectKeys('default diff lenses', { target: 'diff' }, ['premortem', 'devils-advocate', 'architecture'])
@@ -166,7 +166,7 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
   }
   // Lens effort: risk yes gives high, a convergence round gives medium at each risk, and round 1
   // with no risk passes none, so the agent file sets it. Each review call logs its lens and effort.
-  const ALL = ['premortem', 'devils-advocate', 'architecture', 'code-quality', ...FIVE]
+  const ALL = ['premortem', 'devils-advocate', 'architecture', 'code-quality', ...DOC]
   const cases = [
     ['risk yes', { target: 'diff', lenses: ALL, risk: 'yes' }, 'high'],
     ['a convergence round with risk yes', { target: 'plan', round: 2, prior: ['x'], risk: 'yes' }, 'medium'],
@@ -247,7 +247,6 @@ async function expectThrow(name, args, pattern, files = ['a.sh']) {
   await expectThrow('a paths scope with no changed file', { target: 'diff', paths: ['no/such/path'] }, /no changed file/, [])
   // A plan gate takes the paths of the doc lenses (interrogate Step 3), runs, and logs that it ignores
   // them: a plan has no diff to limit. A paths value that is not a non-empty list still throws.
-  const DOC = ['context-engineering', 'harness-engineering', 'eval-engineering']
   const planPaths = await expectKeys('paths at a plan gate', { target: 'plan', lenses: DOC, paths: PATHS }, DOC)
   if (planPaths && !planPaths.logs.some(m => m.includes('ignores') && m.includes(PATHS[0]))) fail(`paths at a plan gate: no log line names the ignored paths: ${JSON.stringify(planPaths.logs)}`)
   if (planPaths && planPaths.labels.includes('scope')) fail('paths at a plan gate: the diff scope step ran')

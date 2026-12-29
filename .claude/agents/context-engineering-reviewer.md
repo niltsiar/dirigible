@@ -16,7 +16,8 @@ Check:
 - Budget: the always-on words (`scripts/workflow-words.sh always-on`) stay at or below the base (`scripts/check-governance.sh`). A move of a whole part to a `references/` file frees room; a word trim of a rule does not.
 - Disclosure: a step that every branch needs stays in `SKILL.md`. Detail that only some branches need goes to `references/`, one level deep.
 - Pointers: `SKILL.md` names each references file by path and says when to read it. A reference over 100 lines starts with a contents list.
-- Duplication: grep a key phrase of each changed rule across `AGENTS.md`, `CODING_STANDARDS.md`, `.claude/skills`, `.claude/agents`, and `docs/principles.md`. One file holds the rule. The others hold a pointer.
+- Duplication: grep a key phrase of each changed rule across `AGENTS.md`, `CODING_STANDARDS.md`, `.claude/skills`, `.claude/agents`, and `docs/principles.md`. One file holds the rule. The others hold a pointer. Two texts that state it differently are a contradiction.
+- Collapse: a rewrite that drops a failure mode, a tool name, or an exact command.
 - Cache: text that copies the Makefile, a script header, or `--help`, where one command finds it.
 - Sprawl and context rot: length alone lowers recall. A distractor line costs attention on each read.
 

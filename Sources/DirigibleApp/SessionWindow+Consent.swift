@@ -123,14 +123,25 @@ final class ConsentRequest {
 }
 
 extension SessionWindow {
-    /// Why the sheet of an agent record or export cannot show now, or nil (decisions 0048 and
-    /// 0049). `.export`: the window runs an export, whose progress sheet shows, or checks the media
-    /// of one, which shows no view. `.dialog`: an alert, the media question, the save panel, or a
-    /// sheet. Only the user can finish or close that.
-    var sheetCause: AgentBusy? {
-        if exportStep == .checking || studio?.exportProgress != nil { return .export }
-        return alert != nil || exportStep != nil || window?.attachedSheet != nil ? .dialog : nil
+    /// True while an alert, the media question, a save panel, or a sheet waits for the user. A sheet
+    /// with `PassingSheetMark` does not count: the state behind it says if it waits.
+    private var dialogWaits: Bool {
+        if alert != nil || (exportStep != nil && exportStep != .checking) { return true }
+        guard let sheet = window?.attachedSheet else { return false }
+        return PassingSheetMark.Kind(sheet) == nil
     }
+
+    /// Why an agent edit cannot run now, or nil (decision 0049). `.dialog`: only the user can finish
+    /// or close it. `.export`: an export checks its media, and its range is already fixed. An export
+    /// that runs has its own copy of the session, so it refuses no edit.
+    var dialogCause: AgentBusy? {
+        if exportStep == .checking { return .export }
+        return dialogWaits ? .dialog : nil
+    }
+
+    /// Why the sheet of an agent record or export cannot show now, or nil (decisions 0048 and
+    /// 0049): `dialogCause`, or an export of the window.
+    var sheetCause: AgentBusy? { studio?.exportProgress != nil ? .export : dialogCause }
 
     /// An agent asks to record (decision 0048). A refusal answers at once; a request that the
     /// window grant covers starts with no sheet (decision 0050); else the sheet shows, and the
@@ -258,7 +269,8 @@ extension SessionWindow {
                 if case .open = phase { return .busy(.task) }
                 return .closed
             }
-        } else if consent != nil {
+        } else if consent != nil || PassingSheetMark.Kind(window?.attachedSheet) == .consent {
+            // Also while the sheet of the last request goes away: SwiftUI could show the next request in it.
             return .busy(.asking)
         }
         guard case .open(let studio) = phase else { return .busy(.closing) }

@@ -66,7 +66,7 @@ import Testing
         return try Data(contentsOf: url)
     }
 
-    /// C16, the first test. An agent inserts 1 s at 0 while the panel shows: the file has the
+    /// C16, the first test. An edit inserts 1 s at 0 while the panel shows: the file has the
     /// session of the Save click. Control: the session of the panel open gives the old times. Each
     /// answer of the panel gives the file of the command with the same choice.
     @Test(arguments: [

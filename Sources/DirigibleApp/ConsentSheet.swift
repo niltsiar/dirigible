@@ -62,6 +62,7 @@ struct ConsentSheet: View {
         .padding(20)
         .frame(width: 420)
         .onAppear { model.consentSheetShown() }
+        .background { PassingSheetMark(kind: .consent) }
     }
 
     private var message: String {

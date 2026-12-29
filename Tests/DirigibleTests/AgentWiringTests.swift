@@ -236,4 +236,145 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: out.path), "the export wrote no file")
         await model.close()
     }
+
+    /// The text of a refusal that asks the user to end the dialog.
+    func dialogText(_ package: URL) -> String {
+        "\(package.path) is busy in Dirigible: its window shows an alert, a sheet, or a panel. "
+            + "Ask the user to finish or close it in Dirigible, then try again."
+    }
+
+    func addMarker(_ id: String, to package: URL) async -> AgentBridge.Outcome {
+        await call("marker_set", ["package": package.path, "id": id, "name": "Intro", "at": 4_800])
+    }
+
+    /// A short edit, a long edit, and a batch under a dialog get the text that asks the user. The
+    /// session does not change, and a typed name stays typed. A read goes on, and so does an edit in
+    /// another window.
+    @Test(arguments: Dialog.allCases) func aDialogRefusesAnEdit(dialog: Dialog) async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, noise: true)
+        try Data(count: 64).write(to: package.appending(path: "Clips/stray-\(UUID().uuidString).wav"))
+        let other = try folder.package("other")
+        let second = await app.open(other)
+        try #require(await second.opened())
+        let (model, studio, window, _) = try await openLanes(app, package)
+        try studio.edit(ripple: false) { s throws(SessionError) in
+            try s.setMarker(Marker(id: "m0", name: "Old", position: 0))
+        }
+        app.agents.start()
+        defer { app.agents.stop() }
+        switch dialog {
+        case .exportPanel: model.exportStep = .choosing
+        case .alert: model.alert = .error(.busy)
+        case .sheet: model.removeUnusedFiles()
+        }
+        if dialog != .exportPanel { await until("the dialog shows") { window.attachedSheet != nil } }
+        let draft = MarkerDraft(marker: "m0", field: .name, shown: "Old", text: "Typed")
+        model.markerDraft = draft
+        let before = studio.session
+        let step: [String: any Sendable] = ["id": "m2", "name": "Two", "at": 9_600]
+        let steps: [[String: any Sendable]] = [["tool": "marker_set", "arguments": step]]
+        let refusal = AgentBridge.Outcome.reply(.result(text: dialogText(package), isError: true))
+
+        #expect(await addMarker("m1", to: package) == refusal)
+        #expect(await call("level", ["package": package.path]) == refusal)
+        #expect(await call("batch", ["package": package.path, "calls": steps]) == refusal)
+        guard case .reply(.result(let line, isError: false)) = await call("loudness", ["package": package.path]) else {
+            Issue.record("a read under a dialog got no value")
+            return
+        }
+        #expect(line.hasPrefix("c1"), "\(line)")
+
+        #expect(studio.session == before, "an edit changed the session under the dialog")
+        #expect(model.markerDraft == draft, "a call saved the typed name")
+        #expect(await addMarker("m1", to: other) == .reply(.result(text: "m1", isError: false)))
+        model.markerDraft = nil
+        model.exportStep = nil
+        model.alert = nil
+        model.unusedFiles = nil
+        await until("the dialog goes") { window.attachedSheet == nil }
+        #expect(await addMarker("m1", to: package) == .reply(.result(text: "m1", isError: false)))
+        await model.close()
+        await second.close()
+    }
+
+    /// An export has its own copy of the session, so an edit runs under its progress sheet. An alert in
+    /// that time is a dialog, and the edit is refused.
+    @Test func anEditDuringAnExportRuns() async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
+        let (model, studio, window, _) = try await openLanes(app, package)
+        let hold = Gate()
+        defer { hold.open() }
+        studio.environment.exportChunk = { hold.waitOnce() }
+        app.agents.start()
+        defer { app.agents.stop() }
+        let source = try #require(model.source(of: .session, in: studio))
+        let target = ExportTarget(
+            url: folder.url.appending(path: "mix.wav"), options: ExportWindowTests.options, confirmed: nil)
+        let export = Task { await model.run(source, target, studio) }
+        await until("the progress sheet shows") { window.attachedSheet != nil }
+
+        #expect(await addMarker("m1", to: package) == .reply(.result(text: "m1", isError: false)))
+        model.alert = .error(.busy)
+        #expect(
+            await addMarker("m2", to: package) == .reply(.result(text: dialogText(package), isError: true)))
+
+        #expect(studio.exportProgress != nil, "the export ended before the calls")
+        #expect(Set(studio.session.markers.keys) == ["m1"])
+        model.alert = nil
+        hold.open()
+        await export.value
+        await model.close()
+    }
+
+    /// File > Export fixes its range before the media check, so an edit in that check could cut the end
+    /// of the file: the agent reads that an export runs.
+    @Test func anEditDuringTheMediaCheckIsRefused() async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
+        let (model, studio, _, _) = try await openLanes(app, package)
+        app.chooseExport = { _, _, _, _, _, _, done in done(nil) }
+        let gate = AsyncGate()
+        defer { gate.open() }
+        studio.environment.beforeMediaCheck = { await gate.wait() }
+        app.agents.start()
+        defer { app.agents.stop() }
+        let export = Task { await model.export(.session) }
+        await gate.entered()
+
+        let refused = await addMarker("m1", to: package)
+
+        let text = "\(package.path) is busy in Dirigible: an export runs in its window. Try again later."
+        #expect(refused == .reply(.result(text: text, isError: true)))
+        #expect(studio.session.markers.isEmpty && model.exportStep == .checking)
+        gate.open()
+        await export.value
+        #expect(await addMarker("m1", to: package) == .reply(.result(text: "m1", isError: false)))
+        await model.close()
+    }
+
+    /// An agent export whose window closed, or whose app began a Quit, during the media check does not
+    /// start.
+    @Test(arguments: [false, true]) func anExportDoesNotStartAfterItsWindowClosed(quit: Bool) async throws {
+        let package = try await timelinePackage(in: folder.url, tracks: 1, seconds: 1, audio: true)
+        let (model, studio, _, _) = try await openLanes(app, package)
+        let gate = AsyncGate()
+        defer { gate.open() }
+        studio.environment.beforeMediaCheck = { await gate.wait() }
+        app.agents.start()
+        defer { app.agents.stop() }
+        let out = folder.url.appending(path: "mix.wav")
+        async let reply = call("export", ["package": package.path, "out": out.path])
+        await gate.entered()
+
+        if quit { app.beginQuit() } else { await model.close() }
+        gate.open()
+
+        let cause = quit ? "Dirigible quits" : "its window closes"
+        let text = "\(package.path) is busy in Dirigible: \(cause). Try again later."
+        #expect(await reply == .reply(.result(text: text, isError: true)))
+        #expect(!FileManager.default.fileExists(atPath: out.path), "the export ran")
+        if quit {
+            app.cancelQuit()
+            await model.close()
+        }
+    }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import DirigibleAudio
 import SwiftUI
 
@@ -10,7 +11,10 @@ struct ExportSheet: View {
     let studio: Studio
 
     var body: some View {
-        if studio.archiveRun != nil { ArchiveSheet(model: model, studio: studio) } else { exportBody }
+        Group {
+            if studio.archiveRun != nil { ArchiveSheet(model: model, studio: studio) } else { exportBody }
+        }
+        .background { PassingSheetMark(kind: .progress) }
     }
 
     private var exportBody: some View {
@@ -28,5 +32,41 @@ struct ExportSheet: View {
             }
         }
         .padding(20)
+    }
+}
+
+/// Marks the window of a sheet that a state of the window opens and closes. AppKit keeps such a sheet
+/// attached after its state ends, and an agent call in that time must not read it as a dialog
+/// (`SessionWindow.dialogCause`).
+struct PassingSheetMark: NSViewRepresentable {
+    enum Kind: String {
+        case progress, consent
+
+        /// The kind of `sheet`, or nil for a sheet with no mark.
+        @MainActor init?(_ sheet: NSWindow?) {
+            guard let id = sheet?.identifier?.rawValue else { return nil }
+            self.init(rawValue: id)
+        }
+    }
+
+    let kind: Kind
+
+    func makeNSView(context: Context) -> NSView { MarkView(kind) }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class MarkView: NSView {
+        private let kind: Kind
+
+        init(_ kind: Kind) {
+            self.kind = kind
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("no coder") }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
+        }
     }
 }

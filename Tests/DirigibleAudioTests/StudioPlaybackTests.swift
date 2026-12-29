@@ -202,6 +202,82 @@ struct StudioPlaybackTests {
         #expect(studio.session.recording == nil && studio.playhead == 4800)
     }
 
+    /// Holds the first save of `studio` from now on until the gate opens.
+    private func holdASave(_ studio: Studio) -> AsyncGate {
+        let (save, gate) = (studio.environment.saveSession, AsyncGate())
+        studio.environment.saveSession = { session, lock throws(SessionFileError) in
+            await gate.wait()
+            return try await save(session, lock)
+        }
+        return gate
+    }
+
+    /// The take start waits for the save of an edit, and the Player stops before that.
+    @Test func recordStopsTheSoundBeforeTheWrites() async throws {
+        let studio = try await studio()
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        _ = await studio.renderOffline(frames: 9600)
+        let save = holdASave(studio)
+        defer { save.open() }
+        try halve(studio)
+        await save.entered()
+
+        let take = Task { @MainActor in
+            _ = try await studio.startTake(armed: ["t1"], devices: [mic], hostTimeNanos: takeStart)
+        }
+        await untilHolds("the sound goes on while the save waits") {
+            await studio.play.player?.reading().running == false
+        }
+        #expect(studio.session.recording == nil, "the take start did not wait for the save")
+        save.open()
+        try await take.value
+
+        #expect(studio.session.recording?.playheadFrame == 9600)
+        try await studio.stopRecording()
+    }
+
+    /// The close waits for a held save, and Space starts nothing. Then it waits for a held export
+    /// while a play sounds, and Space stops the play. Control: Space after the close plays.
+    @Test func aSpaceInAClosingWindowPlaysNothing() async throws {
+        let studio = try await studio()
+        await studio.perform(.seek(.start))
+        await studio.perform(.playStop)
+        let save = holdASave(studio)
+        defer { save.open() }
+        try halve(studio)
+        await save.entered()
+        let firstClose = Task { @MainActor in await studio.settle() }
+        await until("the close did not stop the play") { studio.settling && studio.playback == .stopped }
+
+        await studio.perform(.playStop)
+        #expect(studio.settling && studio.playback == .stopped, "Space started a play in the close")
+        save.open()
+        await firstClose.value
+        #expect(studio.playback == .stopped)
+        #expect(try await !reading(studio).running, "the Player plays after the close")
+        await studio.perform(.playStop)
+        #expect(studio.playback == .playing(Shuttle(direction: .forward, rate: .one)))
+
+        let chunk = Gate()
+        defer { chunk.open() }
+        studio.environment.exportChunk = { chunk.waitOnce() }
+        let source = try #require(ExportSource(range: 0..<48_000))
+        let out = package.folder.url.appending(path: "mix.caf")
+        let export = Task { try await studio.export(source, .render, to: out, replacing: nil) }
+        await chunk.entered()
+        let secondClose = Task { @MainActor in await studio.settle() }
+        await until("the close did not start") { studio.settling }
+        #expect(studio.playback != .stopped, "the close stopped the play before the export ended")
+
+        await studio.perform(.playStop)
+        #expect(studio.settling && studio.playback == .stopped, "Space did not stop the play in the close")
+        #expect(try await !reading(studio).running, "the Player plays on in the close")
+        chunk.open()
+        await secondClose.value
+        _ = try? await export.value
+    }
+
     // MARK: Criterion 12
 
     /// Control: a finalize that fails (no `Capture/`) leaves the playhead.

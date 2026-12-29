@@ -136,6 +136,9 @@ enum ToolWork: Sendable {
             true
         }
     }
+
+    /// True for a transcription with no `track`: the finished tracks keep their words when it ends with an error.
+    var keepsFinishedTracks: Bool { if case .transcribe(let work) = self { work.track == nil } else { false } }
 }
 
 /// The JSON Schema of one property, with JSON values only.

@@ -255,7 +255,7 @@ struct SpeakerSubtitles: Hashable, Sendable {
     init(joining units: [SpokenUnit], eachWord: Bool, sampleRate: Int) {
         let staysAlone = Self.staysAlone(units)
         let voices = Dictionary(grouping: units.indices) { units[$0].voice }.values.sorted { $0[0] < $1[0] }
-        let grouped = voices.flatMap { own -> [Subtitle] in
+        let grouped = voices.flatMap { (own: [Int]) -> [Subtitle] in
             let (cues, alone) = (own.map { units[$0].cue }, own.map { staysAlone[$0] })
             let shown =
                 eachWord

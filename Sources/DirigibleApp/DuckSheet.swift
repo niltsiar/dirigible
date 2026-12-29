@@ -146,6 +146,7 @@ extension SessionWindow {
         duckDraft = nil
         duckReport = nil
         guard case .open(let studio) = phase else { return }
+        commitDrafts()
         let paths = { (files: [FileID]) in files.map { studio.session.files[$0]?.path ?? $0.rawValue } }
         let tracks = studio.session.tracks.map(\.id)
         let range = timeline.selection.span(in: studio.session)

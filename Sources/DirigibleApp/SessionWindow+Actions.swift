@@ -130,6 +130,7 @@ extension SessionWindow {
                     changed = true
                     return
                 }
+                commitDrafts()
                 if let seconds {
                     take = try await studio.startRecording(
                         armed: armed, playhead: playhead, for: .seconds(seconds), preRoll: preRoll)
@@ -223,13 +224,12 @@ extension SessionWindow {
         edit(ripple: false) { s throws(SessionError) in try s.renameTrack(track, to: name) }
     }
 
-    /// Record, Close, Quit, Auto Level, Place, Retry, an import (the menu or a drop), a paste from
-    /// another package, a revert to a backup, a long agent job, and a mouse-down on the lanes save each
-    /// typed name and the typed values of the Inspector and the EQ Details first, also with the focus
-    /// still in its field. So does the open name field of an index row and of the Bins list. The
-    /// generic menu entry run(_:) and the Transport menu commit only those values; Remove Track drops
-    /// the name drafts of its tracks. A refused episode draft stays: Close and Quit stop on it
-    /// (`holdsRefusedEpisode`), and the other actions go on without it.
+    /// Saves each typed name and the typed values of the Inspector and the EQ Details, also with the
+    /// focus still in its field, and ends the open name field of an index row and of the Bins list.
+    /// Each start of a job or a take calls it in the turn in which it makes the studio busy (decision
+    /// 0014). The generic menu entry run(_:) and the Transport menu commit only those values; Remove
+    /// Track drops the name drafts of its tracks. A refused episode draft stays: Close and Quit stop
+    /// on it (`holdsRefusedEpisode`), and the other actions go on without it.
     func commitDrafts() {
         finishRowEdit(save: true)
         finishBinRename(save: true)

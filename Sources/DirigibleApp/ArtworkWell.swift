@@ -72,6 +72,7 @@ extension SessionWindow {
         guard canImport, let studio = idleStudio else { return beep() }
         importJob = ImportJob()
         importJob?.task = Task { [weak self] in
+            self?.commitDrafts()
             do throws(StudioError) {
                 try await run(studio)
             } catch .audioImport(.cancelled) {

@@ -128,6 +128,8 @@ extension SessionWindow {
     private func runPackageJob(
         _ kind: ArchiveRun.Kind, _ studio: Studio, then command: (@MainActor () -> Void)?
     ) async {
+        // An archived session refuses each edit.
+        if kind == .archive { commitDrafts() }
         archiveShown = nil
         archiveCountsCache = nil
         defer { archiveCountsCache = nil }

@@ -323,6 +323,7 @@ extension SessionWindow {
         syncDraft = nil
         syncReport = nil
         guard case .open(let studio) = phase else { return }
+        commitDrafts()
         let session = studio.session
         guard let clip = session.clip(draft.clip)?.clip, let track = session.track(draft.reference) else { return }
         syncPresses += 1

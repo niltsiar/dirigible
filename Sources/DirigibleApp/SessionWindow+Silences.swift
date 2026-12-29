@@ -70,6 +70,7 @@ extension SessionWindow {
     /// scope of the list. The play stops. Cancel and a read error leave the list as it was.
     func scanSilences() async {
         guard canScanSilences, let studio = idleStudio else { return }
+        commitDrafts()
         let settings = silences.settings
         let session = studio.session
         let rate = session.sampleRate
